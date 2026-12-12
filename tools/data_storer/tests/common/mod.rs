@@ -1,3 +1,5 @@
+#![allow(dead_code, reason = "each test crate uses a subset of the shared helpers")]
+
 pub mod picture;
 pub mod snapshot_helpers;
 
@@ -16,10 +18,10 @@ use tower::ServiceExt;
 
 pub const BOUNDARY: &str = "XBOUNDARYX";
 
-#[allow(dead_code)]
 pub enum Part<'a> {
     Text(&'a str, &'a str),
     File(&'a str, &'a [u8]),
+    Named(&'a str, &'a str, &'a [u8]),
 }
 
 pub fn multipart_body(parts: &[Part]) -> Vec<u8> {
@@ -38,6 +40,15 @@ pub fn multipart_body(parts: &[Part]) -> Vec<u8> {
                 write!(
                     body,
                     "Content-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\n\r\n"
+                )
+                .unwrap();
+                body.extend_from_slice(content);
+                body.extend_from_slice(b"\r\n");
+            }
+            Part::Named(name, file_name, content) => {
+                write!(
+                    body,
+                    "Content-Disposition: form-data; name=\"{name}\"; filename=\"{file_name}\"\r\n\r\n"
                 )
                 .unwrap();
                 body.extend_from_slice(content);
@@ -115,4 +126,24 @@ pub fn png_with(width: u32, height: u32, changes: &[(u32, u32, u32, u32, [u8; 3]
         }
     }
     picture.png()
+}
+
+pub fn content_type(response: &axum::response::Response) -> &str {
+    response.headers()["content-type"].to_str().unwrap()
+}
+
+pub fn location(response: &axum::response::Response) -> &str {
+    response.headers()["location"].to_str().unwrap()
+}
+
+pub fn png_bytes(width: u32, height: u32) -> Vec<u8> {
+    Picture::new(width, height, [200, 30, 30]).png()
+}
+
+pub fn comparison_manifest(items: &str) -> String {
+    format!(
+        r#"{{"template": {{"name": "image-comparison", "version": 1, "before_label": "v1", "after_label": "v2",
+            "properties": [{{"name": "commit", "value": "3f2a91c", "href": "https://gitlab.example/commit/3f2a91c"}}], "links": [{{"label": "raw report", "href": "old/same.png"}}],
+            "items": [{items}]}}}}"#
+    )
 }
