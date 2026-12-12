@@ -379,6 +379,8 @@ impl<'a> Table<'a> {
         });
         let scroll_y = wanted.map_or(scroll.y, |(_, y)| y);
         let visible = visible_rows(self.count, row, viewport, scroll_y, OVERSCAN);
+        self.cx
+            .report_visible(&self.key, visible_rows(self.count, row, viewport, scroll_y, 0));
         let block = RowBlock::new(visible.start, self.rows.row).within(self.count);
         let lefts = self.lefts();
         let rows: Vec<Element<Msg>> = visible

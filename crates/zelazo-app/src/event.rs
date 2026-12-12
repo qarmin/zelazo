@@ -316,7 +316,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
             role,
             Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas
         ),
-        EventKind::Visible => matches!(role, Role::List),
+        EventKind::Visible => matches!(role, Role::List | Role::Table),
         _ => true,
     }
 }

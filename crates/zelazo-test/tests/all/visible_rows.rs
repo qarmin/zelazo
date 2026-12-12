@@ -73,3 +73,41 @@ fn a_list_that_comes_back_is_told_its_rows_again() {
     h.tree().unwrap();
     assert_eq!(h.app().told.len(), before + 1, "{:?}", h.app().told);
 }
+
+struct Sheet {
+    columns: Vec<zelazo_widgets::TableColumn>,
+    told: Vec<Range<usize>>,
+}
+
+impl App for Sheet {
+    type Msg = Result<Range<usize>, zelazo_widgets::TableInput>;
+
+    fn update(&mut self, msg: Self::Msg) -> Task<Self::Msg> {
+        if let Ok(rows) = msg {
+            self.told.push(rows);
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Self::Msg> {
+        zelazo_widgets::table(cx, "sheet", "Sheet", &self.columns, 1000, 200.0)
+            .build(|row, column| format!("{row}:{column}"), Err)
+            .on_visible(Ok)
+    }
+}
+
+#[test]
+fn a_table_tells_the_rows_in_view_too() {
+    let columns = vec![zelazo_widgets::TableColumn::new("a", "A", 100.0)];
+    let mut h = Harness::new(Sheet {
+        columns,
+        told: Vec::new(),
+    })
+    .size(300, 300);
+    h.tree().unwrap();
+    assert_eq!(h.app().told.len(), 1, "{:?}", h.app().told);
+    assert_eq!(h.app().told[0].start, 0);
+    h.scroll("sheet-body", 0.0, 26.0 * 100.0).unwrap();
+    h.tree().unwrap();
+    assert_eq!(h.app().told.last().map(|rows| rows.start), Some(100));
+}
