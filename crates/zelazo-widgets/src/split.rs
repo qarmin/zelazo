@@ -1,4 +1,4 @@
-use zelazo_app::{Element, Key, Modifiers};
+use zelazo_app::{Element, Key, Modifiers, ViewCx};
 use zelazo_ir::tokens::color;
 use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, Role, Size, Style};
 
@@ -62,6 +62,23 @@ impl<Msg: 'static> SplitView<Msg> {
     pub fn limits(mut self, min: f32, max: f32) -> Self {
         self.min = min;
         self.max = max.max(min);
+        self
+    }
+
+    /// Keeps the second pane at least `min` pixels along the split, whatever size is asked for and however small the
+    /// window gets, from the size the split had in the last layout (the first pane gives way instead of the second
+    /// overflowing). The first layout and a shrinking window build the view once more.
+    #[must_use]
+    pub fn keep_second(mut self, cx: &ViewCx, min: f32) -> Self {
+        let Some(total) = cx.size(&self.key) else {
+            return self;
+        };
+        let length = if self.split == Split::Horizontal {
+            total.width
+        } else {
+            total.height
+        };
+        self.max = (length - DIVIDER - min).max(self.min);
         self
     }
 
