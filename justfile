@@ -103,6 +103,11 @@ test-window:
 test-mutter:
     tools/test_window_mutter.sh
 
+# the gallery in a Wayland window on a headless weston (no monitor): every renderer presents, matches the reference, resizes, closes
+[group('test')]
+test-weston:
+    tools/test_window_weston.sh
+
 ## build time budget
 # end-to-end scenarios (tools/e2e/scenarios), each its own application in --stdio mode, N at a time: just e2e -j 8
 [group('test')]

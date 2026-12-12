@@ -19,7 +19,6 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 - Optional fallback fonts for CJK and emoji (a Noto subset behind a cargo feature, or an explicit fontconfig fallback), so a file name in any script draws without the user having such fonts; `MissingGlyph` is reported today.
 - The minimum size of a `split_view` pane from its content (its min-content size) instead of a number: `limits` and `keep_second` take pixels. `ViewCx::content` knows only scrolling nodes and a clipped pane's children stretch to its width, so the layout would have to report the min-content size of a node for the view to read.
 - A one-line `Element::text` in a container of fixed height warns, or clips by default, instead of wrapping into a taller box; the explorer reports it as `ContentOverflows` today, whose hint now names `Element::ellipsis()` (what the warning should become is `OPEN_QUESTIONS.md` 27).
-- A Wayland headless test of the window (`weston --backend=headless`) next to the Xvfb one.
 
 ## Performance
 

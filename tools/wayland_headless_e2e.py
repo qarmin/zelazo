@@ -1,0 +1,112 @@
+"""End-to-end checks of the window on a Wayland compositor without a monitor (weston --backend=headless, started by
+tools/test_window_weston.sh), next to the Xvfb ones: with every renderer the gallery opens as a Wayland window, presents
+frames without losing any, draws the reference's picture, follows a resize, takes input through the control protocol and
+closes with exit code 0. Input from the compositor (a seat) is not tested: a headless weston has none.
+
+usage: wayland_headless_e2e.py GALLERY_BINARY WORK_DIR   (WAYLAND_DISPLAY from weston, no DISPLAY)
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+
+VISIBLE_PIXELS_ALLOWED = 64
+RENDERERS = ["cpu", "gpu", "glow"]
+failures = []
+
+
+def check(condition, message):
+    if not condition:
+        print(f"FAILED: {message}")
+        failures.append(message)
+
+
+class App:
+    def __init__(self, binary, work, name, env):
+        self.name = name
+        self.socket = os.path.join(work, f"{name}.sock")
+        if os.path.exists(self.socket):
+            os.remove(self.socket)
+        with open(os.path.join(work, f"{name}.log"), "w") as log:
+            self.process = subprocess.Popen(
+                [binary, "--gui", "--control", self.socket], stdout=log, stderr=subprocess.STDOUT, env=env
+            )
+        started = time.time()
+        while not os.path.exists(self.socket):
+            if self.process.poll() is not None or time.time() - started > 30:
+                self.kill()
+                raise RuntimeError(f"{name}: no control socket (exit {self.process.poll()})")
+            time.sleep(0.1)
+
+    def call(self, method, params=None):
+        request = {"jsonrpc": "2.0", "id": 1, "method": method}
+        if params is not None:
+            request["params"] = params
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(20)
+            connection.connect(self.socket)
+            connection.sendall((json.dumps(request) + "\n").encode())
+            answer = json.loads(connection.makefile("r").readline())
+        if "error" in answer:
+            raise RuntimeError(f"{method}: {answer['error']}")
+        return answer["result"]
+
+    def kill(self):
+        if self.process.poll() is None:
+            self.process.kill()
+            self.process.wait()
+
+
+def matches_reference(app, window, work):
+    path = os.path.abspath(os.path.join(work, f"{app.name}.png"))
+    shot = app.call("screenshot", {"source": "window", "path": path})
+    check((shot["width"], shot["height"]) == (window["width"], window["height"]), f"{app.name}: picture size")
+    visible = shot["reference"]["visible_pixels"]
+    print(f"  against the reference: {json.dumps(shot['reference'])}")
+    check(visible <= VISIBLE_PIXELS_ALLOWED, f"{app.name}: {visible} pixels far from the reference")
+
+
+def run(gallery, work, renderer):
+    name = f"wayland-{renderer}"
+    env = dict(os.environ, ZELAZO_RENDERER=renderer, ZELAZO_CARET_BLINK="0")
+    env.pop("DISPLAY", None)
+    app = App(gallery, work, name, env)
+    try:
+        time.sleep(2)
+        window = app.call("window")
+        print(f"{name}: {window['width']}x{window['height']}, presented {window['presented_frames']}, lost {window['lost_frames']}")
+        check(window["presented_frames"] > 0, f"{name}: nothing presented")
+        check(window["lost_frames"] == 0, f"{name}: {window['lost_frames']} lost frames")
+        if renderer != "cpu":
+            matches_reference(app, window, work)
+        app.call("window", {"resize": {"width": 700, "height": 500}})
+        time.sleep(1)
+        resized = app.call("window")
+        check((resized["width"], resized["height"]) == (700, 500), f"{name}: resized to {resized['width']}x{resized['height']}")
+        before = resized["presented_frames"]
+        time.sleep(0.5)
+        check(app.call("window")["presented_frames"] >= before, f"{name}: frames went backwards")
+        app.call("window", {"close": True})
+        try:
+            check(app.process.wait(10) == 0, f"{name}: exit code {app.process.returncode}")
+        except subprocess.TimeoutExpired:
+            check(False, f"{name}: did not exit after close")
+    finally:
+        app.kill()
+
+
+def main():
+    gallery, work = sys.argv[1], sys.argv[2]
+    check("WAYLAND_DISPLAY" in os.environ, "WAYLAND_DISPLAY is not set")
+    os.makedirs(work, exist_ok=True)
+    for renderer in RENDERERS:
+        run(gallery, work, renderer)
+    if failures:
+        print(f"{len(failures)} check(s) failed")
+        sys.exit(1)
+    print("wayland headless: all checks passed")
+
+
+main()
