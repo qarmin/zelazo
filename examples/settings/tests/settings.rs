@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use zelazo_example_settings::{
-    EMAIL_INVALID, Msg, NAME_REQUIRED, STATES, Settings, WINDOW, parse, registry, run, state_harness,
+    EMAIL_INVALID, Msg, NAME_REQUIRED, Profile, STATES, Settings, WINDOW, parse, registry, run, state_harness,
 };
 use zelazo_ir::NodeKey;
 use zelazo_raster_cpu::{Frame, compare};
@@ -314,4 +314,46 @@ fn every_state_is_clean_in_english_and_in_the_longer_pseudo_locale() {
         .unwrap();
     h.send(Msg::Locale("en".to_owned()));
     assert_eq!(text_of(&mut h, "name-error").as_deref(), Some("Enter your name"));
+}
+
+fn filled(profile: Profile) -> Harness<Settings> {
+    Harness::new(Settings {
+        name: "Anna".to_owned(),
+        email: "anna@example.com".to_owned(),
+        profile,
+        ..Settings::default()
+    })
+    .theme(Theme::dark())
+    .size(WINDOW.0, WINDOW.1)
+}
+
+#[test]
+fn a_slow_save_stays_in_progress_until_its_latency_passes() {
+    let mut h = filled(Profile::new(300, 0.0).unwrap());
+    h.click("save").unwrap();
+    h.click("confirm-ok").unwrap();
+    h.advance(200);
+    assert_eq!((h.app().saving.is_some(), h.app().saved), (true, false));
+    h.advance(150);
+    assert_eq!((h.app().saving, h.app().saved), (None, true));
+    h.assert_clean();
+}
+
+#[test]
+fn a_failing_save_shows_the_error_and_a_retry_may_succeed() {
+    let mut h = filled(Profile::new(50, 1.0).unwrap());
+    h.click("save").unwrap();
+    h.click("confirm-ok").unwrap();
+    h.advance(60);
+    assert_eq!(
+        (h.app().saving, h.app().saved, h.app().save_failed),
+        (None, false, true)
+    );
+    assert_eq!(
+        text_of(&mut h, "save-failed-note").as_deref(),
+        Some("Nie udało się zapisać")
+    );
+    h.send(Msg::Go(zelazo_example_settings::Page::About));
+    h.send(Msg::Go(zelazo_example_settings::Page::Profile));
+    h.assert_clean();
 }

@@ -341,7 +341,7 @@
 | data_storer compares the uploaded animation tapes (`<screen>[.<name>].tape.json`, a format of its own any toolkit can write): a screen's card lists under "Motion" how its animations changed (settling moment, timing, start and end values, the moment a curve strays furthest, animations that appeared or disappeared), and plots each channel that differs for both sides on one time axis, and a `motion changed` chip shows those screens whatever their pixels (`tools/data_storer/src/tapes.rs`, test `animation_tapes_sent_next_to_the_images_are_compared_in_words`) | ✓ |
 | Screen description next to the image in data_storer (`<screen>.elements.json` written by `tools/visual` from `tree.json`; the comparison page says in words what changed: move, size, text, state, color, an element appeared or disappeared) | ✓ |
 | `stable_benchmark` (A-B-A, builds cached per commit, a report with noise) | ✓ |
-| `settings` | ✓ |
+| `settings`, with a delay profile for its save request as the reference for `BEST_PRACTICES.md` section 4: `--latency MS` and `--fail-rate 0..1` (a hash of the request number decides which fail, so a run repeats; the delay runs on the application clock through `Task::after`), the screen state `profile__save_failed` | ✓ |
 | `editor` | ✓ |
 | `camera_wall` | ✓ |
 | `file_table` | ✓ |

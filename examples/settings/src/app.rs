@@ -7,6 +7,7 @@ use zelazo_widgets::{
     select_list, separator, spacer, switch, text_input,
 };
 
+use crate::service::Profile;
 use crate::tr::{self, ids};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +30,7 @@ pub enum Msg {
     Cancel,
     Progress(f32),
     Saved,
+    SaveFailed,
     /// One of `tr::LOCALES`; an unknown one shows Polish.
     Locale(String),
 }
@@ -50,6 +52,10 @@ pub struct Settings {
     pub dialog_open: bool,
     pub saving: Option<f32>,
     pub saved: bool,
+    pub save_failed: bool,
+    pub profile: Profile,
+    /// Save requests so far; the profile decides from the number whether one fails.
+    pub attempts: u32,
     /// One of `tr::LOCALES`.
     pub locale: String,
 }
@@ -67,6 +73,9 @@ impl Default for Settings {
             dialog_open: false,
             saving: None,
             saved: false,
+            save_failed: false,
+            profile: Profile::current(),
+            attempts: 0,
             locale: tr::default_locale().to_owned(),
         }
     }
@@ -112,13 +121,27 @@ impl App for Settings {
                 self.dialog_open = false;
                 self.saving = Some(0.0);
                 self.saved = false;
-                return Task::run(|| Msg::Saved);
+                self.save_failed = false;
+                self.attempts += 1;
+                let answer = if self.profile.fails(self.attempts) {
+                    Msg::SaveFailed
+                } else {
+                    Msg::Saved
+                };
+                if self.profile.latency_ms == 0 {
+                    return Task::run(move || answer);
+                }
+                return Task::after(self.profile.latency(), answer);
             }
             Msg::Cancel => self.dialog_open = false,
             Msg::Progress(value) => self.saving = Some(value),
             Msg::Saved => {
                 self.saving = None;
                 self.saved = true;
+            }
+            Msg::SaveFailed => {
+                self.saving = None;
+                self.save_failed = true;
             }
             Msg::Locale(locale) => self.locale = locale,
         }
@@ -248,6 +271,9 @@ impl Settings {
         }
         if self.saved {
             body.push(muted("saved-note", self.tr(ids::SAVED)));
+        }
+        if self.save_failed {
+            body.push(error_text("save-failed-note", self.tr(ids::SAVE_FAILED)));
         }
         body.push(separator("profile-rule"));
         body.push(row(

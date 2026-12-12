@@ -11,6 +11,7 @@ email-invalid = Enter a valid e-mail address
 newsletter = Send me news
 saving = Saving...
 save-progress = Saving progress
+save-failed = Saving failed
 saved = Saved
 save = Save
 appearance-title = Appearance

@@ -8,6 +8,7 @@ use zelazo_theme::{Builtin, Theme};
 
 use crate::app::Settings;
 use crate::screens::{WINDOW, registry, state_harness};
+use crate::service::Profile;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CliError {
@@ -85,6 +86,7 @@ pub enum Command {
 pub const USAGE: &str = "usage:
   settings --list
   settings --screen <screen>__<state> [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH] [--scale S] [--png FILE] [--tree FILE] [--stats FILE] [--poses STEM] [--tape FILE [--tape-input JSON] [--tape-ms N]]
+  settings ... [--latency MS] [--fail-rate 0..1]    delay and share of errors of the save service, for every mode below
   settings --capture-all DIR [--window WxH] [--scale S]    every state in every theme, also at S pixels a unit
   settings --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]... [--explore-only KEY]... [--screen <screen>__<state>] [--theme NAME] [--window WxH]
     the explorer (zelazo_test::Explore) without a window: only what a user can reach, checked after every step
@@ -102,6 +104,8 @@ zelazo_ir::named_enum! {
         Locale => "--locale",
         CaptureAll => "--capture-all",
         Scale => "--scale",
+        Latency => "--latency",
+        FailRate => "--fail-rate",
     }
 }
 
@@ -109,6 +113,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
     let mut args = args.into_iter();
     let mut common = Common::default();
     let (mut id, mut capture, mut list, mut scale) = (None, None, false, 1.0_f32);
+    let (mut latency, mut fail_rate) = (0_u64, 0.0_f64);
     while let Some(arg) = args.next() {
         if common.take(&arg, &mut args)? {
             continue;
@@ -126,6 +131,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
                 }
             }
             Flag::CaptureAll => capture = Some(PathBuf::from(cli::value(&arg, &mut args)?)),
+            Flag::Latency => latency = cli::parsed(&arg, &mut args)?,
+            Flag::FailRate => fail_rate = cli::parsed(&arg, &mut args)?,
             Flag::Scale => {
                 scale = cli::parsed(&arg, &mut args)?;
                 if !(scale.is_finite() && (0.5..=4.0).contains(&scale)) {
@@ -137,6 +144,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
     if common.help {
         return Ok(Command::Help);
     }
+    Profile::new(latency, fail_rate)
+        .ok_or_else(|| CliError::Usage(format!("--fail-rate {fail_rate}: from 0 to 1")))?
+        .make_current();
     let tape = common.tape_request()?;
     let theme = match common.theme {
         None => Builtin::Dark,

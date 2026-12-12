@@ -50,7 +50,7 @@ fn stdio_session_drives_the_app_over_pipes() {
         .pointer("/result/list")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
-    assert_eq!(listed, 8);
+    assert_eq!(listed, 9);
 
     drop(child.stdin.take());
     assert!(child.wait().expect("wait").success());

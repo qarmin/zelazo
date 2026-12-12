@@ -12,6 +12,7 @@ email-invalid = Podaj poprawny adres e-mail
 newsletter = Wysyłaj mi wiadomości
 saving = Zapisywanie...
 save-progress = Postęp zapisu
+save-failed = Nie udało się zapisać
 saved = Zapisano pomyślnie
 save = Zapisz
 appearance-title = Wygląd
