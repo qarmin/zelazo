@@ -64,6 +64,7 @@ mod overshoot;
 mod pager;
 mod pages;
 mod pan;
+mod photo_wall;
 mod picture_box;
 mod pointer_up;
 mod polyline;
