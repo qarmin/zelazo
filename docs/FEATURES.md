@@ -4,6 +4,10 @@
 |---|---|
 | Typed API and IR with validation | ✓ |
 | Diagnostics instead of panics | ✓ |
+| `Modifiers::alt` and `meta` (the logo key) from the window, the harness and the protocol (`modifiers` of `key` and `click`); a character key with either held is a shortcut and types nothing | ✓ |
+| `Harness::wait_until(timeout, |app| ..)` for what other threads send, `Harness::assert_no_visual_change(|ui| ..)` for an input that must leave every pixel alone | ✓ |
+| A node that listens only to the wheel is not lit by the pointer (`Listens::highlights`) | ✓ |
+| `Button::align(TextAlign)`, `Button::with_icon(icon)`, a button label that ends in an ellipsis when it does not fit; `dialog_with_width` | ✓ |
 | Missing glyph diagnostic (`W-RENDER-004`) | ✓ |
 | System fonts as a fallback in the window (CJK, symbols) | ✓ |
 | Application's own fonts (`Harness::add_font`) | ✓ |

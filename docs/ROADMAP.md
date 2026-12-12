@@ -11,6 +11,26 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 - Video from GPU memory on the remaining paths (`GUIDE.md` "Video from an external decoder" has what works): Windows D3D11/D3D12 shared handles, as `WgpuPlanes` an application makes through wgpu-hal's DX12 or another type a `GpuSurface::native` returns. A macOS `IOSurface` needs nothing more from zelazo: an application can make Metal textures of VideoToolbox's planes on the window's `WgpuDevice` and hand them over as `WgpuPlanes`; not yet run on a Mac. The frames have to be tested on real hardware decoders (VA-API, V4L2 on the i.MX6 and i.MX8), not only on llvmpipe: which drivers take the planes one by one and which only the whole frame (`ZELAZO_DMABUF=whole` compares the two), whether tiled modifiers of the VPUs import, and how many decoded surfaces stay held by the renderers at once. The wgpu DMA-BUF import (`crates/zelazo-gpu/src/scene/dmabuf.rs`) and the EGL one (planes and whole) take linear buffers on Intel Tiger Lake (ANV, iris): the tests make real DMA-BUFs with udmabuf (`tests/common/udmabuf.rs`, needs `/dev/udmabuf` readable) and every format is imported and equals the reference; a VA-API decoder's Y-tiled NV12 surfaces (iHD, `I915_FORMAT_MOD_Y_TILED`, 4K JPEG through an application's hardware decoder) are imported on wgpu and glow, 120 of 120 frames, window against reference max delta 21 and no visible pixel; still open there: compressed (CCS) modifiers and the VPUs of the i.MX6 and i.MX8; an RGBA DMA-BUF is still downloaded on wgpu.
 - winit 0.31 (the beta is fine), once `accesskit_winit` supports it: its latest 0.34.3 needs winit 0.30, and two winit versions must not land in `Cargo.lock`.
 
+## Needs of applications (found porting a file manager)
+
+- `VirtualList::on_visible(|range| Msg)`, so thumbnails load for the visible items only and a resize without scrolling refreshes the range; today the view writes the geometry to a shared cell and `on_scroll` reads it.
+- A virtualized grid (`virtual_grid`) with `scroll_to` by item index and keyboard steps by row and column; today a grid of thumbnails is a `virtual_list` of rows whose cell count the application computes from `cx.viewport`.
+- `Task::stream(|sender| ..)` for work that sends many messages (progress, batches of results), and `run_app(..).with_inbox(&inbox)`, so no `Inbox` has to be cloned before `run_app` and attached in the `prepare` closure.
+- `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key.
+- `Task::set_title`: the window title follows the application (the current path).
+- Outgoing file drag and a file clipboard (`text/uri-list`, `x-special/gnome-copied-files`), and a native file chooser; `Task::copy_to_clipboard` is text only and `on_files` only receives.
+- Rubber-band selection: `on_drag_start` and `on_drag_end` with positions and `Drag` that carries the modifiers (Ctrl at the start), and a `selection_band` widget.
+- `tabs` as a bar only, with a close element and icons per tab; `table` with icons in cells, selection of several rows, virtualized custom rows and columns resized by the pointer.
+- Clamping text to N lines (`text_max_lines`) next to `Ellipsis`; a grid of file names wants two lines.
+- A legible default look of a selected `ListItem` in the dark theme (`surface-selected` is nearly invisible next to `surface`).
+- Optional fallback fonts for CJK and emoji (a Noto subset behind a cargo feature, or an explicit fontconfig fallback), so a file name in any script draws without the user having such fonts; `MissingGlyph` is reported today.
+- Layout shorthands on `Element` (`.grow()`, `.width(px)`, `.padding(..)`, `.fill()`) and `Element::text(..).ellipsis()`.
+- A minimum size of a `split_view` pane from its content, so a narrow pane does not overflow.
+- The `EventNotSupportedByRole` diagnostic names the roles that accept the event (`role_accepts` is in the API).
+- A one-line `Element::text` in a container of fixed height warns, or clips by default, instead of wrapping into a taller box; the explorer reports it as `ContentOverflows` today.
+- `Key::Char` normalized for keys with Shift (`Ctrl` and plus arrives as `'='` or `'+'` by layout).
+- A Wayland headless test of the window (`weston --backend=headless`) next to the Xvfb one.
+
 ## Performance
 
 Numbers from the laptop run of 2026-11-19 (`performance_analysis.md`) and the i.MX6.

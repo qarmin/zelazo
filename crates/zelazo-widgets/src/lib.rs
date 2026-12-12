@@ -51,7 +51,7 @@ pub use color_picker::{ColorInput, ColorPickerState, PALETTE, color_picker};
 pub use color_square::{HUE_HEIGHT, SQUARE_HEIGHT, SQUARE_WIDTH, from_hsv, to_hsv};
 pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month, is_leap};
 pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key, date_picker};
-pub use dialog::{DIALOG_WIDTH, dialog};
+pub use dialog::{DIALOG_WIDTH, dialog, dialog_with_width};
 pub use dock::{DOCK_TAB_HEIGHT, DOCK_TAB_WIDTHS, DockTabs, dock, drop_zone};
 pub use dock_float::Floating;
 pub use dock_layout::{DOCK_LAYOUT_FORMAT, DockLayoutError};

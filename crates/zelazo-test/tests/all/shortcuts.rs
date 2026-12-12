@@ -224,7 +224,9 @@ fn alt_and_logo_shortcuts_are_heard_and_type_nothing() {
                 cx,
                 "root",
                 Space::Md,
-                [text_input(cx, "name", "Name", "").build().on_input(|_| ('?', Modifiers::NONE))],
+                [text_input(cx, "name", "Name", "")
+                    .build()
+                    .on_input(|_| ('?', Modifiers::NONE))],
             )
             .on_shortcut(|key, modifiers| match key {
                 Key::Char(letter) if modifiers.is_command() => Some((letter, modifiers)),

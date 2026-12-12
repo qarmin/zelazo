@@ -115,6 +115,18 @@ States that belong to the application (disabled, checked, in error, a dialog ope
 
 A selector by what is visible (`Find::text("Save").within("dialog")`) reads better than a key and catches a caption change; a key is more reliable for nodes without text. An assertion on `before.diff(&after).lines()` checks the whole effect of an input in one comparison.
 
+### Pitfalls from a ported file manager
+
+- **Timers and other threads in tests.** `Task::after` and `Task::timer` do not fire in `settle()`; move the clock with `ui.advance(ms)`. What another thread sends (a file watcher, a worker through an `Inbox`) arrives in real time, so wait with `ui.wait_until(timeout, |app| condition)` instead of a loop of your own: it advances the clock 10 ms and sleeps 10 ms between looks.
+- **Nothing may change by accident.** `ui.assert_no_visual_change(|ui| ui.hover("key").unwrap())` compares the frame before and after an input pixel by pixel; follow an input that starts a transition with `ui.advance(..)` inside the closure. A node that only listens to the wheel (`on_scroll`) is not lit by the pointer (no `-hover` or `-pressed` colors); any other listener lights its fill.
+- **Keys of virtual lists.** The slot of a `virtual_list` keyed `grid` is keyed `grid-row-{i}`: never give a child of such a list a key with `-row-` in it (`DuplicateKey`). Keys are global in the window, so two panels showing the same list need a prefix per panel in every key.
+- **Explorer and destructive shortcuts.** The explorer presses Delete and Backspace on focused nodes. `Element::destructive` covers the node and what is in it, not an `on_shortcut` on the root; an application that works on real files needs its own guard (a `cfg(test)` check that refuses a path outside the test directory).
+- **Logging on stdout breaks the protocol.** `tracing_subscriber::fmt()` writes to stdout by default; with `--stdio` or `--mcp` use `.with_writer(std::io::stderr)`.
+- **Text wraps by default**, also in a cell of a row of fixed height: mark a one-line cell `text_overflow(Ellipsis)`. A button label already does it, and `Button::align(TextAlign::Start)` and `Button::with_icon(icon)` build a left-aligned entry with an icon.
+- **Alt and the logo key.** `Modifiers` has `alt` and `meta`; a character key with either held (`Modifiers::is_command`) reaches `on_shortcut` and `on_key` and types nothing into a field. Ctrl with Alt together is AltGr on Windows and types its character.
+- **A wider dialog.** `dialog_with_width(cx, key, title, width, body)` when a row of radio buttons or a long label does not fit in `DIALOG_WIDTH`.
+- **No compositor.** When `Could not find wayland compositor` appears, look at `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` of the process (a mock mode that changes the environment breaks it).
+
 ## On a weak device
 
 What a slow CPU and GPU (an i.MX6 with Vivante GC2000+) asks for, each a choice of the application or of the environment:

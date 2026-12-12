@@ -49,6 +49,7 @@ mod typed_api;
 mod undo;
 mod video;
 mod video_stats;
+mod waiting;
 mod window_stats;
 mod windows;
 

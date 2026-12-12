@@ -99,6 +99,18 @@ impl EventKinds {
             != 0
     }
 
+    /// Whether the pointer over the node or on it lights it (the `-hover` and `-pressed` colors): it is interactive
+    /// and listens for more than the wheel, which is no reason to highlight a list the pointer merely crosses.
+    pub const fn highlights(self) -> bool {
+        self.0
+            & !(EventKind::Shortcut.bit()
+                | EventKind::KeyUp.bit()
+                | EventKind::Files.bit()
+                | EventKind::Pinch.bit()
+                | EventKind::Scroll.bit())
+            != 0
+    }
+
     pub const fn contains(self, kind: EventKind) -> bool {
         self.0 & kind.bit() != 0
     }
