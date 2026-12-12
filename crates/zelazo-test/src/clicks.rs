@@ -170,6 +170,8 @@ impl HarnessCore {
             dy,
             width,
             height,
+            modifiers: self.press_modifiers,
+            started: !self.dragged,
         };
         self.dragged = true;
         let sent = self.dispatch(&pressed, &EventData::Drag(drag));

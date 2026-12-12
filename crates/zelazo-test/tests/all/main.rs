@@ -74,6 +74,7 @@ mod read_only;
 mod reveal_focus;
 mod round_clip;
 mod row_hover;
+mod rubber_band;
 mod same_room;
 mod scroll_axes;
 mod scroll_bar;

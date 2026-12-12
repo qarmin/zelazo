@@ -24,6 +24,7 @@ mod picture;
 mod progress;
 mod radio;
 mod rows;
+mod selection_band;
 mod slider;
 mod snackbar;
 mod spin_box;
@@ -70,6 +71,7 @@ pub use picture::picture_box;
 pub use progress::progress_bar;
 pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
 pub use rows::RowBlock;
+pub use selection_band::{Band, selection_band};
 pub use slider::{SLIDER_HEIGHT, Slider, Steps, slider};
 pub use snackbar::{
     SNACKBAR_MAX_WIDTH, Snack, SnackEnd, SnackId, SnackbarInput, SnackbarOutcome, SnackbarTime, Snackbars, snackbar,

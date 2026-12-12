@@ -68,7 +68,8 @@ impl Modifiers {
 
 /// A pointer movement with the button held, delivered to the node the press started on even when the pointer has
 /// left it. `x` and `y` are relative to that node's top-left corner, `dx` and `dy` are the step since the last event;
-/// `width` and `height` are the node's size, what a stretched slider maps the pointer along.
+/// `width` and `height` are the node's size, what a stretched slider maps the pointer along. A drag ends with
+/// `Element::on_drop`, which carries the same fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DragMove {
     pub x: f32,
@@ -77,6 +78,10 @@ pub struct DragMove {
     pub dy: f32,
     pub width: f32,
     pub height: f32,
+    /// The modifiers held when the button went down (Ctrl at the start of a rubber band adds to the selection).
+    pub modifiers: Modifiers,
+    /// The first step of this drag: where the pointer went down is a step back by `dx` and `dy`.
+    pub started: bool,
 }
 
 /// The value of a node with `Pan::Value` after a step of a drag or of the glide that follows a release at speed;
