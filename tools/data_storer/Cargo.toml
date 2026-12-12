@@ -35,10 +35,10 @@ strip = "none"
 debug-assertions = false
 
 # maximum release (shipping). VERY slow to compile (fat LTO + codegen-units = 1).
-# WARNING: panic = "abort" means panics are NOT caught — they abort the whole process,
+# WARNING: panic = "abort" means panics are NOT caught - they abort the whole process,
 # and panic::catch_unwind can't recover from them. Do NOT use this profile when:
 #   - compile times matter (iteration, CI without big caches), or
-#   - the app processes external/untrusted input (parsers, decoders, etc. that may panic) —
+#   - the app processes external/untrusted input (parsers, decoders, etc. that may panic) -
 #     a single panic kills the entire application instead of being recoverable.
 [profile.fastest]
 inherits = "release"
