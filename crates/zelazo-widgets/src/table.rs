@@ -10,7 +10,7 @@ use zelazo_ir::{
 
 use crate::rows::RowBlock;
 use crate::style::{colored, list_frame, token};
-use crate::table_state::{MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, table_key};
+use crate::table_state::{CellAt, MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, table_key};
 
 /// Width of the grip on a column's right edge that a drag resizes it with.
 const GRIP: f32 = 7.0;
@@ -32,13 +32,6 @@ pub struct Table<'a> {
     in_selection: Option<Box<dyn Fn(usize) -> bool + 'a>>,
     disabled: bool,
     rows: Rows,
-}
-
-/// The column a cell of [`Table::build_cells`] is in.
-#[derive(Clone, Copy, Debug)]
-pub struct CellAt<'a> {
-    pub index: usize,
-    pub key: &'a str,
 }
 
 /// The heights of a table's header and of each of its rows.

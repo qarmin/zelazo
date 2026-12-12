@@ -476,36 +476,12 @@ fn check<Msg>(root: &Node, handlers: &Handlers<Msg>) -> Diagnostics {
                 found.push(
                     Diagnostic::new(Code::EventNotSupportedByRole, message)
                         .at(path)
-                        .hint(accepting_roles_hint(kind)),
+                        .hint(crate::event::accepting_roles_hint(kind)),
                 );
             }
         }
     });
     found
-}
-
-const HINT_ROLES: usize = 8;
-
-/// Names the roles that produce `kind`, so the fix is in the message and not in a search of the source.
-fn accepting_roles_hint(kind: EventKind) -> String {
-    let accepting: Vec<&str> = Role::ALL
-        .iter()
-        .filter(|role| role_accepts(**role, kind))
-        .map(|role| role.as_str())
-        .collect();
-    let shown = accepting
-        .iter()
-        .take(HINT_ROLES)
-        .copied()
-        .collect::<Vec<_>>()
-        .join(", ");
-    let more = accepting.len().saturating_sub(HINT_ROLES);
-    let rest = if more > 0 {
-        format!(" and {more} more")
-    } else {
-        String::new()
-    };
-    format!("give the node a role that produces this event ({shown}{rest}), or remove the handler")
 }
 
 #[cfg(test)]

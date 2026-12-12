@@ -321,6 +321,30 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
     }
 }
 
+const HINT_ROLES: usize = 8;
+
+/// Names the roles that produce `kind`, so the fix is in the message and not in a search of the source.
+pub(crate) fn accepting_roles_hint(kind: EventKind) -> String {
+    let accepting: Vec<&str> = Role::ALL
+        .iter()
+        .filter(|role| role_accepts(**role, kind))
+        .map(|role| role.as_str())
+        .collect();
+    let shown = accepting
+        .iter()
+        .take(HINT_ROLES)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let more = accepting.len().saturating_sub(HINT_ROLES);
+    let rest = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    format!("give the node a role that produces this event ({shown}{rest}), or remove the handler")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
