@@ -14,6 +14,7 @@ Desktop-first GUI framework in pure Rust (MIT OR Apache-2.0). Goals: fast compil
 - `docs/DECISIONS.md` all design decisions and general rules; **start here**.
 - `docs/ARCHITECTURE.md` crates, data flow, formats, diagnostics, determinism.
 - `docs/WORKFLOW.md` `just` commands, how to add a widget, a diagnostic code, a token, a screen state; pitfalls that already cost time.
+- `docs/BEST_PRACTICES.md` the recommended way to build an application: features, repository layout, real and mock builds, the `justfile` vocabulary, code style, verification with data_storer, rules for agents to copy into an application's `CLAUDE.md`.
 - `docs/GUIDE.md` how to build an application; `docs/APP_STRUCTURE.md` how to split a large application into crates and test a screen without services.
 - `docs/AGENTS.md` the path for an agent driving an app (`tree` with a filter, `find`, `diff`, `wait`, what errors mean); `docs/PROTOCOL.md` the control protocol; `docs/DEBUGGING.md` how to hunt a bug in an application.
 - `docs/DEBUG_AND_REGRESSION_GUIDE.md` every switch for looking into an application (options, environment variables, protocol by question) and the practice against regressions (reproducible screenshots, a screen for every widget state, comparing pixels, tree, numbers and renderers, what to do with a difference).
