@@ -110,10 +110,20 @@ fn report_overflow(
         Some((child, _)) => diagnostic.with("furthest_out", DataValue::Text(child.key.as_str().to_owned())),
         None => diagnostic,
     };
+    let is_text = |node: &Node| matches!(node.kind, Primitive::Text(_));
+    let text_reaches_out = culprit
+        .and_then(|(child, _)| source.find(&child.key))
+        .map_or_else(|| source.children.iter().any(is_text), is_text);
+    let hint = if text_reaches_out {
+        "set overflow to clip or scroll, give the box more room, or keep the text on one line with `Element::ellipsis()` \
+         (`TextOverflow::Ellipsis` or `Clip`)"
+    } else {
+        "set overflow to clip or scroll, give the box more room, or let it shrink"
+    };
     found.push(
         diagnostic
             .at(&node.path)
-            .hint("set overflow to clip or scroll, give the box more room, or let it shrink")
+            .hint(hint)
             .with("overflow_x", DataValue::Float(f64::from(node.max_scroll.width)))
             .with("overflow_y", DataValue::Float(f64::from(node.max_scroll.height))),
     );

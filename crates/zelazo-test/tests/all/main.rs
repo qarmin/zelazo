@@ -59,6 +59,7 @@ mod moved_child;
 mod named_timers;
 mod on_screen_keyboard;
 mod over_window;
+mod overflow_hint;
 mod overshoot;
 mod pager;
 mod pages;
