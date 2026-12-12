@@ -24,7 +24,9 @@ pub struct SystemPlatform {
 }
 
 enum Desktop {
+    #[cfg(feature = "clipboard")]
     Untried,
+    #[cfg(feature = "clipboard")]
     Connected(arboard::Clipboard),
     Absent,
 }
@@ -32,7 +34,10 @@ enum Desktop {
 impl SystemPlatform {
     pub fn new() -> Self {
         Self {
+            #[cfg(feature = "clipboard")]
             desktop: Desktop::Untried,
+            #[cfg(not(feature = "clipboard"))]
+            desktop: Desktop::Absent,
             fallback: MemoryPlatform::default(),
         }
     }
@@ -42,6 +47,7 @@ impl SystemPlatform {
         self.connected().is_some()
     }
 
+    #[cfg(feature = "clipboard")]
     fn connected(&mut self) -> Option<&mut arboard::Clipboard> {
         if matches!(self.desktop, Desktop::Untried) {
             self.desktop = arboard::Clipboard::new().map_or(Desktop::Absent, Desktop::Connected);
@@ -50,6 +56,12 @@ impl SystemPlatform {
             Desktop::Connected(clipboard) => Some(clipboard),
             Desktop::Untried | Desktop::Absent => None,
         }
+    }
+
+    #[cfg(not(feature = "clipboard"))]
+    #[expect(clippy::unused_self, reason = "the same signature as with the clipboard")]
+    fn connected(&mut self) -> Option<&mut ()> {
+        None
     }
 }
 
@@ -63,13 +75,19 @@ impl Platform for SystemPlatform {
     fn clipboard_text(&mut self) -> Option<String> {
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
+            #[cfg(feature = "clipboard")]
             Some(system) => system.get_text().ok().filter(|text| !text.is_empty()),
+            #[cfg(not(feature = "clipboard"))]
+            Some(()) => None,
             None => self.fallback.clipboard_text(),
         }
     }
 
     fn set_clipboard_text(&mut self, text: &str) {
+        #[cfg(feature = "clipboard")]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
+        #[cfg(not(feature = "clipboard"))]
+        let stored = false;
         if !stored {
             // The desktop refused, so from now on this process is the only place the text is.
             self.desktop = Desktop::Absent;

@@ -2,9 +2,22 @@
 //! protocol use, and the frame goes to the screen through wgpu on a render thread. Nothing is drawn while nothing
 //! happens.
 
+#[cfg(not(any(feature = "wgpu", feature = "glow", feature = "cpu")))]
+compile_error!("zelazo-shell needs at least one renderer feature: `wgpu`, `glow` or `cpu`");
+
+#[cfg(all(
+    unix,
+    not(target_vendor = "apple"),
+    not(target_os = "android"),
+    not(any(feature = "x11", feature = "wayland"))
+))]
+compile_error!("zelazo-shell needs a display server feature on Linux and the BSDs: `x11` or `wayland`");
+
 #[cfg(feature = "accessibility")]
 pub mod access;
 mod blink;
+#[cfg(any(feature = "cpu", feature = "glow"))]
+mod buffer_age;
 pub mod cli;
 mod clicks;
 mod control;
@@ -21,6 +34,7 @@ mod platform;
 mod preferences;
 mod render;
 mod session;
+#[cfg(feature = "cpu")]
 mod soft;
 mod startup;
 mod theme_watch;

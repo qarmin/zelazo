@@ -12,9 +12,9 @@ use zelazo_text::SharedText;
 use zelazo_theme::Color;
 use zelazo_video::RenderDevice;
 
+use crate::buffer_age::stale_regions;
 use crate::frame::{Content, Frame};
 use crate::painter::{MAX_SCISSORED_REGIONS, Report, Shown, micros};
-use crate::soft::stale_regions;
 
 /// Draws the display list with OpenGL (glow) into a frame texture and copies that to the window: the path for
 /// devices whose driver wgpu cannot use.

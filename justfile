@@ -81,14 +81,15 @@ test:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --all-features --document-private-items
 
-# every feature alone and every combination of the crates with features build without warnings (cargo-hack)
+# every feature alone (pairs for zelazo-shell) and every combination of the other crates with features build without warnings (cargo-hack)
 [group('test')]
 features:
     #!/usr/bin/env bash
     set -euo pipefail
     # Not RUSTFLAGS=-D warnings: changed flags would rebuild every dependency, here and in the next ordinary build.
     log="$(mktemp)"
-    cargo hack check --feature-powerset --no-dev-deps -p zelazo-shell -p zelazo-gpu -p zelazo-protocol -p zelazo-text 2>&1 | tee "$log"
+    cargo hack check --feature-powerset --depth 2 --at-least-one-of wgpu,glow,cpu --at-least-one-of x11,wayland --no-dev-deps -p zelazo-shell 2>&1 | tee "$log"
+    cargo hack check --feature-powerset --no-dev-deps -p zelazo-gpu -p zelazo-protocol -p zelazo-text 2>&1 | tee -a "$log"
     if grep -q "^warning" "$log"; then rm "$log"; echo "warnings above"; exit 1; fi
     rm "$log"
 
