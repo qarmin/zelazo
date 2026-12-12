@@ -210,7 +210,7 @@ FRONTENDS = {
     frontend.name: frontend
     for frontend in [
         zelazo_frontend(),
-        # The same binary with mimalloc as the global allocator: GUIDE.md recommends it, this keeps the gain measured
+        # The same binary with mimalloc as the global allocator: BEST_PRACTICES.md recommends it, this keeps the gain measured
         zelazo_frontend("zelazo-mimalloc", ("mimalloc",)),
         spike("egui", "0.37", no_backends=("cpu",)),
         spike("iced", "0.14"),

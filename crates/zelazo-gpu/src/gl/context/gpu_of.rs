@@ -49,7 +49,7 @@ impl GpuOf {
 }
 
 /// The DRM render node of the device behind `display`. Not glutin's `Display::device`: it asserts on a display
-/// without a device (Mesa on Xvfb), which panics a debug build (`TO_REPORT.md` EN-13).
+/// without a device (Mesa on Xvfb), which panics a debug build (`EXTERNAL_DEPS.md` EN-13).
 pub(super) fn display_render_node(display: &Display) -> Option<PathBuf> {
     const EGL_EXTENSIONS: i32 = 0x3055;
     const EGL_DEVICE_EXT: i32 = 0x322C;
@@ -84,7 +84,7 @@ pub(super) fn display_render_node(display: &Display) -> Option<PathBuf> {
 }
 
 /// The render node `warm_up` read from the same EGL display, before getting it again made Mesa forget its device
-/// (`TO_REPORT.md` EN-15).
+/// (`EXTERNAL_DEPS.md` EN-15).
 fn warmed_render_node(display: &Display) -> Option<PathBuf> {
     let RawDisplay::Egl(raw) = display.raw_display();
     WARMED
@@ -96,7 +96,7 @@ fn warmed_render_node(display: &Display) -> Option<PathBuf> {
 }
 
 /// The render node of the only GPU EGL lists, for a hardware context whose display names no device, as one that
-/// another library got again (`TO_REPORT.md` EN-15). With more than one GPU the node stays unknown.
+/// another library got again (`EXTERNAL_DEPS.md` EN-15). With more than one GPU the node stays unknown.
 fn only_render_node() -> Option<PathBuf> {
     let mut nodes = Device::query_devices()
         .ok()?

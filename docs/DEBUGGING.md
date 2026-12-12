@@ -1,8 +1,13 @@
-# Finding bugs in a zelazo application
+# Debugging and regressions
 
-The order that gave an answer fastest in the device application port (150 screens, pixel for pixel against the reference). Every step works without a window and without an X server; a window is needed only in the last one. Protocol methods: `docs/PROTOCOL.md`, the agent path: `docs/AGENTS.md`, comparing screens: `docs/SCREEN_COMPARISON.md`. Every option, environment variable and method in one table, and the practice against regressions: `docs/DEBUG_AND_REGRESSION_GUIDE.md`.
+How to look into a zelazo application and how to keep a screen from changing unnoticed: the order of questions that finds a bug fastest, every switch there is, and the practice against regressions. Every step works without a window and without an X server; a window is needed only in the last one. Protocol methods: `PROTOCOL.md`, the agent path: `DRIVING_APPS.md`, comparing screens: `SCREEN_TESTING.md`.
 
-## 1. What the framework already knows: diagnostics
+## Finding a bug
+
+The order that gave an answer fastest in the device application port (150 screens, pixel for pixel against the reference).
+
+
+### 1. What the framework already knows: diagnostics
 
 Every frame collects diagnostics (`Diagnostic` with a code, a node path and a hint) instead of panicking. A harness test fails when any is left (`Harness::assert_clean`, exceptions explicitly via `allow(Code::...)`), and the protocol returns them with the `diagnostics` method. The most common ones when porting a layout "to the pixel":
 
@@ -16,7 +21,7 @@ Every frame collects diagnostics (`Diagnostic` with a code, a node path and a hi
 
 When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed from scratch): if the symptom disappears, it is a frame memory bug in the framework. `ZELAZO_CHECK_MEMORY=1` keeps the memory and compares every window frame with one from scratch, so the first stale frame is reported as `E-APP-005` (in the log and in `diagnostics`) while you click through.
 
-## 2. What is on the screen: the tree instead of a screenshot
+### 2. What is on the screen: the tree instead of a screenshot
 
 `tree` (protocol) or `Harness::tree()` gives every node with its key, role, name, text, state, rectangle, layer and what covers it. The filters `within`, `interactive`, `text`, `visible`, `on_screen` cut the answer down to a few lines. Questions the tree answers faster than an image:
 
@@ -24,7 +29,7 @@ When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed fro
 - "Where exactly does this text stand?": the `rect` of the text node; layout rounds rectangles to whole pixels, so a shift of 0.25 changes nothing, and 0.5 gives a whole pixel.
 - "Do two widgets have the same key?": the selector returns `Ambiguous` with a list of keys.
 
-## 3. What changed: `diff` after every input
+### 3. What changed: `diff` after every input
 
 After `input` call `diff`: you get sentences about what appeared, disappeared, moved and changed since the last `tree`/`diff` ("label \"Saved\" (banner): text \"Saving\" -> \"Saved\""). A scrolled list is one sentence, a replaced page two. An empty `diff` after a click means the message did not change the view: check `message` in the `input` response (which message `update` received) and the state in `update`.
 
@@ -32,28 +37,233 @@ The same between versions: `cargo run -p zelazo-test --example tree_diff -- old.
 
 Colors are in the tree too, when you ask for them: `tree` and `diff` with `paint: true` give for each node the `fill`, `border` and `ink` of that frame as `#rrggbb[aa]` (after theme, state and with a transition in progress). "The button does not react to hover" or "the focused field has the wrong line color" is checked with one question instead of a screenshot: `button "Login" (welcome-login): fill "#95ccff" -> "#a5d4ff"`. The color question also found, along the way, a state nobody had noticed in the screenshot (a text field lightened under the pointer, 15% white).
 
-On the comparison server (data_storer) the same sentences stand next to every screen of the comparison of two versions: the tool sends a screen description (`<screen>.elements.json`) alongside the image, so a regression like "the button moved down by 2 px" or "the text disappeared" is read in words (`docs/SCREEN_COMPARISON.md`).
+On the comparison server (data_storer) the same sentences stand next to every screen of the comparison of two versions: the tool sends a screen description (`<screen>.elements.json`) alongside the image, so a regression like "the button moved down by 2 px" or "the text disappeared" is read in words (`docs/SCREEN_TESTING.md`).
 
 A widget that looks wrong only in some state (a frame around a field while the finger is on it, a pressed button that grows out of its box, a disabled button that lights up under the pointer): `poses` in the protocol or `Harness::sweep_poses` in a test puts every interactive node through hover, press and keyboard focus and names the fault (`ring_after_pointer`, `paints_outside` with the part and both rectangles, `disabled_reacts`, new `diagnostics`) together with sentences of what changed (`button "Login" (welcome-login): fill "#95ccff" -> "#a5d4ff"`); with pictures it writes a sheet of every node in every state, so a wrong look is seen next to the right ones. `input` `pose` holds one node in one state for `tree {paint: true}` or a `screenshot`.
 
-## 4. Time under control
+### 4. Time under control
 
 The application clock stands still until a test moves it: `Harness::advance(ms)`, in the protocol `clock` with `advance_ms` or `wait` with `advance_ms`. Timers (`Task::after`), holds (`Hold`), tooltips and color transitions happen exactly then. One advance stops the clock at everything that comes due on the way, earliest first, as a window wakes for each: a timer set by the message of a timer fires within the same advance, so a clock ticking every second ticks three times in `advance(3000)` (before, the clock jumped and only the first tick came). A "sometimes does not work" bug usually stops being random once time is an input of the test. Data from threads and services enters one way (`Inbox`), so `wait` on a node pumps it until done or until `timeout_ms`.
 
-## 5. Reproducing a bug: `record` and `replay`
+### 5. Reproducing a bug: `record` and `replay`
 
 An application with `Server::with_replay` returns the message log (`record`), and `replay` plays it back in a fresh application. The log from a session where something went wrong is a ready regression test: effects (`Task`) are skipped, because their results are already in the log. Random input (`Harness::monkey(seed, steps)`, `tests/monkey.rs` in every example) finds panics and `E-APP-005`; the same seed gives the same steps, and the error prints the steps that led to it.
 
 The state a test ended in, or failed in, without changing the test: `ZELAZO_TEST_SHOTS=<dir> cargo test ...` makes every `Harness` write its last frame and tree into `<dir>` when it is dropped (`<test name>.png` and `<test name>.tree.json`; a second harness of the same test gets `-2`, and a test that panicked still leaves its look). `Harness::leave_last_look(dir, stem)` writes the same at any moment of a test.
 
-## 6. Pixels
+### 6. Pixels
 
 Only when the tree matches and the image does not: `--png` of one screen (tens of ms, CPU renderer, identical on x86_64 and aarch64) and a comparison with the reference. Three tools over a plain PNG proved themselves in the port: the percentage of pixels over the tolerance with a heat map (reference, ours, difference side by side), the same crop enlarged 4 times (reference on the left, ours on the right) and the text ink rectangles in both images (first and last row with pixels other than the background): the last one immediately says "our text stands one pixel higher", which is visible neither in the percentage nor to the naked eye. A text shift of a pixel looks like doubled letters in the difference map, thinner text (a different coverage gamma) like an outline alone.
 
 Text: zelazo puts glyph origins on whole pixels vertically and on quarter pixels across (`GLYPH_STEPS`), as egui does. Where a line still sits a pixel off against a reference, shift it with `Style::text_shift` and check size by size.
 
-## 7. The window
+### 7. The window
 
-`--debug-overlay` (or `ZELAZO_DEBUG_OVERLAY=1`, in the protocol `window` with `debug_overlay`) shows the outlines of repainted regions, paint and present time, the time of each stage of the frame (`view`, `layout`, `scene`, `raster`) and the renderer counters (F12 toggles it in every window); the same stage times are `stages` in the `window` method and in `stats.window`, and `Harness::stages` in a test, so a slow frame names its slow stage before any profiler is started (a view that takes milliseconds wants `memo`, a layout that does wants fewer nodes solved - see `kept`; `last_paint_us` far above `layout + scene + raster` is the renderer or the driver). The stages are measured where the frame is built, so they are also right for a frame built while a control request was answered, which `last_paint_us` does not count, and `view` holds every view built since the frame before, which is before the paint began; `--gui --control SOCKET` gives the same protocol on a live window (agent clicks and mouse at once). The switches that change the render path when the bug is visible only in the window (`ZELAZO_RENDERER`, `ZELAZO_RENDER_THREAD`, `ZELAZO_GL_API`, `ZELAZO_PARTIAL_PRESENT`) are in the table of `docs/DEBUG_AND_REGRESSION_GUIDE.md`. `just test-window` runs real windows under Xvfb.
+`--debug-overlay` (or `ZELAZO_DEBUG_OVERLAY=1`, in the protocol `window` with `debug_overlay`) shows the outlines of repainted regions, paint and present time, the time of each stage of the frame (`view`, `layout`, `scene`, `raster`) and the renderer counters (F12 toggles it in every window); the same stage times are `stages` in the `window` method and in `stats.window`, and `Harness::stages` in a test, so a slow frame names its slow stage before any profiler is started (a view that takes milliseconds wants `memo`, a layout that does wants fewer nodes solved - see `kept`; `last_paint_us` far above `layout + scene + raster` is the renderer or the driver). The stages are measured where the frame is built, so they are also right for a frame built while a control request was answered, which `last_paint_us` does not count, and `view` holds every view built since the frame before, which is before the paint began; `--gui --control SOCKET` gives the same protocol on a live window (agent clicks and mouse at once). The switches that change the render path when the bug is visible only in the window (`ZELAZO_RENDERER`, `ZELAZO_RENDER_THREAD`, `ZELAZO_GL_API`, `ZELAZO_PARTIAL_PRESENT`) are in the table of `docs/DEBUGGING.md`. `just test-window` runs real windows under Xvfb.
 
-Every window reports when it opens: build (debug or release), system, CPU, the environment variables that steer windowing and graphics, every graphics backend tried with its error, the one used and what draws. With a `log` logger installed (`log::max_level()` above `Off`) the lines go to it under target `zelazo` (info, warn when the window failed), so they end up in the application's log files; without one they go to stderr prefixed `[zelazo]`; `WindowOptions::startup_report` hands them to a function of the application instead (a logger that keeps only the application's own info lines drops target `zelazo`). When no graphics adapter can be used, or the one found is known to leave the window blank (Vivante GL, `TO_REPORT.md` WG-5), `Renderer::Auto` draws with the CPU renderer and the `drawing:` line says why; `ZELAZO_RENDERER=gpu` fails or uses the adapter anyway. The report also gives the size the window asked for and the size it got; a fixed or borderless window that ends up another size (at start or on a later resize) logs a warning with the difference, since its fixed layout is then cut or padded. On Wayland the shell asks again for the size of such a window right after creating it, because winit fits the first size into the work area less the title bar (`TO_REPORT.md` WI-4). `ZELAZO_QUIET=1` silences them.
+Every window reports when it opens: build (debug or release), system, CPU, the environment variables that steer windowing and graphics, every graphics backend tried with its error, the one used and what draws. With a `log` logger installed (`log::max_level()` above `Off`) the lines go to it under target `zelazo` (info, warn when the window failed), so they end up in the application's log files; without one they go to stderr prefixed `[zelazo]`; `WindowOptions::startup_report` hands them to a function of the application instead (a logger that keeps only the application's own info lines drops target `zelazo`). When no graphics adapter can be used, or the one found is known to leave the window blank (Vivante GL, `EXTERNAL_DEPS.md` WG-5), `Renderer::Auto` draws with the CPU renderer and the `drawing:` line says why; `ZELAZO_RENDERER=gpu` fails or uses the adapter anyway. The report also gives the size the window asked for and the size it got; a fixed or borderless window that ends up another size (at start or on a later resize) logs a warning with the difference, since its fixed layout is then cut or padded. On Wayland the shell asks again for the size of such a window right after creating it, because winit fits the first size into the work area less the title bar (`EXTERNAL_DEPS.md` WI-4). `ZELAZO_QUIET=1` silences them.
+
+
+## Every switch
+
+### Ways to run an application
+
+Every application started through `zelazo_shell` (`run_app`) takes the same options; none of them except `--gui` needs a window or an X server.
+
+| option | what it gives |
+|---|---|
+| `--png FILE` | one frame of the CPU reference renderer, identical on x86_64 and aarch64; tens of milliseconds |
+| `--png FILE --tree FILE.json` | the same frame with its tree (`tree.json`: key, role, name, text, state, rectangle, layer of every node) |
+| `--png FILE --stats FILE.json` | also the frame's numbers (`stats.json`: nodes, commands, glyphs, solved and placed nodes, diagnostics) |
+| `--png FILE --poses STEM` | also `STEM.png` (a row per interactive node: at rest, hovered, pressed, focused) and `STEM.json` (what each pose changed and its faults) |
+| `--png FILE --tape FILE.json [--tape-input JSON] [--tape-ms N] [--tape-strip FILE.png]` | also the animation as numbers after an input of the protocol (or what the screen does by itself): every moving node's place and colors each 16 ms for N ms (1000 by default), and with `--tape-strip` the moving part of the screen at each moment it changed, side by side; compared by `tape_diff` (`docs/SCREEN_TESTING.md`, "Animations") |
+| `--stdio` | the control protocol (JSON-RPC, one request a line) on stdin and stdout |
+| `--mcp` | the same operations as MCP tools |
+| `--gui --control SOCKET` | a real window that also answers the protocol on a Unix socket: mouse and agent at once |
+| `--debug-overlay` | the window with the overlay on from the start (F12 toggles it in any window) |
+| `--still` | the window opens still (`ViewCx::still`): spinning lines and whatever the application animates by itself stand at their first frame, motions answering input still run; a `--png` picture is always still, its `--tape` is not (recording what moves is its point) |
+| `--theme NAME` | another theme of the application |
+| `--window WxH`, `--window-mode fixed\|borderless\|fullscreen`, `--unscaled` | size and kind of the window; `--unscaled` ignores the display's scale (a device with a fixed layout) |
+
+An application adds its own on top; the one worth copying is `--screen <id>` (a registry of screen states, `docs/BEST_PRACTICES.md`), because every tool below then works on any state of the application without clicking to it.
+
+### Environment variables
+
+| variable | effect | reach for it when |
+|---|---|---|
+| `ZELAZO_LAYOUT_MEMORY=0` | every frame is laid out and built from scratch, nothing is kept from the frame before | a frame looks stale: if the symptom goes away, it is a bug of the frame memory in the framework (report it with `record`) |
+| `ZELAZO_CHECK_MEMORY=1` | a window compares every frame with one laid out and built from scratch, as every harness frame in tests does: a difference is `E-APP-005` in the frame's diagnostics and a warning in the log, once per message (`WindowOptions::check_memory`); costs a frame from scratch each time | a frame in a window looks stale and no test reproduces it: leave it on while clicking through, then send the message log (`record`) |
+| `ZELAZO_RENDERER=cpu\|cpu-gl\|gpu\|wgpu\|glow` | what draws the window: the CPU reference frame (through the window's pixel buffer, or with `cpu-gl` as an OpenGL texture), wgpu, or OpenGL through glow | a bug shows only in the window: the first split is CPU against GPU, the second wgpu against glow; `cpu-gl` against `cpu` splits the raster from the way to the screen |
+| `ZELAZO_GL_API=gles3\|gl\|gles2` | the glow path draws at that level of OpenGL only (by default it tries them in that order) | reproducing on a desktop what a device with OpenGL ES 2.0 draws |
+| `ZELAZO_DMABUF=whole` | the glow path imports a decoder's DMA-BUF frames whole first (one external image the driver converts, `samplerExternalOES`) and plane by plane only where that fails | a hardware decoder's frames look wrong or are copied through RAM on a device: compare the two ways the driver offers (`stats.window.imported_frames`) |
+| `ZELAZO_PARTIAL_PRESENT=0` | the glow path copies and swaps whole frames instead of the damaged rectangles | stale rectangles on screen: a driver that misreports the age of its buffers |
+| `ZELAZO_GL_PROGRAM_CACHE=0\|<dir>` | the glow path compiles every program (`0` or `off`) or keeps the linked ones in `<dir>` instead of `~/.cache/zelazo/gl-programs` (`WindowOptions::gl_program_cache`) | a driver suspected of loading a stale binary; a device where only `/tmp` may be written |
+| `ZELAZO_RENDER_THREAD=0` | paint and present on the window's thread | a bug that may be a race between the window and the render thread |
+| `ZELAZO_DEBUG_OVERLAY=1` | the overlay from the start | as `--debug-overlay` |
+| `ZELAZO_CARET_BLINK=0` | the caret is steady (`WindowOptions::caret_blink: CaretBlink::Steady` in code) | comparing the window's pixels with a screenshot |
+| `ZELAZO_CLOCK=frozen` | the application's clock stands from the first frame; only requests move it (`clock`, `wait`, an input with a time), `window {"clock_frozen": false}` lets it run | pictures of a window taken by a script right after it starts |
+| `ZELAZO_GPU_TIME=1` | the GPU time of every frame in `window` and `stats.window`, not only of frames with the debug overlay | whether a screen is GPU-bound, from a script; costs CPU on some drivers (Vivante) |
+| `ZELAZO_STILL=1` | as `--still`; `window {"still": false}` lets it move again | pictures of a live window with a spinner or a clock on screen; with `ZELAZO_CLOCK=frozen` also timers and transitions stand |
+| `ZELAZO_REDUCED_MOTION=1` / `0` | every motion token of the theme jumps (or moves) whatever the system says; `window {"reduced_motion": true}` and `Harness::set_reduced_motion` do the same | a window that must not animate for a user, or to see a screen without its transitions |
+| `ZELAZO_TEXT_SCALE=1.25` | every `type.*` token of the theme that much larger (0.5 to 3) whatever the system says; `window {"text_scale": 1.25}` and `Harness::set_text_scale` do the same | a screen at a user's larger text, to find labels that are cut or overflow |
+| `ZELAZO_SYSTEM_FONTS=0\|1` | `0`: the window uses only the bundled fonts, as tests and screenshots do; `1`: it scans the system's fonts when it opens instead of when a text first lacks a character | the window and the screenshot disagree about a glyph; a hitch on the frame that first shows such a text |
+| `ZELAZO_ACCESSIBILITY=0` | no AccessKit adapter: no connection to the accessibility bus (`WindowOptions::no_accessibility`) | how much memory or startup the accessibility adapter costs on a device; a hang or error that may come from the D-Bus side |
+| `ZELAZO_GL_MERGE=0` | glow on OpenGL ES 2.0 draws a call per run of one class as the quads lie, instead of drawing runs that nothing between them overlaps in one call through an index buffer | a wrong picture on OpenGL ES 2.0 that may come from the order of draw calls |
+| `ZELAZO_MAX_FPS=N` | the window shows at most N frames a second (`WindowOptions::max_frame_rate`); `0` lifts the ceiling an application set | how much CPU fewer frames save on a device; whether a stutter comes from the frame rate |
+| `ZELAZO_CPU_VIDEO=nearest\|bilinear` | the CPU renderer of a window scales video frames by nearest pixels or bilinearly (the reference; `WindowOptions::cpu_video_nearest`) | a video on the `cpu` or `cpu-gl` path that is too slow, or looks blocky |
+| `ZELAZO_PLATFORM=memory\|system` | a clipboard of this process only, or the desktop's; wins over `WindowOptions::platform`, whose default `PlatformKind::Auto` already keeps a window started with `--gui --stdio` in memory | an agent drives a window over a socket on a desktop somebody uses; checking the system clipboard from a window an agent started on stdio |
+| `ZELAZO_CONTROL=SOCKET` | the window serves the control protocol on this Unix socket when its options chose none (`WindowOptions::control`) | driving and reading any application's window (`tree`, `screenshot`, `input`), also one without a `--control` option, e.g. an application built on a library's example |
+| `ZELAZO_QUIET=1` | no startup report | |
+| `ZELAZO_TEST_SHOTS=DIR` | every `Harness` of a test writes its last frame and tree into `DIR` when it is dropped, also in a test that failed | seeing the state a test ended in without changing the test |
+| `ZELAZO_NO_GPU=1` | the tests of `zelazo-gpu` that need a graphics adapter pass without running | a machine with no adapter at all (a software one is enough otherwise) |
+| `ZELAZO_KEEP_SHOTS=1` | some renderer tests leave their frames in `tmp/` | looking at what a GPU test compared |
+| `UPDATE_GOLDEN=1` | golden screenshots of the framework's tests and stored animation tapes (`Tape::check_stored`) are written instead of compared | only deliberately, and after looking at the PNG |
+| `DATA_STORER=host:port` | where `just screens` uploads | |
+
+The startup report of every window (build, system, CPU, the variables above that are set, every graphics backend tried with its error, the one used, what draws and why) is the first thing to read when the window misbehaves on a machine; it goes to the `log` crate under target `zelazo`, or to `WindowOptions::startup_report`.
+
+### The protocol, by question
+
+| question | method |
+|---|---|
+| what is on the screen | `tree` (filters `within`, `interactive`, `text`, `visible` (not hidden), `on_screen` (not hidden and not scrolled or pushed out of the window); `paint: true` adds the colors of that frame); a node is named by key, by index, by point or by what the user sees (`{"find": {"text": ...}}`) |
+| what changed since I last looked | `diff` (sentences; `paint: true` for colors) |
+| what does the framework complain about | `diagnostics` |
+| what did the frame cost | `stats` (nodes, commands, damage, `kept`: how much was taken from the frame before), in a window `window` (frames presented, bytes sent, paint and present time, `stages`: microseconds of view, layout, scene and CPU raster of the last frame, renderer and backend) |
+| what does it look like | `screenshot` (the CPU reference frame, without the overlay; `path` writes a file) |
+| did the GPU draw that | `screenshot {"source": "window"}` in a window: the frame its renderer drew, read back from the graphics card, with `reference: {differing_pixels, visible_pixels, max_delta}` against the reference frame of the same moment |
+| do it | `input` (click, type, key, hover, drag, swipe, scroll, `pose`: hold one node hovered, pressed or focused) |
+| what does every widget look like in every pointer state | `poses` (every interactive node hovered, pressed and focused, with the faults named and a sheet of pictures) |
+| what happens over time | `clock` (advance the application's clock), `wait` (for a node, for its disappearance, or `still: true` until nothing moves), `sample` (the tape of an animation in one call; `tape: true` adds it as numbers, to compare two runs with `Tape::compare`) |
+| try a change without rebuilding | `set` (a theme, a token, a patch of one node's style or layout) |
+| how did it get here | `log`, `record` and `replay` (the message log is a ready regression test) |
+| the window itself | `window` (`debug_overlay`, `caret_blink`, `clock_frozen`, `wheel`, `close`) |
+
+In a test the same operations are methods of `zelazo_test::Harness`: `tree`, `tree_painted`, `stats`, `stages`, `assert_clean`, `advance`, `look_at(key, Pose::Pressed)`, `sweep_poses`, `monkey(seed, steps)`, `leave_last_look(dir, stem)`.
+
+### In the window
+
+The debug overlay (outlines of what was repainted, paint and present time, the stage times, the renderer counters) and how to read the stages: `docs/DEBUGGING.md`, section 7. It also shows the GPU time of a frame where the GPU can measure it (`gpu 1.02 ms  slowest gpu 6.84 ms`).
+
+Whether the GPU itself is the limit is `last_gpu_us` against the frame interval: `window` (or `stats.window`) gives both. The GPU is timed only in frames that show the debug overlay, or in every frame with `ZELAZO_GPU_TIME=1`; otherwise `last_gpu_us` stays `null`, because a time query is not free everywhere (on the i.MX6's Vivante driver timing every frame took a scrolled list from 43% to 72% of a core). The GPU time covers the commands of one frame (the display list drawn into the frame texture, its copy to the window, the overlay) between two timestamps the GPU writes, read back a frame or more later, so it never makes a frame wait; a GPU that cannot time (no `TIMESTAMP_QUERY` in wgpu, no OpenGL 3.3, `GL_EXT_disjoint_timer_query` or `GL_EXT_timer_query` under glow; the startup report of a glow window ends with `GPU time: ...`) reports `null`. On the i.MX6 (Vivante GC2000+, `GL_EXT_timer_query`) the settings example reports 1-4 ms of GPU time per frame with the overlay toggled, against paint times of 0.1-4 ms. A frame interval of 33 ms with `last_paint_us` at 5 ms and `last_gpu_us` at 30 ms is a GPU-bound screen (fill rate, a full-screen copy, a video conversion); with `last_gpu_us` at 2 ms the time goes elsewhere (the present, the compositor, vsync).
+
+## Keeping a screen from changing unnoticed
+
+### The rule
+
+A regression check is only as good as its reference is reproducible and its coverage is complete. So two things come before any comparing: every screenshot must come out the same twice, and there must be a screenshot of every widget in every state it can be in. The rest is tooling.
+
+### 1. Make every screenshot reproducible
+
+Everything that depends on time, on the machine or on the outside world has to stand still while a reference is taken. What zelazo freezes by itself, and what the application has to:
+
+| what moves | who freezes it | how |
+|---|---|---|
+| the application clock (timers, `Task::after`, holds, tooltips, style transitions, glides after a flick) | zelazo | headless (`--png`, `--stdio`, tests) the clock stands at 0 and moves only by `advance` / `clock` / `wait`; in a window `window {"clock_frozen": true}` stops it following the wall, and `false` lets it run on from where it stood |
+| the text caret | zelazo | headless it is always drawn; in a window `ZELAZO_CARET_BLINK=0` or `window {"caret_blink": false}`, and every protocol request restarts the blink so a `screenshot` never catches the off half |
+| a transition in progress (hover color fading in) | zelazo | `wait {"still": true}` advances the clock until no transition and no glide runs; a screenshot right after an `input` is the first frame of the transition, not its end |
+| fonts | zelazo | headless only the bundled fonts are used; in a window `ZELAZO_SYSTEM_FONTS=0` (`system_fonts` in `window` says whether the system's are in use) |
+| the renderer | zelazo | `--png` and `screenshot` are always the CPU reference renderer, bit for bit the same on every machine and architecture; a GPU frame is never a reference |
+| the debug overlay | zelazo | never part of a screenshot |
+| spinners, busy indicators, progress the application animates itself | the application | drive them from the application clock (messages from `Task::after`, `ViewCx::appearing`), never from the wall clock or a frame counter; give the application a "still" switch that holds them at phase 0 for `--screen` |
+| time of day, dates, "3 minutes ago", random ids, generated names | the application | a fixed "today" and a fixed seed in the screenshot mode |
+| data from services, disks, network, devices | the application | a fixed reference device behind the service traits (`docs/BEST_PRACTICES.md`); a screenshot waits until the backend answered what the screen asked for when it was set up |
+| the pointer and the focus | the test | a screenshot states where the pointer is and what has the focus; leave neither where the last step happened to put it |
+| window size, scale, theme, language | the test | each is part of the screen's name (`settings_dark_150`), never the machine's default |
+
+Then check that it worked instead of believing it: render every screen twice and once more a few hundred milliseconds of the clock later, and fail on any difference. `tools/visual/compare_visuals.py` renders the "after" side twice and tags a screen that differs `unstable`; the device port has a test that shows every id of its registry twice and again 370 ms later (`still.rs`), and it found the screens whose own clock went past the still switch. An unstable screen is a bug of the screenshot mode: fix it, do not raise the tolerance.
+
+### 2. Have a screen for every widget in every state
+
+Bugs of appearance hide in states nobody looks at: the disabled variant of a button in the light theme, the error line of a field at 150% scale. The remedy is a gallery inside the application (the device port calls it the States tab) that is itself a set of screenshot ids:
+
+- every widget the application has, one page per kind (buttons, fields, selection, lists and cards, dialogs, navigation, on-screen keyboard);
+- every state of each: at rest, hovered, pressed, focused from the keyboard, disabled, checked or selected, in error with its message, read only, empty, with a placeholder, with text, with text selected, with an overflowing text, open (a dropdown, a wheel, a menu), loading;
+- every theme, and every scale and language the product ships in;
+- states of whole screens as ids of the registry: empty list, one row, a thousand rows, loading, failed, a dialog open over it.
+
+How to put a widget into a state without a pointer: `Style::shown_as(Shown::Hovered | Shown::Pressed | Shown::Focused)` paints a node the way the pointer or the keyboard focus would, by the same path, so a page can show the hovered and pressed look of every button side by side (`ElementExt::shown_as` of `zelazo-widgets` does it for every node of a widget that hears the pointer; the `States` page of `examples/gallery` is built that way and its first picture showed that a disabled checkbox and switch looked enabled); `disabled`, `checked`, error and read-only are ordinary state of the node; focus and a selection are set by the screen's setup (`Task::focus`, keys); an open popup is state of the page. For a state the gallery does not hold, `input` with `pose` (or `Harness::look_at`) holds any node hovered, pressed or focused for a `screenshot`.
+
+The pointer states of every screen, not only of the gallery, are covered by `Harness::sweep_poses` (protocol `poses`): it puts every interactive node of a screen through hover, press and keyboard focus, undoes each, and names what is wrong (a focus ring after a press, paint outside the node's box, a disabled node that reacts, a diagnostic only in that state). Run it over every id of the registry in a test.
+
+A new widget or a new state is not done until it is on a gallery page and in the list of screens.
+
+### 3. Compare
+
+- Two revisions of the same code: `just compare_screens REF [REF2]` renders the screens of `tools/visual/screens.json` at both and reports locally; `just screens` uploads both to data_storer (`tools/data_storer`), which compares pixel by pixel and shows the differing screens side by side, with the sentences of what changed in the tree next to each. Run it before merging anything that touches a shared widget, the theme, text or layout.
+- Against an external reference (a port from another toolkit, a design export): one PNG per screen id on each side, the share of pixels over a per-channel tolerance, a three-part picture (reference, ours, difference), an enlarged crop. The thresholds that worked: up to 3% of pixels over 24 levels reads as identical between two font rasterizers, above 8% the difference is visible.
+- Between revisions of the same renderer the tolerance is zero: the CPU renderer is deterministic, so one differing pixel is a change to explain.
+
+### 4. Compare the tree and the numbers too
+
+Pixels say that a screen changed, the tree says what changed, the numbers say what it costs.
+
+- Keep `tree.json` of every screen as a baseline (`--tree`); `cargo run -p zelazo-test --example tree_diff -- old.json new.json` and the `structure.md` of `just compare_screens` say in sentences which nodes appeared, moved or changed text or state. A change that moves no pixel (an accessibility name, a key, the order of nodes, a state) is visible only here.
+- `stats.json` is deterministic where it counts and not where it times: assert the counts exactly (`nodes`, commands, `kept.changed_nodes`, `kept.solved_nodes`, `kept.placed_nodes`, damage regions, `draw_calls` in a window, zero frames presented while idle), and give the times (`stages`, `last_paint_us`) a budget, never an equality.
+- Diagnostics are part of the reference: a test that shows every id of the registry and calls `assert_clean` catches an overflow, a missing token or a missing glyph on the day it appears.
+
+### 5. Compare animations
+
+A picture shows one moment, so a transition that got longer, eases otherwise, ends elsewhere, no longer runs or stutters passes every screenshot. Each of these has its own tool, from the cheapest:
+
+- **In a test, as numbers.** `h.tape(&Tape::moments(16, 320), |h| h.click("toggle"))?` records every node that moves (its drawn box, colors and the turn of a spinning line at each moment of the application clock, which the harness controls, so two runs are equal to the bit). `Tape::compare(&other, Tolerance::default())` answers in sentences (`label "Note" (note) moves 16-176 ms instead of 16-112 ms`), and `tape.check_stored(&path, Tolerance::default())` keeps the tape next to the test like a golden screenshot (`UPDATE_GOLDEN=1` writes it; `examples/gallery/tests/motion.rs`).
+- **From any application, without a test.** `app --png a.png --tape a.tape.json --tape-input '{"action":"click","target":{"key":"toggle"}}' --tape-ms 300 --tape-strip a.strip.png`, the same at the other revision, then `cargo run -p zelazo-test --example tape_diff -- before.tape.json after.tape.json` (exit code 1 when they differ).
+- **Across all screens of two revisions.** `tapes` of an entry in `tools/visual/screens.json` make `just compare_screens` record a tape and a picture strip per screen; `motion.md` lists the changed ones and `motion.html` plots the curves of both sides with both strips beside them, and `just screens` sends the tapes to data_storer, whose card lists the same sentences under "Motion" with a plot of each channel that differs (before dashed grey, after blue), and whose `motion changed` chip shows such screens even with equal pixels (`docs/SCREEN_TESTING.md`, "Animations").
+- **In a real window, how smoothly it runs.** The harness proves what is drawn at each moment, not that the window kept up: `python3 -I tools/frame_pacing.py --run target/release/gallery -- --input '{"action":"click","target":{"key":"toggle"}}' --ms 600 --repeat 5` (or `--socket PATH` of a window already open with `--control`) asks the window for every frame it presented while the animation ran (`window` with `frames: true`) and names the late ones with where their time went; its exit code is 1 when a frame was late, `--json FILE` keeps the records. Under Xvfb the gallery switch shows 8 frames 16 ms apart; a `screenshot` request in the middle of the animation shows as `late at 56 ms: 28.5 ms after the one before (view 0.0, layout 0.1, scene 0.1, raster 0.0, paint 0.6, present 1.4)`, small stages meaning the time went outside the frame. On a device copy the script and the binary built for it (section 9) and run it there: `XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-0 python3 /tmp/frame_pacing.py --run /tmp/gallery --window-mode fullscreen -- --input '{"action":"click","target":{"key":"toggle"}}' --repeat 5`. On the i.MX6 (weston fbdev with g2d) the switch gets 5 frames 30 ms apart on `glow` and `cpu-gl`, none late in 5 repeats, while a frame takes 1.5 ms to build and 1 ms (`glow`) or 5 ms (`cpu-gl`) to paint: there the compositor's frame callbacks pace every window at about 33 a second, so building the next frame during the paint (`docs/TODO.md`, Performance) would not make this animation smoother.
+
+### 6. Compare every renderer with the reference
+
+A screenshot is the CPU frame, so it says nothing about what a GPU put on the screen. Four levels of checking that it is the same picture:
+
+- the framework's own tests draw every kind of command on wgpu and at every level of glow and compare with the CPU frame (`cargo test -p zelazo-gpu`);
+- `just test-window` runs real windows under Xvfb on each render path and compares what the X server shows with the reference frame after every step;
+- `just test-mutter` runs windows under a private headless GNOME mutter, whose monitor scale it changes (whole and fractional) and whose monitor under a drawing window it turns off, whose window manager minimizes them and tries to maximize windows of fixed size, and compares the window's own picture with the reference at every scale;
+- in any window, `screenshot {"source": "window"}` reads back the frame the renderer drew and answers how far it is from the reference (`reference.visible_pixels` is the number to watch: 0 on a healthy path, glyph edges give `max_delta` up to a quarter of full coverage). It needs nothing but the control socket, so it also works on a device; what it cannot see is the last step, the copy of that frame to the screen (partial present, buffer age), which only a grab of the screen shows;
+- on the target machine, grab the real screen (`import -window root` under X, `fbgrab` on a framebuffer device) and compare it with `screenshot` of the same moment, once per render path (`ZELAZO_RENDERER`, `ZELAZO_GL_API`, `ZELAZO_PARTIAL_PRESENT=0`). A device application can do this in one command: for each path it records what drew, the difference between the screen and the reference, the time of a frame and its stages, and frames a second and CPU of a moving screen. Glyph edges may differ by a few levels between a GPU and the CPU; anything else is a renderer bug to report with the startup report.
+- what each render path costs on the target machine: run the app on every path and scenario in interleaved repeats and record frames a second, CPU of the app, of the compositor and of the system, the damage of each commit and the time to the first frame (`WAYLAND_DEBUG=client` measures every toolkit the same way); drive the app meanwhile through the control socket (scrolling, a recorded feed).
+
+### 7. Tests that catch whole classes
+
+| test | catches |
+|---|---|
+| every id of the registry, `assert_clean` | diagnostics in any state, an unnamed clickable node |
+| every id twice and after a while | a screenshot that is not reproducible |
+| `sweep_poses` over every id | a look that is wrong only hovered, pressed or focused |
+| `tree().deaf_tab_stops()` over every id is empty | a Tab stop no key does anything on (it hears only the pointer or a drag); `examples/gallery/tests/gallery.rs` `every_tab_stop_of_every_page_hears_the_keyboard` |
+| `monkey(seed, steps)` | a panic, an incremental frame that differs from one made from scratch (`E-APP-005`, checked on every harness frame) |
+| `explore(&Explore::new(seed))` (`tests/explore.rs` in every example) | the same on controls a user can reach (shown, enabled, not covered, not `destructive`, not in `deny`), plus a focus on a hidden or disabled node, a modal with no way out, a never-working control (warning) and the application's own check (`explore_checked`); `report.write(dir)` leaves `report.md` (problems, the steps before the first error, controls never hit), `steps.jsonl` and the tree and picture around the error; `shrink(build, &plan, &report.actions(), &error)` cuts the run to the steps the error needs and `harness.replay(&steps, &plan)` turns them into a regression test (`--explore-shrink` writes `shrunk.json` and that test) |
+| drags from every scrolling box in four directions | content that moves where it must not |
+| every id under an open dialog or popup | a node under a modal that still reacts |
+| a recorded message log replayed (`record`, `replay`) | the bug it was recorded for, forever |
+
+### 8. When a difference appears
+
+1. Is it stable? Render the screen twice. If the two differ, something from the table in step 1 is not frozen; fix that first.
+2. Read the tree difference before opening any picture. A sentence ("label moved by (0, +2)", "text changed", "node disappeared") usually names the cause; when one shared widget changed, the list of screens it moved is the review.
+3. The tree is the same and the pixels are not: it is drawing. Look at the three-part picture, then an enlarged crop; for text, compare the ink rectangles (first and last row and column that differ from the background) to tell a shift of a pixel from a change of weight.
+4. Intended? Then refresh the reference deliberately, after looking at the new picture, in a commit that says why. Never refresh references in bulk to make a check pass.
+5. Only in the window: switch the render path (`ZELAZO_RENDERER=cpu`, then `glow`, then `ZELAZO_RENDER_THREAD=0`, `ZELAZO_PARTIAL_PRESENT=0`), turn the overlay on and read what is repainted.
+6. Only on one machine: the startup report and `window` (`backend`, `renderer`, `system_fonts`, scale and size asked against got).
+7. Suspecting the framework: `ZELAZO_LAYOUT_MEMORY=0`; if that cures it, send the message log (`record`) and the screen id.
+8. Only when several tests run together (`E-APP-005` or a missing image in a test that passes alone): two harnesses share something. The tests of one file run in parallel in one process, so a store an application keeps in a `static` (`SharedAssets` with decoded pictures, a cache) is shared by every harness in it; whatever a window writes there needs a name of its own per window. Run the file a few times whole and a few times one test at a time to tell.
+
+### 9. The window on the device
+
+The X server of `just test-window` is not the device's compositor. a check run on the device itself runs the gallery fullscreen under the device's own Wayland compositor and checks what only it decides: the window gets the output's size, its own picture (read back from the GPU) has that size, taps arrive, an idle window presents nothing and a close ends the process. Its output on the i.MX6:
+
+```
+ok     the first frame came (OpenGL ES 3.0 renderer on OpenGL ES 3.1 V6.4.11.p4.1190909 on Vivante GC2000+ (Vivante Corporation), an EGL window surface, gpu)
+ok     fullscreen at the output's 1024x1280
+ok     the window's own picture is 1024x1280 with 157 colors in its top rows
+ok     a tap flips the switch, and the window presents it
+ok     a tap on a tab opens its page
+ok     an idle window presents nothing (0 frames in 2 s)
+ok     `window {close: true}` ends the process with 0
+wayland e2e passed
+```
+
+### 10. When a device got slower
+
+The frames a second can stay the same while the CPU behind them grows: on the i.MX6 a list scrolled at 34.5 frames a second whether the app took 28% or 74% of a core. So a device is compared by the CPU of the app, of the compositor and the damage of each commit, interleaved, never by eye; and once a build is slower than an older one, bisect the history: build each commit (with `git archive` of the framework replacing the one the application builds against, every file touched, or cargo keeps the last build), deploy it, run the same scenario a few times and halve the range by the median of the metric, passing over commits that do not build. A second regression hiding behind a first one already fixed is found with the fix applied as a patch to every commit it applies to.
+
+Then the culprit's diff, or a profile on the device (`perf record -F 499 -g -p PID` works on the i.MX6; the flat report is the useful part, the call graphs need frame pointers) of the commit before and the commit itself. The two regressions found this way on 2026-11-19: GPU time queries on Vivante in every frame (43% -> 72%, now only with the overlay or `ZELAZO_GPU_TIME=1`), and the wheel applied at every event instead of summed per frame (29% -> 39%). Build the application the way it ships (the port's `just device-build` adds NEON); without the flags every number is another.

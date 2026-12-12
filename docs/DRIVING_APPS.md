@@ -1,6 +1,6 @@
 # The agent path
 
-How an agent (a model driving tools) works with a zelazo application: it starts it without a window, reads the screen as data, drives it and checks the effects. Method details: `docs/PROTOCOL.md`; comparing screens: `docs/SCREEN_COMPARISON.md`.
+How an agent (a model driving tools) works with a zelazo application: it starts it without a window, reads the screen as data, drives it and checks the effects. Method details: `docs/PROTOCOL.md`; comparing screens: `docs/SCREEN_TESTING.md`.
 
 ## Three ways to start
 

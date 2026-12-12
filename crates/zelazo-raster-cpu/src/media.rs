@@ -207,7 +207,7 @@ pub(crate) fn draw_media(
 }
 
 /// An opaque picture drawn without a clip mask replaces what is under it: no blending, about a fifth of drawing a
-/// scaled video. With a mask tiny-skia clears the pixels the mask leaves out (`TO_REPORT.md` TS-12).
+/// scaled video. With a mask tiny-skia clears the pixels the mask leaves out (`EXTERNAL_DEPS.md` TS-12).
 pub(crate) fn replacing(opaque: bool, mask: Option<&tiny_skia::Mask>) -> BlendMode {
     if opaque && mask.is_none() {
         BlendMode::Source

@@ -8,7 +8,7 @@ A zelazo application screen can be described in three ways, each catching differ
 | tree (`--tree FILE`, `tree.json`) | `Harness::tree()`: every node with its key, role, text, state, rectangle, layer, text tokens, and what covers it | a change named in words: a node disappeared, moved, changed text or state | changes of drawing alone (a different shade, a different shape) |
 | frame numbers (`stats.json`) | `Harness::stats()` | a cost regression: number of commands, damaged area, diagnostics | appearance |
 
-The rule: pixels say **that** a screen changed, the tree says **what** changed. That is why the tools keep both side by side. What has to be frozen for a screenshot to be reproducible, which screens an application should have (every widget in every state) and what to do when a difference appears: `docs/DEBUG_AND_REGRESSION_GUIDE.md`.
+The rule: pixels say **that** a screen changed, the tree says **what** changed. That is why the tools keep both side by side. What has to be frozen for a screenshot to be reproducible, which screens an application should have (every widget in every state) and what to do when a difference appears: `docs/DEBUGGING.md`.
 
 ## Structural difference (`TreeDump::diff`)
 

@@ -141,7 +141,7 @@ impl Gpu {
 
     /// Why a window drawn by this adapter would show nothing, when that is known. Vivante's EGL on Wayland
     /// (i.MX6 GC2000+) never attaches a buffer for the single-buffered window surface wgpu's GL backend makes
-    /// (`TO_REPORT.md` WG-5).
+    /// (`EXTERNAL_DEPS.md` WG-5).
     pub fn blank_window(&self) -> Option<&'static str> {
         let info = self.adapter.get_info();
         (info.backend == wgpu::Backend::Gl && info.name.to_ascii_lowercase().contains("vivante"))

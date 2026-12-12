@@ -294,7 +294,7 @@ setup:
 sync:
     # cd frontend && npm ci && npm run build
 
-## benchmarks (all frontends, one local CSV per machine in benchmarks/results/ (not committed), see tools/benchmark and docs/differences_performance.md)
+## benchmarks (all frontends, one local CSV per machine in benchmarks/results/ (not committed), see tools/benchmark and docs/results/DIFFERENCES_PERFORMANCE.md)
 
 # quick pass: every frontend on cpu and the real GPU (vulkan, gl; zelazo also on its glow renderer: glow-es3, glow-es2) when DISPLAY is set, else on the software ones (lavapipe, gl-software, glow-es3-software, glow-es2-software), 2 s a run; a scenario that timed out is not repeated
 [group('benchmark')]
@@ -345,7 +345,7 @@ benchmark_build *args:
     python3 -I tools/benchmark/build_times.py $(for f in {{args}}; do printf -- '--frontend %s ' "$f"; done)
     python3 -I tools/benchmark/report.py
 
-# docs/differences_performance.md from the results already in benchmarks/results/
+# docs/results/DIFFERENCES_PERFORMANCE.md from the results already in benchmarks/results/
 [group('benchmark')]
 benchmark_report:
     python3 -I tools/benchmark/report.py

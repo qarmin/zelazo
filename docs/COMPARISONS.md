@@ -1,6 +1,6 @@
-# Differences between frontends: a description of each, code, ecosystem, working with AI
+# Comparisons with other toolkits
 
-This document is the base for further zelazo tests and optimization. Performance numbers (benchmarks, build times, sizes, GPU, platforms) are in [differences_performance.md](differences_performance.md) (tables only, generated), discussion and findings in [performance_analysis.md](performance_analysis.md); here is everything that is measured poorly or not at all: amount of code, programming model, widgets, community, funding, licences, work through AI, testability, debugging, hard limits.
+This document is the base for further zelazo tests and optimization. Performance numbers (benchmarks, build times, sizes, GPU, platforms) are in [results/DIFFERENCES_PERFORMANCE.md](results/DIFFERENCES_PERFORMANCE.md) (tables only, generated), discussion and findings in [results/PERFORMANCE_ANALYSIS.md](results/PERFORMANCE_ANALYSIS.md); here is everything that is measured poorly or not at all: amount of code, programming model, widgets, community, funding, licences, work through AI, testability, debugging, hard limits.
 
 Data as of: 2026-11-13; the zelazo parts of sections 1-5 and 7-11 re-checked against the code on 2026-11-25. Versions (measured; newest release as of 2026-11-25 in brackets where newer): egui/eframe 0.37, iced 0.14, Slint 1.18.1 (1.19.1), gpui-ce 0.3 (the gpui spike: gpui-pre 0.3.12 + gpui-component 0.9.1; 0.3.14 + 0.11.0), Rune (git, pinned revision), Svelte 5.55 (5.59.2) + Tauri 2 (2.12.7), Qt 6.11 (6.12.1), zelazo (this repo, wgpu 30, glow 0.18 with glutin 0.32, winit 0.30.13, taffy 0.16, parley 0.13, tiny-skia 0.12 (0.11 only inside winit's `sctk-adwaita`), accesskit 0.25).
 
@@ -10,11 +10,10 @@ Legend: **[M]** measured by us (a device application, a component library, `spik
 
 | source | what it contains | where |
 | --- | --- | --- |
-| `docs/research/01..05`, `sources.md` | toolkit table, assessment against the goals, alternatives | this repo |
 | `spikes/*/REPORT.md`, `spikes/results/` | measured: floor (raw wgpu/softbuffer), egui, iced, gpui, Rune; build times `compile.tsv` | this repo |
 | GitHub issues and PRs | cases that really hurt users | `tmp/gh/*.txt` (collected 2026-11-13), map in section 7 of the performance file |
 
-A caveat that applies to the whole: the numbers for other toolkits that are not in the benchmark matrix come from older measurements on other machines; current measured numbers (a laptop with Intel UHD, and a device i.MX6 device) are in `docs/performance_analysis.md` sections 3 and 4.
+A caveat that applies to the whole: the numbers for other toolkits that are not in the benchmark matrix come from older measurements on other machines; current measured numbers (a laptop with Intel UHD, and a device i.MX6 device) are in `docs/results/PERFORMANCE_ANALYSIS.md` sections 3 and 4.
 
 ## 1. The candidates in one sentence
 
@@ -117,7 +116,7 @@ A common pattern that works regardless of framework (from large device and libra
 | a11y (AccessKit) | ✓ (`accessibility` feature, off by default) | yes, only labelled widgets | **none** | yes | weak | feature |
 | number of widgets in the core | 28 widget functions (plus layout and text helpers) | ~25 + `egui_extras` | ~35 | ~25 + styles | primitives | a stub |
 
-Where zelazo is really weaker than the competition (✗ from `docs/FEATURES.md`): macOS unverified, no video decoder by design (frames come from the application's decoder as buffers or GPU surfaces; `examples/camera_wall` brings an MJPEG one), images are PNG, JPEG, TIFF and SVG (image levels, mipmaps, exist since 2026-11-19: `zelazo_scene::image_level`). There is also no ecosystem: egui has `egui_plot`, `egui_dock`, `egui_tiles`, kittest.
+Where zelazo is really weaker than the competition (section 13): macOS unverified, no video decoder by design (frames come from the application's decoder as buffers or GPU surfaces; `examples/camera_wall` brings an MJPEG one), images are PNG, JPEG, TIFF and SVG (image levels, mipmaps, exist since 2026-11-19: `zelazo_scene::image_level`). There is also no ecosystem: egui has `egui_plot`, `egui_dock`, `egui_tiles`, kittest.
 
 ## 5. Writing your own widget
 
@@ -215,7 +214,7 @@ No toolkit in the set gives dirty rects or GPU time without patching; zelazo has
 | the view is built in full on every change | zelazo without `ViewCx::memo` | building the view is about half of the frame with thousands of widgets (`ui_spot_5000`: 26.7 of 49 M instructions); layout, scene and validation have been incremental since 2026-11-15, and `memo` removes the view build as well |
 | Material ripple, subtree transformation, group `opacity`, letter-spacing | gpui, iced, Rune partly not | zelazo: group `opacity`, letter-spacing, `translate`, `scale` and `rotate` (a turned node with its subtree) with motion yes |
 | GL ES backend | zelazo: glow renderer on OpenGL ES 3.0, OpenGL 3.3 and OpenGL ES 2.0 (run on the i.MX6 Vivante GC2000+ at ES 2.0 and 3.0), plus `cpu-gl` (the CPU frame shown through GL) | egui glow and Slint femtovg work on GL ES 2 as well; zelazo glow has no WGL or CGL context, so it is Linux (EGL) only |
-| required GPU | egui (wgpu/GL ES 2 in glow), Slint (GL ES 2 femtovg, Skia, software), iced (wgpu or tiny-skia), gpui/Rune (wgpu), zelazo (wgpu, or glow down to GL ES 2, and the CPU renderer always works) | details in differences_performance.md |
+| required GPU | egui (wgpu/GL ES 2 in glow), Slint (GL ES 2 femtovg, Skia, software), iced (wgpu or tiny-skia), gpui/Rune (wgpu), zelazo (wgpu, or glow down to GL ES 2, and the CPU renderer always works) | details in results/DIFFERENCES_PERFORMANCE.md |
 | Slint licence | Royalty-free excludes embedded | requires a commercial one for devices |
 
 ## 9. Assessment against the zelazo goals (summary)
@@ -240,8 +239,8 @@ A list of open places from which we make further scenarios (names in `examples/b
 - demos 02-04 in `zelazo-test`: the click, hold and focus-on-press tests exist (section 8.1); an ellipsis after several lines is `TextOverflow::EllipsisAfter(n)`.
 - window resize (egui #903 still open; #7858 and #8043 fixed in egui 0.35 by low-latency wgpu presentation, checked 2026-11-25): the window control protocol can ask for a size (`window` `resize`), a scenario that measures frames during a resize is still missing.
 - multiple windows (egui #4963, #7885): the `two_windows` scenario exists (`examples/benchmarks`); on native Wayland a covered window gets no frame callbacks, so it measures nothing there (ROADMAP).
-- startup time (iced #2455 loading all system fonts, #1300): the startup log already measures the stages and `performance_analysis.md` section 4 has the first frame on the i.MX6 (zelazo 280-350 ms, egui 225-245 ms); a table of time to the first frame for debug and release on the laptop is still missing.
-- editor: typing characters into 1/5 MB (spike: egui 52 ms per key): headless, `zelazo-bench --only editor_typing` (a key typed at the end, then the frame painted by the CPU renderer as a window shows it, 900x640) takes a median of 3.4 ms a key in 400 KB and 3.6 ms in 5 MB (2026-11-27, this machine), so a key costs no more in a larger document; in a window the `editor_typing` scenario of `examples/benchmarks` types into the 5 MB editor one key a frame (`performance_analysis.md`), but the other toolkits' scripts have no such scenario to compare with.
+- startup time (iced #2455 loading all system fonts, #1300): the startup log already measures the stages and `results/PERFORMANCE_ANALYSIS.md` section 4 has the first frame on the i.MX6 (zelazo 280-350 ms, egui 225-245 ms); a table of time to the first frame for debug and release on the laptop is still missing.
+- editor: typing characters into 1/5 MB (spike: egui 52 ms per key): headless, `zelazo-bench --only editor_typing` (a key typed at the end, then the frame painted by the CPU renderer as a window shows it, 900x640) takes a median of 3.4 ms a key in 400 KB and 3.6 ms in 5 MB (2026-11-27, this machine), so a key costs no more in a larger document; in a window the `editor_typing` scenario of `examples/benchmarks` types into the 5 MB editor one key a frame (`results/PERFORMANCE_ANALYSIS.md`), but the other toolkits' scripts have no such scenario to compare with.
 - fractional scaling (1.25, 1.5, 2) on Wayland (Tauri/WebKitGTK does not support it, XWayland does not either): `WINIT_X11_SCALE_FACTOR` covers only X11. Headless scales such as 1.5 are tested (`a_display_scale_keeps_the_layout_and_paints_it_with_more_pixels`, `at_a_fractional_scale_an_icon_is_drawn_at_the_size_the_display_shows_it`), a real Wayland window at a fractional scale is not.
 
 ## 11. Dependencies: building and running
@@ -322,3 +321,164 @@ What zelazo's theming is missing, by usefulness for a desktop app and a device t
 5. The OS accent color as a seed (Slint, egui); colors derived from a seed in OKLCH are there (`shades`, `lighter`, `mix`, ...).
 6. A subtree theme with its own sizes and type: `ViewCx::themed` takes only colors and the look of the theme, because layout, text measuring and carets read the window's theme.
 7. Smaller: a border width token, more than one shadow layer per elevation.
+
+## 13. Feature matrix by area
+
+What zelazo has, next to the toolkits of section 1 that have the same thing, grouped so that one row is a family of features. It replaces the old list of finished features: the zelazo column is what the code does today (each cell is covered by tests or an example), the other columns are how far the others go. A cell is `yes`, `partial (what is missing or works only sometimes)`, `no` or `?` (not checked yet). Widgets are in section 4, programming model in section 3, testing in section 7. Cells of other toolkits that are not backed by a section of this document are from knowledge [K] and have to be checked at the source before they drive a decision. Versions as in the header; gpui and Rune are left out here because they were compared feature by feature only in section 4.
+
+### Rendering and performance
+
+| feature | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
+| --- | --- | --- | --- | --- |
+| renderers: CPU reference, wgpu, OpenGL ES 2.0/3.0 and GL 3.3 (glow); GPU output verified against the CPU | yes (CPU also chosen by itself when no adapter works) | partial (wgpu and glow; CPU only through a third-party backend) | partial (wgpu, tiny-skia) | yes (femtovg, Skia, software) |
+| incremental frame: only changed nodes are laid out, turned into commands and drawn | yes (checked against a from-scratch frame) | no (the whole UI is rebuilt every frame) | partial (view rebuilt on each message, widget tree diffed) | yes (retained, dirty tracking) |
+| damage regions, partial present | yes (CPU and GPU) | no (full frame) | partial (tiny-skia only) | partial (software renderer) |
+| idle means zero frames; frame cap; render thread | yes | yes (repaint on request) | yes (reactive rendering) | yes |
+| same pixels on x86_64 and aarch64 (CPU renderer) | yes | no (GPU dependent) | ? | ? |
+| video: many streams, YUV on the GPU, frames from an application's decoder without copies | yes (RGBA, NV12, I420, DMA-BUF planes, fit modes, orientation) | partial (RGBA image) | partial (`image::Handle` drops frames, or own shader) | partial (`Image`) |
+| large data: virtual list of 1 million rows, tree, table, code editor | yes | partial (`show_rows`, `egui_extras`; stock `TextEdit` slow) | partial (no virtualization, stock editor heavy) | partial (`ListView`; `TextEdit` slow) |
+| frame diagnostics: time per stage, GPU time, refused input, debug overlay | yes (`window` in the protocol, F12 overlay) | partial (overlay) | partial (`--debug-overlay`) | no |
+| weak hardware: tested on i.MX6 Vivante GC2000+ (OpenGL ES 2.0, program binary cache) | yes | yes (device application of the port) | ? | yes |
+
+### Layout and drawing
+
+| feature | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
+| --- | --- | --- | --- | --- |
+| flex, block, grid; scrolling in f64; aspect ratio; layers; kept in window, fixed, anchored boxes | yes (taffy) | partial (cursor layout, grid in `egui_extras`) | partial (row, column, stack, grid; no absolute) | yes (own constraint layout) |
+| pixel-exact layout | yes | no | no | yes |
+| transforms (translate, scale, rotate), opacity, enter transforms, clip along round corners | yes | partial (layer transforms) | no | yes |
+| gradients (linear, radial, conic), shadows, background blur, dashed and open borders, per-corner radii | yes | partial (shadows, gradients through meshes) | partial (linear gradient, shadow) | partial (linear, radial, shadow; no blur) |
+| transitions of colors, opacity and transforms without a view rebuild (ease, spring), reduced motion | yes | partial (manual `animate_bool`) | partial (manual `Animation`) | yes (`animate`) |
+| lines, polygons, arcs, charts (line, bar, area) | yes | yes (`egui_plot` for charts) | partial (`canvas`) | no (no charts) |
+| SVG and raster images (PNG, JPEG, TIFF), tinting, mipmaps, pixelated sampling | yes | yes | yes | yes |
+
+### Text
+
+| feature | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
+| --- | --- | --- | --- | --- |
+| shaping, wrapping, bidi, right-to-left areas | yes (parley, harfrust) | partial (no bidi) | yes (cosmic-text) | yes |
+| ellipsis, line limit, clipping, ink drawn past the box | yes | partial (truncate) | partial (no ellipsis) | yes (`elide`) |
+| variable fonts, italic, system font fallback (CJK, symbols), own fonts | yes | partial | partial (bold needs a static Bold file) | ? |
+| text field and text area: selection, undo and redo, password, invalid state, read only | yes (IME only tested with synthetic input) | yes | yes | yes |
+| hinted glyphs and advances on whole pixels per theme, to match another toolkit | yes | partial (hinting) | no | no |
+
+### Input and interaction
+
+| feature | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
+| --- | --- | --- | --- | --- |
+| focus: ring only from the keyboard, trapped in a modal, forwarding, focus on show, reveal focused node | yes | partial (ring always, no modal trap) | partial | yes (`FocusScope`, `forward-focus`) |
+| shortcuts, key releases, hold, press outside, pointer up wherever it ends | yes | partial | partial | partial |
+| touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press | yes | partial (touch scrolling) | partial | yes (`Flickable`, gesture handlers) |
+| on-screen keyboard of the application, page that pans for the keyboard | yes | no | no | partial (virtual keyboard support) |
+| files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out missing) | partial (files in, internal payloads) | partial (files in) | partial (`DragArea`, `DropArea`) |
+| clipboard: text, files; native file chooser | yes (through the `Platform` trait and `Task`) | partial (text only; dialogs through `rfd`) | partial (text) | partial (text) |
+| multiple windows, undocking a panel into its own window | yes | partial (viewports) | yes | yes |
+| accessibility (AccessKit): roles, names, states, actions, per window; off at run time | yes (`accessibility` feature, off by default) | yes | no | yes |
+
+### Themes, translations, tooling
+
+| feature | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
+| --- | --- | --- | --- | --- |
+| theme tokens, built-in light, dark, neon and high contrast, theme files that extend one another, derived colors, following the system's dark mode, text scale, app zoom | yes | partial (`Visuals`, no tokens) | partial (`Theme`, `Palette`) | yes (palette, style) |
+| translations (Fluent, pseudolocalization) | yes | no | no | yes (gettext) |
+| hot reload: theme and node properties live, subsecond patching, rebuild with replay | yes | no | partial (third-party hot reload) | yes (live preview) |
+| headless screenshots, tree dump, control by key or index, JSON-RPC and MCP | yes | partial (`egui_kittest`, `egui_mcp`) | partial (`iced_test`) | partial (testing backend, MCP element tree) |
+| record and replay of messages, random input, UI explorer, mock services, parallel end-to-end scenarios | yes | no | partial (time-travel debugging) | no |
+| screen comparison: reference screenshots, tree diff, frame colors, animation tapes, data_storer | yes | partial (snapshots) | partial | partial |
+
+### Platforms
+
+| platform | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
+| --- | --- | --- | --- | --- |
+| Linux x86_64 and aarch64 (X11, Wayland) | yes (real window tests under Xvfb and Weston, qemu aarch64) | yes | yes | yes |
+| Windows | partial (cross-checked, no real window test) | yes | yes | yes |
+| macOS | no (unverified; no OpenGL context there, only wgpu and the CPU renderer) | yes | yes | yes |
+| web, mobile, microcontrollers | no (desktop first) | partial (web, mobile) | partial (web) | yes |
+
+## 14. How each toolkit draws a frame
+
+Goal: see where the CPU/GPU cost lies, where bugs can appear and what can be reused. Reliability as in 01 ([M] measured, [W] web, [K] from knowledge).
+
+### egui [M]
+
+- Loop: `eframe` (winit) -> `App::ui(&mut Ui)` built **every frame** from scratch -> `epaint` tessellation into triangle meshes -> backend (wgpu by default since 0.34 [W], glow optional).
+- Layout: single-pass, a cursor in `Ui` (widgets take space in order), hence no "look-ahead knowledge" (hence the hacks with `Area`/two passes; `request_repaint()` = two passes).
+- State: `Memory`/`ctx.data` keeps id -> state (scroll, focus, collapsing), `Id` from string hashes. Id collisions are a **runtime** error.
+- Text: since 0.37 `harfrust` (shaping) + `skrifa` + `vello_cpu` (rasterizing glyphs into an atlas), grayscale AA, hinting is there.
+- A11y: AccessKit always on since 0.34; custom widgets must call `response.widget_info(..)`, otherwise they are invisible to AccessKit and to tests.
+- Cost: full window redraw; 0.2-1.6 ms of egui on a Cortex-A53, but on weak GPUs the GL driver dominates (~90% of the UI thread) - what counts is draw calls (1 per clip rect/texture change), uploads, repaint frequency.
+- Tests: `egui_kittest` (headless harness, snapshots), `egui_mcp` (0.35, an inspection protocol reading the AccessKit tree of a running application and sending events) [W].
+
+### iced [M]
+
+- Elm: `State` + `Message` + `update` + `view -> Element`. Widgets implement the `Widget` trait (layout/draw/on_event/operate), the tree is diffed between frames.
+- Renderer: `iced_wgpu` (GPU) or `iced_tiny_skia` (CPU; works without a GPU, but slower and with artifacts when scrolling). 0.14: reactive rendering (draw only when needed) [W].
+- Text: `cosmic-text` (shaping, fallback, bidi). Variable fonts: bold needs a static Bold file [M].
+- Subscriptions: `event::listen_with`, `time::every` - all time and input go through them.
+- Operations on widgets (`widget::operation`, `selector`): the only way to do focus/scroll from outside.
+- Big limitations [M]: `text_input` without `on_focus`, `scrollable` without mouse drag, no absolute layout.
+
+### Slint [M]
+
+- `.slint` -> Slint compiler (`slint-build`/macro) -> generated Rust (or an interpreter at runtime, a 1-2 s loop). Its own property engine with dependency tracking (reactive bindings, like signals).
+- Layout: a constraint solver (min/preferred/max + stretch) at runtime.
+- Renderers: FemtoVG (default, pure Rust, OpenGL), Skia, software (CPU, no GPU). Backends: winit, Qt, LinuxKMS, Android.
+- Retained: redraw only of dirty regions (software/femtovg) - which is why idle is cheap.
+- Compile cost: one huge generated file in one crate (44 MB for 111 `.slint` files), a serial rustc front end; LLVM only in release. Levers: the interpreter, `codegen-units=256` + `incremental` for the UI crate (300 s -> 40-50 s).
+- Typing: enums/structs on both sides, callbacks with types. Errors: the Slint compiler gives file:line for UI errors before Rust even starts.
+
+### GPUI [W]/[K]
+
+- Zed: `gpui` (core), `gpui_platform`, backends: `gpui_wgpu` (shared wgpu), `gpui_macos` (Metal), `gpui_linux` (wayland/x11), Windows (Win32 + DirectWrite), `gpui_web` (experimental).
+- Model: `Entity<T>` in `App`/`Context` (similar to Rc<RefCell> with a tracked borrow), `Render` returns a tree of `div()`s styled tailwind-like, built every frame, but with a layout/result cache.
+- Text: native per OS (CoreText/DirectWrite/cosmic-text) - visual differences between OSes.
+- No built-in text field: you copy an example of ~700-800 lines; `gpui-component` adds 75+ components [W].
+
+### Xilem / Masonry / Vello / Parley [W]/[K]
+
+- Linebender's layers: `Xilem` (reactive view, SwiftUI-like) -> `Masonry` (retained widget tree, passes: event, layout, paint, a11y) -> `Vello` (GPU compute 2D renderer; also `vello_cpu`, `vello_hybrid`) + `Parley` (text) + `AccessKit` + `winit`.
+- Xilem 0.4.0 (2025-10-29) on crates.io; everything from 2026 (including the new layout) requires git main; surveys describe the state as alpha [W].
+- First class: separation of passes and headless testability; the biggest advantage is the **modularity of the building blocks** (Vello, Parley, Taffy, AccessKit, kurbo, peniko used by many projects).
+
+### Dioxus / Blitz [W]
+
+- `rsx!` -> VirtualDom -> (desktop) a webview through wry OR (native) Blitz: Stylo (CSS from Firefox/Servo) + Taffy (flex/grid/block) + Parley + Vello. Dioxus 0.7 introduced Native; 0.8-alpha in progress; Blitz 0.3.0-alpha.6 (2026-06), "beta/pre-alpha, we do not recommend building applications".
+- Advantage: CSS as the style language (AI knows it very well). Disadvantage: a huge CSS surface to implement, layout bugs (e.g. writing direction).
+
+### Rune (anomalyco) [W]
+
+- Goal: its own renderer, text, layout, state, animations; 120 Hz; code maintained by agents. Mostly a plan; done: spikes, an experimental web.
+- Renderer: wgpu everywhere; one instanced SDF "uber-quad" pass (rounded rectangles, borders, shadows, gradients), a glyph atlas for text, Slug for large/animated glyphs and icons, `vello_gpu` for complex vectors, dual-Kawase blur, a native surface for video, a GPU clip table.
+- Layout: Taffy on its own node arena; large lists through a sum tree of row heights (virtualization).
+- Text: Parley + HarfRust + skrifa + fontique; a two-level line cache; 4x subpixel horizontally; editing on Zed's `sum_tree`/rope; native IME protocols per platform (plan, "the riskiest").
+- State: a keyed retained tree rebuilt from a view function; `Model<T>` outside views; reads subscribe automatically; handlers queued between frames with `&mut` (no re-entrant borrow panic). High-frequency values (scroll, drag) bypass models and bind directly to render properties.
+- Animations: every animated property = an analytic spring trajectory; the render thread owns the presented tree, an animation needs no work on the application side (no re-view/layout/diff).
+- Pacing: up to 120 Hz only while animating, it stands still at rest; input draws immediately.
+- A11y: AccessKit; **the same tree serves the agent as an inspector** - every agent test exercises a11y.
+- Hot patching: subsecond (Dioxus) 0.7.10, ~989 ms median (goal 300 ms); pitfalls: closure capture, statics/thread-locals reset, cached `Box<dyn Trait>`, added struct fields.
+- Assessment: **the best described vision for your goal** (agent-first, headless, spring animations, little work at idle), but it is mostly one company's plan, a "vibe-coded" project according to critics, and it does not accept PRs. Treat it as a source of ideas and inspiration, not a dependency.
+
+### Shared building blocks (who uses what)
+
+| Block | Role | Used by |
+|---|---|---|
+| winit | window + input | egui, iced, slint, Xilem, Blitz, Rune |
+| wgpu | GPU API | egui, iced, Xilem/Vello, Blitz, Rune, GPUI(web/linux) |
+| Vello | 2D vectors on the GPU | Xilem, Blitz, Rune (hybrid) |
+| Parley + fontique + harfrust + skrifa | text | Xilem, Blitz, Rune, egui 0.37 (harfrust+skrifa) |
+| cosmic-text | text | iced, COSMIC, GPUI (Linux) |
+| Taffy | flex/grid/block | Blitz, Rune, Dioxus, Floem, Xilem (new layout?) |
+| AccessKit | a11y | egui, Slint, Xilem, Rune, Freya |
+| tiny-skia / vello_cpu | CPU raster | iced, egui(glyphy), Slint software |
+| resvg/usvg | SVG | everyone, for icons |
+
+How egui and zelazo draw a frame, group by group, with the code of both: `docs/RENDERING_COMPARISON.md`.
+
+## 15. What no toolkit has
+
+Things every toolkit leaves to the application, so zelazo had to build them or still does:
+
+- An on-screen keyboard, flick lists with Qt physics and a content shift above the keyboard [M]; zelazo has them.
+- Pixel-exact layout in egui and iced (Slint has it); zelazo has it.
+- A uniform error system with codes per step (none has it; Slint has the best compile errors of its DSL); zelazo has `Diagnostic` codes.
+- Damage tracking and partial repaint in egui (there is only a hack); zelazo has damage regions on every renderer.

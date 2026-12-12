@@ -1,4 +1,4 @@
-"""Runs frontends x backends x scenarios and appends one CSV row per run to benchmarks/results/<host>.csv (not committed: the readable result is docs/differences_performance.md).
+"""Runs frontends x backends x scenarios and appends one CSV row per run to benchmarks/results/<host>.csv (not committed: the readable result is docs/results/DIFFERENCES_PERFORMANCE.md).
 Rows are collected in tmp/benchmark/pending/ and reach the results only when the whole run finishes, so an interrupted
 or crashed run leaves the CSV untouched.
 

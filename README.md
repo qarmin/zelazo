@@ -6,7 +6,7 @@ Licensed under MIT OR Apache-2.0.
 
 ## What it is good at
 
-- **AI-drivable and testable UI.** Every frame is a typed tree of nodes with stable keys. A running application can be inspected and driven over a JSON-RPC / MCP control protocol (`tree`, `find`, `click`, `type`, `diff`, `wait`, screenshots), and the same operations are available to tests through a headless harness. `docs/AGENTS.md` describes the loop.
+- **AI-drivable and testable UI.** Every frame is a typed tree of nodes with stable keys. A running application can be inspected and driven over a JSON-RPC / MCP control protocol (`tree`, `find`, `click`, `type`, `diff`, `wait`, screenshots), and the same operations are available to tests through a headless harness. `docs/DRIVING_APPS.md` describes the loop.
 - **Deterministic rendering.** The CPU renderer is the reference: screenshots are identical on x86_64 and aarch64, and the GPU renderer is verified against it. Golden screenshots, structural tree diffs and a screen comparison server (`tools/data_storer`) catch regressions.
 - **Diagnostics instead of panics.** Layout overflow, missing glyphs, wrong theme tokens, unnamed clickable nodes and similar problems are reported as coded diagnostics; a warning in a test is an error.
 - **Fast iteration.** Small crates with a strict edit-rebuild budget, hot reload of the view, a mock mode for screens without services.
@@ -24,7 +24,7 @@ Licensed under MIT OR Apache-2.0.
 
 ## Compared with other toolkits
 
-A rough summary; measurements, code size, ecosystem, licensing and AI work are compared in depth in `docs/differences.md`, `docs/differences_performance.md` and `docs/research/`.
+A rough summary; measurements, code size, ecosystem, licensing and AI work are compared in depth in `docs/COMPARISONS.md`, `docs/results/DIFFERENCES_PERFORMANCE.md`.
 
 | toolkit | model | where it is stronger than zelazo | where zelazo is stronger |
 | --- | --- | --- | --- |
@@ -49,13 +49,11 @@ More commands (cross builds, aarch64 under qemu, real windows under Xvfb, benchm
 
 ## Documentation
 
-- `docs/DECISIONS.md` design decisions and general rules - start here.
+- `docs/DECISIONS.md` design decisions, general rules and open decisions - start here.
 - `docs/ARCHITECTURE.md` crates, data flow, formats, diagnostics, determinism.
-- `docs/GUIDE.md` and `docs/APP_STRUCTURE.md` how to build and structure an application.
+- `docs/BEST_PRACTICES.md` how to build and structure an application.
 - `docs/WORKFLOW.md` everyday commands, adding a widget, a diagnostic code or a theme token.
-- `docs/AGENTS.md`, `docs/PROTOCOL.md`, `docs/DEBUGGING.md` driving and debugging a running application.
-- `docs/DEBUG_AND_REGRESSION_GUIDE.md` all debugging switches in one place and how to keep screens from regressing.
-- `docs/SCREEN_COMPARISON.md` pixels, tree and frame numbers as descriptions of a screen, `just screens`.
-- `docs/FEATURES.md` what is done, `docs/ROADMAP.md` open work, `docs/OPEN_QUESTIONS.md` decisions waiting for the maintainer.
-- `docs/differences.md`, `docs/differences_performance.md`, `docs/performance_analysis.md` comparison with other toolkits.
+- `docs/DRIVING_APPS.md`, `docs/PROTOCOL.md` driving a running application; `docs/DEBUGGING.md` finding bugs and keeping screens from regressing; `docs/SCREEN_TESTING.md` pixels, tree and frame numbers as descriptions of a screen, `just screens`.
+- `docs/COMPARISONS.md` comparison with other toolkits and a feature matrix; `docs/results/` measurements; `docs/TODO.md` open work.
+- `docs/EXTERNAL_DEPS.md` problems in external dependencies.
 - `spikes/` the toolkit measurements the design is based on (separate cargo projects, outside the workspace).
