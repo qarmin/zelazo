@@ -32,6 +32,8 @@ mod pacing;
 mod paint;
 mod resize;
 mod visibility;
+mod windowing;
+use windowing::windowing;
 
 type Answer = mpsc::Sender<Option<String>>;
 
@@ -491,18 +493,4 @@ where
     // Built once more when the window runs, not after each step of setting it up (see `Runtime::defer_views`).
     runtime.defer_views();
     shell.run(prepare(Harness::with_runtime(runtime)), options)
-}
-
-/// Which windowing system winit connected to.
-fn windowing(event_loop: &ActiveEventLoop) -> &'static str {
-    #[cfg(all(unix, not(target_os = "macos"), feature = "wayland"))]
-    {
-        use winit::platform::wayland::ActiveEventLoopExtWayland as _;
-        if event_loop.is_wayland() { "Wayland" } else { "X11" }
-    }
-    #[cfg(not(all(unix, not(target_os = "macos"), feature = "wayland")))]
-    {
-        let _ = event_loop;
-        std::env::consts::OS
-    }
 }
