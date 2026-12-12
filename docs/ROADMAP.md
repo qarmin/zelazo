@@ -18,7 +18,6 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 - Outgoing file drag and a file clipboard (`text/uri-list`, `x-special/gnome-copied-files`), and a native file chooser; `Task::copy_to_clipboard` is text only and `on_files` only receives.
 - Rubber-band selection: `on_drag_start` and `on_drag_end` with positions and `Drag` that carries the modifiers (Ctrl at the start), and a `selection_band` widget.
 - `tabs` as a bar only, with a close element and icons per tab; `table` with icons in cells, selection of several rows, virtualized custom rows and columns resized by the pointer.
-- Clamping text to N lines (`text_max_lines`) next to `Ellipsis`; a grid of file names wants two lines.
 - A legible default look of a selected `ListItem` in the dark theme (`surface-selected` is nearly invisible next to `surface`).
 - Optional fallback fonts for CJK and emoji (a Noto subset behind a cargo feature, or an explicit fontconfig fallback), so a file name in any script draws without the user having such fonts; `MissingGlyph` is reported today.
 - Layout shorthands on `Element` (`.grow()`, `.width(px)`, `.padding(..)`, `.fill()`) and `Element::text(..).ellipsis()`.
