@@ -16,7 +16,7 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 - `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key (the design is `OPEN_QUESTIONS.md` 26).
 - Outgoing file drag and a file clipboard (`text/uri-list`, `x-special/gnome-copied-files`), and a native file chooser; `Task::copy_to_clipboard` is text only and `on_files` only receives.
 - Rubber-band selection: `on_drag_start` and `on_drag_end` with positions and `Drag` that carries the modifiers (Ctrl at the start), and a `selection_band` widget.
-- `tabs` as a bar only, with a close element and icons per tab; `table` with icons in cells, selection of several rows, virtualized custom rows and columns resized by the pointer.
+- `table`: whole rows of the application's own (a row element, still virtualized), beyond custom cells.
 - Optional fallback fonts for CJK and emoji (a Noto subset behind a cargo feature, or an explicit fontconfig fallback), so a file name in any script draws without the user having such fonts; `MissingGlyph` is reported today.
 - A minimum size of a `split_view` pane from its content, so a narrow pane does not overflow.
 - A one-line `Element::text` in a container of fixed height warns, or clips by default, instead of wrapping into a taller box; the explorer reports it as `ContentOverflows` today.

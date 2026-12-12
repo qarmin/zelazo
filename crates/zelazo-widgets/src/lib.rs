@@ -76,7 +76,7 @@ pub use snackbar::{
 };
 pub use spin_box::{SpinBox, SpinBoxState, SpinInput, spin_box};
 pub use split::{DIVIDER, Split, SplitView, divider_key, split_view};
-pub use table::{Table, table};
+pub use table::{CellAt, Table, table};
 pub use table_state::{MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, TableOutcome, TableState, table_key};
 pub use tabs::{Tabs, tabs};
 pub use text::{caption, error_text, heading, label, link, muted, title};

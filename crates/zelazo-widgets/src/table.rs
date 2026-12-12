@@ -29,8 +29,16 @@ pub struct Table<'a> {
     selected: Option<usize>,
     sort: Option<(usize, SortOrder)>,
     reveal: Option<u64>,
+    in_selection: Option<Box<dyn Fn(usize) -> bool + 'a>>,
     disabled: bool,
     rows: Rows,
+}
+
+/// The column a cell of [`Table::build_cells`] is in.
+#[derive(Clone, Copy, Debug)]
+pub struct CellAt<'a> {
+    pub index: usize,
+    pub key: &'a str,
 }
 
 /// The heights of a table's header and of each of its rows.
@@ -69,6 +77,7 @@ pub fn table<'a>(
         selected: None,
         sort: None,
         reveal: None,
+        in_selection: None,
         disabled: false,
         rows: Rows {
             header: cx.controls().table_header,
@@ -82,7 +91,7 @@ fn body_key(key: &str) -> String {
     format!("{key}-body")
 }
 
-impl Table<'_> {
+impl<'a> Table<'a> {
     /// A disabled table looks muted and ignores the pointer and the keys; it still scrolls.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -107,6 +116,14 @@ impl Table<'_> {
     #[must_use]
     pub fn selected(mut self, row: Option<usize>) -> Self {
         self.selected = row;
+        self
+    }
+
+    /// Rows that are selected besides `selected` (the row the keys move from): the application keeps the set and
+    /// grows it from the `modifiers` of `TableInput::Select`.
+    #[must_use]
+    pub fn selection(mut self, in_selection: impl Fn(usize) -> bool + 'a) -> Self {
+        self.in_selection = Some(Box::new(in_selection));
         self
     }
 
@@ -147,6 +164,23 @@ impl Table<'_> {
     pub fn build<Msg: 'static>(
         self,
         cell: impl Fn(usize, usize) -> String,
+        on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        let key = self.key.clone();
+        self.build_cells(
+            move |row, column| {
+                let text_key = format!("{key}-cell-{row}-{}-text", column.key);
+                Element::text(text_key, cell(row, column.index))
+            },
+            on_input,
+        )
+    }
+
+    /// Like [`Self::build`], with an element for each cell (an icon beside a name, a progress bar, a button) instead
+    /// of text; `cell` gets the row and the column, and the keys of what it builds must be unique in the window.
+    pub fn build_cells<Msg: 'static>(
+        self,
+        cell: impl Fn(usize, CellAt<'_>) -> Element<Msg>,
         on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
         let on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync> = Arc::new(on_input);
@@ -325,7 +359,7 @@ impl Table<'_> {
 
     fn body<Msg: 'static>(
         &self,
-        cell: &impl Fn(usize, usize) -> String,
+        cell: &impl Fn(usize, CellAt<'_>) -> Element<Msg>,
         touched: Option<(usize, Shown)>,
     ) -> Element<Msg> {
         let key = body_key(&self.key);
@@ -388,10 +422,10 @@ impl Table<'_> {
         block: &RowBlock,
         index: usize,
         lefts: &[f32],
-        cell: &impl Fn(usize, usize) -> String,
+        cell: &impl Fn(usize, CellAt<'_>) -> Element<Msg>,
         shown: Option<Shown>,
     ) -> Element<Msg> {
-        let selected = self.selected == Some(index);
+        let selected = self.selected == Some(index) || self.in_selection.as_ref().is_some_and(|chosen| chosen(index));
         let cells = self
             .columns
             .iter()
@@ -399,9 +433,15 @@ impl Table<'_> {
             .enumerate()
             .map(|(column_index, (column, &left))| {
                 let key = format!("{}-cell-{index}-{}", self.key, column.key);
-                self.cell_box(key.clone(), left, column.width, self.rows.row)
+                self.cell_box(key, left, column.width, self.rows.row)
                     .role(Role::Cell)
-                    .child(Element::text(format!("{key}-text"), cell(index, column_index)))
+                    .child(cell(
+                        index,
+                        CellAt {
+                            index: column_index,
+                            key: &column.key,
+                        },
+                    ))
             });
         Element::new(format!("{}-row-{index}", self.key), Role::Row)
             .state(State {
