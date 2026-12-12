@@ -213,7 +213,10 @@ impl Settings {
             Page::Appearance => self.appearance(cx),
             Page::About => self.about(cx),
         };
-        adjust(card(cx, "content", [page]), |layout| layout.grow = 1.0)
+        adjust(card(cx, "content", [page]), |layout| {
+            layout.grow = 1.0;
+            layout.min_size.width = Dimension::Px(0.0);
+        })
     }
 
     fn profile(&self, cx: &ViewCx) -> Element<Msg> {

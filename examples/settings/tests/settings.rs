@@ -357,3 +357,10 @@ fn a_failing_save_shows_the_error_and_a_retry_may_succeed() {
     h.send(Msg::Go(zelazo_example_settings::Page::Profile));
     h.assert_clean();
 }
+
+#[test]
+fn a_very_long_value_scrolls_in_its_field_and_does_not_widen_the_page() {
+    let mut h = harness("profile", "empty");
+    h.type_text("email", &"w".repeat(200)).unwrap();
+    h.assert_clean();
+}
