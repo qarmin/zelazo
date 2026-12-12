@@ -51,30 +51,39 @@ data_storer_run:
 
 ## fix
 
-# fmt + clippy --fix + fmt
+# fmt + clippy --fix + fmt (before a commit)
 [group('fix')]
 fix:
-    cargo +nightly fmt
-    cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
-    cargo +nightly fmt
+    tools/timed.sh fmt cargo +nightly fmt
+    tools/timed.sh clippy-fix cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
+    tools/timed.sh fmt cargo +nightly fmt
     cargo fmt 2>/dev/null
 
-# after every change: formatting, automatic fixes and clippy with warnings as errors, no tests
+# clippy --fix without formatting, for the edit loop
+[group('fix')]
+fix-noformat:
+    tools/timed.sh clippy-fix cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
+
+# before a commit: formatting, automatic fixes and clippy with warnings as errors, no tests
 lint: fix
-    cargo clippy --all-features --all-targets -- -D warnings
+    tools/timed.sh clippy cargo clippy --all-features --all-targets -- -D warnings
+
+# after every change in the edit loop: automatic fixes and clippy with warnings as errors, no formatting, no tests
+lint-noformat: fix-noformat
+    tools/timed.sh clippy cargo clippy --all-features --all-targets -- -D warnings
 
 # everything at once, only when asked: fix, clippy with warnings as errors, all tests, every example run once
 [group('fix')]
 check: fix
-    cargo clippy --all-features --all-targets -- -D warnings
-    cargo test --all-features --all-targets --no-fail-fast
+    tools/timed.sh clippy cargo clippy --all-features --all-targets -- -D warnings
+    tools/timed.sh test cargo test --all-features --all-targets --no-fail-fast
     for manifest in examples/*/Cargo.toml; do just examples/smoke "$(basename "$(dirname "$manifest")")"; done
 
 ## test
 
 [group('test')]
 test:
-    cargo test --all-features --all-targets
+    tools/timed.sh test cargo test --all-features --all-targets
 
 # the API documentation, private items included, without a warning (broken or ambiguous links)
 [group('test')]
@@ -96,30 +105,30 @@ features:
 # a real window on a private X server (Xvfb): input through X, the screen equal to the reference frame, idle = 0 frames
 [group('test')]
 test-window:
-    tools/test_window_xvfb.sh
+    tools/timed.sh test-window tools/test_window_xvfb.sh
 
 # windows under a private headless GNOME mutter: the monitor's scale changed under the gallery (Wayland), a minimized camera wall (X11)
 [group('test')]
 test-mutter:
-    tools/test_window_mutter.sh
+    tools/timed.sh test-mutter tools/test_window_mutter.sh
 
 # the gallery in a Wayland window on a headless weston (no monitor): every renderer presents, matches the reference, resizes, closes
 [group('test')]
 test-weston:
-    tools/test_window_weston.sh
+    tools/timed.sh test-weston tools/test_window_weston.sh
 
 ## build time budget
 # end-to-end scenarios (tools/e2e/scenarios), each its own application in --stdio mode, N at a time: just e2e -j 8
 [group('test')]
 e2e *args:
-    python3 -I tools/e2e/run.py {{args}}
+    tools/timed.sh e2e python3 -I tools/e2e/run.py {{args}}
 
 # After a one line edit, a crate and its tests must rebuild fast: the edit-test loop is the product's main promise.
 
 # edit-rebuild time of every crate against the budget (BUDGET_SECONDS, default 3)
 [group('test')]
 build-times:
-    tools/build_times.sh
+    tools/timed.sh build-times tools/build_times.sh
 
 ## benchmark
 
@@ -134,14 +143,14 @@ stable_benchmark ref *args:
 # check the workspace for aarch64 Linux, Windows and macOS
 [group('cross')]
 cross:
-    cargo zigbuild --target aarch64-unknown-linux-gnu.2.28 --workspace
-    cargo check --target x86_64-pc-windows-gnu --workspace --all-targets
-    cargo check --target aarch64-apple-darwin --workspace --all-targets
+    tools/timed.sh cross-aarch64 cargo zigbuild --target aarch64-unknown-linux-gnu.2.28 --workspace
+    tools/timed.sh cross-windows cargo check --target x86_64-pc-windows-gnu --workspace --all-targets
+    tools/timed.sh cross-macos cargo check --target aarch64-apple-darwin --workspace --all-targets
 
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]
 test-aarch64:
-    tools/test_qemu_aarch64.sh
+    tools/timed.sh test-aarch64 tools/test_qemu_aarch64.sh
 
 ## install
 
