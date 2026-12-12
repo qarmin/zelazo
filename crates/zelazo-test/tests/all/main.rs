@@ -92,6 +92,7 @@ mod table;
 mod tabs;
 mod tape;
 mod task_focus;
+mod task_stream;
 mod text_area;
 mod text_ink;
 mod text_overflow;

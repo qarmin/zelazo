@@ -14,12 +14,13 @@ use crate::timer::{self, Timer, TimerClock};
 impl<A: App> Runtime<A> {
     /// Delivers what is sent to `inbox` from now on with every `pump`, before the results of tasks.
     pub fn listen(&mut self, inbox: &Inbox<A::Msg>) {
-        self.inbox = Some(inbox.clone());
+        self.inbox = inbox.clone();
     }
 
-    /// The inbox this runtime listens to, for a window to wake on.
-    pub fn inbox(&self) -> Option<&Inbox<A::Msg>> {
-        self.inbox.as_ref()
+    /// The inbox this runtime listens to, for a window to wake on and for threads of the application to send to: one
+    /// is made with the runtime, so no inbox has to exist before `run_app` (take it in its `prepare` closure).
+    pub fn inbox(&self) -> &Inbox<A::Msg> {
+        &self.inbox
     }
 
     /// Applies the results of finished tasks, in the order the executor reports them; returns how many messages that was.
@@ -34,10 +35,12 @@ impl<A: App> Runtime<A> {
         let mut applied = self.fire_timers() + usize::from(woke);
         // Results that arrive together are shown together: no event can reach a view built between them.
         let mut delivered = Delivered::default();
-        for msg in self.inbox.as_ref().map_or_default(Inbox::take) {
+        // Taken after the poll, so what a finished stream sent comes before its last message.
+        let finished = self.executor.poll();
+        for msg in self.inbox.take() {
             delivered.add(self.update_only(msg, Source::Inbox));
         }
-        for completed in self.executor.poll() {
+        for completed in finished {
             match completed {
                 Ok(msg) => delivered.add(self.update_only(msg, Source::Task)),
                 Err(panic) => {
@@ -117,6 +120,10 @@ impl<A: App> Runtime<A> {
                 Effect::Typed(typed) => self.typed.push_back(typed),
                 Effect::WindowPicture(answer) => self.pictures.push(answer),
                 Effect::SetTitle(title) => self.title = Some(title),
+                Effect::Stream(work) => {
+                    let sender = self.inbox.sender();
+                    self.executor.spawn(Box::new(move || work(sender)));
+                }
             }
         }
         for job in jobs {

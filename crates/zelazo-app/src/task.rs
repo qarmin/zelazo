@@ -3,6 +3,7 @@ use std::sync::Arc;
 use zelazo_ir::NodeKey;
 
 use crate::event::{Key, Modifiers};
+use crate::inbox::Sender;
 use crate::timer::{TimerControl, TimerName};
 
 pub type Job<Msg> = Box<dyn FnOnce() -> Msg + Send>;
@@ -28,6 +29,8 @@ pub enum Effect<Msg> {
     WindowPicture(Box<dyn FnOnce(WindowPicture) -> Msg + Send>),
     /// The title of the main window, such as the folder an explorer shows.
     SetTitle(String),
+    /// Work on the executor that sends messages while it runs and ends in one more (see `Task::stream`).
+    Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
 }
 
 /// What the window shows, from the reference renderer: `width * height` pixels of four bytes, red first, opaque.
@@ -108,6 +111,16 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::SetTheme(Box::new(crate::ThemeChoice::system(light, dark)))],
+        }
+    }
+
+    /// Work for the executor that sends many messages while it runs (progress, batches of results) through the
+    /// sender, and returns the last one when it ends. The runtime delivers what was sent before that final message,
+    /// in order.
+    pub fn stream(work: impl FnOnce(Sender<Msg>) -> Msg + Send + 'static) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Stream(Box::new(work))],
         }
     }
 
@@ -245,6 +258,14 @@ impl<Msg: Send + 'static> Task<Msg> {
                 Effect::SetTheme(theme) => Effect::SetTheme(theme),
                 Effect::Typed(typed) => Effect::Typed(typed),
                 Effect::SetTitle(title) => Effect::SetTitle(title),
+                Effect::Stream(work) => {
+                    let change = Arc::clone(&change);
+                    let back = Arc::clone(&change);
+                    Effect::Stream(Box::new(move |sender: Sender<Other>| {
+                        let work_sender = sender.map(move |msg| back(msg));
+                        change(work(work_sender))
+                    }))
+                }
                 Effect::WindowPicture(answer) => {
                     let change = Arc::clone(&change);
                     Effect::WindowPicture(Box::new(move |picture| change(answer(picture))))
@@ -330,6 +351,7 @@ mod tests {
                 Effect::Typed(typed) => format!("{typed:?}"),
                 Effect::WindowPicture(_) => "picture".to_owned(),
                 Effect::SetTitle(title) => format!("title {title}"),
+                Effect::Stream(_) => "stream".to_owned(),
             })
             .collect();
         assert_eq!(

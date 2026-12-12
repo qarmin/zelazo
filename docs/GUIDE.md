@@ -12,7 +12,7 @@ An application is a type with `impl App`: `update(&mut self, msg) -> Task<Msg>` 
 
 ## Data from outside
 
-Services run on their own threads and publish a snapshot of state; the application receives one message "the backend published something" through `Inbox` (`Harness::listen`, the window wakes up by itself). `update` then copies the snapshot into the model that the screens read, and gives each group of screens a chance to react (`backend_changed`). It is worth making the same call right after entering a screen, so that it sees the current state without waiting for the next publication.
+Services run on their own threads and publish a snapshot of state; the application receives one message "the backend published something" through `Inbox` (`Harness::listen`, the window wakes up by itself; the runtime has one of its own, `harness.runtime().inbox().clone()` in the `prepare` closure of `run_app`). Work that reports many times and then ends (progress, batches of results) is `Task::stream(|sender| { sender.send(Msg::Progress(n)); Msg::Done })`. `update` then copies the snapshot into the model that the screens read, and gives each group of screens a chance to react (`backend_changed`). It is worth making the same call right after entering a screen, so that it sees the current state without waiting for the next publication.
 
 A request and a response are joined by a counter: the screen remembers a "ticket" (the value of the response counter at the moment of sending) and on every publication checks whether the response is already there. This makes the test synchronous: click, read the sent intent, publish the response, assert.
 

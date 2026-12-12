@@ -99,7 +99,7 @@ pub struct Runtime<A: App> {
     /// Microseconds spent building views since the runtime was made.
     view_us: u64,
     /// Where threads of the application's own send messages (see [`Inbox`]).
-    inbox: Option<Inbox<A::Msg>>,
+    inbox: Inbox<A::Msg>,
     /// What updates asked to be typed into the focused node; whoever turns keys into events (the harness, and
     /// through it the window) takes it after every message.
     typed: VecDeque<Typed>,
@@ -180,7 +180,7 @@ impl<A: App> Runtime<A> {
             system: theme::SystemTheme::default(),
             changes: TreeChanges::All,
             view_us: 0,
-            inbox: None,
+            inbox: Inbox::new(),
             typed: VecDeque::new(),
             pictures: Vec::new(),
             held: None,

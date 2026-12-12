@@ -406,9 +406,7 @@ impl Shell {
             let proxy = self.event_loop.create_proxy();
             videos.set_waker(move || drop(proxy.send_event(ShellEvent::TasksFinished)));
         }
-        if let Some(inbox) = session.harness().runtime().inbox() {
-            inbox.set_waker(self.waker());
-        }
+        session.harness().runtime().inbox().set_waker(self.waker());
         session
             .harness_mut()
             .runtime_mut()
