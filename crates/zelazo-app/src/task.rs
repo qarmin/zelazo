@@ -26,6 +26,8 @@ pub enum Effect<Msg> {
     Typed(Typed),
     /// The picture of the window as the view built after this update draws it, turned into a message.
     WindowPicture(Box<dyn FnOnce(WindowPicture) -> Msg + Send>),
+    /// The title of the main window, such as the folder an explorer shows.
+    SetTitle(String),
 }
 
 /// What the window shows, from the reference renderer: `width * height` pixels of four bytes, red first, opaque.
@@ -106,6 +108,14 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::SetTheme(Box::new(crate::ThemeChoice::system(light, dark)))],
+        }
+    }
+
+    /// Sets the title of the main window; the window shows it with its next frame.
+    pub fn set_title(title: impl Into<String>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::SetTitle(title.into())],
         }
     }
 
@@ -234,6 +244,7 @@ impl<Msg: Send + 'static> Task<Msg> {
                 }
                 Effect::SetTheme(theme) => Effect::SetTheme(theme),
                 Effect::Typed(typed) => Effect::Typed(typed),
+                Effect::SetTitle(title) => Effect::SetTitle(title),
                 Effect::WindowPicture(answer) => {
                     let change = Arc::clone(&change);
                     Effect::WindowPicture(Box::new(move |picture| change(answer(picture))))
@@ -302,6 +313,7 @@ mod tests {
             Task::type_text("ab"),
             Task::timer("snack", std::time::Duration::from_millis(7), 1),
             Task::pause_timer("snack"),
+            Task::set_title("Home"),
         ])
         .map(|length| length * 2);
         assert!(!task.is_none());
@@ -317,6 +329,7 @@ mod tests {
                 Effect::SetTheme(theme) => theme.pick(None).name.clone(),
                 Effect::Typed(typed) => format!("{typed:?}"),
                 Effect::WindowPicture(_) => "picture".to_owned(),
+                Effect::SetTitle(title) => format!("title {title}"),
             })
             .collect();
         assert_eq!(
@@ -327,7 +340,8 @@ mod tests {
                 "42 after 5 None",
                 "Text(\"ab\")",
                 "2 after 7 Some(TimerName(\"snack\"))",
-                "Pause snack"
+                "Pause snack",
+                "title Home"
             ]
         );
     }

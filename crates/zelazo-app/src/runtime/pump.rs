@@ -116,6 +116,7 @@ impl<A: App> Runtime<A> {
                 Effect::SetTheme(next) => theme = Some(*next),
                 Effect::Typed(typed) => self.typed.push_back(typed),
                 Effect::WindowPicture(answer) => self.pictures.push(answer),
+                Effect::SetTitle(title) => self.title = Some(title),
             }
         }
         for job in jobs {

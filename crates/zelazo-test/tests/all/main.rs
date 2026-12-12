@@ -110,5 +110,6 @@ mod visible_rows;
 mod waiting;
 mod window_input;
 mod window_picture;
+mod window_title;
 mod windows;
 mod zoom;

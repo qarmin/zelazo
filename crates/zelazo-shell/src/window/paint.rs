@@ -53,6 +53,9 @@ impl<A: App> Handler<A> {
             }
             self.ime = ime;
         }
+        if let Some(title) = self.session.harness_mut().runtime_mut().take_title() {
+            gfx.window.set_title(&title);
+        }
         if frame.is_some() {
             self.stale = false;
         } else {

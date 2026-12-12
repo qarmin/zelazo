@@ -114,6 +114,8 @@ pub struct Runtime<A: App> {
     windows: windows::Windows<A::Msg>,
     /// The rows of each virtual list the application was last told about (`Element::on_visible`).
     visible_told: std::collections::BTreeMap<NodeKey, std::ops::Range<usize>>,
+    /// The title an update asked the main window to show, until the window took it.
+    title: Option<String>,
     /// A replay feeds the logged messages itself, so the rows in view are not reported again.
     replaying: bool,
 }
@@ -186,6 +188,7 @@ impl<A: App> Runtime<A> {
             views: views::Views::default(),
             windows: windows::Windows::default(),
             visible_told: std::collections::BTreeMap::new(),
+            title: None,
             replaying,
         };
         runtime.rebuild();
@@ -391,6 +394,11 @@ impl<A: App> Runtime<A> {
     /// Sends a message that did not come from a node event (a timer, a test, a command from the control protocol).
     pub fn send(&mut self, msg: A::Msg) {
         self.apply(msg, Source::Direct);
+    }
+
+    /// The title an update asked for since the last call (see [`Task::set_title`]); the window sets it.
+    pub fn take_title(&mut self) -> Option<String> {
+        self.title.take()
     }
 
     /// The next input an update asked to be typed into the focused node (see [`Task::type_text`]).
