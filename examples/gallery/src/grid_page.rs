@@ -1,0 +1,157 @@
+//! The Grid page: a virtual grid of 5000 cells with a keyboard selection, a rubber band that picks the cell it ends on
+//! and a line telling which cells are in view.
+
+use std::ops::Range;
+
+use zelazo_app::{DragMove, Element, Key, PointerPress, ViewCx};
+use zelazo_behavior::GridSelection;
+use zelazo_ir::tokens::color;
+use zelazo_ir::{Dimension, LayoutStyle, Size, Style};
+use zelazo_widgets::{Band, label, muted, selection_band, virtual_grid};
+
+use crate::{Gallery, Msg};
+
+pub(crate) const CELLS: usize = 5000;
+const CELL_WIDTH: f32 = 96.0;
+const CELL_HEIGHT: f32 = 56.0;
+
+/// What the Grid page reports.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GridInput {
+    /// A key with the columns the grid had when it was pressed.
+    Key(Key, usize),
+    Visible(Range<usize>),
+    /// The button went down on the cell at this position of the grid's content.
+    Down(PointerPress, usize),
+    Moved(DragMove),
+    /// The band ended on the cell at this position of the grid's content.
+    Up(DragMove, usize),
+}
+
+/// The state of the Grid page.
+pub struct GridState {
+    pub selection: GridSelection,
+    pub visible: Range<usize>,
+    pub band: Option<Band>,
+    reveal: u64,
+}
+
+impl Default for GridState {
+    fn default() -> Self {
+        Self {
+            selection: GridSelection::new(CELLS, 1, Some(0)),
+            visible: 0..0,
+            band: None,
+            reveal: 0,
+        }
+    }
+}
+
+impl GridState {
+    pub fn apply(&mut self, input: GridInput) {
+        match input {
+            GridInput::Key(key, columns) => {
+                self.selection.set_columns(columns);
+                let moved = match key {
+                    Key::Left => self.selection.left(),
+                    Key::Right => self.selection.right(),
+                    Key::Up => self.selection.up(),
+                    Key::Down => self.selection.down(),
+                    Key::PageDown => self.selection.page_down(3),
+                    Key::PageUp => self.selection.page_up(3),
+                    Key::Home => self.selection.first(),
+                    Key::End => self.selection.last(),
+                    _ => false,
+                };
+                if moved {
+                    self.reveal += 1;
+                }
+            }
+            GridInput::Visible(range) => self.visible = range,
+            GridInput::Down(press, index) => {
+                self.selection.select(index);
+                self.band = Some(Band::begin(press));
+            }
+            GridInput::Moved(drag) => {
+                if let Some(band) = &mut self.band {
+                    band.moved(drag);
+                }
+            }
+            GridInput::Up(drop, index) => {
+                if let Some(mut band) = self.band.take() {
+                    band.end(drop);
+                    self.selection.select(index);
+                }
+            }
+        }
+    }
+}
+
+impl Gallery {
+    pub(crate) fn grid_page(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
+        let state = &self.grid;
+        let selected = state.selection.selected();
+        let grid = virtual_grid(cx, "photos", "Photos", CELLS, CELL_WIDTH, CELL_HEIGHT)
+            .scroll_to_item(state.reveal, selected.unwrap_or(0));
+        let columns = grid.columns();
+        let scroll = cx.scroll("photos").y;
+        let width = cx
+            .viewport("photos")
+            .map_or(CELL_WIDTH * columns as f32, |size| size.width);
+        let grid = grid
+            .build(|i| {
+                let mut cell = label(&format!("photo-{i}"), format!("IMG {i}"));
+                if selected == Some(i) {
+                    cell = cell.style(Style {
+                        fill: Some(color::SELECTION.into()),
+                        ..Style::default()
+                    });
+                }
+                cell
+            })
+            .on_visible(|rows| Msg::Grid(GridInput::Visible(rows)));
+        let cell_at = move |x: f32, y: f32| {
+            let column = ((x / (width / columns as f32)) as usize).min(columns - 1);
+            let row = ((y + scroll as f32).max(0.0) / CELL_HEIGHT) as usize;
+            (row * columns + column).min(CELLS - 1)
+        };
+        let boxed = Element::container("photos-box")
+            .layout(LayoutStyle {
+                size: Size {
+                    width: Dimension::Percent(100.0),
+                    height: Dimension::Px(320.0),
+                },
+                ..LayoutStyle::default()
+            })
+            .child(grid)
+            .with_children(state.band.iter().map(|band| selection_band("photos-band", band)))
+            .on_key(move |key, _| {
+                matches!(
+                    key,
+                    Key::Left | Key::Right | Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End
+                )
+                .then_some(Msg::Grid(GridInput::Key(key, columns)))
+            })
+            .on_pointer_down(move |press| Msg::Grid(GridInput::Down(press, cell_at(press.x, press.y))))
+            .on_drag(|drag| Msg::Grid(GridInput::Moved(drag)))
+            .on_drop(move |drop| Msg::Grid(GridInput::Up(drop, cell_at(drop.x, drop.y))));
+        let seen = &state.visible;
+        vec![
+            muted(
+                "grid-hint",
+                "Arrow keys, Home, End and Page keys move the selection; drag a band and let go over a cell to pick it, click to pick",
+            ),
+            boxed,
+            muted(
+                "grid-status",
+                format!(
+                    "{} cells, selected {}, rows in view {}..{}",
+                    CELLS,
+                    selected.map_or("none".to_owned(), |i| i.to_string()),
+                    seen.start,
+                    seen.end
+                ),
+            ),
+        ]
+    }
+}

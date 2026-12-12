@@ -243,3 +243,17 @@ fn the_board_of_the_layout_page_zooms_in_on_a_double_press_and_out_on_the_button
     assert_eq!(h.rect("tile-5").unwrap(), tile);
     h.assert_clean();
 }
+
+#[test]
+fn the_grid_page_moves_its_selection_with_keys_and_picks_a_cell_with_a_click() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.send(Msg::Page(10));
+    h.tree().unwrap();
+    h.rect("photos-cell-0").unwrap();
+    assert!(h.app().grid.visible.end > 0, "the rows in view are told");
+    h.click("photos-cell-5").unwrap();
+    assert_eq!(h.app().grid.selection.selected(), Some(5));
+    h.key(Key::Right).unwrap();
+    assert_eq!(h.app().grid.selection.selected(), Some(6));
+    h.assert_clean();
+}

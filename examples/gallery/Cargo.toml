@@ -14,6 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 zelazo-app = { path = "../../crates/zelazo-app", version = "0.1.0" }
+zelazo-behavior = { path = "../../crates/zelazo-behavior", version = "0.1.0" }
 zelazo-ir = { path = "../../crates/zelazo-ir", version = "0.1.0" }
 zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
 zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0" }

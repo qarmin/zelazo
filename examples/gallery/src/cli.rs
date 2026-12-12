@@ -10,7 +10,7 @@ use crate::{Gallery, Msg, PAGES};
 pub const USAGE: &str = "usage:
   gallery [--gui] [--theme dark|light|neon|high_contrast|system|FILE.toml] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
     every widget, a tab per family
-  gallery --png FILE [--page N] [--theme NAME] [--scale S] [--window WxH]    one picture of page N (0 to 9) at S pixels a unit
+  gallery --png FILE [--page N] [--theme NAME] [--scale S] [--window WxH]    one picture of page N (0 to 10) at S pixels a unit
   gallery --stdio | --mcp [--theme NAME] [--scale S] [--window WxH]    control protocol on stdin and stdout
   gallery --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window: only what a user can reach, checked after every step";
 

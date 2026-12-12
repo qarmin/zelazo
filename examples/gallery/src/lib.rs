@@ -3,12 +3,14 @@
 
 mod cli;
 mod dock_page;
+mod grid_page;
 mod shapes;
 mod states;
 mod zoom_board;
 
 pub use cli::{USAGE, run, still};
 use dock_page::{first_dock, menus};
+pub use grid_page::{GridInput, GridState};
 use zelazo_app::{App, Element, Space, Task, ViewCx, WindowSpec};
 use zelazo_ir::tokens::{color, motion};
 use zelazo_ir::{Align, Dimension, Effects, FlexDirection, LayoutStyle, Size, WindowId};
@@ -26,17 +28,8 @@ use zelazo_widgets::{
 /// How many copies the spin box of the Controls page allows.
 pub const COPIES: std::ops::RangeInclusive<i64> = 1..=99;
 
-pub const PAGES: [&str; 10] = [
-    "Controls",
-    "Pickers",
-    "Data",
-    "Chart",
-    "Layout",
-    "Dock",
-    "Shapes",
-    "States",
-    "More states",
-    "Disabled pickers",
+pub const PAGES: [&str; 11] = [
+    "Controls", "Pickers", "Data", "Chart", "Layout", "Dock", "Shapes", "States", "More", "Disabled", "Grid",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -60,6 +53,7 @@ pub enum Msg {
     Menu(MenuBarInput),
     Snack(SnackbarInput),
     Zoom(ZoomInput),
+    Grid(GridInput),
     /// A control of the States page was used: that page only shows.
     Shown,
 }
@@ -90,6 +84,7 @@ pub struct Gallery {
     pub menu: MenuBarState,
     pub snacks: Snackbars,
     pub zoom: ZoomState,
+    pub grid: GridState,
     /// The count a reset took away, back on the snack's Undo.
     pub reset_from: u32,
 }
@@ -140,6 +135,7 @@ impl Gallery {
             menu: MenuBarState::default(),
             snacks: Snackbars::new("snacks"),
             zoom: ZoomState::default(),
+            grid: GridState::default(),
             reset_from: 0,
         };
         gallery.tree.expanded.insert("src".to_owned());
@@ -429,6 +425,7 @@ impl App for Gallery {
                 }
             }
             Msg::Zoom(input) => self.zoom.apply(input),
+            Msg::Grid(input) => self.grid.apply(input),
             Msg::Shown => {}
         }
         Task::none()
@@ -458,6 +455,7 @@ impl App for Gallery {
             6 => shapes::page(),
             7 => states::page(cx),
             8 => states::more(cx),
+            10 => self.grid_page(cx),
             _ => states::disabled_pickers(cx),
         };
         let panel = column(cx, "page-content", Space::Md, content);
