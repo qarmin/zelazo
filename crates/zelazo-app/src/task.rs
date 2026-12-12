@@ -11,6 +11,10 @@ pub type Job<Msg> = Box<dyn FnOnce() -> Msg + Send>;
 /// Something the framework does for an update with a service it owns.
 pub enum Effect<Msg> {
     CopyToClipboard(String),
+    /// Puts files on the clipboard as a file manager's copy does (`text/uri-list`).
+    CopyFilesToClipboard(Vec<std::path::PathBuf>),
+    /// Reads the files the clipboard holds (empty when none) and turns them into a message.
+    ReadClipboardFiles(Box<dyn FnOnce(Vec<std::path::PathBuf>) -> Msg + Send>),
     /// Reads the clipboard and turns the text (`None` when it holds none) into a message.
     ReadClipboard(Box<dyn FnOnce(Option<String>) -> Msg + Send>),
     /// `msg` once the runtime's clock has moved `delay_ms` on; a named one replaces a waiting timer of its name.
@@ -121,6 +125,24 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::Stream(Box::new(work))],
+        }
+    }
+
+    /// Puts `files` on the system clipboard as a file list, which a file manager pastes; the text on it is left alone.
+    pub fn copy_files_to_clipboard(files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::CopyFilesToClipboard(
+                files.into_iter().map(Into::into).collect(),
+            )],
+        }
+    }
+
+    /// Reads the files on the clipboard (a copy in a file manager) and turns them, empty for none, into a message.
+    pub fn read_clipboard_files(answer: impl FnOnce(Vec<std::path::PathBuf>) -> Msg + Send + 'static) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::ReadClipboardFiles(Box::new(answer))],
         }
     }
 
@@ -255,6 +277,11 @@ impl<Msg: Send + 'static> Task<Msg> {
                     let change = Arc::clone(&change);
                     Effect::ReadClipboard(Box::new(move |text| change(answer(text))))
                 }
+                Effect::CopyFilesToClipboard(files) => Effect::CopyFilesToClipboard(files),
+                Effect::ReadClipboardFiles(answer) => {
+                    let change = Arc::clone(&change);
+                    Effect::ReadClipboardFiles(Box::new(move |files| change(answer(files))))
+                }
                 Effect::SetTheme(theme) => Effect::SetTheme(theme),
                 Effect::Typed(typed) => Effect::Typed(typed),
                 Effect::SetTitle(title) => Effect::SetTitle(title),
@@ -335,6 +362,8 @@ mod tests {
             Task::timer("snack", std::time::Duration::from_millis(7), 1),
             Task::pause_timer("snack"),
             Task::set_title("Home"),
+            Task::copy_files_to_clipboard(["/a", "/b"]),
+            Task::read_clipboard_files(|files| files.len()),
         ])
         .map(|length| length * 2);
         assert!(!task.is_none());
@@ -351,6 +380,8 @@ mod tests {
                 Effect::Typed(typed) => format!("{typed:?}"),
                 Effect::WindowPicture(_) => "picture".to_owned(),
                 Effect::SetTitle(title) => format!("title {title}"),
+                Effect::CopyFilesToClipboard(files) => format!("files {}", files.len()),
+                Effect::ReadClipboardFiles(answer) => answer(vec!["/x".into()]).to_string(),
                 Effect::Stream(_) => "stream".to_owned(),
             })
             .collect();
@@ -363,7 +394,9 @@ mod tests {
                 "Text(\"ab\")",
                 "2 after 7 Some(TimerName(\"snack\"))",
                 "Pause snack",
-                "title Home"
+                "title Home",
+                "files 2",
+                "2"
             ]
         );
     }

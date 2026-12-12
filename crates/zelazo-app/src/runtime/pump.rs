@@ -111,6 +111,11 @@ impl<A: App> Runtime<A> {
                     let text = self.platform.clipboard_text();
                     self.executor.spawn(Box::new(move || answer(text)));
                 }
+                Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
+                Effect::ReadClipboardFiles(answer) => {
+                    let files = self.platform.clipboard_files();
+                    self.executor.spawn(Box::new(move || answer(files)));
+                }
                 Effect::After { delay_ms, msg, name } => {
                     let clock = TimerClock::Due(self.clock.now_ms().saturating_add(delay_ms));
                     timer::set(&mut self.timers, Timer { name, clock, msg });

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use zelazo_app::{MemoryPlatform, Platform};
 
 use crate::control::Control;
@@ -83,6 +85,28 @@ impl Platform for SystemPlatform {
         }
     }
 
+    fn clipboard_files(&mut self) -> Vec<PathBuf> {
+        match self.connected() {
+            #[cfg(feature = "clipboard")]
+            Some(system) => system.get().file_list().unwrap_or_default(),
+            #[cfg(not(feature = "clipboard"))]
+            Some(()) => Vec::new(),
+            None => self.fallback.clipboard_files(),
+        }
+    }
+
+    fn set_clipboard_files(&mut self, files: &[PathBuf]) {
+        #[cfg(feature = "clipboard")]
+        let stored = self
+            .connected()
+            .is_some_and(|system| system.set().file_list(files).is_ok());
+        #[cfg(not(feature = "clipboard"))]
+        let stored = false;
+        if !stored {
+            self.fallback.set_clipboard_files(files);
+        }
+    }
+
     fn set_clipboard_text(&mut self, text: &str) {
         #[cfg(feature = "clipboard")]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
@@ -121,8 +145,6 @@ fn uses_memory(kind: PlatformKind, env: Option<&str>, control: Option<&Control>)
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     #[test]

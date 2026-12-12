@@ -140,6 +140,7 @@
 | Rubber-band selection: `DragMove` (steps of `on_drag` and the release of `on_drop`) carries the `modifiers` held when the button went down and `started` for the first step; `on_pointer_down` gives the start with its modifiers. `Band` (`begin`, `moved`, `end`, `rect`, `touches`, `additive` for Ctrl or Shift) keeps the state and `selection_band(key, &band)` draws it as a translucent accent box over the listening box | ✓ |
 | `SplitView::keep_second(cx, min)`: the second pane keeps at least `min` pixels along the split by capping the first from the split's laid out size, so a narrow window or a dragged divider no longer pushes the second pane out | ✓ |
 | A chord on the plus or minus key is `Key::Char('+')` or `Key::Char('-')` on every layout (the key that types `=` with or without Shift is `+`, `_` is `-`); typed text is unchanged | ✓ |
+| A file clipboard (`Task::copy_files_to_clipboard(paths)`, `Task::read_clipboard_files(|paths| ..)`, `Platform::clipboard_files` and `set_clipboard_files`): arboard's `text/uri-list` list on the desktop, a list of this process in `MemoryPlatform` and where the desktop has none | ✓ |
 | Idle = 0 frames | ✓ |
 | HiDPI (at a scale other than 1 `DisplayList::scaled` puts the edges of boxes, media and clips on whole physical pixels, each edge rounded so boxes that meet still meet, and border widths on whole pixels, at least one: a 1 px border at 1.5 is one sharp pixel; text, lines, polygons and shadows keep their fractions; the CPU and GPU renderers draw the same snapped list) | ✓ |
 | Render thread | ✓ |
