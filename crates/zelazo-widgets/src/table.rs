@@ -165,7 +165,7 @@ impl<'a> Table<'a> {
         self.build_cells(
             move |row, column| {
                 let text_key = format!("{key}-cell-{row}-{}-text", column.key);
-                Element::text(text_key, cell(row, column.index))
+                Element::text(text_key, cell(row, column.index)).ellipsis()
             },
             on_input,
         )
