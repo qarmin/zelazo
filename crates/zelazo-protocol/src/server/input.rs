@@ -1,0 +1,179 @@
+//! `input` and `clipboard`: what a user does with the pointer, the keys and the clipboard.
+
+use zelazo_app::App;
+use zelazo_test::{HarnessError, Key, KeyOutcome, Modifiers, Selector};
+
+use super::Server;
+use crate::rpc::RpcError;
+use crate::schema::{ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto};
+
+impl From<KeyDto> for Key {
+    fn from(key: KeyDto) -> Self {
+        match key {
+            KeyDto::Tab => Self::Tab,
+            KeyDto::Enter => Self::Enter,
+            KeyDto::Space => Self::Space,
+            KeyDto::Escape => Self::Escape,
+            KeyDto::Up => Self::Up,
+            KeyDto::Down => Self::Down,
+            KeyDto::Left => Self::Left,
+            KeyDto::Right => Self::Right,
+            KeyDto::Home => Self::Home,
+            KeyDto::End => Self::End,
+            KeyDto::PageUp => Self::PageUp,
+            KeyDto::PageDown => Self::PageDown,
+            KeyDto::Backspace => Self::Backspace,
+            KeyDto::Delete => Self::Delete,
+            KeyDto::Insert => Self::Insert,
+            KeyDto::PrintScreen => Self::PrintScreen,
+            KeyDto::F(number) => Self::F(number),
+            KeyDto::Char(character) => Self::Char(character),
+        }
+    }
+}
+
+impl From<ModifiersDto> for Modifiers {
+    fn from(modifiers: ModifiersDto) -> Self {
+        Self {
+            shift: modifiers.shift,
+            ctrl: modifiers.ctrl,
+        }
+    }
+}
+
+impl<A: App> Server<A> {
+    fn drag(
+        &mut self,
+        from: crate::schema::SelectorDto,
+        to: crate::schema::SelectorDto,
+        ms: Option<u64>,
+    ) -> Result<(), HarnessError> {
+        let (from, to) = (Selector::from(from), Selector::from(to));
+        match ms {
+            Some(ms) => self.harness.flick(from, to, ms),
+            None => self.harness.drag(from, to),
+        }
+    }
+
+    pub(super) fn input(&mut self, input: InputDto) -> Result<InputResult, RpcError> {
+        let message = |msg: Option<A::Msg>| InputResult {
+            message: msg.map(|m| format!("{m:?}")),
+            outcome: None,
+        };
+        Ok(match input {
+            InputDto::Click {
+                target,
+                modifiers,
+                clicks,
+            } => message(match clicks {
+                Some(clicks) if clicks > 1 => self.harness.click_times(Selector::from(target), clicks)?,
+                _ => self.harness.click_with(Selector::from(target), modifiers.into())?,
+            }),
+            InputDto::Drag { from, to, ms } => self.drag(from, to, ms).map(|()| message(None))?,
+            InputDto::Hold { target, ms } => {
+                let target = Selector::from(target);
+                self.harness.press_down(target.clone())?;
+                self.harness.advance(ms.unwrap_or(600));
+                message(self.harness.release(target)?)
+            }
+            InputDto::Swipe { from, to, ms } => {
+                let before = self.harness.drag_scrolls_now();
+                self.harness.set_drag_scrolls(true);
+                let swiped = self.drag(from, to, ms);
+                self.harness.set_drag_scrolls(before);
+                swiped.map(|()| message(None))?
+            }
+            InputDto::Release { target } => message(self.harness.release(Selector::from(target))?),
+            InputDto::ContextClick { target } => message(self.harness.context_click(Selector::from(target))?),
+            InputDto::HoverFiles { target, paths } => {
+                let paths = paths.into_iter().map(std::path::PathBuf::from).collect();
+                self.harness
+                    .hover_files(Selector::from(target), paths)
+                    .map(|_| message(None))?
+            }
+            InputDto::DropFiles { target, paths } => {
+                let paths = paths.into_iter().map(std::path::PathBuf::from).collect();
+                self.harness
+                    .drop_files(Selector::from(target), paths)
+                    .map(|_| message(None))?
+            }
+            InputDto::Pinch { target, scale } => message(self.harness.pinch(Selector::from(target), scale)?),
+            InputDto::Hover { target } => self.harness.hover(Selector::from(target)).map(|()| message(None))?,
+            InputDto::PressDown { target } => self
+                .harness
+                .press_down(Selector::from(target))
+                .map(|()| message(None))?,
+            InputDto::Pose { target, pose } => self
+                .harness
+                .pose(Selector::from(target), pose)
+                .map(|()| message(None))?,
+            InputDto::Focus { target } => self.harness.focus(Selector::from(target)).map(|()| message(None))?,
+            InputDto::TypeText { target, text } => self
+                .harness
+                .type_text(Selector::from(target), &text)
+                .map(|()| message(None))?,
+            InputDto::Scroll { target, dx, dy } => self
+                .harness
+                .scroll(Selector::from(target), dx, dy)
+                .map(|()| message(None))?,
+            InputDto::ImePreedit {
+                text,
+                cursor,
+                cursor_end,
+            } => {
+                let cursor = cursor.map(|start| (start, cursor_end.unwrap_or(start)));
+                self.harness.ime_preedit(&text, cursor).map(|()| message(None))?
+            }
+            InputDto::ImeCommit { text } => self.harness.ime_commit(&text).map(|()| message(None))?,
+            InputDto::PointerLeave => {
+                self.harness.pointer_leave();
+                message(None)
+            }
+            InputDto::KeyUp { key, modifiers } => match self.harness.release_key(key.into(), modifiers.into())? {
+                Some(msg) => InputResult {
+                    message: Some(format!("{msg:?}")),
+                    outcome: Some("message".to_owned()),
+                },
+                None => InputResult {
+                    message: None,
+                    outcome: Some("ignored".to_owned()),
+                },
+            },
+            InputDto::Key { key, modifiers } => match self.harness.press_key(key.into(), modifiers.into())? {
+                KeyOutcome::Message(msg) => InputResult {
+                    message: Some(format!("{msg:?}")),
+                    outcome: Some("message".to_owned()),
+                },
+                KeyOutcome::FocusMoved(key) => InputResult {
+                    message: None,
+                    outcome: Some(format!("focus_moved:{key}")),
+                },
+                KeyOutcome::Ignored => InputResult {
+                    message: None,
+                    outcome: Some("ignored".to_owned()),
+                },
+                KeyOutcome::Edited => InputResult {
+                    message: None,
+                    outcome: Some("edited".to_owned()),
+                },
+                KeyOutcome::Copied => InputResult {
+                    message: None,
+                    outcome: Some("copied".to_owned()),
+                },
+                KeyOutcome::CaretMoved => InputResult {
+                    message: None,
+                    outcome: Some("caret_moved".to_owned()),
+                },
+            },
+        })
+    }
+
+    pub(super) fn clipboard(&mut self, params: ClipboardParams) -> ClipboardResult {
+        if let Some(text) = params.text {
+            self.harness.set_clipboard(&text);
+        }
+        ClipboardResult {
+            text: self.harness.clipboard(),
+        }
+    }
+}

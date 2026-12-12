@@ -1,0 +1,216 @@
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+use rustc_hash::FxHashSet;
+use serde::{Deserialize, Serialize};
+use zelazo_ir::{Interaction, Node, NodeKey};
+
+pub const UI_FORMAT: u32 = 1;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// Offsets are f64: a list of millions of rows is scrolled by whole pixels hundreds of millions of pixels down.
+pub struct ScrollOffset {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Caret and selection anchor as byte offsets; the selection is the range between them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextCursor {
+    pub caret: usize,
+    pub anchor: usize,
+}
+
+/// Text an input method is composing in the focused text field: shown at the caret, not yet part of the value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Composition {
+    pub key: NodeKey,
+    pub text: String,
+    /// The input method's own cursor as byte offsets into `text`: a caret where empty, else the active segment.
+    pub cursor: Range<usize>,
+}
+
+/// State the framework keeps for the UI (focus, hover, scroll, carets) by node key, so it survives every rebuild
+/// of the view and every hot patch. The application's own state never holds any of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiStore {
+    pub format: u32,
+    pub focus: Option<NodeKey>,
+    /// Whether the focus ring shows; a click focuses without it (see `Runtime::focus_by_pointer`).
+    #[serde(default)]
+    pub focus_visible: bool,
+    pub hover: Option<NodeKey>,
+    pub pressed: Option<NodeKey>,
+    pub scroll: BTreeMap<NodeKey, ScrollOffset>,
+    pub text: BTreeMap<NodeKey, TextCursor>,
+    /// The last scroll request applied per node (see `Element::scroll_to`); not part of the saved format.
+    #[serde(skip)]
+    pub scroll_requests: BTreeMap<NodeKey, u64>,
+    /// How many times the focus went to another node or to none: a change of focus between two frames shows here
+    /// even when it came back to the same node.
+    #[serde(skip)]
+    pub focus_moves: u64,
+    /// Gone with the next key press of the input method, so not part of the saved format either.
+    #[serde(skip)]
+    pub composition: Option<Composition>,
+    /// When (on the application's clock) the pointer came to the hovered node: what a delayed tooltip waits on.
+    #[serde(skip)]
+    pub hover_since_ms: u64,
+    /// Where the pointer is over the hovered node, in that node's coordinates.
+    #[serde(skip)]
+    pub pointer: Option<(f32, f32)>,
+    /// How far content that pans for the on-screen keyboard moves up (`ViewCx::keyboard_pan`).
+    #[serde(skip)]
+    pub keyboard_pan: f32,
+}
+
+impl Default for UiStore {
+    fn default() -> Self {
+        Self {
+            format: UI_FORMAT,
+            focus: None,
+            focus_visible: false,
+            hover: None,
+            pressed: None,
+            scroll: BTreeMap::new(),
+            text: BTreeMap::new(),
+            scroll_requests: BTreeMap::new(),
+            focus_moves: 0,
+            composition: None,
+            hover_since_ms: 0,
+            pointer: None,
+            keyboard_pan: 0.0,
+        }
+    }
+}
+
+impl UiStore {
+    /// The part of the store that changes how nodes look, in the form the scene builder takes.
+    pub fn interaction(&self) -> Interaction {
+        Interaction {
+            hover: self.hover.clone(),
+            pressed: self.pressed.clone(),
+            focus: self.focus.clone(),
+            focus_visible: self.focus_visible,
+        }
+    }
+
+    pub fn scroll_by(&mut self, key: &NodeKey, dx: f32, dy: f32) -> ScrollOffset {
+        let offset = self.scroll.entry(key.clone()).or_default();
+        offset.x += f64::from(dx);
+        offset.y += f64::from(dy);
+        *offset
+    }
+
+    pub fn set_caret(&mut self, key: &NodeKey, caret: usize, anchor: usize) {
+        self.text.insert(key.clone(), TextCursor { caret, anchor });
+    }
+
+    /// Forgets everything about nodes that are no longer in the tree and returns how many entries went.
+    pub fn retain_existing(&mut self, root: &Node) -> usize {
+        let tracked: Vec<&NodeKey> = self
+            .scroll
+            .keys()
+            .chain(self.text.keys())
+            .chain(self.focus.iter())
+            .chain(self.hover.iter())
+            .chain(self.pressed.iter())
+            .chain(self.composition.iter().map(|composition| &composition.key))
+            .collect();
+        if tracked.is_empty() {
+            return 0;
+        }
+        let mut distinct = tracked.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        let mut alive: FxHashSet<NodeKey> = FxHashSet::default();
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            // Few keys against every node of every view: lengths first, which mostly settles it.
+            let length = node.key.len();
+            if tracked.iter().any(|key| key.len() == length && **key == node.key) {
+                alive.insert(node.key.clone());
+                // All of them are there: the rest of the tree has nothing to say.
+                if alive.len() == distinct.len() {
+                    break;
+                }
+            }
+            // In tree order: what a pointer is over or a caret is in tends to be what the window shows first.
+            stack.extend(node.children.iter().rev());
+        }
+        let before = self.entry_count();
+        self.scroll.retain(|key, _| alive.contains(key));
+        self.text.retain(|key, _| alive.contains(key));
+        self.focus = self.focus.take().filter(|key| alive.contains(key));
+        self.hover = self.hover.take().filter(|key| alive.contains(key));
+        self.pressed = self.pressed.take().filter(|key| alive.contains(key));
+        self.composition = self
+            .composition
+            .take()
+            .filter(|composition| alive.contains(&composition.key));
+        before - self.entry_count()
+    }
+
+    fn entry_count(&self) -> usize {
+        self.scroll.len()
+            + self.text.len()
+            + usize::from(self.focus.is_some())
+            + usize::from(self.hover.is_some())
+            + usize::from(self.pressed.is_some())
+    }
+
+    pub fn to_json(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string_pretty(self)
+    }
+
+    pub fn from_json(text: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tree() -> Node {
+        Node::container("root").with_children([Node::container("list"), Node::container("input")])
+    }
+
+    #[test]
+    fn scrolling_accumulates_per_key() {
+        let mut store = UiStore::default();
+        store.scroll_by(&NodeKey::new("list"), 0.0, 10.0);
+        let offset = store.scroll_by(&NodeKey::new("list"), 5.0, 2.5);
+        assert_eq!(offset, ScrollOffset { x: 5.0, y: 12.5 });
+        assert_eq!(store.scroll.len(), 1);
+    }
+
+    #[test]
+    fn entries_of_removed_nodes_are_dropped_and_the_rest_kept() {
+        let mut store = UiStore::default();
+        store.scroll_by(&NodeKey::new("list"), 0.0, 1.0);
+        store.scroll_by(&NodeKey::new("gone"), 0.0, 1.0);
+        store.set_caret(&NodeKey::new("input"), 3, 1);
+        store.set_caret(&NodeKey::new("also_gone"), 0, 0);
+        store.focus = Some(NodeKey::new("gone"));
+        store.hover = Some(NodeKey::new("list"));
+        assert_eq!(store.retain_existing(&tree()), 3);
+        assert_eq!(store.scroll.keys().map(NodeKey::as_str).collect::<Vec<_>>(), ["list"]);
+        assert_eq!(store.text[&NodeKey::new("input")], TextCursor { caret: 3, anchor: 1 });
+        assert_eq!((store.focus.is_none(), store.hover.is_some()), (true, true));
+    }
+
+    #[test]
+    fn the_store_survives_a_json_round_trip_for_a_restart() {
+        let mut store = UiStore::default();
+        store.scroll_by(&NodeKey::new("list"), 1.5, 2.0);
+        store.focus = Some(NodeKey::new("input"));
+        let json = store.to_json().unwrap();
+        assert_eq!(UiStore::from_json(&json).unwrap(), store);
+        UiStore::from_json(
+            "{\"format\": 1, \"focus\": null, \"hover\": null, \"scroll\": {}, \"text\": {}, \"typo\": 1}",
+        )
+        .unwrap_err();
+    }
+}

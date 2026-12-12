@@ -1,0 +1,287 @@
+"""What compare_visuals.py says about two sides beyond their pictures: how the animations of a screen changed (from
+the `<name>[.<tape>].tape.json` tapes, `motion.md`, `motion.json`, `motion.html` with the curves of both sides) and
+which screens cost more to build (from `<name>.stats.json`, `stats.md`, `stats.json`), also when no pixel changed.
+"""
+import base64
+import html
+import json
+import os
+import subprocess
+
+TAPE_SUFFIX = ".tape.json"
+STRIP_SUFFIX = ".strip.png"
+STATS_SUFFIX = ".stats.json"
+PNG = ".png"
+
+# The numbers of stats.json that grow when a screen costs more to build, by a name a person reads.
+COSTS = [
+    (("nodes",), "nodes"),
+    (("scene", "commands"), "commands"),
+    (("drawn",), "drawn commands"),
+    (("glyphs",), "glyphs"),
+    (("kept", "solved_nodes"), "solved nodes"),
+    (("kept", "placed_nodes"), "placed nodes"),
+    (("errors",), "errors"),
+    (("warnings",), "warnings"),
+]
+
+CHANNELS = ["x", "y", "width", "height"]
+COLORS = ["fill", "border", "ink"]
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return None
+
+
+def named(directory, suffix):
+    if not os.path.isdir(directory):
+        return set()
+    return {name[:-len(suffix)] for name in os.listdir(directory) if name.endswith(suffix)}
+
+
+def same_bytes(a, b):
+    if not (os.path.exists(a) and os.path.exists(b)):
+        return False
+    with open(a, "rb") as first, open(b, "rb") as second:
+        return first.read() == second.read()
+
+
+def number_at(stats, path):
+    value = stats
+    for part in path:
+        value = value.get(part) if isinstance(value, dict) else None
+    return value if isinstance(value, (int, float)) else None
+
+
+def stats_report(run, before, after):
+    """Screens whose build numbers grew or shrank, the ones that grew first; says when their pictures are the same."""
+    names = sorted(named(before, STATS_SUFFIX) & named(after, STATS_SUFFIX))
+    if not names:
+        return
+    changed = {}
+    for name in names:
+        old, new = load(os.path.join(before, name + STATS_SUFFIX)), load(os.path.join(after, name + STATS_SUFFIX))
+        if old is None or new is None:
+            continue
+        moves = []
+        for path, label in COSTS:
+            a, b = number_at(old, path), number_at(new, path)
+            if a is not None and b is not None and a != b:
+                moves.append({"number": label, "before": a, "after": b})
+        if moves:
+            changed[name] = {
+                "grew": any(move["after"] > move["before"] for move in moves),
+                "same_pixels": same_bytes(os.path.join(before, name + PNG), os.path.join(after, name + PNG)),
+                "numbers": moves,
+            }
+    with open(os.path.join(run, "stats.json"), "w") as file:
+        json.dump({"format": 1, "compared": len(names), "changed": changed}, file, indent=1)
+    grew = [name for name, change in changed.items() if change["grew"]]
+    lines = [f"# Frame numbers: {len(grew)} of {len(names)} screens cost more, {len(changed) - len(grew)} less", ""]
+    for name in sorted(changed, key=lambda name: (not changed[name]["grew"], name)):
+        change = changed[name]
+        same = " (the same pixels)" if change["same_pixels"] else ""
+        said = ", ".join(f"{move['number']} {move['before']} -> {move['after']} ({move['after'] - move['before']:+})"
+                         for move in change["numbers"])
+        lines.append(f"- {name}{same}: {said}")
+    with open(os.path.join(run, "stats.md"), "w") as file:
+        file.write("\n".join(lines) + "\n")
+    print(f"frame numbers: {len(grew)} of {len(names)} screens cost more ({os.path.join(run, 'stats.md')})")
+    for name in grew[:5]:
+        first = changed[name]["numbers"][0]
+        print(f"  {name}: {first['number']} {first['before']} -> {first['after']}")
+
+
+def tape_tool(repo):
+    built = subprocess.run(["cargo", "build", "--quiet", "-p", "zelazo-test", "--example", "tape_diff"], cwd=repo,
+                           capture_output=True, text=True)
+    tool = os.path.join(repo, "target", "debug", "examples", "tape_diff")
+    if built.returncode != 0 or not os.path.exists(tool):
+        print(f"motion: the tape_diff tool did not build, no report\n{built.stderr[-1000:]}")
+        return None
+    return tool
+
+
+def motion_report(run, before, after, repo):
+    """Every tape both sides wrote compared by `tape_diff`; the changed ones with their curves in motion.html."""
+    names = sorted(named(before, TAPE_SUFFIX) | named(after, TAPE_SUFFIX))
+    if not names:
+        return
+    tool = tape_tool(repo)
+    if tool is None:
+        return
+    changed, only, failed = {}, {}, {}
+    for name in names:
+        old, new = os.path.join(before, name + TAPE_SUFFIX), os.path.join(after, name + TAPE_SUFFIX)
+        if not (os.path.exists(old) and os.path.exists(new)):
+            only[name] = "after" if os.path.exists(new) else "before"
+            continue
+        result = subprocess.run([tool, old, new, "--json"], capture_output=True, text=True)
+        if result.returncode == 1:
+            changed[name] = json.loads(result.stdout)["changes"]
+        elif result.returncode != 0:
+            failed[name] = result.stderr.strip()
+    with open(os.path.join(run, "motion.json"), "w") as file:
+        json.dump({"format": 1, "compared": len(names) - len(only), "changed": changed, "only": only,
+                   "failed": failed}, file, indent=1)
+    lines = [f"# Motion: {len(changed)} of {len(names) - len(only)} animation tapes changed", ""]
+    for name, changes in changed.items():
+        lines.append(f"## {name}")
+        lines += [f"- {sentence(change)}" for change in changes[:40]]
+        lines.append("")
+    for name, side in only.items():
+        lines += [f"## {name}", f"- only the {side} side has this tape", ""]
+    for name, error in failed.items():
+        lines += [f"## {name}", f"- not compared: {error}", ""]
+    with open(os.path.join(run, "motion.md"), "w") as file:
+        file.write("\n".join(lines))
+    write_motion_html(os.path.join(run, "motion.html"), changed, before, after)
+    print(f"motion: {len(changed)} of {len(names) - len(only)} tapes changed ({os.path.join(run, 'motion.html')})")
+    for name, changes in list(changed.items())[:5]:
+        print(f"  {name}: {sentence(changes[0])}" + (f" (+{len(changes) - 1})" if len(changes) > 1 else ""))
+
+
+def sentence(change):
+    """One change of motion.json in words, as `TapeChange` prints itself."""
+    kind = change["kind"]
+
+    def span(pair):
+        return f"at {pair[0]} ms in one step" if pair[0] == pair[1] else f"{pair[0]}-{pair[1]} ms"
+
+    if kind == "moments":
+        return "the tapes were taken at other moments"
+    if kind == "settles":
+        old, new = change["before"], change["after"]
+        if old is not None and new is not None:
+            return f"the screen settles at {new} ms instead of {old} ms"
+        return f"nothing moves any more (it settled at {old} ms)" if new is None else f"something moves now, until {new} ms"
+    node = change["node"]
+    if kind == "started":
+        return f"{node} animates now, {span(change['span'])}"
+    if kind == "stopped":
+        return f"{node} no longer animates (it moved {span(change['span'])})"
+    if kind == "timing":
+        return f"{node} moves {span(change['after'])} instead of {span(change['before'])}"
+    if kind in ("starts", "ends"):
+        return f"{node} {kind[:-1]}s with {change['channel']} {change['after']} instead of {change['before']}"
+    return f"{node} {change['channel']} at {change['at_ms']} ms is {change['after']} instead of {change['before']}"
+
+
+def track_value(look, channel):
+    if look is None:
+        return None
+    if channel in COLORS or channel == "turn":
+        return look.get(channel)
+    drawn = look.get("drawn")
+    return drawn[CHANNELS.index(channel)] if drawn else None
+
+
+def plot(at_ms, series, width=520, height=120):
+    """An SVG of numeric curves sharing one time axis: `series` is [(label, css color, dashed, values)]."""
+    values = [v for _, _, _, vs in series for v in vs if v is not None]
+    if not values or not at_ms:
+        return ""
+    low, high = min(values), max(values)
+    if high - low < 1e-6:
+        low, high = low - 1, high + 1
+    end = max(at_ms[-1], 1)
+    pad = 28
+
+    def point(ms, value):
+        return (pad + (width - pad - 6) * ms / end, 6 + (height - 24) * (1 - (value - low) / (high - low)))
+
+    parts = [f'<svg width="{width}" height="{height}" class="plot">',
+             f'<text x="2" y="12">{high:g}</text><text x="2" y="{height - 18}">{low:g}</text>',
+             f'<text x="{pad}" y="{height - 4}">0</text><text x="{width - 50}" y="{height - 4}">{end} ms</text>']
+    for _, color, dashed, vs in series:
+        points = " ".join(f"{x:.1f},{y:.1f}" for x, y in (point(ms, v) for ms, v in zip(at_ms, vs) if v is not None))
+        dash = ' stroke-dasharray="4 3"' if dashed else ""
+        parts.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="1.5"{dash}/>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def alpha(color):
+    """The alpha of `#rrggbb[aa]` out of 255; `None` for no color."""
+    if not color:
+        return None
+    return int(color[7:9], 16) if len(color) == 9 else 255
+
+
+def swatches(at_ms, values):
+    cells = []
+    for ms, value in zip(at_ms, values):
+        color = value or "transparent"
+        cells.append(f'<span class="sw" title="{ms} ms: {html.escape(str(value))}" style="background:{color}"></span>')
+    return "".join(cells)
+
+
+def track_html(path, old_tape, new_tape):
+    tracks = [next((t for t in tape.get("tracks", []) if t["path"] == path), None) for tape in (old_tape, new_tape)]
+    old, new = tracks
+    at_ms = new_tape.get("at_ms", [])
+    rows = []
+    for channel in CHANNELS + ["turn"]:
+        series = []
+        for label, color, dashed, track in (("before", "#9aa1ad", True, old), ("after", "#4f8cff", False, new)):
+            if track:
+                series.append((label, color, dashed, [track_value(look, channel) for look in track["looks"]]))
+        if any(len(set(vs)) > 1 for _, _, _, vs in series) or len({tuple(vs) for _, _, _, vs in series}) > 1:
+            rows.append(f"<div class='row'><b>{channel}</b>{plot(at_ms, series)}</div>")
+    for channel in COLORS:
+        strips = [(label, [track_value(look, channel) for look in track["looks"]])
+                  for label, track in (("before", old), ("after", new)) if track]
+        if any(len(set(vs)) > 1 for _, vs in strips) or len({tuple(vs) for _, vs in strips}) > 1:
+            rows.append(f"<div class='row'><b>{channel}</b><div>" + "".join(
+                f"<div class='strip'><i>{label}</i>{swatches(at_ms, vs)}</div>" for label, vs in strips) + "</div></div>")
+            alphas = [(label, color, dashed, [alpha(value) for value in vs])
+                      for (label, vs), color, dashed in zip(strips, ("#9aa1ad", "#4f8cff"), (True, False))]
+            if any(len(set(vs)) > 1 for _, _, _, vs in alphas):
+                rows.append(f"<div class='row'><b>{channel} alpha</b>{plot(at_ms, alphas)}</div>")
+    return "".join(rows)
+
+
+def strips_html(name, before, after):
+    """The strips of both sides next to each other, embedded so the page stands alone."""
+    cells = []
+    for label, side in (("before", before), ("after", after)):
+        try:
+            with open(os.path.join(side, name + STRIP_SUFFIX), "rb") as file:
+                data = base64.b64encode(file.read()).decode("ascii")
+        except OSError:
+            cells.append(f"<figure><figcaption>{label}: no strip</figcaption></figure>")
+            continue
+        cells.append(f"<figure><figcaption>{label}</figcaption><img src='data:image/png;base64,{data}'></figure>")
+    return f"<div class='strips'>{''.join(cells)}</div>"
+
+
+def write_motion_html(target, changed, before, after):
+    """The changed tapes with every node they name: position curves of both sides on one plot (before dashed grey,
+    after blue) and colors as a strip of swatches a moment each, before above after, and the picture strips of both sides next to each other."""
+    body = []
+    for name, changes in changed.items():
+        old_tape = load(os.path.join(before, name + TAPE_SUFFIX)) or {}
+        new_tape = load(os.path.join(after, name + TAPE_SUFFIX)) or {}
+        body.append(f"<h2>{html.escape(name)}</h2><ul>")
+        body += [f"<li>{html.escape(sentence(change))}</li>" for change in changes]
+        body.append("</ul>")
+        body.append(strips_html(name, before, after))
+        paths = []
+        for change in changes:
+            if change.get("path") and change["path"] not in paths:
+                paths.append(change["path"])
+        for path in paths[:12]:
+            node = next((c["node"] for c in changes if c.get("path") == path), path)
+            body.append(f"<h3>{html.escape(node)}</h3>{track_html(path, old_tape, new_tape)}")
+    style = ("body{font:14px sans-serif;background:#14161b;color:#dde}h2{margin-top:28px}.row{display:flex;gap:12px;"
+             "align-items:center;margin:4px 0}.row b{width:60px}.plot{background:#1d2027}.plot text{fill:#889;"
+             "font-size:10px}.strip{display:flex;align-items:center;height:16px}.strip i{width:50px;font-size:11px}"
+             ".sw{display:inline-block;width:8px;height:14px}.strips{display:flex;gap:16px;align-items:flex-start}"
+             ".strips figure{margin:0}.strips img{max-width:48vw}")
+    with open(target, "w", encoding="utf-8") as file:
+        file.write(f"<!doctype html><meta charset='utf-8'><title>Motion</title><style>{style}</style>"
+                   f"<h1>Motion: {len(changed)} tapes changed</h1>{''.join(body)}")

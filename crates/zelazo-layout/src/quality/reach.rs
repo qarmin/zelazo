@@ -1,0 +1,223 @@
+//! Which descendant of a box reaches furthest beyond it, kept from frame to frame: a box over a large page has
+//! thousands of descendants, and a frame that places a few of them again only weighs those.
+
+use std::collections::BTreeMap;
+
+use zelazo_ir::Layer;
+
+use crate::engine::Flat;
+use crate::geometry::Rect;
+use crate::place::Traits;
+use crate::result::NodeLayout;
+
+/// What makes a box overflow: its visible descendant in the base layer that reaches furthest beyond its right
+/// edge, or else its bottom edge (by index, with how far), and one meant to stand out (in a higher layer, or one
+/// that overhangs) that reaches beyond it, if any.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Reach {
+    outer: Rect,
+    pub(crate) base: Option<(usize, f32)>,
+    pub(crate) lifted: Option<usize>,
+}
+
+/// What one descendant adds to the `Reach` of a box.
+struct Weight {
+    base: Option<f32>,
+    lifts: bool,
+}
+
+impl Weight {
+    const NONE: Self = Self {
+        base: None,
+        lifts: false,
+    };
+}
+
+fn weigh(node: &NodeLayout, own: Traits, overhung: bool, outer: Rect) -> Weight {
+    if !node.visible {
+        return Weight::NONE;
+    }
+    let reach = (node.rect.right() - outer.right()).max(node.rect.bottom() - outer.bottom());
+    let lifts = own.shows_overflow()
+        && (node.rect.right() + node.max_scroll.width - outer.right())
+            .max(node.rect.bottom() + node.max_scroll.height - outer.bottom())
+            > 0.5;
+    if node.layer != Layer::Base || overhung {
+        Weight {
+            base: None,
+            lifts: lifts || reach > 0.5,
+        }
+    } else {
+        Weight {
+            base: Some(reach),
+            lifts,
+        }
+    }
+}
+
+/// Of two descendants that reach as far, the later one in tree order.
+fn beats(reach: f32, at: usize, best: Option<(usize, f32)>) -> bool {
+    best.is_none_or(|(index, furthest)| reach > furthest || (at > index && reach >= furthest))
+}
+
+/// Descendants follow a node in `flat` while they are deeper. What it needs of each is in `traits`: their nodes
+/// are no longer in the cache.
+pub(crate) fn furthest_out(flat: &[Flat<'_>], (nodes, traits): (&[NodeLayout], &[Traits]), index: usize) -> Reach {
+    let (Some(depth), Some(outer)) = (
+        flat.get(index).map(|entry| entry.depth),
+        nodes.get(index).map(|node| node.rect),
+    ) else {
+        return Reach {
+            outer: Rect::default(),
+            base: None,
+            lifted: None,
+        };
+    };
+    let mut reach = Reach {
+        outer,
+        base: None,
+        lifted: None,
+    };
+    // What stands in a node that overhangs stands out with it.
+    let mut overhang: Option<usize> = None;
+    // Under a box that clips either axis: layout counts that box in the size of what holds it, never what is in it.
+    let mut cut: Option<usize> = None;
+    let descendants = flat
+        .iter()
+        .zip(nodes)
+        .enumerate()
+        .skip(index + 1)
+        .take_while(|(_, (entry, _))| entry.depth > depth);
+    for (at, (entry, node)) in descendants {
+        if cut.is_some_and(|above| entry.depth > above) {
+            continue;
+        }
+        cut = None;
+        let own = traits.get(at).copied().unwrap_or_else(|| Traits::of(entry.node));
+        if overhang.is_some_and(|above| entry.depth <= above) {
+            overhang = None;
+        }
+        if overhang.is_none() && own.overhangs() {
+            overhang = Some(entry.depth);
+        }
+        if own.clips() {
+            cut = Some(entry.depth);
+        }
+        let weight = weigh(node, own, overhang.is_some(), outer);
+        if weight.lifts && reach.lifted.is_none() {
+            reach.lifted = Some(at);
+        }
+        if let Some(furthest) = weight.base
+            && reach.base.is_none_or(|(_, before)| furthest >= before)
+        {
+            reach.base = Some((at, furthest));
+        }
+    }
+    reach
+}
+
+/// How a node at `at` stands under the box at `index`: `None` when it is not in it, `Some(None)` when a box
+/// between them clips it away, else whether it or a box between them overhangs.
+fn under(flat: &[Flat<'_>], traits: &[Traits], index: usize, at: usize) -> Option<Option<bool>> {
+    let own = |at: usize| {
+        traits
+            .get(at)
+            .copied()
+            .or_else(|| flat.get(at).map(|entry| Traits::of(entry.node)))
+    };
+    let mut overhung = own(at)?.overhangs();
+    let mut cut = false;
+    let mut above = flat.get(at)?.parent?;
+    while above > index {
+        let traits = own(above)?;
+        overhung |= traits.overhangs();
+        cut |= traits.clips();
+        above = flat.get(above)?.parent?;
+    }
+    (above == index).then_some((!cut).then_some(overhung))
+}
+
+/// `reach` after the nodes at `changed` (sorted, each once) were placed again in a tree of the same shape whose
+/// traits did not change; `None` when it has to be found again.
+fn follow(
+    reach: Reach,
+    flat: &[Flat<'_>],
+    (nodes, traits): (&[NodeLayout], &[Traits]),
+    index: usize,
+    changed: &[usize],
+) -> Option<Reach> {
+    let outer = nodes.get(index)?.rect;
+    if outer != reach.outer {
+        return None;
+    }
+    let mut best = reach.base;
+    let mut lifter = reach.lifted;
+    let mut lost_lifter = false;
+    let from = changed.partition_point(|&at| at <= index);
+    for &at in changed.get(from..).unwrap_or_default() {
+        let Some(place) = under(flat, traits, index, at) else {
+            // The descendants of a node are the run of nodes right after it.
+            break;
+        };
+        let weight = match place {
+            Some(overhung) => weigh(nodes.get(at)?, traits.get(at).copied()?, overhung, outer),
+            None => Weight::NONE,
+        };
+        if reach.lifted == Some(at) && !weight.lifts {
+            lost_lifter = true;
+            lifter = None;
+        }
+        if weight.lifts && lifter.is_none() {
+            lifter = Some(at);
+        }
+        let was_culprit = reach.base.is_some_and(|(culprit, _)| culprit == at);
+        match weight.base {
+            Some(furthest) if !furthest.is_finite() => return None,
+            Some(furthest) if was_culprit => {
+                // Nothing that did not move reached further than it did.
+                let (_, before) = reach.base?;
+                if furthest < before {
+                    return None;
+                }
+                if best.is_some_and(|(culprit, _)| culprit == at) || beats(furthest, at, best) {
+                    best = Some((at, furthest));
+                }
+            }
+            Some(furthest) => {
+                if beats(furthest, at, best) {
+                    best = Some((at, furthest));
+                }
+            }
+            None if was_culprit => return None,
+            None => {}
+        }
+    }
+    if lost_lifter && lifter.is_none() {
+        return None;
+    }
+    Some(Reach {
+        outer,
+        base: best,
+        lifted: lifter,
+    })
+}
+
+/// Brings every kept `Reach` to this frame; the ones that cannot be followed are dropped, to be found again when
+/// their box is looked at.
+pub(crate) fn follow_all(
+    reaches: &mut BTreeMap<usize, Reach>,
+    flat: &[Flat<'_>],
+    lists: (&[NodeLayout], &[Traits]),
+    changed: &[usize],
+) {
+    if changed.is_empty() {
+        return;
+    }
+    reaches.retain(|&index, reach| match follow(*reach, flat, lists, index, changed) {
+        Some(followed) => {
+            *reach = followed;
+            true
+        }
+        None => false,
+    });
+}

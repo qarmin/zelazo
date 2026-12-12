@@ -1,0 +1,135 @@
+format = 1
+name = "high_contrast"
+scheme = "dark"
+# White on black with a yellow accent and white borders, as Windows' High Contrast Black: every text pair is above 7:1.
+default_motion = "none"
+focus_ring_width = 3
+
+[color]
+background = "#000000"
+surface = "#000000"
+surface_variant = "#1a1a1a"
+on_surface = "#ffffff"
+on_surface_muted = "#d0d0d0"
+accent = "#ffff00"
+on_accent = "#000000"
+secondary = "#00ffff"
+on_secondary = "#000000"
+border = "#ffffff"
+focus_ring = "#00ffff"
+danger = "#ff6b6b"
+on_danger = "#000000"
+warning = "#ffb000"
+on_warning = "#000000"
+success = "#3ff23f"
+on_success = "#000000"
+info = "#6cb8ff"
+on_info = "#000000"
+# No shadows: a raised panel is told apart by its border.
+shadow = "#00000000"
+selection = "#1f3a93"
+# The letters of selected text in a field.
+text_selected = "#ffffff"
+# Optional state variants: an interactive node under the pointer swaps color.X for color.X-hover or color.X-pressed when defined.
+accent-hover = "#ffff80"
+accent-pressed = "#d6d600"
+danger-hover = "#ff9494"
+danger-pressed = "#e05555"
+surface_variant-hover = "#333333"
+surface_variant-pressed = "#4d4d4d"
+border-hover = "#ffff00"
+surface-hover = "#262626"
+surface-pressed = "#404040"
+# Inside a disabled node every color takes its -disabled variant, in a selected one its -selected variant (and then -hover or -pressed of that).
+accent-disabled = "@color.surface_variant"
+danger-disabled = "@color.surface_variant"
+on_accent-disabled = "#a6a6a6"
+on_danger-disabled = "#a6a6a6"
+on_surface-disabled = "#a6a6a6"
+surface-selected = "@color.selection"
+surface-selected-hover = "#2a4bb5"
+surface-selected-pressed = "#16297a"
+# What a control without a fill of its own (a ghost button) lies on: nothing at rest, a veil under the pointer.
+ghost = "#00000000"
+ghost-hover = "#ffffff33"
+ghost-pressed = "#ffffff4d"
+
+[space]
+xs = 4
+sm = 8
+md = 12
+lg = 16
+xl = 24
+# The stock controls: height and room above and below their text, the checkbox and radio mark, the switch.
+control_height = 32
+control_padding_y = 6
+mark = 18
+switch_width = 36
+switch_height = 20
+switch_thumb = 14
+# Rows of the table and the tree, the table's header and how far a tree level is indented.
+table_row = 26
+table_header = 30
+tree_row = 24
+tree_indent = 16
+
+[radius]
+sm = 4
+md = 6
+lg = 10
+full = 9999
+
+[elevation.none]
+y = 0
+blur = 0
+color = "#00000000"
+
+[elevation.low]
+y = 1
+blur = 3
+color = "@color.shadow"
+
+[elevation.high]
+y = 8
+blur = 24
+color = "@color.shadow"
+
+[type.body]
+family = "sans"
+size = 14
+line_height = 20
+
+[type.caption]
+family = "sans"
+size = 12
+line_height = 16
+
+[type.title]
+family = "sans"
+size = 16
+weight = 600
+line_height = 24
+
+[type.heading]
+family = "sans"
+size = 20
+weight = 600
+line_height = 28
+
+[type.mono]
+family = "mono"
+size = 13
+line_height = 18
+
+[motion.none]
+kind = "none"
+
+[motion.quick]
+kind = "ease"
+duration_ms = 120
+curve = "ease_out"
+
+[motion.spring]
+kind = "spring"
+stiffness = 300
+damping = 24

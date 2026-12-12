@@ -1,0 +1,28 @@
+[package]
+name = "zelazo-text"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# The system's fonts as a fallback (fontconfig loaded at run time on Linux, so no C library at build time).
+system-fonts = ["parley/system", "dep:fontique"]
+
+[dependencies]
+fontique = { version = "0.14.0", default-features = false, features = ["std", "fontconfig-dlopen"], optional = true }
+# The version parley shapes with, so both paths set a label alike (not the newest, 0.16).
+harfrust = "0.16.2"
+# The version parley finds line breaks with, so both paths break a label alike (not the newest, 2.4).
+icu_segmenter = { version = "~2.4.0", default-features = false, features = ["compiled_data"] }
+parley = { version = "0.14.0", default-features = false, features = ["std"] }
+rustc-hash = "2.1.4"
+serde = { version = "1.0.230", features = ["derive"] }
+skrifa = "0.50.0"
+thiserror = "2.0.21"
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
+zelazo-layout = { path = "../zelazo-layout", version = "0.1.0" }
+zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }

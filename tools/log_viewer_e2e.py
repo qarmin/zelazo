@@ -1,0 +1,91 @@
+"""End-to-end check of a live log in a real window: log_viewer runs under X (Xvfb in tools/test_window_xvfb.sh) with a
+made-up service. Lines must keep arriving with nobody touching the window, following must keep the newest line on
+screen, and typing into the filter through X must narrow the lines. A second window (the counts) opens from a button, its
+counts follow the log, a click through X lands in it, and its Close button closes the X window.
+
+usage: log_viewer_e2e.py LOG_VIEWER_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
+"""
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from live import fail, wait  # noqa: E402
+import live  # noqa: E402
+
+TITLE = "zelazo log"
+COUNTS_TITLE = "zelazo log counts"
+
+
+def main(binary, work):
+    process, call = live.launch(binary, work, "log_viewer", ["--rate", "50"])
+    try:
+        def on_screen():
+            nodes = call("tree")["nodes"]
+            box = next(n for n in nodes if n["key"] == "log")["rect"]
+            lines = [n for n in nodes if n["key"].startswith("line-") and n.get("text")
+                     and box["y"] <= n["rect"]["y"] and n["rect"]["y"] + n["rect"]["height"] <= box["y"] + box["height"] + 1]
+            return sorted(lines, key=lambda n: n["rect"]["y"])
+
+        def number(line):
+            return int(line["text"].split("#")[1].split()[0])
+
+        wait(lambda: len(on_screen()) > 10, "the first lines")
+        frames = call("window")["presented_frames"]
+        first = number(on_screen()[-1])
+        time.sleep(1.0)
+        later = number(on_screen()[-1])
+        shown = call("window")["presented_frames"] - frames
+        if later <= first or shown < 3:
+            fail(f"nothing arrived on its own: last line #{first} then #{later}, {shown} frames")
+        print(f"ok     lines arrive on their own and the newest is on screen (#{first} -> #{later}, {shown} frames)")
+
+        window_id = subprocess.check_output(["xdotool", "search", "--name", f"^{TITLE}$"], text=True).split()[0]
+        subprocess.check_call(["xdotool", "windowfocus", window_id])
+        box = next(n for n in call("tree")["nodes"] if n["key"] == "filter")["rect"]
+        scale = call("window")["scale"]
+        x, y = int((box["x"] + 20) * scale), int((box["y"] + box["height"] / 2) * scale)
+        subprocess.check_call(["xdotool", "mousemove", "--window", window_id, str(x), str(y), "click", "1"])
+        subprocess.check_call(["xdotool", "type", "--delay", "30", "upload"])
+        wait(lambda: on_screen() and all("upload" in n["text"] for n in on_screen()), "the filter to narrow the lines")
+        print("ok     typing into the filter narrows the lines to 'upload'")
+
+        def counts_window():
+            found = subprocess.run(["xdotool", "search", "--name", f"^{COUNTS_TITLE}$"], capture_output=True, text=True)
+            return found.stdout.split()
+
+        call("input", {"action": "click", "target": {"key": "counts"}})
+        wait(lambda: len(call("hello").get("windows", [])) == 2, "the counts window in hello")
+        wait(counts_window, "the counts window on the X server")
+
+        def total():
+            nodes = call("tree", {"window": 1})["nodes"]
+            return sum(int(n["text"].split(": ")[1]) for n in nodes if n["key"].startswith("count-") and n.get("text"))
+
+        before = total()
+        wait(lambda: total() > before, "the counts to follow the log")
+        print(f"ok     a second window opens and its counts follow the log ({before} -> {total()} lines)")
+
+        own, main_window = call("window", {"window": 1}), call("window")
+        if own["width"] == main_window["width"] or own["presented_frames"] == 0:
+            fail(f"`window` about the second window answered with the main one's numbers: {own}")
+        print(f"ok     `window` about the second window gives its own size and frames ({own['width']}x{own['height']}, "
+              f"{own['presented_frames']} frames)")
+
+        box = next(n for n in call("tree", {"window": 1})["nodes"] if n["key"] == "close-counts")["rect"]
+        x, y = int((box["x"] + box["width"] / 2) * scale), int((box["y"] + box["height"] / 2) * scale)
+        subprocess.check_call(["xdotool", "mousemove", "--window", counts_window()[0], str(x), str(y), "click", "1"])
+        wait(lambda: not counts_window(), "a click on Close in the second window to close it")
+        if call("hello").get("windows"):
+            fail("the closed window is still listed by hello")
+        print("ok     a click through X in the second window closes it")
+    finally:
+        live.stop(process)
+    print("log viewer e2e passed")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        fail(__doc__)
+    main(sys.argv[1], sys.argv[2])

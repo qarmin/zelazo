@@ -1,0 +1,105 @@
+//! What a view asks about the pointer: where it is over a node, hover and press, and how far a node has appeared.
+
+use std::sync::atomic::Ordering;
+
+use zelazo_ir::NodeKey;
+
+use super::{FRAME_MS, ViewCx};
+
+impl ViewCx {
+    /// Whether a view asked where the pointer is over any node.
+    pub fn reads_pointer(&self) -> bool {
+        !self
+            .pointer_read
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_empty()
+    }
+
+    /// Whether a view asked where the pointer is over this node, so a move within it is worth building it again.
+    pub fn reads_pointer_over(&self, key: &NodeKey) -> bool {
+        self.pointer_read
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(key)
+    }
+
+    /// Where the pointer is over the interactive node with this key, in its coordinates; `None` when it is not
+    /// over it. A view that asks is built again on every move of the pointer over that node and when it leaves.
+    pub fn pointer_over(&self, key: &str) -> Option<(f32, f32)> {
+        self.pointer_read
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(NodeKey::new(key));
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        if self.is_hovered(key) { self.pointer } else { None }
+    }
+
+    /// Whether the pointer is over the interactive node with this key: what shows a tooltip.
+    pub fn is_hovered(&self, key: &str) -> bool {
+        self.hover_read.store(true, Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.hover.as_ref().is_some_and(|hovered| hovered.as_str() == key)
+    }
+
+    /// Whether a press is down on the interactive node with this key: what a look the `-pressed` colors cannot give is
+    /// drawn from (a key that shows its character larger over itself while held). A view that asks is built again when
+    /// a press goes down or up, one that never asks is not.
+    pub fn is_pressed(&self, key: &str) -> bool {
+        self.pressed_read.store(true, Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.pressed.as_ref().is_some_and(|pressed| pressed.as_str() == key)
+    }
+
+    /// Whether the pointer has rested on this node for `delay_ms`; when it is there but not that long yet, the view
+    /// is built again once it has, with no message and no polling.
+    pub fn hovered_for(&self, key: &str, delay_ms: u64) -> bool {
+        if !self.is_hovered(key) {
+            return false;
+        }
+        let due = self.hover_since_ms.saturating_add(delay_ms);
+        if self.now_ms >= due {
+            return true;
+        }
+        self.wake_at(due);
+        false
+    }
+
+    /// How far a node that came into the view is through an appearance of `duration_ms` on the application clock,
+    /// from 0 on the first build that asks about `key` to 1: what a popup that grows open is drawn from (egui
+    /// `animate_value_with_time`). Until it is 1 the view is built again every frame; a build that does not ask about
+    /// `key` forgets it, so the next one starts over.
+    pub fn appearing(&self, key: &str, duration_ms: u64) -> f32 {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        let since = {
+            let mut appearances = self
+                .appearances
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let key = NodeKey::new(key);
+            let since = appearances
+                .asked
+                .get(&key)
+                .or_else(|| appearances.shown.get(&key))
+                .copied()
+                .unwrap_or(self.now_ms);
+            appearances.asked.insert(key, since);
+            since
+        };
+        let elapsed = self.now_ms.saturating_sub(since);
+        if elapsed >= duration_ms {
+            return 1.0;
+        }
+        self.wake_at((self.now_ms + FRAME_MS).min(since + duration_ms));
+        elapsed as f32 / duration_ms as f32
+    }
+
+    /// The nodes the build just done asked `appearing` about are the ones the next build remembers.
+    pub(crate) fn end_appearances(&self) {
+        let mut appearances = self
+            .appearances
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        appearances.shown = std::mem::take(&mut appearances.asked);
+    }
+}

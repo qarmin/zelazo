@@ -1,0 +1,62 @@
+use zelazo_app::{AnyMsg, EventData};
+use zelazo_behavior::TextField;
+use zelazo_ir::EventKind;
+
+use crate::HarnessError;
+use crate::harness::HarnessCore;
+use crate::input::KeyOutcome;
+use crate::undo::EditKind;
+
+impl HarnessCore {
+    /// Ctrl+C, Ctrl+X and Ctrl+V that the focused node did not take itself. A paste is delivered as typed text, so
+    /// the pasted text is in the message log; copy and cut work on the selection of a plain text field.
+    pub(crate) fn clipboard_key(&mut self, letter: char) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        let Some((focus, text_field)) = self.focused() else {
+            return Ok(KeyOutcome::Ignored);
+        };
+        if letter == 'v' {
+            let Some(text) = self.runtime.platform().clipboard_text().filter(|text| !text.is_empty()) else {
+                return Ok(KeyOutcome::Ignored);
+            };
+            if self.runtime.handles(&focus, EventKind::Text) {
+                return Ok(KeyOutcome::Message(self.dispatch(&focus, &EventData::Text(text))?));
+            }
+            if !text_field {
+                return Ok(KeyOutcome::Ignored);
+            }
+            let changed = self.edit_text(&focus, EditKind::Other, |field| field.insert(&text))?;
+            return Ok(if changed {
+                KeyOutcome::Edited
+            } else {
+                KeyOutcome::Ignored
+            });
+        }
+        if !text_field {
+            return Ok(KeyOutcome::Ignored);
+        }
+        let mut selected = String::new();
+        let cut = letter == 'x';
+        let changed = self.edit_text(&focus, EditKind::Other, |field| {
+            selected = field.selected_text().to_owned();
+            cut && field.has_selection() && TextField::delete(field)
+        })?;
+        if selected.is_empty() {
+            return Ok(KeyOutcome::Ignored);
+        }
+        self.runtime.platform().set_clipboard_text(&selected);
+        Ok(if changed {
+            KeyOutcome::Edited
+        } else {
+            KeyOutcome::Copied
+        })
+    }
+
+    /// The text on the clipboard of this run; it starts empty and is never the system's.
+    pub fn clipboard(&mut self) -> Option<String> {
+        self.runtime.platform().clipboard_text()
+    }
+
+    pub fn set_clipboard(&mut self, text: &str) {
+        self.runtime.platform().set_clipboard_text(text);
+    }
+}

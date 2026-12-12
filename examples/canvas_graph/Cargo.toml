@@ -1,0 +1,26 @@
+[package]
+name = "zelazo-example-canvas_graph"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "canvas_graph"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+zelazo-app = { path = "../../crates/zelazo-app", version = "0.1.0" }
+zelazo-ir = { path = "../../crates/zelazo-ir", version = "0.1.0" }
+zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
+zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0" }
+zelazo-test = { path = "../../crates/zelazo-test", version = "0.1.0" }
+zelazo-widgets = { path = "../../crates/zelazo-widgets", version = "0.1.0" }
+
+[dev-dependencies]
+serde_json = "1.0.157"
+

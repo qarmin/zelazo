@@ -1,0 +1,170 @@
+{
+  "commands": [
+    {
+      "key": "panel",
+      "part": "shadow",
+      "clip": null,
+      "hash": 2883832067966641594,
+      "op": {
+        "shadow": {
+          "rect": {
+            "x": 16.0,
+            "y": 16.0,
+            "width": 320.0,
+            "height": 100.0
+          },
+          "radius": 6.0,
+          "shadow": {
+            "x": 0.0,
+            "y": 1.0,
+            "blur": 3.0,
+            "spread": 0.0,
+            "color": "#00000099"
+          }
+        }
+      }
+    },
+    {
+      "key": "panel",
+      "part": "fill",
+      "clip": null,
+      "hash": 2875996562440582753,
+      "op": {
+        "fill": {
+          "rect": {
+            "x": 16.0,
+            "y": 16.0,
+            "width": 320.0,
+            "height": 100.0
+          },
+          "radius": 6.0,
+          "color": "#1c1f26"
+        }
+      }
+    },
+    {
+      "key": "panel",
+      "part": "border",
+      "clip": null,
+      "hash": 18432435897546423144,
+      "op": {
+        "stroke": {
+          "rect": {
+            "x": 16.0,
+            "y": 16.0,
+            "width": 320.0,
+            "height": 100.0
+          },
+          "radius": 6.0,
+          "width": 1.0,
+          "color": "#323846"
+        }
+      }
+    },
+    {
+      "key": "title",
+      "part": "content",
+      "clip": null,
+      "hash": 6621017686341495868,
+      "op": {
+        "text": {
+          "rect": {
+            "x": 28.0,
+            "y": 28.0,
+            "width": 296.0,
+            "height": 16.0
+          },
+          "text": "Settings",
+          "typography": {
+            "family": "sans",
+            "size": 20.0,
+            "weight": 600,
+            "line_height": 28.0,
+            "letter_spacing": 0.0
+          },
+          "color": "#e6e8ec",
+          "raster": {
+            "hinting": "smooth",
+            "coverage": "fuller"
+          }
+        }
+      }
+    },
+    {
+      "key": "hint",
+      "part": "content",
+      "clip": null,
+      "hash": 10878894306714196183,
+      "op": {
+        "text": {
+          "rect": {
+            "x": 28.0,
+            "y": 52.0,
+            "width": 296.0,
+            "height": 16.0
+          },
+          "text": "Changes apply immediately",
+          "typography": {
+            "family": "sans",
+            "size": 14.0,
+            "weight": 400,
+            "line_height": 20.0,
+            "letter_spacing": 0.0
+          },
+          "color": "#e6e8ec",
+          "raster": {
+            "hinting": "smooth",
+            "coverage": "fuller"
+          }
+        }
+      }
+    },
+    {
+      "key": "save",
+      "part": "fill",
+      "clip": null,
+      "hash": 16720681886736575576,
+      "op": {
+        "fill": {
+          "rect": {
+            "x": 28.0,
+            "y": 76.0,
+            "width": 296.0,
+            "height": 28.0
+          },
+          "radius": 4.0,
+          "color": "#4f8cff"
+        }
+      }
+    },
+    {
+      "key": "save_label",
+      "part": "content",
+      "clip": null,
+      "hash": 1887868643328675358,
+      "op": {
+        "text": {
+          "rect": {
+            "x": 40.0,
+            "y": 82.0,
+            "width": 32.0,
+            "height": 16.0
+          },
+          "text": "Save",
+          "typography": {
+            "family": "sans",
+            "size": 14.0,
+            "weight": 400,
+            "line_height": 20.0,
+            "letter_spacing": 0.0
+          },
+          "color": "#0b1020",
+          "raster": {
+            "hinting": "smooth",
+            "coverage": "fuller"
+          }
+        }
+      }
+    }
+  ]
+}

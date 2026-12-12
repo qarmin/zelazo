@@ -1,0 +1,6 @@
+target/
+tmp/
+tests/snapshots/*.diff.png
+target-hot/
+target-dbg/
+target-dmg/

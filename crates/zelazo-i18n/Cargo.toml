@@ -1,0 +1,15 @@
+[package]
+name = "zelazo-i18n"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fluent-bundle = "0.16.0"
+fluent-syntax = "0.12.0"
+thiserror = "2.0.21"
+unic-langid = "0.9.6"

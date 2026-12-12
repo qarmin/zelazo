@@ -1,0 +1,28 @@
+[package]
+name = "zelazo-example-benchmarks"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "benchmarks"
+path = "src/main.rs"
+
+[dependencies]
+mimalloc = { version = "0.1.52", optional = true }
+serde_json = "1.0.157"
+zelazo-app = { path = "../../crates/zelazo-app", version = "0.1.0" }
+zelazo-ir = { path = "../../crates/zelazo-ir", version = "0.1.0" }
+zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
+zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0" }
+zelazo-test = { path = "../../crates/zelazo-test", version = "0.1.0" }
+zelazo-text-core = { path = "../../crates/zelazo-text-core", version = "0.1.0" }
+zelazo-video = { path = "../../crates/zelazo-video", version = "0.1.0" }
+zelazo-widgets = { path = "../../crates/zelazo-widgets", version = "0.1.0" }
+
+[features]
+mimalloc = ["dep:mimalloc"]

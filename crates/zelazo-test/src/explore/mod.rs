@@ -1,0 +1,323 @@
+//! An explorer that acts the way a person can: it picks only controls that are shown, enabled, inside the window and
+//! not under a modal, leaves destructive ones alone, prefers what it has not tried yet, and after every step checks
+//! the framework's invariants, general rules of a usable interface and, when given, the application's own check.
+
+mod action;
+mod choose;
+mod plan;
+mod report;
+mod rules;
+mod shrink;
+mod suspect;
+mod tour;
+
+use std::collections::{HashMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::{Duration, Instant};
+
+use action::Done;
+pub use action::{Action, Press};
+use choose::{Chooser, Scope};
+pub use plan::Explore;
+pub use report::{Evidence, ExploreReport, Step};
+pub use rules::{Problem, Rule};
+pub use shrink::{Shrunk, shrink, shrink_checked};
+use zelazo_app::App;
+use zelazo_ir::{Code, NodeKey};
+
+use crate::HarnessError;
+use crate::harness::Harness;
+use crate::random::Random;
+use crate::selector::Selector;
+use crate::tree::TreeDump;
+
+impl<A: App> Harness<A> {
+    /// Explores with `plan`; see [`Explore`]. `Err` only when the harness cannot draw a frame at all.
+    pub fn explore(&mut self, plan: &Explore) -> Result<ExploreReport, HarnessError> {
+        self.explore_checked(plan, |_| Vec::new())
+    }
+
+    /// `explore` that also asks `check` after every step what is wrong with the application's state (a service that
+    /// answered with an error, a count that disagrees with its list); every line it returns is an error.
+    pub fn explore_checked(
+        &mut self,
+        plan: &Explore,
+        check: impl FnMut(&A) -> Vec<String>,
+    ) -> Result<ExploreReport, HarnessError> {
+        self.run_steps(plan, check, None)
+    }
+
+    /// Does `steps` (an exploration's `steps.json`, or what `shrink` left of it) with the checks of `explore`: a
+    /// failure found once becomes a test that repeats it.
+    pub fn replay(&mut self, steps: &[Action], plan: &Explore) -> Result<ExploreReport, HarnessError> {
+        self.replay_checked(steps, plan, |_| Vec::new())
+    }
+
+    /// `replay` with the application's check, as `explore_checked`.
+    pub fn replay_checked(
+        &mut self,
+        steps: &[Action],
+        plan: &Explore,
+        check: impl FnMut(&A) -> Vec<String>,
+    ) -> Result<ExploreReport, HarnessError> {
+        self.run_steps(plan, check, Some(steps))
+    }
+
+    /// The steps chosen as `plan` says, or the `given` ones in order.
+    fn run_steps(
+        &mut self,
+        plan: &Explore,
+        mut check: impl FnMut(&A) -> Vec<String>,
+        given: Option<&[Action]>,
+    ) -> Result<ExploreReport, HarnessError> {
+        let mut run = Run {
+            report: ExploreReport {
+                seed: plan.seed,
+                ..ExploreReport::default()
+            },
+            seen: HashSet::new(),
+            stop: false,
+            keep_going: plan.keep_going,
+        };
+        let mut random = Random::new(plan.seed);
+        let mut chooser = Chooser::default();
+        let mut screens = HashSet::new();
+        let mut presses: HashMap<NodeKey, (u32, bool)> = HashMap::new();
+        let mut tree = self.tree()?;
+        let mut found = self.judge(None, &tree, &mut check)?;
+        found.extend(refusal(plan, &tree));
+        run.add(found, || Ok(Evidence::default()))?;
+        let started = Instant::now();
+        for step in 0..given.map_or(plan.steps, <[Action]>::len) {
+            let out_of_time = plan
+                .max_seconds
+                .is_some_and(|seconds| started.elapsed() >= Duration::from_secs(seconds));
+            if run.stop || out_of_time {
+                break;
+            }
+            let step_started = Instant::now();
+            run.add(unmarked(step, &tree), || Ok(Evidence::default()))?;
+            let choices = choose::choices(&tree, &self.scope(plan, &tree));
+            for (key, _) in &choices {
+                run.report.hits.entry(key.clone()).or_insert(0);
+            }
+            let new_screen = screens.insert(choose::screen_of(&choices));
+            let round = tour::tour_length(&tree);
+            let action = match given.and_then(|steps| steps.get(step)) {
+                Some(action) => action.clone(),
+                None if new_screen && round > 0 => Action::TabTour { presses: round },
+                None => chooser.next(&mut random, plan, &tree, &choices),
+            };
+            let look = choose::look(&tree);
+            let outcome = catch_unwind(AssertUnwindSafe(|| match &action {
+                Action::TabTour { presses } => (Done::Silent, self.tab_tour(*presses)),
+                _ => (self.act(&action, plan), None),
+            }));
+            let Ok((done, trapped)) = outcome else {
+                run.report.steps.push(Step { action, refused: None });
+                let panic = Problem::new(
+                    Some(step),
+                    Rule::Panic,
+                    None,
+                    "a panic; its message is above".to_owned(),
+                );
+                run.add(vec![panic], || Ok(Evidence::default()))?;
+                break;
+            };
+            let after = self.tree()?;
+            if let Some(key) = action.node().filter(|_| !matches!(done, Done::Refused(_))) {
+                *run.report.hits.entry(key.clone()).or_insert(0) += 1;
+            }
+            let after_choices = choose::choices(&after, &self.scope(plan, &after));
+            chooser.learn(!screens.contains(&choose::screen_of(&after_choices)));
+            if let Action::Click { key } = &action
+                && !matches!(done, Done::Refused(_))
+            {
+                let (pressed, worked) = presses.entry(key.clone()).or_insert((0, false));
+                *pressed += 1;
+                *worked |= matches!(done, Done::Message) || look != choose::look(&after);
+            }
+            let mut found = self.judge(Some(step), &after, &mut check)?;
+            found.extend(trapped.map(|key| {
+                let detail = "Tab, Shift+Tab and Escape with Tab all left the focus where it was".to_owned();
+                Problem::new(Some(step), Rule::KeyboardTrap, Some(key), detail)
+            }));
+            run.report.steps.push(Step {
+                action,
+                refused: match done {
+                    Done::Refused(why) => Some(why),
+                    Done::Message | Done::Silent => None,
+                },
+            });
+            run.add(found, || {
+                Ok(Evidence {
+                    tree_before: Some(serde_json::to_string_pretty(&tree)?),
+                    tree_after: Some(serde_json::to_string_pretty(&after)?),
+                    png_after: self.png().ok(),
+                })
+            })?;
+            tree = after;
+            if let Some(rest) = Duration::from_millis(plan.step_ms).checked_sub(step_started.elapsed())
+                && given.is_none()
+            {
+                std::thread::sleep(rest);
+            }
+        }
+        let dead = presses
+            .into_iter()
+            .filter(|&(_, (pressed, worked))| pressed >= 2 && !worked)
+            .map(|(key, (pressed, _))| {
+                let detail = format!("pressed {pressed} times, never sent a message nor changed what is shown");
+                Problem::new(None, Rule::DeadControl, Some(key), detail)
+            });
+        run.add(dead.collect(), || Ok(Evidence::default()))?;
+        run.report.screens = screens.len();
+        Ok(run.report)
+    }
+
+    fn act(&mut self, action: &Action, plan: &Explore) -> Done {
+        if let Action::Theme { name } = action {
+            if let Some(theme) = plan.themes.iter().find(|theme| theme.name == *name) {
+                self.set_theme(theme.clone());
+            }
+            return Done::Silent;
+        }
+        self.perform(action)
+    }
+
+    /// Where the plan lets the explorer act in `tree`: not in what it denies nor, when it holds them back, in unmarked
+    /// controls that look destructive; only in what `only` names when it names anything.
+    fn scope(&self, plan: &Explore, tree: &TreeDump) -> Scope {
+        let mut denied = self.paths_of(&plan.deny, tree);
+        if plan.holds_back_suspects() {
+            denied.extend(
+                suspect::suspects(tree)
+                    .into_keys()
+                    .filter_map(|index| tree.nodes.get(index).map(|node| node.idx.clone())),
+            );
+        }
+        Scope {
+            denied,
+            only: (!plan.only.is_empty()).then(|| self.paths_of(&plan.only, tree)),
+        }
+    }
+
+    /// Index paths of the nodes `selectors` name in `tree`.
+    fn paths_of(&self, selectors: &[Selector], tree: &TreeDump) -> Vec<Vec<u32>> {
+        let keys: HashSet<NodeKey> = selectors
+            .iter()
+            .filter_map(|selector| match selector {
+                Selector::Key(key) => Some(vec![key.clone()]),
+                Selector::Find(find) => self.find_all(find).ok(),
+                Selector::Idx(_) | Selector::Point(..) | Selector::At(..) => None,
+            })
+            .flatten()
+            .collect();
+        let mut paths: Vec<Vec<u32>> = tree
+            .nodes
+            .iter()
+            .filter(|node| keys.contains(&node.key))
+            .map(|node| node.idx.clone())
+            .collect();
+        paths.extend(selectors.iter().filter_map(|selector| match selector {
+            Selector::Idx(path) => Some(path.clone()),
+            _ => None,
+        }));
+        paths
+    }
+
+    fn judge(
+        &mut self,
+        step: Option<usize>,
+        tree: &TreeDump,
+        check: &mut impl FnMut(&A) -> Vec<String>,
+    ) -> Result<Vec<Problem>, HarnessError> {
+        let mut failures = self.failures()?;
+        for found in &self.diagnostics()? {
+            if matches!(found.code, Code::StaleMemory | Code::RepaintMismatch) && !failures.contains(found) {
+                failures.push(found.clone());
+            }
+        }
+        let mut found = rules::framework(step, &failures);
+        found.extend(rules::ui(step, tree));
+        found.extend(
+            check(self.app())
+                .into_iter()
+                .map(|detail| Problem::new(step, Rule::App, None, detail)),
+        );
+        Ok(found)
+    }
+}
+
+struct Run {
+    report: ExploreReport,
+    seen: HashSet<(Rule, Option<NodeKey>, String)>,
+    stop: bool,
+    keep_going: bool,
+}
+
+impl Run {
+    /// Adds the problems not reported before; the first error stops the run unless it keeps going, and leaves its
+    /// evidence.
+    fn add(
+        &mut self,
+        found: Vec<Problem>,
+        evidence: impl FnOnce() -> Result<Evidence, HarnessError>,
+    ) -> Result<(), HarnessError> {
+        let mut new_error = false;
+        for problem in found {
+            let detail = if problem.rule == Rule::DeadControl {
+                String::new()
+            } else {
+                problem.detail.clone()
+            };
+            if self.seen.insert((problem.rule, problem.node.clone(), detail)) {
+                new_error |= !problem.rule.is_warning();
+                self.report.problems.push(problem);
+            }
+        }
+        if new_error {
+            if self.report.evidence == Evidence::default() {
+                self.report.evidence = evidence()?;
+            }
+            self.stop = !self.keep_going;
+        }
+        Ok(())
+    }
+}
+
+/// Controls on screen that look destructive and are not marked, each a warning.
+fn unmarked(step: usize, tree: &TreeDump) -> Vec<Problem> {
+    suspect::suspects(tree)
+        .into_iter()
+        .filter_map(|(index, why)| {
+            let node = tree.nodes.get(index)?;
+            let detail = format!("looks destructive ({why}) and is not marked with Element::destructive");
+            Some(Problem::new(
+                Some(step),
+                Rule::UnmarkedDestructive,
+                Some(node.key.clone()),
+                detail,
+            ))
+        })
+        .collect()
+}
+
+/// On live data a first screen with unmarked controls that look destructive stops the run before its first step.
+fn refusal(plan: &Explore, tree: &TreeDump) -> Option<Problem> {
+    if !plan.holds_back_suspects() {
+        return None;
+    }
+    let keys: Vec<String> = suspect::suspects(tree)
+        .into_iter()
+        .filter_map(|(index, why)| tree.nodes.get(index).map(|node| format!("{} ({why})", node.key)))
+        .collect();
+    (!keys.is_empty()).then(|| {
+        let detail = format!(
+            "on live data, controls that look destructive must be marked (Element::destructive), denied, or allowed \
+             with allow_unmarked: {}",
+            keys.join(", ")
+        );
+        Problem::new(None, Rule::Refused, None, detail)
+    })
+}

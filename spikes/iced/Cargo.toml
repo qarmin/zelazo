@@ -1,0 +1,29 @@
+[package]
+name = "spike-iced"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "spike_iced"
+path = "src/lib.rs"
+
+[dependencies]
+spike-common = { path = "../common" }
+iced = { version = "0.14", features = ["advanced", "image", "svg", "canvas", "tokio", "markdown", "highlighter", "lazy", "sysinfo", "qr_code", "selector"] }
+
+bytes = "1"
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+iced_test = "0.14"
+
+[features]
+debug = ["iced/debug"]
+time-travel = ["iced/time-travel"]
+hot = ["iced/hot"]
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1

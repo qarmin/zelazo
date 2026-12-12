@@ -1,0 +1,13 @@
+[package]
+name = "parley"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+parley = "0.13"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1

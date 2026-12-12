@@ -1,0 +1,85 @@
+import { Button, CheckBox, ComboBox, LineEdit, ProgressIndicator, ScrollView, Slider, Switch } from "std-widgets.slint";
+
+// kind: 0 label, 1 button, 2 checkbox, 3 textedit, 4 slider, 5 combo, 6 progress, 7 switch, 8 card
+export component Main inherits Window {
+    in property <[string]> labels;
+    in property <int> kind;
+    in property <int> frame;
+    in property <float> progress;
+    in property <color> shade: #1a1c22;
+    property <bool> card: root.kind == 8;
+    property <int> per-row: root.card ? 7 : 12;
+    property <length> cell-width: root.card ? 224px : 130px;
+    property <length> cell-height: root.card ? 110px : 36px;
+    preferred-width: 1600px;
+    preferred-height: 900px;
+    background: shade;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 12px;
+            height: 24px;
+            Text { text: "frame " + root.frame; color: white; }
+            ProgressIndicator { progress: root.progress; width: 200px; }
+        }
+        ScrollView {
+            content-height: ceil(root.labels.length / root.per-row) * root.cell-height;
+            content-width: 1560px;
+            for label[i] in root.labels: Rectangle {
+                x: Math.mod(i, root.per-row) * root.cell-width;
+                y: Math.floor(i / root.per-row) * root.cell-height;
+                width: root.card ? 216px : 124px;
+                height: root.card ? 104px : 30px;
+                if root.kind == 8: Rectangle {
+                    background: #2a2c34;
+                    border-radius: 4px;
+                    border-width: 1px;
+                    border-color: #3c3f48;
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle { width: 12px; height: 12px; background: #a05aa0; border-radius: 2px; }
+                            Text { text: label; color: white; }
+                        }
+                        Text { text: "a short description of the card"; color: white; }
+                        HorizontalLayout { spacing: 6px; CheckBox { text: "on"; } Button { text: "open"; } }
+                        ProgressIndicator { progress: 0.4; }
+                    }
+                }
+                if root.kind == 0: Text { text: label; color: white; }
+                if root.kind == 1: Button { width: parent.width; height: parent.height; text: label; }
+                if root.kind == 2: CheckBox { text: label; }
+                if root.kind == 3: LineEdit { width: parent.width; height: parent.height; placeholder-text: label; }
+                if root.kind == 4: Slider { width: parent.width; value: 30; maximum: 100; }
+                if root.kind == 6: ProgressIndicator { progress: 0.4; width: 100px; }
+                if root.kind == 7: Switch { text: label; }
+                if root.kind == 5: ComboBox { width: parent.width; height: parent.height; model: [label, "choice 1", "choice 2"]; }
+            }
+        }
+    }
+}
+
+export component Idle inherits Window {
+    preferred-width: 1600px;
+    preferred-height: 900px;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        Text { text: "Idle screen"; font-size: 20px; }
+        HorizontalLayout { spacing: 6px; Button { text: "Button 0-0"; } Button { text: "Button 0-1"; } Button { text: "Button 0-2"; } }
+        HorizontalLayout { spacing: 6px; Button { text: "Button 1-0"; } Button { text: "Button 1-1"; } Button { text: "Button 1-2"; } }
+        CheckBox { text: "A checkbox"; }
+        CheckBox { text: "Another checkbox"; }
+        Slider { value: 30; maximum: 100; }
+        Slider { value: 60; maximum: 100; }
+        LineEdit { placeholder-text: "text input"; }
+        LineEdit { placeholder-text: "text input 2"; }
+        ProgressIndicator { progress: 0.4; }
+        ComboBox { model: ["Choice 0", "Choice 1", "Choice 2", "Choice 3"]; }
+        for i in 6: Text { text: "Static label number " + i; }
+    }
+}

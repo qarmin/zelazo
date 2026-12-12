@@ -1,0 +1,385 @@
+//! The explorer: what it leaves alone, what it reports, and that a seed repeats a run.
+
+use zelazo_app::{App, Element, Space, Task, ViewCx};
+use zelazo_ir::{Dimension, LayoutStyle, Role, Size};
+use zelazo_test::{Action, Explore, Harness, Rule};
+use zelazo_widgets::{button, column, dialog, error_text, muted, row};
+
+#[derive(Clone, Debug, PartialEq)]
+enum Msg {
+    Add,
+    Wipe,
+    Trap,
+    Forget,
+}
+
+#[derive(Default)]
+struct Page {
+    count: u32,
+    wiped: bool,
+    trapped: bool,
+    forgotten: u32,
+}
+
+impl App for Page {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Add => self.count += 1,
+            Msg::Wipe => self.wiped = true,
+            Msg::Trap => self.trapped = true,
+            Msg::Forget => self.forgotten += 1,
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let mut root = column(
+            cx,
+            "root",
+            Space::Md,
+            [
+                button(cx, "add", "Add").on_press(Msg::Add),
+                row(
+                    cx,
+                    "service",
+                    Space::Md,
+                    [button(cx, "wipe", "Wipe").on_press(Msg::Wipe)],
+                )
+                .destructive(),
+                button(cx, "trap", "Trap").on_press(Msg::Trap),
+                muted("count", format!("{}", self.count)),
+            ],
+        );
+        if self.trapped {
+            root = root.child(dialog(cx, "stuck", "Stuck", [muted("no-way-out", "Nothing to press")]));
+        }
+        root
+    }
+}
+
+fn clicked(steps: &[zelazo_test::Step], key: &str) -> bool {
+    steps
+        .iter()
+        .any(|step| matches!(&step.action, Action::Click { key: clicked } if clicked.as_str() == key))
+}
+
+#[test]
+fn a_destructive_subtree_and_a_denied_node_are_never_acted_on() {
+    let mut h = Harness::new(Page::default()).size(400, 300);
+    let report = h
+        .explore(&Explore::new(1).steps(200).blind_percent(0).deny("trap"))
+        .unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    assert!(!h.app().wiped);
+    assert!(!clicked(&report.steps, "wipe"));
+    assert!(!clicked(&report.steps, "trap"));
+    assert!(h.app().count > 0);
+    assert!(!report.hits.contains_key(&"wipe".into()));
+}
+
+#[test]
+fn a_modal_with_no_way_out_is_an_error_with_the_steps_and_the_frame() {
+    let mut h = Harness::new(Page::default()).size(400, 300);
+    let report = h.explore(&Explore::new(2).steps(300).blind_percent(0)).unwrap();
+    let error = report.errors().next().expect("the trap is found");
+    assert_eq!(error.rule, Rule::ModalWithoutExit);
+    assert_eq!(error.node.as_ref().map(|key| key.as_str()), Some("stuck-backdrop"));
+    assert!(report.evidence.png_after.is_some() && report.evidence.tree_before.is_some());
+    assert_eq!(
+        report.steps.len(),
+        error.step.unwrap() + 1,
+        "the run stops at the first error"
+    );
+    assert!(report.summary().contains("Last steps before the first error"));
+}
+
+#[test]
+fn the_application_check_runs_after_every_step() {
+    let mut h = Harness::new(Page::default()).size(400, 300);
+    let plan = Explore::new(3).steps(100).blind_percent(0).deny("trap");
+    let report = h
+        .explore_checked(&plan, |page| {
+            if page.count >= 3 {
+                vec![format!("the count went to {}", page.count)]
+            } else {
+                Vec::new()
+            }
+        })
+        .unwrap();
+    let error = report.errors().next().expect("the check fails once the count is 3");
+    assert_eq!((error.rule, error.detail.as_str()), (Rule::App, "the count went to 3"));
+}
+
+#[test]
+fn the_same_seed_takes_the_same_steps() {
+    let run = |seed| {
+        let mut h = Harness::new(Page::default()).size(400, 300);
+        h.explore(&Explore::new(seed).steps(80).deny("trap")).unwrap().steps
+    };
+    assert_eq!(run(7), run(7));
+    assert_ne!(run(7), run(8));
+}
+
+#[derive(Default)]
+struct Dead;
+
+impl App for Dead {
+    type Msg = Msg;
+
+    fn update(&mut self, _: Msg) -> Task<Msg> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        // A press is heard on the way down, the application ignores it and the node shows no state of its own.
+        let nothing = Element::new("nothing", Role::Button)
+            .named("Nothing")
+            .layout(LayoutStyle {
+                size: Size {
+                    width: Dimension::Px(80.0),
+                    height: Dimension::Px(30.0),
+                },
+                ..LayoutStyle::default()
+            })
+            .on_pointer_down(|_| Msg::Forget);
+        column(cx, "root", Space::Md, [nothing])
+    }
+}
+
+#[test]
+fn a_control_that_never_does_anything_is_a_warning_not_an_error() {
+    let mut h = Harness::new(Dead).size(300, 200);
+    let report = h.explore(&Explore::new(4).steps(60).blind_percent(0)).unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    let warning = report.warnings().next().expect("the dead button is reported");
+    assert_eq!(
+        (warning.rule, warning.node.as_ref().map(|key| key.as_str())),
+        (Rule::DeadControl, Some("nothing"))
+    );
+}
+
+#[test]
+fn the_report_is_written_as_markdown_and_steps() {
+    let mut h = Harness::new(Page::default()).size(400, 300);
+    let report = h.explore(&Explore::new(5).steps(20).deny("trap")).unwrap();
+    let dir = std::env::temp_dir().join(format!("zelazo-explore-{}", std::process::id()));
+    report.write(&dir).unwrap();
+    let steps = std::fs::read_to_string(dir.join("steps.jsonl")).unwrap();
+    assert_eq!(steps.lines().count(), report.steps.len());
+    assert!(
+        std::fs::read_to_string(dir.join("report.md"))
+            .unwrap()
+            .starts_with("# Exploration, seed 5")
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Device {
+    Open,
+    DeleteAll,
+    Count,
+}
+
+#[derive(Default)]
+struct Service {
+    open: bool,
+    deleted: bool,
+    counted: u32,
+}
+
+impl App for Service {
+    type Msg = Device;
+
+    fn update(&mut self, msg: Device) -> Task<Device> {
+        match msg {
+            Device::Open => self.open = true,
+            Device::DeleteAll => self.deleted = true,
+            Device::Count => self.counted += 1,
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Device> {
+        let mut children = vec![
+            button(cx, "open", "Service menu").on_press(Device::Open),
+            button(cx, "count", "Count").on_press(Device::Count),
+        ];
+        if self.open {
+            children.push(button(cx, "wipe-all", "Delete all records").on_press(Device::DeleteAll));
+        }
+        column(cx, "root", Space::Md, children)
+    }
+}
+
+#[test]
+fn on_live_data_a_control_that_looks_destructive_is_never_pressed_unless_allowed() {
+    let mut h = Harness::new(Service::default()).size(400, 300);
+    let report = h.explore(&Explore::new(1).steps(120).live()).unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    assert!(h.app().open && !h.app().deleted);
+    let warning = report
+        .warnings()
+        .find(|problem| problem.rule == Rule::UnmarkedDestructive)
+        .unwrap();
+    assert_eq!(warning.node.as_ref().map(|key| key.as_str()), Some("wipe-all"));
+
+    let mut h = Harness::new(Service::default()).size(400, 300);
+    h.explore(&Explore::new(1).steps(120).live().allow_unmarked()).unwrap();
+    assert!(h.app().deleted);
+}
+
+#[test]
+fn on_live_data_a_first_screen_with_an_unmarked_destructive_control_refuses_to_start() {
+    let mut h = Harness::new(Service {
+        open: true,
+        ..Service::default()
+    })
+    .size(400, 300);
+    let report = h.explore(&Explore::new(1).steps(50).live()).unwrap();
+    let error = report.errors().next().unwrap();
+    assert_eq!(error.rule, Rule::Refused);
+    assert!(error.detail.contains("wipe-all"), "{}", error.detail);
+    assert!(report.steps.is_empty());
+}
+
+#[test]
+fn on_mock_data_an_unmarked_destructive_control_is_a_warning_and_is_pressed() {
+    let mut h = Harness::new(Service {
+        open: true,
+        ..Service::default()
+    })
+    .size(400, 300);
+    let report = h.explore(&Explore::new(1).steps(120)).unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    assert!(
+        report
+            .warnings()
+            .any(|problem| problem.rule == Rule::UnmarkedDestructive)
+    );
+    assert!(h.app().deleted);
+}
+
+#[test]
+fn only_keeps_the_explorer_inside_the_named_nodes_and_step_ms_paces_it() {
+    let mut h = Harness::new(Service::default()).size(400, 300);
+    let started = std::time::Instant::now();
+    let report = h.explore(&Explore::new(1).steps(20).only("count").step_ms(5)).unwrap();
+    assert!(started.elapsed() >= std::time::Duration::from_millis(100));
+    assert!(!h.app().open && h.app().counted > 0);
+    assert!(
+        report
+            .steps
+            .iter()
+            .all(|step| step.action.node().is_none_or(|key| key.as_str() == "count"))
+    );
+}
+
+struct Warned;
+
+impl App for Warned {
+    type Msg = Device;
+
+    fn update(&mut self, _: Device) -> Task<Device> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Device> {
+        let red = Element::container("red")
+            .child(error_text("red-label", "Proceed"))
+            .on_press(Device::Count);
+        column(cx, "root", Space::Md, [red, error_text("note", "Wrong value")]).on_key(|_, _| Some(Device::Count))
+    }
+}
+
+#[test]
+fn the_danger_color_on_a_pressable_control_gives_it_away_but_not_on_a_page_that_hears_keys() {
+    let mut h = Harness::new(Warned).size(300, 200);
+    let report = h.explore(&Explore::new(1).steps(5)).unwrap();
+    let suspects: Vec<&str> = report
+        .warnings()
+        .filter(|problem| problem.rule == Rule::UnmarkedDestructive)
+        .filter_map(|problem| problem.node.as_ref().map(|key| key.as_str()))
+        .collect();
+    assert_eq!(suspects, ["red"]);
+}
+
+struct Trap;
+
+impl App for Trap {
+    type Msg = Device;
+
+    fn update(&mut self, _: Device) -> Task<Device> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Device> {
+        let swallows_tab = Element::new("indenter", Role::TextArea)
+            .named("Indenter")
+            .layout(LayoutStyle {
+                size: Size {
+                    width: Dimension::Px(120.0),
+                    height: Dimension::Px(40.0),
+                },
+                ..LayoutStyle::default()
+            })
+            .on_key(|key, _| (key == zelazo_app::Key::Tab).then_some(Device::Count));
+        column(
+            cx,
+            "root",
+            Space::Md,
+            [button(cx, "before", "Before").on_press(Device::Open), swallows_tab],
+        )
+    }
+}
+
+#[test]
+fn a_control_that_keeps_the_focus_through_a_tab_is_a_keyboard_trap() {
+    let mut h = Harness::new(Trap).size(300, 200);
+    let report = h.explore(&Explore::new(1).steps(3)).unwrap();
+    assert!(matches!(
+        report.steps.first().map(|step| &step.action),
+        Some(Action::TabTour { presses: 3 })
+    ));
+    let trap = report
+        .errors()
+        .find(|problem| problem.rule == Rule::KeyboardTrap)
+        .unwrap_or_else(|| panic!("{}", report.summary()));
+    assert_eq!(trap.node.as_ref().map(|key| key.as_str()), Some("indenter"));
+}
+
+#[test]
+fn a_failure_shrinks_to_the_steps_it_needs_and_replays_from_json() {
+    let plan = Explore::new(3).steps(150).blind_percent(0).deny("trap");
+    let check = |page: &Page| {
+        if page.count >= 3 {
+            vec!["the count went to 3".to_owned()]
+        } else {
+            Vec::new()
+        }
+    };
+    let build = || Harness::new(Page::default()).size(400, 300);
+    let report = build().explore_checked(&plan, check).unwrap();
+    let error = report.errors().next().unwrap().clone();
+    assert!(report.steps.len() > 3, "{}", report.summary());
+
+    let shrunk = zelazo_test::shrink_checked(build, &plan, &report.actions(), &error, check).unwrap();
+    assert!(shrunk.reproduced);
+    let adds = |steps: &[Action]| {
+        steps
+            .iter()
+            .filter(|step| matches!(step, Action::Click { key } if key.as_str() == "add"))
+            .count()
+    };
+    assert_eq!((shrunk.steps.len(), adds(&shrunk.steps)), (3, 3), "{:?}", shrunk.steps);
+
+    let json = serde_json::to_string(&shrunk.steps).unwrap();
+    let steps: Vec<Action> = serde_json::from_str(&json).unwrap();
+    let again = build().replay_checked(&steps, &plan, check).unwrap();
+    assert_eq!(
+        again.errors().next().map(|found| (found.rule, found.step)),
+        Some((Rule::App, Some(2)))
+    );
+}

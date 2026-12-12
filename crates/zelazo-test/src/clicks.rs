@@ -1,0 +1,211 @@
+//! The pointer as a test moves it: hover, press, release, clicks and drags.
+
+use zelazo_app::{AnyMsg, DragMove, EventData, Modifiers};
+use zelazo_ir::EventKind;
+use zelazo_layout::Point;
+
+use crate::HarnessError;
+use crate::harness::HarnessCore;
+use crate::pointer::Aim;
+use crate::selector::Selector;
+
+impl HarnessCore {
+    pub fn hover(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
+        let aim = self.aim(selector)?;
+        self.tracker.pointer_move(aim.target.as_ref());
+        if aim.point.is_some() {
+            self.pointer = aim.point;
+        }
+        self.sync_pointer();
+        Ok(())
+    }
+
+    pub fn pointer_leave(&mut self) {
+        self.runtime.release_held(true);
+        self.tracker.pointer_leave();
+        self.pointer = None;
+        self.sync_pointer();
+    }
+
+    /// The press is taken away (the system took the touch, a second finger began a pinch): nothing is clicked, a pan
+    /// stops where it is without gliding on, and nothing stays pressed or hovered.
+    pub fn cancel_press(&mut self) {
+        self.pan = None;
+        self.pointer_leave();
+    }
+
+    /// Puts the button down: a focusable node (or the one it forwards focus to) takes the focus, and a node that
+    /// listens for `PointerDown` is told where it was touched.
+    pub fn press_down(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
+        let aim = self.aim(selector)?;
+        self.ensure_reachable(&aim)?;
+        self.pointer_down(&aim, Modifiers::NONE, 1)
+    }
+
+    /// Releases over `selector`; a release over the node that was pressed is a click and returns its message.
+    pub fn release(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
+        let aim = self.aim(selector)?;
+        self.pointer_up(&aim)
+    }
+
+    /// Moves the pointer onto a node, presses and releases it: focus moves to it and its press handler runs.
+    pub fn click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
+        self.click_with(selector, Modifiers::NONE)
+    }
+
+    /// A click with keys held, such as Shift to extend a selection.
+    pub fn click_with(
+        &mut self,
+        selector: impl Into<Selector>,
+        modifiers: Modifiers,
+    ) -> Result<Option<AnyMsg>, HarnessError> {
+        let aim = self.aim(selector)?;
+        self.ensure_reachable(&aim)?;
+        self.tracker.pointer_move(aim.target.as_ref());
+        self.pointer_down(&aim, modifiers, 1)?;
+        self.pointer_up(&aim)
+    }
+
+    /// Puts the button down as the `clicks`-th press in a row (2 is the press of a double click), with keys held.
+    /// This is what a window sends; `press_down` is the plain first press.
+    pub fn press_at(
+        &mut self,
+        selector: impl Into<Selector>,
+        modifiers: Modifiers,
+        clicks: u8,
+    ) -> Result<(), HarnessError> {
+        let aim = self.aim(selector)?;
+        self.ensure_reachable(&aim)?;
+        self.tracker.pointer_move(aim.target.as_ref());
+        self.pointer_down(&aim, modifiers, clicks.max(1))
+    }
+
+    /// Releases the `clicks`-th press in a row: the second is a `DoublePress` for a node that handles one, every
+    /// other release over the pressed node an ordinary click. Returns the message.
+    pub fn release_at(&mut self, selector: impl Into<Selector>, clicks: u8) -> Result<Option<AnyMsg>, HarnessError> {
+        let aim = self.aim(selector)?;
+        self.pointer_up_counted(&aim, clicks)
+    }
+
+    fn pointer_up_counted(&mut self, aim: &Aim, clicks: u8) -> Result<Option<AnyMsg>, HarnessError> {
+        if self.release_scroll_bar() {
+            return Ok(None);
+        }
+        if self.pan_end()? {
+            if aim.point.is_some() {
+                self.pointer = aim.point;
+            }
+            return Ok(None);
+        }
+        if self.runtime.release_held(false) {
+            // A hold was told to the node: its end is not a click.
+            self.tracker.pointer_leave();
+            self.sync_pointer();
+            if aim.point.is_some() {
+                self.pointer = aim.point;
+            }
+            self.apply_typed()?;
+            self.dirty = true;
+            return Ok(None);
+        }
+        let double = aim
+            .target
+            .as_ref()
+            .filter(|key| {
+                clicks == 2 && self.tracker.pressed() == Some(*key) && self.handles(key, EventKind::DoublePress)
+            })
+            .cloned();
+        match double {
+            Some(key) => {
+                self.tracker.pointer_up(Some(&key));
+                self.sync_pointer();
+                Ok(Some(self.dispatch(&key, &EventData::DoublePress)?))
+            }
+            None => self.pointer_up(aim),
+        }
+    }
+
+    /// Clicks `clicks` times in a row on the same spot, as a double (2) or triple (3) click. Every press tells its
+    /// number to a node that listens for `PointerDown`; the second release is a `DoublePress` for a node that
+    /// handles one, every other release an ordinary click. Returns the message of the last release.
+    pub fn click_times(&mut self, selector: impl Into<Selector>, clicks: u8) -> Result<Option<AnyMsg>, HarnessError> {
+        let aim = self.aim(selector)?;
+        self.ensure_reachable(&aim)?;
+        self.tracker.pointer_move(aim.target.as_ref());
+        let mut last = None;
+        for number in 1..=clicks.max(1) {
+            self.pointer_down(&aim, Modifiers::NONE, number)?;
+            last = self.pointer_up_counted(&aim, number)?;
+        }
+        Ok(last)
+    }
+
+    pub fn double_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
+        self.click_times(selector, 2)
+    }
+
+    /// Moves the pointer to a window point with the button held: the pressed node gets a `Drag` when it listens for
+    /// one, wherever the pointer is now. Returns that message.
+    pub fn drag_to(&mut self, x: f32, y: f32) -> Result<Option<AnyMsg>, HarnessError> {
+        if self.drag_scroll_bar(Point { x, y })? || self.pan_move(Point { x, y })? {
+            return Ok(None);
+        }
+        let over = self.interactive_at(x, y)?;
+        self.tracker.pointer_move(over.as_ref());
+        self.sync_pointer();
+        let previous = self.pointer.replace(Point { x, y });
+        let Some(pressed) = self.tracker.pressed().cloned() else {
+            return Ok(None);
+        };
+        if !self.handles(&pressed, EventKind::Drag) {
+            self.drag_text_caret(&pressed, Point { x, y })?;
+            return Ok(None);
+        }
+        let (local_x, local_y, (width, height)) = self.local_and_size(&pressed, Point { x, y })?;
+        let (dx, dy) = previous.map_or((0.0, 0.0), |from| (x - from.x, y - from.y));
+        let drag = DragMove {
+            x: local_x,
+            y: local_y,
+            dx,
+            dy,
+            width,
+            height,
+        };
+        self.dragged = true;
+        let sent = self.dispatch(&pressed, &EventData::Drag(drag));
+        self.dirty = true;
+        Ok(Some(sent?))
+    }
+
+    /// Puts a finger down on `from`: a node named by key or index, refused when covered, in its centre, so what
+    /// pans under it (a list, a tumbler) moves with the finger as it does under a point. Returns where.
+    pub(crate) fn finger_down(&mut self, from: impl Into<Selector>) -> Result<Point, HarnessError> {
+        let from = from.into();
+        let aim = self.aim(from.clone())?;
+        self.ensure_reachable(&aim)?;
+        let start = self
+            .point_of(&aim)?
+            .ok_or_else(|| HarnessError::NoSuchNode(from.to_string()))?;
+        self.press_down(Selector::Point(start.x, start.y))?;
+        Ok(start)
+    }
+
+    /// Presses at `from`, moves to `to` and releases there. A node named by key or index is touched in its centre.
+    pub fn drag(&mut self, from: impl Into<Selector>, to: impl Into<Selector>) -> Result<(), HarnessError> {
+        self.finger_down(from)?;
+        let to = self.aim(to)?;
+        if let Some(point) = self.point_of(&to)? {
+            self.drag_to(point.x, point.y)?;
+        }
+        let over = match self.pointer {
+            Some(point) => Aim {
+                target: self.interactive_at(point.x, point.y)?,
+                point: Some(point),
+                part: None,
+            },
+            None => to,
+        };
+        self.pointer_up(&over)?;
+        Ok(())
+    }
+}

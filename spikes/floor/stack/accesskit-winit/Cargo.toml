@@ -1,0 +1,15 @@
+[package]
+name = "accesskit-winit"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+accesskit = "0.25"
+accesskit_winit = "0.34"
+winit = "0.30"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1

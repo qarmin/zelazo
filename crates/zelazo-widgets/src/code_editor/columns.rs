@@ -1,0 +1,175 @@
+//! Where the columns of a line are: tabs shown as spaces, a column's x from the shaped offsets (or the mono
+//! estimate), and the text position under a point of the editor.
+
+use std::sync::Arc;
+
+use zelazo_app::ScrollOffset;
+use zelazo_behavior::nearest_boundary;
+use zelazo_text_core::Position as TextPosition;
+
+use super::long::LongLine;
+use super::wrap::{Rows, WrappedLine};
+use super::{BORDER, CODE_CHAR_WIDTH, CODE_ROW_HEIGHT, LineOffsets};
+
+/// Where the columns of a built line are.
+#[derive(Debug)]
+pub(super) enum Columns {
+    /// The whole line shaped: caret offsets of its chars, `chars + 1` of them.
+    Shaped(Arc<[f32]>),
+    /// A line too long to shape whole.
+    Long(LongLine),
+    /// A line wrapped into rows.
+    Wrapped(WrappedLine),
+}
+
+impl Columns {
+    pub(super) fn rows(&self) -> usize {
+        match self {
+            Self::Wrapped(line) => line.rows.len(),
+            Self::Shaped(_) | Self::Long(_) => 1,
+        }
+    }
+}
+
+/// The line as it is shown, with every tab replaced by the spaces that reach the next multiple of `tab_width`, and for
+/// each char boundary of the line the boundary of the shown text it corresponds to (`chars + 1` entries).
+pub(super) fn expand_tabs(text: &str, tab_width: usize) -> (String, Vec<usize>) {
+    let mut shown = String::with_capacity(text.len());
+    let mut boundaries = Vec::with_capacity(text.len() + 1);
+    let mut column = 0;
+    for character in text.chars() {
+        boundaries.push(column);
+        if character == '\t' {
+            let cells = tab_width - column % tab_width;
+            shown.extend(std::iter::repeat_n(' ', cells));
+            column += cells;
+        } else {
+            shown.push(character);
+            column += 1;
+        }
+    }
+    boundaries.push(column);
+    (shown, boundaries)
+}
+
+/// The row of its line a caret before `column` stands in, and its x there.
+pub(super) fn place(columns: Option<&Columns>, column: usize) -> (usize, f32) {
+    match columns {
+        Some(Columns::Wrapped(line)) => line.place(column),
+        _ => (0, column_x(columns, column)),
+    }
+}
+
+fn row_width(columns: Option<&Columns>, row: usize, chars: usize) -> f32 {
+    match columns {
+        Some(Columns::Wrapped(line)) => line.row_width(row),
+        _ => column_x(columns, chars),
+    }
+}
+
+/// The parts of the rows the columns `from..to` of a line cover: `(row, left, right)`, empty ones left out.
+pub(super) fn spans(columns: Option<&Columns>, (from, to): (usize, usize), chars: usize) -> Vec<(usize, f32, f32)> {
+    let ((first, left), (last, right)) = (place(columns, from), place(columns, to));
+    if first == last {
+        return vec![(first, left, right)];
+    }
+    let mut spans = vec![(first, left, row_width(columns, first, chars))];
+    spans.extend((first + 1..last).map(|row| (row, 0.0, row_width(columns, row, chars))));
+    spans.push((last, 0.0, right));
+    spans.retain(|&(_, left, right)| right > left);
+    spans
+}
+
+/// Where a caret stands before `column` in its row; past the end of the line it stands at the end.
+pub(super) fn column_x(columns: Option<&Columns>, column: usize) -> f32 {
+    match columns {
+        Some(Columns::Wrapped(line)) => line.place(column).1,
+        Some(Columns::Shaped(offsets)) => match **offsets {
+            [.., last] => offsets.get(column).copied().unwrap_or(last),
+            [] => column as f32 * CODE_CHAR_WIDTH,
+        },
+        Some(Columns::Long(line)) => line.x(column),
+        None => column as f32 * CODE_CHAR_WIDTH,
+    }
+}
+
+/// The column whose boundary is nearest to `x` in a row of the line.
+pub(super) fn column_at(columns: Option<&Columns>, row: usize, x: f32) -> usize {
+    match columns {
+        Some(Columns::Wrapped(line)) => line.column_at(row, x),
+        Some(Columns::Shaped(offsets)) if !offsets.is_empty() => nearest_boundary(offsets, x),
+        Some(Columns::Long(line)) => line.column_at(x),
+        _ => (x / CODE_CHAR_WIDTH).round().max(0.0) as usize,
+    }
+}
+
+/// The text position under a point given relative to the editor's corner; the nearest column boundary wins, and a
+/// point left of the text or above it is the first column or line. Past the end is clamped when it is applied.
+pub(super) fn text_position(
+    scroll: ScrollOffset,
+    (rows, offsets): (&Rows, &LineOffsets),
+    left: f32,
+    (x, y): (f32, f32),
+) -> TextPosition {
+    let row = ((f64::from(y - BORDER) + scroll.y) / f64::from(CODE_ROW_HEIGHT))
+        .floor()
+        .max(0.0) as u64;
+    let (line, inside) = rows.line_at(row);
+    let column = column_at(offsets.get(&line), inside, x - BORDER + scroll.x as f32 - left);
+    TextPosition { line, column }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_maps_to_the_nearest_column_boundary_of_the_scrolled_text() {
+        let left = 64.0;
+        let at = |scroll_x: f64, scroll_y: f64, x: f32, y: f32| {
+            let scroll = ScrollOffset {
+                x: scroll_x,
+                y: scroll_y,
+            };
+            let position = text_position(scroll, (&Rows::Lines(100), &LineOffsets::new()), left, (x, y));
+            (position.line, position.column)
+        };
+        let start = left + BORDER;
+        assert_eq!(at(0.0, 0.0, start, BORDER), (0, 0));
+        assert_eq!(at(0.0, 0.0, start + 0.4 * CODE_CHAR_WIDTH, BORDER + 17.9), (0, 0));
+        assert_eq!(at(0.0, 0.0, start + 0.6 * CODE_CHAR_WIDTH, BORDER + 18.0), (1, 1));
+        assert_eq!(at(0.0, 0.0, 3.0, -40.0), (0, 0), "the gutter and above the text");
+        assert_eq!(at(f64::from(10.0 * CODE_CHAR_WIDTH), 180.0, start, BORDER), (10, 10));
+    }
+
+    #[test]
+    fn tabs_are_shown_as_spaces_up_to_the_next_tab_stop() {
+        assert_eq!(
+            expand_tabs("a\tbc\t\td", 4),
+            ("a   bc      d".to_owned(), vec![0, 1, 4, 5, 6, 8, 12, 13])
+        );
+        assert_eq!(
+            expand_tabs("a\tbc\td", 2),
+            ("a bc  d".to_owned(), vec![0, 1, 2, 3, 4, 6, 7])
+        );
+        assert_eq!(expand_tabs("", 4), (String::new(), vec![0]));
+    }
+
+    #[test]
+    fn columns_come_from_the_shaped_offsets_when_there_are_any() {
+        let offsets = Columns::Shaped(Arc::from([0.0, 10.0, 10.0, 30.0]));
+        assert_eq!(column_x(Some(&offsets), 3), 30.0);
+        assert_eq!(column_x(Some(&offsets), 9), 30.0, "past the end is the end");
+        assert_eq!(column_x(None, 2), 2.0 * CODE_CHAR_WIDTH);
+        let at = |x: f32| column_at(Some(&offsets), 0, x);
+        assert_eq!(
+            (at(-5.0), at(4.0), at(6.0), at(19.0), at(21.0), at(99.0)),
+            (0, 0, 1, 2, 3, 3)
+        );
+        assert_eq!(
+            column_at(Some(&Columns::Shaped(Arc::from([]))), 0, 20.0),
+            3,
+            "no offsets: the estimate"
+        );
+    }
+}

@@ -1,0 +1,121 @@
+use zelazo_app::{MemoryPlatform, Platform};
+
+use crate::control::Control;
+
+/// Which platform a window gives its application; `ZELAZO_PLATFORM=memory|system` wins over it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlatformKind {
+    /// `Memory` when an agent drives the window over stdin and stdout (`--gui --stdio`), `System` otherwise.
+    #[default]
+    Auto,
+    /// The desktop's (its clipboard, or one of this process where the desktop has none).
+    System,
+    /// One of this run only: what an agent driving the window copies never replaces what the user copied.
+    Memory,
+}
+
+/// The platform of the desktop. Its clipboard is connected to when first used: the connection (on Wayland a second display
+/// connection and a roundtrip) costs every start of an application that may never copy anything. Where there is none
+/// (no display, a compositor without the protocol) the text stays in this process, so copy and paste still work
+/// inside the application.
+pub struct SystemPlatform {
+    desktop: Desktop,
+    fallback: MemoryPlatform,
+}
+
+enum Desktop {
+    Untried,
+    Connected(arboard::Clipboard),
+    Absent,
+}
+
+impl SystemPlatform {
+    pub fn new() -> Self {
+        Self {
+            desktop: Desktop::Untried,
+            fallback: MemoryPlatform::default(),
+        }
+    }
+
+    /// False when texts stay in this process.
+    pub fn is_system(&mut self) -> bool {
+        self.connected().is_some()
+    }
+
+    fn connected(&mut self) -> Option<&mut arboard::Clipboard> {
+        if matches!(self.desktop, Desktop::Untried) {
+            self.desktop = arboard::Clipboard::new().map_or(Desktop::Absent, Desktop::Connected);
+        }
+        match &mut self.desktop {
+            Desktop::Connected(clipboard) => Some(clipboard),
+            Desktop::Untried | Desktop::Absent => None,
+        }
+    }
+}
+
+impl Default for SystemPlatform {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Platform for SystemPlatform {
+    fn clipboard_text(&mut self) -> Option<String> {
+        match self.connected() {
+            // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
+            Some(system) => system.get_text().ok().filter(|text| !text.is_empty()),
+            None => self.fallback.clipboard_text(),
+        }
+    }
+
+    fn set_clipboard_text(&mut self, text: &str) {
+        let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
+        if !stored {
+            // The desktop refused, so from now on this process is the only place the text is.
+            self.desktop = Desktop::Absent;
+            self.fallback.set_clipboard_text(text);
+        }
+    }
+}
+
+/// The platform for a window served over `control`: `kind`, with `ZELAZO_PLATFORM` overriding it.
+pub fn platform_for(kind: PlatformKind, control: Option<&Control>) -> Box<dyn Platform> {
+    let env = std::env::var("ZELAZO_PLATFORM").ok();
+    if uses_memory(kind, env.as_deref(), control) {
+        Box::new(MemoryPlatform::default())
+    } else {
+        Box::new(SystemPlatform::new())
+    }
+}
+
+fn uses_memory(kind: PlatformKind, env: Option<&str>, control: Option<&Control>) -> bool {
+    let chosen = match env {
+        Some("memory") => PlatformKind::Memory,
+        Some("system") => PlatformKind::System,
+        _ => kind,
+    };
+    match chosen {
+        PlatformKind::Auto => matches!(control, Some(Control::Stdio)),
+        PlatformKind::System => false,
+        PlatformKind::Memory => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    #[test]
+    fn an_agent_on_stdio_gets_the_memory_platform_unless_asked_otherwise() {
+        let socket = Control::Socket(PathBuf::from("/tmp/app.sock"));
+        assert!(uses_memory(PlatformKind::Auto, None, Some(&Control::Stdio)));
+        assert!(!uses_memory(PlatformKind::Auto, None, None));
+        assert!(!uses_memory(PlatformKind::Auto, None, Some(&socket)));
+        assert!(!uses_memory(PlatformKind::System, None, Some(&Control::Stdio)));
+        assert!(!uses_memory(PlatformKind::Auto, Some("system"), Some(&Control::Stdio)));
+        assert!(uses_memory(PlatformKind::System, Some("memory"), None));
+        assert!(uses_memory(PlatformKind::Memory, Some("other"), None));
+    }
+}

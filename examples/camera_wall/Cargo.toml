@@ -1,0 +1,25 @@
+[package]
+name = "zelazo-example-camera_wall"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "camera_wall"
+path = "src/main.rs"
+
+[dependencies]
+imagia = { version = "0.2.0", default-features = false, features = ["jpeg"] }
+thiserror = "2.0.21"
+zelazo-app = { path = "../../crates/zelazo-app", version = "0.1.0" }
+zelazo-ir = { path = "../../crates/zelazo-ir", version = "0.1.0" }
+zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
+zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0" }
+zelazo-test = { path = "../../crates/zelazo-test", version = "0.1.0" }
+zelazo-video = { path = "../../crates/zelazo-video", version = "0.1.0" }
+zelazo-widgets = { path = "../../crates/zelazo-widgets", version = "0.1.0" }
+

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "editor_editing",
+  "package": "zelazo-example-editor",
+  "app": ["target/debug/editor", "--stdio"],
+  "steps": [
+    {"call": "input", "params": {"action": "type_text", "target": {"key": "editor"}, "text": "zelazo "}},
+    {"call": "ui", "expect": {"/result/focus": "editor"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "add-1k"}}, "expect": {"/result/message": "AddLines(1000)"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "undo"}}, "expect": {"/result/message": "Undo"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "wrap"}}, "expect": {"/result/message": "ToggleWrap"}}
+  ]
+}

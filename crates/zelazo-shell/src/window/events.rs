@@ -1,0 +1,153 @@
+//! What reaches the window the handler works on: its winit events, the wake before the loop sleeps, and the events
+//! of the shell (finished tasks, control requests, reports of frames, accessibility).
+
+use std::time::Instant;
+
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use zelazo_app::App;
+
+use super::{Handler, ShellEvent};
+use crate::preferences::Preference;
+
+impl<A: App> Handler<A> {
+    pub(super) fn this_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+        self.session.set_time(self.now_ms());
+        #[cfg(feature = "accessibility")]
+        if let (Some(access), Some(gfx)) = (self.access.as_mut(), self.gfx.as_ref()) {
+            access.process_event(&gfx.window, &event);
+        }
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
+                self.warn_if_resized(size.width, size.height);
+                if let Some(Err(error)) = self.gfx.as_mut().map(|gfx| gfx.resize(size.width, size.height)) {
+                    self.fail(event_loop, error);
+                }
+                self.session.resized(size.width, size.height);
+                self.stale = true;
+            }
+            WindowEvent::Focused(focused) => {
+                self.session.set_window_focused(focused);
+                self.check_minimized();
+            }
+            WindowEvent::Occluded(occluded) => self.set_occluded(occluded),
+            WindowEvent::ThemeChanged(theme) => {
+                let scheme = crate::preferences::scheme_of(theme);
+                self.session.harness_mut().set_system_scheme(Some(scheme));
+            }
+            WindowEvent::ScaleFactorChanged {
+                scale_factor,
+                mut inner_size_writer,
+            } => {
+                if self.options.unscaled {
+                    self.keep_pixels(&mut inner_size_writer);
+                }
+                self.session.set_scale(self.options.scale_of(scale_factor));
+                self.stale = true;
+            }
+            WindowEvent::RedrawRequested => {
+                if self.window_hidden() {
+                    self.check_minimized();
+                }
+                // The system asks without saying why, and it may be because the window lost its content.
+                self.stale |= !self.session.needs_frame();
+                if let Err(error) = self.redraw() {
+                    self.fail(event_loop, error);
+                }
+                return;
+            }
+            other => self.input(other),
+        }
+        self.request_frame_if_needed();
+    }
+
+    pub(super) fn wait_for_what_comes(&mut self, event_loop: &ActiveEventLoop) {
+        self.session.set_time(self.now_ms());
+        // A turn of the wheel that moved nothing built a frame with nothing to show: no report releases its waiters.
+        self.release_parked(!self.frame_coming());
+        self.session.deliver_files();
+        // Timers that came due while the loop slept are delivered here; without any, the loop sleeps until an event.
+        self.session.deliver_tasks();
+        // While a window owes a frame the timers are held and the frame's own event wakes the loop; a due timer would
+        // only make it spin until the frame is shown.
+        let wake = if self.session.timers_held() {
+            None
+        } else {
+            [self.session.blink(), self.session.next_timer_ms()]
+                .into_iter()
+                .flatten()
+                .min()
+        };
+        let paced = self.pacing.due().filter(|_| self.pacing.waiting(Instant::now()));
+        let deadline = wake.and_then(|at_ms| self.clock.deadline(at_ms));
+        let flow = match deadline.into_iter().chain(paced).chain(self.parked_until()).min() {
+            Some(due) => ControlFlow::WaitUntil(due),
+            None => ControlFlow::Wait,
+        };
+        event_loop.set_control_flow(flow);
+        self.request_frame_if_needed();
+    }
+
+    pub(super) fn shell_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
+        self.session.set_time(self.now_ms());
+        match event {
+            ShellEvent::TasksFinished => self.session.deliver_tasks(),
+            #[cfg(feature = "hotpatch")]
+            ShellEvent::Patched => {
+                self.session.harness_mut().code_changed();
+                self.stale = true;
+            }
+            ShellEvent::Preference(Preference::Scheme(scheme)) => self.session.harness_mut().set_system_scheme(scheme),
+            ShellEvent::Preference(Preference::ReducedMotion(reduced)) => {
+                if crate::preferences::forced_reduced_motion().is_none() {
+                    self.session.harness_mut().set_reduced_motion(reduced);
+                }
+            }
+            ShellEvent::Preference(Preference::TextScale(scale)) => {
+                if crate::preferences::forced_text_scale().is_none() {
+                    self.session.harness_mut().set_text_scale(scale);
+                }
+            }
+            ShellEvent::ThemeFile(reloaded) => match *reloaded {
+                Ok(choice) => self.session.harness_mut().set_theme_choice(choice),
+                Err(problems) => {
+                    for problem in &problems {
+                        log::warn!(
+                            "the theme file was not loaded again: {} {}",
+                            problem.code,
+                            problem.message
+                        );
+                    }
+                }
+            },
+            #[cfg(feature = "accessibility")]
+            ShellEvent::Access(event) => {
+                if let Some(access) = self.access.as_mut() {
+                    access.handle(event.window_event, &mut self.session);
+                }
+            }
+            ShellEvent::Request(line, answer) => {
+                if self.gfx.as_ref().is_some_and(|gfx| gfx.link.busy()) {
+                    self.waiting.push_back((line, answer));
+                } else {
+                    self.answer_in_its_window(&line, &answer);
+                }
+            }
+            ShellEvent::Frame(_, report) => {
+                if let Some(gfx) = &mut self.gfx {
+                    gfx.link.reported();
+                }
+                self.release_timers();
+                match report {
+                    Ok(report) => self.finish(report),
+                    Err(error) => self.fail(event_loop, error.into()),
+                }
+                // Due timers go now: a window that owes the next frame at once (a video playing) would hold them
+                // again before the loop gets to them, and they would never come.
+                self.session.deliver_due_timers();
+            }
+        }
+        self.request_frame_if_needed();
+    }
+}

@@ -1,0 +1,110 @@
+//! The pager widget: screens a drag turns one at a time, dots that mark the page shown, only the pages near it built.
+use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_test::{Harness, Selector};
+use zelazo_widgets::{label, pager};
+
+const WIDTH: f32 = 300.0;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Msg {
+    Rested(usize),
+    Show(usize),
+}
+
+#[derive(Default)]
+struct Screens {
+    rested: Vec<usize>,
+    wanted: Option<(usize, u64)>,
+}
+
+impl App for Screens {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Rested(page) => self.rested.push(page),
+            Msg::Show(page) => {
+                let request = self.wanted.map_or(1, |(_, request)| request + 1);
+                self.wanted = Some((page, request));
+            }
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let mut screens = pager(cx, "screens", "Screens", 6, (WIDTH, 120.0)).on_page(Msg::Rested);
+        if let Some((page, request)) = self.wanted {
+            screens = screens.show(page, request);
+        }
+        screens.build(|index| label(&format!("text-{index}"), format!("Screen {index}")))
+    }
+}
+
+fn harness() -> Harness<Screens> {
+    Harness::new(Screens::default()).size(320, 200)
+}
+
+fn rest(ui: &mut Harness<Screens>) {
+    let mut ms = 0;
+    while ui.gliding() {
+        ui.advance(16);
+        ms += 16;
+        assert!(ms < 2000, "the page comes to rest");
+    }
+    ui.frame().expect("a frame at rest");
+}
+
+fn shown(ui: &mut Harness<Screens>) -> String {
+    let tree = ui.tree().expect("a tree");
+    let dots = tree
+        .nodes
+        .iter()
+        .find(|node| node.key.as_str() == "screens-dots")
+        .expect("the dots");
+    dots.name.clone().unwrap_or_default()
+}
+
+fn built(ui: &mut Harness<Screens>) -> Vec<usize> {
+    let tree = ui.tree().expect("a tree");
+    (0..6)
+        .filter(|index| {
+            tree.nodes
+                .iter()
+                .any(|node| node.key.as_str() == format!("text-{index}"))
+        })
+        .collect()
+}
+
+#[test]
+fn a_flick_turns_one_screen_and_the_dots_and_the_application_follow() {
+    let mut ui = harness();
+    assert_eq!(shown(&mut ui), "Page 1 of 6");
+    assert_eq!(built(&mut ui), [0, 1], "the screen shown and its neighbour");
+    ui.flick(Selector::Point(250.0, 60.0), Selector::Point(150.0, 60.0), 80)
+        .expect("a flick");
+    rest(&mut ui);
+    assert_eq!(shown(&mut ui), "Page 2 of 6");
+    assert_eq!(ui.app().rested.last(), Some(&1));
+    assert_eq!(built(&mut ui), [0, 1, 2]);
+    assert_eq!(ui.text("text-1").as_deref(), Some("Screen 1"));
+    ui.assert_clean();
+}
+
+#[test]
+fn the_application_turns_to_a_screen_and_a_drag_goes_on_from_there() {
+    let mut ui = harness();
+    ui.send(Msg::Show(4));
+    ui.frame().expect("a frame");
+    assert_eq!(shown(&mut ui), "Page 5 of 6");
+    assert_eq!(built(&mut ui), [3, 4, 5]);
+    assert!(ui.app().rested.is_empty(), "the application knows where it turned");
+    ui.flick(Selector::Point(100.0, 60.0), Selector::Point(200.0, 60.0), 80)
+        .expect("a flick back");
+    rest(&mut ui);
+    assert_eq!(ui.app().rested.last(), Some(&3));
+    assert_eq!(shown(&mut ui), "Page 4 of 6");
+    ui.send(Msg::Show(40));
+    ui.frame().expect("a frame");
+    assert_eq!(shown(&mut ui), "Page 6 of 6", "past the last screen is the last");
+    ui.assert_clean();
+}

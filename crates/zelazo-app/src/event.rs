@@ -1,0 +1,327 @@
+use std::fmt;
+use std::sync::Arc;
+
+use zelazo_ir::{EventKind, Role, Value};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Tab,
+    Enter,
+    Space,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Backspace,
+    Delete,
+    Insert,
+    PrintScreen,
+    /// A function key, `F(1)` to `F(24)`.
+    F(u8),
+    Char(char),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    pub shift: bool,
+    pub ctrl: bool,
+}
+
+impl Modifiers {
+    pub const NONE: Self = Self {
+        shift: false,
+        ctrl: false,
+    };
+    pub const SHIFT: Self = Self {
+        shift: true,
+        ctrl: false,
+    };
+    pub const CTRL: Self = Self {
+        shift: false,
+        ctrl: true,
+    };
+}
+
+/// A pointer movement with the button held, delivered to the node the press started on even when the pointer has
+/// left it. `x` and `y` are relative to that node's top-left corner, `dx` and `dy` are the step since the last event;
+/// `width` and `height` are the node's size, what a stretched slider maps the pointer along.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DragMove {
+    pub x: f32,
+    pub y: f32,
+    pub dx: f32,
+    pub dy: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// The value of a node with `Pan::Value` after a step of a drag or of the glide that follows a release at speed;
+/// `settled` comes once, when it stopped (on a whole number for `PanValue::whole`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slide {
+    pub value: f64,
+    pub settled: bool,
+}
+
+/// The pointer button going down on a node. `x` and `y` are relative to the node's top-left corner; `clicks` is 1
+/// for a single press, 2 for the second press of a double click, 3 for a triple click; `width` and `height` are the
+/// node's size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointerPress {
+    pub x: f32,
+    pub y: f32,
+    pub modifiers: Modifiers,
+    pub clicks: u8,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// A step of a zoom gesture: two fingers spread (`scale` above 1) or pinched since the last step, a touchpad pinch, or
+/// the wheel turned with Ctrl. `x` and `y` are the point it zooms around, relative to the node's top-left corner, as
+/// in [`PointerPress`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pinch {
+    pub x: f32,
+    pub y: f32,
+    pub scale: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// How long the button may stay down on a node before that is a hold, and when a held node is told again.
+pub const HOLD_MS: u64 = 500;
+pub const HOLD_REPEAT_AFTER_MS: u64 = 600;
+pub const HOLD_REPEAT_EVERY_MS: u64 = 50;
+
+/// A press that stays: what a node that listens for it (`Element::on_hold`) is told while the button is down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    /// The button has been down for [`HOLD_MS`] (or what `Element::on_hold_after` asked for): the release will not be
+    /// a click any more.
+    Started,
+    /// Still down: the first comes [`HOLD_REPEAT_AFTER_MS`] after the press (as much later as the hold starts later),
+    /// the next ones every [`HOLD_REPEAT_EVERY_MS`]; the number counts them from 1. What a key that repeats acts on.
+    Repeat(u32),
+    /// The button went up after the hold had started.
+    Released,
+}
+
+/// What happened to a node, with its payload; each variant belongs to exactly one [`EventKind`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum EventData {
+    Press,
+    DoublePress,
+    /// The secondary button (right click): where on the node, so a menu can open there.
+    ContextMenu(PointerPress),
+    Change(Value),
+    Submit(String),
+    Focus,
+    Blur,
+    Scroll {
+        x: f64,
+        y: f64,
+    },
+    Drag(DragMove),
+    Key {
+        key: Key,
+        modifiers: Modifiers,
+    },
+    Text(String),
+    PointerDown(PointerPress),
+    PressOutside,
+    /// Where the pointer was released after a drag, in the pressed node's coordinates (`dx`, `dy` are 0).
+    Drop(DragMove),
+    Hold(Hold),
+    PointerUp,
+    Slide(Slide),
+    /// A key offered to a node that listens for shortcuts (`Element::on_shortcut`), before the focused node hears it.
+    Shortcut {
+        key: Key,
+        modifiers: Modifiers,
+    },
+    /// A key let go, sent only to the node that got its press (`Element::on_key_up`).
+    KeyUp {
+        key: Key,
+        modifiers: Modifiers,
+    },
+    /// Whether the pointer is now on the node or inside it (`Element::on_hover`).
+    Hover(bool),
+    /// Files from another application over the node or dropped on it (`Element::on_files`).
+    Files(FileDrop),
+    /// A step of a zoom gesture over the node (`Element::on_pinch`).
+    Pinch(Pinch),
+}
+
+/// Files dragged from another application (a file manager) onto a window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileDrop {
+    /// Dragged over the node, not let go yet: every file so far.
+    Hovered(Vec<std::path::PathBuf>),
+    /// Let go over the node.
+    Dropped(Vec<std::path::PathBuf>),
+    /// Taken away again, or over another node now.
+    Left,
+}
+
+impl EventData {
+    pub fn kind(&self) -> EventKind {
+        match self {
+            Self::Press => EventKind::Press,
+            Self::DoublePress => EventKind::DoublePress,
+            Self::ContextMenu(_) => EventKind::ContextMenu,
+            Self::Change(_) => EventKind::Change,
+            Self::Submit(_) => EventKind::Submit,
+            Self::Focus => EventKind::Focus,
+            Self::Blur => EventKind::Blur,
+            Self::Scroll { .. } => EventKind::Scroll,
+            Self::Drag(_) => EventKind::Drag,
+            Self::Key { .. } => EventKind::Key,
+            Self::Text(_) => EventKind::Text,
+            Self::PointerDown(_) => EventKind::PointerDown,
+            Self::PressOutside => EventKind::PressOutside,
+            Self::Drop(_) => EventKind::Drop,
+            Self::Hold(_) => EventKind::Hold,
+            Self::PointerUp => EventKind::PointerUp,
+            Self::Slide(_) => EventKind::Slide,
+            Self::Shortcut { .. } => EventKind::Shortcut,
+            Self::KeyUp { .. } => EventKind::KeyUp,
+            Self::Hover(_) => EventKind::Hover,
+            Self::Files(_) => EventKind::Files,
+            Self::Pinch(_) => EventKind::Pinch,
+        }
+    }
+}
+
+/// How an event becomes a message: a fixed one, or one computed from the event's payload.
+pub enum Handler<Msg> {
+    Fixed(Msg),
+    Map(Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync>),
+}
+
+impl<Msg: Clone> Handler<Msg> {
+    /// `None` when the payload is not the kind this handler was written for; the runtime never dispatches such a pair.
+    pub fn call(&self, data: &EventData) -> Option<Msg> {
+        match self {
+            Self::Fixed(msg) => Some(msg.clone()),
+            Self::Map(map) => map(data),
+        }
+    }
+}
+
+impl<Msg: 'static> Handler<Msg> {
+    /// The handler of a part of an application as a handler of the whole: `change` wraps each of its messages.
+    pub fn map<Other: 'static>(self, change: &Arc<dyn Fn(Msg) -> Other + Send + Sync>) -> Handler<Other> {
+        match self {
+            Self::Fixed(msg) => Handler::Fixed(change(msg)),
+            Self::Map(map) => {
+                let change = Arc::clone(change);
+                Handler::Map(Arc::new(move |data| map(data).map(|msg| change(msg))))
+            }
+        }
+    }
+}
+
+impl<Msg: Clone> Clone for Handler<Msg> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Fixed(msg) => Self::Fixed(msg.clone()),
+            Self::Map(map) => Self::Map(Arc::clone(map)),
+        }
+    }
+}
+
+impl<Msg: fmt::Debug> fmt::Debug for Handler<Msg> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fixed(msg) => f.debug_tuple("Fixed").field(msg).finish(),
+            Self::Map(_) => f.write_str("Map(..)"),
+        }
+    }
+}
+
+/// Whether a node with this role can ever produce the event; a handler for one that cannot is a bug in the view.
+pub fn role_accepts(role: Role, event: EventKind) -> bool {
+    let passive = matches!(
+        role,
+        Role::Label | Role::Heading | Role::Separator | Role::ProgressBar | Role::Tooltip | Role::Caret
+    );
+    match event {
+        EventKind::Press
+        | EventKind::DoublePress
+        | EventKind::ContextMenu
+        | EventKind::Focus
+        | EventKind::Blur
+        | EventKind::Drag
+        | EventKind::Key
+        | EventKind::Text
+        | EventKind::PointerDown
+        | EventKind::PressOutside
+        | EventKind::Drop
+        | EventKind::Hold
+        | EventKind::PointerUp
+        | EventKind::Slide
+        | EventKind::Shortcut
+        | EventKind::KeyUp => !passive,
+        EventKind::Change => matches!(
+            role,
+            Role::Checkbox
+                | Role::RadioButton
+                | Role::Switch
+                | Role::TextInput
+                | Role::TextArea
+                | Role::Slider
+                | Role::ComboBox
+                | Role::List
+                | Role::Tree
+                | Role::TabList
+                | Role::Tab
+        ),
+        EventKind::Submit => matches!(role, Role::TextInput | Role::TextArea | Role::ComboBox),
+        EventKind::Scroll => matches!(
+            role,
+            Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas
+        ),
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_payload_maps_to_its_kind() {
+        assert_eq!(EventData::Press.kind(), EventKind::Press);
+        assert_eq!(EventData::Change(Value::Number(1.0)).kind(), EventKind::Change);
+        assert_eq!(EventData::Submit(String::new()).kind(), EventKind::Submit);
+        assert_eq!(EventData::Scroll { x: 0.0, y: 1.0 }.kind(), EventKind::Scroll);
+        assert_eq!(EventData::Drag(DragMove::default()).kind(), EventKind::Drag);
+    }
+
+    #[test]
+    fn handlers_call_through_to_a_message() {
+        let fixed = Handler::Fixed(7);
+        assert_eq!(fixed.call(&EventData::Press), Some(7));
+        let mapped: Handler<String> = Handler::Map(Arc::new(|data| Some(format!("{:?}", data.kind()))));
+        assert_eq!(mapped.call(&EventData::Blur), Some("Blur".to_owned()));
+        let picky: Handler<u8> = Handler::Map(Arc::new(|data| matches!(data, EventData::Press).then_some(1)));
+        assert_eq!(picky.call(&EventData::Blur), None);
+    }
+
+    #[test]
+    fn roles_accept_only_the_events_they_can_produce() {
+        assert!(role_accepts(Role::Button, EventKind::Press));
+        assert!(!role_accepts(Role::Label, EventKind::Press));
+        assert!(role_accepts(Role::Slider, EventKind::Change));
+        assert!(!role_accepts(Role::Button, EventKind::Change));
+        assert!(role_accepts(Role::TextInput, EventKind::Submit));
+        assert!(!role_accepts(Role::Checkbox, EventKind::Submit));
+        assert!(role_accepts(Role::ScrollView, EventKind::Scroll));
+        assert!(!role_accepts(Role::Button, EventKind::Scroll));
+    }
+}

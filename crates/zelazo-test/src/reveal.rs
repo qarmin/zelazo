@@ -1,0 +1,118 @@
+//! A scrolling node with `Element::reveals_focus` scrolls to a node in it that just got the keyboard focus while
+//! hidden: a page above an on-screen keyboard brings the field out from under the keyboard.
+use zelazo_app::{ScrollOffset, UiStore};
+use zelazo_ir::{Node, NodeKey, RevealFocus};
+use zelazo_layout::Layout;
+
+/// How many times one frame is laid out again for a reveal: one per revealing node around the focused one.
+pub(crate) const REVEAL_ROUNDS: usize = 4;
+
+pub(crate) enum Reveal {
+    /// The focus is where it was revealed last, or nowhere: nothing to do until it moves again (`focus_moves`).
+    Done(u64),
+    /// The focused node is not laid out yet.
+    Wait,
+    /// This node scrolls to there, and the frame is laid out again to look once more.
+    Scroll(NodeKey, ScrollOffset),
+}
+
+/// The next step of revealing the focused node of `layout`, `revealed` being the move of the focus
+/// (`UiStore::focus_moves`) the last reveal was for.
+pub(crate) fn next_step(root: &Node, layout: &Layout, ui: &UiStore, revealed: u64) -> Reveal {
+    let Some(focus) = ui.focus.as_ref().filter(|_| ui.focus_moves != revealed) else {
+        return Reveal::Done(ui.focus_moves);
+    };
+    let Some(target) = layout.get(focus) else {
+        return Reveal::Wait;
+    };
+    let mut parent = target.parent;
+    while let Some(placed) = parent.and_then(|index| layout.nodes().get(index)) {
+        parent = placed.parent;
+        let reveal = root
+            .at_idx(placed.path.idx())
+            .map_or(RevealFocus::Off, |node| node.reveal_focus);
+        if reveal == RevealFocus::Off {
+            continue;
+        }
+        let range = placed.scroll_range();
+        let current = ui.scroll.get(&placed.key).copied().unwrap_or_default();
+        let (port, seen) = (placed.rect, target.rect);
+        let x = shown_at(
+            reveal,
+            current.x,
+            range.width,
+            (port.x, port.width),
+            (seen.x, seen.width),
+        );
+        let y = shown_at(
+            reveal,
+            current.y,
+            range.height,
+            (port.y, port.height),
+            (seen.y, seen.height),
+        );
+        if (x - current.x).abs() > 0.5 || (y - current.y).abs() > 0.5 {
+            return Reveal::Scroll(placed.key.clone(), ScrollOffset { x, y });
+        }
+    }
+    Reveal::Done(ui.focus_moves)
+}
+
+/// The offset along one axis at which a span `(start, length)` of the content, now at `offset`, shows inside the
+/// visible span `port`; the offset stays between 0 and `max`.
+fn shown_at(reveal: RevealFocus, offset: f64, max: f32, port: (f32, f32), span: (f32, f32)) -> f64 {
+    let max = f64::from(max);
+    if max <= 0.0 {
+        return offset;
+    }
+    let (low, high) = (f64::from(port.0), f64::from(port.0 + port.1));
+    let (start, end) = (f64::from(span.0), f64::from(span.0 + span.1));
+    let wanted = if end > high {
+        match reveal {
+            RevealFocus::End => max,
+            _ => offset + (end - high).min(start - low),
+        }
+    } else if start < low {
+        match reveal {
+            RevealFocus::End => 0.0,
+            _ => offset - (low - start),
+        }
+    } else {
+        offset
+    };
+    wanted.clamp(0.0, max)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_span_past_the_end_comes_in_by_the_least_or_to_the_end() {
+        let port = (0.0, 100.0);
+        assert_eq!(shown_at(RevealFocus::Nearest, 0.0, 300.0, port, (120.0, 20.0)), 40.0);
+        assert_eq!(shown_at(RevealFocus::End, 0.0, 300.0, port, (120.0, 20.0)), 300.0);
+        assert_eq!(
+            shown_at(RevealFocus::Nearest, 0.0, 300.0, port, (50.0, 200.0)),
+            50.0,
+            "its start shows"
+        );
+        assert_eq!(
+            shown_at(RevealFocus::Nearest, 0.0, 30.0, port, (120.0, 20.0)),
+            30.0,
+            "no further than the end"
+        );
+    }
+
+    #[test]
+    fn a_span_before_the_start_comes_in_by_the_least_or_to_the_start() {
+        let port = (0.0, 100.0);
+        assert_eq!(shown_at(RevealFocus::Nearest, 80.0, 300.0, port, (-30.0, 20.0)), 50.0);
+        assert_eq!(shown_at(RevealFocus::End, 80.0, 300.0, port, (-30.0, 20.0)), 0.0);
+        assert_eq!(
+            shown_at(RevealFocus::End, 80.0, 300.0, port, (10.0, 20.0)),
+            80.0,
+            "a shown span stays"
+        );
+    }
+}

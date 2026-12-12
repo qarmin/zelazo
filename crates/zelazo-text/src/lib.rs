@@ -1,0 +1,22 @@
+mod cache;
+mod carets;
+mod decoration;
+mod engine;
+mod fonts;
+mod ink;
+mod measure;
+mod outline;
+mod pixel;
+mod quick;
+mod shaped;
+mod style;
+
+pub use carets::CaretPlace;
+pub use decoration::{DecorationBar, DecorationLine, decoration_bars};
+pub use engine::{FontError, TextEngine};
+pub use fonts::{
+    EMBEDDED, EmbeddedFont, JETBRAINS_MONO_REGULAR, MONO_FAMILY, NOTO_SANS_REGULAR, NOTO_SANS_SEMIBOLD, SANS_FAMILY,
+};
+pub use measure::{SharedText, TextMeasure};
+pub use outline::{GLYPH_STEPS, GlyphPath, OutlineCache, OutlineError, PathCommand, glyph_origin, glyph_path};
+pub use shaped::{ContentWidths, FontFace, GlyphInk, GlyphRun, PositionedGlyph, ShapedLine, ShapedText};

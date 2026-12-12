@@ -1,0 +1,17 @@
+//! Text editing without any UI: a rope buffer with a line index, selections, an undo log made of operations and the
+//! state of an IME composition. Positions are counted in `char`s, never bytes, so a position is always valid text.
+
+mod buffer;
+mod editor;
+mod history;
+mod motion;
+pub mod sample;
+mod selection;
+mod wrap;
+
+pub use buffer::{Buffer, Edit, Position};
+pub use editor::{Editor, Preedit};
+pub use history::History;
+pub use motion::Motion;
+pub use selection::{Selection, Selections};
+pub use wrap::{WrapGrid, Wraps, row_breaks};

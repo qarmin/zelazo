@@ -1,0 +1,18 @@
+[Unit]
+Description=data_storer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=/home/__USER__/data_storer
+ExecStart=/home/__USER__/data_storer/data_storer --listen 0.0.0.0:8787 --data-dir /home/__USER__/data_storer/data --max-upload-mb 500
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/__USER__/data_storer
+
+[Install]
+WantedBy=multi-user.target

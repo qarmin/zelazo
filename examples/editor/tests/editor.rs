@@ -1,0 +1,168 @@
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+use zelazo_app::{Key, Modifiers};
+use zelazo_example_editor::{BIG_BATCH, EDITOR_KEY, Notes, SMALL_BATCH};
+use zelazo_test::Harness;
+
+fn harness() -> Harness<Notes> {
+    Harness::new(Notes::default()).size(760, 520)
+}
+
+#[test]
+fn the_buttons_make_big_documents_and_undo_takes_them_back() {
+    let mut h = harness();
+    h.click("add-100k").unwrap();
+    h.click("add-1k").unwrap();
+    assert_eq!(h.app().editor.buffer().len_lines(), BIG_BATCH + SMALL_BATCH + 1);
+    let tree = h.tree().unwrap();
+    assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+    assert!(tree.nodes.len() < 200, "{} nodes", tree.nodes.len());
+    h.click("undo").unwrap();
+    assert_eq!(h.app().editor.buffer().len_lines(), BIG_BATCH + 1);
+    h.click("redo").unwrap();
+    assert_eq!(h.app().editor.buffer().len_lines(), BIG_BATCH + SMALL_BATCH + 1);
+}
+
+#[test]
+fn lines_copied_to_the_clipboard_can_be_pasted_where_the_caret_is() {
+    let mut h = harness();
+    h.focus(EDITOR_KEY).unwrap();
+    h.type_text(EDITOR_KEY, "start ").unwrap();
+    h.click("copy-100k").unwrap();
+    assert!(h.clipboard().is_some_and(|text| text.starts_with("00000001: ")));
+    h.click("paste").unwrap();
+    assert_eq!(h.settle(), 1, "the clipboard's text arrives as a message");
+    assert!(h.app().editor.text().starts_with("start 00000001: "));
+    assert_eq!(h.app().editor.buffer().len_lines(), BIG_BATCH + 1);
+}
+
+#[test]
+fn ctrl_x_and_ctrl_v_move_text_through_the_clipboard_and_a_replay_pastes_the_same() {
+    let mut h = harness();
+    h.type_text(EDITOR_KEY, "alpha beta").unwrap();
+    h.press_key(
+        Key::Left,
+        Modifiers {
+            shift: true,
+            ctrl: true,
+        },
+    )
+    .unwrap();
+    h.press_key(Key::Char('x'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.clipboard().as_deref(), Some("beta"));
+    assert_eq!(h.app().editor.text(), "alpha ");
+    h.press_key(Key::Home, Modifiers::NONE).unwrap();
+    h.press_key(Key::Char('v'), Modifiers::CTRL).unwrap();
+    h.press_key(Key::Char('v'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().editor.text(), "betabetaalpha ");
+    let replayed = zelazo_app::Runtime::replay(Notes::default(), h.runtime().log());
+    assert_eq!(
+        replayed.app().editor.text(),
+        "betabetaalpha ",
+        "the pasted text is in the log"
+    );
+}
+
+#[test]
+fn typing_in_a_hundred_thousand_line_document_builds_only_what_is_visible() {
+    let mut h = harness();
+    h.click("add-100k").unwrap();
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::End, Modifiers::CTRL).unwrap();
+    for _ in 0..5 {
+        h.press_key(Key::Char('x'), Modifiers::NONE).unwrap();
+        let tree = h.tree().unwrap();
+        assert!(tree.nodes.len() < 200, "{} nodes", tree.nodes.len());
+    }
+    assert!(h.app().editor.text().ends_with("xxxxx"));
+}
+
+#[test]
+fn the_status_line_follows_the_caret() {
+    let mut h = harness();
+    h.focus(EDITOR_KEY).unwrap();
+    h.type_text(EDITOR_KEY, "ab").unwrap();
+    h.press_key(Key::Enter, Modifiers::NONE).unwrap();
+    assert!(h.app().status().contains("Ln 2, Col 1"), "{}", h.app().status());
+}
+
+#[test]
+fn an_input_method_composes_on_the_caret_line_and_commits_into_the_buffer() {
+    let mut h = harness();
+    h.type_text(EDITOR_KEY, "ab").unwrap();
+    h.press_key(Key::Left, Modifiers::NONE).unwrap();
+    let line = format!("{EDITOR_KEY}-line-0");
+    let caret = format!("{EDITOR_KEY}-caret");
+    let before = h.rect(caret.as_str()).unwrap().x;
+
+    h.ime_preedit("にほ", None).unwrap();
+    assert!(
+        h.rect(caret.as_str()).unwrap().x > before,
+        "the caret is after the composed text"
+    );
+    assert_eq!(h.text(&line).as_deref(), Some("aにほb"));
+    assert_eq!(h.app().editor.text(), "ab", "the buffer has no composed text");
+    let under = h.rect(format!("{EDITOR_KEY}-composition").as_str()).unwrap();
+    assert_eq!(under.x.to_bits(), before.to_bits());
+    let tree = h.tree().unwrap();
+    // No bundled font has CJK yet (OPEN_QUESTIONS): the composed text shows boxes, and the harness says so.
+    let codes: Vec<_> = tree.diagnostics.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(codes, ["W-RENDER-004"], "{:?}", tree.diagnostics);
+
+    h.ime_preedit("にほ", Some((3, 6))).unwrap();
+    let active = h.rect(format!("{EDITOR_KEY}-composition-active").as_str()).unwrap();
+    let under = h.rect(format!("{EDITOR_KEY}-composition").as_str()).unwrap();
+    assert_eq!(
+        (under.height, active.height),
+        (1.0, 2.0),
+        "the active segment is the thicker line"
+    );
+    assert!(active.x > under.x, "only the second character is active");
+
+    h.ime_commit("日本").unwrap();
+    assert_eq!(h.app().editor.text(), "a日本b");
+    h.rect(format!("{EDITOR_KEY}-composition").as_str()).unwrap_err();
+    assert_eq!(h.text(&line).as_deref(), Some("a日本b"));
+}
+
+#[test]
+fn the_editor_binary_speaks_the_protocol_on_stdio() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_editor"))
+        .arg("--stdio")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn editor");
+    let mut out = BufReader::new(child.stdout.take().expect("stdout"));
+    let mut ask = |id: u32, method: &str, params: Value| -> Value {
+        let request = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        writeln!(child.stdin.as_mut().expect("stdin"), "{request}").expect("write");
+        let mut line = String::new();
+        out.read_line(&mut line).expect("read");
+        serde_json::from_str(&line).expect("json")
+    };
+    ask(1, "input", json!({"action": "click", "target": {"key": "add-1k"}}));
+    ask(2, "input", json!({"action": "focus", "target": {"key": "editor"}}));
+    ask(
+        3,
+        "input",
+        json!({"action": "type_text", "target": {"key": "editor"}, "text": "hello"}),
+    );
+    let tree = ask(4, "tree", json!({}));
+    let texts: Vec<String> = tree
+        .pointer("/result/nodes")
+        .and_then(Value::as_array)
+        .map_or_default(|nodes| {
+            nodes
+                .iter()
+                .filter_map(|n| n.get("text").and_then(Value::as_str).map(str::to_owned))
+                .collect()
+        });
+    assert!(texts.iter().any(|t| t.starts_with("hello00000001")), "{texts:?}");
+    let shot = ask(5, "screenshot", json!({"target": {"key": "editor"}}));
+    assert_eq!(shot.pointer("/result/mime"), Some(&json!("image/png")));
+    drop(child.stdin.take());
+    assert!(child.wait().expect("wait").success());
+}

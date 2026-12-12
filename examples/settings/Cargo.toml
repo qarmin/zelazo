@@ -1,0 +1,33 @@
+[package]
+name = "zelazo-example-settings"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "settings"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+zelazo-app = { path = "../../crates/zelazo-app", version = "0.1.0" }
+zelazo-i18n = { path = "../../crates/zelazo-i18n", version = "0.1.0" }
+zelazo-ir = { path = "../../crates/zelazo-ir", version = "0.1.0" }
+zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
+zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0" }
+zelazo-test = { path = "../../crates/zelazo-test", version = "0.1.0" }
+zelazo-theme = { path = "../../crates/zelazo-theme", version = "0.1.0" }
+zelazo-widgets = { path = "../../crates/zelazo-widgets", version = "0.1.0" }
+
+[dev-dependencies]
+zelazo-gpu = { path = "../../crates/zelazo-gpu", version = "0.1.0" }
+serde_json = "1.0.157"
+zelazo-raster-cpu = { path = "../../crates/zelazo-raster-cpu", version = "0.1.0" }
+
+[build-dependencies]
+zelazo-i18n = { path = "../../crates/zelazo-i18n", version = "0.1.0" }

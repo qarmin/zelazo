@@ -1,0 +1,108 @@
+"""Talking to data_storer: which server, which snapshots it already has, uploading and comparing.
+
+The server is $DATA_STORER (host:port), else the first of 127.0.0.1:8787 and the docker gateway at port 8787 that
+answers - inside a container `localhost` is the container, and the machine that runs data_storer is the gateway.
+"""
+import io
+import json
+import os
+import struct
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+import zipfile
+
+DEFAULT_PORT = 8787
+
+
+def gateway():
+    """The default route's gateway (a docker host seen from inside a container), or None."""
+    try:
+        with open("/proc/net/route") as table:
+            for line in list(table)[1:]:
+                fields = line.split()
+                if fields[1] == "00000000":
+                    return ".".join(str(byte) for byte in struct.pack("<I", int(fields[2], 16)))
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def reachable(server):
+    try:
+        with urllib.request.urlopen(f"http://{server}/api/version", timeout=2):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def resolve_server(given=None):
+    """host:port of data_storer: `given` (a host:port or a URL), $DATA_STORER, else a probed default."""
+    chosen = given or os.environ.get("DATA_STORER")
+    if chosen:
+        return urllib.parse.urlparse(chosen if "//" in chosen else f"//{chosen}").netloc
+    candidates = [f"127.0.0.1:{DEFAULT_PORT}"] + ([f"{gateway()}:{DEFAULT_PORT}"] if gateway() else [])
+    for server in candidates:
+        if reachable(server):
+            print(f"data_storer: {server}")
+            return server
+    raise SystemExit(f"error: no data_storer answers at {', '.join(candidates)}; set DATA_STORER=host:port")
+
+
+def call(server, method, path, payload=None, raw=None, content_type=None):
+    """(status, decoded JSON or None) of one request."""
+    data, headers = raw, {}
+    if payload is not None:
+        data, headers = json.dumps(payload).encode(), {"Content-Type": "application/json"}
+    if content_type:
+        headers["Content-Type"] = content_type
+    request = urllib.request.Request(f"http://{server}{path}", data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=300) as answer:
+            body = answer.read()
+            return answer.status, (json.loads(body) if body else None)
+    except urllib.error.HTTPError as error:
+        body = error.read().decode(errors="replace")
+        raise SystemExit(f"error: data_storer refused {method} {path} ({error.code}): {body}") from None
+    except OSError as error:
+        raise SystemExit(f"error: data_storer at {server} failed: {error}") from None
+
+
+def find_snapshot(server, project, rev, implementation):
+    """The stored snapshot of this revision and implementation, or None (also when the project does not exist yet)."""
+    query = urllib.parse.urlencode({"rev": rev, "implementation": implementation})
+    try:
+        _, found = call(server, "GET", f"/api/projects/{urllib.parse.quote(project)}/snapshots?{query}")
+    except SystemExit as stop:
+        if "(404)" in str(stop):
+            return None
+        raise
+    return found[0] if found else None
+
+
+def zip_directory(run):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
+        for folder, _, files in os.walk(run):
+            for name in files:
+                path = os.path.join(folder, name)
+                zipped.write(path, os.path.relpath(path, run))
+    return archive.getvalue()
+
+
+def upload(server, project, run):
+    """Sends a report directory (a data_storer.json and what it names) as one request; returns the answer."""
+    boundary = uuid.uuid4().hex
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"upload.zip\"\r\n"
+            f"Content-Type: application/zip\r\n\r\n").encode() + zip_directory(run) + f"\r\n--{boundary}--\r\n".encode()
+    _, stored = call(server, "POST", f"/api/projects/{urllib.parse.quote(project)}/uploads", raw=body,
+                     content_type=f"multipart/form-data; boundary={boundary}")
+    return stored
+
+
+def compare(server, project, before_id, after_id):
+    """Compares two stored snapshots (the server orders them by date); returns the comparison with its `url`."""
+    _, made = call(server, "POST", f"/api/projects/{urllib.parse.quote(project)}/comparisons",
+                   {"before": before_id, "after": after_id})
+    return made

@@ -1,0 +1,15 @@
+//! The integration tests of the protocol as one program: an edit of the crate relinks one test binary.
+
+mod common;
+mod explore;
+mod find;
+mod glide;
+mod ime;
+mod paint;
+mod poses;
+mod protocol;
+mod sample;
+mod screens;
+#[cfg(feature = "live")]
+mod set_node;
+mod windows;

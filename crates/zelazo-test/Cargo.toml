@@ -1,0 +1,28 @@
+[package]
+name = "zelazo-test"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rustc-hash = "2.1.4"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
+zelazo-behavior = { path = "../zelazo-behavior", version = "0.1.0" }
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
+zelazo-layout = { path = "../zelazo-layout", version = "0.1.0" }
+zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0" }
+zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }
+zelazo-text = { path = "../zelazo-text", version = "0.1.0" }
+zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
+zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
+
+[dev-dependencies]
+zelazo-text-core = { path = "../zelazo-text-core", version = "0.1.0" }
+zelazo-widgets = { path = "../zelazo-widgets", version = "0.1.0" }

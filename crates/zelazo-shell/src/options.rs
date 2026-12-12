@@ -1,0 +1,315 @@
+//! What a window is opened with, and how opening or running it fails.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use zelazo_gpu::GpuError;
+use zelazo_test::HarnessError;
+
+use crate::control::Control;
+use crate::platform::PlatformKind;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ShellError {
+    #[error("the window system cannot be used: {0}")]
+    EventLoop(String),
+    #[error("the window cannot be created: {0}")]
+    Window(String),
+    #[error(transparent)]
+    Gpu(#[from] GpuError),
+    #[error("the frame cannot be painted: {0}")]
+    Paint(#[from] HarnessError),
+    #[error("the control channel cannot be opened: {0}")]
+    Control(#[from] std::io::Error),
+    #[error("the render thread cannot go on: {0}")]
+    RenderThread(String),
+}
+
+/// What draws the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Renderer {
+    /// wgpu, then glow where wgpu finds no adapter it can use, then the CPU renderer (also when the surface only
+    /// offers formats the GPU pass cannot use), skipping what the build has not (the cargo features `wgpu` and
+    /// `glow`); `ZELAZO_RENDERER` picks one of them, and the startup report says what draws and why.
+    #[default]
+    Auto,
+    /// The display list drawn by wgpu; opening the window fails when no graphics adapter can be used.
+    Gpu,
+    /// The display list drawn by glow (through EGL: OpenGL ES 3.0, OpenGL 3.3, or OpenGL ES 2.0 where there is
+    /// nothing newer; `ZELAZO_GL_API=gles3|gl|gles2` picks one), for devices whose driver wgpu cannot use; opening
+    /// the window fails when no such context can be made.
+    Glow,
+    /// The frame of the reference CPU renderer, written into the window's pixel buffer: pixel for pixel what screenshots show.
+    Cpu,
+    /// The frame of the reference CPU renderer, its changed regions uploaded to an OpenGL texture (glow, through EGL)
+    /// and shown from there: the reference's pixels, and the compositor gets a GPU buffer instead of a pixel buffer it
+    /// copies whole on every frame (weston's g2d renderer on i.MX does).
+    CpuGl,
+}
+
+impl Renderer {
+    /// `Auto` settled by the environment: `ZELAZO_RENDERER=cpu`, `cpu-gl`, `gpu` (or `wgpu`) or `glow`.
+    pub(crate) fn resolved(self) -> Self {
+        let wanted = std::env::var("ZELAZO_RENDERER").ok();
+        match self {
+            Self::Auto => wanted.as_deref().and_then(Self::named).unwrap_or(self),
+            choice => choice,
+        }
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "cpu" => Some(Self::Cpu),
+            "cpu-gl" => Some(Self::CpuGl),
+            "gpu" | "wgpu" => Some(Self::Gpu),
+            "glow" => Some(Self::Glow),
+            _ => None,
+        }
+    }
+}
+
+/// Where glow keeps the programs it linked, so the next start loads them instead of compiling: a weak GPU's driver
+/// takes hundreds of milliseconds per program. `ZELAZO_GL_PROGRAM_CACHE=0` turns it off and any other value is the
+/// directory.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum GlProgramCache {
+    /// `zelazo/gl-programs` in the user's cache directory (`XDG_CACHE_HOME`, else `~/.cache`); off without one.
+    #[default]
+    User,
+    Off,
+    At(PathBuf),
+}
+
+impl GlProgramCache {
+    /// The directory, with the environment's word over the application's.
+    #[cfg(feature = "glow")]
+    pub(crate) fn directory(&self) -> Option<PathBuf> {
+        let chosen = match std::env::var_os("ZELAZO_GL_PROGRAM_CACHE") {
+            Some(value) if value == "0" || value == "off" => Self::Off,
+            Some(value) if !value.is_empty() => Self::At(PathBuf::from(value)),
+            _ => self.clone(),
+        };
+        match chosen {
+            Self::User => {
+                let home = || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache"));
+                let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(home)?;
+                Some(cache.join("zelazo").join("gl-programs"))
+            }
+            Self::Off => None,
+            Self::At(directory) => Some(directory),
+        }
+    }
+}
+
+zelazo_ir::named_enum! {
+    /// What the window is to the desktop it opens on.
+    #[derive(Default)]
+    pub enum WindowMode: "window mode" {
+        /// A window the user can resize.
+        #[default]
+        Resizable => "resizable",
+        /// A window of the size it was opened with.
+        Fixed => "fixed",
+        /// The size it was opened with and nothing around it: no title bar, no border.
+        Borderless => "borderless",
+        /// The whole screen, whatever size the window asked for: a device with one application.
+        Fullscreen => "fullscreen",
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct WindowOptions {
+    pub title: String,
+    pub mode: WindowMode,
+    /// One unit of layout is one pixel of the screen whatever scale the display reports: a device whose design is
+    /// in the pixels of its panel.
+    pub unscaled: bool,
+    /// Serve the control protocol next to the window; without it `ZELAZO_CONTROL=SOCKET` serves it on that Unix socket.
+    pub control: Option<Control>,
+    pub renderer: Renderer,
+    /// The way to the system (the clipboard): the desktop's, or one of this process for an agent.
+    pub platform: PlatformKind,
+    /// Whether and how fast the text caret blinks; `ZELAZO_CARET_BLINK=0` makes it steady whatever this says.
+    pub caret_blink: CaretBlink,
+    pub wheel_step: WheelStep,
+    /// The application's clock stands from the start and only control requests move it (`window {clock_frozen}`
+    /// lets it run): pictures of a moving screen are reproducible. `ZELAZO_CLOCK=frozen` does the same.
+    pub frozen_clock: bool,
+    /// What animates by itself stands from the start (`ViewCx::still`; `window {still}` changes it):
+    /// `ZELAZO_STILL=1` does the same.
+    pub still: bool,
+    /// Every frame is also laid out and built from scratch and compared with the incremental one, as in tests; a
+    /// difference is `E-APP-005` in the frame's diagnostics and a warning in the log. Costs a frame from scratch
+    /// each time. `ZELAZO_CHECK_MEMORY=1` does the same.
+    pub check_memory: bool,
+    /// Start with the debug overlay shown; F12 and `ZELAZO_DEBUG_OVERLAY=1` turn it on as well.
+    pub debug_overlay: bool,
+    /// Paint and present on the window's thread instead of a render thread; `ZELAZO_RENDER_THREAD=0` does the same.
+    pub single_thread: bool,
+    /// Only the bundled fonts, as in tests and screenshots; `ZELAZO_SYSTEM_FONTS=0` does the same. By default the
+    /// system's fonts draw what the bundled ones lack (CJK, symbols), loaded when a frame first has such a text.
+    pub bundled_fonts_only: bool,
+    /// Loads the system's fonts when the window opens instead of when a text first needs them (`ZELAZO_SYSTEM_FONTS=1`
+    /// does the same): the scan of every installed font then never falls on a later frame.
+    pub system_fonts_at_start: bool,
+    /// No AccessKit adapter for the window, so no connection to the accessibility bus and none of its code run: a
+    /// device without a screen reader keeps that memory (2.6 MiB of a large application on an i.MX6).
+    /// `ZELAZO_ACCESSIBILITY=0` does the same; a build without the cargo feature `accessibility` has none anyway.
+    pub no_accessibility: bool,
+    pub gl_program_cache: GlProgramCache,
+    /// At most this many frames a second: what changes faster (a scrolled list, input at the rate of the device)
+    /// is shown less often and costs a weak CPU less. `ZELAZO_MAX_FPS=N` does the same and wins; `None` and `0`
+    /// draw every frame the display takes.
+    pub max_frame_rate: Option<u32>,
+    /// Video frames drawn by the CPU renderer (`Renderer::Cpu`, `CpuGl`) are scaled by nearest pixels instead of
+    /// bilinear sampling: on 32-bit Arm tiny-skia's bilinear sampling of a camera at window size takes about a
+    /// second a frame. `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
+    /// bilinearly.
+    pub cpu_video_nearest: bool,
+    /// Gets the startup report (its lines and whether the start failed) instead of the `log` crate: for an
+    /// application whose logger keeps only its own modules' info lines.
+    pub startup_report: Option<fn(&[String], bool)>,
+    /// A theme file the window loads again whenever it changes on disk (`--theme brand.toml`): a theme is tried out
+    /// in the running application. A file that fails to load leaves the theme as it was and logs the problems.
+    pub theme_file: Option<PathBuf>,
+    /// Ctrl + and Ctrl - leave the zoom alone and reach the application like other keys (Ctrl 0 too).
+    pub no_zoom_keys: bool,
+}
+
+/// Whether and how fast the text caret blinks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaretBlink {
+    /// On for this long, then off for as long; [`crate::BLINK_MS`] by default, as on Windows. Zero is steady.
+    Every(Duration),
+    /// Always lit: a window compared with screenshots, or a user who asked for no blinking.
+    Steady,
+}
+
+impl Default for CaretBlink {
+    fn default() -> Self {
+        Self::Every(Duration::from_millis(crate::blink::BLINK_MS))
+    }
+}
+
+impl CaretBlink {
+    /// The half period in milliseconds, `None` for a caret that does not blink.
+    pub(crate) fn half_period_ms(self) -> Option<u64> {
+        match self {
+            Self::Every(period) => u64::try_from(period.as_millis()).ok().filter(|ms| *ms > 0),
+            Self::Steady => None,
+        }
+    }
+}
+
+/// How far one notch of a mouse wheel scrolls, in units of layout: 40 by default (egui's step; Slint and iced take
+/// 60). A wheel that reports pixels scrolls by those instead.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelStep(f32);
+
+impl WheelStep {
+    pub const DEFAULT: Self = Self(40.0);
+
+    /// `None` for a step that is not a positive finite number.
+    pub fn new(units: f32) -> Option<Self> {
+        (units.is_finite() && units > 0.0).then_some(Self(units))
+    }
+
+    pub fn units(self) -> f32 {
+        self.0
+    }
+}
+
+impl Default for WheelStep {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl WindowOptions {
+    /// The caret blink the window starts with: what the options say unless `ZELAZO_CARET_BLINK=0`.
+    pub(crate) fn caret_blink(&self) -> CaretBlink {
+        if std::env::var("ZELAZO_CARET_BLINK").as_deref() == Ok("0") {
+            CaretBlink::Steady
+        } else {
+            self.caret_blink
+        }
+    }
+
+    pub(crate) fn cpu_video_scaling(&self) -> zelazo_raster_cpu::VideoScaling {
+        let nearest = match std::env::var("ZELAZO_CPU_VIDEO").as_deref() {
+            Ok("nearest") => true,
+            Ok("bilinear") => false,
+            _ => self.cpu_video_nearest,
+        };
+        if nearest {
+            zelazo_raster_cpu::VideoScaling::Nearest
+        } else {
+            zelazo_raster_cpu::VideoScaling::Bilinear
+        }
+    }
+
+    /// Where the control protocol is served: the options' choice, else `ZELAZO_CONTROL`, so an agent can drive any
+    /// application's window, also one that has no command line option for it.
+    pub(crate) fn control(&self) -> Option<Control> {
+        control_from(self.control.clone(), std::env::var_os("ZELAZO_CONTROL"))
+    }
+
+    pub(crate) fn max_frame_rate(&self) -> Option<u32> {
+        match std::env::var("ZELAZO_MAX_FPS") {
+            Ok(rate) => rate.parse().ok(),
+            Err(_) => self.max_frame_rate,
+        }
+    }
+
+    /// Pixels of the screen per unit of layout, given what the display reports.
+    pub(crate) fn scale_of(&self, reported: f64) -> f32 {
+        if self.unscaled { 1.0 } else { reported as f32 }
+    }
+}
+
+/// Whether every frame's GPU time is measured, not only the frames that show the debug overlay: `ZELAZO_GPU_TIME=1`.
+/// A time query is not free everywhere: on the i.MX6's Vivante driver it took the CPU of a scrolled list from 43% to
+/// 72% of a core.
+#[cfg(any(feature = "wgpu", feature = "glow"))]
+pub(crate) fn gpu_time_always() -> bool {
+    static ALWAYS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ALWAYS.get_or_init(|| std::env::var("ZELAZO_GPU_TIME").as_deref() == Ok("1"))
+}
+
+fn control_from(chosen: Option<Control>, env: Option<std::ffi::OsString>) -> Option<Control> {
+    chosen.or_else(|| {
+        env.filter(|path| !path.is_empty())
+            .map(|path| Control::Socket(PathBuf::from(path)))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_control_socket_comes_from_the_environment_unless_the_options_chose() {
+        let env = Some(std::ffi::OsString::from("/tmp/app.sock"));
+        assert_eq!(
+            control_from(None, env.clone()),
+            Some(Control::Socket(PathBuf::from("/tmp/app.sock")))
+        );
+        assert_eq!(control_from(Some(Control::Stdio), env), Some(Control::Stdio));
+        assert_eq!(control_from(None, Some(std::ffi::OsString::new())), None);
+        assert_eq!(control_from(None, None), None);
+    }
+
+    #[test]
+    fn a_caret_blink_of_zero_is_steady_and_a_wheel_step_must_be_positive() {
+        assert_eq!(CaretBlink::default().half_period_ms(), Some(530));
+        assert_eq!(
+            CaretBlink::Every(Duration::from_millis(400)).half_period_ms(),
+            Some(400)
+        );
+        assert_eq!(CaretBlink::Every(Duration::ZERO).half_period_ms(), None);
+        assert_eq!(CaretBlink::Steady.half_period_ms(), None);
+        assert_eq!(WheelStep::default().units(), 40.0);
+        assert_eq!(WheelStep::new(60.0).map(WheelStep::units), Some(60.0));
+        assert!(WheelStep::new(0.0).is_none() && WheelStep::new(f32::NAN).is_none());
+    }
+}

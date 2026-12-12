@@ -1,0 +1,179 @@
+use zelazo_app::{Element, ViewCx};
+use zelazo_behavior::visible_rows;
+use zelazo_ir::tokens::{color, radius};
+use zelazo_ir::{BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Position, Role, Size};
+
+use crate::fill::Height;
+use crate::rows::RowBlock;
+use crate::style::boxed;
+
+/// A scrolling list of uniform rows of which only the visible ones exist as nodes: the view reads the scroll offset
+/// from the framework (`ViewCx::scroll`), so the application keeps no scroll state and a million rows cost as much as
+/// twenty. It fills its parent and shows as many rows as its laid out height holds (`ViewCx::viewport`); `height` fixes
+/// the height instead. Scroll it from code with `scroll_to`.
+pub struct VirtualList {
+    key: String,
+    name: String,
+    count: usize,
+    row_height: f32,
+    height: Height,
+    scroll_y: f64,
+    overscan: usize,
+    reveal: Option<(u64, f64)>,
+    cx: ViewCx,
+}
+
+pub fn virtual_list(
+    cx: &ViewCx,
+    key: impl Into<String>,
+    name: impl Into<String>,
+    count: usize,
+    row_height: f32,
+) -> VirtualList {
+    let key = key.into();
+    VirtualList {
+        scroll_y: cx.scroll(&key).y,
+        key,
+        name: name.into(),
+        count,
+        row_height,
+        height: Height::Fill,
+        overscan: 2,
+        reveal: None,
+        cx: cx.clone(),
+    }
+}
+
+impl VirtualList {
+    /// A fixed height in pixels, border included, instead of filling the parent.
+    #[must_use]
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Height::Px(height);
+        self
+    }
+
+    /// Scrolls the list to `y` whenever `request` differs from the number last used (see `Element::scroll_to`).
+    #[must_use]
+    pub fn scroll_to(mut self, request: u64, y: f64) -> Self {
+        // Once applied, the offset rules: the user may have scrolled away since.
+        if self.cx.is_new_scroll_request(&self.key, request) {
+            self.scroll_y = y.max(0.0);
+        }
+        self.reveal = Some((request, y));
+        self
+    }
+
+    /// Rows built beyond the visible ones on each side, so a quick scroll does not show an empty gap.
+    #[must_use]
+    pub fn overscan(mut self, rows: usize) -> Self {
+        self.overscan = rows;
+        self
+    }
+
+    /// The indexes of the rows `build` will ask for.
+    pub fn visible(&self) -> std::ops::Range<usize> {
+        visible_rows(
+            self.count,
+            f64::from(self.row_height),
+            f64::from(self.height.inner(&self.cx, &self.key)),
+            self.scroll_y,
+            self.overscan,
+        )
+    }
+
+    /// Builds the list; `row(i)` makes the content of row `i`.
+    pub fn build<Msg: 'static>(self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
+        let visible = self.visible();
+        let block = RowBlock::new(visible.start, self.row_height).within(self.count);
+        let slots: Vec<Element<Msg>> = visible.map(|index| self.slot(&block, index, row(index))).collect();
+        let content = Element::new(format!("{}-content", self.key), Role::Group)
+            .layout(LayoutStyle {
+                size: Size {
+                    width: Dimension::Percent(100.0),
+                    height: Dimension::Px(self.count as f32 * self.row_height),
+                },
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            })
+            .child(block.element(format!("{}-rows", self.key), slots));
+        let layout = LayoutStyle {
+            direction: FlexDirection::Column,
+            padding: Edges::all(BORDER_WIDTH),
+            overflow_x: Overflow::Clip,
+            overflow_y: Overflow::Scroll,
+            ..self.height.layout(self.row_height)
+        };
+        let list = Element::new(self.key.as_str(), Role::List)
+            .named(self.name)
+            .layout(layout)
+            .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
+            .child(content);
+        match self.reveal {
+            Some((request, y)) => list.scroll_to(request, y),
+            None => list,
+        }
+    }
+
+    fn slot<Msg: 'static>(&self, block: &RowBlock, index: usize, content: Element<Msg>) -> Element<Msg> {
+        Element::new(format!("{}-row-{index}", self.key), Role::Group)
+            .layout(LayoutStyle {
+                position: Position::Absolute,
+                inset: Edges {
+                    top: Some(block.row_top(index)),
+                    left: Some(0.0),
+                    right: Some(0.0),
+                    bottom: None,
+                },
+                size: Size {
+                    width: Dimension::Auto,
+                    height: Dimension::Px(self.row_height),
+                },
+                direction: FlexDirection::Column,
+                overflow_y: Overflow::Clip,
+                ..LayoutStyle::default()
+            })
+            .child(content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn built(count: usize, scroll_y: f64) -> zelazo_app::Built<u8> {
+        let cx = ViewCx::default();
+        virtual_list(&cx, "log", "Log", count, 20.0)
+            .height(100.0)
+            .scroll_to(1, scroll_y)
+            .overscan(1)
+            .build(|i| Element::text(format!("cell{i}"), format!("Row {i}")))
+            .build()
+    }
+
+    #[test]
+    fn only_the_visible_rows_and_the_overscan_become_nodes() {
+        let built = built(1_000_000, 0.0);
+        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+        let content = built.node.children.first().map(|c| c.children[0].children.len());
+        assert_eq!(content, Some(6));
+    }
+
+    #[test]
+    fn a_requested_scroll_builds_the_rows_around_it_under_stable_keys() {
+        let built = built(1_000_000, 20_000.0);
+        let keys: Vec<&str> = built.node.children[0].children[0]
+            .children
+            .iter()
+            .map(|r| r.key.as_str())
+            .collect();
+        assert_eq!(keys.first(), Some(&"log-row-999"));
+        assert_eq!(
+            built.scroll_requests.get(&zelazo_ir::NodeKey::new("log")),
+            Some(&zelazo_app::ScrollRequest {
+                request: 1,
+                x: None,
+                y: 20_000.0
+            })
+        );
+    }
+}

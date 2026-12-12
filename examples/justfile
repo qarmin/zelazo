@@ -1,0 +1,97 @@
+# Only for running the examples; tests, style and dependencies live in the justfile of the repository root.
+# Use it from here (`cd examples && just run editor`) or from the root (`just examples/run editor`).
+# Without arguments an example opens its window; `smoke` is the headless run that `just check` uses.
+# `example` is a directory name here (see `just list`); everything after it goes to the example.
+
+set working-directory := ".."
+
+# recipes and the examples they take
+default:
+    @just --justfile {{justfile()}} --list --unsorted
+    @echo
+    @just --justfile {{justfile()}} list
+
+# the examples that can be run
+list:
+    @echo "Examples:"
+    @for manifest in examples/*/Cargo.toml; do echo "    $(basename "$(dirname "$manifest")")"; done
+
+# run an example (debug); without arguments it opens the window (`--gui`), or renders pictures where no display is
+run example *args:
+    @just --justfile {{justfile()}} _run dev {{example}} {{args}}
+
+# run an example (release)
+runr example *args:
+    @just --justfile {{justfile()}} _run release {{example}} {{args}}
+
+# hot reload: the window rebuilds and restarts in the state it had whenever a source changes (state needs replay)
+dev example *args:
+    python3 -I tools/hot_restart.py {{example}} {{args}}
+
+# level 1 hot reload (subsecond): `dx serve --hot-patch` swaps changed functions of an example whose whole application
+# is in main.rs into the running window (`just hot hotpatch`); needs dioxus-cli 0.7 (`cargo install dioxus-cli`)
+hot example *args:
+    dx serve --hot-patch --linux -p zelazo-example-{{example}} --features hotpatch --interactive false {{args}}
+
+# one picture into tmp/<example>.png: just shot editor, just shot settings --screen profile__filled
+shot example *args:
+    mkdir -p tmp
+    cargo run -p zelazo-example-{{example}} -- {{args}} --png tmp/{{example}}.png
+
+# control protocol on stdin and stdout (JSON-RPC, one message per line)
+stdio example *args:
+    @cargo run -q -p zelazo-example-{{example}} -- --stdio {{args}}
+
+# the same protocol as an MCP server
+mcp example *args:
+    @cargo run -q -p zelazo-example-{{example}} -- --mcp {{args}}
+
+# the explorer without a window, report in tmp/explore/<example>/: just explore file_table 7 600 --explore-deny reset
+explore example seed="1" steps="300" *args:
+    cargo run -q --release -p zelazo-example-{{example}} -- --explore {{seed}} --explore-steps {{steps}} --explore-report tmp/explore/{{example}} {{args}}
+
+# what an example accepts
+help example:
+    @cargo run -q -p zelazo-example-{{example}} -- --help
+
+# one headless run of an example into tmp/: what `just check` does for every example
+smoke example:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p tmp
+    case "{{example}}" in
+        settings) set -- --capture-all tmp/settings-shots ;;
+        *) set -- --png "tmp/{{example}}.png" ;;
+    esac
+    cargo run -q -p "zelazo-example-{{example}}" -- "$@"
+
+_run profile example *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -f "examples/{{example}}/Cargo.toml" ]; then
+        echo "no example named {{example}}"
+        just --justfile "{{justfile()}}" list
+        exit 1
+    fi
+    set -- {{args}}
+    # `just run settings -- --theme neon` works too: the `--` cargo would want is not the example's.
+    if [ "${1:-}" = "--" ]; then shift; fi
+    # Arguments that only adjust (a theme, a size, a file) still open the window; a mode of its own is left alone.
+    mode=no
+    for arg in "$@"; do
+        case "$arg" in
+            --gui|--png|--stdio|--mcp|--control|--capture-all|--decode-bench|--help|-h|--tree|--stats) mode=yes ;;
+        esac
+    done
+    if [ "$mode" = no ]; then
+        if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+            set -- --gui "$@"
+        elif [ $# -eq 0 ]; then
+            echo "No display here: running the headless 'just smoke {{example}}' instead. See 'just help {{example}}'."
+            exec just --justfile "{{justfile()}}" smoke "{{example}}"
+        else
+            echo "No display here for a window; add --png FILE for a picture. See 'just help {{example}}'."
+            exit 1
+        fi
+    fi
+    cargo run --profile {{profile}} -p "zelazo-example-{{example}}" -- "$@"

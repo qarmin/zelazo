@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "gallery_controls",
+  "package": "zelazo-example-gallery",
+  "app": ["target/debug/gallery", "--stdio"],
+  "steps": [
+    {"call": "hello", "expect": {"/result/theme": "dark"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "primary"}}, "expect": {"/result/message": "Pressed"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "primary"}}, "expect": {"/result/message": "Pressed"}},
+    {"call": "tree", "params": {"within": {"key": "presses"}}, "expect": {"/result/nodes/0/text": "pressed 2 times"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "reset"}}, "expect": {"/result/message": "ResetPresses"}},
+    {"call": "tree", "params": {"within": {"key": "presses"}}, "expect": {"/result/nodes/0/text": "pressed 0 times"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "nowhere"}}, "error": true}
+  ]
+}

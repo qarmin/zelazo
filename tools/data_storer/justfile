@@ -1,0 +1,322 @@
+set export := true
+
+BIN_NAME := "data_storer"
+server := env("DATA_STORER_HOST", "127.0.0.1")
+remote_user := "alice"
+port := "8787"
+target := "x86_64-unknown-linux-gnu"
+
+default:
+    @just --list
+
+## fix
+# Fixes most pure-Rust problems on its own (formatting, auto-fixable clippy lints).
+
+# fmt + clippy --fix + fmt
+[group('fix')]
+fix:
+    cargo +nightly fmt
+    cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
+    cargo +nightly fmt
+    # stable rustfmt warns that the nightly-only import options in .rustfmt.toml aren't
+    # available on this channel - harmless noise on every run, so it's silenced here.
+    cargo fmt 2>/dev/null
+
+## run
+
+# runs locally on 127.0.0.1:8787 with data in ./data and opens it in the browser
+[group('run')]
+run *args:
+    cargo build --bin {{BIN_NAME}}
+    (sleep 1 && xdg-open "http://127.0.0.1:{{port}}/" >/dev/null 2>&1) &
+    cargo run --bin {{BIN_NAME}} -- --listen 127.0.0.1:{{port}} {{args}}
+
+[group('run')]
+runr *args:
+    cargo build --release --bin {{BIN_NAME}}
+    (sleep 1 && xdg-open "http://127.0.0.1:{{port}}/" >/dev/null 2>&1) &
+    cargo run --release --bin {{BIN_NAME}} -- --listen 127.0.0.1:{{port}} {{args}}
+
+# AddressSanitizer on nightly (needs: nightly + rust-src + llvm-tools-preview, see `doctor`)
+[group('run')]
+runs *args:
+    export RUST_BACKTRACE=1
+    export ASAN_SYMBOLIZER_PATH=$(which llvm-symbolizer)
+    export ASAN_OPTIONS="symbolize=1:detect_leaks=0"
+    ASAN_OPTIONS="symbolize=1:detect_leaks=0" RUSTFLAGS="-Zsanitizer=address" cargo +nightly run --target x86_64-unknown-linux-gnu --bin {{BIN_NAME}} -- --listen 127.0.0.1:{{port}} {{args}}
+
+# opens the local server (`just run`, `just demo`, installed `data_storer`) in the browser: `just open`, `just open app-gui` (project page), `just open "" data-storer.example` (deployed server)
+[group('run')]
+open project="" host="127.0.0.1":
+    xdg-open "http://{{ host }}:{{ port }}/{{ if project == "" { "" } else { "projects/" + project } }}"
+
+# local server with sample projects in a temporary data dir (removed on Ctrl+C) - open http://127.0.0.1:<port>
+[group('run')]
+demo demo_port=port:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --bin {{BIN_NAME}}
+    data="$(mktemp -d)"
+    work="$(mktemp -d)"
+    ./target/debug/{{BIN_NAME}} --listen 127.0.0.1:{{ demo_port }} --data-dir "$data" &
+    pid=$!
+    trap 'kill $pid 2>/dev/null; rm -rf "$data" "$work"' EXIT
+    trap 'exit 130' INT TERM
+    api="http://127.0.0.1:{{ demo_port }}/api/projects"
+    for _ in $(seq 50); do curl -fs "$api" >/dev/null && break; sleep 0.1; done
+
+    screen() {
+        printf '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480"><rect width="800" height="480" fill="%s"/><rect x="40" y="40" width="720" height="60" rx="8" fill="#fff3"/><rect x="40" y="130" width="340" height="300" rx="8" fill="#fff2"/><rect x="420" y="130" width="340" height="300" rx="8" fill="#fff2"/><text x="60" y="80" font-family="sans-serif" font-size="28" fill="#fff">%s</text></svg>' "$1" "$2" > "$3"
+    }
+    upload() {
+        (cd "$2" && rm -f ../upload.zip && zip -qr ../upload.zip .)
+        curl -fsS -F file=@"$work/upload.zip" "$api/$1/uploads" |
+            python3 -c 'import json, sys; u = json.load(sys.stdin); print("uploaded", u["project"] + ":", u["title"] + ", pruned", len(u["pruned"]))'
+    }
+
+    for run in "app-gui|develop|fix-keyboard|versions" "app-gui|1.1.1|1.1.2|versions" "suite-capture-screens|svelte|egui|peers"; do
+        IFS='|' read -r project before after comparison <<< "$run"
+        dir="$work/comparison-$after"
+        python3 -I tools/demo_comparison.py "$dir" "$before" "$after" "$comparison"
+        upload "$project" "$dir"
+    done
+
+    for sha in 1a2b3c4 3f2a91c; do
+        dir="$work/sb-$sha"; mkdir -p "$dir/storybook/ui"
+        screen "#0f8b8d" "Storybook @ $sha" "$dir/storybook/cover.svg"
+        printf '<h1>Storybook %s</h1><a href="ui/">ui</a>' "$sha" > "$dir/storybook/index.html"
+        printf '<h1>ui catalogue %s</h1>' "$sha" > "$dir/storybook/ui/index.html"
+        printf '{"title": "develop @ %s", "summary": "ui, viewer, capture catalogues", "thumbnail": "cover.svg", "tags": ["suite", "storybook"], "mode": "single"}' "$sha" > "$dir/storybook/data_storer.json"
+        upload suite-storybook "$dir"
+    done
+
+    dir="$work/diffs"; mkdir -p "$dir/hal/app"
+    printf -- '--- a/hal/app/main.py\n+++ b/hal/app/main.py\n@@ -1 +1 @@\n-old()\n+new()\n' > "$dir/hal/app/main.py"
+    printf '# diff develop1X..1.10.0\n\n12 files changed\n' > "$dir/SUMMARY.md"
+    printf 'plain text without an extension\n' > "$dir/NOTES"
+    printf '{"title": "develop1X -> 1.10.0", "summary": "12 files changed, no index.html - shown as a file listing", "tags": ["app", "diffs"]}' > "$dir/data_storer.json"
+    upload app-diffs "$dir"
+
+    echo
+    echo "open http://127.0.0.1:{{ demo_port }} - Ctrl+C stops the server and removes the sample data"
+    wait $pid
+
+## release
+# Cross-compiled, distributable binaries: a portable old-glibc Linux build (via
+# cargo-zigbuild) plus a Windows build (via mingw-w64). Needs cargo-zigbuild, the two
+# rustup targets and mingw-w64 - see `doctor`/`setup`. Workspace with several binaries:
+# duplicate the two `cp` lines per binary.
+
+[group('release')]
+binaries:
+    rm -rf binaries || true
+    mkdir binaries
+    cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.28 --bin {{BIN_NAME}}
+    cp target/x86_64-unknown-linux-gnu/release/{{BIN_NAME}} binaries/linux_{{BIN_NAME}}
+    cargo build --release --target x86_64-pc-windows-gnu --bin {{BIN_NAME}}
+    cp target/x86_64-pc-windows-gnu/release/{{BIN_NAME}}.exe binaries/windows_{{BIN_NAME}}.exe
+
+## install
+# One recipe for this machine and for a server: the binary goes to /home/<user>/data_storer with its data/, the systemd
+# unit from data_storer.service is installed, enabled and restarted. Idempotent; the binary is copied under a temporary
+# name and renamed (no "Text file busy"). A remote host gets an old-glibc build (cargo-zigbuild) so it runs on older
+# distros.
+
+# installs data_storer as a systemd service here or over ssh: `just install`, `just install data-storer.example`
+[group('install')]
+install ip="localhost":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ "{{ ip }}" =~ ^(localhost|127\.0\.0\.1)$ ]]; then
+        user="$(whoami)"
+        cargo build --release --bin {{BIN_NAME}}
+        binary=target/release/{{BIN_NAME}}
+        on() { bash -c "$1"; }
+        put() { cp "$1" "$2"; }
+    else
+        user={{remote_user}}
+        RUSTFLAGS="" cargo zigbuild --release --target {{target}}.2.28 --bin {{BIN_NAME}}
+        binary=target/{{target}}/release/{{BIN_NAME}}
+        on() { ssh -t "$user@{{ ip }}" "$1"; }
+        put() { scp -O "$1" "$user@{{ ip }}:$2"; }
+    fi
+    dir="/home/$user/{{BIN_NAME}}"
+    unit="$(mktemp)"
+    trap 'rm -f "$unit"' EXIT
+    sed -e "s/__USER__/$user/g" {{BIN_NAME}}.service > "$unit"
+    on "mkdir -p $dir/data"
+    put "$binary" "$dir/{{BIN_NAME}}.new"
+    put "$unit" /tmp/{{BIN_NAME}}.service
+    on "mv -f $dir/{{BIN_NAME}}.new $dir/{{BIN_NAME}} && sudo cp /tmp/{{BIN_NAME}}.service /etc/systemd/system/{{BIN_NAME}}.service && sudo systemctl daemon-reload && sudo systemctl enable {{BIN_NAME}} && sudo systemctl restart {{BIN_NAME}} && sleep 1 && sudo systemctl status --no-pager {{BIN_NAME}}"
+
+[group('install')]
+status ip="localhost":
+    {{ if ip =~ '^(localhost|127\.0\.0\.1)$' { "" } else { "ssh -t " + remote_user + "@" + ip } }} sudo systemctl status --no-pager {{BIN_NAME}}
+
+[group('install')]
+logs ip="localhost":
+    {{ if ip =~ '^(localhost|127\.0\.0\.1)$' { "" } else { "ssh -t " + remote_user + "@" + ip } }} sudo journalctl -u {{BIN_NAME}} -f
+
+# Bumps version requirements in Cargo.toml, including incompatible ones (needs cargo-edit, see `doctor`)
+[group('install')]
+upgrade:
+    cargo upgrade -i
+    cargo update
+
+## test
+
+[group('test')]
+test:
+    cargo test --all-features --all-targets
+
+# uploads a generated zip with two screenshots to a running server, e.g. `just test_upload demo 127.0.0.1`
+[group('test')]
+test_upload project="demo" host=server title="smoke-test":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    printf '<h1>%s</h1><img src="a.png">' "{{ title }}" > "$dir/index.html"
+    printf '{"title": "%s", "summary": "generated by just test_upload"}' "{{ title }}" > "$dir/data_storer.json"
+    printf 'not really a png' > "$dir/a.png"
+    (cd "$dir" && python3 -c "import shutil; shutil.make_archive('report', 'zip', '.')")
+    curl -fsS -F "file=@$dir/report.zip" "http://{{ host }}:{{ port }}/api/projects/{{ project }}/uploads"
+    echo
+
+## profiling
+# perf permissions (one-time):
+#   echo '-1' | sudo tee /proc/sys/kernel/perf_event_paranoid
+# Or permanently:
+#   echo "kernel.perf_event_paranoid = -1" | sudo tee /etc/sysctl.d/99-perf.conf && sudo sysctl --system
+
+# just samply
+[group('profiling')]
+samply *args:
+    cargo build --bin {{BIN_NAME}} --profile rdebug
+    samply record target/rdebug/{{BIN_NAME}} {{args}}
+
+# just heaptrack; heaptrack_gui "$(ls -t heaptrack.* 2>/dev/null | head -n1)"
+[group('profiling')]
+heaptrack *args:
+    cargo build --profile rdebug --bin {{BIN_NAME}}
+    heaptrack target/rdebug/{{BIN_NAME}} {{args}}
+
+# just hotspot; hotspot perf.data
+[group('profiling')]
+hotspot *args:
+    cargo build --bin {{BIN_NAME}} --profile rdebug
+    perf record -o perf.data --call-graph dwarf,8192 --aio -z --sample-cpu target/rdebug/{{BIN_NAME}} {{args}}
+    hotspot
+
+## setup
+# doctor = read-only check that what the rest of this justfile needs is actually installed;
+# exits non-zero if something required is missing. Add project-specific checks directly in
+# this recipe when needed - e.g. a pinned nightly date, a minimum tool version, a system
+# library the project links against (pkg-config --exists foo). Never call sudo here: print
+# the one-line install command instead and let the human decide whether to run it.
+#
+# setup = installs whatever `doctor` flags as missing, but only Rust-toolchain-level and
+# cargo-installable things. System packages still go through the printed command, not here.
+
+# read-only health check
+[group('setup')]
+doctor:
+    #!/usr/bin/env bash
+    set +e
+    fail=0
+    # Shows versions (the first line of the command's stdout+stderr), not just OK/MISSING - otherwise
+    # "present" can mean too old for anything to work.
+    check() {
+        local name="$1"; shift
+        local out
+        if out="$("$@" 2>&1)"; then
+            printf "  [OK]   %-32s %s\n" "$name" "$(head -n1 <<<"$out")"
+        else
+            printf "  [MISSING] %s\n" "$name"
+            fail=$((fail + 1))
+        fi
+    }
+    info() {
+        local name="$1"; shift
+        local out
+        if out="$("$@" 2>&1)"; then
+            printf "  [OK]   %-32s %s\n" "$name" "$(head -n1 <<<"$out")"
+        else
+            printf "  [-]    %s (optional)\n" "$name"
+        fi
+    }
+
+    echo "Toolchain Rust:"
+    check "rustc"              rustc --version
+    check "cargo"              cargo --version
+    check "toolchain nightly"  rustup run nightly rustc --version
+    check "rustfmt (nightly)"  rustup run nightly cargo fmt --version
+    check "clippy"             cargo clippy --version
+    check "cargo-edit (cargo upgrade)" cargo upgrade --version
+
+    echo ""
+    echo "Optional tools (needed only by specific recipes):"
+    info "samply"                          samply --version
+    info "heaptrack"                       heaptrack --version
+    info "perf"                            perf --version
+    info "llvm-symbolizer (do 'just runs')" bash -c "command -v llvm-symbolizer"
+    info "nightly: rust-src (do 'just runs')" bash -c "rustup component list --toolchain nightly --installed | grep -q rust-src"
+    info "nightly: llvm-tools-preview (do 'just runs')" bash -c "rustup component list --toolchain nightly --installed | grep -q llvm-tools"
+
+    echo ""
+    echo "Project tools:"
+    info "curl (demo, test_upload)"        curl --version
+    info "python3 (demo, test_upload)"     python3 --version
+    info "zip (demo)"                      bash -c "zip -v | sed -n 2p"
+    info "ssh + scp (install/status/logs to a server)"  bash -c "command -v ssh && command -v scp"
+
+    echo ""
+    echo "Cross-compilation (for 'just binaries', 'just install <server ip>'):"
+    info "cargo-zigbuild"                       cargo zigbuild --version
+    info "zig"                                  zig version
+    info "target x86_64-unknown-linux-gnu"      bash -c "rustup target list --installed | grep -q x86_64-unknown-linux-gnu"
+    info "target x86_64-pc-windows-gnu"         bash -c "rustup target list --installed | grep -q x86_64-pc-windows-gnu"
+    info "mingw-w64 (x86_64-w64-mingw32-gcc)"   bash -c "command -v x86_64-w64-mingw32-gcc"
+
+    echo ""
+    if [ "$fail" -eq 0 ]; then
+        echo "All OK."
+    else
+        echo "$fail required tools missing - run 'just setup' to install them."
+        exit 1
+    fi
+
+# installs whatever `doctor` flagged as missing
+[group('setup')]
+setup:
+    #!/usr/bin/env bash
+    set -e
+    rustup toolchain install nightly
+    rustup component add rustfmt --toolchain nightly
+    rustup component add clippy
+    rustup component add rust-src --toolchain nightly
+    rustup component add llvm-tools-preview --toolchain nightly
+    command -v cargo-upgrade >/dev/null 2>&1 || cargo install cargo-edit --locked
+
+    rustup target add x86_64-unknown-linux-gnu
+    rustup target add x86_64-pc-windows-gnu
+    command -v cargo-zigbuild >/dev/null 2>&1 || cargo install cargo-zigbuild --locked
+
+    # No sudo needed: unpacks straight into ~/.cargo, which is already on PATH. Pinned to
+    # x86_64-linux - bump the version or adjust the tarball name for other platforms.
+    if ! command -v zig >/dev/null 2>&1; then
+        zig_version="0.16.0"
+        zig_home="$HOME/.cargo/zig-x86_64-linux-${zig_version}"
+        mkdir -p "$HOME/.cargo/bin"
+        if [ ! -x "$zig_home/zig" ]; then
+            curl -fsSL "https://ziglang.org/download/${zig_version}/zig-x86_64-linux-${zig_version}.tar.xz" \
+                | tar -C "$HOME/.cargo" -xJf -
+        fi
+        ln -sf "$zig_home/zig" "$HOME/.cargo/bin/zig"
+    fi
+
+    if ! command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+        echo "mingw-w64 not found - install: sudo apt install gcc-mingw-w64-x86-64"
+    fi
+
+    echo "Done - run 'just doctor' to verify."

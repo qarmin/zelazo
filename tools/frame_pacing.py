@@ -1,0 +1,138 @@
+"""How smoothly a real window shows an animation: the frames it presented while one ran, from the `frames` of the
+zelazo control protocol's `window` method; python3 standard library only.
+
+usage: frame_pacing.py (--socket PATH | --run BINARY [ARG...] --) [--input JSON] [--ms 600] [--repeat 1] [--json FILE]
+
+--socket talks to a window already open with `--control PATH`; --run starts `BINARY --gui --control <temp> ARG...`
+and closes it after. --input is the `input` of the protocol that starts the animation (nothing: what the screen does
+by itself), --ms how long to watch after it. Every repeat prints one line, then the late frames (more than one and a
+half median intervals after the one before) with where their time went:
+
+    click 1: 8 frames in 106 ms, interval median 15.7 ms, slowest 16.6 ms, 0 late
+    click 2: 7 frames in 107 ms, interval median 17.0 ms, slowest 28.5 ms, 1 late
+      late at 56 ms: 28.5 ms after the one before (view 0.0, layout 0.1, scene 0.1, raster 0.0, paint 0.6, present 1.4)
+
+Small stages under a late frame mean the time went elsewhere (a request that blocked the loop, the compositor, the
+GPU: `gpu` is there with ZELAZO_GPU_TIME=1).
+
+The exit code is 1 when a repeat had a late frame, so it can guard a device run.
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def connect(path):
+    for _ in range(300):
+        try:
+            connection = socket.socket(socket.AF_UNIX)
+            connection.connect(path)
+            return connection
+        except OSError:
+            time.sleep(0.1)
+    raise SystemExit(f"no control socket at {path}")
+
+
+class Control:
+    def __init__(self, path):
+        self.connection = connect(path)
+        self.reader = self.connection.makefile("rb")
+        self.number = 0
+
+    def ask(self, method, params=None):
+        self.number += 1
+        request = {"jsonrpc": "2.0", "id": self.number, "method": method, "params": params or {}}
+        self.connection.sendall((json.dumps(request) + "\n").encode())
+        answer = json.loads(self.reader.readline())
+        if answer.get("error"):
+            raise SystemExit(f"{method}: {answer['error']}")
+        return answer["result"]
+
+    def frames(self):
+        return self.ask("window", {"frames": True})["frames"]
+
+
+def ms(us):
+    return "-" if us is None else f"{us / 1000:.1f}"
+
+
+def describe(label, pacing):
+    records = pacing["records"]
+    span = records[-1]["at_ms"] - records[0]["at_ms"] if records else 0
+    lines = [f"{label}: {pacing['frames']} frames in {span} ms, interval median {ms(pacing['median_interval_us'])} ms, "
+             f"slowest {ms(pacing['slowest_interval_us'])} ms, {pacing['late_frames']} late"]
+    median = pacing["median_interval_us"]
+    start = records[0]["at_ms"] if records else 0
+    for record in records:
+        interval = record["interval_us"]
+        if record.get("after_idle") or median is None or interval is None or interval * 2 <= median * 3:
+            continue
+        stages = record["stages"]
+        gpu = f", gpu {ms(record['gpu_us'])}" if record.get("gpu_us") is not None else ""
+        lines.append(f"  late at {record['at_ms'] - start} ms: {ms(interval)} ms after the one before (view "
+                     f"{ms(stages['view_us'])}, layout {ms(stages['layout_us'])}, scene {ms(stages['scene_us'])}, "
+                     f"raster {ms(stages['raster_us'])}, paint {ms(record['paint_us'])}, "
+                     f"present {ms(record['present_us'])}{gpu})")
+    return lines
+
+
+def watch(control, start_input, watch_ms, repeat, label):
+    runs = []
+    for number in range(1, repeat + 1):
+        time.sleep(0.3)
+        control.frames()
+        if start_input:
+            control.ask("input", start_input)
+        time.sleep(watch_ms / 1000)
+        pacing = control.frames()
+        runs.append(pacing)
+        print("\n".join(describe(f"{label} {number}", pacing)))
+    return runs
+
+
+def main(argv):
+    options = {"--input": None, "--ms": "600", "--repeat": "1", "--json": None, "--socket": None}
+    run = None
+    rest = iter(argv)
+    for arg in rest:
+        if arg == "--run":
+            run = []
+            for part in rest:
+                if part == "--":
+                    break
+                run.append(part)
+        elif arg in options:
+            options[arg] = next(rest, None)
+        else:
+            raise SystemExit(__doc__)
+    if (run is None) == (options["--socket"] is None) or run == []:
+        raise SystemExit(__doc__)
+    start_input = json.loads(options["--input"]) if options["--input"] else None
+    label = start_input.get("action", "input") if start_input else "by itself"
+    process = None
+    directory = tempfile.mkdtemp(prefix="frame-pacing-")
+    path = options["--socket"]
+    if run is not None:
+        path = os.path.join(directory, "control.sock")
+        log = open(os.path.join(directory, "app.log"), "w")
+        process = subprocess.Popen([run[0], "--gui", "--control", path, *run[1:]], stdout=log, stderr=subprocess.STDOUT)
+    try:
+        control = Control(path)
+        runs = watch(control, start_input, int(options["--ms"]), int(options["--repeat"]), label)
+    finally:
+        if process is not None:
+            process.terminate()
+            process.wait(timeout=10)
+    if options["--json"]:
+        with open(options["--json"], "w") as file:
+            json.dump({"format": 1, "input": start_input, "ms": int(options["--ms"]), "runs": runs}, file, indent=1)
+    return 1 if any(pacing["late_frames"] for pacing in runs) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

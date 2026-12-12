@@ -1,0 +1,207 @@
+{
+  "format": 1,
+  "tree_args": [
+    "--tree",
+    "{tree}"
+  ],
+  "optional_args": [
+    [
+      "--stats",
+      "{stats}"
+    ]
+  ],
+  "packages": [
+    "zelazo-example-settings",
+    "zelazo-example-gallery",
+    "zelazo-example-editor",
+    "zelazo-example-file_table",
+    "zelazo-example-log_viewer",
+    "zelazo-example-dashboard",
+    "zelazo-example-canvas_graph",
+    "zelazo-example-camera_wall"
+  ],
+  "screens": [
+    {
+      "group": "settings",
+      "binary": "settings",
+      "each": {
+        "screen": {
+          "list": [
+            "--list"
+          ]
+        },
+        "theme": [
+          "dark",
+          "light",
+          "neon",
+          "high_contrast"
+        ],
+        "locale": [
+          "en",
+          "pl",
+          "pseudo"
+        ]
+      },
+      "name": "settings__{screen}__{theme}__{locale}",
+      "args": [
+        "--screen",
+        "{screen}",
+        "--theme",
+        "{theme}",
+        "--locale",
+        "{locale}",
+        "--png",
+        "{png}"
+      ],
+      "optional_args": [
+        [
+          "--tape",
+          "{tape}",
+          "--tape-strip",
+          "{strip}"
+        ]
+      ]
+    },
+    {
+      "group": "gallery",
+      "binary": "gallery",
+      "each": {
+        "page": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ],
+        "theme": [
+          "dark",
+          "light",
+          "neon",
+          "high_contrast"
+        ]
+      },
+      "name": "gallery__page{page}__{theme}",
+      "args": [
+        "--png",
+        "{png}",
+        "--page",
+        "{page}",
+        "--theme",
+        "{theme}"
+      ],
+      "optional_args": [
+        [
+          "--tape",
+          "{tape}",
+          "--tape-strip",
+          "{strip}"
+        ],
+        [
+          "--poses",
+          "{poses}"
+        ]
+      ],
+      "tapes": [
+        {
+          "name": "switch",
+          "only": {
+            "page": "0"
+          },
+          "input": {
+            "action": "click",
+            "target": {
+              "key": "toggle"
+            }
+          },
+          "ms": 300
+        }
+      ]
+    },
+    {
+      "group": "gallery",
+      "binary": "gallery",
+      "each": {
+        "page": [
+          "7",
+          "8",
+          "9"
+        ]
+      },
+      "name": "gallery__page{page}__dark__scale150",
+      "args": [
+        "--png",
+        "{png}",
+        "--page",
+        "{page}",
+        "--scale",
+        "1.5"
+      ]
+    },
+    {
+      "group": "examples",
+      "binary": "editor",
+      "name": "editor",
+      "args": [
+        "--png",
+        "{png}"
+      ]
+    },
+    {
+      "group": "examples",
+      "binary": "file_table",
+      "name": "file_table",
+      "args": [
+        "--png",
+        "{png}",
+        "--synthetic",
+        "5000"
+      ]
+    },
+    {
+      "group": "examples",
+      "binary": "log_viewer",
+      "name": "log_viewer",
+      "args": [
+        "--png",
+        "{png}"
+      ]
+    },
+    {
+      "group": "examples",
+      "binary": "dashboard",
+      "name": "dashboard",
+      "args": [
+        "--png",
+        "{png}"
+      ]
+    },
+    {
+      "group": "examples",
+      "binary": "canvas_graph",
+      "name": "canvas_graph",
+      "args": [
+        "--png",
+        "{png}"
+      ]
+    },
+    {
+      "group": "examples",
+      "binary": "camera_wall",
+      "name": "camera_wall",
+      "args": [
+        "--png",
+        "{png}",
+        "--cameras",
+        "4"
+      ]
+    }
+  ],
+  "data_storer": {
+    "project": "zelazo-screens"
+  }
+}

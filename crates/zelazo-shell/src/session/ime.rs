@@ -1,0 +1,34 @@
+//! An input method composing text in the focused field, and where it shows its candidates.
+
+use zelazo_app::App;
+use zelazo_layout::Rect;
+
+use super::Session;
+
+impl<A: App> Session<A> {
+    /// An input method shows `text` as being composed in the focused text field, its cursor at the byte offsets
+    /// `cursor` (a caret or the active segment); an empty text ends the composition.
+    pub fn ime_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) {
+        let result = self.harness_mut().ime_preedit(text, cursor);
+        self.settle(result);
+    }
+
+    /// The input method types `text` into the focused text field.
+    pub fn ime_commit(&mut self, text: &str) {
+        let result = self.harness_mut().ime_commit(text);
+        self.settle(result);
+    }
+
+    /// Where an input method should put its candidates, in pixels of the window: the caret of the focused text
+    /// field. `None` when no text field has focus, and the window then needs no input method.
+    pub fn ime_area(&mut self) -> Option<Rect> {
+        let scale = self.harness().scale_factor();
+        let area = self.harness_mut().ime_area().ok().flatten()?;
+        Some(Rect::new(
+            area.x * scale,
+            area.y * scale,
+            area.width * scale,
+            area.height * scale,
+        ))
+    }
+}

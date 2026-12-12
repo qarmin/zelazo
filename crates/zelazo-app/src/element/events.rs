@@ -1,0 +1,283 @@
+//! What a node answers: its event handlers, the scroll positions it asks for and how a drag moves it.
+
+use std::sync::Arc;
+
+use zelazo_ir::{EventKind, Pan, PanValue, Value};
+
+use super::{Element, ScrollRequest};
+use crate::event::{DragMove, EventData, FileDrop, Handler, Hold, Key, Modifiers, Pinch, PointerPress, Slide};
+
+impl<Msg> Element<Msg> {
+    /// Attaches a handler and makes the node listen for the event, so the two can never disagree.
+    #[must_use]
+    pub fn on_event(mut self, handler: Handler<Msg>, kind: EventKind) -> Self {
+        self.node.listens.insert(kind);
+        self.handlers.push((kind, handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_press(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::Press)
+    }
+
+    /// `msg` when the pointer button goes down anywhere outside this node and its children (empty space included),
+    /// before that press does anything else: how a popup closes.
+    #[must_use]
+    pub fn on_press_outside(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::PressOutside)
+    }
+
+    /// `true` when the pointer comes onto this node or anything inside it, `false` when it leaves them all: moving
+    /// between its children says nothing. The node becomes a pointer target, so a bare surface (a snackbar) hears
+    /// it too. What pauses a snackbar's `Task::timer` while the pointer is over it.
+    #[must_use]
+    pub fn on_hover(self, map: impl Fn(bool) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data| match data {
+            EventData::Hover(over) => Some(map(*over)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Hover)
+    }
+
+    /// Files dragged from another application over this node (or inside it), dropped on it, or taken away: a drop
+    /// zone. A window with no such node under the pointer gives them to the first one in the tree.
+    #[must_use]
+    pub fn on_files(self, map: impl Fn(&FileDrop) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data| match data {
+            EventData::Files(drop) => map(drop),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Files)
+    }
+
+    #[must_use]
+    pub fn on_double_press(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::DoublePress)
+    }
+
+    /// A right click on this node or inside it, with the position relative to this node: where its menu opens.
+    #[must_use]
+    pub fn on_context_menu(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::ContextMenu(press) => Some(map(*press)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::ContextMenu)
+    }
+
+    #[must_use]
+    pub fn on_focus(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::Focus)
+    }
+
+    #[must_use]
+    pub fn on_blur(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::Blur)
+    }
+
+    #[must_use]
+    pub fn on_change(self, map: impl Fn(Value) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Change(value) => Some(map(value.clone())),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Change)
+    }
+
+    #[must_use]
+    pub fn on_submit(self, map: impl Fn(&str) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Submit(text) => Some(map(text)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Submit)
+    }
+
+    /// Asks the framework to scroll this node to `y` (clamped to its content) whenever `request` differs from the last
+    /// request it applied; a changing number is how a view says "reveal this again" without fighting the user's wheel.
+    #[must_use]
+    pub fn scroll_to(mut self, request: u64, y: f64) -> Self {
+        self.scroll_to = Some(ScrollRequest { request, x: None, y });
+        self
+    }
+
+    /// Like `scroll_to`, on both axes.
+    #[must_use]
+    pub fn scroll_to_point(mut self, request: u64, x: f64, y: f64) -> Self {
+        self.scroll_to = Some(ScrollRequest { request, x: Some(x), y });
+        self
+    }
+
+    /// A shortcut of the window: every key pressed, whatever has focus, is offered to `map` before the focused node
+    /// hears it, and a key `map` gives a message for goes no further. Of several such nodes the last in the tree is
+    /// asked first. Return `None` for plain characters, or nothing can be typed.
+    #[must_use]
+    pub fn on_shortcut(self, map: impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Shortcut { key, modifiers } => map(*key, *modifiers),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Shortcut)
+    }
+
+    /// Takes over keyboard input: every key pressed while this node has focus becomes `map(key, modifiers)`, or nothing.
+    #[must_use]
+    pub fn on_key(self, map: impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Key { key, modifiers } => map(*key, *modifiers),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Key)
+    }
+
+    /// A key let go after its press went to this node (its own `on_key`, a key it took as the focused node or a
+    /// shortcut it mapped): a momentary action held while the key is down. Shortcuts never hear releases.
+    #[must_use]
+    pub fn on_key_up(self, map: impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::KeyUp { key, modifiers } => map(*key, *modifiers),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::KeyUp)
+    }
+
+    /// Text typed while this node has focus, including what an input method composed.
+    #[must_use]
+    pub fn on_text(self, map: impl Fn(&str) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Text(text) => Some(map(text)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Text)
+    }
+
+    /// The pointer button going down on this node, with the position inside it: what a text view needs to place a
+    /// caret. The click that may follow is still reported through `on_press`.
+    #[must_use]
+    pub fn on_pointer_down(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::PointerDown(press) => Some(map(*press)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::PointerDown)
+    }
+
+    /// The release that ends a drag started on this node, with where the pointer is (relative to this node, so it
+    /// may lie outside it): a dragged tab, card or file lands there.
+    #[must_use]
+    pub fn on_drop(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Drop(drop) => Some(map(*drop)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Drop)
+    }
+
+    /// The button staying down on this node (see [`Hold`]): `map` picks what it wants to hear of, e.g. only
+    /// `Hold::Started` to open something, or `Hold::Repeat` for a key that repeats. Once a hold has started the
+    /// release is not a press.
+    #[must_use]
+    pub fn on_hold(self, map: impl Fn(Hold) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Hold(hold) => map(*hold),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Hold)
+    }
+
+    /// [`Element::on_hold`] with the hold starting `ms` after the press instead of [`crate::HOLD_MS`]: a release before
+    /// that is still a click (a tumbler whose wheel opens after 800 ms). The repeats keep their distance from the start.
+    #[must_use]
+    pub fn on_hold_after(mut self, ms: u32, map: impl Fn(Hold) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        self.node.hold_ms = Some(ms);
+        self.on_hold(map)
+    }
+
+    /// `msg` when the button that went down on this node goes up, wherever the pointer is then, or when the press is
+    /// lost (the pointer leaves the window, the finger starts to scroll). With `on_pointer_down` this is a momentary
+    /// control: a jog button moves while it is held and stops however the press ends. A click still follows.
+    #[must_use]
+    pub fn on_pointer_up(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::PointerUp)
+    }
+
+    /// Pointer movement while the button that went down on this node is still held.
+    #[must_use]
+    pub fn on_drag(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Drag(drag) => Some(map(*drag)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Drag)
+    }
+
+    /// Scrolling this node follows a dragging pointer, mouse or finger, and a release at speed glides on with
+    /// deceleration on the application's clock (Qt `Flickable`); a press that moved further than a tap clicks nothing
+    /// under it. `rows` makes it rest on multiples of that many units. The node must scroll (`Overflow::Scroll` or
+    /// `ScrollHidden`); desktop lists leave this out and scroll by the wheel.
+    #[must_use]
+    pub fn drag_scrolls(mut self, rows: Option<f32>) -> Self {
+        self.node.pan = rows.map_or(Pan::Scroll, Pan::ScrollRows);
+        self
+    }
+
+    /// As `drag_scrolls`, turning pages of `page` units: a quick release goes on to the next page the way it moves, a
+    /// slow one back to the nearest page (Qt `SwipeView`). Pages as wide as the box make a pager of a row of screens.
+    #[must_use]
+    pub fn drag_pages(mut self, page: f32) -> Self {
+        self.node.pan = Pan::ScrollPages(page);
+        self
+    }
+
+    /// As `drag_scrolls`, and a drag past an end pulls the content on at half the finger's speed, springing back
+    /// when let go (`Pan::ElasticScroll`); the scroll offset, the scroll bar and the `Scroll` events stay at the end.
+    #[must_use]
+    pub fn drag_scrolls_elastic(mut self, rows: Option<f32>) -> Self {
+        self.node.pan = Pan::ElasticScroll { rows };
+        self
+    }
+
+    /// When the keyboard focus moves to a node inside this scrolling node that it hides (below an on-screen keyboard
+    /// that made it shorter, or scrolled away), it scrolls by itself as `reveal` says. Only a change of focus does
+    /// it: a user scrolling the focused node away again is left alone.
+    #[must_use]
+    pub fn reveals_focus(mut self, reveal: zelazo_ir::RevealFocus) -> Self {
+        self.node.reveal_focus = reveal;
+        self
+    }
+
+    /// A value moved by dragging along `value.axis` (`value.unit` units of layout per unit of value), gliding on
+    /// after a release at speed and resting on a whole number when `value.whole`: the wheel of a tumbler. `map` hears
+    /// every step ([`Slide`]); the application keeps the value and hands it back in `value.value`. A tap is still a
+    /// press and a long press still a hold.
+    #[must_use]
+    pub fn on_slide(mut self, value: PanValue, map: impl Fn(Slide) -> Msg + Send + Sync + 'static) -> Self {
+        self.node.pan = Pan::Value(Box::new(value));
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Slide(slide) => Some(map(*slide)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Slide)
+    }
+
+    /// Steps of a zoom gesture over this node or inside it ([`Pinch`]): two fingers on a touch screen, a touchpad pinch,
+    /// or the wheel turned with Ctrl, which then scrolls nothing.
+    #[must_use]
+    pub fn on_pinch(self, map: impl Fn(Pinch) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Pinch(pinch) => Some(map(*pinch)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Pinch)
+    }
+
+    #[must_use]
+    pub fn on_scroll(self, map: impl Fn(f64, f64) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Scroll { x, y } => Some(map(*x, *y)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Scroll)
+    }
+}

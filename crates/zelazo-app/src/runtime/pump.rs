@@ -1,0 +1,126 @@
+//! Messages applied to the application: from tasks, the inbox and events, and the effects their updates ask for.
+
+use std::time::{Duration, Instant};
+
+use zelazo_ir::{Code, Diagnostic};
+use zelazo_theme::ThemeChoice;
+
+use super::{App, Delivered, MAX_SETTLE_ROUNDS, Runtime};
+use crate::inbox::Inbox;
+use crate::log::Source;
+use crate::task::Effect;
+use crate::timer::{self, Timer, TimerClock};
+
+impl<A: App> Runtime<A> {
+    /// Delivers what is sent to `inbox` from now on with every `pump`, before the results of tasks.
+    pub fn listen(&mut self, inbox: &Inbox<A::Msg>) {
+        self.inbox = Some(inbox.clone());
+    }
+
+    /// The inbox this runtime listens to, for a window to wake on.
+    pub fn inbox(&self) -> Option<&Inbox<A::Msg>> {
+        self.inbox.as_ref()
+    }
+
+    /// Applies the results of finished tasks, in the order the executor reports them; returns how many messages that was.
+    pub fn pump(&mut self) -> usize {
+        // A view waiting for its time (a delayed tooltip) is built again then; it counts like a delivered message,
+        // so whoever pumps knows the view changed.
+        let now = self.clock.now_ms();
+        let woke = self.wake_at.is_some_and(|due| due <= now) || self.other_windows_due(now);
+        if woke {
+            self.rebuild();
+        }
+        let mut applied = self.fire_timers() + usize::from(woke);
+        // Results that arrive together are shown together: no event can reach a view built between them.
+        let mut delivered = Delivered::default();
+        for msg in self.inbox.as_ref().map_or_default(Inbox::take) {
+            delivered.add(self.update_only(msg, Source::Inbox));
+        }
+        for completed in self.executor.poll() {
+            match completed {
+                Ok(msg) => delivered.add(self.update_only(msg, Source::Task)),
+                Err(panic) => {
+                    let message = format!(
+                        "a background task panicked and its result was dropped: {}",
+                        panic.message
+                    );
+                    self.task_diagnostics.push(
+                        Diagnostic::new(Code::TaskPanicked, message)
+                            .hint("catch the failure inside the task and return a message that carries it"),
+                    );
+                }
+            }
+        }
+        if delivered.count > 0 {
+            self.show(delivered.theme);
+        }
+        applied += delivered.count;
+        applied
+    }
+
+    /// Pumps until no task is left or `timeout` runs out; returns how many task messages were applied.
+    pub fn settle(&mut self, timeout: Duration) -> usize {
+        let deadline = Instant::now() + timeout;
+        let mut applied = 0;
+        for _ in 0..MAX_SETTLE_ROUNDS {
+            // Read before pumping: a job that finishes in between has sent its result before leaving the count, so
+            // nothing is left behind when the count was already zero.
+            let pending_before = self.executor.pending();
+            let round = self.pump();
+            applied += round;
+            if pending_before == 0 && round == 0 {
+                break;
+            }
+            if self.executor.pending() > 0
+                && !self
+                    .executor
+                    .wait_idle(deadline.saturating_duration_since(Instant::now()))
+            {
+                break;
+            }
+        }
+        applied
+    }
+
+    pub(super) fn apply(&mut self, msg: A::Msg, source: Source) {
+        let theme = self.update_only(msg, source);
+        self.show(theme);
+    }
+
+    fn show(&mut self, theme: Option<ThemeChoice>) {
+        match theme {
+            Some(theme) => self.set_theme_choice(theme),
+            None => self.rebuild(),
+        }
+    }
+
+    /// Updates the application without building its view; returns the theme an effect asked for.
+    fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
+        self.log.push(self.clock.now_ms(), source, msg.clone());
+        let task = crate::hot::update(&mut self.app, msg);
+        let (jobs, effects) = task.into_parts();
+        let mut theme = None;
+        for effect in effects {
+            match effect {
+                Effect::CopyToClipboard(text) => self.platform.set_clipboard_text(&text),
+                Effect::ReadClipboard(answer) => {
+                    let text = self.platform.clipboard_text();
+                    self.executor.spawn(Box::new(move || answer(text)));
+                }
+                Effect::After { delay_ms, msg, name } => {
+                    let clock = TimerClock::Due(self.clock.now_ms().saturating_add(delay_ms));
+                    timer::set(&mut self.timers, Timer { name, clock, msg });
+                }
+                Effect::Timer(name, control) => timer::control(&mut self.timers, &name, control, self.clock.now_ms()),
+                Effect::SetTheme(next) => theme = Some(*next),
+                Effect::Typed(typed) => self.typed.push_back(typed),
+                Effect::WindowPicture(answer) => self.pictures.push(answer),
+            }
+        }
+        for job in jobs {
+            self.executor.spawn(job);
+        }
+        theme
+    }
+}

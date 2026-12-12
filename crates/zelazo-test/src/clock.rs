@@ -1,0 +1,80 @@
+//! Messages and the clock: a message sent by the test, time moved forward, the results of tasks delivered.
+
+use std::time::Duration;
+
+use zelazo_app::{AnyMsg, Clock};
+
+use crate::harness::{HarnessCore, MAX_STOPS};
+
+impl HarnessCore {
+    pub fn send(&mut self, msg: AnyMsg) {
+        self.runtime.send_any(msg);
+        self.typed_after_messages();
+        self.dirty = true;
+    }
+
+    /// Moves the application's clock forward and delivers the results of finished tasks. The clock stops at every
+    /// timer, hold and delayed view that comes due on the way, earliest first, as a window wakes for each: a timer set
+    /// by a delivered message fires within the same advance when its own time comes, so a clock ticking every second
+    /// ticks three times in `advance(3000)`. It stops at every frame of a glide too, so the application hears each
+    /// step of a sliding value and a timer sees the list where it is at that moment.
+    pub fn advance(&mut self, milliseconds: u64) -> usize {
+        let target = self.runtime.clock().now_ms().saturating_add(milliseconds);
+        let mut applied = 0;
+        // A timer that comes due at the same moment again and again (a zero delay re-armed) cannot hold the clock.
+        let mut stops = 0;
+        loop {
+            let timer = self.runtime.next_timer_ms();
+            let frame = self.next_flight_ms();
+            let Some(due) = timer.into_iter().chain(frame).min().filter(|due| *due <= target) else {
+                break;
+            };
+            stops += 1;
+            if stops > MAX_STOPS {
+                break;
+            }
+            let now = self.runtime.clock().now_ms();
+            self.runtime.clock().set(due.max(now));
+            if frame == Some(due) {
+                drop(self.fly());
+                applied += self.pump_tasks();
+                if timer != Some(due) {
+                    continue;
+                }
+            }
+            let delivered = self.settle();
+            applied += delivered;
+            if delivered == 0 && due <= now {
+                break;
+            }
+        }
+        self.runtime.clock().set(target);
+        drop(self.fly());
+        applied + self.settle()
+    }
+
+    /// Applies results of tasks that already finished, without waiting; the frame is stale only when one arrived.
+    pub fn pump_tasks(&mut self) -> usize {
+        let applied = self.runtime.pump();
+        self.typed_after_messages();
+        self.dirty |= applied > 0;
+        applied
+    }
+
+    pub fn settle(&mut self) -> usize {
+        self.dirty = true;
+        let applied = self.runtime.settle(Duration::from_secs(10));
+        self.typed_after_messages();
+        applied
+    }
+
+    /// A message that came without an event (a timer, a task, a thread) may ask for typing too; what cannot be typed
+    /// is dropped, as there is no caller to tell.
+    fn typed_after_messages(&mut self) {
+        drop(self.apply_typed());
+    }
+
+    pub fn clock(&self) -> &Clock {
+        self.runtime.clock()
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "spike-slint"
+version = "0.1.0"
+edition = "2024"
+build = "build.rs"
+
+[workspace]
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "renderer-femtovg-wgpu", "renderer-software", "compat-1-2", "unstable-winit-030"] }
+spike-common = { path = "../common" }
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]

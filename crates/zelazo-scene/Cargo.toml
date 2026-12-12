@@ -1,0 +1,19 @@
+[package]
+name = "zelazo-scene"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rustc-hash = "2.1.4"
+serde = { version = "1.0.230", features = ["derive", "rc"] }
+serde_json = "1.0.157"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
+zelazo-layout = { path = "../zelazo-layout", version = "0.1.0" }
+zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
+zelazo-video = { path = "../zelazo-video", version = "0.1.0" }

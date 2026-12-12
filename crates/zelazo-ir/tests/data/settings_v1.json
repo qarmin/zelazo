@@ -1,0 +1,117 @@
+{
+  "format": 1,
+  "windows": [
+    {
+      "id": 0,
+      "root": {
+        "key": "root",
+        "children": [
+          {
+            "key": "form",
+            "layout": {
+              "direction": "column",
+              "gap": 8.0,
+              "padding": {
+                "top": 16.0,
+                "right": 16.0,
+                "bottom": 16.0,
+                "left": 16.0
+              }
+            },
+            "children": [
+              {
+                "key": "title",
+                "role": "heading",
+                "kind": {
+                  "text": {
+                    "literal": "Settings"
+                  }
+                }
+              },
+              {
+                "key": "name",
+                "role": "text_input",
+                "name": {
+                  "literal": "Name"
+                },
+                "state": {
+                  "value": {
+                    "text": "Alice"
+                  }
+                },
+                "listens": [
+                  "change"
+                ]
+              },
+              {
+                "key": "dark_mode",
+                "role": "switch",
+                "name": {
+                  "literal": "Dark mode"
+                },
+                "state": {
+                  "checked": "on"
+                },
+                "listens": [
+                  "press"
+                ]
+              },
+              {
+                "key": "volume",
+                "role": "slider",
+                "name": {
+                  "literal": "Volume"
+                },
+                "state": {
+                  "value": {
+                    "number": 0.25
+                  }
+                },
+                "listens": [
+                  "change"
+                ]
+              },
+              {
+                "key": "save",
+                "role": "button",
+                "listens": [
+                  "press"
+                ],
+                "style": {
+                  "variant": "primary"
+                },
+                "children": [
+                  {
+                    "key": "save_label",
+                    "role": "label",
+                    "kind": {
+                      "text": {
+                        "literal": "Save"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "key": "toast",
+            "role": "tooltip",
+            "layer": "tooltip",
+            "children": [
+              {
+                "key": "toast_text",
+                "role": "label",
+                "kind": {
+                  "text": {
+                    "literal": "Saved"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,194 @@
+use zelazo_ir::{Display, Layer, Node, NodeKey, Role};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Forward,
+    Backward,
+}
+
+fn takes_focus_by_role(role: Role) -> bool {
+    matches!(
+        role,
+        Role::Button
+            | Role::Link
+            | Role::Checkbox
+            | Role::RadioButton
+            | Role::Switch
+            | Role::TextInput
+            | Role::TextArea
+            | Role::Slider
+            | Role::ComboBox
+            | Role::Tab
+            | Role::MenuItem
+    )
+    // A tree item is not here: the tree takes focus as a whole and moves its selection with the keys, as a list does.
+}
+
+/// A node can hold keyboard focus when it is enabled and either has an interactive role or listens for events,
+/// unless it leaves the focus where it is (`Node::keeps_focus`).
+pub fn is_focusable(node: &Node) -> bool {
+    !node.state.disabled
+        && !node.keeps_focus
+        && node.layout.display != Display::Hidden
+        && (takes_focus_by_role(node.role) || node.listens.interactive())
+}
+
+/// Focusable nodes in document order. A hidden subtree is skipped. While a modal is open, only its subtree counts:
+/// focus cannot leave a dialog by tabbing, which is the usual accessibility rule for modals.
+pub fn focus_order(root: &Node) -> Vec<NodeKey> {
+    let scope = top_modal(root).unwrap_or(root);
+    let mut order = Vec::new();
+    let mut stack = vec![scope];
+    while let Some(node) = stack.pop() {
+        if node.layout.display == Display::Hidden {
+            continue;
+        }
+        if is_focusable(node) {
+            order.push(node.key.clone());
+        }
+        stack.extend(node.children.iter().rev());
+    }
+    order
+}
+
+/// The open modal painted on top (the last in document order), whose subtree alone takes the keyboard focus.
+pub fn top_modal(root: &Node) -> Option<&Node> {
+    let mut found = None;
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.layout.display == Display::Hidden {
+            continue;
+        }
+        if node.layer == Layer::Modal {
+            found = Some(node);
+        }
+        stack.extend(node.children.iter().rev());
+    }
+    found
+}
+
+/// The node that gets focus after `current` when tab (or shift tab) is pressed; wraps around at both ends.
+pub fn next_focus(root: &Node, current: Option<&NodeKey>, direction: Direction) -> Option<NodeKey> {
+    let order = focus_order(root);
+    let position = current.and_then(|key| order.iter().position(|candidate| candidate == key));
+    let index = match (position, direction) {
+        (Some(index), Direction::Forward) => (index + 1) % order.len(),
+        (Some(index), Direction::Backward) => (index + order.len() - 1) % order.len(),
+        (None, Direction::Forward) => 0,
+        (None, Direction::Backward) => order.len().checked_sub(1)?,
+    };
+    order.get(index).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use zelazo_ir::{EventKind, State};
+
+    use super::*;
+
+    fn button(key: &str) -> Node {
+        Node::new(key, Role::Button)
+    }
+
+    fn form() -> Node {
+        Node::container("root").with_children([
+            button("a"),
+            Node::new("off", Role::Button).state(State {
+                disabled: true,
+                ..State::default()
+            }),
+            Node::text("label", "not focusable"),
+            Node::container("clickable").listening(EventKind::Press),
+            Node::container("group").with_children([Node::new("name", Role::TextInput), button("b")]),
+            Node::container("hidden")
+                .layout(zelazo_ir::LayoutStyle {
+                    display: Display::Hidden,
+                    ..zelazo_ir::LayoutStyle::default()
+                })
+                .child(button("ghost")),
+        ])
+    }
+
+    fn keys(order: &[NodeKey]) -> Vec<&str> {
+        order.iter().map(NodeKey::as_str).collect()
+    }
+
+    #[test]
+    fn order_follows_the_document_and_skips_disabled_hidden_and_passive_nodes() {
+        assert_eq!(keys(&focus_order(&form())), ["a", "clickable", "name", "b"]);
+    }
+
+    #[test]
+    fn tab_moves_forward_and_wraps_and_shift_tab_goes_back() {
+        let tree = form();
+        let next = |current: &str, direction| {
+            next_focus(&tree, Some(&NodeKey::new(current)), direction).map(|k| k.to_string())
+        };
+        assert_eq!(next("a", Direction::Forward).as_deref(), Some("clickable"));
+        assert_eq!(next("b", Direction::Forward).as_deref(), Some("a"));
+        assert_eq!(next("a", Direction::Backward).as_deref(), Some("b"));
+        assert_eq!(next("name", Direction::Backward).as_deref(), Some("clickable"));
+    }
+
+    #[test]
+    fn without_a_current_focus_tab_starts_at_the_ends() {
+        let tree = form();
+        assert_eq!(
+            next_focus(&tree, None, Direction::Forward)
+                .map(|k| k.to_string())
+                .as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            next_focus(&tree, None, Direction::Backward)
+                .map(|k| k.to_string())
+                .as_deref(),
+            Some("b")
+        );
+        let unknown = NodeKey::new("gone");
+        assert_eq!(
+            next_focus(&tree, Some(&unknown), Direction::Forward)
+                .map(|k| k.to_string())
+                .as_deref(),
+            Some("a")
+        );
+    }
+
+    #[test]
+    fn nothing_to_focus_gives_none() {
+        let empty = Node::container("root").child(Node::text("t", "x"));
+        assert_eq!(next_focus(&empty, None, Direction::Forward), None);
+        assert_eq!(next_focus(&empty, None, Direction::Backward), None);
+    }
+
+    #[test]
+    fn an_open_modal_traps_focus_inside_itself() {
+        let dialog = Node::container("dialog")
+            .layer(Layer::Modal)
+            .with_children([button("ok"), button("cancel")]);
+        let tree = Node::container("root").with_children([button("behind"), dialog]);
+        assert_eq!(keys(&focus_order(&tree)), ["ok", "cancel"]);
+        let ok = NodeKey::new("cancel");
+        assert_eq!(
+            next_focus(&tree, Some(&ok), Direction::Forward)
+                .map(|k| k.to_string())
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    #[test]
+    fn the_topmost_of_several_modals_wins_and_a_hidden_modal_is_ignored() {
+        let first = Node::container("first").layer(Layer::Modal).child(button("one"));
+        let second = Node::container("second").layer(Layer::Modal).child(button("two"));
+        let hidden = Node::container("hidden")
+            .layer(Layer::Modal)
+            .layout(zelazo_ir::LayoutStyle {
+                display: Display::Hidden,
+                ..zelazo_ir::LayoutStyle::default()
+            })
+            .child(button("three"));
+        let tree = Node::container("root").with_children([first, second, hidden]);
+        assert_eq!(keys(&focus_order(&tree)), ["two"]);
+    }
+}

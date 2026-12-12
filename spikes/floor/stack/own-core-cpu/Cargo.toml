@@ -1,0 +1,19 @@
+[package]
+name = "own-core-cpu"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+winit = "0.30"
+softbuffer = "0.4"
+vello_cpu = "0.4"
+parley = "0.13"
+taffy = "0.16"
+accesskit = "0.25"
+accesskit_winit = "0.34"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1

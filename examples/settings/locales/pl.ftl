@@ -1,0 +1,27 @@
+# Polish is the fallback: every message is here.
+nav-profile = Profil
+nav-appearance = Wygląd
+nav-about = O programie
+profile-title = Profil
+name-label = Imię i nazwisko
+name-placeholder = np. Anna Kowalska
+name-required = Podaj imię
+email-label = Adres e-mail
+email-placeholder = np. anna@example.com
+email-invalid = Podaj poprawny adres e-mail
+newsletter = Wysyłaj mi wiadomości
+saving = Zapisywanie...
+save-progress = Postęp zapisu
+saved = Zapisano pomyślnie
+save = Zapisz
+appearance-title = Wygląd
+theme-label = Motyw
+theme-dark = Ciemny
+theme-light = Jasny
+compact = Kompaktowy układ
+about-title = O programie
+about-version = Wersja { $version }
+about-license = Licencja MIT lub Apache-2.0
+cancel = Anuluj
+confirm-title = Zapisać zmiany?
+confirm-text = Profil zostanie zaktualizowany.

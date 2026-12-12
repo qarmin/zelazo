@@ -1,0 +1,27 @@
+[package]
+name = "zelazo-bench"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "zelazo-bench"
+path = "src/main.rs"
+
+[dependencies]
+imagia = { version = "0.2.0", default-features = false, features = ["jpeg"] }
+serde_json = "1.0.157"
+zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
+zelazo-example-benchmarks = { path = "../../examples/benchmarks" }
+zelazo-example-camera_wall = { path = "../../examples/camera_wall" }
+zelazo-example-editor = { path = "../../examples/editor" }
+zelazo-example-file_table = { path = "../../examples/file_table" }
+zelazo-example-settings = { path = "../../examples/settings" }
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
+zelazo-test = { path = "../zelazo-test", version = "0.1.0" }
+zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
+zelazo-widgets = { path = "../zelazo-widgets", version = "0.1.0" }

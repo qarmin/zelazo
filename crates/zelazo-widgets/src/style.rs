@@ -1,0 +1,42 @@
+use zelazo_ir::{Dimension, Size, Style, Token};
+
+/// The side of the checkbox and radio mark the drawn check and dot are designed for; another size scales them.
+pub(crate) const STOCK_MARK: f32 = 18.0;
+
+pub fn token(name: &'static str) -> Token {
+    Token::new(name)
+}
+
+pub fn px(width: f32, height: f32) -> Size<Dimension> {
+    Size {
+        width: Dimension::Px(width),
+        height: Dimension::Px(height),
+    }
+}
+
+pub fn colored(fill: Option<&'static str>, foreground: Option<&'static str>) -> Style {
+    Style {
+        fill: fill.map(token),
+        foreground: foreground.map(token),
+        ..Style::default()
+    }
+}
+
+/// Fill, optional border and the corner radius token: the look of every box-like control.
+pub fn boxed(fill: &'static str, border: Option<&'static str>, radius: &'static str) -> Style {
+    Style {
+        fill: Some(token(fill)),
+        border: border.map(token),
+        radius: Some(token(radius)),
+        ..Style::default()
+    }
+}
+
+/// The bordered box of a table or a tree.
+pub fn list_frame() -> Style {
+    boxed(
+        zelazo_ir::tokens::color::SURFACE,
+        Some(zelazo_ir::tokens::color::BORDER),
+        zelazo_ir::tokens::radius::SM,
+    )
+}

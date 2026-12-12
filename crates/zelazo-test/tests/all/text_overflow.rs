@@ -1,0 +1,146 @@
+//! `TextOverflow::Visible`: one line drawn whole past a box too small for it, above and below a box shorter than the
+//! line and past its right edge, with no `W-LAYOUT-003` for it; other overflows keep the line to the box.
+
+use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_ir::{Code, Dimension, LayoutStyle, Position, Size, Style, TextAlign, TextOverflow};
+use zelazo_raster_cpu::Frame;
+use zelazo_test::Harness;
+
+struct Label {
+    overflow: TextOverflow,
+    vertical: TextAlign,
+    text: &'static str,
+}
+
+impl App for Label {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let style = Style {
+            typography: Some("type.title".into()),
+            ..Style::default()
+        }
+        .text_overflow(self.overflow)
+        .text_vertical(self.vertical);
+        Element::container("root").child(
+            Element::text("label", self.text)
+                .layout(LayoutStyle {
+                    position: Position::Absolute,
+                    inset: zelazo_ir::Edges {
+                        top: Some(30.0),
+                        left: Some(10.0),
+                        right: None,
+                        bottom: None,
+                    },
+                    size: Size {
+                        width: Dimension::Px(60.0),
+                        height: Dimension::Px(8.0),
+                    },
+                    ..LayoutStyle::default()
+                })
+                .style(style),
+        )
+    }
+}
+
+fn label(overflow: TextOverflow, vertical: TextAlign, text: &'static str) -> Harness<Label> {
+    Harness::new(Label {
+        overflow,
+        vertical,
+        text,
+    })
+    .size(200, 80)
+}
+
+/// Whether some pixel of the rows `rows` and columns `columns` is light: ink of the light text on the dark theme.
+fn inked(frame: &Frame, columns: std::ops::Range<u32>, rows: std::ops::Range<u32>) -> bool {
+    rows.flat_map(|y| columns.clone().map(move |x| (x, y))).any(|(x, y)| {
+        frame
+            .pixel(x, y)
+            .is_some_and(|[r, g, b, _]| r > 120 && g > 120 && b > 120)
+    })
+}
+
+#[test]
+fn a_visible_line_is_drawn_whole_below_a_box_shorter_than_it_and_is_not_reported() {
+    let mut h = label(TextOverflow::Visible, TextAlign::Start, "Tall gy");
+    let frame = h.frame().unwrap();
+    assert!(inked(frame, 10..70, 42..60), "the line goes on below the 8 px box");
+    h.assert_clean();
+
+    let mut h = label(TextOverflow::Clip, TextAlign::Start, "Tall gy");
+    let frame = h.frame().unwrap();
+    assert!(!inked(frame, 10..70, 42..60), "a clipped line stays in its box");
+    let codes: Vec<Code> = h.diagnostics().unwrap().iter().map(|found| found.code).collect();
+    assert!(codes.contains(&Code::ContentOverflows), "{codes:?}");
+}
+
+#[test]
+fn a_visible_line_centred_in_a_short_box_reaches_above_and_below_it() {
+    let mut h = label(TextOverflow::Visible, TextAlign::Center, "Tall gy");
+    let frame = h.frame().unwrap();
+    assert!(inked(frame, 10..70, 20..30), "above the box");
+    assert!(inked(frame, 10..70, 38..50), "below it");
+    h.assert_clean();
+}
+
+#[test]
+fn a_visible_line_longer_than_its_box_goes_on_past_its_right_edge() {
+    let mut h = label(
+        TextOverflow::Visible,
+        TextAlign::Start,
+        "A label much longer than its box",
+    );
+    let frame = h.frame().unwrap();
+    assert!(inked(frame, 80..190, 30..60), "past the 60 px box");
+    assert_eq!(h.rect("label").unwrap().width, 60.0, "the box keeps its size");
+    h.assert_clean();
+}
+
+struct Clamped;
+
+impl App for Clamped {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let two = std::num::NonZeroU8::new(2).unwrap_or(std::num::NonZeroU8::MIN);
+        Element::container("root")
+            .layout(LayoutStyle {
+                align_items: zelazo_ir::Align::Start,
+                ..LayoutStyle::default()
+            })
+            .child(
+                Element::text(
+                    "note",
+                    "A long note that wraps over many lines in a narrow box and goes on and on",
+                )
+                .layout(LayoutStyle {
+                    size: Size {
+                        width: Dimension::Px(120.0),
+                        height: Dimension::Auto,
+                    },
+                    ..LayoutStyle::default()
+                })
+                .style(Style::default().text_overflow(TextOverflow::EllipsisAfter(two))),
+            )
+    }
+}
+
+#[test]
+fn a_text_clamped_to_two_lines_is_two_lines_tall_and_draws_nothing_below_them() {
+    let mut h = Harness::new(Clamped).size(200, 200);
+    let rect = h.rect("note").unwrap();
+    assert_eq!(rect.height, 40.0, "two lines of type.body");
+    let frame = h.frame().unwrap();
+    assert!(inked(frame, 0..120, 0..40));
+    assert!(!inked(frame, 0..200, 41..200), "nothing past the second line");
+    h.assert_clean();
+}

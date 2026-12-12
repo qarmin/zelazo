@@ -1,0 +1,78 @@
+mod area;
+mod capture;
+mod clicks;
+mod clipboard;
+mod clock;
+mod error;
+mod explore;
+mod files;
+mod find;
+mod fonts;
+mod harness;
+mod hover;
+mod ime;
+mod input;
+mod key_up;
+mod keyboard_pan;
+mod last_look;
+mod list_keys;
+mod memory;
+mod modal_focus;
+mod monkey;
+mod overrides;
+mod overshoot;
+mod paint;
+mod pan;
+mod pinch;
+mod pointer;
+mod pose;
+mod pose_sweep;
+mod query;
+mod random;
+mod render;
+mod report;
+mod reveal;
+mod scaled_list;
+mod scroll_bar;
+mod selector;
+mod strip;
+mod tape;
+mod tape_diff;
+mod tape_stored;
+mod text_press;
+mod themes;
+mod tree;
+mod tree_diff;
+mod tree_filter;
+mod typed;
+mod typed_api;
+mod undo;
+mod video;
+mod video_stats;
+mod window_stats;
+mod windows;
+
+pub use capture::{
+    Capture, Captured, MANIFEST_FORMAT, Manifest, Registry, ScreenCase, ShotEntry, SweepProblem, SweepReport,
+    scale_suffix, sweep,
+};
+pub use error::HarnessError;
+pub use explore::{
+    Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,
+};
+pub use harness::{Harness, HarnessCore, Policy, Raster};
+pub use input::KeyOutcome;
+pub use last_look::SHOTS_VAR;
+pub use pose::{Pose, PoseFault, PoseLook};
+pub use pose_sweep::{PoseReport, PoseRow, PoseSweep};
+pub use selector::{Find, Selector};
+pub use strip::StripRecorder;
+pub use tape::{Look, TAPE_FORMAT, Tape, TapeFrame, TapeRecorder, Track};
+pub use tape_diff::{Channel, TapeChange, TapeDiff, Tolerance};
+pub use tape_stored::{StoredTape, StoredTapeError, StoredTapeMode};
+pub use tree::{DamageKind, FrameStats, Kept, Paint, ScrollInfo, TREE_FORMAT, TreeDump, TreeNode, WindowInfo};
+pub use tree_diff::{TreeChange, TreeDiff};
+pub use tree_filter::TreeFilter;
+pub use video_stats::{FrameMemory, ProducerStats, ShownFrame, VideoDevice, VideoStreamStats};
+pub use window_stats::{RenderPath, Stages, WindowStats};
+pub use zelazo_app::{DragMove, Key, Modifiers};

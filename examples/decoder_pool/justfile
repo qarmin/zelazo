@@ -1,0 +1,63 @@
+# Running and profiling the decoder_pool example; tests, style and dependencies live in the justfile of the repository root.
+# Without arguments the example opens its window; `just run --help` lists what else it takes.
+
+set working-directory := "../.."
+
+bin := "decoder_pool"
+package := "zelazo-example-decoder_pool"
+
+# the recipes
+default:
+    @just --justfile {{justfile()}} --list --unsorted
+
+# debug
+[group('run')]
+run *args:
+    cargo run -p {{package}} -- {{args}}
+
+# release
+[group('run')]
+runr *args:
+    cargo run --release -p {{package}} -- {{args}}
+
+# debug with full debug information (profile debugfull)
+[group('run')]
+runfd *args:
+    cargo run --profile debugfull -p {{package}} -- {{args}}
+
+# release with debug symbols (profile rdebug)
+[group('run')]
+runrd *args:
+    cargo run --profile rdebug -p {{package}} -- {{args}}
+
+# samply on a debug build with full debug information (profile debugfull: every frame named)
+[group('profiling')]
+samply *args:
+    cargo build -p {{package}} --profile debugfull
+    samply record target/debugfull/{{bin}} {{args}}
+
+# samply saved with its symbols for reading without a browser: python3 tools/samply_top.py tmp/{{bin}}.json.gz
+[group('profiling')]
+samplysave *args:
+    mkdir -p tmp
+    cargo build -p {{package}} --profile debugfull
+    samply record --save-only --unstable-presymbolicate -o tmp/{{bin}}.json.gz target/debugfull/{{bin}} {{args}}
+
+# samply on release with debug symbols (rdebug): what to measure
+[group('profiling')]
+samplyrd *args:
+    cargo build -p {{package}} --profile rdebug
+    samply record target/rdebug/{{bin}} {{args}}
+
+# heaptrack on rdebug; heaptrack_gui "$(ls -t heaptrack.* 2>/dev/null | head -n1)"
+[group('profiling')]
+heaptrack *args:
+    cargo build -p {{package}} --profile rdebug
+    heaptrack target/rdebug/{{bin}} {{args}}
+
+# perf on rdebug, then hotspot
+[group('profiling')]
+hotspot *args:
+    cargo build -p {{package}} --profile rdebug
+    perf record -o perf.data --call-graph dwarf,8192 --aio -z --sample-cpu target/rdebug/{{bin}} {{args}}
+    hotspot

@@ -1,0 +1,182 @@
+use serde::de::{Deserializer, SeqAccess, Visitor};
+use serde::ser::{SerializeSeq, Serializer};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum EventKind {
+    Press,
+    DoublePress,
+    ContextMenu,
+    Change,
+    Submit,
+    Focus,
+    Blur,
+    Scroll,
+    Drag,
+    /// A key pressed while the node has focus; a node that handles it owns its own text editing.
+    Key,
+    /// Text typed (or composed by an input method) while the node has focus.
+    Text,
+    /// The pointer button went down on the node; carries where, unlike `Press`, which is the finished click.
+    PointerDown,
+    /// The pointer button went down anywhere outside the node and its children: what closes a popup.
+    PressOutside,
+    /// The button that went down on the node was released after a drag: where, so a dragged thing can land there.
+    Drop,
+    /// The button stays down on the node: after half a second, then again and again while it is held, and once
+    /// more when it is let go.
+    Hold,
+    /// The button that went down on the node went up, wherever the pointer is, or the press was lost (the pointer
+    /// left the window, the finger began to scroll): what ends a momentary action such as a jog button.
+    PointerUp,
+    /// The node's value (`Pan::Value`) was moved by a drag or by the glide after it, and whether it came to rest.
+    Slide,
+    /// A key pressed in the window, whatever has focus, offered to the node before the focused one hears it.
+    Shortcut,
+    /// A key let go: heard only by the node that got its press.
+    KeyUp,
+    /// The pointer came onto the node or something inside it, or left them all.
+    Hover,
+    /// Files dragged from another application over the node, dropped on it, or taken away again.
+    Files,
+    /// Two fingers spread or pinched over the node, a touchpad pinch, or the wheel turned with Ctrl held: a zoom by a
+    /// factor around a point.
+    Pinch,
+}
+
+impl EventKind {
+    const ALL: [Self; 22] = [
+        Self::Press,
+        Self::DoublePress,
+        Self::ContextMenu,
+        Self::Change,
+        Self::Submit,
+        Self::Focus,
+        Self::Blur,
+        Self::Scroll,
+        Self::Drag,
+        Self::Key,
+        Self::Text,
+        Self::PointerDown,
+        Self::PressOutside,
+        Self::Drop,
+        Self::Hold,
+        Self::PointerUp,
+        Self::Slide,
+        Self::Shortcut,
+        Self::KeyUp,
+        Self::Hover,
+        Self::Files,
+        Self::Pinch,
+    ];
+
+    const fn bit(self) -> u32 {
+        1 << self as u32
+    }
+}
+
+/// The events a node listens for, in the order of `EventKind`; serialized as a list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct EventKinds(u32);
+
+impl EventKinds {
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// One bit per kind, in the order of `EventKind`.
+    pub(crate) const fn bits(self) -> u32 {
+        self.0
+    }
+
+    /// Whether the node itself answers the pointer or the focus: it listens for anything but shortcuts, which are
+    /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
+    /// dropped on it, which come from another application, and pinches, which take two fingers.
+    pub const fn interactive(self) -> bool {
+        self.0 & !(EventKind::Shortcut.bit() | EventKind::KeyUp.bit() | EventKind::Files.bit() | EventKind::Pinch.bit())
+            != 0
+    }
+
+    pub const fn contains(self, kind: EventKind) -> bool {
+        self.0 & kind.bit() != 0
+    }
+
+    /// Whether the kind was new.
+    pub const fn insert(&mut self, kind: EventKind) -> bool {
+        let new = !self.contains(kind);
+        self.0 |= kind.bit();
+        new
+    }
+
+    pub const fn len(self) -> usize {
+        self.0.count_ones() as usize
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = EventKind> {
+        EventKind::ALL.into_iter().filter(move |&kind| self.contains(kind))
+    }
+}
+
+impl FromIterator<EventKind> for EventKinds {
+    fn from_iter<I: IntoIterator<Item = EventKind>>(kinds: I) -> Self {
+        let mut set = Self::default();
+        for kind in kinds {
+            set.insert(kind);
+        }
+        set
+    }
+}
+
+impl Serialize for EventKinds {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(Some(self.len()))?;
+        for kind in self.iter() {
+            seq.serialize_element(&kind)?;
+        }
+        seq.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for EventKinds {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Kinds;
+
+        impl<'de> Visitor<'de> for Kinds {
+            type Value = EventKinds;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a list of event kinds")
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<EventKinds, A::Error> {
+                let mut set = EventKinds::default();
+                while let Some(kind) = seq.next_element::<EventKind>()? {
+                    set.insert(kind);
+                }
+                Ok(set)
+            }
+        }
+
+        deserializer.deserialize_seq(Kinds)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_kind_has_its_own_bit_and_the_list_keeps_the_order() {
+        for (index, kind) in EventKind::ALL.into_iter().enumerate() {
+            assert_eq!(kind as usize, index);
+        }
+        let kinds: EventKinds = [EventKind::Drop, EventKind::Press, EventKind::Press]
+            .into_iter()
+            .collect();
+        let json = serde_json::to_string(&kinds).unwrap();
+        assert_eq!(json, r#"["press","drop"]"#);
+        assert_eq!(serde_json::from_str::<EventKinds>(&json).unwrap(), kinds);
+    }
+}

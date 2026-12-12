@@ -1,0 +1,25 @@
+--- /home/rafal/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-linux-0.3.12/src/linux/x11/window.rs	2006-07-24 03:21:28.000000000 +0200
++++ patches/gpui-pre-linux/src/linux/x11/window.rs	2026-11-11 16:12:26.878208174 +0100
+@@ -10,7 +10,7 @@
+     WindowDecorations, WindowKind, WindowParams, WindowVisibility, popup::PopupNotSupportedError,
+     px,
+ };
+-use gpui_wgpu::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig};
++use gpui_wgpu::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig, wgpu};
+ 
+ use collections::FxHashSet;
+ use gpui_util::{ResultExt, maybe};
+@@ -774,7 +774,12 @@
+                     // If the window appearance changes, then the renderer will get updated
+                     // too
+                     transparent: false,
+-                    preferred_present_mode: None,
++                    preferred_present_mode: match std::env::var("SPIKE_PRESENT").as_deref() {
++                        Ok("mailbox") => Some(wgpu::PresentMode::Mailbox),
++                        Ok("immediate") => Some(wgpu::PresentMode::Immediate),
++                        Ok("fifo_relaxed") => Some(wgpu::PresentMode::FifoRelaxed),
++                        _ => None,
++                    },
+                 };
+                 WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
+             };

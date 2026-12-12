@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "name": "settings_screens",
+  "package": "zelazo-example-settings",
+  "app": ["target/debug/settings", "--stdio"],
+  "steps": [
+    {"call": "screens", "expect": {"/result/list/0/screen": "profile", "/result/list/0/state": "empty"}},
+    {"call": "screens", "params": {"screen": "profile", "state": "error", "scale": 2}, "expect": {"/result/shot/errors": 0, "/result/shot/png/width": 1440}},
+    {"call": "set", "params": {"theme": {"builtin": "high_contrast"}}},
+    {"call": "hello", "expect": {"/result/theme": "high_contrast"}}
+  ]
+}

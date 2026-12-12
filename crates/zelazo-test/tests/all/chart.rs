@@ -1,0 +1,199 @@
+//! The line chart through the harness: series as polyline nodes inside the plot, round ticks, no diagnostics.
+
+use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_ir::Primitive;
+use zelazo_test::{Harness, Selector};
+use zelazo_widgets::{Series, line_chart};
+
+struct Dashboard {
+    series: Vec<Series>,
+}
+
+impl App for Dashboard {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        Element::container("root").child(line_chart(cx, "load", "Load", &self.series, 480.0, 260.0))
+    }
+}
+
+fn sample() -> Vec<Series> {
+    let wave = |phase: f64, scale: f64| -> Vec<(f64, f64)> {
+        (0..=120)
+            .map(|i| (f64::from(i), scale * (f64::from(i) / 12.0 + phase).sin() + scale))
+            .collect()
+    };
+    vec![
+        Series::new("cpu", "color.accent", wave(0.0, 40.0)),
+        Series::new("io", "#ff2bd6", wave(1.5, 25.0)),
+    ]
+}
+
+#[test]
+fn every_series_is_a_polyline_inside_the_plot_with_round_ticks() {
+    let mut h = Harness::new(Dashboard { series: sample() }).size(500, 280);
+    h.assert_clean();
+    let tree = h.tree().unwrap();
+    let series = h.runtime().node().find(&"load-series-0".into()).unwrap().clone();
+    let Primitive::Polyline(line) = &series.kind else {
+        panic!("a series is a polyline")
+    };
+    assert_eq!(line.points.len(), 121);
+    let plot = tree
+        .nodes
+        .iter()
+        .find(|n| n.key.as_str() == "load-series-0")
+        .unwrap()
+        .rect;
+    assert!(
+        line.points
+            .iter()
+            .all(|[x, y]| *x >= 0.0 && *x <= plot.width && *y >= 0.0 && *y <= plot.height)
+    );
+    let labels: Vec<String> = (0..10)
+        .filter_map(|i| h.text(&format!("load-tick-x-{i}-label")))
+        .collect();
+    assert_eq!(labels.first().map(String::as_str), Some("0"));
+    assert_eq!(labels.last().map(String::as_str), Some("120"));
+    let y_top = (0..10)
+        .filter_map(|i| h.text(&format!("load-tick-y-{i}-label")))
+        .next_back();
+    assert_eq!(y_top.as_deref(), Some("80"));
+}
+
+#[test]
+fn an_area_series_fills_down_to_the_bottom_of_the_plot_under_every_line() {
+    let mut series = sample();
+    series[0] = series[0].clone().area();
+    let mut h = Harness::new(Dashboard { series }).size(500, 280);
+    h.assert_clean();
+    let area = h.runtime().node().find(&"load-area-0".into()).unwrap().clone();
+    let Primitive::Polyline(outline) = &area.kind else {
+        panic!("an area is a polyline with a fill")
+    };
+    assert_eq!(
+        outline.points.len(),
+        121 + 2,
+        "the line, then down and back along the bottom"
+    );
+    assert_eq!(outline.width, 0.0);
+    let (list, _) = h.display_list().unwrap();
+    let ops: Vec<&str> = list
+        .commands
+        .iter()
+        .filter(|c| c.key.as_str().starts_with("load-area") || c.key.as_str().starts_with("load-series"))
+        .map(|c| match c.op {
+            zelazo_scene::Op::Polygon { .. } => "polygon",
+            zelazo_scene::Op::Polyline { .. } => "line",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        ["polygon", "line", "line"],
+        "the area under both lines, and no outline of its own"
+    );
+}
+
+struct Sales;
+
+impl App for Sales {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let bars = [("Mon", 12.0), ("Tue", 30.0), ("Wed", 18.5), ("Thu", 0.0), ("Fri", 41.0)]
+            .map(|(day, value)| zelazo_widgets::Bar::new(day, value));
+        Element::container("root").child(zelazo_widgets::bar_chart(
+            cx, "sales", "Sales", &bars, "#3dff9a", 420.0, 240.0,
+        ))
+    }
+}
+
+#[test]
+fn bars_rise_from_zero_to_their_values_on_round_ticks() {
+    let mut h = Harness::new(Sales).size(440, 260);
+    h.assert_clean();
+    let tree = h.tree().unwrap();
+    let bar = |index: usize| {
+        tree.nodes
+            .iter()
+            .find(|n| n.key.as_str() == format!("sales-bar-{index}"))
+            .unwrap()
+    };
+    let (tue, fri) = (bar(1), bar(4));
+    assert_eq!(fri.state.value, Some(zelazo_ir::Value::Number(41.0)));
+    assert_eq!(fri.rect.bottom(), tue.rect.bottom(), "every bar stands on zero");
+    assert!((tue.rect.height / fri.rect.height - 30.0 / 41.0).abs() < 0.02);
+    assert_eq!(bar(3).rect.height, 0.0);
+    let top = (0..10)
+        .filter_map(|i| h.text(&format!("sales-tick-y-{i}-label")))
+        .next_back();
+    assert_eq!(top.as_deref(), Some("50"));
+    assert_eq!(h.text("sales-value-2-label").as_deref(), Some("18.5"));
+}
+
+#[test]
+fn the_pointer_over_the_plot_shows_the_values_under_it_and_leaving_hides_them() {
+    let mut h = Harness::new(Dashboard { series: sample() }).size(500, 280);
+    assert!(h.rect("load-readout").is_err(), "nothing before the pointer comes");
+    let plot = h.rect("load-plot").unwrap();
+    // x = 60 of 0..=120 is in the middle of the plot.
+    h.hover(Selector::Point(plot.x + plot.width / 2.0, plot.y + 20.0))
+        .unwrap();
+    let text = h.text("load-readout-text").unwrap();
+    assert!(text.starts_with("60: cpu "), "{text}");
+    assert!(text.contains(", io "), "{text}");
+    let line = h.rect("load-readout-line").unwrap();
+    assert!((line.x - (plot.x + plot.width / 2.0)).abs() < 1.0);
+    h.hover(Selector::Point(plot.x + plot.width / 4.0, plot.y + 20.0))
+        .unwrap();
+    assert!(
+        h.text("load-readout-text").unwrap().starts_with("30: "),
+        "moves with the pointer within the plot"
+    );
+    h.pointer_leave();
+    assert!(h.rect("load-readout").is_err(), "gone with the pointer");
+    h.assert_clean();
+}
+
+struct Pages {
+    chart: bool,
+}
+
+impl App for Pages {
+    type Msg = bool;
+
+    fn update(&mut self, chart: bool) -> Task<bool> {
+        self.chart = chart;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<bool> {
+        let page = if self.chart {
+            line_chart(cx, "load", "Load", &sample(), 480.0, 260.0)
+        } else {
+            Element::text("other", "no chart here")
+        };
+        Element::container("root")
+            .child(Element::container("switch").on_press(!self.chart))
+            .child(page)
+    }
+}
+
+#[test]
+fn only_a_view_that_asks_where_the_pointer_is_follows_it() {
+    let mut h = Harness::new(Pages { chart: true }).size(500, 320);
+    h.tree().unwrap();
+    assert!(h.runtime().view_reads_pointer());
+    h.send(false);
+    h.tree().unwrap();
+    assert!(!h.runtime().view_reads_pointer(), "the page without the chart does not");
+}

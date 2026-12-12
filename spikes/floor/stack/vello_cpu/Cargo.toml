@@ -1,0 +1,13 @@
+[package]
+name = "vello_cpu"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+vello_cpu = "0.4"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1

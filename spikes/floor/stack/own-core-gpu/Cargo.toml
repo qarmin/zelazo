@@ -1,0 +1,23 @@
+[package]
+name = "own-core-gpu"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+winit = "0.30"
+wgpu = "30"
+pollster = "1"
+vello = "0.12"
+parley = "0.13"
+taffy = "0.16"
+accesskit = "0.25"
+accesskit_winit = "0.34"
+resvg = "0.50"
+usvg = "0.50"
+tiny-skia = "0.12"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1

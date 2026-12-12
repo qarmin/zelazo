@@ -1,0 +1,299 @@
+use std::sync::Arc;
+
+use zelazo_app::{Element, Handler, Space, ViewCx};
+use zelazo_ir::tokens::{color, radius};
+use zelazo_ir::{Align, CheckState, Edges, EventKind, Justify, LayoutStyle, NodeKey, Polyline, Position, Role, State};
+
+use crate::style::{STOCK_MARK, boxed, colored, px};
+
+const CHECK_WIDTH: f32 = 2.0;
+/// The Material 3 check mark in a `STOCK_MARK` box: the center lines of its short and long stroke.
+const CHECK_STROKES: [(&str, [[f32; 2]; 2]); 2] = [
+    ("-mark-short", [[3.707, 9.293], [7.707, 13.293]]),
+    ("-mark-long", [[6.293, 13.293], [14.293, 5.293]]),
+];
+
+pub(crate) fn row_layout(cx: &ViewCx) -> LayoutStyle {
+    LayoutStyle {
+        gap: cx.space(Space::Sm),
+        align_items: Align::Center,
+        ..LayoutStyle::default()
+    }
+}
+
+/// The label beside the mark.
+pub(crate) fn label_of<Msg>(key: &str, text: &str) -> Element<Msg> {
+    Element::text(NodeKey::joined(key, "-label"), text.to_owned())
+}
+
+fn check_state(on: bool) -> State {
+    State {
+        checked: Some(if on { CheckState::On } else { CheckState::Off }),
+        ..State::default()
+    }
+}
+
+/// Pressing a toggle asks for the opposite of what it shows now; the application decides what to do with that.
+fn toggle_handler<Msg: 'static>(current: bool, map: impl Fn(bool) -> Msg + Send + Sync + 'static) -> Handler<Msg> {
+    Handler::Map(Arc::new(move |_| Some(map(!current))))
+}
+
+pub struct Checkbox<'a> {
+    cx: &'a ViewCx,
+    key: &'a str,
+    label: String,
+    checked: bool,
+    disabled: bool,
+}
+
+pub fn checkbox<'a>(cx: &'a ViewCx, key: &'a str, label: impl Into<String>, checked: bool) -> Checkbox<'a> {
+    Checkbox {
+        cx,
+        key,
+        label: label.into(),
+        checked,
+        disabled: false,
+    }
+}
+
+impl Checkbox<'_> {
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn build<Msg>(self) -> Element<Msg> {
+        let (fill, border, mark) = match (self.checked, self.disabled) {
+            (true, false) => (color::ACCENT, color::ACCENT, color::ON_ACCENT),
+            (false, false) => (color::SURFACE, color::BORDER, color::ON_ACCENT),
+            (true, true) => (color::BORDER, color::BORDER, color::ON_SURFACE_MUTED),
+            (false, true) => (color::SURFACE_VARIANT, color::BORDER, color::ON_SURFACE_MUTED),
+        };
+        let side = self.cx.controls().mark;
+        let scale = side / STOCK_MARK;
+        let mut mark_box = Element::container(NodeKey::joined(self.key, "-box"))
+            .layout(LayoutStyle {
+                size: px(side, side),
+                shrink: 0.0,
+                justify: Justify::Center,
+                align_items: Align::Center,
+                ..LayoutStyle::default()
+            })
+            .style(boxed(fill, Some(border), radius::SM).part());
+        if self.checked {
+            mark_box = mark_box.with_children(CHECK_STROKES.map(|(suffix, ends)| {
+                Element::line(
+                    NodeKey::joined(self.key, suffix),
+                    Polyline::new(ends.map(|[x, y]| [x * scale, y * scale]).to_vec(), CHECK_WIDTH * scale).butt(),
+                )
+                .layout(LayoutStyle {
+                    position: Position::Absolute,
+                    inset: Edges {
+                        top: Some(0.0),
+                        left: Some(0.0),
+                        right: None,
+                        bottom: None,
+                    },
+                    size: px(side, side),
+                    ..LayoutStyle::default()
+                })
+                .style(colored(None, Some(mark)))
+            }));
+        }
+        let label = label_of(self.key, &self.label);
+        Element::new(self.key, Role::Checkbox)
+            .named(self.label)
+            .state(State {
+                disabled: self.disabled,
+                ..check_state(self.checked)
+            })
+            .layout(row_layout(self.cx))
+            .with_children([mark_box, label])
+    }
+
+    /// Finishes the checkbox; `map` receives the value it should have after the press.
+    pub fn on_toggle<Msg: 'static>(self, map: impl Fn(bool) -> Msg + Send + Sync + 'static) -> Element<Msg> {
+        let current = self.checked;
+        self.build().on_event(toggle_handler(current, map), EventKind::Press)
+    }
+}
+
+pub struct Switch<'a> {
+    cx: &'a ViewCx,
+    key: &'a str,
+    label: String,
+    on: bool,
+    disabled: bool,
+}
+
+pub fn switch<'a>(cx: &'a ViewCx, key: &'a str, label: impl Into<String>, on: bool) -> Switch<'a> {
+    Switch {
+        cx,
+        key,
+        label: label.into(),
+        on,
+        disabled: false,
+    }
+}
+
+impl Switch<'_> {
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn build<Msg>(self) -> Element<Msg> {
+        let (track_fill, thumb_fill) = match (self.on, self.disabled) {
+            (true, false) => (color::ACCENT, color::ON_ACCENT),
+            (false, false) => (color::SURFACE_VARIANT, color::ON_SURFACE_MUTED),
+            (true, true) => (color::BORDER, color::ON_SURFACE_MUTED),
+            (false, true) => (color::SURFACE_VARIANT, color::BORDER),
+        };
+        let justify = if self.on { Justify::End } else { Justify::Start };
+        let sizes = self.cx.controls();
+        let thumb = Element::container(NodeKey::joined(self.key, "-thumb"))
+            .layout(LayoutStyle {
+                size: px(sizes.switch_thumb, sizes.switch_thumb),
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            })
+            .style(boxed(thumb_fill, None, radius::FULL));
+        let track = Element::container(NodeKey::joined(self.key, "-track"))
+            .layout(LayoutStyle {
+                size: px(sizes.switch_width, sizes.switch_height),
+                shrink: 0.0,
+                padding: zelazo_ir::Edges::all((sizes.switch_height - sizes.switch_thumb) / 2.0),
+                justify,
+                align_items: Align::Center,
+                ..LayoutStyle::default()
+            })
+            .style(boxed(track_fill, Some(color::BORDER), radius::FULL).part())
+            .child(thumb);
+        let label = label_of(self.key, &self.label);
+        Element::new(self.key, Role::Switch)
+            .named(self.label)
+            .state(State {
+                disabled: self.disabled,
+                ..check_state(self.on)
+            })
+            .layout(row_layout(self.cx))
+            .with_children([track, label])
+    }
+
+    pub fn on_toggle<Msg: 'static>(self, map: impl Fn(bool) -> Msg + Send + Sync + 'static) -> Element<Msg> {
+        let current = self.on;
+        self.build().on_event(toggle_handler(current, map), EventKind::Press)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use zelazo_app::EventData;
+    use zelazo_ir::{Node, NodeKey};
+
+    use super::*;
+
+    fn built<Msg: Clone>(element: Element<Msg>) -> zelazo_app::Built<Msg> {
+        let built = element.build();
+        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+        built
+    }
+
+    fn press<Msg: Clone>(built: &zelazo_app::Built<Msg>, key: &str) -> Option<Msg> {
+        built
+            .handlers
+            .get(&(NodeKey::new(key), EventKind::Press))
+            .and_then(|handler| handler.call(&EventData::Press))
+    }
+
+    #[test]
+    fn a_checkbox_shows_its_state_and_asks_for_the_opposite_when_pressed() {
+        let cx = ViewCx::default();
+        let off = built(checkbox(&cx, "flag", "Flag", false).on_toggle(|value| value));
+        let on = built(checkbox(&cx, "flag", "Flag", true).on_toggle(|value| value));
+        assert_eq!(off.node.state.checked, Some(CheckState::Off));
+        assert_eq!(on.node.state.checked, Some(CheckState::On));
+        assert_eq!((press(&off, "flag"), press(&on, "flag")), (Some(true), Some(false)));
+        assert!(
+            on.node.find(&NodeKey::new("flag-mark-long")).is_some()
+                && off.node.find(&NodeKey::new("flag-mark-long")).is_none()
+        );
+    }
+
+    #[test]
+    fn checkbox_visuals_follow_the_state_and_the_label_names_the_node() {
+        let cx = ViewCx::default();
+        let node = |checked| built(checkbox(&cx, "c", "Check me", checked).build::<u8>()).node;
+        let fill_of = |node: &Node| {
+            node.find(&NodeKey::new("c-box"))
+                .and_then(|b| b.style.fill.as_ref().map(|t| t.as_str().to_owned()))
+        };
+        assert_eq!(fill_of(&node(true)).as_deref(), Some(color::ACCENT));
+        assert_eq!(fill_of(&node(false)).as_deref(), Some(color::SURFACE));
+        assert_eq!(node(false).name, Some("Check me".into()));
+    }
+
+    #[test]
+    fn a_disabled_toggle_is_muted_whatever_it_shows() {
+        let cx = ViewCx::default();
+        let fill = |node: &Node, key: &str| {
+            let part = node.find(&NodeKey::new(key)).unwrap();
+            part.style.fill.as_ref().map(|token| token.as_str().to_owned())
+        };
+        for on in [false, true] {
+            let check = built(checkbox(&cx, "c", "Check", on).disabled(true).build::<u8>()).node;
+            let toggle = built(switch(&cx, "s", "Switch", on).disabled(true).build::<u8>()).node;
+            for (node, part, label) in [(&check, "c-box", "c-label"), (&toggle, "s-track", "s-label")] {
+                assert!(node.state.disabled);
+                assert_ne!(fill(node, part).as_deref(), Some(color::ACCENT), "{part} on: {on}");
+                let label = node.find(&NodeKey::new(label)).unwrap();
+                assert!(
+                    label.style.foreground.is_none(),
+                    "the theme's on_surface-disabled mutes it"
+                );
+            }
+            let enabled = built(switch(&cx, "s", "Switch", on).build::<u8>()).node;
+            assert_ne!(fill(&enabled, "s-thumb"), fill(&toggle, "s-thumb"));
+        }
+    }
+
+    #[test]
+    fn a_switch_moves_its_thumb_and_recolors_its_track() {
+        let cx = ViewCx::default();
+        let state = |on| built(switch(&cx, "s", "Dark mode", on).build::<u8>()).node;
+        let track = |node: &Node| {
+            node.find(&NodeKey::new("s-track"))
+                .map(|t| (t.layout.justify, t.style.fill.as_ref().map(|f| f.as_str().to_owned())))
+        };
+        assert_eq!(
+            track(&state(true)),
+            Some((Justify::End, Some(color::ACCENT.to_owned())))
+        );
+        assert_eq!(
+            track(&state(false)),
+            Some((Justify::Start, Some(color::SURFACE_VARIANT.to_owned())))
+        );
+        let pressed = built(switch(&cx, "s", "Dark mode", true).on_toggle(|value| value));
+        assert_eq!(press(&pressed, "s"), Some(false));
+        assert_eq!(pressed.node.role, Role::Switch);
+    }
+
+    #[test]
+    fn disabled_toggles_are_flagged() {
+        let cx = ViewCx::default();
+        assert!(
+            built(checkbox(&cx, "a", "A", true).disabled(true).build::<u8>())
+                .node
+                .state
+                .disabled
+        );
+        assert!(
+            built(switch(&cx, "b", "B", true).disabled(true).build::<u8>())
+                .node
+                .state
+                .disabled
+        );
+    }
+}

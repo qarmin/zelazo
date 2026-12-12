@@ -1,0 +1,13 @@
+[package]
+name = "zelazo-behavior"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+unicode-segmentation = "1.14.0"
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }

@@ -1,0 +1,223 @@
+{
+ "format": 1,
+ "service": "the dashboard's machine readings: CPU and memory climb until the machine is full; then it starts over",
+ "repeat": true,
+ "steps": [
+  {
+   "at_ms": 0,
+   "value": {
+    "cpu": 20.0,
+    "memory": 40.0,
+    "memory_total_kb": 8388608,
+    "load": 0.5
+   }
+  },
+  {
+   "at_ms": 500,
+   "value": {
+    "cpu": 25.0,
+    "memory": 42.5,
+    "memory_total_kb": 8388608,
+    "load": 0.85
+   }
+  },
+  {
+   "at_ms": 1000,
+   "value": {
+    "cpu": 30.0,
+    "memory": 45.0,
+    "memory_total_kb": 8388608,
+    "load": 1.2
+   }
+  },
+  {
+   "at_ms": 1500,
+   "value": {
+    "cpu": 35.0,
+    "memory": 47.5,
+    "memory_total_kb": 8388608,
+    "load": 1.55
+   }
+  },
+  {
+   "at_ms": 2000,
+   "value": {
+    "cpu": 40.0,
+    "memory": 50.0,
+    "memory_total_kb": 8388608,
+    "load": 1.9
+   }
+  },
+  {
+   "at_ms": 2500,
+   "value": {
+    "cpu": 45.0,
+    "memory": 52.5,
+    "memory_total_kb": 8388608,
+    "load": 2.25
+   }
+  },
+  {
+   "at_ms": 3000,
+   "value": {
+    "cpu": 50.0,
+    "memory": 55.0,
+    "memory_total_kb": 8388608,
+    "load": 2.6
+   }
+  },
+  {
+   "at_ms": 3500,
+   "value": {
+    "cpu": 55.0,
+    "memory": 57.5,
+    "memory_total_kb": 8388608,
+    "load": 2.95
+   }
+  },
+  {
+   "at_ms": 4000,
+   "value": {
+    "cpu": 60.0,
+    "memory": 60.0,
+    "memory_total_kb": 8388608,
+    "load": 3.3
+   }
+  },
+  {
+   "at_ms": 4500,
+   "value": {
+    "cpu": 65.0,
+    "memory": 62.5,
+    "memory_total_kb": 8388608,
+    "load": 3.65
+   }
+  },
+  {
+   "at_ms": 5000,
+   "value": {
+    "cpu": 70.0,
+    "memory": 65.0,
+    "memory_total_kb": 8388608,
+    "load": 4.0
+   }
+  },
+  {
+   "at_ms": 5500,
+   "value": {
+    "cpu": 75.0,
+    "memory": 67.5,
+    "memory_total_kb": 8388608,
+    "load": 4.35
+   }
+  },
+  {
+   "at_ms": 6000,
+   "value": {
+    "cpu": 80.0,
+    "memory": 70.0,
+    "memory_total_kb": 8388608,
+    "load": 4.7
+   }
+  },
+  {
+   "at_ms": 6500,
+   "value": {
+    "cpu": 85.0,
+    "memory": 72.5,
+    "memory_total_kb": 8388608,
+    "load": 5.05
+   }
+  },
+  {
+   "at_ms": 7000,
+   "value": {
+    "cpu": 90.0,
+    "memory": 75.0,
+    "memory_total_kb": 8388608,
+    "load": 5.4
+   }
+  },
+  {
+   "at_ms": 7500,
+   "value": {
+    "cpu": 95.0,
+    "memory": 77.5,
+    "memory_total_kb": 8388608,
+    "load": 5.75
+   }
+  },
+  {
+   "at_ms": 8000,
+   "value": {
+    "cpu": 100.0,
+    "memory": 80.0,
+    "memory_total_kb": 8388608,
+    "load": 6.1
+   }
+  },
+  {
+   "at_ms": 8500,
+   "value": {
+    "cpu": 100.0,
+    "memory": 82.5,
+    "memory_total_kb": 8388608,
+    "load": 6.45
+   }
+  },
+  {
+   "at_ms": 9000,
+   "value": {
+    "cpu": 100.0,
+    "memory": 85.0,
+    "memory_total_kb": 8388608,
+    "load": 6.8
+   }
+  },
+  {
+   "at_ms": 9500,
+   "value": {
+    "cpu": 100.0,
+    "memory": 87.5,
+    "memory_total_kb": 8388608,
+    "load": 7.15
+   }
+  },
+  {
+   "at_ms": 10000,
+   "value": {
+    "cpu": 100.0,
+    "memory": 90.0,
+    "memory_total_kb": 8388608,
+    "load": 7.5
+   }
+  },
+  {
+   "at_ms": 10500,
+   "value": {
+    "cpu": 100.0,
+    "memory": 92.5,
+    "memory_total_kb": 8388608,
+    "load": 7.85
+   }
+  },
+  {
+   "at_ms": 11000,
+   "value": {
+    "cpu": 100.0,
+    "memory": 95.0,
+    "memory_total_kb": 8388608,
+    "load": 8.2
+   }
+  },
+  {
+   "at_ms": 11500,
+   "value": {
+    "cpu": 100.0,
+    "memory": 97.0,
+    "memory_total_kb": 8388608,
+    "load": 8.55
+   }
+  }
+ ]
+}

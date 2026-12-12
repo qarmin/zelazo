@@ -1,0 +1,26 @@
+[package]
+name = "zelazo-app"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# Mock mode (decision 13): `Scenario`, a recorded run of a service replayed in place of the machine. Off by default, so
+# a release build of an application carries none of it; its tests and its mock runs turn it on.
+mock = []
+# Level 1 hot reload: `view` and `update` are called through subsecond's jump table, so `dx serve --hotpatch` swaps a
+# changed function into the running application (zelazo-shell's feature of the same name connects to it).
+hotpatch = ["dep:subsecond"]
+
+[dependencies]
+rustc-hash = "2.1.4"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+subsecond = { version = "0.7.10", optional = true }
+thiserror = "2.0.21"
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
+zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }

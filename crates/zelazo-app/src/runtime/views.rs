@@ -1,0 +1,234 @@
+//! Building the view: from the state, again for scroll requests and sizes the layout reports, and less often while a
+//! window is set up.
+
+use zelazo_ir::{Capitalize, EventKind, NodeKey, TreeChanges, Value};
+
+use super::{App, Runtime};
+use crate::cx::{FocusField, LaidReads, LaidSizes, starts_sentence};
+use crate::element::{Built, ScrollRequest};
+use crate::ui::UiStore;
+
+/// Whether builds of the view wait for `resume_views`, and whether one was asked for meanwhile.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Views {
+    pub(super) deferred: bool,
+    pub(super) stale: bool,
+}
+
+impl<A: App> Runtime<A> {
+    /// From now on the view is built only when `resume_views` is called, once for everything that asked for it
+    /// meanwhile; until then it stays the view built last. Setting a window up (its size, theme, fonts, the first
+    /// messages and task results) would otherwise build it once per step.
+    pub fn defer_views(&mut self) {
+        self.views.deferred = true;
+    }
+
+    /// Builds the view once if something asked for it since `defer_views`, and builds it at once again from now on.
+    pub fn resume_views(&mut self) {
+        let Views { deferred, stale } = std::mem::take(&mut self.views);
+        if deferred && stale {
+            self.rebuild();
+        }
+    }
+
+    /// The nodes whose laid out size the view asked for (`ViewCx::size`): the shell hands their sizes over with the
+    /// scrolling nodes in `set_viewports`.
+    pub fn measured(&self) -> Vec<NodeKey> {
+        self.cx.measured()
+    }
+
+    /// Which laid out sizes any view has read so far: the shell collects only those for `set_viewports`.
+    pub fn laid_reads(&self) -> LaidReads {
+        self.cx.laid_reads()
+    }
+
+    /// Whether `set_viewports` with these sizes would build the view again.
+    pub fn viewports_ask_for_a_view(&self, viewports: &LaidSizes) -> bool {
+        self.cx.reads_other_viewports(viewports)
+    }
+
+    /// Tells the view how large its scrolling nodes, their contents and the nodes it measures came out of the layout
+    /// (see `ViewCx::viewport`, `ViewCx::content` and `ViewCx::size`). Returns true
+    /// when that made the view build again, which means the layout has to be done once more.
+    pub fn set_viewports(&mut self, viewports: LaidSizes) -> bool {
+        let resized = self.cx.set_viewports(viewports);
+        // A reveal computed for the old size (or for no size yet) is computed again for the new one.
+        for key in &resized {
+            self.ui.scroll_requests.remove(key);
+        }
+        if !resized.is_empty() {
+            self.rebuild();
+        }
+        !resized.is_empty()
+    }
+
+    /// The video streams whose picture size a view read (`ViewCx::picture_size`): the shell tells only theirs.
+    pub fn pictures_read(&self) -> Vec<String> {
+        self.cx.pictures_read()
+    }
+
+    /// Tells the views the size the newest frame of each stream they read is shown at; builds the view again when
+    /// one of them changed, and returns whether it did.
+    pub fn set_picture_sizes(&mut self, sizes: std::collections::BTreeMap<String, (u32, u32)>) -> bool {
+        let changed = self.cx.set_picture_sizes(sizes);
+        if changed {
+            self.rebuild();
+        }
+        changed
+    }
+
+    /// Builds the view again when it shows the focus or a caret and they changed since it was built; the shell calls
+    /// this before a frame. Returns whether it did.
+    pub fn sync_view(&mut self) -> bool {
+        let stale = self.cx.focus_is_stale(&self.ui);
+        if stale {
+            self.rebuild();
+        }
+        stale
+    }
+
+    /// Builds the view again from the current state, theme and scroll offsets.
+    pub fn refresh(&mut self) {
+        self.rebuild();
+    }
+
+    /// A view remembered from before carries the changes set on its nodes from outside, so when those change the
+    /// whole view is built.
+    /// The application's code changed under it (a hot patch): every view is built anew, remembered subtrees too.
+    pub fn code_changed(&mut self) {
+        self.rebuild_from_nothing();
+    }
+
+    pub(super) fn rebuild_from_nothing(&mut self) {
+        self.cx.forget_memos();
+        self.rebuild();
+        self.changes = TreeChanges::All;
+    }
+
+    pub(super) fn rebuild(&mut self) {
+        if self.views.deferred {
+            self.views.stale = true;
+            return;
+        }
+        let started = std::time::Instant::now();
+        let building = crate::memo::Building::start();
+        self.build_views();
+        self.build_other_windows();
+        if self.nest_new_palettes() {
+            self.build_views();
+            self.build_other_windows();
+        }
+        drop(building);
+        let spent = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.view_us = self.view_us.saturating_add(spent);
+    }
+
+    /// What building views cost so far; whoever reports the cost of a frame takes the difference.
+    pub fn view_us(&self) -> u64 {
+        self.view_us
+    }
+
+    /// A view's scroll request moves the offset, and the view is then built again for the new position; the requests
+    /// of that second build carry the same numbers, so it settles after one extra build.
+    pub(super) fn build_views(&mut self) {
+        for _ in 0..3 {
+            self.cx = self.cx.with_ui(&self.ui, self.clock.now_ms());
+            let field = self.focus_field();
+            self.cx.set_focus_field(field);
+            self.cx.begin_view(std::mem::replace(&mut self.built, Built::hollow()));
+            let mut built = self.view_of_active().build();
+            let changes = self.cx.finish_view(&mut built);
+            self.overrides.apply(&mut built.node, &mut built.diagnostics);
+            self.changes.then(changes);
+            self.built = built;
+            // The focused field is read from the last build: one that changed its text is built again for the view
+            // that asked about it (a keyboard turning its shift on after a sentence ends).
+            let field_moved = self.cx.reads_focus() && self.focus_field() != field;
+            if !self.apply_scroll_requests() && !field_moved {
+                break;
+            }
+        }
+        self.wake_at = self.cx.take_wake();
+        self.cx.end_appearances();
+        self.cx.end_measured();
+        self.ui.retain_existing(&self.built.node);
+        if let Some(key) = &self.ui.focus
+            && !can_hold_focus(&self.built.node, key)
+        {
+            self.ui.focus = None;
+            self.ui.focus_moves += 1;
+        }
+        // A node that cannot take the focus (gone, disabled) leaves it where it is.
+        if let Some(key) = self.cx.end_focus_on_show() {
+            drop(self.focus(&key));
+        }
+    }
+
+    fn focus_field(&self) -> Option<FocusField> {
+        focus_field(&self.ui, &self.built.node)
+    }
+
+    fn apply_scroll_requests(&mut self) -> bool {
+        apply_scroll_requests(&mut self.ui, &self.built.scroll_requests)
+    }
+}
+
+/// Whether the node of `key` is shown and enabled: one that went disabled or hidden loses the focus, as the HTML focus
+/// fixup rule has it, so keys stop going to a control that cannot act on them.
+fn can_hold_focus(root: &zelazo_ir::Node, key: &zelazo_ir::NodeKey) -> bool {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.layout.display == zelazo_ir::Display::Hidden {
+            continue;
+        }
+        if node.key == *key {
+            return !node.state.disabled;
+        }
+        stack.extend(node.children.iter());
+    }
+    false
+}
+
+/// The kind of text the node with the focus takes, as the last view built it; `None` when it takes none.
+fn focus_field(ui: &UiStore, root: &zelazo_ir::Node) -> Option<FocusField> {
+    let key = ui.focus.as_ref()?;
+    let node = root.find(key)?;
+    let field = matches!(node.role, zelazo_ir::Role::TextInput | zelazo_ir::Role::TextArea)
+        && node.state.value.is_some()
+        && !node.state.read_only;
+    if node.state.disabled || !(field || node.listens.contains(EventKind::Text)) {
+        return None;
+    }
+    let capital = node.capitalize == Capitalize::Sentences && {
+        let text = match &node.state.value {
+            Some(Value::Text(text)) => text.as_str(),
+            _ => "",
+        };
+        let caret = ui
+            .text
+            .get(key)
+            .map_or(text.len(), |cursor| cursor.caret.min(text.len()));
+        starts_sentence(text.get(..caret).unwrap_or(text))
+    };
+    Some(FocusField {
+        mode: node.input_mode,
+        capital,
+    })
+}
+
+/// Moves the offsets a view's new scroll requests ask for; whether one moved.
+fn apply_scroll_requests(ui: &mut UiStore, requests: &std::collections::BTreeMap<NodeKey, ScrollRequest>) -> bool {
+    let mut moved = false;
+    for (key, wanted) in requests {
+        if ui.scroll_requests.get(key) != Some(&wanted.request) {
+            ui.scroll_requests.insert(key.clone(), wanted.request);
+            let offset = ui.scroll.entry(key.clone()).or_default();
+            offset.y = wanted.y;
+            if let Some(x) = wanted.x {
+                offset.x = x;
+            }
+            moved = true;
+        }
+    }
+    moved
+}

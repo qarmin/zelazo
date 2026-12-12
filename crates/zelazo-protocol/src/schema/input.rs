@@ -1,0 +1,147 @@
+use serde::{Deserialize, Serialize};
+use zelazo_test::Pose;
+
+use super::SelectorDto;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyDto {
+    Tab,
+    Enter,
+    Space,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Backspace,
+    Delete,
+    Insert,
+    PrintScreen,
+    F(u8),
+    Char(char),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ModifiersDto {
+    pub shift: bool,
+    pub ctrl: bool,
+}
+
+/// One scripted input, chosen by `action`: `{"action": "click", "target": {"key": "save"}}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum InputDto {
+    Click {
+        target: SelectorDto,
+        /// Keys held during the click, such as Shift to extend a selection.
+        #[serde(default)]
+        modifiers: ModifiersDto,
+        /// 2 for a double click, 3 for a triple click; modifiers apply to single clicks only.
+        #[serde(default)]
+        clicks: Option<u8>,
+    },
+    /// Press at `from`, move to `to` with the button held, release there. With `ms` the move takes that long on the
+    /// application's clock, a step a frame, and the release keeps its speed: a flick, which glides on.
+    Drag {
+        from: SelectorDto,
+        to: SelectorDto,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u64>,
+    },
+    /// A finger put down at `from`, moved to `to` and lifted: what lies under it scrolls with it, and nothing is
+    /// clicked unless the finger barely moved. With `ms` a flick, as for `Drag`.
+    Swipe {
+        from: SelectorDto,
+        to: SelectorDto,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u64>,
+    },
+    /// The button put down on `target`, the application's clock moved on by `ms` (600 when left out) and the button
+    /// let go: a long press, with every repeat that falls into that time.
+    Hold {
+        target: SelectorDto,
+        #[serde(default)]
+        ms: Option<u64>,
+    },
+    Hover {
+        target: SelectorDto,
+    },
+    PressDown {
+        target: SelectorDto,
+    },
+    /// The target hovered, held down in its middle or focused as Tab focuses it; it stays so until `pointer_leave`
+    /// or the next input.
+    Pose {
+        target: SelectorDto,
+        pose: Pose,
+    },
+    /// Files dragged from another application over the target (its middle, or a point), not let go: the nearest
+    /// node there that listens for files hears them (`Element::on_files`), or the first such node in the tree.
+    HoverFiles {
+        target: SelectorDto,
+        paths: Vec<String>,
+    },
+    /// Files dragged from another application and let go over the target.
+    DropFiles {
+        target: SelectorDto,
+        paths: Vec<String>,
+    },
+    /// A step of a zoom gesture by `scale` around the target (its middle, or a point): two fingers spread (above 1) or
+    /// pinched (below 1). The nearest node there that listens for pinches hears it (`Element::on_pinch`).
+    Pinch {
+        target: SelectorDto,
+        scale: f32,
+    },
+    /// A right click: the nearest node at or above the target that wants a context menu gets one.
+    ContextClick {
+        target: SelectorDto,
+    },
+    Release {
+        target: SelectorDto,
+    },
+    Focus {
+        target: SelectorDto,
+    },
+    TypeText {
+        target: SelectorDto,
+        text: String,
+    },
+    Key {
+        key: KeyDto,
+        #[serde(default)]
+        modifiers: ModifiersDto,
+    },
+    /// The key let go: only the node that got its press hears it (`Element::on_key_up`), never a shortcut.
+    KeyUp {
+        key: KeyDto,
+        #[serde(default)]
+        modifiers: ModifiersDto,
+    },
+    Scroll {
+        target: SelectorDto,
+        dx: f32,
+        dy: f32,
+    },
+    PointerLeave,
+    /// An input method shows `text` as being composed in the focused text field; an empty text cancels it.
+    ImePreedit {
+        text: String,
+        /// Byte offset of the input method's cursor in `text`; at its end when left out.
+        #[serde(default)]
+        cursor: Option<usize>,
+        /// Byte offset in `text` where the active segment (the clause being converted) that starts at `cursor` ends;
+        /// a caret when left out.
+        #[serde(default)]
+        cursor_end: Option<usize>,
+    },
+    /// The input method types `text` into the focused text field and the composition ends.
+    ImeCommit {
+        text: String,
+    },
+}

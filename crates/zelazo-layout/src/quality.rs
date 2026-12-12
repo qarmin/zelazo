@@ -1,0 +1,162 @@
+//! What is wrong with where a node was placed: content that overflows its box, media with no size.
+
+use std::collections::BTreeMap;
+
+use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Overflow, Primitive, TextOverflow};
+
+use crate::engine::Flat;
+use crate::place::Traits;
+use crate::result::NodeLayout;
+
+mod reach;
+
+use reach::furthest_out;
+pub(crate) use reach::{Reach, follow_all};
+
+/// What is wrong with the place of a node, by its index, with what overflowing boxes found under them.
+#[derive(Default)]
+pub(crate) struct Quality {
+    pub(crate) found: BTreeMap<usize, Vec<Diagnostic>>,
+    pub(crate) reaches: BTreeMap<usize, Reach>,
+}
+
+/// Looks again at the place of the nodes at `indices`; what is wrong with the others stays in `quality`.
+pub(crate) fn check_quality(
+    flat: &[Flat<'_>],
+    (nodes, traits): (&[NodeLayout], &[Traits]),
+    indices: impl Iterator<Item = usize>,
+    quality: &mut Quality,
+) {
+    for index in indices {
+        let mut found = Vec::new();
+        let mut weighed = None;
+        if let Some((entry, node)) = flat.get(index).zip(nodes.get(index)).filter(|(_, node)| node.visible) {
+            let kept = quality.reaches.get(&index).copied();
+            let culprit = || {
+                let reach = kept.unwrap_or_else(|| furthest_out(flat, (nodes, traits), index));
+                weighed = Some(reach);
+                reach
+            };
+            report_overflow(entry.node, (node, nodes), culprit, &mut found);
+            report_zero_sized_media(entry.node, node, &mut found);
+        }
+        match weighed {
+            Some(reach) => quality.reaches.insert(index, reach),
+            None => quality.reaches.remove(&index),
+        };
+        if found.is_empty() {
+            quality.found.remove(&index);
+        } else {
+            quality.found.insert(index, found);
+        }
+    }
+}
+
+/// How far content may reach beyond its box before it overflows: a line through the edge of its box reaches half
+/// its width beyond it.
+const TOLERANCE: f32 = 0.5;
+
+/// Whether the place of `node` can be reported at all: content beyond its box, or no size. A node for which this is
+/// false had nothing reported before and has nothing now, whatever moved it.
+pub(crate) fn may_report(node: &NodeLayout) -> bool {
+    node.max_scroll.width > TOLERANCE || node.max_scroll.height > TOLERANCE || node.rect.is_empty()
+}
+
+fn report_overflow(
+    source: &Node,
+    (node, nodes): (&NodeLayout, &[NodeLayout]),
+    culprit: impl FnOnce() -> Reach,
+    found: &mut Vec<Diagnostic>,
+) {
+    // A popup child (a higher layer) is meant to stand out of its parent, the way it escapes the parent's clip.
+    let horizontal = node.max_scroll.width > TOLERANCE && source.layout.overflow_x == Overflow::Visible;
+    let vertical = node.max_scroll.height > TOLERANCE && source.layout.overflow_y == Overflow::Visible;
+    if !horizontal && !vertical {
+        return;
+    }
+    if matches!(source.kind, Primitive::Polyline(_))
+        || shows_its_overflow(source)
+        || source.children.iter().any(|child| child.layer != Layer::Base)
+    {
+        return;
+    }
+    let outermost = culprit();
+    let culprit = outermost
+        .base
+        .filter(|(_, reach)| *reach > 0.5)
+        .and_then(|(at, reach)| Some((nodes.get(at)?, reach)));
+    // A popup deeper down (a tumbler's wheel) and a node that overhangs stand out the same way; they only count
+    // when nothing else does. Content that reached out only where it was before layout moved it (a menu opened near
+    // an edge, a list turned over its trigger) reaches nowhere now.
+    if culprit.is_none() && (outermost.lifted.is_some() || moved_after_flow(source)) {
+        return;
+    }
+    let mut message = format!(
+        "the content of a {}x{} box extends {:.0}px to the right and {:.0}px below it, and the box neither clips nor scrolls",
+        node.rect.width, node.rect.height, node.max_scroll.width, node.max_scroll.height
+    );
+    if let Some((child, reach)) = culprit {
+        message.push_str(&format!(
+            "; furthest out: {} ({}x{} at {},{}, {reach:.0}px past the edge)",
+            child.key.as_str(),
+            child.rect.width,
+            child.rect.height,
+            child.rect.x,
+            child.rect.y
+        ));
+    }
+    let diagnostic = Diagnostic::new(Code::ContentOverflows, message);
+    let diagnostic = match culprit {
+        Some((child, _)) => diagnostic.with("furthest_out", DataValue::Text(child.key.as_str().to_owned())),
+        None => diagnostic,
+    };
+    found.push(
+        diagnostic
+            .at(&node.path)
+            .hint("set overflow to clip or scroll, give the box more room, or let it shrink")
+            .with("overflow_x", DataValue::Float(f64::from(node.max_scroll.width)))
+            .with("overflow_y", DataValue::Float(f64::from(node.max_scroll.height))),
+    );
+}
+
+fn moved_after_flow(source: &Node) -> bool {
+    let mut stack: Vec<&Node> = source.children.iter().collect();
+    while let Some(node) = stack.pop() {
+        if !node.placement.is_flow() {
+            return true;
+        }
+        stack.extend(node.children.iter());
+    }
+    false
+}
+
+/// A text node whose line is meant to be drawn past its box (`TextOverflow::Visible`), as a popup stands out.
+pub(crate) fn shows_its_overflow(source: &Node) -> bool {
+    matches!(source.kind, Primitive::Text(_))
+        && source
+            .style
+            .effects
+            .text
+            .is_some_and(|text| text.overflow == TextOverflow::Visible)
+}
+
+fn report_zero_sized_media(source: &Node, node: &NodeLayout, found: &mut Vec<Diagnostic>) {
+    // The source is read last: most nodes have a size, and reading every touched node's source costs a cache miss.
+    let is_media = || {
+        matches!(
+            source.kind,
+            Primitive::Image(_) | Primitive::Video(_) | Primitive::Canvas(_)
+        )
+    };
+    if node.rect.is_empty() && is_media() {
+        let message = format!(
+            "a media node is {}x{} and cannot be seen",
+            node.rect.width, node.rect.height
+        );
+        found.push(
+            Diagnostic::new(Code::ZeroSizedMedia, message)
+                .at(&node.path)
+                .hint("give it a size, or let it grow inside a flex container"),
+        );
+    }
+}

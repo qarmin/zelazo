@@ -1,0 +1,146 @@
+//! Input method events of a window, driven through a `Session` the way winit drives it.
+
+use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_ir::{Edges, FlexDirection, LayoutStyle};
+use zelazo_protocol::Server;
+use zelazo_shell::Session;
+use zelazo_test::Harness;
+use zelazo_widgets::{ElementExt, button, text_input};
+
+#[derive(Default)]
+struct Form {
+    name: String,
+}
+
+impl App for Form {
+    type Msg = String;
+
+    fn update(&mut self, name: String) -> Task<String> {
+        self.name = name;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<String> {
+        Element::container("root")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                padding: Edges::all(10.0),
+                gap: 10.0,
+                ..LayoutStyle::default()
+            })
+            .child(button(cx, "other", "Other").on_press(String::new()))
+            .child(
+                text_input(cx, "name", "Name", self.name.clone())
+                    .build()
+                    .on_input(|name| name),
+            )
+    }
+}
+
+fn session() -> Session<Form> {
+    Session::new(Server::new(Harness::new(Form::default()).size(320, 200).incremental()))
+}
+
+#[test]
+fn the_input_method_is_wanted_only_while_a_text_field_has_focus_and_is_told_where_the_caret_is() {
+    let mut session = session();
+    assert_eq!(session.ime_area(), None);
+    session.harness_mut().focus("other").unwrap();
+    assert_eq!(session.ime_area(), None, "a button takes no text");
+
+    session.harness_mut().type_text("name", "abc").unwrap();
+    let field = session.harness_mut().rect("name").unwrap();
+    let at_end = session.ime_area().expect("a caret");
+    assert!(at_end.x > field.x && at_end.x < field.x + field.width, "{at_end:?}");
+    assert!(at_end.y >= field.y && at_end.y + at_end.height <= field.y + field.height);
+
+    session.ime_preedit("xyz", None);
+    let composing = session.ime_area().unwrap();
+    assert!(composing.x > at_end.x, "the caret follows the composed text");
+    session.ime_preedit("xyz", Some((0, 0)));
+    assert_eq!(session.ime_area().unwrap().x.to_bits(), at_end.x.to_bits());
+
+    session.set_scale(2.0);
+    let doubled = session.ime_area().unwrap();
+    assert_eq!(
+        doubled.x.to_bits(),
+        (at_end.x * 2.0).to_bits(),
+        "in pixels of the window"
+    );
+}
+
+#[test]
+fn composing_repaints_the_field_and_a_commit_types_the_text() {
+    let mut session = session();
+    session.harness_mut().type_text("name", "ab").unwrap();
+    let plain = session.paint().unwrap().rgba.to_vec();
+
+    session.ime_preedit("に", None);
+    assert!(session.needs_frame());
+    assert_eq!(session.harness().app().name, "ab");
+    assert_ne!(session.paint().unwrap().rgba, plain.as_slice());
+    assert_eq!(session.harness().text("name-text").as_deref(), Some("abに"));
+
+    session.ime_preedit("", None);
+    assert_eq!(
+        session.paint().unwrap().rgba,
+        plain.as_slice(),
+        "a cancelled composition leaves no trace"
+    );
+
+    session.ime_preedit("に", None);
+    session.ime_commit("日");
+    assert_eq!(session.harness().app().name, "ab日");
+    session.paint().unwrap();
+    assert_eq!(session.harness().text("name-text").as_deref(), Some("ab日"));
+    assert_eq!(session.counters.last_refusal, None);
+
+    session.harness_mut().focus("other").unwrap();
+    session.ime_commit("x");
+    assert!(session.counters.last_refusal.is_some(), "nothing to type into");
+    assert_eq!(session.harness().app().name, "ab日");
+}
+
+#[test]
+fn the_active_segment_is_underlined_twice_as_thick_as_the_rest() {
+    let mut session = session();
+    session.harness_mut().type_text("name", "ab").unwrap();
+    session.ime_preedit("にほん", Some((3, 6)));
+    session.paint().unwrap();
+    let whole = session.harness_mut().rect("name-composition").unwrap();
+    let active = session.harness_mut().rect("name-composition-active").unwrap();
+    assert_eq!((whole.height, active.height), (1.0, 2.0));
+    assert!(
+        active.x > whole.x && active.x + active.width < whole.x + whole.width,
+        "{whole:?} {active:?}"
+    );
+    assert_eq!((active.y + active.height).to_bits(), (whole.y + whole.height).to_bits());
+
+    session.ime_preedit("にほん", Some((3, 3)));
+    session.paint().unwrap();
+    assert!(
+        session.harness_mut().rect("name-composition-active").is_err(),
+        "a caret has no segment"
+    );
+}
+
+#[test]
+fn a_press_in_the_field_commits_the_composition_and_an_empty_commit_cancels_it() {
+    let mut session = session();
+    session.harness_mut().type_text("name", "ab").unwrap();
+    session.ime_preedit("に", None);
+    session.harness_mut().click("name").unwrap();
+    assert_eq!(session.harness().app().name, "abに");
+    assert_eq!(session.harness().runtime().ui().composition, None);
+
+    session.ime_preedit("ほ", None);
+    session.ime_commit("");
+    assert_eq!(session.harness().runtime().ui().composition, None);
+    assert_eq!(session.harness().app().name, "abに");
+    session.harness_mut().focus("other").unwrap();
+    session.ime_commit("");
+    assert_eq!(
+        session.counters.last_refusal, None,
+        "an empty commit without a field is no error"
+    );
+}

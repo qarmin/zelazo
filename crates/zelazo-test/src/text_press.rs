@@ -1,0 +1,150 @@
+//! The pointer in a plain text field or text area: a press puts the caret on the nearest char boundary, a double
+//! click selects the word and a triple click the line, and a drag after either extends by whole words or lines,
+//! the clicked one kept, as egui and Slint do.
+
+use std::ops::Range;
+
+use zelazo_behavior::{char_to_byte, nearest_boundary, word_range};
+use zelazo_ir::{NodeKey, Role, Value};
+use zelazo_layout::Point;
+
+use crate::HarnessError;
+use crate::harness::HarnessCore;
+use crate::pointer::first_text;
+
+/// The unit a drag after a double or triple click selects by, and the one clicked (byte range of the value).
+#[derive(Clone, Debug)]
+pub(crate) struct TextDrag {
+    key: NodeKey,
+    unit: Unit,
+    clicked: Range<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unit {
+    Word,
+    Line,
+}
+
+impl Unit {
+    fn around(self, value: &str, byte: usize) -> Range<usize> {
+        match self {
+            Self::Word => word_range(value, byte),
+            Self::Line => line_range(value, byte),
+        }
+    }
+}
+
+/// The line of `byte` with its line break; the whole value of a field without breaks.
+fn line_range(value: &str, byte: usize) -> Range<usize> {
+    let byte = byte.min(value.len());
+    let (before, after) = value.split_at(byte);
+    let start = before.rfind('\n').map_or(0, |at| at + 1);
+    let end = after.find('\n').map_or(value.len(), |at| byte + at + 1);
+    start..end
+}
+
+impl HarnessCore {
+    /// The value of a plain text field and the byte of the char boundary nearest to `point` in its shaped text;
+    /// `None` when the node is not such a field.
+    fn text_caret_at(&mut self, key: &NodeKey, point: Point) -> Result<Option<(String, usize)>, HarnessError> {
+        let Some(field) = self.runtime.node().find(key) else {
+            return Ok(None);
+        };
+        let (true, Some(Value::Text(value))) = (
+            matches!(field.role, Role::TextInput | Role::TextArea),
+            field.state.value.clone(),
+        ) else {
+            return Ok(None);
+        };
+        let Some((text_key, token, shown)) = first_text(field) else {
+            return Ok(None);
+        };
+        // A field may show another glyph for each character (a masked password): carets stand between those.
+        let shown = if shown.chars().count() == value.chars().count() {
+            shown.to_owned()
+        } else {
+            value.clone()
+        };
+        let Ok(typography) = self.runtime.theme().typography(&token) else {
+            return Ok(None);
+        };
+        let Some(left) = self.layout()?.get(&text_key).map(|placed| placed.rect.x) else {
+            return Ok(None);
+        };
+        let caret = match self.wrapped(key)? {
+            Some(wrapped) => wrapped.caret_at(point),
+            None => {
+                let offsets = self.text.with(|engine| engine.caret_offsets(&shown, &typography));
+                char_to_byte(&value, nearest_boundary(&offsets, point.x - left))
+            }
+        };
+        Ok(Some((value, caret)))
+    }
+
+    /// A press at a point inside a plain text field puts its caret there; with `extend` the anchor stays, which
+    /// selects; a double click takes the word there and a triple click the line. False when the node is not such a
+    /// field.
+    pub(crate) fn place_text_caret(
+        &mut self,
+        key: &NodeKey,
+        point: Point,
+        extend: bool,
+        clicks: u8,
+    ) -> Result<bool, HarnessError> {
+        let Some((value, caret)) = self.text_caret_at(key, point)? else {
+            return Ok(false);
+        };
+        let unit = match clicks {
+            0 | 1 => None,
+            2 => Some(Unit::Word),
+            _ => Some(Unit::Line),
+        };
+        self.text_drag = unit.map(|unit| TextDrag {
+            key: key.clone(),
+            unit,
+            clicked: unit.around(&value, caret),
+        });
+        let (caret, anchor) = match (&self.text_drag, self.runtime.ui().text.get(key)) {
+            (Some(drag), _) => (drag.clicked.end, drag.clicked.start),
+            (None, Some(cursor)) if extend => (caret, cursor.anchor),
+            (None, _) => (caret, caret),
+        };
+        self.runtime.ui_mut().set_caret(key, caret, anchor);
+        self.dirty = true;
+        Ok(true)
+    }
+
+    /// The pointer moved with the button down from a press in a text field: the selection reaches to the point, by
+    /// whole words or lines after a double or triple click.
+    pub(crate) fn drag_text_caret(&mut self, key: &NodeKey, point: Point) -> Result<bool, HarnessError> {
+        let Some(drag) = self.text_drag.clone().filter(|drag| drag.key == *key) else {
+            return self.place_text_caret(key, point, true, 1);
+        };
+        let Some((value, caret)) = self.text_caret_at(key, point)? else {
+            return Ok(false);
+        };
+        let reached = drag.unit.around(&value, caret);
+        let (caret, anchor) = if caret < drag.clicked.start {
+            (reached.start, drag.clicked.end)
+        } else {
+            (reached.end.max(drag.clicked.end), drag.clicked.start)
+        };
+        self.runtime.ui_mut().set_caret(key, caret, anchor);
+        self.dirty = true;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_what_lies_between_breaks_with_its_own_break() {
+        assert_eq!(line_range("one two", 3), 0..7);
+        assert_eq!(line_range("a\nbb\nc", 3), 2..5);
+        assert_eq!(line_range("a\nbb\nc", 6), 5..6);
+        assert_eq!(line_range("a\n", 2), 2..2);
+    }
+}

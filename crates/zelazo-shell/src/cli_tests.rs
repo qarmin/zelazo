@@ -1,0 +1,241 @@
+use super::*;
+
+fn common(args: &[&str]) -> Result<Common, CliError> {
+    let mut rest = args.iter().map(|arg| (*arg).to_owned());
+    let mut common = Common::default();
+    while let Some(arg) = rest.next() {
+        if !common.take(&arg, &mut rest)? {
+            return Err(CliError::Usage(format!("unknown argument {arg:?}")));
+        }
+    }
+    Ok(common)
+}
+
+#[test]
+fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
+    let gui = common(&["--gui", "--control", "/tmp/s", "--theme", "neon", "--window", "800x600"]).unwrap();
+    assert_eq!(gui.theme, Some(ThemeArg::Builtin(Builtin::Neon)));
+    let system = common(&["--theme", "system"]).unwrap();
+    assert_eq!(system.theme, Some(ThemeArg::System));
+    assert!(matches!(system.theme(), Ok(zelazo_app::ThemeChoice::System { .. })));
+    let file = common(&["--theme", "/nowhere/brand.toml"]).unwrap();
+    assert_eq!(
+        file.window_options().theme_file,
+        Some(PathBuf::from("/nowhere/brand.toml"))
+    );
+    let missing = file.theme().unwrap_err().to_string();
+    assert!(missing.contains("E-THEME-012"), "{missing}");
+    assert_eq!(gui.size, Some((800, 600)));
+    assert_eq!(
+        gui.mode().unwrap(),
+        Mode::Window {
+            control: Some(Control::Socket("/tmp/s".into())),
+            debug_overlay: false
+        }
+    );
+    assert_eq!(common(&["--mcp"]).unwrap().mode().unwrap(), Mode::Serve(Serve::Mcp));
+    assert_eq!(
+        common(&["--png", "a.png"]).unwrap().mode().unwrap(),
+        Mode::Picture("a.png".into())
+    );
+    common(&["--png", "a.png", "--stdio"]).unwrap().mode().unwrap_err();
+    assert_eq!(
+        common(&["--png", "a.png", "--tree", "a.json"]).unwrap().mode().unwrap(),
+        Mode::Picture(Picture {
+            png: "a.png".into(),
+            tree: Some("a.json".into()),
+            stats: None,
+            poses: None,
+            tape: None,
+        })
+    );
+    let Mode::Picture(taped) = common(&["--png", "a.png", "--tape", "a.tape.json", "--tape-ms", "300"])
+        .unwrap()
+        .mode()
+        .unwrap()
+    else {
+        panic!("a picture")
+    };
+    assert_eq!(
+        taped.tape,
+        Some(TapeRequest {
+            path: "a.tape.json".into(),
+            input: None,
+            until_ms: 300,
+            strip: None
+        })
+    );
+    common(&["--tape", "a.json"]).unwrap().mode().unwrap_err();
+    common(&["--png", "a.png", "--tape-input", "{}"])
+        .unwrap()
+        .mode()
+        .unwrap_err();
+    common(&["--tree", "a.json"]).unwrap().mode().unwrap_err();
+    assert_eq!(
+        common(&["--control", "/tmp/s"]).unwrap().mode().unwrap(),
+        Mode::Window {
+            control: Some(Control::Socket("/tmp/s".into())),
+            debug_overlay: false
+        },
+        "the window is the default"
+    );
+    assert_eq!(
+        common(&[]).unwrap().mode().unwrap(),
+        Mode::Window {
+            control: None,
+            debug_overlay: false
+        }
+    );
+    common(&["--png", "a.png", "--debug-overlay"])
+        .unwrap()
+        .mode()
+        .unwrap_err();
+    assert!(
+        common(&["--theme", "sepia"])
+            .unwrap_err()
+            .to_string()
+            .contains("dark, light, neon, high_contrast, system or a .toml file")
+    );
+    common(&["--window", "big"]).unwrap_err();
+    let device = common(&["--window-mode", "fullscreen", "--unscaled"])
+        .unwrap()
+        .window_options();
+    assert_eq!((device.mode, device.unscaled), (WindowMode::Fullscreen, true));
+    assert_eq!(
+        format!("{:?}", common(&[]).unwrap().window_options()),
+        format!("{:?}", WindowOptions::default())
+    );
+    let error = common(&["--window-mode", "tiny"]).unwrap_err().to_string();
+    assert!(error.contains("resizable, fixed, borderless, fullscreen"), "{error}");
+    assert!(common(&["--tool", "2"]).is_err(), "not a shared option");
+}
+
+#[test]
+fn still_opens_a_still_window_and_is_refused_by_a_headless_server() {
+    assert!(common(&["--still"]).unwrap().window_options().still);
+    assert!(!common(&[]).unwrap().window_options().still);
+    common(&["--still", "--png", "a.png"]).unwrap().mode().unwrap();
+    let error = common(&["--still", "--stdio"]).unwrap().mode().unwrap_err().to_string();
+    assert!(error.contains("--still is for the window"), "{error}");
+}
+
+#[test]
+fn explore_takes_its_options_and_runs_alone() {
+    let Mode::Explore(request) = common(&[
+        "--explore",
+        "7",
+        "--explore-steps",
+        "40",
+        "--explore-deny",
+        "reset",
+        "--explore-deny",
+        "format",
+        "--live",
+    ])
+    .unwrap()
+    .mode()
+    .unwrap() else {
+        panic!("not an exploration");
+    };
+    assert_eq!(
+        (request.seed, request.steps, request.deny.len(), request.live),
+        (Some(7), Some(40), 2, true)
+    );
+    common(&["--explore", "1", "--png", "a.png"])
+        .unwrap()
+        .mode()
+        .unwrap_err();
+    common(&["--explore", "1", "--gui"]).unwrap().mode().unwrap_err();
+    common(&["--explore", "x"]).unwrap_err();
+}
+
+mod shrinking {
+    use zelazo_app::{App, Element, Space, Task, ViewCx};
+    use zelazo_test::Harness;
+    use zelazo_widgets::{button, column, dialog, muted};
+
+    use super::super::{CliError, Data, ExploreRequest, explore, explore_shrinking};
+
+    #[derive(Clone, Debug, PartialEq)]
+    enum Msg {
+        Add,
+        Trap,
+    }
+
+    #[derive(Default)]
+    struct Page {
+        count: u32,
+        trapped: bool,
+    }
+
+    impl App for Page {
+        type Msg = Msg;
+
+        fn update(&mut self, msg: Msg) -> Task<Msg> {
+            match msg {
+                Msg::Add => self.count += 1,
+                Msg::Trap => self.trapped = true,
+            }
+            Task::none()
+        }
+
+        fn view(&self, cx: &ViewCx) -> Element<Msg> {
+            let mut root = column(
+                cx,
+                "root",
+                Space::Md,
+                [
+                    button(cx, "add", "Add").on_press(Msg::Add),
+                    button(cx, "trap", "Trap").on_press(Msg::Trap),
+                    muted("count", format!("{}", self.count)),
+                ],
+            );
+            if self.trapped {
+                root = root.child(dialog(cx, "stuck", "Stuck", [muted("none", "Nothing to press")]));
+            }
+            root
+        }
+    }
+
+    fn request(shrink: bool, report: Option<std::path::PathBuf>) -> ExploreRequest {
+        ExploreRequest {
+            seed: Some(4),
+            steps: Some(200),
+            shrink,
+            report,
+            ..ExploreRequest::default()
+        }
+    }
+
+    #[test]
+    fn explore_shrinking_writes_the_shrunk_steps_and_a_test_that_replays_them() {
+        let dir = std::env::temp_dir().join(format!("zelazo-cli-shrink-{}", std::process::id()));
+        let build = || Harness::new(Page::default()).size(320, 240);
+        let Err(CliError::App(summary)) = explore_shrinking(build, &request(true, Some(dir.clone())), Data::Mock)
+        else {
+            panic!("the trap is an error");
+        };
+        assert!(
+            summary.contains("shrunk.json") && summary.contains("harness.replay"),
+            "{summary}"
+        );
+        let steps: Vec<zelazo_test::Action> =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("shrunk.json")).unwrap()).unwrap();
+        assert_eq!(steps, [zelazo_test::Action::Click { key: "trap".into() }]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn shrinking_needs_a_start_that_can_be_repeated_and_live_data_needs_live() {
+        let harness = Harness::new(Page::default()).size(320, 240);
+        assert!(matches!(
+            explore(harness, &request(true, None), Data::Mock),
+            Err(CliError::Usage(_))
+        ));
+        let harness = Harness::new(Page::default()).size(320, 240);
+        assert!(matches!(
+            explore(harness, &request(false, None), Data::Live),
+            Err(CliError::Usage(_))
+        ));
+    }
+}

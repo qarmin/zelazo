@@ -1,0 +1,413 @@
+mod driven;
+mod input;
+mod pump;
+mod theme;
+mod timers;
+mod views;
+mod windows;
+
+use std::collections::VecDeque;
+use std::fmt::Debug;
+use std::sync::Arc;
+
+pub use driven::{AnyMsg, Driven};
+pub use windows::WindowSpec;
+use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
+use zelazo_theme::{Theme, ThemeChoice};
+
+use crate::clock::Clock;
+use crate::cx::{TextMetrics, ViewCx};
+use crate::element::{Built, Element};
+use crate::event::{HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS};
+use crate::executor::{Executor, InlineExecutor};
+use crate::handlers::Handlers;
+use crate::inbox::Inbox;
+use crate::log::{MessageLog, Source};
+use crate::overrides::{OverrideError, Overrides};
+use crate::platform::{MemoryPlatform, Platform};
+use crate::task::{Task, Typed, WindowPicture};
+use crate::timer::Timer;
+
+type PictureAnswer<Msg> = Box<dyn FnOnce(WindowPicture) -> Msg + Send>;
+use crate::ui::UiStore;
+
+/// An application: one state, one message type, and two pure-looking functions. All state changes go through `update`.
+pub trait App: 'static {
+    type Msg: Clone + Debug + Send + 'static;
+
+    fn update(&mut self, msg: Self::Msg) -> Task<Self::Msg>;
+
+    fn view(&self, cx: &ViewCx) -> Element<Self::Msg>;
+
+    /// The windows to keep open besides the main one, each built by `window_view`; asked after every update. A window
+    /// the list drops is closed, one it adds is opened.
+    fn windows(&self) -> Vec<WindowSpec> {
+        Vec::new()
+    }
+
+    /// The view of a window `windows` lists.
+    fn window_view(&self, id: WindowId, cx: &ViewCx) -> Element<Self::Msg> {
+        let _ = (id, cx);
+        Element::container("window")
+    }
+
+    /// The user asked to close a window besides the main one: the message that says so, or `None` to keep it open.
+    fn window_closed(&self, id: WindowId) -> Option<Self::Msg> {
+        let _ = id;
+        None
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum DispatchError {
+    #[error("the view has no node with key {0}")]
+    UnknownNode(NodeKey),
+    #[error("node {0} is disabled and ignores events")]
+    Disabled(NodeKey),
+    #[error("node {key} has no handler for {event:?}")]
+    NoHandler { key: NodeKey, event: EventKind },
+    #[error("the handler of node {key} for {event:?} did not accept the event payload")]
+    Rejected { key: NodeKey, event: EventKind },
+}
+
+/// Longest chain of tasks that start tasks that `settle` follows before it gives up, so a loop cannot hang a test.
+const MAX_SETTLE_ROUNDS: usize = 10_000;
+
+/// Drives an [`App`]: rebuilds its view after each message (once for the task results one `pump` delivers), turns
+/// events into messages, runs tasks on an executor and records everything in a replayable log.
+pub struct Runtime<A: App> {
+    app: A,
+    built: Built<A::Msg>,
+    executor: Box<dyn Executor<A::Msg>>,
+    ui: UiStore,
+    log: MessageLog<A::Msg>,
+    clock: Clock,
+    cx: ViewCx,
+    platform: Box<dyn Platform>,
+    task_diagnostics: Diagnostics,
+    overrides: Overrides,
+    /// Messages waiting for the clock, with the time they are due; in the order they were set.
+    timers: Vec<Timer<A::Msg>>,
+    /// When the last build asked to be built again (`ViewCx::hovered_for` that is not due yet).
+    wake_at: Option<u64>,
+    /// The windows that owe a frame and hold the timers back (see `hold_timers`).
+    timers_held: Vec<WindowId>,
+    theme_revision: u64,
+    system: theme::SystemTheme,
+    /// How the view differs from the one `take_tree_changes` last answered for: not at all until it is built again.
+    changes: TreeChanges,
+    /// Microseconds spent building views since the runtime was made.
+    view_us: u64,
+    /// Where threads of the application's own send messages (see [`Inbox`]).
+    inbox: Option<Inbox<A::Msg>>,
+    /// What updates asked to be typed into the focused node; whoever turns keys into events (the harness, and
+    /// through it the window) takes it after every message.
+    typed: VecDeque<Typed>,
+    /// Updates waiting for the picture of the frame drawn after them; whoever renders gives it.
+    pictures: Vec<PictureAnswer<A::Msg>>,
+    /// The node the button is down on when it listens for holds: when it is told next, and what it was told so far.
+    held: Option<Held>,
+    /// The node the button is down on when it wants to hear the button go up.
+    released_on_up: Option<NodeKey>,
+    /// Builds of the view wait for `resume_views`; `stale` says one was asked for meanwhile.
+    views: views::Views,
+    windows: windows::Windows<A::Msg>,
+}
+
+/// Task results applied in one pump: how many, and the last theme they asked for.
+#[derive(Default)]
+struct Delivered {
+    count: usize,
+    theme: Option<ThemeChoice>,
+}
+
+impl Delivered {
+    fn add(&mut self, theme: Option<ThemeChoice>) {
+        self.count += 1;
+        if theme.is_some() {
+            self.theme = theme;
+        }
+    }
+}
+
+/// A press that may become, or already is, a hold.
+struct Held {
+    key: NodeKey,
+    pressed_ms: u64,
+    /// When the hold starts after the press: [`HOLD_MS`] or the node's own `hold_ms`.
+    start_ms: u64,
+    /// How many times the node was told: 0 before the hold started, 1 after `Started`, then one per repeat.
+    told: u32,
+}
+
+impl Held {
+    fn due_ms(&self) -> u64 {
+        let after = match self.told {
+            0 => self.start_ms,
+            told => self.start_ms + (HOLD_REPEAT_AFTER_MS - HOLD_MS) + u64::from(told - 1) * HOLD_REPEAT_EVERY_MS,
+        };
+        self.pressed_ms.saturating_add(after)
+    }
+}
+
+impl<A: App> Runtime<A> {
+    pub fn new(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock) -> Self {
+        let mut runtime = Self {
+            app,
+            built: Built::hollow(),
+            executor,
+            ui: UiStore::default(),
+            log: MessageLog::default(),
+            clock,
+            cx: ViewCx::default(),
+            platform: Box::new(MemoryPlatform::default()),
+            task_diagnostics: Diagnostics::default(),
+            overrides: Overrides::default(),
+            timers: Vec::new(),
+            wake_at: None,
+            timers_held: Vec::new(),
+            theme_revision: 0,
+            system: theme::SystemTheme::default(),
+            changes: TreeChanges::All,
+            view_us: 0,
+            inbox: None,
+            typed: VecDeque::new(),
+            pictures: Vec::new(),
+            held: None,
+            released_on_up: None,
+            views: views::Views::default(),
+            windows: windows::Windows::default(),
+        };
+        runtime.rebuild();
+        runtime
+    }
+
+    /// Deterministic setup for tests and headless runs: tasks run only when `pump` or `settle` is called.
+    pub fn with_inline_executor(app: A) -> Self {
+        Self::new(app, Box::new(InlineExecutor::new()), Clock::default())
+    }
+
+    /// Feeds a recorded log to a fresh application. Task results are in the log as their own entries, so the tasks that
+    /// the replayed updates return are dropped instead of being run a second time. Its live changes are not applied.
+    pub fn replay(app: A, log: &MessageLog<A::Msg>) -> Self {
+        let mut runtime = Self::with_inline_executor(app);
+        runtime.feed(log);
+        runtime
+    }
+
+    /// Like `replay`, into this runtime: the application, its log and the UI state start over, while the executor,
+    /// the clipboard, the theme and the text metrics stay. What a window needs, whose runtime was set up by the shell.
+    pub fn replay_into(&mut self, app: A, log: &MessageLog<A::Msg>) {
+        self.app = app;
+        self.log = MessageLog::default();
+        self.ui = UiStore::default();
+        self.forget_other_windows();
+        self.overrides = Overrides::default();
+        self.timers.clear();
+        self.rebuild();
+        self.feed(log);
+    }
+
+    fn feed(&mut self, log: &MessageLog<A::Msg>) {
+        for entry in &log.entries {
+            self.clock.set(entry.time_ms);
+            self.log.entries.push(entry.clone());
+            drop(self.app.update(entry.msg.clone()));
+            self.rebuild();
+        }
+    }
+
+    /// Counts the themes this runtime has been given: layout that depends on the theme is only reused while it stays.
+    pub fn theme_revision(&self) -> u64 {
+        self.theme_revision
+    }
+
+    /// The theme without copying it: what a frame holds on to while the view may change it.
+    pub fn shared_theme(&self) -> std::sync::Arc<Theme> {
+        self.cx.shared_theme()
+    }
+
+    pub fn theme(&self) -> &Theme {
+        self.cx.theme()
+    }
+
+    /// Makes the screen stand or move again (`ViewCx::still`) and rebuilds the views when that changes.
+    pub fn set_still(&mut self, still: bool) {
+        if self.cx.still() == still {
+            return;
+        }
+        for surface in &mut self.windows.others {
+            surface.set_still(still);
+        }
+        self.cx.set_still(still);
+        self.rebuild();
+    }
+
+    pub fn is_still(&self) -> bool {
+        self.cx.still()
+    }
+
+    /// Changes a node from outside the application: `patch` is a JSON merge patch of the node's own fields
+    /// (`OVERRIDABLE_FIELDS`), kept and applied to every view built from now on.
+    pub fn override_node(&mut self, key: &NodeKey, patch: serde_json::Value) -> Result<(), OverrideError> {
+        self.overrides.add(&self.built.node, key, patch.clone())?;
+        let change = crate::Live::Patch {
+            key: key.clone(),
+            patch,
+        };
+        self.log.push_live(self.clock.now_ms(), change);
+        self.rebuild_from_nothing();
+        Ok(())
+    }
+
+    /// Takes back the changes of one node, or of every node; returns whether there was anything to take back.
+    pub fn reset_overrides(&mut self, key: Option<&NodeKey>) -> bool {
+        let had = match key {
+            Some(key) => self.overrides.remove(key),
+            None => {
+                let had = !self.overrides.is_empty();
+                self.overrides.clear();
+                had
+            }
+        };
+        if had {
+            let change = crate::Live::Reset { key: key.cloned() };
+            self.log.push_live(self.clock.now_ms(), change);
+            self.rebuild_from_nothing();
+        }
+        had
+    }
+
+    pub fn overrides(&self) -> &Overrides {
+        &self.overrides
+    }
+
+    pub fn app(&self) -> &A {
+        &self.app
+    }
+
+    pub fn into_app(self) -> A {
+        self.app
+    }
+
+    pub fn node(&self) -> &Node {
+        &self.built.node
+    }
+
+    /// How the tree differs from the one this was last asked about; whoever keeps answers about the tree between
+    /// frames (the layout, the scene) must be the only one asking.
+    pub fn take_tree_changes(&mut self) -> TreeChanges {
+        std::mem::replace(&mut self.changes, TreeChanges::None)
+    }
+
+    pub fn handlers(&self) -> &Handlers<A::Msg> {
+        &self.built.handlers
+    }
+
+    /// Whether the last build asked where this node is scrolled to (`ViewCx::scroll`).
+    pub fn view_reads_scroll_of(&self, key: &NodeKey) -> bool {
+        self.cx.reads_scroll_of(key)
+    }
+
+    /// Whether the last build asked for the keyboard pan (`ViewCx::keyboard_pan`).
+    pub fn view_reads_keyboard_pan(&self) -> bool {
+        self.cx.reads_keyboard_pan()
+    }
+
+    /// Whether the last build asked where the pointer is (`ViewCx::pointer_over`).
+    pub fn view_reads_pointer(&self) -> bool {
+        self.cx.reads_pointer()
+    }
+
+    /// Whether the last build asked where the pointer is over this node.
+    pub fn view_reads_pointer_over(&self, key: &NodeKey) -> bool {
+        self.cx.reads_pointer_over(key)
+    }
+
+    pub fn view_diagnostics(&self) -> &Diagnostics {
+        &self.built.diagnostics
+    }
+
+    pub fn task_diagnostics(&self) -> &Diagnostics {
+        &self.task_diagnostics
+    }
+
+    /// Keeps a problem found while carrying out what an update asked for, next to those of its tasks.
+    pub fn report(&mut self, diagnostic: Diagnostic) {
+        self.task_diagnostics.push(diagnostic);
+    }
+
+    pub fn ui(&self) -> &UiStore {
+        &self.ui
+    }
+
+    pub fn ui_mut(&mut self) -> &mut UiStore {
+        &mut self.ui
+    }
+
+    pub fn log(&self) -> &MessageLog<A::Msg> {
+        &self.log
+    }
+
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
+    /// Gives views the text engine of the shell (see `ViewCx::caret_offsets`) and builds the view with it.
+    pub fn set_text_metrics(&mut self, metrics: Arc<dyn TextMetrics>) {
+        for surface in &mut self.windows.others {
+            surface.set_text_metrics(Arc::clone(&metrics));
+        }
+        self.cx.set_text_metrics(metrics);
+        self.rebuild();
+    }
+
+    pub fn platform(&mut self) -> &mut dyn Platform {
+        self.platform.as_mut()
+    }
+
+    /// Swaps the in-memory platform a runtime starts with for another one, such as the system's.
+    pub fn set_platform(&mut self, platform: Box<dyn Platform>) {
+        self.platform = platform;
+    }
+
+    pub fn pending_tasks(&self) -> usize {
+        self.executor.pending()
+    }
+
+    /// Sends a message that did not come from a node event (a timer, a test, a command from the control protocol).
+    pub fn send(&mut self, msg: A::Msg) {
+        self.apply(msg, Source::Direct);
+    }
+
+    /// The next input an update asked to be typed into the focused node (see [`Task::type_text`]).
+    pub fn take_typed(&mut self) -> Option<Typed> {
+        self.typed.pop_front()
+    }
+
+    /// Whether an update waits for the picture of the current frame (see [`Task::window_picture`]).
+    pub fn wants_window_picture(&self) -> bool {
+        !self.pictures.is_empty()
+    }
+
+    /// Gives the picture of the current frame to every update that asked for one; returns how many messages that was.
+    pub fn give_window_picture(&mut self, picture: &WindowPicture) -> usize {
+        let answers = std::mem::take(&mut self.pictures);
+        let given = answers.len();
+        for answer in answers {
+            self.apply(answer(picture.clone()), Source::Task);
+        }
+        given
+    }
+
+    /// When the next timer comes due on the clock, so a window can sleep until then and not a moment longer.
+    pub fn next_timer_ms(&self) -> Option<u64> {
+        self.timers
+            .iter()
+            .filter_map(Timer::due)
+            .chain(self.wake_at)
+            .chain(self.held.as_ref().map(Held::due_ms))
+            .chain(self.other_windows_wake_at())
+            .min()
+    }
+}

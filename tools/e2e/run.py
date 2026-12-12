@@ -1,0 +1,144 @@
+"""End-to-end scenarios in parallel: each scenario starts its own application process in `--stdio` mode (headless,
+no Xvfb, no socket shared with another), drives it through the control protocol and checks the answers. Workers take
+scenarios from one queue, the slowest first by the median of their earlier runs, so a run with -j N ends close to
+the longest scenario's time. Each scenario writes what it sent and got into its own directory; the outcome does not
+depend on N or on the order, as no two scenarios share a process.
+
+usage: python3 -I tools/e2e/run.py [-j N] [--out DIR] [SCENARIO.json ...]
+  (default: every tools/e2e/scenarios/*.json; the binaries are built first with `cargo build`)
+
+A scenario: {"format": 1, "name": "...", "package": "zelazo-example-gallery", "app": ["target/debug/gallery", "--stdio"],
+ "steps": [{"call": "input", "params": {...}, "expect": {"/result/message": "Pressed"}}, ...]}
+`expect` maps JSON pointers into the answer to the values they must hold; a step with "error": true must fail.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FORMAT = 1
+ANSWER_WITHIN = 60.0
+TIMES_KEPT = 9
+
+
+def pointer(document, path):
+    """The value at a JSON pointer, or KeyError."""
+    value = document
+    for part in path.split("/")[1:]:
+        part = part.replace("~1", "/").replace("~0", "~")
+        if isinstance(value, list):
+            value = value[int(part)]
+        else:
+            value = value[part]
+    return value
+
+
+def run_scenario(path, out):
+    started = time.monotonic()
+    with open(path) as file:
+        scenario = json.load(file)
+    name = scenario["name"]
+    folder = os.path.join(out, name)
+    os.makedirs(folder, exist_ok=True)
+    problems = []
+    if scenario.get("format") != FORMAT:
+        return {"name": name, "passed": False, "seconds": 0.0, "problems": [f"format {scenario.get('format')}"]}
+    app = [os.path.join(ROOT, scenario["app"][0])] + scenario["app"][1:]
+    with open(os.path.join(folder, "stderr.log"), "w") as errors, open(os.path.join(folder, "exchange.jsonl"), "w") as log:
+        process = subprocess.Popen(app, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True)
+        try:
+            for number, step in enumerate(scenario["steps"], start=1):
+                request = {"jsonrpc": "2.0", "id": number, "method": step["call"]}
+                if "params" in step:
+                    request["params"] = step["params"]
+                process.stdin.write(json.dumps(request) + "\n")
+                process.stdin.flush()
+                line = process.stdout.readline()
+                if not line:
+                    problems.append(f"step {number} ({step['call']}): the application ended")
+                    break
+                answer = json.loads(line)
+                log.write(json.dumps({"request": request, "answer": answer}) + "\n")
+                failed = "error" in answer
+                if failed != step.get("error", False):
+                    problems.append(f"step {number} ({step['call']}): {answer.get('error') or 'no error'}")
+                for path_in, wanted in step.get("expect", {}).items():
+                    try:
+                        found = pointer(answer, path_in)
+                    except (KeyError, IndexError, ValueError, TypeError):
+                        problems.append(f"step {number} ({step['call']}): nothing at {path_in}")
+                        continue
+                    if found != wanted:
+                        problems.append(f"step {number} ({step['call']}): {path_in} is {found!r}, not {wanted!r}")
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=ANSWER_WITHIN)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                problems.append("the application did not end when its input did")
+    seconds = time.monotonic() - started
+    return {"name": name, "passed": not problems, "seconds": round(seconds, 3), "problems": problems}
+
+
+def median(values):
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2] if ordered else 0.0
+
+
+def main(arguments):
+    jobs, out, paths = os.cpu_count() or 1, os.path.join(ROOT, "tmp", "e2e"), []
+    rest = iter(arguments)
+    for argument in rest:
+        if argument == "-j":
+            jobs = int(next(rest))
+        elif argument == "--out":
+            out = next(rest)
+        else:
+            paths.append(argument)
+    if not paths:
+        folder = os.path.join(ROOT, "tools", "e2e", "scenarios")
+        paths = sorted(os.path.join(folder, name) for name in os.listdir(folder) if name.endswith(".json"))
+    packages = sorted({json.load(open(path)).get("package") for path in paths} - {None})
+    build = ["cargo", "build", "-q"] + [flag for package in packages for flag in ("-p", package)]
+    if subprocess.run(build, cwd=ROOT).returncode != 0:
+        print("FAILED: the applications do not build")
+        return 2
+    times_file = os.path.join(out, "times.json")
+    times = json.load(open(times_file)) if os.path.exists(times_file) else {}
+    name_of = {path: json.load(open(path))["name"] for path in paths}
+    # The slowest first: the last one to start is then a short one, and the run ends near its longest scenario.
+    paths.sort(key=lambda path: -median(times.get(name_of[path], [])))
+    run = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
+    folder = os.path.join(out, run)
+    os.makedirs(folder, exist_ok=True)
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        results = list(pool.map(lambda path: run_scenario(path, folder), paths))
+    wall = time.monotonic() - started
+    results.sort(key=lambda result: result["name"])
+    for result in results:
+        kept = times.get(result["name"], []) + [result["seconds"]]
+        times[result["name"]] = kept[-TIMES_KEPT:]
+    with open(times_file, "w") as file:
+        json.dump(times, file, indent=2, sort_keys=True)
+    report = {"format": FORMAT, "jobs": jobs, "seconds": round(wall, 3), "results": results}
+    with open(os.path.join(folder, "report.json"), "w") as file:
+        json.dump(report, file, indent=2)
+    lines = [f"# e2e {run}: {sum(r['passed'] for r in results)} of {len(results)} passed, {wall:.1f} s with -j {jobs}", ""]
+    lines += ["| scenario | result | seconds |", "| --- | --- | --- |"]
+    lines += [f"| {r['name']} | {'ok' if r['passed'] else 'FAILED'} | {r['seconds']} |" for r in results]
+    for result in results:
+        lines += [f"- {result['name']}: {problem}" for problem in result["problems"]]
+    with open(os.path.join(folder, "report.md"), "w") as file:
+        file.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    print(f"report: {os.path.relpath(folder, ROOT)}/report.md")
+    return 0 if all(result["passed"] for result in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

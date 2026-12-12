@@ -1,0 +1,26 @@
+# Debuggability of iced 0.14
+
+## What the toolkit offers (all verified by running unless marked)
+| need | facility | notes |
+|---|---|---|
+| per-frame timing, CPU stages | `debug` cargo feature (`iced/debug`): `iced_debug` records spans Boot / Update / View / Layout / Interact / Draw / Prepare(primitive) / Render(primitive) / Present, plus tasks spawned, subscriptions tracked, layers rendered, per message | spans go over a local TCP socket (`iced_beacon`) to the external tool **comet** (`iced_comet`), nothing is shown in the app itself. `cargo install --locked --git https://github.com/iced-rs/comet` (about 3 min build, binary `iced_comet`). Run `iced_comet`, then the app built with `--features debug`: comet showed Update / View / Layout / Draw / Present timelines with a rolling graph and a LIVE slider (screenshot `comet-screenshot.png`; tabs Overview, Update, Present, Custom). In-app: F12 asks the app to launch/quit comet (and offers to install it); with no comet there is only a 2 s startup toast. I could not reproduce F12 in Xvfb with `xdotool key` (probably focus), launching `iced_comet` manually worked. |
+| custom timings | `iced::debug::time("name")` / `time_with` (feature `debug`) | show in comet's Custom tab |
+| time travel | feature `time-travel` (needs `Message: Clone + Debug`) | built and run OK (`cargo build --features debug,time-travel`); comet lists messages and lets you rewind the app to any message (update replays recorded messages). Rewinding disables side effects only through your own purity: tasks are not re-run. I did not drive the rewind UI. |
+| hot reload | feature `hot` | see LIVE.md (did not work here) |
+| what was repainted (dirty rects) | tiny-skia renderer computes damage regions per frame (`iced_graphics::damage`, layer diff against the previous buffers by `buffer.age()`), wgpu repaints the whole surface every frame | **not exposed** by any public API or feature. I patched `iced_tiny_skia` (vendored copy `patches/iced_tiny_skia`, +17 lines in `window/compositor.rs`, applied with `cargo --config 'patch.crates-io.iced_tiny_skia.path=...'`, script `scripts/damage.sh`): `ICED_DAMAGE_DEBUG=1` prints `damage rects=N area=P%` per presented frame, `=outline` also draws magenta boxes (see `damage-widgets.png`, `damage-list.png`). Because softbuffer reuses old buffers the outlines from earlier frames stay visible: it is a "what was touched" trail, not a single frame. |
+| draw calls / vertices / quads per frame | none public | tiny-skia: quad/text/image/primitive counts live in private `Layer` vectors; wgpu: private `Layer` + `Pipeline` counters (only `layers_rendered` reaches comet). Patch to expose a count: about 10 lines in `iced_wgpu::Renderer::draw`/`iced_tiny_skia::Renderer::draw`. |
+| GPU time | none | no timestamp queries in iced_wgpu; wgpu validation/profiling only via external tools (RenderDoc, Tracy not wired) |
+| layout bounds overlay, hit testing | none stock | my `--debug-overlay` (src/probe.rs) draws every layout node's bounds (outlines coloured by depth), the innermost node under the cursor with its size/depth, node count; implemented by walking `Layout::children()` in a root wrapper widget, ~60 lines. This only sees nodes the widgets put in their layout tree (e.g. no sub-widget parts of text_input) |
+| inspector (widget tree) | `iced_selector`/`iced_test` operations | `Operation` traversal gives containers, text, text_input, focusable, scrollable, custom (no widget type names). Used in tests, see TESTING.md. No live inspector |
+| what covers what (z-order) | none | layers (`Renderer::with_layer`) and overlays exist; no tool shows them. `--debug-overlay` outlines help only for layout, not for stacking |
+| frame timing in-app | my `Probe` widget (src/probe.rs) | frame CPU = widget `update`(RedrawRequested) + `draw` recording; excludes view build, layout (accumulated separately), rasterisation/GPU submit and present. For the real per-frame cost use `frame_interval_ms` in continuously redrawing phases |
+| idle verification | `draws_total` note in every JSON | iced redraws only after an event/message/requested redraw; idle form = 3 draws in the first 150 ms then none |
+
+## `--debug-overlay`
+Implemented for every scenario (`--debug-overlay`): top-right panel with frame ms last/avg/max, a 120-frame bar graph (green under 16.7 ms, red above, yellow 16.7 ms line), draws, redraws in the last second, layout node count, average view and layout ms, plus cursor hit node, and layout outlines over the whole UI. Screenshot: `results/iced-list-cpu-overlay-1.png`.
+Cost of the overlay itself (list scenario, 10 s): tiny-skia **10 frames in 10 s** instead of ~150 (the overlay adds ~10 full-window outline quads and a text panel; each frame then changes many damage rects, and the same tiny-skia clip-mask cost as in REPORT.md applies); wgpu 978-1485 frames vs 2575-2617 without overlay.
+
+## Impossible without patching iced
+- Per-frame dirty rects / draw-call / vertex counts to the app: ~10-20 lines per renderer (done for tiny-skia damage in `patches/`, 17 lines).
+- GPU timings: needs wgpu timestamp queries in `iced_wgpu` (~100+ lines: query set, resolve buffer, readback).
+- Stacking/hit-test inspector: would need hooks in `UserInterface` (core) to record the overlay/layer stack; not small.

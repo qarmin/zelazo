@@ -1,0 +1,13 @@
+[package]
+name = "cosmic-text"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cosmic-text = "0.19"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1

@@ -1,0 +1,170 @@
+use std::num::NonZeroU8;
+
+use serde::{Deserialize, Serialize};
+
+use crate::style::Token;
+
+/// Where text stands along one axis of its box.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAlign {
+    #[default]
+    Start,
+    Center,
+    End,
+}
+
+/// Which way text runs, and the rows of a box (`dir` in HTML): a right-to-left area sets a badge "999+" as "+999"
+/// and starts its rows at the right.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WritingDirection {
+    #[default]
+    Ltr,
+    Rtl,
+}
+
+/// What happens to text wider than its box.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextOverflow {
+    /// It breaks into lines.
+    #[default]
+    Wrap,
+    /// One line, cut at the edge of the box.
+    Clip,
+    /// One line that ends in an ellipsis where it would leave the box.
+    Ellipsis,
+    /// One line drawn whole however small its box: past its edges, above and below a box shorter than the line, as
+    /// Qt and egui paint a label; the box keeps its size and is not reported for it.
+    Visible,
+    /// It breaks into lines, at most this many; the last one ends in an ellipsis when the text goes on (egui's
+    /// `max_rows`, CSS `line-clamp`).
+    EllipsisAfter(NonZeroU8),
+}
+
+impl TextOverflow {
+    /// The kind of overflow, without the number of lines.
+    pub const fn bits(self) -> u8 {
+        match self {
+            Self::Wrap => 0,
+            Self::Clip => 1,
+            Self::Ellipsis => 2,
+            Self::Visible => 3,
+            Self::EllipsisAfter(_) => 4,
+        }
+    }
+
+    /// Whether the text breaks into lines.
+    pub const fn wraps(self) -> bool {
+        matches!(self, Self::Wrap | Self::EllipsisAfter(_))
+    }
+
+    /// The most lines shown; 0 for no limit.
+    pub const fn max_lines(self) -> u8 {
+        match self {
+            Self::EllipsisAfter(lines) => lines.get(),
+            Self::Wrap | Self::Clip | Self::Ellipsis | Self::Visible => 0,
+        }
+    }
+}
+
+/// How a text node sets its text in its box. A text node is as large as its text unless layout says otherwise
+/// (a fixed size, a stretch): only then is there room to align in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TextPlacement {
+    /// Every line, across the box.
+    pub align: TextAlign,
+    /// All the lines together, down the box.
+    pub vertical: TextAlign,
+    pub overflow: TextOverflow,
+    /// The base direction of the text; the nearest node above that names one when not given (`Style::direction`),
+    /// else left to right. Under right to left, `Start` is the right edge.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<WritingDirection>,
+}
+
+impl TextPlacement {
+    pub const CENTER: Self = Self {
+        align: TextAlign::Center,
+        vertical: TextAlign::Center,
+        overflow: TextOverflow::Wrap,
+        direction: None,
+    };
+
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's skip_serializing_if hands over a reference"
+    )]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Two bytes that tell every placement apart: how it aligns and overflows, and the most lines it shows.
+    pub const fn bits(self) -> u16 {
+        (self.align as u16 | (self.vertical as u16) << 2 | (self.overflow.bits() as u16) << 4)
+            | (matches!(self.direction, Some(WritingDirection::Rtl)) as u16) << 7
+            | (self.overflow.max_lines() as u16) << 8
+    }
+}
+
+/// A color for the bytes `start..end` of a text node's text, over its foreground; a later span wins where two
+/// overlap. A glyph takes the color of the byte its cluster starts at.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextSpan {
+    pub start: u32,
+    pub end: u32,
+    pub color: Token,
+}
+
+impl TextSpan {
+    pub fn new(range: std::ops::Range<usize>, color: impl Into<Token>) -> Self {
+        let byte = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+        Self {
+            start: byte(range.start),
+            end: byte(range.end),
+            color: color.into(),
+        }
+    }
+}
+
+/// Lines across a text node's text in its color, as CSS `text-decoration-line`: the underline at the font's underline
+/// position, the line-through two thirds of the ascent down from the top of the text (as Chrome, not at the `OS/2`
+/// strikeout), both as thick as the font's underline, each over the width of every line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TextDecoration {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub underline: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub line_through: bool,
+}
+
+impl TextDecoration {
+    pub const NONE: Self = Self {
+        underline: false,
+        line_through: false,
+    };
+    pub const UNDERLINE: Self = Self {
+        underline: true,
+        line_through: false,
+    };
+    pub const LINE_THROUGH: Self = Self {
+        underline: false,
+        line_through: true,
+    };
+
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's skip_serializing_if hands over a reference"
+    )]
+    pub fn is_none(&self) -> bool {
+        *self == Self::NONE
+    }
+
+    pub const fn bits(self) -> u8 {
+        self.underline as u8 | (self.line_through as u8) << 1
+    }
+}

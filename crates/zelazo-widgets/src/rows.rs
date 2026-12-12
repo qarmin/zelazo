@@ -1,0 +1,136 @@
+use zelazo_app::Element;
+use zelazo_ir::{Dimension, Edges, LayoutStyle, Position, Role, Size};
+
+/// The height of a block of rows grows in steps of this many rows.
+const ROWS_OF_ROOM: usize = 8;
+
+/// The built rows of a long content, from `first` on. Far down a list of millions of rows no f32 can hold a row's
+/// top, so the block sits at the f32 just above the true top of `first` and the small offsets of its rows carry the
+/// rest; with the layout's f64 scrolling every row lands on its exact pixel.
+pub struct RowBlock {
+    top: f32,
+    remainder: f32,
+    first: usize,
+    row_height: f32,
+    /// Rows of the whole content, when the block may take room past its rows before its end.
+    total: Option<usize>,
+}
+
+impl RowBlock {
+    pub fn new(first: usize, row_height: f32) -> Self {
+        let exact = first as f64 * f64::from(row_height);
+        let mut top = exact as f32;
+        if f64::from(top) > exact {
+            top = top.next_down();
+        }
+        Self {
+            top,
+            remainder: (exact - f64::from(top)) as f32,
+            first,
+            row_height,
+            total: None,
+        }
+    }
+
+    /// The content has `total` rows: before its end the block keeps its size while the list scrolls on (see
+    /// [`Self::element_of_rows`]).
+    #[must_use]
+    pub fn within(mut self, total: usize) -> Self {
+        self.total = Some(total);
+        self
+    }
+
+    /// Where row `index` starts inside the block.
+    pub fn row_top(&self, index: usize) -> f32 {
+        index.saturating_sub(self.first) as f32 * self.row_height + self.remainder
+    }
+
+    pub fn element<Msg: 'static>(&self, key: String, rows: Vec<Element<Msg>>) -> Element<Msg> {
+        let count = rows.len();
+        self.element_of_rows(key, rows, count)
+    }
+
+    /// The block of `children` that take `rows` rows together (a child can be several rows high). Before the end of
+    /// a content `within` names it has room for a few rows more and for any remainder at its top, so its size stays
+    /// the same while the list scrolls on and the number of rows on screen goes up and down by one: a row's solved
+    /// layout, which depends on the size of the block it is in, is kept while the row is on screen.
+    pub fn element_of_rows<Msg: 'static>(&self, key: String, children: Vec<Element<Msg>>, rows: usize) -> Element<Msg> {
+        let slack = self.top.next_up() - self.top;
+        let padded = rows.next_multiple_of(ROWS_OF_ROOM);
+        let before_the_end = self.total.is_some_and(|total| self.first + padded < total);
+        let (rows, room) = if before_the_end && slack <= self.row_height {
+            (padded, slack)
+        } else {
+            (rows, self.remainder)
+        };
+        let height = rows as f32 * self.row_height + room;
+        Element::new(key, Role::Group)
+            .layout(LayoutStyle {
+                position: Position::Absolute,
+                inset: Edges {
+                    top: Some(self.top),
+                    left: Some(0.0),
+                    right: Some(0.0),
+                    bottom: None,
+                },
+                size: Size {
+                    width: Dimension::Auto,
+                    height: Dimension::Px(height),
+                },
+                ..LayoutStyle::default()
+            })
+            .with_children(children)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_block_top_plus_a_row_offset_is_the_exact_row_top() {
+        let block = RowBlock::new(9_876_541, 20.0);
+        let top = f64::from(block.top) + f64::from(block.row_top(9_876_543));
+        assert_eq!(top, 9_876_543.0 * 20.0);
+        assert!(block.remainder >= 0.0 && block.remainder < 16.0, "{}", block.remainder);
+        assert_eq!(
+            RowBlock::new(3, 20.0).row_top(4),
+            20.0,
+            "near the top nothing is left over"
+        );
+    }
+
+    #[test]
+    fn a_block_keeps_its_height_while_it_scrolls_and_fits_the_content_at_the_end() {
+        let height = |block: RowBlock, rows: usize| {
+            let built = block.element::<()>(
+                "rows".to_owned(),
+                (0..rows).map(|i| Element::container(format!("r{i}"))).collect(),
+            );
+            match built.build().node.layout.size.height {
+                Dimension::Px(height) => height,
+                other => panic!("{other:?}"),
+            }
+        };
+        let heights: Vec<f32> = [(1000, 37), (1015, 38), (1031, 37), (9_876_541, 38)]
+            .map(|(first, rows)| height(RowBlock::new(first, 26.0).within(10_000_000), rows))
+            .into();
+        assert!(
+            heights
+                .windows(2)
+                .take(2)
+                .all(|pair| pair[0].to_bits() == pair[1].to_bits()),
+            "{heights:?}"
+        );
+        assert!(heights[0] >= 38.0 * 26.0, "{heights:?}");
+        assert_eq!(
+            height(RowBlock::new(9_999_963, 26.0).within(10_000_000), 37),
+            37.0 * 26.0 + RowBlock::new(9_999_963, 26.0).remainder
+        );
+        assert_eq!(
+            height(RowBlock::new(1000, 26.0), 37),
+            37.0 * 26.0,
+            "without the total, the rows alone"
+        );
+    }
+}

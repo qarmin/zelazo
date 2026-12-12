@@ -1,0 +1,128 @@
+"""End-to-end check of the table in a real window: file_table runs under X (Xvfb in tools/test_window_xvfb.sh) with a
+made-up listing of 200 000 files. xdotool drags a column grip, turns the wheel over the rows and presses keys; the
+control socket checks the application state and the tree after each step.
+
+usage: file_table_e2e.py FILE_TABLE_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
+"""
+import base64
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from live import fail, wait  # noqa: E402
+import live  # noqa: E402
+
+TITLE = "zelazo files"
+
+
+def settled(call):
+    last, since = None, time.time()
+    while time.time() - since < 0.4:
+        now = call("window")
+        if now != last:
+            last, since = now, time.time()
+        time.sleep(0.05)
+    return last
+
+
+def assert_screen_is_reference(call, work, step):
+    """The X screen against the reference CPU frame: exact for the CPU renderer, glyph edges aside for the GPU."""
+    counters = settled(call)
+    width, height = counters["width"], counters["height"]
+    png = os.path.join(work, f"reference-{step}.png")
+    with open(png, "wb") as file:
+        file.write(base64.b64decode(call("screenshot")["data_base64"]))
+    reference = subprocess.run(["convert", png, "-depth", "8", "rgb:-"], check=True, capture_output=True).stdout
+    shown = subprocess.run(
+        ["import", "-window", "root", "-crop", f"{width}x{height}+0+0", "-depth", "8", "rgb:-"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    if len(shown) != len(reference):
+        fail(f"{step}: {len(shown)} bytes on screen, {len(reference)} in the reference")
+    deltas = [abs(a - b) for a, b in zip(shown, reference)]
+    worst = max(deltas)
+    share = 100.0 * sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > 24) / (width * height)
+    if worst > 72 or share > 0.5:
+        subprocess.run(["import", "-window", "root", os.path.join(work, f"shown-{step}.png")], check=False)
+        fail(f"{step}: the screen differs from the reference frame (worst {worst}, {share:.3f}% of pixels), see {work}")
+
+
+def main(binary, work):
+    process, call = live.launch(binary, work, "file_table", ["--synthetic", "200000"])
+    try:
+        def node(key):
+            return next((n for n in call("tree")["nodes"] if n["key"] == key), None)
+
+        wait(lambda: node("files-row-0") is not None and call("window")["presented_frames"] > 0, "the listing")
+        scale = call("window")["scale"]
+        window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
+        subprocess.check_call(["xdotool", "windowfocus", window_id])
+
+        def at(rect):
+            return int((rect["x"] + rect["width"] / 2) * scale), int((rect["y"] + rect["height"] / 2) * scale)
+
+        def xdo(*arguments):
+            subprocess.check_call(["xdotool", *arguments])
+
+        grip = node("files-resize-name")["rect"]
+        size_before = node("files-head-size")["rect"]["x"]
+        x, y = at(grip)
+        xdo("mousemove", "--window", window_id, str(x), str(y), "mousedown", "1")
+        for step in range(1, 7):
+            xdo("mousemove", "--window", window_id, str(x + step * 10), str(y))
+            time.sleep(0.03)
+        xdo("mouseup", "1")
+        wait(lambda: node("files-head-size")["rect"]["x"] >= size_before + 59, "the column to widen by the drag")
+        print("ok     dragging the grip widened the first column by 60 px")
+
+        body = node("files-body")["rect"]
+        bx, by = at(body)
+        # A selected row first: the table must still follow the wheel, not keep building the rows around it.
+        xdo("mousemove", "--window", window_id, str(bx), str(by), "click", "1")
+        wait(lambda: any(n["key"].startswith("files-row-") and n.get("state", {}).get("selected")
+                         for n in call("tree")["nodes"]), "a click to select a row")
+        xdo("click", "--repeat", "40", "--delay", "5", "5")
+        wait(lambda: (node("files-body").get("scroll") or {}).get("offset_y", 0) > 0, "the wheel to scroll the rows")
+        assert_screen_is_reference(call, work, "wheel")
+        # The reference frame comes from the same display list, so it cannot show missing rows: count them.
+        tree = call("tree")["nodes"]
+        top, bottom = body["y"], body["y"] + body["height"]
+        shown = [n for n in tree if n["key"].startswith("files-row-") and top - 26 < n["rect"]["y"] < bottom]
+        if len(shown) < int(body["height"] // 26):
+            fail(f"after the wheel only {len(shown)} rows are on the visible part of the table")
+        print("ok     with a row selected, the wheel scrolls the rows and the screen shows them")
+
+        # A folder in the tree narrows the table to its files.
+        folder = node("folders-row-2")["rect"]
+        fx, fy = at(folder)
+        xdo("mousemove", "--window", window_id, str(fx + 40), str(fy), "click", "1")
+        wait(lambda: node("folders-row-2")["state"].get("selected"), "a click to select a folder")
+        name = node("folders-row-2-label")
+        print(f"ok     the folder tree selects {name['text']!r}")
+
+        bx, by = at(node("files-body")["rect"])
+        xdo("mousemove", "--window", window_id, str(bx), str(by), "click", "1")
+        xdo("key", "End")
+        def last_selected():
+            rows = [n for n in call("tree")["nodes"] if n["key"].startswith("files-row-") and n["key"].count("-") == 2]
+            if not rows:
+                return False
+            last = max(rows, key=lambda n: int(n["key"].rsplit("-", 1)[1]))
+            return last.get("state", {}).get("selected", False)
+
+        wait(last_selected, "End to select the last file of the folder")
+        print("ok     End in the narrowed table works")
+        if call("window")["missing_media"] != 0:
+            fail("unexpected placeholders")
+    finally:
+        live.stop(process)
+    print("file table e2e passed")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        fail(__doc__)
+    main(sys.argv[1], sys.argv[2])

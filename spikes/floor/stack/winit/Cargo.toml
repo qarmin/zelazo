@@ -1,0 +1,13 @@
+[package]
+name = "winit"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+winit = "0.30"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1

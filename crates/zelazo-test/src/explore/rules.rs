@@ -1,0 +1,117 @@
+use serde::{Deserialize, Serialize};
+use zelazo_ir::{Diagnostic, Layer, NodeKey};
+
+use crate::tree::{TreeDump, TreeNode};
+
+/// Which check a problem broke.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rule {
+    /// A diagnostic the harness policy fails on, a stale memory or a repaint that differs from a full render.
+    Framework,
+    /// The view or an update panicked.
+    Panic,
+    /// The keyboard focus is on a node that is hidden or disabled.
+    FocusOnUnusable,
+    /// A modal is open and nothing in it can be pressed or hears a key: no way out.
+    ModalWithoutExit,
+    /// A control was pressed, sent no message and nothing on screen changed.
+    DeadControl,
+    /// The application's own check over its state.
+    App,
+    /// Neither Tab, Shift+Tab nor Escape and Tab move the focus away from this control: a keyboard trap.
+    KeyboardTrap,
+    /// A control looks destructive (its words, the danger color) and is not marked `Element::destructive`.
+    UnmarkedDestructive,
+    /// On live data the run did not start: controls on the first screen look destructive and are not marked.
+    Refused,
+}
+
+impl Rule {
+    /// A warning is reported but does not end the run.
+    pub fn is_warning(self) -> bool {
+        matches!(self, Self::DeadControl | Self::UnmarkedDestructive)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Problem {
+    /// The step after which it was seen, counted from 0; `None` before the first step.
+    pub step: Option<usize>,
+    pub rule: Rule,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<NodeKey>,
+    pub detail: String,
+}
+
+impl Problem {
+    pub(crate) fn new(step: Option<usize>, rule: Rule, node: Option<NodeKey>, detail: String) -> Self {
+        Self {
+            step,
+            rule,
+            node,
+            detail,
+        }
+    }
+}
+
+pub(crate) fn framework(step: Option<usize>, failures: &[Diagnostic]) -> Vec<Problem> {
+    failures
+        .iter()
+        .map(|found| {
+            Problem::new(
+                step,
+                Rule::Framework,
+                None,
+                format!("{} {} at {:?}", found.code.as_str(), found.message, found.node),
+            )
+        })
+        .collect()
+}
+
+pub(crate) fn ui(step: Option<usize>, tree: &TreeDump) -> Vec<Problem> {
+    let mut found = Vec::new();
+    if let Some(node) = tree.nodes.iter().find(|node| node.focused)
+        && (!node.visible || node.state.disabled)
+    {
+        let why = if node.state.disabled { "disabled" } else { "hidden" };
+        found.push(Problem::new(
+            step,
+            Rule::FocusOnUnusable,
+            Some(node.key.clone()),
+            format!("the focus is on a {why} node"),
+        ));
+    }
+    if let Some(modal) = top_modal(tree)
+        && !tree
+            .nodes
+            .iter()
+            .any(|node| node.idx.starts_with(&modal.idx) && usable(node) && node.interactive)
+    {
+        found.push(Problem::new(
+            step,
+            Rule::ModalWithoutExit,
+            Some(modal.key.clone()),
+            "an open modal has nothing enabled to press or to hear a key".to_owned(),
+        ));
+    }
+    found
+}
+
+/// Shown, enabled and inside the window: what a person can see and use, wherever it lies under other nodes.
+pub(crate) fn usable(node: &TreeNode) -> bool {
+    node.visible && node.on_screen && !node.state.disabled && !node.rect.is_empty()
+}
+
+/// The last outermost visible node on the modal layer: the dialog on top.
+pub(crate) fn top_modal(tree: &TreeDump) -> Option<&TreeNode> {
+    tree.nodes.iter().rev().find(|node| {
+        node.visible
+            && node.layer == Layer::Modal
+            && node
+                .parent
+                .and_then(|parent| tree.nodes.get(parent))
+                .is_none_or(|parent| parent.layer != Layer::Modal)
+    })
+}
