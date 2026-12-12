@@ -182,7 +182,8 @@ impl App for Editor {
                 button(cx, "add", "Add node").on_press(Msg::Add),
                 button(cx, "delete", "Delete")
                     .kind(ButtonKind::Secondary)
-                    .on_press(Msg::DeleteSelected),
+                    .on_press(Msg::DeleteSelected)
+                    .destructive(),
             ],
         );
         let mut items = Vec::new();
