@@ -1,5 +1,5 @@
-pub mod snapshot_helpers;
 pub mod picture;
+pub mod snapshot_helpers;
 
 use std::io::{Cursor, Write};
 use std::sync::Arc;
