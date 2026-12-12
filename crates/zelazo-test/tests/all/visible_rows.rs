@@ -7,23 +7,30 @@ use zelazo_widgets::{column, label, virtual_list};
 #[derive(Clone, Debug)]
 enum Msg {
     Visible(Range<usize>),
+    Toggle,
 }
 
 #[derive(Default)]
 struct Thumbnails {
     told: Vec<Range<usize>>,
+    hidden: bool,
 }
 
 impl App for Thumbnails {
     type Msg = Msg;
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
-        let Msg::Visible(rows) = msg;
-        self.told.push(rows);
+        match msg {
+            Msg::Visible(rows) => self.told.push(rows),
+            Msg::Toggle => self.hidden = !self.hidden,
+        }
         Task::none()
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        if self.hidden {
+            return Element::container("empty");
+        }
         let list = virtual_list(cx, "files", "Files", 1000, 20.0)
             .build(|i| label(&format!("name{i}"), format!("File {i}")))
             .on_visible(Msg::Visible);
@@ -53,4 +60,16 @@ fn the_application_hears_the_rows_in_view_when_scrolled_and_resized_but_not_when
     let taller = h.app().told.last().cloned().unwrap();
     assert_eq!(taller.start, 100);
     assert!(taller.end > scrolled.end + 5, "{scrolled:?} {taller:?}");
+}
+
+#[test]
+fn a_list_that_comes_back_is_told_its_rows_again() {
+    let mut h = Harness::new(Thumbnails::default()).size(300, 240);
+    h.tree().unwrap();
+    let before = h.app().told.len();
+    h.runtime_mut().send(Msg::Toggle);
+    h.tree().unwrap();
+    h.runtime_mut().send(Msg::Toggle);
+    h.tree().unwrap();
+    assert_eq!(h.app().told.len(), before + 1, "{:?}", h.app().told);
 }

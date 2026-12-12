@@ -125,6 +125,10 @@ impl<A: App> Runtime<A> {
     /// whether it told anyone.
     fn tell_visible(&mut self) -> bool {
         let mut told = false;
+        // A list that left the view is told its rows again when it comes back.
+        let handlers = &self.built.handlers;
+        self.visible_told
+            .retain(|key, _| handlers.contains_key(&(key.clone(), EventKind::Visible)));
         for (key, rows) in self.cx.take_visible() {
             let handler = self.built.handlers.get(&(key.clone(), EventKind::Visible));
             if handler.is_none() || self.visible_told.get(&key) == Some(&rows) {

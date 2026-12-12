@@ -14,7 +14,7 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 ## Needs of applications (found porting a file manager)
 
 - `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key (the design is `OPEN_QUESTIONS.md` 26).
-- Outgoing file drag (dragging files out of the window into a file manager; `on_files` only receives), `x-special/gnome-copied-files` next to the file clipboard's `text/uri-list` (Nautilus pastes only that, and a cut), and a native file chooser.
+- Outgoing file drag (dragging files out of the window into a file manager; `on_files` only receives), `x-special/gnome-copied-files` next to the file clipboard's `text/uri-list` (Nautilus pastes only that, and a cut), and a native file chooser (the choice of backend is `OPEN_QUESTIONS.md` 28).
 - `table`: whole rows of the application's own (a row element, still virtualized), beyond custom cells.
 - Optional fallback fonts for CJK and emoji (a Noto subset behind a cargo feature, or an explicit fontconfig fallback), so a file name in any script draws without the user having such fonts; `MissingGlyph` is reported today.
 - The minimum size of a `split_view` pane from its content (its min-content size) instead of a number: `limits` and `keep_second` take pixels.
