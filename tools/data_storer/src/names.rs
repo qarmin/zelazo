@@ -114,10 +114,7 @@ mod tests {
 
     #[test]
     fn tags_are_normalized() {
-        assert_eq!(
-            normalize_tags(["APP", " egui ", "app", ""]).unwrap(),
-            ["app", "egui"]
-        );
+        assert_eq!(normalize_tags(["APP", " egui ", "app", ""]).unwrap(), ["app", "egui"]);
         normalize_tags(["two words"]).unwrap_err();
     }
 
