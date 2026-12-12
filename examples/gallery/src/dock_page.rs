@@ -23,14 +23,11 @@ fn content(panel: &str) -> Element<Msg> {
     let text = match panel {
         "files" => "src/\n  main.rs\n  lib.rs\nCargo.toml",
         "main" => "fn main() {\n    println!(\"zelazo\");\n}",
-        "notes" => "Drag a tab onto another group's tabs to join it, or onto its edge to split it.",
+        "notes" => "Drag a tab onto another group's tabs\nto join it, or onto its edge to split it.",
         "output" => "Compiling zelazo v0.1.0\nFinished in 0.7 s",
         "problems" => "No problems",
         other => other,
     };
-    if panel == "notes" {
-        return muted(&format!("{panel}-text"), text);
-    }
     // A dock group can be dragged narrower than a line; ellipsis keeps the line from overflowing its box (W-LAYOUT-003).
     let mut lines = Element::container(format!("{panel}-text")).layout(LayoutStyle {
         direction: FlexDirection::Column,

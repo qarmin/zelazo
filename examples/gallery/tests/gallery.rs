@@ -202,7 +202,7 @@ fn a_tab_let_go_outside_the_dock_opens_its_panel_in_a_window_and_closing_it_brin
     let window = zelazo_widgets::FIRST_DOCK_WINDOW;
     assert!(h.windows().contains(&window), "{:?}", h.windows());
     assert!(h.select_window(window));
-    h.rect("notes-text").unwrap();
+    h.rect("notes-text-0").unwrap();
     h.assert_clean();
     assert!(h.select_window(zelazo_ir::WindowId::MAIN));
     assert!(h.close_window(window));
