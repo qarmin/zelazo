@@ -121,6 +121,8 @@ impl TreeView<'_> {
         });
         let scroll_y = wanted.map_or(scroll.y, |(_, y)| y);
         let visible = visible_rows(self.rows.len(), row, viewport, scroll_y, OVERSCAN);
+        self.cx
+            .report_visible(&self.key, visible_rows(self.rows.len(), row, viewport, scroll_y, 0));
         let block = RowBlock::new(visible.start, self.row_height).within(self.rows.len());
         let touched = self.touched_row(scroll.y);
         let built: Vec<Element<Msg>> = visible

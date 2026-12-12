@@ -111,3 +111,46 @@ fn a_table_tells_the_rows_in_view_too() {
     h.tree().unwrap();
     assert_eq!(h.app().told.last().map(|rows| rows.start), Some(100));
 }
+
+#[derive(Default)]
+struct Folders {
+    told: Vec<Range<usize>>,
+}
+
+impl App for Folders {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if let Msg::Visible(rows) = msg {
+            self.told.push(rows);
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let rows: Vec<zelazo_widgets::TreeRow> = (0..500)
+            .map(|i| zelazo_widgets::TreeRow {
+                id: i.to_string(),
+                label: format!("Folder {i}"),
+                depth: 0,
+                has_children: false,
+                expanded: false,
+            })
+            .collect();
+        let tree = zelazo_widgets::tree_view(cx, "tree", "Tree", &rows, 200.0)
+            .build(|_| Msg::Toggle)
+            .on_visible(Msg::Visible);
+        column(cx, "page", Space::Md, [tree])
+    }
+}
+
+#[test]
+fn a_tree_tells_the_rows_in_view_after_a_scroll() {
+    let mut h = Harness::new(Folders::default()).size(300, 300);
+    h.tree().unwrap();
+    let first = h.app().told.last().cloned().unwrap();
+    assert_eq!(first.start, 0);
+    h.scroll("tree", 0.0, 2400.0).unwrap();
+    h.tree().unwrap();
+    assert_eq!(h.app().told.last().unwrap().start, 100);
+}
