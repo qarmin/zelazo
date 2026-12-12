@@ -100,14 +100,20 @@ impl Gallery {
             .map_or(CELL_WIDTH * columns as f32, |size| size.width);
         let grid = grid
             .build(|i| {
-                let mut cell = label(&format!("photo-{i}"), format!("IMG {i}"));
+                let mut cell = Element::container(format!("photo-{i}")).layout(LayoutStyle {
+                    size: Size {
+                        width: Dimension::Percent(100.0),
+                        height: Dimension::Percent(100.0),
+                    },
+                    ..LayoutStyle::default()
+                });
                 if selected == Some(i) {
                     cell = cell.style(Style {
                         fill: Some(color::SELECTION.into()),
                         ..Style::default()
                     });
                 }
-                cell
+                cell.child(label(&format!("photo-{i}-label"), format!("IMG {i}")))
             })
             .on_visible(|rows| Msg::Grid(GridInput::Visible(rows)));
         let cell_at = move |x: f32, y: f32| {
