@@ -1,3 +1,4 @@
+pub mod snapshot_helpers;
 pub mod picture;
 
 use std::io::{Cursor, Write};
@@ -15,6 +16,7 @@ use tower::ServiceExt;
 
 pub const BOUNDARY: &str = "XBOUNDARYX";
 
+#[allow(dead_code)]
 pub enum Part<'a> {
     Text(&'a str, &'a str),
     File(&'a str, &'a [u8]),

@@ -914,10 +914,7 @@ async fn upload_tags_are_shown_and_filterable_on_the_project_list() {
     upload(
         &app,
         "suite-storybook",
-        &[
-            Part::Text("tags", "suite, storybook"),
-            Part::File("index.html", b"x"),
-        ],
+        &[Part::Text("tags", "suite, storybook"), Part::File("index.html", b"x")],
     )
     .await;
     let (status, _) = upload(
