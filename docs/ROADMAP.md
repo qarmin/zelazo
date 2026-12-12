@@ -13,7 +13,7 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 
 ## Needs of applications (found porting a file manager)
 
-- `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key (the design is `OPEN_QUESTIONS.md` 26).
+- `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key (the default chosen unattended is to keep `NodeKey::joined` and not build this; the design is `OPEN_QUESTIONS.md` 26).
 - Outgoing file drag (dragging files out of the window into a file manager; `on_files` only receives), `x-special/gnome-copied-files` next to the file clipboard's `text/uri-list` (Nautilus pastes only that, and a cut).
 - A bundled fallback for CJK and emoji (a Noto subset behind a cargo feature) for a machine that has no such system fonts: with the `system-fonts` feature of `zelazo-shell` the system's fonts are loaded when a frame lacks glyphs (`Harness::system_fonts_when_missing`), and `MissingGlyph` is reported when even they lack one.
 - The minimum size of a `split_view` pane from its content (its min-content size) instead of a number: `limits` and `keep_second` take pixels. `ViewCx::content` knows only scrolling nodes and a clipped pane's children stretch to its width, so the layout would have to report the min-content size of a node for the view to read.
