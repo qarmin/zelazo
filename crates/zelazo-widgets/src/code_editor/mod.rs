@@ -305,13 +305,10 @@ impl CodeEditor<'_> {
             self.reveal_offsets(&rows);
         }
         let row_count = usize::try_from(rows.count()).unwrap_or(usize::MAX);
-        let visible = visible_rows(
-            row_count,
-            f64::from(CODE_ROW_HEIGHT),
-            f64::from(self.height.inner(self.cx, self.key)),
-            self.scroll.y,
-            OVERSCAN,
-        );
+        let viewport = f64::from(self.height.inner(self.cx, self.key));
+        let visible = visible_rows(row_count, f64::from(CODE_ROW_HEIGHT), viewport, self.scroll.y, OVERSCAN);
+        let seen = visible_rows(row_count, f64::from(CODE_ROW_HEIGHT), viewport, self.scroll.y, 0);
+        self.cx.report_visible(self.key, rows.lines_of(seen));
         let lines = rows.lines_of(visible.clone());
         let (top, bottom) = (rows.first_row(lines.start), rows.first_row(lines.end));
         let block = RowBlock::new(usize::try_from(top).unwrap_or(usize::MAX), CODE_ROW_HEIGHT).within(row_count);

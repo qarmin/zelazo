@@ -154,3 +154,51 @@ fn a_tree_tells_the_rows_in_view_after_a_scroll() {
     h.tree().unwrap();
     assert_eq!(h.app().told.last().unwrap().start, 100);
 }
+
+struct Source {
+    editor: zelazo_text_core::Editor,
+    told: Vec<Range<usize>>,
+}
+
+#[derive(Clone, Debug)]
+enum SourceMsg {
+    Input(zelazo_widgets::EditorInput),
+    Visible(Range<usize>),
+}
+
+impl App for Source {
+    type Msg = SourceMsg;
+
+    fn update(&mut self, msg: SourceMsg) -> Task<SourceMsg> {
+        match msg {
+            SourceMsg::Input(input) => {
+                zelazo_widgets::apply_input(&mut self.editor, input);
+            }
+            SourceMsg::Visible(lines) => self.told.push(lines),
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<SourceMsg> {
+        zelazo_widgets::code_editor(cx, "ed", "Code", &self.editor)
+            .height(200.0)
+            .build(SourceMsg::Input)
+            .on_visible(SourceMsg::Visible)
+    }
+}
+
+#[test]
+fn a_code_editor_tells_the_lines_in_view_after_a_scroll() {
+    let text: String = (0..500).map(|i| format!("line {i}\n")).collect();
+    let mut h = Harness::new(Source {
+        editor: zelazo_text_core::Editor::new(&text),
+        told: Vec::new(),
+    })
+    .size(400, 300);
+    h.tree().unwrap();
+    assert_eq!(h.app().told.last().map(|lines| lines.start), Some(0));
+    h.scroll("ed", 0.0, 2000.0).unwrap();
+    h.tree().unwrap();
+    let start = h.app().told.last().map(|lines| lines.start).unwrap();
+    assert!(start > 50, "{start}");
+}
