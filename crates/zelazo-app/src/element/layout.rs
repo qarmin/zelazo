@@ -1,0 +1,114 @@
+//! One-call changes of a node's layout, so a view does not build a whole `LayoutStyle` to grow a node or fix a size.
+
+use zelazo_ir::{Align, Dimension, Edges, TextOverflow};
+
+use super::Element;
+
+impl<Msg> Element<Msg> {
+    /// Takes the room left in the parent's main direction (`flex-grow: 1`).
+    #[must_use]
+    pub fn grow(mut self) -> Self {
+        self.node.layout.grow = 1.0;
+        self
+    }
+
+    /// A fixed width in pixels.
+    #[must_use]
+    pub fn width(mut self, px: f32) -> Self {
+        self.node.layout.size.width = Dimension::Px(px);
+        self
+    }
+
+    /// A fixed height in pixels.
+    #[must_use]
+    pub fn height(mut self, px: f32) -> Self {
+        self.node.layout.size.height = Dimension::Px(px);
+        self
+    }
+
+    /// The whole width and height of the parent.
+    #[must_use]
+    pub fn fill(mut self) -> Self {
+        self.node.layout.size.width = Dimension::Percent(100.0);
+        self.node.layout.size.height = Dimension::Percent(100.0);
+        self
+    }
+
+    /// The same room inside the node on every side.
+    #[must_use]
+    pub fn padding(mut self, px: f32) -> Self {
+        self.node.layout.padding = Edges::all(px);
+        self
+    }
+
+    /// Room inside the node: `vertical` above and below, `horizontal` left and right.
+    #[must_use]
+    pub fn padding_xy(mut self, horizontal: f32, vertical: f32) -> Self {
+        self.node.layout.padding = Edges::symmetric(vertical, horizontal);
+        self
+    }
+
+    /// The same room outside the node on every side.
+    #[must_use]
+    pub fn margin(mut self, px: f32) -> Self {
+        self.node.layout.margin = Edges::all(px);
+        self
+    }
+
+    /// The space between the node's children.
+    #[must_use]
+    pub fn gap(mut self, px: f32) -> Self {
+        self.node.layout.gap = px;
+        self
+    }
+
+    /// Where the node stands across its parent's main direction, whatever the parent aligns its children to.
+    #[must_use]
+    pub fn align_self(mut self, align: Align) -> Self {
+        self.node.layout.align_self = Some(align);
+        self
+    }
+
+    /// Text that does not fit ends in an ellipsis on one line: the node may shrink below its text's width, which a
+    /// flex row would not allow otherwise.
+    #[must_use]
+    pub fn ellipsis(mut self) -> Self {
+        self.node.style = std::mem::take(&mut self.node.style).text_overflow(TextOverflow::Ellipsis);
+        self.node.layout.min_size.width = Dimension::Px(0.0);
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use zelazo_ir::TextOverflow;
+
+    use super::*;
+
+    #[test]
+    fn shorthands_change_one_field_each_and_keep_the_rest() {
+        let built = Element::<()>::text("name", "report.pdf")
+            .grow()
+            .width(120.0)
+            .padding(4.0)
+            .ellipsis()
+            .build();
+        let layout = &built.node.layout;
+        assert_eq!(layout.grow, 1.0);
+        assert_eq!(layout.size.width, Dimension::Px(120.0));
+        assert_eq!(layout.size.height, Dimension::Auto);
+        assert_eq!(layout.padding, Edges::all(4.0));
+        assert_eq!(layout.min_size.width, Dimension::Px(0.0));
+        assert_eq!(
+            built.node.style.effects.text.as_ref().map(|text| text.overflow),
+            Some(TextOverflow::Ellipsis)
+        );
+    }
+
+    #[test]
+    fn fill_takes_the_whole_parent() {
+        let built = Element::<()>::container("box").fill().build();
+        assert_eq!(built.node.layout.size.width, Dimension::Percent(100.0));
+        assert_eq!(built.node.layout.size.height, Dimension::Percent(100.0));
+    }
+}

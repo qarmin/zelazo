@@ -50,6 +50,14 @@ fn a_listener_without_a_handler_and_a_handler_on_the_wrong_role_are_diagnosed() 
 }
 
 #[test]
+fn the_hint_of_a_handler_on_the_wrong_role_names_the_roles_that_accept_the_event() {
+    let built = Element::new("note", Role::Label).on_change(|_| 1u8).build();
+    let hint = built.diagnostics.iter().next().and_then(|d| d.hint.clone()).unwrap();
+    assert!(hint.contains("checkbox") && hint.contains("slider"), "{hint}");
+    assert!(!hint.contains("label"), "{hint}");
+}
+
+#[test]
 fn the_first_handler_of_a_key_and_event_wins() {
     let built = Element::container("root")
         .with_children([

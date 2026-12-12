@@ -13,16 +13,12 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 
 ## Needs of applications (found porting a file manager)
 
-- A virtualized grid (`virtual_grid`) with `scroll_to` by item index and keyboard steps by row and column; today a grid of thumbnails is a `virtual_list` of rows whose cell count the application computes from `cx.viewport`.
 - `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key (the design is `OPEN_QUESTIONS.md` 26).
 - Outgoing file drag and a file clipboard (`text/uri-list`, `x-special/gnome-copied-files`), and a native file chooser; `Task::copy_to_clipboard` is text only and `on_files` only receives.
 - Rubber-band selection: `on_drag_start` and `on_drag_end` with positions and `Drag` that carries the modifiers (Ctrl at the start), and a `selection_band` widget.
 - `tabs` as a bar only, with a close element and icons per tab; `table` with icons in cells, selection of several rows, virtualized custom rows and columns resized by the pointer.
-- A legible default look of a selected `ListItem` in the dark theme (`surface-selected` is nearly invisible next to `surface`).
 - Optional fallback fonts for CJK and emoji (a Noto subset behind a cargo feature, or an explicit fontconfig fallback), so a file name in any script draws without the user having such fonts; `MissingGlyph` is reported today.
-- Layout shorthands on `Element` (`.grow()`, `.width(px)`, `.padding(..)`, `.fill()`) and `Element::text(..).ellipsis()`.
 - A minimum size of a `split_view` pane from its content, so a narrow pane does not overflow.
-- The `EventNotSupportedByRole` diagnostic names the roles that accept the event (`role_accepts` is in the API).
 - A one-line `Element::text` in a container of fixed height warns, or clips by default, instead of wrapping into a taller box; the explorer reports it as `ContentOverflows` today.
 - `Key::Char` normalized for keys with Shift (`Ctrl` and plus arrives as `'='` or `'+'` by layout).
 - A Wayland headless test of the window (`weston --backend=headless`) next to the Xvfb one.

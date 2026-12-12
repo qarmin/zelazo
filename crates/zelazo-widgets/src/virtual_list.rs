@@ -21,6 +21,8 @@ pub struct VirtualList {
     scroll_y: f64,
     overscan: usize,
     reveal: Option<(u64, f64)>,
+    /// Items per row and in all, when a row holds several items (`virtual_grid`): `on_visible` then counts items.
+    items: Option<(usize, usize)>,
     cx: ViewCx,
 }
 
@@ -41,6 +43,7 @@ pub fn virtual_list(
         height: Height::Fill,
         overscan: 2,
         reveal: None,
+        items: None,
         cx: cx.clone(),
     }
 }
@@ -71,6 +74,13 @@ impl VirtualList {
         self
     }
 
+    /// Each row holds `per_row` of `total` items, which is what `on_visible` reports instead of rows.
+    #[must_use]
+    pub(crate) fn of_items(mut self, per_row: usize, total: usize) -> Self {
+        self.items = Some((per_row, total));
+        self
+    }
+
     /// The indexes of the rows `build` will ask for.
     pub fn visible(&self) -> std::ops::Range<usize> {
         self.rows_with(self.overscan)
@@ -91,7 +101,12 @@ impl VirtualList {
         let visible = self.visible();
         // A filling list that was not laid out yet builds for a tall window: its rows in view are not known.
         if matches!(self.height, Height::Px(_)) || self.cx.viewport(&self.key).is_some() {
-            self.cx.report_visible(&self.key, self.rows_with(0));
+            let rows = self.rows_with(0);
+            let seen = match self.items {
+                Some((per_row, total)) => rows.start * per_row..(rows.end * per_row).min(total),
+                None => rows,
+            };
+            self.cx.report_visible(&self.key, seen);
         }
         let block = RowBlock::new(visible.start, self.row_height).within(self.count);
         let slots: Vec<Element<Msg>> = visible.map(|index| self.slot(&block, index, row(index))).collect();
