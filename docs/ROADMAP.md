@@ -19,7 +19,6 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 - Optional fallback fonts for CJK and emoji (a Noto subset behind a cargo feature, or an explicit fontconfig fallback), so a file name in any script draws without the user having such fonts; `MissingGlyph` is reported today.
 - The minimum size of a `split_view` pane from its content (its min-content size) instead of a number: `limits` and `keep_second` take pixels.
 - A one-line `Element::text` in a container of fixed height warns, or clips by default, instead of wrapping into a taller box; the explorer reports it as `ContentOverflows` today.
-- `Key::Char` normalized for keys with Shift (`Ctrl` and plus arrives as `'='` or `'+'` by layout).
 - A Wayland headless test of the window (`weston --backend=headless`) next to the Xvfb one.
 
 ## Performance

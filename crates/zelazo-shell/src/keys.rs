@@ -41,14 +41,25 @@ pub fn is_chord(modifiers: Modifiers) -> bool {
     modifiers.ctrl != modifiers.alt || modifiers.meta
 }
 
+/// A chord on the key that types `=` (`+` with Shift on a US layout) or `_` (`-` with Shift) is named by the character
+/// a zoom shortcut asks for, so `Ctrl` and plus is `Char('+')` and `Ctrl` and minus `Char('-')` on every layout.
+fn chord_symbol(character: char) -> char {
+    match character {
+        '=' => '+',
+        '_' => '-',
+        other => other,
+    }
+}
+
 /// The framework keys of one winit key press. A chord (see `is_chord`) is named by its lowercase letter, as the
-/// widgets expect (`Ctrl+C` is `Char('c')` whatever Shift and Caps Lock say); anything else that produces text is
-/// that text, one key per character.
+/// widgets expect (`Ctrl+C` is `Char('c')` whatever Shift and Caps Lock say), and a plus or minus by `chord_symbol`;
+/// anything else that produces text is that text, one key per character.
 pub fn translate(key: &WinitKey, text: Option<&str>, chord: bool) -> Vec<Key> {
     match key {
         WinitKey::Named(name) => named(*name).into_iter().collect(),
         WinitKey::Character(characters) if chord => {
-            characters.chars().flat_map(char::to_lowercase).map(Key::Char).collect()
+            let lower = characters.chars().flat_map(char::to_lowercase);
+            lower.map(chord_symbol).map(Key::Char).collect()
         }
         WinitKey::Character(characters) => text
             .unwrap_or(characters.as_str())
@@ -107,6 +118,21 @@ mod tests {
             alt: true,
             ..Modifiers::NONE
         }));
+    }
+
+    #[test]
+    fn the_plus_and_minus_keys_of_a_chord_are_the_same_whatever_shift_does() {
+        for typed in ["=", "+"] {
+            assert_eq!(translate(&character(typed), None, true), [Key::Char('+')]);
+        }
+        for typed in ["-", "_"] {
+            assert_eq!(translate(&character(typed), None, true), [Key::Char('-')]);
+        }
+        assert_eq!(
+            translate(&character("="), Some("="), false),
+            [Key::Char('=')],
+            "typed text is left alone"
+        );
     }
 
     #[test]
