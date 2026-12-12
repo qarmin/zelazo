@@ -91,3 +91,49 @@ fn a_cell_can_hold_any_element_and_several_rows_can_be_selected() {
         .collect();
     assert_eq!(selected, ["files-row-1", "files-row-3"]);
 }
+
+struct Cards;
+
+impl App for Cards {
+    type Msg = TableInput;
+
+    fn update(&mut self, _: TableInput) -> Task<TableInput> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<TableInput> {
+        let columns = [TableColumn::new("name", "Name", 300.0)];
+        table(cx, "cards", "Cards", &columns, 1000, 240.0).build_rows(
+            |index| {
+                row(
+                    cx,
+                    &format!("card-{index}"),
+                    Space::Sm,
+                    [
+                        Element::text(format!("card-{index}-title"), format!("Card {index}")),
+                        Element::text(format!("card-{index}-note"), "note"),
+                    ],
+                )
+            },
+            |input| input,
+        )
+    }
+}
+
+#[test]
+fn a_whole_row_can_be_the_applications_own_and_stays_virtualized() {
+    let mut h = Harness::new(Cards).size(400, 300);
+    let tree = h.tree().unwrap();
+    assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+    let keys: Vec<&str> = tree.nodes.iter().map(|n| n.key.as_str()).collect();
+    assert!(keys.contains(&"card-0-title") && keys.contains(&"card-0-note"));
+    assert!(!keys.contains(&"card-900-title"));
+    h.click("cards-row-2").unwrap();
+    let tree = h.tree().unwrap();
+    let selected = tree
+        .nodes
+        .iter()
+        .filter(|n| n.role == Role::Row && n.state.selected)
+        .count();
+    assert_eq!(selected, 0, "no selection state was set by the application");
+}
