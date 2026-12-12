@@ -389,15 +389,18 @@ impl Shell {
         }
         #[cfg(feature = "glow")]
         zelazo_gpu::gl::set_program_cache(options.gl_program_cache.directory());
-        let system_fonts = std::env::var("ZELAZO_SYSTEM_FONTS");
-        let bundled_only = options.bundled_fonts_only || system_fonts.as_deref() == Ok("0");
-        let at_start = options.system_fonts_at_start || system_fonts.as_deref() == Ok("1");
-        if !bundled_only && at_start {
-            let text = session.harness().text_engine().with_system_fonts();
-            session.harness_mut().set_text_engine(text);
-            session.counters.system_fonts = true;
-        } else if !bundled_only {
-            session.harness_mut().system_fonts_when_missing();
+        #[cfg(feature = "system-fonts")]
+        {
+            let system_fonts = std::env::var("ZELAZO_SYSTEM_FONTS");
+            let bundled_only = options.bundled_fonts_only || system_fonts.as_deref() == Ok("0");
+            let at_start = options.system_fonts_at_start || system_fonts.as_deref() == Ok("1");
+            if !bundled_only && at_start {
+                let text = session.harness().text_engine().with_system_fonts();
+                session.harness_mut().set_text_engine(text);
+                session.counters.system_fonts = true;
+            } else if !bundled_only {
+                session.harness_mut().system_fonts_when_missing();
+            }
         }
         if let Some(videos) = session.harness().video_hub() {
             let proxy = self.event_loop.create_proxy();

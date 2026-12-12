@@ -4718,6 +4718,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "zelazo"
+version = "0.1.0"
+dependencies = [
+ "zelazo-app",
+ "zelazo-i18n",
+ "zelazo-ir",
+ "zelazo-layout",
+ "zelazo-protocol",
+ "zelazo-raster-cpu",
+ "zelazo-scene",
+ "zelazo-shell",
+ "zelazo-svg",
+ "zelazo-test",
+ "zelazo-theme",
+ "zelazo-widgets",
+]
+
+[[package]]
 name = "zelazo-app"
 version = "0.1.0"
 dependencies = [

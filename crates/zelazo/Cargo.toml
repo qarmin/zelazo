@@ -1,0 +1,59 @@
+[package]
+name = "zelazo"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["Rafał Mikrut"]
+publish = false
+
+[features]
+default = ["desktop"]
+# Everything a desktop application normally wants; take `default-features = false` and list what is needed to cut the rest.
+desktop = [
+    "shell", "wgpu", "glow", "cpu", "clipboard", "x11", "wayland", "wayland-csd", "system-fonts", "jpeg", "tiff",
+    "svg", "protocol", "live",
+]
+# The window (`zelazo::shell`); without it only the headless parts (views, layout, rendering, `test`) are built.
+shell = ["dep:zelazo-shell"]
+# The headless test harness and the control protocol server (`zelazo::test`, `zelazo::protocol`).
+test = ["dep:zelazo-test"]
+protocol = ["dep:zelazo-protocol"]
+# SVG icons (`zelazo::svg`, `SvgAssets`), through resvg.
+svg = ["dep:zelazo-svg"]
+# Fluent translations (`zelazo::i18n`).
+i18n = ["dep:zelazo-i18n"]
+# Mock mode of the application crate: `Scenario` replayed in place of the machine.
+mock = ["zelazo-app/mock"]
+# The features below are those of `zelazo-shell` of the same name, and turn `shell` on.
+wgpu = ["shell", "zelazo-shell/wgpu"]
+glow = ["shell", "zelazo-shell/glow"]
+cpu = ["shell", "zelazo-shell/cpu"]
+clipboard = ["shell", "zelazo-shell/clipboard"]
+x11 = ["shell", "zelazo-shell/x11"]
+wayland = ["shell", "zelazo-shell/wayland"]
+wayland-csd = ["shell", "zelazo-shell/wayland-csd"]
+system-fonts = ["shell", "zelazo-shell/system-fonts"]
+accessibility = ["shell", "zelazo-shell/accessibility"]
+system-preferences = ["shell", "zelazo-shell/system-preferences"]
+hotpatch = ["shell", "zelazo-shell/hotpatch"]
+live = ["shell", "zelazo-shell/live"]
+# Decoders of JPEG and TIFF files for `SharedAssets` (PNG is always there).
+jpeg = ["zelazo-raster-cpu/jpeg"]
+tiff = ["zelazo-raster-cpu/tiff"]
+
+[dependencies]
+zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
+zelazo-i18n = { path = "../zelazo-i18n", version = "0.1.0", optional = true }
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
+zelazo-layout = { path = "../zelazo-layout", version = "0.1.0" }
+zelazo-protocol = { path = "../zelazo-protocol", version = "0.1.0", default-features = false, optional = true }
+zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0", default-features = false }
+zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }
+zelazo-shell = { path = "../zelazo-shell", version = "0.1.0", default-features = false, optional = true }
+zelazo-svg = { path = "../zelazo-svg", version = "0.1.0", optional = true }
+zelazo-test = { path = "../zelazo-test", version = "0.1.0", optional = true }
+zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
+zelazo-widgets = { path = "../zelazo-widgets", version = "0.1.0" }
+
+[lints]
+workspace = true

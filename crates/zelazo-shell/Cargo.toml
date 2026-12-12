@@ -7,7 +7,7 @@ authors = ["Rafał Mikrut"]
 publish = false
 
 [features]
-default = ["wgpu", "glow", "cpu", "clipboard", "x11", "wayland", "wayland-csd", "live"]
+default = ["wgpu", "glow", "cpu", "clipboard", "x11", "wayland", "wayland-csd", "system-fonts", "jpeg", "tiff", "live"]
 # `set` of a node over the control protocol (zelazo-protocol's feature of the same name).
 live = ["zelazo-protocol/live"]
 # Screen readers and other assistive technologies through AccessKit (AT-SPI over D-Bus on Linux, pure Rust). Off by
@@ -18,6 +18,11 @@ clipboard = ["dep:arboard"]
 # The display servers a Linux build can talk to; each also pulls its softbuffer and winit support.
 x11 = ["winit/x11", "softbuffer?/x11", "softbuffer?/x11-dlopen"]
 wayland = ["winit/wayland", "winit/wayland-dlopen", "softbuffer?/wayland", "softbuffer?/wayland-dlopen"]
+# The system's fonts as a fallback for glyphs the built-in fonts lack (CJK, emoji); fontconfig is loaded at run time.
+system-fonts = ["zelazo-text/system-fonts"]
+# Decoders of JPEG and TIFF files for `SharedAssets::replace_file` (PNG is always there).
+jpeg = ["zelazo-raster-cpu/jpeg"]
+tiff = ["zelazo-raster-cpu/tiff"]
 # The renderers a build has; at least one of `wgpu`, `glow` and `cpu` is required. `Renderer::Auto` and `ZELAZO_RENDERER` choose among
 # what is built, and asking for one that is not fails the window with an error that names the feature.
 # `cpu` is the reference renderer straight into the window buffer through softbuffer, and the last resort when no GPU works.
@@ -55,10 +60,10 @@ zelazo-gpu = { path = "../zelazo-gpu", version = "0.1.0", default-features = fal
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-layout = { path = "../zelazo-layout", version = "0.1.0" }
 zelazo-protocol = { path = "../zelazo-protocol", version = "0.1.0", default-features = false }
-zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0" }
+zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0", default-features = false }
 zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }
 zelazo-test = { path = "../zelazo-test", version = "0.1.0" }
-zelazo-text = { path = "../zelazo-text", version = "0.1.0", features = ["system-fonts"] }
+zelazo-text = { path = "../zelazo-text", version = "0.1.0" }
 zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
 zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 
