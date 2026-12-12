@@ -47,6 +47,7 @@ fn ctrl_x_and_ctrl_v_move_text_through_the_clipboard_and_a_replay_pastes_the_sam
         Modifiers {
             shift: true,
             ctrl: true,
+            ..Modifiers::NONE
         },
     )
     .unwrap();

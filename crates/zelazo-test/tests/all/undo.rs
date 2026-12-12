@@ -48,6 +48,7 @@ const CTRL: Modifiers = Modifiers {
 const CTRL_SHIFT: Modifiers = Modifiers {
     ctrl: true,
     shift: true,
+    ..Modifiers::NONE
 };
 
 fn typed<A: App>(h: &mut Harness<A>, text: &str) {

@@ -85,8 +85,8 @@ impl Socket {
         let input = InputDto::Key {
             key: KeyDto::PageDown,
             modifiers: ModifiersDto {
-                shift: false,
                 ctrl: true,
+                ..ModifiersDto::default()
             },
         };
         let params = serde_json::to_value(input).map_err(|error| error.to_string())?;

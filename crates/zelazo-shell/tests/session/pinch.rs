@@ -86,10 +86,7 @@ fn the_wheel_with_ctrl_and_a_touchpad_pinch_zoom_where_the_pointer_is() {
     let mut session = session();
     let (x, y, ..) = photo(&mut session);
     session.pointer_moved(x + 100.0, y + 50.0);
-    session.set_modifiers(Modifiers {
-        shift: false,
-        ctrl: true,
-    });
+    session.set_modifiers(Modifiers::CTRL);
     session.wheel(0.0, -200.0);
     session.wheel(0.0, -200.0);
     assert_eq!(

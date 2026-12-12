@@ -106,6 +106,7 @@ fn a_plain_text_field_copies_cuts_and_pastes_its_selection() {
         Modifiers {
             shift: true,
             ctrl: true,
+            ..Modifiers::NONE
         },
     )
     .unwrap();

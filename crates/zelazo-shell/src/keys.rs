@@ -1,5 +1,5 @@
 use winit::keyboard::{Key as WinitKey, NamedKey};
-use zelazo_app::Key;
+use zelazo_app::{Key, Modifiers};
 
 fn named(key: NamedKey) -> Option<Key> {
     Some(match key {
@@ -35,13 +35,19 @@ fn named(key: NamedKey) -> Option<Key> {
     })
 }
 
-/// The framework keys of one winit key press. A chord with Ctrl is named by its lowercase letter, as the widgets
-/// expect (`Ctrl+C` is `Char('c')` whatever Shift and Caps Lock say); anything else that produces text is that
-/// text, one key per character.
-pub fn translate(key: &WinitKey, text: Option<&str>, ctrl: bool) -> Vec<Key> {
+/// Whether a character key with these modifiers is a shortcut. Ctrl and Alt together are AltGr on Windows, which
+/// types the character.
+pub fn is_chord(modifiers: Modifiers) -> bool {
+    modifiers.ctrl != modifiers.alt || modifiers.meta
+}
+
+/// The framework keys of one winit key press. A chord (see `is_chord`) is named by its lowercase letter, as the
+/// widgets expect (`Ctrl+C` is `Char('c')` whatever Shift and Caps Lock say); anything else that produces text is
+/// that text, one key per character.
+pub fn translate(key: &WinitKey, text: Option<&str>, chord: bool) -> Vec<Key> {
     match key {
         WinitKey::Named(name) => named(*name).into_iter().collect(),
-        WinitKey::Character(characters) if ctrl => {
+        WinitKey::Character(characters) if chord => {
             characters.chars().flat_map(char::to_lowercase).map(Key::Char).collect()
         }
         WinitKey::Character(characters) => text
@@ -90,6 +96,17 @@ mod tests {
         assert_eq!(translate(&character("A"), Some("A"), false), [Key::Char('A')]);
         assert_eq!(translate(&character("ł"), Some("ł"), false), [Key::Char('ł')]);
         assert_eq!(translate(&character("x"), None, false), [Key::Char('x')]);
+    }
+
+    #[test]
+    fn alt_and_logo_chords_are_shortcuts_and_ctrl_with_alt_is_text() {
+        assert!(is_chord(Modifiers::CTRL) && is_chord(Modifiers::ALT) && is_chord(Modifiers::META));
+        assert!(!is_chord(Modifiers::NONE) && !is_chord(Modifiers::SHIFT));
+        assert!(!is_chord(Modifiers {
+            ctrl: true,
+            alt: true,
+            ..Modifiers::NONE
+        }));
     }
 
     #[test]

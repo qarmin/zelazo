@@ -244,7 +244,10 @@ mod tests {
             let built = dropdown(&cx, "d", "Fruit", &options, state, 200.0, |input| input).build();
             let data = EventData::Key {
                 key,
-                modifiers: Modifiers { shift: false, ctrl },
+                modifiers: Modifiers {
+                    ctrl,
+                    ..Modifiers::NONE
+                },
             };
             built
                 .handlers

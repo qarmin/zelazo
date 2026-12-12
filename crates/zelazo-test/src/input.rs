@@ -302,6 +302,7 @@ impl HarnessCore {
             _ => {}
         }
         let kind = match key {
+            Key::Char(_) if modifiers.is_command() => return Ok(KeyOutcome::Ignored),
             Key::Char(_) if !word => EditKind::Typing,
             _ => EditKind::Other,
         };

@@ -30,21 +30,40 @@ pub enum Key {
 pub struct Modifiers {
     pub shift: bool,
     pub ctrl: bool,
+    /// Alt (Option on a Mac).
+    pub alt: bool,
+    /// The logo key: Super on Linux, Windows on Windows, Command on a Mac.
+    pub meta: bool,
 }
 
 impl Modifiers {
     pub const NONE: Self = Self {
         shift: false,
         ctrl: false,
+        alt: false,
+        meta: false,
     };
     pub const SHIFT: Self = Self {
         shift: true,
-        ctrl: false,
+        ..Self::NONE
     };
     pub const CTRL: Self = Self {
-        shift: false,
         ctrl: true,
+        ..Self::NONE
     };
+    pub const ALT: Self = Self {
+        alt: true,
+        ..Self::NONE
+    };
+    pub const META: Self = Self {
+        meta: true,
+        ..Self::NONE
+    };
+
+    /// Alt or the logo key is held, so a character key is a shortcut and types nothing.
+    pub fn is_command(self) -> bool {
+        self.alt || self.meta
+    }
 }
 
 /// A pointer movement with the button held, delivered to the node the press started on even when the pointer has

@@ -37,6 +37,8 @@ impl From<ModifiersDto> for Modifiers {
         Self {
             shift: modifiers.shift,
             ctrl: modifiers.ctrl,
+            alt: modifiers.alt,
+            meta: modifiers.meta,
         }
     }
 }

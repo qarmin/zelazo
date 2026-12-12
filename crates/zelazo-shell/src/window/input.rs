@@ -68,6 +68,8 @@ impl<A: App> Handler<A> {
                 self.session.set_modifiers(Modifiers {
                     shift: state.shift_key(),
                     ctrl: state.control_key(),
+                    alt: state.alt_key(),
+                    meta: state.super_key(),
                 });
             }
             WindowEvent::Ime(Ime::Preedit(text, cursor)) => {
@@ -98,14 +100,14 @@ impl<A: App> Handler<A> {
                 };
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                let ctrl = self.session.modifiers().ctrl;
-                for key in keys::translate(&event.logical_key, event.text.as_deref(), ctrl) {
+                let chord = keys::is_chord(self.session.modifiers());
+                for key in keys::translate(&event.logical_key, event.text.as_deref(), chord) {
                     self.session.key(key);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                let ctrl = self.session.modifiers().ctrl;
-                for key in keys::translate(&event.logical_key, None, ctrl) {
+                let chord = keys::is_chord(self.session.modifiers());
+                for key in keys::translate(&event.logical_key, None, chord) {
                     self.session.key_up(key);
                 }
             }

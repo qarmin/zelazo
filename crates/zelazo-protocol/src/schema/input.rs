@@ -31,6 +31,8 @@ pub enum KeyDto {
 pub struct ModifiersDto {
     pub shift: bool,
     pub ctrl: bool,
+    pub alt: bool,
+    pub meta: bool,
 }
 
 /// One scripted input, chosen by `action`: `{"action": "click", "target": {"key": "save"}}`.
