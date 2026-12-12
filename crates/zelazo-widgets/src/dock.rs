@@ -297,6 +297,8 @@ fn group_view<Msg: 'static>(
     Element::container(format!("{key}-group-{}", group.path))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
+            overflow_x: Overflow::Clip,
+            overflow_y: Overflow::Clip,
             ..absolute(group.rect)
         })
         .child(bar)

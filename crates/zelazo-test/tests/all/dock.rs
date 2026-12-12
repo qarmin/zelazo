@@ -165,3 +165,17 @@ fn tabs_take_the_width_of_their_titles_within_limits_and_a_drop_finds_them_there
     h.rect("notes-body").unwrap();
     h.assert_clean();
 }
+
+#[test]
+fn a_group_squeezed_to_its_tab_bar_clips_its_panel() {
+    let mut h = Harness::new(Ide {
+        dock: DockState::new(DockNode::split(
+            Split::Vertical,
+            0.03,
+            DockNode::tabs(["files"]),
+            DockNode::tabs(["main"]),
+        )),
+    })
+    .size(620, 420);
+    h.assert_clean();
+}
