@@ -93,6 +93,9 @@ pub(crate) fn menus(dock_changed: bool) -> [Menu; 2] {
                 MenuItem::new("Save").shortcut("Ctrl+S").divided(),
             ],
         ),
-        Menu::new("View", [MenuItem::new("Reset the layout").disabled(!dock_changed)]),
+        Menu::new(
+            "View",
+            [MenuItem::new("Reset the layout").disabled(!dock_changed).destructive()],
+        ),
     ]
 }

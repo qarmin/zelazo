@@ -21,6 +21,8 @@ pub struct MenuItem {
     pub divided: bool,
     /// The keys that do the same, shown at the right end (the application listens for them itself).
     pub shortcut: Option<String>,
+    /// Picking it deletes or discards something; the explorer and agents treat it as needing care.
+    pub destructive: bool,
 }
 
 impl MenuItem {
@@ -30,6 +32,7 @@ impl MenuItem {
             disabled: false,
             divided: false,
             shortcut: None,
+            destructive: false,
         }
     }
 
@@ -43,6 +46,13 @@ impl MenuItem {
     #[must_use]
     pub fn divided(mut self) -> Self {
         self.divided = true;
+        self
+    }
+
+    /// Marks the item as destructive (delete, discard), like `Element::destructive` on a button.
+    #[must_use]
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
         self
     }
 
@@ -143,6 +153,7 @@ pub(crate) fn menu_list<Msg: 'static>(
                     .style(colored(None, Some(color::ON_SURFACE_MUTED)))
             }))
             .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press);
+        let row = if item.destructive { row.destructive() } else { row };
         line.into_iter().chain([row])
     });
     let mut style = boxed(color::SURFACE, Some(color::BORDER), radius::SM);
@@ -197,5 +208,15 @@ mod tests {
             Some(color::ON_SURFACE_MUTED)
         );
         assert!(node("m-item-1-shortcut").is_none());
+    }
+
+    #[test]
+    fn a_destructive_item_marks_its_node() {
+        let cx = ViewCx::default();
+        let items = [MenuItem::new("Rename"), MenuItem::new("Delete").destructive()];
+        let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
+        let node = |key: &str| built.node.find(&NodeKey::new(key)).unwrap();
+        assert!(!node("m-item-0").destructive);
+        assert!(node("m-item-1").destructive);
     }
 }

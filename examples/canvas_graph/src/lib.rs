@@ -12,7 +12,7 @@ use zelazo_ir::{
     Align, Cursor, Dimension, Edges, Effects, FlexDirection, LayoutStyle, Overflow, Position, Role, Size, Style,
 };
 pub use zelazo_shell::cli::CliError;
-use zelazo_widgets::{ButtonKind, button, context_menu, heading, muted, row};
+use zelazo_widgets::{ButtonKind, MenuItem, button, context_menu, heading, muted, row};
 
 use crate::graph::{Graph, NODE_HEIGHT, NODE_WIDTH};
 
@@ -308,18 +308,11 @@ impl App for Editor {
             .with_children(items);
         let canvas = match self.menu {
             Some(menu) => {
-                let labels: Vec<String> = match menu.node {
-                    Some(_) => NODE_MENU.map(String::from).to_vec(),
-                    None => CANVAS_MENU.map(String::from).to_vec(),
+                let labels: Vec<MenuItem> = match menu.node {
+                    Some(_) => vec![MenuItem::new(NODE_MENU[0]), MenuItem::new(NODE_MENU[1]).destructive()],
+                    None => CANVAS_MENU.map(MenuItem::new).to_vec(),
                 };
-                canvas.child(context_menu(
-                    cx,
-                    "menu",
-                    menu.at,
-                    &labels,
-                    Msg::MenuPick,
-                    Msg::CloseMenu,
-                ))
+                canvas.child(context_menu(cx, "menu", menu.at, labels, Msg::MenuPick, Msg::CloseMenu))
             }
             None => canvas,
         };
