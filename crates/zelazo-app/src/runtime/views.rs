@@ -113,9 +113,10 @@ impl<A: App> Runtime<A> {
     /// Builds the views, and again while telling the application which rows of its virtual lists are in view makes
     /// it change what it shows.
     pub(super) fn rebuild(&mut self) {
-        for _ in 0..MAX_VISIBLE_ROUNDS {
+        for round in 1..=MAX_VISIBLE_ROUNDS {
             self.rebuild_once();
-            if self.views.deferred || !self.tell_visible() {
+            // The last round tells nobody: what an update changed would be left unbuilt.
+            if self.views.deferred || round == MAX_VISIBLE_ROUNDS || !self.tell_visible() {
                 break;
             }
         }
