@@ -13,7 +13,6 @@ Only what is still to do. What is done is in `FEATURES.md`, design decisions in 
 
 ## Needs of applications (found porting a file manager)
 
-- `VirtualList::on_visible(|range| Msg)`, so thumbnails load for the visible items only and a resize without scrolling refreshes the range; today the view writes the geometry to a shared cell and `on_scroll` reads it.
 - A virtualized grid (`virtual_grid`) with `scroll_to` by item index and keyboard steps by row and column; today a grid of thumbnails is a `virtual_list` of rows whose cell count the application computes from `cx.viewport`.
 - `Task::stream(|sender| ..)` for work that sends many messages (progress, batches of results), and `run_app(..).with_inbox(&inbox)`, so no `Inbox` has to be cloned before `run_app` and attached in the `prepare` closure.
 - `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key.

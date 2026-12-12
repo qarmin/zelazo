@@ -12,6 +12,7 @@ mod palettes;
 mod pictures;
 mod pointer;
 mod text;
+mod visible;
 
 use laid::Laid;
 pub use laid::{LaidReads, LaidSizes};
@@ -181,6 +182,8 @@ pub struct ViewCx {
     pub(crate) memo: Arc<Mutex<MemoStore>>,
     /// Counts what views read that changes without the application's say: a `memo` that reads any is not kept.
     pub(crate) reads: Arc<AtomicU64>,
+    /// The rows virtual lists showed in the builds since the runtime last took them; shared by every clone.
+    visible: Arc<Mutex<BTreeMap<NodeKey, std::ops::Range<usize>>>>,
     still: bool,
 }
 
@@ -222,6 +225,7 @@ impl ViewCx {
             appearances: Arc::default(),
             memo: Arc::default(),
             reads: Arc::default(),
+            visible: Arc::default(),
             still: false,
         }
     }

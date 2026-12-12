@@ -174,6 +174,11 @@ pub enum EventData {
     Files(FileDrop),
     /// A step of a zoom gesture over the node (`Element::on_pinch`).
     Pinch(Pinch),
+    /// The rows of a virtual list in view, from the first to one past the last (`VirtualList::on_visible`).
+    Visible {
+        start: usize,
+        end: usize,
+    },
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -212,6 +217,7 @@ impl EventData {
             Self::Hover(_) => EventKind::Hover,
             Self::Files(_) => EventKind::Files,
             Self::Pinch(_) => EventKind::Pinch,
+            Self::Visible { .. } => EventKind::Visible,
         }
     }
 }
@@ -305,6 +311,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
             role,
             Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas
         ),
+        EventKind::Visible => matches!(role, Role::List),
         _ => true,
     }
 }

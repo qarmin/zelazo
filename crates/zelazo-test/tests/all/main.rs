@@ -106,6 +106,7 @@ mod undo;
 mod video;
 mod video_windows;
 mod virtual_list;
+mod visible_rows;
 mod waiting;
 mod window_input;
 mod window_picture;

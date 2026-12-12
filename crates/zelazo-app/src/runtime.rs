@@ -112,6 +112,10 @@ pub struct Runtime<A: App> {
     /// Builds of the view wait for `resume_views`; `stale` says one was asked for meanwhile.
     views: views::Views,
     windows: windows::Windows<A::Msg>,
+    /// The rows of each virtual list the application was last told about (`Element::on_visible`).
+    visible_told: std::collections::BTreeMap<NodeKey, std::ops::Range<usize>>,
+    /// A replay feeds the logged messages itself, so the rows in view are not reported again.
+    replaying: bool,
 }
 
 /// Task results applied in one pump: how many, and the last theme they asked for.
@@ -152,6 +156,10 @@ impl Held {
 
 impl<A: App> Runtime<A> {
     pub fn new(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock) -> Self {
+        Self::start(app, executor, clock, false)
+    }
+
+    fn start(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock, replaying: bool) -> Self {
         let mut runtime = Self {
             app,
             built: Built::hollow(),
@@ -177,6 +185,8 @@ impl<A: App> Runtime<A> {
             released_on_up: None,
             views: views::Views::default(),
             windows: windows::Windows::default(),
+            visible_told: std::collections::BTreeMap::new(),
+            replaying,
         };
         runtime.rebuild();
         runtime
@@ -190,7 +200,7 @@ impl<A: App> Runtime<A> {
     /// Feeds a recorded log to a fresh application. Task results are in the log as their own entries, so the tasks that
     /// the replayed updates return are dropped instead of being run a second time. Its live changes are not applied.
     pub fn replay(app: A, log: &MessageLog<A::Msg>) -> Self {
-        let mut runtime = Self::with_inline_executor(app);
+        let mut runtime = Self::start(app, Box::new(InlineExecutor::new()), Clock::default(), true);
         runtime.feed(log);
         runtime
     }
@@ -204,6 +214,8 @@ impl<A: App> Runtime<A> {
         self.forget_other_windows();
         self.overrides = Overrides::default();
         self.timers.clear();
+        self.visible_told.clear();
+        self.replaying = true;
         self.rebuild();
         self.feed(log);
     }
@@ -215,6 +227,7 @@ impl<A: App> Runtime<A> {
             drop(self.app.update(entry.msg.clone()));
             self.rebuild();
         }
+        self.replaying = false;
     }
 
     /// Counts the themes this runtime has been given: layout that depends on the theme is only reused while it stays.

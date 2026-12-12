@@ -44,10 +44,12 @@ pub enum EventKind {
     /// Two fingers spread or pinched over the node, a touchpad pinch, or the wheel turned with Ctrl held: a zoom by a
     /// factor around a point.
     Pinch,
+    /// The rows a virtual list shows changed (scrolled or resized): the first and one past the last visible row.
+    Visible,
 }
 
 impl EventKind {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 23] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -70,6 +72,7 @@ impl EventKind {
         Self::Hover,
         Self::Files,
         Self::Pinch,
+        Self::Visible,
     ];
 
     const fn bit(self) -> u32 {
@@ -95,7 +98,12 @@ impl EventKinds {
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
     /// dropped on it, which come from another application, and pinches, which take two fingers.
     pub const fn interactive(self) -> bool {
-        self.0 & !(EventKind::Shortcut.bit() | EventKind::KeyUp.bit() | EventKind::Files.bit() | EventKind::Pinch.bit())
+        self.0
+            & !(EventKind::Shortcut.bit()
+                | EventKind::KeyUp.bit()
+                | EventKind::Files.bit()
+                | EventKind::Pinch.bit()
+                | EventKind::Visible.bit())
             != 0
     }
 
@@ -107,7 +115,8 @@ impl EventKinds {
                 | EventKind::KeyUp.bit()
                 | EventKind::Files.bit()
                 | EventKind::Pinch.bit()
-                | EventKind::Scroll.bit())
+                | EventKind::Scroll.bit()
+                | EventKind::Visible.bit())
             != 0
     }
 

@@ -10,7 +10,8 @@ use crate::style::boxed;
 /// A scrolling list of uniform rows of which only the visible ones exist as nodes: the view reads the scroll offset
 /// from the framework (`ViewCx::scroll`), so the application keeps no scroll state and a million rows cost as much as
 /// twenty. It fills its parent and shows as many rows as its laid out height holds (`ViewCx::viewport`); `height` fixes
-/// the height instead. Scroll it from code with `scroll_to`.
+/// the height instead. Scroll it from code with `scroll_to`; `Element::on_visible` on the built list hears which rows
+/// are in view.
 pub struct VirtualList {
     key: String,
     name: String,
@@ -72,18 +73,26 @@ impl VirtualList {
 
     /// The indexes of the rows `build` will ask for.
     pub fn visible(&self) -> std::ops::Range<usize> {
+        self.rows_with(self.overscan)
+    }
+
+    fn rows_with(&self, overscan: usize) -> std::ops::Range<usize> {
         visible_rows(
             self.count,
             f64::from(self.row_height),
             f64::from(self.height.inner(&self.cx, &self.key)),
             self.scroll_y,
-            self.overscan,
+            overscan,
         )
     }
 
     /// Builds the list; `row(i)` makes the content of row `i`.
     pub fn build<Msg: 'static>(self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
         let visible = self.visible();
+        // A filling list that was not laid out yet builds for a tall window: its rows in view are not known.
+        if matches!(self.height, Height::Px(_)) || self.cx.viewport(&self.key).is_some() {
+            self.cx.report_visible(&self.key, self.rows_with(0));
+        }
         let block = RowBlock::new(visible.start, self.row_height).within(self.count);
         let slots: Vec<Element<Msg>> = visible.map(|index| self.slot(&block, index, row(index))).collect();
         let content = Element::new(format!("{}-content", self.key), Role::Group)

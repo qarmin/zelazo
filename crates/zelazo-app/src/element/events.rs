@@ -280,4 +280,16 @@ impl<Msg> Element<Msg> {
         }));
         self.on_event(handler, EventKind::Scroll)
     }
+
+    /// The rows of a virtual list that are in view changed: when the list is first built, when it is scrolled, and
+    /// when it is resized (`VirtualList`); the range runs from the first visible row to one past the last, without
+    /// the overscan.
+    #[must_use]
+    pub fn on_visible(self, map: impl Fn(std::ops::Range<usize>) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Visible { start, end } => Some(map(*start..*end)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Visible)
+    }
 }
