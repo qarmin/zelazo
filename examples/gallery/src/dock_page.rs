@@ -28,7 +28,18 @@ fn content(panel: &str) -> Element<Msg> {
         "problems" => "No problems",
         other => other,
     };
-    muted(&format!("{panel}-text"), text)
+    if panel == "notes" {
+        return muted(&format!("{panel}-text"), text);
+    }
+    // A dock group can be dragged narrower than a line; ellipsis keeps the line from overflowing its box (W-LAYOUT-003).
+    let mut lines = Element::container(format!("{panel}-text")).layout(LayoutStyle {
+        direction: FlexDirection::Column,
+        ..LayoutStyle::default()
+    });
+    for (index, line) in text.lines().enumerate() {
+        lines = lines.child(muted(&format!("{panel}-text-{index}"), line.to_owned()).ellipsis());
+    }
+    lines
 }
 
 impl Gallery {
