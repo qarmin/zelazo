@@ -110,7 +110,7 @@ impl EventKinds {
     }
 
     /// Whether the pointer over the node or on it lights it (the `-hover` and `-pressed` colors): it is interactive
-    /// and listens for more than the wheel, which is no reason to highlight a list the pointer merely crosses.
+    /// and listens for more than the wheel, keys or a press elsewhere, which is no reason to highlight a list the pointer merely crosses.
     pub const fn highlights(self) -> bool {
         self.0
             & !(EventKind::Shortcut.bit()
@@ -118,7 +118,9 @@ impl EventKinds {
                 | EventKind::Files.bit()
                 | EventKind::Pinch.bit()
                 | EventKind::Scroll.bit()
-                | EventKind::Visible.bit())
+                | EventKind::Visible.bit()
+                | EventKind::PressOutside.bit()
+                | EventKind::Key.bit())
             != 0
     }
 
@@ -201,5 +203,13 @@ mod tests {
         let json = serde_json::to_string(&kinds).unwrap();
         assert_eq!(json, r#"["press","drop"]"#);
         assert_eq!(serde_json::from_str::<EventKinds>(&json).unwrap(), kinds);
+    }
+
+    #[test]
+    fn a_popup_listening_for_keys_and_outside_presses_does_not_light_under_the_pointer() {
+        let popup: EventKinds = [EventKind::PressOutside, EventKind::Key].into_iter().collect();
+        assert!(!popup.highlights());
+        let item: EventKinds = [EventKind::Press].into_iter().collect();
+        assert!(item.highlights());
     }
 }
