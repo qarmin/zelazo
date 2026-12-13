@@ -5,7 +5,7 @@ use std::{path::PathBuf, time::Duration};
 use zelazo_gpu::GpuError;
 use zelazo_test::HarnessError;
 
-use crate::{control::Control, platform::PlatformKind};
+use crate::{control::Control, frame_log::FrameRecord, platform::PlatformKind};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ShellError {
@@ -115,6 +115,14 @@ zelazo_ir::named_enum! {
     }
 }
 
+/// A frame that took longer than `threshold` from the first stage to the present is handed to `report`, for an
+/// application that keeps a log of its own: a window that stutters or stops drawing is found by its numbers.
+#[derive(Clone, Copy, Debug)]
+pub struct SlowFrame {
+    pub threshold: Duration,
+    pub report: fn(&FrameRecord, Duration),
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct WindowOptions {
     pub title: String,
@@ -167,6 +175,8 @@ pub struct WindowOptions {
     /// Gets the startup report (its lines and whether the start failed) instead of the `log` crate: for an
     /// application whose logger keeps only its own modules' info lines.
     pub startup_report: Option<fn(&[String], bool)>,
+    /// Reports every frame slower than the threshold, with the time it took in all.
+    pub slow_frame: Option<SlowFrame>,
     /// A theme file the window loads again whenever it changes on disk (`--theme brand.toml`): a theme is tried out
     /// in the running application. A file that fails to load leaves the theme as it was and logs the problems.
     pub theme_file: Option<PathBuf>,

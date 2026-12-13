@@ -122,6 +122,8 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 
 The startup report of every window (build, system, CPU, the variables above that are set, every graphics backend tried with its error, the one used, what draws and why) is the first thing to read when the window misbehaves on a machine; it goes to the `log` crate under target `zelazo`, or to `WindowOptions::startup_report`.
 
+`WindowOptions::slow_frame` (`SlowFrame { threshold, report }`) hands every frame that took longer than the threshold from the first stage to the present to a function of the application, with the per-stage times of its `FrameRecord`: a stutter shows up in the application's own log without the control protocol. A producer whose frames are never drawn is found with `Videos::stats()` and `Videos::unseen(source)` polled from a thread (`onvif_manager/gui/src/debug.rs` is an example).
+
 ### The protocol, by question
 
 | question | method |
