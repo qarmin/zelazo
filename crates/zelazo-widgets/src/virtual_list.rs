@@ -74,9 +74,9 @@ impl VirtualList {
         self
     }
 
-    /// Each row holds `per_row` of `total` items, which is what `on_visible` reports instead of rows.
+    /// Each row holds `per_row` of `total` items, which is what `on_visible` reports instead of rows: for a grid whose cells have a fixed width and are laid out by the application (`virtual_grid` widens the cells to share the row).
     #[must_use]
-    pub(crate) fn of_items(mut self, per_row: usize, total: usize) -> Self {
+    pub fn of_items(mut self, per_row: usize, total: usize) -> Self {
         self.items = Some((per_row, total));
         self
     }
