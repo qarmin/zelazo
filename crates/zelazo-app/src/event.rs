@@ -313,7 +313,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         EventKind::Submit => matches!(role, Role::TextInput | Role::TextArea | Role::ComboBox),
         EventKind::Scroll => matches!(
             role,
-            Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas
+            Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas | Role::TabList
         ),
         EventKind::Visible => matches!(role, Role::List | Role::Table),
         _ => true,
