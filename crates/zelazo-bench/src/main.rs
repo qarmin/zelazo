@@ -7,7 +7,7 @@
     reason = "a command line tool prints its results"
 )]
 
-use std::{collections::BTreeMap, process::ExitCode, sync::Arc, time::Instant};
+use std::{collections::BTreeMap, fmt::Write as _, process::ExitCode, sync::Arc, time::Instant};
 
 use serde_json::json;
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
@@ -64,9 +64,10 @@ fn settings_hover(steps: usize) -> Result<Run, HarnessError> {
 }
 
 fn editor_typing(keys: usize) -> Result<Run, HarnessError> {
-    let text: String = (0..10_000)
-        .map(|line| format!("{line:06}: the quick brown fox jumps over\n"))
-        .collect();
+    let mut text = String::new();
+    for line in 0..10_000 {
+        let _ = writeln!(text, "{line:06}: the quick brown fox jumps over");
+    }
     let mut h = windowed(Harness::new(Notes::with_text(&text)).size(900, 640));
     h.focus(EDITOR_KEY)?;
     h.press_key(Key::End, Modifiers::CTRL)?;

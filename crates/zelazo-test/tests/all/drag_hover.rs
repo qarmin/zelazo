@@ -4,7 +4,7 @@ use zelazo_test::Harness;
 
 #[derive(Clone, Debug)]
 enum Msg {
-    Moved(DragMove),
+    Moved,
     Over(bool),
 }
 
@@ -45,7 +45,11 @@ impl App for Board {
     fn view(&self, _: &ViewCx) -> Element<Msg> {
         Element::container("board")
             .layout(at(0.0, 200.0))
-            .child(Element::container("source").layout(at(0.0, 50.0)).on_drag(Msg::Moved))
+            .child(
+                Element::container("source")
+                    .layout(at(0.0, 50.0))
+                    .on_drag(|_: DragMove| Msg::Moved),
+            )
             .child(Element::container("target").layout(at(100.0, 50.0)).on_hover(Msg::Over))
     }
 }
