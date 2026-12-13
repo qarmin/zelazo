@@ -94,7 +94,21 @@ impl Button<'_> {
         self.assemble(Some(icon))
     }
 
+    /// A square button that shows only `icon`, as a toolbar does; the label is the accessible name, so a screen reader
+    /// and a test still find it by text, and the application adds a tooltip when the icon needs explaining.
+    pub fn icon_only<Msg>(self, icon: Element<Msg>) -> Element<Msg> {
+        let height = self.cx.controls().height;
+        self.assemble_with(Some(icon), true).map_node(|mut node| {
+            node.layout.min_size.width = Dimension::Px(height);
+            node
+        })
+    }
+
     fn assemble<Msg>(self, icon: Option<Element<Msg>>) -> Element<Msg> {
+        self.assemble_with(icon, false)
+    }
+
+    fn assemble_with<Msg>(self, icon: Option<Element<Msg>>, icon_only: bool) -> Element<Msg> {
         let style = match self.kind {
             ButtonKind::Primary => filled(color::ACCENT, color::ON_ACCENT),
             ButtonKind::Danger => filled(color::DANGER, color::ON_DANGER),
@@ -111,7 +125,11 @@ impl Button<'_> {
         };
         let sizes = self.cx.controls();
         let layout = LayoutStyle {
-            padding: Edges::symmetric(sizes.padding_y, self.cx.space(Space::Md)),
+            padding: if icon_only {
+                Edges::all(sizes.padding_y)
+            } else {
+                Edges::symmetric(sizes.padding_y, self.cx.space(Space::Md))
+            },
             min_size: zelazo_ir::Size {
                 width: Dimension::Auto,
                 height: Dimension::Px(sizes.height),
@@ -142,7 +160,7 @@ impl Button<'_> {
                 ..LayoutStyle::default()
             })
             .style(zelazo_ir::Style::default().text_overflow(TextOverflow::Ellipsis));
-        Element::new(self.key, Role::Button)
+        let node = Element::new(self.key, Role::Button)
             .named(self.label)
             .state(State {
                 disabled: self.disabled,
@@ -150,8 +168,8 @@ impl Button<'_> {
             })
             .layout(layout)
             .style(style)
-            .with_children(icon)
-            .child(label)
+            .with_children(icon);
+        if icon_only { node } else { node.child(label) }
     }
 
     pub fn on_press<Msg>(self, msg: Msg) -> Element<Msg> {
@@ -268,5 +286,20 @@ mod tests {
         let node = built(button(&cx, "entry", "Entry").align(TextAlign::Start));
         assert_eq!(node.layout.justify, Justify::Start);
         assert_eq!(node.children.first().map(|label| label.layout.grow), Some(1.0));
+    }
+
+    #[test]
+    fn an_icon_only_button_has_just_the_icon_and_is_named_after_its_label() {
+        let cx = ViewCx::default();
+        let icon = Element::container("back-icon");
+        let built = button(&cx, "back", "Back").ghost().icon_only::<u8>(icon).on_press(1u8).build();
+        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+        let node = built.node;
+        assert_eq!(node.role, Role::Button);
+        assert_eq!(node.name, Some("Back".into()));
+        let keys: Vec<&str> = node.children.iter().map(|child| child.key.as_str()).collect();
+        assert_eq!(keys, ["back-icon"]);
+        assert!(node.listens.contains(EventKind::Press));
+        assert_eq!(node.layout.min_size.width, Dimension::Px(cx.controls().height));
     }
 }
