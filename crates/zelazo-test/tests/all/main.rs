@@ -29,6 +29,7 @@ mod direction;
 mod disabled;
 mod disabled_controls;
 mod dock;
+mod drag_hover;
 mod drawer;
 mod dropdown;
 mod elastic;
