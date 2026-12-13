@@ -27,6 +27,9 @@ impl<A: App> Handler<A> {
                     self.fail(event_loop, error);
                 }
                 self.session.resized(size.width, size.height);
+                if let (Some(report), Some(gfx)) = (&self.options.maximized_report, self.gfx.as_ref()) {
+                    report.store(gfx.window.is_maximized(), std::sync::atomic::Ordering::Relaxed);
+                }
                 self.stale = true;
             }
             WindowEvent::Focused(focused) => {

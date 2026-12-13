@@ -247,6 +247,9 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         match Gfx::new(event_loop, opening) {
             Ok(gfx) => {
                 self.asked = matches!(self.options.mode, WindowMode::Fixed | WindowMode::Borderless).then_some(asked);
+                if self.options.maximized {
+                    gfx.window.set_maximized(true);
+                }
                 let ready = gfx.ready;
                 self.session.counters.renderer = if gfx.on_gpu { RenderPath::Gpu } else { RenderPath::Cpu };
                 self.take_on(&gfx);

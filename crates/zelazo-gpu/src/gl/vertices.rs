@@ -49,9 +49,10 @@ fn indices(quads: impl Iterator<Item = u32>) -> Vec<u16> {
 
 /// The places of the quads in the buffer, as `Range` of whole quads, in pieces each index can reach.
 fn pieces(quads: Range<u32>) -> impl Iterator<Item = Range<u32>> {
+    let end = quads.end;
     quads
         .step_by(REACHED as usize)
-        .map(move |start| start..(start + REACHED).min(quads.end))
+        .map(move |start| start..(start + REACHED).min(end))
 }
 
 /// The index buffers: one listing every quad in order, for quads drawn as they lie, and one listing them in the

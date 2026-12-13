@@ -170,6 +170,10 @@ pub struct WindowOptions {
     /// A theme file the window loads again whenever it changes on disk (`--theme brand.toml`): a theme is tried out
     /// in the running application. A file that fails to load leaves the theme as it was and logs the problems.
     pub theme_file: Option<PathBuf>,
+    /// Opens the window maximized (a resizable window; the size asked for is what it returns to).
+    pub maximized: bool,
+    /// Kept up to date with whether the window is maximized, so an application can save it for the next start.
+    pub maximized_report: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Ctrl + and Ctrl - leave the zoom alone and reach the application like other keys (Ctrl 0 too).
     pub no_zoom_keys: bool,
 }
