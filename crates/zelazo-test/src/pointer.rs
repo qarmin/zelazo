@@ -260,6 +260,8 @@ impl HarnessCore {
         let press = PointerPress {
             x,
             y,
+            window_x: point.x,
+            window_y: point.y,
             modifiers: Modifiers::NONE,
             clicks: 1,
             width,
@@ -316,6 +318,8 @@ impl HarnessCore {
         let press = PointerPress {
             x,
             y,
+            window_x: point.x,
+            window_y: point.y,
             modifiers,
             clicks,
             width,

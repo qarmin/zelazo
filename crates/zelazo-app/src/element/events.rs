@@ -56,7 +56,8 @@ impl<Msg> Element<Msg> {
         self.on_event(Handler::Fixed(msg), EventKind::DoublePress)
     }
 
-    /// A right click on this node or inside it, with the position relative to this node: where its menu opens.
+    /// A right click on this node or inside it, with the position relative to this node (and in the window, `window_x`
+    /// and `window_y`): where its menu opens.
     #[must_use]
     pub fn on_context_menu(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
