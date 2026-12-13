@@ -416,24 +416,56 @@ fn draw_clip(mask: &mut Mask, rect: Rect, within: Rect) -> Option<Rect> {
 }
 
 /// Multiplies the mask over `area` (whole pixels) by the coverage of the rounded box `shape`.
+///
+/// The coverage is always measured over the same pixels, the box (cut to the surface and a pixel around it), whatever
+/// `area` is: the rasterizer bends a curve at the edge of its mask, so measuring just `area` gives other pixels near
+/// the edge than a full render, which measures more of the box.
 fn cut_round(mask: &mut Mask, area: Rect, shape: Rect, radii: Radii) {
+    let surface = Rect::new(-1.0, -1.0, mask.width() as f32 + 2.0, mask.height() as f32 + 2.0);
+    let Some(canvas) = shape.intersect(surface) else {
+        clear_area(mask, area);
+        return;
+    };
+    let (left, top) = (canvas.x.floor(), canvas.y.floor());
+    let (right, bottom) = (canvas.right().ceil(), canvas.bottom().ceil());
     let (Some(mut round), Some(path)) = (
-        Mask::new(area.width as u32, area.height as u32),
+        Mask::new((right - left) as u32, (bottom - top) as u32),
         crate::shapes::rounded_corners(shape, radii)
-            .and_then(|path| path.transform(Transform::from_translate(-area.x, -area.y))),
+            .and_then(|path| path.transform(Transform::from_translate(-left, -top))),
     ) else {
         return;
     };
     round.fill_path(&path, FillRule::Winding, true, Transform::identity());
     let stride = mask.width() as usize;
-    let (left, width) = (area.x as usize, area.width as usize);
-    for (row, y) in (area.y as usize..area.bottom() as usize).enumerate() {
-        let cut = round.data().get(row * width..(row + 1) * width);
-        let kept = mask.data_mut().get_mut(y * stride + left..y * stride + left + width);
-        if let (Some(cut), Some(kept)) = (cut, kept) {
-            for (kept, cut) in kept.iter_mut().zip(cut) {
-                *kept = ((u16::from(*kept) * u16::from(*cut) + 127) / 255) as u8;
+    let round_stride = round.width() as usize;
+    for y in area.y as usize..area.bottom() as usize {
+        for x in area.x as usize..area.right() as usize {
+            let covered = (x as f32 - left, y as f32 - top);
+            let cut = if covered.0 < 0.0 || covered.1 < 0.0 {
+                0
+            } else {
+                round
+                    .data()
+                    .get(covered.1 as usize * round_stride + covered.0 as usize)
+                    .copied()
+                    .filter(|_| covered.0 < (right - left))
+                    .unwrap_or(0)
+            };
+            if let Some(kept) = mask.data_mut().get_mut(y * stride + x) {
+                *kept = ((u16::from(*kept) * u16::from(cut) + 127) / 255) as u8;
             }
+        }
+    }
+}
+
+fn clear_area(mask: &mut Mask, area: Rect) {
+    let stride = mask.width() as usize;
+    for y in area.y as usize..area.bottom() as usize {
+        if let Some(row) = mask
+            .data_mut()
+            .get_mut(y * stride + area.x as usize..y * stride + area.right() as usize)
+        {
+            row.fill(0);
         }
     }
 }

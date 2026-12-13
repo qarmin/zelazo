@@ -244,3 +244,26 @@ fn a_shape_reaching_a_partly_covered_pixel_keeps_the_mask() {
     assert!(clip.mask_for(Rect::new(2.9, 2.0, 5.0, 5.0)).is_some());
     assert!(clip.mask_for(Rect::new(3.0, 2.0, 9.1, 5.0)).is_some());
 }
+
+#[test]
+fn a_round_cut_over_a_part_of_the_box_gives_the_pixels_of_the_cut_over_all_of_it() {
+    let shape = Rect::new(8.0, 217.0, 231.0, 8.0);
+    let radii = Radii::all(4.0);
+    let (width, height) = (300, 300);
+    let cut = |area: Rect| {
+        let mut mask = Mask::new(width, height).expect("a mask");
+        mask.data_mut().fill(255);
+        cut_round(&mut mask, area, shape, radii);
+        mask
+    };
+    let whole = cut(shape);
+    for left in [9.0, 10.0, 11.0, 12.0, 13.0] {
+        let part = cut(Rect::new(left, 217.0, 239.0 - left, 8.0));
+        for y in 217..225 {
+            for x in left as usize..239 {
+                let at = y * width as usize + x;
+                assert_eq!(part.data()[at], whole.data()[at], "cut from {left} at {x},{y}");
+            }
+        }
+    }
+}

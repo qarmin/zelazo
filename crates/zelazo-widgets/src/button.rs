@@ -292,7 +292,11 @@ mod tests {
     fn an_icon_only_button_has_just_the_icon_and_is_named_after_its_label() {
         let cx = ViewCx::default();
         let icon = Element::container("back-icon");
-        let built = button(&cx, "back", "Back").ghost().icon_only::<u8>(icon).on_press(1u8).build();
+        let built = button(&cx, "back", "Back")
+            .ghost()
+            .icon_only::<u8>(icon)
+            .on_press(1u8)
+            .build();
         assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
         let node = built.node;
         assert_eq!(node.role, Role::Button);
