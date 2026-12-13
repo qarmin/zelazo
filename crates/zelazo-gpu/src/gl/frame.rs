@@ -1,9 +1,14 @@
 use glow::HasContext;
 
-use super::program::{Corners, WHOLE_VERTEX, link};
-use super::{GlLevel, check, int, plain_state, texture, write_texels};
-use crate::error::GpuError;
-use crate::rects::{PixelRect, UploadStats};
+use super::{
+    GlLevel, check, int, plain_state,
+    program::{Corners, WHOLE_VERTEX, link},
+    texture, write_texels,
+};
+use crate::{
+    error::GpuError,
+    rects::{PixelRect, UploadStats},
+};
 
 /// Something to draw into: a texture, whose first row is the top of the picture, or the window, whose first row
 /// is the bottom of it.

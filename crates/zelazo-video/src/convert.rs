@@ -1,8 +1,10 @@
 use std::sync::OnceLock;
 
-use crate::format::{Chroma, Coefficients, ColorMatrix, PixelFormat};
-use crate::frame::VideoFrame;
-use crate::plane::Plane;
+use crate::{
+    format::{Chroma, Coefficients, ColorMatrix, PixelFormat},
+    frame::VideoFrame,
+    plane::Plane,
+};
 
 #[path = "convert_lanes.rs"]
 mod lanes;

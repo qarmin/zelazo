@@ -1,12 +1,13 @@
 //! The last look of every harness: with `ZELAZO_TEST_SHOTS=<dir>` a harness writes its last frame and tree into
 //! `<dir>` when it is dropped, named after the test that ran it. The state a test ended in, or failed in, can then be
 //! looked at without changing the test.
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
+};
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
+use crate::{HarnessError, harness::HarnessCore};
 
 pub const SHOTS_VAR: &str = "ZELAZO_TEST_SHOTS";
 

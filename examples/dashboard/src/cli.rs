@@ -1,10 +1,12 @@
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 
-use crate::metrics::Sampler;
-use crate::{Dashboard, HISTORY, Msg};
+use crate::{Dashboard, HISTORY, Msg, metrics::Sampler};
 
 const USAGE: &str = "usage:
   dashboard [--gui] [--synthetic] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]

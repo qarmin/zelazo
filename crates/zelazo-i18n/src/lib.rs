@@ -5,12 +5,13 @@
 mod codegen;
 mod pseudo;
 
-use std::collections::BTreeSet;
-use std::sync::{Mutex, PoisonError};
+use std::{
+    collections::BTreeSet,
+    sync::{Mutex, PoisonError},
+};
 
 pub use codegen::{IdError, MessageInfo, message_ids, messages, rust_constants};
-use fluent_bundle::concurrent::FluentBundle;
-use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
+use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
 pub use pseudo::pseudo;
 use unic_langid::LanguageIdentifier;
 

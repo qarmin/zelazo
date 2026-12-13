@@ -1,9 +1,11 @@
 //! The threads that send the frames while a video scenario is on screen: only a window driven by the benchmark has
 //! them.
 
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::{
+    sync::{Arc, Condvar, Mutex, PoisonError},
+    thread,
+    time::{Duration, Instant},
+};
 
 use zelazo_video::{PixelFormat, PlaneLayout, VideoFrame, Videos};
 

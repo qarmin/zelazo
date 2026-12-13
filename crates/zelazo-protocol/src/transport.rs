@@ -2,8 +2,7 @@ use std::io::{self, BufRead, Write};
 
 use zelazo_app::App;
 
-use crate::mcp::McpServer;
-use crate::server::Server;
+use crate::{mcp::McpServer, server::Server};
 
 /// Newline delimited JSON: one request per line in, one response per line out, until the reader ends.
 pub fn serve_lines<A: App>(server: &mut Server<A>, reader: impl BufRead, writer: impl Write) -> io::Result<()> {
@@ -38,9 +37,11 @@ pub use unix::serve_unix;
 
 #[cfg(unix)]
 mod unix {
-    use std::io::{self, BufReader};
-    use std::os::unix::net::UnixListener;
-    use std::path::Path;
+    use std::{
+        io::{self, BufReader},
+        os::unix::net::UnixListener,
+        path::Path,
+    };
 
     use zelazo_app::App;
 

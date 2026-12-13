@@ -5,8 +5,7 @@ use zelazo_ir::NodeKey;
 use zelazo_layout::{Axis, Point};
 use zelazo_scene::scroll_bar_look;
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
+use crate::{error::HarnessError, harness::HarnessCore};
 
 /// The bar held down: whose, which way it runs, and where on the thumb it was grabbed.
 #[derive(Clone, Debug, PartialEq)]

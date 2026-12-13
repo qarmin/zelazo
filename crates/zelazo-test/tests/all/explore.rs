@@ -85,7 +85,10 @@ fn a_modal_with_no_way_out_is_an_error_with_the_steps_and_the_frame() {
     let report = h.explore(&Explore::new(2).steps(300).blind_percent(0)).unwrap();
     let error = report.errors().next().expect("the trap is found");
     assert_eq!(error.rule, Rule::ModalWithoutExit);
-    assert_eq!(error.node.as_ref().map(|key| key.as_str()), Some("stuck-backdrop"));
+    assert_eq!(
+        error.node.as_ref().map(zelazo_ir::NodeKey::as_str),
+        Some("stuck-backdrop")
+    );
     assert!(report.evidence.png_after.is_some() && report.evidence.tree_before.is_some());
     assert_eq!(
         report.steps.len(),
@@ -155,7 +158,7 @@ fn a_control_that_never_does_anything_is_a_warning_not_an_error() {
     assert!(report.passed(), "{}", report.summary());
     let warning = report.warnings().next().expect("the dead button is reported");
     assert_eq!(
-        (warning.rule, warning.node.as_ref().map(|key| key.as_str())),
+        (warning.rule, warning.node.as_ref().map(zelazo_ir::NodeKey::as_str)),
         (Rule::DeadControl, Some("nothing"))
     );
 }
@@ -224,7 +227,7 @@ fn on_live_data_a_control_that_looks_destructive_is_never_pressed_unless_allowed
         .warnings()
         .find(|problem| problem.rule == Rule::UnmarkedDestructive)
         .unwrap();
-    assert_eq!(warning.node.as_ref().map(|key| key.as_str()), Some("wipe-all"));
+    assert_eq!(warning.node.as_ref().map(zelazo_ir::NodeKey::as_str), Some("wipe-all"));
 
     let mut h = Harness::new(Service::default()).size(400, 300);
     h.explore(&Explore::new(1).steps(120).live().allow_unmarked()).unwrap();
@@ -301,7 +304,7 @@ fn the_danger_color_on_a_pressable_control_gives_it_away_but_not_on_a_page_that_
     let suspects: Vec<&str> = report
         .warnings()
         .filter(|problem| problem.rule == Rule::UnmarkedDestructive)
-        .filter_map(|problem| problem.node.as_ref().map(|key| key.as_str()))
+        .filter_map(|problem| problem.node.as_ref().map(zelazo_ir::NodeKey::as_str))
         .collect();
     assert_eq!(suspects, ["red"]);
 }
@@ -347,7 +350,7 @@ fn a_control_that_keeps_the_focus_through_a_tab_is_a_keyboard_trap() {
         .errors()
         .find(|problem| problem.rule == Rule::KeyboardTrap)
         .unwrap_or_else(|| panic!("{}", report.summary()));
-    assert_eq!(trap.node.as_ref().map(|key| key.as_str()), Some("indenter"));
+    assert_eq!(trap.node.as_ref().map(zelazo_ir::NodeKey::as_str), Some("indenter"));
 }
 
 #[test]

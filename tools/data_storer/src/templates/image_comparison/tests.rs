@@ -1,5 +1,4 @@
-use super::compare::difference;
-use super::*;
+use super::{compare::difference, *};
 
 const BACKGROUND: [u8; 4] = [249, 249, 255, 255];
 const INK: [u8; 4] = [25, 28, 32, 255];

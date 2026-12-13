@@ -4,6 +4,7 @@ control socket checks the application state and the tree after each step.
 
 usage: file_table_e2e.py FILE_TABLE_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
 """
+
 import base64
 import os
 import subprocess
@@ -11,8 +12,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from live import fail, wait  # noqa: E402
-import live  # noqa: E402
+import live
+from live import fail, wait
 
 TITLE = "zelazo files"
 
@@ -53,6 +54,7 @@ def assert_screen_is_reference(call, work, step):
 def main(binary, work):
     process, call = live.launch(binary, work, "file_table", ["--synthetic", "200000"])
     try:
+
         def node(key):
             return next((n for n in call("tree")["nodes"] if n["key"] == key), None)
 
@@ -82,8 +84,12 @@ def main(binary, work):
         bx, by = at(body)
         # A selected row first: the table must still follow the wheel, not keep building the rows around it.
         xdo("mousemove", "--window", window_id, str(bx), str(by), "click", "1")
-        wait(lambda: any(n["key"].startswith("files-row-") and n.get("state", {}).get("selected")
-                         for n in call("tree")["nodes"]), "a click to select a row")
+        wait(
+            lambda: any(
+                n["key"].startswith("files-row-") and n.get("state", {}).get("selected") for n in call("tree")["nodes"]
+            ),
+            "a click to select a row",
+        )
         xdo("click", "--repeat", "40", "--delay", "5", "5")
         wait(lambda: (node("files-body").get("scroll") or {}).get("offset_y", 0) > 0, "the wheel to scroll the rows")
         assert_screen_is_reference(call, work, "wheel")
@@ -106,6 +112,7 @@ def main(binary, work):
         bx, by = at(node("files-body")["rect"])
         xdo("mousemove", "--window", window_id, str(bx), str(by), "click", "1")
         xdo("key", "End")
+
         def last_selected():
             rows = [n for n in call("tree")["nodes"] if n["key"].startswith("files-row-") and n["key"].count("-") == 2]
             if not rows:

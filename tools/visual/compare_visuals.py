@@ -22,6 +22,7 @@ does not have are rendered and sent. A revision other than the working tree is e
 with a shared target directory; its screenshots are cached by commit. The "after" side is rendered twice and a
 screen that differs between the two renders is tagged `unstable`.
 """
+
 import argparse
 import datetime
 import hashlib
@@ -37,8 +38,8 @@ import time
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import ds_client  # noqa: E402
-import reports  # noqa: E402
+import ds_client
+import reports
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKING_TREE = "working-tree"
@@ -78,21 +79,24 @@ def screen_list(config, root, binary):
         for combination in itertools.product(*axes) if axes else [()]:
             fields = dict(combination)
             name = entry["name"].format(**fields)
-            screens.append({
-                "name": name,
-                "group": entry["group"],
-                "command": [exe, *entry["args"]],
-                "fields": fields,
-                "optional_args": entry.get("optional_args", []),
-                "tapes": entry.get("tapes", []),
-            })
+            screens.append(
+                {
+                    "name": name,
+                    "group": entry["group"],
+                    "command": [exe, *entry["args"]],
+                    "fields": fields,
+                    "optional_args": entry.get("optional_args", []),
+                    "tapes": entry.get("tapes", []),
+                }
+            )
     return screens
 
 
 def build(root, target):
     packages = [arg for package in CONFIG["packages"] for arg in ("-p", package)]
-    log = subprocess.run(["cargo", "build", "--quiet", "--target-dir", target, *packages], cwd=root,
-                         capture_output=True, text=True)
+    log = subprocess.run(
+        ["cargo", "build", "--quiet", "--target-dir", target, *packages], cwd=root, capture_output=True, text=True
+    )
     if log.returncode != 0:
         fail(f"building {root} failed:\n{log.stderr[-4000:]}")
     return os.path.join(target, "debug")
@@ -122,11 +126,13 @@ def render(root, binary, into, logs):
     for screen in screen_list(CONFIG, root, binary):
         name = screen["name"]
         png = os.path.join(into, name + ".png")
-        beside = {"tree": os.path.join(into, name + TREE_SUFFIX),
-                  "stats": os.path.join(into, name + reports.STATS_SUFFIX),
-                  "tape": os.path.join(into, name + reports.TAPE_SUFFIX),
-                  "strip": os.path.join(into, name + ".strip.png"),
-                  "poses": os.path.join(into, name + ".poses")}
+        beside = {
+            "tree": os.path.join(into, name + TREE_SUFFIX),
+            "stats": os.path.join(into, name + reports.STATS_SUFFIX),
+            "tape": os.path.join(into, name + reports.TAPE_SUFFIX),
+            "strip": os.path.join(into, name + ".strip.png"),
+            "poses": os.path.join(into, name + ".poses"),
+        }
         plain = [part.format(png=png, **screen["fields"]) for part in screen["command"]]
         groups = optional_groups(screen)
         # A revision from before an option refuses it: the group it names is dropped (else the last) until it renders.
@@ -146,9 +152,15 @@ def render(root, binary, into, logs):
             if any(screen["fields"].get(field) != value for field, value in tape.get("only", {}).items()):
                 continue
             command = [part.format(png=scratch, **screen["fields"]) for part in screen["command"]] + [
-                "--tape", os.path.join(into, f"{name}.{tape['name']}{reports.TAPE_SUFFIX}"),
-                "--tape-strip", os.path.join(into, f"{name}.{tape['name']}.strip.png"),
-                "--tape-input", json.dumps(tape["input"]), "--tape-ms", str(tape.get("ms", 1000))]
+                "--tape",
+                os.path.join(into, f"{name}.{tape['name']}{reports.TAPE_SUFFIX}"),
+                "--tape-strip",
+                os.path.join(into, f"{name}.{tape['name']}.strip.png"),
+                "--tape-input",
+                json.dumps(tape["input"]),
+                "--tape-ms",
+                str(tape.get("ms", 1000)),
+            ]
             run_logged(command, root, f"{name}.{tape['name']}", logs)
         if os.path.exists(scratch):
             os.remove(scratch)
@@ -194,7 +206,6 @@ def side(ref, out, twice=False):
     return shots, errors, label, commit, unstable
 
 
-
 def flat_state(value, prefix=""):
     """The state of a node as `name: text` pairs, nested values by a dotted name."""
     out = {}
@@ -226,8 +237,11 @@ def write_elements(tree_path, elements_path):
         for name in ("foreground", "background", "border", "opacity", "covered_by"):
             if node.get(name) is not None:
                 attrs[name] = str(node[name])
-        element = {"id": node["key"], "kind": node["role"],
-                   "rect": [rect["x"], rect["y"], rect["width"], rect["height"]]}
+        element = {
+            "id": node["key"],
+            "kind": node["role"],
+            "rect": [rect["x"], rect["y"], rect["width"], rect["height"]],
+        }
         text = node.get("text") or node.get("name")
         if text:
             element["text"] = text
@@ -241,20 +255,30 @@ def write_elements(tree_path, elements_path):
 def structure_report(run, before, after):
     """Compares the trees the two sides wrote next to their pictures (tree_args of the config) and writes what
     changed in words to structure.md and structure.json of the run. Pixels say that a screen changed, this says what."""
-    names = sorted(name[:-len(TREE_SUFFIX)] for name in os.listdir(before)
-                   if name.endswith(TREE_SUFFIX) and os.path.exists(os.path.join(after, name)))
+    names = sorted(
+        name[: -len(TREE_SUFFIX)]
+        for name in os.listdir(before)
+        if name.endswith(TREE_SUFFIX) and os.path.exists(os.path.join(after, name))
+    )
     if not names:
         return
-    built = subprocess.run(["cargo", "build", "--quiet", "-p", "zelazo-test", "--example", "tree_diff"], cwd=REPO,
-                           capture_output=True, text=True)
+    built = subprocess.run(
+        ["cargo", "build", "--quiet", "-p", "zelazo-test", "--example", "tree_diff"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+    )
     tool = os.path.join(REPO, "target", "debug", "examples", "tree_diff")
     if built.returncode != 0 or not os.path.exists(tool):
         print(f"structure: the tree_diff tool did not build, no report\n{built.stderr[-1000:]}")
         return
     changed, failed = {}, {}
     for name in names:
-        result = subprocess.run([tool, os.path.join(before, name + TREE_SUFFIX), os.path.join(after, name + TREE_SUFFIX),
-                                 "--json"], capture_output=True, text=True)
+        result = subprocess.run(
+            [tool, os.path.join(before, name + TREE_SUFFIX), os.path.join(after, name + TREE_SUFFIX), "--json"],
+            capture_output=True,
+            text=True,
+        )
         if result.returncode == 1:
             changed[name] = json.loads(result.stdout)["changes"]
         elif result.returncode != 0:
@@ -285,14 +309,19 @@ def sentence(change):
     if kind == "removed":
         return f"{node} disappeared"
     if kind == "moved":
-        ways = [f"{abs(change[axis]):g} px {names[change[axis] > 0]}"
-                for axis, names in (("dx", ("left", "right")), ("dy", ("up", "down"))) if abs(change[axis]) >= 0.01]
+        ways = [
+            f"{abs(change[axis]):g} px {names[change[axis] > 0]}"
+            for axis, names in (("dx", ("left", "right")), ("dy", ("up", "down")))
+            if abs(change[axis]) >= 0.01
+        ]
         inside = f" (with {change['inside']} nodes inside)" if change["inside"] else ""
         return f"{node} moved {' and '.join(ways)}{inside}"
     if kind == "resized":
-        ways = [f"{abs(change[axis]):g} px {names[change[axis] > 0]}"
-                for axis, names in (("dw", ("narrower", "wider")), ("dh", ("shorter", "taller")))
-                if abs(change[axis]) >= 0.01]
+        ways = [
+            f"{abs(change[axis]):g} px {names[change[axis] > 0]}"
+            for axis, names in (("dw", ("narrower", "wider")), ("dh", ("shorter", "taller")))
+            if abs(change[axis]) >= 0.01
+        ]
         return f"{node} is {' and '.join(ways)}"
     return f"{node}: {change['field']} {change['before']} -> {change['after']}"
 
@@ -338,22 +367,37 @@ def dirty_digest():
 
 def describe(ref, implementation):
     """What data_storer needs to know about the snapshot of `ref` (None: the working tree), without rendering it."""
-    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    now = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
     if ref is None:
         head = git("rev-parse", "HEAD")
         dirty = bool(git("status", "--porcelain"))
         branch = git("rev-parse", "--abbrev-ref", "HEAD")
-        desc = {"rev": f"{head[:12]}-dirty-{dirty_digest()}" if dirty else head,
-                "rev_date": now if dirty else git("log", "-1", "--format=%cI", head),
-                "tag": None if dirty else tags_at(head), "branch": None if branch == "HEAD" else branch}
+        desc = {
+            "rev": f"{head[:12]}-dirty-{dirty_digest()}" if dirty else head,
+            "rev_date": now if dirty else git("log", "-1", "--format=%cI", head),
+            "tag": None if dirty else tags_at(head),
+            "branch": None if branch == "HEAD" else branch,
+        }
     else:
         commit = resolve(ref)
         is_tag = git("tag", "--list", ref) != ""
-        desc = {"rev": commit, "rev_date": git("log", "-1", "--format=%cI", commit), "tag": tags_at(commit),
-                "branch": None if is_tag or ref == commit or commit.startswith(ref) else ref}
-    desc.update({"author": author(), "source": "ci" if os.environ.get("CI") else "manual",
-                 "properties": {"system": f"{platform.system().lower()}-{platform.machine()}",
-                                "renderer": "cpu reference (tiny-skia), built-in fonts", "tool": "compare_visuals"}})
+        desc = {
+            "rev": commit,
+            "rev_date": git("log", "-1", "--format=%cI", commit),
+            "tag": tags_at(commit),
+            "branch": None if is_tag or ref == commit or commit.startswith(ref) else ref,
+        }
+    desc.update(
+        {
+            "author": author(),
+            "source": "ci" if os.environ.get("CI") else "manual",
+            "properties": {
+                "system": f"{platform.system().lower()}-{platform.machine()}",
+                "renderer": "cpu reference (tiny-skia), built-in fonts",
+                "tool": "compare_visuals",
+            },
+        }
+    )
     if implementation:
         desc["implementation"] = implementation
     return {key: value for key, value in desc.items() if value is not None}
@@ -377,8 +421,9 @@ def write_run(snapshots, out, auto_compare):
                 write_elements(tree, target[:-4] + ELEMENTS_SUFFIX)
             for file_name in os.listdir(snapshot["dir"]):
                 if file_name.startswith(name + ".") and file_name.endswith(BESIDE):
-                    shutil.copyfile(os.path.join(snapshot["dir"], file_name),
-                                    os.path.join(os.path.dirname(target), file_name))
+                    shutil.copyfile(
+                        os.path.join(snapshot["dir"], file_name), os.path.join(os.path.dirname(target), file_name)
+                    )
             elements = os.path.join(snapshot["dir"], name + ELEMENTS_SUFFIX)
             if not os.path.exists(tree) and os.path.exists(elements):
                 shutil.copyfile(elements, target[:-4] + ELEMENTS_SUFFIX)
@@ -386,7 +431,8 @@ def write_run(snapshots, out, auto_compare):
             info[f"{group_of(name)}/{name}"] = {"error": error}
         for name in snapshot.get("unstable", ()):
             info.setdefault(f"{group_of(name)}/{name}", {}).update(
-                {"tags": ["unstable"], "note": "differs between two renders of the same revision"})
+                {"tags": ["unstable"], "note": "differs between two renders of the same revision"}
+            )
         os.makedirs(os.path.join(run, folder), exist_ok=True)
         if info:
             with open(os.path.join(run, folder, "screens.json"), "w") as file:
@@ -435,12 +481,18 @@ def fake_png(path, width, height, color, square=None):
             inside = square and square[0] <= x < square[0] + square[2] and square[1] <= y < square[1] + square[2]
             row += bytes(square[3] if inside else color)
         rows.append(bytes(row))
+
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     with open(path, "wb") as file:
-        file.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"".join(rows)))
-                   + chunk(b"IEND", b""))
+        file.write(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(b"".join(rows)))
+            + chunk(b"IEND", b"")
+        )
 
 
 def fake(out):
@@ -507,7 +559,9 @@ def main():
         if server is None:
             fail("--report needs --upload")
         stored = ds_client.upload(server, args.project, run)
-        finish(stored["comparisons"][0] if stored.get("comparisons") else {"id": "", "url": stored["url"]}, server, args)
+        finish(
+            stored["comparisons"][0] if stored.get("comparisons") else {"id": "", "url": stored["url"]}, server, args
+        )
         return
     if args.fake or args.dirs:
         if args.fake:
@@ -519,15 +573,27 @@ def main():
         sides = args.implementations or [args.implementation, args.implementation]
         if args.implementations:
             names = [args.rev or time.strftime("%Y%m%d-%H%M%S")] * 2
-        snapshots = [{"desc": {"rev": name, "source": "manual", "author": author() or "unknown",
-                               **({"implementation": implementation} if implementation else {})},
-                      "dir": directory, "errors": errors_of}
-                     for name, directory, errors_of, implementation in zip(names, (before, after), error_sets, sides)]
+        snapshots = [
+            {
+                "desc": {
+                    "rev": name,
+                    "source": "manual",
+                    "author": author() or "unknown",
+                    **({"implementation": implementation} if implementation else {}),
+                },
+                "dir": directory,
+                "errors": errors_of,
+            }
+            for name, directory, errors_of, implementation in zip(names, (before, after), error_sets, sides)
+        ]
         descs, found = [snapshot["desc"] for snapshot in snapshots], [None, None]
         if server:
-            found = [None if args.force else ds_client.find_snapshot(server, args.project, d["rev"],
-                                                                     d.get("implementation", "default"))
-                     for d in descs]
+            found = [
+                None
+                if args.force
+                else ds_client.find_snapshot(server, args.project, d["rev"], d.get("implementation", "default"))
+                for d in descs
+            ]
             snapshots = [snapshot for snapshot, stored in zip(snapshots, found) if not stored]
             comparison, _ = publish(descs, snapshots, found, server, args.project, args)
             finish(comparison, server, args)
@@ -545,9 +611,12 @@ def main():
     descs = [describe(ref, args.implementation) for ref in refs]
     found = [None, None]
     if server:
-        found = [None if args.force else ds_client.find_snapshot(server, args.project, d["rev"],
-                                                                 d.get("implementation", "default"))
-                 for d in descs]
+        found = [
+            None
+            if args.force
+            else ds_client.find_snapshot(server, args.project, d["rev"], d.get("implementation", "default"))
+            for d in descs
+        ]
         for ref, stored in zip(refs, found):
             if stored:
                 print(f"data_storer already has {stored['id']} ({ref or WORKING_TREE}), not rendering it")

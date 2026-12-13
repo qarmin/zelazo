@@ -2,8 +2,7 @@
 //! into pooled textures of the window's own wgpu device, and handed to zelazo without a copy. A real decoder would
 //! fill the same buffers and textures from a bitstream; zelazo decodes nothing itself.
 
-use std::any::Any;
-use std::sync::Arc;
+use std::{any::Any, sync::Arc};
 
 use zelazo_gpu::{WgpuDevice, WgpuPlanes, wgpu};
 use zelazo_video::{

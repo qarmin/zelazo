@@ -1,13 +1,15 @@
-use std::collections::VecDeque;
-use std::sync::Arc;
-use std::time::Duration;
+use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use zelazo_app::{Element, Space, Task, ViewCx};
-use zelazo_ir::tokens::{color, elevation, motion, radius};
-use zelazo_ir::{Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size};
+use zelazo_ir::{
+    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size,
+    tokens::{color, elevation, motion, radius},
+};
 
-use crate::button::button;
-use crate::style::{boxed, token};
+use crate::{
+    button::button,
+    style::{boxed, token},
+};
 
 pub const SNACKBAR_MAX_WIDTH: f32 = 560.0;
 const SNACKBAR_MIN_HEIGHT: f32 = 48.0;
@@ -225,13 +227,12 @@ impl Snackbars {
         let Some((id, _)) = self.shown.take() else {
             return (None, Task::none());
         };
-        let task = match self.waiting.pop_front() {
-            Some((next, snack)) => self.present(next, snack),
-            None => {
-                // The node goes with the snack, and with it the hover the window will not report leaving.
-                self.hovered = false;
-                Task::cancel_timer(self.timer())
-            }
+        let task = if let Some((next, snack)) = self.waiting.pop_front() {
+            self.present(next, snack)
+        } else {
+            // The node goes with the snack, and with it the hover the window will not report leaving.
+            self.hovered = false;
+            Task::cancel_timer(self.timer())
         };
         (Some(SnackbarOutcome { id, end }), task)
     }

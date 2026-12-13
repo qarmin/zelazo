@@ -1,14 +1,15 @@
 //! Placing again, in place, the nodes of a tree of the same shape whose own inputs or whose parent's answer changed.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{Marks, NodeKey};
 
 use super::{HANDS_DOWN, Lists, REPATHED, SHIFTED, path_under};
-use crate::engine::{Flat, RawBox};
-use crate::place::{Context, Input, Traits, has_range, place, place_again, rect_bits, shift};
-use crate::quality::may_report;
+use crate::{
+    engine::{Flat, RawBox},
+    place::{Context, Input, Traits, has_range, place, place_again, rect_bits, shift},
+    quality::may_report,
+};
 
 /// What placing some nodes again changed besides the nodes.
 pub(super) struct Touched {

@@ -1,19 +1,17 @@
-use std::num::NonZeroU32;
-use std::ops::Range;
-use std::sync::Arc;
-use std::time::Instant;
+use std::{num::NonZeroU32, ops::Range, sync::Arc, time::Instant};
 
 use softbuffer::{Context, Surface};
-use winit::event_loop::OwnedDisplayHandle;
-use winit::window::Window;
+use winit::{event_loop::OwnedDisplayHandle, window::Window};
 use zelazo_gpu::{GpuError, PixelRect};
 use zelazo_raster_cpu::CpuRenderer;
 use zelazo_scene::{DisplayList, NoAssets};
 use zelazo_text::SharedText;
 
-use crate::buffer_age::stale_regions;
-use crate::frame::{Content, Frame};
-use crate::painter::{Report, Shown, micros};
+use crate::{
+    buffer_age::stale_regions,
+    frame::{Content, Frame},
+    painter::{Report, Shown, micros},
+};
 
 /// Shows the CPU renderer's frame by writing it into the window's own pixel buffer (X11 shared memory, a Wayland
 /// buffer), so only the damaged pixels are converted and sent and no GPU driver is loaded at all.

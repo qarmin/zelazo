@@ -1,7 +1,7 @@
 use crate::frame::{Frame, RenderError};
 
 /// How two frames of the same size differ; a pixel differs when any channel differs by more than the tolerance.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Comparison {
     pub total: usize,
     pub differing: usize,

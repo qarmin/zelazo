@@ -1,8 +1,9 @@
 //! What a view asks about text: the focused node, carets, compositions and where the carets of a text fall.
 
-use std::ops::Range;
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::{
+    ops::Range,
+    sync::{Arc, atomic::Ordering},
+};
 
 use zelazo_ir::{InputMode, NodeKey, Token};
 

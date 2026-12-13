@@ -5,9 +5,7 @@ use zelazo_app::{AnyMsg, EventData, Pinch};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{error::HarnessError, harness::HarnessCore, selector::Selector};
 
 impl HarnessCore {
     /// One step of a zoom gesture by `scale` (above 1 spreads, below 1 pinches) around the target: its middle, or the

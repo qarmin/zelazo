@@ -1,8 +1,10 @@
 use zelazo_layout::Rect;
 use zelazo_scene::{MemoryAssets, Rgba8Image};
 
-use crate::fixture::{bench, list};
-use crate::images::media;
+use crate::{
+    fixture::{bench, list},
+    images::media,
+};
 
 /// One-pixel black and white stripes: drawn shrunk without levels, a box shows whichever stripes it lands on.
 pub(crate) fn stripes(width: u32, height: u32) -> Rgba8Image {

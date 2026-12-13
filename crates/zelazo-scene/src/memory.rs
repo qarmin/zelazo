@@ -2,8 +2,7 @@
 //! inherited style are what they were keeps its commands, shared with the last list, so the diff of the two lists
 //! does not even read them. `build_scene_with` stays the reference this must equal.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use zelazo_ir::{
     Code, Diagnostic, Diagnostics, Interaction, Marks, Node, NodeKey, PlacedRun, Splice, TreeChanges, set_indices,
@@ -11,12 +10,14 @@ use zelazo_ir::{
 use zelazo_layout::{Layout, NodeLayout};
 use zelazo_theme::{Motion, Theme};
 
-use crate::builder::{Scene, bar_look, scroll_bar_commands};
-use crate::fade::Fade;
-use crate::inherit::TextStyle;
-use crate::ink::TextInk;
-use crate::list::DisplayList;
-use crate::op::Command;
+use crate::{
+    builder::{Scene, bar_look, scroll_bar_commands},
+    fade::Fade,
+    inherit::TextStyle,
+    ink::TextInk,
+    list::DisplayList,
+    op::Command,
+};
 
 mod look;
 

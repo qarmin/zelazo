@@ -1,7 +1,9 @@
 use std::time::Duration;
 
-use zelazo_example_file_table::scan::{scan, synthetic};
-use zelazo_example_file_table::{FileTable, Msg, Source, TABLE_KEY, loaded, run};
+use zelazo_example_file_table::{
+    FileTable, Msg, Source, TABLE_KEY, loaded, run,
+    scan::{scan, synthetic},
+};
 use zelazo_test::Harness;
 use zelazo_widgets::{SortOrder, TableInput};
 

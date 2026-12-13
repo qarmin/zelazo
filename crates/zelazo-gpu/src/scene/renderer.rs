@@ -5,17 +5,21 @@ use zelazo_scene::{Assets, DisplayList};
 use zelazo_text::SharedText;
 use zelazo_theme::Color;
 
-use super::atlas::Atlas;
-use super::backdrop::with_quads;
-use super::batch::{Batch, batches};
-use super::big_glyphs::BigGlyphs;
-use super::blur::Backdrops;
-use super::frame::{FrameResources, write_glyph};
-use super::instances::kept::{Changed, KeptQuads};
-use super::instances::{AtlasFull, Instance, Quads, background_quad};
-use super::media::Media;
-use super::shapes::PolygonCache;
-use super::{FIRST_ATLAS_SIDE, INITIAL_INSTANCES, MAX_ATLAS_SIDE, MAX_UPLOADS, SceneFrameStats};
+use super::{
+    FIRST_ATLAS_SIDE, INITIAL_INSTANCES, MAX_ATLAS_SIDE, MAX_UPLOADS, SceneFrameStats,
+    atlas::Atlas,
+    backdrop::with_quads,
+    batch::{Batch, batches},
+    big_glyphs::BigGlyphs,
+    blur::Backdrops,
+    frame::{FrameResources, write_glyph},
+    instances::{
+        AtlasFull, Instance, Quads, background_quad,
+        kept::{Changed, KeptQuads},
+    },
+    media::Media,
+    shapes::PolygonCache,
+};
 use crate::rects::PixelRect;
 
 const INSTANCE_BYTES: u64 = size_of::<Instance>() as u64;

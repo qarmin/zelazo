@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-use zelazo_example_dashboard::metrics::Sampler;
-use zelazo_example_dashboard::{Dashboard, HISTORY, Msg, run, still};
+use zelazo_example_dashboard::{Dashboard, HISTORY, Msg, metrics::Sampler, run, still};
 use zelazo_ir::Primitive;
 use zelazo_test::Harness;
 

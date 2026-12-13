@@ -5,8 +5,7 @@ mod cli;
 pub mod folders;
 pub mod scan;
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 pub use cli::{USAGE, loaded, run};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
@@ -17,8 +16,10 @@ use zelazo_widgets::{
     heading, muted, row, table, tree_view,
 };
 
-use crate::folders::{ALL, Folder, contains, folder_rows, folders};
-use crate::scan::{Listing, human_size, scan, utc_time};
+use crate::{
+    folders::{ALL, Folder, contains, folder_rows, folders},
+    scan::{Listing, human_size, scan, utc_time},
+};
 
 pub const TABLE_KEY: &str = "files";
 pub const TREE_KEY: &str = "folders";

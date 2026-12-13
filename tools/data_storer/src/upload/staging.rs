@@ -1,16 +1,17 @@
 use std::path::Path;
 
 use axum::extract::multipart::Field;
-use tokio::fs;
-use tokio::io::AsyncWriteExt;
+use tokio::{fs, io::AsyncWriteExt};
 
 use super::multipart_error;
-use crate::app::AppState;
-use crate::error::{AppError, IoContext};
-use crate::names::safe_relative_path;
-use crate::storage::{Description, FILES_DIR, Thumbnail};
-use crate::templates::{RESULTS_FILE, Template};
-use crate::thumbnail::{PREVIEW_FILE, Preview, create_preview, is_raster};
+use crate::{
+    app::AppState,
+    error::{AppError, IoContext},
+    names::safe_relative_path,
+    storage::{Description, FILES_DIR, Thumbnail},
+    templates::{RESULTS_FILE, Template},
+    thumbnail::{PREVIEW_FILE, Preview, create_preview, is_raster},
+};
 
 const HOISTED_DIR: &str = "hoisted";
 const THUMBNAIL_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "svg", "avif"];

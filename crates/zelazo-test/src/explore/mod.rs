@@ -11,9 +11,11 @@ mod shrink;
 mod suspect;
 mod tour;
 
-use std::collections::{HashMap, HashSet};
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::time::{Duration, Instant};
+use std::{
+    collections::{HashMap, HashSet},
+    panic::{AssertUnwindSafe, catch_unwind},
+    time::{Duration, Instant},
+};
 
 use action::Done;
 pub use action::{Action, Press};
@@ -25,11 +27,7 @@ pub use shrink::{Shrunk, shrink, shrink_checked};
 use zelazo_app::App;
 use zelazo_ir::{Code, NodeKey};
 
-use crate::HarnessError;
-use crate::harness::Harness;
-use crate::random::Random;
-use crate::selector::Selector;
-use crate::tree::TreeDump;
+use crate::{HarnessError, harness::Harness, random::Random, selector::Selector, tree::TreeDump};
 
 impl<A: App> Harness<A> {
     /// Explores with `plan`; see [`Explore`]. `Err` only when the harness cannot draw a frame at all.

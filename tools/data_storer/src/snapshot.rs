@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::error::AppError;
-use crate::names::{slugify, stable_hash, validate_name};
+use crate::{
+    error::AppError,
+    names::{slugify, stable_hash, validate_name},
+};
 
 pub const DEFAULT_IMPLEMENTATION: &str = "default";
 const MAX_ID_CHARS: usize = 90;

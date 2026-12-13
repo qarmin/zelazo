@@ -2,6 +2,7 @@
 
 Import with `sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))` (the scripts run with `python3 -I`).
 """
+
 import json
 import os
 import socket
@@ -30,7 +31,9 @@ def launch(binary, work, name, arguments=()):
     if os.path.exists(socket_path):
         os.remove(socket_path)
     log = open(os.path.join(work, f"{name}.log"), "w")
-    process = subprocess.Popen([binary, "--gui", "--control", socket_path, *arguments], stdout=log, stderr=subprocess.STDOUT)
+    process = subprocess.Popen(
+        [binary, "--gui", "--control", socket_path, *arguments], stdout=log, stderr=subprocess.STDOUT
+    )
     wait(lambda: os.path.exists(socket_path) or process.poll() is not None, "the control socket", timeout=20.0)
     if process.poll() is not None:
         fail(f"{name} exited, see {log.name}")

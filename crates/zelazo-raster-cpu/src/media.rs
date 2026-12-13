@@ -1,5 +1,4 @@
-use std::borrow::Cow;
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
 use tiny_skia::{BlendMode, FilterQuality, Paint, Pixmap, PixmapPaint, PixmapRef, Transform};
 use zelazo_ir::{MediaFit, Sampling};
@@ -8,12 +7,14 @@ use zelazo_scene::{Command, Radii, Rgba8Image};
 use zelazo_theme::Color as ThemeColor;
 use zelazo_video::{PixelFormat, VideoFrame};
 
-use crate::bilinear::{Edges, fill_bilinear};
-use crate::boxes::fill;
-use crate::coverage::CoverageCache;
-use crate::missing::missing_asset;
-use crate::nearest::fill_nearest;
-use crate::renderer::{Pass, Surface};
+use crate::{
+    bilinear::{Edges, fill_bilinear},
+    boxes::fill,
+    coverage::CoverageCache,
+    missing::missing_asset,
+    nearest::fill_nearest,
+    renderer::{Pass, Surface},
+};
 
 /// Passes an image resampled to another size is kept after its last use.
 const KEEP_PASSES: u64 = 8;

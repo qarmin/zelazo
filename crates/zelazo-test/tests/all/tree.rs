@@ -177,14 +177,17 @@ fn the_mark_of_a_row_far_down_the_tree_expands_that_row() {
 fn a_tab_reaches_the_tree_once_not_every_row() {
     let mut h = harness();
     h.press_key(Key::Tab, Modifiers::NONE).unwrap();
-    assert_eq!(h.runtime().ui().focus.as_ref().map(|k| k.as_str()), Some("files"));
+    assert_eq!(
+        h.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
+        Some("files")
+    );
     h.press_key(Key::Tab, Modifiers::NONE).unwrap();
     assert_ne!(
         h.runtime()
             .ui()
             .focus
             .as_ref()
-            .map(|k| k.as_str())
+            .map(zelazo_ir::NodeKey::as_str)
             .filter(|k| k.starts_with("files-row")),
         Some("files-row-0")
     );

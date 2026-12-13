@@ -1,8 +1,10 @@
 use zelazo_app::App;
 
-use crate::HarnessError;
-use crate::explore::{Action, Explore, Problem, Rule};
-use crate::harness::Harness;
+use crate::{
+    HarnessError,
+    explore::{Action, Explore, Problem, Rule},
+    harness::Harness,
+};
 
 /// At most this many replays: each builds the application afresh and does every step again.
 const REPLAYS: usize = 400;

@@ -1,9 +1,11 @@
 //! The window's size: what the system gave against what was asked, and a size a control client asks for
 //! (`window {"resize": {"width", "height"}}`).
 
-use winit::dpi::{LogicalSize, PhysicalSize, Size};
-use winit::event::InnerSizeWriter;
-use winit::window::Fullscreen;
+use winit::{
+    dpi::{LogicalSize, PhysicalSize, Size},
+    event::InnerSizeWriter,
+    window::Fullscreen,
+};
 use zelazo_app::App;
 
 use super::Handler;

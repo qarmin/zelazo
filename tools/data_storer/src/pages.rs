@@ -1,19 +1,19 @@
-use std::collections::BTreeMap;
-use std::num::NonZeroUsize;
+use std::{collections::BTreeMap, num::NonZeroUsize};
 
 use axum::extract::{Path, Query, State};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::app::AppState;
-use crate::error::AppError;
-use crate::manifest::MANIFEST_FILE;
-use crate::size::format_size;
-use crate::snapshot_pages::{has_content, sections};
-use crate::storage::{LATEST_ALIAS, Mode, ProjectInfo, UploadInfo};
+use crate::{
+    app::AppState,
+    error::AppError,
+    manifest::MANIFEST_FILE,
+    size::format_size,
+    snapshot_pages::{has_content, sections},
+    storage::{LATEST_ALIAS, Mode, ProjectInfo, UploadInfo},
+};
 
 const STYLE: &str = include_str!("assets/style.css");
 const TRASH_ICON: &str = r#"<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>"#;

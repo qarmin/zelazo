@@ -1,8 +1,6 @@
 use zelazo_ir::{Node, NodeKey, Primitive, TextContent};
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Find;
+use crate::{error::HarnessError, harness::HarnessCore, selector::Find};
 
 fn shown(content: &TextContent) -> &str {
     match content {

@@ -2,14 +2,19 @@ use std::time::Instant;
 
 use zelazo_gpu::{Gpu, OffscreenTarget, SceneRenderer, WgpuDevice, wgpu};
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 use zelazo_video::Videos;
 
-use crate::decoder::SyntheticDecoder;
-use crate::streams::{Streams, source};
-use crate::{MAX_STREAMS, Player};
+use crate::{
+    MAX_STREAMS, Player,
+    decoder::SyntheticDecoder,
+    streams::{Streams, source},
+};
 
 pub const USAGE: &str = "usage:
   decoder_pool [--gui] [--streams N] [--res 360|720|1080] [--fps F] [--ram] [--full-size] [--stdio | --control SOCKET]

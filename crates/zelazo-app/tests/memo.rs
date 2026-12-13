@@ -1,7 +1,9 @@
 //! A view with remembered subtrees must be the view built whole, and what it says stayed must really have stayed.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use zelazo_app::{App, Element, EventData, Runtime, Task, ViewCx};
 use zelazo_ir::{LayoutStyle, Node, NodeKey, Role, Style, TreeChanges};

@@ -1,9 +1,13 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::tokens::{color, elevation, radius};
-use zelazo_ir::{Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, Position, Role, Size, Style};
+use zelazo_ir::{
+    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, Position, Role, Size, Style,
+    tokens::{color, elevation, radius},
+};
 
-use crate::style::{boxed, token};
-use crate::text::heading;
+use crate::{
+    style::{boxed, token},
+    text::heading,
+};
 
 pub const DIALOG_WIDTH: f32 = 340.0;
 

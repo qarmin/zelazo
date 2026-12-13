@@ -58,6 +58,7 @@ fix:
     tools/timed.sh clippy-fix cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
     tools/timed.sh fmt cargo +nightly fmt
     cargo fmt 2>/dev/null
+    just fix-python
 
 # clippy --fix without formatting, for the edit loop
 [group('fix')]
@@ -302,6 +303,7 @@ setup:
 [group('setup')]
 sync:
     # cd frontend && npm ci && npm run build
+    uv sync --locked
 
 ## benchmarks (all frontends, one local CSV per machine in benchmarks/results/ (not committed), see tools/benchmark and docs/results/DIFFERENCES_PERFORMANCE.md)
 
@@ -358,3 +360,15 @@ benchmark_build *args:
 [group('benchmark')]
 benchmark_report:
     python3 -I tools/benchmark/report.py
+
+[group('fix')]
+fix-python:
+    uv run ruff format
+    uv run ruff check --fix
+    uv run pyrefly check
+
+[group('fix')]
+lint-python:
+    uv run ruff format --check
+    uv run ruff check
+    uv run pyrefly check

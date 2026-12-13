@@ -1,8 +1,10 @@
 //! An application made of parts with messages of their own (`Element::map`, `Task::map`) and fed by a thread of
 //! its own (`Inbox`).
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use zelazo_app::{App, Element, EventData, Inbox, Runtime, Source, Task, ViewCx, Waker};
 use zelazo_ir::{NodeKey, Role, Value};

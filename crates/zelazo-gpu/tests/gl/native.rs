@@ -1,8 +1,10 @@
 //! Frames whose planes the application makes into textures of the window's context itself (`GlPlanes`), as a vendor's
 //! mapping of decoder memory would.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use glow::HasContext;
 use zelazo_gpu::gl::GlPlanes;
@@ -12,8 +14,7 @@ use zelazo_scene::{Command, DisplayList, MemoryAssets, Op, Part};
 use zelazo_theme::Color;
 use zelazo_video::{ColorMatrix, GpuSurface, PixelFormat, VideoFrame};
 
-use super::fixture::benches;
-use super::strided;
+use super::{fixture::benches, strided};
 
 const RG_EXT: u32 = 0x8227;
 

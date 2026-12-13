@@ -1,8 +1,11 @@
 //! Random input (`Harness::monkey`), with a new frame of a camera now and then.
 
-use zelazo_example_camera_wall::cameras::{encode, picture, source};
-use zelazo_example_camera_wall::decoder::MjpegDecoder;
-use zelazo_example_camera_wall::{MAX_CAMERAS, Wall, still_videos};
+use zelazo_example_camera_wall::{
+    MAX_CAMERAS, Wall,
+    cameras::{encode, picture, source},
+    decoder::MjpegDecoder,
+    still_videos,
+};
 use zelazo_test::Harness;
 
 const SMALL: (u32, u32) = (64, 36);

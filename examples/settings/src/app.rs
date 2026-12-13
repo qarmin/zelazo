@@ -1,14 +1,15 @@
 use serde::{Deserialize, Serialize};
 use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
-use zelazo_ir::tokens::color;
-use zelazo_ir::{Dimension, Edges, LayoutStyle, Size, Style};
+use zelazo_ir::{Dimension, Edges, LayoutStyle, Size, Style, tokens::color};
 use zelazo_widgets::{
     ElementExt, button, caption, card, checkbox, column, dialog, error_text, heading, muted, progress_bar, row,
     select_list, separator, spacer, switch, text_input,
 };
 
-use crate::service::Profile;
-use crate::tr::{self, ids};
+use crate::{
+    service::Profile,
+    tr::{self, ids},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Page {

@@ -1,16 +1,17 @@
 //! Where one node goes in the window, given its solved box and what its parent hands down.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{
     Anchor, AnchorAlign, AnchorSide, BORDER_WIDTH, Display, Layer, Node, NodeKey, NodePath, Overflow, Placement,
     Position, Primitive, Size,
 };
 
-use crate::engine::{Flat, RawBox};
-use crate::geometry::{Rect, UNBOUNDED, round, round_f32};
-use crate::result::NodeLayout;
+use crate::{
+    engine::{Flat, RawBox},
+    geometry::{Rect, UNBOUNDED, round, round_f32},
+    result::NodeLayout,
+};
 
 /// What placing reads from a node besides its key and its solved box.
 #[derive(Clone, Copy, PartialEq)]
@@ -200,10 +201,10 @@ fn anchored(anchor: Anchor, around: Rect, size: Size<f32>, window: Rect) -> ((f6
         (along, across)
     };
     let flips = along > room && other_room > room;
-    let main = if after_side != flips {
-        start + length + gap
-    } else {
+    let main = if after_side == flips {
         start - gap - along
+    } else {
+        start + length + gap
     };
     let main = if along > room.max(other_room) {
         main + into_window(main, along as f32, area_start as f32, area_length)

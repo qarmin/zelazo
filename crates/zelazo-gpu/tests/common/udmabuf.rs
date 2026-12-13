@@ -1,8 +1,10 @@
 //! A real DMA-BUF made by the kernel's udmabuf from a sealed memfd, which a hardware driver imports as it would a
 //! decoder's buffer (a plain file stands in only on llvmpipe, which maps any descriptor).
 
-use std::io::Write;
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::{
+    io::Write,
+    os::fd::{AsRawFd, FromRawFd},
+};
 
 #[repr(C)]
 struct UdmabufCreate {

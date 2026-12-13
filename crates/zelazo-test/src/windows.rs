@@ -6,9 +6,7 @@ use zelazo_ir::WindowId;
 use zelazo_layout::{Point, Rect};
 use zelazo_raster_cpu::CpuRenderer;
 
-use crate::harness::HarnessCore;
-use crate::tree::DamageKind;
-use crate::window_stats::WindowStats;
+use crate::{harness::HarnessCore, tree::DamageKind, window_stats::WindowStats};
 
 macro_rules! pane {
     ($($field:ident: $type:ty),* $(,)?) => {
@@ -150,17 +148,16 @@ impl HarnessCore {
         if wanted == self.pane_id {
             return;
         }
-        let index = match self.panes.iter().position(|pane| pane.id == wanted) {
-            Some(index) => index,
-            None => {
-                let size = self
-                    .runtime
-                    .window_spec(wanted)
-                    .map_or((self.width, self.height), |spec| (spec.width, spec.height));
-                let pane = Pane::fresh(wanted, size, self);
-                self.panes.push(pane);
-                self.panes.len() - 1
-            }
+        let index = if let Some(index) = self.panes.iter().position(|pane| pane.id == wanted) {
+            index
+        } else {
+            let size = self
+                .runtime
+                .window_spec(wanted)
+                .map_or((self.width, self.height), |spec| (spec.width, spec.height));
+            let pane = Pane::fresh(wanted, size, self);
+            self.panes.push(pane);
+            self.panes.len() - 1
         };
         let mut pane = self.panes.swap_remove(index);
         self.trade_pane(&mut pane);

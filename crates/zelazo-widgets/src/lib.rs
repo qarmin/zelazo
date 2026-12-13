@@ -15,6 +15,7 @@ mod dropdown;
 mod editor_input;
 mod ext;
 mod fill;
+mod icons;
 mod layout;
 mod list;
 mod menu;

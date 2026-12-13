@@ -3,6 +3,7 @@
 The server is $DATA_STORER (host:port), else the first of 127.0.0.1:8787 and the docker gateway at port 8787 that
 answers - inside a container `localhost` is the container, and the machine that runs data_storer is the gateway.
 """
+
 import io
 import json
 import os
@@ -94,15 +95,30 @@ def zip_directory(run):
 def upload(server, project, run):
     """Sends a report directory (a data_storer.json and what it names) as one request; returns the answer."""
     boundary = uuid.uuid4().hex
-    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"upload.zip\"\r\n"
-            f"Content-Type: application/zip\r\n\r\n").encode() + zip_directory(run) + f"\r\n--{boundary}--\r\n".encode()
-    _, stored = call(server, "POST", f"/api/projects/{urllib.parse.quote(project)}/uploads", raw=body,
-                     content_type=f"multipart/form-data; boundary={boundary}")
+    body = (
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="upload.zip"\r\n'
+            f"Content-Type: application/zip\r\n\r\n"
+        ).encode()
+        + zip_directory(run)
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
+    _, stored = call(
+        server,
+        "POST",
+        f"/api/projects/{urllib.parse.quote(project)}/uploads",
+        raw=body,
+        content_type=f"multipart/form-data; boundary={boundary}",
+    )
     return stored
 
 
 def compare(server, project, before_id, after_id):
     """Compares two stored snapshots (the server orders them by date); returns the comparison with its `url`."""
-    _, made = call(server, "POST", f"/api/projects/{urllib.parse.quote(project)}/comparisons",
-                   {"before": before_id, "after": after_id})
+    _, made = call(
+        server,
+        "POST",
+        f"/api/projects/{urllib.parse.quote(project)}/comparisons",
+        {"before": before_id, "after": after_id},
+    )
     return made

@@ -1,5 +1,4 @@
-use crate::scene::MAX_UPLOADS;
-use crate::scene::instances::kept::Changed;
+use crate::scene::{MAX_UPLOADS, instances::kept::Changed};
 
 /// The pieces of the quads to send, as (first, end): each changed run, or one piece from the first to the last when
 /// there are many.

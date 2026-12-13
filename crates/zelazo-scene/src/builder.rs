@@ -1,23 +1,22 @@
-use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 pub use zelazo_ir::BORDER_WIDTH;
-use zelazo_ir::tokens::color;
 use zelazo_ir::{
     BorderOpening, Code, Diagnostic, Diagnostics, FocusRing, Interaction, Node, NodeKey, NodePath, Primitive, Shown,
-    Style, TextContent, Token,
+    Style, TextContent, Token, tokens::color,
 };
 use zelazo_layout::{Layout, NodeLayout, Rect};
 use zelazo_theme::{Color, Motion, ResolvedStyle, Theme};
 
-use crate::fade::{Fade, inherited_fades};
-use crate::inherit::{TextStyle, inherited_text_styles};
-use crate::ink::{NoInk, TextInk};
-use crate::list::DisplayList;
-use crate::op::{Command, Op, Part, Turning, polyline_bounds};
-use crate::text_op::Defaults;
+use crate::{
+    fade::{Fade, inherited_fades},
+    inherit::{TextStyle, inherited_text_styles},
+    ink::{NoInk, TextInk},
+    list::DisplayList,
+    op::{Command, Op, Part, Turning, polyline_bounds},
+    text_op::Defaults,
+};
 
 mod bars;
 mod outline;
@@ -219,19 +218,18 @@ fn paint_node(
         None => resolver,
         Some(name) => {
             let window = resolver.defaults.theme;
-            match window.nested(name) {
-                Some(theme) => nested.entry(Arc::clone(name)).or_insert_with(|| Resolver {
+            if let Some(theme) = window.nested(name) {
+                nested.entry(Arc::clone(name)).or_insert_with(|| Resolver {
                     defaults: Defaults::new(theme, *ink),
                     known: FxHashMap::default(),
-                }),
-                None => {
-                    found.push(
-                        Diagnostic::new(Code::UnknownSubtreeTheme, format!("no theme {name} was registered"))
-                            .at(&placed.path)
-                            .hint("build the subtree with `ViewCx::themed`, which registers its theme"),
-                    );
-                    resolver
-                }
+                })
+            } else {
+                found.push(
+                    Diagnostic::new(Code::UnknownSubtreeTheme, format!("no theme {name} was registered"))
+                        .at(&placed.path)
+                        .hint("build the subtree with `ViewCx::themed`, which registers its theme"),
+                );
+                resolver
             }
         }
     };

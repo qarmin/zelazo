@@ -235,7 +235,7 @@ fn text_paints_inside_its_box_only_and_is_deterministic() {
     let second = render(vec![command(Part::Content, None, text(white))], 128, 48);
     assert_eq!(first.frame, second.frame);
     assert!(first.diagnostics.is_empty(), "{:?}", first.diagnostics);
-    assert!(first.stats.glyphs == 5);
+    assert_eq!(first.stats.glyphs, 5);
     let inked: Vec<(u32, u32)> = (0..48)
         .flat_map(|y| (0..128).map(move |x| (x, y)))
         .filter(|&(x, y)| px(&first.frame, x, y) != BG)

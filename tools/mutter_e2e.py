@@ -14,6 +14,7 @@ being obscured) stops drawing and tells its streams they are hidden, and draws a
 
 usage: mutter_e2e.py GALLERY_BINARY CAMERA_WALL_BINARY WORK_DIR   (WAYLAND_DISPLAY and DISPLAY from mutter)
 """
+
 import json
 import os
 import re
@@ -32,8 +33,14 @@ GALLERY_SIZE = (860, 620)
 SMALL_SCALE = 1.5
 RESIZES = [(500, 400), (1600, 1000), (700, 900), (2000, 1300), (640, 360), (1280, 720)]
 DISPLAY_CONFIG = [
-    "gdbus", "call", "--session", "--dest", "org.gnome.Mutter.DisplayConfig",
-    "--object-path", "/org/gnome/Mutter/DisplayConfig", "--method",
+    "gdbus",
+    "call",
+    "--session",
+    "--dest",
+    "org.gnome.Mutter.DisplayConfig",
+    "--object-path",
+    "/org/gnome/Mutter/DisplayConfig",
+    "--method",
 ]
 
 failures = []
@@ -59,7 +66,9 @@ def apply_monitors(layout):
     # Method 1 is temporary: nothing is written to monitors.xml.
     subprocess.run(
         DISPLAY_CONFIG + ["org.gnome.Mutter.DisplayConfig.ApplyMonitorsConfig", serial, "1", f"[{monitors}]", "{}"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     )
 
 
@@ -177,7 +186,9 @@ def resizes(camera_wall, work, renderer):
             f"{name}: {window['width']}x{window['height']}, presented {window['presented_frames'] - before['presented_frames']}, "
             f"lost {window['lost_frames']}"
         )
-        check((window["width"], window["height"]) == RESIZES[-1], f"{name}: ends at {window['width']}x{window['height']}")
+        check(
+            (window["width"], window["height"]) == RESIZES[-1], f"{name}: ends at {window['width']}x{window['height']}"
+        )
         if renderer != "cpu":
             matches_reference(app, window, name, work)
         time.sleep(1)
@@ -222,22 +233,36 @@ def fullscreen_toggles(gallery, work, platform, renderer):
                 app.call("window", {"fullscreen": True})
                 time.sleep(1.5)
                 window = app.call("window")
-                print(f"{name} full screen {round_trip}: {window['width']}x{window['height']}, lost {window['lost_frames']}")
-                check((window["width"], window["height"]) == LARGE_SIZE, f"{name}: {window['width']}x{window['height']} full screen")
+                print(
+                    f"{name} full screen {round_trip}: {window['width']}x{window['height']}, lost {window['lost_frames']}"
+                )
+                check(
+                    (window["width"], window["height"]) == LARGE_SIZE,
+                    f"{name}: {window['width']}x{window['height']} full screen",
+                )
                 if renderer != "cpu":
                     matches_reference(app, window, f"{name}-full-{round_trip}", work)
                 app.call("window", {"fullscreen": False})
                 time.sleep(1.5)
                 window = app.call("window")
                 print(f"{name} back {round_trip}: {window['width']}x{window['height']}, lost {window['lost_frames']}")
-                check((window["width"], window["height"]) == GALLERY_SIZE, f"{name}: {window['width']}x{window['height']} after full screen")
+                check(
+                    (window["width"], window["height"]) == GALLERY_SIZE,
+                    f"{name}: {window['width']}x{window['height']} after full screen",
+                )
                 if renderer != "cpu":
                     matches_reference(app, window, f"{name}-back-{round_trip}", work)
             if mode == "fixed" and platform == "x11":
-                subprocess.run(["wmctrl", "-i", "-r", x11_window_of(app.process.pid), "-b", "add,maximized_vert,maximized_horz"], check=True)
+                subprocess.run(
+                    ["wmctrl", "-i", "-r", x11_window_of(app.process.pid), "-b", "add,maximized_vert,maximized_horz"],
+                    check=True,
+                )
                 time.sleep(1)
                 window = app.call("window")
-                check((window["width"], window["height"]) == GALLERY_SIZE, f"{name}: {window['width']}x{window['height']} maximized after full screen")
+                check(
+                    (window["width"], window["height"]) == GALLERY_SIZE,
+                    f"{name}: {window['width']}x{window['height']} maximized after full screen",
+                )
             app.close(name)
         finally:
             app.kill()
@@ -282,7 +307,9 @@ def window_modes(gallery, work, platform, renderer):
                 window = app.call("window")
                 scale = 2.0 if platform == "wayland" and not unscaled else 1.0
                 expected = tuple(round(side * scale) for side in GALLERY_SIZE)
-                print(f"{name}: {window['width']}x{window['height']} scale {window['scale']}, lost {window['lost_frames']}")
+                print(
+                    f"{name}: {window['width']}x{window['height']} scale {window['scale']}, lost {window['lost_frames']}"
+                )
                 check(window["scale"] == scale, f"{name}: scale {window['scale']}")
                 check((window["width"], window["height"]) == expected, f"{name}: {window['width']}x{window['height']}")
                 check(window["presented_frames"] > 0, f"{name}: nothing presented")
@@ -293,7 +320,9 @@ def window_modes(gallery, work, platform, renderer):
                     window_id = x11_window_of(app.process.pid)
                     frame = x11_frame_extents(window_id)
                     check((frame is None) == (mode == "borderless"), f"{name}: window manager's frame {frame}")
-                    subprocess.run(["wmctrl", "-i", "-r", window_id, "-b", "add,maximized_vert,maximized_horz"], check=True)
+                    subprocess.run(
+                        ["wmctrl", "-i", "-r", window_id, "-b", "add,maximized_vert,maximized_horz"], check=True
+                    )
                     time.sleep(1)
                     window = app.call("window")
                     kept = (window["width"], window["height"]) == expected

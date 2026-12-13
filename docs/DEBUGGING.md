@@ -1,6 +1,6 @@
 # Debugging and regressions
 
-How to look into a zelazo application and how to keep a screen from changing unnoticed: the order of questions that finds a bug fastest, every switch there is, and the practice against regressions. Every step works without a window and without an X server; a window is needed only in the last one. Protocol methods: `PROTOCOL.md`, the agent path: `DRIVING_APPS.md`, comparing screens: `SCREEN_TESTING.md`.
+How to look into a zelazo application and how to keep a screen from changing unnoticed: the order of questions that finds a bug fastest, every switch there is, and the practice against regressions. Every step works without a window and without an X server; a window is needed only in the last one. Protocol methods: `PROTOCOL.md`, the agent path: `DEBUGGING.md`, comparing screens: `DEBUGGING.md`.
 
 ## Finding a bug
 
@@ -37,7 +37,7 @@ The same between versions: `cargo run -p zelazo-test --example tree_diff -- old.
 
 Colors are in the tree too, when you ask for them: `tree` and `diff` with `paint: true` give for each node the `fill`, `border` and `ink` of that frame as `#rrggbb[aa]` (after theme, state and with a transition in progress). "The button does not react to hover" or "the focused field has the wrong line color" is checked with one question instead of a screenshot: `button "Login" (welcome-login): fill "#95ccff" -> "#a5d4ff"`. The color question also found, along the way, a state nobody had noticed in the screenshot (a text field lightened under the pointer, 15% white).
 
-On the comparison server (data_storer) the same sentences stand next to every screen of the comparison of two versions: the tool sends a screen description (`<screen>.elements.json`) alongside the image, so a regression like "the button moved down by 2 px" or "the text disappeared" is read in words (`docs/SCREEN_TESTING.md`).
+On the comparison server (data_storer) the same sentences stand next to every screen of the comparison of two versions: the tool sends a screen description (`<screen>.elements.json`) alongside the image, so a regression like "the button moved down by 2 px" or "the text disappeared" is read in words (`docs/DEBUGGING.md`).
 
 A widget that looks wrong only in some state (a frame around a field while the finger is on it, a pressed button that grows out of its box, a disabled button that lights up under the pointer): `poses` in the protocol or `Harness::sweep_poses` in a test puts every interactive node through hover, press and keyboard focus and names the fault (`ring_after_pointer`, `paints_outside` with the part and both rectangles, `disabled_reacts`, new `diagnostics`) together with sentences of what changed (`button "Login" (welcome-login): fill "#95ccff" -> "#a5d4ff"`); with pictures it writes a sheet of every node in every state, so a wrong look is seen next to the right ones. `input` `pose` holds one node in one state for `tree {paint: true}` or a `screenshot`.
 
@@ -76,7 +76,7 @@ Every application started through `zelazo_shell` (`run_app`) takes the same opti
 | `--png FILE --tree FILE.json` | the same frame with its tree (`tree.json`: key, role, name, text, state, rectangle, layer of every node) |
 | `--png FILE --stats FILE.json` | also the frame's numbers (`stats.json`: nodes, commands, glyphs, solved and placed nodes, diagnostics) |
 | `--png FILE --poses STEM` | also `STEM.png` (a row per interactive node: at rest, hovered, pressed, focused) and `STEM.json` (what each pose changed and its faults) |
-| `--png FILE --tape FILE.json [--tape-input JSON] [--tape-ms N] [--tape-strip FILE.png]` | also the animation as numbers after an input of the protocol (or what the screen does by itself): every moving node's place and colors each 16 ms for N ms (1000 by default), and with `--tape-strip` the moving part of the screen at each moment it changed, side by side; compared by `tape_diff` (`docs/SCREEN_TESTING.md`, "Animations") |
+| `--png FILE --tape FILE.json [--tape-input JSON] [--tape-ms N] [--tape-strip FILE.png]` | also the animation as numbers after an input of the protocol (or what the screen does by itself): every moving node's place and colors each 16 ms for N ms (1000 by default), and with `--tape-strip` the moving part of the screen at each moment it changed, side by side; compared by `tape_diff` (`docs/DEBUGGING.md`, "Animations") |
 | `--stdio` | the control protocol (JSON-RPC, one request a line) on stdin and stdout |
 | `--mcp` | the same operations as MCP tools |
 | `--gui --control SOCKET` | a real window that also answers the protocol on a Unix socket: mouse and agent at once |
@@ -208,7 +208,7 @@ A picture shows one moment, so a transition that got longer, eases otherwise, en
 
 - **In a test, as numbers.** `h.tape(&Tape::moments(16, 320), |h| h.click("toggle"))?` records every node that moves (its drawn box, colors and the turn of a spinning line at each moment of the application clock, which the harness controls, so two runs are equal to the bit). `Tape::compare(&other, Tolerance::default())` answers in sentences (`label "Note" (note) moves 16-176 ms instead of 16-112 ms`), and `tape.check_stored(&path, Tolerance::default())` keeps the tape next to the test like a golden screenshot (`UPDATE_GOLDEN=1` writes it; `examples/gallery/tests/motion.rs`).
 - **From any application, without a test.** `app --png a.png --tape a.tape.json --tape-input '{"action":"click","target":{"key":"toggle"}}' --tape-ms 300 --tape-strip a.strip.png`, the same at the other revision, then `cargo run -p zelazo-test --example tape_diff -- before.tape.json after.tape.json` (exit code 1 when they differ).
-- **Across all screens of two revisions.** `tapes` of an entry in `tools/visual/screens.json` make `just compare_screens` record a tape and a picture strip per screen; `motion.md` lists the changed ones and `motion.html` plots the curves of both sides with both strips beside them, and `just screens` sends the tapes to data_storer, whose card lists the same sentences under "Motion" with a plot of each channel that differs (before dashed grey, after blue), and whose `motion changed` chip shows such screens even with equal pixels (`docs/SCREEN_TESTING.md`, "Animations").
+- **Across all screens of two revisions.** `tapes` of an entry in `tools/visual/screens.json` make `just compare_screens` record a tape and a picture strip per screen; `motion.md` lists the changed ones and `motion.html` plots the curves of both sides with both strips beside them, and `just screens` sends the tapes to data_storer, whose card lists the same sentences under "Motion" with a plot of each channel that differs (before dashed grey, after blue), and whose `motion changed` chip shows such screens even with equal pixels (`docs/DEBUGGING.md`, "Animations").
 - **In a real window, how smoothly it runs.** The harness proves what is drawn at each moment, not that the window kept up: `python3 -I tools/frame_pacing.py --run target/release/gallery -- --input '{"action":"click","target":{"key":"toggle"}}' --ms 600 --repeat 5` (or `--socket PATH` of a window already open with `--control`) asks the window for every frame it presented while the animation ran (`window` with `frames: true`) and names the late ones with where their time went; its exit code is 1 when a frame was late, `--json FILE` keeps the records. Under Xvfb the gallery switch shows 8 frames 16 ms apart; a `screenshot` request in the middle of the animation shows as `late at 56 ms: 28.5 ms after the one before (view 0.0, layout 0.1, scene 0.1, raster 0.0, paint 0.6, present 1.4)`, small stages meaning the time went outside the frame. On a device copy the script and the binary built for it (section 9) and run it there: `XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-0 python3 /tmp/frame_pacing.py --run /tmp/gallery --window-mode fullscreen -- --input '{"action":"click","target":{"key":"toggle"}}' --repeat 5`. On the i.MX6 (weston fbdev with g2d) the switch gets 5 frames 30 ms apart on `glow` and `cpu-gl`, none late in 5 repeats, while a frame takes 1.5 ms to build and 1 ms (`glow`) or 5 ms (`cpu-gl`) to paint: there the compositor's frame callbacks pace every window at about 33 a second, so building the next frame during the paint (`docs/TODO.md`, Performance) would not make this animation smoother.
 
 ### 6. Compare every renderer with the reference
@@ -267,3 +267,177 @@ wayland e2e passed
 The frames a second can stay the same while the CPU behind them grows: on the i.MX6 a list scrolled at 34.5 frames a second whether the app took 28% or 74% of a core. So a device is compared by the CPU of the app, of the compositor and the damage of each commit, interleaved, never by eye; and once a build is slower than an older one, bisect the history: build each commit (with `git archive` of the framework replacing the one the application builds against, every file touched, or cargo keeps the last build), deploy it, run the same scenario a few times and halve the range by the median of the metric, passing over commits that do not build. A second regression hiding behind a first one already fixed is found with the fix applied as a patch to every commit it applies to.
 
 Then the culprit's diff, or a profile on the device (`perf record -F 499 -g -p PID` works on the i.MX6; the flat report is the useful part, the call graphs need frame pointers) of the commit before and the commit itself. The two regressions found this way on 2026-11-19: GPU time queries on Vivante in every frame (43% -> 72%, now only with the overlay or `ZELAZO_GPU_TIME=1`), and the wheel applied at every event instead of summed per frame (29% -> 39%). Build the application the way it ships (the port's `just device-build` adds NEON); without the flags every number is another.
+
+## The agent path
+
+How an agent (a model driving tools) works with a zelazo application: it starts it without a window, reads the screen as data, drives it and checks the effects. Method details: `docs/PROTOCOL.md`; comparing screens: `docs/DEBUGGING.md`.
+
+### Three ways to start
+
+| goal | command | notes |
+|---|---|---|
+| one screenshot | `app --png file.png [--tree file.json]` | tens of ms, no window and no Xvfb; the PNG is viewed with an image-reading tool |
+| talking to a live application | `app --stdio` (JSON-RPC, one line per message) or `--mcp` (`zelazo_*` tools) | the application runs without a window, the clock is controlled |
+| an application in a window that a human sees too | `app --gui --control /tmp/socket` | the agent and the mouse drive the same state |
+| any application's window, also one without a `--control` option | `ZELAZO_CONTROL=/tmp/socket app` | every window made by `zelazo_shell` serves the protocol there unless its options chose otherwise |
+
+### The work loop
+
+1. `tree` with a filter, not the whole tree: `{"interactive": true, "on_screen": true}` (what can be pressed and is on the screen; `visible` only drops hidden nodes and keeps those scrolled out of sight), `{"text": true, "within": {"key": "dialog"}}` (what is written in the dialog). The whole tree of a screen is tens of kilobytes.
+2. Input by what you see: `{"action": "click", "target": {"find": {"text": "Save", "role": "button"}}}`. The `find` selector must hit exactly one node; error `-32007` lists the keys of the hits, then add `within`, `role` or `nth`. A key (`{"key": "save"}`) is safer when you know it. A place on a canvas, a chart or a slider is `{"at": {"key": "chart", "x": 120, "y": 40}}`: the point of that node from its top left corner, so the agent does not add the node's window rectangle from `tree` to the offset itself (and the press lands on whatever lies there, as a user's would).
+3. `diff` instead of another `tree`: a few sentences about what the input changed (`button "Save" (save): state {} -> {"disabled":true}`); `{"brief": true}` leaves out the typed `changes`, which repeat the sentences.
+- A flick (a list that glides on, a tumbler that spins): `{"action": "swipe", "from": ..., "to": ..., "ms": 80}` moves the finger over 80 ms of the application's clock and lifts it at speed; then `{"method": "wait", "params": {"still": true}}` lets the glide end and says after how many ms of the application clock (`clock` with `advance_ms` does too, without saying when it stopped); `sample` with the swipe as `input` records the glide itself, a moment of the tape at a time, with `gliding: true` while it moves, and the application hears every 16 ms frame of it in between, as in a window (`drag` with `ms` does the same with the mouse, for nodes with `drag_scrolls` or `on_slide`). Without `ms` the finger rests before lifting and nothing glides. A tap on a list less than 100 ms after it stopped moving (the finger lifted, the glide ended) only lands on it and clicks nothing, as on the device: move the clock on first.
+- A zoom (a `zoom_view`, a node with `Element::on_pinch`): `{"action": "pinch", "target": {"key": "photo"}, "scale": 1.5}` is one step of two fingers spreading around the target (below 1 pinches); repeat it for a longer gesture. `message` is null when nothing there listens for pinches.
+4. When the effect arrives with a delay (a background task, a service in another thread): `wait` for a node or for its disappearance, with `timeout_ms`. For application timers (`Task::after`) add `advance_ms`, because the clock stands still without a window.
+5. `screenshot` (the whole screen, a node or a region; with `path` it writes the PNG to a file and answers with the path, which an image-reading tool opens) only when appearance matters; `diagnostics` after every view change - an empty list is the pass condition.
+6. How the widgets look hovered, held down and focused, without clicking around: `poses` (`{"path": "/abs/tmp/login", "brief": true}`) puts every visible interactive node through each state, takes it back, and answers with `problems` (empty is the pass condition) and, with `path`, writes `login.png` - a row per node at rest, hovered, pressed, focused - to open with an image tool. `within` limits it to a dialog or a panel. One node held in one state for a closer look: `input` `{"action": "pose", "target": {...}, "pose": "pressed"}`, then `screenshot` with `target`, then `pointer_leave`. A press is a real press: a slider jumps to the middle, a node with `on_pointer_down` hears it (and the release as it is taken back).
+7. Whether a screen holds up to use, without writing the clicks: `explore` (`{"seed": 1, "steps": 300, "report": "/abs/tmp/explore"}`) acts as a user would on everything reachable, untried controls first, and answers `passed` with `errors` and the `last_steps` before the first one; `never_hit` lists controls it could not reach. It never presses what the application marked destructive, nor what `deny` names; on an application with live data pass `live: true` and expect it to refuse while controls that look destructive are unmarked. A failure is reproduced by the same `seed` and `steps`, or step by step from `steps.jsonl`.
+
+### What the protocol says about agent errors
+
+- `-32006 covered`: the node lies under a dialog, a menu, the on-screen keyboard or another control drawn over its centre. A user would not be able to press it either; first close what covers it (the message names both nodes).
+- A click by `key` or `idx` on a node that listens for nothing (an icon, a label inside a card) lands on the nearest ancestor that listens, as a user's press there would; `find` and a point already did this. Before, such a click succeeded and did nothing.
+- `-32002` with "disabled": the button is disabled - this is usually information about the application state, not a selector error; it also applies to a disabled node nobody listens on (before, such a click "succeeded" with an empty response).
+- `-32001 no_such_node` after `find`: the text is not on the screen. Check `tree` with `text: true`; the text may be translated or truncated with an ellipsis (the tree carries the full text).
+- `-32008 timeout` from `wait`: `data.applied_messages` says whether anything arrived in that time.
+
+### Writing a screen with the protocol
+
+- `set` with `node.patch` changes a node of the running application (`layout`, `style`, text) without a rebuild: good for finding a spacing or a color before it goes into code. `reset_nodes` undoes everything.
+- `set` with `theme.toml` swaps the theme live.
+- `screens` lists the registered screen states and takes a screenshot of any of them without touching the running application.
+- `record` and `replay` save and replay a session as a message log: a found bug becomes a test.
+
+### Rules that save time
+
+- Every clickable node has a name (`named`), and keys are stable and readable (`contact-edit`, not `btn3`): a test and an agent find them without guessing. The application should have a test that enforces this for every screen.
+- To see what a test sees (a dialog that only a test opens, the state a failing test stopped in), run it with `ZELAZO_TEST_SHOTS=tmp/shots`: every harness leaves `tmp/shots/<test name>.png` and `.tree.json` when it is dropped, without touching the test.
+- Every screen has an id in the registry and can be brought up from the command line (`--screen <id>`), on placeholder data, without services.
+- An animation is checked without watching: `sample {input, at_ms: [0, 50, 100, ...]}` gives a tape (what changed at each moment, whether the transition lasts); the same by hand: an input, then alternately `clock {advance_ms: 50}` and `diff {paint: true}`. A spinner or anything else the application turns with its own timers is `animating: false` - look at `timer_in_ms` (the frame it asked for) and at the lines; `within: {key: ...}` cuts the tape to one node, otherwise a ring of sixty pieces fills it. A `--png` picture is still for repeatable screenshots, while `--tape` and `sample` run what moves.
+- `tree {text: true, on_screen: true}` is the shortest description of a screen to read (button names once, without their labels); `tree {paint: true}` only when you ask about colors, because the tree grows.
+- Animations in screenshots stand on the first frame, otherwise two screenshots of the same screen differ.
+- Stdout in `--stdio` and `--mcp` belongs to the protocol: the application log must go elsewhere.
+- Services on real time (threads, tokio) do not listen to `clock`: you wait for them with `wait`, and in tests you replace them with a backend that the test publishes itself.
+
+
+## Screen comparison and regression protection
+
+A zelazo application screen can be described in three ways, each catching different regressions. All of them are produced without a window and without an X server, from the same frame.
+
+| what | from where | what it catches | what it does not catch |
+|---|---|---|---|
+| pixels (`--png FILE`) | the CPU reference renderer | everything visible: color, font, a one-pixel shift | does not say what changed, only where |
+| tree (`--tree FILE`, `tree.json`) | `Harness::tree()`: every node with its key, role, text, state, rectangle, layer, text tokens, and what covers it | a change named in words: a node disappeared, moved, changed text or state | changes of drawing alone (a different shade, a different shape) |
+| frame numbers (`stats.json`) | `Harness::stats()` | a cost regression: number of commands, damaged area, diagnostics | appearance |
+
+The rule: pixels say **that** a screen changed, the tree says **what** changed. That is why the tools keep both side by side. What has to be frozen for a screenshot to be reproducible, which screens an application should have (every widget in every state) and what to do when a difference appears: `docs/DEBUGGING.md`.
+
+### Structural difference (`TreeDump::diff`)
+
+`zelazo_test::TreeDump::diff(&self, after) -> TreeDiff` pairs nodes by key path (`root/actions/save`) and returns a list of `TreeChange` changes: `added`, `removed`, `moved` (`dx`, `dy`, `inside`), `resized` (`dw`, `dh`), `changed` (`field`: `text`, `name`, `role`, `state`, `visible`, `interactive`, `layer`, `foreground`, `typography`, `points`; `before`, `after`). Each change is printed as a sentence:
+
+```
+label "Saved" (banner) appeared
+group (actions) moved 42 px down (with 5 nodes inside)
+button "Save" (save): state {} -> {"disabled":true}
+button "Delete" (delete) disappeared
+heading "Contacts (3)" (title): text "Contacts" -> "Contacts (3)"
+```
+
+The rules that keep the report short: a subtree that disappeared or appeared is named once (by the node at the top); a node moved by the same amount as its parent is not listed, only counted in its parent's `inside`; three or more children of one node moved by the same amount are one sentence (`40 nodes in list "Contacts" (contact-list) moved 400 px up`: the list scrolled); `covered_by` is not compared (it changes on every menu opening and says nothing about the screen); differences below 0.01 px are rounding and are not a change. Six or more children of one node that appeared or disappeared together (a settings page swapped for another) are one sentence with the count, the parent and the first three (`30 nodes in group (settings-pane) (label "Device name:" ..., ... and 27 more) disappeared`); a node that was disabled or enabled says so once through `state`, without repeating it in `interactive` or in the `foreground` of itself and of what is inside it (the label of a button that went grey).
+
+Where to use it:
+
+- **Test**: `let before = ui.tree()?; ...; let diff = before.diff(&ui.tree()?); assert_eq!(diff.lines(), [...])` - an assertion on what an input changed on the screen, instead of on single fields.
+- **Protocol** (`docs/PROTOCOL.md`, method `diff`): after an input the agent calls `diff` and gets a few sentences instead of reading the whole tree again.
+- **Files**: `cargo run -p zelazo-test --example tree_diff -- before.json after.json [--json]` (exit code 1 when there are differences); the files come from `--png a.png --tree a.json` of any application using `zelazo_shell::cli`.
+
+### Two versions of the same code (`just screens`)
+
+`tools/visual/compare_visuals.py` with the configuration `tools/visual/screens.json` renders the screens of two revisions (the second is the working tree by default; another revision is exported through `git worktree` to `tmp/visual` and built with a shared `target` directory), and sends the result to data_storer as snapshots, which the server compares pixel by pixel. The "after" side is rendered twice, a screen that differs between runs gets the `unstable` mark.
+
+- `just compare_screens REF [REF2]` - a local report in `tmp/visual/compare/<time>/`, nothing is sent.
+- `just screens` (`compare_screens_upload`) - the same with an upload to data_storer (`DATA_STORER`, otherwise `127.0.0.1:8787`, then the docker gateway).
+- The configuration key `tree_args` (`["--tree", "{tree}"]`) makes every screen save its tree next to the screenshot (`<name>.tree.json`). When both sides were rendered locally, the report gets `structure.md` and `structure.json`: for every screen whose tree changed, a list of sentences as above. A revision from before the `--tree` option is rendered without a tree (the tool retries the command without it), so the structural report appears from the first pair of revisions that both have it.
+- The trees travel to data_storer together with the images (the server takes only raster files as screens, stores the rest), so they can be downloaded from the snapshot address.
+- More than the tree: `optional_args` of the config (for every screen) and of a screen entry (for its screens) are groups of options added when the revision knows them, each naming `{stats}` (`<name>.stats.json`, the frame numbers), `{tape}` (`<name>.tape.json`, what the screen does by itself in its first second), `{strip}` (`<name>.strip.png`, the same as pictures) or `{poses}` (`<name>.poses.png` and `.poses.json`, the pose sheet). A revision that refuses an option loses only the group that names it. `tapes` of an entry records an animation after an input in an extra run: `{"name": "switch", "only": {"page": "0"}, "input": {"action": "click", "target": {"key": "toggle"}}, "ms": 300}` writes `<name>.switch.tape.json` and `<name>.switch.strip.png` for the screens whose fields match `only`. Everything a screen writes beside its picture is copied into the report and uploaded with it; a pose sheet is a picture, so data_storer compares it as a screen of its own (`<name>.poses`).
+- `stats.md` and `stats.json` of the report: every screen whose numbers moved (nodes, commands, drawn commands, glyphs, solved and placed nodes, errors, warnings), the ones that cost more first, marked `(the same pixels)` when the picture did not change: `editor (the same pixels): commands 21 -> 28 (+7), solved nodes 7 -> 10 (+3)`.
+- data_storer compares the uploaded tapes itself (`tools/data_storer/src/tapes.rs`, the format in its README, "Animation tapes of a screen"): the card of a screen lists under "Motion" the same sentences as `motion.md`, the tape named in front (`after switch: the screen settles at 176 ms instead of 112 ms`, `by itself: ...` for the idle tape), and the toolbar's `motion changed` chip shows those screens even when their pixels are identical; under the sentences the card plots each channel that differs for both sides on one time axis (before dashed grey, after blue). The strip of the same tape (`<name>.switch.strip`) is a card of its own, usually `resized` when the animation got longer.
+- `motion.md`, `motion.json` and `motion.html` of the report: every tape both sides wrote, compared by `tape_diff` (see "Animations" below); the page draws the curves of both sides for every node a change names (drawn `x`, `y`, `width`, `height` and the alpha of a color, before dashed grey, after blue) and its colors as a strip of swatches a moment each; under the sentences of a tape stand the picture strips of both sides (`<name>.strip.png`, embedded, before left, after right), so a longer animation is a longer column of frames on the right. For example, with the `quick` motion of the dark theme made 200 ms long:
+
+```
+motion: 2 of 99 tapes changed (tmp/visual/compare/<run>/motion.html)
+  gallery__page0__dark.switch: the screen settles at 176 ms instead of 112 ms (+1)
+## gallery__page0__dark.switch
+- the screen settles at 176 ms instead of 112 ms
+- label "The switch fades this note in and out" (fading) moves 16-176 ms instead of 16-112 ms
+```
+
+### External reference (a port from another toolkit)
+
+When an application is meant to look like its original in another toolkit, the reference is the original's PNGs, one per screen id, with the same names. A recipe that worked for the device application port:
+
+1. The screen id registry is one for both implementations; each binary supports `--screen <id> --png file`.
+2. The tool computes the share of pixels that differ by more than a per-channel tolerance (24 levels: that is what separates two font rasterizers on glyph edges). Up to 3% a screen reads as identical, above 8% the difference is visible.
+3. To find the cause: a three-part image (reference, ours, difference mask), a full-resolution crop and a crop magnified 4-6 times side by side. The agent views the PNG and fixes until the threshold; a percentage without looking at the image proves nothing.
+4. Typical sources of differences, in order of frequency: line height and baseline position (every toolkit computes the line box differently - the original's rule has to be adopted), wrapped text (a different line spacing than in a single line), fractional coordinates, the drawing order of border and fill, the rasterization size of SVG icons.
+5. data_storer compares two implementations as `peers`: `compare_visuals.py --dirs A B --implementations egui zelazo --rev <commit>`.
+
+### Animations (the `sample` tape and its comparison)
+
+An animation is a function of the application clock, and the clock in the harness is controlled (`Harness::advance`, protocol `clock`), so an animation can be checked without waiting and without recording video. Two runs of the same animation are compared as curves: for every node that moves, how it is drawn at each moment.
+
+**What a tape holds** (`zelazo_test::Tape`, `format: 2`): the moments (`at_ms`, a frame of 16 ms apart by default), per moment whether a transition or a glide still wants frames (`animating`), and a track for every node whose look changed: its key path, a name a person reads (`button "Save" (save)`), its look before the input (`rest`) and at each moment (`looks`, `null` where it is not drawn). A look is what the display list of that frame holds: `drawn` (`[x, y, w, h]` around everything the node draws, so its own transform, an entrance slide or scale and an overshoot are in it), the colors `fill`, `border`, `ink` after the transition and every opacity above the node (the alpha of the color), and `turn`, the degrees its spinning line is turned by (`Polyline::spinning`, since format 2), so a spinner whose box stays the same through a turn is still on the tape. Nodes that stood still are left out, so a tape of a whole screen stays small.
+
+**Recording one:**
+
+- In a test: `let tape = h.tape(&Tape::moments(16, 400), |h| h.click("card"))?;` (`start` doing nothing records what the screen does by itself: an entrance, a spinner).
+- From the command line of any application through `zelazo_shell::cli`: `--png a.png --tape a.tape.json [--tape-input JSON] [--tape-ms 1000] [--tape-strip a.strip.png]`, for example `gallery --png g.png --page 0 --tape toggle.tape.json --tape-input '{"action":"click","target":{"key":"toggle"}}' --tape-ms 300`. `--tape-input` takes the arguments of the protocol's `input`.
+- Over the protocol: `sample` with `tape: true` adds `tape` to the answer, next to the sentences of every step.
+- **As pictures** (`--tape-strip FILE`, `sample` with `strip: PATH`): the box around everything that moved (6 px of room), at rest and at every moment its looks changed (at most 16 pictures), side by side in rows up to 1600 px wide, each with a blue bar under it as long as its moment is far into the tape; nothing is written when nothing moved. A strip is a picture, so the screen sweep uploads it as a screen of its own (`<name>[.<tape>].strip`) and data_storer compares two runs pixel by pixel: a longer or shorter animation is a strip of another size, another curve another picture in the same cell. The first sweep with idle tapes found `settings__profile__saving__*`: the screen finishes its save by itself within its first second ("Saving..." becomes "Saved"), which a single picture never shows.
+
+**Comparing two:** `Tape::compare(&after, Tolerance { px: 0.5, levels: 2, ms: 0, degrees: 0.5 })`, or from files `cargo run -p zelazo-test --example tape_diff -- before.tape.json after.tape.json [--json] [--px 0.5] [--levels 2] [--ms 0] [--degrees 0.5]` (exit code 1 when they differ). Per node it says, beyond the tolerance:
+
+```
+the screen settles at 256 ms instead of 128 ms
+group (card) moves 16-256 ms instead of 16-128 ms
+group (card) ends with fill #ff8c4f instead of #4f8cff
+group (card) x at 48 ms is 40 px instead of 78.4 px
+label "The switch fades this note in and out" (fading) animates now, 16-112 ms
+button "Primary" (primary) no longer animates (it moved at 0 ms in one step)
+```
+
+The order of questions it answers: did the whole screen come to rest at another moment (`settles`); does a node move only in one of the runs (`animates now`, `no longer animates`: a motion token lost or added); does it move over another stretch of time (`moves A-B ms instead of C-D ms`; a jump is `at 0 ms in one step`); does it start or end at another value (`starts with`, `ends with`, per channel: `shown`, `x`, `y`, `width`, `height`, `fill`, `border`, `ink`, `turn`, the turn the short way round: 350 and 10 degrees are 20 apart); and only when start, end and timing agree, the moment its curve strays furthest (`x at 48 ms is 40 px instead of 78.4 px`: another easing). Three or more nodes with the same change are one sentence. Both tapes must be taken at the same moments; otherwise the comparison says only that.
+
+**Pinning one in a test** (a golden tape, a dozen kilobytes of JSON instead of a picture per frame): record it and call `Tape::check_stored`; with `UPDATE_GOLDEN=1` it writes the file, otherwise it compares and fails with the sentences above.
+
+```rust
+let tape = h.tape(&Tape::moments(16, 320), |h| h.click("toggle"))?;
+if let Err(error) = tape.check_stored(&data.join("switch.tape.json"), Tolerance::default()) {
+    panic!("{error}");
+}
+```
+
+With the `quick` motion of the dark theme made 200 ms long, `examples/gallery/tests/motion.rs` fails with:
+
+```
+.../examples/gallery/tests/data/switch.tape.json: the animation changed:
+- the screen settles at 176 ms instead of 112 ms
+- label "The switch fades this note in and out" (fading) moves 16-176 ms instead of 16-112 ms
+run with UPDATE_GOLDEN=1 only for a deliberate change
+```
+
+Tests: `crates/zelazo-test/tests/all/tape.rs` (another curve, another length, another end color, a jump instead of a motion, the same run twice), `crates/zelazo-protocol/tests/all/paint.rs`.
+
+Without a tape, a transition can still be followed step by step: `TreeNode::paint` (`fill`, `border`, `ink` of that frame) is in the tree on request (`Harness::tree_painted()`, protocol `tree` with `paint: true`), `diff` with `paint: true` says in sentences what changed color, and `sample` without `tape` answers with sentences per step (`{at_ms, lines, animating, gliding, timer_in_ms}`; `crates/zelazo-protocol/tests/all/paint.rs`).
+
+### Screen description in data_storer (`<screen>.elements.json`)
+
+data_storer compares not only pixels. A snapshot can carry next to each image a description of the screen in a general format (not only for zelazo): `<screen>.elements.json` = `{format: 1, elements: [{id, kind, text, rect: [x, y, w, h], attrs: {name: text}}]}`. Other repositories (the ported application, a toolkit it is compared with) write it in this form. When both sides of a comparison describe the screen, the screen card on the comparison page shows a list of sentences: "button "Save" (save) moved by (+2, 0) px", "8 elements moved by (0, +40) px: ...", "name-text changed foreground: "color.on_surface" -> "color.on_surface_muted"", "label "Old" (old) disappeared" - also when no pixel changed (a change of state, accessibility name, order). Elements moved by the same vector are one sentence, because a row added above moves everything below it.
+
+- `tools/visual/compare_visuals.py` writes this file itself from each screen's `tree.json` (`write_elements`: visible nodes, `id` = key, `kind` = role, `text` = text or name, `attrs` = state and color tokens), so `just screens` uploads it with no change in the application. In `--dirs` mode (external reference) it takes ready `<name>.elements.json` from the directory if they are there - an original in another toolkit can produce them from its accessibility tree.
+- Server: `tools/data_storer/src/elements.rs`, the field `items[].changes` of the `image-comparison` template (optional, so old uploads and other senders work unchanged), described in `tools/data_storer/README.md` ("Elements of a screen").
+- Checked on a separate server instance (port 8799, two states of the `profile` screen of the settings example): 17 sentences on the card, consistent with the local `structure.md`.
+- The local report (`structure.md` from `TreeDump::diff`) stays: it knows the parents, so it folds subtrees ("3 nodes in group (profile) moved 40 px down (with 5 nodes inside)"); the server knows only a flat list.
+
+What next: resolved colors (not tokens) and opacity in `attrs` once `TreeNode` gets them; the history of one screen across many snapshots ("when did button X change position"); a "structure change without a pixel change" filter on the comparison page.

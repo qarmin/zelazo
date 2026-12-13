@@ -2,8 +2,7 @@ use tiny_skia::{BlendMode, FilterQuality, Paint, Pattern, Pixmap, PixmapPaint, S
 use zelazo_layout::Rect;
 
 use super::{Edges, fill_bilinear};
-use crate::clip::Clip;
-use crate::renderer::Surface;
+use crate::{clip::Clip, renderer::Surface};
 
 fn picture(width: u32, height: u32) -> Pixmap {
     let mut pixmap = Pixmap::new(width, height).expect("size");

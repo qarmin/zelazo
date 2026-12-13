@@ -7,8 +7,7 @@ use std::path::PathBuf;
 #[cfg(unix)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use zelazo_protocol::{
     DISPATCH_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, McpServer, NO_SUCH_NODE, PARSE_ERROR,

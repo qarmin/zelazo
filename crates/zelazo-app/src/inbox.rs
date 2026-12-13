@@ -1,8 +1,10 @@
 //! Messages from threads the application owns: a service runtime, a socket, a hardware watcher.
 
-use std::collections::VecDeque;
-use std::fmt;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    collections::VecDeque,
+    fmt,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use crate::executor::Waker;
 

@@ -1,7 +1,9 @@
 mod common;
 
-use axum::Router;
-use axum::http::{Method, StatusCode};
+use axum::{
+    Router,
+    http::{Method, StatusCode},
+};
 use common::*;
 use http_body_util::BodyExt;
 

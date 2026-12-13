@@ -7,25 +7,36 @@ use zelazo_scene::{Assets, DisplayList};
 use zelazo_text::SharedText;
 use zelazo_theme::Color;
 
-use super::blur::GlBackdrops;
-use super::frame::GlTarget;
-use super::kinds::{Class, KeptClasses, Programs, classes, runs};
-use super::media::GlMedia;
-use super::merge::{Draw, Span, merge, merging, unmerged};
-use super::program::{CORNERS, Corners, QUAD_ATTRIBUTES};
-use super::resources::{FrameResources, send_glyphs};
-use super::vertices::{self, Indices, QUAD_BYTES};
-use super::{GlLevel, check, enough, plain_state, texture};
-use crate::error::GpuError;
-use crate::rects::PixelRect;
-use crate::scene::atlas::{Atlas, Bitmap, Slot};
-use crate::scene::backdrop::with_quads;
-use crate::scene::batch::{Batch, batches};
-use crate::scene::big_glyphs::BigGlyphs;
-use crate::scene::instances::kept::{Changed, KeptQuads};
-use crate::scene::instances::{AtlasFull, Instance, Quads, background_quad};
-use crate::scene::shapes::PolygonCache;
-use crate::scene::{FIRST_ATLAS_SIDE, INITIAL_INSTANCES, MAX_ATLAS_SIDE, SceneFrameStats};
+use super::{
+    GlLevel,
+    blur::GlBackdrops,
+    check, enough,
+    frame::GlTarget,
+    kinds::{Class, KeptClasses, Programs, classes, runs},
+    media::GlMedia,
+    merge::{Draw, Span, merge, merging, unmerged},
+    plain_state,
+    program::{CORNERS, Corners, QUAD_ATTRIBUTES},
+    resources::{FrameResources, send_glyphs},
+    texture,
+    vertices::{self, Indices, QUAD_BYTES},
+};
+use crate::{
+    error::GpuError,
+    rects::PixelRect,
+    scene::{
+        FIRST_ATLAS_SIDE, INITIAL_INSTANCES, MAX_ATLAS_SIDE, SceneFrameStats,
+        atlas::{Atlas, Bitmap, Slot},
+        backdrop::with_quads,
+        batch::{Batch, batches},
+        big_glyphs::BigGlyphs,
+        instances::{
+            AtlasFull, Instance, Quads, background_quad,
+            kept::{Changed, KeptQuads},
+        },
+        shapes::PolygonCache,
+    },
+};
 
 mod backdrops;
 mod uploads;

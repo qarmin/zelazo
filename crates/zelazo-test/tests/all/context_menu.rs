@@ -104,7 +104,7 @@ fn the_item_under_the_pointer_is_hovered_and_escape_closes_the_menu() {
     let paste = h.rect("menu-item-2").unwrap();
     h.hover(Selector::Point(paste.x + 10.0, paste.y + 5.0)).unwrap();
     assert_eq!(
-        h.runtime().ui().hover.as_ref().map(|key| key.as_str()),
+        h.runtime().ui().hover.as_ref().map(zelazo_ir::NodeKey::as_str),
         Some("menu-item-2")
     );
     h.press_key(Key::Escape, Modifiers::NONE).unwrap();

@@ -3,9 +3,11 @@
 //! An example reads its own options with its own enum and hands the rest here, so no example matches on flag text
 //! after parsing and none keeps its own copy of this.
 
-use std::io;
-use std::path::{Path, PathBuf};
-use std::str::FromStr;
+use std::{
+    io,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
 
 use zelazo_app::{App, ThemeChoice};
 use zelazo_ir::UnknownName;

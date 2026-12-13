@@ -39,7 +39,7 @@ pub struct ReferenceDiffDto {
     pub max_delta: u8,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScreenshotResult {
     pub width: u32,
     pub height: u32,

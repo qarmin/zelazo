@@ -1,5 +1,4 @@
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use zelazo_ir::{EventKind, NodeKey};
 
 pub const LOG_FORMAT: u32 = 1;
@@ -20,7 +19,7 @@ pub enum Source {
     Inbox,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LogEntry<Msg> {
     pub seq: u64,
@@ -31,7 +30,7 @@ pub struct LogEntry<Msg> {
 
 /// A node changed from outside the application (`set` over the protocol). A replay does not apply it: the log
 /// keeps it so that a replay showing something else can be explained.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LiveChange {
     /// How many messages the log held when it was made.
@@ -40,7 +39,7 @@ pub struct LiveChange {
     pub change: Live,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind", deny_unknown_fields)]
 pub enum Live {
     /// A JSON merge patch of the node's own fields.

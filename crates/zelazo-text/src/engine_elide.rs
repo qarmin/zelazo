@@ -1,8 +1,7 @@
 //! Text cut short with an ellipsis: one line (`TextOverflow::Ellipsis`) or after a number of wrapped lines
 //! (`TextOverflow::EllipsisAfter`).
 
-use std::num::NonZeroU8;
-use std::sync::Arc;
+use std::{num::NonZeroU8, sync::Arc};
 
 use zelazo_theme::Typography;
 

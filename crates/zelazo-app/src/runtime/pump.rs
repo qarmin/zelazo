@@ -6,10 +6,12 @@ use zelazo_ir::{Code, Diagnostic};
 use zelazo_theme::ThemeChoice;
 
 use super::{App, Delivered, MAX_SETTLE_ROUNDS, Runtime};
-use crate::inbox::Inbox;
-use crate::log::Source;
-use crate::task::Effect;
-use crate::timer::{self, Timer, TimerClock};
+use crate::{
+    inbox::Inbox,
+    log::Source,
+    task::Effect,
+    timer::{self, Timer, TimerClock},
+};
 
 impl<A: App> Runtime<A> {
     /// Delivers what is sent to `inbox` from now on with every `pump`, before the results of tasks.

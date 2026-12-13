@@ -5,6 +5,7 @@ RSS is read from /proc every second; the first 5 seconds (start, caches filling)
 line per run with the growth in MiB a minute and exits 1 when one is over the limit (default 20 MiB a minute).
 Runs shorter than a minute can report the first filling of caches as growth (Slint at 25 s: +33 MiB/min, at 75 s: 0).
 """
+
 import argparse
 import pathlib
 import subprocess
@@ -12,8 +13,8 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from frontends import FRONTENDS, ROOT  # noqa: E402
-import run as runner  # noqa: E402  (its main() is guarded below)
+import run as runner
+from frontends import FRONTENDS, ROOT
 
 WARMUP = 5.0
 
@@ -80,7 +81,10 @@ def main():
             growth, last, samples = check(frontend, scenario, args.backend, args.seconds)
             flag = "LEAK?" if growth > args.limit else "ok"
             leaking |= growth > args.limit
-            print(f"{name:8} {args.backend:10} {scenario:18} {growth:+7.1f} MiB/min, {last:6.0f} MiB at the end ({samples} samples) {flag}", flush=True)
+            print(
+                f"{name:8} {args.backend:10} {scenario:18} {growth:+7.1f} MiB/min, {last:6.0f} MiB at the end ({samples} samples) {flag}",
+                flush=True,
+            )
     return 1 if leaking else 0
 
 

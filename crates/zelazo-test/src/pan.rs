@@ -5,9 +5,7 @@ use zelazo_behavior::{DECELERATION, Glide, MAX_SPEED, MIN_SPEED, Spring, TAP_BLO
 use zelazo_ir::{EventKind, Node, NodeKey, Pan, PanAxis, PanValue};
 use zelazo_layout::{NodeLayout, Point};
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{error::HarnessError, harness::HarnessCore, selector::Selector};
 
 /// How far a press may move and still be a click, in units of layout.
 const SLOP: f32 = 10.0;

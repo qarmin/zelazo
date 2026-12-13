@@ -12,8 +12,7 @@ use zelazo_scene::{Assets, Command, DisplayList, Op, Rgba8Image, Similarity};
 use zelazo_text::SharedText;
 use zelazo_theme::Color;
 
-use crate::frame::MAX_SIDE;
-use crate::renderer::CpuRenderer;
+use crate::{frame::MAX_SIDE, renderer::CpuRenderer};
 
 struct Kept {
     hash: u64,

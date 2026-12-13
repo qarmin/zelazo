@@ -3,9 +3,7 @@ use zelazo_behavior::is_focusable;
 use zelazo_ir::{Cursor, EventKind, Node, NodeKey, Primitive, Role, TextContent, Token};
 use zelazo_layout::Point;
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{HarnessError, harness::HarnessCore, selector::Selector};
 
 /// What a selector points at: the interactive node, and the window point when the selector was one.
 pub(crate) struct Aim {

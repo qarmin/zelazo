@@ -1,8 +1,9 @@
 //! The shown size of the newest frame of each video stream a view asks about, so a view can follow a stream's shape.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Mutex, PoisonError, atomic::Ordering},
+};
 
 use super::ViewCx;
 

@@ -3,6 +3,7 @@ for changes larger than that noise (at least 5%). Counters are exact and must no
 
 usage: benchmark_report.py RUN_DIR BASE_NAME
 """
+
 import json
 import os
 import sys
@@ -15,8 +16,12 @@ def load(path):
 
 def main(run, base):
     a1, b, a2 = (load(os.path.join(run, name)) for name in ("a1.jsonl", "b.jsonl", "a2.jsonl"))
-    lines = [f"# Benchmark: {base} (A) against the working tree (B), A-B-A", "",
-             "| scenario | A ms | B ms | change | A noise | verdict |", "|---|---|---|---|---|---|"]
+    lines = [
+        f"# Benchmark: {base} (A) against the working tree (B), A-B-A",
+        "",
+        "| scenario | A ms | B ms | change | A noise | verdict |",
+        "|---|---|---|---|---|---|",
+    ]
     warnings = []
     for name, first in a1.items():
         second, change = a2.get(name), b.get(name)
@@ -34,7 +39,9 @@ def main(run, base):
         if first["counters"] != change["counters"]:
             verdict += ", counters changed"
             warnings.append(f"{name}: counters {first['counters']} -> {change['counters']}")
-        lines.append(f"| {name} | {base_ms:.2f} | {change['median_ms']:.2f} | {delta:+.1f}% | {noise:.1f}% | {verdict} |")
+        lines.append(
+            f"| {name} | {base_ms:.2f} | {change['median_ms']:.2f} | {delta:+.1f}% | {noise:.1f}% | {verdict} |"
+        )
     lines.append("")
     lines.extend(f"- WARNING {warning}" for warning in warnings) if warnings else lines.append("No warnings.")
     print("\n".join(lines))

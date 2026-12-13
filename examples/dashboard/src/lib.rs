@@ -7,13 +7,11 @@ pub mod metrics;
 #[cfg(feature = "mock")]
 pub mod mock;
 
-use std::collections::VecDeque;
-use std::time::Duration;
+use std::{collections::VecDeque, time::Duration};
 
 pub use cli::{run, still, usage};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::tokens::color;
-use zelazo_ir::{Edges, FlexDirection, LayoutStyle, Track};
+use zelazo_ir::{Edges, FlexDirection, LayoutStyle, Track, tokens::color};
 pub use zelazo_shell::cli::CliError;
 use zelazo_widgets::{Series, caption, card, checkbox, grid, heading, line_chart, muted, progress_bar, title};
 

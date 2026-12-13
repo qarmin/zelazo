@@ -5,6 +5,7 @@ closes with exit code 0. Input from the compositor (a seat) is not tested: a hea
 
 usage: wayland_headless_e2e.py GALLERY_BINARY WORK_DIR   (WAYLAND_DISPLAY from weston, no DISPLAY)
 """
+
 import json
 import os
 import socket
@@ -76,7 +77,9 @@ def run(gallery, work, renderer):
     try:
         time.sleep(2)
         window = app.call("window")
-        print(f"{name}: {window['width']}x{window['height']}, presented {window['presented_frames']}, lost {window['lost_frames']}")
+        print(
+            f"{name}: {window['width']}x{window['height']}, presented {window['presented_frames']}, lost {window['lost_frames']}"
+        )
         check(window["presented_frames"] > 0, f"{name}: nothing presented")
         check(window["lost_frames"] == 0, f"{name}: {window['lost_frames']} lost frames")
         if renderer != "cpu":
@@ -84,7 +87,10 @@ def run(gallery, work, renderer):
         app.call("window", {"resize": {"width": 700, "height": 500}})
         time.sleep(1)
         resized = app.call("window")
-        check((resized["width"], resized["height"]) == (700, 500), f"{name}: resized to {resized['width']}x{resized['height']}")
+        check(
+            (resized["width"], resized["height"]) == (700, 500),
+            f"{name}: resized to {resized['width']}x{resized['height']}",
+        )
         before = resized["presented_frames"]
         time.sleep(0.5)
         check(app.call("window")["presented_frames"] >= before, f"{name}: frames went backwards")

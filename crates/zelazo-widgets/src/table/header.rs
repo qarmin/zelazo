@@ -1,12 +1,16 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Space};
-use zelazo_ir::tokens::{color, typography};
-use zelazo_ir::{Cursor, Dimension, Edges, LayoutStyle, Overflow, Role, Size, State, Style};
+use zelazo_ir::{
+    Cursor, Dimension, Edges, LayoutStyle, Overflow, Role, Size, State, Style,
+    tokens::{color, typography},
+};
 
 use super::{GRIP, Table, absolute};
-use crate::style::{colored, token};
-use crate::table_state::{MIN_COLUMN_WIDTH, SortOrder, TableInput};
+use crate::{
+    style::{colored, token},
+    table_state::{MIN_COLUMN_WIDTH, SortOrder, TableInput},
+};
 
 impl Table<'_> {
     pub(super) fn header<Msg: 'static>(

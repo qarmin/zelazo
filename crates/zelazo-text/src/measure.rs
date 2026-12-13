@@ -1,5 +1,7 @@
-use std::cell::RefCell;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    cell::RefCell,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use zelazo_ir::{Node, Primitive, Size, TextContent, TextOverflow, Token};
 use zelazo_layout::{Available, Measure};

@@ -1,7 +1,9 @@
 //! Which nodes a frame has to paint again, and painting them into the kept commands.
 
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::{
+    hash::{Hash, Hasher},
+    sync::Arc,
+};
 
 use rustc_hash::FxHasher;
 use zelazo_ir::{Diagnostics, Interaction, Marks, Node, NodeKey, Shown, set_indices};
@@ -9,9 +11,7 @@ use zelazo_layout::NodeLayout;
 use zelazo_theme::Motion;
 
 use super::{Frame, Kept, Placement};
-use crate::builder::Painter;
-use crate::fade::fade_under;
-use crate::op::Command;
+use crate::{builder::Painter, fade::fade_under, op::Command};
 
 /// Per node, where the nodes under it end in tree order.
 pub(super) fn subtree_ends(nodes: &[NodeLayout]) -> Vec<usize> {

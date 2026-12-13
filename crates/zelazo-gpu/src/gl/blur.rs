@@ -2,12 +2,17 @@
 
 use glow::HasContext;
 
-use super::frame::{Canvas, GlTarget};
-use super::program::{Corners, WHOLE_VERTEX, link};
-use super::{GlLevel, plain_state};
-use crate::error::GpuError;
-use crate::rects::PixelRect;
-use crate::scene::backdrop::{BACKDROP, Job};
+use super::{
+    GlLevel,
+    frame::{Canvas, GlTarget},
+    plain_state,
+    program::{Corners, WHOLE_VERTEX, link},
+};
+use crate::{
+    error::GpuError,
+    rects::PixelRect,
+    scene::backdrop::{BACKDROP, Job},
+};
 
 struct Program {
     program: glow::Program,

@@ -6,9 +6,12 @@
 use glow::HasContext;
 use zelazo_video::VideoFrame;
 
-use super::dmabuf::TEXTURE_EXTERNAL_OES;
-use super::program::{Corners, WHOLE_VERTEX, link_using};
-use super::{GlLevel, plain_state};
+use super::{
+    GlLevel,
+    dmabuf::TEXTURE_EXTERNAL_OES,
+    plain_state,
+    program::{Corners, WHOLE_VERTEX, link_using},
+};
 use crate::error::GpuError;
 
 const FRAGMENT: &str = "

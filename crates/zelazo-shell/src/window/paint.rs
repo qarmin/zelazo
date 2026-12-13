@@ -1,16 +1,17 @@
 //! From the session to the painter: the frame the window owes, and what the painter did with it.
 
-use std::sync::Arc;
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use zelazo_app::App;
 
 use super::Handler;
-use crate::frame::{self, Content, Frame};
-use crate::frame_log::FrameRecord;
-use crate::options::ShellError;
-use crate::painter::Report;
+use crate::{
+    frame::{self, Content, Frame},
+    frame_log::FrameRecord,
+    options::ShellError,
+    painter::Report,
+};
 
 impl<A: App> Handler<A> {
     pub(super) fn redraw(&mut self) -> Result<(), ShellError> {

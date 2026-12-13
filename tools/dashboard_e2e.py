@@ -3,19 +3,21 @@ reading this machine's /proc. Readings must keep arriving and reaching the scree
 
 usage: dashboard_e2e.py DASHBOARD_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
 """
+
 import os
 import subprocess
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from live import fail, wait  # noqa: E402
-import live  # noqa: E402
+import live
+from live import fail
 
 
 def main(binary, work):
     process, call = live.launch(binary, work, "dashboard", [])
     try:
+
         def readings():
             status = next(n for n in call("tree")["nodes"] if n["key"] == "status")
             return int(status["text"].split()[0])
@@ -48,14 +50,18 @@ def main(binary, work):
 
         def move(fraction):
             x, y = plot["x"] + plot["width"] * fraction, plot["y"] + plot["height"] / 2
-            subprocess.check_call(["xdotool", "mousemove", "--window", window_id, str(int(x * scale)), str(int(y * scale))])
+            subprocess.check_call(
+                ["xdotool", "mousemove", "--window", window_id, str(int(x * scale)), str(int(y * scale))]
+            )
 
         move(0.5)
         wait(lambda: node("history-readout-text") is not None, "the readout under the pointer")
         first = node("history-readout-line")["rect"]["x"]
         move(0.25)
-        wait(lambda: node("history-readout-line") and node("history-readout-line")["rect"]["x"] < first - 50,
-             "the readout to follow a move within the plot")
+        wait(
+            lambda: node("history-readout-line") and node("history-readout-line")["rect"]["x"] < first - 50,
+            "the readout to follow a move within the plot",
+        )
         subprocess.check_call(["xdotool", "mousemove", "--window", window_id, "5", "5"])
         wait(lambda: node("history-readout-text") is None, "the readout to go with the pointer")
         print("ok     the chart's readout follows the real pointer within the plot and goes when it leaves")

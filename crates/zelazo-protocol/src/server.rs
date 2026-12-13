@@ -8,9 +8,11 @@ use zelazo_raster_cpu::Frame;
 use zelazo_scene::{Assets, DisplayList};
 use zelazo_test::{Harness, Registry, TreeDump};
 
-use crate::rpc::{INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success};
-use crate::schema::{
-    ClockParams, ClockResult, HelloResult, LogEntryDto, Method, PROTOCOL_FORMAT, ReplayParams, WINDOW_METHOD,
+use crate::{
+    rpc::{INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success},
+    schema::{
+        ClockParams, ClockResult, HelloResult, LogEntryDto, Method, PROTOCOL_FORMAT, ReplayParams, WINDOW_METHOD,
+    },
 };
 
 mod explore;

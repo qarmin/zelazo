@@ -1,21 +1,21 @@
 //! A runtime with its application's type erased, which the test harness drives: one copy of the harness serves
 //! every application instead of one per application type.
 
-use std::any::Any;
-use std::sync::Arc;
-use std::time::Duration;
+use std::{any::Any, sync::Arc, time::Duration};
 
 use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
 use zelazo_theme::{Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, DispatchError, Runtime, WindowSpec};
-use crate::EventData;
-use crate::clock::Clock;
-use crate::cx::{LaidReads, LaidSizes, TextMetrics};
-use crate::overrides::OverrideError;
-use crate::platform::Platform;
-use crate::task::{Typed, WindowPicture};
-use crate::ui::UiStore;
+use crate::{
+    EventData,
+    clock::Clock,
+    cx::{LaidReads, LaidSizes, TextMetrics},
+    overrides::OverrideError,
+    platform::Platform,
+    task::{Typed, WindowPicture},
+    ui::UiStore,
+};
 
 /// A message of the application whose type the driver does not know; it holds the application's `App::Msg`.
 pub type AnyMsg = Box<dyn Any + Send>;

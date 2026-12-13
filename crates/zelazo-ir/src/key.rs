@@ -1,7 +1,9 @@
-use std::cmp::Ordering;
-use std::fmt;
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::{
+    cmp::Ordering,
+    fmt,
+    hash::{Hash, Hasher},
+    sync::Arc,
+};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -234,12 +236,11 @@ impl KeyBuffer {
     }
 
     fn finish(self) -> NodeKey {
-        match self.spilled {
-            Some(spilled) => NodeKey::new(spilled),
-            None => {
-                let bytes = self.bytes.get(..self.len).unwrap_or_default();
-                NodeKey::inline(bytes).unwrap_or_else(|| NodeKey::new(self.as_str()))
-            }
+        if let Some(spilled) = self.spilled {
+            NodeKey::new(spilled)
+        } else {
+            let bytes = self.bytes.get(..self.len).unwrap_or_default();
+            NodeKey::inline(bytes).unwrap_or_else(|| NodeKey::new(self.as_str()))
         }
     }
 }

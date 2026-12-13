@@ -1,8 +1,11 @@
 use glow::HasContext;
 use zelazo_video::{Chroma, PixelFormat, VideoFrame};
 
-use super::program::{Corners, WHOLE_VERTEX, link};
-use super::{GlLevel, Texels, plain_state, texture, write_texels};
+use super::{
+    GlLevel, Texels, plain_state,
+    program::{Corners, WHOLE_VERTEX, link},
+    texture, write_texels,
+};
 use crate::error::GpuError;
 
 /// The program that turns YUV planes into RGBA; one for the renderer, shared by every stream.

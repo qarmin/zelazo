@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize};
 
-use crate::events::{EventKind, EventKinds};
-use crate::key::{NodeKey, NodePath};
-use crate::layout::LayoutStyle;
-use crate::role::Role;
-use crate::shape::{Gradient, Polyline};
-use crate::state::State;
-use crate::style::{Cursor, Layer, Style, Token};
+use crate::{
+    events::{EventKind, EventKinds},
+    key::{NodeKey, NodePath},
+    layout::LayoutStyle,
+    role::Role,
+    shape::{Gradient, Polyline},
+    state::State,
+    style::{Cursor, Layer, Style, Token},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

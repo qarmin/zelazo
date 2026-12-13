@@ -5,6 +5,7 @@ A batch is the rows of a cell that are within 30 minutes of each other; the newe
 before it by the median of the frames a second. Prints the cells that moved by more than the threshold, the slowdowns
 first, and exits 1 when there is a slowdown (so a script can stop on a regression).
 """
+
 import argparse
 import collections
 import csv
@@ -65,7 +66,9 @@ def main():
     print("| ratio | frontend | backend | scenario | before fps | after fps | commits |")
     print("| --- | --- | --- | --- | --- | --- | --- |")
     for ratio, (_, frontend, backend, scenario), before, after, new_commit, old_commit in moved:
-        print(f"| {ratio:.2f}x | {frontend} | {backend} | {scenario} | {before:.1f} | {after:.1f} | {old_commit} -> {new_commit} |")
+        print(
+            f"| {ratio:.2f}x | {frontend} | {backend} | {scenario} | {before:.1f} | {after:.1f} | {old_commit} -> {new_commit} |"
+        )
     return 1 if moved[0][0] < 1 - args.threshold else 0
 
 

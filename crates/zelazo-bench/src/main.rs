@@ -7,17 +7,12 @@
     reason = "a command line tool prints its results"
 )]
 
-use std::collections::BTreeMap;
-use std::process::ExitCode;
-use std::sync::Arc;
-use std::time::Instant;
+use std::{collections::BTreeMap, process::ExitCode, sync::Arc, time::Instant};
 
 use serde_json::json;
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_example_benchmarks::{Bench, Scenario as Page, WINDOW};
-use zelazo_example_camera_wall::cameras::source;
-use zelazo_example_camera_wall::decoder::MjpegDecoder;
-use zelazo_example_camera_wall::{MAX_CAMERAS, Wall};
+use zelazo_example_camera_wall::{MAX_CAMERAS, Wall, cameras::source, decoder::MjpegDecoder};
 use zelazo_example_editor::{EDITOR_KEY, Notes};
 use zelazo_example_file_table::{Msg as FileMsg, Source, loaded};
 use zelazo_example_settings::Settings;

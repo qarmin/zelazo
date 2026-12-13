@@ -1,8 +1,7 @@
 use tiny_skia::{FilterQuality, Paint, Pixmap, PixmapRef, Transform};
 use zelazo_layout::Rect;
 
-use crate::media::replacing;
-use crate::renderer::Surface;
+use crate::{media::replacing, renderer::Surface};
 
 /// `pixmap` stretched over `placed` and cut to `shown`, every pixel the texel under its centre. A centre exactly on
 /// the edge between two texels takes the later one, as the GPU renderer's shader does; tiny-skia's own nearest

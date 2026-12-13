@@ -4,12 +4,12 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key};
-use zelazo_ir::tokens::radius;
-use zelazo_ir::{Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, State, Style, Token, Value};
+use zelazo_ir::{
+    Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, State, Style, Token, Value, tokens::radius,
+};
 use zelazo_theme::Color;
 
-use crate::color_picker::ColorInput;
-use crate::style::token;
+use crate::{color_picker::ColorInput, style::token};
 
 pub const SQUARE_WIDTH: f32 = 240.0;
 pub const SQUARE_HEIGHT: f32 = 140.0;
@@ -156,7 +156,7 @@ pub fn shade_square<Msg: 'static>(
         ))
 }
 
-/// Every hue left to right; press, drag or the arrow keys (one degree a step, ten with PageUp and PageDown) pick one.
+/// Every hue left to right; press, drag or the arrow keys (one degree a step, ten with `PageUp` and `PageDown`) pick one.
 pub fn hue_strip<Msg: 'static>(
     key: &str,
     name: &str,

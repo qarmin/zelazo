@@ -2,9 +2,11 @@ use std::sync::Arc;
 
 use zelazo_layout::Rect;
 
-use crate::list::DisplayList;
-use crate::op::{Command, Op};
-use crate::transform::Similarity;
+use crate::{
+    list::DisplayList,
+    op::{Command, Op},
+    transform::Similarity,
+};
 
 impl Op {
     /// The same drawing `factor` times larger, around the window's origin.

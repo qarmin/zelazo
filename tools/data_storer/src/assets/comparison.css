@@ -189,3 +189,4 @@ body.show-boxes[data-mode="highlight"] .stack .box, body.show-boxes[data-mode="d
 .motion-curve polyline.before, .motion-legend .before { stroke: #9aa1ad; color: #9aa1ad; stroke-dasharray: 4 3; }
 .motion-curve polyline.after, .motion-legend .after { stroke: #4f8cff; color: #4f8cff; }
 .motion-legend { width: 100%; font-size: 11px; margin: 0; }
+.arrow svg { vertical-align: -0.2em; }

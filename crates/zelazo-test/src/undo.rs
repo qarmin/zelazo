@@ -8,9 +8,7 @@ use zelazo_app::{AnyMsg, EventData};
 use zelazo_behavior::TextField;
 use zelazo_ir::{NodeKey, Value};
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::input::KeyOutcome;
+use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome};
 
 const MAX_STEPS: usize = 100;
 

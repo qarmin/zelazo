@@ -6,9 +6,11 @@ use zelazo_ir::{Corner, Node, Overflow};
 use zelazo_layout::{Layout, NodeLayout, Rect};
 use zelazo_theme::{Motion, Theme};
 
-use crate::radii::Radii;
-use crate::transform::{Moved, Owner, Similarity};
-use crate::turn::Turn;
+use crate::{
+    radii::Radii,
+    transform::{Moved, Owner, Similarity},
+    turn::Turn,
+};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Fade {
@@ -58,11 +60,11 @@ impl Fade {
 
     /// Where a command of the node may paint: the clips inside a moved subtree move with it.
     pub(crate) fn clip(&self, clip: Option<Rect>) -> Option<Rect> {
-        moved(&self.clip_above, self.transform, clip)
+        moved(self.clip_above.as_ref(), self.transform, clip)
     }
 }
 
-fn moved(clip_above: &Option<Option<Rect>>, transform: Similarity, clip: Option<Rect>) -> Option<Rect> {
+fn moved(clip_above: Option<&Option<Rect>>, transform: Similarity, clip: Option<Rect>) -> Option<Rect> {
     match clip_above {
         Some(above) => crate::transform::moved_clip(clip, transform, *above),
         None => clip,
@@ -117,7 +119,7 @@ pub(crate) fn fade_under(above: Option<&Fade>, source: &Node, placed: &NodeLayou
     });
     let moved = Moved::under(above.moved.as_ref(), owner);
     let turn = if let Some(zelazo_ir::Px(angle)) = effects.transform.and_then(|transform| transform.angle) {
-        let clip = crate::fade::moved(&clip_above, transform, placed.clip);
+        let clip = crate::fade::moved(clip_above.as_ref(), transform, placed.clip);
         let turn = Turn::of_node(
             (&placed.key, angle),
             (placed.rect, transform),

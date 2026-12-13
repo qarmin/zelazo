@@ -1,12 +1,14 @@
 //! A hash of a node's own content: equal digests of the same place in two trees mean the node is what it was, which
 //! is how a frame finds the nodes it has to look at again.
 
-use crate::layout::{Dimension, LayoutStyle, Track};
-use crate::layout_repr::Grid;
-use crate::node::{Primitive, TextContent};
-use crate::state::{State, Value};
-use crate::style::{FocusRing, MediaFit, Shown, Style, Token, Transform};
-use crate::style_repr::Effects;
+use crate::{
+    layout::{Dimension, LayoutStyle, Track},
+    layout_repr::Grid,
+    node::{Primitive, TextContent},
+    state::{State, Value},
+    style::{FocusRing, MediaFit, Shown, Style, Token, Transform},
+    style_repr::Effects,
+};
 
 /// A 64-bit hash fed a word at a time: each word is mixed in by a multiplication to 128 bits whose halves are
 /// folded together (as in wyhash and foldhash), which costs a few instructions where gathering bytes for a block

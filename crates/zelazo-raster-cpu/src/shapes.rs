@@ -96,7 +96,7 @@ pub fn gradient_paint(rect: Rect, stops: &[Color], (angle, shape): (f32, Gradien
     let center = Point::from_xy(cx, cy);
     let shader = match shape {
         GradientShape::Radial => {
-            let reach = (rect.width * rect.width + rect.height * rect.height).sqrt() / 2.0;
+            let reach = rect.width.hypot(rect.height) / 2.0;
             RadialGradient::new(
                 center,
                 0.0,

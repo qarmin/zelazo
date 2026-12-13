@@ -1,7 +1,9 @@
 mod common;
 
-use axum::body::Body;
-use axum::http::{Method, Request, StatusCode};
+use axum::{
+    body::Body,
+    http::{Method, Request, StatusCode},
+};
 use common::*;
 use http_body_util::BodyExt;
 use tower::ServiceExt;

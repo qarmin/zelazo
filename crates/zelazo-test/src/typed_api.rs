@@ -9,10 +9,12 @@ use zelazo_scene::Assets;
 use zelazo_theme::{Theme, ThemeChoice};
 use zelazo_video::Videos;
 
-use crate::error::HarnessError;
-use crate::harness::{Harness, HarnessCore};
-use crate::input::KeyOutcome;
-use crate::selector::Selector;
+use crate::{
+    error::HarnessError,
+    harness::{Harness, HarnessCore},
+    input::KeyOutcome,
+    selector::Selector,
+};
 
 fn typed<A: App>(msg: AnyMsg) -> Result<A::Msg, HarnessError> {
     msg.downcast::<A::Msg>()

@@ -1,26 +1,28 @@
 //! What a frame leaves behind for the next one: the tree taffy solved, with what each node was laid out from. A node
 //! whose style and content are the same is not computed again, and taffy computes only what is marked dirty.
 
-use std::collections::BTreeMap;
-use std::hash::{Hash, Hasher};
-use std::rc::Rc;
+use std::{
+    collections::BTreeMap,
+    hash::{Hash, Hasher},
+    rc::Rc,
+};
 
 use rustc_hash::FxHasher;
-use taffy::NodeId;
-use taffy::geometry::Size as TaffySize;
-use taffy::style::AvailableSpace;
+use taffy::{NodeId, geometry::Size as TaffySize, style::AvailableSpace};
 use zelazo_ir::{
     Code, Diagnostic, Diagnostics, LayoutStyle, Marks, Node, NodeKey, Primitive, Size, TextContent, TreeChanges,
 };
 
-use crate::assemble::{Placed, Reuse, assemble};
-use crate::changes::{Content, Contents};
-use crate::convert::to_taffy;
-use crate::engine::{Flat, RawBox, flatten, measure_leaf};
-use crate::measure::Measure;
-use crate::result::{Layout, LayoutStats};
-use crate::shared::StylePool;
-use crate::tree::Tree;
+use crate::{
+    assemble::{Placed, Reuse, assemble},
+    changes::{Content, Contents},
+    convert::to_taffy,
+    engine::{Flat, RawBox, flatten, measure_leaf},
+    measure::Measure,
+    result::{Layout, LayoutStats},
+    shared::StylePool,
+    tree::Tree,
+};
 
 /// Where a node sits in the tree and whether it is a leaf: when any of it changes, the tree is built again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

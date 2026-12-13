@@ -1,8 +1,10 @@
 //! Frames a decoder made as textures of the window's own wgpu device, drawn without a copy through RAM.
 //! Needs a graphics adapter (lavapipe is enough); `ZELAZO_NO_GPU=1` says there is none.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 #[path = "common/strided.rs"]
 #[expect(

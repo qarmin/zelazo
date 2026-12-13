@@ -4,11 +4,15 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, CheckState, EventKind, FlexDirection, Justify, LayoutStyle, NodeKey, Role, State};
+use zelazo_ir::{
+    Align, CheckState, EventKind, FlexDirection, Justify, LayoutStyle, NodeKey, Role, State,
+    tokens::{color, radius},
+};
 
-use crate::style::{STOCK_MARK, boxed, px};
-use crate::toggle::{label_of, row_layout};
+use crate::{
+    style::{STOCK_MARK, boxed, px},
+    toggle::{label_of, row_layout},
+};
 
 pub const RADIO_DOT: f32 = 8.0;
 

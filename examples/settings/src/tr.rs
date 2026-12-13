@@ -1,7 +1,9 @@
 //! The example's texts in Polish (the fallback), English and the pseudo-locale.
 
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    LazyLock,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use zelazo_i18n::{Arg, Catalog, PSEUDO};
 

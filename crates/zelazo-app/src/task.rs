@@ -2,9 +2,11 @@ use std::sync::Arc;
 
 use zelazo_ir::NodeKey;
 
-use crate::event::{Key, Modifiers};
-use crate::inbox::Sender;
-use crate::timer::{TimerControl, TimerName};
+use crate::{
+    event::{Key, Modifiers},
+    inbox::Sender,
+    timer::{TimerControl, TimerName},
+};
 
 pub type Job<Msg> = Box<dyn FnOnce() -> Msg + Send>;
 

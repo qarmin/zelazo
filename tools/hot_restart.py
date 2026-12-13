@@ -6,6 +6,7 @@ fresh.
 
 usage: hot_restart.py EXAMPLE [ARGS...]   (from the repository root; ARGS go to the example, after --gui --control)
 """
+
 import json
 import os
 import socket
@@ -98,7 +99,9 @@ def main(example, args):
             # After the replay, which starts the UI state over: focus, carets and scroll offsets come back last.
             if ui is not None:
                 running.call("ui", {"set": ui})
-            say(f"restarted pid {running.process.pid} with {applied} messages replayed in {time.time() - started:.1f} s")
+            say(
+                f"restarted pid {running.process.pid} with {applied} messages replayed in {time.time() - started:.1f} s"
+            )
         else:
             say(f"restarted pid {running.process.pid} fresh (no replay) in {time.time() - started:.1f} s")
 

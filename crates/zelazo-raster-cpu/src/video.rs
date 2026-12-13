@@ -5,8 +5,7 @@ use zelazo_ir::MediaFit;
 use zelazo_layout::Rect;
 use zelazo_video::{PixelFormat, VideoFrame};
 
-use crate::media::draw_whole_pixels;
-use crate::renderer::Surface;
+use crate::{media::draw_whole_pixels, renderer::Surface};
 
 /// How the CPU renderer scales a video frame into its box. Bilinear is the reference the GPU renderers match;
 /// nearest takes for each pixel the frame's pixel under its centre, a copy of whole pixels instead of four samples

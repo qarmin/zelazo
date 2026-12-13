@@ -3,8 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::tape::Tape;
-use crate::tape_diff::Tolerance;
+use crate::{tape::Tape, tape_diff::Tolerance};
 
 /// What [`Tape::check_stored`] does with the stored tape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

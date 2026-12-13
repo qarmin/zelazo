@@ -3,9 +3,11 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 
 pub use crate::corners::{Corner, Corners};
-use crate::style_repr::{EffectsSlot, StyleRepr};
-use crate::text_style::{TextAlign, TextDecoration, TextOverflow, TextSpan, WritingDirection};
-use crate::{BorderOpening, Side};
+use crate::{
+    BorderOpening, Side,
+    style_repr::{EffectsSlot, StyleRepr},
+    text_style::{TextAlign, TextDecoration, TextOverflow, TextSpan, WritingDirection},
+};
 
 /// Name of a design token (for example `color.surface`); the theme resolves it, the IR only carries it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

@@ -6,8 +6,10 @@ use zelazo_ir::LineCap;
 use zelazo_layout::Rect;
 use zelazo_scene::{Capsule, capsule_reach, capsules, polyline_bounds};
 
-use crate::clip::Clip;
-use crate::coverage::{blend_alpha, store};
+use crate::{
+    clip::Clip,
+    coverage::{blend_alpha, store},
+};
 
 pub(crate) fn draw_line(
     pixmap: &mut Pixmap,
@@ -60,7 +62,7 @@ pub(crate) fn draw_line(
     blend_alpha(pixmap, (left, top, row as u32), alpha.into_boxed_slice(), color, mask);
 }
 
-/// `value.floor() as i32` without the call to `floorf` that baseline x86_64, which has no rounding instruction,
+/// `value.floor() as i32` without the call to `floorf` that baseline `x86_64`, which has no rounding instruction,
 /// makes for every row of every capsule.
 fn floor(value: f32) -> i32 {
     let toward_zero = value as i32;

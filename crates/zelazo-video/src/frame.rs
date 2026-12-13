@@ -1,11 +1,15 @@
-use std::fmt;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::{
+    fmt,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+};
 
-use crate::convert::{pack_rows, yuv_level, yuv_to_rgba};
-use crate::format::{ColorMatrix, PixelFormat, byte_len};
-use crate::orientation::Orientation;
-use crate::plane::{FrameBuffer, Plane, PlaneLayout, packed_planes};
-use crate::surface::GpuSurface;
+use crate::{
+    convert::{pack_rows, yuv_level, yuv_to_rgba},
+    format::{ColorMatrix, PixelFormat, byte_len},
+    orientation::Orientation,
+    plane::{FrameBuffer, Plane, PlaneLayout, packed_planes},
+    surface::GpuSurface,
+};
 
 /// Larger frames are refused: no texture or CPU frame of the toolkit can hold them.
 pub const MAX_SIDE: u32 = 16_384;

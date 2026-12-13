@@ -2,12 +2,17 @@ use std::path::PathBuf;
 
 use zelazo_app::App;
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 
-use crate::feed::{Feed, Line, synthetic_line};
-use crate::{LogViewer, Msg};
+use crate::{
+    LogViewer, Msg,
+    feed::{Feed, Line, synthetic_line},
+};
 
 pub const USAGE: &str = "usage:
   log_viewer [--gui] [FILE | --rate N] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]

@@ -5,8 +5,10 @@ use std::ops::Range;
 use parley::{Layout, Line};
 use zelazo_theme::{TextAdvances, Typography};
 
-use crate::TextEngine;
-use crate::pixel::{break_lines, pixel_line};
+use crate::{
+    TextEngine,
+    pixel::{break_lines, pixel_line},
+};
 
 /// A grapheme cluster of a line, in visual order, with its advance.
 pub(crate) struct Step {

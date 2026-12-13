@@ -216,7 +216,7 @@ fn the_wheel_scrolls_the_innermost_node_that_can_still_move() {
     let mut h = page();
     let inner = h.rect("inner").unwrap().center();
     let moved = h.scroll_at(inner.x, inner.y, 0.0, 30.0).unwrap();
-    assert_eq!(moved.as_ref().map(|key| key.as_str()), Some("inner"));
+    assert_eq!(moved.as_ref().map(zelazo_ir::NodeKey::as_str), Some("inner"));
     assert_eq!((offset(&h, "inner"), offset(&h, "outer")), (30.0, 0.0));
     h.scroll_at(inner.x, inner.y, 0.0, 30.0).unwrap();
     assert_eq!(
@@ -226,7 +226,7 @@ fn the_wheel_scrolls_the_innermost_node_that_can_still_move() {
     );
     let moved = h.scroll_at(inner.x, inner.y, 0.0, 30.0).unwrap();
     assert_eq!(
-        moved.as_ref().map(|key| key.as_str()),
+        moved.as_ref().map(zelazo_ir::NodeKey::as_str),
         Some("outer"),
         "at its end the wheel goes on"
     );

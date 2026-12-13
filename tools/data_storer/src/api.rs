@@ -1,15 +1,18 @@
-use axum::Json;
-use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
-use axum::http::header::CONTENT_TYPE;
-use axum::response::IntoResponse;
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+    http::{StatusCode, header::CONTENT_TYPE},
+    response::IntoResponse,
+};
 
-use crate::app::AppState;
-use crate::client::Client;
-use crate::comparison::{self, ComparisonMeta, ordered};
-use crate::error::AppError;
-use crate::snapshot::{SnapshotMeta, Source};
-use crate::storage::{ProjectInfo, UploadInfo};
+use crate::{
+    app::AppState,
+    client::Client,
+    comparison::{self, ComparisonMeta, ordered},
+    error::AppError,
+    snapshot::{SnapshotMeta, Source},
+    storage::{ProjectInfo, UploadInfo},
+};
 
 pub async fn list_projects(State(state): State<AppState>) -> Result<Json<Vec<ProjectInfo>>, AppError> {
     Ok(Json(state.storage.list_projects().await?))

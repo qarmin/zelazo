@@ -1,16 +1,17 @@
 //! Places the solved boxes in the window: absolute rectangles, clips, layers and the paint order. The result is kept,
 //! so a frame of the same shape places again only the nodes whose own inputs or whose parent's answer changed.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{Diagnostics, Layer, Marks, NodeKey, NodePath, Splice};
 
-use crate::engine::{Flat, RawBox};
-use crate::place::{Context, Input, Traits, has_range, place};
-use crate::quality::{Quality, check_quality, follow_all};
-use crate::result::{Layout, LayoutStats, NodeLayout};
+use crate::{
+    engine::{Flat, RawBox},
+    place::{Context, Input, Traits, has_range, place},
+    quality::{Quality, check_quality, follow_all},
+    result::{Layout, LayoutStats, NodeLayout},
+};
 
 mod spliced;
 mod touched;
@@ -81,22 +82,21 @@ pub(crate) fn assemble(
         (previous, _) => (place_all(flat, boxes, scroll, previous.as_ref()), flat.len(), None),
     };
     stats.placed = again;
-    match &recheck {
-        Some((_, quality)) => check_quality(
+    if let Some((_, quality)) = &recheck {
+        check_quality(
             flat,
             (&placed.nodes, &placed.traits),
             quality.iter().copied(),
             &mut placed.quality,
-        ),
-        None => {
-            placed.quality = Quality::default();
-            check_quality(
-                flat,
-                (&placed.nodes, &placed.traits),
-                0..flat.len(),
-                &mut placed.quality,
-            );
-        }
+        );
+    } else {
+        placed.quality = Quality::default();
+        check_quality(
+            flat,
+            (&placed.nodes, &placed.traits),
+            0..flat.len(),
+            &mut placed.quality,
+        );
     }
     placed.again = recheck.map(|(moved, _)| moved);
     for found in placed.quality.found.values().flatten() {

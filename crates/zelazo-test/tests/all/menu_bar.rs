@@ -104,7 +104,7 @@ fn down_on_a_focused_title_opens_its_menu_and_tab_goes_into_it() {
     assert_eq!(h.app().bar.open, Some(1), "Down again leaves it open");
     h.press_key(Key::Tab, Modifiers::NONE).unwrap();
     assert_eq!(
-        h.runtime().ui().focus.as_ref().map(|key| key.as_str()),
+        h.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
         Some("bar-1-menu-item-0")
     );
     h.press_key(Key::Enter, Modifiers::NONE).unwrap();

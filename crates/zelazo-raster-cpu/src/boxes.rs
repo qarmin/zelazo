@@ -5,11 +5,13 @@ use zelazo_layout::Rect;
 use zelazo_scene::Radii;
 use zelazo_theme::{Color as ThemeColor, TextCoverage};
 
-use crate::clip::around;
-use crate::coverage::{CoverageCache, RingKey, ShapeKey};
-use crate::renderer::{Surface, skia_color, solid};
-use crate::shadow::{render_shadow, tint};
-use crate::shapes::{ring_corners, rounded_corners};
+use crate::{
+    clip::around,
+    coverage::{CoverageCache, RingKey, ShapeKey},
+    renderer::{Surface, skia_color, solid},
+    shadow::{render_shadow, tint},
+    shapes::{ring_corners, rounded_corners},
+};
 
 /// The largest box, in pixels, whose border is kept as coverage.
 const LARGEST_KEPT_RING: f32 = 65_536.0;

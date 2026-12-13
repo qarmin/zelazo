@@ -1,5 +1,7 @@
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use zelazo_example_settings::{
     EMAIL_INVALID, Msg, NAME_REQUIRED, Profile, STATES, Settings, WINDOW, parse, registry, run, state_harness,

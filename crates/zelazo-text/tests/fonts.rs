@@ -3,7 +3,7 @@
 use zelazo_text::{FontError, JETBRAINS_MONO_REGULAR, MONO_FAMILY, PathCommand, ShapedText, TextEngine, glyph_path};
 use zelazo_theme::{FontFamily, TextAdvances, TextHinting, Theme, Typography};
 
-/// Noto Sans has no arrows; JetBrains Mono and most system fonts have.
+/// Noto Sans has no arrows; `JetBrains` Mono and most system fonts have.
 const ARROW: &str = "Sort \u{2191}";
 
 fn boxes(shaped: &ShapedText) -> usize {

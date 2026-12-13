@@ -2,20 +2,22 @@
 //! onto one of its edges to split it; closing the last tab of a group removes the group. A tab is as wide as its
 //! title, within limits, measured in the view, so the dock knows where each tab is without the layout.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius, typography};
 use zelazo_ir::{
     Align, Cursor, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Position, Role, Size, State, Style,
     TextOverflow, Token, Value,
+    tokens::{color, radius, typography},
 };
 use zelazo_layout::Rect;
 
-use crate::dock_state::{DockInput, DockState, DockZone, GroupPlace, place};
-use crate::split::{DIVIDER, Split};
-use crate::style::{boxed, token};
+use crate::{
+    dock_state::{DockInput, DockState, DockZone, GroupPlace, place},
+    icons::{Glyph, glyph},
+    split::{DIVIDER, Split},
+    style::{boxed, token},
+};
 
 pub const DOCK_TAB_HEIGHT: f32 = 30.0;
 /// The narrowest and widest tab (Qt `QTabBar`, VS Code); a longer title ends in an ellipsis.
@@ -24,6 +26,7 @@ pub const DOCK_TAB_WIDTHS: (f32, f32) = (64.0, 200.0);
 const UNMEASURED_TAB: f32 = 120.0;
 const TAB_GAP: f32 = 2.0;
 const CLOSE: f32 = 20.0;
+const CLOSE_GLYPH: f32 = 14.0;
 /// How far into a group, as a share of its size, a drop still splits it rather than joining its tabs.
 const EDGE: f32 = 0.25;
 
@@ -347,7 +350,7 @@ fn tab<Msg: 'static>(
             align_items: Align::Center,
             ..LayoutStyle::default()
         })
-        .child(Element::text(format!("{key}-close-{panel}-mark"), "×"))
+        .child(glyph(&format!("{key}-close-{panel}-mark"), Glyph::Close, CLOSE_GLYPH))
         .on_press(on_close(DockInput::Close(closed)));
     Element::new(format!("{key}-tab-{panel}"), Role::Tab)
         .named(title.to_owned())

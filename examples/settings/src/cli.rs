@@ -1,14 +1,18 @@
 use std::path::PathBuf;
 
 use zelazo_protocol::{McpServer, Server, serve_lines, serve_mcp};
-use zelazo_shell::cli::{self, Common, ExploreRequest, Serve, TapeRequest};
-use zelazo_shell::{Control, Shell, WindowOptions};
+use zelazo_shell::{
+    Control, Shell, WindowOptions,
+    cli::{self, Common, ExploreRequest, Serve, TapeRequest},
+};
 use zelazo_test::{Harness, HarnessError};
 use zelazo_theme::{Builtin, Theme};
 
-use crate::app::Settings;
-use crate::screens::{WINDOW, registry, state_harness};
-use crate::service::Profile;
+use crate::{
+    app::Settings,
+    screens::{WINDOW, registry, state_harness},
+    service::Profile,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CliError {

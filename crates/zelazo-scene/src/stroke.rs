@@ -56,7 +56,7 @@ impl Capsule {
             along = raw.clamp(low, high);
         }
         let (dx, dy) = (x - (ax + abx * along), y - (ay + aby * along));
-        let distance = (dx * dx + dy * dy).sqrt();
+        let distance = dx.hypot(dy);
         (capsule_reach(width) - distance).clamp(0.0, 1.0) * width.min(1.0) * ends
     }
 }

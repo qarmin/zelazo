@@ -189,7 +189,7 @@ impl App for Source {
 
 #[test]
 fn a_code_editor_tells_the_lines_in_view_after_a_scroll() {
-    let text: String = (0..500).map(|i| format!("line {i}\n")).collect();
+    let text = (0..500).map(|i| format!("line {i}\n")).collect::<Vec<_>>().concat();
     let mut h = Harness::new(Source {
         editor: zelazo_text_core::Editor::new(&text),
         told: Vec::new(),

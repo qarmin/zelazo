@@ -3,14 +3,20 @@
 pub mod picture;
 pub mod snapshot_helpers;
 
-use std::io::{Cursor, Write};
-use std::sync::Arc;
+use std::{
+    io::{Cursor, Write},
+    sync::Arc,
+};
 
-use axum::Router;
-use axum::body::Body;
-use axum::http::{Method, Request, StatusCode};
-use data_storer::app::{AppState, build_router};
-use data_storer::storage::Storage;
+use axum::{
+    Router,
+    body::Body,
+    http::{Method, Request, StatusCode},
+};
+use data_storer::{
+    app::{AppState, build_router},
+    storage::Storage,
+};
 use http_body_util::BodyExt;
 use picture::Picture;
 use tempfile::TempDir;

@@ -3,8 +3,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use zelazo_ir::{Code, DataValue, Diagnostic};
 
-use crate::compose::{Base, SchemeVariant};
-use crate::raster::{TextAdvances, TextCoverage, TextHinting, TextPosition};
+use crate::{
+    compose::{Base, SchemeVariant},
+    raster::{TextAdvances, TextCoverage, TextHinting, TextPosition},
+};
 
 pub const FORMAT_VERSION: u32 = 1;
 

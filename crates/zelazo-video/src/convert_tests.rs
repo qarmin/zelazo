@@ -1,8 +1,9 @@
-use super::lanes::lane;
-use super::*;
-use crate::format::{Chroma, ColorMatrix, PixelFormat};
-use crate::frame::VideoFrame;
-use crate::plane::PlaneLayout;
+use super::{lanes::lane, *};
+use crate::{
+    format::{Chroma, ColorMatrix, PixelFormat},
+    frame::VideoFrame,
+    plane::PlaneLayout,
+};
 
 #[test]
 fn the_integer_rounding_matches_round_for_every_value_a_conversion_can_reach() {

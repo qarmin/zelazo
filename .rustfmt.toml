@@ -2,5 +2,5 @@ newline_style = "Unix"
 max_width = 120
 
 # Nightly-only - applied via: cargo +nightly fmt
-imports_granularity = "Module"
+imports_granularity = "Crate"
 group_imports = "StdExternalCrate"

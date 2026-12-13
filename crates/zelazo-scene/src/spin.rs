@@ -3,8 +3,10 @@
 
 use std::sync::Arc;
 
-use crate::list::DisplayList;
-use crate::op::{Command, Op, Turning, polyline_bounds};
+use crate::{
+    list::DisplayList,
+    op::{Command, Op, Turning, polyline_bounds},
+};
 
 pub(crate) fn turns(command: &Command) -> bool {
     matches!(command.op, Op::Polyline { turning: Some(_), .. })

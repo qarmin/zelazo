@@ -2,8 +2,7 @@
 
 use zelazo_scene::DisplayList;
 
-use super::fixture::benches;
-use super::strided;
+use super::{fixture::benches, strided};
 
 #[test]
 fn turned_and_mirrored_frames_converted_by_opengl_are_shown_as_the_cpu_shows_them() {

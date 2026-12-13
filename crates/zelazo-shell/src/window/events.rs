@@ -3,8 +3,10 @@
 
 use std::time::Instant;
 
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::{
+    event::WindowEvent,
+    event_loop::{ActiveEventLoop, ControlFlow},
+};
 use zelazo_app::App;
 
 use super::{Handler, ShellEvent};

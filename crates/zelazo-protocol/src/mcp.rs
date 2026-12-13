@@ -1,9 +1,11 @@
 use serde_json::{Value, json};
 use zelazo_app::App;
 
-use crate::rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success};
-use crate::schema::Method;
-use crate::server::Server;
+use crate::{
+    rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success},
+    schema::Method,
+    server::Server,
+};
 
 zelazo_ir::named_enum! {
     /// The MCP methods answered here; notifications are taken by their prefix.

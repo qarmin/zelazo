@@ -1,7 +1,10 @@
 use zelazo_app::App;
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 use zelazo_widgets::Date;
 

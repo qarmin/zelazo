@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Key, Space, ViewCx};
-use zelazo_ir::tokens::{color, elevation, motion, radius};
 use zelazo_ir::{
     Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, Position, Role, Size, State, Style,
+    tokens::{color, elevation, motion, radius},
 };
 
-use crate::layout::separator;
-use crate::style::{boxed, colored, token};
+use crate::{
+    layout::separator,
+    style::{boxed, colored, token},
+};
 
 const ITEM_HEIGHT: f32 = 28.0;
 const MIN_WIDTH: f32 = 180.0;

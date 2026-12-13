@@ -2,14 +2,18 @@
 
 use std::cell::OnceCell;
 
-use zelazo_ir::tokens::{color, typography};
-use zelazo_ir::{Diagnostic, Diagnostics, Node, Size, TextAlign, TextContent, TextOverflow, TextPlacement, Token};
+use zelazo_ir::{
+    Diagnostic, Diagnostics, Node, Size, TextAlign, TextContent, TextOverflow, TextPlacement, Token,
+    tokens::{color, typography},
+};
 use zelazo_layout::{NodeLayout, Rect};
 use zelazo_theme::{Color, Theme, Typography};
 
-use crate::builder::{default_token, text_of};
-use crate::ink::TextInk;
-use crate::op::{Op, SpanColor};
+use crate::{
+    builder::{default_token, text_of},
+    ink::TextInk,
+    op::{Op, SpanColor},
+};
 
 /// The theme and what a node that names no color or typography of its own gets from it, looked up once per scene.
 pub(crate) struct Defaults<'t> {

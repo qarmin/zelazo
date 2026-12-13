@@ -4,11 +4,13 @@
 //! scenario needs it and counts the frames the window presented, with the time each took to paint and the gap between
 //! presented frames (what the other frontends report as their frame time).
 
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::{
+    io::{BufRead, BufReader, Write},
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant},
+};
 
 use serde_json::{Value, json};
 use zelazo_protocol::{InputDto, KeyDto, ModifiersDto};

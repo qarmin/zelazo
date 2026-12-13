@@ -4,8 +4,7 @@
 use glow::HasContext;
 
 use super::GlSceneRenderer;
-use crate::gl::merge::Span;
-use crate::gl::plain_state;
+use crate::gl::{merge::Span, plain_state};
 
 impl GlSceneRenderer {
     pub(super) fn draw_backdrops(&self, gl: &glow::Context) {

@@ -2,8 +2,7 @@
 //! the buttons, and moved by a drag once zoomed in.
 
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::tokens::color;
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Size, Style};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Size, Style, tokens::color};
 use zelazo_widgets::{ButtonKind, button, column, muted, row, zoom_view};
 
 use crate::{Gallery, Msg};

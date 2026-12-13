@@ -5,11 +5,13 @@ use zelazo_scene::{Command, Op, glyph_color};
 use zelazo_text::{FontFace, SharedText, decoration_bars};
 use zelazo_theme::Color;
 
-use crate::scene::atlas::{Glyph, GlyphKey};
-use crate::scene::backdrop::{Job, backdrop_quad};
-use crate::scene::big_glyphs::BigGlyph;
-use crate::scene::pixels::MediaKind;
-use crate::scene::shapes::{Triangle, fill_triangles, segments};
+use crate::scene::{
+    atlas::{Glyph, GlyphKey},
+    backdrop::{Job, backdrop_quad},
+    big_glyphs::BigGlyph,
+    pixels::MediaKind,
+    shapes::{Triangle, fill_triangles, segments},
+};
 
 pub(crate) const KIND_FILL: f32 = 0.0;
 pub(crate) const KIND_STROKE: f32 = 1.0;
@@ -441,11 +443,10 @@ mod glyphs;
 mod gradient;
 pub(crate) mod kept;
 
-use self::glyphs::glyph_at;
 #[cfg(test)]
 use self::glyphs::split;
 pub(crate) use self::glyphs::text_glyphs;
-use self::gradient::gradient;
+use self::{glyphs::glyph_at, gradient::gradient};
 
 #[cfg(test)]
 mod kept_tests;

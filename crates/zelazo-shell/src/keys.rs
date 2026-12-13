@@ -35,7 +35,7 @@ fn named(key: NamedKey) -> Option<Key> {
     })
 }
 
-/// Whether a character key with these modifiers is a shortcut. Ctrl and Alt together are AltGr on Windows, which
+/// Whether a character key with these modifiers is a shortcut. Ctrl and Alt together are `AltGr` on Windows, which
 /// types the character.
 pub fn is_chord(modifiers: Modifiers) -> bool {
     modifiers.ctrl != modifiers.alt || modifiers.meta

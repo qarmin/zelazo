@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-use crate::diagnostic::{Code, Diagnostic};
-use crate::key::WindowId;
-use crate::node::{Node, TextContent};
+use crate::{
+    diagnostic::{Code, Diagnostic},
+    key::WindowId,
+    node::{Node, TextContent},
+};
 
 pub const FORMAT_VERSION: u32 = 1;
 

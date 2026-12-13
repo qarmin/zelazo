@@ -3,16 +3,21 @@ use zelazo_ir::Sampling;
 use zelazo_scene::ImageLevels;
 use zelazo_video::{PixelFormat, VideoFrame};
 
-use super::dmabuf::{DmaBufImporter, Imported};
-use super::external::GlExternalConverter;
-use super::native::GlPlanes;
-use super::pictures::SharedPictures;
-use super::yuv::{GlYuvConverter, GlYuvPlanes};
-use super::{GlLevel, texture, write_texels};
-use crate::error::GpuError;
-use crate::scene::instances::Place;
-use crate::scene::pixels::{
-    MediaKind, MediaStats, Origin, Pixels, UNDRAWN_BUDGET, kept, level_of, leveled, premultiplied,
+use super::{
+    GlLevel,
+    dmabuf::{DmaBufImporter, Imported},
+    external::GlExternalConverter,
+    native::GlPlanes,
+    pictures::SharedPictures,
+    texture, write_texels,
+    yuv::{GlYuvConverter, GlYuvPlanes},
+};
+use crate::{
+    error::GpuError,
+    scene::{
+        instances::Place,
+        pixels::{MediaKind, MediaStats, Origin, Pixels, UNDRAWN_BUDGET, kept, level_of, leveled, premultiplied},
+    },
 };
 
 /// The index `texture` gives a picture in the shared texture.

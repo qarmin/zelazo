@@ -4,6 +4,7 @@ CPU frame, and an idle window must present nothing.
 
 usage: window_e2e.py EDITOR_BINARY WORK_DIR CLIPBOARD_PROBE   (DISPLAY must point at an X server without a window manager)
 """
+
 import base64
 import json
 import os
@@ -13,7 +14,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from live import fail, wait  # noqa: E402
+from live import fail, wait
 
 TITLE = "zelazo editor"
 GLOW_DRAW_CALLS = 24
@@ -125,7 +126,9 @@ class Window:
             problem = None
             # The share grows with the amount of text: a window full of code lines has about 0.6% edge pixels.
             if worst > 72 or share > 1.0:
-                problem = f"largest difference {worst} (limit 72), {share:.3f}% of pixels differ by more than 24 (limit 1%)"
+                problem = (
+                    f"largest difference {worst} (limit 72), {share:.3f}% of pixels differ by more than 24 (limit 1%)"
+                )
             verdict = f"the GPU frame is within tolerance of the reference (worst {worst}, {share:.3f}% edge pixels)"
         if problem:
             subprocess.run(["import", "-window", "root", os.path.join(self.work, f"shown-{step}.png")], check=False)
@@ -138,7 +141,14 @@ class Window:
         answer says how far it is from the reference."""
         counters = self.settle()
         png = os.path.join(self.work, f"drawn-{step}.png")
-        self.connection.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": "screenshot", "params": {"source": "window", "path": png}}) + "\n").encode())
+        self.connection.sendall(
+            (
+                json.dumps(
+                    {"jsonrpc": "2.0", "id": 1, "method": "screenshot", "params": {"source": "window", "path": png}}
+                )
+                + "\n"
+            ).encode()
+        )
         answer = json.loads(self.reader.readline())
         if counters["renderer"] == "cpu":
             if answer.get("error", {}).get("code") != -32009:
@@ -155,8 +165,14 @@ class Window:
         if drawn != shown:
             different = sum(1 for i in range(0, len(shown), 3) if shown[i : i + 3] != drawn[i : i + 3])
             fail(f"{step}: {different} pixels read back differ from the screen, pictures in {self.work}")
-        deltas = [max(abs(a - b) for a, b in zip(drawn[i : i + 3], reference[i : i + 3])) for i in range(0, len(drawn), 3)]
-        counted = {"differing_pixels": sum(1 for d in deltas if d), "visible_pixels": sum(1 for d in deltas if d > 24), "max_delta": max(deltas)}
+        deltas = [
+            max(abs(a - b) for a, b in zip(drawn[i : i + 3], reference[i : i + 3])) for i in range(0, len(drawn), 3)
+        ]
+        counted = {
+            "differing_pixels": sum(1 for d in deltas if d),
+            "visible_pixels": sum(1 for d in deltas if d > 24),
+            "max_delta": max(deltas),
+        }
         if result["reference"] != counted:
             fail(f"{step}: the answer says {result['reference']}, the pictures say {counted}")
         print(f"ok     {step}: the frame read back is the screen pixel for pixel, {counted} from the reference")
@@ -177,7 +193,9 @@ def main():
             fail(f"the window is laid out for a display scale of {counters['scale']}")
         threaded = os.environ.get("ZELAZO_RENDER_THREAD") != "0"
         if counters["render_thread"] != threaded:
-            fail(f"render_thread is {counters['render_thread']} with ZELAZO_RENDER_THREAD={os.environ.get('ZELAZO_RENDER_THREAD')}")
+            fail(
+                f"render_thread is {counters['render_thread']} with ZELAZO_RENDER_THREAD={os.environ.get('ZELAZO_RENDER_THREAD')}"
+            )
         where = "a render thread" if threaded else "the window's thread"
         print(f"       renderer {counters['renderer']} on {where}, {counters['backend']}")
 
@@ -249,7 +267,9 @@ def main():
             fail(f"after the wheel only {len(shown)} lines are on the visible part of the editor")
 
         window.call("input", {"action": "type_text", "target": {"key": "editor"}, "text": "日本"})
-        window.wait(lambda: window.call("window")["system_fonts"], "the system fonts to draw what the bundled ones lack")
+        window.wait(
+            lambda: window.call("window")["system_fonts"], "the system fonts to draw what the bundled ones lack"
+        )
         print("ok     system fonts: scanned once a text needs them")
         window.click("undo")
 
@@ -261,7 +281,9 @@ def main():
         window.wait(lambda: window.call("window")["width"] == 900, "the new size")
         window.assert_shows_reference("resize")
 
-        x, y = window.center("line-0") if any(n["key"] == "line-0" for n in window.call("tree")["nodes"]) else (120, 200)
+        x, y = (
+            window.center("line-0") if any(n["key"] == "line-0" for n in window.call("tree")["nodes"]) else (120, 200)
+        )
         window.xdo("mousemove", str(x), str(y), "click", "--repeat", "2", "--delay", "60", "1")
         last = window.assert_shows_reference("double-click")
         print(

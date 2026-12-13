@@ -6,8 +6,7 @@ use zelazo_gpu::GpuError;
 use zelazo_video::RenderDevice;
 
 use super::{Handler, windowing};
-use crate::gfx::describe_attempt;
-use crate::render::Made;
+use crate::{gfx::describe_attempt, render::Made};
 
 impl<A: App> Handler<A> {
     /// Builds the first frame while the render thread makes the painter, then waits for it. The window's thread does

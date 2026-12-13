@@ -1,6 +1,8 @@
-use skrifa::FontRef;
-use skrifa::instance::{LocationRef, NormalizedCoord, Size};
-use skrifa::metrics::{Decoration, Metrics};
+use skrifa::{
+    FontRef,
+    instance::{LocationRef, NormalizedCoord, Size},
+    metrics::{Decoration, Metrics},
+};
 use zelazo_ir::TextDecoration;
 
 use crate::shaped::{GlyphRun, ShapedText};

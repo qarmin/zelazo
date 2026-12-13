@@ -3,9 +3,11 @@
 
 use std::sync::Arc;
 
-use crate::list::DisplayList;
-use crate::op::{Command, Op};
-use crate::shared::next_unshared;
+use crate::{
+    list::DisplayList,
+    op::{Command, Op},
+    shared::next_unshared,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Traits {
@@ -90,9 +92,11 @@ mod tests {
     use zelazo_theme::Color;
 
     use super::*;
-    use crate::op::{Part, Turning};
-    use crate::radii::Radii;
-    use crate::transform::Moved;
+    use crate::{
+        op::{Part, Turning},
+        radii::Radii,
+        transform::Moved,
+    };
 
     fn command(index: usize, kind: u32) -> Arc<Command> {
         let key = NodeKey::new(format!("c{index}"));

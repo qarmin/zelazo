@@ -237,7 +237,7 @@ fn a_text_set_in_the_width_it_measured_keeps_its_lines() {
             measured >= whole.width && measured < whole.width + 1.0 / 64.0,
             "{content:?}"
         );
-        assert!((measured * 64.0).fract() == 0.0);
+        assert_eq!((measured * 64.0).fract(), 0.0);
         let set = text.with(|engine| engine.shape(content, &typography, Some(measured)));
         assert_eq!(set.lines.len(), whole.lines.len(), "{content:?}");
     }

@@ -1,6 +1,4 @@
-use std::collections::BTreeMap;
-use std::ops::Range;
-use std::sync::PoisonError;
+use std::{collections::BTreeMap, ops::Range, sync::PoisonError};
 
 use zelazo_ir::NodeKey;
 

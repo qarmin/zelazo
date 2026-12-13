@@ -1,15 +1,15 @@
-use std::io::ErrorKind;
-use std::path::Path;
+use std::{io::ErrorKind, path::Path};
 
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 use tokio::fs;
 
-use crate::comparison::{COMPARISON_FILE, ComparisonMeta};
-use crate::error::{AppError, IoContext};
-use crate::names::validate_name;
-use crate::snapshot::SnapshotMeta;
-use crate::storage::{COMPARISONS_DIR, SNAPSHOTS_DIR, Storage};
+use crate::{
+    comparison::{COMPARISON_FILE, ComparisonMeta},
+    error::{AppError, IoContext},
+    names::validate_name,
+    snapshot::SnapshotMeta,
+    storage::{COMPARISONS_DIR, SNAPSHOTS_DIR, Storage},
+};
 
 pub const SNAPSHOT_FILE: &str = "snapshot.json";
 

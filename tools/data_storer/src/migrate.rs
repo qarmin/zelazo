@@ -5,12 +5,14 @@ use std::path::Path;
 use time::OffsetDateTime;
 use tokio::fs;
 
-use crate::error::{AppError, IoContext};
-use crate::ingest::ingest;
-use crate::legacy::{AFTER_DIR, BEFORE_DIR, convert, link_or_copy};
-use crate::manifest::read_manifest;
-use crate::storage::{Mode, Storage};
-use crate::templates::Template;
+use crate::{
+    error::{AppError, IoContext},
+    ingest::ingest,
+    legacy::{AFTER_DIR, BEFORE_DIR, convert, link_or_copy},
+    manifest::read_manifest,
+    storage::{Mode, Storage},
+    templates::Template,
+};
 
 pub const BACKUP_DIR: &str = ".backup";
 

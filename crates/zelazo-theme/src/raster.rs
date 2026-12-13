@@ -59,14 +59,14 @@ pub enum TextHinting {
     /// The outlines as the font draws them.
     Off,
     /// The font's own instructions, or the automatic hinter for a font without them, tuned for anti-aliasing
-    /// (FreeType's and egui's default): stems and the tops and bottoms of letters land on whole pixels.
+    /// (`FreeType`'s and egui's default): stems and the tops and bottoms of letters land on whole pixels.
     #[default]
     Smooth,
 }
 
 /// Where a glyph's origin is drawn across: on the nearest quarter pixel (`GLYPH_STEPS` of `zelazo-text`), even glyph
-/// spacing as egui and FreeType with subpixel positioning set it, or on the nearest whole pixel as Chrome on Linux
-/// (FreeType without subpixel positioning) draws, also for a text box placed at a fraction of a pixel. Down, glyphs
+/// spacing as egui and `FreeType` with subpixel positioning set it, or on the nearest whole pixel as Chrome on Linux
+/// (`FreeType` without subpixel positioning) draws, also for a text box placed at a fraction of a pixel. Down, glyphs
 /// stand on whole pixels either way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -102,7 +102,7 @@ pub enum TextAdvances {
     #[default]
     Fractional,
     /// Each glyph's own advance and its kerning rounded to whole pixels on their own, letter spacing added as it
-    /// is: how Chrome on Linux (FreeType without subpixel positioning) sets text.
+    /// is: how Chrome on Linux (`FreeType` without subpixel positioning) sets text.
     Pixel,
 }
 

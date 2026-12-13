@@ -1,11 +1,10 @@
-use std::ffi::CStr;
-use std::path::PathBuf;
-use std::sync::PoisonError;
+use std::{ffi::CStr, path::PathBuf, sync::PoisonError};
 
 use glow::HasContext;
-use glutin::api::egl::device::Device;
-use glutin::api::egl::display::Display;
-use glutin::display::{AsRawDisplay, GetDisplayExtensions, GlDisplay, RawDisplay};
+use glutin::{
+    api::egl::{device::Device, display::Display},
+    display::{AsRawDisplay, GetDisplayExtensions, GlDisplay, RawDisplay},
+};
 
 use super::WARMED;
 use crate::gl::DmaBufImporter;

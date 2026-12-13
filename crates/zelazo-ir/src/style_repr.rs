@@ -1,11 +1,15 @@
-use std::hash::{Hash, Hasher};
-use std::ops::{Deref, DerefMut};
+use std::{
+    hash::{Hash, Hasher},
+    ops::{Deref, DerefMut},
+};
 
 use serde::{Deserialize, Serialize};
 
-use crate::style::{Corners, FocusRing, MediaFit, Px, Sampling, Shown, Transform};
-use crate::text_style::{TextDecoration, TextPlacement, TextSpan};
-use crate::{BorderOpening, Style, Token, WritingDirection};
+use crate::{
+    BorderOpening, Style, Token, WritingDirection,
+    style::{Corners, FocusRing, MediaFit, Px, Sampling, Shown, Transform},
+    text_style::{TextDecoration, TextPlacement, TextSpan},
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Effects {

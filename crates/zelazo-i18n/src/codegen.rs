@@ -1,5 +1,7 @@
-use fluent_syntax::ast::{Entry, Expression, InlineExpression, Pattern, PatternElement};
-use fluent_syntax::parser::parse;
+use fluent_syntax::{
+    ast::{Entry, Expression, InlineExpression, Pattern, PatternElement},
+    parser::parse,
+};
 
 #[derive(Debug, thiserror::Error)]
 #[error("the Fluent source does not parse: {0}")]

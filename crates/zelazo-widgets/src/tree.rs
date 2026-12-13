@@ -1,17 +1,18 @@
-use std::ops::Range;
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
-use zelazo_ir::tokens::{color, typography};
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Overflow, Position, Role, Shown,
-    Size, State, Style,
+    Size, State, tokens::color,
 };
 
-use crate::rows::RowBlock;
-use crate::style::{colored, list_frame, token};
-use crate::tree_state::{TreeInput, TreeKeys, TreeRow};
+use crate::{
+    icons::{Glyph, blank, glyph},
+    rows::RowBlock,
+    style::{colored, list_frame},
+    tree_state::{TreeInput, TreeKeys, TreeRow},
+};
 
 /// The row at `y` in the tree's coordinates, or `None` below the last row.
 fn row_at(y: f32, scroll_y: f64, count: usize, height: f32) -> Option<usize> {
@@ -232,28 +233,12 @@ impl TreeView<'_> {
         let selected = self.selected == Some(index);
         let key = format!("{}-row-{index}", self.key);
         let mut children = Vec::with_capacity(2);
-        let mark = match (row.has_children, row.expanded) {
-            (true, true) => "\u{25BC}",
-            (true, false) => "\u{25B6}",
-            (false, _) => "",
-        };
-        // Noto Sans has no triangles and there is no font fallback in tests; the mono face has them.
-        children.push(
-            Element::text(format!("{key}-mark"), mark)
-                .layout(LayoutStyle {
-                    size: Size {
-                        width: Dimension::Px(MARK),
-                        height: Dimension::Auto,
-                    },
-                    shrink: 0.0,
-                    ..LayoutStyle::default()
-                })
-                .style(Style {
-                    typography: Some(token(typography::MONO)),
-                    foreground: Some(token(color::ON_SURFACE_MUTED)),
-                    ..Style::default()
-                }),
-        );
+        let mark_key = format!("{key}-mark");
+        children.push(match (row.has_children, row.expanded) {
+            (true, true) => glyph(&mark_key, Glyph::ChevronDown, MARK),
+            (true, false) => glyph(&mark_key, Glyph::ChevronRight, MARK),
+            (false, _) => blank(&mark_key, MARK),
+        });
         // One line, cut by the row: a long name wrapping would spill out of the row's fixed height.
         children.push(
             Element::text(format!("{key}-label"), row.label.clone()).layout(LayoutStyle {

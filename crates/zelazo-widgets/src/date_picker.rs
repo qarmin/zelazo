@@ -1,15 +1,17 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
 use zelazo_ir::{
     Align, Dimension, Display, Edges, FlexDirection, Grid, GridPlace, Justify, LayoutStyle, Role, Shown, Size, State,
     Style, Token, Track,
+    tokens::{color, radius},
 };
 
-use crate::button::{ButtonKind, button};
-use crate::date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month};
-use crate::style::{boxed, token};
+use crate::{
+    button::{ButtonKind, button},
+    date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month},
+    style::{boxed, token},
+};
 
 pub const DAY_CELL: f32 = 32.0;
 const DAY_GAP: f32 = 2.0;

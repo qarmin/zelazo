@@ -1,9 +1,7 @@
-use std::sync::mpsc;
-use std::time::Duration;
+use std::{sync::mpsc, time::Duration};
 
 use zelazo_app::{App, Element, Inbox, Space, Task, ViewCx};
-use zelazo_ir::Token;
-use zelazo_ir::tokens::color;
+use zelazo_ir::{Token, tokens::color};
 use zelazo_test::Harness;
 use zelazo_widgets::{button, column};
 

@@ -1,5 +1,4 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{
@@ -7,9 +6,11 @@ use zelazo_ir::{
     TextContent, Token,
 };
 
-use crate::event::{Handler, role_accepts};
-use crate::handlers::{Chunk, Handlers};
-use crate::memo::MemoMark;
+use crate::{
+    event::{Handler, role_accepts},
+    handlers::{Chunk, Handlers},
+    memo::MemoMark,
+};
 
 mod events;
 mod layout;

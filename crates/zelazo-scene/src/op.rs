@@ -5,9 +5,7 @@ use zelazo_ir::{GradientShape, LineCap, MediaFit, Sampling, Spin, TextDecoration
 use zelazo_layout::Rect;
 use zelazo_theme::{Color, Shadow, TextRaster, Typography};
 
-use crate::fingerprint::Fingerprint;
-use crate::ink::InkReach;
-use crate::radii::Radii;
+use crate::{fingerprint::Fingerprint, ink::InkReach, radii::Radii};
 
 #[expect(
     clippy::trivially_copy_pass_by_ref,
@@ -156,7 +154,7 @@ pub struct Turning {
 }
 
 /// The bytes `start..end` of a text command's text in `color`; a later span wins where two overlap.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpanColor {
     pub start: u32,

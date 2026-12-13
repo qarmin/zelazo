@@ -5,8 +5,10 @@
 use taffy::NodeId;
 use zelazo_ir::{Code, Diagnostic, LayoutStyle, PlacedRun, Size, Splice};
 
-use crate::engine::{Flat, RawBox, raw_box};
-use crate::remember::{Remembered, key_of, shape_of, taffy_style};
+use crate::{
+    engine::{Flat, RawBox, raw_box},
+    remember::{Remembered, key_of, shape_of, taffy_style},
+};
 
 fn cannot(why: &str) -> Diagnostic {
     Diagnostic::new(

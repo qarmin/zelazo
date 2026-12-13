@@ -1,7 +1,9 @@
 //! The delay profile of the example's save service: how long an answer takes and how often it is an error.
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::time::Duration;
+use std::{
+    sync::atomic::{AtomicU32, AtomicU64, Ordering},
+    time::Duration,
+};
 
 const PERMILLE: u32 = 1000;
 

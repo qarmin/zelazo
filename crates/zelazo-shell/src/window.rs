@@ -1,11 +1,15 @@
-use std::collections::VecDeque;
-use std::sync::{Arc, mpsc};
-use std::time::Instant;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, mpsc},
+    time::Instant,
+};
 
-use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
-use winit::window::{CursorIcon, WindowId};
+use winit::{
+    application::ApplicationHandler,
+    event::WindowEvent,
+    event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
+    window::{CursorIcon, WindowId},
+};
 use zelazo_app::{App, Clock, Runtime, ThreadPool, Waker};
 use zelazo_gpu::GpuError;
 use zelazo_ir::Cursor;
@@ -13,13 +17,15 @@ use zelazo_layout::Rect;
 use zelazo_protocol::Server;
 use zelazo_test::{Harness, Raster, RenderPath};
 
-use crate::control;
-use crate::gfx::{Gfx, Opening};
-use crate::options::{Renderer, ShellError, WindowMode, WindowOptions};
-use crate::painter::Report;
-use crate::platform::platform_for;
-use crate::session::Session;
-use crate::wall::WallClock;
+use crate::{
+    control,
+    gfx::{Gfx, Opening},
+    options::{Renderer, ShellError, WindowMode, WindowOptions},
+    painter::Report,
+    platform::platform_for,
+    session::Session,
+    wall::WallClock,
+};
 
 mod capture;
 mod events;

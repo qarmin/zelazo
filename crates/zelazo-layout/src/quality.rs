@@ -4,9 +4,7 @@ use std::collections::BTreeMap;
 
 use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Overflow, Primitive, TextOverflow};
 
-use crate::engine::Flat;
-use crate::place::Traits;
-use crate::result::NodeLayout;
+use crate::{engine::Flat, place::Traits, result::NodeLayout};
 
 mod reach;
 

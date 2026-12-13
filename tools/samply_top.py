@@ -7,6 +7,7 @@ Record with symbols saved beside the profile, then read it:
 
 `--filter` keeps only the stacks that pass through a function whose name contains TEXT (e.g. a crate name).
 """
+
 import argparse
 import bisect
 import collections

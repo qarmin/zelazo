@@ -112,8 +112,10 @@ fn measure_in_window(
     videos: Videos,
     csv: bool,
 ) -> Result<String, CliError> {
-    use std::path::PathBuf;
-    use std::sync::{Arc, Mutex, PoisonError};
+    use std::{
+        path::PathBuf,
+        sync::{Arc, Mutex, PoisonError},
+    };
 
     use zelazo_shell::{Control, WindowOptions, run_app};
 

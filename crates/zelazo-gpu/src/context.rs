@@ -3,8 +3,10 @@ use std::sync::Arc;
 use wgpu::{Adapter, Device, Instance, Queue, Surface};
 use zelazo_video::RenderDevice;
 
-use crate::error::{Attempt, GpuError};
-use crate::native::WgpuDevice;
+use crate::{
+    error::{Attempt, GpuError},
+    native::WgpuDevice,
+};
 
 /// The backends a window tries, in order, with whether the try asks for a software adapter. `WGPU_BACKEND` replaces
 /// the list with what it names, as wgpu itself would.

@@ -2,15 +2,16 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
-use zelazo_ir::tokens::color;
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Overflow, Position, Role, Shown,
-    Size, State,
+    Size, State, tokens::color,
 };
 
-use crate::rows::RowBlock;
-use crate::style::{colored, list_frame};
-use crate::table_state::{CellAt, SortOrder, TableColumn, TableInput, table_key};
+use crate::{
+    rows::RowBlock,
+    style::{colored, list_frame},
+    table_state::{CellAt, SortOrder, TableColumn, TableInput, table_key},
+};
 
 mod header;
 

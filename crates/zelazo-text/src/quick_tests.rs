@@ -1,8 +1,7 @@
 use zelazo_theme::{FontFamily, Typography};
 
 use super::*;
-use crate::TextEngine;
-use crate::engine::lines;
+use crate::{TextEngine, engine::lines};
 
 fn parley(engine: &mut TextEngine, text: &'static str, typography: &Typography) -> Expected {
     let mut layout = engine.build(text, typography);

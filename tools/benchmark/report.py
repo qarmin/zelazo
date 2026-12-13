@@ -5,6 +5,7 @@ The prose about the numbers lives in docs/results/PERFORMANCE_ANALYSIS.md.
 Per (machine, frontend, backend, scenario) the runs of the latest batch (within 30 minutes of the newest) are
 reduced to their median, so a re-run of one frontend replaces only its cells.
 """
+
 import argparse
 import collections
 import csv
@@ -18,8 +19,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from frontends import BACKENDS, COMMON, FRONTENDS  # noqa: E402
 
 WINDOW = datetime.timedelta(minutes=30)
-SHORT = {"ignored-backend": "ignored API", "unsupported": "n/a", "build-failed": "no build", "skipped": "skipped",
-         "timeout": "timeout"}
+SHORT = {
+    "ignored-backend": "ignored API",
+    "unsupported": "n/a",
+    "build-failed": "no build",
+    "skipped": "skipped",
+    "timeout": "timeout",
+}
 
 
 def load(paths):
@@ -44,28 +50,37 @@ def reduce(rows):
             cells[key] = {"status": batch[-1]["status"], "note": batch[-1]["note"], "date": batch[-1]["date"]}
             continue
         number = lambda name: [float(row[name]) for row in good if row.get(name) not in (None, "")]
-        cells[key] = {"status": "ok", "n": len(good), "date": good[-1]["date"], "commit": good[-1]["commit"],
-                      "fps": statistics.median(number("fps")) if number("fps") else None,
-                      "cpu": statistics.median(number("cpu_percent")) if number("cpu_percent") else None,
-                      "paint": statistics.median(number("paint_median_ms")) if number("paint_median_ms") else None,
-                      "rss": statistics.median(number("rss_mib")) if number("rss_mib") else None,
-                      "paint_p95": statistics.median(number("paint_p95_ms")) if number("paint_p95_ms") else None,
-                      "paint_worst": statistics.median(number("paint_worst_ms")) if number("paint_worst_ms") else None,
-                      "gap_p50": statistics.median(number("interval_p50_ms")) if number("interval_p50_ms") else None,
-                      "gap_p95": statistics.median(number("interval_p95_ms")) if number("interval_p95_ms") else None,
-                      "gap_max": statistics.median(number("interval_max_ms")) if number("interval_max_ms") else None,
-                      "graphics": good[-1]["graphics"]}
+        cells[key] = {
+            "status": "ok",
+            "n": len(good),
+            "date": good[-1]["date"],
+            "commit": good[-1]["commit"],
+            "fps": statistics.median(number("fps")) if number("fps") else None,
+            "cpu": statistics.median(number("cpu_percent")) if number("cpu_percent") else None,
+            "paint": statistics.median(number("paint_median_ms")) if number("paint_median_ms") else None,
+            "rss": statistics.median(number("rss_mib")) if number("rss_mib") else None,
+            "paint_p95": statistics.median(number("paint_p95_ms")) if number("paint_p95_ms") else None,
+            "paint_worst": statistics.median(number("paint_worst_ms")) if number("paint_worst_ms") else None,
+            "gap_p50": statistics.median(number("interval_p50_ms")) if number("interval_p50_ms") else None,
+            "gap_p95": statistics.median(number("interval_p95_ms")) if number("interval_p95_ms") else None,
+            "gap_max": statistics.median(number("interval_max_ms")) if number("interval_max_ms") else None,
+            "graphics": good[-1]["graphics"],
+        }
     return cells
 
 
-LEGEND_CELLS = ("Each cell: `frames a second, CPU of one core, peak RSS`. **Bold** = the best of the row as shown, "
-                "ties all bold (most frames, except `idle`, where fewer frames are better; least CPU, least memory); CPU and RSS are of the whole process, start-up included, measured the same way for "
-                "every frontend. `n/a` = no such backend or scenario, `ignored API` = it ignored the requested "
-                "graphics API, `no build` = it did not build, `timeout` = no result within the limit, `-` = not run.")
-LEGEND_TIMES = ("Each cell: `median / p95 / max` of the gap between presented frames in ms, the frame time a user sees "
-                "(a 60 Hz display with vsync keeps it at 16.7 ms or more). `paint` marks an older zelazo run that only "
-                "recorded how long a frame took to paint; it is not compared with gaps. **Bold** = the lowest median of "
-                "the row as shown, ties all bold.")
+LEGEND_CELLS = (
+    "Each cell: `frames a second, CPU of one core, peak RSS`. **Bold** = the best of the row as shown, "
+    "ties all bold (most frames, except `idle`, where fewer frames are better; least CPU, least memory); CPU and RSS are of the whole process, start-up included, measured the same way for "
+    "every frontend. `n/a` = no such backend or scenario, `ignored API` = it ignored the requested "
+    "graphics API, `no build` = it did not build, `timeout` = no result within the limit, `-` = not run."
+)
+LEGEND_TIMES = (
+    "Each cell: `median / p95 / max` of the gap between presented frames in ms, the frame time a user sees "
+    "(a 60 Hz display with vsync keeps it at 16.7 ms or more). `paint` marks an older zelazo run that only "
+    "recorded how long a frame took to paint; it is not compared with gaps. **Bold** = the lowest median of "
+    "the row as shown, ties all bold."
+)
 
 
 def shown(value, digits=0):
@@ -79,7 +94,8 @@ def bests(cells, scenario):
     if len(ok) < 2:
         return {}
     pick = lambda name, choose: (lambda values: choose(values) if values else None)(
-        [shown(c[name]) for c in ok if c[name] is not None])
+        [shown(c[name]) for c in ok if c[name] is not None]
+    )
     return {"fps": pick("fps", min if scenario == "idle" else max), "cpu": pick("cpu", min), "rss": pick("rss", min)}
 
 
@@ -92,7 +108,9 @@ def show(cell, best):
         return "-"
     if cell["status"] != "ok":
         return SHORT.get(cell["status"], cell["status"])
-    parts = [bold(f"{cell['fps']:.0f} fps", shown(cell["fps"]) == best.get("fps")) if cell["fps"] is not None else "? fps"]
+    parts = [
+        bold(f"{cell['fps']:.0f} fps", shown(cell["fps"]) == best.get("fps")) if cell["fps"] is not None else "? fps"
+    ]
     if cell["cpu"] is not None:
         parts.append(bold(f"{cell['cpu']:.0f}%", shown(cell["cpu"]) == best.get("cpu")))
     if cell["rss"] is not None:
@@ -126,7 +144,14 @@ def table(title, note, scenarios, columns, cell_of, render):
     """One markdown table under its title and a note saying what the cells are, or nothing when it would be empty."""
     if not columns or not scenarios:
         return []
-    out = [title, "", note, "", "| scenario | " + " | ".join(columns) + " |", "| --- | " + " | ".join("---" for _ in columns) + " |"]
+    out = [
+        title,
+        "",
+        note,
+        "",
+        "| scenario | " + " | ".join(columns) + " |",
+        "| --- | " + " | ".join("---" for _ in columns) + " |",
+    ]
     for scenario in scenarios:
         row = [cell_of(column, scenario) for column in columns]
         out.append(f"| {scenario} | " + " | ".join(render(row, cell, scenario) for cell in row) + " |")
@@ -141,15 +166,33 @@ def machine_tables(machine, cells):
     stamp = max((cell["date"] for cell in mine.values()), default="")
     out = [f"### {machine}", "", f"Newest run: {stamp}.", ""]
     for backend in backends:
-        here = [f for f in frontends
-                if any(mine.get((f, backend, s)) is not None and mine[(f, backend, s)]["status"] != "unsupported" for s in scenarios)]
+        here = [
+            f
+            for f in frontends
+            if any(
+                mine.get((f, backend, s)) is not None and mine[(f, backend, s)]["status"] != "unsupported"
+                for s in scenarios
+            )
+        ]
         cell_of = lambda f, s: mine.get((f, backend, s))
-        out += table(f"#### {backend} - {BACKENDS[backend]['what']}", LEGEND_CELLS, scenarios, here, cell_of,
-                     lambda row, cell, scenario: show(cell, bests(row, scenario)))
+        out += table(
+            f"#### {backend} - {BACKENDS[backend]['what']}",
+            LEGEND_CELLS,
+            scenarios,
+            here,
+            cell_of,
+            lambda row, cell, scenario: show(cell, bests(row, scenario)),
+        )
     out += ["### Frame time", ""]
     for backend in backends:
-        here = [f for f in frontends
-                if any(mine.get((f, backend, s)) is not None and mine[(f, backend, s)]["status"] != "unsupported" for s in scenarios)]
+        here = [
+            f
+            for f in frontends
+            if any(
+                mine.get((f, backend, s)) is not None and mine[(f, backend, s)]["status"] != "unsupported"
+                for s in scenarios
+            )
+        ]
         cell_of = lambda f, s: mine.get((f, backend, s))
 
         def render(row, cell, scenario):
@@ -169,8 +212,14 @@ def by_backend_table(machine, cells):
     if len(backends) < 2 or not names:
         return []
     cell_of = lambda b, name: mine.get((b, name))
-    return table(f"### zelazo by backend: {machine}", LEGEND_CELLS, names, backends, cell_of,
-                 lambda row, cell, scenario: show(cell, bests(row, scenario)))
+    return table(
+        f"### zelazo by backend: {machine}",
+        LEGEND_CELLS,
+        names,
+        backends,
+        cell_of,
+        lambda row, cell, scenario: show(cell, bests(row, scenario)),
+    )
 
 
 def allocator_table(machine, cells):
@@ -179,9 +228,14 @@ def allocator_table(machine, cells):
     names = COMMON + FRONTENDS["zelazo"].extra_scenarios
     out = []
     for backend in BACKENDS:
-        pairs = [(name, mine.get(("zelazo", backend, name)), mine.get(("zelazo-mimalloc", backend, name))) for name in names]
-        pairs = [(name, system, other) for name, system, other in pairs
-                 if system and other and system["status"] == other["status"] == "ok" and system["fps"] and other["fps"]]
+        pairs = [
+            (name, mine.get(("zelazo", backend, name)), mine.get(("zelazo-mimalloc", backend, name))) for name in names
+        ]
+        pairs = [
+            (name, system, other)
+            for name, system, other in pairs
+            if system and other and system["status"] == other["status"] == "ok" and system["fps"] and other["fps"]
+        ]
         if not pairs:
             continue
         out += [f"#### {backend}", "", "| scenario | system | mimalloc | fps |", "| --- | --- | --- | --- |"]
@@ -191,8 +245,14 @@ def allocator_table(machine, cells):
         out.append("")
     if not out:
         return []
-    return [f"### zelazo by allocator: {machine}", "", "The same benchmark binary with the system allocator and with "
-            "mimalloc as its global allocator; `fps` is the change mimalloc brings (for `idle` fewer is better).", "", *out]
+    return [
+        f"### zelazo by allocator: {machine}",
+        "",
+        "The same benchmark binary with the system allocator and with "
+        "mimalloc as its global allocator; `fps` is the change mimalloc brings (for `idle` fewer is better).",
+        "",
+        *out,
+    ]
 
 
 def compile_table():
@@ -203,11 +263,15 @@ def compile_table():
     for row in csv.DictReader(open(path), delimiter="\t"):
         newest[row["toolkit"]] = row
     rows = list(newest.values())
-    out = ["| frontend | clean dev s | dev edit s | clean release s | release edit s | dev bin MB | release bin MB | packages |",
-           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    out = [
+        "| frontend | clean dev s | dev edit s | clean release s | release edit s | dev bin MB | release bin MB | packages |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
     for row in rows:
-        out.append(f"| {row['toolkit']} | {row['clean_dev_s']} | {row['dev_edit_s']} | {row['clean_release_s']} | "
-                   f"{row['release_edit_s']} | {row['dev_bin_mb']} | {row['release_bin_mb']} | {row['packages']} |")
+        out.append(
+            f"| {row['toolkit']} | {row['clean_dev_s']} | {row['dev_edit_s']} | {row['clean_release_s']} | "
+            f"{row['release_edit_s']} | {row['dev_bin_mb']} | {row['release_bin_mb']} | {row['packages']} |"
+        )
     return out
 
 
@@ -228,15 +292,28 @@ def main():
         return
     cells = reduce(rows) if rows else {}
     machines = sorted({key[0] for key in cells})
-    out = ["<!-- GENERATED by tools/benchmark/report.py (`just benchmark_full`, `just benchmark_report`) from "
-           "benchmarks/results/*.csv; do not edit, the prose is in docs/results/PERFORMANCE_ANALYSIS.md -->", "",
-           "# Benchmark results (generated)", ""]
+    out = [
+        "<!-- GENERATED by tools/benchmark/report.py (`just benchmark_full`, `just benchmark_report`) from "
+        "benchmarks/results/*.csv; do not edit, the prose is in docs/results/PERFORMANCE_ANALYSIS.md -->",
+        "",
+        "# Benchmark results (generated)",
+        "",
+    ]
     if not machines:
         out.append("No runs yet: `just benchmark_full`.")
     for machine in machines:
         out += machine_tables(machine, cells) + by_backend_table(machine, cells) + allocator_table(machine, cells)
     if cells:
-        out += ["### Coverage", "", *coverage(cells), "", "### Build times (spikes/results/compile.tsv)", "", *compile_table(), ""]
+        out += [
+            "### Coverage",
+            "",
+            *coverage(cells),
+            "",
+            "### Build times (spikes/results/compile.tsv)",
+            "",
+            *compile_table(),
+            "",
+        ]
     pathlib.Path(args.out).write_text("\n".join(out))
     print(f"wrote {args.out} from {len(rows)} runs in {len(paths)} files")
 

@@ -1,6 +1,4 @@
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{HarnessError, harness::HarnessCore, selector::Selector};
 
 impl HarnessCore {
     /// Changes a node from outside the application with a JSON merge patch of its own fields, such as

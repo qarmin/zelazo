@@ -4,10 +4,7 @@ use zelazo_app::{AnyMsg, DragMove, EventData, Modifiers};
 use zelazo_ir::EventKind;
 use zelazo_layout::Point;
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::pointer::Aim;
-use crate::selector::Selector;
+use crate::{HarnessError, harness::HarnessCore, pointer::Aim, selector::Selector};
 
 impl HarnessCore {
     pub fn hover(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {

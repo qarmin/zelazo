@@ -5,9 +5,7 @@ use zelazo_app::{Key, Modifiers};
 use zelazo_ir::{Code, Severity};
 use zelazo_theme::Theme;
 
-use crate::harness::HarnessCore;
-use crate::random::Random;
-use crate::selector::Selector;
+use crate::{harness::HarnessCore, random::Random, selector::Selector};
 
 const KEYS: [Key; 18] = [
     Key::Tab,

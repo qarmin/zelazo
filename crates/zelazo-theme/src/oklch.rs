@@ -1,4 +1,4 @@
-//! Colors in OKLab and OKLCH (Björn Ottosson's perceptual space, as CSS `oklch()`): a lightness step looks the same
+//! Colors in `OKLab` and OKLCH (Björn Ottosson's perceptual space, as CSS `oklch()`): a lightness step looks the same
 //! size for every hue, so shades derived from one seed keep its character.
 
 use crate::Color;
@@ -100,7 +100,7 @@ pub(crate) fn lighter(color: Color, amount: f32) -> Color {
     )
 }
 
-/// `share` (0 to 1) of the way from `from` to `to` in OKLab, alpha too.
+/// `share` (0 to 1) of the way from `from` to `to` in `OKLab`, alpha too.
 pub(crate) fn mix(from: Color, to: Color, share: f32) -> Color {
     let (a, b) = (lab_of(from), lab_of(to));
     let along = |x: f32, y: f32| x + (y - x) * share;

@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key};
-use zelazo_ir::tokens::{color, elevation, motion};
-use zelazo_ir::{Dimension, Edges, FlexDirection, Layer, LayoutStyle, Position, Role, Size, Style};
+use zelazo_ir::{
+    Dimension, Edges, FlexDirection, Layer, LayoutStyle, Position, Role, Size, Style,
+    tokens::{color, elevation, motion},
+};
 
 use crate::style::token;
 

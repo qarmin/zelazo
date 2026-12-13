@@ -1,11 +1,11 @@
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
+use std::{collections::BTreeMap, fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{AppError, IoContext};
-use crate::thumbnail::is_raster;
+use crate::{
+    error::{AppError, IoContext},
+    thumbnail::is_raster,
+};
 
 pub const SCREENS_FILE: &str = "screens.json";
 const MAX_SCREENS: usize = 10_000;

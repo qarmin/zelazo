@@ -1,7 +1,9 @@
 //! Events of the window as input of the session.
 
-use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::keyboard::{Key as WinitKey, NamedKey};
+use winit::{
+    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    keyboard::{Key as WinitKey, NamedKey},
+};
 use zelazo_app::{App, Modifiers};
 
 use super::Handler;

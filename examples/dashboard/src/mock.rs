@@ -1,8 +1,7 @@
 //! Mock mode (decision 13), only with the feature `mock`: a scenario file replayed in place of the machine, and
 //! `--record`, which writes one from the live counters.
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use zelazo_app::{Scenario, Step};
 use zelazo_shell::cli::{self, CliError};

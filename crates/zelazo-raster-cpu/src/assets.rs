@@ -1,11 +1,15 @@
-use std::collections::HashMap;
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock, PoisonError, RwLock},
+};
 
 use zelazo_scene::{Assets, NoAssets, Rgba8Image};
 use zelazo_video::VideoFrame;
 
-use crate::RenderError;
-use crate::decode::{Encoding, ImageDecoder};
+use crate::{
+    RenderError,
+    decode::{Encoding, ImageDecoder},
+};
 
 /// Images an application adds, replaces and removes while it runs (a photo read from a disk, a page a service
 /// rendered): every clone is the same store, so one clone goes to the window or harness and another stays with
@@ -120,17 +124,16 @@ impl<A> SharedAssets<A> {
                 .iter()
                 .find_map(|decoder| Some((Decoder::Own(Arc::clone(decoder)), decoder.size(&bytes)?)))
         };
-        let (decoder, size) = match own {
-            Some(found) => found,
-            None => {
-                let encoding = Encoding::sniff(&bytes).ok_or_else(|| {
-                    RenderError::Decode(format!("{name} is not a file of any decoder, nor a PNG, JPEG or TIFF"))
-                })?;
-                let size = encoding
-                    .size(&bytes)
-                    .ok_or_else(|| RenderError::Decode(format!("{name}: no size in its {encoding:?} header")))?;
-                (Decoder::Builtin(encoding), size)
-            }
+        let (decoder, size) = if let Some(found) = own {
+            found
+        } else {
+            let encoding = Encoding::sniff(&bytes).ok_or_else(|| {
+                RenderError::Decode(format!("{name} is not a file of any decoder, nor a PNG, JPEG or TIFF"))
+            })?;
+            let size = encoding
+                .size(&bytes)
+                .ok_or_else(|| RenderError::Decode(format!("{name}: no size in its {encoding:?} header")))?;
+            (Decoder::Builtin(encoding), size)
         };
         Ok(self.store_file(name, (decoder, bytes), size))
     }

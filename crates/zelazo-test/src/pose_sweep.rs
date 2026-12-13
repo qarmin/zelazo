@@ -4,9 +4,11 @@ use serde::Serialize;
 use zelazo_ir::NodeKey;
 use zelazo_raster_cpu::Frame;
 
-use crate::harness::{HarnessCore, Raster};
-use crate::pose::{Pose, PoseLook};
-use crate::{HarnessError, Selector};
+use crate::{
+    HarnessError, Selector,
+    harness::{HarnessCore, Raster},
+    pose::{Pose, PoseLook},
+};
 
 /// Room around a node in its picture, so a ring or a border at its edge shows.
 const MARGIN: f32 = 4.0;

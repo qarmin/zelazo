@@ -1,16 +1,13 @@
-//! A whole number in a field between two buttons that step it, as Qt's and Slint's SpinBox. Typing edits a draft that
+//! A whole number in a field between two buttons that step it, as Qt's and Slint's `SpinBox`. Typing edits a draft that
 //! becomes the value once it reads as a number in range (until then the field shows itself invalid); the buttons, Up
 //! and Down step the value and stop at the ends of the range.
 
-use std::ops::RangeInclusive;
-use std::sync::Arc;
+use std::{ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{Align, Dimension, LayoutStyle, Role, Size, State};
 
-use crate::button::button;
-use crate::ext::ElementExt;
-use crate::text_input::text_input;
+use crate::{button::button, ext::ElementExt, text_input::text_input};
 
 const FIELD_WIDTH: f32 = 72.0;
 

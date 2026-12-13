@@ -5,14 +5,15 @@ counts follow the log, a click through X lands in it, and its Close button close
 
 usage: log_viewer_e2e.py LOG_VIEWER_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
 """
+
 import os
 import subprocess
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from live import fail, wait  # noqa: E402
-import live  # noqa: E402
+import live
+from live import fail, wait
 
 TITLE = "zelazo log"
 COUNTS_TITLE = "zelazo log counts"
@@ -21,11 +22,18 @@ COUNTS_TITLE = "zelazo log counts"
 def main(binary, work):
     process, call = live.launch(binary, work, "log_viewer", ["--rate", "50"])
     try:
+
         def on_screen():
             nodes = call("tree")["nodes"]
             box = next(n for n in nodes if n["key"] == "log")["rect"]
-            lines = [n for n in nodes if n["key"].startswith("line-") and n.get("text")
-                     and box["y"] <= n["rect"]["y"] and n["rect"]["y"] + n["rect"]["height"] <= box["y"] + box["height"] + 1]
+            lines = [
+                n
+                for n in nodes
+                if n["key"].startswith("line-")
+                and n.get("text")
+                and box["y"] <= n["rect"]["y"]
+                and n["rect"]["y"] + n["rect"]["height"] <= box["y"] + box["height"] + 1
+            ]
             return sorted(lines, key=lambda n: n["rect"]["y"])
 
         def number(line):
@@ -70,8 +78,10 @@ def main(binary, work):
         own, main_window = call("window", {"window": 1}), call("window")
         if own["width"] == main_window["width"] or own["presented_frames"] == 0:
             fail(f"`window` about the second window answered with the main one's numbers: {own}")
-        print(f"ok     `window` about the second window gives its own size and frames ({own['width']}x{own['height']}, "
-              f"{own['presented_frames']} frames)")
+        print(
+            f"ok     `window` about the second window gives its own size and frames ({own['width']}x{own['height']}, "
+            f"{own['presented_frames']} frames)"
+        )
 
         box = next(n for n in call("tree", {"window": 1})["nodes"] if n["key"] == "close-counts")["rect"]
         x, y = int((box["x"] + box["width"] / 2) * scale), int((box["y"] + box["height"] / 2) * scale)

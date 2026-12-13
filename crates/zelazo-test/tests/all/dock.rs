@@ -23,7 +23,7 @@ impl App for Ide {
             "dock",
             &self.dock,
             (600.0, 400.0),
-            |panel| panel.to_uppercase(),
+            str::to_uppercase,
             |panel| muted(&format!("{panel}-body"), format!("the {panel} panel")),
             |input| input,
         ))

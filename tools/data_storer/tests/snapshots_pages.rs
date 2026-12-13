@@ -1,17 +1,22 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::snapshot_helpers::{json_of, send_snapshots, text_of, two_versions};
-use common::{get, test_app};
+use common::{
+    get,
+    snapshot_helpers::{json_of, send_snapshots, text_of, two_versions},
+    test_app,
+};
 use serde_json::json;
 
 #[tokio::test]
 async fn existing_uploads_of_the_original_format_are_migrated_with_a_backup_and_keep_their_address() {
     use std::sync::Arc;
 
-    use data_storer::app::{AppState, build_router};
-    use data_storer::migrate::{BACKUP_DIR, migrate};
-    use data_storer::storage::Storage;
+    use data_storer::{
+        app::{AppState, build_router},
+        migrate::{BACKUP_DIR, migrate},
+        storage::Storage,
+    };
 
     let dir = tempfile::TempDir::new().unwrap();
     let (base, changed) = two_versions();

@@ -1,6 +1,5 @@
 use zelazo_app::{Element, Key, Modifiers, ViewCx};
-use zelazo_ir::tokens::color;
-use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, Role, Size, Style};
+use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, Role, Size, Style, tokens::color};
 
 use crate::style::token;
 

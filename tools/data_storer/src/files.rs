@@ -1,21 +1,23 @@
 use std::path::{Path as FsPath, PathBuf};
 
-use axum::extract::{Path, Query, Request, State};
-use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, Uri};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::{
+    extract::{Path, Query, Request, State},
+    http::{HeaderValue, Uri, header::CONTENT_TYPE},
+    response::{IntoResponse, Redirect, Response},
+};
 use percent_encoding::percent_decode_str;
-use tokio::fs;
-use tokio::io::AsyncReadExt;
+use tokio::{fs, io::AsyncReadExt};
 use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::app::AppState;
-use crate::error::{AppError, IoContext};
-use crate::names::{safe_relative_path, validate_name};
-use crate::pages::{EntryKind, ListingEntry, ListingLocation, PageQuery, directory_listing, project_page};
-use crate::storage::{FILES_DIR, LATEST_ALIAS, Mode};
-use crate::templates::render_in;
+use crate::{
+    app::AppState,
+    error::{AppError, IoContext},
+    names::{safe_relative_path, validate_name},
+    pages::{EntryKind, ListingEntry, ListingLocation, PageQuery, directory_listing, project_page},
+    storage::{FILES_DIR, LATEST_ALIAS, Mode},
+    templates::render_in,
+};
 
 const SNIFF_BYTES: usize = 8192;
 const PLAIN_TEXT: &str = "text/plain; charset=utf-8";

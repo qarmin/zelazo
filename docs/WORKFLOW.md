@@ -2,7 +2,7 @@
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request: formatting (nightly rustfmt) and clippy with warnings as errors, all tests on lavapipe, the API docs without warnings, and `cargo check --all-targets` for Windows (`x86_64-pc-windows-gnu`) and macOS (`aarch64-apple-darwin`). Window tests, qemu aarch64, benchmarks and screen comparison stay local.
+`.github/workflows/ci.yml` runs on every push and pull request: formatting (stable rustfmt check) and clippy with warnings as errors, all tests on lavapipe, the API docs without warnings, and `cargo check --all-targets` for Windows (`x86_64-pc-windows-gnu`) and macOS (`aarch64-apple-darwin`). Window tests, qemu aarch64, benchmarks and screen comparison stay local.
 
 ## Commands (`just`)
 
@@ -100,7 +100,7 @@ Text from outside (the command line, a protocol method, a theme name, a state, a
 
 ## Screen comparison (data_storer)
 
-`just screens` (alias `compare_screens_upload`) renders the screens of `tools/visual/screens.json` for the base branch and the working tree and uploads them to data_storer; the commands, the address (`DATA_STORER`), the caching per commit and the `unstable` tag are described in `docs/SCREEN_TESTING.md`. A local server is `just data_storer_run` (`tools/data_storer`, outside the workspace through `exclude` in the main `Cargo.toml`, so axum and tokio do not enter the framework's build; it has its own `README.md` and `CLAUDE.md`).
+`just screens` (alias `compare_screens_upload`) renders the screens of `tools/visual/screens.json` for the base branch and the working tree and uploads them to data_storer; the commands, the address (`DATA_STORER`), the caching per commit and the `unstable` tag are described in `docs/DEBUGGING.md`. A local server is `just data_storer_run` (`tools/data_storer`, outside the workspace through `exclude` in the main `Cargo.toml`, so axum and tokio do not enter the framework's build; it has its own `README.md` and `CLAUDE.md`).
 
 ## Debugging the memories and measuring
 

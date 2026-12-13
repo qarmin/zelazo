@@ -2,9 +2,7 @@ use serde::{Deserialize, Serialize};
 use zelazo_app::{AnyMsg, Key, Modifiers};
 use zelazo_ir::{EventKind, NodeKey};
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{HarnessError, harness::HarnessCore, selector::Selector};
 
 /// The keys an explorer presses, each as a person would.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

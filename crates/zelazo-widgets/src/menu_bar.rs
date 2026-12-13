@@ -8,9 +8,11 @@ use std::sync::Arc;
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{LayoutStyle, Role, Shown};
 
-use crate::button::button;
-use crate::ext::ElementExt;
-use crate::menu::{MenuItem, menu_list};
+use crate::{
+    button::button,
+    ext::ElementExt,
+    menu::{MenuItem, menu_list},
+};
 
 /// A title and the items of its menu.
 #[derive(Clone, Debug, PartialEq, Eq)]

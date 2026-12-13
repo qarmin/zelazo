@@ -7,9 +7,11 @@ use zelazo_app::ScrollOffset;
 use zelazo_behavior::nearest_boundary;
 use zelazo_text_core::Position as TextPosition;
 
-use super::long::LongLine;
-use super::wrap::{Rows, WrappedLine};
-use super::{BORDER, CODE_CHAR_WIDTH, CODE_ROW_HEIGHT, LineOffsets};
+use super::{
+    BORDER, CODE_CHAR_WIDTH, CODE_ROW_HEIGHT, LineOffsets,
+    long::LongLine,
+    wrap::{Rows, WrappedLine},
+};
 
 /// Where the columns of a built line are.
 #[derive(Debug)]

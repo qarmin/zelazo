@@ -1,9 +1,10 @@
-use std::hash::{Hash, Hasher};
-use std::ops::Range;
-use std::sync::Arc;
+use std::{
+    hash::{Hash, Hasher},
+    ops::Range,
+    sync::Arc,
+};
 
-use parley::fontique::Blob;
-use parley::{GlyphRun as LaidRun, Layout, PositionedLayoutItem, Run};
+use parley::{GlyphRun as LaidRun, Layout, PositionedLayoutItem, Run, fontique::Blob};
 use rustc_hash::FxHasher;
 
 /// A font file that glyph ids refer to, at one place on the axes of a variable font and with the slant of a synthetic

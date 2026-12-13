@@ -4,15 +4,17 @@ use std::collections::BTreeSet;
 use maud::{Markup, PreEscaped, html};
 use percent_encoding::utf8_percent_encode;
 
-use crate::api::SnapshotFilter;
-use crate::comparison::ComparisonMeta;
-use crate::pages::{PATH_SEGMENT, PageQuery, count, tag_style, time_tag};
-use crate::size::format_size;
-use crate::snapshot::{DEFAULT_IMPLEMENTATION, SnapshotMeta, Source, short_rev};
-use crate::templates::Headline;
-use crate::templates::image_comparison::Comparison;
+use crate::{
+    api::SnapshotFilter,
+    comparison::ComparisonMeta,
+    pages::{PATH_SEGMENT, PageQuery, count, tag_style, time_tag},
+    size::format_size,
+    snapshot::{DEFAULT_IMPLEMENTATION, SnapshotMeta, Source, short_rev},
+    templates::{Headline, image_comparison::Comparison},
+};
 
 const STAR_ICON: &str = r#"<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg>"#;
+const ARROW_ICON: &str = r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg>"#;
 /// A path below a comparison's files: every part encoded as a path segment, the slashes kept.
 const PICTURE_PATH: &percent_encoding::AsciiSet = &PATH_SEGMENT.remove(b'/');
 const MAX_ROWS: usize = 200;
@@ -296,7 +298,7 @@ fn comparison_tile(project: &str, comparison: &ComparisonMeta) -> Markup {
             }
             div class="sides" {
                 span class="side" { (comparison.before_label) }
-                span class="arrow" { "→" }
+                span class="arrow" { (PreEscaped(ARROW_ICON)) }
                 span class="side" { (comparison.after_label) }
             }
             @match &comparison.headline {

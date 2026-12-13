@@ -7,6 +7,7 @@ captured `--at` seconds after the start (default 0.5 and 2, so a still and a cha
 written to <out>/<scenario>/<frontend>-<backend>-<at>s.png, with a contact sheet <out>/<scenario>.png and
 <out>/index.md listing the jobs whose process ended before a picture was taken.
 """
+
 import argparse
 import concurrent.futures
 import pathlib
@@ -17,8 +18,8 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import run  # noqa: E402
-from frontends import BACKENDS, FRONTENDS, ROOT  # noqa: E402
+import run
+from frontends import BACKENDS, FRONTENDS, ROOT
 
 SOFTWARE = [name for name, how in BACKENDS.items() if how["display"] == "xvfb"]
 
@@ -26,12 +27,14 @@ SOFTWARE = [name for name, how in BACKENDS.items() if how["display"] == "xvfb"]
 def window_geometry(display, pid):
     """(x, y, width, height) of the biggest visible window of the process, or None."""
     env = {"DISPLAY": display, "PATH": "/usr/bin:/bin"}
-    found = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(pid)], env=env, capture_output=True,
-                           text=True)
+    found = subprocess.run(
+        ["xdotool", "search", "--onlyvisible", "--pid", str(pid)], env=env, capture_output=True, text=True
+    )
     best = None
     for window in found.stdout.split():
-        shown = subprocess.run(["xdotool", "getwindowgeometry", "--shell", window], env=env, capture_output=True,
-                               text=True)
+        shown = subprocess.run(
+            ["xdotool", "getwindowgeometry", "--shell", window], env=env, capture_output=True, text=True
+        )
         values = dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
         try:
             box = tuple(int(values[key]) for key in ("X", "Y", "WIDTH", "HEIGHT"))
@@ -45,8 +48,11 @@ def window_geometry(display, pid):
 def capture(display, pid, target):
     box = window_geometry(display, pid) or (0, 0, 1600, 900)
     crop = f"{box[2]}x{box[3]}+{box[0]}+{box[1]}"
-    done = subprocess.run(["magick", "import", "-display", display, "-window", "root", "-crop", crop, "+repage",
-                           str(target)], capture_output=True, text=True)
+    done = subprocess.run(
+        ["magick", "import", "-display", display, "-window", "root", "-crop", crop, "+repage", str(target)],
+        capture_output=True,
+        text=True,
+    )
     return done.returncode == 0
 
 
@@ -58,8 +64,9 @@ def job(frontend, backend, scenario, moments, display, out):
     scratch = ROOT / "tmp/benchmark/raw" / f"screen-{label}-{scenario}.json"
     command = frontend.command(scenario, backend, max(moments) + 2, scratch)
     with log.open("w") as stderr:
-        process = subprocess.Popen(command, env=run.environment(frontend, backend, display), cwd=ROOT,
-                                   stdout=subprocess.DEVNULL, stderr=stderr)
+        process = subprocess.Popen(
+            command, env=run.environment(frontend, backend, display), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=stderr
+        )
     started = time.monotonic()
     pictures, problem = [], ""
     try:
@@ -111,10 +118,14 @@ def main():
                 print(f"   build failed, {name} left out", flush=True)
                 continue
         built.append(name)
-    work = [(FRONTENDS[name], backend, scenario) for name in built for backend in backends
-            if backend not in FRONTENDS[name].no_backends
-            for scenario in FRONTENDS[name].scenarios + FRONTENDS[name].extra_scenarios
-            if not args.scenario or scenario in args.scenario]
+    work = [
+        (FRONTENDS[name], backend, scenario)
+        for name in built
+        for backend in backends
+        if backend not in FRONTENDS[name].no_backends
+        for scenario in FRONTENDS[name].scenarios + FRONTENDS[name].extra_scenarios
+        if not args.scenario or scenario in args.scenario
+    ]
     out = pathlib.Path(args.out)
     if out.exists():
         shutil.rmtree(out)
@@ -145,11 +156,29 @@ def main():
             process.wait()
     index = ["| scenario | job | problem |", "| --- | --- | --- |"]
     for scenario in sorted(results):
-        labelled = [part for label, pictures, _ in sorted(results[scenario]) for picture in pictures
-                    for part in ("-label", picture.stem, str(picture))]
+        labelled = [
+            part
+            for label, pictures, _ in sorted(results[scenario])
+            for picture in pictures
+            for part in ("-label", picture.stem, str(picture))
+        ]
         if labelled:
-            subprocess.run(["montage", *labelled, "-tile", f"{len(moments) * 2}x", "-geometry", "480x270+4+4",
-                            "-background", "#444", "-fill", "white", str(out / f"{scenario}.png")], check=False)
+            subprocess.run(
+                [
+                    "montage",
+                    *labelled,
+                    "-tile",
+                    f"{len(moments) * 2}x",
+                    "-geometry",
+                    "480x270+4+4",
+                    "-background",
+                    "#444",
+                    "-fill",
+                    "white",
+                    str(out / f"{scenario}.png"),
+                ],
+                check=False,
+            )
         index += [f"| {scenario} | {label} | {problem} |" for label, _, problem in sorted(results[scenario]) if problem]
     (out / "index.md").write_text("\n".join(index) + "\n")
     print(f"written to {out}: a folder and a contact sheet per scenario, problems in index.md")

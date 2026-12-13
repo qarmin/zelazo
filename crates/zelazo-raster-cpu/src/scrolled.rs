@@ -8,11 +8,13 @@ use zelazo_scene::{Assets, Command, DisplayList, MAX_REGIONS, Op, Part, Radii, S
 use zelazo_text::glyph_origin;
 use zelazo_theme::Color as ThemeColor;
 
-use crate::bounds::pixel_aligned;
-use crate::clip::{fully_covered, is_whole, needs_no_mask};
-use crate::frame::Frame;
-use crate::renderer::{CpuRenderer, RenderStats, movable, shows};
-use crate::shapes::{ring_corners, rounded_corners};
+use crate::{
+    bounds::pixel_aligned,
+    clip::{fully_covered, is_whole, needs_no_mask},
+    frame::Frame,
+    renderer::{CpuRenderer, RenderStats, movable, shows},
+    shapes::{ring_corners, rounded_corners},
+};
 
 /// Steps of a pixel in the fixed point tiny-skia's anti-aliased edges start from: four samples, six fraction bits.
 const GRID: f32 = 256.0;

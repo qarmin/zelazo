@@ -1,11 +1,9 @@
 //! Where there is no EGL to make a context with: the types exist, and making one always fails.
 
-use std::convert::Infallible;
-use std::marker::PhantomData;
+use std::{convert::Infallible, marker::PhantomData};
 
 use super::GlLevel;
-use crate::error::GpuError;
-use crate::rects::PixelRect;
+use crate::{error::GpuError, rects::PixelRect};
 
 const REASON: &str = "OpenGL through EGL is used only on Linux and the BSDs";
 

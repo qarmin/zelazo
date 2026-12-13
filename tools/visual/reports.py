@@ -2,6 +2,7 @@
 the `<name>[.<tape>].tape.json` tapes, `motion.md`, `motion.json`, `motion.html` with the curves of both sides) and
 which screens cost more to build (from `<name>.stats.json`, `stats.md`, `stats.json`), also when no pixel changed.
 """
+
 import base64
 import html
 import json
@@ -40,7 +41,7 @@ def load(path):
 def named(directory, suffix):
     if not os.path.isdir(directory):
         return set()
-    return {name[:-len(suffix)] for name in os.listdir(directory) if name.endswith(suffix)}
+    return {name[: -len(suffix)] for name in os.listdir(directory) if name.endswith(suffix)}
 
 
 def same_bytes(a, b):
@@ -85,8 +86,10 @@ def stats_report(run, before, after):
     for name in sorted(changed, key=lambda name: (not changed[name]["grew"], name)):
         change = changed[name]
         same = " (the same pixels)" if change["same_pixels"] else ""
-        said = ", ".join(f"{move['number']} {move['before']} -> {move['after']} ({move['after'] - move['before']:+})"
-                         for move in change["numbers"])
+        said = ", ".join(
+            f"{move['number']} {move['before']} -> {move['after']} ({move['after'] - move['before']:+})"
+            for move in change["numbers"]
+        )
         lines.append(f"- {name}{same}: {said}")
     with open(os.path.join(run, "stats.md"), "w") as file:
         file.write("\n".join(lines) + "\n")
@@ -97,8 +100,12 @@ def stats_report(run, before, after):
 
 
 def tape_tool(repo):
-    built = subprocess.run(["cargo", "build", "--quiet", "-p", "zelazo-test", "--example", "tape_diff"], cwd=repo,
-                           capture_output=True, text=True)
+    built = subprocess.run(
+        ["cargo", "build", "--quiet", "-p", "zelazo-test", "--example", "tape_diff"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
     tool = os.path.join(repo, "target", "debug", "examples", "tape_diff")
     if built.returncode != 0 or not os.path.exists(tool):
         print(f"motion: the tape_diff tool did not build, no report\n{built.stderr[-1000:]}")
@@ -126,8 +133,11 @@ def motion_report(run, before, after, repo):
         elif result.returncode != 0:
             failed[name] = result.stderr.strip()
     with open(os.path.join(run, "motion.json"), "w") as file:
-        json.dump({"format": 1, "compared": len(names) - len(only), "changed": changed, "only": only,
-                   "failed": failed}, file, indent=1)
+        json.dump(
+            {"format": 1, "compared": len(names) - len(only), "changed": changed, "only": only, "failed": failed},
+            file,
+            indent=1,
+        )
     lines = [f"# Motion: {len(changed)} of {len(names) - len(only)} animation tapes changed", ""]
     for name, changes in changed.items():
         lines.append(f"## {name}")
@@ -158,7 +168,11 @@ def sentence(change):
         old, new = change["before"], change["after"]
         if old is not None and new is not None:
             return f"the screen settles at {new} ms instead of {old} ms"
-        return f"nothing moves any more (it settled at {old} ms)" if new is None else f"something moves now, until {new} ms"
+        return (
+            f"nothing moves any more (it settled at {old} ms)"
+            if new is None
+            else f"something moves now, until {new} ms"
+        )
     node = change["node"]
     if kind == "started":
         return f"{node} animates now, {span(change['span'])}"
@@ -194,9 +208,11 @@ def plot(at_ms, series, width=520, height=120):
     def point(ms, value):
         return (pad + (width - pad - 6) * ms / end, 6 + (height - 24) * (1 - (value - low) / (high - low)))
 
-    parts = [f'<svg width="{width}" height="{height}" class="plot">',
-             f'<text x="2" y="12">{high:g}</text><text x="2" y="{height - 18}">{low:g}</text>',
-             f'<text x="{pad}" y="{height - 4}">0</text><text x="{width - 50}" y="{height - 4}">{end} ms</text>']
+    parts = [
+        f'<svg width="{width}" height="{height}" class="plot">',
+        f'<text x="2" y="12">{high:g}</text><text x="2" y="{height - 18}">{low:g}</text>',
+        f'<text x="{pad}" y="{height - 4}">0</text><text x="{width - 50}" y="{height - 4}">{end} ms</text>',
+    ]
     for _, color, dashed, vs in series:
         points = " ".join(f"{x:.1f},{y:.1f}" for x, y in (point(ms, v) for ms, v in zip(at_ms, vs) if v is not None))
         dash = ' stroke-dasharray="4 3"' if dashed else ""
@@ -233,13 +249,21 @@ def track_html(path, old_tape, new_tape):
         if any(len(set(vs)) > 1 for _, _, _, vs in series) or len({tuple(vs) for _, _, _, vs in series}) > 1:
             rows.append(f"<div class='row'><b>{channel}</b>{plot(at_ms, series)}</div>")
     for channel in COLORS:
-        strips = [(label, [track_value(look, channel) for look in track["looks"]])
-                  for label, track in (("before", old), ("after", new)) if track]
+        strips = [
+            (label, [track_value(look, channel) for look in track["looks"]])
+            for label, track in (("before", old), ("after", new))
+            if track
+        ]
         if any(len(set(vs)) > 1 for _, vs in strips) or len({tuple(vs) for _, vs in strips}) > 1:
-            rows.append(f"<div class='row'><b>{channel}</b><div>" + "".join(
-                f"<div class='strip'><i>{label}</i>{swatches(at_ms, vs)}</div>" for label, vs in strips) + "</div></div>")
-            alphas = [(label, color, dashed, [alpha(value) for value in vs])
-                      for (label, vs), color, dashed in zip(strips, ("#9aa1ad", "#4f8cff"), (True, False))]
+            rows.append(
+                f"<div class='row'><b>{channel}</b><div>"
+                + "".join(f"<div class='strip'><i>{label}</i>{swatches(at_ms, vs)}</div>" for label, vs in strips)
+                + "</div></div>"
+            )
+            alphas = [
+                (label, color, dashed, [alpha(value) for value in vs])
+                for (label, vs), color, dashed in zip(strips, ("#9aa1ad", "#4f8cff"), (True, False))
+            ]
             if any(len(set(vs)) > 1 for _, _, _, vs in alphas):
                 rows.append(f"<div class='row'><b>{channel} alpha</b>{plot(at_ms, alphas)}</div>")
     return "".join(rows)
@@ -277,11 +301,15 @@ def write_motion_html(target, changed, before, after):
         for path in paths[:12]:
             node = next((c["node"] for c in changes if c.get("path") == path), path)
             body.append(f"<h3>{html.escape(node)}</h3>{track_html(path, old_tape, new_tape)}")
-    style = ("body{font:14px sans-serif;background:#14161b;color:#dde}h2{margin-top:28px}.row{display:flex;gap:12px;"
-             "align-items:center;margin:4px 0}.row b{width:60px}.plot{background:#1d2027}.plot text{fill:#889;"
-             "font-size:10px}.strip{display:flex;align-items:center;height:16px}.strip i{width:50px;font-size:11px}"
-             ".sw{display:inline-block;width:8px;height:14px}.strips{display:flex;gap:16px;align-items:flex-start}"
-             ".strips figure{margin:0}.strips img{max-width:48vw}")
+    style = (
+        "body{font:14px sans-serif;background:#14161b;color:#dde}h2{margin-top:28px}.row{display:flex;gap:12px;"
+        "align-items:center;margin:4px 0}.row b{width:60px}.plot{background:#1d2027}.plot text{fill:#889;"
+        "font-size:10px}.strip{display:flex;align-items:center;height:16px}.strip i{width:50px;font-size:11px}"
+        ".sw{display:inline-block;width:8px;height:14px}.strips{display:flex;gap:16px;align-items:flex-start}"
+        ".strips figure{margin:0}.strips img{max-width:48vw}"
+    )
     with open(target, "w", encoding="utf-8") as file:
-        file.write(f"<!doctype html><meta charset='utf-8'><title>Motion</title><style>{style}</style>"
-                   f"<h1>Motion: {len(changed)} tapes changed</h1>{''.join(body)}")
+        file.write(
+            f"<!doctype html><meta charset='utf-8'><title>Motion</title><style>{style}</style>"
+            f"<h1>Motion: {len(changed)} tapes changed</h1>{''.join(body)}"
+        )

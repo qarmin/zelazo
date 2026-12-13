@@ -7,8 +7,7 @@ pub mod decoder;
 
 pub use cli::{USAGE, run, still_videos};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::tokens::color;
-use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size, Style};
+use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size, Style, tokens::color};
 pub use zelazo_shell::cli::CliError;
 use zelazo_widgets::{button, heading, muted, row};
 

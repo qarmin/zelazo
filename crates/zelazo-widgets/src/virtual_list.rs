@@ -1,11 +1,11 @@
 use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::visible_rows;
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Position, Role, Size};
+use zelazo_ir::{
+    BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Position, Role, Size,
+    tokens::{color, radius},
+};
 
-use crate::fill::Height;
-use crate::rows::RowBlock;
-use crate::style::boxed;
+use crate::{fill::Height, rows::RowBlock, style::boxed};
 
 /// A scrolling list of uniform rows of which only the visible ones exist as nodes: the view reads the scroll offset
 /// from the framework (`ViewCx::scroll`), so the application keeps no scroll state and a million rows cost as much as

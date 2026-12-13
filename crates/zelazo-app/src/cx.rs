@@ -1,6 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+};
 
 use rustc_hash::FxHashSet;
 use zelazo_ir::{InputMode, NodeKey};
@@ -18,8 +22,10 @@ use laid::Laid;
 pub use laid::{LaidReads, LaidSizes};
 use pictures::Pictures;
 
-use crate::memo::MemoStore;
-use crate::ui::{Composition, ScrollOffset, TextCursor, UiStore};
+use crate::{
+    memo::MemoStore,
+    ui::{Composition, ScrollOffset, TextCursor, UiStore},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Space {

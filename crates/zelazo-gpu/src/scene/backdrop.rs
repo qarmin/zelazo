@@ -4,8 +4,10 @@
 use zelazo_layout::Rect;
 use zelazo_scene::{Command, MAX_BACKDROP_BLUR, Op, Radii, backdrop_reach};
 
-use crate::rects::PixelRect;
-use crate::scene::instances::{Instance, Place, Resources, boxed};
+use crate::{
+    rects::PixelRect,
+    scene::instances::{Instance, Place, Resources, boxed},
+};
 
 /// Texture numbers from here on name the blurred box of a backdrop (this number plus its place among the frame's
 /// backdrops), not a picture.

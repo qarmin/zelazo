@@ -7,6 +7,7 @@ benchmarks/perf/, not in git). zelazo is built with the `rdebug` profile (releas
 lines; the spikes are profiled as the matrix builds them.
 Do not run it while something else measures: perf adds load of its own.
 """
+
 import argparse
 import os
 import pathlib
@@ -16,8 +17,8 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import run  # noqa: E402
-from frontends import BACKENDS, FRONTENDS, ROOT  # noqa: E402
+import run
+from frontends import BACKENDS, FRONTENDS, ROOT
 
 TOP = 30
 WIDTH = 170
@@ -63,9 +64,16 @@ def profile(frontend, backend, scenario, seconds, binary, display, out_dir):
     else:
         row = frontend.parse(done.stdout, out_json, scenario)
     row = {**row, "status": "ok", "wall": wall}
-    text = [f"{frontend.name} / {backend} / {scenario}: fps={row.get('fps', '?')} wall={wall:.1f}s "
-            f"paint median={row.get('paint_median_ms', '?')} ms worst={row.get('paint_worst_ms', '?')} ms",
-            "", "by own time:", *report(data, False), "", "by time with what the function calls:", *report(data, True)]
+    text = [
+        f"{frontend.name} / {backend} / {scenario}: fps={row.get('fps', '?')} wall={wall:.1f}s "
+        f"paint median={row.get('paint_median_ms', '?')} ms worst={row.get('paint_worst_ms', '?')} ms",
+        "",
+        "by own time:",
+        *report(data, False),
+        "",
+        "by time with what the function calls:",
+        *report(data, True),
+    ]
     (out_dir / f"{frontend.name}-{backend}-{scenario}.txt").write_text("\n".join(text) + "\n")
     row["top"] = report(data, False)[:3]
     data.unlink(missing_ok=True)
@@ -115,7 +123,11 @@ def main():
     table = ["| scenario | fps | wall s | hottest by own time |", "| --- | --- | --- | --- |"]
     try:
         for index, scenario in enumerate(scenarios, 1):
-            print(f"[{index}/{len(scenarios)}] {frontend.name} / {backend} / {scenario} under perf ...", end=" ", flush=True)
+            print(
+                f"[{index}/{len(scenarios)}] {frontend.name} / {backend} / {scenario} under perf ...",
+                end=" ",
+                flush=True,
+            )
             try:
                 row = profile(frontend, backend, scenario, args.seconds, binary, display, out_dir)
             except subprocess.TimeoutExpired:

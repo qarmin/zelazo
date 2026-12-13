@@ -9,8 +9,10 @@ use std::time::Duration;
 
 pub use cli::{USAGE, run, still};
 use zelazo_app::{App, Element, Space, Task, ViewCx, WindowSpec};
-use zelazo_ir::tokens::{color, typography};
-use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size, Style, Token, WindowId};
+use zelazo_ir::{
+    Dimension, Edges, FlexDirection, LayoutStyle, Size, Style, Token, WindowId,
+    tokens::{color, typography},
+};
 pub use zelazo_shell::cli::CliError;
 use zelazo_widgets::{ElementExt, button, checkbox, column, heading, muted, row, text_input, virtual_list};
 
@@ -26,7 +28,7 @@ pub const FILTER_DELAY: Duration = Duration::from_millis(150);
 /// The window that counts the lines of each level.
 pub const COUNTS: WindowId = WindowId(1);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     /// What the filter field holds now; the lines follow `FILTER_DELAY` after the last keystroke.
     Filter(String),

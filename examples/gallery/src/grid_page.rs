@@ -5,8 +5,7 @@ use std::ops::Range;
 
 use zelazo_app::{DragMove, Element, Key, PointerPress, ViewCx};
 use zelazo_behavior::GridSelection;
-use zelazo_ir::tokens::color;
-use zelazo_ir::{Dimension, LayoutStyle, Size, Style};
+use zelazo_ir::{Dimension, LayoutStyle, Size, Style, tokens::color};
 use zelazo_widgets::{Band, label, muted, selection_band, virtual_grid};
 
 use crate::{Gallery, Msg};

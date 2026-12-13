@@ -3,6 +3,7 @@
 Add a frontend by adding a `Frontend` to FRONTENDS; nothing else changes. A run returns a dict with the metrics it
 can give (fps, frames, paint_median_ms, paint_worst_ms, cpu_percent, rss_mib); missing ones stay empty.
 """
+
 import json
 import pathlib
 from dataclasses import dataclass, field
@@ -44,35 +45,84 @@ UI = {
 for _name, (_mode, _kind, _count) in UI.items():
     SPIKE_ARGS[_name] = ["--scenario", "ui", "--mode", _mode, "--kind", _kind, "--count", str(_count)]
 COMMON += list(UI)
-ZELAZO_COMMON = {"idle": "idle", "list_1m": "wheel_million", "video_4x1080p60": "video_1080p60",
-                 "video_4x2160p30": "video_2160p30", "editor_5mb": "editor_wheel",
-                 "ui_spot_1000": "buttons_spot", "cost_textedit": "cost_text_input", "cost_combo": "cost_dropdown"}
+ZELAZO_COMMON = {
+    "idle": "idle",
+    "list_1m": "wheel_million",
+    "video_4x1080p60": "video_1080p60",
+    "video_4x2160p30": "video_2160p30",
+    "editor_5mb": "editor_wheel",
+    "ui_spot_1000": "buttons_spot",
+    "cost_textedit": "cost_text_input",
+    "cost_combo": "cost_dropdown",
+}
 ZELAZO_EXTRA = [
-    "text_wall", "animation", "chart", "big_label", "table_wheel", "tree_wheel", "fade", "nested",
-    "path_layout_boxes", "path_grid", "path_opacity_groups", "path_gradients", "path_scroll_nested",
-    "ui_spot_memo_5000", "ui_spot_memo_20000", "card_spot_memo_2000", "ui_popup_5000", "two_windows", "editor_typing",
+    "text_wall",
+    "animation",
+    "chart",
+    "big_label",
+    "table_wheel",
+    "tree_wheel",
+    "fade",
+    "nested",
+    "path_layout_boxes",
+    "path_grid",
+    "path_opacity_groups",
+    "path_gradients",
+    "path_scroll_nested",
+    "ui_spot_memo_5000",
+    "ui_spot_memo_20000",
+    "card_spot_memo_2000",
+    "ui_popup_5000",
+    "two_windows",
+    "editor_typing",
 ]
 
 # Backend ids: how the process is told what to draw with. `display` is where it runs, `env` steers the graphics API,
 # `zelazo` is what zelazo is told on top of that (its glow renderer and the level of OpenGL it draws at).
 BACKENDS = {
     "cpu": {"display": "xvfb", "env": {}, "arg": "cpu", "what": "CPU renderer (tiny-skia or the frontend's own)"},
-    "lavapipe": {"display": "xvfb", "env": {"WGPU_BACKEND": "vulkan", "VK_ICD_FILENAMES": "@lvp"}, "arg": "gpu",
-                 "what": "Vulkan on llvmpipe/lavapipe (software GPU)"},
-    "gl-software": {"display": "xvfb", "env": {"WGPU_BACKEND": "gl", "LIBGL_ALWAYS_SOFTWARE": "1"}, "arg": "gpu",
-                    "what": "OpenGL on llvmpipe (software GPU)"},
+    "lavapipe": {
+        "display": "xvfb",
+        "env": {"WGPU_BACKEND": "vulkan", "VK_ICD_FILENAMES": "@lvp"},
+        "arg": "gpu",
+        "what": "Vulkan on llvmpipe/lavapipe (software GPU)",
+    },
+    "gl-software": {
+        "display": "xvfb",
+        "env": {"WGPU_BACKEND": "gl", "LIBGL_ALWAYS_SOFTWARE": "1"},
+        "arg": "gpu",
+        "what": "OpenGL on llvmpipe (software GPU)",
+    },
     "vulkan": {"display": "real", "env": {"WGPU_BACKEND": "vulkan"}, "arg": "gpu", "what": "Vulkan on the real GPU"},
     "gl": {"display": "real", "env": {"WGPU_BACKEND": "gl"}, "arg": "gpu", "what": "OpenGL on the real GPU"},
-    "glow-es3-software": {"display": "xvfb", "env": {"LIBGL_ALWAYS_SOFTWARE": "1"}, "arg": "gpu",
-                          "zelazo": {"ZELAZO_RENDERER": "glow", "ZELAZO_GL_API": "gles3"},
-                          "what": "zelazo's glow renderer, OpenGL ES 3.0 on llvmpipe (software GPU)"},
-    "glow-es2-software": {"display": "xvfb", "env": {"LIBGL_ALWAYS_SOFTWARE": "1"}, "arg": "gpu",
-                          "zelazo": {"ZELAZO_RENDERER": "glow", "ZELAZO_GL_API": "gles2"},
-                          "what": "zelazo's glow renderer, OpenGL ES 2.0 on llvmpipe (software GPU)"},
-    "glow-es3": {"display": "real", "env": {}, "arg": "gpu", "zelazo": {"ZELAZO_RENDERER": "glow", "ZELAZO_GL_API": "gles3"},
-                 "what": "zelazo's glow renderer, OpenGL ES 3.0 on the real GPU"},
-    "glow-es2": {"display": "real", "env": {}, "arg": "gpu", "zelazo": {"ZELAZO_RENDERER": "glow", "ZELAZO_GL_API": "gles2"},
-                 "what": "zelazo's glow renderer, OpenGL ES 2.0 on the real GPU"},
+    "glow-es3-software": {
+        "display": "xvfb",
+        "env": {"LIBGL_ALWAYS_SOFTWARE": "1"},
+        "arg": "gpu",
+        "zelazo": {"ZELAZO_RENDERER": "glow", "ZELAZO_GL_API": "gles3"},
+        "what": "zelazo's glow renderer, OpenGL ES 3.0 on llvmpipe (software GPU)",
+    },
+    "glow-es2-software": {
+        "display": "xvfb",
+        "env": {"LIBGL_ALWAYS_SOFTWARE": "1"},
+        "arg": "gpu",
+        "zelazo": {"ZELAZO_RENDERER": "glow", "ZELAZO_GL_API": "gles2"},
+        "what": "zelazo's glow renderer, OpenGL ES 2.0 on llvmpipe (software GPU)",
+    },
+    "glow-es3": {
+        "display": "real",
+        "env": {},
+        "arg": "gpu",
+        "zelazo": {"ZELAZO_RENDERER": "glow", "ZELAZO_GL_API": "gles3"},
+        "what": "zelazo's glow renderer, OpenGL ES 3.0 on the real GPU",
+    },
+    "glow-es2": {
+        "display": "real",
+        "env": {},
+        "arg": "gpu",
+        "zelazo": {"ZELAZO_RENDERER": "glow", "ZELAZO_GL_API": "gles2"},
+        "what": "zelazo's glow renderer, OpenGL ES 2.0 on the real GPU",
+    },
 }
 # The glow renderer is zelazo's own: no other frontend is asked for these.
 ZELAZO_ONLY = tuple(backend for backend, how in BACKENDS.items() if "zelazo" in how)
@@ -116,11 +166,18 @@ class Frontend:
         for line in stdout.splitlines():
             parts = line.split(",", 10)
             if len(parts) == 11 and parts[0] in by_name:
-                rows[by_name[parts[0]]] = {"fps": parts[1], "frames": parts[2], "paint_median_ms": parts[3],
-                                           "paint_worst_ms": parts[4], "paint_p95_ms": parts[5],
-                                           "paint_p99_ms": parts[6], "interval_p50_ms": parts[7],
-                                           "interval_p95_ms": parts[8], "interval_max_ms": parts[9],
-                                           "graphics": parts[10]}
+                rows[by_name[parts[0]]] = {
+                    "fps": parts[1],
+                    "frames": parts[2],
+                    "paint_median_ms": parts[3],
+                    "paint_worst_ms": parts[4],
+                    "paint_p95_ms": parts[5],
+                    "paint_p99_ms": parts[6],
+                    "interval_p50_ms": parts[7],
+                    "interval_p95_ms": parts[8],
+                    "interval_max_ms": parts[9],
+                    "graphics": parts[10],
+                }
         return rows
 
     def parse_single(self, stdout: str, scenario: str) -> dict:
@@ -131,8 +188,16 @@ class Frontend:
         if self.kind == "zelazo":
             return self.batch_command([scenario], seconds)
         seconds = max(seconds * 2, 4.0) if scenario == "ui_switch_200" else seconds
-        return [str(self.binary), *SPIKE_ARGS[scenario], "--duration-secs", str(seconds), "--backend", arg,
-                "--out", str(out)]
+        return [
+            str(self.binary),
+            *SPIKE_ARGS[scenario],
+            "--duration-secs",
+            str(seconds),
+            "--backend",
+            arg,
+            "--out",
+            str(out),
+        ]
 
     def env(self, backend: str) -> dict:
         if self.kind == "zelazo":
@@ -145,14 +210,20 @@ class Frontend:
     def parse(self, stdout: str, out: pathlib.Path, scenario: str) -> dict:
         data = json.loads(out.read_text())
         phases = data.get("phases") or {}
-        phase = (phases.get("steady") if scenario == "ui_switch_200" else None) or max(
-            phases.values(), key=lambda value: value.get("frames", 0) if value else 0, default=None) or {}
+        phase = (
+            (phases.get("steady") if scenario == "ui_switch_200" else None)
+            or max(phases.values(), key=lambda value: value.get("frames", 0) if value else 0, default=None)
+            or {}
+        )
         streams = data.get("streams") or []
         if scenario == "ui_switch_200":
             # What the toolkit measures of a frame differs, the interval between frames does not: the median is a
             # normal frame, the worst one includes the frame after a page flip.
             interval_stats = phase.get("frame_interval_ms") or {}
-            phase = {**phase, "frame_cpu_ms": {"p50": interval_stats.get("p50", ""), "max": interval_stats.get("max", "")}}
+            phase = {
+                **phase,
+                "frame_cpu_ms": {"p50": interval_stats.get("p50", ""), "max": interval_stats.get("max", "")},
+            }
         spacing = phase.get("frame_interval_ms") or {}
         cpu_ms = phase.get("frame_cpu_ms") or {}
         interval = spacing.get("p50")
@@ -168,7 +239,6 @@ class Frontend:
             "frames": data.get("frames_total", ""),
             "paint_median_ms": (phase.get("frame_cpu_ms") or {}).get("p50", ""),
             "paint_worst_ms": (phase.get("frame_cpu_ms") or {}).get("max", ""),
-
             "cpu_percent": data.get("cpu_percent_of_one_core", ""),
             "rss_mib": data.get("peak_rss_mib", ""),
             "graphics": (data.get("notes") or {}).get("backend", ""),
@@ -197,13 +267,28 @@ def honors(backend: str, graphics: str) -> bool:
 
 
 def zelazo_frontend(name: str = "zelazo", features: tuple = ()) -> Frontend:
-    return Frontend(name, "0.1.0", "zelazo", ROOT, "zelazo-example-benchmarks", "benchmarks", extra_scenarios=ZELAZO_EXTRA,
-                    features=features)
+    return Frontend(
+        name,
+        "0.1.0",
+        "zelazo",
+        ROOT,
+        "zelazo-example-benchmarks",
+        "benchmarks",
+        extra_scenarios=ZELAZO_EXTRA,
+        features=features,
+    )
 
 
 def spike(name: str, version: str, scenarios: list | None = None, no_backends: tuple = ()) -> Frontend:
-    return Frontend(name, version, "spike", ROOT / "spikes" / name, f"spike-{name}", scenarios=scenarios or list(COMMON),
-                    no_backends=(*no_backends, *ZELAZO_ONLY))
+    return Frontend(
+        name,
+        version,
+        "spike",
+        ROOT / "spikes" / name,
+        f"spike-{name}",
+        scenarios=scenarios or list(COMMON),
+        no_backends=(*no_backends, *ZELAZO_ONLY),
+    )
 
 
 FRONTENDS = {
@@ -215,7 +300,12 @@ FRONTENDS = {
         spike("egui", "0.37", no_backends=("cpu",)),
         spike("iced", "0.14"),
         spike("slint", "1.19.1", ["idle", *UI]),
-        spike("gpui", "gpui-pre 0.3.14", ["idle", "list_1m", "video_4x1080p60", "video_4x2160p30", "editor_5mb"], ("cpu", "gl", "gl-software")),
+        spike(
+            "gpui",
+            "gpui-pre 0.3.14",
+            ["idle", "list_1m", "video_4x1080p60", "video_4x2160p30", "editor_5mb"],
+            ("cpu", "gl", "gl-software"),
+        ),
         spike("rune", "git fca5ad7", no_backends=("cpu", "gl", "gl-software")),
     ]
 }

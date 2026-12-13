@@ -1,5 +1,4 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_app::{LaidReads, LaidSizes};
 use zelazo_ir::{Code, Diagnostic, Diagnostics, NodeKey, Size, TreeChanges};
@@ -9,13 +8,15 @@ use zelazo_scene::{Assets as _, DisplayList, SceneDiff, SceneStats, build_scene_
 use zelazo_text::TextMeasure;
 use zelazo_theme::Color;
 
-use crate::error::HarnessError;
-use crate::harness::{HarnessCore, Raster};
-use crate::keyboard_pan::{PAN_ROUNDS, keyboard_pan};
-use crate::memory::{carets_of, stale_layout, update_carets, validate, validation_marks};
-use crate::reveal::{REVEAL_ROUNDS, Reveal, next_step};
-use crate::tree::{DamageKind, FrameStats, Kept, damage_kind};
-use crate::window_stats::{StageClock, Stages};
+use crate::{
+    error::HarnessError,
+    harness::{HarnessCore, Raster},
+    keyboard_pan::{PAN_ROUNDS, keyboard_pan},
+    memory::{carets_of, stale_layout, update_carets, validate, validation_marks},
+    reveal::{REVEAL_ROUNDS, Reveal, next_step},
+    tree::{DamageKind, FrameStats, Kept, damage_kind},
+    window_stats::{StageClock, Stages},
+};
 
 pub(crate) struct Rendered {
     /// `None` until someone asks for the pixels, when frames are painted on demand.

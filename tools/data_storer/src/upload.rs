@@ -1,10 +1,13 @@
-use std::num::NonZeroUsize;
-use std::path::Path;
+use std::{num::NonZeroUsize, path::Path};
 
-use axum::Json;
-use axum::extract::multipart::{Field, MultipartError};
-use axum::extract::{Multipart, Path as UrlPath, State};
-use axum::http::StatusCode;
+use axum::{
+    Json,
+    extract::{
+        Multipart, Path as UrlPath, State,
+        multipart::{Field, MultipartError},
+    },
+    http::StatusCode,
+};
 use serde::Serialize;
 use staging::{
     apply_template, hoist_single_directory, resolve_thumbnail_in_upload, shrink_thumbnail, stream_to_file,
@@ -12,17 +15,19 @@ use staging::{
 };
 use tokio::fs;
 
-use crate::app::AppState;
-use crate::client::Client;
-use crate::error::{AppError, IoContext};
-use crate::extract::extract_zip;
-use crate::ingest::{Ingested, ingest, ingest_manifest};
-use crate::legacy::{AFTER_DIR, BEFORE_DIR, convert};
-use crate::manifest::{Manifest, SNAPSHOT_FORMAT, read_manifest};
-use crate::names::{normalize_tags, safe_relative_path, validate_name};
-use crate::size::format_size;
-use crate::storage::{Description, FILES_DIR, Mode, Thumbnail, UploadInfo};
-use crate::templates::Template;
+use crate::{
+    app::AppState,
+    client::Client,
+    error::{AppError, IoContext},
+    extract::extract_zip,
+    ingest::{Ingested, ingest, ingest_manifest},
+    legacy::{AFTER_DIR, BEFORE_DIR, convert},
+    manifest::{Manifest, SNAPSHOT_FORMAT, read_manifest},
+    names::{normalize_tags, safe_relative_path, validate_name},
+    size::format_size,
+    storage::{Description, FILES_DIR, Mode, Thumbnail, UploadInfo},
+    templates::Template,
+};
 
 mod staging;
 

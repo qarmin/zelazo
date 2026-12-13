@@ -11,6 +11,7 @@ A scenario: {"format": 1, "name": "...", "package": "zelazo-example-gallery", "a
  "steps": [{"call": "input", "params": {...}, "expect": {"/result/message": "Pressed"}}, ...]}
 `expect` maps JSON pointers into the answer to the values they must hold; a step with "error": true must fail.
 """
+
 import json
 import os
 import subprocess
@@ -47,8 +48,13 @@ def run_scenario(path, out):
     if scenario.get("format") != FORMAT:
         return {"name": name, "passed": False, "seconds": 0.0, "problems": [f"format {scenario.get('format')}"]}
     app = [os.path.join(ROOT, scenario["app"][0])] + scenario["app"][1:]
-    with open(os.path.join(folder, "stderr.log"), "w") as errors, open(os.path.join(folder, "exchange.jsonl"), "w") as log:
-        process = subprocess.Popen(app, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True)
+    with (
+        open(os.path.join(folder, "stderr.log"), "w") as errors,
+        open(os.path.join(folder, "exchange.jsonl"), "w") as log,
+    ):
+        process = subprocess.Popen(
+            app, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True
+        )
         try:
             for number, step in enumerate(scenario["steps"], start=1):
                 request = {"jsonrpc": "2.0", "id": number, "method": step["call"]}
@@ -128,7 +134,10 @@ def main(arguments):
     report = {"format": FORMAT, "jobs": jobs, "seconds": round(wall, 3), "results": results}
     with open(os.path.join(folder, "report.json"), "w") as file:
         json.dump(report, file, indent=2)
-    lines = [f"# e2e {run}: {sum(r['passed'] for r in results)} of {len(results)} passed, {wall:.1f} s with -j {jobs}", ""]
+    lines = [
+        f"# e2e {run}: {sum(r['passed'] for r in results)} of {len(results)} passed, {wall:.1f} s with -j {jobs}",
+        "",
+    ]
     lines += ["| scenario | result | seconds |", "| --- | --- | --- |"]
     lines += [f"| {r['name']} | {'ok' if r['passed'] else 'FAILED'} | {r['seconds']} |" for r in results]
     for result in results:

@@ -1,5 +1,4 @@
-use crate::buffer::Edit;
-use crate::selection::Selections;
+use crate::{buffer::Edit, selection::Selections};
 
 /// What kind of change a group holds; consecutive typing (or consecutive deleting) is merged into one undo step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

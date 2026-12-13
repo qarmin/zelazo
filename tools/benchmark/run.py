@@ -9,6 +9,7 @@ Software backends run on a private Xvfb; `vulkan` and `gl` run on the display yo
 visible and the mouse untouched). A frontend that cannot do something, or ignores the requested graphics API, gets a
 row with that status instead of a number.
 """
+
 import argparse
 import csv
 import datetime
@@ -24,11 +25,36 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from frontends import BACKENDS, FRONTENDS, ROOT, honors  # noqa: E402
+from frontends import BACKENDS, FRONTENDS, ROOT, honors
 
-FIELDS = ["date", "commit", "machine", "frontend", "version", "backend", "scenario", "repeat", "status", "fps", "frames",
-          "paint_median_ms", "paint_worst_ms", "paint_p95_ms", "paint_p99_ms", "interval_p50_ms", "interval_p95_ms",
-          "interval_max_ms", "cpu_percent", "cpu_secs", "threads", "rss_mib", "wall_s", "graphics", "streams", "note"]
+FIELDS = [
+    "date",
+    "commit",
+    "machine",
+    "frontend",
+    "version",
+    "backend",
+    "scenario",
+    "repeat",
+    "status",
+    "fps",
+    "frames",
+    "paint_median_ms",
+    "paint_worst_ms",
+    "paint_p95_ms",
+    "paint_p99_ms",
+    "interval_p50_ms",
+    "interval_p95_ms",
+    "interval_max_ms",
+    "cpu_percent",
+    "cpu_secs",
+    "threads",
+    "rss_mib",
+    "wall_s",
+    "graphics",
+    "streams",
+    "note",
+]
 LVP = next((str(p) for p in pathlib.Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json")), "")
 
 
@@ -59,8 +85,11 @@ def migrate(path):
 
 def start_xvfb():
     number = 100 + random.randint(0, 800)
-    process = subprocess.Popen(["Xvfb", f":{number}", "-screen", "0", "1920x1200x24", "-nolisten", "tcp"],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen(
+        ["Xvfb", f":{number}", "-screen", "0", "1920x1200x24", "-nolisten", "tcp"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     time.sleep(0.5)
     return process, f":{number}"
 
@@ -85,8 +114,15 @@ def execute(command, env, limit):
     before = sum(resource.getrusage(resource.RUSAGE_CHILDREN)[:2])
     started = time.time()
     timed = pathlib.Path("/usr/bin/time").exists()
-    process = subprocess.Popen(["/usr/bin/time", "-f", "MAXRSS_KB %M", *command] if timed else command, env=env, cwd=ROOT,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    process = subprocess.Popen(
+        ["/usr/bin/time", "-f", "MAXRSS_KB %M", *command] if timed else command,
+        env=env,
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
     try:
         stdout, stderr = process.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
@@ -109,11 +145,15 @@ def execute(command, env, limit):
 
 def judge(frontend_row, backend):
     if frontend_row.get("status", "ok") == "ok" and not honors(backend, frontend_row.get("graphics", "")):
-        frontend_row.update(status="ignored-backend", note=f"asked for {backend}, it used: {frontend_row['graphics']}"[:200])
+        frontend_row.update(
+            status="ignored-backend", note=f"asked for {backend}, it used: {frontend_row['graphics']}"[:200]
+        )
     return frontend_row
 
 
-BATCH = False  # zelazo's scenarios in one process: quicker, but the state a scenario leaves (caches, heap) skews the next
+BATCH = (
+    False  # zelazo's scenarios in one process: quicker, but the state a scenario leaves (caches, heap) skews the next
+)
 
 
 def run_frontend(frontend, backend, scenarios, seconds, display, scratch, announce):
@@ -129,9 +169,22 @@ def run_frontend(frontend, backend, scenarios, seconds, display, scratch, announ
         else:
             code, stdout, error, wall, cpu, peak = done
             parsed = frontend.parse_batch(stdout, scenarios)
-            rows = {name: judge({**parsed[name], "status": "ok", "wall_s": f"{wall:.1f}", "cpu_percent": f"{cpu:.1f}", "rss_mib": f"{peak or 0:.0f}",
-                                 "note": "cpu_percent is of the whole batch"}, backend) if name in parsed
-                    else {"status": "failed", "note": "no result line"} for name in scenarios}
+            rows = {
+                name: judge(
+                    {
+                        **parsed[name],
+                        "status": "ok",
+                        "wall_s": f"{wall:.1f}",
+                        "cpu_percent": f"{cpu:.1f}",
+                        "rss_mib": f"{peak or 0:.0f}",
+                        "note": "cpu_percent is of the whole batch",
+                    },
+                    backend,
+                )
+                if name in parsed
+                else {"status": "failed", "note": "no result line"}
+                for name in scenarios
+            }
         yield from rows.items()
         return
     for name in scenarios:
@@ -149,7 +202,11 @@ def run_frontend(frontend, backend, scenarios, seconds, display, scratch, announ
                 elif code != 0:
                     result = {"status": "failed", "note": error}
                 else:
-                    row = frontend.parse_single(stdout, name) if frontend.kind == "zelazo" else frontend.parse(stdout, out, name)
+                    row = (
+                        frontend.parse_single(stdout, name)
+                        if frontend.kind == "zelazo"
+                        else frontend.parse(stdout, out, name)
+                    )
                     row.update(cpu_percent=f"{cpu:.1f}", cpu_secs=f"{cpu * wall / 100:.2f}")
                     if peak is not None:
                         row["rss_mib"] = f"{peak:.0f}"
@@ -167,8 +224,10 @@ def presents(buildable, backend, display, scratch):
             rows = dict(run_frontend(frontend, backend, ["ui_spot_100"], 2.0, display, scratch, lambda label: None))
             fps = float(rows.get("ui_spot_100", {}).get("fps") or 0)
             if fps < 10:
-                sys.exit(f"{name} on {backend} reached {fps:g} fps on an animated page: the display is blanked or locked, "
-                         "or the window is hidden. Wake it and keep it on, then run again.")
+                sys.exit(
+                    f"{name} on {backend} reached {fps:g} fps on an animated page: the display is blanked or locked, "
+                    "or the window is hidden. Wake it and keep it on, then run again."
+                )
             return
 
 
@@ -194,8 +253,11 @@ def probe(buildable, backends, scratch):
                     verified[(name, backend)] = (row.get("graphics") or "no adapter reported")[:110]
                     print("ok", flush=True)
                 else:
-                    why = {"unsupported": "has no such backend", "ignored-backend": row.get("note", "uses another API"),
-                           "timeout": "did not answer in time"}.get(status, row.get("note", status))
+                    why = {
+                        "unsupported": "has no such backend",
+                        "ignored-backend": row.get("note", "uses another API"),
+                        "timeout": "did not answer in time",
+                    }.get(status, row.get("note", status))
                     refused[(name, backend)] = why
                     print(f"left out: {why}", flush=True)
         finally:
@@ -215,8 +277,10 @@ def keep_display_awake():
     if os.environ.get("BENCH_INHIBITED") or not os.environ.get("DISPLAY"):
         return
     os.environ["BENCH_INHIBITED"] = "1"
-    for tool in (["gnome-session-inhibit", "--inhibit", "idle:suspend", "--reason", "zelazo benchmark"],
-                 ["systemd-inhibit", "--what=idle:sleep", "--why=zelazo benchmark"]):
+    for tool in (
+        ["gnome-session-inhibit", "--inhibit", "idle:suspend", "--reason", "zelazo benchmark"],
+        ["systemd-inhibit", "--what=idle:sleep", "--why=zelazo benchmark"],
+    ):
         # systemd-inhibit exists in a container too but fails there without a system bus.
         if shutil.which(tool[0]) and subprocess.run([*tool, "true"], capture_output=True).returncode == 0:
             os.execvp(tool[0], [*tool, sys.executable, "-I", *sys.argv])
@@ -257,8 +321,11 @@ def main():
         print("Xvfb not found: run `just setup`", file=sys.stderr)
         return 2
     real = bool(os.environ.get("DISPLAY"))
-    backends = args.backend or (["cpu", "vulkan", "gl", "glow-es3", "glow-es2"] if real else
-                                ["cpu", "lavapipe", "gl-software", "glow-es3-software", "glow-es2-software"])
+    backends = args.backend or (
+        ["cpu", "vulkan", "gl", "glow-es3", "glow-es2"]
+        if real
+        else ["cpu", "lavapipe", "gl-software", "glow-es3-software", "glow-es2-software"]
+    )
     unknown = [name for name in chosen if name not in FRONTENDS] + [b for b in backends if b not in BACKENDS]
     if unknown:
         print("unknown:", ", ".join(unknown), file=sys.stderr)
@@ -284,8 +351,10 @@ def main():
             buildable.append(name)
         else:
             lines = built.stderr.splitlines()
-            why[name] = next((line.strip() for line in lines if "fatal:" in line or "not found" in line),
-                             (lines or ["?"])[-1].strip())[:200]
+            why[name] = next(
+                (line.strip() for line in lines if "fatal:" in line or "not found" in line),
+                (lines or ["?"])[-1].strip(),
+            )[:200]
             hint = " (run `just setup` for the system packages)" if "xkbcommon" in why[name] else ""
             print(f"   build failed: {why[name]}{hint}", file=sys.stderr)
     with pending.open("w", newline="") as handle:
@@ -294,13 +363,23 @@ def main():
 
         def emit(name, backend, scenario, repeat, result):
             frontend = FRONTENDS[name]
-            row = {"date": datetime.datetime.now().isoformat(timespec="seconds"), "commit": commit, "machine": where,
-                   "frontend": name, "version": frontend.version, "backend": backend, "scenario": scenario,
-                   "repeat": repeat, **result}
+            row = {
+                "date": datetime.datetime.now().isoformat(timespec="seconds"),
+                "commit": commit,
+                "machine": where,
+                "frontend": name,
+                "version": frontend.version,
+                "backend": backend,
+                "scenario": scenario,
+                "repeat": repeat,
+                **result,
+            }
             writer.writerow({key: row.get(key, "") for key in FIELDS})
             handle.flush()
-            print(f"{row['status']:15} fps={row.get('fps', '')} cpu={row.get('cpu_percent', '')} {row.get('note', '')}",
-                  flush=True)
+            print(
+                f"{row['status']:15} fps={row.get('fps', '')} cpu={row.get('cpu_percent', '')} {row.get('note', '')}",
+                flush=True,
+            )
 
         def wanted_for(name):
             frontend = FRONTENDS[name]
@@ -319,13 +398,18 @@ def main():
         stalled = []
         per_run = args.seconds + 3
         print(f"\nPlan: {where}")
-        print(f"display: {'DISPLAY=' + os.environ['DISPLAY'] if real else 'none (software backends only)'}; "
-              f"{args.seconds:g} s a run, {args.repeat} repeat(s), a run costs about {per_run:g} s with start and exit")
+        print(
+            f"display: {'DISPLAY=' + os.environ['DISPLAY'] if real else 'none (software backends only)'}; "
+            f"{args.seconds:g} s a run, {args.repeat} repeat(s), a run costs about {per_run:g} s with start and exit"
+        )
         print("backends:")
         for backend in backends:
             skipped = BACKENDS[backend]["display"] == "real" and not real
             where_it_runs = "your display" if BACKENDS[backend]["display"] == "real" else "private Xvfb"
-            print(f"  {backend:12} {BACKENDS[backend]['what']} ({where_it_runs})" + ("  SKIPPED, no DISPLAY" if skipped else ""))
+            print(
+                f"  {backend:12} {BACKENDS[backend]['what']} ({where_it_runs})"
+                + ("  SKIPPED, no DISPLAY" if skipped else "")
+            )
         print("frontends (scenarios | backends it will be measured on):")
         for name in chosen:
             if name in buildable:
@@ -341,8 +425,11 @@ def main():
             print("left out (checked before the runs, not an error):")
             for (name, backend), reason in refused.items():
                 print(f"  {name:8} {backend:12} {reason}")
-        print(f"total {total} runs, {clock(total * (args.seconds + 0.8))} to {clock(total * per_run)} "
-              "(less when a scenario times out and is skipped on the repeats)\n", flush=True)
+        print(
+            f"total {total} runs, {clock(total * (args.seconds + 0.8))} to {clock(total * per_run)} "
+            "(less when a scenario times out and is skipped on the repeats)\n",
+            flush=True,
+        )
 
         def announce(label, backend, name, repeat):
             done = progress["done"]
@@ -378,10 +465,15 @@ def main():
                         def announce_here(label, backend=backend, name=name, repeat=repeat):
                             announce(label, backend, name, repeat)
 
-                        for scenario, result in run_frontend(frontend, backend, again, args.seconds, display, scratch,
-                                                             announce_here):
+                        for scenario, result in run_frontend(
+                            frontend, backend, again, args.seconds, display, scratch, announce_here
+                        ):
                             emit(name, backend, scenario, repeat, result)
-                            if scenario != "idle" and result.get("status") == "ok" and int(result.get("frames") or 0) < 2:
+                            if (
+                                scenario != "idle"
+                                and result.get("status") == "ok"
+                                and int(result.get("frames") or 0) < 2
+                            ):
                                 stalled.append(f"{name} / {backend} / {scenario} #{repeat}")
                             if result.get("status") in ("timeout", "failed"):
                                 failed.add(scenario)
@@ -396,8 +488,10 @@ def main():
                 print(f"  {label}")
         ran = time.time() - progress["started"]
         mean = f", {ran / progress['done']:.1f} s a run" if progress["done"] else ""
-        print(f"\ntook {clock(time.time() - began)}: build {clock(built_at - began)}, "
-              f"probe {clock(progress['started'] - built_at)}, {progress['done']} runs {clock(ran)}{mean}")
+        print(
+            f"\ntook {clock(time.time() - began)}: build {clock(built_at - began)}, "
+            f"probe {clock(progress['started'] - built_at)}, {progress['done']} runs {clock(ran)}{mean}"
+        )
     publish(pending, out)
     print(f"rows appended to {out}")
     return 0
@@ -414,8 +508,10 @@ def interrupted_main():
     try:
         return main()
     except KeyboardInterrupt:
-        print("\ninterrupted: nothing was written to benchmarks/results/, the partial rows stay in tmp/benchmark/pending/",
-              file=sys.stderr)
+        print(
+            "\ninterrupted: nothing was written to benchmarks/results/, the partial rows stay in tmp/benchmark/pending/",
+            file=sys.stderr,
+        )
         return 130
 
 

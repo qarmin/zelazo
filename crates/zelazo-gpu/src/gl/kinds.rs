@@ -9,13 +9,16 @@ use std::ops::Range;
 
 use glow::HasContext;
 
-use super::GlLevel;
-use super::program::link;
-use crate::error::GpuError;
-use crate::scene::batch::Batch;
-use crate::scene::instances::kept::Changed;
-use crate::scene::instances::{
-    Instance, KIND_FILL, KIND_GLYPH, KIND_GRADIENT, KIND_MEDIA, KIND_SEGMENT, KIND_SHADOW, KIND_STROKE, KIND_TRIANGLE,
+use super::{GlLevel, program::link};
+use crate::{
+    error::GpuError,
+    scene::{
+        batch::Batch,
+        instances::{
+            Instance, KIND_FILL, KIND_GLYPH, KIND_GRADIENT, KIND_MEDIA, KIND_SEGMENT, KIND_SHADOW, KIND_STROKE,
+            KIND_TRIANGLE, kept::Changed,
+        },
+    },
 };
 
 const VERTEX: &str = include_str!("scene.vert");

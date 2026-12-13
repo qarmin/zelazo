@@ -1,5 +1,4 @@
-use std::ops::Range;
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_layout::Rect;
 use zelazo_scene::{Command, DisplayList, Op, next_unshared};

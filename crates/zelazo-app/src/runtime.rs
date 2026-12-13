@@ -6,27 +6,27 @@ mod timers;
 mod views;
 mod windows;
 
-use std::collections::VecDeque;
-use std::fmt::Debug;
-use std::sync::Arc;
+use std::{collections::VecDeque, fmt::Debug, sync::Arc};
 
 pub use driven::{AnyMsg, Driven};
 pub use windows::WindowSpec;
 use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
 use zelazo_theme::{Theme, ThemeChoice};
 
-use crate::clock::Clock;
-use crate::cx::{TextMetrics, ViewCx};
-use crate::element::{Built, Element};
-use crate::event::{HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS};
-use crate::executor::{Executor, InlineExecutor};
-use crate::handlers::Handlers;
-use crate::inbox::Inbox;
-use crate::log::{MessageLog, Source};
-use crate::overrides::{OverrideError, Overrides};
-use crate::platform::{MemoryPlatform, Platform};
-use crate::task::{Task, Typed, WindowPicture};
-use crate::timer::Timer;
+use crate::{
+    clock::Clock,
+    cx::{TextMetrics, ViewCx},
+    element::{Built, Element},
+    event::{HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS},
+    executor::{Executor, InlineExecutor},
+    handlers::Handlers,
+    inbox::Inbox,
+    log::{MessageLog, Source},
+    overrides::{OverrideError, Overrides},
+    platform::{MemoryPlatform, Platform},
+    task::{Task, Typed, WindowPicture},
+    timer::Timer,
+};
 
 type PictureAnswer<Msg> = Box<dyn FnOnce(WindowPicture) -> Msg + Send>;
 use crate::ui::UiStore;
@@ -278,13 +278,12 @@ impl<A: App> Runtime<A> {
 
     /// Takes back the changes of one node, or of every node; returns whether there was anything to take back.
     pub fn reset_overrides(&mut self, key: Option<&NodeKey>) -> bool {
-        let had = match key {
-            Some(key) => self.overrides.remove(key),
-            None => {
-                let had = !self.overrides.is_empty();
-                self.overrides.clear();
-                had
-            }
+        let had = if let Some(key) = key {
+            self.overrides.remove(key)
+        } else {
+            let had = !self.overrides.is_empty();
+            self.overrides.clear();
+            had
         };
         if had {
             let change = crate::Live::Reset { key: key.cloned() };

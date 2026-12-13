@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, CheckState, Edges, EventKind, Justify, LayoutStyle, NodeKey, Polyline, Position, Role, State};
+use zelazo_ir::{
+    Align, CheckState, Edges, EventKind, Justify, LayoutStyle, NodeKey, Polyline, Position, Role, State,
+    tokens::{color, radius},
+};
 
 use crate::style::{STOCK_MARK, boxed, colored, px};
 

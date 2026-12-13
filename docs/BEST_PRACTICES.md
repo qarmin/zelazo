@@ -1,6 +1,6 @@
 # Best practices: how to build an application on zelazo
 
-The recommended way of building an application, for people and for agents writing code in it. It does not repeat the details of the neighbours: `DEBUGGING.md` has the switches, `SCREEN_TESTING.md` the comparison tooling. Sections 9 and 10 hold the application structure and the day to day practice. This file says what to choose and in which order, so that every application ends up looking the same and an agent that has never seen it knows where things are. Copy the "Rules for agents" section into the `CLAUDE.md` of the application.
+The recommended way of building an application, for people and for agents writing code in it. It does not repeat the details of the neighbours: `DEBUGGING.md` has the switches, `DEBUGGING.md` the comparison tooling. Sections 9 and 10 hold the application structure and the day to day practice. This file says what to choose and in which order, so that every application ends up looking the same and an agent that has never seen it knows where things are. Copy the "Rules for agents" section into the `CLAUDE.md` of the application.
 
 ## 1. Principles
 
@@ -218,7 +218,7 @@ An application with its own design (pixels from Qt, Figma) does not tune the `ze
 
 ## 10. Day to day: state, messages, view, input
 
-Practices collected while porting a large touch application (over 150 screens, background services, a fixed window): what you do day to day, with the API and its pitfalls. For an agent driving the application: `DRIVING_APPS.md`.
+Practices collected while porting a large touch application (over 150 screens, background services, a fixed window): what you do day to day, with the API and its pitfalls. For an agent driving the application: `DEBUGGING.md`.
 
 ### The model: state, message, view
 
@@ -328,7 +328,7 @@ A design in pixels (a port from another toolkit, a fixed-size panel) is built fr
 | random input (`Harness::monkey`) | a panic, an incremental frame different from the one computed from scratch |
 | the explorer (`Harness::explore(&Explore::new(seed))`, `explore_checked` with a check of the application's state) | the same, and what only shows after a user's path: a focus left on a hidden or disabled control, a modal with no way out, a keyboard trap (a Tab tour on every new screen), a diagnostic in a state no screen id covers, a control that never does anything (a warning), whatever the check reports (a service that answered with an error); mark controls that delete or change the device with `Element::destructive` and the explorer leaves them and everything in them alone |
 | every registry id swept through the poses (`ui.sweep_poses(&PoseSweep::default())`, `report.problems()` empty) | a widget that looks wrong only hovered, held or focused: a ring where the design has none, a pressed look that leaves its box, a disabled button that lights up, a diagnostic that appears only in that state |
-| screenshot against reference and tree against baseline (`docs/SCREEN_TESTING.md`) | appearance and structure |
+| screenshot against reference and tree against baseline (`docs/DEBUGGING.md`) | appearance and structure |
 
 States that belong to the application (disabled, checked, in error, a dialog open) come from the screen registry: each is its own id, and the sweep runs over every id, so each widget is seen in every interaction state of every application state. `PoseSweep { pictures: true, .. }` with `report.write(dir, id)` leaves a sheet per screen (a row per node: at rest, hovered, pressed, focused) to look at instead of clicking through the application by hand.
 

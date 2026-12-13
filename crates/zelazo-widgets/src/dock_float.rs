@@ -7,7 +7,7 @@ use zelazo_ir::WindowId;
 use crate::dock_state::{DockNode, DockState};
 
 /// A panel in a window of its own, and a panel of the group it left, to go back to.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Floating {
     pub panel: String,
     pub window: WindowId,

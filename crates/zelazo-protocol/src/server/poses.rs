@@ -4,8 +4,10 @@ use zelazo_app::App;
 use zelazo_test::{PoseSweep, Selector};
 
 use super::Server;
-use crate::rpc::RpcError;
-use crate::schema::{PosesParams, PosesResult};
+use crate::{
+    rpc::RpcError,
+    schema::{PosesParams, PosesResult},
+};
 
 impl<A: App> Server<A> {
     pub(super) fn poses(&mut self, params: PosesParams) -> Result<PosesResult, RpcError> {

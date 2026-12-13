@@ -2,8 +2,7 @@
 //! quads, one that changed into as many quads is written over them, and only where a count differs is the rest of
 //! the list built again. What comes out is what `build` makes of the whole list.
 
-use std::ops::Range;
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_layout::Rect;
 use zelazo_scene::{Command, DisplayList};

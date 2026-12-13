@@ -1,16 +1,16 @@
 //! The scroll bars of a scene: where their thumbs go in the list and what the theme makes them look like.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use zelazo_ir::Token;
-use zelazo_ir::tokens::color;
+use zelazo_ir::{Token, tokens::color};
 use zelazo_layout::{Axis, Layout, NodeLayout, ScrollBarLook};
 use zelazo_theme::{Color, Theme};
 
-use crate::fade::Fade;
-use crate::op::{Command, Op, Part};
-use crate::turn::Turn;
+use crate::{
+    fade::Fade,
+    op::{Command, Op, Part},
+    turn::Turn,
+};
 
 /// A scroll bar goes over everything its node's subtree paints on the same layer: after the last command of the
 /// subtree seen so far. A popup in the subtree paints later anyway, above the bar.

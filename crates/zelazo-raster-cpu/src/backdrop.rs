@@ -6,11 +6,13 @@ use zelazo_layout::Rect;
 use zelazo_scene::{DisplayList, MAX_BACKDROP_BLUR, Op, Radii, backdrop_reach};
 use zelazo_theme::Color as ThemeColor;
 
-use crate::CpuRenderer;
-use crate::bounds::KeptBounds;
-use crate::clip::Clip;
-use crate::renderer::{Pass, Surface, clear_region};
-use crate::shapes::rounded_corners;
+use crate::{
+    CpuRenderer,
+    bounds::KeptBounds,
+    clip::Clip,
+    renderer::{Pass, Surface, clear_region},
+    shapes::rounded_corners,
+};
 
 /// Whole pixels of a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,7 +146,7 @@ fn tinted(pixmap: &mut Pixmap, tint: ThemeColor) {
     }
 }
 
-/// `value.round()` clamped to a level, for a value of zero or more, without the `roundf` call baseline x86_64 makes:
+/// `value.round()` clamped to a level, for a value of zero or more, without the `roundf` call baseline `x86_64` makes:
 /// the fraction left by truncation is exact below 2^23.
 fn round_level(value: f32) -> u8 {
     let whole = value.min(255.0) as u32;

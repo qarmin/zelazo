@@ -1,8 +1,11 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::snapshot_helpers::{json_of, send_snapshots, text_of, two_versions};
-use common::{Part, send, test_app, upload};
+use common::{
+    Part, send,
+    snapshot_helpers::{json_of, send_snapshots, text_of, two_versions},
+    test_app, upload,
+};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 

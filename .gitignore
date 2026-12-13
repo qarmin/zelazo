@@ -67,3 +67,4 @@ spikes/**/tests/snapshots/
 
 # raw benchmark rows; the committed result is docs/results/DIFFERENCES_PERFORMANCE.md
 benchmarks/results/
+.ruff_cache/

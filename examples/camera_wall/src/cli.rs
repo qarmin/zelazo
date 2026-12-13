@@ -1,14 +1,19 @@
 use std::time::Instant;
 
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 use zelazo_video::{Orientation, Rotation, Videos};
 
-use crate::cameras::{Cameras, Feed, LOOP_FRAMES, encode, encode_loop, picture, source};
-use crate::decoder::{MjpegDecoder, MjpegOutput};
-use crate::{MAX_CAMERAS, Wall};
+use crate::{
+    MAX_CAMERAS, Wall,
+    cameras::{Cameras, Feed, LOOP_FRAMES, encode, encode_loop, picture, source},
+    decoder::{MjpegDecoder, MjpegOutput},
+};
 
 pub const USAGE: &str = "usage:
   camera_wall [--gui] [--cameras N] [--res 360|720|1080|4k] [--fps F] [--rgba] [--turn 90|180|270]

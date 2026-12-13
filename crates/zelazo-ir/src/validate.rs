@@ -1,17 +1,18 @@
-use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use rustc_hash::FxHashMap;
 
-use crate::changes::Marks;
-use crate::diagnostic::{Code, DataValue, Diagnostic, Diagnostics};
-use crate::document::{Document, FORMAT_VERSION, Window};
-use crate::flags::set_indices;
-use crate::key::{MAX_KEY_LEN, NodeKey, NodePath};
-use crate::node::{Node, Primitive};
-use crate::role::{NamePolicy, Role};
+use crate::{
+    changes::Marks,
+    diagnostic::{Code, DataValue, Diagnostic, Diagnostics},
+    document::{Document, FORMAT_VERSION, Window},
+    flags::set_indices,
+    key::{MAX_KEY_LEN, NodeKey, NodePath},
+    node::{Node, Primitive},
+    role::{NamePolicy, Role},
+};
 
-/// serde_json refuses to parse documents nested deeper than 128 levels; each node level costs two of them.
+/// `serde_json` refuses to parse documents nested deeper than 128 levels; each node level costs two of them.
 pub const MAX_DEPTH: usize = 48;
 
 pub fn validate(document: &Document) -> Diagnostics {

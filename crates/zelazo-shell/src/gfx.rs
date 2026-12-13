@@ -1,20 +1,24 @@
 use std::sync::Arc;
 
-use winit::dpi::{LogicalSize, PhysicalSize, Size};
-use winit::event_loop::{ActiveEventLoop, OwnedDisplayHandle};
-use winit::window::{Fullscreen, Theme, Window};
+use winit::{
+    dpi::{LogicalSize, PhysicalSize, Size},
+    event_loop::{ActiveEventLoop, OwnedDisplayHandle},
+    window::{Fullscreen, Theme, Window},
+};
 use zelazo_gpu::{Attempt, GpuError};
 use zelazo_text::SharedText;
 use zelazo_video::RenderDevice;
 
 #[cfg(feature = "glow")]
 use crate::glow::GlowPainter;
-use crate::options::{Renderer, ShellError, WindowMode};
 #[cfg(any(feature = "cpu", feature = "glow"))]
 use crate::painter::Painter;
-use crate::render::{Link, Made, Reporter};
 #[cfg(feature = "cpu")]
 use crate::soft::SoftPainter;
+use crate::{
+    options::{Renderer, ShellError, WindowMode},
+    render::{Link, Made, Reporter},
+};
 
 /// The window as its own thread sees it: the painter is behind `link`.
 pub(crate) struct Gfx {

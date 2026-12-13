@@ -9,9 +9,7 @@ use zelazo_test::{DamageKind, Harness, HarnessError, Raster, WindowStats};
 use zelazo_theme::Color;
 use zelazo_video::Viewer;
 
-use crate::blink::Blink;
-use crate::clicks::ClickCounter;
-use crate::frame_log::FrameLog;
+use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog};
 
 mod files;
 mod ime;

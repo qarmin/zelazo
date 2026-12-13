@@ -461,7 +461,7 @@ pub(crate) fn store(value: f32) -> u8 {
 }
 
 /// `f32::round_ties_even` for `0..=255`: adding 2^23 leaves no fraction bits, so the sum rounds to the nearest even
-/// integer; baseline x86_64 has no rounding instruction and calls `rintf` instead.
+/// integer; baseline `x86_64` has no rounding instruction and calls `rintf` instead.
 fn round_ties_even(value: f32) -> f32 {
     const SHIFT: f32 = 8_388_608.0;
     value + SHIFT - SHIFT

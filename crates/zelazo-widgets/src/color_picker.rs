@@ -1,15 +1,19 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, Dimension, Display, FlexDirection, Grid, LayoutStyle, Role, Size, Style, Token, Track};
+use zelazo_ir::{
+    Align, Dimension, Display, FlexDirection, Grid, LayoutStyle, Role, Size, Style, Token, Track,
+    tokens::{color, radius},
+};
 use zelazo_theme::Color;
 
-use crate::color_square::{SHADE_SCALE, from_hsv, hue_strip, shade_square, to_hsv};
-use crate::ext::ElementExt;
-use crate::slider::slider;
-use crate::style::{boxed, token};
-use crate::text_input::text_input;
+use crate::{
+    color_square::{SHADE_SCALE, from_hsv, hue_strip, shade_square, to_hsv},
+    ext::ElementExt,
+    slider::slider,
+    style::{boxed, token},
+    text_input::text_input,
+};
 
 const PREVIEW: f32 = 56.0;
 const SWATCH: f32 = 24.0;

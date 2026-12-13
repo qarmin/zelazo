@@ -5,8 +5,10 @@
 use glow::HasContext;
 
 use super::{GlLevel, texture, write_texels};
-use crate::scene::instances::Place;
-use crate::scene::pixels::{Pixels, premultiplied};
+use crate::scene::{
+    instances::Place,
+    pixels::{Pixels, premultiplied},
+};
 
 /// The side of the shared texture: a megabyte of RGBA, room for a hundred icons of 48 pixels.
 const SIDE: u32 = 512;

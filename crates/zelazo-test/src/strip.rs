@@ -3,8 +3,10 @@
 
 use zelazo_raster_cpu::Frame;
 
-use crate::error::HarnessError;
-use crate::tape::{Tape, TapeFrame};
+use crate::{
+    error::HarnessError,
+    tape::{Tape, TapeFrame},
+};
 
 /// Pictures kept at most, the frame at rest included: a spinner that never stops shows its first turns.
 const MAX_SHOTS: usize = 16;

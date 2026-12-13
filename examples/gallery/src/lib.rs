@@ -12,8 +12,10 @@ pub use cli::{USAGE, run, still};
 use dock_page::{first_dock, menus};
 pub use grid_page::{GridInput, GridState};
 use zelazo_app::{App, Element, Space, Task, ViewCx, WindowSpec};
-use zelazo_ir::tokens::{color, motion};
-use zelazo_ir::{Align, Dimension, Effects, FlexDirection, LayoutStyle, Size, WindowId};
+use zelazo_ir::{
+    Align, Dimension, Effects, FlexDirection, LayoutStyle, Size, WindowId,
+    tokens::{color, motion},
+};
 pub use zelazo_shell::cli::CliError;
 use zelazo_theme::Color;
 use zelazo_widgets::{

@@ -1,0 +1,101 @@
+[project]
+name = "zelazo-tools"
+version = "0.0.0"
+description = "Python helper scripts of zelazo"
+requires-python = ">=3.13"
+dependencies = []
+
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["vendor", "references", "targets", "tmp", "target", ".venv"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "D",       # docstrings: only where the project wants them
+    "COM812",  # conflicts with the formatter
+    "ISC001",  # conflicts with the formatter
+    "T201",    # print is fine in scripts; use logging in libraries
+    "ANN001",  # 387 sites at adoption, fix gradually (unannotated-parameter)
+    "ANN201",  # 176 sites at adoption, fix gradually (missing-return-annotation-for-public-function)
+    "PTH118",  # 117 sites at adoption, fix gradually (os-path-join)
+    "S603",  # 73 sites at adoption, fix gradually (subprocess-without-shell-equals-true)
+    "PLR2004",  # 61 sites at adoption, fix gradually (magic-value-comparison)
+    "PTH123",  # 60 sites at adoption, fix gradually (builtin-open)
+    "S607",  # 52 sites at adoption, fix gradually (start-process-with-partial-path)
+    "E501",  # 35 sites at adoption, fix gradually (line-too-long)
+    "CPY001",  # 35 sites at adoption, fix gradually (missing-copyright-notice)
+    "INP001",  # 34 sites at adoption, fix gradually (implicit-namespace-package)
+    "ANN202",  # 33 sites at adoption, fix gradually (missing-return-annotation-for-private-function)
+    "PTH110",  # 27 sites at adoption, fix gradually (os-path-exists)
+    "PTH120",  # 22 sites at adoption, fix gradually (os-path-dirname)
+    "PLW1510",  # 21 sites at adoption, fix gradually (subprocess-run-without-check)
+    "SIM115",  # 20 sites at adoption, fix gradually (open-file-without-context-manager)
+    "PTH100",  # 17 sites at adoption, fix gradually (os-path-abspath)
+    "PTH103",  # 13 sites at adoption, fix gradually (os-makedirs)
+    "B905",  # 12 sites at adoption, fix gradually (zip-without-explicit-strict)
+    "TRY003",  # 10 sites at adoption, fix gradually (raise-exception-with-message)
+    "EM102",  # 9 sites at adoption, fix gradually (f-string-in-exception)
+    "C901",  # 8 sites at adoption, fix gradually (complex-structure)
+    "PTH208",  # 8 sites at adoption, fix gradually (os-listdir)
+    "E731",  # 7 sites at adoption, fix gradually (lambda-assignment)
+    "PLR0913",  # 7 sites at adoption, fix gradually (too-many-parameters)
+    "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)
+    "RUF005",  # 6 sites at adoption, fix gradually (collection-literal-concatenation)
+    "B023",  # 6 sites at adoption, fix gradually (function-uses-loop-variable)
+    "PTH107",  # 6 sites at adoption, fix gradually (os-remove)
+    "PLR0915",  # 6 sites at adoption, fix gradually (too-many-statements)
+    "FBT003",  # 5 sites at adoption, fix gradually (boolean-positional-value-in-call)
+    "ANN204",  # 5 sites at adoption, fix gradually (missing-return-annotation-for-special-method)
+    "ICN001",  # 5 sites at adoption, fix gradually (unconventional-import-alias)
+    "PTH207",  # 4 sites at adoption, fix gradually (glob)
+    "ISC004",  # 4 sites at adoption, fix gradually (implicit-string-concatenation-in-collection-literal)
+    "PTH119",  # 4 sites at adoption, fix gradually (os-path-basename)
+    "PTH112",  # 4 sites at adoption, fix gradually (os-path-isdir)
+    "PLW2901",  # 4 sites at adoption, fix gradually (redefined-for-or-with-target)
+    "PLR0912",  # 4 sites at adoption, fix gradually (too-many-branches)
+    "ANN002",  # 4 sites at adoption, fix gradually (unannotated-args)
+    "DTZ005",  # 2 sites at adoption, fix gradually (call-datetime-now-without-tzinfo)
+    "PLW0603",  # 2 sites at adoption, fix gradually (global-statement)
+    "ARG005",  # 2 sites at adoption, fix gradually (unused-lambda-parameter)
+    "E741",  # 1 sites at adoption, fix gradually (ambiguous-variable-name)
+    "E722",  # 1 sites at adoption, fix gradually (bare-except)
+    "FBT002",  # 1 sites at adoption, fix gradually (boolean-positional-parameter-default)
+    "DTZ011",  # 1 sites at adoption, fix gradually (call-date-today)
+    "BLE001",  # 1 sites at adoption, fix gradually (catch-exception-or-base-exception)
+    "S324",  # 1 sites at adoption, fix gradually (hashlib-insecure-hash-function)
+    "SIM108",  # 1 sites at adoption, fix gradually (if-else-assignment-to-same-variable)
+    "RET503",  # 1 sites at adoption, fix gradually (implicit-return)
+    "PERF401",  # 1 sites at adoption, fix gradually (manual-list-comprehension)
+    "EXE001",  # 1 sites at adoption, fix gradually (non-executable-file-with-shebang)
+    "PTH204",  # 1 sites at adoption, fix gradually (os-path-getmtime)
+    "PTH113",  # 1 sites at adoption, fix gradually (os-path-isfile)
+    "S606",  # 1 sites at adoption, fix gradually (start-process-with-no-shell)
+    "EM101",  # 1 sites at adoption, fix gradually (string-literal-in-exception)
+    "SIM105",  # 1 sites at adoption, fix gradually (suppressible-exception)
+    "S311",  # 1 sites at adoption, fix gradually (suspicious-non-cryptographic-random-usage)
+    "S310",  # 1 sites at adoption, fix gradually (suspicious-url-open-usage)
+    "PLR0911",  # 1 sites at adoption, fix gradually (too-many-return-statements)
+    "TRY300",  # 1 sites at adoption, fix gradually (try-consider-else)
+    "S110",  # 1 sites at adoption, fix gradually (try-except-pass)
+    "PLC3002",  # 1 sites at adoption, fix gradually (unnecessary-direct-lambda-call)
+    "ARG002",  # 1 sites at adoption, fix gradually (unused-method-parameter)
+    "F841",  # 1 sites at adoption, fix gradually (unused-variable)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.pyrefly]
+python-version = "3.13"
+project-includes = ["."]
+project-excludes = ["**/.venv", "**/target", "**/tmp", "**/vendor", "**/references", "**/targets"]
+replace-imports-with-any = ["*"]
+
+[dependency-groups]
+dev = [
+    "pyrefly>=1.5.3",
+    "ruff>=0.17.7",
+]

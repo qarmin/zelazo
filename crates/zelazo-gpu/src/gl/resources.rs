@@ -7,14 +7,15 @@ use zelazo_raster_cpu::TurnedPictures;
 use zelazo_scene::{Assets, Command};
 use zelazo_text::FontFace;
 
-use super::media::GlMedia;
-use super::{GlLevel, write_texels};
-use crate::scene::atlas::{Atlas, Bitmap, Glyph, GlyphKey, Lookup, Slot};
-use crate::scene::backdrop::{BACKDROP, Job};
-use crate::scene::big_glyphs::{BigGlyph, BigGlyphs};
-use crate::scene::instances::{AtlasFull, Place, Resources};
-use crate::scene::pixels::{MediaKind, Pixels, level_of};
-use crate::scene::shapes::{PolygonCache, Triangle};
+use super::{GlLevel, media::GlMedia, write_texels};
+use crate::scene::{
+    atlas::{Atlas, Bitmap, Glyph, GlyphKey, Lookup, Slot},
+    backdrop::{BACKDROP, Job},
+    big_glyphs::{BigGlyph, BigGlyphs},
+    instances::{AtlasFull, Place, Resources},
+    pixels::{MediaKind, Pixels, level_of},
+    shapes::{PolygonCache, Triangle},
+};
 
 /// The atlas and the textures as `build_one` sees them for one round of one frame.
 pub(super) struct FrameResources<'a> {

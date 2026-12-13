@@ -1,18 +1,18 @@
 mod curves;
 pub mod image_comparison;
 
-use std::io::ErrorKind;
-use std::path::Path;
+use std::{io::ErrorKind, path::Path};
 
 use maud::Markup;
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, de::Error as _};
 use tokio::fs;
 
-use crate::error::{AppError, IoContext};
-use crate::manifest::read_manifest;
-use crate::pages::template_page;
-use crate::storage::Storage;
+use crate::{
+    error::{AppError, IoContext},
+    manifest::read_manifest,
+    pages::template_page,
+    storage::Storage,
+};
 
 pub const RESULTS_FILE: &str = "template_results.json";
 

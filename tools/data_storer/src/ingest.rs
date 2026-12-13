@@ -1,19 +1,23 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+};
 
 use serde::Serialize;
 use time::OffsetDateTime;
 use tokio::fs;
 
-use crate::comparison::{self, ComparisonMeta, comparison_id, ordered};
-use crate::error::{AppError, IoContext};
-use crate::manifest::Manifest;
-use crate::names::safe_relative_path;
-use crate::screens::{SCREENS_FILE, scan};
-use crate::snapshot::{SnapshotMeta, SnapshotSpec};
-use crate::snapshot_store::{SNAPSHOT_FILE, write_json};
-use crate::storage::{FILES_DIR, Storage};
+use crate::{
+    comparison::{self, ComparisonMeta, comparison_id, ordered},
+    error::{AppError, IoContext},
+    manifest::Manifest,
+    names::safe_relative_path,
+    screens::{SCREENS_FILE, scan},
+    snapshot::{SnapshotMeta, SnapshotSpec},
+    snapshot_store::{SNAPSHOT_FILE, write_json},
+    storage::{FILES_DIR, Storage},
+};
 
 const MAX_SNAPSHOTS_PER_UPLOAD: usize = 50;
 

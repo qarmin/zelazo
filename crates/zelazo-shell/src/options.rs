@@ -1,13 +1,11 @@
 //! What a window is opened with, and how opening or running it fails.
 
-use std::path::PathBuf;
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use zelazo_gpu::GpuError;
 use zelazo_test::HarnessError;
 
-use crate::control::Control;
-use crate::platform::PlatformKind;
+use crate::{control::Control, platform::PlatformKind};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ShellError {

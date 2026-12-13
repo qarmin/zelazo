@@ -4,8 +4,10 @@ use zelazo_app::App;
 use zelazo_test::{HarnessError, Key, KeyOutcome, Modifiers, Selector};
 
 use super::Server;
-use crate::rpc::RpcError;
-use crate::schema::{ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto};
+use crate::{
+    rpc::RpcError,
+    schema::{ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto},
+};
 
 impl From<KeyDto> for Key {
     fn from(key: KeyDto) -> Self {

@@ -1,10 +1,15 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Role, Size, State, Token};
+use zelazo_ir::{
+    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Role, Size, State, Token,
+    tokens::{color, radius},
+};
 
-use crate::style::boxed;
+use crate::{
+    icons::{Glyph, glyph},
+    style::boxed,
+};
 
 type Pick<Msg> = Arc<dyn Fn(usize) -> Msg + Send + Sync>;
 
@@ -22,8 +27,9 @@ pub struct Tabs<'a> {
 /// The size of the icon before a tab's label.
 const TAB_ICON: f32 = 16.0;
 
-/// A close button fits the line of the `×` it shows.
+/// A close button is as tall as its glyph.
 const TAB_CLOSE: f32 = 20.0;
+const TAB_CLOSE_GLYPH: f32 = 14.0;
 
 pub fn tabs<'a>(
     cx: &'a ViewCx,
@@ -206,7 +212,7 @@ impl Tabs<'_> {
                 ..LayoutStyle::default()
             })
             .style(boxed(color::GHOST, None, radius::SM))
-            .child(Element::text(format!("{key}-close-mark"), "×"))
+            .child(glyph(&format!("{key}-close-mark"), Glyph::Close, TAB_CLOSE_GLYPH))
             .on_press(close(index))
     }
 }

@@ -1,8 +1,7 @@
 use tiny_skia::{Pixmap, PixmapRef};
 use zelazo_layout::Rect;
 
-use crate::nearest::place_picked;
-use crate::renderer::Surface;
+use crate::{nearest::place_picked, renderer::Surface};
 
 /// Which pixels along an edge of a picture are drawn.
 #[derive(Clone, Copy, Debug)]

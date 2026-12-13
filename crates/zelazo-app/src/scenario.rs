@@ -2,20 +2,19 @@
 //! place of the real service on the application's clock, so a mocked run is the same every time. Recording is the
 //! other direction: the readings of the live service, written in the same format.
 
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub const SCENARIO_FORMAT: u32 = 1;
 
 /// One answer of the service and when it starts to hold, in milliseconds from the start of the scenario.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step<T> {
     pub at_ms: u64,
     pub value: T,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scenario<T> {
     pub format: u32,

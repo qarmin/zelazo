@@ -4,6 +4,7 @@ usage: build_times.py [--frontend NAME]... [--out FILE]   (default: every fronte
 Every build goes to its own target directory under tmp/build_times/, so a running benchmark's binaries are never touched.
 Run it with nothing else compiling: the numbers are wall time. An edit is a comment appended to the app's main.rs.
 """
+
 import argparse
 import datetime
 import os
@@ -17,8 +18,18 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from frontends import FRONTENDS  # noqa: E402
 
-HEADER = ["toolkit", "date", "clean_dev_s", "dev_edit_s", "dev_edit2_s", "clean_release_s", "release_edit_s",
-          "dev_bin_mb", "release_bin_mb", "packages"]
+HEADER = [
+    "toolkit",
+    "date",
+    "clean_dev_s",
+    "dev_edit_s",
+    "dev_edit2_s",
+    "clean_release_s",
+    "release_edit_s",
+    "dev_bin_mb",
+    "release_bin_mb",
+    "packages",
+]
 
 
 def package_of(manifest):
@@ -68,8 +79,18 @@ def measure(name):
         edited.write_text(original)
     size = lambda profile: round((target / profile / binary).stat().st_size / 1e6)
     packages = len(re.findall(r"^name = ", lock.read_text(), re.MULTILINE))
-    return [name, datetime.date.today().isoformat(), f"{clean_dev:.1f}", f"{dev_edit:.1f}", f"{dev_edit2:.1f}",
-            f"{clean_release:.1f}", f"{release_edit:.1f}", size("debug"), size("release"), packages]
+    return [
+        name,
+        datetime.date.today().isoformat(),
+        f"{clean_dev:.1f}",
+        f"{dev_edit:.1f}",
+        f"{dev_edit2:.1f}",
+        f"{clean_release:.1f}",
+        f"{release_edit:.1f}",
+        size("debug"),
+        size("release"),
+        packages,
+    ]
 
 
 def main():

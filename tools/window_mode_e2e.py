@@ -6,13 +6,14 @@ fail here (tools/mutter_e2e.py checks it under one).
 
 usage: window_mode_e2e.py EDITOR_BINARY WORK_DIR   (DISPLAY must point at an X server, WINIT_X11_SCALE_FACTOR=2)
 """
+
 import os
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import live  # noqa: E402
-from live import fail  # noqa: E402
+import live
+from live import fail
 
 
 def window_of(binary, work, name, args):

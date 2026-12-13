@@ -62,7 +62,7 @@ impl From<SelectorDto> for Selector {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegionDto {
     pub x: u32,
@@ -90,7 +90,7 @@ pub struct TreeParams {
 }
 
 /// What changed on the screen: since the tree given in `before`, otherwise since the last `tree` or `diff` answer.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DiffParams {
     /// A whole (unfiltered) answer of `tree` to compare the screen with.
@@ -124,7 +124,7 @@ pub struct SampleParams {
     pub strip: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SampleStep {
     pub at_ms: u64,
     /// What changed since the step before (for the first one: since before the input), colors included.
@@ -201,7 +201,7 @@ pub struct WaitParams {
     pub advance_ms: Option<u64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitResult {
     /// The node that appeared; none when the wait was for it to go.
     pub key: Option<String>,
@@ -209,14 +209,14 @@ pub struct WaitResult {
     pub applied_messages: usize,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ClockParams {
     /// Move the application clock forward by this many milliseconds and deliver finished tasks.
     pub advance_ms: Option<u64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClockResult {
     pub now_ms: u64,
     pub applied_messages: usize,
@@ -224,7 +224,7 @@ pub struct ClockResult {
 
 /// Switches the theme to a built-in one (`"dark"`, `"light"`), `"system"` (light or dark as the desktop prefers), a
 /// theme file in TOML text, or a theme file by its path; a file with `[light]` and `[dark]` follows the desktop too.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ThemeDto {
     Builtin(String),
@@ -256,7 +256,7 @@ pub struct NodeSetDto {
     pub reset: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetResult {
     pub ok: bool,
     /// The changed node as it is now, without its children.
@@ -264,7 +264,7 @@ pub struct SetResult {
     pub node: Option<Value>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InputResult {
     /// `Debug` text of the message the input produced, when it produced one.
     pub message: Option<String>,
@@ -272,7 +272,7 @@ pub struct InputResult {
     pub outcome: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogEntryDto {
     pub seq: u64,
     pub time_ms: u64,
@@ -283,7 +283,7 @@ pub struct LogEntryDto {
 /// The method only a window answers (`zelazo-shell`); `hello` lists it when the server runs in one.
 pub const WINDOW_METHOD: &str = "window";
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HelloResult {
     pub protocol_format: u32,
     pub window: (u32, u32),
@@ -295,7 +295,7 @@ pub struct HelloResult {
 }
 
 /// A window of the application: the main one, or one it opened (`App::windows`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpenWindow {
     pub id: u32,
@@ -316,13 +316,13 @@ pub struct ScreensParams {
     pub scale: Option<f32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScreenDto {
     pub screen: String,
     pub state: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScreenShotDto {
     pub screen: String,
     pub state: String,
@@ -342,7 +342,7 @@ pub enum ScreensResult {
 }
 
 /// A log as `record` returned it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReplayParams {
     pub log: serde_json::Value,
@@ -356,13 +356,13 @@ pub struct ReplayResult {
 }
 
 /// With `text` the clipboard of this run is set first; the result is what it holds afterwards.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ClipboardParams {
     pub text: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClipboardResult {
     pub text: Option<String>,
 }
@@ -394,7 +394,7 @@ zelazo_ir::named_enum! {
 
 /// `ui`: without `set` it answers the UI state (focus, carets, scroll offsets) in its own format; with `set` it puts
 /// such a state back, which is how a restarted process continues where the old one was.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiParams {
     pub set: Option<Value>,

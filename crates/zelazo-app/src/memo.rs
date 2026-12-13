@@ -1,19 +1,25 @@
 //! Subtrees of the view that are not built again while what they depend on stays: `ViewCx::memo` moves the subtree
 //! out of the last view into the new one, with its handlers, and tells the frame which nodes are the ones it had.
 
-use std::any::Any;
-use std::collections::BTreeMap;
-use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::{
+    any::Any,
+    collections::BTreeMap,
+    hash::{Hash, Hasher},
+    sync::{
+        Arc, LazyLock,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{EventKind, Node, NodeKey, TreeChanges};
 
-use crate::cx::ViewCx;
-use crate::element::{Built, Descendants, Element, ScrollRequest};
-use crate::handlers::{Chunk, Handlers};
+use crate::{
+    cx::ViewCx,
+    element::{Built, Descendants, Element, ScrollRequest},
+    handlers::{Chunk, Handlers},
+};
 
 /// Where a remembered subtree is in the element that holds it.
 #[derive(Debug)]

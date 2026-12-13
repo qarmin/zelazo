@@ -1,14 +1,18 @@
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use zelazo_app::App;
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 
-use crate::scan::{scan, synthetic};
-use crate::{FileTable, Msg, Source};
+use crate::{
+    FileTable, Msg, Source,
+    scan::{scan, synthetic},
+};
 
 pub const USAGE: &str = "usage:
   file_table [--gui] [DIR | --synthetic N] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]

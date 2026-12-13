@@ -1,9 +1,7 @@
 use zelazo_app::{Key, Modifiers};
 use zelazo_ir::NodeKey;
 
-use crate::explore::rules::top_modal;
-use crate::harness::HarnessCore;
-use crate::tree::TreeDump;
+use crate::{explore::rules::top_modal, harness::HarnessCore, tree::TreeDump};
 
 /// How many presses a Tab tour of `tree` takes: one more than the shown, enabled Tab stops of the top modal or the
 /// window, none when there are fewer than two (a lone stop keeps the focus by right).

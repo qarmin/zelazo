@@ -1,5 +1,7 @@
-use zelazo_gpu::SceneFrameStats;
-use zelazo_gpu::gl::{GlFramePresenter, GlHeadless, GlLevel, GlSceneRenderer, GlTarget};
+use zelazo_gpu::{
+    SceneFrameStats,
+    gl::{GlFramePresenter, GlHeadless, GlLevel, GlSceneRenderer, GlTarget},
+};
 use zelazo_ir::{LineCap, NodeKey};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::{Comparison, CpuRenderer, Frame, compare};

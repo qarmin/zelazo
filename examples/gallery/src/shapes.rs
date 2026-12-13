@@ -1,8 +1,9 @@
 //! What a style and a line can draw without a widget: borders of any width, corners left square, rings, arcs, dashes.
 
 use zelazo_app::Element;
-use zelazo_ir::tokens::color;
-use zelazo_ir::{Corners, Dimension, LayoutStyle, Polyline, Size, Style, TextAlign, TextOverflow, TextPlacement};
+use zelazo_ir::{
+    Corners, Dimension, LayoutStyle, Polyline, Size, Style, TextAlign, TextOverflow, TextPlacement, tokens::color,
+};
 
 fn sized(width: f32, height: f32) -> LayoutStyle {
     LayoutStyle {

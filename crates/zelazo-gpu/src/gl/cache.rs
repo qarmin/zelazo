@@ -7,9 +7,11 @@
 //! File format, version 1: `ZGLP`, the version, the binary format, the length of the binary (all little endian
 //! u32), then the binary.
 
-use std::hash::{Hash, Hasher};
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::{
+    hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
+};
 
 use glow::HasContext;
 

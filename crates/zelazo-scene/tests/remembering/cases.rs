@@ -1,5 +1,4 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{
     Dimension, Display, EventKind, FlexDirection, Interaction, Layer, LayoutStyle, Node, NodeKey, Overflow, Role,

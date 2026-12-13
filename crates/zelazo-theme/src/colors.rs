@@ -6,9 +6,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use zelazo_ir::{Code, DataValue, Diagnostic, Diagnostics};
 
-use crate::color::{Color, ColorError};
-use crate::file::Scheme;
-use crate::oklch::{lighter, lightness, mix};
+use crate::{
+    color::{Color, ColorError},
+    file::Scheme,
+    oklch::{lighter, lightness, mix},
+};
 
 pub(crate) enum ColorFailure {
     Invalid(ColorError),

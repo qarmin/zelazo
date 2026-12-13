@@ -1,8 +1,7 @@
 //! Two tapes of the same animation compared node by node: when it moves, where it starts and ends, and how far its
 //! curve strays between, each beyond a tolerance, said in sentences.
 
-use std::collections::BTreeMap;
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 use serde::{Deserialize, Serialize};
 use zelazo_theme::Color;
@@ -148,7 +147,7 @@ impl fmt::Display for Value {
 }
 
 /// One way an animation differs between two tapes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TapeChange {
     /// The tapes were taken at other moments, so nothing else is compared.
@@ -258,7 +257,7 @@ impl fmt::Display for TapeChange {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TapeDiff {
     pub changes: Vec<TapeChange>,
 }

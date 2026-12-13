@@ -1,6 +1,8 @@
 use zelazo_app::Element;
-use zelazo_ir::tokens::{color, typography};
-use zelazo_ir::{Cursor, Role, Style, TextContent, TextDecoration};
+use zelazo_ir::{
+    Cursor, Role, Style, TextContent, TextDecoration,
+    tokens::{color, typography},
+};
 
 use crate::style::token;
 

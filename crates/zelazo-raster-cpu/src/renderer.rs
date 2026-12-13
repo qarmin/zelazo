@@ -7,17 +7,19 @@ use zelazo_scene::{Assets, Command, DisplayList, ImageLevels, Op, Radii, SpanCol
 use zelazo_text::{SharedText, decoration_bars, glyph_origin};
 use zelazo_theme::{Color as ThemeColor, TextRaster, Typography};
 
-use crate::bounds::{KeptBounds, effective_clip, pixel_aligned, reach_of};
-use crate::boxes::{draw_shadow, fill, stroke};
-use crate::clip::Clip;
-use crate::coverage::{CoverageCache, GlyphKey, RingKey, ShapeKey, moves_exactly};
-use crate::frame::{Frame, RenderError};
-use crate::lines::draw_line;
-use crate::media::{Pixels, ScaledImages, draw_media};
-use crate::outlines::Outlines;
-use crate::shapes::{gradient_paint, polyline_path, rounded_corners};
-use crate::turned::TurnedPictures;
-use crate::video::{VideoScaling, draw_nearest};
+use crate::{
+    bounds::{KeptBounds, effective_clip, pixel_aligned, reach_of},
+    boxes::{draw_shadow, fill, stroke},
+    clip::Clip,
+    coverage::{CoverageCache, GlyphKey, RingKey, ShapeKey, moves_exactly},
+    frame::{Frame, RenderError},
+    lines::draw_line,
+    media::{Pixels, ScaledImages, draw_media},
+    outlines::Outlines,
+    shapes::{gradient_paint, polyline_path, rounded_corners},
+    turned::TurnedPictures,
+    video::{VideoScaling, draw_nearest},
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RenderStats {

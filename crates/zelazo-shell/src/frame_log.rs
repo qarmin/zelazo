@@ -30,7 +30,7 @@ pub struct FrameRecord {
 }
 
 /// What `window` with `frames: true` answers.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FramePacing {
     pub frames: usize,

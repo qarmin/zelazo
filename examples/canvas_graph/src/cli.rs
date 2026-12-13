@@ -1,10 +1,12 @@
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 
-use crate::Editor;
-use crate::graph::Graph;
+use crate::{Editor, graph::Graph};
 
 pub const USAGE: &str = "usage:
   canvas_graph [--gui] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]

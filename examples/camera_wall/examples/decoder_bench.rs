@@ -1,6 +1,6 @@
 //! Decodes a recorded MJPEG stream in every output and prints the time per frame, for comparing machines and options.
 //!
-//! usage: decoder_bench RECORDING [ROUNDS]
+//! usage: `decoder_bench` RECORDING [ROUNDS]
 //! The recording holds per frame a little-endian u32 length followed by one JPEG
 //! (length-prefixed frames, one after another).
 #![allow(clippy::print_stdout, clippy::print_stderr)]

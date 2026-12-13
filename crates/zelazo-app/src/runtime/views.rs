@@ -4,11 +4,13 @@
 use zelazo_ir::{Capitalize, EventKind, NodeKey, TreeChanges, Value};
 
 use super::{App, Runtime};
-use crate::cx::{FocusField, LaidReads, LaidSizes, starts_sentence};
-use crate::element::{Built, ScrollRequest};
-use crate::event::EventData;
-use crate::log::Source;
-use crate::ui::UiStore;
+use crate::{
+    cx::{FocusField, LaidReads, LaidSizes, starts_sentence},
+    element::{Built, ScrollRequest},
+    event::EventData,
+    log::Source,
+    ui::UiStore,
+};
 
 /// How often telling the application the rows in view may change them again within one rebuild.
 const MAX_VISIBLE_ROUNDS: usize = 8;

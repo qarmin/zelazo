@@ -87,3 +87,91 @@ The states pages of `examples/gallery` (`States`, `More states`) show look probl
 ## Housekeeping
 
 - The `rust-setup` template still lists the lint `from_iter_instead_of_collect`, which clippy removed.
+
+## Lints to fix gradually
+
+These clippy lints are set to `allow` in `Cargo.toml` because they fire in code that predates the lint set. Fix the sites, then delete the line from the list (counts are from the time of adoption).
+
+- `format_push_string`: 10 sites
+- `many_single_char_names`: 10 sites
+- `while_float`: 5 sites
+- `doc_markdown`: 4 sites
+- `tuple_array_conversions`: 3 sites
+- `inline_always`: 3 sites
+- `single_option_map`: 3 sites
+- `derive_partial_eq_without_eq`: 3 sites
+- `single_match_else`: 3 sites
+
+## Python lints to fix gradually
+
+These ruff rules are in the `ignore` list of `pyproject.toml` because they fire in code that predates the rule set. Fix the sites, then delete the line from the list (counts are from the time of adoption).
+
+- `ANN001` (unannotated-parameter): 387 sites
+- `ANN201` (missing-return-annotation-for-public-function): 176 sites
+- `PTH118` (os-path-join): 117 sites
+- `S603` (subprocess-without-shell-equals-true): 73 sites
+- `PLR2004` (magic-value-comparison): 61 sites
+- `PTH123` (builtin-open): 60 sites
+- `S607` (start-process-with-partial-path): 52 sites
+- `E501` (line-too-long): 35 sites
+- `CPY001` (missing-copyright-notice): 35 sites
+- `INP001` (implicit-namespace-package): 34 sites
+- `ANN202` (missing-return-annotation-for-private-function): 33 sites
+- `PTH110` (os-path-exists): 27 sites
+- `PTH120` (os-path-dirname): 22 sites
+- `PLW1510` (subprocess-run-without-check): 21 sites
+- `SIM115` (open-file-without-context-manager): 20 sites
+- `PTH100` (os-path-abspath): 17 sites
+- `PTH103` (os-makedirs): 13 sites
+- `B905` (zip-without-explicit-strict): 12 sites
+- `TRY003` (raise-exception-with-message): 10 sites
+- `EM102` (f-string-in-exception): 9 sites
+- `C901` (complex-structure): 8 sites
+- `PTH208` (os-listdir): 8 sites
+- `E731` (lambda-assignment): 7 sites
+- `PLR0913` (too-many-parameters): 7 sites
+- `PLR0917` (too-many-positional-parameters): 7 sites
+- `RUF005` (collection-literal-concatenation): 6 sites
+- `B023` (function-uses-loop-variable): 6 sites
+- `PTH107` (os-remove): 6 sites
+- `PLR0915` (too-many-statements): 6 sites
+- `FBT003` (boolean-positional-value-in-call): 5 sites
+- `ANN204` (missing-return-annotation-for-special-method): 5 sites
+- `ICN001` (unconventional-import-alias): 5 sites
+- `PTH207` (glob): 4 sites
+- `ISC004` (implicit-string-concatenation-in-collection-literal): 4 sites
+- `PTH119` (os-path-basename): 4 sites
+- `PTH112` (os-path-isdir): 4 sites
+- `PLW2901` (redefined-for-or-with-target): 4 sites
+- `PLR0912` (too-many-branches): 4 sites
+- `ANN002` (unannotated-args): 4 sites
+- `DTZ005` (call-datetime-now-without-tzinfo): 2 sites
+- `PLW0603` (global-statement): 2 sites
+- `ARG005` (unused-lambda-parameter): 2 sites
+- `E741` (ambiguous-variable-name): 1 sites
+- `E722` (bare-except): 1 sites
+- `FBT002` (boolean-positional-parameter-default): 1 sites
+- `DTZ011` (call-date-today): 1 sites
+- `BLE001` (catch-exception-or-base-exception): 1 sites
+- `S324` (hashlib-insecure-hash-function): 1 sites
+- `SIM108` (if-else-assignment-to-same-variable): 1 sites
+- `RET503` (implicit-return): 1 sites
+- `PERF401` (manual-list-comprehension): 1 sites
+- `EXE001` (non-executable-file-with-shebang): 1 sites
+- `PTH204` (os-path-getmtime): 1 sites
+- `PTH113` (os-path-isfile): 1 sites
+- `S606` (start-process-with-no-shell): 1 sites
+- `EM101` (string-literal-in-exception): 1 sites
+- `SIM105` (suppressible-exception): 1 sites
+- `S311` (suspicious-non-cryptographic-random-usage): 1 sites
+- `S310` (suspicious-url-open-usage): 1 sites
+- `PLR0911` (too-many-return-statements): 1 sites
+- `TRY300` (try-consider-else): 1 sites
+- `S110` (try-except-pass): 1 sites
+- `PLC3002` (unnecessary-direct-lambda-call): 1 sites
+- `ARG002` (unused-method-parameter): 1 sites
+- `F841` (unused-variable): 1 sites
+
+## Python type checking
+
+- `uv run pyrefly check` reports 112 errors (count at adoption of pyrefly); fix them and keep it at zero.

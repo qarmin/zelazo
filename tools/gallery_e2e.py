@@ -4,6 +4,7 @@ within glyph-edge tolerance with the GPU) with no diagnostics. Also opens the dr
 
 usage: gallery_e2e.py GALLERY_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
 """
+
 import base64
 import os
 import subprocess
@@ -11,8 +12,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from live import fail, wait  # noqa: E402
-import live  # noqa: E402
+import live
+from live import fail, wait
 
 TITLE = "zelazo gallery"
 PAGES = ["Controls", "Pickers", "Data", "Chart", "Layout", "Dock", "Shapes"]
@@ -21,6 +22,7 @@ PAGES = ["Controls", "Pickers", "Data", "Chart", "Layout", "Dock", "Shapes"]
 def main(binary, work):
     process, call = live.launch(binary, work, "gallery", [])
     try:
+
         def rect(key):
             node = next((n for n in call("tree")["nodes"] if n["key"] == key), None)
             return node and node["rect"]
@@ -41,11 +43,14 @@ def main(binary, work):
             with open(png, "wb") as file:
                 file.write(base64.b64decode(call("screenshot")["data_base64"]))
             reference = subprocess.run(["convert", png, "-depth", "8", "rgb:-"], check=True, capture_output=True).stdout
-            shown = subprocess.run(["import", "-window", "root", "-crop", f"{width}x{height}+0+0", "-depth", "8", "rgb:-"],
-                                   check=True, capture_output=True).stdout
+            shown = subprocess.run(
+                ["import", "-window", "root", "-crop", f"{width}x{height}+0+0", "-depth", "8", "rgb:-"],
+                check=True,
+                capture_output=True,
+            ).stdout
             deltas = [abs(a - b) for a, b in zip(shown, reference)]
             worst = max(deltas)
-            share = 100.0 * sum(1 for i in range(0, len(deltas), 3) if max(deltas[i:i + 3]) > 24) / (width * height)
+            share = 100.0 * sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > 24) / (width * height)
             exact = counters["renderer"] == "cpu"
             if (exact and worst > 0) or worst > 96 or share > 1.0:
                 subprocess.run(["import", "-window", "root", os.path.join(work, f"shown-{step}.png")], check=False)
@@ -58,13 +63,28 @@ def main(binary, work):
         subprocess.check_call(["xdotool", "windowfocus", window_id])
 
         def click(box, dx=8, dy=8):
-            subprocess.check_call(["xdotool", "mousemove", "--window", window_id, str(int((box["x"] + dx) * scale)),
-                                   str(int((box["y"] + dy) * scale)), "click", "1"])
+            subprocess.check_call(
+                [
+                    "xdotool",
+                    "mousemove",
+                    "--window",
+                    window_id,
+                    str(int((box["x"] + dx) * scale)),
+                    str(int((box["y"] + dy) * scale)),
+                    "click",
+                    "1",
+                ]
+            )
 
         for index, page in enumerate(PAGES):
             click(rect(f"pages-tab-{index}"))
-            wait(lambda: any(n["key"] == f"pages-tab-{index}" and n.get("state", {}).get("selected")
-                             for n in call("tree")["nodes"]), f"the {page} tab")
+            wait(
+                lambda: any(
+                    n["key"] == f"pages-tab-{index}" and n.get("state", {}).get("selected")
+                    for n in call("tree")["nodes"]
+                ),
+                f"the {page} tab",
+            )
             diagnostics = call("diagnostics")
             if diagnostics:
                 fail(f"{page}: {diagnostics}")
@@ -86,8 +106,10 @@ def main(binary, work):
         wait(lambda: rect("dock-drop") is not None, "the drop preview while dragging")
         subprocess.check_call(["xdotool", "mouseup", "1"])
         wait(lambda: rect("dock-group-00") is not None and rect("dock-drop") is None, "the files group to split")
-        if not any(n["key"] == "dock-tab-notes" and n["rect"]["y"] > files["y"] + files["height"] / 3
-                   for n in call("tree")["nodes"]):
+        if not any(
+            n["key"] == "dock-tab-notes" and n["rect"]["y"] > files["y"] + files["height"] / 3
+            for n in call("tree")["nodes"]
+        ):
             fail("the notes tab is not in the lower half of the left column")
         worst, share = screen_matches("dock-moved")
         print(f"ok     a tab dragged in the window lands in a new group (worst {worst})")

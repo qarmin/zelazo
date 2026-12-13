@@ -2,15 +2,16 @@
 //! animator sits between the built list and the renderers, keyed by node and part, and samples on the clock it is
 //! given, so tests drive it with a manual clock and an idle window gets no frames once every transition ended.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use zelazo_ir::NodeKey;
 use zelazo_theme::{Color, Curve, Motion};
 
-use crate::list::DisplayList;
-use crate::op::{Command, Op, Part};
-use crate::watch::{Traits, Watch};
+use crate::{
+    list::DisplayList,
+    op::{Command, Op, Part},
+    watch::{Traits, Watch},
+};
 
 /// How often a running transition asks for a frame.
 pub const FRAME_MS: u64 = 16;

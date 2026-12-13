@@ -70,7 +70,7 @@ fn patched(node: &mut Node, patch: &Value) -> Result<(), String> {
 /// Changes to nodes made from outside the application (the `set` of the control protocol), kept by node key and
 /// applied again to every view the application builds, until they are taken back. A development aid for trying a
 /// padding, a color or a text on the running application; the view stays the only source of the tree.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Overrides {
     patches: BTreeMap<NodeKey, Vec<Value>>,
 }

@@ -64,8 +64,10 @@ def ms(us):
 def describe(label, pacing):
     records = pacing["records"]
     span = records[-1]["at_ms"] - records[0]["at_ms"] if records else 0
-    lines = [f"{label}: {pacing['frames']} frames in {span} ms, interval median {ms(pacing['median_interval_us'])} ms, "
-             f"slowest {ms(pacing['slowest_interval_us'])} ms, {pacing['late_frames']} late"]
+    lines = [
+        f"{label}: {pacing['frames']} frames in {span} ms, interval median {ms(pacing['median_interval_us'])} ms, "
+        f"slowest {ms(pacing['slowest_interval_us'])} ms, {pacing['late_frames']} late"
+    ]
     median = pacing["median_interval_us"]
     start = records[0]["at_ms"] if records else 0
     for record in records:
@@ -74,10 +76,12 @@ def describe(label, pacing):
             continue
         stages = record["stages"]
         gpu = f", gpu {ms(record['gpu_us'])}" if record.get("gpu_us") is not None else ""
-        lines.append(f"  late at {record['at_ms'] - start} ms: {ms(interval)} ms after the one before (view "
-                     f"{ms(stages['view_us'])}, layout {ms(stages['layout_us'])}, scene {ms(stages['scene_us'])}, "
-                     f"raster {ms(stages['raster_us'])}, paint {ms(record['paint_us'])}, "
-                     f"present {ms(record['present_us'])}{gpu})")
+        lines.append(
+            f"  late at {record['at_ms'] - start} ms: {ms(interval)} ms after the one before (view "
+            f"{ms(stages['view_us'])}, layout {ms(stages['layout_us'])}, scene {ms(stages['scene_us'])}, "
+            f"raster {ms(stages['raster_us'])}, paint {ms(record['paint_us'])}, "
+            f"present {ms(record['present_us'])}{gpu})"
+        )
     return lines
 
 

@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use axum::Router;
-use axum::extract::DefaultBodyLimit;
-use axum::routing::{delete, get, put};
+use axum::{
+    Router,
+    extract::DefaultBodyLimit,
+    routing::{delete, get, put},
+};
 
-use crate::storage::Storage;
-use crate::{api, files, pages, upload};
+use crate::{api, files, pages, storage::Storage, upload};
 
 #[derive(Clone)]
 pub struct AppState {

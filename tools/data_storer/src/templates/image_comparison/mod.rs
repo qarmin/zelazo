@@ -1,19 +1,24 @@
-use std::collections::{BTreeMap, HashSet, VecDeque};
-use std::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::{fs, thread};
+use std::{
+    collections::{BTreeMap, HashSet, VecDeque},
+    fs,
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
+};
 
 use maud::{Markup, PreEscaped, html};
 use percent_encoding::utf8_percent_encode;
 use serde::{Deserialize, Serialize};
 
-use crate::error::AppError;
-use crate::names::safe_relative_path;
-use crate::pages::{PATH_SEGMENT, tag_style};
-use crate::rgba::RgbaImage;
-use crate::tapes::{MAX_CURVES, MAX_MOMENTS, MotionCurve};
-use crate::thumbnail::{MAX_DECODE_BYTES, decode_image, is_raster};
+use crate::{
+    error::AppError,
+    names::safe_relative_path,
+    pages::{PATH_SEGMENT, tag_style},
+    rgba::RgbaImage,
+    tapes::{MAX_CURVES, MAX_MOMENTS, MotionCurve},
+    thumbnail::{MAX_DECODE_BYTES, decode_image, is_raster},
+};
 
 mod cards;
 mod compare;
@@ -22,10 +27,12 @@ mod stats;
 #[cfg(test)]
 mod tests;
 
-use self::cards::{changed_card, failed_card, pager, resized_card, tile};
-use self::compare::compare_all;
 pub use self::page::render;
-use self::stats::{Counts, Stats, delta_percent, href, percent, size_text, thumbnail_path};
+use self::{
+    cards::{changed_card, failed_card, pager, resized_card, tile},
+    compare::compare_all,
+    stats::{Counts, Stats, delta_percent, href, percent, size_text, thumbnail_path},
+};
 
 const STYLE: &str = include_str!("../../assets/comparison.css");
 const SCRIPT: &str = include_str!("../../assets/comparison.js");

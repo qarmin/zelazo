@@ -3,9 +3,11 @@ use std::sync::Arc;
 use zelazo_theme::Typography;
 
 use super::{TextEngine, lines};
-use crate::quick::{Expected, SAMPLES, qualifies, sample_widths};
-use crate::shaped::{ContentWidths, ShapedText};
-use crate::style::StyleKey;
+use crate::{
+    quick::{Expected, SAMPLES, qualifies, sample_widths},
+    shaped::{ContentWidths, ShapedText},
+    style::StyleKey,
+};
 
 impl TextEngine {
     /// `text` on one line per paragraph.

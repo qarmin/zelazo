@@ -1,26 +1,31 @@
 //! OpenGL contexts through EGL: one that presents to a window and one without a window, for tests and screenshots.
 
-use std::ffi::CStr;
-use std::num::NonZeroU32;
-use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex, PoisonError};
-use std::thread::ThreadId;
+use std::{
+    ffi::CStr,
+    num::NonZeroU32,
+    path::{Path, PathBuf},
+    sync::{Condvar, Mutex, PoisonError},
+    thread::ThreadId,
+};
 
 use glow::HasContext;
-use glutin::api::egl::config::Config;
-use glutin::api::egl::context::{NotCurrentContext, PossiblyCurrentContext};
-use glutin::api::egl::device::Device;
-use glutin::api::egl::display::Display;
-use glutin::api::egl::surface::Surface;
-use glutin::config::{Api, ConfigSurfaceTypes, ConfigTemplateBuilder, GlConfig};
-use glutin::context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentGlContext, Version};
-use glutin::display::GlDisplay;
-use glutin::surface::{GlSurface, PbufferSurface, Rect, SurfaceAttributesBuilder, WindowSurface};
+use glutin::{
+    api::egl::{
+        config::Config,
+        context::{NotCurrentContext, PossiblyCurrentContext},
+        device::Device,
+        display::Display,
+        surface::Surface,
+    },
+    config::{Api, ConfigSurfaceTypes, ConfigTemplateBuilder, GlConfig},
+    context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentGlContext, Version},
+    display::GlDisplay,
+    surface::{GlSurface, PbufferSurface, Rect, SurfaceAttributesBuilder, WindowSurface},
+};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawWindowHandle};
 
 use super::{DmaBufImporter, GlLevel};
-use crate::error::GpuError;
-use crate::rects::PixelRect;
+use crate::{error::GpuError, rects::PixelRect};
 
 /// What EGL is asked for to get a context of `level`.
 fn api(level: GlLevel) -> (Api, ContextApi) {
@@ -183,6 +188,7 @@ pub struct GlWindow<W> {
 
 // SAFETY: a context that is current is bound to its thread, and `make_current` refuses any other thread until `park`
 // released it on the first; the function table in `gl` is plain addresses, and what remains is `Send` by itself.
+#[expect(clippy::non_send_fields_in_send_ty, reason = "see the comment above")]
 unsafe impl<W: Send> Send for GlWindow<W> {}
 
 impl<W: HasWindowHandle + HasDisplayHandle> GlWindow<W> {

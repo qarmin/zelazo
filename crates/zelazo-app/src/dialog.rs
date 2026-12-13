@@ -3,9 +3,7 @@
 //! No dependency and no window-system code: the chooser is a child process, so it blocks the calling thread and belongs
 //! in `Task::run` / `Task::pick_files`. Where neither tool is installed the answer is `Err(DialogError::NoBackend)`.
 
-use std::ffi::OsString;
-use std::path::PathBuf;
-use std::process::Command;
+use std::{ffi::OsString, path::PathBuf, process::Command};
 
 use crate::Task;
 

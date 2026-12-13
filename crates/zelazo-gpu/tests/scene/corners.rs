@@ -1,5 +1,7 @@
-use crate::common_corners::{CORNER_PIXELS, CORNER_TOLERANCE, corners};
-use crate::fixture::bench;
+use crate::{
+    common_corners::{CORNER_PIXELS, CORNER_TOLERANCE, corners},
+    fixture::bench,
+};
 
 #[test]
 fn small_round_corners_cover_their_pixels_as_the_reference_does() {

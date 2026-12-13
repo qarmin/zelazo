@@ -4,7 +4,7 @@ use zelazo_protocol::Server;
 use zelazo_test::Harness;
 use zelazo_widgets::{ElementExt, button, checkbox, column, text_input};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     Name(String),
     Agree(bool),

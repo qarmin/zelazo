@@ -1,5 +1,7 @@
-use std::marker::PhantomData;
-use std::sync::{Arc, LazyLock};
+use std::{
+    marker::PhantomData,
+    sync::{Arc, LazyLock},
+};
 
 use zelazo_app::{App, Driven, Modifiers, TextMetrics};
 use zelazo_ir::{Code, NodeKey, Severity};
@@ -10,11 +12,9 @@ use zelazo_text::SharedText;
 use zelazo_theme::{Color, Typography};
 use zelazo_video::RenderDevice;
 
-use crate::error::HarnessError;
-use crate::selector::Selector;
-use crate::tree::DamageKind;
-use crate::video::HarnessAssets;
-use crate::window_stats::WindowStats;
+use crate::{
+    error::HarnessError, selector::Selector, tree::DamageKind, video::HarnessAssets, window_stats::WindowStats,
+};
 
 /// One text engine for every harness of the process: the embedded fonts are registered once and shaped text is cached
 /// across tests. Shaping does not depend on what is cached, so sharing cannot change a pixel.

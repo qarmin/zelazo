@@ -10,8 +10,7 @@ use zelazo_ir::{Node, NodeKey, Pan};
 use zelazo_layout::{Drawn, Layout, NodeLayout, Point, Rect};
 use zelazo_scene::DisplayList;
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
+use crate::{error::HarnessError, harness::HarnessCore};
 
 /// How often a spring moves, on the application's clock.
 const FRAME_MS: u64 = 16;

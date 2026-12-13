@@ -2,8 +2,7 @@ use zelazo_app::Composition;
 use zelazo_ir::{NodeKey, Role};
 use zelazo_layout::Rect;
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
+use crate::{HarnessError, harness::HarnessCore};
 
 impl HarnessCore {
     /// The focused node when text can be composed in it: a text field that is not disabled.

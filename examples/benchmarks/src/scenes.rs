@@ -2,15 +2,18 @@
 //! boxes changing color, a moving chart and four video streams of 1080p60 or 2160p30. Animated ones change on every tick of the clock.
 
 use zelazo_app::{Element, ViewCx};
-use zelazo_ir::tokens::color;
 use zelazo_ir::{
     Dimension, Display, Edges, FlexDirection, Grid, Justify, LayoutStyle, Position, Size, Style, Token, Track,
+    tokens::color,
 };
 use zelazo_text_core::Editor;
 use zelazo_widgets::{Series, code_editor, line_chart, progress_bar};
 
-use crate::cases::{self, Fixtures};
-use crate::{Msg, video};
+use crate::{
+    Msg,
+    cases::{self, Fixtures},
+    video,
+};
 
 zelazo_ir::named_enum! {
     /// What one run measures, in the order they run.
