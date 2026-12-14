@@ -22,17 +22,19 @@ protocol = ["dep:zelazo-protocol"]
 svg = ["dep:zelazo-svg"]
 # Fluent translations (`zelazo::i18n`).
 i18n = ["dep:zelazo-i18n"]
+# The GPU renderers (`zelazo::gpu`); `wgpu` and `glow` turn it on.
+gpu = ["dep:zelazo-gpu"]
 # Mock mode of the application crate: `Scenario` replayed in place of the machine.
 mock = ["zelazo-app/mock"]
 # The features below are those of `zelazo-shell` of the same name, and turn `shell` on.
-wgpu = ["shell", "zelazo-shell/wgpu"]
-glow = ["shell", "zelazo-shell/glow"]
+wgpu = ["shell", "zelazo-shell/wgpu", "gpu", "zelazo-gpu/wgpu"]
+glow = ["shell", "zelazo-shell/glow", "gpu", "zelazo-gpu/glow"]
 cpu = ["shell", "zelazo-shell/cpu"]
 clipboard = ["shell", "zelazo-shell/clipboard"]
 x11 = ["shell", "zelazo-shell/x11"]
 wayland = ["shell", "zelazo-shell/wayland"]
 wayland-csd = ["shell", "zelazo-shell/wayland-csd"]
-system-fonts = ["shell", "zelazo-shell/system-fonts"]
+system-fonts = ["shell", "zelazo-shell/system-fonts", "zelazo-text/system-fonts"]
 accessibility = ["shell", "zelazo-shell/accessibility"]
 system-preferences = ["shell", "zelazo-shell/system-preferences"]
 hotpatch = ["shell", "zelazo-shell/hotpatch"]
@@ -43,6 +45,8 @@ tiff = ["zelazo-raster-cpu/tiff"]
 
 [dependencies]
 zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
+zelazo-behavior = { path = "../zelazo-behavior", version = "0.1.0" }
+zelazo-gpu = { path = "../zelazo-gpu", version = "0.1.0", default-features = false, optional = true }
 zelazo-i18n = { path = "../zelazo-i18n", version = "0.1.0", optional = true }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-layout = { path = "../zelazo-layout", version = "0.1.0" }
@@ -52,7 +56,10 @@ zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }
 zelazo-shell = { path = "../zelazo-shell", version = "0.1.0", default-features = false, optional = true }
 zelazo-svg = { path = "../zelazo-svg", version = "0.1.0", optional = true }
 zelazo-test = { path = "../zelazo-test", version = "0.1.0", optional = true }
+zelazo-text = { path = "../zelazo-text", version = "0.1.0" }
+zelazo-text-core = { path = "../zelazo-text-core", version = "0.1.0" }
 zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
+zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 zelazo-widgets = { path = "../zelazo-widgets", version = "0.1.0" }
 
 [lints]

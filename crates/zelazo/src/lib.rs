@@ -2,6 +2,9 @@
 //! that decide which of them and which of their optional parts are built.
 
 pub use zelazo_app as app;
+pub use zelazo_behavior as behavior;
+#[cfg(feature = "gpu")]
+pub use zelazo_gpu as gpu;
 #[cfg(feature = "i18n")]
 pub use zelazo_i18n as i18n;
 pub use zelazo_ir as ir;
@@ -16,7 +19,10 @@ pub use zelazo_shell as shell;
 pub use zelazo_svg as svg;
 #[cfg(feature = "test")]
 pub use zelazo_test as test;
+pub use zelazo_text as text;
+pub use zelazo_text_core as text_core;
 pub use zelazo_theme as theme;
+pub use zelazo_video as video;
 pub use zelazo_widgets as widgets;
 
 /// What an application hands to the renderers while it runs: pictures changed from any thread and SVG icons.

@@ -1553,6 +1553,7 @@ checksum = "413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514"
 dependencies = [
  "displaydoc",
  "icu_locale_core",
+ "log",
  "serde",
  "stable_deref_trait",
  "writeable",
@@ -4722,6 +4723,8 @@ name = "zelazo"
 version = "0.1.0"
 dependencies = [
  "zelazo-app",
+ "zelazo-behavior",
+ "zelazo-gpu",
  "zelazo-i18n",
  "zelazo-ir",
  "zelazo-layout",
@@ -4731,7 +4734,10 @@ dependencies = [
  "zelazo-shell",
  "zelazo-svg",
  "zelazo-test",
+ "zelazo-text",
+ "zelazo-text-core",
  "zelazo-theme",
+ "zelazo-video",
  "zelazo-widgets",
 ]
 
@@ -5104,6 +5110,7 @@ version = "0.1.0"
 dependencies = [
  "fontique",
  "harfrust",
+ "icu_provider",
  "icu_segmenter",
  "parley",
  "rustc-hash 2.1.4",

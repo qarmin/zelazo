@@ -160,6 +160,9 @@ impl Button<'_> {
                 ..LayoutStyle::default()
             })
             .style(zelazo_ir::Style::default().text_overflow(TextOverflow::Ellipsis));
+        if self.disabled {
+            style.effects.opacity = Some(DISABLED_OPACITY_PERCENT);
+        }
         let node = Element::new(self.key, Role::Button)
             .named(self.label)
             .state(State {
@@ -176,6 +179,9 @@ impl Button<'_> {
         self.build().on_press(msg)
     }
 }
+
+/// A disabled button is drawn faded, so it reads as inactive even in a ghost style that has no fill.
+const DISABLED_OPACITY_PERCENT: u8 = 40;
 
 fn filled(fill: &'static str, foreground: &'static str) -> zelazo_ir::Style {
     let mut style = boxed(fill, None, radius::SM);
