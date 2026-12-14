@@ -366,6 +366,34 @@ async fn snapshots_are_filtered_by_source_author_and_property() {
 }
 
 #[tokio::test]
+async fn modes_keep_two_snapshots_of_one_revision_apart_and_are_filtered_by_any_property() {
+    let (app, _storage, _dir) = test_app(10 << 20).await;
+    let (base, _) = two_versions();
+    let manifest = json!({"version": 2, "auto_compare": false, "snapshots": [
+        {"dir": "a", "rev": "r1", "implementation": "ui", "modes": {"theme": "dark"}, "properties": {"window": "1100x900"}},
+        {"dir": "b", "rev": "r1", "implementation": "ui", "modes": {"theme": "light"}, "properties": {"window": "1100x900"}}]});
+    send_snapshots(&app, "ui", &manifest, &[("a/x.png", &base), ("b/x.png", &base)]).await;
+
+    let all = json_of(&app, "/api/projects/ui/snapshots").await;
+    let dark = json_of(&app, "/api/projects/ui/snapshots?prop.theme=dark").await;
+    let both = json_of(&app, "/api/projects/ui/snapshots?prop.theme=light&prop.window=1100x900").await;
+    let none = json_of(&app, "/api/projects/ui/snapshots?prop.theme=light&prop.window=other").await;
+    let grouped = json_of(&app, "/api/projects/ui/snapshots?group_by=theme").await;
+    let page = text_of(&app, "/projects/ui?tab=commits&prop.theme=dark&group_by=theme").await;
+
+    assert_eq!(all.as_array().unwrap().len(), 2);
+    assert_eq!(dark.as_array().unwrap().len(), 1);
+    assert_eq!(dark[0]["id"], "ui--r1--theme-dark");
+    assert_eq!(dark[0]["properties"]["theme"], "dark");
+    assert_eq!(both[0]["id"], "ui--r1--theme-light");
+    assert!(none.as_array().unwrap().is_empty());
+    assert_eq!(grouped["dark"].as_array().unwrap().len(), 1);
+    assert_eq!(grouped["light"].as_array().unwrap().len(), 1);
+    assert!(page.contains("theme = dark"));
+    assert!(!page.contains("ui--r1--theme-light"));
+}
+
+#[tokio::test]
 async fn an_invalid_upload_of_the_original_format_stores_nothing() {
     let (app, _storage, dir) = test_app(10 << 20).await;
     let (base, _) = two_versions();

@@ -1,12 +1,13 @@
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
+    api::props_of_query,
     app::AppState,
     error::AppError,
     manifest::MANIFEST_FILE,
@@ -32,6 +33,11 @@ pub struct PageQuery {
     pub branch: Option<String>,
     pub min_screens: Option<String>,
     pub property: Option<String>,
+    /// A property key: the snapshot list is grouped by its value.
+    pub group_by: Option<String>,
+    /// Every `prop.<key>=<value>` of the query.
+    #[serde(skip)]
+    pub props: BTreeMap<String, String>,
 }
 
 pub struct ListingEntry {
@@ -74,8 +80,10 @@ pub async fn index(State(state): State<AppState>) -> Result<Markup, AppError> {
 pub async fn project(
     State(state): State<AppState>,
     Path(project): Path<String>,
-    Query(query): Query<PageQuery>,
+    RawQuery(raw): RawQuery,
+    Query(mut query): Query<PageQuery>,
 ) -> Result<Markup, AppError> {
+    query.props = props_of_query(raw.as_deref());
     project_page(&state, &project, &query).await
 }
 

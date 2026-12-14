@@ -143,6 +143,7 @@ One request still: a zip with a `data_storer.json` of `"version": 2` and a direc
 | `branch` | informative only (a branch moves, so it never identifies a snapshot). |
 | `author`, `source` (`ci`, `manual`, `agent`) | declared by the sender and not verified (there is no authentication); shown and filterable. |
 | `rev_date` | RFC 3339 date of the commit; orders the snapshots. Without it the moment of upload, and the order in the manifest breaks ties. |
+| `modes` | free-form `key: value` pairs that are part of the snapshot's identity: the same `rev` sent with `{"theme": "dark"}` and with `{"theme": "light"}` gives two snapshots (ids get a `--theme-dark` suffix), each pairs, moves tags and is pruned only among snapshots with the same modes. They are also listed in `properties`. Without `modes` nothing changes. |
 | `properties` | any `key: value` (system, renderer, scale, theme, merge request); shown on the comparison, filterable by `key` or `key:value`. A comparison warns when a key the two sides share has different values. |
 
 An optional `screens.json` inside a snapshot's directory describes screens: `{"home/main": {"tags": ["unstable"], "note": "...", "error": "...", "links": [["log", "https://..."]]}}` - `error` marks a screen that could not be rendered (it may have no image).
@@ -175,7 +176,7 @@ An optional `screens.json` inside a snapshot's directory describes screens: `{"h
 
 `keep` limits the snapshots **without a tag** per implementation after an upload; tagged snapshots are never pruned automatically. `mode` must be `history`.
 
-The project page opens with the comparisons as tiles (favourites first), each with a picture of the screen that changed most, its counts, a star and delete. Below, in a folded section, the snapshots are listed in **Releases** (with a tag) and **Commits**, with filters (author, source, implementation, branch, screens, property, text); select two and **Compare**; and deleting a snapshot deletes the comparisons that use it (the page lists them first).
+The project page opens with the comparisons as tiles (favourites first), each with a picture of the screen that changed most, its counts, a star and delete. Below, in a folded section, the snapshots are listed in **Releases** (with a tag) and **Commits**, with filters (author, source, implementation, branch, screens, one select per property key present in the snapshots (`?prop.theme=dark`), property, text) and `group_by` a property; select two and **Compare**; and deleting a snapshot deletes the comparisons that use it (the page lists them first).
 
 An upload of the original format (the `image-comparison` template below) into a `history` project is converted at once into two snapshots (`before` and `after` labels as their `rev`, a version-like label also as `tag`) and their comparison; the stored uploads of the original format were migrated at server start into snapshots (a hard-link backup of the project is in `<data-dir>/.backup/<time>/`), and their old addresses redirect to the comparison. `single` projects are never touched.
 
@@ -201,7 +202,7 @@ An upload of the original format (the `image-comparison` template below) into a 
 | `GET /api/projects/<project>/uploads` | uploads of a project, newest first |
 | `GET /api/projects/<project>/uploads/<id or latest>/thumbnail` | the upload thumbnail |
 | `DELETE /api/projects/<project>/uploads/<id>` | delete an upload |
-| `GET /api/projects/<project>/snapshots` | snapshots, newest first; filters `rev`, `implementation`, `tag` (a name, `any` or `none`), `branch`, `author`, `source`, `min_screens`, `property=key:value`, `q` (text). `?rev=<hash>&implementation=default` is how a tool asks whether a snapshot is already here |
+| `GET /api/projects/<project>/snapshots` | snapshots, newest first; filters `rev`, `implementation`, `tag` (a name, `any` or `none`), `branch`, `author`, `source`, `min_screens`, `property=key:value`, `prop.<key>=<value>` (any number, all must match; an empty value means "has the key"), `q` (text); `group_by=<key>` answers `{value: [snapshots]}` instead of a list. `?rev=<hash>&implementation=default` is how a tool asks whether a snapshot is already here |
 | `DELETE /api/projects/<project>/snapshots/<id>` | delete a snapshot and the comparisons that use it (`deleted_comparisons`) |
 | `GET /api/projects/<project>/comparisons` | comparisons, newest first, with `headline` (counts and `max_percent`) and `thumbnail` (a picture below the comparison's address; comparisons made before it have none until computed again) |
 | `POST /api/projects/<project>/comparisons` | `{"before": "<id>", "after": "<id>"}` compares two stored snapshots (the older one becomes the "before" side); answers the comparison with its `url` |

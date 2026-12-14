@@ -128,7 +128,11 @@ pub async fn ingest(
     for (_, meta) in &stored {
         let Some(tag) = &meta.tag else { continue };
         for mut other in storage.list_snapshots(project).await? {
-            if other.id != meta.id && other.implementation == meta.implementation && other.tag.as_ref() == Some(tag) {
+            if other.id != meta.id
+                && other.implementation == meta.implementation
+                && other.modes == meta.modes
+                && other.tag.as_ref() == Some(tag)
+            {
                 moved_tags.push(format!("{tag} (was on {})", other.id));
                 other.tag = None;
                 storage.write_snapshot_meta(project, &other).await?;
@@ -225,6 +229,7 @@ pub fn previous_of(snapshot: &SnapshotMeta, all: &[SnapshotMeta]) -> Option<Snap
     let older = |other: &&SnapshotMeta| {
         other.id != snapshot.id
             && other.implementation == snapshot.implementation
+            && other.modes == snapshot.modes
             && other.tag.is_some() == snapshot.tag.is_some()
             && other.time() < snapshot.time()
     };
@@ -251,14 +256,17 @@ async fn prune(
     uploaded: &[&SnapshotMeta],
     keep: NonZeroUsize,
 ) -> Result<Vec<String>, AppError> {
-    let implementations: BTreeSet<&str> = uploaded.iter().map(|meta| meta.implementation.as_str()).collect();
+    let kinds: BTreeSet<(&str, &BTreeMap<String, String>)> = uploaded
+        .iter()
+        .map(|meta| (meta.implementation.as_str(), &meta.modes))
+        .collect();
     let mut pruned = Vec::new();
-    for implementation in implementations {
+    for (implementation, modes) in kinds {
         let stale: Vec<String> = storage
             .list_snapshots(project)
             .await?
             .into_iter()
-            .filter(|meta| meta.implementation == implementation && meta.tag.is_none())
+            .filter(|meta| meta.implementation == implementation && &meta.modes == modes && meta.tag.is_none())
             .skip(keep.get())
             .filter(|meta| !uploaded.iter().any(|new| new.id == meta.id))
             .map(|meta| meta.id)

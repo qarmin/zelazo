@@ -11,6 +11,7 @@ use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::{
+    api::props_of_query,
     app::AppState,
     error::{AppError, IoContext},
     names::{safe_relative_path, validate_name},
@@ -64,11 +65,14 @@ async fn resolve<'a>(state: &AppState, path: &'a str, query: Option<&str>) -> Re
     match (below, mode) {
         (None, Mode::Single) => redirect(format!("/p/{project}/")),
         (None, Mode::History) => {
-            let query = query
-                .and_then(|query| Query::<PageQuery>::try_from_uri(&format!("/?{query}").parse().ok()?).ok())
-                .map_or_else(PageQuery::default, |Query(query)| query);
+            let page_query = PageQuery {
+                props: props_of_query(query),
+                ..query
+                    .and_then(|query| Query::<PageQuery>::try_from_uri(&format!("/?{query}").parse().ok()?).ok())
+                    .map_or_else(PageQuery::default, |Query(query)| query)
+            };
             Ok(Resolved::Response(
-                project_page(state, project, &query).await?.into_response(),
+                project_page(state, project, &page_query).await?.into_response(),
             ))
         }
         (Some(""), Mode::History) => redirect(format!("/p/{project}")),

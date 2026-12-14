@@ -131,6 +131,7 @@ pub fn convert(spec: &SpecV1, files_dir: &Path, work: &Path, when: OffsetDateTim
             } else {
                 BTreeMap::new()
             },
+            modes: BTreeMap::new(),
         };
         incoming.push(Incoming {
             spec: spec_of_side,

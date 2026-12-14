@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, Query, RawQuery, State},
     http::{StatusCode, header::CONTENT_TYPE},
-    response::IntoResponse,
+    response::{IntoResponse, Response},
 };
 
 use crate::{
@@ -98,6 +100,33 @@ pub struct SnapshotFilter {
     pub property: Option<String>,
     /// Part of the revision, the tag, the branch or the author.
     pub q: Option<String>,
+    /// Every `prop.<key>=<value>` of the query: all must match; an empty value means "has the key".
+    #[serde(skip)]
+    pub props: BTreeMap<String, String>,
+}
+
+pub const PROP_PREFIX: &str = "prop.";
+const GROUP_BY_PARAM: &str = "group_by";
+
+/// The `prop.<key>=<value>` pairs of a raw query string.
+pub fn props_of_query(raw: Option<&str>) -> BTreeMap<String, String> {
+    raw.and_then(|raw| Query::<Vec<(String, String)>>::try_from_uri(&format!("/?{raw}").parse().ok()?).ok())
+        .map(|Query(pairs)| pairs)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(name, value)| Some((name.strip_prefix(PROP_PREFIX)?.to_owned(), value)))
+        .collect()
+}
+
+/// The value of one plain parameter of a raw query string.
+fn param_of_query(raw: Option<&str>, wanted: &str) -> Option<String> {
+    raw.and_then(|raw| Query::<Vec<(String, String)>>::try_from_uri(&format!("/?{raw}").parse().ok()?).ok())
+        .and_then(|Query(pairs)| {
+            pairs
+                .into_iter()
+                .find_map(|(name, value)| (name == wanted).then_some(value))
+        })
+        .filter(|value| !value.is_empty())
 }
 
 impl SnapshotFilter {
@@ -127,8 +156,16 @@ impl SnapshotFilter {
             .flatten()
             .any(|field| field.to_lowercase().contains(&q))
         });
+        let props_ok = self
+            .props
+            .iter()
+            .all(|(key, value)| match snapshot.properties.get(key) {
+                Some(actual) => value.is_empty() || actual == value,
+                None => false,
+            });
         tag_ok
             && property_ok
+            && props_ok
             && q_ok
             && self.rev.as_ref().is_none_or(|rev| &snapshot.rev == rev)
             && same(&self.branch, &snapshot.branch)
@@ -142,15 +179,26 @@ impl SnapshotFilter {
     }
 }
 
+/// Snapshots newest first; `prop.<key>=<value>` filters by any property and `group_by=<key>` answers an object
+/// `{value: [snapshots]}` (snapshots without the key under `""`) instead of the list.
 pub async fn list_snapshots(
     State(state): State<AppState>,
     Path(project): Path<String>,
-    Query(filter): Query<SnapshotFilter>,
-) -> Result<Json<Vec<SnapshotMeta>>, AppError> {
+    RawQuery(raw): RawQuery,
+    Query(mut filter): Query<SnapshotFilter>,
+) -> Result<Response, AppError> {
+    filter.props = props_of_query(raw.as_deref());
     let all = state.storage.list_snapshots(&project).await?;
-    Ok(Json(
-        all.into_iter().filter(|snapshot| filter.matches(snapshot)).collect(),
-    ))
+    let matching: Vec<SnapshotMeta> = all.into_iter().filter(|snapshot| filter.matches(snapshot)).collect();
+    let Some(key) = param_of_query(raw.as_deref(), GROUP_BY_PARAM) else {
+        return Ok(Json(matching).into_response());
+    };
+    let mut groups: BTreeMap<String, Vec<SnapshotMeta>> = BTreeMap::new();
+    for snapshot in matching {
+        let value = snapshot.properties.get(&key).cloned().unwrap_or_default();
+        groups.entry(value).or_default().push(snapshot);
+    }
+    Ok(Json(groups).into_response())
 }
 
 #[derive(serde::Serialize)]
