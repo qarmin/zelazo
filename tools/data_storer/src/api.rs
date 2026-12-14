@@ -111,8 +111,7 @@ const GROUP_BY_PARAM: &str = "group_by";
 /// The `prop.<key>=<value>` pairs of a raw query string.
 pub fn props_of_query(raw: Option<&str>) -> BTreeMap<String, String> {
     raw.and_then(|raw| Query::<Vec<(String, String)>>::try_from_uri(&format!("/?{raw}").parse().ok()?).ok())
-        .map(|Query(pairs)| pairs)
-        .unwrap_or_default()
+        .map_or_else(Vec::new, |Query(pairs)| pairs)
         .into_iter()
         .filter_map(|(name, value)| Some((name.strip_prefix(PROP_PREFIX)?.to_owned(), value)))
         .collect()
