@@ -35,6 +35,15 @@ pub enum Effect<Msg> {
     WindowPicture(Box<dyn FnOnce(WindowPicture) -> Msg + Send>),
     /// The title of the main window, such as the folder an explorer shows.
     SetTitle(String),
+    /// The zoom of the whole application over the display's scale (1.0 is none); the window clamps it to its range.
+    SetZoom(f32),
+    /// A message of the desktop (a notification bubble).
+    Notify {
+        title: String,
+        body: String,
+    },
+    /// A short sound of the desktop's sound theme.
+    PlaySound(crate::Sound),
     /// Work on the executor that sends messages while it runs and ends in one more (see `Task::stream`).
     Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
 }
@@ -153,6 +162,34 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::SetTitle(title.into())],
+        }
+    }
+
+    /// Scales the whole application by `factor` over the display's scale, as Ctrl and plus do: a "manual application
+    /// scale" setting. The window keeps it between 0.5 and 3.0.
+    pub fn set_zoom(factor: f32) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::SetZoom(factor)],
+        }
+    }
+
+    /// Shows a desktop notification. Best effort: a system without a notification service shows nothing.
+    pub fn notify(title: impl Into<String>, body: impl Into<String>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Notify {
+                title: title.into(),
+                body: body.into(),
+            }],
+        }
+    }
+
+    /// Plays a short sound of the desktop. Best effort: a system without a player stays silent.
+    pub fn play_sound(sound: crate::Sound) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::PlaySound(sound)],
         }
     }
 
@@ -287,6 +324,9 @@ impl<Msg: Send + 'static> Task<Msg> {
                 Effect::SetTheme(theme) => Effect::SetTheme(theme),
                 Effect::Typed(typed) => Effect::Typed(typed),
                 Effect::SetTitle(title) => Effect::SetTitle(title),
+                Effect::SetZoom(factor) => Effect::SetZoom(factor),
+                Effect::Notify { title, body } => Effect::Notify { title, body },
+                Effect::PlaySound(sound) => Effect::PlaySound(sound),
                 Effect::Stream(work) => {
                     let change = Arc::clone(&change);
                     let back = Arc::clone(&change);
@@ -385,6 +425,9 @@ mod tests {
                 Effect::CopyFilesToClipboard(files) => format!("files {}", files.len()),
                 Effect::ReadClipboardFiles(answer) => answer(vec!["/x".into()]).to_string(),
                 Effect::Stream(_) => "stream".to_owned(),
+                Effect::SetZoom(factor) => format!("zoom {factor}"),
+                Effect::Notify { title, .. } => format!("notify {title}"),
+                Effect::PlaySound(sound) => format!("sound {sound:?}"),
             })
             .collect();
         assert_eq!(

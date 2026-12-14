@@ -1,4 +1,5 @@
-//! Native file chooser through the `zenity` or `kdialog` command line tools.
+//! Native file chooser through the `zenity` or `kdialog` command line tools, and with the `file-portal` feature, when
+//! neither is installed, through the XDG desktop portal.
 //!
 //! No dependency and no window-system code: the chooser is a child process, so it blocks the calling thread and belongs
 //! in `Task::run` / `Task::pick_files`. Where neither tool is installed the answer is `Err(DialogError::NoBackend)`.
@@ -6,6 +7,9 @@
 use std::{ffi::OsString, path::PathBuf, process::Command};
 
 use crate::Task;
+
+#[cfg(all(feature = "file-portal", unix))]
+mod portal;
 
 /// What a file chooser asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -21,7 +25,7 @@ pub struct FileDialog {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DialogError {
-    #[error("neither zenity nor kdialog is installed")]
+    #[error("neither zenity nor kdialog is installed, and the desktop portal is not built in")]
     NoBackend,
     #[error("the chooser failed to run: {0}")]
     Spawn(String),
@@ -91,6 +95,9 @@ impl FileDialog {
                 Err(error) => return Err(DialogError::Spawn(error.to_string())),
             }
         }
+        #[cfg(all(feature = "file-portal", unix))]
+        return portal::show(self);
+        #[cfg(not(all(feature = "file-portal", unix)))]
         Err(DialogError::NoBackend)
     }
 

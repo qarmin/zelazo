@@ -12,6 +12,32 @@ pub trait Platform {
     fn clipboard_files(&mut self) -> Vec<PathBuf>;
 
     fn set_clipboard_files(&mut self, files: &[PathBuf]);
+
+    /// Shows a notification; best effort, nothing when the system has no service for it.
+    fn notify(&mut self, title: &str, body: &str);
+
+    /// Plays a sound; best effort.
+    fn play_sound(&mut self, sound: Sound);
+}
+
+/// A short sound of the desktop's sound theme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// A job finished.
+    Complete,
+    Warning,
+    Error,
+}
+
+impl Sound {
+    /// The name in the freedesktop sound theme.
+    pub const fn theme_name(self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::Warning => "dialog-warning",
+            Self::Error => "dialog-error",
+        }
+    }
 }
 
 /// A platform of this process only: a clipboard that holds what was written last.
@@ -19,6 +45,10 @@ pub trait Platform {
 pub struct MemoryPlatform {
     clipboard: Option<String>,
     files: Vec<PathBuf>,
+    /// Every notification asked for, as (title, body): what a test checks instead of a bubble.
+    pub notifications: Vec<(String, String)>,
+    /// Every sound asked for.
+    pub sounds: Vec<Sound>,
 }
 
 impl Platform for MemoryPlatform {
@@ -36,6 +66,14 @@ impl Platform for MemoryPlatform {
 
     fn set_clipboard_files(&mut self, files: &[PathBuf]) {
         self.files = files.to_vec();
+    }
+
+    fn notify(&mut self, title: &str, body: &str) {
+        self.notifications.push((title.to_owned(), body.to_owned()));
+    }
+
+    fn play_sound(&mut self, sound: Sound) {
+        self.sounds.push(sound);
     }
 }
 

@@ -20,7 +20,10 @@ impl<A: App> Handler<A> {
             access.process_event(&gfx.window, &event);
         }
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                self.session.harness_mut().runtime_mut().close();
+                event_loop.exit();
+            }
             WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
                 self.warn_if_resized(size.width, size.height);
                 if let Some(Err(error)) = self.gfx.as_mut().map(|gfx| gfx.resize(size.width, size.height)) {

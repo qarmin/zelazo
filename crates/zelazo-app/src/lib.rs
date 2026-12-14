@@ -24,14 +24,14 @@ pub use dialog::{DialogError, FileDialog};
 pub use element::{Built, Element, ScrollRequest};
 pub use event::{
     DragMove, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS, Handler, Hold, Key, Modifiers,
-    Pinch, PointerPress, Slide, role_accepts,
+    Pinch, PointerButton, PointerPress, Slide, role_accepts,
 };
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
 pub use handlers::Handlers;
-pub use inbox::Inbox;
+pub use inbox::{Inbox, Sender};
 pub use log::{LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MessageLog, Source};
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
-pub use platform::{MemoryPlatform, Platform};
+pub use platform::{MemoryPlatform, Platform, Sound};
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};

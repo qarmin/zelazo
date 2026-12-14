@@ -1,0 +1,83 @@
+//! Notifications and sounds through the programs a Linux desktop already has; best effort, a missing program is
+//! silence. They are child processes, so no audio or D-Bus library is linked.
+
+use std::{
+    path::PathBuf,
+    process::{Command, Stdio},
+};
+
+use zelazo_app::Sound;
+
+const SOUND_THEME_DIRECTORY: &str = "/usr/share/sounds/freedesktop/stereo";
+const SOUND_EXTENSION: &str = "oga";
+
+pub(crate) fn notify(title: &str, body: &str) {
+    if cfg!(target_os = "linux") {
+        run_detached(Command::new("notify-send").args(["--app-name=zelazo", "--", title, body]));
+    }
+}
+
+pub(crate) fn play_sound(sound: Sound) {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let name = sound.theme_name();
+    let file = PathBuf::from(SOUND_THEME_DIRECTORY).join(format!("{name}.{SOUND_EXTENSION}"));
+    let mut canberra = Command::new("canberra-gtk-play");
+    canberra.args(["-i", name]);
+    let mut pulse = Command::new("paplay");
+    pulse.arg(&file);
+    let mut pipewire = Command::new("pw-play");
+    pipewire.arg(&file);
+    let players = [canberra, pulse, pipewire];
+    std::thread::spawn(move || {
+        for mut player in players {
+            if run_and_wait(&mut player) {
+                break;
+            }
+        }
+    });
+}
+
+fn run_detached(command: &mut Command) {
+    let Ok(mut child) = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return;
+    };
+    std::thread::spawn(move || drop(child.wait()));
+}
+
+/// Whether the program ran and succeeded, so the next player is tried only when this one is missing or failed.
+fn run_and_wait(command: &mut Command) -> bool {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_program_is_not_a_success() {
+        assert!(!run_and_wait(&mut Command::new("zelazo-no-such-program")));
+    }
+
+    #[test]
+    fn a_failing_program_is_not_a_success_and_a_good_one_is() {
+        assert!(!run_and_wait(&mut Command::new("false")));
+        assert!(run_and_wait(&mut Command::new("true")));
+    }
+
+    #[test]
+    fn sounds_have_theme_names() {
+        assert_eq!(Sound::Complete.theme_name(), "complete");
+    }
+}

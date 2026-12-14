@@ -51,6 +51,18 @@ pub trait App: 'static {
         Element::container("window")
     }
 
+    /// The main window was resized (and once when its first frame gets a size), now `width` by `height` units of
+    /// layout: the message that remembers it, or `None`. A view that read `ViewCx::window_size` is built again either
+    /// way.
+    fn window_resized(&self, width: f32, height: f32) -> Option<Self::Msg> {
+        let _ = (width, height);
+        None
+    }
+
+    /// The main window is about to close, last thing before the process ends: save what has to be saved. Runs
+    /// synchronously; there is no task to wait for.
+    fn on_close(&mut self) {}
+
     /// The user asked to close a window besides the main one: the message that says so, or `None` to keep it open.
     fn window_closed(&self, id: WindowId) -> Option<Self::Msg> {
         let _ = id;
@@ -116,6 +128,8 @@ pub struct Runtime<A: App> {
     visible_told: std::collections::BTreeMap<NodeKey, std::ops::Range<usize>>,
     /// The title an update asked the main window to show, until the window took it.
     title: Option<String>,
+    /// The zoom an update asked for, until the window took it (see [`Task::set_zoom`]).
+    zoom: Option<f32>,
     /// A replay feeds the logged messages itself, so the rows in view are not reported again.
     replaying: bool,
 }
@@ -189,6 +203,7 @@ impl<A: App> Runtime<A> {
             windows: windows::Windows::default(),
             visible_told: std::collections::BTreeMap::new(),
             title: None,
+            zoom: None,
             replaying,
         };
         runtime.rebuild();
@@ -398,6 +413,34 @@ impl<A: App> Runtime<A> {
     /// The title an update asked for since the last call (see [`Task::set_title`]); the window sets it.
     pub fn take_title(&mut self) -> Option<String> {
         self.title.take()
+    }
+
+    /// The zoom (a factor of the display's scale) an update asked for since the last call (see [`Task::set_zoom`]);
+    /// the window applies it.
+    pub fn take_zoom(&mut self) -> Option<f32> {
+        self.zoom.take()
+    }
+
+    /// Tells the runtime the size of the main window in units of layout. A change goes to [`App::window_resized`];
+    /// a view that read the size is built again. Returns whether anything changed.
+    pub fn set_window_size(&mut self, width: f32, height: f32) -> bool {
+        if !self.cx.set_window_size((width, height)) {
+            return false;
+        }
+        match self.app.window_resized(width, height) {
+            Some(msg) => self.send(msg),
+            None if self.cx.reads_window_size() => {
+                self.cx.forget_memos();
+                self.rebuild();
+            }
+            None => {}
+        }
+        true
+    }
+
+    /// The window is closing: gives the application its last word, once (see [`App::on_close`]).
+    pub fn close(&mut self) {
+        self.app.on_close();
     }
 
     /// The next input an update asked to be typed into the focused node (see [`Task::type_text`]).

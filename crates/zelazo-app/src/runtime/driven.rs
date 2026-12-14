@@ -42,6 +42,7 @@ pub trait Driven {
     fn window_spec(&self, id: WindowId) -> Option<&WindowSpec>;
     fn select_window(&mut self, id: WindowId) -> bool;
     fn close_window(&mut self, id: WindowId) -> bool;
+    fn set_window_size(&mut self, width: f32, height: f32) -> bool;
     fn viewports_ask_for_a_view(&self, viewports: &LaidSizes) -> bool;
     fn set_viewports(&mut self, viewports: LaidSizes) -> bool;
     fn measured(&self) -> Vec<NodeKey>;
@@ -162,6 +163,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn select_window(&mut self, id: WindowId) -> bool {
         Self::select_window(self, id)
+    }
+
+    fn set_window_size(&mut self, width: f32, height: f32) -> bool {
+        Self::set_window_size(self, width, height)
     }
 
     fn close_window(&mut self, id: WindowId) -> bool {

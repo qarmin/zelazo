@@ -91,11 +91,23 @@ pub struct Slide {
     pub settled: bool,
 }
 
+/// A button of the pointer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PointerButton {
+    #[default]
+    Primary,
+    Secondary,
+    Middle,
+}
+
 /// The pointer button going down on a node. `x` and `y` are relative to the node's top-left corner; `clicks` is 1
 /// for a single press, 2 for the second press of a double click, 3 for a triple click; `width` and `height` are the
 /// node's size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerPress {
+    /// The button that went down: `Primary` for `on_pointer_down`, `Secondary` for `on_context_menu`, `Middle` for
+    /// `on_middle_press`.
+    pub button: PointerButton,
     pub x: f32,
     pub y: f32,
     /// Where the pointer is in the window, for what is not placed relative to the node (a menu that opens at the
@@ -187,6 +199,8 @@ pub enum EventData {
         start: usize,
         end: usize,
     },
+    /// The middle button (`Element::on_middle_press`).
+    MiddlePress(PointerPress),
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -226,6 +240,7 @@ impl EventData {
             Self::Files(_) => EventKind::Files,
             Self::Pinch(_) => EventKind::Pinch,
             Self::Visible { .. } => EventKind::Visible,
+            Self::MiddlePress(_) => EventKind::MiddlePress,
         }
     }
 }
@@ -287,6 +302,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         EventKind::Press
         | EventKind::DoublePress
         | EventKind::ContextMenu
+        | EventKind::MiddlePress
         | EventKind::Focus
         | EventKind::Blur
         | EventKind::Drag

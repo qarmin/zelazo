@@ -17,6 +17,7 @@ mod pictures;
 mod pointer;
 mod text;
 mod visible;
+mod window;
 
 use laid::Laid;
 pub use laid::{LaidReads, LaidSizes};
@@ -191,6 +192,9 @@ pub struct ViewCx {
     /// The rows virtual lists showed in the builds since the runtime last took them; shared by every clone.
     visible: Arc<Mutex<BTreeMap<NodeKey, std::ops::Range<usize>>>>,
     still: bool,
+    window: (f32, f32),
+    /// Set once a view asks for the window size: only then does a resize build it again.
+    window_read: Arc<AtomicBool>,
 }
 
 impl ViewCx {
@@ -233,6 +237,8 @@ impl ViewCx {
             reads: Arc::default(),
             visible: Arc::default(),
             still: false,
+            window: (0.0, 0.0),
+            window_read: Arc::default(),
         }
     }
 
@@ -261,6 +267,7 @@ impl ViewCx {
             pressed_read: Arc::default(),
             focus_read: Arc::default(),
             pan_read: Arc::default(),
+            window_read: Arc::default(),
             ..self.clone()
         }
     }

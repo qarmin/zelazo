@@ -127,6 +127,9 @@ impl<A: App> Runtime<A> {
                 Effect::Typed(typed) => self.typed.push_back(typed),
                 Effect::WindowPicture(answer) => self.pictures.push(answer),
                 Effect::SetTitle(title) => self.title = Some(title),
+                Effect::SetZoom(factor) => self.zoom = Some(factor),
+                Effect::Notify { title, body } => self.platform.notify(&title, &body),
+                Effect::PlaySound(sound) => self.platform.play_sound(sound),
                 Effect::Stream(work) => {
                     let sender = self.inbox.sender();
                     self.executor.spawn(Box::new(move || work(sender)));

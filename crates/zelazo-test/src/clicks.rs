@@ -7,8 +7,22 @@ use zelazo_layout::Point;
 use crate::{HarnessError, harness::HarnessCore, pointer::Aim, selector::Selector};
 
 impl HarnessCore {
+    /// The node the pointer at `(x, y)` hovers: what a press there would land on, except that a scroll bar is
+    /// no node's, so nothing behind it lights up.
+    pub fn hovered_at(&mut self, x: f32, y: f32) -> Result<Option<zelazo_ir::NodeKey>, HarnessError> {
+        if self.on_scroll_bar(Point { x, y })? {
+            return Ok(None);
+        }
+        self.interactive_at(x, y)
+    }
+
     pub fn hover(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
-        let aim = self.aim(selector)?;
+        let mut aim = self.aim(selector)?;
+        if let Some(point) = aim.point
+            && self.on_scroll_bar(point)?
+        {
+            aim.target = None;
+        }
         self.tracker.pointer_move(aim.target.as_ref());
         if aim.point.is_some() {
             self.pointer = aim.point;

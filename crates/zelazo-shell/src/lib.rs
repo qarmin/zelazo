@@ -21,6 +21,7 @@ mod buffer_age;
 pub mod cli;
 mod clicks;
 mod control;
+mod desktop_services;
 mod frame;
 mod frame_log;
 mod gfx;

@@ -466,6 +466,12 @@ impl HarnessCore {
 
     pub(crate) fn ensure_frame(&mut self) -> Result<(), HarnessError> {
         self.follow_runtime();
+        if self.pane_id == zelazo_ir::WindowId::MAIN {
+            let scale = self.scale;
+            self.dirty |= self
+                .runtime
+                .set_window_size(self.width as f32 / scale, self.height as f32 / scale);
+        }
         if self.flight.is_some() {
             self.fly()?;
         }

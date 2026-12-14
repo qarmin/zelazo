@@ -48,10 +48,12 @@ pub enum EventKind {
     Pinch,
     /// The rows a virtual list shows changed (scrolled or resized): the first and one past the last visible row.
     Visible,
+    /// The middle button went down on the node or inside it, with the position.
+    MiddlePress,
 }
 
 impl EventKind {
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 24] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -75,6 +77,7 @@ impl EventKind {
         Self::Files,
         Self::Pinch,
         Self::Visible,
+        Self::MiddlePress,
     ];
 
     const fn bit(self) -> u32 {

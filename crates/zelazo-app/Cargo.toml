@@ -15,12 +15,17 @@ mock = []
 # Level 1 hot reload: `view` and `update` are called through subsecond's jump table, so `dx serve --hotpatch` swaps a
 # changed function into the running application (zelazo-shell's feature of the same name connects to it).
 hotpatch = ["dep:subsecond"]
+# The file chooser of the XDG desktop portal over D-Bus (zbus), tried after `zenity` and `kdialog` are both missing:
+# what a Wayland-only or minimal system has. Off by default for the weight of the D-Bus code.
+file-portal = ["dep:zbus", "dep:futures-lite"]
 
 [dependencies]
+futures-lite = { version = "2.7.0", default-features = false, optional = true }
 rustc-hash = "2.1.4"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 subsecond = { version = "0.7.10", optional = true }
 thiserror = "2.0.21"
+zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }

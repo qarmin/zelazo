@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use zelazo_app::{MemoryPlatform, Platform};
+use zelazo_app::{MemoryPlatform, Platform, Sound};
 
 use crate::control::Control;
 
@@ -105,6 +105,14 @@ impl Platform for SystemPlatform {
         if !stored {
             self.fallback.set_clipboard_files(files);
         }
+    }
+
+    fn notify(&mut self, title: &str, body: &str) {
+        crate::desktop_services::notify(title, body);
+    }
+
+    fn play_sound(&mut self, sound: Sound) {
+        crate::desktop_services::play_sound(sound);
     }
 
     fn set_clipboard_text(&mut self, text: &str) {

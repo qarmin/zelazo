@@ -67,6 +67,16 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::ContextMenu)
     }
 
+    /// A click of the middle button on this node or inside it, with the position as for `on_context_menu`.
+    #[must_use]
+    pub fn on_middle_press(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::MiddlePress(press) => Some(map(*press)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::MiddlePress)
+    }
+
     #[must_use]
     pub fn on_focus(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::Focus)

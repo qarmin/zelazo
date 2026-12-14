@@ -104,6 +104,10 @@ pub enum InputDto {
     ContextClick {
         target: SelectorDto,
     },
+    /// A middle click: the nearest node at or above the target that listens for it (`Element::on_middle_press`).
+    MiddleClick {
+        target: SelectorDto,
+    },
     Release {
         target: SelectorDto,
     },

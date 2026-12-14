@@ -4745,11 +4745,13 @@ dependencies = [
 name = "zelazo-app"
 version = "0.1.0"
 dependencies = [
+ "futures-lite",
  "rustc-hash 2.1.4",
  "serde",
  "serde_json",
  "subsecond",
  "thiserror 2.0.21",
+ "zbus 6.6.0",
  "zelazo-ir",
  "zelazo-theme",
 ]

@@ -47,6 +47,11 @@ impl<A: App> Handler<A> {
                 button: MouseButton::Right,
                 ..
             } => self.session.context_click(),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Middle,
+                ..
+            } => self.session.middle_click(),
             WindowEvent::MouseWheel { delta, .. } => {
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => {

@@ -192,6 +192,11 @@ impl<A: App> Harness<A> {
         typed_option::<A>(self.core.drag_to(x, y))
     }
 
+    /// See [`crate::HarnessCore::middle_click`].
+    pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.middle_click(selector))
+    }
+
     /// See [`crate::HarnessCore::context_click`].
     pub fn context_click(&mut self, selector: impl Into<Selector>) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.context_click(selector))

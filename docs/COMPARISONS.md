@@ -371,7 +371,7 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 | touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press | yes | partial (touch scrolling) | partial | yes (`Flickable`, gesture handlers) |
 | on-screen keyboard of the application, page that pans for the keyboard | yes | no | no | partial (virtual keyboard support) |
 | files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out missing) | partial (files in, internal payloads) | partial (files in) | partial (`DragArea`, `DropArea`) |
-| clipboard: text, files; native file chooser | yes (through the `Platform` trait and `Task`) | partial (text only; dialogs through `rfd`) | partial (text) | partial (text) |
+| clipboard: text, files; native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal) | partial (text only; dialogs through `rfd`) | partial (text) | partial (text) |
 | multiple windows, undocking a panel into its own window | yes | partial (viewports) | yes | yes |
 | accessibility (AccessKit): roles, names, states, actions, per window; off at run time | yes (`accessibility` feature, off by default) | yes | no | yes |
 

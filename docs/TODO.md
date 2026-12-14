@@ -23,6 +23,10 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 
 ## Needs of applications (found porting a file manager)
 
+- Verify: the `file-portal` chooser (`crates/zelazo-app/src/dialog/portal.rs`) was written against the portal specification and compiled, but never ran against a real `xdg-desktop-portal` (its request path, the `Response` signal and the filter format are untested); a Wayland-only system without zenity and kdialog is where to try it.
+- Verify: notifications (`notify-send`) and sounds (`canberra-gtk-play`, `paplay`, `pw-play` on the freedesktop theme) of `zelazo-shell` only run on Linux and were tested for the missing-program path; macOS and Windows stay silent.
+- Verify: `App::on_close` runs on the close button of the main window only, not when the process is killed or the event loop is exited by another route (a crash, `Session` driven without a window).
+
 - `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key (the default chosen unattended is to keep `NodeKey::joined` and not build this; the design is `DECISIONS.md` 26).
 - Outgoing file drag (dragging files out of the window into a file manager; `on_files` only receives), `x-special/gnome-copied-files` next to the file clipboard's `text/uri-list` (Nautilus pastes only that, and a cut).
 - A bundled fallback for CJK and emoji (a Noto subset behind a cargo feature) for a machine that has no such system fonts: with the `system-fonts` feature of `zelazo-shell` the system's fonts are loaded when a frame lacks glyphs (`Harness::system_fonts_when_missing`), and `MissingGlyph` is reported when even they lack one.
