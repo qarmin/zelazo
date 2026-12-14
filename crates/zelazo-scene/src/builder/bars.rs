@@ -39,12 +39,15 @@ pub(super) fn note_scroll_bars(
 pub const SCROLL_BAR_COLOR: &str = "color.scroll_bar";
 pub const SCROLL_BAR_THICKNESS: &str = "space.scroll_bar";
 pub const SCROLL_BAR_MARGIN: &str = "space.scroll_bar_margin";
+/// Optional: the thumb's color while the pointer is not over the node (or anything inside it); fully transparent hides it.
+pub const SCROLL_BAR_IDLE_COLOR: &str = "color.scroll_bar_idle";
 
 /// What every scroll bar of a theme looks like: its geometry and the color of its thumb.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BarLook {
     pub geometry: ScrollBarLook,
     pub thumb: Color,
+    pub idle: Option<Color>,
 }
 
 /// Where the theme's scroll bars run and how thick they are; a token the theme does not define keeps the default.
@@ -73,6 +76,7 @@ pub(crate) fn bar_look(theme: &Theme) -> BarLook {
     BarLook {
         geometry: scroll_bar_look(theme),
         thumb,
+        idle: theme.optional_color(&Token::new(SCROLL_BAR_IDLE_COLOR)),
     }
 }
 
@@ -82,8 +86,19 @@ pub(crate) fn scroll_bar_commands<'a>(
     node: &'a NodeLayout,
     look: BarLook,
     turn: Option<&'a Arc<Turn>>,
+    hovered: bool,
 ) -> impl Iterator<Item = Arc<Command>> + 'a {
-    node.scroll_bars(look.geometry).into_iter().map(move |bar| {
+    let thumb = if hovered {
+        look.thumb
+    } else {
+        look.idle.unwrap_or(look.thumb)
+    };
+    let bars = if thumb.a == 0 {
+        Vec::new()
+    } else {
+        node.scroll_bars(look.geometry)
+    };
+    bars.into_iter().map(move |bar| {
         let mut command = Command::new(
             node.key.clone(),
             match bar.axis {
@@ -94,7 +109,7 @@ pub(crate) fn scroll_bar_commands<'a>(
             Op::Fill {
                 rect: bar.thumb,
                 radii: crate::Radii::all(look.geometry.thickness / 2.0),
-                color: look.thumb,
+                color: thumb,
             },
         );
         command.turn = turn.cloned();
@@ -102,13 +117,29 @@ pub(crate) fn scroll_bar_commands<'a>(
     })
 }
 
+/// The nodes that hold the pointer: the hovered node and everything above it.
+pub(crate) fn hover_chain(layout: &Layout, hover: Option<&zelazo_ir::NodeKey>) -> std::collections::HashSet<usize> {
+    let mut chain = std::collections::HashSet::new();
+    let Some(hover) = hover else {
+        return chain;
+    };
+    let mut at = layout.nodes().iter().position(|node| &node.key == hover);
+    while let Some(index) = at {
+        chain.insert(index);
+        at = layout.nodes().get(index).and_then(|node| node.parent);
+    }
+    chain
+}
+
 pub(super) fn add_scroll_bars(
     layout: &Layout,
     theme: &Theme,
+    hover: Option<&zelazo_ir::NodeKey>,
     (bars_after, fades): (&HashMap<usize, usize>, &[Fade]),
     commands: &mut Vec<Arc<Command>>,
 ) {
     let look = bar_look(theme);
+    let chain = hover_chain(layout, hover);
     let mut places: Vec<(usize, usize)> = bars_after.iter().map(|(index, end)| (*end, *index)).collect();
     places.sort_unstable_by(|a, b| b.cmp(a));
     for (end, index) in places {
@@ -116,7 +147,7 @@ pub(super) fn add_scroll_bars(
             continue;
         };
         let turn = fades.get(index).and_then(|fade| fade.turn.as_ref());
-        let bars: Vec<Arc<Command>> = scroll_bar_commands(node, look, turn).collect();
+        let bars: Vec<Arc<Command>> = scroll_bar_commands(node, look, turn, chain.contains(&index)).collect();
         let at = end.min(commands.len());
         commands.splice(at..at, bars);
     }

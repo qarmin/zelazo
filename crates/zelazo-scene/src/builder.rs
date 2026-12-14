@@ -22,9 +22,9 @@ mod bars;
 mod outline;
 mod states;
 
-pub use bars::{SCROLL_BAR_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look};
+pub use bars::{SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look};
 use bars::{add_scroll_bars, note_scroll_bars};
-pub(crate) use bars::{bar_look, scroll_bar_commands};
+pub(crate) use bars::{bar_look, hover_chain, scroll_bar_commands};
 use outline::{along_sides, open_at_top, radii_of, rounded_outline};
 use states::{owner, with_interaction};
 
@@ -95,7 +95,13 @@ pub fn build_scene_inked(
             note_scroll_bars(layout, placed, commands.len(), &mut bars_after);
         }
     }
-    add_scroll_bars(layout, theme, (&bars_after, &inherited), &mut commands);
+    add_scroll_bars(
+        layout,
+        theme,
+        interaction.hover.as_ref(),
+        (&bars_after, &inherited),
+        &mut commands,
+    );
     let commands = crate::turn::group_turned(commands, inherited.iter().any(|fade| fade.turn.is_some()));
     Scene {
         list: DisplayList { commands },

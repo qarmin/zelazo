@@ -11,7 +11,7 @@ use zelazo_layout::{Layout, NodeLayout};
 use zelazo_theme::{Motion, Theme};
 
 use crate::{
-    builder::{Scene, bar_look, scroll_bar_commands},
+    builder::{Scene, bar_look, hover_chain, scroll_bar_commands},
     fade::Fade,
     inherit::TextStyle,
     ink::TextInk,
@@ -236,7 +236,7 @@ impl SceneMemory {
             kept.interaction = interaction.clone();
         }
         frame.paint(&mut kept, interaction, &mut diagnostics);
-        let commands = frame.with_scroll_bars(&kept, self.spare.take().unwrap_or_default());
+        let commands = frame.with_scroll_bars(&kept, interaction.hover.as_ref(), self.spare.take().unwrap_or_default());
         let commands = crate::turn::group_turned(commands, kept.turned > 0);
         let motions = Arc::clone(&kept.motions);
         self.kept = unique.then_some(kept);
@@ -344,7 +344,12 @@ impl Frame<'_> {
 
     /// The frame's list: the kept commands with each scroll bar after everything its node's subtree paints on the
     /// node's own layer (a popup in the subtree paints later anyway, above the bar).
-    fn with_scroll_bars(&self, kept: &Kept, mut into: Vec<Arc<Command>>) -> Vec<Arc<Command>> {
+    fn with_scroll_bars(
+        &self,
+        kept: &Kept,
+        hover: Option<&zelazo_ir::NodeKey>,
+        mut into: Vec<Arc<Command>>,
+    ) -> Vec<Arc<Command>> {
         let nodes = self.layout.nodes();
         let mut bars: Vec<(usize, usize)> = self
             .scrollers
@@ -353,6 +358,7 @@ impl Frame<'_> {
             .collect();
         bars.sort_unstable();
         let look = bar_look(self.theme);
+        let chain = hover_chain(self.layout, hover);
         let mut written = 0;
         let mut copied = 0;
         for (end, index) in bars {
@@ -365,7 +371,7 @@ impl Frame<'_> {
             copied = copied.max(end);
             if let Some(node) = nodes.get(index) {
                 let turn = kept.nodes.get(index).and_then(|seen| seen.fade.turn.as_ref());
-                let bars: Vec<Arc<Command>> = scroll_bar_commands(node, look, turn).collect();
+                let bars: Vec<Arc<Command>> = scroll_bar_commands(node, look, turn, chain.contains(&index)).collect();
                 crate::shared::write_shared(&mut into, &mut written, &bars);
             }
         }
