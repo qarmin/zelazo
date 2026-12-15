@@ -62,7 +62,7 @@ class Window:
     def wait(self, condition, what, timeout=10.0):
         wait(condition, what, timeout)
 
-    def xdo(self, *args):
+    def xdo(self, *args: str):
         return subprocess.run(["xdotool", *args], check=True, capture_output=True, text=True).stdout
 
     def node(self, key):

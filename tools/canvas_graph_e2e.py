@@ -31,7 +31,7 @@ def main(binary, work):
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
 
-        def xdo(*arguments):
+        def xdo(*arguments: str):
             subprocess.check_call(["xdotool", *arguments])
 
         card = rect("node-0")

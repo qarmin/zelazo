@@ -59,7 +59,7 @@ def main(binary, work):
         def at(rect):
             return int((rect["x"] + rect["width"] / 2) * scale), int((rect["y"] + rect["height"] / 2) * scale)
 
-        def xdo(*arguments):
+        def xdo(*arguments: str):
             subprocess.check_call(["xdotool", *arguments])
 
         grip = node("files-resize-name")["rect"]

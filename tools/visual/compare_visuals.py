@@ -56,7 +56,7 @@ def fail(message: str) -> NoReturn:
     sys.exit(1)
 
 
-def git(*args, cwd=REPO):
+def git(*args: str, cwd=REPO):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 

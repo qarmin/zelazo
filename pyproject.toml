@@ -43,7 +43,6 @@ ignore = [
     "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)
     "PLR0915",  # 6 sites at adoption, fix gradually (too-many-statements)
     "PLR0912",  # 4 sites at adoption, fix gradually (too-many-branches)
-    "ANN002",  # 4 sites at adoption, fix gradually (unannotated-args)
     "PLW0603",  # 2 sites at adoption, fix gradually (global-statement)
     "BLE001",  # 1 sites at adoption, fix gradually (catch-exception-or-base-exception)
     "S324",  # 1 sites at adoption, fix gradually (hashlib-insecure-hash-function)
