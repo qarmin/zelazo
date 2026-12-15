@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Position, Role, Size, State, Style,
+    Align, Cursor, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style,
     TextOverflow, Token, Value,
     tokens::{color, radius, typography},
 };
@@ -184,40 +184,39 @@ pub fn dock<Msg: 'static>(
             Split::Vertical => (line.y - room.y) / (room.height - DIVIDER).max(1.0),
         };
         children.push(
-            Element::new(format!("{key}-divider-{}", divider.path), Role::Slider)
-                .named("Resize")
-                .state(State {
-                    value: Some(Value::Number(f64::from((fraction * 100.0).round()))),
-                    ..State::default()
+            Element::new(
+                NodeKey::formatted(format_args!("{key}-divider-{}", divider.path)),
+                Role::Slider,
+            )
+            .named("Resize")
+            .state(State {
+                value: Some(Value::Number(f64::from((fraction * 100.0).round()))),
+                ..State::default()
+            })
+            .layout(absolute(line))
+            .style(boxed(color::BORDER, None, radius::SM))
+            .cursor(if split == Split::Horizontal {
+                Cursor::ColResize
+            } else {
+                Cursor::RowResize
+            })
+            .on_drag(move |drag| {
+                let fraction = match split {
+                    Split::Horizontal => (line.x + drag.x - DIVIDER / 2.0 - room.x) / (room.width - DIVIDER).max(1.0),
+                    Split::Vertical => (line.y + drag.y - DIVIDER / 2.0 - room.y) / (room.height - DIVIDER).max(1.0),
+                };
+                on_resize(DockInput::Resize {
+                    path: path.clone(),
+                    fraction,
                 })
-                .layout(absolute(line))
-                .style(boxed(color::BORDER, None, radius::SM))
-                .cursor(if split == Split::Horizontal {
-                    Cursor::ColResize
-                } else {
-                    Cursor::RowResize
-                })
-                .on_drag(move |drag| {
-                    let fraction = match split {
-                        Split::Horizontal => {
-                            (line.x + drag.x - DIVIDER / 2.0 - room.x) / (room.width - DIVIDER).max(1.0)
-                        }
-                        Split::Vertical => {
-                            (line.y + drag.y - DIVIDER / 2.0 - room.y) / (room.height - DIVIDER).max(1.0)
-                        }
-                    };
-                    on_resize(DockInput::Resize {
-                        path: path.clone(),
-                        fraction,
-                    })
-                })
-                .on_key(move |key, _| {
-                    let fraction = divider_key(key, fraction)?;
-                    Some(on_step(DockInput::Resize {
-                        path: step_path.clone(),
-                        fraction,
-                    }))
-                }),
+            })
+            .on_key(move |key, _| {
+                let fraction = divider_key(key, fraction)?;
+                Some(on_step(DockInput::Resize {
+                    path: step_path.clone(),
+                    fraction,
+                }))
+            }),
         );
     }
     if let Some((moving, x, y)) = &state.dragging
@@ -225,7 +224,7 @@ pub fn dock<Msg: 'static>(
         && let Some(target) = places.0.iter().find(|group| group.panels.contains(&onto))
     {
         children.push(
-            Element::container(format!("{key}-drop"))
+            Element::container(NodeKey::formatted(format_args!("{key}-drop")))
                 .layout(absolute(preview(target.rect, zone)))
                 .style(Style {
                     fill: Some(Token::new("color.accent/25")),
@@ -271,33 +270,39 @@ fn group_view<Msg: 'static>(
             on_input,
         )
     });
-    let bar = Element::new(format!("{key}-tabs-{}", group.path), Role::TabList)
-        .layout(LayoutStyle {
-            gap: TAB_GAP,
-            size: Size {
-                width: Dimension::Auto,
-                height: Dimension::Px(DOCK_TAB_HEIGHT),
-            },
-            shrink: 0.0,
-            overflow_x: Overflow::Clip,
-            ..LayoutStyle::default()
-        })
-        .style(boxed(color::BACKGROUND, None, radius::SM))
-        .with_children(tabs);
+    let bar = Element::new(
+        NodeKey::formatted(format_args!("{key}-tabs-{}", group.path)),
+        Role::TabList,
+    )
+    .layout(LayoutStyle {
+        gap: TAB_GAP,
+        size: Size {
+            width: Dimension::Auto,
+            height: Dimension::Px(DOCK_TAB_HEIGHT),
+        },
+        shrink: 0.0,
+        overflow_x: Overflow::Clip,
+        ..LayoutStyle::default()
+    })
+    .style(boxed(color::BACKGROUND, None, radius::SM))
+    .with_children(tabs);
     let shown = group.panels.get(group.active);
-    let panel = Element::new(format!("{key}-panel-{}", group.path), Role::TabPanel)
-        .named(shown.map_or_default(|panel| title(panel)))
-        .layout(LayoutStyle {
-            direction: FlexDirection::Column,
-            padding: Edges::all(cx.space(Space::Md)),
-            grow: 1.0,
-            overflow_x: Overflow::Clip,
-            overflow_y: Overflow::Clip,
-            ..LayoutStyle::default()
-        })
-        .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
-        .with_children(shown.map(|panel| content(panel)));
-    Element::container(format!("{key}-group-{}", group.path))
+    let panel = Element::new(
+        NodeKey::formatted(format_args!("{key}-panel-{}", group.path)),
+        Role::TabPanel,
+    )
+    .named(shown.map_or_default(|panel| title(panel)))
+    .layout(LayoutStyle {
+        direction: FlexDirection::Column,
+        padding: Edges::all(cx.space(Space::Md)),
+        grow: 1.0,
+        overflow_x: Overflow::Clip,
+        overflow_y: Overflow::Clip,
+        ..LayoutStyle::default()
+    })
+    .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
+    .with_children(shown.map(|panel| content(panel)));
+    Element::container(NodeKey::formatted(format_args!("{key}-group-{}", group.path)))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             overflow_x: Overflow::Clip,
@@ -338,7 +343,7 @@ fn tab<Msg: 'static>(
     } else {
         color::ON_SURFACE_MUTED
     }));
-    let close = Element::new(format!("{key}-close-{panel}"), Role::Button)
+    let close = Element::new(NodeKey::formatted(format_args!("{key}-close-{panel}")), Role::Button)
         .named(format!("Close {title}"))
         .layout(LayoutStyle {
             size: Size {
@@ -352,7 +357,7 @@ fn tab<Msg: 'static>(
         })
         .child(glyph(&format!("{key}-close-{panel}-mark"), Glyph::Close, CLOSE_GLYPH))
         .on_press(on_close(DockInput::Close(closed)));
-    Element::new(format!("{key}-tab-{panel}"), Role::Tab)
+    Element::new(NodeKey::formatted(format_args!("{key}-tab-{panel}")), Role::Tab)
         .named(title.to_owned())
         .state(State {
             selected: active,
@@ -374,21 +379,24 @@ fn tab<Msg: 'static>(
         .style(style)
         .cursor(Cursor::Move)
         .child(
-            Element::text(format!("{key}-tab-{panel}-label"), title.to_owned())
-                .layout(LayoutStyle {
-                    min_size: Size {
-                        width: Dimension::Px(0.0),
-                        height: Dimension::Auto,
-                    },
-                    ..LayoutStyle::default()
-                })
-                .style(
-                    Style {
-                        typography: Some(token(typography::BODY)),
-                        ..Style::default()
-                    }
-                    .text_overflow(TextOverflow::Ellipsis),
-                ),
+            Element::text(
+                NodeKey::formatted(format_args!("{key}-tab-{panel}-label")),
+                title.to_owned(),
+            )
+            .layout(LayoutStyle {
+                min_size: Size {
+                    width: Dimension::Px(0.0),
+                    height: Dimension::Auto,
+                },
+                ..LayoutStyle::default()
+            })
+            .style(
+                Style {
+                    typography: Some(token(typography::BODY)),
+                    ..Style::default()
+                }
+                .text_overflow(TextOverflow::Ellipsis),
+            ),
         )
         .child(close)
         .on_press(on_press(DockInput::Activate(pressed)))
