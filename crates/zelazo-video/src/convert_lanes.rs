@@ -56,7 +56,9 @@ impl PixelShifts {
                 .zip(&mut self.blue)
                 .skip(spread * across);
             for ((r, g), b) in rest {
-                (*r, *g, *b) = (red, green, blue);
+                *r = red;
+                *g = green;
+                *b = blue;
             }
         }
     }

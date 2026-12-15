@@ -99,15 +99,12 @@ fn percent_decode(text: &str) -> Vec<u8> {
             .get(index + 1..index + 3)
             .and_then(|pair| std::str::from_utf8(pair).ok())
             .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match (byte, hex) {
-            (b'%', Some(escaped)) => {
-                decoded.push(escaped);
-                index += 3;
-            }
-            _ => {
-                decoded.push(byte);
-                index += 1;
-            }
+        if let (b'%', Some(escaped)) = (byte, hex) {
+            decoded.push(escaped);
+            index += 3;
+        } else {
+            decoded.push(byte);
+            index += 1;
         }
     }
     decoded

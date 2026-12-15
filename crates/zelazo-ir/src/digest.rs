@@ -23,7 +23,7 @@ const PAD: u64 = 0x1319_8A2E_0370_7344;
 // A NaN payload in both halves, so no pair of real lengths turns the multiplier to zero.
 const PAIR: u64 = 0x7FC4_A409_FFB2_2938;
 
-#[inline(always)]
+#[inline]
 const fn mix(a: u64, b: u64) -> u64 {
     let product = (a as u128).wrapping_mul(b as u128);
     (product as u64) ^ ((product >> 64) as u64)
@@ -36,7 +36,7 @@ impl Default for Digest {
 }
 
 impl Digest {
-    #[inline(always)]
+    #[inline]
     pub fn word(&mut self, word: u64) {
         self.state = mix(self.state ^ word, MULTIPLE);
     }
@@ -120,7 +120,7 @@ impl Digest {
     }
 
     /// Two words for one multiplication, the second one as the multiplier: half the chain of feeding them one by one.
-    #[inline(always)]
+    #[inline]
     fn pair(&mut self, first: u64, second: u64) {
         self.state = mix(self.state ^ first, second ^ PAIR);
     }

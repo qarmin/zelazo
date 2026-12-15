@@ -170,7 +170,7 @@ impl<V: DeserializeOwned, A: DeserializeOwned> Script<V, A> {
         let last = steps.last().map_or(0, |step| step.at_ms);
         Ok(Self {
             fps: raw.fps,
-            size: raw.size.map(|[width, height]| (width, height)),
+            size: raw.size.map(Into::into),
             duration_ms: last + raw.hold_ms,
             variants,
             films: raw.films,

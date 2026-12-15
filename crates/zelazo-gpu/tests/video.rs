@@ -52,8 +52,10 @@ fn planes(width: u32, height: u32, shift: u32) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
 }
 
 fn i420(width: u32, height: u32, shift: u32) -> VideoFrame {
-    let (y, u, v) = planes(width, height, shift);
-    VideoFrame::i420(width, height, [y, u, v].concat()).expect("an I420 frame")
+    let (mut data, u, v) = planes(width, height, shift);
+    data.extend(u);
+    data.extend(v);
+    VideoFrame::i420(width, height, data).expect("an I420 frame")
 }
 
 fn nv12(width: u32, height: u32, shift: u32) -> VideoFrame {

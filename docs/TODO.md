@@ -99,9 +99,6 @@ These clippy lints are set to `allow` in `Cargo.toml` because they fire in code 
 - `format_push_string`: 10 sites
 - `many_single_char_names`: 10 sites
 - `while_float`: 5 sites
-- `tuple_array_conversions`: 3 sites
-- `inline_always`: 3 sites
-- `single_match_else`: 3 sites
 
 ## Python lints to fix gradually
 

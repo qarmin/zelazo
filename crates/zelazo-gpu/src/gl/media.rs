@@ -163,33 +163,30 @@ impl GlMedia {
         };
         // SAFETY: the context is current (the module's contract).
         unsafe { gl.active_texture(glow::TEXTURE1) };
-        let index = match found {
-            Some(index) => {
-                let entry = self.entries.get_mut(index)?;
-                entry.used = self.frame;
-                if entry.size != size {
-                    let old = std::mem::replace(&mut entry.texture, texture(gl, size, rgba, filter).ok()?);
-                    // SAFETY: the context is current and made the texture (the module's contract).
-                    unsafe { gl.delete_texture(old) };
-                    entry.size = size;
-                }
-                entry.origin = origin.origin();
-                index
+        let index = if let Some(index) = found {
+            let entry = self.entries.get_mut(index)?;
+            entry.used = self.frame;
+            if entry.size != size {
+                let old = std::mem::replace(&mut entry.texture, texture(gl, size, rgba, filter).ok()?);
+                // SAFETY: the context is current and made the texture (the module's contract).
+                unsafe { gl.delete_texture(old) };
+                entry.size = size;
             }
-            None => {
-                self.entries.push(Entry {
-                    kind,
-                    source: source.to_owned(),
-                    sampling,
-                    level,
-                    origin: origin.origin(),
-                    texture: texture(gl, size, rgba, filter).ok()?,
-                    size,
-                    planes: None,
-                    used: self.frame,
-                });
-                self.entries.len() - 1
-            }
+            entry.origin = origin.origin();
+            index
+        } else {
+            self.entries.push(Entry {
+                kind,
+                source: source.to_owned(),
+                sampling,
+                level,
+                origin: origin.origin(),
+                texture: texture(gl, size, rgba, filter).ok()?,
+                size,
+                planes: None,
+                used: self.frame,
+            });
+            self.entries.len() - 1
         };
         let bytes = self.upload(gl, (index, level), pixels)?;
         self.stats.uploads += 1;

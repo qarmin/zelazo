@@ -135,6 +135,3 @@ verbose_file_reads = "warn"
 format_push_string = "allow" # 10 sites at adoption, fix gradually
 many_single_char_names = "allow" # 10 sites at adoption, fix gradually
 while_float = "allow" # 5 sites at adoption, fix gradually
-tuple_array_conversions = "allow" # 3 sites at adoption, fix gradually
-inline_always = "allow" # 3 sites at adoption, fix gradually
-single_match_else = "allow" # 3 sites at adoption, fix gradually

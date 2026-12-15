@@ -244,17 +244,15 @@ fn put<V, A>(script: &Script<V, A>, output: &mut Output, frames: &[Arc<Frame>], 
         .collect();
     let (width, height) = (output.composer.board.width, output.composer.board.height);
     let picture = output.composer.compose(&shown, script.caption_at(moment))?;
-    match output.encoder.as_mut() {
-        Some(encoder) => encoder.push(picture),
-        None => {
-            let path = suffixed(&output.path.with_extension("png"), &format!("{moment:06}ms"));
-            zelazo_raster_cpu::Frame::from_rgba(width, height, picture.to_vec())
-                .and_then(|frame| frame.save_png(&path))
-                .map_err(|error| FilmError::Render(error.to_string()))?;
-            output.pictures.push(path);
-            Ok(())
-        }
+    if let Some(encoder) = output.encoder.as_mut() {
+        return encoder.push(picture);
     }
+    let path = suffixed(&output.path.with_extension("png"), &format!("{moment:06}ms"));
+    zelazo_raster_cpu::Frame::from_rgba(width, height, picture.to_vec())
+        .and_then(|frame| frame.save_png(&path))
+        .map_err(|error| FilmError::Render(error.to_string()))?;
+    output.pictures.push(path);
+    Ok(())
 }
 
 fn finish(outputs: Vec<Output>, sinks: &mut [Sink<'_>]) -> Result<(), FilmError> {
