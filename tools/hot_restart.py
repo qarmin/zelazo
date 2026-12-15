@@ -25,7 +25,10 @@ def say(message):
 
 def newest_change(example):
     """The latest modification time of a source the example is built from."""
-    roots = [os.path.join(ROOT, "crates", name) for name in os.listdir(os.path.join(ROOT, "crates"))]
+    roots = [
+        os.path.join(ROOT, "crates", name)
+        for name in [entry.name for entry in Path(os.path.join(ROOT, "crates")).iterdir()]
+    ]
     roots.append(os.path.join(ROOT, "examples", example))
     newest = 0.0
     for root in roots:

@@ -43,7 +43,9 @@ def load(path):
 def named(directory, suffix):
     if not Path(directory).is_dir():
         return set()
-    return {name[: -len(suffix)] for name in os.listdir(directory) if name.endswith(suffix)}
+    return {
+        name[: -len(suffix)] for name in [entry.name for entry in Path(directory).iterdir()] if name.endswith(suffix)
+    }
 
 
 def same_bytes(a, b):

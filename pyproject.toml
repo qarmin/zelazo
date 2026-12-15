@@ -38,17 +38,10 @@ ignore = [
     "TRY003",  # 10 sites at adoption, fix gradually (raise-exception-with-message)
     "EM102",  # 9 sites at adoption, fix gradually (f-string-in-exception)
     "C901",  # 8 sites at adoption, fix gradually (complex-structure)
-    "PTH208",  # 8 sites at adoption, fix gradually (os-listdir)
     "PLR0913",  # 7 sites at adoption, fix gradually (too-many-parameters)
     "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)
     "PLR0915",  # 6 sites at adoption, fix gradually (too-many-statements)
     "PLR0912",  # 4 sites at adoption, fix gradually (too-many-branches)
-    "BLE001",  # 1 sites at adoption, fix gradually (catch-exception-or-base-exception)
-    "S324",  # 1 sites at adoption, fix gradually (hashlib-insecure-hash-function)
-    "S606",  # 1 sites at adoption, fix gradually (start-process-with-no-shell)
-    "S311",  # 1 sites at adoption, fix gradually (suspicious-non-cryptographic-random-usage)
-    "S310",  # 1 sites at adoption, fix gradually (suspicious-url-open-usage)
-    "S110",  # 1 sites at adoption, fix gradually (try-except-pass)
 ]
 
 [tool.ruff.lint.per-file-ignores]

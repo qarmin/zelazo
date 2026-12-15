@@ -117,17 +117,10 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `TRY003` (raise-exception-with-message): 10 sites
 - `EM102` (f-string-in-exception): 9 sites
 - `C901` (complex-structure): 8 sites
-- `PTH208` (os-listdir): 8 sites
 - `PLR0913` (too-many-parameters): 7 sites
 - `PLR0917` (too-many-positional-parameters): 7 sites
 - `PLR0915` (too-many-statements): 6 sites
 - `PLR0912` (too-many-branches): 4 sites
-- `BLE001` (catch-exception-or-base-exception): 1 sites
-- `S324` (hashlib-insecure-hash-function): 1 sites
-- `S606` (start-process-with-no-shell): 1 sites
-- `S311` (suspicious-non-cryptographic-random-usage): 1 sites
-- `S310` (suspicious-url-open-usage): 1 sites
-- `S110` (try-except-pass): 1 sites
 
 ## Python type checking
 

@@ -207,7 +207,7 @@ def side(ref, out, *, twice=False):
         again = shots + ".again"
         shutil.rmtree(again, ignore_errors=True)
         render(root, binary, again, logs)
-        for name in os.listdir(shots):
+        for name in [entry.name for entry in Path(shots).iterdir()]:
             other = os.path.join(again, name)
             if name.endswith(".png") and os.path.exists(other) and not same_file(os.path.join(shots, name), other):
                 unstable.add(name[:-4])
@@ -269,7 +269,7 @@ def structure_report(run, before, after):
     changed in words to structure.md and structure.json of the run. Pixels say that a screen changed, this says what."""
     names = sorted(
         name[: -len(TREE_SUFFIX)]
-        for name in os.listdir(before)
+        for name in [entry.name for entry in Path(before).iterdir()]
         if name.endswith(TREE_SUFFIX) and os.path.exists(os.path.join(after, name))
     )
     if not names:
@@ -344,7 +344,11 @@ def same_file(a, b):
 
 
 def pngs(directory):
-    return {name[:-4] for name in os.listdir(directory) if name.endswith(".png")} if Path(directory).is_dir() else set()
+    return (
+        {name[:-4] for name in [entry.name for entry in Path(directory).iterdir()] if name.endswith(".png")}
+        if Path(directory).is_dir()
+        else set()
+    )
 
 
 def group_of(name):
@@ -369,7 +373,7 @@ def author():
 
 def dirty_digest():
     """A hash of everything that makes the working tree differ from HEAD, untracked files included."""
-    digest = hashlib.sha1(git("diff", "HEAD").encode())
+    digest = hashlib.sha1(git("diff", "HEAD").encode(), usedforsecurity=False)
     for name in git("ls-files", "--others", "--exclude-standard").splitlines():
         digest.update(name.encode())
         with open(os.path.join(REPO, name), "rb") as file:
@@ -431,7 +435,7 @@ def write_run(snapshots, out, auto_compare):
             tree = os.path.join(snapshot["dir"], name + TREE_SUFFIX)
             if os.path.exists(tree):
                 write_elements(tree, target[:-4] + ELEMENTS_SUFFIX)
-            for file_name in os.listdir(snapshot["dir"]):
+            for file_name in [entry.name for entry in Path(snapshot["dir"]).iterdir()]:
                 if file_name.startswith(name + ".") and file_name.endswith(BESIDE):
                     shutil.copyfile(
                         os.path.join(snapshot["dir"], file_name), os.path.join(os.path.dirname(target), file_name)
@@ -553,7 +557,7 @@ def main():
     out = args.out
     if args.clean:
         revs = os.path.join(out, "revs")
-        for name in os.listdir(revs) if Path(revs).is_dir() else []:
+        for name in [entry.name for entry in Path(revs).iterdir()] if Path(revs).is_dir() else []:
             git("worktree", "remove", "--force", os.path.join(revs, name))
         for name in ("revs", "target", "shots", "fake"):
             shutil.rmtree(os.path.join(out, name), ignore_errors=True)

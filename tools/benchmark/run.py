@@ -16,8 +16,8 @@ import datetime as dt
 import os
 import pathlib
 import platform
-import random
 import resource
+import secrets
 import shutil
 import signal
 import subprocess
@@ -84,7 +84,7 @@ def migrate(path):
 
 
 def start_xvfb():
-    number = 100 + random.randint(0, 800)
+    number = 100 + secrets.randbelow(801)
     process = subprocess.Popen(
         ["Xvfb", f":{number}", "-screen", "0", "1920x1200x24", "-nolisten", "tcp"],
         stdout=subprocess.DEVNULL,
@@ -210,7 +210,7 @@ def run_frontend(frontend, backend, scenarios, seconds, display, scratch, announ
                     if peak is not None:
                         row["rss_mib"] = f"{peak:.0f}"
                     result = judge({**row, "status": "ok", "wall_s": f"{wall:.1f}"}, backend)
-        except Exception as problem:  # one broken adapter must not stop the matrix
+        except Exception as problem:  # noqa: BLE001 - one broken adapter must not stop the matrix
             result = {"status": "failed", "note": f"{type(problem).__name__}: {problem}"[:200]}
         yield name, result
 
@@ -284,7 +284,7 @@ def keep_display_awake():
     ):
         # systemd-inhibit exists in a container too but fails there without a system bus.
         if shutil.which(tool[0]) and subprocess.run([*tool, "true"], capture_output=True).returncode == 0:
-            os.execvp(tool[0], [*tool, sys.executable, "-I", *sys.argv])
+            os.execvp(tool[0], [*tool, sys.executable, "-I", *sys.argv])  # noqa: S606 - replacing this process is the point
     print("warning: no gnome-session-inhibit or systemd-inhibit, keep the screen on yourself", file=sys.stderr)
 
 

@@ -4,6 +4,7 @@ The server is $DATA_STORER (host:port), else the first of 127.0.0.1:8787 and the
 answers - inside a container `localhost` is the container, and the machine that runs data_storer is the gateway.
 """
 
+import contextlib
 import io
 import json
 import os
@@ -19,14 +20,11 @@ DEFAULT_PORT = 8787
 
 def gateway():
     """The default route's gateway (a docker host seen from inside a container), or None."""
-    try:
-        with open("/proc/net/route") as table:
-            for line in list(table)[1:]:
-                fields = line.split()
-                if fields[1] == "00000000":
-                    return ".".join(str(byte) for byte in struct.pack("<I", int(fields[2], 16)))
-    except (OSError, ValueError, IndexError):
-        pass
+    with contextlib.suppress(OSError, ValueError, IndexError), open("/proc/net/route") as table:
+        for line in list(table)[1:]:
+            fields = line.split()
+            if fields[1] == "00000000":
+                return ".".join(str(byte) for byte in struct.pack("<I", int(fields[2], 16)))
     return None
 
 
@@ -60,7 +58,7 @@ def call(server, method, path, payload=None, raw=None, content_type=None):
         headers["Content-Type"] = content_type
     request = urllib.request.Request(f"http://{server}{path}", data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=300) as answer:
+        with urllib.request.urlopen(request, timeout=300) as answer:  # noqa: S310 - the URL is always http
             body = answer.read()
             return answer.status, (json.loads(body) if body else None)
     except urllib.error.HTTPError as error:

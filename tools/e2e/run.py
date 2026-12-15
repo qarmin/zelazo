@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FORMAT = 1
@@ -107,7 +108,11 @@ def main(arguments):
             paths.append(argument)
     if not paths:
         folder = os.path.join(ROOT, "tools", "e2e", "scenarios")
-        paths = sorted(os.path.join(folder, name) for name in os.listdir(folder) if name.endswith(".json"))
+        paths = sorted(
+            os.path.join(folder, name)
+            for name in [entry.name for entry in Path(folder).iterdir()]
+            if name.endswith(".json")
+        )
     packages = sorted({json.load(open(path)).get("package") for path in paths} - {None})
     build = ["cargo", "build", "-q"] + [flag for package in packages for flag in ("-p", package)]
     if subprocess.run(build, cwd=ROOT).returncode != 0:
