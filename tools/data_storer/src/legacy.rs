@@ -57,11 +57,12 @@ fn info_of(item: &ItemV1) -> Option<ScreenInfo> {
         .collect();
     let info = ScreenInfo {
         tags: item.tags.clone(),
+        filters: item.filters.clone(),
         note: item.note.clone(),
         error: item.error.clone(),
         links,
     };
-    (!info.tags.is_empty() || info.note.is_some() || info.error.is_some() || !info.links.is_empty()).then_some(info)
+    (!info.tags.is_empty() || !info.filters.is_empty() || info.note.is_some() || info.error.is_some() || !info.links.is_empty()).then_some(info)
 }
 
 fn properties(spec: &SpecV1) -> BTreeMap<String, String> {

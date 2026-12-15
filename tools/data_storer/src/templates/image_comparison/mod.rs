@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     error::AppError,
-    names::safe_relative_path,
+    names::{safe_relative_path, validate_filters},
     pages::{PATH_SEGMENT, tag_style},
     rgba::RgbaImage,
     tapes::{MAX_CURVES, MAX_MOMENTS, MotionCurve},
@@ -202,6 +202,9 @@ pub struct ItemV1 {
     pub group: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// `key: value` pairs; the page has one select per key, so any grouping (theme, scale, locale) needs no change here.
+    #[serde(default)]
+    pub filters: BTreeMap<String, String>,
     pub note: Option<String>,
     pub error: Option<String>,
     #[serde(default)]
@@ -434,6 +437,7 @@ pub fn validate(spec: &SpecV1, files_dir: &Path) -> Result<(), AppError> {
                 )));
             }
         }
+        validate_filters(&item.name, &item.filters)?;
         for tag in &item.tags {
             let valid = !tag.is_empty()
                 && tag.len() <= 50

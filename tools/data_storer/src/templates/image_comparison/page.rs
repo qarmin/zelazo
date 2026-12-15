@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::{
     AppError, Counts, DiffView, INFO_ICON, ItemV1, MIN_CLUSTER_PIXELS, Markup, Outcome, PreEscaped, Results, SCRIPT,
     STYLE, SpecV1, Stats, VIEW_ICON, Words, bad, changed_card, failed_card, html, pager, percent, resized_card,
@@ -235,6 +237,10 @@ pub(super) fn toolbar(
         .collect();
     tags.sort_unstable();
     tags.dedup();
+    let mut filters: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (key, value) in spec.items.iter().flat_map(|item| &item.filters) {
+        filters.entry(key).or_default().insert(value);
+    }
     let moving = spec.items.iter().filter(|item| !item.motion.is_empty()).count();
     html! {
         div class="cmp-toolbar" {
@@ -292,6 +298,15 @@ pub(super) fn toolbar(
                 }
                 @for tag in &tags {
                     button class="chip toggle tag on" style=(tag_style(tag)) data-tag-toggle=(tag) title=(format!("show or hide the images tagged {tag}")) { (tag) }
+                }
+                @for (key, values) in &filters {
+                    label class="filter-select" title=(format!("show only the images with this {key}")) {
+                        (key) " "
+                        select data-filter-key=(key) {
+                            option value="" { "all" }
+                            @for value in values { option value=(value) { (value) } }
+                        }
+                    }
                 }
                 @if !stats.groups.is_empty() { (group_menu(stats, words)) }
                 input id="search" type="search" placeholder="filter by name";

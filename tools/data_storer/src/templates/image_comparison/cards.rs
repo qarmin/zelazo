@@ -40,6 +40,7 @@ pub(super) struct ItemAttributes {
     pub(super) search: String,
     pub(super) status: &'static str,
     pub(super) tags: String,
+    pub(super) filters: String,
     pub(super) group: String,
     pub(super) share: String,
     pub(super) raw: (&'static str, String),
@@ -70,6 +71,11 @@ pub(super) fn item_attributes(item: &ItemV1, status: &'static str, share: f64) -
         search: format!("{} {}", item.name, item.group.as_deref().unwrap_or_default()),
         status,
         tags: tags.join(" "),
+        filters: if item.filters.is_empty() {
+            String::new()
+        } else {
+            serde_json::to_string(&item.filters).unwrap_or_default()
+        },
         group: item.group.clone().unwrap_or_default(),
         share: format!("{share}"),
         raw: (status, format!("{share}")),
@@ -83,7 +89,8 @@ pub(super) fn card(item: &ItemV1, attributes: &ItemAttributes, class: &str, cont
             data-group=(attributes.group) data-share=(attributes.share) data-label=(item.name)
             data-status-raw=(attributes.raw.0) data-share-raw=(attributes.raw.1)
             data-status-compensated=(attributes.compensated.0) data-share-compensated=(attributes.compensated.1)
-            data-motion=(if item.motion.is_empty() { "" } else { "changed" }) {
+            data-motion=(if item.motion.is_empty() { "" } else { "changed" })
+            data-filters=[(!attributes.filters.is_empty()).then_some(&attributes.filters)] {
             (content)
         }
     }

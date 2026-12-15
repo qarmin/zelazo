@@ -21,6 +21,26 @@ pub fn validate_name(kind: &str, name: &str) -> Result<(), AppError> {
     }
 }
 
+const MAX_FILTERS: usize = 10;
+const MAX_FILTER_TEXT: usize = 50;
+
+/// Filters of a screen (`theme: dark`): the sender picks any keys, the page offers one select per key.
+pub fn validate_filters(owner: &str, filters: &std::collections::BTreeMap<String, String>) -> Result<(), AppError> {
+    let valid_text = |text: &str| {
+        !text.is_empty()
+            && text.len() <= MAX_FILTER_TEXT
+            && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    let valid = filters.len() <= MAX_FILTERS && filters.iter().all(|(key, value)| valid_text(key) && valid_text(value));
+    if valid {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest(format!(
+            "filters of {owner:?}: at most {MAX_FILTERS}, keys and values of 1-{MAX_FILTER_TEXT} characters of [A-Za-z0-9._-]"
+        )))
+    }
+}
+
 /// FNV-1a: stable across Rust versions, unlike `DefaultHasher`, because it ends up in names on disk.
 pub fn stable_hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {

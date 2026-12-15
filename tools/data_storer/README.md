@@ -104,6 +104,7 @@ Pairs of images (screenshots of two versions, renders, plots). data_storer compa
 | `items[].before`, `items[].after` | paths of `png`/`jpg`/`jpeg`/`webp`/`gif` files inside the upload; only `after` = added, only `before` = removed, neither = failed (needs `error`). |
 | `items[].group` | optional group, summarized in a table and searchable. |
 | `items[].tags` | optional tags (`[A-Za-z0-9_-]`), each one becomes a filter, e.g. `unstable`, `failed`. |
+| `items[].filters` | optional `key: value` pairs (same rules as `filters` in `screens.json`); the toolbar gets one select per key. |
 | `items[].note` | optional text shown with the image. |
 | `items[].changes` | optional list of sentences (up to 200) saying what changed in the item besides its pixels, shown as a list with the image. A comparison of two snapshots fills it from their elements files (see "Elements of a screen"). |
 | `items[].motion` | optional list of sentences (up to 200) saying how the item's animations changed, shown under "Motion" with the image; the toolbar's `motion changed` chip shows these items whatever their pixels. A comparison of two snapshots fills it from their tapes (see "Animation tapes of a screen"). |
@@ -146,7 +147,7 @@ One request still: a zip with a `data_storer.json` of `"version": 2` and a direc
 | `modes` | free-form `key: value` pairs that are part of the snapshot's identity: the same `rev` sent with `{"theme": "dark"}` and with `{"theme": "light"}` gives two snapshots (ids get a `--theme-dark` suffix), each pairs, moves tags and is pruned only among snapshots with the same modes. They are also listed in `properties`. Without `modes` nothing changes. |
 | `properties` | any `key: value` (system, renderer, scale, theme, merge request); shown on the comparison, filterable by `key` or `key:value`. A comparison warns when a key the two sides share has different values. |
 
-An optional `screens.json` inside a snapshot's directory describes screens: `{"home/main": {"tags": ["unstable"], "note": "...", "error": "...", "links": [["log", "https://..."]]}}` - `error` marks a screen that could not be rendered (it may have no image).
+An optional `screens.json` inside a snapshot's directory describes screens: `{"home/main": {"tags": ["unstable"], "note": "...", "error": "...", "links": [["log", "https://..."]]}}` - `filters` is `{"theme": "dark"}`: any `key: value` pairs (at most 10, `[A-Za-z0-9._-]`), and the comparison page shows one select ("all" or a value) per key present, combined with the other filters and remembered by the browser. Dark and light (or green, neon, a scale, a language) of one screen are therefore sent as separate screens of the **same** snapshot, e.g. `home/main--dark.png` and `home/main--light.png` with `filters.theme`; the sender defines the keys, the server knows none, so the first look can be a single theme and the others are one select away. Use `modes` only for what really makes another snapshot - `error` marks a screen that could not be rendered (it may have no image).
 
 **Elements of a screen.** Next to an image a snapshot may carry a description of what the screen is made of, in a file with the image's name and `.elements.json` instead of its extension (`home/main.png` and `home/main.elements.json`); any toolkit with an accessibility or widget tree can write it:
 

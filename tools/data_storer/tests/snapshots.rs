@@ -405,3 +405,49 @@ async fn an_invalid_upload_of_the_original_format_stores_nothing() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert!(!dir.path().join("ap").join("snapshots").exists());
 }
+
+#[tokio::test]
+async fn screen_filters_become_selects_of_one_comparison_page() {
+    let (app, _storage, _dir) = test_app(10 << 20).await;
+    let (base, changed) = two_versions();
+    let screens = br#"{"home/a--dark": {"filters": {"theme": "dark"}}, "home/a--light": {"filters": {"theme": "light", "scale": "2"}}}"#;
+    let manifest = json!({"version": 2, "snapshots": [{"dir": "a", "rev": "r1"}, {"dir": "b", "rev": "r2"}]});
+    let (status, created) = send_snapshots(
+        &app,
+        "ui",
+        &manifest,
+        &[
+            ("a/home/a--dark.png", &base),
+            ("a/home/a--light.png", &base),
+            ("a/screens.json", screens),
+            ("b/home/a--dark.png", &changed),
+            ("b/home/a--light.png", &base),
+            ("b/screens.json", screens),
+        ],
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let page = text_of(&app, created["url"].as_str().unwrap()).await;
+    for expected in [
+        "data-filter-key=\"theme\"",
+        "data-filter-key=\"scale\"",
+        "<option value=\"dark\">dark</option>",
+        "<option value=\"light\">light</option>",
+        "data-filters=\"{&quot;theme&quot;:&quot;dark&quot;}\"",
+    ] {
+        assert!(page.contains(expected), "{expected} missing in {page}");
+    }
+}
+
+#[tokio::test]
+async fn invalid_screen_filters_are_refused() {
+    let (app, _storage, _dir) = test_app(10 << 20).await;
+    let (base, _) = two_versions();
+    let manifest = json!({"version": 2, "snapshots": [{"dir": "a", "rev": "r1"}]});
+    let screens = br#"{"x": {"filters": {"theme": "two words"}}}"#;
+
+    let (status, _) = send_snapshots(&app, "ui", &manifest, &[("a/x.png", &base), ("a/screens.json", screens)]).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

@@ -151,6 +151,7 @@ fn items(before: &Screens, after: &Screens, said: &Said) -> Vec<Value> {
             let mut tags: Vec<&String> = infos.iter().flat_map(|info| &info.tags).collect();
             tags.sort();
             tags.dedup();
+            let filters: BTreeMap<&String, &String> = infos.iter().flat_map(|info| &info.filters).collect();
             let name = if duplicated.contains(&plain(key)) {
                 key.clone()
             } else {
@@ -164,6 +165,9 @@ fn items(before: &Screens, after: &Screens, said: &Said) -> Vec<Value> {
                 }
                 if !tags.is_empty() {
                     slot.insert("tags".to_owned(), json!(tags));
+                }
+                if !filters.is_empty() {
+                    slot.insert("filters".to_owned(), json!(filters));
                 }
                 if let Some(note) = infos.iter().rev().find_map(|info| info.note.clone()) {
                     slot.insert("note".to_owned(), json!(note));

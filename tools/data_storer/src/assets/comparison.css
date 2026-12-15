@@ -94,6 +94,7 @@ main { max-width: none; padding-top: 16px; }
 .chip.toggle.added { --tone: #34c759; }
 .chip.toggle.removed { --tone: #ff5f57; }
 .chip.toggle.failed { --tone: #ff375f; }
+.filter-select { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .chip.toggle.tag { --tone: hsl(var(--hue) 80% 68%); }
 @media (prefers-color-scheme: light) {
     .chip.toggle.tag { --tone: hsl(var(--hue) 70% 36%); }
