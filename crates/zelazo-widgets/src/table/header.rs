@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Space};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, LayoutStyle, Overflow, Role, Size, State, Style,
+    Cursor, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Role, Size, State, Style,
     tokens::{color, typography},
 };
 
@@ -28,7 +28,7 @@ impl Table<'_> {
             };
             let mut head = self
                 .cell_box(
-                    format!("{}-head-{}", self.key, column.key),
+                    NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key)),
                     left,
                     column.width,
                     self.rows.header,
@@ -40,23 +40,26 @@ impl Table<'_> {
                     ..State::default()
                 })
                 .child(Element::text(
-                    format!("{}-title-{}", self.key, column.key),
+                    NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key)),
                     column.title.clone(),
                 ));
             if let Some(mark) = mark {
                 head = head.child(
-                    Element::text(format!("{}-sort-{}", self.key, column.key), mark)
-                        .layout(LayoutStyle {
-                            margin: Edges {
-                                left: self.cx.space(Space::Xs),
-                                ..Edges::default()
-                            },
-                            ..LayoutStyle::default()
-                        })
-                        .style(Style {
-                            typography: Some(token(typography::MONO)),
-                            ..Style::default()
-                        }),
+                    Element::text(
+                        NodeKey::formatted(format_args!("{}-sort-{}", self.key, column.key)),
+                        mark,
+                    )
+                    .layout(LayoutStyle {
+                        margin: Edges {
+                            left: self.cx.space(Space::Xs),
+                            ..Edges::default()
+                        },
+                        ..LayoutStyle::default()
+                    })
+                    .style(Style {
+                        typography: Some(token(typography::MONO)),
+                        ..Style::default()
+                    }),
                 );
             }
             cells.push(head);
@@ -65,12 +68,12 @@ impl Table<'_> {
         for (index, (column, left)) in self.columns.iter().zip(self.lefts()).enumerate().take(grips) {
             let (on_input, width) = (Arc::clone(on_input), column.width);
             cells.push(
-                Element::container(format!("{}-resize-{}", self.key, column.key))
+                Element::container(NodeKey::formatted(format_args!("{}-resize-{}", self.key, column.key)))
                     .layout(absolute(left + width - GRIP / 2.0, 0.0, GRIP, self.rows.header))
                     .cursor(Cursor::ColResize)
                     .keeps_focus()
                     .child(
-                        Element::container(format!("{}-edge-{}", self.key, column.key))
+                        Element::container(NodeKey::formatted(format_args!("{}-edge-{}", self.key, column.key)))
                             .layout(absolute((GRIP - 1.0) / 2.0, 7.0, 1.0, self.rows.header - 14.0))
                             .style(colored(Some(color::BORDER), None)),
                     )
@@ -82,10 +85,10 @@ impl Table<'_> {
                     }),
             );
         }
-        let strip = Element::container(format!("{}-header-strip", self.key))
+        let strip = Element::container(NodeKey::joined(&self.key, "-header-strip"))
             .layout(absolute(-scroll_x, 0.0, self.total_width() + GRIP, self.rows.header))
             .with_children(cells);
-        Element::container(format!("{}-header", self.key))
+        Element::container(NodeKey::joined(&self.key, "-header"))
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),

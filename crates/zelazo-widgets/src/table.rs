@@ -3,8 +3,8 @@ use std::sync::Arc;
 use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Overflow, Position, Role, Shown,
-    Size, State, tokens::color,
+    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
+    Shown, Size, State, tokens::color,
 };
 
 use crate::{
@@ -83,8 +83,8 @@ pub fn table<'a>(
 }
 
 /// Where the rows of a table scroll; the header reads its sideways offset.
-fn body_key(key: &str) -> String {
-    format!("{key}-body")
+fn body_key(key: &str) -> NodeKey {
+    NodeKey::joined(key, "-body")
 }
 
 impl<'a> Table<'a> {
@@ -165,7 +165,7 @@ impl<'a> Table<'a> {
         let key = self.key.clone();
         self.build_cells(
             move |row, column| {
-                let text_key = format!("{key}-cell-{row}-{}-text", column.key);
+                let text_key = NodeKey::formatted(format_args!("{key}-cell-{row}-{}-text", column.key));
                 Element::text(text_key, cell(row, column.index)).ellipsis()
             },
             on_input,
@@ -187,7 +187,7 @@ impl<'a> Table<'a> {
                 .zip(&lefts)
                 .enumerate()
                 .map(|(column_index, (column, &left))| {
-                    let key = format!("{}-cell-{index}-{}", this.key, column.key);
+                    let key = NodeKey::formatted(format_args!("{}-cell-{index}-{}", this.key, column.key));
                     this.cell_box(key, left, column.width, this.rows.row)
                         .role(Role::Cell)
                         .child(cell(
@@ -221,7 +221,7 @@ impl<'a> Table<'a> {
         on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
         let on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync> = Arc::new(on_input);
-        let scroll = self.cx.scroll(&body_key(&self.key));
+        let scroll = self.cx.scroll(body_key(&self.key).as_str());
         let header = self.header(scroll.x as f32, &on_input);
         let body = self.body(&cells, self.touched_row(scroll.y));
         let layout = LayoutStyle {
@@ -313,13 +313,13 @@ impl<'a> Table<'a> {
         touched: Option<(usize, Shown)>,
     ) -> Element<Msg> {
         let key = body_key(&self.key);
-        let scroll = self.cx.scroll(&key);
+        let scroll = self.cx.scroll(key.as_str());
         let row = f64::from(self.rows.row);
         let viewport = f64::from(self.rows_viewport());
         // Only for a new request: rebuilt after the user's wheel, the rows follow the offset, not the selection.
         let new_request = self
             .reveal
-            .filter(|&request| self.cx.is_new_scroll_request(&key, request));
+            .filter(|&request| self.cx.is_new_scroll_request(key.as_str(), request));
         let wanted = new_request.zip(self.selected).map(|(request, selected)| {
             let top = selected as f64 * row;
             (
@@ -338,7 +338,7 @@ impl<'a> Table<'a> {
                 self.row(&block, index, cells, shown)
             })
             .collect();
-        let content = Element::new(format!("{}-content", self.key), Role::Group)
+        let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Px(self.total_width()),
@@ -376,7 +376,7 @@ impl<'a> Table<'a> {
         shown: Option<Shown>,
     ) -> Element<Msg> {
         let selected = self.selected == Some(index) || self.in_selection.as_ref().is_some_and(|chosen| chosen(index));
-        Element::new(format!("{}-row-{index}", self.key), Role::Row)
+        Element::new(NodeKey::formatted(format_args!("{}-row-{index}", self.key)), Role::Row)
             .state(State {
                 selected,
                 ..State::default()
@@ -404,7 +404,7 @@ impl<'a> Table<'a> {
     }
 
     /// A clipped box with room on the sides and its text centred vertically.
-    fn cell_box<Msg: 'static>(&self, key: String, left: f32, width: f32, height: f32) -> Element<Msg> {
+    fn cell_box<Msg: 'static>(&self, key: NodeKey, left: f32, width: f32, height: f32) -> Element<Msg> {
         Element::container(key).layout(LayoutStyle {
             padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
             align_items: Align::Center,
