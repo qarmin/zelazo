@@ -21,7 +21,7 @@ zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
 zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 
 [features]
-default = ["jpeg", "tiff"]
-# Decoders of image files besides PNG for `SharedAssets::replace_file`; pure Rust.
+default = []
+# Decoders of image files besides PNG for `SharedAssets::replace_file`, off by default (a plain build carries PNG only); pure Rust.
 jpeg = ["imagia/jpeg"]
 tiff = ["imagia/tiff"]

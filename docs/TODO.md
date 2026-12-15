@@ -7,7 +7,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 - Decide the final name, check that the crate names `zelazo-*` are free, and add `repository`, `description`, `readme`, `keywords` and `categories` to every `Cargo.toml`.
 - Fill in `CHANGELOG.md` (only the 0.1 stub exists); breaking changes are allowed from 0.2 but must be described there.
 - Report the entries of `EXTERNAL_DEPS.md` upstream (nothing is reported yet) and link the issues.
-- Review the default features of `zelazo-raster-cpu` (`jpeg`, `tiff`): decision 61 leaves codecs to applications (`docs/DECISIONS.md` 23).
 - Run the long checks once on the release commit: `just check`, `just cross`, `just test-aarch64`, `just test-window`, `just test-mutter`, `just doc`.
 - `spikes/` keeps only code and `REPORT.md` tables in git; consider moving it to a separate repository later.
 

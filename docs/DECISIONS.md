@@ -68,6 +68,7 @@ Desktop first (GPU, integrated too), near-term plans: the other platforms (i.MX 
 | 62 | Key scopes | No `Element::scope`: an application that repeats one panel joins keys itself with `NodeKey::joined`; a scope would need every `cx` read and `Element::new` to know it, and keys that point out of the scope would be ambiguous |
 | 63 | One-line text in a fixed box | `ContentOverflows` stays a warning whose hint names `Element::ellipsis`; clipping or ellipsis by default would change what existing views draw without a word |
 | 64 | Native file chooser | The framework does not depend on `rfd`: `FileDialog` and `Task::pick_files` in `zelazo-app` run `zenity` or `kdialog` (no dependency), and the cargo feature `file-portal` (zbus) adds the desktop portal when both are missing, otherwise `DialogError::NoBackend`; an application may use `rfd` itself, as Slint applications do, through `Task::run` |
+| 65 | Image codecs | `zelazo-raster-cpu` carries PNG only by default (screenshots need it); `jpeg` and `tiff` (imagia) are optional features that `zelazo-shell` and `zelazo` forward and enable in their default sets (`desktop`), and an application can bring its own `ImageDecoder` (`SharedAssets::add_decoder`); a JPEG photo is common enough that a one-line feature beats copying a decoder, but decoders stay out of the default core (decision 61)
 
 ## General rules
 
@@ -103,7 +104,6 @@ Also open: crate names, editor scope (wrapping, bidi), verifying whether the GPU
 
 ### Scope
 
-23. **Image codecs in `zelazo-raster-cpu`.** Decision 61 leaves codecs to applications, but the cargo features `jpeg` and `tiff` (both imagia) of `zelazo-raster-cpu` are on by default and `SharedAssets::replace_file` decodes those formats itself. An application can already plug in its own decoder (`SharedAssets::add_decoder`, an `ImageDecoder`), tried before the built-in ones. Options: keep both features on by default (convenient, about what egui_extras and Slint bundle); turn them off by default so a plain build carries only PNG (screenshots need it), and let applications enable them or bring a decoder; or move them out to an example crate as the MJPEG decoder went. Recommendation: off by default, kept in the crate as optional features, since PNG is needed anyway and a JPEG photo is common enough that a one-line feature beats copying a decoder.
 
 
 
