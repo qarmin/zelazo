@@ -115,8 +115,10 @@ fn no_wrapped_line_is_wider_than_the_width_it_wraps_at() {
         assert_eq!(engine.content_widths(PARAGRAPH, &typography).min, widest_word);
         let whole = engine.shape(PARAGRAPH, &typography, None);
         assert_eq!(engine.content_widths(PARAGRAPH, &typography).max, whole.width);
-        let mut width = widest_word.ceil();
-        while width < whole.width + 20.0 {
+        let first_width = widest_word.ceil();
+        let steps = ((whole.width + 20.0 - first_width) / 7.0).ceil().max(0.0) as u32;
+        for step in 0..steps {
+            let width = first_width + step as f32 * 7.0;
             let shaped = engine.shape(PARAGRAPH, &typography, Some(width));
             for (index, line) in shaped.lines.iter().enumerate() {
                 assert!(line.width <= width + 1e-3, "line {index} is {} at {width}", line.width);
@@ -142,7 +144,6 @@ fn no_wrapped_line_is_wider_than_the_width_it_wraps_at() {
                 shaped.width,
                 shaped.lines.iter().map(|line| line.width).fold(0.0, f32::max)
             );
-            width += 7.0;
         }
     }
 }

@@ -205,7 +205,8 @@ fn measure(socket: &Socket, scenario: Scenario, first: bool, seconds: f64) -> Re
         seen = seen.max(sample.frames);
     };
     let mut turns = 0_u32;
-    while started.elapsed().as_secs_f64() < seconds {
+    let run_time = Duration::from_secs_f64(seconds);
+    while started.elapsed() < run_time {
         let params = match (wheel_at, typing) {
             (Some((x, y)), _) => {
                 let dy = TURN * way(turns);

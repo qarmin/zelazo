@@ -244,7 +244,10 @@ pub fn dashes(points: &[[f32; 2]], closed: bool, [dash, gap]: [f32; 2]) -> Vec<V
         };
         let length = (to[0] - from[0]).hypot(to[1] - from[1]);
         let mut at = 0.0;
-        while length - at > left {
+        loop {
+            if length - at <= left {
+                break;
+            }
             at += left;
             let point = [
                 from[0] + (to[0] - from[0]) * at / length,
