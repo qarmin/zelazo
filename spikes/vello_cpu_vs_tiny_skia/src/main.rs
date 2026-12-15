@@ -33,7 +33,12 @@ fn threads() -> u16 {
 }
 
 pub fn levels() -> Vec<(&'static str, Level)> {
+    #[cfg_attr(
+        not(any(target_arch = "x86_64", target_arch = "aarch64")),
+        allow(unused_variables, unused_mut)
+    )]
     let best = Level::new();
+    #[cfg_attr(not(any(target_arch = "x86_64", target_arch = "aarch64")), allow(unused_mut))]
     let mut levels = vec![("fallback", Level::fallback())];
     #[cfg(target_arch = "x86_64")]
     {
@@ -47,11 +52,19 @@ pub fn levels() -> Vec<(&'static str, Level)> {
     levels
 }
 
+fn chosen_level() -> Level {
+    let wanted = std::env::var("VELLO_LEVEL").ok();
+    levels()
+        .into_iter()
+        .find(|(name, _)| Some(*name) == wanted.as_deref())
+        .map_or_else(Level::new, |(_, level)| level)
+}
+
 fn compare() {
     let dir = out_dir();
     let (mut skia, mut vello) = (
         Skia::new(),
-        Vello::new("vello_cpu", vello::settings(Level::new(), threads())),
+        Vello::new("vello_cpu", vello::settings(chosen_level(), threads())),
     );
     println!(
         "| primitive | tiny-skia min / median ms | vello_cpu min / median ms | vello / skia | max diff | mean diff | px diff > 2 | self diff skia / vello |"
@@ -139,11 +152,11 @@ fn determinism() {
 
 fn hashes() {
     let (mut skia, mut vello) = (Skia::new(), Vello::new("vello_cpu", vello::settings(Level::new(), 0)));
-    println!(
-        "arch {} vello level {:?}",
-        std::env::consts::ARCH,
-        Level::new().is_fallback()
-    );
+    let mut per_level: Vec<Vello> = levels()
+        .iter()
+        .map(|(name, level)| Vello::new(name, vello::settings(*level, 0)))
+        .collect();
+    println!("arch {}", std::env::consts::ARCH);
     for prim in Prim::ALL {
         let skia_hash = skia.draw(prim).then(|| report::hash(skia.pixels()));
         vello.draw(prim);
@@ -152,6 +165,22 @@ fn hashes() {
             prim.name(),
             skia_hash.unwrap_or(0),
             report::hash(vello.pixels())
+        );
+    }
+    for prim in Prim::ALL {
+        let mut distinct = Vec::new();
+        for backend in &mut per_level {
+            backend.draw(prim);
+            let hash = report::hash(backend.pixels());
+            if !distinct.contains(&hash) {
+                distinct.push(hash);
+            }
+        }
+        println!(
+            "LEVELS {} distinct outputs {} of {}",
+            prim.name(),
+            distinct.len(),
+            per_level.len()
         );
     }
 }

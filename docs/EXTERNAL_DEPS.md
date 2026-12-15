@@ -26,6 +26,16 @@ Report at: https://github.com/linebender/tiny-skia/issues
 | TS-11 | `Rect::round` (tiny-skia-path 0.11.4 and 0.12.0, `floating_point.rs`) computes `saturate_from(x.floor() + 0.5)`, and the conversion to `i32` truncates, so it is `floor(x)`, not Skia's `floor(x + 0.5)`; a non-antialiased `fill_rect` therefore leaves out a row or column whose pixel centre is inside the rectangle. Example: `fill_rect` of `Rect::from_xywh(4.0, 2.115, 24.0, 13.77)` with `anti_alias: false` paints rows 2-14, row 15 (centre 15.5 < 15.885) stays empty. | the rectangle is snapped to pixel centres before `fill_rect` (`crates/zelazo-raster-cpu/src/media.rs`, `fill_with`) | to report |
 | TS-12 | `fill_rect` (the rectangle pipeline, `pipeline/blitter.rs`: `blit_rect_rp`) with `BlendMode::Source` and a clip mask scales the source by the mask (`MaskU8`) and stores it without loading the destination, so every pixel of the rectangle outside the mask becomes transparent black instead of staying as it was; with `SourceOver` the same mask works. Example: an 8x8 pixmap filled red, a mask of its left half, `fill_rect` of the whole pixmap with a blue opaque `Pattern` and `BlendMode::Source`: (1, 1) is blue, (6, 1) is (0, 0, 0, 0) instead of red. | `Source` (which skips blending for opaque pictures) only where no mask clips (`crates/zelazo-raster-cpu/src/media.rs`, `replacing`) | to report |
 
+### vello_cpu 0.5.0 (a spike, `docs/results/VELLO_CPU_SPIKE.md`; not used by the framework)
+
+Report at: https://github.com/linebender/vello/issues
+
+| # | What | Where in zelazo (workaround) | Status |
+|---|---|---|---|
+| VC-1 | The output is not byte-identical across SIMD levels: a 1 px even-odd ring of 60 rounded rectangles differs in exactly 1 pixel by 1 level between the scalar fallback, SSE2, SSE4.2 and armv7 (scalar) on one side and AVX2, AVX-512 and aarch64 NEON on the other; 19 other primitives are identical at every level. Example: `just determinism` in `spikes/vello_cpu_vs_tiny_skia` (`border_1px_ring`). | none (the spike only); matters for the byte equality across architectures of `just test-aarch64` | to confirm |
+| VC-2 | `fearless_simd` 1.3.0 has no SIMD level for 32-bit ARM, so on armv7 (Cortex-A9 with NEON) `Level::new()` is the scalar fallback, 1.6x to 2.8x slower than AVX-512 here. | none | to confirm |
+| VC-3 | Rounded rectangle fills (alpha 200 over white) differ from an analytic 16x16 point sampled reference by up to 36 levels in both the u8 and the f32 pipeline (tiny-skia: 23), although the mean error is lower (0.22 against 0.27 levels). Example: `just accuracy`. | none | to confirm |
+
 ### taffy 0.16.1 (found on 0.15.1, still there in 0.16.1: the tree API is the same as in 0.16.0)
 
 Report at: https://github.com/DioxusLabs/taffy/issues
@@ -135,6 +145,13 @@ Behavior to know and work around; most are also described in `docs/WORKFLOW.md`.
 |---|---|---|---|
 | TS-8 | A stroke 1 px wide or less is a hairline whose antialiasing (as in Skia) spreads one unit of coverage per step along the line's major axis, so its ink per unit of length is `cos` of the angle to that axis: a 1 px line at 45 degrees leaves 0.71 of the ink of a vertical one and looks lighter (measured: a 45 degree line sums to 1.00 per row instead of 1.41). Example: `stroke_path` of a line from (10, 10) to (60, 60) with `Stroke { width: 1.0 }`, sum the alpha of one row. | lines are not stroked by tiny-skia: both renderers draw the capsules of `zelazo_scene::stroke` with egui's feathering (`crates/zelazo-raster-cpu/src/lines.rs`) | not a bug (Skia's hairline model; a pitfall in `docs/WORKFLOW.md`) |
 | TS-13 | Nearest sampling (`FilterQuality::Nearest`) of a scaled pixmap maps a pixel centre through the inverted transform in f32, so a centre lying exactly on the edge between two texels lands on either one by rounding: over 9506 such centres (3-33 texels drawn at widths in quarter pixels from 0.25 to 99.75) 8599 took the later texel and 907 the earlier. Such centres are common (16 texels over 37 pixels, any image at 150%), and GPU samplers round them their own way. Example: a 16x12 image drawn at (150, 20) 51x37, pixel row 38 is 6 texels in exactly. | the CPU picks the texels itself in f64 and the GPU shaders exactly (`crates/zelazo-raster-cpu/src/nearest.rs`, `nearest_texel` in `crates/zelazo-gpu/src/scene/shader.wgsl` and `gl/scene.frag`): the later texel on an edge | not a bug (f32 transform), a pitfall |
+
+### vello_cpu 0.5.0 (a spike)
+
+| # | What | Where in zelazo (workaround) | Status |
+|---|---|---|---|
+| VC-4 | `RenderContext` has a fixed size; a `Mask` of another size than the context is ignored without a message in `push_layer`; with the `multithreading` feature `flush()` is required before `render` (a panic otherwise) and filter layers panic; images and pixmaps are limited to `u16` sizes. A damage repaint needs a second context of the region size. | `spikes/vello_cpu_vs_tiny_skia/src/vello.rs` (`patch_ctx`) | pitfall |
+| VC-5 | Default features (`text`, `png`) pull in glifo, skrifa and png: a clean build of a one-circle program takes 66 s on one core against 21 s with `default-features = false, features = ["std", "u8_pipeline"]` and 8 s for tiny-skia; `Level::fallback()` exists only with the `force_support_fallback` feature of fearless_simd. | `docs/results/VELLO_CPU_SPIKE.md` | pitfall |
 
 ### taffy
 

@@ -42,3 +42,11 @@ aarch64:
 # compile time and binary size of tiny-skia, vello_cpu and both
 size:
     bash scripts/size.sh
+
+# the weak-device proxy: tiny-skia without its simd feature (as on 32-bit ARM) against vello_cpu on its scalar fallback
+run-scalar:
+    VELLO_LEVEL=fallback cargo run --release --no-default-features --target-dir target/scalar -- compare
+
+# the cases behind the tiny-skia workarounds (EXTERNAL_DEPS.md) run against vello_cpu
+workarounds:
+    cargo run --release -- workarounds
