@@ -1,0 +1,44 @@
+set export := true
+
+default:
+    @just --list
+
+# clippy with automatic fixes, no formatting
+lint-noformat:
+    cargo clippy --fix --allow-dirty --allow-staged --all-targets -- -D warnings
+
+lint:
+    cargo +nightly fmt --all
+    cargo fmt --all
+    just lint-noformat
+
+test:
+    cargo test --release
+
+# timings, pixel differences and PNGs under ../../tmp/spikes/vello (SPIKE_OUT overrides)
+run:
+    cargo run --release -- compare
+
+# vello_cpu forced to every SIMD level and the scalar fallback: bytes and times
+determinism:
+    cargo run --release -- determinism
+
+# analytic-coverage reference of the rounded rectangles for both rasterizers
+accuracy:
+    cargo run --release -- accuracy
+
+# vello_cpu with the multithreading feature and VELLO_THREADS workers
+run-mt threads="4":
+    VELLO_THREADS={{threads}} cargo run --release --features mt --target-dir target/mt -- compare
+
+# vello_cpu OptimizeQuality (f32 pipeline)
+run-quality:
+    VELLO_MODE=quality cargo run --release --features f32 --target-dir target/f32 -- compare
+
+# output hashes of both rasterizers on aarch64 (qemu-user) next to the native ones
+aarch64:
+    bash scripts/aarch64.sh
+
+# compile time and binary size of tiny-skia, vello_cpu and both
+size:
+    bash scripts/size.sh
