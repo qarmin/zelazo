@@ -119,12 +119,15 @@ pub enum Op {
         points: Vec<[f32; 2]>,
         color: Color,
     },
-    /// Straight lines through `points` (window coordinates) with round joins; `rect` holds all of it.
+    /// Straight lines through `points` (window coordinates), in strokes where `breaks` lift the pen, with round joins; `rect` holds all of it.
     Polyline {
         rect: Rect,
         points: Vec<[f32; 2]>,
         width: f32,
         closed: bool,
+        /// Where in `points` the pen is lifted and the next stroke starts, see `zelazo_ir::strokes`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        breaks: Vec<u32>,
         #[serde(default, skip_serializing_if = "LineCap::is_round")]
         cap: LineCap,
         /// A dash and the gap after it, along the line from its first point.
@@ -387,6 +390,7 @@ impl Op {
                 points,
                 width,
                 closed,
+                breaks,
                 cap,
                 dash,
                 color,
@@ -410,6 +414,10 @@ impl Op {
                         .float(*y)
                         .number(spin.turn_ms.get())
                         .number(u32::from(spin.steps.get()));
+                }
+                hasher.number(breaks.len() as u32);
+                for at in breaks {
+                    hasher.number(*at);
                 }
                 for [x, y] in points {
                     hasher.float(*x).float(*y);

@@ -106,6 +106,7 @@ mod tests {
                 points: vec![[0.0, 0.0], [4.0, 4.0]],
                 width: 1.0,
                 closed: false,
+                breaks: Vec::new(),
                 cap: LineCap::Round,
                 dash: None,
                 color: Color::rgb(0, 0, 0),

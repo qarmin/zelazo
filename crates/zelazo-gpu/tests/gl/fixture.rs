@@ -126,6 +126,7 @@ pub(crate) fn line(key: &str, points: Vec<[f32; 2]>, width: f32, cap: LineCap, d
         points,
         width,
         closed: false,
+        breaks: Vec::new(),
         cap,
         dash,
         color: Color::rgb(255, 210, 63),

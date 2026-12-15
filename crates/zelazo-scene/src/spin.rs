@@ -69,6 +69,7 @@ mod tests {
             points,
             width: 2.0,
             closed: false,
+            breaks: Vec::new(),
             cap: LineCap::Round,
             dash: None,
             color: Color::rgb(0, 0, 0),

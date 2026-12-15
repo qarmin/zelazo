@@ -241,11 +241,12 @@ pub(crate) fn build_one(
                 points,
                 width,
                 closed,
+                breaks,
                 cap,
                 dash,
                 color,
                 ..
-            } => segments(command, (points, *closed), (*width, *cap, *dash), *color, out),
+            } => segments(command, (points, breaks, *closed), (*width, *cap, *dash), *color, out),
             Op::Gradient {
                 rect,
                 radii,

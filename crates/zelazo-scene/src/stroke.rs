@@ -116,6 +116,18 @@ pub fn capsules(
     }
 }
 
+/// [`capsules`] of every stroke of a line whose pen is lifted at `breaks` (`zelazo_ir::strokes`); each stroke has its
+/// own caps, dashes and closing segment.
+pub fn line_capsules(
+    (points, breaks, closed): (&[[f32; 2]], &[u32], bool),
+    stroke: (f32, LineCap, Option<[f32; 2]>),
+    mut push: impl FnMut(Capsule),
+) {
+    for points in zelazo_ir::strokes(points, breaks) {
+        capsules((points, closed), stroke, &mut push);
+    }
+}
+
 /// The cosine of the largest turn that still counts as going straight on: 30 degrees.
 const STRAIGHT: f32 = 0.866;
 
@@ -208,5 +220,28 @@ mod tests {
             dot.push(capsule);
         });
         assert_eq!(dot, vec![Capsule::round([5.0, 5.0], [5.0, 5.0])]);
+    }
+
+    #[test]
+    fn a_lifted_pen_gives_every_stroke_its_own_ends_and_no_segment_between_them() {
+        let points = [[0.0, 0.0], [10.0, 0.0], [20.0, 20.0], [30.0, 20.0]];
+        let mut drawn = Vec::new();
+        line_capsules((&points, &[2], false), (2.0, LineCap::Round, None), |capsule| {
+            drawn.push(capsule);
+        });
+        let from_to: Vec<_> = drawn.iter().map(|capsule| (capsule.from, capsule.to)).collect();
+        assert_eq!(
+            from_to,
+            [([0.0, 0.0], [10.0, 0.0]), ([20.0, 20.0], [30.0, 20.0])],
+            "nothing joins [10, 0] to [20, 20]"
+        );
+        let mut butt = Vec::new();
+        line_capsules((&points, &[2], false), (2.0, LineCap::Butt, None), |capsule| {
+            butt.push(capsule);
+        });
+        assert!(
+            butt.iter().all(|capsule| capsule.cut_start && capsule.cut_end),
+            "each stroke is cut at both ends"
+        );
     }
 }

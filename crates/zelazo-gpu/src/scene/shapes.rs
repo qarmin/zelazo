@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rustc_hash::FxHashMap;
 use zelazo_ir::LineCap;
 use zelazo_layout::Rect;
-use zelazo_scene::{Capsule, Command, capsule_reach, capsules};
+use zelazo_scene::{Capsule, Command, capsule_reach, line_capsules};
 use zelazo_theme::Color;
 
 use super::instances::{Instance, KIND_SEGMENT, KIND_TRIANGLE, clip_array, premultiplied, rect_array, whole_pixels};
@@ -157,13 +157,13 @@ impl PolygonCache {
     }
 }
 
-/// One capsule per segment of a line (`zelazo_scene::capsules`), so a line of any length stays in the single pass.
+/// One capsule per segment of a line (`zelazo_scene::line_capsules`), so a line of any length stays in the single pass.
 /// A capsule that starts where the one before it ends carries that one's start and cut in `radii`, and covers only
 /// what lifts the joint to the larger of the two coverages, as the reference covers a line by the most any segment
 /// does; a joint of three segments (one shorter than the width) is still darker than the reference draws it.
 pub(super) fn segments(
     command: &Command,
-    line: (&[[f32; 2]], bool),
+    line: (&[[f32; 2]], &[u32], bool),
     stroke: (f32, LineCap, Option<[f32; 2]>),
     color: Color,
     out: &mut Vec<Instance>,
@@ -172,7 +172,7 @@ pub(super) fn segments(
     let reach = capsule_reach(width);
     let cut_of = |capsule: &Capsule| f32::from(u8::from(capsule.cut_start) + 2 * u8::from(capsule.cut_end));
     let mut before: Option<Capsule> = None;
-    capsules(line, stroke, |capsule| {
+    line_capsules(line, stroke, |capsule| {
         let (a, b) = (capsule.from, capsule.to);
         let (left, top) = (a[0].min(b[0]) - reach, a[1].min(b[1]) - reach);
         let (right, bottom) = (a[0].max(b[0]) + reach, a[1].max(b[1]) + reach);

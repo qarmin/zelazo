@@ -298,8 +298,26 @@ fn line(key: &str, points: Vec<[f32; 2]>, width: f32, cap: LineCap, dash: Option
         points,
         width,
         closed,
+        breaks: Vec::new(),
         cap,
         dash,
+        color: Color::rgb(255, 210, 63),
+        turning: None,
+    };
+    at(key, Part::Content, op)
+}
+
+/// One line of two strokes with the pen lifted between them, as a check mark is.
+fn two_strokes(key: &str, strokes: [[[f32; 2]; 2]; 2], width: f32) -> Command {
+    let points: Vec<[f32; 2]> = strokes.into_iter().flatten().collect();
+    let op = Op::Polyline {
+        rect: polyline_bounds(&points, width),
+        points,
+        width,
+        closed: false,
+        breaks: vec![2],
+        cap: LineCap::Butt,
+        dash: None,
         color: Color::rgb(255, 210, 63),
         turning: None,
     };
@@ -442,6 +460,7 @@ fn square_and_four_corners_wide_borders_dashes_and_cut_ends_on_the_gpu_match_the
                 points: zelazo_ir::arc_points([44.0, 109.0], 22.0, 0.0, 360.0),
                 width: 2.0,
                 closed: true,
+                breaks: Vec::new(),
                 cap: LineCap::Butt,
                 dash: Some([6.0, 4.0]),
                 color: Color::rgb(0, 229, 255),
@@ -455,6 +474,11 @@ fn square_and_four_corners_wide_borders_dashes_and_cut_ends_on_the_gpu_match_the
             LineCap::Butt,
             None,
             false,
+        ),
+        two_strokes(
+            "check",
+            [[[230.0, 60.0], [236.0, 66.0]], [[234.0, 66.0], [246.0, 52.0]]],
+            3.0,
         ),
     ]);
     let list = DisplayList::from_iter(commands);

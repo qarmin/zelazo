@@ -10,10 +10,8 @@ use crate::style::{STOCK_MARK, boxed, colored, px};
 
 const CHECK_WIDTH: f32 = 2.0;
 /// The Material 3 check mark in a `STOCK_MARK` box: the center lines of its short and long stroke.
-const CHECK_STROKES: [(&str, [[f32; 2]; 2]); 2] = [
-    ("-mark-short", [[3.707, 9.293], [7.707, 13.293]]),
-    ("-mark-long", [[6.293, 13.293], [14.293, 5.293]]),
-];
+const CHECK_STROKES: [[[f32; 2]; 2]; 2] = [[[3.707, 9.293], [7.707, 13.293]], [[6.293, 13.293], [14.293, 5.293]]];
+const CHECK_MARK_SUFFIX: &str = "-mark";
 
 pub(crate) fn row_layout(cx: &ViewCx) -> LayoutStyle {
     LayoutStyle {
@@ -84,10 +82,11 @@ impl Checkbox<'_> {
             })
             .style(boxed(fill, Some(border), radius::SM).part());
         if self.checked {
-            mark_box = mark_box.with_children(CHECK_STROKES.map(|(suffix, ends)| {
+            let strokes = CHECK_STROKES.map(|ends| ends.map(|[x, y]| [x * scale, y * scale]).to_vec());
+            mark_box = mark_box.child(
                 Element::line(
-                    NodeKey::joined(self.key, suffix),
-                    Polyline::new(ends.map(|[x, y]| [x * scale, y * scale]).to_vec(), CHECK_WIDTH * scale).butt(),
+                    NodeKey::joined(self.key, CHECK_MARK_SUFFIX),
+                    Polyline::strokes(strokes, CHECK_WIDTH * scale).butt(),
                 )
                 .layout(LayoutStyle {
                     position: Position::Absolute,
@@ -100,8 +99,8 @@ impl Checkbox<'_> {
                     size: px(side, side),
                     ..LayoutStyle::default()
                 })
-                .style(colored(None, Some(mark)))
-            }));
+                .style(colored(None, Some(mark))),
+            );
         }
         let label = label_of(self.key, &self.label);
         Element::new(self.key, Role::Checkbox)
@@ -219,8 +218,7 @@ mod tests {
         assert_eq!(on.node.state.checked, Some(CheckState::On));
         assert_eq!((press(&off, "flag"), press(&on, "flag")), (Some(true), Some(false)));
         assert!(
-            on.node.find(&NodeKey::new("flag-mark-long")).is_some()
-                && off.node.find(&NodeKey::new("flag-mark-long")).is_none()
+            on.node.find(&NodeKey::new("flag-mark")).is_some() && off.node.find(&NodeKey::new("flag-mark")).is_none()
         );
     }
 

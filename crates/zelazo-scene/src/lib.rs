@@ -50,6 +50,6 @@ pub use regions::coalesce;
 pub use scale::scaled_command;
 pub use scroll::Scroll;
 pub use shared::{next_unshared, previous_unshared, unshared, write_shared};
-pub use stroke::{Capsule, capsule_reach, capsules};
+pub use stroke::{Capsule, capsule_reach, capsules, line_capsules};
 pub use transform::{Moved, Owner, Similarity};
 pub use turn::{Turn, turned_command, turned_point, turned_rect, union};

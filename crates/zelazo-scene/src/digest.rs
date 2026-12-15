@@ -104,6 +104,10 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
                 bytes.number(spin.turn_ms.get());
                 bytes.number(u32::from(spin.steps.get()));
             }
+            bytes.number(line.breaks.len() as u32);
+            for at in &line.breaks {
+                bytes.number(*at);
+            }
             for [x, y] in &line.points {
                 bytes.float(*x);
                 bytes.float(*y);

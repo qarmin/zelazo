@@ -318,6 +318,7 @@ impl CpuRenderer {
                 points,
                 width,
                 closed,
+                breaks,
                 cap,
                 dash,
                 color,
@@ -325,7 +326,7 @@ impl CpuRenderer {
             } => draw_line(
                 surface.pixmap,
                 &mut surface.clip,
-                (points, *closed),
+                (points, breaks, *closed),
                 (*width, *cap, *dash),
                 skia_color(*color),
             ),

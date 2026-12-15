@@ -414,6 +414,10 @@ impl Digest {
                     self.number(spin.turn_ms.get());
                     self.number(u32::from(spin.steps.get()));
                 }
+                self.number(line.breaks.len() as u32);
+                for at in &line.breaks {
+                    self.number(*at);
+                }
                 self.number(line.points.len() as u32);
                 for [x, y] in &line.points {
                     self.floats(*x, *y);

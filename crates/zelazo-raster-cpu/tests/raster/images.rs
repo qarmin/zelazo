@@ -109,6 +109,7 @@ fn a_dashed_line_with_square_ends_paints_its_dashes_and_leaves_its_gaps() {
         points: vec![[10.0, 20.0], [50.0, 20.0]],
         width: 2.0,
         closed: false,
+        breaks: Vec::new(),
         cap: LineCap::Butt,
         dash: Some([6.0, 4.0]),
         color: RED,

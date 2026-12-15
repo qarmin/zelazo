@@ -4,7 +4,7 @@
 use tiny_skia::{Color, Pixmap};
 use zelazo_ir::LineCap;
 use zelazo_layout::Rect;
-use zelazo_scene::{Capsule, capsule_reach, capsules, polyline_bounds};
+use zelazo_scene::{Capsule, capsule_reach, line_capsules, polyline_bounds};
 
 use crate::{
     clip::Clip,
@@ -14,7 +14,7 @@ use crate::{
 pub(crate) fn draw_line(
     pixmap: &mut Pixmap,
     clip: &mut Clip,
-    (points, closed): (&[[f32; 2]], bool),
+    line @ (points, _, _): (&[[f32; 2]], &[u32], bool),
     stroke: (f32, LineCap, Option<[f32; 2]>),
     color: Color,
 ) {
@@ -36,7 +36,7 @@ pub(crate) fn draw_line(
     let reach = capsule_reach(width);
     // A cut end covers pixels up to half a pixel past its point, a little farther than `reach` from it.
     let search = reach + 0.5;
-    capsules((points, closed), stroke, |capsule| {
+    line_capsules(line, stroke, |capsule| {
         let (low, high) = (capsule.from[1].min(capsule.to[1]), capsule.from[1].max(capsule.to[1]));
         let first_row = floor(low - search - 0.5).max(top);
         let end_row = (ceil(high + search - 0.5) + 1).min(bottom);
