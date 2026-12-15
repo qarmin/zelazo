@@ -430,16 +430,14 @@ def write_run(snapshots, out, auto_compare):
         info = {}
         for name in pngs(snapshot["dir"]):
             target = os.path.join(run, folder, group_of(name), name + ".png")
-            Path(os.path.dirname(target)).mkdir(parents=True, exist_ok=True)
+            Path(target).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(os.path.join(snapshot["dir"], name + ".png"), target)
             tree = os.path.join(snapshot["dir"], name + TREE_SUFFIX)
             if os.path.exists(tree):
                 write_elements(tree, target[:-4] + ELEMENTS_SUFFIX)
             for file_name in [entry.name for entry in Path(snapshot["dir"]).iterdir()]:
                 if file_name.startswith(name + ".") and file_name.endswith(BESIDE):
-                    shutil.copyfile(
-                        os.path.join(snapshot["dir"], file_name), os.path.join(os.path.dirname(target), file_name)
-                    )
+                    shutil.copyfile(os.path.join(snapshot["dir"], file_name), str(Path(target).parent / file_name))
             elements = os.path.join(snapshot["dir"], name + ELEMENTS_SUFFIX)
             if not os.path.exists(tree) and os.path.exists(elements):
                 shutil.copyfile(elements, target[:-4] + ELEMENTS_SUFFIX)
