@@ -281,11 +281,11 @@ def compile_table():
         "| frontend | clean dev s | dev edit s | clean release s | release edit s | dev bin MB | release bin MB | packages |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
-    for row in rows:
-        out.append(
-            f"| {row['toolkit']} | {row['clean_dev_s']} | {row['dev_edit_s']} | {row['clean_release_s']} | "
-            f"{row['release_edit_s']} | {row['dev_bin_mb']} | {row['release_bin_mb']} | {row['packages']} |"
-        )
+    out.extend(
+        f"| {row['toolkit']} | {row['clean_dev_s']} | {row['dev_edit_s']} | {row['clean_release_s']} | "
+        f"{row['release_edit_s']} | {row['dev_bin_mb']} | {row['release_bin_mb']} | {row['packages']} |"
+        for row in rows
+    )
     return out
 
 

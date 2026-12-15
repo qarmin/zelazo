@@ -26,7 +26,7 @@ for f in sorted(Path("results").glob("iced-*.json")):
     ld = ""
     try:
         ld = open(f.with_suffix(".load")).read().split("=")[-1].strip()
-    except:
+    except OSError:
         pass
     fi = main["frame_interval_ms"] if main else None
     print(

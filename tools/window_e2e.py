@@ -69,7 +69,7 @@ class Window:
         for node in self.call("tree")["nodes"]:
             if node["key"] == key:
                 return node
-        fail(f"no node {key} in the tree")
+        return fail(f"no node {key} in the tree")
 
     def center(self, key):
         # The tree is in units of layout, the X pointer in pixels.

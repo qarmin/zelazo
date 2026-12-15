@@ -30,10 +30,7 @@ def pointer(document, path):
     value = document
     for part in path.split("/")[1:]:
         part = part.replace("~1", "/").replace("~0", "~")
-        if isinstance(value, list):
-            value = value[int(part)]
-        else:
-            value = value[part]
+        value = value[int(part)] if isinstance(value, list) else value[part]
     return value
 
 

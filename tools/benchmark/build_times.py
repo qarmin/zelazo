@@ -86,7 +86,7 @@ def measure(name):
     packages = len(re.findall(r"^name = ", lock.read_text(), re.MULTILINE))
     return [
         name,
-        datetime.date.today().isoformat(),
+        datetime.datetime.now().astimezone().date().isoformat(),
         f"{clean_dev:.1f}",
         f"{dev_edit:.1f}",
         f"{dev_edit2:.1f}",

@@ -221,7 +221,7 @@ def presents(buildable, backend, display, scratch):
     for name in buildable:
         frontend = FRONTENDS[name]
         if "ui_spot_100" in frontend.scenarios and backend not in frontend.no_backends:
-            rows = dict(run_frontend(frontend, backend, ["ui_spot_100"], 2.0, display, scratch, lambda label: None))
+            rows = dict(run_frontend(frontend, backend, ["ui_spot_100"], 2.0, display, scratch, lambda _label: None))
             fps = float(rows.get("ui_spot_100", {}).get("fps") or 0)
             if fps < 10:
                 sys.exit(
@@ -245,7 +245,9 @@ def probe(buildable, backends, scratch):
                 presents(buildable, backend, display, scratch)
             for name in [n for n, b in todo if b == backend]:
                 print(f"probe {name} / {backend} ... ", end="", flush=True)
-                rows = dict(run_frontend(FRONTENDS[name], backend, ["idle"], 1.5, display, scratch, lambda label: None))
+                rows = dict(
+                    run_frontend(FRONTENDS[name], backend, ["idle"], 1.5, display, scratch, lambda _label: None)
+                )
                 row = rows.get("idle", {})
                 status = row.get("status", "failed")
                 if status == "ok":
@@ -337,7 +339,7 @@ def main():
     commit = sh(["git", "rev-parse", "--short", "HEAD"]).stdout.strip()
     where = machine()
     migrate(out)
-    pending = ROOT / "tmp/benchmark/pending" / f"{out.stem}-{datetime.datetime.now():%Y%m%d-%H%M%S}.csv"
+    pending = ROOT / "tmp/benchmark/pending" / f"{out.stem}-{datetime.datetime.now().astimezone():%Y%m%d-%H%M%S}.csv"
     pending.parent.mkdir(parents=True, exist_ok=True)
     buildable = []
     why = {}
@@ -364,7 +366,7 @@ def main():
         def emit(name, backend, scenario, repeat, result):
             frontend = FRONTENDS[name]
             row = {
-                "date": datetime.datetime.now().isoformat(timespec="seconds"),
+                "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
                 "commit": commit,
                 "machine": where,
                 "frontend": name,

@@ -177,7 +177,7 @@ def render(root, binary, into, logs):
     return errors
 
 
-def side(ref, out, twice=False):
+def side(ref, out, *, twice=False):
     """Screenshots of `ref` (None: the working tree): (directory, errors, label, commit, unstable names)."""
     if ref is None:
         target = os.path.join(REPO, "target")
@@ -566,7 +566,7 @@ def main():
         server = ds_client.resolve_server(args.upload)
     if args.report:
         run = args.report if Path(args.report).is_dir() else os.path.join(out, "compare", args.report)
-        if not os.path.isfile(os.path.join(run, "data_storer.json")):
+        if not (Path(run) / "data_storer.json").is_file():
             fail(f"{run} is not a report")
         if server is None:
             fail("--report needs --upload")

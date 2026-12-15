@@ -32,7 +32,7 @@ def newest_change(example):
         for part in WATCHED:
             for folder, _, files in os.walk(os.path.join(root, part)):
                 for name in files:
-                    newest = max(newest, os.path.getmtime(os.path.join(folder, name)))
+                    newest = max(newest, Path(folder, name).stat().st_mtime)
     return newest
 
 
@@ -44,7 +44,8 @@ class Running:
         deadline = time.time() + 30
         while not os.path.exists(socket_path):
             if self.process.poll() is not None or time.time() > deadline:
-                raise RuntimeError("the example did not start")
+                message = "the example did not start"
+                raise RuntimeError(message)
             time.sleep(0.05)
 
     def call(self, method, params=None):

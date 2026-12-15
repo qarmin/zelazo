@@ -32,7 +32,7 @@ for path in sorted(Path(results).glob("floor-*.json")):
     )
     other = n.get("acquire_encode_submit_present_ms_mean") or n.get("present_ms_mean") or ""
     f = ph["frame_cpu_ms"]
-    l = loads[name]
+    load = loads[name]
     print(
-        f"| {name} | {d['cpu_percent_of_one_core']} | {f['mean']:.2f} / {f['p95']:.2f} | {pr}/{pd} | {per} | {other} | {l[0]:.0f} / {l[1]:.0f} |"
+        f"| {name} | {d['cpu_percent_of_one_core']} | {f['mean']:.2f} / {f['p95']:.2f} | {pr}/{pd} | {per} | {other} | {load[0]:.0f} / {load[1]:.0f} |"
     )
