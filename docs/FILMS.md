@@ -69,9 +69,10 @@ impl Production for Films {
     type App = MyApp;
     type Variant = Look;          // from `setup`, any serde type
     type Action = FilmAction;
+    type Stage = FakeServices;    // what one variant's actions change besides the application, `()` when nothing
 
-    fn harness(&self, look: Option<&Look>) -> Result<Harness<MyApp>, String> { ... }
-    fn act(&self, harness: &mut Harness<MyApp>, action: &FilmAction) -> Result<(), String> { ... }
+    fn harness(&self, look: Option<&Look>) -> Result<(Harness<MyApp>, FakeServices), String> { ... }
+    fn act(&self, harness: &mut Harness<MyApp>, services: &mut FakeServices, action: &FilmAction) -> Result<(), String> { ... }
 }
 ```
 

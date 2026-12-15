@@ -65,16 +65,23 @@ impl Production for Lamps {
     type App = Lamp;
     type Variant = Colour;
     type Action = LampAction;
+    type Stage = u32;
 
-    fn harness(&self, variant: Option<&Colour>) -> Result<Harness<Lamp>, String> {
+    fn harness(&self, variant: Option<&Colour>) -> Result<(Harness<Lamp>, u32), String> {
         let on = match variant {
             Some(Colour::Green) => "#00ff00",
             Some(Colour::Red) | None => "#ff0000",
         };
-        Ok(Harness::new(Lamp { on, lit: false }).size(64, 48))
+        Ok((Harness::new(Lamp { on, lit: false }).size(64, 48), 0))
     }
 
-    fn act(&self, harness: &mut Harness<Lamp>, LampAction::Switch: &LampAction) -> Result<(), String> {
+    fn act(
+        &self,
+        harness: &mut Harness<Lamp>,
+        switches: &mut u32,
+        LampAction::Switch: &LampAction,
+    ) -> Result<(), String> {
+        *switches += 1;
         harness.send(LampMsg::Toggle);
         Ok(())
     }

@@ -59,10 +59,8 @@ fn drive<P: Production>(
         variant: variant.id.clone(),
         message,
     };
-    let mut harness = production
-        .harness(variant.setup.as_ref())
-        .map_err(failed)?
-        .incremental();
+    let (harness, mut stage) = production.harness(variant.setup.as_ref()).map_err(failed)?;
+    let mut harness = harness.incremental();
     if let Some((width, height)) = script.size {
         harness.resize(width, height);
     }
@@ -82,7 +80,7 @@ fn drive<P: Production>(
     }
     let mut clock = Clock { now: 0, next: 0 };
     for &moment in moments {
-        clock.run_until(production, &mut harness, &script.steps, moment)?;
+        clock.run_until(production, &mut harness, &mut stage, &script.steps, moment)?;
         let frame = harness.frame().map_err(|error| FilmError::Render(error.to_string()))?;
         let frame = Frame {
             width: frame.width(),
@@ -92,7 +90,7 @@ fn drive<P: Production>(
             return Ok(());
         }
     }
-    clock.run_until(production, &mut harness, &script.steps, script.duration_ms)
+    clock.run_until(production, &mut harness, &mut stage, &script.steps, script.duration_ms)
 }
 
 struct Clock {
@@ -106,13 +104,14 @@ impl Clock {
         &mut self,
         production: &P,
         harness: &mut Harness<P::App>,
+        stage: &mut P::Stage,
         steps: &[Step<P::Action>],
         until: u64,
     ) -> Result<(), FilmError> {
         while let Some(step) = steps.get(self.next).filter(|step| step.at_ms <= until) {
             harness.advance(step.at_ms - self.now);
             self.now = step.at_ms;
-            act(production, harness, &step.action).map_err(|message| FilmError::Step {
+            act(production, harness, stage, &step.action).map_err(|message| FilmError::Step {
                 index: self.next,
                 message,
             })?;
@@ -124,9 +123,14 @@ impl Clock {
     }
 }
 
-fn act<P: Production>(production: &P, harness: &mut Harness<P::App>, action: &Action<P::Action>) -> Result<(), String> {
+fn act<P: Production>(
+    production: &P,
+    harness: &mut Harness<P::App>,
+    stage: &mut P::Stage,
+    action: &Action<P::Action>,
+) -> Result<(), String> {
     let generic = match action {
-        Action::App(action) => return production.act(harness, action),
+        Action::App(action) => return production.act(harness, stage, action),
         Action::Generic(generic) => generic,
     };
     let result = match generic {

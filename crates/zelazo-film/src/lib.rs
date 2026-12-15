@@ -38,7 +38,8 @@ pub enum FilmError {
 }
 
 /// What makes films of one application: builds it for each variant of a script and carries out the actions of its
-/// own. Each variant is shot on its own thread, so the production is shared between them.
+/// own. Each variant is shot on its own thread, so the production is shared between them; what one variant needs
+/// besides its harness (the fake services its actions change) is its `Stage`, made and used on that thread.
 pub trait Production: Sync {
     type App: App;
     /// What `setup` of a `[[variant]]` holds: which version of the screen to build.
@@ -46,11 +47,17 @@ pub trait Production: Sync {
     /// The steps the application adds to the generic ones, told apart by `action`: serde's internally tagged enum,
     /// `#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]`.
     type Action: DeserializeOwned + Sync;
+    type Stage;
 
-    /// The application of a variant, at 0 ms, sized as it wants to be filmed unless the script sets `size`.
-    fn harness(&self, variant: Option<&Self::Variant>) -> Result<Harness<Self::App>, String>;
+    /// The application of a variant at 0 ms, sized as it wants to be filmed unless the script sets `size`.
+    fn harness(&self, variant: Option<&Self::Variant>) -> Result<(Harness<Self::App>, Self::Stage), String>;
 
-    fn act(&self, harness: &mut Harness<Self::App>, action: &Self::Action) -> Result<(), String>;
+    fn act(
+        &self,
+        harness: &mut Harness<Self::App>,
+        stage: &mut Self::Stage,
+        action: &Self::Action,
+    ) -> Result<(), String>;
 }
 
 /// A script that names no variant of its own and no action of the application's: what the scripts of an application
@@ -65,12 +72,13 @@ impl<A: App, F: Fn() -> Harness<A> + Sync> Production for Plain<F> {
     type App = A;
     type Variant = Nothing;
     type Action = Nothing;
+    type Stage = ();
 
-    fn harness(&self, _: Option<&Nothing>) -> Result<Harness<A>, String> {
-        Ok((self.0)())
+    fn harness(&self, _: Option<&Nothing>) -> Result<(Harness<A>, ()), String> {
+        Ok(((self.0)(), ()))
     }
 
-    fn act(&self, _: &mut Harness<A>, action: &Nothing) -> Result<(), String> {
+    fn act(&self, _: &mut Harness<A>, (): &mut (), action: &Nothing) -> Result<(), String> {
         Err(format!("{action:?} is no action"))
     }
 }
