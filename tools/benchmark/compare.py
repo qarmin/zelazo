@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 GAP = dt.timedelta(minutes=30)
 
 
-def load(paths):
+def load(paths) -> list[dict[str, str]]:
     rows = []
     for path in paths:
         with pathlib.Path(path).open(newline="") as handle:
@@ -28,7 +28,7 @@ def load(paths):
     return rows
 
 
-def batches(rows):
+def batches(rows) -> list[list[dict[str, str]]]:
     """Lists of rows, oldest batch first, split where two rows are more than GAP apart."""
     ordered = sorted(rows, key=lambda row: row["date"])
     out, current, last = [], [], None
@@ -42,7 +42,7 @@ def batches(rows):
     return out + ([current] if current else [])
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--csv", action="append", default=[])
     parser.add_argument("--threshold", type=float, default=0.15)

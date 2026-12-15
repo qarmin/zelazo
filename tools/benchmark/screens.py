@@ -18,13 +18,15 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from typing import Any
+
 import run
 from frontends import BACKENDS, FRONTENDS, ROOT, Frontend
 
 SOFTWARE = [name for name, how in BACKENDS.items() if how["display"] == "xvfb"]
 
 
-def window_geometry(display, pid):
+def window_geometry(display, pid) -> tuple[int, ...] | None:
     """(x, y, width, height) of the biggest visible window of the process, or None."""
     env = {"DISPLAY": display, "PATH": "/usr/bin:/bin"}
     found = subprocess.run(
@@ -53,7 +55,7 @@ def window_geometry(display, pid):
     return best
 
 
-def capture(display, pid, target):
+def capture(display, pid, target) -> bool:
     box = window_geometry(display, pid) or (0, 0, 1600, 900)
     crop = f"{box[2]}x{box[3]}+{box[0]}+{box[1]}"
     done = subprocess.run(
@@ -65,7 +67,7 @@ def capture(display, pid, target):
     return done.returncode == 0
 
 
-def job(frontend, backend, scenario, moments, display, out):
+def job(frontend, backend, scenario, moments, display, out) -> tuple[Any, ...]:
     """Runs one job and returns (scenario, label, pictures, problem)."""
     label = f"{frontend.name}-{backend}"
     folder = out / scenario
@@ -100,7 +102,7 @@ def job(frontend, backend, scenario, moments, display, out):
     return scenario, label, pictures, problem
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", action="append", default=[])
     parser.add_argument("--frontend", action="append", default=[])

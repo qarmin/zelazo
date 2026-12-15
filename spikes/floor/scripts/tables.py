@@ -2,6 +2,7 @@
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 here = str(Path(__file__).resolve().parent)
 res = str(Path(here, "..", "..", "results"))
@@ -16,7 +17,7 @@ for n in names:
     groups.setdefault(re.sub(r"-r[12]$", "", n), []).append(n)
 
 
-def stat(n):
+def stat(n) -> tuple[Any, ...]:
     d = json.loads(Path(f"{res}/floor-{n}.json").read_text())
     ph = d["phases"]["main"]
     st = d["streams"]
@@ -33,7 +34,7 @@ def stat(n):
     )
 
 
-def section(title, pred):
+def section(title, pred) -> None:
     print(f"\n#### {title}\n")
     print(
         "| config | process CPU % of one core (r1 / r2) | frame cpu ms mean (r1 / r2), p95 of r2 | presented/produced, all streams (r1 / r2) | upload (gpu) or scale (cpu) ms per stream-frame (r1 / r2) | load1 max during run (r1 / r2) | peak RSS MiB |"

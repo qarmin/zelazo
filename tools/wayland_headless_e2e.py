@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 STARTUP_TIMEOUT_SECONDS = 30
 
@@ -21,7 +22,7 @@ RENDERERS = ["cpu", "gpu", "glow"]
 failures = []
 
 
-def check(condition, message):
+def check(condition, message) -> None:
     if not condition:
         print(f"FAILED: {message}")
         failures.append(message)
@@ -44,7 +45,7 @@ class App:
                 raise RuntimeError(msg)
             time.sleep(0.1)
 
-    def call(self, method, params=None):
+    def call(self, method, params=None) -> Any:
         request = {"jsonrpc": "2.0", "id": 1, "method": method}
         if params is not None:
             request["params"] = params
@@ -58,13 +59,13 @@ class App:
             raise RuntimeError(msg)
         return answer["result"]
 
-    def kill(self):
+    def kill(self) -> None:
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait()
 
 
-def matches_reference(app, window, work):
+def matches_reference(app, window, work) -> None:
     path = str((Path(work) / f"{app.name}.png").resolve())
     shot = app.call("screenshot", {"source": "window", "path": path})
     check((shot["width"], shot["height"]) == (window["width"], window["height"]), f"{app.name}: picture size")
@@ -73,7 +74,7 @@ def matches_reference(app, window, work):
     check(visible <= VISIBLE_PIXELS_ALLOWED, f"{app.name}: {visible} pixels far from the reference")
 
 
-def run(gallery, work, renderer):
+def run(gallery, work, renderer) -> None:
     name = f"wayland-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer, ZELAZO_CARET_BLINK="0")
     env.pop("DISPLAY", None)
@@ -107,7 +108,7 @@ def run(gallery, work, renderer):
         app.kill()
 
 
-def main():
+def main() -> None:
     gallery, work = sys.argv[1], sys.argv[2]
     check("WAYLAND_DISPLAY" in os.environ, "WAYLAND_DISPLAY is not set")
     Path(work).mkdir(parents=True, exist_ok=True)

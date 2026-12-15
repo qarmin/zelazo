@@ -13,11 +13,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from typing import Any
+
 import live
 from live import fail
 
 
-def window_of(binary, work, name, args):
+def window_of(binary, work, name, args) -> tuple[Any, ...]:
     process, call = live.launch(binary, work, name, args)
     try:
         while call("window")["presented_frames"] < 1:
@@ -32,7 +34,7 @@ def window_of(binary, work, name, args):
             process.kill()
 
 
-def main(binary, work):
+def main(binary, work) -> None:
     Path(work).mkdir(parents=True, exist_ok=True)
     if os.environ.get("WINIT_X11_SCALE_FACTOR") != "2":
         fail("run with WINIT_X11_SCALE_FACTOR=2")

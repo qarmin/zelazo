@@ -19,6 +19,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 ROOT = str(Path(__file__).resolve().parents[2])
 FORMAT = 1
@@ -26,7 +27,7 @@ ANSWER_WITHIN = 60.0
 TIMES_KEPT = 9
 
 
-def pointer(document, path):
+def pointer(document, path) -> Any:
     """The value at a JSON pointer, or KeyError."""
     value = document
     for raw_part in path.split("/")[1:]:
@@ -35,7 +36,7 @@ def pointer(document, path):
     return value
 
 
-def run_scenario(path, out):
+def run_scenario(path, out) -> dict[str, Any]:
     started = time.monotonic()
     with Path(path).open() as file:
         scenario = json.load(file)
@@ -92,12 +93,12 @@ def run_scenario(path, out):
     return {"name": name, "passed": not problems, "seconds": round(seconds, 3), "problems": problems}
 
 
-def median(values):
+def median(values) -> float:
     ordered = sorted(values)
     return ordered[len(ordered) // 2] if ordered else 0.0
 
 
-def main(arguments):
+def main(arguments) -> int:
     jobs, out, paths = os.cpu_count() or 1, str(Path(ROOT, "tmp", "e2e")), []
     rest = iter(arguments)
     for argument in rest:

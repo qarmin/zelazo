@@ -24,7 +24,7 @@ EXPECTED_ARGC = 3
 TITLE = "zelazo files"
 
 
-def assert_screen_is_reference(call, work, step):
+def assert_screen_is_reference(call, work, step) -> None:
     """The X screen against the reference CPU frame: exact for the CPU renderer, glyph edges aside for the GPU."""
     counters = live.settled(call, 0.4)
     width, height = counters["width"], counters["height"]
@@ -47,7 +47,7 @@ def assert_screen_is_reference(call, work, step):
         fail(f"{step}: the screen differs from the reference frame (worst {worst}, {share:.3f}% of pixels), see {work}")
 
 
-def main(binary, work):
+def main(binary, work) -> None:
     process, call = live.launch(binary, work, "file_table", ["--synthetic", "200000"])
     try:
 

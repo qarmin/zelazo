@@ -19,7 +19,7 @@ ignore = [
     "ISC001",  # conflicts with the formatter
     "T201",    # print is fine in scripts; use logging in libraries
     "ANN001",  # 387 sites at adoption, fix gradually (unannotated-parameter)
-    "ANN201",  # 176 sites at adoption, fix gradually (missing-return-annotation-for-public-function)
+    "ANN401",  # JSON-RPC answers and parsed JSON are genuinely untyped, Any is the honest annotation
     "S603",  # developer scripts run trusted tools with argument lists, never a shell
     "S607",  # developer scripts find git, cargo, just and the like on PATH on purpose
     "E501",  # prose, docstrings and table strings stay on one line (no hard-wrapping), the formatter handles code

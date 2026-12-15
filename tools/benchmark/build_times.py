@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import time
+from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -32,7 +33,7 @@ HEADER = [
 ]
 
 
-def package_of(manifest):
+def package_of(manifest) -> str | None:
     match = re.search(r'^name\s*=\s*"([^"]+)"', manifest.read_text(), re.MULTILINE)
     if match is None:
         msg = f"{manifest} has no package name"
@@ -40,7 +41,7 @@ def package_of(manifest):
     return match.group(1)
 
 
-def timed(command, env, cwd):
+def timed(command, env, cwd) -> float:
     started = time.time()
     done = subprocess.run(command, env=env, cwd=cwd, capture_output=True, text=True, check=False)
     if done.returncode != 0:
@@ -48,7 +49,7 @@ def timed(command, env, cwd):
     return time.time() - started
 
 
-def measure(name):
+def measure(name) -> list[Any]:
     frontend = FRONTENDS[name]
     if frontend.kind == "zelazo":
         directory, package, binary = ROOT, "zelazo-example-benchmarks", "benchmarks"
@@ -99,7 +100,7 @@ def measure(name):
     ]
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--frontend", action="append", default=[])
     parser.add_argument("--out", default=str(ROOT / "spikes/results/compile.tsv"))

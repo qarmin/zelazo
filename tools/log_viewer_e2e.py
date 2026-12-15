@@ -24,7 +24,7 @@ TITLE = "zelazo log"
 COUNTS_TITLE = "zelazo log counts"
 
 
-def main(binary, work):
+def main(binary, work) -> None:
     process, call = live.launch(binary, work, "log_viewer", ["--rate", "50"])
     try:
 

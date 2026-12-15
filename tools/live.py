@@ -21,7 +21,7 @@ def fail(message: str) -> NoReturn:
     sys.exit(1)
 
 
-def wait(condition, what, timeout=15.0):
+def wait(condition, what, timeout=15.0) -> None:
     deadline = time.time() + timeout
     while not condition():
         if time.time() > deadline:
@@ -82,6 +82,6 @@ def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], C
     return process, call
 
 
-def stop(process):
+def stop(process) -> None:
     process.terminate()
     process.wait(timeout=10)

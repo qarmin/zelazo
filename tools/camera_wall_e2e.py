@@ -20,7 +20,7 @@ TITLE = "zelazo camera wall"
 FPS = 20
 
 
-def main(binary, work):
+def main(binary, work) -> None:
     process, call = live.launch(binary, work, "camera_wall", ["--res", "360", "--cameras", "4", "--fps", str(FPS)])
     try:
 

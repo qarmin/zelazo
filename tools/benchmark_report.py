@@ -7,16 +7,17 @@ usage: benchmark_report.py RUN_DIR BASE_NAME
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 EXPECTED_ARGC = 3
 
 
-def load(path):
+def load(path) -> dict[str, Any]:
     with Path(path).open() as file:
         return {entry["name"]: entry for entry in map(json.loads, filter(str.strip, file))}
 
 
-def main(run, base):
+def main(run, base) -> None:
     a1, b, a2 = (load(str(Path(run, name))) for name in ("a1.jsonl", "b.jsonl", "a2.jsonl"))
     lines = [
         f"# Benchmark: {base} (A) against the working tree (B), A-B-A",

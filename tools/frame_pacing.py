@@ -25,9 +25,10 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 
-def connect(path):
+def connect(path) -> Any:
     for _ in range(300):
         try:
             connection = socket.socket(socket.AF_UNIX)
@@ -46,7 +47,7 @@ class Control:
         self.reader = self.connection.makefile("rb")
         self.number = 0
 
-    def ask(self, method, params=None):
+    def ask(self, method, params=None) -> Any:
         self.number += 1
         request = {"jsonrpc": "2.0", "id": self.number, "method": method, "params": params or {}}
         self.connection.sendall((json.dumps(request) + "\n").encode())
@@ -56,15 +57,15 @@ class Control:
             raise SystemExit(msg)
         return answer["result"]
 
-    def frames(self):
+    def frames(self) -> Any:
         return self.ask("window", {"frames": True})["frames"]
 
 
-def ms(us):
+def ms(us) -> str:
     return "-" if us is None else f"{us / 1000:.1f}"
 
 
-def describe(label, pacing):
+def describe(label, pacing) -> list[str]:
     records = pacing["records"]
     span = records[-1]["at_ms"] - records[0]["at_ms"] if records else 0
     lines = [
@@ -90,7 +91,7 @@ def describe(label, pacing):
     return lines
 
 
-def watch(control, start_input, watch_ms, repeat, label):
+def watch(control, start_input, watch_ms, repeat, label) -> list[Any]:
     runs = []
     for number in range(1, repeat + 1):
         time.sleep(0.3)
@@ -104,7 +105,7 @@ def watch(control, start_input, watch_ms, repeat, label):
     return runs
 
 
-def main(argv):
+def main(argv) -> int:
     options: dict[str, str | None] = {"--input": None, "--json": None, "--socket": None}
     counts = {"--ms": "600", "--repeat": "1"}
     run = None

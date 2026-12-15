@@ -2,6 +2,7 @@ import contextlib
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 rows = []
 for f in sorted(Path("results").glob("iced-*.json")):
@@ -12,7 +13,7 @@ for f in sorted(Path("results").glob("iced-*.json")):
     notes = d["notes"]
     ph = d["phases"]
 
-    def p(k, key, ph=ph):
+    def p(k, key, ph=ph) -> Any:
         v = ph.get(k)
         return None if not v else v[key]
 

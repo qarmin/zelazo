@@ -25,7 +25,7 @@ TOP = 30
 WIDTH = 170
 
 
-def build(frontend):
+def build(frontend) -> Any:
     if frontend.kind == "zelazo":
         command = frontend.build_command("rdebug")
         binary = frontend.target / "rdebug" / "benchmarks"
@@ -39,7 +39,7 @@ def build(frontend):
     return binary
 
 
-def report(data, children):
+def report(data, children) -> list[str]:
     command = ["perf", "report", "-i", str(data), "--sort", "sym", "--stdio", "--no-call-graph"]
     command.append("--children" if children else "--no-children")
     done = subprocess.run(command, capture_output=True, text=True, check=False)
@@ -85,12 +85,12 @@ def profile(frontend, backend, scenario, seconds, binary, display, out_dir) -> d
     return row
 
 
-def symbol(line):
+def symbol(line) -> str:
     percent, _, name = line.strip().partition("[.]")
     return f"{percent.strip()} {name.strip()[:60]}" if name else line.strip()[:70]
 
 
-def check_perf():
+def check_perf() -> None:
     probe = subprocess.run(
         ["perf", "record", "-o", "/dev/null", "--", "true"], capture_output=True, text=True, check=False
     )
@@ -103,7 +103,7 @@ def check_perf():
     )
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("frontend")
     parser.add_argument("--backend", default="")

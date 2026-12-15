@@ -15,6 +15,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from typing import Any
+
 import live
 from live import fail, wait
 
@@ -32,7 +34,7 @@ TITLE = "zelazo editor"
 GLOW_DRAW_CALLS = 24
 
 
-def gpu_ms(micros):
+def gpu_ms(micros) -> str:
     return "not measured" if micros is None else f"{micros / 1000:.2f} ms"
 
 
@@ -58,7 +60,7 @@ class Window:
         self.id = self.xdo("search", "--name", TITLE).split()[0]
         self.xdo("windowfocus", self.id)
 
-    def call(self, method, params=None):
+    def call(self, method, params=None) -> Any:
         self.next_id += 1
         request = {"jsonrpc": "2.0", "id": self.next_id, "method": method}
         if params is not None:
@@ -69,35 +71,35 @@ class Window:
             fail(f"{method} {params}: {answer['error']}")
         return answer["result"]
 
-    def wait(self, condition, what, timeout=10.0):
+    def wait(self, condition, what, timeout=10.0) -> None:
         wait(condition, what, timeout)
 
-    def xdo(self, *args: str):
+    def xdo(self, *args: str) -> str:
         return subprocess.run(["xdotool", *args], check=True, capture_output=True, text=True).stdout
 
-    def node(self, key):
+    def node(self, key) -> dict[str, Any]:
         for node in self.call("tree")["nodes"]:
             if node["key"] == key:
                 return node
         return fail(f"no node {key} in the tree")
 
-    def center(self, key):
+    def center(self, key) -> tuple[int, int]:
         # The tree is in units of layout, the X pointer in pixels.
         rect, scale = self.node(key)["rect"], self.call("window")["scale"]
         return int((rect["x"] + rect["width"] / 2) * scale), int((rect["y"] + rect["height"] / 2) * scale)
 
-    def click(self, key):
+    def click(self, key) -> None:
         x, y = self.center(key)
         self.xdo("mousemove", str(x), str(y), "click", "1")
 
-    def text(self, key):
+    def text(self, key) -> Any:
         return self.node(key).get("text")
 
-    def settle(self):
+    def settle(self) -> Any:
         """Waits until the window has stopped presenting, then returns the counters."""
         return live.settled(self.call, 0.3)
 
-    def screen_and_reference(self, step):
+    def screen_and_reference(self, step) -> tuple[Any, ...]:
         """The pixels on the screen and those of the reference frame as RGB bytes, with the counters."""
         counters = self.settle()
         width, height = counters["width"], counters["height"]
@@ -114,7 +116,7 @@ class Window:
             fail(f"{step}: {len(shown)} bytes on screen, {len(reference)} in the reference for {width}x{height}")
         return shown, reference, counters
 
-    def assert_shows_reference(self, step):
+    def assert_shows_reference(self, step) -> Any:
         shown, reference, counters = self.screen_and_reference(step)
         width, height = counters["width"], counters["height"]
         if counters["renderer"] == "cpu":
@@ -141,7 +143,7 @@ class Window:
         print(f"ok     {step}: {verdict} ({counters['presented_frames']} frames so far)")
         return counters
 
-    def assert_reads_back(self, step):
+    def assert_reads_back(self, step) -> None:
         """The frame the renderer drew, read back from the graphics card, is the picture the screen shows and the
         answer says how far it is from the reference."""
         counters = self.settle()
@@ -183,13 +185,13 @@ class Window:
             fail(f"{step}: the answer says {result['reference']}, the pictures say {counted}")
         print(f"ok     {step}: the frame read back is the screen pixel for pixel, {counted} from the reference")
 
-    def close(self):
+    def close(self) -> None:
         self.process.terminate()
         self.process.wait(timeout=10)
         self.log.close()
 
 
-def main():
+def main() -> None:
     binary, work, probe = sys.argv[1], sys.argv[2], sys.argv[3]
     Path(work).mkdir(parents=True, exist_ok=True)
     window = Window(binary, work)

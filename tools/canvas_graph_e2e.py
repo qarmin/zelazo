@@ -18,7 +18,7 @@ EXPECTED_ARGC = 3
 TITLE = "zelazo graph"
 
 
-def main(binary, work):
+def main(binary, work) -> None:
     process, call = live.launch(binary, work, "graph", [])
     try:
 

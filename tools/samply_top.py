@@ -15,12 +15,13 @@ import gzip
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 MAX_NAME_LENGTH = 140
 ELLIPSIS = "..."
 
 
-def symbolizer(syms_path):
+def symbolizer(syms_path) -> Any:
     data = json.loads(Path(syms_path).read_text())
     strings = data["string_table"]
     tables = {}
@@ -30,12 +31,12 @@ def symbolizer(syms_path):
     return tables
 
 
-def short(name):
+def short(name) -> str:
     name = re.sub(r"::h[0-9a-f]{16}$", "", name)
     return name if len(name) < MAX_NAME_LENGTH else name[: MAX_NAME_LENGTH - len(ELLIPSIS)] + ELLIPSIS
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("profile")
     parser.add_argument("--thread", default=None, help="thread or process name, the busiest one by default")

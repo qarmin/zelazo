@@ -14,6 +14,7 @@ import pathlib
 import statistics
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -32,7 +33,7 @@ SHORT = {
 }
 
 
-def load(paths):
+def load(paths) -> list[dict[str, str]]:
     rows = []
     for path in paths:
         with Path(path).open(newline="") as handle:
@@ -40,7 +41,7 @@ def load(paths):
     return rows
 
 
-def reduce(rows):
+def reduce(rows) -> Any:
     """{(machine, frontend, backend, scenario): cell} with the median of the latest batch."""
     groups = collections.defaultdict(list)
     for row in rows:
@@ -90,12 +91,12 @@ LEGEND_TIMES = (
 )
 
 
-def shown(value, digits=0):
+def shown(value, digits=0) -> Any:
     """A number as the table prints it, so values that read the same compare equal."""
     return round(value, digits)
 
 
-def bests(cells, scenario):
+def bests(cells, scenario) -> dict[str, Any] | None:
     """Which of fps, cpu, rss is best in a row of cells, as printed; a lone cell has nothing to beat."""
     ok = [cell for cell in cells if cell is not None and cell["status"] == "ok"]
     if len(ok) < MIN_OK_RUNS:
@@ -108,11 +109,11 @@ def bests(cells, scenario):
     return {"fps": pick("fps", min if scenario == "idle" else max), "cpu": pick("cpu", min), "rss": pick("rss", min)}
 
 
-def bold(text, yes):
+def bold(text, yes) -> str:
     return f"**{text}**" if yes else text
 
 
-def show(cell, best):
+def show(cell, best) -> str:
     if cell is None:
         return "-"
     if cell["status"] != "ok":
@@ -127,7 +128,7 @@ def show(cell, best):
     return ", ".join(parts)
 
 
-def time_of(cell):
+def time_of(cell) -> tuple[str, float | None]:
     """(text, median as printed or None when it is not a gap between frames) of the frame time of a cell."""
     if cell.get("gap_p50") is not None:
         values, mark = (cell["gap_p50"], cell["gap_p95"], cell["gap_max"]), ""
@@ -139,7 +140,7 @@ def time_of(cell):
     return text, None if mark else shown(values[0], 1)
 
 
-def show_times(cell, lowest):
+def show_times(cell, lowest) -> str:
     if cell is None:
         return "-"
     if cell["status"] != "ok":
@@ -148,7 +149,7 @@ def show_times(cell, lowest):
     return bold(text, first is not None and first == lowest)
 
 
-def table(title, note, scenarios, columns, cell_of, render):
+def table(title, note, scenarios, columns, cell_of, render) -> list[str]:
     """`render(row, cell, scenario)` prints one cell of a row."""
     """One markdown table under its title and a note saying what the cells are, or nothing when it would be empty."""
     if not columns or not scenarios:
@@ -167,7 +168,7 @@ def table(title, note, scenarios, columns, cell_of, render):
     return [*out, ""]
 
 
-def machine_tables(machine, cells):
+def machine_tables(machine, cells) -> list[str]:
     mine = {key[1:]: cell for key, cell in cells.items() if key[0] == machine}
     backends = [b for b in BACKENDS if any(key[1] == b for key in mine)]
     frontends = [f for f in FRONTENDS if any(key[0] == f for key in mine)]
@@ -218,7 +219,7 @@ def machine_tables(machine, cells):
     return out
 
 
-def by_backend_table(machine, cells):
+def by_backend_table(machine, cells) -> list[str]:
     """zelazo on every backend, every scenario it ran: the CPU renderer against the GPU in one table."""
     mine = {key[2:]: cell for key, cell in cells.items() if key[0] == machine and key[1] == "zelazo"}
     backends = [b for b in BACKENDS if any(key[0] == b for key in mine)]
@@ -239,7 +240,7 @@ def by_backend_table(machine, cells):
     )
 
 
-def allocator_table(machine, cells):
+def allocator_table(machine, cells) -> list[str]:
     """zelazo with the system allocator against the same binary with mimalloc (BEST_PRACTICES.md recommends it to applications)."""
     mine = {key[1:]: cell for key, cell in cells.items() if key[0] == machine}
     names = COMMON + FRONTENDS["zelazo"].extra_scenarios
@@ -274,7 +275,7 @@ def allocator_table(machine, cells):
     ]
 
 
-def compile_table():
+def compile_table() -> list[str]:
     path = ROOT / "spikes/results/compile.tsv"
     if not path.exists():
         return ["(no spikes/results/compile.tsv)"]
@@ -294,12 +295,12 @@ def compile_table():
     return out
 
 
-def coverage(cells):
+def coverage(cells) -> list[str]:
     total = collections.Counter(cell["status"] for cell in cells.values())
     return ["| status | cells |", "| --- | --- |", *[f"| {k} | {v} |" for k, v in sorted(total.items())]]
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--csv", action="append", default=[])
     parser.add_argument("--out", default=str(ROOT / "docs/results/DIFFERENCES_PERFORMANCE.md"))

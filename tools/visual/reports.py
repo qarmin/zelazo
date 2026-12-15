@@ -8,7 +8,7 @@ import html
 import json
 import subprocess
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TypedDict
 
 MIN_RANGE = 1e-6
 RGBA_HEX_LENGTH = 9
@@ -34,7 +34,7 @@ CHANNELS = ["x", "y", "width", "height"]
 COLORS = ["fill", "border", "ink"]
 
 
-def load(path):
+def load(path) -> Any:
     try:
         with Path(path).open(encoding="utf-8") as file:
             return json.load(file)
@@ -42,7 +42,7 @@ def load(path):
         return None
 
 
-def named(directory, suffix):
+def named(directory, suffix) -> set[str]:
     if not Path(directory).is_dir():
         return set()
     return {
@@ -50,14 +50,14 @@ def named(directory, suffix):
     }
 
 
-def same_bytes(a, b):
+def same_bytes(a, b) -> bool:
     if not (Path(a).exists() and Path(b).exists()):
         return False
     with Path(a).open("rb") as first, Path(b).open("rb") as second:
         return first.read() == second.read()
 
 
-def number_at(stats, path):
+def number_at(stats, path) -> float | int | None:
     value = stats
     for part in path:
         value = value.get(part) if isinstance(value, dict) else None
@@ -76,7 +76,7 @@ class Change(TypedDict):
     numbers: list[Move]
 
 
-def stats_report(run, before, after):
+def stats_report(run, before, after) -> None:
     """Screens whose build numbers grew or shrank, the ones that grew first; says when their pictures are the same."""
     names = sorted(named(before, STATS_SUFFIX) & named(after, STATS_SUFFIX))
     if not names:
@@ -117,7 +117,7 @@ def stats_report(run, before, after):
         print(f"  {name}: {first['number']} {first['before']} -> {first['after']}")
 
 
-def tape_tool(repo):
+def tape_tool(repo) -> str | None:
     built = subprocess.run(
         ["cargo", "build", "--quiet", "-p", "zelazo-test", "--example", "tape_diff"],
         cwd=repo,
@@ -132,7 +132,7 @@ def tape_tool(repo):
     return tool
 
 
-def motion_report(run, before, after, repo):
+def motion_report(run, before, after, repo) -> None:
     """Every tape both sides wrote compared by `tape_diff`; the changed ones with their curves in motion.html."""
     names = sorted(named(before, TAPE_SUFFIX) | named(after, TAPE_SUFFIX))
     if not names:
@@ -174,7 +174,7 @@ def motion_report(run, before, after, repo):
         print(f"  {name}: {sentence(changes[0])}" + (f" (+{len(changes) - 1})" if len(changes) > 1 else ""))
 
 
-def settles_sentence(change):
+def settles_sentence(change) -> str:
     old, new = change["before"], change["after"]
     if old is not None and new is not None:
         return f"the screen settles at {new} ms instead of {old} ms"
@@ -183,11 +183,11 @@ def settles_sentence(change):
     return f"something moves now, until {new} ms"
 
 
-def span_text(pair):
+def span_text(pair) -> str:
     return f"at {pair[0]} ms in one step" if pair[0] == pair[1] else f"{pair[0]}-{pair[1]} ms"
 
 
-def node_sentence(change):
+def node_sentence(change) -> str:
     kind, node = change["kind"], change["node"]
     if kind == "started":
         return f"{node} animates now, {span_text(change['span'])}"
@@ -200,7 +200,7 @@ def node_sentence(change):
     return f"{node} {change['channel']} at {change['at_ms']} ms is {change['after']} instead of {change['before']}"
 
 
-def sentence(change):
+def sentence(change) -> str:
     """One change of motion.json in words, as `TapeChange` prints itself."""
     kind = change["kind"]
     if kind == "moments":
@@ -210,7 +210,7 @@ def sentence(change):
     return node_sentence(change)
 
 
-def track_value(look, channel):
+def track_value(look, channel) -> Any:
     if look is None:
         return None
     if channel in COLORS or channel == "turn":
@@ -219,7 +219,7 @@ def track_value(look, channel):
     return drawn[CHANNELS.index(channel)] if drawn else None
 
 
-def plot(at_ms, series, width=520, height=120):
+def plot(at_ms, series, width=520, height=120) -> str:
     """An SVG of numeric curves sharing one time axis: `series` is [(label, css color, dashed, values)]."""
     values = [v for _, _, _, vs in series for v in vs if v is not None]
     if not values or not at_ms:
@@ -248,14 +248,14 @@ def plot(at_ms, series, width=520, height=120):
     return "".join(parts)
 
 
-def alpha(color):
+def alpha(color) -> int | None:
     """The alpha of `#rrggbb[aa]` out of 255; `None` for no color."""
     if not color:
         return None
     return int(color[7:9], 16) if len(color) == RGBA_HEX_LENGTH else 255
 
 
-def swatches(at_ms, values):
+def swatches(at_ms, values) -> str:
     cells = []
     for ms, value in zip(at_ms, values, strict=False):
         color = value or "transparent"
@@ -263,7 +263,7 @@ def swatches(at_ms, values):
     return "".join(cells)
 
 
-def track_html(path, old_tape, new_tape):
+def track_html(path, old_tape, new_tape) -> str:
     tracks = [next((t for t in tape.get("tracks", []) if t["path"] == path), None) for tape in (old_tape, new_tape)]
     old, new = tracks
     at_ms = new_tape.get("at_ms", [])
@@ -296,7 +296,7 @@ def track_html(path, old_tape, new_tape):
     return "".join(rows)
 
 
-def strips_html(name, before, after):
+def strips_html(name, before, after) -> str:
     """The strips of both sides next to each other, embedded so the page stands alone."""
     cells = []
     for label, side in (("before", before), ("after", after)):
@@ -310,7 +310,7 @@ def strips_html(name, before, after):
     return f"<div class='strips'>{''.join(cells)}</div>"
 
 
-def write_motion_html(target, changed, before, after):
+def write_motion_html(target, changed, before, after) -> None:
     """The changed tapes with every node they name: position curves of both sides on one plot (before dashed grey,
     after blue) and colors as a strip of swatches a moment each, before above after, and the picture strips of both sides next to each other."""
     body = []

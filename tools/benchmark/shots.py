@@ -19,7 +19,7 @@ from frontends import FRONTENDS, ROOT
 DEFAULT = ["ui_spot_100", "cost_slider", "cost_textedit", "cost_combo", "card_spot_500"]
 
 
-def shoot(frontend, backend, scenario, display, wait, target):
+def shoot(frontend, backend, scenario, display, wait, target) -> bool:
     out = ROOT / "tmp/benchmark/raw" / f"shot-{frontend.name}-{scenario}.json"
     command = frontend.command(scenario, backend, wait + 4, out)
     process = subprocess.Popen(
@@ -54,7 +54,7 @@ def shoot(frontend, backend, scenario, display, wait, target):
         process.wait()
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", action="append", default=[])
     parser.add_argument("--frontend", action="append", default=[])

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 MIN_ARGC = 2
 
@@ -21,11 +22,11 @@ ROOT = str(Path(__file__).resolve().parents[1])
 WATCHED = ("src", "themes", "locales", "fonts")
 
 
-def say(message):
+def say(message) -> None:
     print(f"[hot] {time.strftime('%H:%M:%S')} {message}", flush=True)
 
 
-def newest_change(example):
+def newest_change(example) -> float:
     """The latest modification time of a source the example is built from."""
     roots = [
         str(Path(ROOT, "crates", name)) for name in [entry.name for entry in Path(str(Path(ROOT, "crates"))).iterdir()]
@@ -52,7 +53,7 @@ class Running:
                 raise RuntimeError(message)
             time.sleep(0.05)
 
-    def call(self, method, params=None):
+    def call(self, method, params=None) -> Any:
         """One request on a connection of its own: the socket serves one client at a time, and the person using
         hot reload may want to drive the window from the protocol too."""
         request = {"jsonrpc": "2.0", "id": 1, "method": method}
@@ -63,12 +64,12 @@ class Running:
             connection.sendall((json.dumps(request) + "\n").encode())
             return json.loads(connection.makefile("r").readline())
 
-    def stop(self):
+    def stop(self) -> None:
         self.process.terminate()
         self.process.wait(timeout=10)
 
 
-def main(example, args):
+def main(example, args) -> int | None:
     os.chdir(ROOT)
     socket_path = str(Path(ROOT, "tmp", "hot", f"{example}.sock"))
     Path(socket_path).parent.mkdir(parents=True, exist_ok=True)

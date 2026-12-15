@@ -21,7 +21,7 @@ MIN_SLOPE_POINTS = 3
 WARMUP = 5.0
 
 
-def rss_mib(pid):
+def rss_mib(pid) -> float | None:
     try:
         with pathlib.Path(f"/proc/{pid}/status").open() as status:
             for line in status:
@@ -32,7 +32,7 @@ def rss_mib(pid):
     return None
 
 
-def slope(points):
+def slope(points) -> float:
     """Least squares slope of (seconds, MiB) in MiB per minute."""
     n = len(points)
     if n < MIN_SLOPE_POINTS:
@@ -43,7 +43,7 @@ def slope(points):
     return 60 * sum((x - mean_x) * (y - mean_y) for x, y in points) / denominator if denominator else 0.0
 
 
-def check(frontend, scenario, backend, seconds):
+def check(frontend, scenario, backend, seconds) -> tuple[float, float, int]:
     xvfb, display = runner.start_xvfb()
     try:
         env = runner.environment(frontend, backend, display)
@@ -66,7 +66,7 @@ def check(frontend, scenario, backend, seconds):
         xvfb.wait()
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--frontend", action="append", default=[])
     parser.add_argument("--scenario", action="append", default=[])
