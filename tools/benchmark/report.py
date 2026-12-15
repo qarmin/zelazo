@@ -50,7 +50,7 @@ def reduce(rows):
             cells[key] = {"status": batch[-1]["status"], "note": batch[-1]["note"], "date": batch[-1]["date"]}
             continue
 
-        def number(name):
+        def number(name, good=good):
             return [float(row[name]) for row in good if row.get(name) not in (None, "")]
 
         cells[key] = {
@@ -179,7 +179,7 @@ def machine_tables(machine, cells):
             )
         ]
 
-        def cell_of(f, s):
+        def cell_of(f, s, backend=backend):
             return mine.get((f, backend, s))
 
         out += table(
@@ -201,7 +201,7 @@ def machine_tables(machine, cells):
             )
         ]
 
-        def cell_of(f, s):
+        def cell_of(f, s, backend=backend):
             return mine.get((f, backend, s))
 
         def render(row, cell, scenario):

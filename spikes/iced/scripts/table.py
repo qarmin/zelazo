@@ -11,7 +11,7 @@ for f in sorted(Path("results").glob("iced-*.json")):
     notes = d["notes"]
     ph = d["phases"]
 
-    def p(k, key):
+    def p(k, key, ph=ph):
         v = ph.get(k)
         return None if not v else v[key]
 

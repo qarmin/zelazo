@@ -41,7 +41,6 @@ ignore = [
     "PTH208",  # 8 sites at adoption, fix gradually (os-listdir)
     "PLR0913",  # 7 sites at adoption, fix gradually (too-many-parameters)
     "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)
-    "B023",  # 6 sites at adoption, fix gradually (function-uses-loop-variable)
     "PLR0915",  # 6 sites at adoption, fix gradually (too-many-statements)
     "PLR0912",  # 4 sites at adoption, fix gradually (too-many-branches)
     "ANN002",  # 4 sites at adoption, fix gradually (unannotated-args)

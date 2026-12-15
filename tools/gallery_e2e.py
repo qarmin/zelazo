@@ -74,10 +74,10 @@ def main(binary, work):
 
         for index, page in enumerate(PAGES):
             click(rect(f"pages-tab-{index}"))
+            tab_key = f"pages-tab-{index}"
             wait(
-                lambda: any(
-                    n["key"] == f"pages-tab-{index}" and n.get("state", {}).get("selected")
-                    for n in call("tree")["nodes"]
+                lambda tab_key=tab_key: any(
+                    n["key"] == tab_key and n.get("state", {}).get("selected") for n in call("tree")["nodes"]
                 ),
                 f"the {page} tab",
             )
