@@ -46,7 +46,7 @@ impl App for Fields {
 }
 
 fn width(h: &mut Harness<Fields>, key: &str) -> f32 {
-    h.rect(key).unwrap().width
+    h.rect(key).expect("the field is on screen").width
 }
 
 #[test]
