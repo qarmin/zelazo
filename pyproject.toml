@@ -24,8 +24,8 @@ ignore = [
     "E501",  # prose, docstrings and table strings stay on one line (no hard-wrapping), the formatter handles code
     "CPY001",  # the license sits in the repository root, not in every script
     "INP001",  # scripts are run by path, they are not packages
-    "PLR0913",  # 7 sites at adoption, fix gradually (too-many-parameters)
-    "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)
+    "PLR0913",  # dev-script helpers take a handful of explicit arguments, a parameter object would only hide them
+    "PLR0917",  # same as PLR0913, positional calls of such helpers are short and clear
 ]
 
 [tool.ruff.lint.per-file-ignores]

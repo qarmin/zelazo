@@ -83,10 +83,3 @@ The CPU renderer keeps two copies of the frame (the tiny-skia pixmap and the sof
 ## Look
 
 The states pages of `examples/gallery` (`States`, `More states`) show look problems that wait for a decision of the theme's design: `DECISIONS.md` 22 (focus ring), 24 (width of a text field in a row), 25 (empty disabled field), and a pressed text area, dropdown and selected tab that look like rest in the dark and neon themes (`surface-pressed` is 2-3 levels from `surface` there). Also not decided: the focus ring of a checkbox, a switch and a slider is the square tight box of the whole row or track and cuts through the mark (a ring with the control's radius and some room would read better, but changes the sizes `controls_have_the_sizes_the_design_asks_for` pins).
-
-## Python lints to fix gradually
-
-These ruff rules are in the `ignore` list of `pyproject.toml` because they fire in code that predates the rule set. Fix the sites, then delete the line from the list (counts are from the time of adoption).
-
-- `PLR0913` (too-many-parameters): 7 sites
-- `PLR0917` (too-many-positional-parameters): 7 sites
