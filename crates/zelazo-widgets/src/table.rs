@@ -351,7 +351,7 @@ impl<'a> Table<'a> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(format!("{}-rows", self.key), rows));
+            .child(block.element(NodeKey::joined(&self.key, "-rows"), rows));
         let body = Element::new(key, Role::Group)
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,

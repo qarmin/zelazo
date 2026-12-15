@@ -3,8 +3,8 @@ use std::{ops::Range, sync::Arc};
 use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Overflow, Position, Role, Shown,
-    Size, State, tokens::color,
+    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
+    Shown, Size, State, tokens::color,
 };
 
 use crate::{
@@ -133,7 +133,7 @@ impl TreeView<'_> {
                 self.row(&block, index, shown)
             })
             .collect();
-        let content = Element::new(format!("{}-content", self.key), Role::Group)
+        let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
@@ -142,7 +142,7 @@ impl TreeView<'_> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(format!("{}-rows", self.key), built));
+            .child(block.element(NodeKey::joined(&self.key, "-rows"), built));
         let pointer = self.pointer_handler(scroll_y, visible, Arc::clone(&on_input));
         let keys = TreeKeys::new(self.rows, self.selected);
         let page = (viewport / row).floor() as usize;
@@ -228,20 +228,20 @@ impl TreeView<'_> {
 
     fn row<Msg: 'static>(&self, block: &RowBlock, index: usize, shown: Option<Shown>) -> Element<Msg> {
         let Some(row) = self.rows.get(index) else {
-            return Element::container(format!("{}-row-{index}", self.key));
+            return Element::container(NodeKey::formatted(format_args!("{}-row-{index}", self.key)));
         };
         let selected = self.selected == Some(index);
-        let key = format!("{}-row-{index}", self.key);
+        let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
         let mut children = Vec::with_capacity(2);
-        let mark_key = format!("{key}-mark");
+        let mark_key = NodeKey::joined(key.as_str(), "-mark");
         children.push(match (row.has_children, row.expanded) {
-            (true, true) => glyph(&mark_key, Glyph::ChevronDown, MARK),
-            (true, false) => glyph(&mark_key, Glyph::ChevronRight, MARK),
-            (false, _) => blank(&mark_key, MARK),
+            (true, true) => glyph(mark_key.as_str(), Glyph::ChevronDown, MARK),
+            (true, false) => glyph(mark_key.as_str(), Glyph::ChevronRight, MARK),
+            (false, _) => blank(mark_key.as_str(), MARK),
         });
         // One line, cut by the row: a long name wrapping would spill out of the row's fixed height.
         children.push(
-            Element::text(format!("{key}-label"), row.label.clone()).layout(LayoutStyle {
+            Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).layout(LayoutStyle {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             }),

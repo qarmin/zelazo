@@ -1,5 +1,5 @@
 use zelazo_app::Element;
-use zelazo_ir::{Dimension, Edges, LayoutStyle, Position, Role, Size};
+use zelazo_ir::{Dimension, Edges, LayoutStyle, NodeKey, Position, Role, Size};
 
 /// The height of a block of rows grows in steps of this many rows.
 const ROWS_OF_ROOM: usize = 8;
@@ -45,7 +45,7 @@ impl RowBlock {
         index.saturating_sub(self.first) as f32 * self.row_height + self.remainder
     }
 
-    pub fn element<Msg: 'static>(&self, key: String, rows: Vec<Element<Msg>>) -> Element<Msg> {
+    pub fn element<Msg: 'static>(&self, key: impl Into<NodeKey>, rows: Vec<Element<Msg>>) -> Element<Msg> {
         let count = rows.len();
         self.element_of_rows(key, rows, count)
     }
@@ -54,7 +54,12 @@ impl RowBlock {
     /// a content `within` names it has room for a few rows more and for any remainder at its top, so its size stays
     /// the same while the list scrolls on and the number of rows on screen goes up and down by one: a row's solved
     /// layout, which depends on the size of the block it is in, is kept while the row is on screen.
-    pub fn element_of_rows<Msg: 'static>(&self, key: String, children: Vec<Element<Msg>>, rows: usize) -> Element<Msg> {
+    pub fn element_of_rows<Msg: 'static>(
+        &self,
+        key: impl Into<NodeKey>,
+        children: Vec<Element<Msg>>,
+        rows: usize,
+    ) -> Element<Msg> {
         let slack = self.top.next_up() - self.top;
         let padded = rows.next_multiple_of(ROWS_OF_ROOM);
         let before_the_end = self.total.is_some_and(|total| self.first + padded < total);

@@ -1,7 +1,7 @@
 use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::visible_rows;
 use zelazo_ir::{
-    BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Position, Role, Size,
+    BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size,
     tokens::{color, radius},
 };
 
@@ -119,7 +119,7 @@ impl VirtualList {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(format!("{}-rows", self.key), slots));
+            .child(block.element(NodeKey::joined(&self.key, "-rows"), slots));
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             padding: Edges::all(BORDER_WIDTH),
