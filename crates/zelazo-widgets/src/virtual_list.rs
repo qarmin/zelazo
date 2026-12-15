@@ -110,7 +110,7 @@ impl VirtualList {
         }
         let block = RowBlock::new(visible.start, self.row_height).within(self.count);
         let slots: Vec<Element<Msg>> = visible.map(|index| self.slot(&block, index, row(index))).collect();
-        let content = Element::new(format!("{}-content", self.key), Role::Group)
+        let content = Element::new(NodeKey::formatted(format_args!("{}-content", self.key)), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
@@ -139,24 +139,27 @@ impl VirtualList {
     }
 
     fn slot<Msg: 'static>(&self, block: &RowBlock, index: usize, content: Element<Msg>) -> Element<Msg> {
-        Element::new(format!("{}-row-{index}", self.key), Role::Group)
-            .layout(LayoutStyle {
-                position: Position::Absolute,
-                inset: Edges {
-                    top: Some(block.row_top(index)),
-                    left: Some(0.0),
-                    right: Some(0.0),
-                    bottom: None,
-                },
-                size: Size {
-                    width: Dimension::Auto,
-                    height: Dimension::Px(self.row_height),
-                },
-                direction: FlexDirection::Column,
-                overflow_y: Overflow::Clip,
-                ..LayoutStyle::default()
-            })
-            .child(content)
+        Element::new(
+            NodeKey::formatted(format_args!("{}-row-{index}", self.key)),
+            Role::Group,
+        )
+        .layout(LayoutStyle {
+            position: Position::Absolute,
+            inset: Edges {
+                top: Some(block.row_top(index)),
+                left: Some(0.0),
+                right: Some(0.0),
+                bottom: None,
+            },
+            size: Size {
+                width: Dimension::Auto,
+                height: Dimension::Px(self.row_height),
+            },
+            direction: FlexDirection::Column,
+            overflow_y: Overflow::Clip,
+            ..LayoutStyle::default()
+        })
+        .child(content)
     }
 }
 
