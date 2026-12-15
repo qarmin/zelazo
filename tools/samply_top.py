@@ -16,6 +16,9 @@ import json
 import re
 from pathlib import Path
 
+MAX_NAME_LENGTH = 140
+ELLIPSIS = "..."
+
 
 def symbolizer(syms_path):
     data = json.loads(Path(syms_path).read_text())
@@ -29,7 +32,7 @@ def symbolizer(syms_path):
 
 def short(name):
     name = re.sub(r"::h[0-9a-f]{16}$", "", name)
-    return name if len(name) < 140 else name[:137] + "..."
+    return name if len(name) < MAX_NAME_LENGTH else name[: MAX_NAME_LENGTH - len(ELLIPSIS)] + ELLIPSIS
 
 
 def main():

@@ -14,6 +14,8 @@ import pathlib
 import statistics
 import sys
 
+MIN_RUNS_TO_COMPARE = 2
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GAP = dt.timedelta(minutes=30)
 
@@ -54,7 +56,7 @@ def main():
     moved = []
     for key, rows in cells.items():
         runs = batches(rows)
-        if len(runs) < 2:
+        if len(runs) < MIN_RUNS_TO_COMPARE:
             continue
         before, after = (statistics.median(float(row["fps"]) for row in run) for run in runs[-2:])
         if before > 0 and abs(after / before - 1) > args.threshold:

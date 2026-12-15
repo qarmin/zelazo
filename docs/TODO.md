@@ -95,7 +95,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `ANN001` (unannotated-parameter): 387 sites
 - `ANN201` (missing-return-annotation-for-public-function): 176 sites
 - `S603` (subprocess-without-shell-equals-true): 73 sites
-- `PLR2004` (magic-value-comparison): 61 sites
 - `S607` (start-process-with-partial-path): 52 sites
 - `CPY001` (missing-copyright-notice): 35 sites
 - `INP001` (implicit-namespace-package): 34 sites

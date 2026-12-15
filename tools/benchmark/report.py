@@ -19,6 +19,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from frontends import BACKENDS, COMMON, FRONTENDS  # noqa: E402
 
+MIN_OK_RUNS = 2
+MIN_BACKENDS = 2
+
 WINDOW = dt.timedelta(minutes=30)
 SHORT = {
     "ignored-backend": "ignored API",
@@ -95,7 +98,7 @@ def shown(value, digits=0):
 def bests(cells, scenario):
     """Which of fps, cpu, rss is best in a row of cells, as printed; a lone cell has nothing to beat."""
     ok = [cell for cell in cells if cell is not None and cell["status"] == "ok"]
-    if len(ok) < 2:
+    if len(ok) < MIN_OK_RUNS:
         return {}
 
     def pick(name, choose):
@@ -220,7 +223,7 @@ def by_backend_table(machine, cells):
     mine = {key[2:]: cell for key, cell in cells.items() if key[0] == machine and key[1] == "zelazo"}
     backends = [b for b in BACKENDS if any(key[0] == b for key in mine)]
     names = [name for name in COMMON + FRONTENDS["zelazo"].extra_scenarios if any(key[1] == name for key in mine)]
-    if len(backends) < 2 or not names:
+    if len(backends) < MIN_BACKENDS or not names:
         return []
 
     def cell_of(b, name):

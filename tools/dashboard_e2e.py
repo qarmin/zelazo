@@ -13,6 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
 from live import fail
 
+MIN_READING_STEP = 3
+MIN_SHOWN_FRAMES = 3
+EXPECTED_ARGC = 3
+
 
 def main(binary, work):
     process, call = live.launch(binary, work, "dashboard", [])
@@ -26,7 +30,7 @@ def main(binary, work):
         before, frames = readings(), call("window")["presented_frames"]
         time.sleep(2.0)
         after, shown = readings(), call("window")["presented_frames"] - frames
-        if after - before < 3 or shown < 3:
+        if after - before < MIN_READING_STEP or shown < MIN_SHOWN_FRAMES:
             fail(f"readings {before} -> {after}, {shown} frames in 2 s")
         diagnostics = call("diagnostics")
         if diagnostics:
@@ -73,6 +77,6 @@ def main(binary, work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != EXPECTED_ARGC:
         fail(__doc__)
     main(sys.argv[1], sys.argv[2])

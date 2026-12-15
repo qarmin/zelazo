@@ -15,6 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
 from live import fail, wait
 
+MIN_LINES_ON_SCREEN = 10
+MIN_SHOWN_FRAMES = 3
+EXPECTED_WINDOWS = 2
+EXPECTED_ARGC = 3
+
 TITLE = "zelazo log"
 COUNTS_TITLE = "zelazo log counts"
 
@@ -39,13 +44,13 @@ def main(binary, work):
         def number(line):
             return int(line["text"].split("#")[1].split()[0])
 
-        wait(lambda: len(on_screen()) > 10, "the first lines")
+        wait(lambda: len(on_screen()) > MIN_LINES_ON_SCREEN, "the first lines")
         frames = call("window")["presented_frames"]
         first = number(on_screen()[-1])
         time.sleep(1.0)
         later = number(on_screen()[-1])
         shown = call("window")["presented_frames"] - frames
-        if later <= first or shown < 3:
+        if later <= first or shown < MIN_SHOWN_FRAMES:
             fail(f"nothing arrived on its own: last line #{first} then #{later}, {shown} frames")
         print(f"ok     lines arrive on their own and the newest is on screen (#{first} -> #{later}, {shown} frames)")
 
@@ -66,7 +71,7 @@ def main(binary, work):
             return found.stdout.split()
 
         call("input", {"action": "click", "target": {"key": "counts"}})
-        wait(lambda: len(call("hello").get("windows", [])) == 2, "the counts window in hello")
+        wait(lambda: len(call("hello").get("windows", [])) == EXPECTED_WINDOWS, "the counts window in hello")
         wait(counts_window, "the counts window on the X server")
 
         def total():
@@ -98,6 +103,6 @@ def main(binary, work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != EXPECTED_ARGC:
         fail(__doc__)
     main(sys.argv[1], sys.argv[2])

@@ -24,6 +24,11 @@ import sys
 import time
 from pathlib import Path
 
+STARTUP_TIMEOUT_SECONDS = 30
+SCALE_TOLERANCE = 1e-3
+MIN_PRESENTED_FRAMES = 10
+EXPECTED_ARGC = 4
+
 CAMERAS = 4
 SCALES = [1.25, 1.6666666269302368, 2.0, 1.0]
 VISIBLE_PIXELS_ALLOWED = 64
@@ -87,7 +92,7 @@ class App:
             )
         started = time.time()
         while not Path(self.socket).exists():
-            if self.process.poll() is not None or time.time() - started > 30:
+            if self.process.poll() is not None or time.time() - started > STARTUP_TIMEOUT_SECONDS:
                 self.kill()
                 msg = f"{name}: no control socket (exit {self.process.poll()})"
                 raise RuntimeError(msg)
@@ -372,7 +377,10 @@ def scale_changes(gallery, work, renderer):
                 f"{name} {scale:.4g}: {window['width']}x{window['height']} scale {window['scale']:.4g}, "
                 f"presented {window['presented_frames'] - before['presented_frames']}, lost {window['lost_frames']}"
             )
-            check(abs(window["scale"] - scale) < 1e-3, f"{name}: scale {window['scale']} after the monitor's {scale}")
+            check(
+                abs(window["scale"] - scale) < SCALE_TOLERANCE,
+                f"{name}: scale {window['scale']} after the monitor's {scale}",
+            )
             check(
                 abs(window["width"] - expected[0]) <= 1 and abs(window["height"] - expected[1]) <= 1,
                 f"{name}: {window['width']}x{window['height']} at {scale}, expected {expected[0]}x{expected[1]}",
@@ -406,7 +414,7 @@ def minimize(camera_wall, work, renderer):
     try:
         time.sleep(2)
         presented, _, visible = phase("shown")
-        check(presented > 10, f"{name}: only {presented} frames while shown")
+        check(presented > MIN_PRESENTED_FRAMES, f"{name}: only {presented} frames while shown")
         check(visible == CAMERAS, f"{name}: {visible} streams visible while shown")
         app.call("window", {"minimized": True})
         time.sleep(1.5)
@@ -417,7 +425,7 @@ def minimize(camera_wall, work, renderer):
         app.call("window", {"minimized": False})
         time.sleep(1.5)
         presented, _, visible = phase("restored")
-        check(presented > 10, f"{name}: only {presented} frames after restore")
+        check(presented > MIN_PRESENTED_FRAMES, f"{name}: only {presented} frames after restore")
         check(visible == CAMERAS, f"{name}: {visible} streams visible after restore")
         app.close(name)
     finally:
@@ -425,7 +433,7 @@ def minimize(camera_wall, work, renderer):
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) != EXPECTED_ARGC:
         print(__doc__)
         sys.exit(2)
     gallery, camera_wall, work = sys.argv[1:]

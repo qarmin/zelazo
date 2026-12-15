@@ -18,6 +18,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
 from live import fail, wait
 
+EDGE_DELTA = 24
+MAX_WORST_DELTA = 72
+NO_GPU_ERROR_CODE = -32009
+MIN_STATUS_LINES = 1000
+NEW_WINDOW_WIDTH = 900
+MIN_BLINKS = 2
+MAX_BLINKS = 5
+MAX_CHANNEL_DELTA = 8
+MIN_PANEL_PIXELS = 2000
+
 TITLE = "zelazo editor"
 GLOW_DRAW_CALLS = 24
 
@@ -116,11 +126,11 @@ class Window:
             # (subpixel positions are rounded for the atlas), nothing may differ by more.
             deltas = [abs(a - b) for a, b in zip(shown, reference, strict=False)]
             worst = max(deltas)
-            edges = sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > 24)
+            edges = sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > EDGE_DELTA)
             share = 100.0 * edges / (width * height)
             problem = None
             # The share grows with the amount of text: a window full of code lines has about 0.6% edge pixels.
-            if worst > 72 or share > 1.0:
+            if worst > MAX_WORST_DELTA or share > 1.0:
                 problem = (
                     f"largest difference {worst} (limit 72), {share:.3f}% of pixels differ by more than 24 (limit 1%)"
                 )
@@ -146,7 +156,7 @@ class Window:
         )
         answer = json.loads(self.reader.readline())
         if counters["renderer"] == "cpu":
-            if answer.get("error", {}).get("code") != -32009:
+            if answer.get("error", {}).get("code") != NO_GPU_ERROR_CODE:
                 fail(f"{step}: a window without a graphics card in between answered {answer}")
             print(f"ok     {step}: no window frame to read where the window shows the reference frame itself")
             return
@@ -166,7 +176,7 @@ class Window:
         ]
         counted = {
             "differing_pixels": sum(1 for d in deltas if d),
-            "visible_pixels": sum(1 for d in deltas if d > 24),
+            "visible_pixels": sum(1 for d in deltas if d > EDGE_DELTA),
             "max_delta": max(deltas),
         }
         if result["reference"] != counted:
@@ -246,7 +256,7 @@ def main():
         print("ok     clipboard: another program reads what the window copied, the window pastes what it copied")
 
         window.click("add-1k")
-        window.wait(lambda: int((window.text("status") or "0").split()[0]) > 1000, "a thousand more lines")
+        window.wait(lambda: int((window.text("status") or "0").split()[0]) > MIN_STATUS_LINES, "a thousand more lines")
         x, y = window.center("editor")
         window.xdo("mousemove", str(x), str(y))
         for _ in range(4):
@@ -276,7 +286,7 @@ def main():
         window.assert_shows_reference("hover-and-click")
 
         window.xdo("windowsize", window.id, "900", "640")
-        window.wait(lambda: window.call("window")["width"] == 900, "the new size")
+        window.wait(lambda: window.call("window")["width"] == NEW_WINDOW_WIDTH, "the new size")
         window.assert_shows_reference("resize")
 
         x, y = (
@@ -297,7 +307,7 @@ def main():
         time.sleep(1.7)
         blinking = window.call("window", {"caret_blink": False})
         blinks = blinking["presented_frames"] - steady["presented_frames"]
-        if not 2 <= blinks <= 5:
+        if not MIN_BLINKS <= blinks <= MAX_BLINKS:
             fail(f"a blinking caret presented {blinks} frames in 1.7 s, 3 are expected")
         print(f"ok     caret: {blinks} frames in 1.7 s of blinking, none while steady")
         window.assert_shows_reference("caret-steady-again")
@@ -315,9 +325,10 @@ def main():
             1
             for y in range(8, 60)
             for x in range(width - 200, width - 8)
-            if max(abs(shown[i] - reference[i]) for i in range((y * width + x) * 3, (y * width + x) * 3 + 3)) > 8
+            if max(abs(shown[i] - reference[i]) for i in range((y * width + x) * 3, (y * width + x) * 3 + 3))
+            > MAX_CHANNEL_DELTA
         )
-        if panel < 2000:
+        if panel < MIN_PANEL_PIXELS:
             fail(f"overlay: only {panel} pixels of the top right corner differ from the reference frame")
         time.sleep(0.5)
         idle = window.call("window")

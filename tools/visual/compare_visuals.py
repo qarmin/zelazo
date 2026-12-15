@@ -43,6 +43,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ds_client
 import reports
 
+MAX_CHANGES_LISTED = 40
+MIN_CHANGE = 0.01
+PAIR = 2
+
 REPO = str(Path(__file__).resolve().parents[2])
 WORKING_TREE = "working-tree"
 TREE_SUFFIX = ".tree.json"
@@ -306,9 +310,9 @@ def structure_report(run, before, after):
     lines = [f"# Structure: {len(changed)} of {len(names)} screens changed", ""]
     for name, changes in changed.items():
         lines.append(f"## {name}")
-        lines += [f"- {sentence(change)}" for change in changes[:40]]
-        if len(changes) > 40:
-            lines.append(f"- ... and {len(changes) - 40} more")
+        lines += [f"- {sentence(change)}" for change in changes[:MAX_CHANGES_LISTED]]
+        if len(changes) > MAX_CHANGES_LISTED:
+            lines.append(f"- ... and {len(changes) - MAX_CHANGES_LISTED} more")
         lines.append("")
     for name, error in failed.items():
         lines += [f"## {name}", f"- not compared: {error}", ""]
@@ -330,7 +334,7 @@ def sentence(change):
         ways = [
             f"{abs(change[axis]):g} px {names[change[axis] > 0]}"
             for axis, names in (("dx", ("left", "right")), ("dy", ("up", "down")))
-            if abs(change[axis]) >= 0.01
+            if abs(change[axis]) >= MIN_CHANGE
         ]
         inside = f" (with {change['inside']} nodes inside)" if change["inside"] else ""
         return f"{node} moved {' and '.join(ways)}{inside}"
@@ -338,7 +342,7 @@ def sentence(change):
         ways = [
             f"{abs(change[axis]):g} px {names[change[axis] > 0]}"
             for axis, names in (("dw", ("narrower", "wider")), ("dh", ("shorter", "taller")))
-            if abs(change[axis]) >= 0.01
+            if abs(change[axis]) >= MIN_CHANGE
         ]
         return f"{node} is {' and '.join(ways)}"
     return f"{node}: {change['field']} {change['before']} -> {change['after']}"
@@ -462,7 +466,7 @@ def write_run(snapshots, out, auto_compare):
         json.dump({"version": 2, "auto_compare": auto_compare, "snapshots": entries}, file, indent=1)
     shots = sum(len(pngs(snapshot["dir"])) for snapshot in snapshots)
     print(f"report: {run} ({len(snapshots)} snapshots, {shots} screens)")
-    if len(snapshots) == 2:
+    if len(snapshots) == PAIR:
         before, after = snapshots[0]["dir"], snapshots[1]["dir"]
         structure_report(run, before, after)
         reports.stats_report(run, before, after)
@@ -474,11 +478,11 @@ def publish(descs, snapshots, found, server, project, args):
     """Sends the snapshots the server lacks, makes sure the two sides are compared; returns the comparison."""
     ids = [snapshot["id"] if snapshot else None for snapshot in found]
     if snapshots:
-        run = write_run(snapshots, args.out, auto_compare=len(snapshots) == 2)
+        run = write_run(snapshots, args.out, auto_compare=len(snapshots) == PAIR)
         stored = ds_client.upload(server, project, run)
         sent = iter(stored["snapshots"])
         ids = [identifier or next(sent)["id"] for identifier in ids]
-        if len(snapshots) == 2 and stored["comparisons"]:
+        if len(snapshots) == PAIR and stored["comparisons"]:
             return stored["comparisons"][0], ids
     if ids[0] == ids[1]:
         fail(f"nothing to compare: both sides are {descs[0]['rev']}")
@@ -626,8 +630,8 @@ def main():
     if args.previous_version:
         after_ref = args.previous_version
         before_ref = git("describe", "--tags", "--abbrev=0", f"{resolve(after_ref)}^")
-    elif args.refs and len(args.refs) <= 2:
-        before_ref, after_ref = args.refs[0], (args.refs[1] if len(args.refs) == 2 else None)
+    elif args.refs and len(args.refs) <= PAIR:
+        before_ref, after_ref = args.refs[0], (args.refs[1] if len(args.refs) == PAIR else None)
     else:
         fail("give REF [REF2], --previous-version TAG, --dirs A B, --report RUN, --fake or --clean")
     refs = [before_ref, after_ref]

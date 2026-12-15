@@ -28,6 +28,12 @@ from pathlib import Path
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from frontends import BACKENDS, FRONTENDS, ROOT, honors
 
+EXIT_UNSUPPORTED_BACKEND = 3
+MIN_LIVE_FPS = 10
+SECONDS_PER_MINUTE = 60
+MINUTES_PER_HOUR = 60
+MIN_FRAMES = 2
+
 FIELDS = [
     "date",
     "commit",
@@ -204,7 +210,7 @@ def run_frontend(frontend, backend, scenarios, seconds, display, scratch, announ
                 result = {"status": "timeout"}
             else:
                 code, stdout, error, wall, cpu, peak = done
-                if code == 3:
+                if code == EXIT_UNSUPPORTED_BACKEND:
                     result = {"status": "unsupported", "note": "the frontend has no such backend"}
                 elif code != 0:
                     result = {"status": "failed", "note": error}
@@ -230,7 +236,7 @@ def presents(buildable, backend, display, scratch):
         if "ui_spot_100" in frontend.scenarios and backend not in frontend.no_backends:
             rows = dict(run_frontend(frontend, backend, ["ui_spot_100"], 2.0, display, scratch, lambda _label: None))
             fps = float(rows.get("ui_spot_100", {}).get("fps") or 0)
-            if fps < 10:
+            if fps < MIN_LIVE_FPS:
                 sys.exit(
                     f"{name} on {backend} reached {fps:g} fps on an animated page: the display is blanked or locked, "
                     "or the window is hidden. Wake it and keep it on, then run again."
@@ -297,8 +303,12 @@ def keep_display_awake():
 
 
 def clock(seconds):
-    minutes = int(seconds // 60)
-    return f"{minutes // 60} h {minutes % 60:02} min" if minutes >= 60 else f"{minutes} min {int(seconds % 60):02} s"
+    minutes = int(seconds // SECONDS_PER_MINUTE)
+    return (
+        f"{minutes // MINUTES_PER_HOUR} h {minutes % MINUTES_PER_HOUR:02} min"
+        if minutes >= MINUTES_PER_HOUR
+        else f"{minutes} min {int(seconds % SECONDS_PER_MINUTE):02} s"
+    )
 
 
 def main():
@@ -480,7 +490,7 @@ def main():
                             if (
                                 scenario != "idle"
                                 and result.get("status") == "ok"
-                                and int(result.get("frames") or 0) < 2
+                                and int(result.get("frames") or 0) < MIN_FRAMES
                             ):
                                 stalled.append(f"{name} / {backend} / {scenario} #{repeat}")
                             if result.get("status") in ("timeout", "failed"):

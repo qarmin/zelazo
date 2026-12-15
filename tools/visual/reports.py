@@ -10,6 +10,9 @@ import subprocess
 from pathlib import Path
 from typing import TypedDict
 
+MIN_RANGE = 1e-6
+RGBA_HEX_LENGTH = 9
+
 TAPE_SUFFIX = ".tape.json"
 STRIP_SUFFIX = ".strip.png"
 STATS_SUFFIX = ".stats.json"
@@ -222,7 +225,7 @@ def plot(at_ms, series, width=520, height=120):
     if not values or not at_ms:
         return ""
     low, high = min(values), max(values)
-    if high - low < 1e-6:
+    if high - low < MIN_RANGE:
         low, high = low - 1, high + 1
     end = max(at_ms[-1], 1)
     pad = 28
@@ -249,7 +252,7 @@ def alpha(color):
     """The alpha of `#rrggbb[aa]` out of 255; `None` for no color."""
     if not color:
         return None
-    return int(color[7:9], 16) if len(color) == 9 else 255
+    return int(color[7:9], 16) if len(color) == RGBA_HEX_LENGTH else 255
 
 
 def swatches(at_ms, values):

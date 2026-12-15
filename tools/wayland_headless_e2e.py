@@ -14,6 +14,8 @@ import sys
 import time
 from pathlib import Path
 
+STARTUP_TIMEOUT_SECONDS = 30
+
 VISIBLE_PIXELS_ALLOWED = 64
 RENDERERS = ["cpu", "gpu", "glow"]
 failures = []
@@ -36,7 +38,7 @@ class App:
             )
         started = time.time()
         while not Path(self.socket).exists():
-            if self.process.poll() is not None or time.time() - started > 30:
+            if self.process.poll() is not None or time.time() - started > STARTUP_TIMEOUT_SECONDS:
                 self.kill()
                 msg = f"{name}: no control socket (exit {self.process.poll()})"
                 raise RuntimeError(msg)

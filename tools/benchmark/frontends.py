@@ -9,6 +9,8 @@ import pathlib
 from dataclasses import dataclass, field
 from typing import NotRequired, TypedDict
 
+BATCH_ROW_FIELDS = 11
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # Common scenarios every frontend is asked for; the value is what to pass for each frontend kind.
@@ -175,7 +177,7 @@ class Frontend:
         rows = {}
         for line in stdout.splitlines():
             parts = line.split(",", 10)
-            if len(parts) == 11 and parts[0] in by_name:
+            if len(parts) == BATCH_ROW_FIELDS and parts[0] in by_name:
                 rows[by_name[parts[0]]] = {
                     "fps": parts[1],
                     "frames": parts[2],

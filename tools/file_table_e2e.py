@@ -15,6 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
 from live import fail, wait
 
+EDGE_DELTA = 24
+MAX_WORST_DELTA = 72
+MAX_EDGE_SHARE_PERCENT = 0.5
+ROW_KEY_DASHES = 2
+EXPECTED_ARGC = 3
+
 TITLE = "zelazo files"
 
 
@@ -35,8 +41,8 @@ def assert_screen_is_reference(call, work, step):
         fail(f"{step}: {len(shown)} bytes on screen, {len(reference)} in the reference")
     deltas = [abs(a - b) for a, b in zip(shown, reference, strict=False)]
     worst = max(deltas)
-    share = 100.0 * sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > 24) / (width * height)
-    if worst > 72 or share > 0.5:
+    share = 100.0 * sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > EDGE_DELTA) / (width * height)
+    if worst > MAX_WORST_DELTA or share > MAX_EDGE_SHARE_PERCENT:
         subprocess.run(["import", "-window", "root", str(Path(work, f"shown-{step}.png"))], check=False)
         fail(f"{step}: the screen differs from the reference frame (worst {worst}, {share:.3f}% of pixels), see {work}")
 
@@ -107,7 +113,11 @@ def main(binary, work):
         xdo("key", "End")
 
         def last_selected():
-            rows = [n for n in call("tree")["nodes"] if n["key"].startswith("files-row-") and n["key"].count("-") == 2]
+            rows = [
+                n
+                for n in call("tree")["nodes"]
+                if n["key"].startswith("files-row-") and n["key"].count("-") == ROW_KEY_DASHES
+            ]
             if not rows:
                 return False
             last = max(rows, key=lambda n: int(n["key"].rsplit("-", 1)[1]))
@@ -123,6 +133,6 @@ def main(binary, work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != EXPECTED_ARGC:
         fail(__doc__)
     main(sys.argv[1], sys.argv[2])

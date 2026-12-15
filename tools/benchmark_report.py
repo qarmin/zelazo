@@ -8,6 +8,8 @@ import json
 import sys
 from pathlib import Path
 
+EXPECTED_ARGC = 3
+
 
 def load(path):
     with Path(path).open() as file:
@@ -48,7 +50,7 @@ def main(run, base):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != EXPECTED_ARGC:
         print(__doc__)
         sys.exit(2)
     main(sys.argv[1], sys.argv[2])

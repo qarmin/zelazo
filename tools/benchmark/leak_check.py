@@ -16,6 +16,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import run as runner
 from frontends import FRONTENDS, ROOT
 
+MIN_SLOPE_POINTS = 3
+
 WARMUP = 5.0
 
 
@@ -33,7 +35,7 @@ def rss_mib(pid):
 def slope(points):
     """Least squares slope of (seconds, MiB) in MiB per minute."""
     n = len(points)
-    if n < 3:
+    if n < MIN_SLOPE_POINTS:
         return 0.0
     mean_x = sum(x for x, _ in points) / n
     mean_y = sum(y for _, y in points) / n

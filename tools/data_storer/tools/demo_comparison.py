@@ -9,6 +9,8 @@ import sys
 import zlib
 from pathlib import Path
 
+COMPARISON_ARG = 4
+
 WIDTH, HEIGHT = 480, 600
 
 
@@ -52,7 +54,7 @@ def screen(accent: tuple[int, int, int], extra: list | None = None) -> list:
 def main() -> None:
     out = Path(sys.argv[1])
     before_label, after_label = sys.argv[2], sys.argv[3]
-    comparison = sys.argv[4] if len(sys.argv) > 4 else "versions"
+    comparison = sys.argv[COMPARISON_ARG] if len(sys.argv) > COMPARISON_ARG else "versions"
     blue, purple = (47, 111, 219), (138, 63, 252)
     screens = {
         "home__main__dark": (screen(blue), screen(blue)),

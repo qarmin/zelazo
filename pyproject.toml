@@ -21,7 +21,6 @@ ignore = [
     "ANN001",  # 387 sites at adoption, fix gradually (unannotated-parameter)
     "ANN201",  # 176 sites at adoption, fix gradually (missing-return-annotation-for-public-function)
     "S603",  # 73 sites at adoption, fix gradually (subprocess-without-shell-equals-true)
-    "PLR2004",  # 61 sites at adoption, fix gradually (magic-value-comparison)
     "S607",  # 52 sites at adoption, fix gradually (start-process-with-partial-path)
     "E501",  # prose, docstrings and table strings stay on one line (no hard-wrapping), the formatter handles code
     "CPY001",  # 35 sites at adoption, fix gradually (missing-copyright-notice)

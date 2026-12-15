@@ -15,6 +15,8 @@ import sys
 import time
 from pathlib import Path
 
+MIN_ARGC = 2
+
 ROOT = str(Path(__file__).resolve().parents[1])
 WATCHED = ("src", "themes", "locales", "fonts")
 
@@ -110,7 +112,7 @@ def main(example, args):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
+    if len(sys.argv) < MIN_ARGC:
         print(__doc__)
         sys.exit(2)
     sys.exit(main(sys.argv[1], sys.argv[2:]))
