@@ -149,6 +149,7 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
             .disabled(disabled)
             .on_change(|_| Msg::Shown),
         Control::Field(text) => text_input(cx, key, "Name", text)
+            .width_chars(FIELD_CHARS)
             .placeholder("type here")
             .disabled(disabled)
             .invalid(invalid)
@@ -208,6 +209,9 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
         State::Focused => element.shown_as(Shown::Focused),
     }
 }
+
+/// A field in a cell of the grid is this many characters wide, so it fits the cell.
+const FIELD_CHARS: u32 = 8;
 
 /// The States page: buttons, toggles, radio buttons, the slider and text fields.
 pub fn page(cx: &ViewCx) -> Vec<Element<Msg>> {

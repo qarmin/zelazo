@@ -151,6 +151,7 @@ impl SpinBox<'_> {
                 width: Dimension::Px(field_width),
                 height: node.layout.size.height,
             };
+            node.layout.min_size.width = Dimension::Auto;
             node.layout.shrink = 0.0;
             node.input_mode = zelazo_ir::InputMode::Digits;
             node

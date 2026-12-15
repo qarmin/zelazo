@@ -35,6 +35,7 @@ mod dropdown;
 mod elastic;
 mod enter;
 mod explore;
+mod field_width;
 mod file_clipboard;
 mod files;
 mod flick;

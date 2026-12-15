@@ -11,6 +11,10 @@ use zelazo_theme::ControlSizes;
 use crate::style::{boxed, token};
 
 const CARET_WIDTH: f32 = 1.0;
+/// How many characters wide a field is when its application does not say, as a browser's `<input size>`.
+const DEFAULT_WIDTH_CHARS: u32 = 20;
+/// The character whose width stands for the width of every character of a field.
+const WIDTH_PROBE: char = '0';
 /// Thickness of the line under text an input method is composing, and under its active segment (egui's widths).
 const COMPOSITION_LINE: f32 = 1.0;
 const ACTIVE_SEGMENT_LINE: f32 = 2.0;
@@ -104,6 +108,7 @@ pub struct TextInput<'a> {
     invalid: bool,
     read_only: bool,
     masked: bool,
+    width_chars: u32,
     look: Option<FieldLook>,
 }
 
@@ -175,6 +180,7 @@ pub fn text_input<'a>(
         invalid: false,
         read_only: false,
         masked: false,
+        width_chars: DEFAULT_WIDTH_CHARS,
         look: None,
     }
 }
@@ -211,6 +217,14 @@ impl TextInput<'_> {
     #[must_use]
     pub fn masked(mut self, masked: bool) -> Self {
         self.masked = masked;
+        self
+    }
+
+    /// The field is at least `chars` characters wide (20 by default), measured with its typography as `0` characters
+    /// and its padding, whether it is empty or typed into; in a column it still stretches, past it long text widens it.
+    #[must_use]
+    pub fn width_chars(mut self, chars: u32) -> Self {
+        self.width_chars = chars;
         self
     }
 
@@ -266,7 +280,7 @@ impl TextInput<'_> {
         let layout = LayoutStyle {
             padding: look.padding,
             min_size: Size {
-                width: Dimension::Auto,
+                width: self.least_width(&look),
                 height: Dimension::Px(look.height),
             },
             align_items: Align::Center,
@@ -305,6 +319,19 @@ impl TextInput<'_> {
         match reveal {
             Some((request, x)) => field.scroll_to_point(request, f64::from(x), 0.0),
             None => field,
+        }
+    }
+
+    /// The padding and `width_chars` probe characters; `Auto` without a text engine or for no characters.
+    fn least_width(&self, look: &FieldLook) -> Dimension {
+        let probe: String = std::iter::repeat_n(WIDTH_PROBE, self.width_chars as usize).collect();
+        match self
+            .cx
+            .caret_offsets(&probe, look.typography.as_str())
+            .and_then(|offsets| offsets.last().copied())
+        {
+            Some(text) if self.width_chars > 0 => Dimension::Px(text + look.padding.left + look.padding.right),
+            _ => Dimension::Auto,
         }
     }
 
