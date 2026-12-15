@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
-    BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Overflow, Role, State,
+    BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Role, State,
     tokens::{color, radius},
 };
 
@@ -68,7 +68,7 @@ impl SelectList<'_> {
 
     fn row<Msg: 'static>(&self, index: usize, item: &str, pick: Option<&Pick<Msg>>) -> Element<Msg> {
         let selected = self.selected == Some(index);
-        let key = format!("{}-{index}", self.key);
+        let key = NodeKey::formatted(format_args!("{}-{index}", self.key));
         let sizes = self.cx.controls();
         let layout = LayoutStyle {
             padding: Edges::symmetric(sizes.padding_y, self.cx.space(Space::Md)),
@@ -79,7 +79,7 @@ impl SelectList<'_> {
             align_items: zelazo_ir::Align::Center,
             ..LayoutStyle::default()
         };
-        let row = Element::new(key.as_str(), Role::ListItem)
+        let row = Element::new(key.clone(), Role::ListItem)
             .named(item.to_owned())
             .state(State {
                 selected,
@@ -87,7 +87,7 @@ impl SelectList<'_> {
             })
             .layout(layout)
             .style(boxed(color::SURFACE, None, radius::SM))
-            .child(Element::text(format!("{key}-label"), item.to_owned()));
+            .child(Element::text(NodeKey::joined(key.as_str(), "-label"), item.to_owned()));
         match pick {
             Some(pick) => {
                 let pick = Arc::clone(pick);
