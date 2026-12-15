@@ -105,7 +105,7 @@ def watch(control: Control, start_input: Any, watch_ms: int, repeat: int, label:
     return runs
 
 
-def main(argv: list[str]) -> int:
+def parse_arguments(argv: list[str]) -> tuple[dict[str, str | None], dict[str, str], list[str] | None]:
     options: dict[str, str | None] = {"--input": None, "--json": None, "--socket": None}
     counts = {"--ms": "600", "--repeat": "1"}
     run = None
@@ -127,6 +127,11 @@ def main(argv: list[str]) -> int:
                 options[arg] = value
         else:
             raise SystemExit(__doc__)
+    return options, counts, run
+
+
+def main(argv: list[str]) -> int:
+    options, counts, run = parse_arguments(argv)
     if (run is None) == (options["--socket"] is None) or run == []:
         raise SystemExit(__doc__)
     start_input = json.loads(options["--input"]) if options["--input"] else None

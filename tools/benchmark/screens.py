@@ -103,6 +103,41 @@ def job(frontend: Any, backend: str, scenario: str, moments: Any, display: str, 
     return scenario, label, pictures, problem
 
 
+def build_frontend(name: str) -> bool:
+    print(f"== build {name}", flush=True)
+    if run.sh(FRONTENDS[name].build_command()).returncode != 0:
+        print(f"   build failed, {name} left out", flush=True)
+        return False
+    return True
+
+
+def make_contact_sheet(out: pathlib.Path, scenario: str, entries: list, moments: int) -> None:
+    labelled = [
+        part
+        for label, pictures, _ in sorted(entries)
+        for picture in pictures
+        for part in ("-label", picture.stem, str(picture))
+    ]
+    if not labelled:
+        return
+    subprocess.run(
+        [
+            "montage",
+            *labelled,
+            "-tile",
+            f"{moments * 2}x",
+            "-geometry",
+            "480x270+4+4",
+            "-background",
+            "#444",
+            "-fill",
+            "white",
+            str(out / f"{scenario}.png"),
+        ],
+        check=False,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", action="append", default=[])
@@ -122,14 +157,7 @@ def main() -> int:
     unknown = [n for n in names if n not in FRONTENDS] + [b for b in backends if b not in BACKENDS]
     if unknown:
         sys.exit(f"unknown: {', '.join(unknown)}")
-    built = []
-    for name in names:
-        if not args.no_build:
-            print(f"== build {name}", flush=True)
-            if run.sh(FRONTENDS[name].build_command()).returncode != 0:
-                print(f"   build failed, {name} left out", flush=True)
-                continue
-        built.append(name)
+    built = [name for name in names if args.no_build or build_frontend(name)]
     work = [
         (FRONTENDS[name], backend, scenario)
         for name in built
@@ -168,30 +196,9 @@ def main() -> int:
             process.wait()
     index = ["| scenario | job | problem |", "| --- | --- | --- |"]
     for scenario in sorted(results):
-        labelled = [
-            part
-            for label, pictures, _ in sorted(results[scenario])
-            for picture in pictures
-            for part in ("-label", picture.stem, str(picture))
-        ]
-        if labelled:
-            subprocess.run(
-                [
-                    "montage",
-                    *labelled,
-                    "-tile",
-                    f"{len(moments) * 2}x",
-                    "-geometry",
-                    "480x270+4+4",
-                    "-background",
-                    "#444",
-                    "-fill",
-                    "white",
-                    str(out / f"{scenario}.png"),
-                ],
-                check=False,
-            )
+        make_contact_sheet(out, scenario, results[scenario], len(moments))
         index += [f"| {scenario} | {label} | {problem} |" for label, _, problem in sorted(results[scenario]) if problem]
+    out.mkdir(parents=True, exist_ok=True)
     (out / "index.md").write_text("\n".join(index) + "\n")
     print(f"written to {out}: a folder and a contact sheet per scenario, problems in index.md")
     return 0

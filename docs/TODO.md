@@ -95,5 +95,5 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `C901` (complex-structure): 8 sites
 - `PLR0913` (too-many-parameters): 7 sites
 - `PLR0917` (too-many-positional-parameters): 7 sites
-- `PLR0915` (too-many-statements): 6 sites
-- `PLR0912` (too-many-branches): 4 sites
+- `PLR0915` (too-many-statements): 5 sites
+- `PLR0912` (too-many-branches): 3 sites
