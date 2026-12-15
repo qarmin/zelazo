@@ -27,11 +27,9 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 - Verify: notifications (`notify-send`) and sounds (`canberra-gtk-play`, `paplay`, `pw-play` on the freedesktop theme) of `zelazo-shell` only run on Linux and were tested for the missing-program path; macOS and Windows stay silent.
 - Verify: `App::on_close` runs on the close button of the main window and on a protocol window close request, not when the process is killed or the event loop is exited by another route (a crash, `Session` driven without a window).
 
-- `Element::scope(prefix)`: descendants get the prefix, so two panels with the same list need no `t{n}-` in every key (the default chosen unattended is to keep `NodeKey::joined` and not build this; the design is `DECISIONS.md` 26).
 - Outgoing file drag (dragging files out of the window into a file manager; `on_files` only receives), `x-special/gnome-copied-files` next to the file clipboard's `text/uri-list` (Nautilus pastes only that, and a cut); arboard cannot add a MIME type (`EXTERNAL_DEPS.md` AB-1), so it needs another clipboard crate or an own X11/Wayland path.
 - A bundled fallback for CJK and emoji (a Noto subset behind a cargo feature) for a machine that has no such system fonts: with the `system-fonts` feature of `zelazo-shell` the system's fonts are loaded when a frame lacks glyphs (`Harness::system_fonts_when_missing`), and `MissingGlyph` is reported when even they lack one.
 - The minimum size of a `split_view` pane from its content (its min-content size) instead of a number: `limits` and `keep_second` take pixels. `ViewCx::content` knows only scrolling nodes and a clipped pane's children stretch to its width, so the layout would have to report the min-content size of a node for the view to read.
-- A one-line `Element::text` in a container of fixed height warns, or clips by default, instead of wrapping into a taller box; the explorer reports it as `ContentOverflows` today, whose hint now names `Element::ellipsis()` (what the warning should become is `DECISIONS.md` 27).
 
 ## Performance
 
