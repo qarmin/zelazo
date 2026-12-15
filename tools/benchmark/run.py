@@ -59,7 +59,7 @@ LVP = next((str(p) for p in pathlib.Path("/usr/share/vulkan/icd.d").glob("lvp_ic
 
 
 def sh(command):
-    return subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
+    return subprocess.run(command, capture_output=True, text=True, cwd=ROOT, check=False)
 
 
 def machine() -> str:
@@ -283,7 +283,7 @@ def keep_display_awake():
         ["systemd-inhibit", "--what=idle:sleep", "--why=zelazo benchmark"],
     ):
         # systemd-inhibit exists in a container too but fails there without a system bus.
-        if shutil.which(tool[0]) and subprocess.run([*tool, "true"], capture_output=True).returncode == 0:
+        if shutil.which(tool[0]) and subprocess.run([*tool, "true"], capture_output=True, check=False).returncode == 0:
             os.execvp(tool[0], [*tool, sys.executable, "-I", *sys.argv])  # noqa: S606 - replacing this process is the point
     print("warning: no gnome-session-inhibit or systemd-inhibit, keep the screen on yourself", file=sys.stderr)
 

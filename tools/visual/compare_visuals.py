@@ -108,7 +108,11 @@ def screen_list(config, root, binary) -> list[Screen]:
 def build(root, target):
     packages = [arg for package in CONFIG["packages"] for arg in ("-p", package)]
     log = subprocess.run(
-        ["cargo", "build", "--quiet", "--target-dir", target, *packages], cwd=root, capture_output=True, text=True
+        ["cargo", "build", "--quiet", "--target-dir", target, *packages],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if log.returncode != 0:
         fail(f"building {root} failed:\n{log.stderr[-4000:]}")
@@ -124,7 +128,7 @@ def optional_groups(screen):
 
 
 def run_logged(command, root, name, logs):
-    run = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=300)
+    run = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=300, check=False)
     if run.returncode != 0:
         Path(logs).mkdir(parents=True, exist_ok=True)
         with open(os.path.join(logs, name + ".log"), "w") as file:
@@ -279,6 +283,7 @@ def structure_report(run, before, after):
         cwd=REPO,
         capture_output=True,
         text=True,
+        check=False,
     )
     tool = os.path.join(REPO, "target", "debug", "examples", "tree_diff")
     if built.returncode != 0 or not Path(tool).exists():
@@ -290,6 +295,7 @@ def structure_report(run, before, after):
             [tool, os.path.join(before, name + TREE_SUFFIX), os.path.join(after, name + TREE_SUFFIX), "--json"],
             capture_output=True,
             text=True,
+            check=False,
         )
         if result.returncode == 1:
             changed[name] = json.loads(result.stdout)["changes"]

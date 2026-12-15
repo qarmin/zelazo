@@ -46,6 +46,7 @@ def shoot(frontend, backend, scenario, display, wait, target):
             ],
             capture_output=True,
             text=True,
+            check=False,
         )
         return done.returncode == 0
     finally:

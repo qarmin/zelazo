@@ -42,7 +42,7 @@ def package_of(manifest):
 
 def timed(command, env, cwd):
     started = time.time()
-    done = subprocess.run(command, env=env, cwd=cwd, capture_output=True, text=True)
+    done = subprocess.run(command, env=env, cwd=cwd, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         raise RuntimeError(" ".join(command) + ": " + (done.stderr.strip().splitlines() or ["?"])[-1])
     return time.time() - started

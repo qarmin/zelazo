@@ -121,6 +121,7 @@ def tape_tool(repo):
         cwd=repo,
         capture_output=True,
         text=True,
+        check=False,
     )
     tool = os.path.join(repo, "target", "debug", "examples", "tape_diff")
     if built.returncode != 0 or not Path(tool).exists():
@@ -143,7 +144,7 @@ def motion_report(run, before, after, repo):
         if not (Path(old).exists() and Path(new).exists()):
             only[name] = "after" if Path(new).exists() else "before"
             continue
-        result = subprocess.run([tool, old, new, "--json"], capture_output=True, text=True)
+        result = subprocess.run([tool, old, new, "--json"], capture_output=True, text=True, check=False)
         if result.returncode == 1:
             changed[name] = json.loads(result.stdout)["changes"]
         elif result.returncode != 0:

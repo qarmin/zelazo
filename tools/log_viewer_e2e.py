@@ -60,7 +60,9 @@ def main(binary, work):
         print("ok     typing into the filter narrows the lines to 'upload'")
 
         def counts_window():
-            found = subprocess.run(["xdotool", "search", "--name", f"^{COUNTS_TITLE}$"], capture_output=True, text=True)
+            found = subprocess.run(
+                ["xdotool", "search", "--name", f"^{COUNTS_TITLE}$"], capture_output=True, text=True, check=False
+            )
             return found.stdout.split()
 
         call("input", {"action": "click", "target": {"key": "counts"}})

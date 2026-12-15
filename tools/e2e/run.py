@@ -116,7 +116,7 @@ def main(arguments):
         )
     packages = sorted({json.load(open(path)).get("package") for path in paths} - {None})
     build = ["cargo", "build", "-q"] + [flag for package in packages for flag in ("-p", package)]
-    if subprocess.run(build, cwd=ROOT).returncode != 0:
+    if subprocess.run(build, cwd=ROOT, check=False).returncode != 0:
         print("FAILED: the applications do not build")
         return 2
     times_file = os.path.join(out, "times.json")

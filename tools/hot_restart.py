@@ -73,7 +73,7 @@ def main(example, args):
     Path(socket_path).parent.mkdir(parents=True, exist_ok=True)
     binary = os.path.join(ROOT, "target", "debug", example)
     build = ["cargo", "build", "-q", "-p", f"zelazo-example-{example}"]
-    if subprocess.run(build).returncode != 0:
+    if subprocess.run(build, check=False).returncode != 0:
         say("the first build failed")
         return 1
     running = Running(binary, socket_path, args)
@@ -90,7 +90,7 @@ def main(example, args):
         seen = changed
         started = time.time()
         say("a source changed, building")
-        if subprocess.run(build).returncode != 0:
+        if subprocess.run(build, check=False).returncode != 0:
             say("the build failed; the running window stays")
             continue
         log = running.call("record").get("result")

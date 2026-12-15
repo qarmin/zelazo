@@ -28,12 +28,20 @@ def window_geometry(display, pid):
     """(x, y, width, height) of the biggest visible window of the process, or None."""
     env = {"DISPLAY": display, "PATH": "/usr/bin:/bin"}
     found = subprocess.run(
-        ["xdotool", "search", "--onlyvisible", "--pid", str(pid)], env=env, capture_output=True, text=True
+        ["xdotool", "search", "--onlyvisible", "--pid", str(pid)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     best = None
     for window in found.stdout.split():
         shown = subprocess.run(
-            ["xdotool", "getwindowgeometry", "--shell", window], env=env, capture_output=True, text=True
+            ["xdotool", "getwindowgeometry", "--shell", window],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         values = dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
         try:
@@ -52,6 +60,7 @@ def capture(display, pid, target):
         ["magick", "import", "-display", display, "-window", "root", "-crop", crop, "+repage", str(target)],
         capture_output=True,
         text=True,
+        check=False,
     )
     return done.returncode == 0
 

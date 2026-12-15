@@ -33,7 +33,7 @@ def build(frontend):
         command = frontend.build_command()
         binary = frontend.binary
     print("== build", " ".join(command), flush=True)
-    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         sys.exit("build failed: " + (done.stderr.strip().splitlines() or ["?"])[-1])
     return binary
@@ -42,7 +42,7 @@ def build(frontend):
 def report(data, children):
     command = ["perf", "report", "-i", str(data), "--sort", "sym", "--stdio", "--no-call-graph"]
     command.append("--children" if children else "--no-children")
-    done = subprocess.run(command, capture_output=True, text=True)
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
     rows = [line.rstrip()[:WIDTH] for line in done.stdout.splitlines() if re.match(r"^\s+[\d.]+%", line)]
     return rows[:TOP]
 
@@ -56,7 +56,9 @@ def profile(frontend, backend, scenario, seconds, binary, display, out_dir) -> d
     perf = ["perf", "record", "-F", "400", "--call-graph", "dwarf,16384", "-o", str(data), "--", *command]
     env = run.environment(frontend, backend, display)
     started = time.time()
-    done = subprocess.run(perf, env=env, cwd=ROOT, capture_output=True, text=True, timeout=seconds * 4 + 90)
+    done = subprocess.run(
+        perf, env=env, cwd=ROOT, capture_output=True, text=True, timeout=seconds * 4 + 90, check=False
+    )
     wall = time.time() - started
     if done.returncode != 0 or not data.exists():
         return {"status": "failed", "note": (done.stderr.strip().splitlines() or ["?"])[-1][:200]}
@@ -89,7 +91,9 @@ def symbol(line):
 
 
 def check_perf():
-    probe = subprocess.run(["perf", "record", "-o", "/dev/null", "--", "true"], capture_output=True, text=True)
+    probe = subprocess.run(
+        ["perf", "record", "-o", "/dev/null", "--", "true"], capture_output=True, text=True, check=False
+    )
     if probe.returncode == 0:
         return
     paranoid = pathlib.Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip()
