@@ -30,7 +30,7 @@ class App:
         self.name = name
         self.socket = os.path.join(work, f"{name}.sock")
         Path(self.socket).unlink(missing_ok=True)
-        with open(os.path.join(work, f"{name}.log"), "w") as log:
+        with Path(os.path.join(work, f"{name}.log")).open("w") as log:
             self.process = subprocess.Popen(
                 [binary, "--gui", "--control", self.socket], stdout=log, stderr=subprocess.STDOUT, env=env
             )

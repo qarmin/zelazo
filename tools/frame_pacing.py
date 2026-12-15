@@ -146,7 +146,7 @@ def main(argv):
             process.terminate()
             process.wait(timeout=10)
     if options["--json"]:
-        with open(options["--json"], "w") as file:
+        with Path(options["--json"]).open("w") as file:
             json.dump({"format": 1, "input": start_input, "ms": int(counts["--ms"]), "runs": runs}, file, indent=1)
     return 1 if any(pacing["late_frames"] for pacing in runs) else 0
 

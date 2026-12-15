@@ -34,7 +34,7 @@ COLORS = ["fill", "border", "ink"]
 
 def load(path):
     try:
-        with open(path, encoding="utf-8") as file:
+        with Path(path).open(encoding="utf-8") as file:
             return json.load(file)
     except (OSError, ValueError):
         return None
@@ -51,7 +51,7 @@ def named(directory, suffix):
 def same_bytes(a, b):
     if not (Path(a).exists() and Path(b).exists()):
         return False
-    with open(a, "rb") as first, open(b, "rb") as second:
+    with Path(a).open("rb") as first, Path(b).open("rb") as second:
         return first.read() == second.read()
 
 
@@ -95,7 +95,7 @@ def stats_report(run, before, after):
                 "same_pixels": same_bytes(os.path.join(before, name + PNG), os.path.join(after, name + PNG)),
                 "numbers": moves,
             }
-    with open(os.path.join(run, "stats.json"), "w") as file:
+    with Path(os.path.join(run, "stats.json")).open("w") as file:
         json.dump({"format": 1, "compared": len(names), "changed": changed}, file, indent=1)
     grew = [name for name, change in changed.items() if change["grew"]]
     lines = [f"# Frame numbers: {len(grew)} of {len(names)} screens cost more, {len(changed) - len(grew)} less", ""]
@@ -107,7 +107,7 @@ def stats_report(run, before, after):
             for move in change["numbers"]
         )
         lines.append(f"- {name}{same}: {said}")
-    with open(os.path.join(run, "stats.md"), "w") as file:
+    with Path(os.path.join(run, "stats.md")).open("w") as file:
         file.write("\n".join(lines) + "\n")
     print(f"frame numbers: {len(grew)} of {len(names)} screens cost more ({os.path.join(run, 'stats.md')})")
     for name in grew[:5]:
@@ -149,7 +149,7 @@ def motion_report(run, before, after, repo):
             changed[name] = json.loads(result.stdout)["changes"]
         elif result.returncode != 0:
             failed[name] = result.stderr.strip()
-    with open(os.path.join(run, "motion.json"), "w") as file:
+    with Path(os.path.join(run, "motion.json")).open("w") as file:
         json.dump(
             {"format": 1, "compared": len(names) - len(only), "changed": changed, "only": only, "failed": failed},
             file,
@@ -164,7 +164,7 @@ def motion_report(run, before, after, repo):
         lines += [f"## {name}", f"- only the {side} side has this tape", ""]
     for name, error in failed.items():
         lines += [f"## {name}", f"- not compared: {error}", ""]
-    with open(os.path.join(run, "motion.md"), "w") as file:
+    with Path(os.path.join(run, "motion.md")).open("w") as file:
         file.write("\n".join(lines))
     write_motion_html(os.path.join(run, "motion.html"), changed, before, after)
     print(f"motion: {len(changed)} of {len(names) - len(only)} tapes changed ({os.path.join(run, 'motion.html')})")
@@ -299,7 +299,7 @@ def strips_html(name, before, after):
     cells = []
     for label, side in (("before", before), ("after", after)):
         try:
-            with open(os.path.join(side, name + STRIP_SUFFIX), "rb") as file:
+            with Path(os.path.join(side, name + STRIP_SUFFIX)).open("rb") as file:
                 data = base64.b64encode(file.read()).decode("ascii")
         except OSError:
             cells.append(f"<figure><figcaption>{label}: no strip</figcaption></figure>")
@@ -333,7 +333,7 @@ def write_motion_html(target, changed, before, after):
         ".sw{display:inline-block;width:8px;height:14px}.strips{display:flex;gap:16px;align-items:flex-start}"
         ".strips figure{margin:0}.strips img{max-width:48vw}"
     )
-    with open(target, "w", encoding="utf-8") as file:
+    with Path(target).open("w", encoding="utf-8") as file:
         file.write(
             f"<!doctype html><meta charset='utf-8'><title>Motion</title><style>{style}</style>"
             f"<h1>Motion: {len(changed)} tapes changed</h1>{''.join(body)}"

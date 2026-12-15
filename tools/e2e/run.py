@@ -37,7 +37,7 @@ def pointer(document, path):
 
 def run_scenario(path, out):
     started = time.monotonic()
-    with open(path) as file:
+    with Path(path).open() as file:
         scenario = json.load(file)
     name = scenario["name"]
     folder = os.path.join(out, name)
@@ -47,8 +47,8 @@ def run_scenario(path, out):
         return {"name": name, "passed": False, "seconds": 0.0, "problems": [f"format {scenario.get('format')}"]}
     app = [os.path.join(ROOT, scenario["app"][0]), *scenario["app"][1:]]
     with (
-        open(os.path.join(folder, "stderr.log"), "w") as errors,
-        open(os.path.join(folder, "exchange.jsonl"), "w") as log,
+        Path(os.path.join(folder, "stderr.log")).open("w") as errors,
+        Path(os.path.join(folder, "exchange.jsonl")).open("w") as log,
     ):
         process = subprocess.Popen(
             app, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True
@@ -135,10 +135,10 @@ def main(arguments):
     for result in results:
         kept = [*times.get(result["name"], []), result["seconds"]]
         times[result["name"]] = kept[-TIMES_KEPT:]
-    with open(times_file, "w") as file:
+    with Path(times_file).open("w") as file:
         json.dump(times, file, indent=2, sort_keys=True)
     report = {"format": FORMAT, "jobs": jobs, "seconds": round(wall, 3), "results": results}
-    with open(os.path.join(folder, "report.json"), "w") as file:
+    with Path(os.path.join(folder, "report.json")).open("w") as file:
         json.dump(report, file, indent=2)
     lines = [
         f"# e2e {run}: {sum(r['passed'] for r in results)} of {len(results)} passed, {wall:.1f} s with -j {jobs}",
@@ -148,7 +148,7 @@ def main(arguments):
     lines += [f"| {r['name']} | {'ok' if r['passed'] else 'FAILED'} | {r['seconds']} |" for r in results]
     for result in results:
         lines += [f"- {result['name']}: {problem}" for problem in result["problems"]]
-    with open(os.path.join(folder, "report.md"), "w") as file:
+    with Path(os.path.join(folder, "report.md")).open("w") as file:
         file.write("\n".join(lines) + "\n")
     print("\n".join(lines))
     print(f"report: {os.path.relpath(folder, ROOT)}/report.md")

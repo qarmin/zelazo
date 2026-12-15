@@ -14,13 +14,14 @@ import urllib.parse
 import urllib.request
 import uuid
 import zipfile
+from pathlib import Path
 
 DEFAULT_PORT = 8787
 
 
 def gateway():
     """The default route's gateway (a docker host seen from inside a container), or None."""
-    with contextlib.suppress(OSError, ValueError, IndexError), open("/proc/net/route") as table:
+    with contextlib.suppress(OSError, ValueError, IndexError), Path("/proc/net/route").open() as table:
         for line in list(table)[1:]:
             fields = line.split()
             if fields[1] == "00000000":

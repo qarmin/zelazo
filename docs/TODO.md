@@ -97,7 +97,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `PTH118` (os-path-join): 117 sites
 - `S603` (subprocess-without-shell-equals-true): 73 sites
 - `PLR2004` (magic-value-comparison): 61 sites
-- `PTH123` (builtin-open): 60 sites
 - `S607` (start-process-with-partial-path): 52 sites
 - `E501` (line-too-long): 35 sites
 - `CPY001` (missing-copyright-notice): 35 sites

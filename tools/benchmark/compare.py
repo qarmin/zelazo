@@ -21,7 +21,7 @@ GAP = dt.timedelta(minutes=30)
 def load(paths):
     rows = []
     for path in paths:
-        with open(path, newline="") as handle:
+        with pathlib.Path(path).open(newline="") as handle:
             rows += [row for row in csv.DictReader(handle) if row["status"] == "ok" and row["fps"] not in ("", None)]
     return rows
 

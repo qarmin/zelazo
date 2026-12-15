@@ -92,7 +92,7 @@ class Window:
         counters = self.settle()
         width, height = counters["width"], counters["height"]
         png = os.path.join(self.work, "reference.png")
-        with open(png, "wb") as file:
+        with Path(png).open("wb") as file:
             file.write(base64.b64decode(self.call("screenshot")["data_base64"]))
         reference = subprocess.run(["convert", png, "-depth", "8", "rgb:-"], check=True, capture_output=True).stdout
         shown = subprocess.run(

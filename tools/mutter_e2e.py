@@ -81,7 +81,7 @@ class App:
     def __init__(self, binary, work, name, env, args=()) -> None:
         self.socket = os.path.join(work, f"{name}.sock")
         Path(self.socket).unlink(missing_ok=True)
-        with open(os.path.join(work, f"{name}.log"), "w") as log:
+        with Path(os.path.join(work, f"{name}.log")).open("w") as log:
             self.process = subprocess.Popen(
                 [binary, "--gui", "--control", self.socket, *args], stdout=log, stderr=subprocess.STDOUT, env=env
             )
@@ -108,7 +108,7 @@ class App:
         return answer["result"]
 
     def cpu_seconds(self):
-        with open(f"/proc/{self.process.pid}/stat") as stat:
+        with Path(f"/proc/{self.process.pid}/stat").open() as stat:
             fields = stat.read().rsplit(")", 1)[1].split()
         return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 

@@ -21,7 +21,7 @@ WARMUP = 5.0
 
 def rss_mib(pid):
     try:
-        with open(f"/proc/{pid}/status") as status:
+        with pathlib.Path(f"/proc/{pid}/status").open() as status:
             for line in status:
                 if line.startswith("VmRSS:"):
                     return int(line.split()[1]) / 1024

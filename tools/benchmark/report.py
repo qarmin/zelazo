@@ -32,7 +32,7 @@ SHORT = {
 def load(paths):
     rows = []
     for path in paths:
-        with open(path, newline="") as handle:
+        with Path(path).open(newline="") as handle:
             rows += list(csv.DictReader(handle))
     return rows
 

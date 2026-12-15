@@ -34,7 +34,7 @@ def main(binary, work):
             counters = settled()
             width, height = counters["width"], counters["height"]
             png = os.path.join(work, f"reference-{step}.png")
-            with open(png, "wb") as file:
+            with Path(png).open("wb") as file:
                 file.write(base64.b64decode(call("screenshot")["data_base64"]))
             reference = subprocess.run(["convert", png, "-depth", "8", "rgb:-"], check=True, capture_output=True).stdout
             shown = subprocess.run(

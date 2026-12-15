@@ -7,10 +7,11 @@ usage: benchmark_report.py RUN_DIR BASE_NAME
 import json
 import os
 import sys
+from pathlib import Path
 
 
 def load(path):
-    with open(path) as file:
+    with Path(path).open() as file:
         return {entry["name"]: entry for entry in map(json.loads, filter(str.strip, file))}
 
 

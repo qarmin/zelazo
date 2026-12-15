@@ -131,7 +131,7 @@ def run_logged(command, root, name, logs):
     run = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=300, check=False)
     if run.returncode != 0:
         Path(logs).mkdir(parents=True, exist_ok=True)
-        with open(os.path.join(logs, name + ".log"), "w") as file:
+        with Path(os.path.join(logs, name + ".log")).open("w") as file:
             file.write(f"$ {' '.join(command)}\n{run.stdout}\n{run.stderr}")
     return run
 
@@ -198,7 +198,7 @@ def side(ref, out, *, twice=False):
         root, label = os.path.join(out, "revs", commit), ref
         done = os.path.join(shots, ".done")
         if Path(done).exists() and not twice:
-            with open(done) as file:
+            with Path(done).open() as file:
                 return shots, json.load(file), label, commit, set()
         if not Path(root).exists():
             git("worktree", "add", "--detach", root, commit)
@@ -217,7 +217,7 @@ def side(ref, out, *, twice=False):
                 unstable.add(name[:-4])
         shutil.rmtree(again, ignore_errors=True)
     if ref is not None:
-        with open(os.path.join(shots, ".done"), "w") as file:
+        with Path(os.path.join(shots, ".done")).open("w") as file:
             json.dump(errors, file)
     return shots, errors, label, commit, unstable
 
@@ -240,7 +240,7 @@ def write_elements(tree_path, elements_path):
     """The description of a screen data_storer compares in words (README "Elements of a screen"), from a tree.json:
     every visible node by its key with its role, text, rect, state and color tokens."""
     try:
-        with open(tree_path, encoding="utf-8") as file:
+        with Path(tree_path).open(encoding="utf-8") as file:
             nodes = json.load(file)["nodes"]
     except (OSError, ValueError, KeyError):
         return
@@ -264,7 +264,7 @@ def write_elements(tree_path, elements_path):
         if attrs:
             element["attrs"] = attrs
         elements.append(element)
-    with open(elements_path, "w", encoding="utf-8") as file:
+    with Path(elements_path).open("w", encoding="utf-8") as file:
         json.dump({"format": 1, "elements": elements}, file, ensure_ascii=False)
 
 
@@ -301,7 +301,7 @@ def structure_report(run, before, after):
             changed[name] = json.loads(result.stdout)["changes"]
         elif result.returncode != 0:
             failed[name] = result.stderr.strip()
-    with open(os.path.join(run, "structure.json"), "w") as file:
+    with Path(os.path.join(run, "structure.json")).open("w") as file:
         json.dump({"format": 1, "compared": len(names), "changed": changed, "failed": failed}, file, indent=1)
     lines = [f"# Structure: {len(changed)} of {len(names)} screens changed", ""]
     for name, changes in changed.items():
@@ -312,7 +312,7 @@ def structure_report(run, before, after):
         lines.append("")
     for name, error in failed.items():
         lines += [f"## {name}", f"- not compared: {error}", ""]
-    with open(os.path.join(run, "structure.md"), "w") as file:
+    with Path(os.path.join(run, "structure.md")).open("w") as file:
         file.write("\n".join(lines))
     print(f"structure: {len(changed)} of {len(names)} screens changed ({os.path.join(run, 'structure.md')})")
     for name, changes in list(changed.items())[:5]:
@@ -345,7 +345,7 @@ def sentence(change):
 
 
 def same_file(a, b):
-    with open(a, "rb") as first, open(b, "rb") as second:
+    with Path(a).open("rb") as first, Path(b).open("rb") as second:
         return first.read() == second.read()
 
 
@@ -382,7 +382,7 @@ def dirty_digest():
     digest = hashlib.sha1(git("diff", "HEAD").encode(), usedforsecurity=False)
     for name in git("ls-files", "--others", "--exclude-standard").splitlines():
         digest.update(name.encode())
-        with open(os.path.join(REPO, name), "rb") as file:
+        with Path(os.path.join(REPO, name)).open("rb") as file:
             digest.update(file.read())
     return digest.hexdigest()[:8]
 
@@ -455,10 +455,10 @@ def write_run(snapshots, out, auto_compare):
             )
         Path(os.path.join(run, folder)).mkdir(parents=True, exist_ok=True)
         if info:
-            with open(os.path.join(run, folder, "screens.json"), "w") as file:
+            with Path(os.path.join(run, folder, "screens.json")).open("w") as file:
                 json.dump(info, file, indent=1)
         entries.append({"dir": folder, **snapshot["desc"]})
-    with open(os.path.join(run, "data_storer.json"), "w") as file:
+    with Path(os.path.join(run, "data_storer.json")).open("w") as file:
         json.dump({"version": 2, "auto_compare": auto_compare, "snapshots": entries}, file, indent=1)
     shots = sum(len(pngs(snapshot["dir"])) for snapshot in snapshots)
     print(f"report: {run} ({len(snapshots)} snapshots, {shots} screens)")
@@ -508,7 +508,7 @@ def fake_png(path, width, height, color, square=None):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    with open(path, "wb") as file:
+    with Path(path).open("wb") as file:
         file.write(
             b"\x89PNG\r\n\x1a\n"
             + chunk(b"IHDR", header)
@@ -552,7 +552,7 @@ def main():
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--out", default=os.environ.get("VISUAL_OUT", os.path.join(REPO, "tmp", "visual")))
     args = parser.parse_args()
-    with open(args.config) as file:
+    with Path(args.config).open() as file:
         CONFIG.update(json.load(file))
     if CONFIG.get("format") != 1:
         fail(f"{args.config}: unknown format {CONFIG.get('format')}, this tool reads format 1")
