@@ -172,7 +172,7 @@ impl TextArea<'_> {
         let (selection, caret): (Vec<_>, Vec<_>) = marks.into_iter().partition(|mark| !mark.caret);
         let fill = |mark: Mark, color: &Token| {
             Element::new(
-                format!("{}-{}", self.key, mark.name),
+                NodeKey::formatted(format_args!("{}-{}", self.key, mark.name)),
                 if mark.caret { Role::Caret } else { Role::Group },
             )
             .layout(LayoutStyle {
