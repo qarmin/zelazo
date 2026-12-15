@@ -544,9 +544,8 @@ def main():
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--out", default=os.environ.get("VISUAL_OUT", os.path.join(REPO, "tmp", "visual")))
     args = parser.parse_args()
-    global CONFIG
     with open(args.config) as file:
-        CONFIG = json.load(file)
+        CONFIG.update(json.load(file))
     if CONFIG.get("format") != 1:
         fail(f"{args.config}: unknown format {CONFIG.get('format')}, this tool reads format 1")
     args.out = os.path.abspath(args.out)

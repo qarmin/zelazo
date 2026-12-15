@@ -151,15 +151,14 @@ def judge(frontend_row, backend):
     return frontend_row
 
 
-BATCH = (
-    False  # zelazo's scenarios in one process: quicker, but the state a scenario leaves (caches, heap) skews the next
-)
+# batch: zelazo's scenarios in one process, quicker, but the state a scenario leaves (caches, heap) skews the next
+SETTINGS = {"batch": False}
 
 
 def run_frontend(frontend, backend, scenarios, seconds, display, scratch, announce):
     """Yields (scenario, row) for one frontend on one backend; `announce(scenario)` is called before each run."""
     env = environment(frontend, backend, display)
-    if frontend.kind == "zelazo" and BATCH:
+    if frontend.kind == "zelazo" and SETTINGS["batch"]:
         announce(f"batch of {len(scenarios)}")
         done = execute(frontend.batch_command(scenarios, seconds), env, (seconds + 3) * len(scenarios) + 120)
         if done is None:
@@ -311,8 +310,7 @@ def main():
     began = time.time()
     if not args.list:
         keep_display_awake()
-    global BATCH
-    BATCH = args.batch
+    SETTINGS["batch"] = args.batch
     if args.list:
         for name, frontend in FRONTENDS.items():
             print(f"{name:8} {frontend.version:10} {' '.join(frontend.scenarios + frontend.extra_scenarios)}")

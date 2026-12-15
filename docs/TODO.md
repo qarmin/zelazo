@@ -122,7 +122,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `PLR0917` (too-many-positional-parameters): 7 sites
 - `PLR0915` (too-many-statements): 6 sites
 - `PLR0912` (too-many-branches): 4 sites
-- `PLW0603` (global-statement): 2 sites
 - `BLE001` (catch-exception-or-base-exception): 1 sites
 - `S324` (hashlib-insecure-hash-function): 1 sites
 - `EXE001` (non-executable-file-with-shebang): 1 sites
