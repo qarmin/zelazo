@@ -9,13 +9,13 @@ first, and exits 1 when there is a slowdown (so a script can stop on a regressio
 import argparse
 import collections
 import csv
-import datetime
+import datetime as dt
 import pathlib
 import statistics
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-GAP = datetime.timedelta(minutes=30)
+GAP = dt.timedelta(minutes=30)
 
 
 def load(paths):
@@ -31,7 +31,7 @@ def batches(rows):
     ordered = sorted(rows, key=lambda row: row["date"])
     out, current, last = [], [], None
     for row in ordered:
-        moment = datetime.datetime.fromisoformat(row["date"])
+        moment = dt.datetime.fromisoformat(row["date"])
         if last is not None and moment - last > GAP:
             out.append(current)
             current = []

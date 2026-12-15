@@ -67,8 +67,9 @@ def main():
     samples = thread["samples"]
     weights = samples.get("weight") or [1] * samples["length"]
     counted = 0
-    for stack, weight in zip(samples["stack"], weights, strict=False):
-        weight = weight or 1
+    for sample_stack, sample_weight in zip(samples["stack"], weights, strict=False):
+        weight = sample_weight or 1
+        stack = sample_stack
         chain = []
         while stack is not None:
             frame = stacks["frame"][stack]

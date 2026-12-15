@@ -28,8 +28,8 @@ TIMES_KEPT = 9
 def pointer(document, path):
     """The value at a JSON pointer, or KeyError."""
     value = document
-    for part in path.split("/")[1:]:
-        part = part.replace("~1", "/").replace("~0", "~")
+    for raw_part in path.split("/")[1:]:
+        part = raw_part.replace("~1", "/").replace("~0", "~")
         value = value[int(part)] if isinstance(value, list) else value[part]
     return value
 

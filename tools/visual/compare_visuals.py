@@ -24,7 +24,7 @@ screen that differs between the two renders is tagged `unstable`.
 """
 
 import argparse
-import datetime
+import datetime as dt
 import hashlib
 import itertools
 import json
@@ -82,10 +82,12 @@ def screen_list(config, root, binary) -> list[Screen]:
     for entry in config["screens"]:
         exe = os.path.join(binary, entry["binary"])
         axes = []
-        for axis, values in entry.get("each", {}).items():
-            if isinstance(values, dict):
-                listed = subprocess.run([exe, *values["list"]], cwd=root, check=True, capture_output=True, text=True)
+        for axis, spec in entry.get("each", {}).items():
+            if isinstance(spec, dict):
+                listed = subprocess.run([exe, *spec["list"]], cwd=root, check=True, capture_output=True, text=True)
                 values = [line.strip() for line in listed.stdout.splitlines() if line.strip()]
+            else:
+                values = spec
             axes.append([(axis, value) for value in values])
         for combination in itertools.product(*axes) if axes else [()]:
             fields = dict(combination)
@@ -377,7 +379,7 @@ def dirty_digest():
 
 def describe(ref, implementation):
     """What data_storer needs to know about the snapshot of `ref` (None: the working tree), without rendering it."""
-    now = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     if ref is None:
         head = git("rev-parse", "HEAD")
         dirty = bool(git("status", "--porcelain"))

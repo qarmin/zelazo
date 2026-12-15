@@ -12,7 +12,7 @@ row with that status instead of a number.
 
 import argparse
 import csv
-import datetime
+import datetime as dt
 import os
 import pathlib
 import platform
@@ -339,7 +339,7 @@ def main():
     commit = sh(["git", "rev-parse", "--short", "HEAD"]).stdout.strip()
     where = machine()
     migrate(out)
-    pending = ROOT / "tmp/benchmark/pending" / f"{out.stem}-{datetime.datetime.now().astimezone():%Y%m%d-%H%M%S}.csv"
+    pending = ROOT / "tmp/benchmark/pending" / f"{out.stem}-{dt.datetime.now().astimezone():%Y%m%d-%H%M%S}.csv"
     pending.parent.mkdir(parents=True, exist_ok=True)
     buildable = []
     why = {}
@@ -366,7 +366,7 @@ def main():
         def emit(name, backend, scenario, repeat, result):
             frontend = FRONTENDS[name]
             row = {
-                "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                "date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
                 "commit": commit,
                 "machine": where,
                 "frontend": name,

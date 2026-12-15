@@ -43,8 +43,6 @@ ignore = [
     "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)
     "B023",  # 6 sites at adoption, fix gradually (function-uses-loop-variable)
     "PLR0915",  # 6 sites at adoption, fix gradually (too-many-statements)
-    "ICN001",  # 5 sites at adoption, fix gradually (unconventional-import-alias)
-    "PLW2901",  # 4 sites at adoption, fix gradually (redefined-for-or-with-target)
     "PLR0912",  # 4 sites at adoption, fix gradually (too-many-branches)
     "ANN002",  # 4 sites at adoption, fix gradually (unannotated-args)
     "PLW0603",  # 2 sites at adoption, fix gradually (global-statement)

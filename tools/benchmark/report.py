@@ -9,7 +9,7 @@ reduced to their median, so a re-run of one frontend replaces only its cells.
 import argparse
 import collections
 import csv
-import datetime
+import datetime as dt
 import pathlib
 import statistics
 import sys
@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from frontends import BACKENDS, COMMON, FRONTENDS  # noqa: E402
 
-WINDOW = datetime.timedelta(minutes=30)
+WINDOW = dt.timedelta(minutes=30)
 SHORT = {
     "ignored-backend": "ignored API",
     "unsupported": "n/a",
@@ -43,8 +43,8 @@ def reduce(rows):
         groups[(row["machine"], row["frontend"], row["backend"], row["scenario"])].append(row)
     cells = {}
     for key, group in groups.items():
-        newest = max(datetime.datetime.fromisoformat(row["date"]) for row in group)
-        batch = [row for row in group if newest - datetime.datetime.fromisoformat(row["date"]) <= WINDOW]
+        newest = max(dt.datetime.fromisoformat(row["date"]) for row in group)
+        batch = [row for row in group if newest - dt.datetime.fromisoformat(row["date"]) <= WINDOW]
         good = [row for row in batch if row["status"] == "ok"]
         if not good:
             cells[key] = {"status": batch[-1]["status"], "note": batch[-1]["note"], "date": batch[-1]["date"]}

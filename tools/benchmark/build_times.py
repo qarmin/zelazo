@@ -6,7 +6,7 @@ Run it with nothing else compiling: the numbers are wall time. An edit is a comm
 """
 
 import argparse
-import datetime
+import datetime as dt
 import os
 import pathlib
 import re
@@ -86,7 +86,7 @@ def measure(name):
     packages = len(re.findall(r"^name = ", lock.read_text(), re.MULTILINE))
     return [
         name,
-        datetime.datetime.now().astimezone().date().isoformat(),
+        dt.datetime.now().astimezone().date().isoformat(),
         f"{clean_dev:.1f}",
         f"{dev_edit:.1f}",
         f"{dev_edit2:.1f}",
