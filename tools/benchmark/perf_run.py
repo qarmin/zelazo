@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import time
+from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import run
@@ -46,7 +47,7 @@ def report(data, children):
     return rows[:TOP]
 
 
-def profile(frontend, backend, scenario, seconds, binary, display, out_dir):
+def profile(frontend, backend, scenario, seconds, binary, display, out_dir) -> dict[str, Any]:
     out_json = ROOT / "tmp/benchmark/raw" / f"perf-{frontend.name}-{backend}-{scenario}.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     command = frontend.command(scenario, backend, seconds, out_json)

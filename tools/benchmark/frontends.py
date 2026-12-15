@@ -7,6 +7,7 @@ can give (fps, frames, paint_median_ms, paint_worst_ms, cpu_percent, rss_mib); m
 import json
 import pathlib
 from dataclasses import dataclass, field
+from typing import NotRequired, TypedDict
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -77,9 +78,18 @@ ZELAZO_EXTRA = [
     "editor_typing",
 ]
 
+
 # Backend ids: how the process is told what to draw with. `display` is where it runs, `env` steers the graphics API,
 # `zelazo` is what zelazo is told on top of that (its glow renderer and the level of OpenGL it draws at).
-BACKENDS = {
+class Backend(TypedDict):
+    display: str
+    env: dict[str, str]
+    arg: str
+    what: str
+    zelazo: NotRequired[dict[str, str]]
+
+
+BACKENDS: dict[str, Backend] = {
     "cpu": {"display": "xvfb", "env": {}, "arg": "cpu", "what": "CPU renderer (tiny-skia or the frontend's own)"},
     "lavapipe": {
         "display": "xvfb",

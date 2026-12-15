@@ -196,7 +196,7 @@ def machine_tables(machine, cells):
         cell_of = lambda f, s: mine.get((f, backend, s))
 
         def render(row, cell, scenario):
-            lows = [time_of(c)[1] for c in row if c is not None and c["status"] == "ok" and time_of(c)[1] is not None]
+            lows = [low for c in row if c is not None and c["status"] == "ok" and (low := time_of(c)[1]) is not None]
             # A still screen has no frame time to win with.
             return show_times(cell, min(lows) if len(lows) > 1 and scenario != "idle" else None)
 

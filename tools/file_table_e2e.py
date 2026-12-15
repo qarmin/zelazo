@@ -18,19 +18,9 @@ from live import fail, wait
 TITLE = "zelazo files"
 
 
-def settled(call):
-    last, since = None, time.time()
-    while time.time() - since < 0.4:
-        now = call("window")
-        if now != last:
-            last, since = now, time.time()
-        time.sleep(0.05)
-    return last
-
-
 def assert_screen_is_reference(call, work, step):
     """The X screen against the reference CPU frame: exact for the CPU renderer, glyph edges aside for the GPU."""
-    counters = settled(call)
+    counters = live.settled(call, 0.4)
     width, height = counters["width"], counters["height"]
     png = os.path.join(work, f"reference-{step}.png")
     with open(png, "wb") as file:
@@ -56,9 +46,12 @@ def main(binary, work):
     try:
 
         def node(key):
-            return next((n for n in call("tree")["nodes"] if n["key"] == key), None)
+            return live.node(call, key)
 
-        wait(lambda: node("files-row-0") is not None and call("window")["presented_frames"] > 0, "the listing")
+        wait(
+            lambda: live.find_node(call, "files-row-0") is not None and call("window")["presented_frames"] > 0,
+            "the listing",
+        )
         scale = call("window")["scale"]
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])

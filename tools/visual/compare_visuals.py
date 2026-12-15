@@ -36,6 +36,7 @@ import subprocess
 import sys
 import time
 import zlib
+from typing import Any, NoReturn, TypedDict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ds_client
@@ -49,7 +50,7 @@ ELEMENTS_SUFFIX = ".elements.json"
 BESIDE = (TREE_SUFFIX, reports.STATS_SUFFIX, reports.TAPE_SUFFIX, ".poses.json")
 
 
-def fail(message):
+def fail(message: str) -> NoReturn:
     print(f"error: {message}", file=sys.stderr)
     sys.exit(1)
 
@@ -65,9 +66,18 @@ def resolve(ref):
         fail(f"{ref} is not a branch, tag or commit here")
 
 
-def screen_list(config, root, binary):
+class Screen(TypedDict):
+    name: str
+    group: str
+    command: list[str]
+    fields: dict[str, Any]
+    optional_args: list[list[str]]
+    tapes: list[dict[str, Any]]
+
+
+def screen_list(config, root, binary) -> list[Screen]:
     """Every screen of the config with its name, group and command line (the binary's path filled in)."""
-    screens = []
+    screens: list[Screen] = []
     for entry in config["screens"]:
         exe = os.path.join(binary, entry["binary"])
         axes = []
@@ -372,7 +382,7 @@ def describe(ref, implementation):
         head = git("rev-parse", "HEAD")
         dirty = bool(git("status", "--porcelain"))
         branch = git("rev-parse", "--abbrev-ref", "HEAD")
-        desc = {
+        desc: dict[str, Any] = {
             "rev": f"{head[:12]}-dirty-{dirty_digest()}" if dirty else head,
             "rev_date": now if dirty else git("log", "-1", "--format=%cI", head),
             "tag": None if dirty else tags_at(head),
@@ -478,8 +488,10 @@ def fake_png(path, width, height, color, square=None):
     for y in range(height):
         row = bytearray([0])
         for x in range(width):
-            inside = square and square[0] <= x < square[0] + square[2] and square[1] <= y < square[1] + square[2]
-            row += bytes(square[3] if inside else color)
+            fill = color
+            if square is not None and square[0] <= x < square[0] + square[2] and square[1] <= y < square[1] + square[2]:
+                fill = square[3]
+            row += bytes(fill)
         rows.append(bytes(row))
 
     def chunk(kind, data):

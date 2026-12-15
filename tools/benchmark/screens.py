@@ -19,7 +19,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import run
-from frontends import BACKENDS, FRONTENDS, ROOT
+from frontends import BACKENDS, FRONTENDS, ROOT, Frontend
 
 SOFTWARE = [name for name, how in BACKENDS.items() if how["display"] == "xvfb"]
 
@@ -137,7 +137,7 @@ def main():
     for _, display in servers:
         displays.put(display)
 
-    def on_free_display(item):
+    def on_free_display(item: tuple[Frontend, str, str]):
         display = displays.get()
         try:
             return job(*item, moments, display, out)

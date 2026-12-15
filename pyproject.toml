@@ -92,7 +92,7 @@ ignore = [
 python-version = "3.13"
 project-includes = ["."]
 project-excludes = ["**/.venv", "**/target", "**/tmp", "**/vendor", "**/references", "**/targets"]
-replace-imports-with-any = ["*"]
+search-path = ["tools", "tools/benchmark", "tools/visual"]
 
 [dependency-groups]
 dev = [

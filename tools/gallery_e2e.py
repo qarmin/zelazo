@@ -24,17 +24,10 @@ def main(binary, work):
     try:
 
         def rect(key):
-            node = next((n for n in call("tree")["nodes"] if n["key"] == key), None)
-            return node and node["rect"]
+            return live.node(call, key)["rect"]
 
         def settled():
-            last, since = None, time.time()
-            while time.time() - since < 0.4:
-                now = call("window")
-                if now != last:
-                    last, since = now, time.time()
-                time.sleep(0.05)
-            return last
+            return live.settled(call, 0.4)
 
         def screen_matches(step):
             counters = settled()
@@ -57,7 +50,10 @@ def main(binary, work):
                 fail(f"{step}: the screen differs from the reference (worst {worst}, {share:.3f}%), see {work}")
             return worst, share
 
-        wait(lambda: call("window")["presented_frames"] > 0 and rect("pages-tab-0"), "the first frame")
+        wait(
+            lambda: call("window")["presented_frames"] > 0 and live.find_node(call, "pages-tab-0") is not None,
+            "the first frame",
+        )
         scale = call("window")["scale"]
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
@@ -96,16 +92,19 @@ def main(binary, work):
             return [str(int((box["x"] + dx) * scale)), str(int((box["y"] + dy) * scale))]
 
         click(rect("pages-tab-5"))
-        wait(lambda: rect("dock-tab-notes") is not None, "the dock page")
+        wait(lambda: live.find_node(call, "dock-tab-notes") is not None, "the dock page")
         notes, files = rect("dock-tab-notes"), rect("dock-group-0")
         subprocess.check_call(["xdotool", "mousemove", "--window", window_id, *at(notes, 20, 10), "mousedown", "1"])
         for step in range(1, 6):
             target = at(files, files["width"] / 2, files["height"] - 20 * step / 5 - (5 - step) * 40)
             subprocess.check_call(["xdotool", "mousemove", "--window", window_id, *target])
             time.sleep(0.05)
-        wait(lambda: rect("dock-drop") is not None, "the drop preview while dragging")
+        wait(lambda: live.find_node(call, "dock-drop") is not None, "the drop preview while dragging")
         subprocess.check_call(["xdotool", "mouseup", "1"])
-        wait(lambda: rect("dock-group-00") is not None and rect("dock-drop") is None, "the files group to split")
+        wait(
+            lambda: live.find_node(call, "dock-group-00") is not None and live.find_node(call, "dock-drop") is None,
+            "the files group to split",
+        )
         if not any(
             n["key"] == "dock-tab-notes" and n["rect"]["y"] > files["y"] + files["height"] / 3
             for n in call("tree")["nodes"]
@@ -115,7 +114,7 @@ def main(binary, work):
         print(f"ok     a tab dragged in the window lands in a new group (worst {worst})")
 
         click(rect("pages-tab-0"))
-        wait(lambda: rect("fruit-trigger") is not None, "the controls page")
+        wait(lambda: live.find_node(call, "fruit-trigger") is not None, "the controls page")
         # The switch fades a note over 120 ms: the window shows several frames for it, then none.
         settled()
         before = call("window")["presented_frames"]
@@ -138,7 +137,7 @@ def main(binary, work):
             fail(f"window with next_frame answered before the frame of the overlay ({lit} frames, {shown} before)")
         print("ok     window next_frame answers at once when idle and after the frame a request asks for")
         click(rect("fruit-trigger"))
-        wait(lambda: rect("fruit-list") is not None, "the dropdown to open")
+        wait(lambda: live.find_node(call, "fruit-list") is not None, "the dropdown to open")
         worst, share = screen_matches("dropdown")
         print(f"ok     the open dropdown is on screen over the content (worst {worst})")
     finally:

@@ -35,7 +35,7 @@ def main(binary, work):
 
         # The real pointer over the chart: the readout follows moves within the plot and goes when it leaves.
         def node(key):
-            return next((n for n in call("tree")["nodes"] if n["key"] == key), None)
+            return live.node(call, key)
 
         def wait(condition, what):
             deadline = time.time() + 10
@@ -55,15 +55,17 @@ def main(binary, work):
             )
 
         move(0.5)
-        wait(lambda: node("history-readout-text") is not None, "the readout under the pointer")
+        wait(lambda: live.find_node(call, "history-readout-text") is not None, "the readout under the pointer")
         first = node("history-readout-line")["rect"]["x"]
         move(0.25)
         wait(
-            lambda: node("history-readout-line") and node("history-readout-line")["rect"]["x"] < first - 50,
+            lambda: (
+                (line := live.find_node(call, "history-readout-line")) is not None and line["rect"]["x"] < first - 50
+            ),
             "the readout to follow a move within the plot",
         )
         subprocess.check_call(["xdotool", "mousemove", "--window", window_id, "5", "5"])
-        wait(lambda: node("history-readout-text") is None, "the readout to go with the pointer")
+        wait(lambda: live.find_node(call, "history-readout-text") is None, "the readout to go with the pointer")
         print("ok     the chart's readout follows the real pointer within the plot and goes when it leaves")
     finally:
         live.stop(process)

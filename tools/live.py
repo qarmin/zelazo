@@ -9,9 +9,14 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
+from typing import Any, NoReturn
+
+type Node = dict[str, Any]
+type Call = Callable[..., Any]
 
 
-def fail(message):
+def fail(message: str) -> NoReturn:
     print(f"FAILED: {message}")
     sys.exit(1)
 
@@ -24,7 +29,29 @@ def wait(condition, what, timeout=15.0):
         time.sleep(0.05)
 
 
-def launch(binary, work, name, arguments=()):
+def find_node(call: Call, key: str) -> Node | None:
+    return next((n for n in call("tree")["nodes"] if n["key"] == key), None)
+
+
+def node(call: Call, key: str) -> Node:
+    found = find_node(call, key)
+    if found is None:
+        fail(f"no node {key} in the tree")
+    return found
+
+
+def settled(call: Call, quiet: float) -> dict[str, Any]:
+    """The window counters once they have not changed for `quiet` seconds."""
+    last, since = call("window"), time.time()
+    while time.time() - since < quiet:
+        time.sleep(0.05)
+        now = call("window")
+        if now != last:
+            last, since = now, time.time()
+    return last
+
+
+def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], Call]:
     """Starts `binary --gui --control SOCKET ...` and returns the process and `call(method, params=None) -> result`."""
     os.makedirs(work, exist_ok=True)
     socket_path = os.path.join(work, f"{name}.sock")

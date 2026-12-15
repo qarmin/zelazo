@@ -21,10 +21,12 @@ def main(binary, work):
     try:
 
         def rect(key):
-            node = next((n for n in call("tree")["nodes"] if n["key"] == key), None)
-            return node and node["rect"]
+            return live.node(call, key)["rect"]
 
-        wait(lambda: call("window")["presented_frames"] > 0 and rect("node-0"), "the first frame")
+        wait(
+            lambda: call("window")["presented_frames"] > 0 and live.find_node(call, "node-0") is not None,
+            "the first frame",
+        )
         scale = call("window")["scale"]
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
@@ -55,7 +57,7 @@ def main(binary, work):
                 "1",
             )
             time.sleep(0.2)
-        wait(lambda: rect("edge-3-4") is not None, "a port and a card to connect")
+        wait(lambda: live.find_node(call, "edge-3-4") is not None, "a port and a card to connect")
         print("ok     a port and then a card made a new edge")
 
         alert = rect("node-4")
@@ -68,7 +70,7 @@ def main(binary, work):
             "click",
             "3",
         )
-        wait(lambda: rect("menu-item-1") is not None, "a right click to open the card's menu")
+        wait(lambda: live.find_node(call, "menu-item-1") is not None, "a right click to open the card's menu")
         delete = rect("menu-item-1")
         xdo(
             "mousemove",
@@ -79,7 +81,7 @@ def main(binary, work):
             "click",
             "1",
         )
-        wait(lambda: rect("node-4") is None, "Delete in the menu to remove the card")
+        wait(lambda: live.find_node(call, "node-4") is None, "Delete in the menu to remove the card")
         print("ok     the right mouse button opens a card's menu and Delete removes the card")
     finally:
         live.stop(process)

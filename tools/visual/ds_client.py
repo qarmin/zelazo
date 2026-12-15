@@ -70,6 +70,14 @@ def call(server, method, path, payload=None, raw=None, content_type=None):
         raise SystemExit(f"error: data_storer at {server} failed: {error}") from None
 
 
+def call_answered(server, method, path, payload=None, raw=None, content_type=None):
+    """The decoded JSON of a request whose answer must have a body."""
+    _, answer = call(server, method, path, payload, raw, content_type)
+    if answer is None:
+        raise SystemExit(f"error: data_storer answered {method} {path} with an empty body")
+    return answer
+
+
 def find_snapshot(server, project, rev, implementation):
     """The stored snapshot of this revision and implementation, or None (also when the project does not exist yet)."""
     query = urllib.parse.urlencode({"rev": rev, "implementation": implementation})
@@ -103,22 +111,20 @@ def upload(server, project, run):
         + zip_directory(run)
         + f"\r\n--{boundary}--\r\n".encode()
     )
-    _, stored = call(
+    return call_answered(
         server,
         "POST",
         f"/api/projects/{urllib.parse.quote(project)}/uploads",
         raw=body,
         content_type=f"multipart/form-data; boundary={boundary}",
     )
-    return stored
 
 
 def compare(server, project, before_id, after_id):
     """Compares two stored snapshots (the server orders them by date); returns the comparison with its `url`."""
-    _, made = call(
+    return call_answered(
         server,
         "POST",
         f"/api/projects/{urllib.parse.quote(project)}/comparisons",
         {"before": before_id, "after": after_id},
     )
-    return made

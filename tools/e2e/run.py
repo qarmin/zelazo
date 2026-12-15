@@ -55,14 +55,17 @@ def run_scenario(path, out):
         process = subprocess.Popen(
             app, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True
         )
+        stdin, stdout = process.stdin, process.stdout
+        if stdin is None or stdout is None:
+            raise RuntimeError(f"{name}: the application was started without pipes")
         try:
             for number, step in enumerate(scenario["steps"], start=1):
                 request = {"jsonrpc": "2.0", "id": number, "method": step["call"]}
                 if "params" in step:
                     request["params"] = step["params"]
-                process.stdin.write(json.dumps(request) + "\n")
-                process.stdin.flush()
-                line = process.stdout.readline()
+                stdin.write(json.dumps(request) + "\n")
+                stdin.flush()
+                line = stdout.readline()
                 if not line:
                     problems.append(f"step {number} ({step['call']}): the application ended")
                     break
@@ -80,7 +83,7 @@ def run_scenario(path, out):
                     if found != wanted:
                         problems.append(f"step {number} ({step['call']}): {path_in} is {found!r}, not {wanted!r}")
         finally:
-            process.stdin.close()
+            stdin.close()
             try:
                 process.wait(timeout=ANSWER_WITHIN)
             except subprocess.TimeoutExpired:

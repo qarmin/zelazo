@@ -57,7 +57,10 @@ def apply_monitors(layout):
     state = subprocess.run(
         DISPLAY_CONFIG + ["org.gnome.Mutter.DisplayConfig.GetCurrentState"], capture_output=True, text=True, check=True
     ).stdout
-    serial = re.match(r"\(uint32 (\d+),", state).group(1)
+    header = re.match(r"\(uint32 (\d+),", state)
+    if header is None:
+        raise RuntimeError(f"GetCurrentState answered without a serial: {state[:80]}")
+    serial = header.group(1)
     modes = dict(re.findall(r"\(\('([^']+)', '[^']*', '[^']*', '[^']*'\), \[\('([^']+)'", state))
     monitors = ", ".join(
         f"({x}, 0, {scale}, 0, {'true' if index == 0 else 'false'}, [('{connector}', '{modes[connector]}', @a{{sv}} {{}})])"

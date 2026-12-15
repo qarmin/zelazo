@@ -14,6 +14,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import live
 from live import fail, wait
 
 TITLE = "zelazo editor"
@@ -84,13 +85,7 @@ class Window:
 
     def settle(self):
         """Waits until the window has stopped presenting, then returns the counters."""
-        last, stable_since = None, time.time()
-        while time.time() - stable_since < 0.3:
-            now = self.call("window")
-            if now != last:
-                last, stable_since = now, time.time()
-            time.sleep(0.05)
-        return last
+        return live.settled(self.call, 0.3)
 
     def screen_and_reference(self, step):
         """The pixels on the screen and those of the reference frame as RGB bytes, with the counters."""
@@ -234,6 +229,8 @@ def main():
         if outside != "second line":
             fail(f"another program reads {outside!r} from the clipboard after Ctrl+C in the window")
         owner = subprocess.Popen([probe, "set", "from outside"], stdout=subprocess.PIPE, text=True)
+        if owner.stdout is None:
+            fail("the clipboard probe has no stdout pipe")
         try:
             owner.stdout.readline()
             window.xdo("key", "End")

@@ -64,7 +64,7 @@ def main() -> None:
         ),
         "exam__perimetry__dark": (screen(purple), screen(purple, [(0, 0, WIDTH, 56, (200, 90, 30))])),
     }
-    items = []
+    items: list[dict[str, object]] = []
     for name, (old, new) in screens.items():
         png(out / "before" / f"{name}.png", old)
         png(out / "after" / f"{name}.png", new)

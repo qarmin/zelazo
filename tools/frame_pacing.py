@@ -100,7 +100,8 @@ def watch(control, start_input, watch_ms, repeat, label):
 
 
 def main(argv):
-    options = {"--input": None, "--ms": "600", "--repeat": "1", "--json": None, "--socket": None}
+    options: dict[str, str | None] = {"--input": None, "--json": None, "--socket": None}
+    counts = {"--ms": "600", "--repeat": "1"}
     run = None
     rest = iter(argv)
     for arg in rest:
@@ -110,8 +111,14 @@ def main(argv):
                 if part == "--":
                     break
                 run.append(part)
-        elif arg in options:
-            options[arg] = next(rest, None)
+        elif arg in options or arg in counts:
+            value = next(rest, None)
+            if value is None:
+                raise SystemExit(__doc__)
+            if arg in counts:
+                counts[arg] = value
+            else:
+                options[arg] = value
         else:
             raise SystemExit(__doc__)
     if (run is None) == (options["--socket"] is None) or run == []:
@@ -127,14 +134,14 @@ def main(argv):
         process = subprocess.Popen([run[0], "--gui", "--control", path, *run[1:]], stdout=log, stderr=subprocess.STDOUT)
     try:
         control = Control(path)
-        runs = watch(control, start_input, int(options["--ms"]), int(options["--repeat"]), label)
+        runs = watch(control, start_input, int(counts["--ms"]), int(counts["--repeat"]), label)
     finally:
         if process is not None:
             process.terminate()
             process.wait(timeout=10)
     if options["--json"]:
         with open(options["--json"], "w") as file:
-            json.dump({"format": 1, "input": start_input, "ms": int(options["--ms"]), "runs": runs}, file, indent=1)
+            json.dump({"format": 1, "input": start_input, "ms": int(counts["--ms"]), "runs": runs}, file, indent=1)
     return 1 if any(pacing["late_frames"] for pacing in runs) else 0
 
 

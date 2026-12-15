@@ -34,6 +34,8 @@ HEADER = [
 
 def package_of(manifest):
     match = re.search(r'^name\s*=\s*"([^"]+)"', manifest.read_text(), re.MULTILINE)
+    if match is None:
+        raise ValueError(f"{manifest} has no package name")
     return match.group(1)
 
 

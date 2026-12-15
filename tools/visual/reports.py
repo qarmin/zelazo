@@ -8,6 +8,7 @@ import html
 import json
 import os
 import subprocess
+from typing import TypedDict
 
 TAPE_SUFFIX = ".tape.json"
 STRIP_SUFFIX = ".strip.png"
@@ -58,17 +59,29 @@ def number_at(stats, path):
     return value if isinstance(value, (int, float)) else None
 
 
+class Move(TypedDict):
+    number: str
+    before: float
+    after: float
+
+
+class Change(TypedDict):
+    grew: bool
+    same_pixels: bool
+    numbers: list[Move]
+
+
 def stats_report(run, before, after):
     """Screens whose build numbers grew or shrank, the ones that grew first; says when their pictures are the same."""
     names = sorted(named(before, STATS_SUFFIX) & named(after, STATS_SUFFIX))
     if not names:
         return
-    changed = {}
+    changed: dict[str, Change] = {}
     for name in names:
         old, new = load(os.path.join(before, name + STATS_SUFFIX)), load(os.path.join(after, name + STATS_SUFFIX))
         if old is None or new is None:
             continue
-        moves = []
+        moves: list[Move] = []
         for path, label in COSTS:
             a, b = number_at(old, path), number_at(new, path)
             if a is not None and b is not None and a != b:
