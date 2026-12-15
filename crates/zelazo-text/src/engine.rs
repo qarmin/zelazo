@@ -71,10 +71,10 @@ pub struct TextEngine {
     pub(crate) glyph_boxes: GlyphBoxes,
 }
 
-struct Built {
+pub(crate) struct Built {
     style: StyleKey,
     text: Box<str>,
-    layout: Layout<()>,
+    pub(crate) layout: Layout<()>,
     widths: ContentWidths,
 }
 
@@ -416,7 +416,7 @@ impl TextEngine {
     }
 
     /// The layout of `text`, built now unless it is the one built last; building notes the content widths.
-    fn built(&mut self, text: &str, style: &StyleKey, typography: &Typography) -> &mut Built {
+    pub(crate) fn built(&mut self, text: &str, style: &StyleKey, typography: &Typography) -> &mut Built {
         let built = match self.last.take() {
             Some(last) if last.style == *style && *last.text == *text => last,
             _ => {

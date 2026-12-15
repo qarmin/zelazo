@@ -2,12 +2,13 @@
 //! it is on, from the same line breaking that paints the text.
 use std::ops::Range;
 
-use parley::{Layout, Line};
+use parley::{Alignment, AlignmentOptions, Layout, Line};
 use zelazo_theme::{TextAdvances, Typography};
 
 use crate::{
     TextEngine,
     pixel::{break_lines, pixel_line},
+    style::StyleKey,
 };
 
 /// A grapheme cluster of a line, in visual order, with its advance.
@@ -55,13 +56,15 @@ impl TextEngine {
     /// `chars + 1` places of `text` wrapped at `width` (hard line breaks start a line too). Chars that shape into
     /// one cluster share its advance evenly, as in [`TextEngine::caret_offsets`].
     pub fn wrapped_carets(&mut self, text: &str, typography: &Typography, width: f32) -> Vec<CaretPlace> {
-        let mut layout = self.build(text, typography);
+        let style = StyleKey::of(typography);
+        let layout = &mut self.built(text, &style, typography).layout;
         let width = width.max(1.0);
+        layout.set_alignment(Alignment::Start, AlignmentOptions::default());
         match typography.advances {
             TextAdvances::Fractional => layout.break_all_lines(Some(width)),
-            TextAdvances::Pixel => break_lines(&mut layout, text, typography.letter_spacing, Some(width)),
+            TextAdvances::Pixel => break_lines(layout, text, typography.letter_spacing, Some(width)),
         }
-        places(line_steps(&layout, text, typography), text)
+        places(line_steps(layout, text, typography), text)
     }
 }
 

@@ -57,10 +57,6 @@ Larger pieces of performance work, each with the measurement behind it:
 - `card_spot_2000` against `card_spot_500`: instructions per frame grow linearly (33.7 -> 130 M) but the frame time grows x6.3 for x4 cards, an IPC drop of about 1.5x because the working set (16 thousand nodes, the tree of the previous frame, layout, scene) falls out of the cache. Only a smaller `Node` or not building unchanged subtrees helps; estimate 1-2 days.
 - Rejected: dropping the old tree on a separate thread (slower: glibc `malloc` frees foreign blocks under the arena lock and fights with the window thread; what remains is a pool or fewer allocations per node), a children list starting at capacity 2.
 
-### The editor and text areas
-
-`TextEngine::wrapped_carets` (a text area) still does its own parley build for every new line, where `caret_offsets` takes the layout built last.
-
 ### Memory on a GPU
 
 About 60 MiB above the CPU renderer at idle. `MemoryHints::MemoryUsage` is already used (it took graphics memory from 300 to 54 MiB on Tiger Lake). RSS is about 100 MiB with wgpu, 87 with glow, 27 on the CPU renderer, because the wgpu process maps every Vulkan driver the loader finds (lavapipe and its `libLLVM`, nouveau) besides Intel's; with only Intel's (`VK_DRIVER_FILES`) it is 50 MiB and the first frame of the gallery comes slightly sooner. Idea: once an instance finds a hardware adapter, make the window's instance with the software drivers left out (`VK_LOADER_DRIVERS_DISABLE`); weighed against changing the environment of the process and the fallback to lavapipe, not done.
