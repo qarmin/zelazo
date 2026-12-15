@@ -334,7 +334,7 @@ pub struct ScreenShotDto {
     pub warnings: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScreensResult {
     List(Vec<ScreenDto>),

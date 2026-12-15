@@ -101,8 +101,6 @@ These clippy lints are set to `allow` in `Cargo.toml` because they fire in code 
 - `while_float`: 5 sites
 - `tuple_array_conversions`: 3 sites
 - `inline_always`: 3 sites
-- `single_option_map`: 3 sites
-- `derive_partial_eq_without_eq`: 3 sites
 - `single_match_else`: 3 sites
 
 ## Python lints to fix gradually

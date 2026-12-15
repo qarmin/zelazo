@@ -50,7 +50,7 @@ pub enum Live {
 
 /// Every message the application received, with the clock at that moment. Feeding it to a fresh application
 /// reproduces its state exactly, because `update` is the only thing that changes state.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessageLog<Msg> {
     pub format: u32,

@@ -202,7 +202,7 @@ impl CpuRenderer {
         pass: &mut Pass<'_>,
         range: Range<usize>,
     ) {
-        let reach = reach_of(surface.region);
+        let reach = surface.region.map(reach_of);
         if list.commands.get(range.clone()).is_none() {
             return;
         }

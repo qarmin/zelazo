@@ -189,7 +189,7 @@ fn touch(
     }
     let reordered = node.layer != old.layer || node.visible != old.visible;
     flag |= handed_down(
-        reordered || rect_bits(node.clip) != rect_bits(old.clip),
+        reordered || node.clip.map(rect_bits) != old.clip.map(rect_bits),
         &context,
         old_context,
     );
@@ -235,12 +235,17 @@ fn place_in_place(
         return;
     };
     let parent = entry.parent.and_then(|p| done.get(p).zip(done_contexts.get(p)));
-    let (layer, visible, clip, scrolls, bars) =
-        (slot.layer, slot.visible, rect_bits(slot.clip), slot.scrolls, slot.bars);
+    let (layer, visible, clip, scrolls, bars) = (
+        slot.layer,
+        slot.visible,
+        slot.clip.map(rect_bits),
+        slot.scrolls,
+        slot.bars,
+    );
     let reported = may_report(slot);
     let context = place_again(slot, traits, raw, parent, scroll);
     let reordered = slot.layer != layer || slot.visible != visible;
-    let flag = handed_down(reordered || rect_bits(slot.clip) != clip, &context, kept_context);
+    let flag = handed_down(reordered || slot.clip.map(rect_bits) != clip, &context, kept_context);
     touched.count += 1;
     touched.recheck.push(index);
     // Its box is the one it had, so the same overflow and size unless `Anchor::fit` cuts it now by another length:

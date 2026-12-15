@@ -137,6 +137,4 @@ many_single_char_names = "allow" # 10 sites at adoption, fix gradually
 while_float = "allow" # 5 sites at adoption, fix gradually
 tuple_array_conversions = "allow" # 3 sites at adoption, fix gradually
 inline_always = "allow" # 3 sites at adoption, fix gradually
-single_option_map = "allow" # 3 sites at adoption, fix gradually
-derive_partial_eq_without_eq = "allow" # 3 sites at adoption, fix gradually
 single_match_else = "allow" # 3 sites at adoption, fix gradually
