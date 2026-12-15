@@ -1,10 +1,10 @@
-import glob
 import json
 import re
+from pathlib import Path
 
 rows = []
-for f in sorted(glob.glob("results/iced-*.json")):
-    n = f.split("iced-")[1][:-5]
+for f in sorted(Path("results").glob("iced-*.json")):
+    n = f.name.split("iced-")[1][:-5]
     if re.match(r"^(t-|idle-auto|idle-cpu$)", n):
         continue
     d = json.load(open(f))
@@ -25,7 +25,7 @@ for f in sorted(glob.glob("results/iced-*.json")):
     prod = sum(s["produced"] for s in st)
     ld = ""
     try:
-        ld = open(f[:-5] + ".load").read().split("=")[-1].strip()
+        ld = open(f.with_suffix(".load")).read().split("=")[-1].strip()
     except:
         pass
     fi = main["frame_interval_ms"] if main else None

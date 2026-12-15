@@ -66,8 +66,10 @@ def profile(frontend, backend, scenario, seconds, binary, display, out_dir) -> d
         row = frontend.parse(done.stdout, out_json, scenario)
     row = {**row, "status": "ok", "wall": wall}
     text = [
-        f"{frontend.name} / {backend} / {scenario}: fps={row.get('fps', '?')} wall={wall:.1f}s "
-        f"paint median={row.get('paint_median_ms', '?')} ms worst={row.get('paint_worst_ms', '?')} ms",
+        (
+            f"{frontend.name} / {backend} / {scenario}: fps={row.get('fps', '?')} wall={wall:.1f}s "
+            f"paint median={row.get('paint_median_ms', '?')} ms worst={row.get('paint_worst_ms', '?')} ms"
+        ),
         "",
         "by own time:",
         *report(data, children=False),

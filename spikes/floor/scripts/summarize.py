@@ -1,7 +1,7 @@
-import glob
 import json
 import os
 import re
+from pathlib import Path
 
 here = os.path.dirname(os.path.abspath(__file__))
 results = os.path.join(here, "..", "..", "results")
@@ -15,8 +15,8 @@ print(
     "| run | cpu % of 1 core | frame cpu mean/p95 ms | presented/produced (sum) | upload or scale ms per stream-frame | other | load before/after |"
 )
 print("|---|---|---|---|---|---|---|")
-for path in sorted(glob.glob(os.path.join(results, "floor-*.json"))):
-    name = os.path.basename(path)[6:-5]
+for path in sorted(Path(results).glob("floor-*.json")):
+    name = path.name[6:-5]
     if name not in loads:
         continue
     d = json.load(open(path))

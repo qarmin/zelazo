@@ -8,6 +8,7 @@ import html
 import json
 import os
 import subprocess
+from pathlib import Path
 from typing import TypedDict
 
 TAPE_SUFFIX = ".tape.json"
@@ -40,7 +41,7 @@ def load(path):
 
 
 def named(directory, suffix):
-    if not os.path.isdir(directory):
+    if not Path(directory).is_dir():
         return set()
     return {name[: -len(suffix)] for name in os.listdir(directory) if name.endswith(suffix)}
 

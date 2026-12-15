@@ -342,7 +342,7 @@ def same_file(a, b):
 
 
 def pngs(directory):
-    return {name[:-4] for name in os.listdir(directory) if name.endswith(".png")} if os.path.isdir(directory) else set()
+    return {name[:-4] for name in os.listdir(directory) if name.endswith(".png")} if Path(directory).is_dir() else set()
 
 
 def group_of(name):
@@ -552,7 +552,7 @@ def main():
     out = args.out
     if args.clean:
         revs = os.path.join(out, "revs")
-        for name in os.listdir(revs) if os.path.isdir(revs) else []:
+        for name in os.listdir(revs) if Path(revs).is_dir() else []:
             git("worktree", "remove", "--force", os.path.join(revs, name))
         for name in ("revs", "target", "shots", "fake"):
             shutil.rmtree(os.path.join(out, name), ignore_errors=True)
@@ -565,7 +565,7 @@ def main():
             fail("no project: give --project or set data_storer.project in the config")
         server = ds_client.resolve_server(args.upload)
     if args.report:
-        run = args.report if os.path.isdir(args.report) else os.path.join(out, "compare", args.report)
+        run = args.report if Path(args.report).is_dir() else os.path.join(out, "compare", args.report)
         if not os.path.isfile(os.path.join(run, "data_storer.json")):
             fail(f"{run} is not a report")
         if server is None:
@@ -581,7 +581,7 @@ def main():
             names, error_sets = ["fake-before", "fake-after"], [{}, errors]
         else:
             before, after = args.dirs
-            names, error_sets = [os.path.basename(os.path.normpath(d)) for d in args.dirs], [{}, {}]
+            names, error_sets = [Path(d).resolve().name for d in args.dirs], [{}, {}]
         sides = args.implementations or [args.implementation, args.implementation]
         if args.implementations:
             names = [args.rev or time.strftime("%Y%m%d-%H%M%S")] * 2

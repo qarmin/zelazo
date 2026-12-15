@@ -1,9 +1,8 @@
-import glob
 import json
-import os
+from pathlib import Path
 
-for f in sorted(glob.glob("../results/gpui-*.json")):
-    n = os.path.basename(f)[5:-5]
+for f in sorted(Path("../results").glob("gpui-*.json")):
+    n = f.name[5:-5]
     if n.endswith("try") or n == "load":
         continue
     d = json.load(open(f))

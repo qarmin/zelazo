@@ -65,8 +65,10 @@ def describe(label, pacing):
     records = pacing["records"]
     span = records[-1]["at_ms"] - records[0]["at_ms"] if records else 0
     lines = [
-        f"{label}: {pacing['frames']} frames in {span} ms, interval median {ms(pacing['median_interval_us'])} ms, "
-        f"slowest {ms(pacing['slowest_interval_us'])} ms, {pacing['late_frames']} late"
+        (
+            f"{label}: {pacing['frames']} frames in {span} ms, interval median {ms(pacing['median_interval_us'])} ms, "
+            f"slowest {ms(pacing['slowest_interval_us'])} ms, {pacing['late_frames']} late"
+        )
     ]
     median = pacing["median_interval_us"]
     start = records[0]["at_ms"] if records else 0
