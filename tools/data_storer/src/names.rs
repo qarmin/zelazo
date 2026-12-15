@@ -29,7 +29,9 @@ pub fn validate_filters(owner: &str, filters: &std::collections::BTreeMap<String
     let valid_text = |text: &str| {
         !text.is_empty()
             && text.len() <= MAX_FILTER_TEXT
-            && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
     };
     let valid = filters.len() <= MAX_FILTERS && filters.iter().all(|(key, value)| valid_text(key) && valid_text(value));
     if valid {

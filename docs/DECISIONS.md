@@ -73,13 +73,15 @@ Desktop first (GPU, integrated too), near-term plans: the other platforms (i.MX 
 | 67 | Width of a text field | `TextInput::width_chars(n)`, 20 by default: a least width of n `0` characters of the field's typography plus padding, so a field in a row is the same size empty and with a few letters, as a browser's `<input size>`; a column still stretches it and a very long text still widens it (a width fixed against the text would need the parent's direction, which a node does not know); widgets that size a field in pixels (`spin_box`) clear `min_size.width` |
 | 68 | Focus ring on a filled control | When the ring's color is the node's own fill (the accent on a primary button in the light theme) the scene adds `Part::FocusInner`, a line of `color.on_accent` just inside the ring, as GitHub's Primer does; the ring's offset and color stay, so no other control's ring moves; a ring that differs from the fill (dark, neon, a secondary button) gets no inner line |
 | 69 | Check mark and multi-stroke lines | A `Polyline` can hold several strokes (`Polyline::strokes`, `breaks` indices where the pen is lifted, each stroke with its own caps and dashes); IR, scene (`Op::Polyline::breaks`) and both renderers (`line_capsules`) know it, so the checkbox's check mark is one node instead of one per stroke (a checked checkbox costs one extra node, not two); not a check mark inside the box's style (a widget-specific primitive) and not an SVG; the cost was not re-measured with callgrind (no recipe for `cost_checkbox`, `zelazo-bench` has no such scenario) |
+| 70 | Films in data_storer | Plain videos, not a comparison: the `films` template (`name`, `version` 1) lists the MP4 files of `--film` by script and variant, one player each, starting one pauses the others; no synchronised playback and no comparing films of two commits (a film is looked at, not diffed); `just films_upload` sends `tmp/films/<script>/*.mp4` |
 
 ## General rules
 
 Always the newest dependency versions (`cargo add`, `cargo upgrade --dry-run`), a warning ends a test (exceptions explicit), panic in the UI layer is an error, every data format has a version number, source files at most 500 lines, reference screenshots are drawn by the CPU renderer and must be identical on x86_64 and aarch64. Text is parsed once at the input into types (`named_enum!`), logic does not match strings, and names of tokens and keys are constants (user request of 2026-11-13).
 
 ## Tools and examples
-- `tools/data_storer`: a separate crate outside the workspace (axum, template `image-comparison` v1, modes `history`/`single`).
+- `tools/data_storer`: a separate crate outside the workspace (axum, templates `image-comparison` v1 and `films` v1, modes `history`/`single`).
+- `tools/films`: `just films_upload` sends the MP4 files of `--film` to data_storer.
 - `tools/visual`: screen sweep + upload to data_storer modeled on a visual comparison script (`just screens`, `ref`/`ref2`, tag `unstable` for nondeterministic views).
 - `examples/`: `settings`, `editor`, `camera_wall`, `file_table`, `gallery`, `log_viewer`, `canvas_graph`, `dashboard`. Each example pushes on a different part of the framework, `gallery` and `settings` are the main source of screenshots for data_storer. Further uses (a player with a timeline, terminal, map, image editor) are not built yet.
 
@@ -93,19 +95,3 @@ Also open: crate names, editor scope (wrapping, bidi), verifying whether the GPU
 ### Devices
 
 17. **Device window** (`WindowMode::fullscreen`, `borderless`, touch): not yet tried on Weston with a real touch screen.
-
-### Performance
-
-
-### Look
-
-
-
-
-### Scope
-
-
-
-
-
-29. **Films in data_storer.** `--film` writes MP4 files to `tmp/films/<script>/` and they are handed over by hand. data_storer could keep them as a comparison of its own (a video per variant, played in step, the script next to it), so a link replaces sending files and two revisions of one film can be compared. Options: (a) leave films as files; (b) an upload of the frames as an image comparison per moment (what data_storer already shows); (c) a video kind in data_storer with synchronised playback. Not decided; for now (a).

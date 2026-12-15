@@ -447,7 +447,13 @@ async fn invalid_screen_filters_are_refused() {
     let manifest = json!({"version": 2, "snapshots": [{"dir": "a", "rev": "r1"}]});
     let screens = br#"{"x": {"filters": {"theme": "two words"}}}"#;
 
-    let (status, _) = send_snapshots(&app, "ui", &manifest, &[("a/x.png", &base), ("a/screens.json", screens)]).await;
+    let (status, _) = send_snapshots(
+        &app,
+        "ui",
+        &manifest,
+        &[("a/x.png", &base), ("a/screens.json", screens)],
+    )
+    .await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }

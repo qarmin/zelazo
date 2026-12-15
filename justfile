@@ -34,6 +34,11 @@ compare_screens_release tag *args:
 compare_screens_send run *args:
     {{visual}} --report {{run}} --upload {{args}}
 
+# the films `--film` made (tmp/films/<script>/*.mp4), sent to data_storer as plain videos to play one by one; not a comparison
+[group('data_storer')]
+films_upload *args:
+    python3 -I tools/films/upload_films.py {{args}}
+
 # made-up screens without building anything, to check the tool and a server
 [group('data_storer')]
 compare_screens_test project="zelazo-screens-test" *args:

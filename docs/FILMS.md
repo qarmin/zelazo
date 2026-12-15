@@ -14,6 +14,8 @@ app --film script.toml --film-check            # the script read and every step 
 app --film script.toml --film-frames [--film-at 0,1500,3000]   # PNG pictures of every film, every second by default
 ```
 
+`just films_upload` sends `tmp/films/<script>/*.mp4` to data_storer (project `zelazo-films`, `DATA_STORER`), whose `films` template lists them by script and variant to play one by one in the browser, for information only: no comparison between commits and no synchronised playback.
+
 `--film-check` after each edit, `--film-frames` to look at chosen moments, the film last. `ffmpeg` must be on `PATH` only for the film.
 
 ## The script

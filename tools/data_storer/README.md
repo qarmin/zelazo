@@ -68,6 +68,19 @@ Instead of its own `index.html`, an upload can name a template in `data_storer.j
 
 Compatibility: a template is chosen by `name` and `version`. A published version only ever gains optional fields - anything that would break existing data becomes a new version next to the old one, which keeps working. Unknown fields are rejected, so typos fail at upload instead of silently doing nothing.
 
+### `films` (version 1)
+
+Videos shown for information, not compared: no synchronised playback, no revisions, no matching between uploads. The page lists the films grouped by script, one player each, and starting one pauses the others.
+
+```json
+{"template": {"name": "films", "version": 1, "films": [
+  {"script": "button_states", "variant": "v1_dim", "file": "button_states/v1_dim.mp4", "note": "optional"},
+  {"script": "spinner", "file": "spinner/spinner.mp4"}
+]}}
+```
+
+`script` and `file` are required (`file` is an `.mp4` or `.webm` inside the upload), `variant` and `note` optional; an upload naming a file it does not contain is refused. A zelazo repository sends `tmp/films/<script>/*.mp4` with `just films_upload` (`tools/films/upload_films.py`, project `zelazo-films`, `--dry-run` only prepares the directory).
+
 ### `image-comparison`, version 1
 
 Pairs of images (screenshots of two versions, renders, plots). data_storer compares every pair at upload and computes the statistics, then serves a page with a one-line summary, a Details section (properties, links, totals) and one toolbar: the difference shown (compensated or raw, see below), the view mode (blink by default - the two versions alternate in place, the clearest view of a difference - side by side, swipe, highlight of changed pixels; onion skin and diff only under View; keys 1-6) with its one setting next to it (blink speed, swipe split or onion opacity), the statuses as toggles with counts (identical ones are off by default), the item tags, a Groups menu with checkboxes, a name filter and the pager. View also holds the image size, images per page (10 by default, only the images on the page are downloaded), the order, "region boxes" (outlines around the changed regions in highlight and diff only, off by default) and "advanced stats" - by default a card shows only how much of the image changed. In the single-image modes the cards sit two or three in a row.

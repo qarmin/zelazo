@@ -37,6 +37,7 @@ A small axum server that stores uploaded static content per project and serves i
 | `src/manifest.rs` | `data_storer.json` parsing |
 | `src/templates/mod.rs` | `Template` (versioned dispatch on `name` + `version`), preparing at upload, rendering at view time |
 | `src/templates/image_comparison.rs` | `image-comparison` v1: validation, parallel pixel comparison, statistics, page; viewer in `src/assets/comparison.{css,js}` |
+| `src/templates/films.rs` | `films` v1: plain videos grouped by script, nothing computed or compared; `tests/api_films.rs` |
 | `src/thumbnail.rs` | shrinking a large raster thumbnail into `thumbnail.webp` (fits 800x800) |
 | `src/extract.rs` | zip extraction with the size limit (zip bomb safe) |
 | `src/names.rs` | project/upload name validation, slugs, safe relative paths |
