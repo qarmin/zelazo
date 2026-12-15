@@ -264,6 +264,12 @@ impl From<&str> for NodeKey {
     }
 }
 
+impl From<&String> for NodeKey {
+    fn from(key: &String) -> Self {
+        Self::new(key.as_str())
+    }
+}
+
 impl From<String> for NodeKey {
     fn from(key: String) -> Self {
         Self::new(key)

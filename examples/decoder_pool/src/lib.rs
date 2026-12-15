@@ -87,7 +87,7 @@ impl App for Player {
                 } else {
                     format!("{count} streams")
                 };
-                button(cx, &format!("show-{count}"), label).on_press(Msg::Show(count))
+                button(cx, format!("show-{count}"), label).on_press(Msg::Show(count))
             }),
         );
         let status = format!(

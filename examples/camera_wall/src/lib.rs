@@ -91,7 +91,7 @@ impl App for Wall {
                 } else {
                     format!("{count} cameras")
                 };
-                button(cx, &format!("show-{count}"), label).on_press(Msg::Show(count))
+                button(cx, format!("show-{count}"), label).on_press(Msg::Show(count))
             }),
         );
         let status = format!(

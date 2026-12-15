@@ -23,17 +23,17 @@ pub enum ButtonKind {
 /// A push button. Configure it, then `build()` it or finish with `on_press(msg)`.
 pub struct Button<'a> {
     cx: &'a ViewCx,
-    key: &'a str,
+    key: NodeKey,
     label: String,
     kind: ButtonKind,
     disabled: bool,
     align: TextAlign,
 }
 
-pub fn button<'a>(cx: &'a ViewCx, key: &'a str, label: impl Into<String>) -> Button<'a> {
+pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) -> Button<'_> {
     Button {
         cx,
-        key,
+        key: key.into(),
         label: label.into(),
         kind: ButtonKind::Primary,
         disabled: false,
@@ -150,7 +150,7 @@ impl Button<'_> {
             style = style.text_align(self.align);
         }
         // A label that does not fit ends in an ellipsis instead of wrapping or spilling out of the button.
-        let label = Element::text(NodeKey::joined(self.key, "-label"), self.label.clone())
+        let label = Element::text(NodeKey::joined(self.key.as_str(), "-label"), self.label.clone())
             .layout(LayoutStyle {
                 grow,
                 min_size: zelazo_ir::Size {

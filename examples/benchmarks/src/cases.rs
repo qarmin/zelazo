@@ -257,7 +257,7 @@ fn card(cx: &ViewCx, key: &str, label: String, index: usize) -> Element<Msg> {
             ..LayoutStyle::default()
         })
         .child(checkbox(cx, &format!("{key}-on"), "on".to_owned(), index.is_multiple_of(2)).on_toggle(|_| Msg::Ignore))
-        .child(button(cx, &format!("{key}-open"), "open".to_owned()).on_press(Msg::Ignore));
+        .child(button(cx, format!("{key}-open"), "open".to_owned()).on_press(Msg::Ignore));
     Element::container(key.to_owned())
         .layout(LayoutStyle {
             direction: FlexDirection::Column,

@@ -19,7 +19,7 @@ impl App for Rows {
 
     fn view(&self, cx: &ViewCx) -> Element<usize> {
         let row = |index: usize| {
-            button(cx, &format!("row_{index}"), format!("Row {index}"))
+            button(cx, format!("row_{index}"), format!("Row {index}"))
                 .on_press(index)
                 .layout(LayoutStyle {
                     size: Size {

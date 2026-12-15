@@ -261,12 +261,12 @@ pub fn snackbar<Msg: 'static>(
         ..LayoutStyle::default()
     });
     let action = snack.action.as_ref().map(|label| {
-        button(cx, &format!("{key}-action"), label.clone())
+        button(cx, NodeKey::formatted(format_args!("{key}-action")), label.clone())
             .ghost()
             .on_press(on_input(SnackbarInput::Action(id)))
     });
     let close = snack.closable.then(|| {
-        button(cx, &format!("{key}-close"), "\u{2715}")
+        button(cx, NodeKey::formatted(format_args!("{key}-close")), "\u{2715}")
             .ghost()
             .on_press(on_input(SnackbarInput::Close(id)))
     });

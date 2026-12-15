@@ -34,7 +34,7 @@ impl App for Pager {
                     shrink: 0.0,
                     ..LayoutStyle::default()
                 })
-                .child(button(cx, &format!("go_{index}"), format!("Page {index}")).on_press(index))
+                .child(button(cx, format!("go_{index}"), format!("Page {index}")).on_press(index))
         };
         Element::container("pager")
             .layout(LayoutStyle {
