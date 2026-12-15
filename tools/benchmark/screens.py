@@ -138,7 +138,7 @@ def make_contact_sheet(out: pathlib.Path, scenario: str, entries: list, moments:
     )
 
 
-def main() -> int:
+def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", action="append", default=[])
     parser.add_argument("--frontend", action="append", default=[])
@@ -147,16 +147,24 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--out", default=str(ROOT / "tmp/benchmarks_screens"))
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def check_inputs(names: list[str], backends: list[str]) -> None:
     for tool in ("Xvfb", "xdotool", "magick", "montage"):
         if shutil.which(tool) is None:
             sys.exit(f"{tool} not found: run `just setup`")
-    moments = sorted(args.at or [0.5, 2.0])
-    names = args.frontend or list(FRONTENDS)
-    backends = args.backend or SOFTWARE
     unknown = [n for n in names if n not in FRONTENDS] + [b for b in backends if b not in BACKENDS]
     if unknown:
         sys.exit(f"unknown: {', '.join(unknown)}")
+
+
+def main() -> int:
+    args = parse_arguments()
+    names = args.frontend or list(FRONTENDS)
+    backends = args.backend or SOFTWARE
+    check_inputs(names, backends)
+    moments = sorted(args.at or [0.5, 2.0])
     built = [name for name in names if args.no_build or build_frontend(name)]
     work = [
         (FRONTENDS[name], backend, scenario)

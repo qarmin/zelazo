@@ -36,6 +36,22 @@ def pointer(document: Any, path: str) -> Any:
     return value
 
 
+def step_problems(number: int, step: dict[str, Any], answer: dict[str, Any]) -> list[str]:
+    label = f"step {number} ({step['call']})"
+    problems = []
+    if ("error" in answer) != step.get("error", False):
+        problems.append(f"{label}: {answer.get('error') or 'no error'}")
+    for path_in, wanted in step.get("expect", {}).items():
+        try:
+            found = pointer(answer, path_in)
+        except (KeyError, IndexError, ValueError, TypeError):
+            problems.append(f"{label}: nothing at {path_in}")
+            continue
+        if found != wanted:
+            problems.append(f"{label}: {path_in} is {found!r}, not {wanted!r}")
+    return problems
+
+
 def run_scenario(path: str, out: str) -> dict[str, Any]:
     started = time.monotonic()
     with Path(path).open() as file:
@@ -71,17 +87,7 @@ def run_scenario(path: str, out: str) -> dict[str, Any]:
                     break
                 answer = json.loads(line)
                 log.write(json.dumps({"request": request, "answer": answer}) + "\n")
-                failed = "error" in answer
-                if failed != step.get("error", False):
-                    problems.append(f"step {number} ({step['call']}): {answer.get('error') or 'no error'}")
-                for path_in, wanted in step.get("expect", {}).items():
-                    try:
-                        found = pointer(answer, path_in)
-                    except (KeyError, IndexError, ValueError, TypeError):
-                        problems.append(f"step {number} ({step['call']}): nothing at {path_in}")
-                        continue
-                    if found != wanted:
-                        problems.append(f"step {number} ({step['call']}): {path_in} is {found!r}, not {wanted!r}")
+                problems += step_problems(number, step, answer)
         finally:
             stdin.close()
             try:
