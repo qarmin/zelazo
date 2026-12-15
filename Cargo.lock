@@ -4724,6 +4724,7 @@ version = "0.1.0"
 dependencies = [
  "zelazo-app",
  "zelazo-behavior",
+ "zelazo-film",
  "zelazo-gpu",
  "zelazo-i18n",
  "zelazo-ir",
@@ -4939,6 +4940,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "zelazo-film"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
+ "zelazo-app",
+ "zelazo-ir",
+ "zelazo-raster-cpu",
+ "zelazo-scene",
+ "zelazo-test",
+]
+
+[[package]]
 name = "zelazo-gpu"
 version = "0.1.0"
 dependencies = [
@@ -5059,6 +5075,7 @@ dependencies = [
  "winit",
  "zbus 6.6.0",
  "zelazo-app",
+ "zelazo-film",
  "zelazo-gpu",
  "zelazo-ir",
  "zelazo-layout",

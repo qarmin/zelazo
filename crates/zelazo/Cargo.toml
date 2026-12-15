@@ -18,6 +18,8 @@ shell = ["dep:zelazo-shell"]
 # The headless test harness and the control protocol server (`zelazo::test`, `zelazo::protocol`).
 test = ["dep:zelazo-test"]
 protocol = ["dep:zelazo-protocol"]
+# Films of an application made from a TOML script through ffmpeg (`zelazo::film`); `shell` has `--film` with it always.
+film = ["dep:zelazo-film"]
 # SVG icons (`zelazo::svg`, `SvgAssets`), through resvg.
 svg = ["dep:zelazo-svg"]
 # Fluent translations (`zelazo::i18n`).
@@ -47,6 +49,7 @@ tiff = ["zelazo-raster-cpu/tiff"]
 [dependencies]
 zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
 zelazo-behavior = { path = "../zelazo-behavior", version = "0.1.0" }
+zelazo-film = { path = "../zelazo-film", version = "0.1.0", optional = true }
 zelazo-gpu = { path = "../zelazo-gpu", version = "0.1.0", default-features = false, optional = true }
 zelazo-i18n = { path = "../zelazo-i18n", version = "0.1.0", optional = true }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }

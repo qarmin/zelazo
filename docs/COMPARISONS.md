@@ -385,6 +385,7 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 | headless screenshots, tree dump, control by key or index, JSON-RPC and MCP | yes | partial (`egui_kittest`, `egui_mcp`) | partial (`iced_test`) | partial (testing backend, MCP element tree) |
 | record and replay of messages, random input, UI explorer, mock services, parallel end-to-end scenarios | yes | no | partial (time-travel debugging) | no |
 | screen comparison: reference screenshots, tree diff, frame colors, animation tapes, data_storer | yes | partial (snapshots) | partial | partial |
+| films from a script: variants side by side, captions, MP4 (`--film`) | yes | no | no | no |
 
 ### Platforms
 

@@ -185,6 +185,8 @@ pub enum Mode {
     Serve(Serve),
     /// The explorer, without a window.
     Explore(ExploreRequest),
+    /// Films made from a script, without a window.
+    Film(FilmRequest),
 }
 
 /// The files `--png FILE [--tree FILE] [--poses STEM] [--tape FILE]` asks for.
@@ -252,12 +254,13 @@ pub struct Common {
     pub still: bool,
     pub help: bool,
     pub explore: ExploreRequest,
+    pub film: FilmRequest,
 }
 
 impl Common {
     /// Takes `arg` and its value when it is one of the shared options; false for an option of the example's own.
     pub fn take(&mut self, arg: &str, rest: &mut impl Iterator<Item = String>) -> Result<bool, CliError> {
-        if self.explore.take(arg, rest)? {
+        if self.explore.take(arg, rest)? || self.film.take(arg, rest).map_err(CliError::Usage)? {
             return Ok(true);
         }
         let Ok(flag) = arg.parse::<Flag>() else {
@@ -302,13 +305,8 @@ impl Common {
     /// The one thing asked for, or a usage error for options that do not go together. Without a picture or the
     /// protocol on stdin and stdout the application opens its window: `--gui` is what it does by default.
     pub fn mode(&self) -> Result<Mode, CliError> {
-        if self.explore.given() {
-            if self.gui || self.serve.is_some() || self.png.is_some() || self.control.is_some() {
-                return Err(CliError::Usage(
-                    "--explore runs alone, without --gui, --png, --stdio, --mcp or --control".to_owned(),
-                ));
-            }
-            return Ok(Mode::Explore(self.explore.clone()));
+        if let Some(alone) = self.alone_mode() {
+            return alone;
         }
         let extras = [
             ("--tree", self.tree.is_some()),
@@ -485,6 +483,12 @@ fn call<A: App>(
 mod explore_cli;
 
 pub use explore_cli::{Data, ExploreFlag, ExploreRequest, explore, explore_shrinking};
+
+#[path = "cli_film.rs"]
+mod film_cli;
+
+pub use film_cli::{FILM_NEEDS_REPLAY, film, film_plain};
+pub use zelazo_film::{FilmRequest, FilmTask};
 
 #[cfg(test)]
 #[path = "cli_tests.rs"]

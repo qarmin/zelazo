@@ -149,6 +149,33 @@ fn explore_takes_its_options_and_runs_alone() {
     common(&["--explore", "x"]).unwrap_err();
 }
 
+#[test]
+fn film_takes_its_options_and_runs_alone() {
+    let Mode::Film(request) = common(&["--film", "a.toml", "--film-frames", "--film-at", "0,500"])
+        .unwrap()
+        .mode()
+        .unwrap()
+    else {
+        panic!("not a film");
+    };
+    assert_eq!(request.task, FilmTask::Frames { at: vec![0, 500] });
+    assert_eq!(
+        request.out_dir(std::path::Path::new("scripts/a.toml")),
+        std::path::Path::new("tmp/films/a")
+    );
+    for wrong in [
+        &["--film", "a.toml", "--png", "a.png"][..],
+        &["--film", "a.toml", "--explore", "1"],
+        &["--film-check"],
+        &["--film", "a.toml", "--film-at", "5"],
+        &["--film", "a.toml", "--film-check", "--film-frames"],
+    ] {
+        let error = common(wrong).unwrap().mode().unwrap_err();
+        assert!(matches!(error, CliError::Usage(_)), "{wrong:?}: {error}");
+    }
+    common(&["--film", "a.toml", "--film-at", "x"]).unwrap_err();
+}
+
 mod shrinking {
     use zelazo_app::{App, Element, Space, Task, ViewCx};
     use zelazo_test::Harness;

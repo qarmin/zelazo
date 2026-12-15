@@ -3,6 +3,8 @@
 
 pub use zelazo_app as app;
 pub use zelazo_behavior as behavior;
+#[cfg(feature = "film")]
+pub use zelazo_film as film;
 #[cfg(feature = "gpu")]
 pub use zelazo_gpu as gpu;
 #[cfg(feature = "i18n")]

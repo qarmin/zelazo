@@ -212,6 +212,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
                 Mode::Serve(how) => cli::serve(Server::new(harness), how).map(|()| String::new()),
                 Mode::Picture(path) => cli::picture(harness, &path),
                 Mode::Explore(request) => cli::explore(harness, &request, cli::Data::Mock),
+                Mode::Film(_) => Err(CliError::Usage(cli::FILM_NEEDS_REPLAY.to_owned())),
                 Mode::Window { .. } => Err(CliError::Usage("choose --png FILE or one of --stdio, --mcp".to_owned())),
             }
         }

@@ -117,6 +117,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Explore(request) => {
             cli::explore_shrinking(|| Harness::new(still()).size(size.0, size.1), &request, cli::Data::Mock)
         }
+        Mode::Film(request) => cli::film_plain(|| Harness::new(still()).size(size.0, size.1), &request),
     }
 }
 

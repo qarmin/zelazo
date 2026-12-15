@@ -20,6 +20,7 @@ Desktop-first GUI framework in pure Rust (MIT OR Apache-2.0). Goals: fast compil
 - `docs/WORKFLOW.md` `just` commands, how to add a widget, a diagnostic code, a token, a screen state; pitfalls that already cost time.
 - `docs/BEST_PRACTICES.md` the recommended way to build an application: features, repository layout, real and mock builds, the `justfile` vocabulary, code style, verification with data_storer, how to split a large application into crates and test a screen without services, day to day practice (state, messages, view, input, weak devices), rules for agents to copy into an application's `CLAUDE.md`.
 - `docs/PROTOCOL.md` the JSON-RPC / MCP control protocol.
+- `docs/FILMS.md` films (MP4) of an application made from a TOML script: `--film`, the script format, an application's own actions and variants; read before writing a script or a `Production`.
 - `docs/DEBUGGING.md` hunting a bug in an application, every switch for looking into one, the path for an agent driving an app (`tree`, `find`, `diff`, `wait`), and pixels, tree and frame numbers as descriptions of a screen with `just screens` and `tools/data_storer`; the practice against regressions.
 - `crates/zelazo-*` the framework; `examples/*` example applications (`just examples/list`, `just examples/run <name>`, hot reload `just examples/dev <name>`); `tools/` scripts (window tests under Xvfb, qemu aarch64, build times, benchmarks, `tools/visual`), `tools/data_storer` a separate crate for screen comparison.
 

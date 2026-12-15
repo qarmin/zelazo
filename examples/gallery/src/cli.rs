@@ -108,6 +108,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Serve(how) => cli::serve(Server::new(harness()), how).map(|()| String::new()),
         Mode::Picture(path) => cli::picture(harness(), &path),
         Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
+        Mode::Film(request) => cli::film_plain(harness, &request),
     }
 }
 

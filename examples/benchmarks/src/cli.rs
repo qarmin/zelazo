@@ -77,6 +77,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
             &request,
             cli::Data::Mock,
         ),
+        Mode::Film(_) => Err(CliError::Usage(cli::FILM_NEEDS_REPLAY.to_owned())),
         Mode::Serve(how) => {
             let start = bench.start();
             let mut harness = Harness::new(bench).size(size.0, size.1);

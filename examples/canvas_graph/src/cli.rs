@@ -50,5 +50,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
             &request,
             cli::Data::Mock,
         ),
+        Mode::Film(request) => cli::film_plain(|| Harness::new(sample()).size(size.0, size.1), &request),
     }
 }
