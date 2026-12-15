@@ -80,7 +80,7 @@ def screen_list(config, root, binary) -> list[Screen]:
     """Every screen of the config with its name, group and command line (the binary's path filled in)."""
     screens: list[Screen] = []
     for entry in config["screens"]:
-        exe = os.path.join(binary, entry["binary"])
+        exe = str(Path(binary, entry["binary"]))
         axes = []
         for axis, spec in entry.get("each", {}).items():
             if isinstance(spec, dict):
@@ -116,7 +116,7 @@ def build(root, target):
     )
     if log.returncode != 0:
         fail(f"building {root} failed:\n{log.stderr[-4000:]}")
-    return os.path.join(target, "debug")
+    return str(Path(target, "debug"))
 
 
 def optional_groups(screen):
@@ -131,7 +131,7 @@ def run_logged(command, root, name, logs):
     run = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=300, check=False)
     if run.returncode != 0:
         Path(logs).mkdir(parents=True, exist_ok=True)
-        with Path(os.path.join(logs, name + ".log")).open("w") as file:
+        with Path(str(Path(logs, name + ".log"))).open("w") as file:
             file.write(f"$ {' '.join(command)}\n{run.stdout}\n{run.stderr}")
     return run
 
@@ -142,13 +142,13 @@ def render(root, binary, into, logs):
     errors = {}
     for screen in screen_list(CONFIG, root, binary):
         name = screen["name"]
-        png = os.path.join(into, name + ".png")
+        png = str(Path(into, name + ".png"))
         beside = {
-            "tree": os.path.join(into, name + TREE_SUFFIX),
-            "stats": os.path.join(into, name + reports.STATS_SUFFIX),
-            "tape": os.path.join(into, name + reports.TAPE_SUFFIX),
-            "strip": os.path.join(into, name + ".strip.png"),
-            "poses": os.path.join(into, name + ".poses"),
+            "tree": str(Path(into, name + TREE_SUFFIX)),
+            "stats": str(Path(into, name + reports.STATS_SUFFIX)),
+            "tape": str(Path(into, name + reports.TAPE_SUFFIX)),
+            "strip": str(Path(into, name + ".strip.png")),
+            "poses": str(Path(into, name + ".poses")),
         }
         plain = [part.format(png=png, **screen["fields"]) for part in screen["command"]]
         groups = optional_groups(screen)
@@ -164,15 +164,15 @@ def render(root, binary, into, logs):
         if run.returncode != 0 or not Path(png).exists():
             errors[name] = (run.stderr or run.stdout or "no picture").strip()[-2000:]
             continue
-        scratch = os.path.join(into, ".scratch.png")
+        scratch = str(Path(into, ".scratch.png"))
         for tape in screen["tapes"]:
             if any(screen["fields"].get(field) != value for field, value in tape.get("only", {}).items()):
                 continue
             command = [part.format(png=scratch, **screen["fields"]) for part in screen["command"]] + [
                 "--tape",
-                os.path.join(into, f"{name}.{tape['name']}{reports.TAPE_SUFFIX}"),
+                str(Path(into, f"{name}.{tape['name']}{reports.TAPE_SUFFIX}")),
                 "--tape-strip",
-                os.path.join(into, f"{name}.{tape['name']}.strip.png"),
+                str(Path(into, f"{name}.{tape['name']}.strip.png")),
                 "--tape-input",
                 json.dumps(tape["input"]),
                 "--tape-ms",
@@ -186,25 +186,25 @@ def render(root, binary, into, logs):
 def side(ref, out, *, twice=False):
     """Screenshots of `ref` (None: the working tree): (directory, errors, label, commit, unstable names)."""
     if ref is None:
-        target = os.path.join(REPO, "target")
+        target = str(Path(REPO, "target"))
         binary = build(REPO, target)
-        shots = os.path.join(out, "shots", WORKING_TREE)
+        shots = str(Path(out, "shots", WORKING_TREE))
         shutil.rmtree(shots, ignore_errors=True)
         commit = git("rev-parse", "HEAD") + ("+dirty" if git("status", "--porcelain") else "")
         root, label = REPO, WORKING_TREE
     else:
         commit = resolve(ref)
-        shots = os.path.join(out, "shots", commit)
-        root, label = os.path.join(out, "revs", commit), ref
-        done = os.path.join(shots, ".done")
+        shots = str(Path(out, "shots", commit))
+        root, label = str(Path(out, "revs", commit)), ref
+        done = str(Path(shots, ".done"))
         if Path(done).exists() and not twice:
             with Path(done).open() as file:
                 return shots, json.load(file), label, commit, set()
         if not Path(root).exists():
             git("worktree", "add", "--detach", root, commit)
-        binary = build(root, os.path.join(out, "target"))
+        binary = build(root, str(Path(out, "target")))
         shutil.rmtree(shots, ignore_errors=True)
-    logs = os.path.join(shots, ".logs")
+    logs = str(Path(shots, ".logs"))
     errors = render(root, binary, shots, logs)
     unstable = set()
     if twice:
@@ -212,12 +212,12 @@ def side(ref, out, *, twice=False):
         shutil.rmtree(again, ignore_errors=True)
         render(root, binary, again, logs)
         for name in [entry.name for entry in Path(shots).iterdir()]:
-            other = os.path.join(again, name)
-            if name.endswith(".png") and Path(other).exists() and not same_file(os.path.join(shots, name), other):
+            other = str(Path(again, name))
+            if name.endswith(".png") and Path(other).exists() and not same_file(str(Path(shots, name)), other):
                 unstable.add(name[:-4])
         shutil.rmtree(again, ignore_errors=True)
     if ref is not None:
-        with Path(os.path.join(shots, ".done")).open("w") as file:
+        with Path(str(Path(shots, ".done"))).open("w") as file:
             json.dump(errors, file)
     return shots, errors, label, commit, unstable
 
@@ -274,7 +274,7 @@ def structure_report(run, before, after):
     names = sorted(
         name[: -len(TREE_SUFFIX)]
         for name in [entry.name for entry in Path(before).iterdir()]
-        if name.endswith(TREE_SUFFIX) and Path(os.path.join(after, name)).exists()
+        if name.endswith(TREE_SUFFIX) and Path(str(Path(after, name))).exists()
     )
     if not names:
         return
@@ -285,14 +285,14 @@ def structure_report(run, before, after):
         text=True,
         check=False,
     )
-    tool = os.path.join(REPO, "target", "debug", "examples", "tree_diff")
+    tool = str(Path(REPO, "target", "debug", "examples", "tree_diff"))
     if built.returncode != 0 or not Path(tool).exists():
         print(f"structure: the tree_diff tool did not build, no report\n{built.stderr[-1000:]}")
         return
     changed, failed = {}, {}
     for name in names:
         result = subprocess.run(
-            [tool, os.path.join(before, name + TREE_SUFFIX), os.path.join(after, name + TREE_SUFFIX), "--json"],
+            [tool, str(Path(before, name + TREE_SUFFIX)), str(Path(after, name + TREE_SUFFIX)), "--json"],
             capture_output=True,
             text=True,
             check=False,
@@ -301,7 +301,7 @@ def structure_report(run, before, after):
             changed[name] = json.loads(result.stdout)["changes"]
         elif result.returncode != 0:
             failed[name] = result.stderr.strip()
-    with Path(os.path.join(run, "structure.json")).open("w") as file:
+    with Path(str(Path(run, "structure.json"))).open("w") as file:
         json.dump({"format": 1, "compared": len(names), "changed": changed, "failed": failed}, file, indent=1)
     lines = [f"# Structure: {len(changed)} of {len(names)} screens changed", ""]
     for name, changes in changed.items():
@@ -312,9 +312,9 @@ def structure_report(run, before, after):
         lines.append("")
     for name, error in failed.items():
         lines += [f"## {name}", f"- not compared: {error}", ""]
-    with Path(os.path.join(run, "structure.md")).open("w") as file:
+    with Path(str(Path(run, "structure.md"))).open("w") as file:
         file.write("\n".join(lines))
-    print(f"structure: {len(changed)} of {len(names)} screens changed ({os.path.join(run, 'structure.md')})")
+    print(f"structure: {len(changed)} of {len(names)} screens changed ({Path(run, 'structure.md')!s})")
     for name, changes in list(changed.items())[:5]:
         print(f"  {name}: {sentence(changes[0])}" + (f" (+{len(changes) - 1})" if len(changes) > 1 else ""))
 
@@ -382,7 +382,7 @@ def dirty_digest():
     digest = hashlib.sha1(git("diff", "HEAD").encode(), usedforsecurity=False)
     for name in git("ls-files", "--others", "--exclude-standard").splitlines():
         digest.update(name.encode())
-        with Path(os.path.join(REPO, name)).open("rb") as file:
+        with Path(str(Path(REPO, name))).open("rb") as file:
             digest.update(file.read())
     return digest.hexdigest()[:8]
 
@@ -429,22 +429,22 @@ def write_run(snapshots, out, auto_compare):
     """Writes one directory per snapshot and a version 2 data_storer.json into a new run directory; returns it.
 
     A snapshot is `{"desc", "dir", "errors", "unstable"}`; its screens go to `<group>/<name>.png`."""
-    run = os.path.join(out, "compare", time.strftime("%Y%m%d-%H%M%S"))
+    run = str(Path(out, "compare", time.strftime("%Y%m%d-%H%M%S")))
     entries = []
     for index, snapshot in enumerate(snapshots):
         folder = f"snapshot{index}"
         info = {}
         for name in pngs(snapshot["dir"]):
-            target = os.path.join(run, folder, group_of(name), name + ".png")
+            target = str(Path(run, folder, group_of(name), name + ".png"))
             Path(target).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(os.path.join(snapshot["dir"], name + ".png"), target)
-            tree = os.path.join(snapshot["dir"], name + TREE_SUFFIX)
+            shutil.copyfile(str(Path(snapshot["dir"], name + ".png")), target)
+            tree = str(Path(snapshot["dir"], name + TREE_SUFFIX))
             if Path(tree).exists():
                 write_elements(tree, target[:-4] + ELEMENTS_SUFFIX)
             for file_name in [entry.name for entry in Path(snapshot["dir"]).iterdir()]:
                 if file_name.startswith(name + ".") and file_name.endswith(BESIDE):
-                    shutil.copyfile(os.path.join(snapshot["dir"], file_name), str(Path(target).parent / file_name))
-            elements = os.path.join(snapshot["dir"], name + ELEMENTS_SUFFIX)
+                    shutil.copyfile(str(Path(snapshot["dir"], file_name)), str(Path(target).parent / file_name))
+            elements = str(Path(snapshot["dir"], name + ELEMENTS_SUFFIX))
             if not Path(tree).exists() and Path(elements).exists():
                 shutil.copyfile(elements, target[:-4] + ELEMENTS_SUFFIX)
         for name, error in snapshot.get("errors", {}).items():
@@ -453,12 +453,12 @@ def write_run(snapshots, out, auto_compare):
             info.setdefault(f"{group_of(name)}/{name}", {}).update(
                 {"tags": ["unstable"], "note": "differs between two renders of the same revision"}
             )
-        Path(os.path.join(run, folder)).mkdir(parents=True, exist_ok=True)
+        Path(str(Path(run, folder))).mkdir(parents=True, exist_ok=True)
         if info:
-            with Path(os.path.join(run, folder, "screens.json")).open("w") as file:
+            with Path(str(Path(run, folder, "screens.json"))).open("w") as file:
                 json.dump(info, file, indent=1)
         entries.append({"dir": folder, **snapshot["desc"]})
-    with Path(os.path.join(run, "data_storer.json")).open("w") as file:
+    with Path(str(Path(run, "data_storer.json"))).open("w") as file:
         json.dump({"version": 2, "auto_compare": auto_compare, "snapshots": entries}, file, indent=1)
     shots = sum(len(pngs(snapshot["dir"])) for snapshot in snapshots)
     print(f"report: {run} ({len(snapshots)} snapshots, {shots} screens)")
@@ -518,17 +518,17 @@ def fake_png(path, width, height, color, square=None):
 
 
 def fake(out):
-    before, after = os.path.join(out, "fake", "before"), os.path.join(out, "fake", "after")
+    before, after = str(Path(out, "fake", "before")), str(Path(out, "fake", "after"))
     for directory in (before, after):
         shutil.rmtree(directory, ignore_errors=True)
         Path(directory).mkdir(parents=True)
     gray = (40, 42, 50)
-    fake_png(os.path.join(before, "fake__identical.png"), 120, 80, gray)
-    fake_png(os.path.join(after, "fake__identical.png"), 120, 80, gray)
-    fake_png(os.path.join(before, "fake__changed.png"), 120, 80, gray)
-    fake_png(os.path.join(after, "fake__changed.png"), 120, 80, gray, (30, 20, 24, (79, 140, 255)))
-    fake_png(os.path.join(before, "fake__removed.png"), 120, 80, gray)
-    fake_png(os.path.join(after, "fake__added.png"), 120, 80, (79, 140, 255))
+    fake_png(str(Path(before, "fake__identical.png")), 120, 80, gray)
+    fake_png(str(Path(after, "fake__identical.png")), 120, 80, gray)
+    fake_png(str(Path(before, "fake__changed.png")), 120, 80, gray)
+    fake_png(str(Path(after, "fake__changed.png")), 120, 80, gray, (30, 20, 24, (79, 140, 255)))
+    fake_png(str(Path(before, "fake__removed.png")), 120, 80, gray)
+    fake_png(str(Path(after, "fake__added.png")), 120, 80, (79, 140, 255))
     errors = {"fake__failed": "made up: the screen could not be rendered"}
     return before, after, errors
 
@@ -550,7 +550,7 @@ def main():
     parser.add_argument("--peer")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--out", default=os.environ.get("VISUAL_OUT", os.path.join(REPO, "tmp", "visual")))
+    parser.add_argument("--out", default=os.environ.get("VISUAL_OUT", str(Path(REPO, "tmp", "visual"))))
     args = parser.parse_args()
     with Path(args.config).open() as file:
         CONFIG.update(json.load(file))
@@ -560,13 +560,13 @@ def main():
     args.project = args.project or CONFIG.get("data_storer", {}).get("project")
     out = args.out
     if args.clean:
-        revs = os.path.join(out, "revs")
+        revs = str(Path(out, "revs"))
         for name in [entry.name for entry in Path(revs).iterdir()] if Path(revs).is_dir() else []:
-            git("worktree", "remove", "--force", os.path.join(revs, name))
+            git("worktree", "remove", "--force", str(Path(revs, name)))
         for name in ("revs", "target", "shots", "fake"):
-            shutil.rmtree(os.path.join(out, name), ignore_errors=True)
+            shutil.rmtree(str(Path(out, name)), ignore_errors=True)
         git("worktree", "prune")
-        print(f"cleaned {out} (reports in {os.path.join(out, 'compare')} stay)")
+        print(f"cleaned {out} (reports in {Path(out, 'compare')!s} stay)")
         return
     server = None
     if args.upload is not None:
@@ -574,7 +574,7 @@ def main():
             fail("no project: give --project or set data_storer.project in the config")
         server = ds_client.resolve_server(args.upload)
     if args.report:
-        run = args.report if Path(args.report).is_dir() else os.path.join(out, "compare", args.report)
+        run = args.report if Path(args.report).is_dir() else str(Path(out, "compare", args.report))
         if not (Path(run) / "data_storer.json").is_file():
             fail(f"{run} is not a report")
         if server is None:

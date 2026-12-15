@@ -4,7 +4,6 @@ Import with `sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))` (th
 """
 
 import json
-import os
 import socket
 import subprocess
 import sys
@@ -55,7 +54,7 @@ def settled(call: Call, quiet: float) -> dict[str, Any]:
 def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], Call]:
     """Starts `binary --gui --control SOCKET ...` and returns the process and `call(method, params=None) -> result`."""
     Path(work).mkdir(parents=True, exist_ok=True)
-    socket_path = os.path.join(work, f"{name}.sock")
+    socket_path = str(Path(work, f"{name}.sock"))
     Path(socket_path).unlink(missing_ok=True)
     log = Path(work, f"{name}.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
     process = subprocess.Popen(

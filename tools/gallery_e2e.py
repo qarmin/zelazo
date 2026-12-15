@@ -6,7 +6,6 @@ usage: gallery_e2e.py GALLERY_BINARY WORK_DIR   (DISPLAY must point at an X serv
 """
 
 import base64
-import os
 import subprocess
 import sys
 import time
@@ -33,7 +32,7 @@ def main(binary, work):
         def screen_matches(step):
             counters = settled()
             width, height = counters["width"], counters["height"]
-            png = os.path.join(work, f"reference-{step}.png")
+            png = str(Path(work, f"reference-{step}.png"))
             with Path(png).open("wb") as file:
                 file.write(base64.b64decode(call("screenshot")["data_base64"]))
             reference = subprocess.run(["convert", png, "-depth", "8", "rgb:-"], check=True, capture_output=True).stdout
@@ -47,7 +46,7 @@ def main(binary, work):
             share = 100.0 * sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > 24) / (width * height)
             exact = counters["renderer"] == "cpu"
             if (exact and worst > 0) or worst > 96 or share > 1.0:
-                subprocess.run(["import", "-window", "root", os.path.join(work, f"shown-{step}.png")], check=False)
+                subprocess.run(["import", "-window", "root", str(Path(work, f"shown-{step}.png"))], check=False)
                 fail(f"{step}: the screen differs from the reference (worst {worst}, {share:.3f}%), see {work}")
             return worst, share
 

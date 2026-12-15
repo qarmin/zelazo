@@ -26,14 +26,13 @@ def say(message):
 def newest_change(example):
     """The latest modification time of a source the example is built from."""
     roots = [
-        os.path.join(ROOT, "crates", name)
-        for name in [entry.name for entry in Path(os.path.join(ROOT, "crates")).iterdir()]
+        str(Path(ROOT, "crates", name)) for name in [entry.name for entry in Path(str(Path(ROOT, "crates"))).iterdir()]
     ]
-    roots.append(os.path.join(ROOT, "examples", example))
+    roots.append(str(Path(ROOT, "examples", example)))
     newest = 0.0
     for root in roots:
         for part in WATCHED:
-            for folder, _, files in os.walk(os.path.join(root, part)):
+            for folder, _, files in os.walk(str(Path(root, part))):
                 for name in files:
                     newest = max(newest, Path(folder, name).stat().st_mtime)
     return newest
@@ -69,9 +68,9 @@ class Running:
 
 def main(example, args):
     os.chdir(ROOT)
-    socket_path = os.path.join(ROOT, "tmp", "hot", f"{example}.sock")
+    socket_path = str(Path(ROOT, "tmp", "hot", f"{example}.sock"))
     Path(socket_path).parent.mkdir(parents=True, exist_ok=True)
-    binary = os.path.join(ROOT, "target", "debug", example)
+    binary = str(Path(ROOT, "target", "debug", example))
     build = ["cargo", "build", "-q", "-p", f"zelazo-example-{example}"]
     if subprocess.run(build, check=False).returncode != 0:
         say("the first build failed")

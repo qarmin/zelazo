@@ -98,7 +98,7 @@ def zip_directory(run):
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
         for folder, _, files in os.walk(run):
             for name in files:
-                path = os.path.join(folder, name)
+                path = str(Path(folder, name))
                 zipped.write(path, os.path.relpath(path, run))
     return archive.getvalue()
 

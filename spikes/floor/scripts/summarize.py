@@ -1,12 +1,11 @@
 import json
-import os
 import re
 from pathlib import Path
 
 here = str(Path(__file__).resolve().parent)
-results = os.path.join(here, "..", "..", "results")
+results = str(Path(here, "..", "..", "results"))
 loads = {}
-for line in Path(os.path.join(here, "..", "tmp", "bench.log")).read_text().splitlines():
+for line in Path(str(Path(here, "..", "tmp", "bench.log"))).read_text().splitlines():
     m = re.match(r"load: (\S+) .*?load after: (\S+) .* (\S+)\s*$", line)
     if m:
         loads[m.group(3)] = (float(m.group(1)), float(m.group(2)))

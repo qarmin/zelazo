@@ -29,7 +29,7 @@ def gpu_ms(micros):
 class Window:
     def __init__(self, binary, work) -> None:
         self.work = work
-        self.socket_path = os.path.join(work, "editor.sock")
+        self.socket_path = str(Path(work, "editor.sock"))
         Path(self.socket_path).unlink(missing_ok=True)
         self.log = Path(work, "editor.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
         self.process = subprocess.Popen(
@@ -91,7 +91,7 @@ class Window:
         """The pixels on the screen and those of the reference frame as RGB bytes, with the counters."""
         counters = self.settle()
         width, height = counters["width"], counters["height"]
-        png = os.path.join(self.work, "reference.png")
+        png = str(Path(self.work, "reference.png"))
         with Path(png).open("wb") as file:
             file.write(base64.b64decode(self.call("screenshot")["data_base64"]))
         reference = subprocess.run(["convert", png, "-depth", "8", "rgb:-"], check=True, capture_output=True).stdout
@@ -126,7 +126,7 @@ class Window:
                 )
             verdict = f"the GPU frame is within tolerance of the reference (worst {worst}, {share:.3f}% edge pixels)"
         if problem:
-            subprocess.run(["import", "-window", "root", os.path.join(self.work, f"shown-{step}.png")], check=False)
+            subprocess.run(["import", "-window", "root", str(Path(self.work, f"shown-{step}.png"))], check=False)
             fail(f"{step}: {problem}, pictures in {self.work}")
         print(f"ok     {step}: {verdict} ({counters['presented_frames']} frames so far)")
         return counters
@@ -135,7 +135,7 @@ class Window:
         """The frame the renderer drew, read back from the graphics card, is the picture the screen shows and the
         answer says how far it is from the reference."""
         counters = self.settle()
-        png = os.path.join(self.work, f"drawn-{step}.png")
+        png = str(Path(self.work, f"drawn-{step}.png"))
         self.connection.sendall(
             (
                 json.dumps(
@@ -309,7 +309,7 @@ def main():
             lambda: window.call("window")["presented_frames"] > before["presented_frames"], "a frame with the overlay"
         )
         shown, reference, counters = window.screen_and_reference("overlay")
-        subprocess.run(["import", "-window", "root", os.path.join(work, "overlay.png")], check=False)
+        subprocess.run(["import", "-window", "root", str(Path(work, "overlay.png"))], check=False)
         width = counters["width"]
         panel = sum(
             1

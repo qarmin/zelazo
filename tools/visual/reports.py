@@ -6,7 +6,6 @@ which screens cost more to build (from `<name>.stats.json`, `stats.md`, `stats.j
 import base64
 import html
 import json
-import os
 import subprocess
 from pathlib import Path
 from typing import TypedDict
@@ -81,7 +80,7 @@ def stats_report(run, before, after):
         return
     changed: dict[str, Change] = {}
     for name in names:
-        old, new = load(os.path.join(before, name + STATS_SUFFIX)), load(os.path.join(after, name + STATS_SUFFIX))
+        old, new = load(str(Path(before, name + STATS_SUFFIX))), load(str(Path(after, name + STATS_SUFFIX)))
         if old is None or new is None:
             continue
         moves: list[Move] = []
@@ -92,10 +91,10 @@ def stats_report(run, before, after):
         if moves:
             changed[name] = {
                 "grew": any(move["after"] > move["before"] for move in moves),
-                "same_pixels": same_bytes(os.path.join(before, name + PNG), os.path.join(after, name + PNG)),
+                "same_pixels": same_bytes(str(Path(before, name + PNG)), str(Path(after, name + PNG))),
                 "numbers": moves,
             }
-    with Path(os.path.join(run, "stats.json")).open("w") as file:
+    with Path(str(Path(run, "stats.json"))).open("w") as file:
         json.dump({"format": 1, "compared": len(names), "changed": changed}, file, indent=1)
     grew = [name for name, change in changed.items() if change["grew"]]
     lines = [f"# Frame numbers: {len(grew)} of {len(names)} screens cost more, {len(changed) - len(grew)} less", ""]
@@ -107,9 +106,9 @@ def stats_report(run, before, after):
             for move in change["numbers"]
         )
         lines.append(f"- {name}{same}: {said}")
-    with Path(os.path.join(run, "stats.md")).open("w") as file:
+    with Path(str(Path(run, "stats.md"))).open("w") as file:
         file.write("\n".join(lines) + "\n")
-    print(f"frame numbers: {len(grew)} of {len(names)} screens cost more ({os.path.join(run, 'stats.md')})")
+    print(f"frame numbers: {len(grew)} of {len(names)} screens cost more ({Path(run, 'stats.md')!s})")
     for name in grew[:5]:
         first = changed[name]["numbers"][0]
         print(f"  {name}: {first['number']} {first['before']} -> {first['after']}")
@@ -123,7 +122,7 @@ def tape_tool(repo):
         text=True,
         check=False,
     )
-    tool = os.path.join(repo, "target", "debug", "examples", "tape_diff")
+    tool = str(Path(repo, "target", "debug", "examples", "tape_diff"))
     if built.returncode != 0 or not Path(tool).exists():
         print(f"motion: the tape_diff tool did not build, no report\n{built.stderr[-1000:]}")
         return None
@@ -140,7 +139,7 @@ def motion_report(run, before, after, repo):
         return
     changed, only, failed = {}, {}, {}
     for name in names:
-        old, new = os.path.join(before, name + TAPE_SUFFIX), os.path.join(after, name + TAPE_SUFFIX)
+        old, new = str(Path(before, name + TAPE_SUFFIX)), str(Path(after, name + TAPE_SUFFIX))
         if not (Path(old).exists() and Path(new).exists()):
             only[name] = "after" if Path(new).exists() else "before"
             continue
@@ -149,7 +148,7 @@ def motion_report(run, before, after, repo):
             changed[name] = json.loads(result.stdout)["changes"]
         elif result.returncode != 0:
             failed[name] = result.stderr.strip()
-    with Path(os.path.join(run, "motion.json")).open("w") as file:
+    with Path(str(Path(run, "motion.json"))).open("w") as file:
         json.dump(
             {"format": 1, "compared": len(names) - len(only), "changed": changed, "only": only, "failed": failed},
             file,
@@ -164,10 +163,10 @@ def motion_report(run, before, after, repo):
         lines += [f"## {name}", f"- only the {side} side has this tape", ""]
     for name, error in failed.items():
         lines += [f"## {name}", f"- not compared: {error}", ""]
-    with Path(os.path.join(run, "motion.md")).open("w") as file:
+    with Path(str(Path(run, "motion.md"))).open("w") as file:
         file.write("\n".join(lines))
-    write_motion_html(os.path.join(run, "motion.html"), changed, before, after)
-    print(f"motion: {len(changed)} of {len(names) - len(only)} tapes changed ({os.path.join(run, 'motion.html')})")
+    write_motion_html(str(Path(run, "motion.html")), changed, before, after)
+    print(f"motion: {len(changed)} of {len(names) - len(only)} tapes changed ({Path(run, 'motion.html')!s})")
     for name, changes in list(changed.items())[:5]:
         print(f"  {name}: {sentence(changes[0])}" + (f" (+{len(changes) - 1})" if len(changes) > 1 else ""))
 
@@ -299,7 +298,7 @@ def strips_html(name, before, after):
     cells = []
     for label, side in (("before", before), ("after", after)):
         try:
-            with Path(os.path.join(side, name + STRIP_SUFFIX)).open("rb") as file:
+            with Path(str(Path(side, name + STRIP_SUFFIX))).open("rb") as file:
                 data = base64.b64encode(file.read()).decode("ascii")
         except OSError:
             cells.append(f"<figure><figcaption>{label}: no strip</figcaption></figure>")
@@ -313,8 +312,8 @@ def write_motion_html(target, changed, before, after):
     after blue) and colors as a strip of swatches a moment each, before above after, and the picture strips of both sides next to each other."""
     body = []
     for name, changes in changed.items():
-        old_tape = load(os.path.join(before, name + TAPE_SUFFIX)) or {}
-        new_tape = load(os.path.join(after, name + TAPE_SUFFIX)) or {}
+        old_tape = load(str(Path(before, name + TAPE_SUFFIX))) or {}
+        new_tape = load(str(Path(after, name + TAPE_SUFFIX))) or {}
         body.append(f"<h2>{html.escape(name)}</h2><ul>")
         body += [f"<li>{html.escape(sentence(change))}</li>" for change in changes]
         body.append("</ul>")

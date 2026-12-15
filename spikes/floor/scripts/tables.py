@@ -1,13 +1,12 @@
 # Regenerates the markdown tables of REPORT.md from spikes/results/floor-*.json, tmp/bench.log and results/floor-stack.tsv
 import json
-import os
 import re
 from pathlib import Path
 
 here = str(Path(__file__).resolve().parent)
-res = os.path.join(here, "..", "..", "results")
+res = str(Path(here, "..", "..", "results"))
 loads = {}
-for line in Path(os.path.join(here, "..", "tmp", "bench.log")).read_text().splitlines():
+for line in Path(str(Path(here, "..", "tmp", "bench.log"))).read_text().splitlines():
     m = re.search(r"load: (\S+) \S+ \S+ load after: (\S+) \S+ \S+\s+(\S+)\s*$", line)
     if m:
         loads[m.group(3)] = (float(m.group(1)), float(m.group(2)))

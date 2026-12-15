@@ -5,7 +5,6 @@ usage: benchmark_report.py RUN_DIR BASE_NAME
 """
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -16,7 +15,7 @@ def load(path):
 
 
 def main(run, base):
-    a1, b, a2 = (load(os.path.join(run, name)) for name in ("a1.jsonl", "b.jsonl", "a2.jsonl"))
+    a1, b, a2 = (load(str(Path(run, name))) for name in ("a1.jsonl", "b.jsonl", "a2.jsonl"))
     lines = [
         f"# Benchmark: {base} (A) against the working tree (B), A-B-A",
         "",

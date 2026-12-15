@@ -28,9 +28,9 @@ def check(condition, message):
 class App:
     def __init__(self, binary, work, name, env) -> None:
         self.name = name
-        self.socket = os.path.join(work, f"{name}.sock")
+        self.socket = str(Path(work, f"{name}.sock"))
         Path(self.socket).unlink(missing_ok=True)
-        with Path(os.path.join(work, f"{name}.log")).open("w") as log:
+        with Path(str(Path(work, f"{name}.log"))).open("w") as log:
             self.process = subprocess.Popen(
                 [binary, "--gui", "--control", self.socket], stdout=log, stderr=subprocess.STDOUT, env=env
             )

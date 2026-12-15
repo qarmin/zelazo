@@ -20,7 +20,6 @@ ignore = [
     "T201",    # print is fine in scripts; use logging in libraries
     "ANN001",  # 387 sites at adoption, fix gradually (unannotated-parameter)
     "ANN201",  # 176 sites at adoption, fix gradually (missing-return-annotation-for-public-function)
-    "PTH118",  # 117 sites at adoption, fix gradually (os-path-join)
     "S603",  # 73 sites at adoption, fix gradually (subprocess-without-shell-equals-true)
     "PLR2004",  # 61 sites at adoption, fix gradually (magic-value-comparison)
     "S607",  # 52 sites at adoption, fix gradually (start-process-with-partial-path)

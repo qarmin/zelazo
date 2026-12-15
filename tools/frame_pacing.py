@@ -19,7 +19,6 @@ The exit code is 1 when a repeat had a late frame, so it can guard a device run.
 """
 
 import json
-import os
 import socket
 import subprocess
 import sys
@@ -135,7 +134,7 @@ def main(argv):
     directory = tempfile.mkdtemp(prefix="frame-pacing-")
     path = options["--socket"]
     if run is not None:
-        path = os.path.join(directory, "control.sock")
+        path = str(Path(directory, "control.sock"))
         log = Path(directory, "app.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
         process = subprocess.Popen([run[0], "--gui", "--control", path, *run[1:]], stdout=log, stderr=subprocess.STDOUT)
     try:

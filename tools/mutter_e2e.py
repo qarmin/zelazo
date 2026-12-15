@@ -79,9 +79,9 @@ def apply_monitors(layout):
 
 class App:
     def __init__(self, binary, work, name, env, args=()) -> None:
-        self.socket = os.path.join(work, f"{name}.sock")
+        self.socket = str(Path(work, f"{name}.sock"))
         Path(self.socket).unlink(missing_ok=True)
-        with Path(os.path.join(work, f"{name}.log")).open("w") as log:
+        with Path(str(Path(work, f"{name}.log"))).open("w") as log:
             self.process = subprocess.Popen(
                 [binary, "--gui", "--control", self.socket, *args], stdout=log, stderr=subprocess.STDOUT, env=env
             )
