@@ -124,16 +124,10 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `PLR0912` (too-many-branches): 4 sites
 - `BLE001` (catch-exception-or-base-exception): 1 sites
 - `S324` (hashlib-insecure-hash-function): 1 sites
-- `EXE001` (non-executable-file-with-shebang): 1 sites
 - `S606` (start-process-with-no-shell): 1 sites
-- `SIM105` (suppressible-exception): 1 sites
 - `S311` (suspicious-non-cryptographic-random-usage): 1 sites
 - `S310` (suspicious-url-open-usage): 1 sites
-- `TRY300` (try-consider-else): 1 sites
 - `S110` (try-except-pass): 1 sites
-- `PLC3002` (unnecessary-direct-lambda-call): 1 sites
-- `ARG002` (unused-method-parameter): 1 sites
-- `F841` (unused-variable): 1 sites
 
 ## Python type checking
 

@@ -1,3 +1,4 @@
+import contextlib
 import json
 import re
 from pathlib import Path
@@ -24,10 +25,8 @@ for f in sorted(Path("results").glob("iced-*.json")):
     pres = sum(s["presented"] for s in st)
     prod = sum(s["produced"] for s in st)
     ld = ""
-    try:
+    with contextlib.suppress(OSError):
         ld = open(f.with_suffix(".load")).read().split("=")[-1].strip()
-    except OSError:
-        pass
     fi = main["frame_interval_ms"] if main else None
     print(
         f"{n:38s} cpu%={d['cpu_percent_of_one_core']:6.1f} rss={d['peak_rss_mib']:5.0f} frames={d['frames_total']:6d} fcpu_p50={main['frame_cpu_ms']['p50'] if main else '-'} int_p50/p95={(fi['p50'], fi['p95']) if fi else '-'} pres/prod={pres}/{prod} {'load_end=' + ld if ld else ''} {notes.get('load_ms', '')} {notes.get('filter_1m_ms', '')} {notes.get('sort_value_1m_ms', '')}"

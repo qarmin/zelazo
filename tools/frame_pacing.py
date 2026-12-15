@@ -32,9 +32,10 @@ def connect(path):
         try:
             connection = socket.socket(socket.AF_UNIX)
             connection.connect(path)
-            return connection
         except OSError:
             time.sleep(0.1)
+        else:
+            return connection
     raise SystemExit(f"no control socket at {path}")
 
 

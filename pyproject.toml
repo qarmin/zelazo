@@ -45,16 +45,10 @@ ignore = [
     "PLR0912",  # 4 sites at adoption, fix gradually (too-many-branches)
     "BLE001",  # 1 sites at adoption, fix gradually (catch-exception-or-base-exception)
     "S324",  # 1 sites at adoption, fix gradually (hashlib-insecure-hash-function)
-    "EXE001",  # 1 sites at adoption, fix gradually (non-executable-file-with-shebang)
     "S606",  # 1 sites at adoption, fix gradually (start-process-with-no-shell)
-    "SIM105",  # 1 sites at adoption, fix gradually (suppressible-exception)
     "S311",  # 1 sites at adoption, fix gradually (suspicious-non-cryptographic-random-usage)
     "S310",  # 1 sites at adoption, fix gradually (suspicious-url-open-usage)
-    "TRY300",  # 1 sites at adoption, fix gradually (try-consider-else)
     "S110",  # 1 sites at adoption, fix gradually (try-except-pass)
-    "PLC3002",  # 1 sites at adoption, fix gradually (unnecessary-direct-lambda-call)
-    "ARG002",  # 1 sites at adoption, fix gradually (unused-method-parameter)
-    "F841",  # 1 sites at adoption, fix gradually (unused-variable)
 ]
 
 [tool.ruff.lint.per-file-ignores]

@@ -217,7 +217,7 @@ class Frontend:
             return {"SPIKE_EGUI_RENDERER": "glow"}
         return {}
 
-    def parse(self, stdout: str, out: pathlib.Path, scenario: str) -> dict:
+    def parse(self, _stdout: str, out: pathlib.Path, scenario: str) -> dict:
         data = json.loads(out.read_text())
         phases = data.get("phases") or {}
         phase = (

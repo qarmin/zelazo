@@ -98,7 +98,8 @@ def bests(cells, scenario):
         return {}
 
     def pick(name, choose):
-        return (lambda values: choose(values) if values else None)([shown(c[name]) for c in ok if c[name] is not None])
+        values = [shown(c[name]) for c in ok if c[name] is not None]
+        return choose(values) if values else None
 
     return {"fps": pick("fps", min if scenario == "idle" else max), "cpu": pick("cpu", min), "rss": pick("rss", min)}
 

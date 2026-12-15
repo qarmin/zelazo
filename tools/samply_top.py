@@ -45,7 +45,7 @@ def main():
     if args.thread:
         threads = [t for t in threads if args.thread in (t.get("name"), t.get("processName"))]
     thread = max(threads, key=lambda t: t["samples"]["length"])
-    frames, stacks, natives = thread["frameTable"], thread["stackTable"], thread["nativeSymbols"]
+    frames, stacks = thread["frameTable"], thread["stackTable"]
     funcs = thread["funcTable"]
 
     def frame_name(frame):
