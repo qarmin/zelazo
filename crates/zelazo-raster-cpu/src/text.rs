@@ -1,0 +1,198 @@
+//! Text on the CPU: each glyph outline filled at its place. A text whose coverage is not linear (`Fuller`, `Lifted`)
+//! cannot be a plain fill, because the curve applies to the coverage before blending: its glyphs are drawn from small
+//! premultiplied pictures made from the outline's coverage, one per outline, fraction of a pixel and color.
+
+use std::sync::Arc;
+
+use rustc_hash::FxHashMap;
+use vello_cpu::{Pixmap, peniko::Fill};
+use zelazo_ir::{TextDecoration, TextPlacement};
+use zelazo_layout::Rect;
+use zelazo_scene::{Radii, SpanColor, glyph_color};
+use zelazo_text::{decoration_bars, glyph_origin};
+use zelazo_theme::{Color as ThemeColor, TextCoverage, TextRaster, Typography};
+
+use crate::{
+    boxes::fill,
+    coverage::{CoverageRaster, RasterPath},
+    paths::srgb,
+    pixel::{new_pixmap, premultiply_channel},
+    renderer::{CpuRenderer, Pass, Surface},
+};
+
+/// Passes an unused picture survives, and the bytes above which all are dropped.
+const KEEP_PASSES: u64 = 64;
+const MAX_BYTES: usize = 32 << 20;
+/// Pixels of margin around an outline's box so anti-aliasing is never cut.
+const MARGIN: i32 = 1;
+/// Largest side of a glyph picture; a bigger glyph is drawn as a plain fill.
+const MAX_SIDE: i32 = 512;
+
+type SpriteKey = (u64, u32, u32, u32, u32, u32, TextRaster, [u8; 4]);
+
+struct Sprite {
+    pixmap: Arc<Pixmap>,
+    left: i32,
+    top: i32,
+    used: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct Sprites {
+    kept: FxHashMap<SpriteKey, Option<Sprite>>,
+    bytes: usize,
+    pass: u64,
+    raster: CoverageRaster,
+}
+
+impl Sprites {
+    pub(crate) fn next_pass(&mut self) {
+        self.pass += 1;
+        if self.pass.is_multiple_of(KEEP_PASSES) {
+            let oldest = self.pass - KEEP_PASSES;
+            self.kept
+                .retain(|_, sprite| sprite.as_ref().is_none_or(|sprite| sprite.used >= oldest));
+            self.bytes = self.kept.values().flatten().map(|sprite| bytes(&sprite.pixmap)).sum();
+        }
+    }
+
+    fn get(&mut self, key: SpriteKey, path: &RasterPath, fraction: (f32, f32)) -> Option<(Arc<Pixmap>, i32, i32)> {
+        let pass = self.pass;
+        if !self.kept.contains_key(&key) {
+            if self.bytes > MAX_BYTES {
+                self.kept.clear();
+                self.bytes = 0;
+            }
+            let made = self.make(path, fraction, key.6.coverage, key.7);
+            self.bytes += made.as_ref().map_or(0, |sprite| bytes(&sprite.pixmap));
+            self.kept.insert(key, made);
+        }
+        let sprite = self.kept.get_mut(&key)?.as_mut()?;
+        sprite.used = pass;
+        Some((Arc::clone(&sprite.pixmap), sprite.left, sprite.top))
+    }
+
+    fn make(&mut self, path: &RasterPath, (fx, fy): (f32, f32), curve: TextCoverage, color: [u8; 4]) -> Option<Sprite> {
+        let [l, t, r, b] = path.bounds();
+        let (left, top) = ((l + fx).floor() as i32 - MARGIN, (t + fy).floor() as i32 - MARGIN);
+        let (right, bottom) = ((r + fx).ceil() as i32 + MARGIN, (b + fy).ceil() as i32 + MARGIN);
+        let (width, height) = (right - left, bottom - top);
+        if width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE {
+            return None;
+        }
+        let mut alpha = self.raster.render(
+            (width as u32, height as u32),
+            &[(path, (fx - left as f32, fy - top as f32))],
+        )?;
+        curve.apply_all(&mut alpha);
+        let mut pixmap = new_pixmap(width as u32, height as u32)?;
+        for (pixel, coverage) in pixmap
+            .data_as_u8_slice_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(&alpha)
+        {
+            let level = premultiply_channel(*coverage, color[3]);
+            *pixel = [
+                premultiply_channel(color[0], level),
+                premultiply_channel(color[1], level),
+                premultiply_channel(color[2], level),
+                level,
+            ];
+        }
+        pixmap.recompute_may_have_transparency();
+        Some(Sprite {
+            pixmap: Arc::new(pixmap),
+            left,
+            top,
+            used: self.pass,
+        })
+    }
+}
+
+fn bytes(pixmap: &Pixmap) -> usize {
+    pixmap.data_as_u8_slice().len()
+}
+
+impl CpuRenderer {
+    pub(crate) fn draw_text(
+        &mut self,
+        surface: &mut Surface<'_>,
+        (rect, wrap, placement, decoration): (Rect, Option<f32>, TextPlacement, TextDecoration),
+        (text, typography, raster): (&str, &Typography, TextRaster),
+        (color, spans): (ThemeColor, &[SpanColor]),
+        pass: &mut Pass<'_>,
+    ) {
+        let shaped = self
+            .text
+            .with(|engine| engine.shape_placed(text, typography, (rect.width, rect.height, wrap), placement));
+        let bars = decoration_bars(&shaped, (rect.x, rect.y), decoration);
+        let decorate = |surface: &mut Surface<'_>, under: bool| {
+            for bar in bars.iter().filter(|bar| bar.line.under_glyphs() == under) {
+                fill(
+                    surface,
+                    Rect::new(bar.x, bar.y, bar.width, bar.height),
+                    Radii::ZERO,
+                    color,
+                );
+            }
+        };
+        decorate(surface, true);
+        for run in &shaped.runs {
+            for glyph in &run.glyphs {
+                let color = glyph_color(color, spans, glyph.text);
+                let Some(outline) =
+                    self.outlines
+                        .get(&run.face, (glyph.id, run.font_size, raster.hinting), &mut pass.found)
+                else {
+                    continue;
+                };
+                let (x, y) = glyph_origin(rect.x + glyph.x, rect.y + glyph.y, raster.position);
+                let [left, top, right, bottom] = outline.bounds();
+                let inked = Rect::new(left + x, top + y, right - left, bottom - top);
+                if !shows(inked, surface.canvas.clip().rect(), surface.size()) {
+                    continue;
+                }
+                pass.stats.glyphs += 1;
+                if raster.coverage.is_linear() {
+                    surface
+                        .canvas
+                        .fill_path_at(&outline.path, (x, y), srgb(color), Fill::NonZero);
+                    continue;
+                }
+                let (whole_x, whole_y) = (x.floor(), y.floor());
+                let key = (
+                    run.face.id,
+                    run.face.index,
+                    glyph.id,
+                    run.font_size.to_bits(),
+                    (x - whole_x).to_bits(),
+                    (y - whole_y).to_bits(),
+                    raster,
+                    [color.r, color.g, color.b, color.a],
+                );
+                match self.sprites.get(key, &outline, (x - whole_x, y - whole_y)) {
+                    Some((pixmap, at_x, at_y)) => surface
+                        .canvas
+                        .draw_pixels(&pixmap, (whole_x as i32 + at_x, whole_y as i32 + at_y)),
+                    None => surface
+                        .canvas
+                        .fill_path_at(&outline.path, (x, y), srgb(color), Fill::NonZero),
+                }
+            }
+        }
+        decorate(surface, false);
+    }
+}
+
+/// Whether ink within `inked` can reach a pixel of the surface inside `clip`: anti-aliasing reaches at most the pixel
+/// an edge is in, so a pixel of room on each side.
+pub(crate) fn shows(inked: Rect, clip: Option<Rect>, (width, height): (u32, u32)) -> bool {
+    let room = Rect::new(inked.x - 1.0, inked.y - 1.0, inked.width + 2.0, inked.height + 2.0);
+    let surface = Rect::new(0.0, 0.0, width as f32, height as f32);
+    let meets = |other: Rect| {
+        room.x < other.right() && other.x < room.right() && room.y < other.bottom() && other.y < room.bottom()
+    };
+    meets(surface) && clip.is_none_or(meets)
+}

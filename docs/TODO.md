@@ -60,13 +60,12 @@ About 60 MiB above the CPU renderer at idle. `MemoryHints::MemoryUsage` is alrea
 
 ### Scrolling on the CPU renderer
 
-- Position-independent glyph coverage (always from the position rounded to 1/4 pixel) would give cache hits also at new positions, but it changes pixels: it needs a conscious refresh of the golden images, a decision for the maintainer.
-- `tree_wheel` gained almost nothing from the coverage cache; its cost is elsewhere and was not measured.
-- Rounded rectangles cannot share coverage across positions bit for bit (the path is built in absolute position); it would need building the path at (0, 0) with a shift and a `moves_exactly`-like condition, a small gain.
+- The CPU renderer no longer moves the pixels of a scrolled list (`repaint_scrolled` repaints the damaged regions); measure a scrolled list on the i.MX6 and bring the pixel moving back only if the repaint is too slow there.
+- A `WindowOptions` / `ZELAZO_` switch for `SimdLevel::Fastest` (the AVX2 / AVX-512 / NEON level, faster than the reference level but a level different in a few edge pixels) for windows that do not compare pixels with anything.
 
 ### Idle memory
 
-The CPU renderer keeps two copies of the frame (the tiny-skia pixmap and the softbuffer buffer), about 3.8 MiB at 1200x700, reclaimable only by drawing straight into the window buffer (changing the rasterizer's format from RGBA to 0RGB, a bigger piece of work).
+The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the softbuffer buffer), about 3.8 MiB at 1200x700, reclaimable only by drawing straight into the window buffer (changing the rasterizer's format from RGBA to 0RGB, a bigger piece of work).
 
 ### Measuring
 
@@ -75,6 +74,7 @@ The CPU renderer keeps two copies of the frame (the tiny-skia pixmap and the sof
 ## Devices
 
 - i.MX8 (GC7000L): not run yet (the test device is not usable); to check wgpu with the Vivante `libEGL` or Vulkan, and whether the full-screen copy of the persistent texture every frame (zelazo-gpu does not use wgpu 31 `present_with_damage` yet, `docs/EXTERNAL_DEPS.md` WG-1) costs more than drawing on a fill-bound GPU.
+- Verify: the vello_cpu renderer on the Cortex-A9 (armv7): `fearless_simd` has no 32-bit Arm level, so it runs scalar code, measured 1.6 to 2.8 times slower than tiny-skia's NEON in the spike (`EXTERNAL_DEPS.md` VC-2); measure a screen and a scrolled list there, and check the bytes against the x86_64 reference level.
 - Window modes (`fullscreen`, `borderless`, touch) not tried on Weston with a real touch screen (`docs/DECISIONS.md` 17).
 
 ## Look

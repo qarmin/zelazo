@@ -164,7 +164,7 @@ impl SoftPainter {
         size: (u32, u32),
         list: &DisplayList,
     ) -> Result<zelazo_raster_cpu::Frame, GpuError> {
-        let mut frame = zelazo_raster_cpu::Frame::from_rgba(size.0, size.1, rgba.to_vec())
+        let mut frame = zelazo_raster_cpu::Frame::from_rgba(size.0, size.1, rgba)
             .map_err(|error| GpuError::Surface(error.to_string()))?;
         let text = &self.text;
         self.overlay

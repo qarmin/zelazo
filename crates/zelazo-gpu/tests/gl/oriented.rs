@@ -19,7 +19,7 @@ fn frames_drawn_shrunk_are_sampled_from_the_level_the_cpu_samples() {
     let (commands, assets) = strided::every_level();
     let list = DisplayList::from_iter(commands);
     for mut bench in benches() {
-        let (result, _) = bench.against(&list, &assets, 1);
+        let (result, _) = bench.against(&list, &assets, 2);
         assert!(result.is_identical(), "{:?}: {result:?}", bench.level());
     }
 }

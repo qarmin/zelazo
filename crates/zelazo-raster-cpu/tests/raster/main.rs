@@ -6,6 +6,8 @@ use zelazo_text::SharedText;
 use zelazo_theme::{Color, Shadow, Theme};
 
 mod images;
+mod levels;
+mod regions;
 
 const BACKGROUND: Color = Color::rgb(20, 22, 26);
 const RED: Color = Color::rgb(255, 0, 0);
@@ -31,6 +33,14 @@ fn render(commands: Vec<Command>, width: u32, height: u32) -> zelazo_raster_cpu:
 
 fn px(frame: &Frame, x: u32, y: u32) -> [u8; 4] {
     frame.pixel(x, y).expect("inside the frame")
+}
+
+/// Levels of coverage `vello_cpu` puts on pixels that lie outside a curve (`EXTERNAL_DEPS.md` VC-14).
+const LEAK: u8 = 8;
+
+/// Whether two pixels differ by at most the leak in every channel.
+fn close(a: [u8; 4], b: [u8; 4]) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= LEAK)
 }
 
 const BG: [u8; 4] = [20, 22, 26, 255];
@@ -79,7 +89,7 @@ fn rounded_corners_cut_the_corner_and_stay_symmetric() {
         let (a, b) = (px(&frame, 10 + offset, 10), px(&frame, 49 - offset, 10));
         assert!(
             a.iter().zip(b).all(|(l, r)| l.abs_diff(r) <= 24),
-            "row 10 mirrored at {offset}: {a:?} {b:?} (tiny-skia's supersampling is not exactly mirrored)"
+            "row 10 mirrored at {offset}: {a:?} {b:?} (the rasterizer's coverage is not exactly mirrored)"
         );
     }
 }

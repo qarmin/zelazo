@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use tiny_skia::Pixmap;
+use vello_cpu::Pixmap;
+
+use crate::pixel::{demultiply, new_pixmap, pixmap_from_bytes, premultiply};
 
 /// Largest side of a surface; keeps a typo like 1e9 from asking for terabytes.
 pub const MAX_SIDE: u32 = 16_384;
@@ -34,9 +36,15 @@ pub enum RenderError {
 }
 
 /// Pixels of one rendered window: 8-bit RGBA, alpha premultiplied, row by row from the top-left.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Frame {
     pixmap: Pixmap,
+}
+
+impl PartialEq for Frame {
+    fn eq(&self, other: &Self) -> bool {
+        self.width() == other.width() && self.height() == other.height() && self.data() == other.data()
+    }
 }
 
 impl Frame {
@@ -45,41 +53,40 @@ impl Frame {
         if width > MAX_SIDE || height > MAX_SIDE {
             return Err(invalid);
         }
-        Pixmap::new(width, height).map(|pixmap| Self { pixmap }).ok_or(invalid)
+        new_pixmap(width, height).map(|pixmap| Self { pixmap }).ok_or(invalid)
     }
 
     /// A frame from tightly packed premultiplied RGBA rows, such as pixels read back from a GPU target.
-    pub fn from_rgba(width: u32, height: u32, data: Vec<u8>) -> Result<Self, RenderError> {
+    pub fn from_rgba(width: u32, height: u32, data: impl AsRef<[u8]>) -> Result<Self, RenderError> {
         let invalid = RenderError::InvalidSize { width, height };
         if width > MAX_SIDE || height > MAX_SIDE {
             return Err(invalid);
         }
-        tiny_skia::IntSize::from_wh(width, height)
-            .and_then(|size| Pixmap::from_vec(data, size))
+        pixmap_from_bytes(width, height, data.as_ref())
             .map(|pixmap| Self { pixmap })
             .ok_or(invalid)
     }
 
     pub fn width(&self) -> u32 {
-        self.pixmap.width()
+        u32::from(self.pixmap.width())
     }
 
     pub fn height(&self) -> u32 {
-        self.pixmap.height()
+        u32::from(self.pixmap.height())
     }
 
     pub fn data(&self) -> &[u8] {
-        self.pixmap.data()
+        self.pixmap.data_as_u8_slice()
     }
 
-    /// tiny-skia indexes `y * width + x` without checking `x`, so the bounds are checked here.
     pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
         if x >= self.width() || y >= self.height() {
             return None;
         }
-        self.pixmap
-            .pixel(x, y)
-            .map(|pixel| [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()])
+        let at = (y as usize * self.width() as usize + x as usize) * 4;
+        self.data()
+            .get(at..at + 4)
+            .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
     }
 
     pub(crate) fn pixmap(&self) -> &Pixmap {
@@ -92,15 +99,13 @@ impl Frame {
 
     pub fn to_png(&self) -> Result<Vec<u8>, RenderError> {
         let data = self
-            .pixmap
-            .pixels()
+            .data()
+            .as_chunks::<4>()
+            .0
             .iter()
-            .flat_map(|pixel| {
-                let color = pixel.demultiply();
-                [color.red(), color.green(), color.blue(), color.alpha()]
-            })
+            .flat_map(|pixel| demultiply(*pixel))
             .collect();
-        imagia::Image::from_u8(self.pixmap.width(), self.pixmap.height(), imagia::ColorType::Rgba, data)
+        imagia::Image::from_u8(self.width(), self.height(), imagia::ColorType::Rgba, data)
             .and_then(|image| image.encode(imagia::Encode::Png))
             .map_err(|error| RenderError::Png(error.to_string()))
     }
@@ -114,11 +119,10 @@ impl Frame {
         let (width, height) = (image.width(), image.height());
         let mut data = image.into_rgba8();
         for pixel in data.as_chunks_mut::<4>().0 {
-            let color = tiny_skia::ColorU8::from_rgba(pixel[0], pixel[1], pixel[2], pixel[3]).premultiply();
-            *pixel = [color.red(), color.green(), color.blue(), color.alpha()];
+            *pixel = premultiply(*pixel);
         }
-        let size = tiny_skia::IntSize::from_wh(width, height).ok_or_else(|| png_error("empty picture".to_owned()))?;
-        let pixmap = Pixmap::from_vec(data, size).ok_or_else(|| png_error("inconsistent pixel data".to_owned()))?;
+        let pixmap =
+            pixmap_from_bytes(width, height, &data).ok_or_else(|| png_error("inconsistent pixel data".to_owned()))?;
         Ok(Self { pixmap })
     }
 
@@ -138,15 +142,15 @@ impl Frame {
             right.checked_sub(x).filter(|w| *w > 0).ok_or_else(outside)?,
             bottom.checked_sub(y).filter(|h| *h > 0).ok_or_else(outside)?,
         );
-        let rect = tiny_skia::IntRect::from_xywh(
-            i32::try_from(x).map_err(|_| outside())?,
-            i32::try_from(y).map_err(|_| outside())?,
-            visible_width,
-            visible_height,
-        )
-        .ok_or_else(outside)?;
-        self.pixmap
-            .clone_rect(rect)
+        let (x, y) = (x as usize, y as usize);
+        let (visible_width, visible_height) = (visible_width as usize, visible_height as usize);
+        let stride = self.width() as usize * 4;
+        let mut data = Vec::with_capacity(visible_width * visible_height * 4);
+        for row in y..y + visible_height {
+            let start = row * stride + x * 4;
+            data.extend_from_slice(self.data().get(start..start + visible_width * 4).ok_or_else(outside)?);
+        }
+        pixmap_from_bytes(visible_width as u32, visible_height as u32, &data)
             .map(|pixmap| Self { pixmap })
             .ok_or_else(outside)
     }
@@ -182,7 +186,7 @@ mod tests {
     fn new_frames_are_transparent_black_and_png_round_trips_opaque_pixels() {
         let mut frame = Frame::new(2, 2).unwrap();
         assert_eq!(frame.pixel(0, 0), Some([0, 0, 0, 0]));
-        frame.pixmap_mut().fill(tiny_skia::Color::from_rgba8(10, 20, 30, 255));
+        crate::pixel::fill_pixmap(frame.pixmap_mut(), [10, 20, 30, 255]);
         let decoded = Frame::from_png(&frame.to_png().unwrap()).unwrap();
         assert_eq!(decoded, frame);
         assert_eq!(decoded.pixel(1, 1), Some([10, 20, 30, 255]));
@@ -192,7 +196,7 @@ mod tests {
     #[test]
     fn crop_copies_a_region_and_cuts_one_that_sticks_out() {
         let mut frame = Frame::new(4, 3).unwrap();
-        frame.pixmap_mut().fill(tiny_skia::Color::from_rgba8(1, 2, 3, 255));
+        crate::pixel::fill_pixmap(frame.pixmap_mut(), [1, 2, 3, 255]);
         let part = frame.crop(1, 1, 2, 2).unwrap();
         assert_eq!(
             (part.width(), part.height(), part.pixel(0, 0)),

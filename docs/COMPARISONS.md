@@ -19,7 +19,7 @@ A caveat that applies to the whole: the numbers for other toolkits that are not 
 
 | | model | renderer | for what |
 | --- | --- | --- | --- |
-| **zelazo** | own core built from blocks: IR (a tree of nodes with ids), taffy, parley, display list; widgets as functions returning `Element` | tiny-skia (reference CPU), wgpu (one instanced pass) and glow (OpenGL ES 2.0/3.0, OpenGL 3.3), both GPU renderers verified against the CPU | desktop-first, testable by AI (`tree.json`, screenshots, control by `id`), large lists, editors, many video streams |
+| **zelazo** | own core built from blocks: IR (a tree of nodes with ids), taffy, parley, display list; widgets as functions returning `Element` | vello_cpu (reference CPU), wgpu (one instanced pass) and glow (OpenGL ES 2.0/3.0, OpenGL 3.3), both GPU renderers verified against the CPU | desktop-first, testable by AI (`tree.json`, screenshots, control by `id`), large lists, editors, many video streams |
 | **egui** 0.37 | immediate mode, the whole UI built every frame | wgpu (default since 0.34) or glow (OpenGL) | tools, editors, quick prototypes, a device application (150 screens) |
 | **iced** 0.14 | Elm: state, `update`, `view` | wgpu or tiny-skia (CPU) | desktop applications, COSMIC (libcosmic) |
 | **Slint** 1.18 | declarative DSL `.slint` + glue in Rust | femtovg (GL), Skia (GL/Vulkan/Metal/D3D/software), software, femtovg-wgpu | embedded and desktop, the most widgets out of the box |
@@ -701,7 +701,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 - Shaping and line breaking: Parley 0.13 (`crates/zelazo-text/src/engine.rs`); whole-pixel advances option (`TextAdvances::Pixel`, `crates/zelazo-text/src/pixel.rs`).
 - Caches (`crates/zelazo-text/src/cache.rs:17-105`): two-generation `TextCache` keyed by (style key, text) with borrowed-text lookups; a "turn" (drop the old generation) at `end_frame` after 8192 new entries (`cache.rs:9`), or at `CACHE_LIMIT = 65536` without frames (`engine.rs:29`). Separate caches: `shaped` (StyleKey, width), `widths`, `carets`, `placed` (StyleKey, box w/h bits, placement bits), `elided` (`engine.rs:89-97`). `StyleKey` = family, size bits, weight, line height, letter spacing, italic, advances (`engine.rs:43-70`; a named family clones its `String` per lookup).
 - One engine behind a `Mutex` (`SharedText(Arc<Mutex<TextEngine>>)`, `crates/zelazo-text/src/measure.rs:11-20`), shared by the view (carets), layout (measure), the missing-glyph check and the GPU renderer on the render thread (`shape_placed` per changed text command, `crates/zelazo-gpu/src/scene/instances/mod.rs:299-300`).
-- Glyph rasterization: skrifa outlines (hinting per `TextRaster::hinting`, hinting instances shared per face/size) -> tiny-skia `Mask::fill_path` with anti-aliasing -> coverage curve applied (`crates/zelazo-gpu/src/scene/atlas.rs:85-123`); the same rasterizer as the CPU renderer so edges match.
+- Glyph rasterization: skrifa outlines (hinting per `TextRaster::hinting`, hinting instances shared per face/size) -> vello_cpu path fill with anti-aliasing -> coverage curve applied (`crates/zelazo-gpu/src/scene/atlas.rs:85-123`); the same rasterizer as the CPU renderer so edges match.
 - Subpixel positioning: `GLYPH_STEPS = (4, 1)`: quarter pixels across, whole pixels down (`crates/zelazo-text/src/outline.rs:78`); the glyph quad itself lands on whole pixels (`instances/mod.rs:166-171, 322-341`), so glyph quads qualify for the fast shader class.
 - Atlas: one 2048x2048 single-channel texture (`ATLAS_SIDE`, `crates/zelazo-gpu/src/scene/mod.rs:22-23`; `LUMINANCE` on GLES2, `R8` on GLES3/GL, `crates/zelazo-gpu/src/gl/mod.rs:72-81`), 4 MiB, NEAREST sampling (`crates/zelazo-gpu/src/gl/scene.rs:201`). Shelf packer with 1 px padding (`atlas.rs:10-50`), `FxHashMap<GlyphKey, Option<Slot>>` (key: face id, face index, glyph id, size bits, step_x, step_y, raster). No growth and no per-glyph eviction: when full the atlas is cleared and the frame rebuilt once; on the second failure glyphs are dropped for that frame (`gl/scene.rs:248-286`, `atlas.rs:151-154`). Each new glyph is one `glTexSubImage2D` (`gl/scene.rs:84-101`).
 - Missing glyph check every frame (`crates/zelazo-raster-cpu/src/glyphs.rs:34-103`): every text command not shared by `Arc` with the last list and whose hash is not in the "complete" set is shaped again and checked for `.notdef`; diagnostics `W-RENDER-004`.
@@ -753,7 +753,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 - `Instance` = 5 x vec4 f32 = 80 bytes: `bounds` (pixels covered), `shape` (box of the distance field, or atlas corner), `clip` (l,t,r,b), `color` (premultiplied), `params` (radius / stroke width / blur sigma, kind, square-corner bits, packed extras) (`instances/mod.rs:27-41`). Kinds: FILL 0, STROKE 1, SHADOW 2, GLYPH 3, MEDIA 4, SEGMENT 5, TRIANGLE 6, GRADIENT 7 (`instances/mod.rs:12-19`).
 - Fill/stroke: rounded-box SDF, coverage `clamp(0.5 - d)` (analytic AA, a 1 px ramp) on straight edges and the area under the arc in eight columns on a corner pixel, stroke = outer minus inner box (`crates/zelazo-gpu/src/gl/scene.frag:35-62, 225-241`); per-corner square bits.
 - Shadow: one quad over the blurred extent, Gaussian approximated by 8 samples of an erf-based row integral (`scene.frag:64-97`); CPU uses an integer box blur (`crates/zelazo-raster-cpu/src/shadow.rs`).
-- Gradient: one quad per pair of neighbouring stops, colours and angle packed into float params, unpremultiplied interpolation like tiny-skia (`instances/mod.rs:114-152`, `scene.frag:186-215`).
+- Gradient: one quad per pair of neighbouring stops, colours and angle packed into float params, unpremultiplied interpolation like vello_cpu (`instances/mod.rs:114-152`, `scene.frag:186-215`).
 - Polyline: one capsule quad per segment (axis-aligned bounding quad of the capsule), coverage from the distance to the segment with egui-like feathering; a line thinner than 1 px is 1 px wide with its width as opacity; a segment adds at a joint only what lifts it to the larger coverage of it and the segment before, as the reference takes the larger (`crates/zelazo-gpu/src/scene/shapes.rs:1-12`, `scene.frag:140-169`, `crates/zelazo-scene/src/stroke.rs`).
 - Polygon: ear clipping on the CPU once per command hash, cached in `PolygonCache` (dropped when unused for a frame), one quad per triangle with edge coverage only on outline edges (`shapes.rs:14-143`, `scene.frag:101-136`).
 - Text: one quad per visible glyph (G4); decoration bars as FILL quads.
@@ -1183,11 +1183,11 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **What it does**
-- `Renderer` (`crates/zelazo-shell/src/options.rs:27-68`): `Auto` (default), `Gpu` (wgpu), `Glow`, `Cpu` (tiny-skia frame into softbuffer), `CpuGl` (tiny-skia frame uploaded to a GL texture by glow); `ZELAZO_RENDERER=cpu|cpu-gl|gpu|wgpu|glow` overrides only `Auto` (`options.rs:50-57`).
+- `Renderer` (`crates/zelazo-shell/src/options.rs:27-68`): `Auto` (default), `Gpu` (wgpu), `Glow`, `Cpu` (vello_cpu frame into softbuffer), `CpuGl` (vello_cpu frame uploaded to a GL texture by glow); `ZELAZO_RENDERER=cpu|cpu-gl|gpu|wgpu|glow` overrides only `Auto` (`options.rs:50-57`).
 - `Auto` order (`crates/zelazo-shell/src/gfx.rs:57-180`, `wgpu_painter.rs:21-93`): wgpu (Vulkan, GL, ...) -> if no adapter, or the adapter is known to leave the window blank (Vivante GL, `gpu.blank_window()`), glow -> CPU. A wgpu surface with only sRGB formats keeps the CPU frame presented through `FramePresenter` (`wgpu_painter.rs:63-69`).
 - glow levels tried in order GLES 3.0, desktop GL 3.3, GLES 2.0 (`GlLevel::ALL`), each must create a context and build the programs (`glow.rs:40-60`); `ZELAZO_GL_API=gles3|gl|gles2` forces one. EGL only (glutin), Linux/BSD.
 - Cargo features: `zelazo-shell` `default = ["wgpu", "glow", "wayland-csd", "live"]` (`accessibility` is opt-in), `wgpu = ["zelazo-gpu/wgpu"]`, `glow = ["zelazo-gpu/glow"]` (`crates/zelazo-shell/Cargo.toml`); `zelazo-gpu` `wgpu = ["dep:wgpu", "dep:pollster"]`, `glow = ["dep:glow", "dep:glutin", "dep:raw-window-handle"]`; the CPU renderer is always built. Asking for a renderer not built fails with an error naming the feature (`gfx.rs:108-111, 149-162, 233-237`). wgpu 30 with vulkan, gles, dx12, metal backends.
-- CPU renderer: tiny-skia 0.12 with the HQ pipeline forced (`crates/zelazo-raster-cpu/src/renderer.rs:358-362`); its Cargo.toml enables the `simd` feature (`crates/zelazo-raster-cpu/Cargo.toml:14`; `docs/ARCHITECTURE.md` still says "without SIMD").
+- CPU renderer: vello_cpu 0.5 at the `Reference` SIMD level (`crates/zelazo-raster-cpu/src/level.rs`, `canvas.rs`); decision 71 in `docs/DECISIONS.md`, numbers in `docs/results/VELLO_CPU_SPIKE.md`.
 
 **Device** wgpu GL on Vivante leaves the window blank, so `Auto` ends on glow; GLES2 is what i.MX6 gets in practice (measurements above are glow GLES2 with `GPU_VIV_EXT_RESOLVE=0`).
 
@@ -1276,7 +1276,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 | G1 Scheduling | winit Wait; redraw on change; one frame in flight on render thread |
 | G2 UI build | Retained Elm view rebuilt per message; keys; memo moves subtrees |
 | G3 Layout | taffy on own tree; digest changes; answer memo; touched placement |
-| G4 Text | Parley shaping, 2-gen caches, skrifa+tiny-skia glyphs, 2048 R8 atlas, clear-all |
+| G4 Text | Parley shaping, 2-gen caches, skrifa+vello_cpu glyphs, 2048 R8 atlas, clear-all |
 | G5 Shapes | One 80 B quad per shape; analytic SDF coverage per pixel |
 | G6 Clipping | Per-fragment soft clip; vertex clamp for fast quads; no scissor |
 | G7 Images | Named assets, lazy PNG/SVG, one texture per source, GPU YUV |

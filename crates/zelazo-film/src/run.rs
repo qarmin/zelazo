@@ -248,7 +248,7 @@ fn put<V, A>(script: &Script<V, A>, output: &mut Output, frames: &[Arc<Frame>], 
         return encoder.push(picture);
     }
     let path = suffixed(&output.path.with_extension("png"), &format!("{moment:06}ms"));
-    zelazo_raster_cpu::Frame::from_rgba(width, height, picture.to_vec())
+    zelazo_raster_cpu::Frame::from_rgba(width, height, picture)
         .and_then(|frame| frame.save_png(&path))
         .map_err(|error| FilmError::Render(error.to_string()))?;
     output.pictures.push(path);

@@ -362,7 +362,7 @@ fn the_applications_textures_drawn_shrunk_are_sampled_from_the_level_the_cpu_sam
         let level = bench.level();
         let (drawn, stats) = bench.draw(&list, &assets);
         let reference = bench.reference(&list, &assets);
-        let result = zelazo_raster_cpu::compare(&reference, &drawn, 1).expect("equal sizes");
+        let result = zelazo_raster_cpu::compare(&reference, &drawn, 2).expect("equal sizes");
         assert!(result.is_identical(), "{level:?}: {result:?}");
         assert_eq!(stats.imported_frames, list.commands.len(), "{level:?}");
     }

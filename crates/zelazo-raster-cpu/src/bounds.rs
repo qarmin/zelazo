@@ -138,7 +138,9 @@ impl KeptBounds {
     }
 }
 
-/// The clip a command is drawn under: its own clip cut by the repaint region; `None` when nothing is left of it.
+/// The clip a command is drawn under: its own clip, not cut by the repaint region (the picture of a region is the part
+/// of a full render, so a clip that the region cut would add edges the full render does not have); `None` when nothing
+/// of it is left in the region.
 /// A text is also cut to its bounds: its lines may reach past its box (a label squeezed narrower than it was
 /// measured wraps into one line more), and what a command paints outside its bounds no repaint of a region knows of.
 pub(crate) fn effective_clip(command: &Command, region: Option<Rect>) -> Option<Option<Rect>> {
@@ -147,8 +149,8 @@ pub(crate) fn effective_clip(command: &Command, region: Option<Rect>) -> Option<
         _ => command.clip,
     };
     match (clip, region) {
-        (Some(clip), Some(region)) => clip.intersect(region).map(Some),
-        (clip, region) => Some(clip.or(region)),
+        (Some(clip), Some(region)) => clip.intersect(region).map(|_| Some(clip)),
+        (clip, _) => Some(clip),
     }
 }
 

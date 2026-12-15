@@ -1,22 +1,25 @@
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
-use tiny_skia::{BlendMode, Color, FillRule, Mask, Paint, Pixmap, Transform};
-use zelazo_ir::{Diagnostics, MediaFit, Sampling, TextDecoration, TextPlacement};
+use vello_cpu::{Level, Pixmap, peniko::Fill};
+use zelazo_ir::{Diagnostics, MediaFit, Sampling};
 use zelazo_layout::Rect;
-use zelazo_scene::{Assets, Command, DisplayList, ImageLevels, Op, Radii, SpanColor, glyph_color, video_level};
-use zelazo_text::{SharedText, decoration_bars, glyph_origin};
-use zelazo_theme::{Color as ThemeColor, TextRaster, Typography};
+use zelazo_scene::{Assets, Command, DisplayList, ImageLevels, Op, Radii, Scroll, video_level};
+use zelazo_text::SharedText;
+use zelazo_theme::Color as ThemeColor;
 
 use crate::{
     bounds::{KeptBounds, effective_clip, pixel_aligned, reach_of},
     boxes::{draw_shadow, fill, stroke},
+    canvas::Canvas,
     clip::Clip,
-    coverage::{CoverageCache, GlyphKey, RingKey, ShapeKey, moves_exactly},
     frame::{Frame, RenderError},
+    level::SimdLevel,
     lines::draw_line,
-    media::{Pixels, ScaledImages, draw_media},
+    media::{Pictures, Pixels, draw_media},
     outlines::Outlines,
-    shapes::{gradient_paint, polyline_path, rounded_corners},
+    paths::{gradient, polyline_path, rounded_corners, srgb},
+    pixel::{fill_pixmap, premultiply},
+    text::Sprites,
     turned::TurnedPictures,
     video::{VideoScaling, draw_nearest},
 };
@@ -37,35 +40,52 @@ pub struct Rendered {
     pub stats: RenderStats,
 }
 
-/// Draws display lists with tiny-skia, one pixel at a time the same way on every machine (no SIMD, no system fonts).
+/// Draws display lists with `vello_cpu`, the same pixels on every machine (no system fonts).
 pub struct CpuRenderer {
     pub(crate) text: SharedText,
     pub(crate) outlines: Outlines,
-    coverage: CoverageCache<GlyphKey>,
-    shapes: CoverageCache<ShapeKey>,
-    rings: CoverageCache<RingKey>,
-    scaled: ScaledImages,
+    pub(crate) sprites: Sprites,
+    pictures: Pictures,
     levels: ImageLevels,
+    pub(crate) level: Level,
+    canvas: Option<Canvas>,
+    /// The canvas a backdrop draws what lies under it with, kept for the next one.
+    pub(crate) spare_canvas: Option<Canvas>,
     /// The frame a backdrop draws what lies under it into, kept for the next one.
     pub(crate) spare_under: Option<Pixmap>,
-    spare_mask: Option<Mask>,
     bounds: KeptBounds,
     video_scaling: VideoScaling,
     /// The last video frame scaled by nearest pixels, its buffer reused.
-    scaled_video: Option<Pixmap>,
+    scaled_video: Option<Arc<Pixmap>>,
     turned: TurnedPictures,
 }
 
 pub(crate) struct Surface<'a> {
     pub(crate) pixmap: &'a mut Pixmap,
-    pub(crate) clip: Clip,
+    pub(crate) canvas: &'a mut Canvas,
     pub(crate) region: Option<Rect>,
+}
+
+impl Surface<'_> {
+    pub(crate) fn size(&self) -> (u32, u32) {
+        (u32::from(self.pixmap.width()), u32::from(self.pixmap.height()))
+    }
+
+    pub(crate) fn extent(&self) -> Rect {
+        let (width, height) = self.size();
+        Rect::new(0.0, 0.0, width as f32, height as f32)
+    }
+
+    /// Rasterizes what was drawn onto the pixmap.
+    pub(crate) fn sync(&mut self) {
+        self.canvas.flush(self.pixmap);
+    }
 }
 
 pub(crate) struct Pass<'a> {
     pub(crate) assets: &'a dyn Assets,
     pub(crate) found: Diagnostics,
-    stats: RenderStats,
+    pub(crate) stats: RenderStats,
     /// What a backdrop draws what lies under it over.
     pub(crate) background: ThemeColor,
 }
@@ -86,18 +106,29 @@ impl CpuRenderer {
         Self {
             text: text.clone(),
             outlines: Outlines::default(),
-            coverage: CoverageCache::default(),
-            shapes: CoverageCache::default(),
-            rings: CoverageCache::even_odd(),
-            scaled: ScaledImages::default(),
+            sprites: Sprites::default(),
+            pictures: Pictures::default(),
             levels: ImageLevels::default(),
+            level: SimdLevel::default().level(),
+            canvas: None,
+            spare_canvas: None,
             spare_under: None,
-            spare_mask: None,
             bounds: KeptBounds::default(),
             video_scaling: VideoScaling::default(),
             scaled_video: None,
             turned: TurnedPictures::new(text),
         }
+    }
+
+    /// The SIMD level to rasterize with; the reference one by default, which gives the same bytes on every machine.
+    pub fn set_simd(&mut self, simd: SimdLevel) {
+        self.level = simd.level();
+        self.canvas = None;
+        self.spare_canvas = None;
+    }
+
+    pub(crate) fn level(&self) -> Level {
+        self.level
     }
 
     /// How video frames are scaled into their boxes; bilinear, the reference, by default.
@@ -114,17 +145,11 @@ impl CpuRenderer {
         assets: &dyn Assets,
     ) -> Result<Rendered, RenderError> {
         let mut frame = Frame::new(width, height)?;
-        frame.pixmap_mut().fill(skia_color(background));
+        fill_pixmap(frame.pixmap_mut(), premultiply(color_bytes(background)));
         let mut pass = Pass::new(assets, background);
         self.turned.begin_frame();
-        let mut surface = Surface {
-            pixmap: frame.pixmap_mut(),
-            clip: Clip::reusing(self.spare_mask.take()),
-            region: None,
-        };
         self.bounds.note(list);
-        self.draw_all(&mut surface, list, &mut pass, 0);
-        self.spare_mask = surface.clip.into_spare();
+        self.draw_whole(frame.pixmap_mut(), list, &mut pass, 0);
         Ok(Rendered {
             frame,
             diagnostics: pass.found,
@@ -146,6 +171,8 @@ impl CpuRenderer {
         self.turned.begin_frame();
         let (width, height) = (frame.width(), frame.height());
         self.bounds.note(list);
+        self.begin_pass();
+        let mut canvas = self.canvas.take().unwrap_or_else(|| Canvas::new(self.level));
         for region in regions
             .iter()
             .filter_map(|region| pixel_aligned(*region, width, height))
@@ -157,39 +184,63 @@ impl CpuRenderer {
                 clear_region(frame.pixmap_mut(), region, background);
             }
             pass.stats.skipped += first.unwrap_or(0);
+            canvas.begin_region(region, (width, height));
             let mut surface = Surface {
                 pixmap: frame.pixmap_mut(),
-                clip: Clip::reusing(self.spare_mask.take()),
+                canvas: &mut canvas,
                 region: Some(region),
             };
-            self.draw_all(&mut surface, list, &mut pass, first.unwrap_or(0));
-            self.spare_mask = surface.clip.into_spare();
+            self.draw_with(&mut surface, list, &mut pass, first.unwrap_or(0));
+            surface.sync();
         }
+        self.canvas = Some(canvas);
         (pass.found, pass.stats)
+    }
+
+    /// `repaint`, for a frame showing `previous` with the `scroll` of what moved: the pixels are not moved but the
+    /// regions painted again.
+    pub fn repaint_scrolled(
+        &mut self,
+        frame: &mut Frame,
+        (_, list): (&DisplayList, &DisplayList),
+        (regions, _): (&[Rect], Option<Scroll>),
+        background: ThemeColor,
+        assets: &dyn Assets,
+    ) -> (Diagnostics, RenderStats) {
+        self.repaint(frame, list, regions, background, assets)
     }
 
     /// Draws `list` over what `frame` already shows, nothing cleared.
     pub fn draw_over(&mut self, frame: &mut Frame, list: &DisplayList, assets: &dyn Assets) -> RenderStats {
         let mut pass = Pass::new(assets, ThemeColor::rgba(0, 0, 0, 0));
         self.turned.begin_frame();
-        let mut surface = Surface {
-            pixmap: frame.pixmap_mut(),
-            clip: Clip::reusing(self.spare_mask.take()),
-            region: None,
-        };
         self.bounds.note(list);
-        self.draw_all(&mut surface, list, &mut pass, 0);
-        self.spare_mask = surface.clip.into_spare();
+        self.draw_whole(frame.pixmap_mut(), list, &mut pass, 0);
         pass.stats
     }
 
-    /// Draws the commands of `list` from the one at `first` on.
-    fn draw_all(&mut self, surface: &mut Surface<'_>, list: &DisplayList, pass: &mut Pass<'_>, first: usize) {
-        self.coverage.next_pass();
-        self.shapes.next_pass();
-        self.rings.next_pass();
-        self.scaled.next_pass();
+    fn draw_whole(&mut self, pixmap: &mut Pixmap, list: &DisplayList, pass: &mut Pass<'_>, first: usize) {
+        self.begin_pass();
+        let mut canvas = self.canvas.take().unwrap_or_else(|| Canvas::new(self.level));
+        let size = (u32::from(pixmap.width()), u32::from(pixmap.height()));
+        canvas.begin_surface(size);
+        let mut surface = Surface {
+            pixmap,
+            canvas: &mut canvas,
+            region: None,
+        };
+        self.draw_with(&mut surface, list, pass, first);
+        surface.sync();
+        self.canvas = Some(canvas);
+    }
+
+    fn begin_pass(&mut self) {
+        self.sprites.next_pass();
+        self.pictures.next_pass();
         self.levels.next_pass();
+    }
+
+    fn draw_with(&mut self, surface: &mut Surface<'_>, list: &DisplayList, pass: &mut Pass<'_>, first: usize) {
         let bounds = std::mem::take(&mut self.bounds);
         self.draw_range(surface, (list, &bounds), pass, first..list.commands.len());
         self.bounds = bounds;
@@ -241,13 +292,13 @@ impl CpuRenderer {
     fn draw(&mut self, surface: &mut Surface<'_>, command: &Command, pass: &mut Pass<'_>) {
         match &command.op {
             Op::Shadow { rect, radii, shadow } => draw_shadow(surface, *rect, *radii, shadow),
-            Op::Fill { rect, radii, color } => fill(surface, &mut self.shapes, *rect, *radii, *color),
+            Op::Fill { rect, radii, color } => fill(surface, *rect, *radii, *color),
             Op::Stroke {
                 rect,
                 radii,
                 width,
                 color,
-            } => stroke(surface, &mut self.rings, (*rect, *radii, *width), *color),
+            } => stroke(surface, (*rect, *radii, *width), *color),
             Op::Text {
                 rect,
                 wrap,
@@ -278,7 +329,7 @@ impl CpuRenderer {
                     surface,
                     (*rect, *tint, MediaFit::Fill, *sampling),
                     image.as_deref().map(Pixels::of_image).as_ref(),
-                    (command, Some((&mut self.scaled, source.as_str()))),
+                    (command, Some(&mut self.pictures)),
                     pass,
                 );
             }
@@ -323,13 +374,7 @@ impl CpuRenderer {
                 dash,
                 color,
                 ..
-            } => draw_line(
-                surface.pixmap,
-                &mut surface.clip,
-                (points, breaks, *closed),
-                (*width, *cap, *dash),
-                skia_color(*color),
-            ),
+            } => draw_line(surface, (points, breaks, *closed), (*width, *cap, *dash), *color),
             // Drawn by `draw_backdrop`, which needs the commands before it.
             Op::Backdrop { .. } => {}
             Op::Gradient {
@@ -339,26 +384,14 @@ impl CpuRenderer {
                 angle,
                 shape,
             } => {
-                let stops: Vec<Color> = stops.iter().map(|stop| skia_color(*stop)).collect();
-                let paint = gradient_paint(*rect, &stops, (*angle, *shape));
-                if let (Some(path), Some(paint)) = (rounded_corners(*rect, *radii), paint) {
-                    let mask = surface.clip.mask_around(*rect);
-                    surface
-                        .pixmap
-                        .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), mask);
+                if let Some(path) = rounded_corners(*rect, *radii) {
+                    let paint = gradient(*rect, stops, (*angle, *shape));
+                    surface.canvas.fill_path(&path, paint, Fill::NonZero);
                 }
             }
             Op::Polygon { points, color, .. } => {
                 if let Some(path) = polyline_path(points, true) {
-                    let bounds = path.bounds();
-                    let area = Rect::new(bounds.x(), bounds.y(), bounds.width(), bounds.height());
-                    surface.pixmap.fill_path(
-                        &path,
-                        &solid(*color),
-                        FillRule::Winding,
-                        Transform::identity(),
-                        surface.clip.mask_around(area),
-                    );
+                    surface.canvas.fill_path(&path, srgb(*color), Fill::NonZero);
                 }
             }
             Op::Turned { rect, .. } => {
@@ -385,118 +418,32 @@ impl CpuRenderer {
             }
         }
     }
-
-    fn draw_text(
-        &mut self,
-        surface: &mut Surface<'_>,
-        (rect, wrap, placement, decoration): (Rect, Option<f32>, TextPlacement, TextDecoration),
-        (text, typography, raster): (&str, &Typography, TextRaster),
-        (color, spans): (ThemeColor, &[SpanColor]),
-        pass: &mut Pass<'_>,
-    ) {
-        let shaped = self
-            .text
-            .with(|engine| engine.shape_placed(text, typography, (rect.width, rect.height, wrap), placement));
-        let bars = decoration_bars(&shaped, (rect.x, rect.y), decoration);
-        let mut decorate = |surface: &mut Surface<'_>, under: bool| {
-            for bar in bars.iter().filter(|bar| bar.line.under_glyphs() == under) {
-                let at = Rect::new(bar.x, bar.y, bar.width, bar.height);
-                fill(surface, &mut self.shapes, at, Radii::ZERO, color);
-            }
-        };
-        decorate(surface, true);
-        for run in &shaped.runs {
-            for glyph in &run.glyphs {
-                let color = skia_color(glyph_color(color, spans, glyph.text));
-                let Some(outline) =
-                    self.outlines
-                        .get(&run.face, (glyph.id, run.font_size, raster.hinting), &mut pass.found)
-                else {
-                    continue;
-                };
-                let path = &outline.path;
-                let (x, y) = glyph_origin(rect.x + glyph.x, rect.y + glyph.y, raster.position);
-                let bounds = path.bounds();
-                let inked = Rect::new(bounds.x() + x, bounds.y() + y, bounds.width(), bounds.height());
-                // A glyph outside the surface or the clip leaves no pixel; a long text is mostly such glyphs.
-                let size = (surface.pixmap.width(), surface.pixmap.height());
-                if !shows(inked, surface.clip.rect(), size) {
-                    continue;
-                }
-                let mask = surface.clip.mask_for(inked);
-                let movable = movable(outline.grain, bounds, (x, y), size);
-                let (whole_x, whole_y) = (x.floor(), y.floor());
-                let key = (
-                    run.face.id,
-                    run.face.index,
-                    glyph.id,
-                    run.font_size.to_bits(),
-                    (x - whole_x).to_bits(),
-                    (y - whole_y).to_bits(),
-                    raster,
-                    (!movable).then_some((whole_x as i32, whole_y as i32)),
-                );
-                if movable {
-                    self.coverage
-                        .fill_moved(surface.pixmap, key, path, (x, y), (color, raster.coverage), mask);
-                } else {
-                    self.coverage
-                        .fill(surface.pixmap, key, path, (x, y), (color, raster.coverage), mask);
-                }
-                pass.stats.glyphs += 1;
-            }
-        }
-        decorate(surface, false);
-    }
 }
 
-/// Whether ink within `inked` can reach a pixel of `pixmap` inside `clip`: anti-aliasing reaches at most the pixel an
-/// edge is in, so a pixel of room on each side.
-pub(crate) fn shows(inked: Rect, clip: Option<Rect>, (width, height): (u32, u32)) -> bool {
-    let room = Rect::new(inked.x - 1.0, inked.y - 1.0, inked.width + 2.0, inked.height + 2.0);
-    let surface = Rect::new(0.0, 0.0, width as f32, height as f32);
-    let meets = |other: Rect| {
-        room.x < other.right() && other.x < room.right() && room.y < other.bottom() && other.y < room.bottom()
-    };
-    meets(surface) && clip.is_none_or(meets)
-}
-
-/// Whether a glyph whose outline has `bounds` at `(x, y)` is blended from coverage kept for its fraction of a pixel:
-/// those pixels are the same wherever it stands.
-pub(crate) fn movable(grain: i32, bounds: tiny_skia::Rect, (x, y): (f32, f32), (width, height): (u32, u32)) -> bool {
-    let (right, bottom) = (bounds.right() + x + 1.0, bounds.bottom() + y + 1.0);
-    bounds.left() + x >= 1.0
-        && bounds.top() + y >= 1.0
-        && right <= width as f32
-        && bottom <= height as f32
-        && moves_exactly(grain, bounds, (x, y))
-}
-
-pub(crate) fn skia_color(color: ThemeColor) -> Color {
-    Color::from_rgba8(color.r, color.g, color.b, color.a)
-}
-
-/// The high quality pipeline is forced because tiny-skia otherwise picks a lower precision one when no mask is set,
-/// and a pixel would then differ by one level between a full render and a repaint of a region.
-pub(crate) fn solid(color: ThemeColor) -> Paint<'static> {
-    crate::clip::solid(skia_color(color), true)
+fn color_bytes(color: ThemeColor) -> [u8; 4] {
+    [color.r, color.g, color.b, color.a]
 }
 
 fn set_clip(surface: &mut Surface<'_>, (clip, round): (Option<Rect>, Option<(Rect, Radii)>), stats: &mut RenderStats) {
-    if surface
-        .clip
-        .set_rounded(clip, round, surface.pixmap.width(), surface.pixmap.height())
-    {
+    if surface.canvas.set_clip(Clip::new(clip, round)) {
         stats.clip_changes += 1;
     }
 }
 
 pub(crate) fn clear_region(pixmap: &mut Pixmap, region: Rect, background: ThemeColor) {
-    let Some(rect) = tiny_skia::Rect::from_xywh(region.x, region.y, region.width, region.height) else {
-        return;
-    };
-    let mut paint = solid(background);
-    paint.blend_mode = BlendMode::Source;
-    paint.anti_alias = false;
-    pixmap.fill_rect(rect, &paint, Transform::identity(), None);
+    let (width, height) = (usize::from(pixmap.width()), usize::from(pixmap.height()));
+    let color = premultiply(color_bytes(background));
+    let (left, top) = (region.x.max(0.0) as usize, region.y.max(0.0) as usize);
+    let (right, bottom) = (
+        (region.right().max(0.0) as usize).min(width),
+        (region.bottom().max(0.0) as usize).min(height),
+    );
+    let data = pixmap.data_as_u8_slice_mut();
+    for row in top..bottom {
+        if let Some(pixels) = data.get_mut((row * width + left) * 4..(row * width + right) * 4) {
+            for pixel in pixels.as_chunks_mut::<4>().0 {
+                *pixel = color;
+            }
+        }
+    }
 }

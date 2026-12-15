@@ -268,7 +268,7 @@ mod tests {
     #[test]
     fn a_png_stored_as_it_is_tells_its_size_at_once_and_is_decoded_when_drawn() {
         let mut frame = crate::Frame::new(3, 2).unwrap();
-        frame.pixmap_mut().pixels_mut()[0] = tiny_skia::ColorU8::from_rgba(10, 20, 30, 255).premultiply();
+        frame.pixmap_mut().data_as_u8_slice_mut()[..4].copy_from_slice(&[10, 20, 30, 255]);
         let png = frame.to_png().unwrap();
         let store = SharedAssets::new();
         assert_eq!(store.replace_png("photo", png.clone()).unwrap(), "photo");
@@ -287,7 +287,7 @@ mod tests {
     #[test]
     fn a_png_keeps_its_pixels_with_straight_alpha() {
         let mut frame = crate::Frame::new(2, 1).unwrap();
-        frame.pixmap_mut().pixels_mut()[0] = tiny_skia::ColorU8::from_rgba(200, 100, 50, 255).premultiply();
+        frame.pixmap_mut().data_as_u8_slice_mut()[..4].copy_from_slice(&[200, 100, 50, 255]);
         let image = Encoding::Png.decode(&frame.to_png().unwrap()).unwrap();
         assert!(image.is_consistent());
         assert_eq!((image.width, image.height), (2, 1));

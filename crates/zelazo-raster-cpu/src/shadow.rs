@@ -1,9 +1,15 @@
-use tiny_skia::{Color, FillRule, Paint, Pixmap, Transform};
+use std::cell::RefCell;
+
+use vello_cpu::Pixmap;
 use zelazo_layout::Rect;
 use zelazo_scene::{Radii, shadow_reach};
-use zelazo_theme::Shadow;
+use zelazo_theme::{Color, Shadow};
 
-use crate::shapes::rounded_corners;
+use crate::{coverage::CoverageRaster, paths::rounded_corners, pixel::pixmap_from_bytes};
+
+thread_local! {
+    static RASTER: RefCell<CoverageRaster> = RefCell::new(CoverageRaster::new());
+}
 
 /// Largest shadow bitmap in pixels; a larger one is almost certainly a wrong number.
 const MAX_AREA: u64 = 16 * 1024 * 1024;
@@ -53,34 +59,29 @@ pub fn render_shadow(rect: Rect, radii: Radii, shadow: &Shadow) -> Option<Shadow
 
 /// Pixels of the shadow color with the bitmap as alpha, ready to be drawn as an image; `None` if the sizes disagree.
 pub fn tint(bitmap: &ShadowBitmap, color: Color) -> Option<Pixmap> {
-    let channel = |value: f32, alpha: u32| ((value * 255.0 * alpha as f32 / 255.0).round() as u32).min(alpha) as u8;
-    let opacity = (color.alpha() * 255.0).round() as u32;
+    let channel = |value: u8, alpha: u32| ((u32::from(value) * alpha + 127) / 255).min(alpha) as u8;
     let pixels: [[u8; 4]; 256] = std::array::from_fn(|coverage| {
-        let alpha = (coverage as u32 * opacity + 127) / 255;
+        let alpha = (coverage as u32 * u32::from(color.a) + 127) / 255;
         [
-            channel(color.red(), alpha),
-            channel(color.green(), alpha),
-            channel(color.blue(), alpha),
+            channel(color.r, alpha),
+            channel(color.g, alpha),
+            channel(color.b, alpha),
             alpha as u8,
         ]
     });
-    let data = bitmap
+    let data: Vec<u8> = bitmap
         .alpha
         .iter()
         .flat_map(|&coverage| pixels.get(usize::from(coverage)).copied().unwrap_or_default())
         .collect();
-    Pixmap::from_vec(data, tiny_skia::IntSize::from_wh(bitmap.width, bitmap.height)?)
+    pixmap_from_bytes(bitmap.width, bitmap.height, &data)
 }
 
 fn coverage(width: u32, height: u32, shape: Rect, radii: Radii) -> Option<Vec<u8>> {
-    let mut pixmap = Pixmap::new(width, height)?;
-    if let Some(path) = rounded_corners(shape, radii) {
-        let mut paint = Paint::default();
-        paint.set_color_rgba8(0, 0, 0, 255);
-        paint.anti_alias = true;
-        pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
-    }
-    Some(pixmap.pixels().iter().map(|pixel| pixel.alpha()).collect())
+    let Some(path) = rounded_corners(shape, radii) else {
+        return Some(vec![0; width as usize * height as usize]);
+    };
+    RASTER.with(|raster| raster.borrow_mut().render_path((width, height), &path))
 }
 
 /// Odd box width whose three passes have the variance of a Gaussian with sigma = blur / 2.
@@ -248,8 +249,8 @@ mod tests {
             height: 1,
             alpha: vec![255, 0],
         };
-        let pixmap = tint(&bitmap, Color::from_rgba8(255, 0, 0, 200)).unwrap();
-        assert_eq!(pixmap.data(), &[200, 0, 0, 200, 0, 0, 0, 0]);
+        let pixmap = tint(&bitmap, Color::rgba(255, 0, 0, 200)).unwrap();
+        assert_eq!(pixmap.data_as_u8_slice(), &[200, 0, 0, 200, 0, 0, 0, 0]);
     }
 
     #[test]

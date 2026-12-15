@@ -168,8 +168,8 @@ pub struct WindowOptions {
     /// draw every frame the display takes.
     pub max_frame_rate: Option<u32>,
     /// Video frames drawn by the CPU renderer (`Renderer::Cpu`, `CpuGl`) are scaled by nearest pixels instead of
-    /// bilinear sampling: on 32-bit Arm tiny-skia's bilinear sampling of a camera at window size takes about a
-    /// second a frame. `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
+    /// bilinear sampling: on 32-bit Arm, where `vello_cpu` has no SIMD level (`EXTERNAL_DEPS.md` VC-2), bilinear sampling
+    /// of a camera at window size is slow (about a second a frame with the rasterizer used before, to be measured again). `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
     /// bilinearly.
     pub cpu_video_nearest: bool,
     /// Gets the startup report (its lines and whether the start failed) instead of the `log` crate: for an

@@ -4,7 +4,7 @@
 //! A pixel takes the line's width across, measured from the line's middle to the pixel's centre, with a ramp one pixel
 //! wide centred on each edge: the feathering egui gives a stroke. A line narrower than a pixel is drawn one pixel wide
 //! with its width as opacity. The ink a line leaves per unit of its length is then its width at any angle, where an
-//! area coverage of a thin line (tiny-skia's hairlines in particular) leaves a diagonal lighter than a vertical one.
+//! area coverage of a thin line (a hairline antialiased along its major axis in particular) leaves a diagonal lighter than a vertical one.
 
 use zelazo_ir::{LineCap, dashes};
 

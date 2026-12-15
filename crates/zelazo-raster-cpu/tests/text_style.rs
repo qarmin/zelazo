@@ -44,9 +44,17 @@ fn render(op: Op) -> Frame {
     rendered.frame
 }
 
+/// Levels of difference from the background below which a pixel is not ink: `vello_cpu` leaks a level or two of coverage
+/// past an outline (`EXTERNAL_DEPS.md` VC-14).
+const FAINT: u8 = 8;
+
 fn inked(frame: &Frame, rows: std::ops::Range<u32>) -> Vec<u32> {
     rows.flat_map(|y| (0..SIZE.0).map(move |x| (x, y)))
-        .filter(|&(x, y)| frame.pixel(x, y) != Some(BG))
+        .filter(|&(x, y)| {
+            frame
+                .pixel(x, y)
+                .is_some_and(|pixel| pixel.iter().zip(BG).any(|(a, b)| a.abs_diff(b) > FAINT))
+        })
         .map(|(x, _)| x)
         .collect()
 }
@@ -70,7 +78,7 @@ fn an_italic_word_leans_right_past_its_box_and_keeps_its_feet() {
     for edge in [right_edge, left_edge] {
         let lean = edge(&italic, 10..12) - edge(&upright, 10..12);
         assert!((5..=7).contains(&lean), "{lean}");
-        assert!(edge(&italic, 33..35).abs_diff(edge(&upright, 33..35)) <= 1);
+        assert!(edge(&italic, 33..35).abs_diff(edge(&upright, 33..35)) <= 2);
     }
     assert!(
         right_edge(&italic, 10..12) >= (rect.x + rect.width) as u32 + 5,

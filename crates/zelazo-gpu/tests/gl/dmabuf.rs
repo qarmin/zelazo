@@ -142,7 +142,7 @@ fn frames_in_a_dma_buf_drawn_shrunk_are_sampled_from_the_level_the_cpu_samples()
         let level = bench.level();
         let (drawn, stats) = bench.draw(&list, &assets);
         let reference = bench.reference(&list, &assets);
-        let result = zelazo_raster_cpu::compare(&reference, &drawn, 1).expect("equal sizes");
+        let result = zelazo_raster_cpu::compare(&reference, &drawn, 2).expect("equal sizes");
         assert!(result.is_identical(), "{level:?}: {result:?}");
         if importer.is_some() && (bench.context.describe().contains("llvmpipe") || real_dma_bufs()) {
             assert_eq!(stats.imported_frames, list.commands.len(), "{level:?}");

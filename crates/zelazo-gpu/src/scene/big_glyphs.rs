@@ -4,13 +4,13 @@
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
-use tiny_skia::{FillRule, Mask, Path, Transform};
 use zelazo_layout::Rect;
+use zelazo_raster_cpu::RasterPath;
 use zelazo_scene::{Command, Rgba8Image};
 use zelazo_text::FontFace;
 use zelazo_theme::Color;
 
-use super::atlas::{GlyphKey, outline, subpixel_shift};
+use super::atlas::{GlyphKey, coverage as atlas_coverage, outline, subpixel_shift};
 
 /// A glyph of a text that stays out of the atlas, with the whole pixel its variant `key` is placed from.
 pub(crate) struct BigGlyph {
@@ -52,7 +52,7 @@ impl BigGlyphs {
 
     /// The picture of the big glyphs of the text `command`, cut to `visible`; `None` when they show nothing there.
     pub fn picture(&mut self, command: &Command, glyphs: &[BigGlyph], visible: Rect) -> Option<Picture<'_>> {
-        let outlines: Vec<(Path, (f32, f32), Color)> = glyphs
+        let outlines: Vec<(RasterPath, (f32, f32), Color)> = glyphs
             .iter()
             .filter_map(|glyph| {
                 let path = outline(&glyph.face, glyph.key.glyph, glyph.size, glyph.key.raster)?;
@@ -63,8 +63,8 @@ impl BigGlyphs {
         let inked = outlines
             .iter()
             .map(|(path, (x, y), _)| {
-                let bounds = path.bounds();
-                Rect::new(bounds.x() + x, bounds.y() + y, bounds.width(), bounds.height())
+                let [left, top, right, bottom] = path.bounds();
+                Rect::new(left + x, top + y, right - left, bottom - top)
             })
             .reduce(|a, b| {
                 let (left, top) = (a.x.min(b.x), a.y.min(b.y));
@@ -96,13 +96,9 @@ impl BigGlyphs {
         kept.used = frame;
         if (kept.hash, kept.place) != (command.hash, place_bits) {
             let (width, height) = (place_bits[2].max(1) as u32, place_bits[3].max(1) as u32);
-            let mut mask = Mask::new(width, height)?;
             let mut paint = vec![[0.0_f32; 4]; (width * height) as usize];
             for (path, (x, y), color) in &outlines {
-                mask.clear();
-                let shift = Transform::from_translate(x - place.x, y - place.y);
-                mask.fill_path(path, FillRule::Winding, true, shift);
-                let mut coverage = mask.data().to_vec();
+                let mut coverage = atlas_coverage((width, height), &[(path, (x - place.x, y - place.y))])?;
                 raster.coverage.apply_all(&mut coverage);
                 let channels = [color.r, color.g, color.b].map(|channel| f32::from(channel) / 255.0);
                 let alpha = f32::from(color.a) / 255.0;

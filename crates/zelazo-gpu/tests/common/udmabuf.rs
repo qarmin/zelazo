@@ -15,7 +15,7 @@ struct UdmabufCreate {
 }
 
 // _IOW('u', 0x42, struct udmabuf_create) and UDMABUF_FLAGS_CLOEXEC from linux/udmabuf.h.
-const UDMABUF_CREATE: libc::c_ulong = 0x4018_7542;
+const UDMABUF_CREATE: libc::Ioctl = 0x4018_7542;
 const UDMABUF_FLAGS_CLOEXEC: u32 = 1;
 
 /// A DMA-BUF holding `bytes`; `None` where `/dev/udmabuf` cannot be opened or refuses.

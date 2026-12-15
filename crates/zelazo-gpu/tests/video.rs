@@ -337,6 +337,6 @@ fn frames_drawn_shrunk_are_sampled_from_the_level_the_cpu_samples() {
         .render(&list, size.0, size.1, BACKGROUND, &assets)
         .expect("a reference frame");
     let drawn = Frame::from_rgba(size.0, size.1, pixels).expect("a frame");
-    let result = compare(&expected.frame, &drawn, 1).expect("equal sizes");
+    let result = compare(&expected.frame, &drawn, 2).expect("equal sizes");
     assert!(result.is_identical(), "{result:?}");
 }

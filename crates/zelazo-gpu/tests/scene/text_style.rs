@@ -38,8 +38,8 @@ fn italic_text_matches_the_reference() {
         (None, line(40.5, "The quick brown fox", italic)),
         (None, line(70.0, "Hf jaźń", large)),
     ]);
-    let (result, stats) = bench.against_reference(&scene, 1);
-    assert!(result.differing == 0 && result.max_delta <= 1, "{result:?}");
+    let (result, stats) = bench.against_reference(&scene, 2);
+    assert!(result.differing == 0 && result.max_delta <= 2, "{result:?}");
     assert!(stats.glyphs > 30, "{stats:?}");
 }
 

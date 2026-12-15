@@ -1,6 +1,6 @@
 # zelazo
 
-A desktop-first GUI framework in pure Rust, built so that both people and AI agents can develop, test and debug an application quickly. It is its own core assembled from proven crates (taffy for layout, parley for text, tiny-skia as the CPU reference renderer, wgpu for the GPU, with glow (OpenGL ES 3 or 2) next to it for devices wgpu cannot drive, winit for windows, AccessKit for accessibility), not a layer over egui, iced or Slint.
+A desktop-first GUI framework in pure Rust, built so that both people and AI agents can develop, test and debug an application quickly. It is its own core assembled from proven crates (taffy for layout, parley for text, vello_cpu as the CPU reference renderer, wgpu for the GPU, with glow (OpenGL ES 3 or 2) next to it for devices wgpu cannot drive, winit for windows, AccessKit for accessibility), not a layer over egui, iced or Slint.
 
 Licensed under MIT OR Apache-2.0.
 

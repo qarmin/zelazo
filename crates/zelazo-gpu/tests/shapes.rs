@@ -85,7 +85,7 @@ fn polygons_on_the_gpu_match_the_reference_without_seams_between_triangles() {
         .render(&list, SIZE.0, SIZE.1, BACKGROUND, &NoAssets)
         .expect("a reference frame");
     let result = compare(&reference.frame, &drawn, 24).expect("equal sizes");
-    // Only the outline differs: the distance to the nearest edge against tiny-skia's coverage, worst at sharp corners.
+    // Only the outline differs: the distance to the nearest edge against the CPU renderer's coverage, worst at sharp corners.
     assert!(result.percent() < 0.1 && result.max_delta <= 64, "{result:?}");
     // Inside the shapes every pixel is the reference's, up to rounding of the blend: a seam along a diagonal would show.
     for (x, y) in [
@@ -502,7 +502,7 @@ fn square_and_four_corners_wide_borders_dashes_and_cut_ends_on_the_gpu_match_the
         drawn.save_png("../../tmp/shapes_gpu.png".as_ref()).expect("a file");
     }
     let result = compare(&reference.frame, &drawn, 24).expect("equal sizes");
-    // Only edge pixels differ: the borders' distance field against tiny-skia's coverage, and the lines' joints.
+    // Only edge pixels differ: the borders' distance field against the CPU renderer's coverage, and the lines' joints.
     assert!(result.percent() < 0.5 && result.max_delta <= 80, "{result:?}");
     // The square corners are the border's color to the last pixel, the round ones are cut, on both.
     for (x, y, square) in [
