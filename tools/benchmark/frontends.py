@@ -258,7 +258,7 @@ class Frontend:
         }
 
 
-def rate(data: dict, interval, scenario: str) -> str:
+def rate(data: dict, interval: float | None, scenario: str) -> str:
     """Frames a second: over the whole run for a still screen, else from the median frame interval of the busy phase."""
     if scenario == "idle":
         return f"{data.get('frames_total', 0) / max(data.get('wall_secs', 1), 0.001):.2f}"

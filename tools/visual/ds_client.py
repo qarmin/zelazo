@@ -30,7 +30,7 @@ def gateway() -> str | None:
     return None
 
 
-def reachable(server) -> bool | None:
+def reachable(server: str) -> bool | None:
     try:
         with urllib.request.urlopen(f"http://{server}/api/version", timeout=2):
             return True
@@ -38,7 +38,7 @@ def reachable(server) -> bool | None:
         return False
 
 
-def resolve_server(given=None) -> str:
+def resolve_server(given: Any = None) -> str:
     """host:port of data_storer: `given` (a host:port or a URL), $DATA_STORER, else a probed default."""
     chosen = given or os.environ.get("DATA_STORER")
     if chosen:
@@ -52,7 +52,14 @@ def resolve_server(given=None) -> str:
     raise SystemExit(msg)
 
 
-def call(server, method, path, payload=None, raw=None, content_type=None) -> tuple[int, Any]:
+def call(
+    server: str,
+    method: str,
+    path: str,
+    payload: Any = None,
+    raw: bytes | None = None,
+    content_type: str | None = None,
+) -> tuple[int, Any]:
     """(status, decoded JSON or None) of one request."""
     data, headers = raw, {}
     if payload is not None:
@@ -73,7 +80,14 @@ def call(server, method, path, payload=None, raw=None, content_type=None) -> tup
         raise SystemExit(msg) from None
 
 
-def call_answered(server, method, path, payload=None, raw=None, content_type=None) -> Any:
+def call_answered(
+    server: str,
+    method: str,
+    path: str,
+    payload: Any = None,
+    raw: bytes | None = None,
+    content_type: str | None = None,
+) -> Any:
     """The decoded JSON of a request whose answer must have a body."""
     _, answer = call(server, method, path, payload, raw, content_type)
     if answer is None:
@@ -82,7 +96,7 @@ def call_answered(server, method, path, payload=None, raw=None, content_type=Non
     return answer
 
 
-def find_snapshot(server, project, rev, implementation) -> Any | None:
+def find_snapshot(server: str, project: str, rev: str, implementation: str) -> Any | None:
     """The stored snapshot of this revision and implementation, or None (also when the project does not exist yet)."""
     query = urllib.parse.urlencode({"rev": rev, "implementation": implementation})
     try:
@@ -94,7 +108,7 @@ def find_snapshot(server, project, rev, implementation) -> Any | None:
     return found[0] if found else None
 
 
-def zip_directory(run) -> bytes:
+def zip_directory(run: Any) -> bytes:
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
         for folder, _, files in os.walk(run):
@@ -104,7 +118,7 @@ def zip_directory(run) -> bytes:
     return archive.getvalue()
 
 
-def upload(server, project, run) -> Any:
+def upload(server: str, project: str, run: Any) -> Any:
     """Sends a report directory (a data_storer.json and what it names) as one request; returns the answer."""
     boundary = uuid.uuid4().hex
     body = (
@@ -124,7 +138,7 @@ def upload(server, project, run) -> Any:
     )
 
 
-def compare(server, project, before_id, after_id) -> Any:
+def compare(server: str, project: str, before_id: Any, after_id: Any) -> Any:
     """Compares two stored snapshots (the server orders them by date); returns the comparison with its `url`."""
     return call_answered(
         server,

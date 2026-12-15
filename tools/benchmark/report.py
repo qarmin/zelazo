@@ -13,6 +13,7 @@ import datetime as dt
 import pathlib
 import statistics
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ SHORT = {
 }
 
 
-def load(paths) -> list[dict[str, str]]:
+def load(paths: Any) -> list[dict[str, str]]:
     rows = []
     for path in paths:
         with Path(path).open(newline="") as handle:
@@ -41,7 +42,7 @@ def load(paths) -> list[dict[str, str]]:
     return rows
 
 
-def reduce(rows) -> Any:
+def reduce(rows: list[dict[str, str]]) -> Any:
     """{(machine, frontend, backend, scenario): cell} with the median of the latest batch."""
     groups = collections.defaultdict(list)
     for row in rows:
@@ -55,7 +56,7 @@ def reduce(rows) -> Any:
             cells[key] = {"status": batch[-1]["status"], "note": batch[-1]["note"], "date": batch[-1]["date"]}
             continue
 
-        def number(name, good=good) -> list[float]:
+        def number(name: str, good: Any = good) -> list[float]:
             return [float(row[name]) for row in good if row.get(name) not in (None, "")]
 
         cells[key] = {
@@ -91,29 +92,29 @@ LEGEND_TIMES = (
 )
 
 
-def shown(value, digits=0) -> Any:
+def shown(value: Any, digits: int = 0) -> Any:
     """A number as the table prints it, so values that read the same compare equal."""
     return round(value, digits)
 
 
-def bests(cells, scenario) -> dict[str, Any] | None:
+def bests(cells: Any, scenario: str) -> dict[str, Any] | None:
     """Which of fps, cpu, rss is best in a row of cells, as printed; a lone cell has nothing to beat."""
     ok = [cell for cell in cells if cell is not None and cell["status"] == "ok"]
     if len(ok) < MIN_OK_RUNS:
         return {}
 
-    def pick(name, choose) -> float | None:
+    def pick(name: str, choose: Callable[..., Any]) -> float | None:
         values = [shown(c[name]) for c in ok if c[name] is not None]
         return choose(values) if values else None
 
     return {"fps": pick("fps", min if scenario == "idle" else max), "cpu": pick("cpu", min), "rss": pick("rss", min)}
 
 
-def bold(text, yes) -> str:
+def bold(text: str, yes: Any) -> str:
     return f"**{text}**" if yes else text
 
 
-def show(cell, best) -> str:
+def show(cell: Any, best: Any) -> str:
     if cell is None:
         return "-"
     if cell["status"] != "ok":
@@ -128,7 +129,7 @@ def show(cell, best) -> str:
     return ", ".join(parts)
 
 
-def time_of(cell) -> tuple[str, float | None]:
+def time_of(cell: Any) -> tuple[str, float | None]:
     """(text, median as printed or None when it is not a gap between frames) of the frame time of a cell."""
     if cell.get("gap_p50") is not None:
         values, mark = (cell["gap_p50"], cell["gap_p95"], cell["gap_max"]), ""
@@ -140,7 +141,7 @@ def time_of(cell) -> tuple[str, float | None]:
     return text, None if mark else shown(values[0], 1)
 
 
-def show_times(cell, lowest) -> str:
+def show_times(cell: Any, lowest: float | None) -> str:
     if cell is None:
         return "-"
     if cell["status"] != "ok":
@@ -149,7 +150,9 @@ def show_times(cell, lowest) -> str:
     return bold(text, first is not None and first == lowest)
 
 
-def table(title, note, scenarios, columns, cell_of, render) -> list[str]:
+def table(
+    title: str, note: str, scenarios: Any, columns: list[str], cell_of: Callable[..., Any], render: Callable[..., Any]
+) -> list[str]:
     """`render(row, cell, scenario)` prints one cell of a row."""
     """One markdown table under its title and a note saying what the cells are, or nothing when it would be empty."""
     if not columns or not scenarios:
@@ -168,7 +171,7 @@ def table(title, note, scenarios, columns, cell_of, render) -> list[str]:
     return [*out, ""]
 
 
-def machine_tables(machine, cells) -> list[str]:
+def machine_tables(machine: Any, cells: Any) -> list[str]:
     mine = {key[1:]: cell for key, cell in cells.items() if key[0] == machine}
     backends = [b for b in BACKENDS if any(key[1] == b for key in mine)]
     frontends = [f for f in FRONTENDS if any(key[0] == f for key in mine)]
@@ -185,7 +188,7 @@ def machine_tables(machine, cells) -> list[str]:
             )
         ]
 
-        def cell_of(f, s, backend=backend) -> dict | None:
+        def cell_of(f: Any, s: Any, backend: str = backend) -> dict | None:
             return mine.get((f, backend, s))
 
         out += table(
@@ -207,10 +210,10 @@ def machine_tables(machine, cells) -> list[str]:
             )
         ]
 
-        def cell_of(f, s, backend=backend) -> dict | None:
+        def cell_of(f: Any, s: Any, backend: str = backend) -> dict | None:
             return mine.get((f, backend, s))
 
-        def render(row, cell, scenario) -> str:
+        def render(row: Any, cell: Any, scenario: str) -> str:
             lows = [low for c in row if c is not None and c["status"] == "ok" and (low := time_of(c)[1]) is not None]
             # A still screen has no frame time to win with.
             return show_times(cell, min(lows) if len(lows) > 1 and scenario != "idle" else None)
@@ -219,7 +222,7 @@ def machine_tables(machine, cells) -> list[str]:
     return out
 
 
-def by_backend_table(machine, cells) -> list[str]:
+def by_backend_table(machine: Any, cells: Any) -> list[str]:
     """zelazo on every backend, every scenario it ran: the CPU renderer against the GPU in one table."""
     mine = {key[2:]: cell for key, cell in cells.items() if key[0] == machine and key[1] == "zelazo"}
     backends = [b for b in BACKENDS if any(key[0] == b for key in mine)]
@@ -227,7 +230,7 @@ def by_backend_table(machine, cells) -> list[str]:
     if len(backends) < MIN_BACKENDS or not names:
         return []
 
-    def cell_of(b, name) -> dict | None:
+    def cell_of(b: Any, name: str) -> dict | None:
         return mine.get((b, name))
 
     return table(
@@ -240,7 +243,7 @@ def by_backend_table(machine, cells) -> list[str]:
     )
 
 
-def allocator_table(machine, cells) -> list[str]:
+def allocator_table(machine: Any, cells: Any) -> list[str]:
     """zelazo with the system allocator against the same binary with mimalloc (BEST_PRACTICES.md recommends it to applications)."""
     mine = {key[1:]: cell for key, cell in cells.items() if key[0] == machine}
     names = COMMON + FRONTENDS["zelazo"].extra_scenarios
@@ -295,7 +298,7 @@ def compile_table() -> list[str]:
     return out
 
 
-def coverage(cells) -> list[str]:
+def coverage(cells: Any) -> list[str]:
     total = collections.Counter(cell["status"] for cell in cells.values())
     return ["| status | cells |", "| --- | --- |", *[f"| {k} | {v} |" for k, v in sorted(total.items())]]
 

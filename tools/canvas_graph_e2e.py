@@ -18,11 +18,11 @@ EXPECTED_ARGC = 3
 TITLE = "zelazo graph"
 
 
-def main(binary, work) -> None:
+def main(binary: str, work: str) -> None:
     process, call = live.launch(binary, work, "graph", [])
     try:
 
-        def rect(key) -> dict:
+        def rect(key: str) -> dict:
             return live.node(call, key)["rect"]
 
         wait(

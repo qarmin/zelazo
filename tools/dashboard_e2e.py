@@ -7,7 +7,9 @@ usage: dashboard_e2e.py DASHBOARD_BINARY WORK_DIR   (DISPLAY must point at an X 
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
@@ -18,7 +20,7 @@ MIN_SHOWN_FRAMES = 3
 EXPECTED_ARGC = 3
 
 
-def main(binary, work) -> None:
+def main(binary: str, work: str) -> None:
     process, call = live.launch(binary, work, "dashboard", [])
     try:
 
@@ -38,10 +40,10 @@ def main(binary, work) -> None:
         print(f"ok     {after - before} readings and {shown} frames in 2 s without input, no diagnostics")
 
         # The real pointer over the chart: the readout follows moves within the plot and goes when it leaves.
-        def node(key) -> dict:
+        def node(key: str) -> dict:
             return live.node(call, key)
 
-        def wait(condition, what) -> None:
+        def wait(condition: Callable[..., Any], what: str) -> None:
             deadline = time.time() + 10
             while not condition():
                 if time.time() > deadline:
@@ -52,7 +54,7 @@ def main(binary, work) -> None:
         window_id = subprocess.check_output(["xdotool", "search", "--name", "zelazo dashboard"], text=True).split()[0]
         plot = node("history-plot")["rect"]
 
-        def move(fraction) -> None:
+        def move(fraction: float) -> None:
             x, y = plot["x"] + plot["width"] * fraction, plot["y"] + plot["height"] / 2
             subprocess.check_call(
                 ["xdotool", "mousemove", "--window", window_id, str(int(x * scale)), str(int(y * scale))]

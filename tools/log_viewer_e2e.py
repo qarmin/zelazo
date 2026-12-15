@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
@@ -24,7 +25,7 @@ TITLE = "zelazo log"
 COUNTS_TITLE = "zelazo log counts"
 
 
-def main(binary, work) -> None:
+def main(binary: str, work: str) -> None:
     process, call = live.launch(binary, work, "log_viewer", ["--rate", "50"])
     try:
 
@@ -41,7 +42,7 @@ def main(binary, work) -> None:
             ]
             return sorted(lines, key=lambda n: n["rect"]["y"])
 
-        def number(line) -> int:
+        def number(line: Any) -> int:
             return int(line["text"].split("#")[1].split()[0])
 
         wait(lambda: len(on_screen()) > MIN_LINES_ON_SCREEN, "the first lines")

@@ -8,7 +8,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -21,7 +21,7 @@ def fail(message: str) -> NoReturn:
     sys.exit(1)
 
 
-def wait(condition, what, timeout=15.0) -> None:
+def wait(condition: Callable[..., Any], what: str, timeout: float = 15.0) -> None:
     deadline = time.time() + timeout
     while not condition():
         if time.time() > deadline:
@@ -51,7 +51,7 @@ def settled(call: Call, quiet: float) -> dict[str, Any]:
     return last
 
 
-def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], Call]:
+def launch(binary: str, work: str, name: str, arguments: Sequence[str] = ()) -> tuple[subprocess.Popen[bytes], Call]:
     """Starts `binary --gui --control SOCKET ...` and returns the process and `call(method, params=None) -> result`."""
     Path(work).mkdir(parents=True, exist_ok=True)
     socket_path = str(Path(work, f"{name}.sock"))
@@ -68,7 +68,7 @@ def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], C
     reader = connection.makefile("r")
     counter = [0]
 
-    def call(method, params=None) -> dict:
+    def call(method: str, params: Any = None) -> dict:
         counter[0] += 1
         request = {"jsonrpc": "2.0", "id": counter[0], "method": method}
         if params is not None:
@@ -82,6 +82,6 @@ def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], C
     return process, call
 
 
-def stop(process) -> None:
+def stop(process: Any) -> None:
     process.terminate()
     process.wait(timeout=10)

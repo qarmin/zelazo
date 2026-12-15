@@ -22,14 +22,14 @@ RENDERERS = ["cpu", "gpu", "glow"]
 failures = []
 
 
-def check(condition, message) -> None:
+def check(condition: object, message: str) -> None:
     if not condition:
         print(f"FAILED: {message}")
         failures.append(message)
 
 
 class App:
-    def __init__(self, binary, work, name, env) -> None:
+    def __init__(self, binary: str, work: str, name: str, env: dict[str, str]) -> None:
         self.name = name
         self.socket = str(Path(work, f"{name}.sock"))
         Path(self.socket).unlink(missing_ok=True)
@@ -45,7 +45,7 @@ class App:
                 raise RuntimeError(msg)
             time.sleep(0.1)
 
-    def call(self, method, params=None) -> Any:
+    def call(self, method: str, params: Any = None) -> Any:
         request = {"jsonrpc": "2.0", "id": 1, "method": method}
         if params is not None:
             request["params"] = params
@@ -65,7 +65,7 @@ class App:
             self.process.wait()
 
 
-def matches_reference(app, window, work) -> None:
+def matches_reference(app: App, window: Any, work: str) -> None:
     path = str((Path(work) / f"{app.name}.png").resolve())
     shot = app.call("screenshot", {"source": "window", "path": path})
     check((shot["width"], shot["height"]) == (window["width"], window["height"]), f"{app.name}: picture size")
@@ -74,7 +74,7 @@ def matches_reference(app, window, work) -> None:
     check(visible <= VISIBLE_PIXELS_ALLOWED, f"{app.name}: {visible} pixels far from the reference")
 
 
-def run(gallery, work, renderer) -> None:
+def run(gallery: str, work: str, renderer: str) -> None:
     name = f"wayland-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer, ZELAZO_CARET_BLINK="0")
     env.pop("DISPLAY", None)

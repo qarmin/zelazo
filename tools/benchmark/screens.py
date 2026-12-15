@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from typing import Any
@@ -26,7 +27,7 @@ from frontends import BACKENDS, FRONTENDS, ROOT, Frontend
 SOFTWARE = [name for name, how in BACKENDS.items() if how["display"] == "xvfb"]
 
 
-def window_geometry(display, pid) -> tuple[int, ...] | None:
+def window_geometry(display: str, pid: int) -> tuple[int, ...] | None:
     """(x, y, width, height) of the biggest visible window of the process, or None."""
     env = {"DISPLAY": display, "PATH": "/usr/bin:/bin"}
     found = subprocess.run(
@@ -55,7 +56,7 @@ def window_geometry(display, pid) -> tuple[int, ...] | None:
     return best
 
 
-def capture(display, pid, target) -> bool:
+def capture(display: str, pid: int, target: Any) -> bool:
     box = window_geometry(display, pid) or (0, 0, 1600, 900)
     crop = f"{box[2]}x{box[3]}+{box[0]}+{box[1]}"
     done = subprocess.run(
@@ -67,7 +68,7 @@ def capture(display, pid, target) -> bool:
     return done.returncode == 0
 
 
-def job(frontend, backend, scenario, moments, display, out) -> tuple[Any, ...]:
+def job(frontend: Any, backend: str, scenario: str, moments: Any, display: str, out: Path) -> tuple[Any, ...]:
     """Runs one job and returns (scenario, label, pictures, problem)."""
     label = f"{frontend.name}-{backend}"
     folder = out / scenario

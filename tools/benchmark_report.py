@@ -12,12 +12,12 @@ from typing import Any
 EXPECTED_ARGC = 3
 
 
-def load(path) -> dict[str, Any]:
+def load(path: str) -> dict[str, Any]:
     with Path(path).open() as file:
         return {entry["name"]: entry for entry in map(json.loads, filter(str.strip, file))}
 
 
-def main(run, base) -> None:
+def main(run: str, base: str) -> None:
     a1, b, a2 = (load(str(Path(run, name))) for name in ("a1.jsonl", "b.jsonl", "a2.jsonl"))
     lines = [
         f"# Benchmark: {base} (A) against the working tree (B), A-B-A",

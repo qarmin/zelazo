@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -33,7 +34,7 @@ HEADER = [
 ]
 
 
-def package_of(manifest) -> str | None:
+def package_of(manifest: Path) -> str:
     match = re.search(r'^name\s*=\s*"([^"]+)"', manifest.read_text(), re.MULTILINE)
     if match is None:
         msg = f"{manifest} has no package name"
@@ -41,7 +42,7 @@ def package_of(manifest) -> str | None:
     return match.group(1)
 
 
-def timed(command, env, cwd) -> float:
+def timed(command: list[str], env: dict[str, str], cwd: Path) -> float:
     started = time.time()
     done = subprocess.run(command, env=env, cwd=cwd, capture_output=True, text=True, check=False)
     if done.returncode != 0:
@@ -49,7 +50,7 @@ def timed(command, env, cwd) -> float:
     return time.time() - started
 
 
-def measure(name) -> list[Any]:
+def measure(name: str) -> list[Any]:
     frontend = FRONTENDS[name]
     if frontend.kind == "zelazo":
         directory, package, binary = ROOT, "zelazo-example-benchmarks", "benchmarks"
@@ -69,7 +70,7 @@ def measure(name) -> list[Any]:
     original = edited.read_text()
     release = [*cargo, "--release"]
 
-    def edit_and_build(command) -> float:
+    def edit_and_build(command: list[str]) -> float:
         edited.write_text(edited.read_text() + f"\n// build_times {time.time_ns()}\n")
         return timed(command, env, directory)
 
@@ -82,7 +83,7 @@ def measure(name) -> list[Any]:
     finally:
         edited.write_text(original)
 
-    def size(profile) -> int:
+    def size(profile: str) -> int:
         return round((target / profile / binary).stat().st_size / 1e6)
 
     packages = len(re.findall(r"^name = ", lock.read_text(), re.MULTILINE))

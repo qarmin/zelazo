@@ -13,6 +13,7 @@ import datetime as dt
 import pathlib
 import statistics
 import sys
+from typing import Any
 
 MIN_RUNS_TO_COMPARE = 2
 
@@ -20,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 GAP = dt.timedelta(minutes=30)
 
 
-def load(paths) -> list[dict[str, str]]:
+def load(paths: Any) -> list[dict[str, str]]:
     rows = []
     for path in paths:
         with pathlib.Path(path).open(newline="") as handle:
@@ -28,7 +29,7 @@ def load(paths) -> list[dict[str, str]]:
     return rows
 
 
-def batches(rows) -> list[list[dict[str, str]]]:
+def batches(rows: Any) -> list[list[dict[str, str]]]:
     """Lists of rows, oldest batch first, split where two rows are more than GAP apart."""
     ordered = sorted(rows, key=lambda row: row["date"])
     out, current, last = [], [], None

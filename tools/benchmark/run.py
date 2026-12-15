@@ -23,8 +23,11 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from subprocess import CompletedProcess, Popen
+
+from frontends import Frontend
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from typing import Any
@@ -68,7 +71,7 @@ FIELDS = [
 LVP = next((str(p) for p in pathlib.Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json")), "")
 
 
-def sh(command) -> CompletedProcess[str]:
+def sh(command: list[str]) -> CompletedProcess[str]:
     return subprocess.run(command, capture_output=True, text=True, cwd=ROOT, check=False)
 
 
@@ -85,7 +88,7 @@ def machine() -> str:
     return f"{cpu}; {os.cpu_count()} threads; {platform.release()}; gpu: {gpu or 'none seen'}"
 
 
-def migrate(path) -> None:
+def migrate(path: Path) -> None:
     """An older result file has fewer columns: rewrite it with the current ones, so new rows line up under the header."""
     if not path.exists():
         return
@@ -111,7 +114,7 @@ def start_xvfb() -> tuple[Popen[bytes], str]:
     return process, f":{number}"
 
 
-def environment(frontend, backend, display) -> dict[str, str]:
+def environment(frontend: Any, backend: str, display: str) -> dict[str, str]:
     env = dict(os.environ)
     if display:
         env.pop("WAYLAND_DISPLAY", None)
@@ -125,7 +128,7 @@ def environment(frontend, backend, display) -> dict[str, str]:
     return env
 
 
-def execute(command, env, limit) -> tuple[Any, ...] | None:
+def execute(command: list[str], env: dict[str, str], limit: Any) -> tuple[Any, ...] | None:
     """(returncode, stdout, last stderr line, wall seconds, cpu percent of one core, peak RSS in MiB or None), or None
     on timeout. CPU and peak RSS are of the whole process (exec to exit, GNU time), the same for every frontend."""
     before = sum(resource.getrusage(resource.RUSAGE_CHILDREN)[:2])
@@ -160,7 +163,7 @@ def execute(command, env, limit) -> tuple[Any, ...] | None:
     return process.returncode, stdout, (lines or ["?"])[-1][:200], wall, 100 * cpu / wall, peak
 
 
-def judge(frontend_row, backend) -> dict[str, Any]:
+def judge(frontend_row: Any, backend: str) -> dict[str, Any]:
     if frontend_row.get("status", "ok") == "ok" and not honors(backend, frontend_row.get("graphics", "")):
         frontend_row.update(
             status="ignored-backend", note=f"asked for {backend}, it used: {frontend_row['graphics']}"[:200]
@@ -172,7 +175,15 @@ def judge(frontend_row, backend) -> dict[str, Any]:
 SETTINGS = {"batch": False}
 
 
-def run_frontend(frontend, backend, scenarios, seconds, display, scratch, announce) -> Any:
+def run_frontend(
+    frontend: Frontend,
+    backend: str,
+    scenarios: list[str],
+    seconds: float,
+    display: str,
+    scratch: Path,
+    announce: Callable[..., Any],
+) -> Any:
     """Yields (scenario, row) for one frontend on one backend; `announce(scenario)` is called before each run."""
     env = environment(frontend, backend, display)
     if frontend.kind == "zelazo" and SETTINGS["batch"]:
@@ -232,7 +243,7 @@ def run_frontend(frontend, backend, scenarios, seconds, display, scratch, announ
         yield name, result
 
 
-def presents(buildable, backend, display, scratch) -> None:
+def presents(buildable: Any, backend: str, display: str, scratch: Path) -> None:
     """Stops the run when the real display does not show frames: an animated page must reach a few frames a second."""
     for name in buildable:
         frontend = FRONTENDS[name]
@@ -247,7 +258,7 @@ def presents(buildable, backend, display, scratch) -> None:
             return
 
 
-def probe(buildable, backends, scratch) -> tuple[Any, ...]:
+def probe(buildable: Any, backends: Any, scratch: Path) -> tuple[Any, ...]:
     """Asks every frontend on every backend for a second of `idle` before the measuring starts, so that nothing is found
     unsupported or answered with another API halfway through. Returns (backends to measure by frontend, why a pair was
     left out, what a pair that stays draws with)."""
@@ -305,7 +316,7 @@ def keep_display_awake() -> None:
     print("warning: no gnome-session-inhibit or systemd-inhibit, keep the screen on yourself", file=sys.stderr)
 
 
-def clock(seconds) -> str:
+def clock(seconds: float) -> str:
     minutes = int(seconds // SECONDS_PER_MINUTE)
     return (
         f"{minutes // MINUTES_PER_HOUR} h {minutes % MINUTES_PER_HOUR:02} min"
@@ -382,7 +393,7 @@ def main() -> int:
         writer = csv.DictWriter(handle, FIELDS, lineterminator="\n")
         writer.writeheader()
 
-        def emit(name, backend, scenario, repeat, result) -> None:
+        def emit(name: str, backend: str, scenario: str, repeat: int, result: dict[str, str]) -> None:
             frontend = FRONTENDS[name]
             row = {
                 "date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -402,7 +413,7 @@ def main() -> int:
                 flush=True,
             )
 
-        def wanted_for(name) -> list[str]:
+        def wanted_for(name: str) -> list[str]:
             frontend = FRONTENDS[name]
             allowed = frontend.scenarios + (frontend.extra_scenarios if args.extra else [])
             return [s for s in (args.scenario or allowed) if s in frontend.scenarios + frontend.extra_scenarios]
@@ -452,7 +463,7 @@ def main() -> int:
             flush=True,
         )
 
-        def announce(label, backend, name, repeat) -> None:
+        def announce(label: str, backend: str, name: str, repeat: int) -> None:
             done = progress["done"]
             if done:
                 left = (time.time() - progress["started"]) / done * (total - done)
@@ -483,7 +494,9 @@ def main() -> int:
                         again = [s for s in wanted if s not in failed]
                         progress["done"] += len(wanted) - len(again)
 
-                        def announce_here(label, backend=backend, name=name, repeat=repeat) -> None:
+                        def announce_here(
+                            label: str, backend: str = backend, name: str = name, repeat: int = repeat
+                        ) -> None:
                             announce(label, backend, name, repeat)
 
                         for scenario, result in run_frontend(
@@ -518,7 +531,7 @@ def main() -> int:
     return 0
 
 
-def publish(pending, out) -> None:
+def publish(pending: Path, out: Path) -> None:
     rows = pending.read_text().splitlines(keepends=True)
     with out.open("a", newline="") as handle:
         handle.writelines(rows if not out.exists() or out.stat().st_size == 0 else rows[1:])

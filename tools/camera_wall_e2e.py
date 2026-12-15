@@ -20,11 +20,11 @@ TITLE = "zelazo camera wall"
 FPS = 20
 
 
-def main(binary, work) -> None:
+def main(binary: str, work: str) -> None:
     process, call = live.launch(binary, work, "camera_wall", ["--res", "360", "--cameras", "4", "--fps", str(FPS)])
     try:
 
-        def shown(count) -> bool:
+        def shown(count: int) -> bool:
             window = call("window")
             if window["presented_frames"] == 0:
                 return False

@@ -18,7 +18,6 @@ ignore = [
     "COM812",  # conflicts with the formatter
     "ISC001",  # conflicts with the formatter
     "T201",    # print is fine in scripts; use logging in libraries
-    "ANN001",  # 387 sites at adoption, fix gradually (unannotated-parameter)
     "ANN401",  # JSON-RPC answers and parsed JSON are genuinely untyped, Any is the honest annotation
     "S603",  # developer scripts run trusted tools with argument lists, never a shell
     "S607",  # developer scripts find git, cargo, just and the like on PATH on purpose

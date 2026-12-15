@@ -19,7 +19,7 @@ import live
 from live import fail
 
 
-def window_of(binary, work, name, args) -> tuple[Any, ...]:
+def window_of(binary: str, work: str, name: str, args: list[str]) -> tuple[Any, ...]:
     process, call = live.launch(binary, work, name, args)
     try:
         while call("window")["presented_frames"] < 1:
@@ -34,7 +34,7 @@ def window_of(binary, work, name, args) -> tuple[Any, ...]:
             process.kill()
 
 
-def main(binary, work) -> None:
+def main(binary: str, work: str) -> None:
     Path(work).mkdir(parents=True, exist_ok=True)
     if os.environ.get("WINIT_X11_SCALE_FACTOR") != "2":
         fail("run with WINIT_X11_SCALE_FACTOR=2")

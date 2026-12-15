@@ -22,11 +22,11 @@ ROOT = str(Path(__file__).resolve().parents[1])
 WATCHED = ("src", "themes", "locales", "fonts")
 
 
-def say(message) -> None:
+def say(message: str) -> None:
     print(f"[hot] {time.strftime('%H:%M:%S')} {message}", flush=True)
 
 
-def newest_change(example) -> float:
+def newest_change(example: str) -> float:
     """The latest modification time of a source the example is built from."""
     roots = [
         str(Path(ROOT, "crates", name)) for name in [entry.name for entry in Path(str(Path(ROOT, "crates"))).iterdir()]
@@ -42,7 +42,7 @@ def newest_change(example) -> float:
 
 
 class Running:
-    def __init__(self, binary, socket_path, args) -> None:
+    def __init__(self, binary: str, socket_path: str, args: Any) -> None:
         Path(socket_path).unlink(missing_ok=True)
         self.process = subprocess.Popen([binary, "--gui", "--control", socket_path, *args])
         self.socket_path = socket_path
@@ -53,7 +53,7 @@ class Running:
                 raise RuntimeError(message)
             time.sleep(0.05)
 
-    def call(self, method, params=None) -> Any:
+    def call(self, method: str, params: Any = None) -> Any:
         """One request on a connection of its own: the socket serves one client at a time, and the person using
         hot reload may want to drive the window from the protocol too."""
         request = {"jsonrpc": "2.0", "id": 1, "method": method}
@@ -69,7 +69,7 @@ class Running:
         self.process.wait(timeout=10)
 
 
-def main(example, args) -> int | None:
+def main(example: str, args: list[str]) -> int | None:
     os.chdir(ROOT)
     socket_path = str(Path(ROOT, "tmp", "hot", f"{example}.sock"))
     Path(socket_path).parent.mkdir(parents=True, exist_ok=True)

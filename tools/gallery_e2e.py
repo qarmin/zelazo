@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
@@ -25,17 +26,17 @@ TITLE = "zelazo gallery"
 PAGES = ["Controls", "Pickers", "Data", "Chart", "Layout", "Dock", "Shapes"]
 
 
-def main(binary, work) -> None:
+def main(binary: str, work: str) -> None:
     process, call = live.launch(binary, work, "gallery", [])
     try:
 
-        def rect(key) -> dict:
+        def rect(key: str) -> dict:
             return live.node(call, key)["rect"]
 
         def settled() -> dict:
             return live.settled(call, 0.4)
 
-        def screen_matches(step) -> tuple[int, float]:
+        def screen_matches(step: str) -> tuple[int, float]:
             counters = settled()
             width, height = counters["width"], counters["height"]
             png = str(Path(work, f"reference-{step}.png"))
@@ -68,7 +69,7 @@ def main(binary, work) -> None:
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
 
-        def click(box, dx=8, dy=8) -> None:
+        def click(box: Any, dx: float = 8, dy: float = 8) -> None:
             subprocess.check_call(
                 [
                     "xdotool",
@@ -98,7 +99,7 @@ def main(binary, work) -> None:
             print(f"ok     {page}: on screen as in the reference (worst {worst}, {share:.3f}% edge pixels), clean")
 
         # A tab dragged by the real pointer onto the lower edge of the files group: the release is a drop.
-        def at(box, dx, dy) -> list[str]:
+        def at(box: Any, dx: int, dy: int) -> list[str]:
             return [str(int((box["x"] + dx) * scale)), str(int((box["y"] + dy) * scale))]
 
         click(rect("pages-tab-5"))

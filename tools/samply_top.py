@@ -21,7 +21,7 @@ MAX_NAME_LENGTH = 140
 ELLIPSIS = "..."
 
 
-def symbolizer(syms_path) -> Any:
+def symbolizer(syms_path: Path) -> Any:
     data = json.loads(Path(syms_path).read_text())
     strings = data["string_table"]
     tables = {}
@@ -31,7 +31,7 @@ def symbolizer(syms_path) -> Any:
     return tables
 
 
-def short(name) -> str:
+def short(name: str) -> str:
     name = re.sub(r"::h[0-9a-f]{16}$", "", name)
     return name if len(name) < MAX_NAME_LENGTH else name[: MAX_NAME_LENGTH - len(ELLIPSIS)] + ELLIPSIS
 
@@ -53,7 +53,7 @@ def main() -> None:
     frames, stacks = thread["frameTable"], thread["stackTable"]
     funcs = thread["funcTable"]
 
-    def frame_name(frame) -> str:
+    def frame_name(frame: Any) -> str:
         func = frames["func"][frame]
         resource = funcs["resource"][func]
         address = frames["address"][frame]

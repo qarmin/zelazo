@@ -17,7 +17,7 @@ for n in names:
     groups.setdefault(re.sub(r"-r[12]$", "", n), []).append(n)
 
 
-def stat(n) -> tuple[Any, ...]:
+def stat(n: Any) -> tuple[Any, ...]:
     d = json.loads(Path(f"{res}/floor-{n}.json").read_text())
     ph = d["phases"]["main"]
     st = d["streams"]
@@ -34,7 +34,7 @@ def stat(n) -> tuple[Any, ...]:
     )
 
 
-def section(title, pred) -> None:
+def section(title: Any, pred: Any) -> None:
     print(f"\n#### {title}\n")
     print(
         "| config | process CPU % of one core (r1 / r2) | frame cpu ms mean (r1 / r2), p95 of r2 | presented/produced, all streams (r1 / r2) | upload (gpu) or scale (cpu) ms per stream-frame (r1 / r2) | load1 max during run (r1 / r2) | peak RSS MiB |"
@@ -45,7 +45,7 @@ def section(title, pred) -> None:
             continue
         s = [stat(n) for n in sorted(v)]
 
-        def j(i, f="{}", s=s) -> str:
+        def j(i: Any, f: Any = "{}", s: Any = s) -> str:
             return " / ".join(f.format(x[i]) for x in s)
 
         print(

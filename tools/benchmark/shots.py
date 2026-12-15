@@ -11,6 +11,9 @@ import pathlib
 import subprocess
 import sys
 import time
+from typing import Any
+
+from frontends import Frontend
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import run
@@ -19,7 +22,7 @@ from frontends import FRONTENDS, ROOT
 DEFAULT = ["ui_spot_100", "cost_slider", "cost_textedit", "cost_combo", "card_spot_500"]
 
 
-def shoot(frontend, backend, scenario, display, wait, target) -> bool:
+def shoot(frontend: Frontend, backend: str, scenario: str, display: str, wait: float, target: Any) -> bool:
     out = ROOT / "tmp/benchmark/raw" / f"shot-{frontend.name}-{scenario}.json"
     command = frontend.command(scenario, backend, wait + 4, out)
     process = subprocess.Popen(

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
@@ -24,7 +25,7 @@ EXPECTED_ARGC = 3
 TITLE = "zelazo files"
 
 
-def assert_screen_is_reference(call, work, step) -> None:
+def assert_screen_is_reference(call: Any, work: str, step: str) -> None:
     """The X screen against the reference CPU frame: exact for the CPU renderer, glyph edges aside for the GPU."""
     counters = live.settled(call, 0.4)
     width, height = counters["width"], counters["height"]
@@ -47,11 +48,11 @@ def assert_screen_is_reference(call, work, step) -> None:
         fail(f"{step}: the screen differs from the reference frame (worst {worst}, {share:.3f}% of pixels), see {work}")
 
 
-def main(binary, work) -> None:
+def main(binary: str, work: str) -> None:
     process, call = live.launch(binary, work, "file_table", ["--synthetic", "200000"])
     try:
 
-        def node(key) -> dict:
+        def node(key: str) -> dict:
             return live.node(call, key)
 
         wait(
@@ -62,7 +63,7 @@ def main(binary, work) -> None:
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
 
-        def at(rect) -> tuple[int, int]:
+        def at(rect: Any) -> tuple[int, int]:
             return int((rect["x"] + rect["width"] / 2) * scale), int((rect["y"] + rect["height"] / 2) * scale)
 
         def xdo(*arguments: str) -> None:

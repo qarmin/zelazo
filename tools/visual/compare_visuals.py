@@ -36,6 +36,7 @@ import subprocess
 import sys
 import time
 import zlib
+from argparse import Namespace
 from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Any, NoReturn, TypedDict
@@ -61,11 +62,11 @@ def fail(message: str) -> NoReturn:
     sys.exit(1)
 
 
-def git(*args: str, cwd=REPO) -> str:
+def git(*args: str, cwd: str = REPO) -> str:
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def resolve(ref) -> str:
+def resolve(ref: Any) -> str:
     try:
         return git("rev-parse", "--verify", f"{ref}^{{commit}}")
     except subprocess.CalledProcessError:
@@ -81,7 +82,7 @@ class Screen(TypedDict):
     tapes: list[dict[str, Any]]
 
 
-def screen_list(config, root, binary) -> list[Screen]:
+def screen_list(config: Any, root: str, binary: str) -> list[Screen]:
     """Every screen of the config with its name, group and command line (the binary's path filled in)."""
     screens: list[Screen] = []
     for entry in config["screens"]:
@@ -110,7 +111,7 @@ def screen_list(config, root, binary) -> list[Screen]:
     return screens
 
 
-def build(root, target) -> str:
+def build(root: str, target: str) -> str:
     packages = [arg for package in CONFIG["packages"] for arg in ("-p", package)]
     log = subprocess.run(
         ["cargo", "build", "--quiet", "--target-dir", target, *packages],
@@ -124,7 +125,7 @@ def build(root, target) -> str:
     return str(Path(target, "debug"))
 
 
-def optional_groups(screen) -> list[Any]:
+def optional_groups(screen: Screen) -> list[Any]:
     """The options a screen is rendered with when its revision knows them: `tree_args` and `optional_args` of the
     config, then `optional_args` of its entry. Each may name `{tree}`, `{stats}`, `{tape}` (what the screen does by
     itself), `{strip}` (its pictures) and `{poses}` (the pose sheet's stem)."""
@@ -132,7 +133,7 @@ def optional_groups(screen) -> list[Any]:
     return groups + CONFIG.get("optional_args", []) + screen["optional_args"]
 
 
-def run_logged(command, root, name, logs) -> CompletedProcess[str]:
+def run_logged(command: list[str], root: str, name: str, logs: str) -> CompletedProcess[str]:
     run = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=300, check=False)
     if run.returncode != 0:
         Path(logs).mkdir(parents=True, exist_ok=True)
@@ -141,7 +142,7 @@ def run_logged(command, root, name, logs) -> CompletedProcess[str]:
     return run
 
 
-def render(root, binary, into, logs) -> dict[str, Any]:
+def render(root: str, binary: str, into: str, logs: str) -> dict[str, Any]:
     """Renders every screen into `into`, with what it writes beside its picture; returns the errors by screen name."""
     Path(into).mkdir(parents=True, exist_ok=True)
     errors = {}
@@ -188,7 +189,7 @@ def render(root, binary, into, logs) -> dict[str, Any]:
     return errors
 
 
-def side(ref, out, *, twice=False) -> tuple[Any, ...]:
+def side(ref: Any, out: Path, *, twice: Any = False) -> tuple[Any, ...]:
     """Screenshots of `ref` (None: the working tree): (directory, errors, label, commit, unstable names)."""
     if ref is None:
         target = str(Path(REPO, "target"))
@@ -227,7 +228,7 @@ def side(ref, out, *, twice=False) -> tuple[Any, ...]:
     return shots, errors, label, commit, unstable
 
 
-def flat_state(value, prefix="") -> dict[str, str]:
+def flat_state(value: Any, prefix: str = "") -> dict[str, str]:
     """The state of a node as `name: text` pairs, nested values by a dotted name."""
     out = {}
     for name, inner in value.items():
@@ -241,7 +242,7 @@ def flat_state(value, prefix="") -> dict[str, str]:
     return out
 
 
-def write_elements(tree_path, elements_path) -> None:
+def write_elements(tree_path: str, elements_path: str) -> None:
     """The description of a screen data_storer compares in words (README "Elements of a screen"), from a tree.json:
     every visible node by its key with its role, text, rect, state and color tokens."""
     try:
@@ -273,7 +274,7 @@ def write_elements(tree_path, elements_path) -> None:
         json.dump({"format": 1, "elements": elements}, file, ensure_ascii=False)
 
 
-def structure_report(run, before, after) -> None:
+def structure_report(run: str, before: Any, after: Any) -> None:
     """Compares the trees the two sides wrote next to their pictures (tree_args of the config) and writes what
     changed in words to structure.md and structure.json of the run. Pixels say that a screen changed, this says what."""
     names = sorted(
@@ -324,7 +325,7 @@ def structure_report(run, before, after) -> None:
         print(f"  {name}: {sentence(changes[0])}" + (f" (+{len(changes) - 1})" if len(changes) > 1 else ""))
 
 
-def sentence(change) -> str:
+def sentence(change: Any) -> str:
     """One change of structure.json in words, as `TreeChange` prints itself."""
     kind, node = change["kind"], change["node"]
     if kind == "added":
@@ -349,12 +350,12 @@ def sentence(change) -> str:
     return f"{node}: {change['field']} {change['before']} -> {change['after']}"
 
 
-def same_file(a, b) -> bool:
+def same_file(a: str, b: str) -> bool:
     with Path(a).open("rb") as first, Path(b).open("rb") as second:
         return first.read() == second.read()
 
 
-def pngs(directory) -> set[str]:
+def pngs(directory: Path) -> set[str]:
     return (
         {name[:-4] for name in [entry.name for entry in Path(directory).iterdir()] if name.endswith(".png")}
         if Path(directory).is_dir()
@@ -362,11 +363,11 @@ def pngs(directory) -> set[str]:
     )
 
 
-def group_of(name) -> str:
+def group_of(name: str) -> str:
     return name.split("__", 1)[0] if "__" in name else "examples"
 
 
-def tags_at(commit) -> str | None:
+def tags_at(commit: str) -> str | None:
     tags = git("tag", "--points-at", commit).split()
     versions = [tag for tag in tags if tag.lstrip("v")[:1].isdigit()]
     return (versions or tags or [None])[0]
@@ -392,7 +393,7 @@ def dirty_digest() -> str:
     return digest.hexdigest()[:8]
 
 
-def describe(ref, implementation) -> dict[str, Any]:
+def describe(ref: Any, implementation: str) -> dict[str, Any]:
     """What data_storer needs to know about the snapshot of `ref` (None: the working tree), without rendering it."""
     now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     if ref is None:
@@ -430,7 +431,7 @@ def describe(ref, implementation) -> dict[str, Any]:
     return {key: value for key, value in desc.items() if value is not None}
 
 
-def write_run(snapshots, out, auto_compare) -> str:
+def write_run(snapshots: Any, out: Path, auto_compare: Any) -> str:
     """Writes one directory per snapshot and a version 2 data_storer.json into a new run directory; returns it.
 
     A snapshot is `{"desc", "dir", "errors", "unstable"}`; its screens go to `<group>/<name>.png`."""
@@ -475,7 +476,7 @@ def write_run(snapshots, out, auto_compare) -> str:
     return run
 
 
-def publish(descs, snapshots, found, server, project, args) -> tuple[Any, ...]:
+def publish(descs: Any, snapshots: Any, found: Any, server: str, project: str, args: Namespace) -> tuple[Any, ...]:
     """Sends the snapshots the server lacks, makes sure the two sides are compared; returns the comparison."""
     ids = [snapshot["id"] if snapshot else None for snapshot in found]
     if snapshots:
@@ -490,14 +491,20 @@ def publish(descs, snapshots, found, server, project, args) -> tuple[Any, ...]:
     return ds_client.compare(server, project, ids[0], ids[1]), ids
 
 
-def finish(comparison, server, args) -> None:
+def finish(comparison: Any, server: str, args: Namespace) -> None:
     url = f"http://{server}{comparison.get('url') or '/p/' + args.project + '/compare/' + comparison['id'] + '/'}"
     print(f"compared: {url}")
     if args.json:
         print(json.dumps({"url": url, "comparison": comparison["id"], **(comparison.get("headline") or {})}))
 
 
-def fake_png(path, width, height, color, square=None) -> None:
+def fake_png(
+    path: str,
+    width: int,
+    height: int,
+    color: tuple[int, int, int],
+    square: tuple[int, int, int, tuple[int, int, int]] | None = None,
+) -> None:
     """A solid picture, optionally with a square of another color: enough to exercise a comparison."""
     rows = []
     for y in range(height):
@@ -509,7 +516,7 @@ def fake_png(path, width, height, color, square=None) -> None:
             row += bytes(fill)
         rows.append(bytes(row))
 
-    def chunk(kind, data) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
@@ -522,7 +529,7 @@ def fake_png(path, width, height, color, square=None) -> None:
         )
 
 
-def fake(out) -> tuple[str, str, dict[str, str]]:
+def fake(out: Path) -> tuple[str, str, dict[str, str]]:
     before, after = str(Path(out, "fake", "before")), str(Path(out, "fake", "after"))
     for directory in (before, after):
         shutil.rmtree(directory, ignore_errors=True)

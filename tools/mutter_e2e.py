@@ -53,13 +53,13 @@ DISPLAY_CONFIG = [
 failures = []
 
 
-def check(condition, message) -> None:
+def check(condition: object, message: str) -> None:
     if not condition:
         print(f"FAILED: {message}")
         failures.append(message)
 
 
-def apply_monitors(layout) -> None:
+def apply_monitors(layout: list[tuple[str, int, float]]) -> None:
     """Applies `layout`, a list of (connector, x, scale) with the first one primary; connectors left out are off."""
     state = subprocess.run(
         [*DISPLAY_CONFIG, "org.gnome.Mutter.DisplayConfig.GetCurrentState"], capture_output=True, text=True, check=True
@@ -84,7 +84,7 @@ def apply_monitors(layout) -> None:
 
 
 class App:
-    def __init__(self, binary, work, name, env, args=()) -> None:
+    def __init__(self, binary: str, work: str, name: str, env: dict[str, str], args: Any = ()) -> None:
         self.socket = str(Path(work, f"{name}.sock"))
         Path(self.socket).unlink(missing_ok=True)
         with Path(str(Path(work, f"{name}.log"))).open("w") as log:
@@ -99,7 +99,7 @@ class App:
                 raise RuntimeError(msg)
             time.sleep(0.1)
 
-    def call(self, method, params=None) -> Any:
+    def call(self, method: str, params: Any = None) -> Any:
         request = {"jsonrpc": "2.0", "id": 1, "method": method}
         if params is not None:
             request["params"] = params
@@ -118,7 +118,7 @@ class App:
             fields = stat.read().rsplit(")", 1)[1].split()
         return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
-    def close(self, name) -> None:
+    def close(self, name: str) -> None:
         self.call("window", {"close": True})
         try:
             check(self.process.wait(10) == 0, f"{name}: exit code {self.process.returncode}")
@@ -132,7 +132,7 @@ class App:
             self.process.wait()
 
 
-def matches_reference(app, window, label, work) -> None:
+def matches_reference(app: App, window: Any, label: str, work: str) -> None:
     path = str((Path(work) / f"{label}.png").resolve())
     shot = app.call("screenshot", {"source": "window", "path": path})
     check(
@@ -144,7 +144,7 @@ def matches_reference(app, window, label, work) -> None:
     check(visible <= VISIBLE_PIXELS_ALLOWED, f"{label}: {visible} pixels far from the reference")
 
 
-def output_removed(camera_wall, work, renderer) -> None:
+def output_removed(camera_wall: str, work: str, renderer: str) -> None:
     name = f"output-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("DISPLAY", None)
@@ -179,7 +179,7 @@ def output_removed(camera_wall, work, renderer) -> None:
         apply_monitors([(LARGE, 0, 1.0)])
 
 
-def resizes(camera_wall, work, renderer) -> None:
+def resizes(camera_wall: str, work: str, renderer: str) -> None:
     name = f"resize-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("DISPLAY", None)
@@ -211,7 +211,7 @@ def resizes(camera_wall, work, renderer) -> None:
         app.kill()
 
 
-def fullscreen(gallery, work, platform, renderer) -> None:
+def fullscreen(gallery: str, work: str, platform: str, renderer: str) -> None:
     name = f"fullscreen-{platform}-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("DISPLAY" if platform == "wayland" else "WAYLAND_DISPLAY", None)
@@ -230,7 +230,7 @@ def fullscreen(gallery, work, platform, renderer) -> None:
         app.kill()
 
 
-def fullscreen_toggles(gallery, work, platform, renderer) -> None:
+def fullscreen_toggles(gallery: str, work: str, platform: str, renderer: str) -> None:
     """A resizable and a fixed gallery asked over the protocol to fill the monitor do, with the reference's picture,
     and go back to their size when asked to leave it (an X11 window manager refuses a window of fixed size until its
     limits are let go)."""
@@ -280,12 +280,12 @@ def fullscreen_toggles(gallery, work, platform, renderer) -> None:
             app.kill()
 
 
-def x11_window_of(pid) -> str:
+def x11_window_of(pid: int) -> str:
     lines = subprocess.run(["wmctrl", "-lp"], capture_output=True, text=True, check=True).stdout.splitlines()
     return next(line.split()[0] for line in lines if line.split()[2] == str(pid))
 
 
-def x11_frame_extents(window_id) -> tuple[int, ...] | None:
+def x11_frame_extents(window_id: str) -> tuple[int, ...] | None:
     """The window manager's frame around the window (left, right, top, bottom), or None when it draws none."""
     answer = subprocess.run(
         ["xprop", "-id", window_id, "_NET_FRAME_EXTENTS"], capture_output=True, text=True, check=True
@@ -294,7 +294,7 @@ def x11_frame_extents(window_id) -> tuple[int, ...] | None:
     return tuple(int(value) for value in found.group(1).split(",")) if found else None
 
 
-def window_modes(gallery, work, platform, renderer) -> None:
+def window_modes(gallery: str, work: str, platform: str, renderer: str) -> None:
     """At monitor scale 2: a fixed and a borderless window have the size they asked for (on Wayland in pixels of the
     scale, Xwayland stays at scale 1), the window manager cannot maximize them on X11 and frames only the fixed one, and
     an unscaled window has exactly its size in pixels of the screen at scale 1. On Wayland each keeps its size in units
@@ -358,7 +358,7 @@ def window_modes(gallery, work, platform, renderer) -> None:
         apply_monitors([(LARGE, 0, 1.0)])
 
 
-def scale_changes(gallery, work, renderer) -> None:
+def scale_changes(gallery: str, work: str, renderer: str) -> None:
     name = f"scale-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("DISPLAY", None)
@@ -395,13 +395,13 @@ def scale_changes(gallery, work, renderer) -> None:
         app.kill()
 
 
-def minimize(camera_wall, work, renderer) -> None:
+def minimize(camera_wall: str, work: str, renderer: str) -> None:
     name = f"minimize-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("WAYLAND_DISPLAY", None)
     app = App(camera_wall, work, name, env, ["--res", "720", "--cameras", str(CAMERAS)])
 
-    def phase(label) -> tuple[int, float, int]:
+    def phase(label: str) -> tuple[int, float, int]:
         before, cpu_before, started = app.call("window"), app.cpu_seconds(), time.time()
         time.sleep(3)
         after, cpu_after = app.call("window"), app.cpu_seconds()

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 
-def connect(path) -> Any:
+def connect(path: str) -> Any:
     for _ in range(300):
         try:
             connection = socket.socket(socket.AF_UNIX)
@@ -42,12 +42,12 @@ def connect(path) -> Any:
 
 
 class Control:
-    def __init__(self, path) -> None:
+    def __init__(self, path: str) -> None:
         self.connection = connect(path)
         self.reader = self.connection.makefile("rb")
         self.number = 0
 
-    def ask(self, method, params=None) -> Any:
+    def ask(self, method: str, params: Any = None) -> Any:
         self.number += 1
         request = {"jsonrpc": "2.0", "id": self.number, "method": method, "params": params or {}}
         self.connection.sendall((json.dumps(request) + "\n").encode())
@@ -61,11 +61,11 @@ class Control:
         return self.ask("window", {"frames": True})["frames"]
 
 
-def ms(us) -> str:
+def ms(us: float) -> str:
     return "-" if us is None else f"{us / 1000:.1f}"
 
 
-def describe(label, pacing) -> list[str]:
+def describe(label: str, pacing: Any) -> list[str]:
     records = pacing["records"]
     span = records[-1]["at_ms"] - records[0]["at_ms"] if records else 0
     lines = [
@@ -91,7 +91,7 @@ def describe(label, pacing) -> list[str]:
     return lines
 
 
-def watch(control, start_input, watch_ms, repeat, label) -> list[Any]:
+def watch(control: Control, start_input: Any, watch_ms: int, repeat: int, label: str) -> list[Any]:
     runs = []
     for number in range(1, repeat + 1):
         time.sleep(0.3)
@@ -105,7 +105,7 @@ def watch(control, start_input, watch_ms, repeat, label) -> list[Any]:
     return runs
 
 
-def main(argv) -> int:
+def main(argv: list[str]) -> int:
     options: dict[str, str | None] = {"--input": None, "--json": None, "--socket": None}
     counts = {"--ms": "600", "--repeat": "1"}
     run = None
@@ -133,9 +133,11 @@ def main(argv) -> int:
     label = start_input.get("action", "input") if start_input else "by itself"
     process = None
     directory = tempfile.mkdtemp(prefix="frame-pacing-")
-    path = options["--socket"]
+    socket_option = options["--socket"]
+    path = str(Path(directory, "control.sock")) if run is not None else socket_option
+    if path is None:
+        raise SystemExit(__doc__)
     if run is not None:
-        path = str(Path(directory, "control.sock"))
         log = Path(directory, "app.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
         process = subprocess.Popen([run[0], "--gui", "--control", path, *run[1:]], stdout=log, stderr=subprocess.STDOUT)
     try:

@@ -11,6 +11,9 @@ import pathlib
 import subprocess
 import sys
 import time
+from typing import Any
+
+from frontends import Frontend
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import run as runner
@@ -21,7 +24,7 @@ MIN_SLOPE_POINTS = 3
 WARMUP = 5.0
 
 
-def rss_mib(pid) -> float | None:
+def rss_mib(pid: int) -> float | None:
     try:
         with pathlib.Path(f"/proc/{pid}/status").open() as status:
             for line in status:
@@ -32,7 +35,7 @@ def rss_mib(pid) -> float | None:
     return None
 
 
-def slope(points) -> float:
+def slope(points: Any) -> float:
     """Least squares slope of (seconds, MiB) in MiB per minute."""
     n = len(points)
     if n < MIN_SLOPE_POINTS:
@@ -43,7 +46,7 @@ def slope(points) -> float:
     return 60 * sum((x - mean_x) * (y - mean_y) for x, y in points) / denominator if denominator else 0.0
 
 
-def check(frontend, scenario, backend, seconds) -> tuple[float, float, int]:
+def check(frontend: Frontend, scenario: str, backend: str, seconds: float) -> tuple[float, float, int]:
     xvfb, display = runner.start_xvfb()
     try:
         env = runner.environment(frontend, backend, display)

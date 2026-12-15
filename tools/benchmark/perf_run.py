@@ -15,7 +15,10 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Any
+
+from frontends import Frontend
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import run
@@ -25,7 +28,7 @@ TOP = 30
 WIDTH = 170
 
 
-def build(frontend) -> Any:
+def build(frontend: Frontend) -> Any:
     if frontend.kind == "zelazo":
         command = frontend.build_command("rdebug")
         binary = frontend.target / "rdebug" / "benchmarks"
@@ -39,7 +42,7 @@ def build(frontend) -> Any:
     return binary
 
 
-def report(data, children) -> list[str]:
+def report(data: Path, children: Any) -> list[str]:
     command = ["perf", "report", "-i", str(data), "--sort", "sym", "--stdio", "--no-call-graph"]
     command.append("--children" if children else "--no-children")
     done = subprocess.run(command, capture_output=True, text=True, check=False)
@@ -47,7 +50,9 @@ def report(data, children) -> list[str]:
     return rows[:TOP]
 
 
-def profile(frontend, backend, scenario, seconds, binary, display, out_dir) -> dict[str, Any]:
+def profile(
+    frontend: Frontend, backend: str, scenario: str, seconds: float, binary: Path, display: str, out_dir: Path
+) -> dict[str, Any]:
     out_json = ROOT / "tmp/benchmark/raw" / f"perf-{frontend.name}-{backend}-{scenario}.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     command = frontend.command(scenario, backend, seconds, out_json)
@@ -85,7 +90,7 @@ def profile(frontend, backend, scenario, seconds, binary, display, out_dir) -> d
     return row
 
 
-def symbol(line) -> str:
+def symbol(line: str) -> str:
     percent, _, name = line.strip().partition("[.]")
     return f"{percent.strip()} {name.strip()[:60]}" if name else line.strip()[:70]
 
