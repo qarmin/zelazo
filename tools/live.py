@@ -57,7 +57,7 @@ def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], C
     Path(work).mkdir(parents=True, exist_ok=True)
     socket_path = os.path.join(work, f"{name}.sock")
     Path(socket_path).unlink(missing_ok=True)
-    log = open(os.path.join(work, f"{name}.log"), "w")
+    log = Path(work, f"{name}.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
     process = subprocess.Popen(
         [binary, "--gui", "--control", socket_path, *arguments], stdout=log, stderr=subprocess.STDOUT
     )

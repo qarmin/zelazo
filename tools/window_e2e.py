@@ -31,7 +31,7 @@ class Window:
         self.work = work
         self.socket_path = os.path.join(work, "editor.sock")
         Path(self.socket_path).unlink(missing_ok=True)
-        self.log = open(os.path.join(work, "editor.log"), "w")
+        self.log = Path(work, "editor.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
         self.process = subprocess.Popen(
             [binary, "--gui", "--control", self.socket_path], stdout=self.log, stderr=subprocess.STDOUT
         )

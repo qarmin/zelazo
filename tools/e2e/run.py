@@ -114,14 +114,14 @@ def main(arguments):
             for name in [entry.name for entry in Path(folder).iterdir()]
             if name.endswith(".json")
         )
-    packages = sorted({json.load(open(path)).get("package") for path in paths} - {None})
+    packages = sorted({json.loads(Path(path).read_text()).get("package") for path in paths} - {None})
     build = ["cargo", "build", "-q"] + [flag for package in packages for flag in ("-p", package)]
     if subprocess.run(build, cwd=ROOT, check=False).returncode != 0:
         print("FAILED: the applications do not build")
         return 2
     times_file = os.path.join(out, "times.json")
-    times = json.load(open(times_file)) if Path(times_file).exists() else {}
-    name_of = {path: json.load(open(path))["name"] for path in paths}
+    times = json.loads(Path(times_file).read_text()) if Path(times_file).exists() else {}
+    name_of = {path: json.loads(Path(path).read_text())["name"] for path in paths}
     # The slowest first: the last one to start is then a short one, and the run ends near its longest scenario.
     paths.sort(key=lambda path: -median(times.get(name_of[path], [])))
     run = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"

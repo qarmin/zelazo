@@ -5,7 +5,7 @@ for f in sorted(Path("../results").glob("gpui-*.json")):
     n = f.name[5:-5]
     if n.endswith("try") or n == "load":
         continue
-    d = json.load(open(f))
+    d = json.loads(Path(f).read_text())
     s = f"{n:28} wall {d['wall_secs']:.1f} cpu% {d['cpu_percent_of_one_core']:6.1f} rss {d['peak_rss_mib']:.0f}MiB frames {d['frames_total']}"
     print(s)
     for k, v in d["phases"].items():

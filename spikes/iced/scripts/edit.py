@@ -1,8 +1,9 @@
 import sys
+from pathlib import Path
 
 p, a, b = sys.argv[1:4]
-s = open(p).read()
+s = Path(p).read_text()
 if a not in s:
     msg = "pattern not found"
     raise SystemExit(msg)
-open(p, "w").write(s.replace(a, b))
+Path(p).write_text(s.replace(a, b))

@@ -23,6 +23,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from frontends import BACKENDS, FRONTENDS, ROOT, honors
@@ -63,7 +64,14 @@ def sh(command):
 
 
 def machine() -> str:
-    cpu = next((line.split(":", 1)[1].strip() for line in open("/proc/cpuinfo") if line.startswith("model name")), "?")
+    cpu = next(
+        (
+            line.split(":", 1)[1].strip()
+            for line in Path("/proc/cpuinfo").read_text().splitlines()
+            if line.startswith("model name")
+        ),
+        "?",
+    )
     gpu = sh(["bash", "-c", "lspci 2>/dev/null | grep -iE 'vga|3d' | head -1 | cut -d: -f3-"]).stdout.strip()
     return f"{cpu}; {os.cpu_count()} threads; {platform.release()}; gpu: {gpu or 'none seen'}"
 

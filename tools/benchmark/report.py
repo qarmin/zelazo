@@ -13,6 +13,7 @@ import datetime as dt
 import pathlib
 import statistics
 import sys
+from pathlib import Path
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -275,7 +276,7 @@ def compile_table():
     if not path.exists():
         return ["(no spikes/results/compile.tsv)"]
     newest = {}
-    for row in csv.DictReader(open(path), delimiter="\t"):
+    for row in csv.DictReader(Path(path).read_text().splitlines(), delimiter="\t"):
         newest[row["toolkit"]] = row
     rows = list(newest.values())
     out = [

@@ -7,7 +7,7 @@ from pathlib import Path
 here = str(Path(__file__).resolve().parent)
 res = os.path.join(here, "..", "..", "results")
 loads = {}
-for line in open(os.path.join(here, "..", "tmp", "bench.log")):
+for line in Path(os.path.join(here, "..", "tmp", "bench.log")).read_text().splitlines():
     m = re.search(r"load: (\S+) \S+ \S+ load after: (\S+) \S+ \S+\s+(\S+)\s*$", line)
     if m:
         loads[m.group(3)] = (float(m.group(1)), float(m.group(2)))
@@ -18,7 +18,7 @@ for n in names:
 
 
 def stat(n):
-    d = json.load(open(f"{res}/floor-{n}.json"))
+    d = json.loads(Path(f"{res}/floor-{n}.json").read_text())
     ph = d["phases"]["main"]
     st = d["streams"]
     nt = d["notes"]

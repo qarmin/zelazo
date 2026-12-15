@@ -14,10 +14,11 @@ import collections
 import gzip
 import json
 import re
+from pathlib import Path
 
 
 def symbolizer(syms_path):
-    data = json.load(open(syms_path))
+    data = json.loads(Path(syms_path).read_text())
     strings = data["string_table"]
     tables = {}
     for lib in data["data"]:
@@ -38,7 +39,7 @@ def main():
     parser.add_argument("--top", type=int, default=30)
     parser.add_argument("--filter", default=None)
     args = parser.parse_args()
-    profile = json.load(gzip.open(args.profile))
+    profile = json.loads(gzip.decompress(Path(args.profile).read_bytes()))
     tables = symbolizer(args.profile.removesuffix(".gz").removesuffix(".json") + ".json.syms.json")
     libs = profile["libs"]
     threads = profile["threads"]

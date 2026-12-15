@@ -1,8 +1,9 @@
 import json
 import sys
+from pathlib import Path
 
 for f in sys.argv[1:]:
-    d = json.load(open(f))
+    d = json.loads(Path(f).read_text())
     n = d["notes"]
     print(
         f.split("/")[-1],

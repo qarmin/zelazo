@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 
 def connect(path):
@@ -135,7 +136,7 @@ def main(argv):
     path = options["--socket"]
     if run is not None:
         path = os.path.join(directory, "control.sock")
-        log = open(os.path.join(directory, "app.log"), "w")
+        log = Path(directory, "app.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
         process = subprocess.Popen([run[0], "--gui", "--control", path, *run[1:]], stdout=log, stderr=subprocess.STDOUT)
     try:
         control = Control(path)
