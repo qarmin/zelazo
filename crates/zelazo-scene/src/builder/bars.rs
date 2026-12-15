@@ -41,6 +41,8 @@ pub const SCROLL_BAR_THICKNESS: &str = "space.scroll_bar";
 pub const SCROLL_BAR_MARGIN: &str = "space.scroll_bar_margin";
 /// Optional: the thumb's color while the pointer is not over the node (or anything inside it); fully transparent hides it.
 pub const SCROLL_BAR_IDLE_COLOR: &str = "color.scroll_bar_idle";
+/// Optional: the thumb's thickness while the pointer is over the node (a bar that widens when approached).
+pub const SCROLL_BAR_HOVER_THICKNESS: &str = "space.scroll_bar_hover";
 
 /// What every scroll bar of a theme looks like: its geometry and the color of its thumb.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +50,7 @@ pub(crate) struct BarLook {
     pub geometry: ScrollBarLook,
     pub thumb: Color,
     pub idle: Option<Color>,
+    pub hover_thickness: Option<f32>,
 }
 
 /// Where the theme's scroll bars run and how thick they are; a token the theme does not define keeps the default.
@@ -77,6 +80,9 @@ pub(crate) fn bar_look(theme: &Theme) -> BarLook {
         geometry: scroll_bar_look(theme),
         thumb,
         idle: theme.optional_color(&Token::new(SCROLL_BAR_IDLE_COLOR)),
+        hover_thickness: theme
+            .optional_space(&Token::new(SCROLL_BAR_HOVER_THICKNESS))
+            .filter(|value| value.is_finite() && *value > 0.0),
     }
 }
 
@@ -93,10 +99,17 @@ pub(crate) fn scroll_bar_commands<'a>(
     } else {
         look.idle.unwrap_or(look.thumb)
     };
+    let geometry = match look.hover_thickness {
+        Some(thickness) if hovered => ScrollBarLook {
+            thickness,
+            ..look.geometry
+        },
+        _ => look.geometry,
+    };
     let bars = if thumb.a == 0 {
         Vec::new()
     } else {
-        node.scroll_bars(look.geometry)
+        node.scroll_bars(geometry)
     };
     bars.into_iter().map(move |bar| {
         let mut command = Command::new(
@@ -108,7 +121,7 @@ pub(crate) fn scroll_bar_commands<'a>(
             crate::turn::inner_clip(node.clip, turn),
             Op::Fill {
                 rect: bar.thumb,
-                radii: crate::Radii::all(look.geometry.thickness / 2.0),
+                radii: crate::Radii::all(geometry.thickness / 2.0),
                 color: thumb,
             },
         );
