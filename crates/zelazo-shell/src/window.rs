@@ -315,6 +315,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         self.answer_waiting();
         // A close asked while a frame was painting is answered only now, and nothing may come after it.
         if self.session.close_requested {
+            self.session.harness_mut().runtime_mut().close();
             event_loop.exit();
             return;
         }
