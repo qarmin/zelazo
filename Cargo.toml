@@ -131,5 +131,3 @@ unused_result_ok = "warn"
 unwrap_used = "warn"
 verbose_file_reads = "warn"
 
-# Fire in existing code, fix gradually and drop from this list
-many_single_char_names = "allow" # 10 sites at adoption, fix gradually

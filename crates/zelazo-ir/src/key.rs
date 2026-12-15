@@ -100,10 +100,16 @@ impl NodeKey {
     pub(crate) fn digest_into(&self, digest: &mut crate::Digest) {
         match &self.0 {
             Text::Inline { len, bytes } => {
-                let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v] = *bytes;
-                digest.word(u64::from_le_bytes([*len, a, b, c, d, e, f, g]));
-                digest.word(u64::from_le_bytes([h, i, j, k, l, m, n, o]));
-                digest.word(u64::from_le_bytes([p, q, r, s, t, u, v, 0]));
+                let mut first = [0u8; 8];
+                first[0] = *len;
+                first[1..].copy_from_slice(&bytes[..7]);
+                digest.word(u64::from_le_bytes(first));
+                let mut second = [0u8; 8];
+                second.copy_from_slice(&bytes[7..15]);
+                digest.word(u64::from_le_bytes(second));
+                let mut third = [0u8; 8];
+                third[..7].copy_from_slice(&bytes[15..22]);
+                digest.word(u64::from_le_bytes(third));
             }
             Text::Shared(text) => digest.bytes(text.as_bytes()),
         }

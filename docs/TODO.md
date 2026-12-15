@@ -92,12 +92,6 @@ The states pages of `examples/gallery` (`States`, `More states`) show look probl
 
 - The `rust-setup` template still lists the lint `from_iter_instead_of_collect`, which clippy removed.
 
-## Lints to fix gradually
-
-These clippy lints are set to `allow` in `Cargo.toml` because they fire in code that predates the lint set. Fix the sites, then delete the line from the list (counts are from the time of adoption).
-
-- `many_single_char_names`: 10 sites
-
 ## Python lints to fix gradually
 
 These ruff rules are in the `ignore` list of `pyproject.toml` because they fire in code that predates the rule set. Fix the sites, then delete the line from the list (counts are from the time of adoption).
