@@ -227,7 +227,9 @@ def plot(at_ms, series, width=520, height=120):
         f'<text x="{pad}" y="{height - 4}">0</text><text x="{width - 50}" y="{height - 4}">{end} ms</text>',
     ]
     for _, color, dashed, vs in series:
-        points = " ".join(f"{x:.1f},{y:.1f}" for x, y in (point(ms, v) for ms, v in zip(at_ms, vs) if v is not None))
+        points = " ".join(
+            f"{x:.1f},{y:.1f}" for x, y in (point(ms, v) for ms, v in zip(at_ms, vs, strict=False) if v is not None)
+        )
         dash = ' stroke-dasharray="4 3"' if dashed else ""
         parts.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="1.5"{dash}/>')
     parts.append("</svg>")
@@ -243,7 +245,7 @@ def alpha(color):
 
 def swatches(at_ms, values):
     cells = []
-    for ms, value in zip(at_ms, values):
+    for ms, value in zip(at_ms, values, strict=False):
         color = value or "transparent"
         cells.append(f'<span class="sw" title="{ms} ms: {html.escape(str(value))}" style="background:{color}"></span>')
     return "".join(cells)
@@ -275,7 +277,7 @@ def track_html(path, old_tape, new_tape):
             )
             alphas = [
                 (label, color, dashed, [alpha(value) for value in vs])
-                for (label, vs), color, dashed in zip(strips, ("#9aa1ad", "#4f8cff"), (True, False))
+                for (label, vs), color, dashed in zip(strips, ("#9aa1ad", "#4f8cff"), (True, False), strict=False)
             ]
             if any(len(set(vs)) > 1 for _, _, _, vs in alphas):
                 rows.append(f"<div class='row'><b>{channel} alpha</b>{plot(at_ms, alphas)}</div>")

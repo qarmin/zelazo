@@ -33,7 +33,7 @@ def assert_screen_is_reference(call, work, step):
     ).stdout
     if len(shown) != len(reference):
         fail(f"{step}: {len(shown)} bytes on screen, {len(reference)} in the reference")
-    deltas = [abs(a - b) for a, b in zip(shown, reference)]
+    deltas = [abs(a - b) for a, b in zip(shown, reference, strict=False)]
     worst = max(deltas)
     share = 100.0 * sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > 24) / (width * height)
     if worst > 72 or share > 0.5:

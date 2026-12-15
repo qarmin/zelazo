@@ -79,7 +79,10 @@ def measure(name):
         release_edit = edit_and_build(release)
     finally:
         edited.write_text(original)
-    size = lambda profile: round((target / profile / binary).stat().st_size / 1e6)
+
+    def size(profile):
+        return round((target / profile / binary).stat().st_size / 1e6)
+
     packages = len(re.findall(r"^name = ", lock.read_text(), re.MULTILINE))
     return [
         name,

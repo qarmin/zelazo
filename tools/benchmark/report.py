@@ -49,7 +49,10 @@ def reduce(rows):
         if not good:
             cells[key] = {"status": batch[-1]["status"], "note": batch[-1]["note"], "date": batch[-1]["date"]}
             continue
-        number = lambda name: [float(row[name]) for row in good if row.get(name) not in (None, "")]
+
+        def number(name):
+            return [float(row[name]) for row in good if row.get(name) not in (None, "")]
+
         cells[key] = {
             "status": "ok",
             "n": len(good),
@@ -93,9 +96,10 @@ def bests(cells, scenario):
     ok = [cell for cell in cells if cell is not None and cell["status"] == "ok"]
     if len(ok) < 2:
         return {}
-    pick = lambda name, choose: (lambda values: choose(values) if values else None)(
-        [shown(c[name]) for c in ok if c[name] is not None]
-    )
+
+    def pick(name, choose):
+        return (lambda values: choose(values) if values else None)([shown(c[name]) for c in ok if c[name] is not None])
+
     return {"fps": pick("fps", min if scenario == "idle" else max), "cpu": pick("cpu", min), "rss": pick("rss", min)}
 
 
@@ -174,7 +178,10 @@ def machine_tables(machine, cells):
                 for s in scenarios
             )
         ]
-        cell_of = lambda f, s: mine.get((f, backend, s))
+
+        def cell_of(f, s):
+            return mine.get((f, backend, s))
+
         out += table(
             f"#### {backend} - {BACKENDS[backend]['what']}",
             LEGEND_CELLS,
@@ -193,7 +200,9 @@ def machine_tables(machine, cells):
                 for s in scenarios
             )
         ]
-        cell_of = lambda f, s: mine.get((f, backend, s))
+
+        def cell_of(f, s):
+            return mine.get((f, backend, s))
 
         def render(row, cell, scenario):
             lows = [low for c in row if c is not None and c["status"] == "ok" and (low := time_of(c)[1]) is not None]
@@ -211,7 +220,10 @@ def by_backend_table(machine, cells):
     names = [name for name in COMMON + FRONTENDS["zelazo"].extra_scenarios if any(key[1] == name for key in mine)]
     if len(backends) < 2 or not names:
         return []
-    cell_of = lambda b, name: mine.get((b, name))
+
+    def cell_of(b, name):
+        return mine.get((b, name))
+
     return table(
         f"### zelazo by backend: {machine}",
         LEGEND_CELLS,

@@ -114,7 +114,7 @@ class Window:
         else:
             # The GPU draws the same display list itself: glyph edges may differ by a quarter of full coverage
             # (subpixel positions are rounded for the atlas), nothing may differ by more.
-            deltas = [abs(a - b) for a, b in zip(shown, reference)]
+            deltas = [abs(a - b) for a, b in zip(shown, reference, strict=False)]
             worst = max(deltas)
             edges = sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > 24)
             share = 100.0 * edges / (width * height)
@@ -161,7 +161,8 @@ class Window:
             different = sum(1 for i in range(0, len(shown), 3) if shown[i : i + 3] != drawn[i : i + 3])
             fail(f"{step}: {different} pixels read back differ from the screen, pictures in {self.work}")
         deltas = [
-            max(abs(a - b) for a, b in zip(drawn[i : i + 3], reference[i : i + 3])) for i in range(0, len(drawn), 3)
+            max(abs(a - b) for a, b in zip(drawn[i : i + 3], reference[i : i + 3], strict=False))
+            for i in range(0, len(drawn), 3)
         ]
         counted = {
             "differing_pixels": sum(1 for d in deltas if d),

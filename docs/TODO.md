@@ -118,7 +118,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `EM102` (f-string-in-exception): 9 sites
 - `C901` (complex-structure): 8 sites
 - `PTH208` (os-listdir): 8 sites
-- `E731` (lambda-assignment): 7 sites
 - `PLR0913` (too-many-parameters): 7 sites
 - `PLR0917` (too-many-positional-parameters): 7 sites
 - `RUF005` (collection-literal-concatenation): 6 sites

@@ -41,7 +41,7 @@ def main(binary, work):
                 check=True,
                 capture_output=True,
             ).stdout
-            deltas = [abs(a - b) for a, b in zip(shown, reference)]
+            deltas = [abs(a - b) for a, b in zip(shown, reference, strict=False)]
             worst = max(deltas)
             share = 100.0 * sum(1 for i in range(0, len(deltas), 3) if max(deltas[i : i + 3]) > 24) / (width * height)
             exact = counters["renderer"] == "cpu"

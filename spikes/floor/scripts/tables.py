@@ -44,7 +44,10 @@ def section(title, pred):
         if not pred(g):
             continue
         s = [stat(n) for n in sorted(v)]
-        j = lambda i, f="{}": " / ".join(f.format(x[i]) for x in s)
+
+        def j(i, f="{}"):
+            return " / ".join(f.format(x[i]) for x in s)
+
         print(
             f"| {g} | {j(0, '{:.1f}')} | {j(1, '{:.2f}')}, {s[-1][2]:.2f} | {j(3)} | {j(4, '{:.2f}')} | {j(5, '{:.0f}')} | {s[-1][6]:.0f} |"
         )

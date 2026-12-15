@@ -596,7 +596,9 @@ def main():
                 "dir": directory,
                 "errors": errors_of,
             }
-            for name, directory, errors_of, implementation in zip(names, (before, after), error_sets, sides)
+            for name, directory, errors_of, implementation in zip(
+                names, (before, after), error_sets, sides, strict=False
+            )
         ]
         descs, found = [snapshot["desc"] for snapshot in snapshots], [None, None]
         if server:
@@ -606,7 +608,7 @@ def main():
                 else ds_client.find_snapshot(server, args.project, d["rev"], d.get("implementation", "default"))
                 for d in descs
             ]
-            snapshots = [snapshot for snapshot, stored in zip(snapshots, found) if not stored]
+            snapshots = [snapshot for snapshot, stored in zip(snapshots, found, strict=False) if not stored]
             comparison, _ = publish(descs, snapshots, found, server, args.project, args)
             finish(comparison, server, args)
         else:
@@ -629,11 +631,11 @@ def main():
             else ds_client.find_snapshot(server, args.project, d["rev"], d.get("implementation", "default"))
             for d in descs
         ]
-        for ref, stored in zip(refs, found):
+        for ref, stored in zip(refs, found, strict=False):
             if stored:
                 print(f"data_storer already has {stored['id']} ({ref or WORKING_TREE}), not rendering it")
     snapshots = []
-    for index, (ref, desc) in enumerate(zip(refs, descs)):
+    for index, (ref, desc) in enumerate(zip(refs, descs, strict=False)):
         if found[index]:
             continue
         shots, errors, _, _, unstable = side(ref, out, twice=index == 1)
