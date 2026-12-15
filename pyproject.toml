@@ -20,11 +20,11 @@ ignore = [
     "T201",    # print is fine in scripts; use logging in libraries
     "ANN001",  # 387 sites at adoption, fix gradually (unannotated-parameter)
     "ANN201",  # 176 sites at adoption, fix gradually (missing-return-annotation-for-public-function)
-    "S603",  # 73 sites at adoption, fix gradually (subprocess-without-shell-equals-true)
-    "S607",  # 52 sites at adoption, fix gradually (start-process-with-partial-path)
+    "S603",  # developer scripts run trusted tools with argument lists, never a shell
+    "S607",  # developer scripts find git, cargo, just and the like on PATH on purpose
     "E501",  # prose, docstrings and table strings stay on one line (no hard-wrapping), the formatter handles code
-    "CPY001",  # 35 sites at adoption, fix gradually (missing-copyright-notice)
-    "INP001",  # 34 sites at adoption, fix gradually (implicit-namespace-package)
+    "CPY001",  # the license sits in the repository root, not in every script
+    "INP001",  # scripts are run by path, they are not packages
     "ANN202",  # 33 sites at adoption, fix gradually (missing-return-annotation-for-private-function)
     "C901",  # 8 sites at adoption, fix gradually (complex-structure)
     "PLR0913",  # 7 sites at adoption, fix gradually (too-many-parameters)
