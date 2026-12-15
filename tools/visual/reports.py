@@ -256,7 +256,7 @@ def track_html(path, old_tape, new_tape):
     old, new = tracks
     at_ms = new_tape.get("at_ms", [])
     rows = []
-    for channel in CHANNELS + ["turn"]:
+    for channel in [*CHANNELS, "turn"]:
         series = []
         for label, color, dashed, track in (("before", "#9aa1ad", True, old), ("after", "#4f8cff", False, new)):
             if track:

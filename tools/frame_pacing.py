@@ -39,7 +39,7 @@ def connect(path):
 
 
 class Control:
-    def __init__(self, path):
+    def __init__(self, path) -> None:
         self.connection = connect(path)
         self.reader = self.connection.makefile("rb")
         self.number = 0

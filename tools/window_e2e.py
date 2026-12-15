@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import live
@@ -26,11 +27,10 @@ def gpu_ms(micros):
 
 
 class Window:
-    def __init__(self, binary, work):
+    def __init__(self, binary, work) -> None:
         self.work = work
         self.socket_path = os.path.join(work, "editor.sock")
-        if os.path.exists(self.socket_path):
-            os.remove(self.socket_path)
+        Path(self.socket_path).unlink(missing_ok=True)
         self.log = open(os.path.join(work, "editor.log"), "w")
         self.process = subprocess.Popen(
             [binary, "--gui", "--control", self.socket_path], stdout=self.log, stderr=subprocess.STDOUT

@@ -159,7 +159,7 @@ def table(title, note, scenarios, columns, cell_of, render):
     for scenario in scenarios:
         row = [cell_of(column, scenario) for column in columns]
         out.append(f"| {scenario} | " + " | ".join(render(row, cell, scenario) for cell in row) + " |")
-    return out + [""]
+    return [*out, ""]
 
 
 def machine_tables(machine, cells):

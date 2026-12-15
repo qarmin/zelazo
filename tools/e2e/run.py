@@ -47,7 +47,7 @@ def run_scenario(path, out):
     problems = []
     if scenario.get("format") != FORMAT:
         return {"name": name, "passed": False, "seconds": 0.0, "problems": [f"format {scenario.get('format')}"]}
-    app = [os.path.join(ROOT, scenario["app"][0])] + scenario["app"][1:]
+    app = [os.path.join(ROOT, scenario["app"][0]), *scenario["app"][1:]]
     with (
         open(os.path.join(folder, "stderr.log"), "w") as errors,
         open(os.path.join(folder, "exchange.jsonl"), "w") as log,
@@ -130,7 +130,7 @@ def main(arguments):
     wall = time.monotonic() - started
     results.sort(key=lambda result: result["name"])
     for result in results:
-        kept = times.get(result["name"], []) + [result["seconds"]]
+        kept = [*times.get(result["name"], []), result["seconds"]]
         times[result["name"]] = kept[-TIMES_KEPT:]
     with open(times_file, "w") as file:
         json.dump(times, file, indent=2, sort_keys=True)

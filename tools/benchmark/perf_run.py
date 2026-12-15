@@ -70,13 +70,13 @@ def profile(frontend, backend, scenario, seconds, binary, display, out_dir) -> d
         f"paint median={row.get('paint_median_ms', '?')} ms worst={row.get('paint_worst_ms', '?')} ms",
         "",
         "by own time:",
-        *report(data, False),
+        *report(data, children=False),
         "",
         "by time with what the function calls:",
-        *report(data, True),
+        *report(data, children=True),
     ]
     (out_dir / f"{frontend.name}-{backend}-{scenario}.txt").write_text("\n".join(text) + "\n")
-    row["top"] = report(data, False)[:3]
+    row["top"] = report(data, children=False)[:3]
     data.unlink(missing_ok=True)
     return row
 

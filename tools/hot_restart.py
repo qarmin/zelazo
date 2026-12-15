@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WATCHED = ("src", "themes", "locales", "fonts")
@@ -36,9 +37,8 @@ def newest_change(example):
 
 
 class Running:
-    def __init__(self, binary, socket_path, args):
-        if os.path.exists(socket_path):
-            os.remove(socket_path)
+    def __init__(self, binary, socket_path, args) -> None:
+        Path(socket_path).unlink(missing_ok=True)
         self.process = subprocess.Popen([binary, "--gui", "--control", socket_path, *args])
         self.socket_path = socket_path
         deadline = time.time() + 30

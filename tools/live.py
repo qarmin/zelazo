@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, NoReturn
 
 type Node = dict[str, Any]
@@ -55,8 +56,7 @@ def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], C
     """Starts `binary --gui --control SOCKET ...` and returns the process and `call(method, params=None) -> result`."""
     os.makedirs(work, exist_ok=True)
     socket_path = os.path.join(work, f"{name}.sock")
-    if os.path.exists(socket_path):
-        os.remove(socket_path)
+    Path(socket_path).unlink(missing_ok=True)
     log = open(os.path.join(work, f"{name}.log"), "w")
     process = subprocess.Popen(
         [binary, "--gui", "--control", socket_path, *arguments], stdout=log, stderr=subprocess.STDOUT

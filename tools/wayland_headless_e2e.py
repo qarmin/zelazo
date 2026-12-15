@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 VISIBLE_PIXELS_ALLOWED = 64
 RENDERERS = ["cpu", "gpu", "glow"]
@@ -25,11 +26,10 @@ def check(condition, message):
 
 
 class App:
-    def __init__(self, binary, work, name, env):
+    def __init__(self, binary, work, name, env) -> None:
         self.name = name
         self.socket = os.path.join(work, f"{name}.sock")
-        if os.path.exists(self.socket):
-            os.remove(self.socket)
+        Path(self.socket).unlink(missing_ok=True)
         with open(os.path.join(work, f"{name}.log"), "w") as log:
             self.process = subprocess.Popen(
                 [binary, "--gui", "--control", self.socket], stdout=log, stderr=subprocess.STDOUT, env=env
@@ -98,7 +98,7 @@ def run(gallery, work, renderer):
         try:
             check(app.process.wait(10) == 0, f"{name}: exit code {app.process.returncode}")
         except subprocess.TimeoutExpired:
-            check(False, f"{name}: did not exit after close")
+            check(condition=False, message=f"{name}: did not exit after close")
     finally:
         app.kill()
 

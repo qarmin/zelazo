@@ -36,6 +36,7 @@ import subprocess
 import sys
 import time
 import zlib
+from pathlib import Path
 from typing import Any, NoReturn, TypedDict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -172,8 +173,7 @@ def render(root, binary, into, logs):
                 str(tape.get("ms", 1000)),
             ]
             run_logged(command, root, f"{name}.{tape['name']}", logs)
-        if os.path.exists(scratch):
-            os.remove(scratch)
+        Path(scratch).unlink(missing_ok=True)
     return errors
 
 

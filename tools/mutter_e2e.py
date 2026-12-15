@@ -22,6 +22,7 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 CAMERAS = 4
 SCALES = [1.25, 1.6666666269302368, 2.0, 1.0]
@@ -55,7 +56,7 @@ def check(condition, message):
 def apply_monitors(layout):
     """Applies `layout`, a list of (connector, x, scale) with the first one primary; connectors left out are off."""
     state = subprocess.run(
-        DISPLAY_CONFIG + ["org.gnome.Mutter.DisplayConfig.GetCurrentState"], capture_output=True, text=True, check=True
+        [*DISPLAY_CONFIG, "org.gnome.Mutter.DisplayConfig.GetCurrentState"], capture_output=True, text=True, check=True
     ).stdout
     header = re.match(r"\(uint32 (\d+),", state)
     if header is None:
@@ -68,7 +69,7 @@ def apply_monitors(layout):
     )
     # Method 1 is temporary: nothing is written to monitors.xml.
     subprocess.run(
-        DISPLAY_CONFIG + ["org.gnome.Mutter.DisplayConfig.ApplyMonitorsConfig", serial, "1", f"[{monitors}]", "{}"],
+        [*DISPLAY_CONFIG, "org.gnome.Mutter.DisplayConfig.ApplyMonitorsConfig", serial, "1", f"[{monitors}]", "{}"],
         capture_output=True,
         text=True,
         check=True,
@@ -76,10 +77,9 @@ def apply_monitors(layout):
 
 
 class App:
-    def __init__(self, binary, work, name, env, args=()):
+    def __init__(self, binary, work, name, env, args=()) -> None:
         self.socket = os.path.join(work, f"{name}.sock")
-        if os.path.exists(self.socket):
-            os.remove(self.socket)
+        Path(self.socket).unlink(missing_ok=True)
         with open(os.path.join(work, f"{name}.log"), "w") as log:
             self.process = subprocess.Popen(
                 [binary, "--gui", "--control", self.socket, *args], stdout=log, stderr=subprocess.STDOUT, env=env
@@ -114,7 +114,7 @@ class App:
         try:
             check(self.process.wait(10) == 0, f"{name}: exit code {self.process.returncode}")
         except subprocess.TimeoutExpired:
-            check(False, f"{name}: did not exit after close")
+            check(condition=False, message=f"{name}: did not exit after close")
         self.kill()
 
     def kill(self):
