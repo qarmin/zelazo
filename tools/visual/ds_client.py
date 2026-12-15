@@ -46,7 +46,8 @@ def resolve_server(given=None):
         if reachable(server):
             print(f"data_storer: {server}")
             return server
-    raise SystemExit(f"error: no data_storer answers at {', '.join(candidates)}; set DATA_STORER=host:port")
+    msg = f"error: no data_storer answers at {', '.join(candidates)}; set DATA_STORER=host:port"
+    raise SystemExit(msg)
 
 
 def call(server, method, path, payload=None, raw=None, content_type=None):
@@ -63,16 +64,19 @@ def call(server, method, path, payload=None, raw=None, content_type=None):
             return answer.status, (json.loads(body) if body else None)
     except urllib.error.HTTPError as error:
         body = error.read().decode(errors="replace")
-        raise SystemExit(f"error: data_storer refused {method} {path} ({error.code}): {body}") from None
+        msg = f"error: data_storer refused {method} {path} ({error.code}): {body}"
+        raise SystemExit(msg) from None
     except OSError as error:
-        raise SystemExit(f"error: data_storer at {server} failed: {error}") from None
+        msg = f"error: data_storer at {server} failed: {error}"
+        raise SystemExit(msg) from None
 
 
 def call_answered(server, method, path, payload=None, raw=None, content_type=None):
     """The decoded JSON of a request whose answer must have a body."""
     _, answer = call(server, method, path, payload, raw, content_type)
     if answer is None:
-        raise SystemExit(f"error: data_storer answered {method} {path} with an empty body")
+        msg = f"error: data_storer answered {method} {path} with an empty body"
+        raise SystemExit(msg)
     return answer
 
 

@@ -55,7 +55,8 @@ def run_scenario(path, out):
         )
         stdin, stdout = process.stdin, process.stdout
         if stdin is None or stdout is None:
-            raise RuntimeError(f"{name}: the application was started without pipes")
+            msg = f"{name}: the application was started without pipes"
+            raise RuntimeError(msg)
         try:
             for number, step in enumerate(scenario["steps"], start=1):
                 request = {"jsonrpc": "2.0", "id": number, "method": step["call"]}

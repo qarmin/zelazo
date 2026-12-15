@@ -115,7 +115,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `PTH103` (os-makedirs): 13 sites
 - `B905` (zip-without-explicit-strict): 12 sites
 - `TRY003` (raise-exception-with-message): 10 sites
-- `EM102` (f-string-in-exception): 9 sites
 - `C901` (complex-structure): 8 sites
 - `PLR0913` (too-many-parameters): 7 sites
 - `PLR0917` (too-many-positional-parameters): 7 sites

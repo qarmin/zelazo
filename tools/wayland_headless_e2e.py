@@ -38,7 +38,8 @@ class App:
         while not os.path.exists(self.socket):
             if self.process.poll() is not None or time.time() - started > 30:
                 self.kill()
-                raise RuntimeError(f"{name}: no control socket (exit {self.process.poll()})")
+                msg = f"{name}: no control socket (exit {self.process.poll()})"
+                raise RuntimeError(msg)
             time.sleep(0.1)
 
     def call(self, method, params=None):
@@ -51,7 +52,8 @@ class App:
             connection.sendall((json.dumps(request) + "\n").encode())
             answer = json.loads(connection.makefile("r").readline())
         if "error" in answer:
-            raise RuntimeError(f"{method}: {answer['error']}")
+            msg = f"{method}: {answer['error']}"
+            raise RuntimeError(msg)
         return answer["result"]
 
     def kill(self):

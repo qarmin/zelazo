@@ -36,7 +36,6 @@ ignore = [
     "PTH100",  # 17 sites at adoption, fix gradually (os-path-abspath)
     "PTH103",  # 13 sites at adoption, fix gradually (os-makedirs)
     "TRY003",  # 10 sites at adoption, fix gradually (raise-exception-with-message)
-    "EM102",  # 9 sites at adoption, fix gradually (f-string-in-exception)
     "C901",  # 8 sites at adoption, fix gradually (complex-structure)
     "PLR0913",  # 7 sites at adoption, fix gradually (too-many-parameters)
     "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)

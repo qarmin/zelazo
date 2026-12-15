@@ -36,7 +36,8 @@ def connect(path):
             time.sleep(0.1)
         else:
             return connection
-    raise SystemExit(f"no control socket at {path}")
+    msg = f"no control socket at {path}"
+    raise SystemExit(msg)
 
 
 class Control:
@@ -51,7 +52,8 @@ class Control:
         self.connection.sendall((json.dumps(request) + "\n").encode())
         answer = json.loads(self.reader.readline())
         if answer.get("error"):
-            raise SystemExit(f"{method}: {answer['error']}")
+            msg = f"{method}: {answer['error']}"
+            raise SystemExit(msg)
         return answer["result"]
 
     def frames(self):
