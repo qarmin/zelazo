@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Role, Size, State, Token,
+    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Role, Size, State, Token,
     tokens::{color, radius},
 };
 
@@ -106,7 +106,7 @@ impl Tabs<'_> {
             .enumerate()
             .map(|(index, label)| self.tab(index, label, pick, close))
             .collect();
-        Element::new(format!("{}-tabs", self.key), Role::TabList)
+        Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
             .named(self.key.to_owned())
             .layout(LayoutStyle {
                 gap: self.cx.space(Space::Xs),
@@ -116,7 +116,7 @@ impl Tabs<'_> {
     }
 
     fn with_panel<Msg: 'static>(self, list: Element<Msg>, content: Element<Msg>) -> Element<Msg> {
-        let panel = Element::new(format!("{}-panel", self.key), Role::TabPanel)
+        let panel = Element::new(NodeKey::joined(self.key, "-panel"), Role::TabPanel)
             .named(self.labels.get(self.selected).cloned().unwrap_or_default())
             .layout(LayoutStyle {
                 padding: Edges::all(self.cx.space(Space::Lg)),
@@ -155,9 +155,9 @@ impl Tabs<'_> {
         } else {
             color::ON_SURFACE_MUTED
         }));
-        let key = format!("{}-tab-{index}", self.key);
+        let key = NodeKey::formatted(format_args!("{}-tab-{index}", self.key));
         let pick = Arc::clone(pick);
-        Element::new(key.as_str(), Role::Tab)
+        Element::new(key.clone(), Role::Tab)
             .named(label.to_owned())
             .state(State {
                 selected,
@@ -175,9 +175,9 @@ impl Tabs<'_> {
                 ..LayoutStyle::default()
             })
             .style(style)
-            .with_children(self.icon(&key, index))
-            .child(Element::text(format!("{key}-label"), label.to_owned()))
-            .with_children(close.map(|close| Self::close_button(&key, label, index, close)))
+            .with_children(self.icon(key.as_str(), index))
+            .child(Element::text(NodeKey::joined(key.as_str(), "-label"), label.to_owned()))
+            .with_children(close.map(|close| Self::close_button(key.as_str(), label, index, close)))
             .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press)
     }
 }
@@ -186,7 +186,7 @@ impl Tabs<'_> {
     fn icon<Msg>(&self, key: &str, index: usize) -> Option<Element<Msg>> {
         let source = self.icons.get(index)?.as_ref()?;
         Some(
-            Element::image(format!("{key}-icon"), source.clone()).layout(LayoutStyle {
+            Element::image(NodeKey::joined(key, "-icon"), source.clone()).layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Px(TAB_ICON),
                     height: Dimension::Px(TAB_ICON),
@@ -199,7 +199,7 @@ impl Tabs<'_> {
 
     fn close_button<Msg: 'static>(key: &str, label: &str, index: usize, close: &Pick<Msg>) -> Element<Msg> {
         let close = Arc::clone(close);
-        Element::new(format!("{key}-close"), Role::Button)
+        Element::new(NodeKey::joined(key, "-close"), Role::Button)
             .named(format!("Close {label}"))
             .layout(LayoutStyle {
                 size: Size {
@@ -220,7 +220,6 @@ impl Tabs<'_> {
 #[cfg(test)]
 mod tests {
     use zelazo_app::EventData;
-    use zelazo_ir::NodeKey;
 
     use super::*;
 
