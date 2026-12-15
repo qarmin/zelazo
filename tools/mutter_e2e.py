@@ -127,7 +127,7 @@ class App:
 
 
 def matches_reference(app, window, label, work):
-    path = os.path.abspath(os.path.join(work, f"{label}.png"))
+    path = str((Path(work) / f"{label}.png").resolve())
     shot = app.call("screenshot", {"source": "window", "path": path})
     check(
         (shot["width"], shot["height"]) == (window["width"], window["height"]),

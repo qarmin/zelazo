@@ -63,7 +63,7 @@ class App:
 
 
 def matches_reference(app, window, work):
-    path = os.path.abspath(os.path.join(work, f"{app.name}.png"))
+    path = str((Path(work) / f"{app.name}.png").resolve())
     shot = app.call("screenshot", {"source": "window", "path": path})
     check((shot["width"], shot["height"]) == (window["width"], window["height"]), f"{app.name}: picture size")
     visible = shot["reference"]["visible_pixels"]

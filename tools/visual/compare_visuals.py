@@ -39,11 +39,11 @@ import zlib
 from pathlib import Path
 from typing import Any, NoReturn, TypedDict
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ds_client
 import reports
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = str(Path(__file__).resolve().parents[2])
 WORKING_TREE = "working-tree"
 TREE_SUFFIX = ".tree.json"
 ELEMENTS_SUFFIX = ".elements.json"
@@ -552,7 +552,7 @@ def main():
         CONFIG.update(json.load(file))
     if CONFIG.get("format") != 1:
         fail(f"{args.config}: unknown format {CONFIG.get('format')}, this tool reads format 1")
-    args.out = os.path.abspath(args.out)
+    args.out = str(Path(args.out).resolve())
     args.project = args.project or CONFIG.get("data_storer", {}).get("project")
     out = args.out
     if args.clean:

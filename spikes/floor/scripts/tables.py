@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-here = os.path.dirname(os.path.abspath(__file__))
+here = str(Path(__file__).resolve().parent)
 res = os.path.join(here, "..", "..", "results")
 loads = {}
 for line in open(os.path.join(here, "..", "tmp", "bench.log")):

@@ -4,12 +4,12 @@ reading this machine's /proc. Readings must keep arriving and reaching the scree
 usage: dashboard_e2e.py DASHBOARD_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
 """
 
-import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
 from live import fail
 
