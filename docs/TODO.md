@@ -129,7 +129,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `SIM105` (suppressible-exception): 1 sites
 - `S311` (suspicious-non-cryptographic-random-usage): 1 sites
 - `S310` (suspicious-url-open-usage): 1 sites
-- `PLR0911` (too-many-return-statements): 1 sites
 - `TRY300` (try-consider-else): 1 sites
 - `S110` (try-except-pass): 1 sites
 - `PLC3002` (unnecessary-direct-lambda-call): 1 sites

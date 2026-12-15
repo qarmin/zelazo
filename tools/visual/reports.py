@@ -169,34 +169,40 @@ def motion_report(run, before, after, repo):
         print(f"  {name}: {sentence(changes[0])}" + (f" (+{len(changes) - 1})" if len(changes) > 1 else ""))
 
 
-def sentence(change):
-    """One change of motion.json in words, as `TapeChange` prints itself."""
-    kind = change["kind"]
+def settles_sentence(change):
+    old, new = change["before"], change["after"]
+    if old is not None and new is not None:
+        return f"the screen settles at {new} ms instead of {old} ms"
+    if new is None:
+        return f"nothing moves any more (it settled at {old} ms)"
+    return f"something moves now, until {new} ms"
 
-    def span(pair):
-        return f"at {pair[0]} ms in one step" if pair[0] == pair[1] else f"{pair[0]}-{pair[1]} ms"
 
-    if kind == "moments":
-        return "the tapes were taken at other moments"
-    if kind == "settles":
-        old, new = change["before"], change["after"]
-        if old is not None and new is not None:
-            return f"the screen settles at {new} ms instead of {old} ms"
-        return (
-            f"nothing moves any more (it settled at {old} ms)"
-            if new is None
-            else f"something moves now, until {new} ms"
-        )
-    node = change["node"]
+def span_text(pair):
+    return f"at {pair[0]} ms in one step" if pair[0] == pair[1] else f"{pair[0]}-{pair[1]} ms"
+
+
+def node_sentence(change):
+    kind, node = change["kind"], change["node"]
     if kind == "started":
-        return f"{node} animates now, {span(change['span'])}"
+        return f"{node} animates now, {span_text(change['span'])}"
     if kind == "stopped":
-        return f"{node} no longer animates (it moved {span(change['span'])})"
+        return f"{node} no longer animates (it moved {span_text(change['span'])})"
     if kind == "timing":
-        return f"{node} moves {span(change['after'])} instead of {span(change['before'])}"
+        return f"{node} moves {span_text(change['after'])} instead of {span_text(change['before'])}"
     if kind in ("starts", "ends"):
         return f"{node} {kind[:-1]}s with {change['channel']} {change['after']} instead of {change['before']}"
     return f"{node} {change['channel']} at {change['at_ms']} ms is {change['after']} instead of {change['before']}"
+
+
+def sentence(change):
+    """One change of motion.json in words, as `TapeChange` prints itself."""
+    kind = change["kind"]
+    if kind == "moments":
+        return "the tapes were taken at other moments"
+    if kind == "settles":
+        return settles_sentence(change)
+    return node_sentence(change)
 
 
 def track_value(look, channel):

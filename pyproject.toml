@@ -50,7 +50,6 @@ ignore = [
     "SIM105",  # 1 sites at adoption, fix gradually (suppressible-exception)
     "S311",  # 1 sites at adoption, fix gradually (suspicious-non-cryptographic-random-usage)
     "S310",  # 1 sites at adoption, fix gradually (suspicious-url-open-usage)
-    "PLR0911",  # 1 sites at adoption, fix gradually (too-many-return-statements)
     "TRY300",  # 1 sites at adoption, fix gradually (try-consider-else)
     "S110",  # 1 sites at adoption, fix gradually (try-except-pass)
     "PLC3002",  # 1 sites at adoption, fix gradually (unnecessary-direct-lambda-call)
