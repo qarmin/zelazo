@@ -358,7 +358,7 @@ impl TextInput<'_> {
         let line_height = look.height - look.padding.top - look.padding.bottom;
         let mark = |which: Mark, x: f32, width: f32, (top, height): (f32, f32), fill: &Token| {
             let role = if which == Mark::Caret { Role::Caret } else { Role::Group };
-            Element::new(format!("{}-{which}", self.key), role)
+            Element::new(NodeKey::formatted(format_args!("{}-{which}", self.key)), role)
                 .layout(LayoutStyle {
                     position: Position::Absolute,
                     inset: Edges {
