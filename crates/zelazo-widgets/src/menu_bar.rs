@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::{LayoutStyle, Role, Shown};
+use zelazo_ir::{LayoutStyle, NodeKey, Role, Shown};
 
 use crate::{
     button::button,
@@ -113,16 +113,16 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         let opens = on_input(MenuBarInput::Toggle(index));
         let title = title.on_key(move |key, _| (key == Key::Down && !open).then(|| opens.clone()));
         if !open {
-            return Element::container(format!("{title_key}-slot")).child(title);
+            return Element::container(NodeKey::joined(&title_key, "-slot")).child(title);
         }
         // The open menu's title keeps the look of one under the pointer.
-        let slot = Element::container(format!("{title_key}-slot")).child(title.shown_as(Shown::Hovered));
+        let slot = Element::container(NodeKey::joined(&title_key, "-slot")).child(title.shown_as(Shown::Hovered));
         let pick = Arc::clone(&on_input);
         let on_pick: Arc<dyn Fn(usize) -> Msg + Send + Sync> =
             Arc::new(move |item| pick(MenuBarInput::Pick { menu: index, item }));
         let list = menu_list(
             cx,
-            &format!("{title_key}-menu"),
+            NodeKey::joined(&title_key, "-menu").as_str(),
             (0.0, cx.controls().height),
             &menu.items,
             &on_pick,

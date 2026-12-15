@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, Position, Role, Size, Style,
+    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style,
     tokens::{color, elevation, radius},
 };
 
@@ -44,9 +44,9 @@ pub fn dialog_with_width<Msg>(
             ..LayoutStyle::default()
         })
         .style(card_style)
-        .child(heading(&format!("{key}-title"), title.to_owned()))
+        .child(heading(NodeKey::joined(key, "-title").as_str(), title.to_owned()))
         .with_children(body);
-    Element::container(format!("{key}-backdrop"))
+    Element::container(NodeKey::joined(key, "-backdrop"))
         .layer(Layer::Modal)
         // Never a Tab stop of its own, also when the application gives it a key handler.
         .keeps_focus()
@@ -71,7 +71,7 @@ pub fn dialog_with_width<Msg>(
 
 #[cfg(test)]
 mod tests {
-    use zelazo_ir::{Layer, NodeKey};
+    use zelazo_ir::Layer;
 
     use super::*;
     use crate::text::muted;

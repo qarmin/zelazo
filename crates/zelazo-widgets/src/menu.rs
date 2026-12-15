@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Key, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, Position, Role, Size, State, Style,
+    Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size,
+    State, Style,
     tokens::{color, elevation, motion, radius},
 };
 
@@ -116,7 +117,7 @@ pub(crate) fn menu_list<Msg: 'static>(
     let veil = cx.theme().optional_color(&token(color::GHOST)).is_some();
     let rows = items.iter().enumerate().flat_map(|(index, item)| {
         let line = (item.divided && index > 0).then(|| {
-            separator(&format!("{key}-divider-{index}")).map_node(|mut node| {
+            separator(NodeKey::formatted(format_args!("{key}-divider-{index}")).as_str()).map_node(|mut node| {
                 node.layout.margin = Edges::symmetric(PADDING, 0.0);
                 node
             })
@@ -130,7 +131,7 @@ pub(crate) fn menu_list<Msg: 'static>(
                 (false, false) => Style::default(),
             }
         };
-        let row = Element::new(format!("{key}-item-{index}"), Role::MenuItem)
+        let row = Element::new(NodeKey::formatted(format_args!("{key}-item-{index}")), Role::MenuItem)
             .named(item.label.clone())
             .state(State {
                 disabled: item.disabled,
@@ -149,10 +150,16 @@ pub(crate) fn menu_list<Msg: 'static>(
                 ..LayoutStyle::default()
             })
             .style(style)
-            .child(Element::text(format!("{key}-item-{index}-label"), item.label.clone()))
+            .child(Element::text(
+                NodeKey::formatted(format_args!("{key}-item-{index}-label")),
+                item.label.clone(),
+            ))
             .with_children(item.shortcut.as_ref().map(|keys| {
-                Element::text(format!("{key}-item-{index}-shortcut"), keys.clone())
-                    .style(colored(None, Some(color::ON_SURFACE_MUTED)))
+                Element::text(
+                    NodeKey::formatted(format_args!("{key}-item-{index}-shortcut")),
+                    keys.clone(),
+                )
+                .style(colored(None, Some(color::ON_SURFACE_MUTED)))
             }))
             .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press);
         let row = if item.destructive { row.destructive() } else { row };
