@@ -10,6 +10,7 @@ usage: window_mode_e2e.py EDITOR_BINARY WORK_DIR   (DISPLAY must point at an X s
 import os
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import live
@@ -32,7 +33,7 @@ def window_of(binary, work, name, args):
 
 
 def main(binary, work):
-    os.makedirs(work, exist_ok=True)
+    Path(work).mkdir(parents=True, exist_ok=True)
     if os.environ.get("WINIT_X11_SCALE_FACTOR") != "2":
         fail("run with WINIT_X11_SCALE_FACTOR=2")
     cases = [

@@ -108,7 +108,7 @@ def run(gallery, work, renderer):
 def main():
     gallery, work = sys.argv[1], sys.argv[2]
     check("WAYLAND_DISPLAY" in os.environ, "WAYLAND_DISPLAY is not set")
-    os.makedirs(work, exist_ok=True)
+    Path(work).mkdir(parents=True, exist_ok=True)
     for renderer in RENDERERS:
         run(gallery, work, renderer)
     if failures:

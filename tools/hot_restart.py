@@ -70,7 +70,7 @@ class Running:
 def main(example, args):
     os.chdir(ROOT)
     socket_path = os.path.join(ROOT, "tmp", "hot", f"{example}.sock")
-    os.makedirs(os.path.dirname(socket_path), exist_ok=True)
+    Path(os.path.dirname(socket_path)).mkdir(parents=True, exist_ok=True)
     binary = os.path.join(ROOT, "target", "debug", example)
     build = ["cargo", "build", "-q", "-p", f"zelazo-example-{example}"]
     if subprocess.run(build).returncode != 0:

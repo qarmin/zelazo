@@ -429,7 +429,7 @@ def main():
         print(__doc__)
         sys.exit(2)
     gallery, camera_wall, work = sys.argv[1:]
-    os.makedirs(work, exist_ok=True)
+    Path(work).mkdir(parents=True, exist_ok=True)
     apply_monitors([(LARGE, 0, 1.0)])
     for renderer in ["gpu", "glow", "cpu"]:
         scale_changes(gallery, work, renderer)

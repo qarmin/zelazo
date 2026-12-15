@@ -41,7 +41,7 @@ def run_scenario(path, out):
         scenario = json.load(file)
     name = scenario["name"]
     folder = os.path.join(out, name)
-    os.makedirs(folder, exist_ok=True)
+    Path(folder).mkdir(parents=True, exist_ok=True)
     problems = []
     if scenario.get("format") != FORMAT:
         return {"name": name, "passed": False, "seconds": 0.0, "problems": [f"format {scenario.get('format')}"]}
@@ -126,7 +126,7 @@ def main(arguments):
     paths.sort(key=lambda path: -median(times.get(name_of[path], [])))
     run = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
     folder = os.path.join(out, run)
-    os.makedirs(folder, exist_ok=True)
+    Path(folder).mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         results = list(pool.map(lambda path: run_scenario(path, folder), paths))

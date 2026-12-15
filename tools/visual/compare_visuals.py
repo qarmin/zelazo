@@ -126,7 +126,7 @@ def optional_groups(screen):
 def run_logged(command, root, name, logs):
     run = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=300)
     if run.returncode != 0:
-        os.makedirs(logs, exist_ok=True)
+        Path(logs).mkdir(parents=True, exist_ok=True)
         with open(os.path.join(logs, name + ".log"), "w") as file:
             file.write(f"$ {' '.join(command)}\n{run.stdout}\n{run.stderr}")
     return run
@@ -134,7 +134,7 @@ def run_logged(command, root, name, logs):
 
 def render(root, binary, into, logs):
     """Renders every screen into `into`, with what it writes beside its picture; returns the errors by screen name."""
-    os.makedirs(into, exist_ok=True)
+    Path(into).mkdir(parents=True, exist_ok=True)
     errors = {}
     for screen in screen_list(CONFIG, root, binary):
         name = screen["name"]
@@ -430,7 +430,7 @@ def write_run(snapshots, out, auto_compare):
         info = {}
         for name in pngs(snapshot["dir"]):
             target = os.path.join(run, folder, group_of(name), name + ".png")
-            os.makedirs(os.path.dirname(target), exist_ok=True)
+            Path(os.path.dirname(target)).mkdir(parents=True, exist_ok=True)
             shutil.copyfile(os.path.join(snapshot["dir"], name + ".png"), target)
             tree = os.path.join(snapshot["dir"], name + TREE_SUFFIX)
             if os.path.exists(tree):
@@ -449,7 +449,7 @@ def write_run(snapshots, out, auto_compare):
             info.setdefault(f"{group_of(name)}/{name}", {}).update(
                 {"tags": ["unstable"], "note": "differs between two renders of the same revision"}
             )
-        os.makedirs(os.path.join(run, folder), exist_ok=True)
+        Path(os.path.join(run, folder)).mkdir(parents=True, exist_ok=True)
         if info:
             with open(os.path.join(run, folder, "screens.json"), "w") as file:
                 json.dump(info, file, indent=1)
@@ -517,7 +517,7 @@ def fake(out):
     before, after = os.path.join(out, "fake", "before"), os.path.join(out, "fake", "after")
     for directory in (before, after):
         shutil.rmtree(directory, ignore_errors=True)
-        os.makedirs(directory)
+        Path(directory).mkdir(parents=True)
     gray = (40, 42, 50)
     fake_png(os.path.join(before, "fake__identical.png"), 120, 80, gray)
     fake_png(os.path.join(after, "fake__identical.png"), 120, 80, gray)

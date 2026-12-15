@@ -108,7 +108,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `PLW1510` (subprocess-run-without-check): 21 sites
 - `SIM115` (open-file-without-context-manager): 20 sites
 - `PTH100` (os-path-abspath): 17 sites
-- `PTH103` (os-makedirs): 13 sites
 - `C901` (complex-structure): 8 sites
 - `PLR0913` (too-many-parameters): 7 sites
 - `PLR0917` (too-many-positional-parameters): 7 sites

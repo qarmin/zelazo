@@ -181,7 +181,7 @@ class Window:
 
 def main():
     binary, work, probe = sys.argv[1], sys.argv[2], sys.argv[3]
-    os.makedirs(work, exist_ok=True)
+    Path(work).mkdir(parents=True, exist_ok=True)
     window = Window(binary, work)
     try:
         counters = window.assert_shows_reference("start")

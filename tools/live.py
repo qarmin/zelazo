@@ -54,7 +54,7 @@ def settled(call: Call, quiet: float) -> dict[str, Any]:
 
 def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], Call]:
     """Starts `binary --gui --control SOCKET ...` and returns the process and `call(method, params=None) -> result`."""
-    os.makedirs(work, exist_ok=True)
+    Path(work).mkdir(parents=True, exist_ok=True)
     socket_path = os.path.join(work, f"{name}.sock")
     Path(socket_path).unlink(missing_ok=True)
     log = open(os.path.join(work, f"{name}.log"), "w")
