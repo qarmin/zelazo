@@ -56,6 +56,8 @@ Any other `action` is the application's own; an unknown name or field is an erro
 
 ## An application's own actions and variants
 
+What the application already does needs no code: the generic actions drive it as a user would. Code is needed only for what a user cannot do (an event of a service, a device, a clock of the outside world) and for what the application does not have yet (several designs of one screen to choose from). Keep that code in a crate or binary of its own next to the application, on its fake services, so the real binary carries none of it.
+
 An application without a production of its own runs scripts with the generic actions only (`cli::film_plain(build, &request)`). One that wants its own implements `zelazo_film::Production`:
 
 ```rust
