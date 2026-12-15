@@ -51,7 +51,7 @@ def main(binary, work):
     process, call = live.launch(binary, work, "file_table", ["--synthetic", "200000"])
     try:
 
-        def node(key):
+        def node(key) -> dict:
             return live.node(call, key)
 
         wait(
@@ -62,10 +62,10 @@ def main(binary, work):
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
 
-        def at(rect):
+        def at(rect) -> tuple[int, int]:
             return int((rect["x"] + rect["width"] / 2) * scale), int((rect["y"] + rect["height"] / 2) * scale)
 
-        def xdo(*arguments: str):
+        def xdo(*arguments: str) -> None:
             subprocess.check_call(["xdotool", *arguments])
 
         grip = node("files-resize-name")["rect"]
@@ -112,7 +112,7 @@ def main(binary, work):
         xdo("mousemove", "--window", window_id, str(bx), str(by), "click", "1")
         xdo("key", "End")
 
-        def last_selected():
+        def last_selected() -> bool:
             rows = [
                 n
                 for n in call("tree")["nodes"]

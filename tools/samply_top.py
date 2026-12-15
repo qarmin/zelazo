@@ -52,7 +52,7 @@ def main():
     frames, stacks = thread["frameTable"], thread["stackTable"]
     funcs = thread["funcTable"]
 
-    def frame_name(frame):
+    def frame_name(frame) -> str:
         func = frames["func"][frame]
         resource = funcs["resource"][func]
         address = frames["address"][frame]

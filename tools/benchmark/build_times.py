@@ -68,7 +68,7 @@ def measure(name):
     original = edited.read_text()
     release = [*cargo, "--release"]
 
-    def edit_and_build(command):
+    def edit_and_build(command) -> float:
         edited.write_text(edited.read_text() + f"\n// build_times {time.time_ns()}\n")
         return timed(command, env, directory)
 
@@ -81,7 +81,7 @@ def measure(name):
     finally:
         edited.write_text(original)
 
-    def size(profile):
+    def size(profile) -> int:
         return round((target / profile / binary).stat().st_size / 1e6)
 
     packages = len(re.findall(r"^name = ", lock.read_text(), re.MULTILINE))

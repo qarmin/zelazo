@@ -22,7 +22,7 @@ def main(binary, work):
     process, call = live.launch(binary, work, "graph", [])
     try:
 
-        def rect(key):
+        def rect(key) -> dict:
             return live.node(call, key)["rect"]
 
         wait(
@@ -33,7 +33,7 @@ def main(binary, work):
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
 
-        def xdo(*arguments: str):
+        def xdo(*arguments: str) -> None:
             subprocess.check_call(["xdotool", *arguments])
 
         card = rect("node-0")

@@ -22,7 +22,7 @@ def main(binary, work):
     process, call = live.launch(binary, work, "dashboard", [])
     try:
 
-        def readings():
+        def readings() -> int:
             status = next(n for n in call("tree")["nodes"] if n["key"] == "status")
             return int(status["text"].split()[0])
 
@@ -38,10 +38,10 @@ def main(binary, work):
         print(f"ok     {after - before} readings and {shown} frames in 2 s without input, no diagnostics")
 
         # The real pointer over the chart: the readout follows moves within the plot and goes when it leaves.
-        def node(key):
+        def node(key) -> dict:
             return live.node(call, key)
 
-        def wait(condition, what):
+        def wait(condition, what) -> None:
             deadline = time.time() + 10
             while not condition():
                 if time.time() > deadline:
@@ -52,7 +52,7 @@ def main(binary, work):
         window_id = subprocess.check_output(["xdotool", "search", "--name", "zelazo dashboard"], text=True).split()[0]
         plot = node("history-plot")["rect"]
 
-        def move(fraction):
+        def move(fraction) -> None:
             x, y = plot["x"] + plot["width"] * fraction, plot["y"] + plot["height"] / 2
             subprocess.check_call(
                 ["xdotool", "mousemove", "--window", window_id, str(int(x * scale)), str(int(y * scale))]

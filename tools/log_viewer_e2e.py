@@ -28,7 +28,7 @@ def main(binary, work):
     process, call = live.launch(binary, work, "log_viewer", ["--rate", "50"])
     try:
 
-        def on_screen():
+        def on_screen() -> list:
             nodes = call("tree")["nodes"]
             box = next(n for n in nodes if n["key"] == "log")["rect"]
             lines = [
@@ -41,7 +41,7 @@ def main(binary, work):
             ]
             return sorted(lines, key=lambda n: n["rect"]["y"])
 
-        def number(line):
+        def number(line) -> int:
             return int(line["text"].split("#")[1].split()[0])
 
         wait(lambda: len(on_screen()) > MIN_LINES_ON_SCREEN, "the first lines")
@@ -64,7 +64,7 @@ def main(binary, work):
         wait(lambda: on_screen() and all("upload" in n["text"] for n in on_screen()), "the filter to narrow the lines")
         print("ok     typing into the filter narrows the lines to 'upload'")
 
-        def counts_window():
+        def counts_window() -> list[str]:
             found = subprocess.run(
                 ["xdotool", "search", "--name", f"^{COUNTS_TITLE}$"], capture_output=True, text=True, check=False
             )
@@ -74,7 +74,7 @@ def main(binary, work):
         wait(lambda: len(call("hello").get("windows", [])) == EXPECTED_WINDOWS, "the counts window in hello")
         wait(counts_window, "the counts window on the X server")
 
-        def total():
+        def total() -> int:
             nodes = call("tree", {"window": 1})["nodes"]
             return sum(int(n["text"].split(": ")[1]) for n in nodes if n["key"].startswith("count-") and n.get("text"))
 

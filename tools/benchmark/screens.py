@@ -146,7 +146,7 @@ def main():
     for _, display in servers:
         displays.put(display)
 
-    def on_free_display(item: tuple[Frontend, str, str]):
+    def on_free_display(item: tuple[Frontend, str, str]) -> tuple:
         display = displays.get()
         try:
             return job(*item, moments, display, out)

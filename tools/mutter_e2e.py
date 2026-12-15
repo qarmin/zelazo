@@ -400,7 +400,7 @@ def minimize(camera_wall, work, renderer):
     env.pop("WAYLAND_DISPLAY", None)
     app = App(camera_wall, work, name, env, ["--res", "720", "--cameras", str(CAMERAS)])
 
-    def phase(label):
+    def phase(label) -> tuple[int, float, int]:
         before, cpu_before, started = app.call("window"), app.cpu_seconds(), time.time()
         time.sleep(3)
         after, cpu_after = app.call("window"), app.cpu_seconds()

@@ -44,7 +44,7 @@ def section(title, pred):
             continue
         s = [stat(n) for n in sorted(v)]
 
-        def j(i, f="{}", s=s):
+        def j(i, f="{}", s=s) -> str:
             return " / ".join(f.format(x[i]) for x in s)
 
         print(

@@ -68,7 +68,7 @@ def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], C
     reader = connection.makefile("r")
     counter = [0]
 
-    def call(method, params=None):
+    def call(method, params=None) -> dict:
         counter[0] += 1
         request = {"jsonrpc": "2.0", "id": counter[0], "method": method}
         if params is not None:

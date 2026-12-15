@@ -29,13 +29,13 @@ def main(binary, work):
     process, call = live.launch(binary, work, "gallery", [])
     try:
 
-        def rect(key):
+        def rect(key) -> dict:
             return live.node(call, key)["rect"]
 
-        def settled():
+        def settled() -> dict:
             return live.settled(call, 0.4)
 
-        def screen_matches(step):
+        def screen_matches(step) -> tuple[int, float]:
             counters = settled()
             width, height = counters["width"], counters["height"]
             png = str(Path(work, f"reference-{step}.png"))
@@ -68,7 +68,7 @@ def main(binary, work):
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
 
-        def click(box, dx=8, dy=8):
+        def click(box, dx=8, dy=8) -> None:
             subprocess.check_call(
                 [
                     "xdotool",
@@ -98,7 +98,7 @@ def main(binary, work):
             print(f"ok     {page}: on screen as in the reference (worst {worst}, {share:.3f}% edge pixels), clean")
 
         # A tab dragged by the real pointer onto the lower edge of the files group: the release is a drop.
-        def at(box, dx, dy):
+        def at(box, dx, dy) -> list[str]:
             return [str(int((box["x"] + dx) * scale)), str(int((box["y"] + dy) * scale))]
 
         click(rect("pages-tab-5"))

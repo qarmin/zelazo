@@ -94,7 +94,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 
 - `ANN001` (unannotated-parameter): 387 sites
 - `ANN201` (missing-return-annotation-for-public-function): 176 sites
-- `ANN202` (missing-return-annotation-for-private-function): 33 sites
 - `C901` (complex-structure): 8 sites
 - `PLR0913` (too-many-parameters): 7 sites
 - `PLR0917` (too-many-positional-parameters): 7 sites

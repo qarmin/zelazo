@@ -379,7 +379,7 @@ def main():
         writer = csv.DictWriter(handle, FIELDS, lineterminator="\n")
         writer.writeheader()
 
-        def emit(name, backend, scenario, repeat, result):
+        def emit(name, backend, scenario, repeat, result) -> None:
             frontend = FRONTENDS[name]
             row = {
                 "date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -399,7 +399,7 @@ def main():
                 flush=True,
             )
 
-        def wanted_for(name):
+        def wanted_for(name) -> list[str]:
             frontend = FRONTENDS[name]
             allowed = frontend.scenarios + (frontend.extra_scenarios if args.extra else [])
             return [s for s in (args.scenario or allowed) if s in frontend.scenarios + frontend.extra_scenarios]
@@ -449,7 +449,7 @@ def main():
             flush=True,
         )
 
-        def announce(label, backend, name, repeat):
+        def announce(label, backend, name, repeat) -> None:
             done = progress["done"]
             if done:
                 left = (time.time() - progress["started"]) / done * (total - done)
@@ -480,7 +480,7 @@ def main():
                         again = [s for s in wanted if s not in failed]
                         progress["done"] += len(wanted) - len(again)
 
-                        def announce_here(label, backend=backend, name=name, repeat=repeat):
+                        def announce_here(label, backend=backend, name=name, repeat=repeat) -> None:
                             announce(label, backend, name, repeat)
 
                         for scenario, result in run_frontend(

@@ -25,7 +25,6 @@ ignore = [
     "E501",  # prose, docstrings and table strings stay on one line (no hard-wrapping), the formatter handles code
     "CPY001",  # the license sits in the repository root, not in every script
     "INP001",  # scripts are run by path, they are not packages
-    "ANN202",  # 33 sites at adoption, fix gradually (missing-return-annotation-for-private-function)
     "C901",  # 8 sites at adoption, fix gradually (complex-structure)
     "PLR0913",  # 7 sites at adoption, fix gradually (too-many-parameters)
     "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)

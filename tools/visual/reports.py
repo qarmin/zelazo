@@ -230,7 +230,7 @@ def plot(at_ms, series, width=520, height=120):
     end = max(at_ms[-1], 1)
     pad = 28
 
-    def point(ms, value):
+    def point(ms, value) -> tuple[float, float]:
         return (pad + (width - pad - 6) * ms / end, 6 + (height - 24) * (1 - (value - low) / (high - low)))
 
     parts = [

@@ -54,7 +54,7 @@ def reduce(rows):
             cells[key] = {"status": batch[-1]["status"], "note": batch[-1]["note"], "date": batch[-1]["date"]}
             continue
 
-        def number(name, good=good):
+        def number(name, good=good) -> list[float]:
             return [float(row[name]) for row in good if row.get(name) not in (None, "")]
 
         cells[key] = {
@@ -101,7 +101,7 @@ def bests(cells, scenario):
     if len(ok) < MIN_OK_RUNS:
         return {}
 
-    def pick(name, choose):
+    def pick(name, choose) -> float | None:
         values = [shown(c[name]) for c in ok if c[name] is not None]
         return choose(values) if values else None
 
@@ -184,7 +184,7 @@ def machine_tables(machine, cells):
             )
         ]
 
-        def cell_of(f, s, backend=backend):
+        def cell_of(f, s, backend=backend) -> dict | None:
             return mine.get((f, backend, s))
 
         out += table(
@@ -206,10 +206,10 @@ def machine_tables(machine, cells):
             )
         ]
 
-        def cell_of(f, s, backend=backend):
+        def cell_of(f, s, backend=backend) -> dict | None:
             return mine.get((f, backend, s))
 
-        def render(row, cell, scenario):
+        def render(row, cell, scenario) -> str:
             lows = [low for c in row if c is not None and c["status"] == "ok" and (low := time_of(c)[1]) is not None]
             # A still screen has no frame time to win with.
             return show_times(cell, min(lows) if len(lows) > 1 and scenario != "idle" else None)
@@ -226,7 +226,7 @@ def by_backend_table(machine, cells):
     if len(backends) < MIN_BACKENDS or not names:
         return []
 
-    def cell_of(b, name):
+    def cell_of(b, name) -> dict | None:
         return mine.get((b, name))
 
     return table(

@@ -24,7 +24,7 @@ def main(binary, work):
     process, call = live.launch(binary, work, "camera_wall", ["--res", "360", "--cameras", "4", "--fps", str(FPS)])
     try:
 
-        def shown(count):
+        def shown(count) -> bool:
             window = call("window")
             if window["presented_frames"] == 0:
                 return False
