@@ -171,6 +171,12 @@ Behavior to know and work around; most are also described in `docs/WORKFLOW.md`.
 |---|---|---|---|
 | ZB-1 | Version 0.20 did not link aarch64 tests (`--fix-cortex-a53-843419` unknown to the zig linker); 0.24 works. | `just doctor` requires the current version | fixed in 0.24 |
 
+### arboard 3.7.0
+
+| # | What | Where in zelazo (workaround) | Status |
+|---|---|---|---|
+| AB-1 | `Set::file_list` offers only `text/uri-list` (X11 and Wayland); there is no way to add another MIME type next to it, so Nautilus (which pastes and cuts only from `x-special/gnome-copied-files`) does not see the files zelazo copies. Minimal example: `Clipboard::new()?.set().file_list(&[path])`, then paste in Nautilus. | `SystemPlatform::set_clipboard_files` in `crates/zelazo-shell/src/platform.rs` (none yet) | to report (arboard issues) |
+
 ### serde_json
 
 | # | What | Where in zelazo (workaround) | Status |
