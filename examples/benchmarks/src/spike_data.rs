@@ -1,6 +1,8 @@
 //! The data the spikes show (`spikes/common/src/data.rs`), made by the same algorithm so the common scenarios draw
 //! the same thing: the rows of the million-row list and the source-like text of the editor.
 
+use std::fmt::Write as _;
+
 use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{
     Align, Dimension, FlexDirection, Justify, LayoutStyle, Size, Style, TextAlign, Token,
@@ -97,7 +99,7 @@ pub fn text(bytes: usize) -> String {
             );
             out.push(if word + 1 == words { ';' } else { ' ' });
         }
-        out.push_str(&format!(" // line {line} é ż 日本\n"));
+        let _ = writeln!(out, " // line {line} é ż 日本");
     }
     out
 }

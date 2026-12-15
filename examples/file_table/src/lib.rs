@@ -5,7 +5,7 @@ mod cli;
 pub mod folders;
 pub mod scan;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{fmt::Write as _, path::PathBuf, sync::Arc};
 
 pub use cli::{USAGE, loaded, run};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
@@ -146,13 +146,13 @@ impl FileTable {
             self.describe_source()
         );
         if self.listing.unreadable > 0 {
-            status.push_str(&format!(", {} unreadable", self.listing.unreadable));
+            let _ = write!(status, ", {} unreadable", self.listing.unreadable);
         }
         if self.listing.truncated {
             status.push_str(", cut at the limit");
         }
         if let Some(opened) = &self.opened {
-            status.push_str(&format!(" | opened {opened}"));
+            let _ = write!(status, " | opened {opened}");
         }
         status
     }

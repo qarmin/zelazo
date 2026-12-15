@@ -96,7 +96,6 @@ The states pages of `examples/gallery` (`States`, `More states`) show look probl
 
 These clippy lints are set to `allow` in `Cargo.toml` because they fire in code that predates the lint set. Fix the sites, then delete the line from the list (counts are from the time of adoption).
 
-- `format_push_string`: 10 sites
 - `many_single_char_names`: 10 sites
 - `while_float`: 5 sites
 

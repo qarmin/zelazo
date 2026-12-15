@@ -132,6 +132,5 @@ unwrap_used = "warn"
 verbose_file_reads = "warn"
 
 # Fire in existing code, fix gradually and drop from this list
-format_push_string = "allow" # 10 sites at adoption, fix gradually
 many_single_char_names = "allow" # 10 sites at adoption, fix gradually
 while_float = "allow" # 5 sites at adoption, fix gradually

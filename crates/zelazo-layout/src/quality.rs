@@ -1,6 +1,6 @@
 //! What is wrong with where a node was placed: content that overflows its box, media with no size.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Overflow, Primitive, TextOverflow};
 
@@ -94,14 +94,15 @@ fn report_overflow(
         node.rect.width, node.rect.height, node.max_scroll.width, node.max_scroll.height
     );
     if let Some((child, reach)) = culprit {
-        message.push_str(&format!(
+        let _ = write!(
+            message,
             "; furthest out: {} ({}x{} at {},{}, {reach:.0}px past the edge)",
             child.key.as_str(),
             child.rect.width,
             child.rect.height,
             child.rect.x,
             child.rect.y
-        ));
+        );
     }
     let diagnostic = Diagnostic::new(Code::ContentOverflows, message);
     let diagnostic = match culprit {

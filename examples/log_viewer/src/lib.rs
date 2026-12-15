@@ -5,7 +5,7 @@
 mod cli;
 pub mod feed;
 
-use std::time::Duration;
+use std::{fmt::Write as _, time::Duration};
 
 pub use cli::{USAGE, run, still};
 use zelazo_app::{App, Element, Space, Task, ViewCx, WindowSpec};
@@ -116,7 +116,7 @@ impl LogViewer {
     pub fn status(&self) -> String {
         let mut status = format!("{} of {} lines", self.shown.len(), self.lines.len());
         if self.dropped > 0 {
-            status.push_str(&format!(", {} oldest dropped", self.dropped));
+            let _ = write!(status, ", {} oldest dropped", self.dropped);
         }
         if self.follow {
             status.push_str(", following the end");

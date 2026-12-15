@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use fluent_syntax::{
     ast::{Entry, Expression, InlineExpression, Pattern, PatternElement},
     parser::parse,
@@ -108,7 +110,7 @@ fn inline_variables(inline: &InlineExpression<&str>, found: &mut Vec<String>) {
 pub fn rust_constants(source: &str) -> Result<String, IdError> {
     let mut code = String::from("// Generated from the Fluent source by zelazo_i18n::rust_constants; do not edit.\n");
     for message in messages(source)? {
-        code.push_str(&format!("pub const {}: &str = {:?};\n", message.name, message.id));
+        let _ = writeln!(code, "pub const {}: &str = {:?};", message.name, message.id);
     }
     Ok(code)
 }
