@@ -107,6 +107,7 @@ mod tests {
         assert_eq!(Encoding::sniff(b"GIF89a"), None);
     }
 
+    #[cfg(any(feature = "jpeg", feature = "tiff"))]
     fn gradient(width: u32, height: u32) -> Vec<u8> {
         (0..height)
             .flat_map(|y| (0..width).flat_map(move |x| [(x * 30) as u8, (y * 40) as u8, 128]))

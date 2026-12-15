@@ -198,6 +198,8 @@ pub enum Part {
     Fill,
     Border,
     Focus,
+    /// A line inside the focus ring where the ring has the color of the node's fill and would not show.
+    FocusInner,
     Content,
     /// The thumbs of a scrolling node's scroll bars, over its content.
     VerticalScrollBar,

@@ -36,7 +36,7 @@ Desktop first (GPU, integrated too), near-term plans: the other platforms (i.MX 
 | 30 | IR node | A closed enum of primitives (`Container`, `Text`, `Image`, `Video`, `Canvas`, `Polyline` for charts) plus general fields (role, name, description, state, `listens`, layer, layout, style); widgets are compositions of primitives and behaviors, not enum variants |
 | 31 | Theme files | TOML for humans (comments, `extends = "dark"`, aliases `@color.x`, `format = 1`), JSON only for machines and the protocol |
 | 32 | Layout result | A separate `Layout` structure next to the IR (rectangles, clips, layers, `z`, `hit_chain`, `covered_by`), not fields in nodes |
-| 33 | Display list | A flat list of `Command` with the node key, `part` (shadow/fill/border/focus/content), clip and an xxh3 hash; the difference between frames by `(key, part)` gives damage regions or `Full` |
+| 33 | Display list | A flat list of `Command` with the node key, `part` (shadow/fill/border/focus/focus-inner/content), clip and an xxh3 hash; the difference between frames by `(key, part)` gives damage regions or `Full` |
 | 34 | Fonts | Noto Sans 400 and 600 and JetBrains Mono 400, static, trimmed to Latin with extensions, OFL, in the repo; tests do not use system fonts |
 | 35 | Text on CPU | Glyph outlines (skrifa) as tiny-skia paths on the CPU; a glyph atlas on the GPU |
 | 36 | Style inheritance | `foreground` and `typography` are inherited from the nearest ancestor (like CSS), `fill`/`border`/`radius`/`elevation` never |
@@ -71,6 +71,7 @@ Desktop first (GPU, integrated too), near-term plans: the other platforms (i.MX 
 | 65 | Image codecs | `zelazo-raster-cpu` carries PNG only by default (screenshots need it); `jpeg` and `tiff` (imagia) are optional features that `zelazo-shell` and `zelazo` forward and enable in their default sets (`desktop`), and an application can bring its own `ImageDecoder` (`SharedAssets::add_decoder`); a JPEG photo is common enough that a one-line feature beats copying a decoder, but decoders stay out of the default core (decision 61)
 | 66 | Disabled surfaces | The bundled themes define `surface-disabled` and `border-disabled` (light: `@color.background` and `@color.surface_variant`), which every disabled node takes, so an empty disabled field, dropdown or spin box looks disabled and not only its text; the same mechanism as the other `-disabled` variants, no field-only token |
 | 67 | Width of a text field | `TextInput::width_chars(n)`, 20 by default: a least width of n `0` characters of the field's typography plus padding, so a field in a row is the same size empty and with a few letters, as a browser's `<input size>`; a column still stretches it and a very long text still widens it (a width fixed against the text would need the parent's direction, which a node does not know); widgets that size a field in pixels (`spin_box`) clear `min_size.width` |
+| 68 | Focus ring on a filled control | When the ring's color is the node's own fill (the accent on a primary button in the light theme) the scene adds `Part::FocusInner`, a line of `color.on_accent` just inside the ring, as GitHub's Primer does; the ring's offset and color stay, so no other control's ring moves; a ring that differs from the fill (dark, neon, a secondary button) gets no inner line |
 
 ## General rules
 
@@ -98,7 +99,6 @@ Also open: crate names, editor scope (wrapping, bidi), verifying whether the GPU
 
 ### Look
 
-22. **The focus ring of a primary button in the light theme cannot be seen.** The ring is a 2 px stroke on the edge of the box (`focus_ring_offset` 0) in `color.focus_ring`, and in `light.toml` that is `#2b6be6`, the same as `color.accent`, the fill of a primary button: the `focused` cell of the gallery's States page is pixel for pixel the `rest` cell (also at scale 1.5). In dark (`#7aa7ff` on `#4f8cff`) it shows, faintly; neon's magenta on cyan shows well. Options: (a) `focus_ring_offset = 2` in the light theme, a ring outside the box with a gap of background as browsers draw `outline-offset` (every control's ring moves out by 2 px, also where controls touch: tabs, table rows); (b) a ring color with 3:1 contrast against both the accent and white (a dark blue such as `#0b2a6b`), which changes every ring of the light theme; (c) a second, inner line in `color.on_accent` on filled controls, as GitHub's Primer does for its primary buttons. Not changed, as the look of the ring is still open (`TODO.md`, Debugging and regression tooling).
 
 
 

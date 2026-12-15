@@ -386,15 +386,38 @@ fn paint_node(
         );
 
         match theme.color(&Token::new(color::FOCUS_RING)) {
-            Ok(color) => push(
-                Part::Focus,
-                Op::Stroke {
-                    rect: ring,
-                    radii: radii.grown(out),
-                    width: look.width,
-                    color,
-                },
-            ),
+            Ok(color) => {
+                push(
+                    Part::Focus,
+                    Op::Stroke {
+                        rect: ring,
+                        radii: radii.grown(out),
+                        width: look.width,
+                        color,
+                    },
+                );
+                // A ring of the fill's own color (the accent on a primary button) cannot be seen, so a line of the
+                // color for text on it runs just inside the ring.
+                if style.fill == Some(color) {
+                    match theme.color(&Token::new(color::ON_ACCENT)) {
+                        Ok(inner) => push(
+                            Part::FocusInner,
+                            Op::Stroke {
+                                rect: Rect::new(
+                                    ring.x + look.width,
+                                    ring.y + look.width,
+                                    (ring.width - 2.0 * look.width).max(0.0),
+                                    (ring.height - 2.0 * look.width).max(0.0),
+                                ),
+                                radii: radii.grown(out - look.width),
+                                width: look.width,
+                                color: inner,
+                            },
+                        ),
+                        Err(problem) => found.push(problem.at(&placed.path)),
+                    }
+                }
+            }
             Err(problem) => found.push(problem.at(&placed.path)),
         }
     }
