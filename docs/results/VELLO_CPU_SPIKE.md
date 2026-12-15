@@ -149,6 +149,19 @@ Stripped delta of adding vello_cpu: +0.67 MB (default features) or +0.62 MB (no 
 - Glyphs: vello_cpu has a glyph run API (`glifo`, `glyph_run`) with an experimental glyph atlas cache; the spike measured plain paths only, comparable to the paths zelazo's `outlines.rs` caches.
 - Not measured: a Cortex-A9 or any other device, memory use, the `glyph_run` path, group opacity layers and blend modes other than Copy, a video-sized frame (the TS-9 case here is 640x400).
 
+## In the framework (`just stable_benchmark 4e9d6151 --quick`, A-B-A, tiny-skia against vello_cpu, one machine)
+
+| scenario | tiny-skia ms | vello_cpu ms | change | A noise |
+|---|---|---|---|---|
+| settings_hover | 0.02 | 0.04 | +135% | 2.8% |
+| editor_typing | 0.25 | 0.25 | +3% | 3.4% |
+| list_scroll | 0.31 | 0.53 | +72% | 9.6% |
+| ui_spot_gpu | 2.54 | 2.99 | +18% | 7.7% |
+| table_sort | 8.32 | 8.50 | +2% | 0.2% |
+| video_tiles_cpu | 3.13 | 3.96 | +26% | 0.5% |
+
+The GPU scenarios (`wheel_gpu`, `card_*_gpu`, `text_wall_gpu`, `mjpeg_1080p`) are within their noise of 16-30%. The CPU scenarios did not get faster in the framework, unlike the spike's scene: the framework's frames are mostly small damaged regions, which in vello_cpu cost a full-size context's strips, a copy of the region to a scratch pixmap and back (`EXTERNAL_DEPS.md` VC-4, VC-13), and a scrolled list no longer moves its pixels (`list_scroll`). A scaled video frame goes through vello's bilinear sampler instead of tiny-skia's (`video_tiles_cpu`). Worth a profile before deciding that the numbers of the spike hold for the framework; `TODO.md` lists the Cortex-A9 measurement.
+
 ## How to reproduce
 
 From `spikes/vello_cpu_vs_tiny_skia/` (`just --list`): `just run` (times, differences, PNGs in `tmp/spikes/vello/`), `just run-scalar`, `just run-mt 4`, `just run-quality`, `just determinism`, `just accuracy`, `just workarounds`, `just aarch64` (needs cargo-zigbuild, qemu-user, `qemu-arm` and `/usr/arm-linux-gnueabihf`), `just size`, `just test`.
