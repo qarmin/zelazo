@@ -132,14 +132,7 @@ def tape_tool(repo: Any) -> str | None:
     return tool
 
 
-def motion_report(run: Any, before: Any, after: Any, repo: Any) -> None:
-    """Every tape both sides wrote compared by `tape_diff`; the changed ones with their curves in motion.html."""
-    names = sorted(named(before, TAPE_SUFFIX) | named(after, TAPE_SUFFIX))
-    if not names:
-        return
-    tool = tape_tool(repo)
-    if tool is None:
-        return
+def compare_tapes(tool: str, names: list[str], before: Any, after: Any) -> tuple[dict, dict, dict]:
     changed, only, failed = {}, {}, {}
     for name in names:
         old, new = str(Path(before, name + TAPE_SUFFIX)), str(Path(after, name + TAPE_SUFFIX))
@@ -151,6 +144,18 @@ def motion_report(run: Any, before: Any, after: Any, repo: Any) -> None:
             changed[name] = json.loads(result.stdout)["changes"]
         elif result.returncode != 0:
             failed[name] = result.stderr.strip()
+    return changed, only, failed
+
+
+def motion_report(run: Any, before: Any, after: Any, repo: Any) -> None:
+    """Every tape both sides wrote compared by `tape_diff`; the changed ones with their curves in motion.html."""
+    names = sorted(named(before, TAPE_SUFFIX) | named(after, TAPE_SUFFIX))
+    if not names:
+        return
+    tool = tape_tool(repo)
+    if tool is None:
+        return
+    changed, only, failed = compare_tapes(tool, names, before, after)
     with Path(str(Path(run, "motion.json"))).open("w") as file:
         json.dump(
             {"format": 1, "compared": len(names) - len(only), "changed": changed, "only": only, "failed": failed},

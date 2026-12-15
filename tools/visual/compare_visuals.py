@@ -431,6 +431,22 @@ def describe(ref: Any, implementation: str) -> dict[str, Any]:
     return {key: value for key, value in desc.items() if value is not None}
 
 
+def copy_screens(source: Path, run: str, folder: str) -> None:
+    for name in pngs(source):
+        target = str(Path(run, folder, group_of(name), name + ".png"))
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(str(Path(source, name + ".png")), target)
+        tree = str(Path(source, name + TREE_SUFFIX))
+        if Path(tree).exists():
+            write_elements(tree, target[:-4] + ELEMENTS_SUFFIX)
+        for file_name in [entry.name for entry in Path(source).iterdir()]:
+            if file_name.startswith(name + ".") and file_name.endswith(BESIDE):
+                shutil.copyfile(str(Path(source, file_name)), str(Path(target).parent / file_name))
+        elements = str(Path(source, name + ELEMENTS_SUFFIX))
+        if not Path(tree).exists() and Path(elements).exists():
+            shutil.copyfile(elements, target[:-4] + ELEMENTS_SUFFIX)
+
+
 def write_run(snapshots: Any, out: Path, auto_compare: Any) -> str:
     """Writes one directory per snapshot and a version 2 data_storer.json into a new run directory; returns it.
 
@@ -440,19 +456,7 @@ def write_run(snapshots: Any, out: Path, auto_compare: Any) -> str:
     for index, snapshot in enumerate(snapshots):
         folder = f"snapshot{index}"
         info = {}
-        for name in pngs(snapshot["dir"]):
-            target = str(Path(run, folder, group_of(name), name + ".png"))
-            Path(target).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(str(Path(snapshot["dir"], name + ".png")), target)
-            tree = str(Path(snapshot["dir"], name + TREE_SUFFIX))
-            if Path(tree).exists():
-                write_elements(tree, target[:-4] + ELEMENTS_SUFFIX)
-            for file_name in [entry.name for entry in Path(snapshot["dir"]).iterdir()]:
-                if file_name.startswith(name + ".") and file_name.endswith(BESIDE):
-                    shutil.copyfile(str(Path(snapshot["dir"], file_name)), str(Path(target).parent / file_name))
-            elements = str(Path(snapshot["dir"], name + ELEMENTS_SUFFIX))
-            if not Path(tree).exists() and Path(elements).exists():
-                shutil.copyfile(elements, target[:-4] + ELEMENTS_SUFFIX)
+        copy_screens(snapshot["dir"], run, folder)
         for name, error in snapshot.get("errors", {}).items():
             info[f"{group_of(name)}/{name}"] = {"error": error}
         for name in snapshot.get("unstable", ()):
