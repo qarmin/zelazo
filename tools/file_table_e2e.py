@@ -48,75 +48,82 @@ def assert_screen_is_reference(call: Any, work: str, step: str) -> None:
         fail(f"{step}: the screen differs from the reference frame (worst {worst}, {share:.3f}% of pixels), see {work}")
 
 
-def main(binary: str, work: str) -> None:
-    process, call = live.launch(binary, work, "file_table", ["--synthetic", "200000"])
-    try:
+class Driver:
+    """The running application: the control socket plus xdotool on its window."""
 
-        def node(key: str) -> dict:
-            return live.node(call, key)
+    def __init__(self, call: Any, work: str) -> None:
+        self.call = call
+        self.work = work
+        self.scale = call("window")["scale"]
+        self.window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
+        subprocess.check_call(["xdotool", "windowfocus", self.window_id])
 
-        wait(
-            lambda: live.find_node(call, "files-row-0") is not None and call("window")["presented_frames"] > 0,
-            "the listing",
+    def node(self, key: str) -> dict:
+        return live.node(self.call, key)
+
+    def at(self, rect: Any) -> tuple[int, int]:
+        return (
+            int((rect["x"] + rect["width"] / 2) * self.scale),
+            int((rect["y"] + rect["height"] / 2) * self.scale),
         )
-        scale = call("window")["scale"]
-        window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
-        subprocess.check_call(["xdotool", "windowfocus", window_id])
 
-        def at(rect: Any) -> tuple[int, int]:
-            return int((rect["x"] + rect["width"] / 2) * scale), int((rect["y"] + rect["height"] / 2) * scale)
+    def xdo(self, *arguments: str) -> None:
+        subprocess.check_call(["xdotool", *arguments])
 
-        def xdo(*arguments: str) -> None:
-            subprocess.check_call(["xdotool", *arguments])
+    def click_at(self, x: int, y: int) -> None:
+        self.xdo("mousemove", "--window", self.window_id, str(x), str(y), "click", "1")
 
-        grip = node("files-resize-name")["rect"]
-        size_before = node("files-head-size")["rect"]["x"]
-        x, y = at(grip)
-        xdo("mousemove", "--window", window_id, str(x), str(y), "mousedown", "1")
+    def drag_grip(self) -> None:
+        size_before = self.node("files-head-size")["rect"]["x"]
+        x, y = self.at(self.node("files-resize-name")["rect"])
+        self.xdo("mousemove", "--window", self.window_id, str(x), str(y), "mousedown", "1")
         for step in range(1, 7):
-            xdo("mousemove", "--window", window_id, str(x + step * 10), str(y))
+            self.xdo("mousemove", "--window", self.window_id, str(x + step * 10), str(y))
             time.sleep(0.03)
-        xdo("mouseup", "1")
-        wait(lambda: node("files-head-size")["rect"]["x"] >= size_before + 59, "the column to widen by the drag")
+        self.xdo("mouseup", "1")
+        wait(lambda: self.node("files-head-size")["rect"]["x"] >= size_before + 59, "the column to widen by the drag")
         print("ok     dragging the grip widened the first column by 60 px")
 
-        body = node("files-body")["rect"]
-        bx, by = at(body)
-        # A selected row first: the table must still follow the wheel, not keep building the rows around it.
-        xdo("mousemove", "--window", window_id, str(bx), str(by), "click", "1")
+    def wheel_with_selected_row(self) -> None:
+        body = self.node("files-body")["rect"]
+        self.click_at(*self.at(body))
         wait(
             lambda: any(
-                n["key"].startswith("files-row-") and n.get("state", {}).get("selected") for n in call("tree")["nodes"]
+                n["key"].startswith("files-row-") and n.get("state", {}).get("selected")
+                for n in self.call("tree")["nodes"]
             ),
             "a click to select a row",
         )
-        xdo("click", "--repeat", "40", "--delay", "5", "5")
-        wait(lambda: (node("files-body").get("scroll") or {}).get("offset_y", 0) > 0, "the wheel to scroll the rows")
-        assert_screen_is_reference(call, work, "wheel")
+        self.xdo("click", "--repeat", "40", "--delay", "5", "5")
+        wait(
+            lambda: (self.node("files-body").get("scroll") or {}).get("offset_y", 0) > 0,
+            "the wheel to scroll the rows",
+        )
+        assert_screen_is_reference(self.call, self.work, "wheel")
         # The reference frame comes from the same display list, so it cannot show missing rows: count them.
-        tree = call("tree")["nodes"]
         top, bottom = body["y"], body["y"] + body["height"]
-        shown = [n for n in tree if n["key"].startswith("files-row-") and top - 26 < n["rect"]["y"] < bottom]
+        shown = [
+            n
+            for n in self.call("tree")["nodes"]
+            if n["key"].startswith("files-row-") and top - 26 < n["rect"]["y"] < bottom
+        ]
         if len(shown) < int(body["height"] // 26):
             fail(f"after the wheel only {len(shown)} rows are on the visible part of the table")
         print("ok     with a row selected, the wheel scrolls the rows and the screen shows them")
 
-        # A folder in the tree narrows the table to its files.
-        folder = node("folders-row-2")["rect"]
-        fx, fy = at(folder)
-        xdo("mousemove", "--window", window_id, str(fx + 40), str(fy), "click", "1")
-        wait(lambda: node("folders-row-2")["state"].get("selected"), "a click to select a folder")
-        name = node("folders-row-2-label")
-        print(f"ok     the folder tree selects {name['text']!r}")
+    def select_folder_and_press_end(self) -> None:
+        fx, fy = self.at(self.node("folders-row-2")["rect"])
+        self.click_at(fx + 40, fy)
+        wait(lambda: self.node("folders-row-2")["state"].get("selected"), "a click to select a folder")
+        print(f"ok     the folder tree selects {self.node('folders-row-2-label')['text']!r}")
 
-        bx, by = at(node("files-body")["rect"])
-        xdo("mousemove", "--window", window_id, str(bx), str(by), "click", "1")
-        xdo("key", "End")
+        self.click_at(*self.at(self.node("files-body")["rect"]))
+        self.xdo("key", "End")
 
         def last_selected() -> bool:
             rows = [
                 n
-                for n in call("tree")["nodes"]
+                for n in self.call("tree")["nodes"]
                 if n["key"].startswith("files-row-") and n["key"].count("-") == ROW_KEY_DASHES
             ]
             if not rows:
@@ -126,6 +133,19 @@ def main(binary: str, work: str) -> None:
 
         wait(last_selected, "End to select the last file of the folder")
         print("ok     End in the narrowed table works")
+
+
+def main(binary: str, work: str) -> None:
+    process, call = live.launch(binary, work, "file_table", ["--synthetic", "200000"])
+    try:
+        wait(
+            lambda: live.find_node(call, "files-row-0") is not None and call("window")["presented_frames"] > 0,
+            "the listing",
+        )
+        driver = Driver(call, work)
+        driver.drag_grip()
+        driver.wheel_with_selected_row()
+        driver.select_folder_and_press_end()
         if call("window")["missing_media"] != 0:
             fail("unexpected placeholders")
     finally:

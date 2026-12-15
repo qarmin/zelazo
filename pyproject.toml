@@ -27,7 +27,7 @@ ignore = [
     "C901",  # 8 sites at adoption, fix gradually (complex-structure)
     "PLR0913",  # 7 sites at adoption, fix gradually (too-many-parameters)
     "PLR0917",  # 7 sites at adoption, fix gradually (too-many-positional-parameters)
-    "PLR0915",  # 6 sites at adoption, fix gradually (too-many-statements)
+    "PLR0915",  # 4 sites at adoption, fix gradually (too-many-statements)
     "PLR0912",  # 4 sites at adoption, fix gradually (too-many-branches)
 ]
 
