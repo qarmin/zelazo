@@ -375,7 +375,7 @@ fn paint_node(
     }
     let ring = source.style.effects.focus_ring.unwrap_or_default() == FocusRing::Shown;
     let focused = interaction.focus_visible && interaction.focus.as_ref() == Some(&placed.key);
-    if ring && (focused || source.style.effects.shown == Some(Shown::Focused)) {
+    if ring && theme.focus_ring.width > 0.0 && (focused || source.style.effects.shown == Some(Shown::Focused)) {
         let look = theme.focus_ring;
         let out = look.offset;
         let ring = Rect::new(
