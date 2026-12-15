@@ -35,7 +35,7 @@ class App:
                 [binary, "--gui", "--control", self.socket], stdout=log, stderr=subprocess.STDOUT, env=env
             )
         started = time.time()
-        while not os.path.exists(self.socket):
+        while not Path(self.socket).exists():
             if self.process.poll() is not None or time.time() - started > 30:
                 self.kill()
                 msg = f"{name}: no control socket (exit {self.process.poll()})"

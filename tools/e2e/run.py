@@ -120,7 +120,7 @@ def main(arguments):
         print("FAILED: the applications do not build")
         return 2
     times_file = os.path.join(out, "times.json")
-    times = json.load(open(times_file)) if os.path.exists(times_file) else {}
+    times = json.load(open(times_file)) if Path(times_file).exists() else {}
     name_of = {path: json.load(open(path))["name"] for path in paths}
     # The slowest first: the last one to start is then a short one, and the run ends near its longest scenario.
     paths.sort(key=lambda path: -median(times.get(name_of[path], [])))

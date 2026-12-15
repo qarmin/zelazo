@@ -103,7 +103,6 @@ These ruff rules are in the `ignore` list of `pyproject.toml` because they fire 
 - `CPY001` (missing-copyright-notice): 35 sites
 - `INP001` (implicit-namespace-package): 34 sites
 - `ANN202` (missing-return-annotation-for-private-function): 33 sites
-- `PTH110` (os-path-exists): 27 sites
 - `PLW1510` (subprocess-run-without-check): 21 sites
 - `SIM115` (open-file-without-context-manager): 20 sites
 - `C901` (complex-structure): 8 sites

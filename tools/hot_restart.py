@@ -45,7 +45,7 @@ class Running:
         self.process = subprocess.Popen([binary, "--gui", "--control", socket_path, *args])
         self.socket_path = socket_path
         deadline = time.time() + 30
-        while not os.path.exists(socket_path):
+        while not Path(socket_path).exists():
             if self.process.poll() is not None or time.time() > deadline:
                 message = "the example did not start"
                 raise RuntimeError(message)

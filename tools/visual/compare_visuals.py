@@ -157,7 +157,7 @@ def render(root, binary, into, logs):
             said = run.stderr + run.stdout
             named = [group for group in groups if any(f'"{part}"' in said for part in group if part.startswith("--"))]
             groups.remove(named[0] if named else groups[-1])
-        if run.returncode != 0 or not os.path.exists(png):
+        if run.returncode != 0 or not Path(png).exists():
             errors[name] = (run.stderr or run.stdout or "no picture").strip()[-2000:]
             continue
         scratch = os.path.join(into, ".scratch.png")
@@ -193,10 +193,10 @@ def side(ref, out, *, twice=False):
         shots = os.path.join(out, "shots", commit)
         root, label = os.path.join(out, "revs", commit), ref
         done = os.path.join(shots, ".done")
-        if os.path.exists(done) and not twice:
+        if Path(done).exists() and not twice:
             with open(done) as file:
                 return shots, json.load(file), label, commit, set()
-        if not os.path.exists(root):
+        if not Path(root).exists():
             git("worktree", "add", "--detach", root, commit)
         binary = build(root, os.path.join(out, "target"))
         shutil.rmtree(shots, ignore_errors=True)
@@ -209,7 +209,7 @@ def side(ref, out, *, twice=False):
         render(root, binary, again, logs)
         for name in [entry.name for entry in Path(shots).iterdir()]:
             other = os.path.join(again, name)
-            if name.endswith(".png") and os.path.exists(other) and not same_file(os.path.join(shots, name), other):
+            if name.endswith(".png") and Path(other).exists() and not same_file(os.path.join(shots, name), other):
                 unstable.add(name[:-4])
         shutil.rmtree(again, ignore_errors=True)
     if ref is not None:
@@ -270,7 +270,7 @@ def structure_report(run, before, after):
     names = sorted(
         name[: -len(TREE_SUFFIX)]
         for name in [entry.name for entry in Path(before).iterdir()]
-        if name.endswith(TREE_SUFFIX) and os.path.exists(os.path.join(after, name))
+        if name.endswith(TREE_SUFFIX) and Path(os.path.join(after, name)).exists()
     )
     if not names:
         return
@@ -281,7 +281,7 @@ def structure_report(run, before, after):
         text=True,
     )
     tool = os.path.join(REPO, "target", "debug", "examples", "tree_diff")
-    if built.returncode != 0 or not os.path.exists(tool):
+    if built.returncode != 0 or not Path(tool).exists():
         print(f"structure: the tree_diff tool did not build, no report\n{built.stderr[-1000:]}")
         return
     changed, failed = {}, {}
@@ -433,13 +433,13 @@ def write_run(snapshots, out, auto_compare):
             Path(target).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(os.path.join(snapshot["dir"], name + ".png"), target)
             tree = os.path.join(snapshot["dir"], name + TREE_SUFFIX)
-            if os.path.exists(tree):
+            if Path(tree).exists():
                 write_elements(tree, target[:-4] + ELEMENTS_SUFFIX)
             for file_name in [entry.name for entry in Path(snapshot["dir"]).iterdir()]:
                 if file_name.startswith(name + ".") and file_name.endswith(BESIDE):
                     shutil.copyfile(os.path.join(snapshot["dir"], file_name), str(Path(target).parent / file_name))
             elements = os.path.join(snapshot["dir"], name + ELEMENTS_SUFFIX)
-            if not os.path.exists(tree) and os.path.exists(elements):
+            if not Path(tree).exists() and Path(elements).exists():
                 shutil.copyfile(elements, target[:-4] + ELEMENTS_SUFFIX)
         for name, error in snapshot.get("errors", {}).items():
             info[f"{group_of(name)}/{name}"] = {"error": error}

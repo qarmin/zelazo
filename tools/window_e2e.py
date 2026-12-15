@@ -36,7 +36,7 @@ class Window:
             [binary, "--gui", "--control", self.socket_path], stdout=self.log, stderr=subprocess.STDOUT
         )
         deadline = time.time() + 20
-        while not os.path.exists(self.socket_path):
+        while not Path(self.socket_path).exists():
             if self.process.poll() is not None or time.time() > deadline:
                 fail(f"the editor did not start, see {self.log.name}")
             time.sleep(0.05)

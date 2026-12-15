@@ -61,7 +61,7 @@ def launch(binary, work, name, arguments=()) -> tuple[subprocess.Popen[bytes], C
     process = subprocess.Popen(
         [binary, "--gui", "--control", socket_path, *arguments], stdout=log, stderr=subprocess.STDOUT
     )
-    wait(lambda: os.path.exists(socket_path) or process.poll() is not None, "the control socket", timeout=20.0)
+    wait(lambda: Path(socket_path).exists() or process.poll() is not None, "the control socket", timeout=20.0)
     if process.poll() is not None:
         fail(f"{name} exited, see {log.name}")
     connection = socket.socket(socket.AF_UNIX)

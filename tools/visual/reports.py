@@ -49,7 +49,7 @@ def named(directory, suffix):
 
 
 def same_bytes(a, b):
-    if not (os.path.exists(a) and os.path.exists(b)):
+    if not (Path(a).exists() and Path(b).exists()):
         return False
     with open(a, "rb") as first, open(b, "rb") as second:
         return first.read() == second.read()
@@ -123,7 +123,7 @@ def tape_tool(repo):
         text=True,
     )
     tool = os.path.join(repo, "target", "debug", "examples", "tape_diff")
-    if built.returncode != 0 or not os.path.exists(tool):
+    if built.returncode != 0 or not Path(tool).exists():
         print(f"motion: the tape_diff tool did not build, no report\n{built.stderr[-1000:]}")
         return None
     return tool
@@ -140,8 +140,8 @@ def motion_report(run, before, after, repo):
     changed, only, failed = {}, {}, {}
     for name in names:
         old, new = os.path.join(before, name + TAPE_SUFFIX), os.path.join(after, name + TAPE_SUFFIX)
-        if not (os.path.exists(old) and os.path.exists(new)):
-            only[name] = "after" if os.path.exists(new) else "before"
+        if not (Path(old).exists() and Path(new).exists()):
+            only[name] = "after" if Path(new).exists() else "before"
             continue
         result = subprocess.run([tool, old, new, "--json"], capture_output=True, text=True)
         if result.returncode == 1:

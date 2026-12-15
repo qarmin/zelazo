@@ -29,7 +29,6 @@ ignore = [
     "CPY001",  # 35 sites at adoption, fix gradually (missing-copyright-notice)
     "INP001",  # 34 sites at adoption, fix gradually (implicit-namespace-package)
     "ANN202",  # 33 sites at adoption, fix gradually (missing-return-annotation-for-private-function)
-    "PTH110",  # 27 sites at adoption, fix gradually (os-path-exists)
     "PLW1510",  # 21 sites at adoption, fix gradually (subprocess-run-without-check)
     "SIM115",  # 20 sites at adoption, fix gradually (open-file-without-context-manager)
     "C901",  # 8 sites at adoption, fix gradually (complex-structure)
