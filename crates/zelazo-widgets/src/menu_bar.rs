@@ -98,9 +98,9 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
     let on_input: Arc<dyn Fn(MenuBarInput) -> Msg + Send + Sync> = Arc::new(on_input);
     let titles = menus.iter().enumerate().map(|(index, menu)| {
         let open = state.open == Some(index);
-        let title_key = format!("{key}-{index}");
+        let title_key = NodeKey::formatted(format_args!("{key}-{index}"));
         let hover = Arc::clone(&on_input);
-        let title = button(cx, &title_key, menu.title.clone())
+        let title = button(cx, title_key.as_str(), menu.title.clone())
             .ghost()
             .build()
             .map_node(|mut node| {
@@ -113,16 +113,17 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         let opens = on_input(MenuBarInput::Toggle(index));
         let title = title.on_key(move |key, _| (key == Key::Down && !open).then(|| opens.clone()));
         if !open {
-            return Element::container(NodeKey::joined(&title_key, "-slot")).child(title);
+            return Element::container(NodeKey::joined(title_key.as_str(), "-slot")).child(title);
         }
         // The open menu's title keeps the look of one under the pointer.
-        let slot = Element::container(NodeKey::joined(&title_key, "-slot")).child(title.shown_as(Shown::Hovered));
+        let slot =
+            Element::container(NodeKey::joined(title_key.as_str(), "-slot")).child(title.shown_as(Shown::Hovered));
         let pick = Arc::clone(&on_input);
         let on_pick: Arc<dyn Fn(usize) -> Msg + Send + Sync> =
             Arc::new(move |item| pick(MenuBarInput::Pick { menu: index, item }));
         let list = menu_list(
             cx,
-            NodeKey::joined(&title_key, "-menu").as_str(),
+            NodeKey::joined(title_key.as_str(), "-menu").as_str(),
             (0.0, cx.controls().height),
             &menu.items,
             &on_pick,

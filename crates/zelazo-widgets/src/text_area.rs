@@ -1,7 +1,7 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_behavior::{byte_to_char, ensure_visible};
 use zelazo_ir::{
-    Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Position, Role, Size, State, Style, TextAlign,
+    Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style, TextAlign,
     TextOverflow, Token, Value,
 };
 
@@ -102,7 +102,7 @@ impl TextArea<'_> {
         } else {
             shown_with_focus(self.cx, self.key, &self.value)
         };
-        let text_key = format!("{}-text", self.key);
+        let text_key = NodeKey::joined(self.key, "-text");
         let lettered = |color: &Token| {
             Style {
                 foreground: Some(color.clone()),
