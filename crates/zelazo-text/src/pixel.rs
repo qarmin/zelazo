@@ -14,7 +14,7 @@ use crate::{
     shaped::{ContentWidths, FontFace, GlyphRun, PositionedGlyph, ShapedLine, ShapedText},
 };
 
-/// FreeType keeps an advance in 26.6 fixed point and rounds it half up to whole pixels.
+/// `FreeType` keeps an advance in 26.6 fixed point and rounds it half up to whole pixels.
 pub(crate) fn pixel(advance: f32) -> f32 {
     ((advance * 64.0).round() / 64.0 + 0.5).floor()
 }

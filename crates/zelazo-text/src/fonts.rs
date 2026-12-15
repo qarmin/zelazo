@@ -14,7 +14,7 @@ pub struct EmbeddedFont {
     pub weight: u16,
 }
 
-/// The family and weight are stated here because the SemiBold file names itself "Noto Sans SemiBold", a family of its own.
+/// The family and weight are stated here because the `SemiBold` file names itself "Noto Sans `SemiBold`", a family of its own.
 pub const EMBEDDED: [EmbeddedFont; 3] = [
     EmbeddedFont {
         bytes: NOTO_SANS_REGULAR,

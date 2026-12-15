@@ -39,7 +39,7 @@ pub(super) enum Class {
 
 impl Class {
     /// The kind is a whole number the quad was made with, so it is compared as it is: rounding is a library call
-    /// on a CPU without a rounding instruction (ARMv7), and every quad of every frame is classified.
+    /// on a CPU without a rounding instruction (`ARMv7`), and every quad of every frame is classified.
     pub fn of(quad: &Instance) -> Self {
         let kind = quad.params[2];
         if is_fast(quad, kind) {
@@ -76,7 +76,7 @@ impl Class {
     }
 }
 
-/// `fract() == 0.0` without the library call `fract` is on ARMv7: from 2^23 on every finite `f32` is whole.
+/// `fract() == 0.0` without the library call `fract` is on `ARMv7`: from 2^23 on every finite `f32` is whole.
 #[expect(clippy::float_cmp, reason = "whole means exactly whole")]
 fn whole(values: &[f32]) -> bool {
     values.iter().all(|&value| {
