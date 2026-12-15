@@ -13,6 +13,7 @@ row with that status instead of a number.
 import argparse
 import csv
 import datetime as dt
+import functools
 import os
 import pathlib
 import platform
@@ -33,11 +34,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from typing import Any
 
 from frontends import BACKENDS, FRONTENDS, ROOT, honors
+from plan import clock, print_plan
 
 EXIT_UNSUPPORTED_BACKEND = 3
 MIN_LIVE_FPS = 10
 SECONDS_PER_MINUTE = 60
-MINUTES_PER_HOUR = 60
 MIN_FRAMES = 2
 
 FIELDS = [
@@ -316,16 +317,7 @@ def keep_display_awake() -> None:
     print("warning: no gnome-session-inhibit or systemd-inhibit, keep the screen on yourself", file=sys.stderr)
 
 
-def clock(seconds: float) -> str:
-    minutes = int(seconds // SECONDS_PER_MINUTE)
-    return (
-        f"{minutes // MINUTES_PER_HOUR} h {minutes % MINUTES_PER_HOUR:02} min"
-        if minutes >= MINUTES_PER_HOUR
-        else f"{minutes} min {int(seconds % SECONDS_PER_MINUTE):02} s"
-    )
-
-
-def main() -> int:
+def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--frontend", action="append", default=[])
     parser.add_argument("--backend", action="append", default=[])
@@ -338,26 +330,154 @@ def main() -> int:
     parser.add_argument("--extra", action="store_true", help="also the scenarios only some frontends have")
     parser.add_argument("--out", default=str(ROOT / "benchmarks/results" / f"{platform.node()}.csv"))
     parser.add_argument("--list", action="store_true")
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def list_frontends() -> None:
+    for name, frontend in FRONTENDS.items():
+        print(f"{name:8} {frontend.version:10} {' '.join(frontend.scenarios + frontend.extra_scenarios)}")
+    print("backends:", ", ".join(f"{key} ({value['what']})" for key, value in BACKENDS.items()))
+
+
+def default_backends(*, real: bool) -> list[str]:
+    if real:
+        return ["cpu", "vulkan", "gl", "glow-es3", "glow-es2"]
+    return ["cpu", "lavapipe", "gl-software", "glow-es3-software", "glow-es2-software"]
+
+
+def build_frontends(chosen: list[str], *, no_build: bool) -> tuple[list[str], dict[str, str]]:
+    buildable = []
+    why = {}
+    for name in chosen:
+        if no_build:
+            buildable.append(name)
+            continue
+        print(f"== build {name}", flush=True)
+        built = sh(FRONTENDS[name].build_command())
+        if built.returncode == 0:
+            buildable.append(name)
+            continue
+        lines = built.stderr.splitlines()
+        why[name] = next(
+            (line.strip() for line in lines if "fatal:" in line or "not found" in line),
+            (lines or ["?"])[-1].strip(),
+        )[:200]
+        hint = " (run `just setup` for the system packages)" if "xkbcommon" in why[name] else ""
+        print(f"   build failed: {why[name]}{hint}", file=sys.stderr)
+    return buildable, why
+
+
+class Recorder:
+    """Writes one CSV row per run and prints its status line."""
+
+    def __init__(self, handle: Any, commit: str, where: str) -> None:
+        self.handle = handle
+        self.commit = commit
+        self.where = where
+        self.writer = csv.DictWriter(handle, FIELDS, lineterminator="\n")
+        self.writer.writeheader()
+
+    def emit(self, name: str, backend: str, scenario: str, repeat: int, result: dict[str, str]) -> None:
+        row = {
+            "date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+            "commit": self.commit,
+            "machine": self.where,
+            "frontend": name,
+            "version": FRONTENDS[name].version,
+            "backend": backend,
+            "scenario": scenario,
+            "repeat": repeat,
+            **result,
+        }
+        self.writer.writerow({key: row.get(key, "") for key in FIELDS})
+        self.handle.flush()
+        print(
+            f"{row['status']:15} fps={row.get('fps', '')} cpu={row.get('cpu_percent', '')} {row.get('note', '')}",
+            flush=True,
+        )
+
+
+def wanted_for(name: str, args: argparse.Namespace) -> list[str]:
+    frontend = FRONTENDS[name]
+    allowed = frontend.scenarios + (frontend.extra_scenarios if args.extra else [])
+    return [s for s in (args.scenario or allowed) if s in frontend.scenarios + frontend.extra_scenarios]
+
+
+class Measurement:
+    """Runs the planned frontend x backend x scenario matrix and tracks its progress."""
+
+    def __init__(self, args: argparse.Namespace, recorder: Recorder, scratch: Path, total: int) -> None:
+        self.args = args
+        self.recorder = recorder
+        self.scratch = scratch
+        self.total = total
+        self.done = 0
+        self.started = time.time()
+        self.stalled: list[str] = []
+
+    def announce(self, label: str, backend: str, name: str, repeat: int) -> None:
+        eta = ""
+        if self.done:
+            left = (time.time() - self.started) / self.done * (self.total - self.done)
+            eta = f"  ~{int(left // SECONDS_PER_MINUTE)} min left"
+        print(f"[{self.done + 1}/{self.total}]{eta}  {name} / {backend} / {label} #{repeat} ... ", end="", flush=True)
+
+    def record(self, name: str, backend: str, scenario: str, repeat: int, result: dict[str, str]) -> bool:
+        self.recorder.emit(name, backend, scenario, repeat, result)
+        if scenario != "idle" and result.get("status") == "ok" and int(result.get("frames") or 0) < MIN_FRAMES:
+            self.stalled.append(f"{name} / {backend} / {scenario} #{repeat}")
+        self.done += 1
+        return result.get("status") in ("timeout", "failed")
+
+    def run_pair(self, name: str, backend: str, display: str) -> None:
+        wanted = wanted_for(name, self.args)
+        failed = set()
+        for repeat in range(1, self.args.repeat + 1):
+            again = [s for s in wanted if s not in failed]
+            self.done += len(wanted) - len(again)
+            announce_here = functools.partial(self.announce_for, backend, name, repeat)
+            for scenario, result in run_frontend(
+                FRONTENDS[name], backend, again, self.args.seconds, display, self.scratch, announce_here
+            ):
+                if self.record(name, backend, scenario, repeat, result):
+                    failed.add(scenario)
+
+    def announce_for(self, backend: str, name: str, repeat: int, label: str) -> None:
+        self.announce(label, backend, name, repeat)
+
+    def run_backend(self, backend: str, names: list[str], *, real: bool) -> None:
+        xvfb, display = (None, "") if BACKENDS[backend]["display"] == "real" else start_xvfb()
+        try:
+            if BACKENDS[backend]["display"] == "real" and not real:
+                return
+            for name in names:
+                self.run_pair(name, backend, display)
+        finally:
+            if xvfb:
+                xvfb.kill()
+                xvfb.wait()
+
+    def report_stalled(self) -> None:
+        if self.stalled:
+            print(f"\n{len(self.stalled)} run(s) drew fewer than 2 frames, their numbers mean nothing:")
+            for label in self.stalled:
+                print(f"  {label}")
+
+
+def main() -> int:
+    args = parse_arguments()
     began = time.time()
-    if not args.list:
-        keep_display_awake()
-    SETTINGS["batch"] = args.batch
     if args.list:
-        for name, frontend in FRONTENDS.items():
-            print(f"{name:8} {frontend.version:10} {' '.join(frontend.scenarios + frontend.extra_scenarios)}")
-        print("backends:", ", ".join(f"{key} ({value['what']})" for key, value in BACKENDS.items()))
+        list_frontends()
         return 0
+    keep_display_awake()
+    SETTINGS["batch"] = args.batch
     chosen = args.frontend or list(FRONTENDS)
-    if not args.list and shutil.which("Xvfb") is None:
+    if shutil.which("Xvfb") is None:
         print("Xvfb not found: run `just setup`", file=sys.stderr)
         return 2
     real = bool(os.environ.get("DISPLAY"))
-    backends = args.backend or (
-        ["cpu", "vulkan", "gl", "glow-es3", "glow-es2"]
-        if real
-        else ["cpu", "lavapipe", "gl-software", "glow-es3-software", "glow-es2-software"]
-    )
+    backends = args.backend or default_backends(real=real)
     unknown = [name for name in chosen if name not in FRONTENDS] + [b for b in backends if b not in BACKENDS]
     if unknown:
         print("unknown:", ", ".join(unknown), file=sys.stderr)
@@ -371,160 +491,48 @@ def main() -> int:
     migrate(out)
     pending = ROOT / "tmp/benchmark/pending" / f"{out.stem}-{dt.datetime.now().astimezone():%Y%m%d-%H%M%S}.csv"
     pending.parent.mkdir(parents=True, exist_ok=True)
-    buildable = []
-    why = {}
-    for name in chosen:
-        if args.no_build:
-            buildable.append(name)
-            continue
-        print(f"== build {name}", flush=True)
-        built = sh(FRONTENDS[name].build_command())
-        if built.returncode == 0:
-            buildable.append(name)
-        else:
-            lines = built.stderr.splitlines()
-            why[name] = next(
-                (line.strip() for line in lines if "fatal:" in line or "not found" in line),
-                (lines or ["?"])[-1].strip(),
-            )[:200]
-            hint = " (run `just setup` for the system packages)" if "xkbcommon" in why[name] else ""
-            print(f"   build failed: {why[name]}{hint}", file=sys.stderr)
+    buildable, why = build_frontends(chosen, no_build=args.no_build)
     with pending.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, FIELDS, lineterminator="\n")
-        writer.writeheader()
-
-        def emit(name: str, backend: str, scenario: str, repeat: int, result: dict[str, str]) -> None:
-            frontend = FRONTENDS[name]
-            row = {
-                "date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-                "commit": commit,
-                "machine": where,
-                "frontend": name,
-                "version": frontend.version,
-                "backend": backend,
-                "scenario": scenario,
-                "repeat": repeat,
-                **result,
-            }
-            writer.writerow({key: row.get(key, "") for key in FIELDS})
-            handle.flush()
-            print(
-                f"{row['status']:15} fps={row.get('fps', '')} cpu={row.get('cpu_percent', '')} {row.get('note', '')}",
-                flush=True,
-            )
-
-        def wanted_for(name: str) -> list[str]:
-            frontend = FRONTENDS[name]
-            allowed = frontend.scenarios + (frontend.extra_scenarios if args.extra else [])
-            return [s for s in (args.scenario or allowed) if s in frontend.scenarios + frontend.extra_scenarios]
-
+        recorder = Recorder(handle, commit, where)
         runnable = [b for b in backends if BACKENDS[b]["display"] != "real" or real]
         pairs = {name: [b for b in runnable if b not in FRONTENDS[name].no_backends] for name in buildable}
         built_at = time.time()
-        refused = {}
-        verified = {}
+        refused: dict = {}
+        verified: dict = {}
         if not args.no_probe:
             pairs, refused, verified = probe(buildable, runnable, scratch)
-        total = args.repeat * sum(len(pairs[name]) * len(wanted_for(name)) for name in buildable)
-        progress = {"done": 0, "started": time.time()}
-        stalled = []
-        per_run = args.seconds + 3
-        print(f"\nPlan: {where}")
-        print(
-            f"display: {'DISPLAY=' + os.environ['DISPLAY'] if real else 'none (software backends only)'}; "
-            f"{args.seconds:g} s a run, {args.repeat} repeat(s), a run costs about {per_run:g} s with start and exit"
+        counts = {name: len(wanted_for(name, args)) for name in buildable}
+        total = args.repeat * sum(len(pairs[name]) * counts[name] for name in buildable)
+        print_plan(
+            where=where,
+            real=real,
+            seconds=args.seconds,
+            repeat=args.repeat,
+            backends=backends,
+            chosen=chosen,
+            buildable=buildable,
+            pairs=pairs,
+            scenario_counts=counts,
+            verified=verified,
+            refused=refused,
+            total=total,
         )
-        print("backends:")
-        for backend in backends:
-            skipped = BACKENDS[backend]["display"] == "real" and not real
-            where_it_runs = "your display" if BACKENDS[backend]["display"] == "real" else "private Xvfb"
-            print(
-                f"  {backend:12} {BACKENDS[backend]['what']} ({where_it_runs})"
-                + ("  SKIPPED, no DISPLAY" if skipped else "")
-            )
-        print("frontends (scenarios | backends it will be measured on):")
-        for name in chosen:
-            if name in buildable:
-                state = f"{len(wanted_for(name)):>3} scenarios | {' '.join(pairs[name]) or 'nothing'}"
-            else:
-                state = "build failed, not run"
-            print(f"  {name:8} {FRONTENDS[name].version:10} {state}")
-        if verified:
-            print("what each pair draws with (checked before the runs):")
-            for (name, backend), graphics in verified.items():
-                print(f"  {name:8} {backend:12} {graphics}")
-        if refused:
-            print("left out (checked before the runs, not an error):")
-            for (name, backend), reason in refused.items():
-                print(f"  {name:8} {backend:12} {reason}")
-        print(
-            f"total {total} runs, {clock(total * (args.seconds + 0.8))} to {clock(total * per_run)} "
-            "(less when a scenario times out and is skipped on the repeats)\n",
-            flush=True,
-        )
-
-        def announce(label: str, backend: str, name: str, repeat: int) -> None:
-            done = progress["done"]
-            if done:
-                left = (time.time() - progress["started"]) / done * (total - done)
-                eta = f"  ~{int(left // 60)} min left"
-            else:
-                eta = ""
-            print(f"[{done + 1}/{total}]{eta}  {name} / {backend} / {label} #{repeat} ... ", end="", flush=True)
-
+        measurement = Measurement(args, recorder, scratch, total)
         for name in chosen:
             if name not in buildable:
                 for backend in [b for b in runnable if b not in FRONTENDS[name].no_backends]:
                     print(f"{name} / {backend} ... ", end="", flush=True)
-                    emit(name, backend, "*", 1, {"status": "build-failed", "note": why.get(name, "")})
+                    recorder.emit(name, backend, "*", 1, {"status": "build-failed", "note": why.get(name, "")})
         for backend in backends:
-            if not any(backend in pairs[name] for name in buildable):
-                continue
-            xvfb, display = (None, "") if BACKENDS[backend]["display"] == "real" else start_xvfb()
-            try:
-                if BACKENDS[backend]["display"] == "real" and not real:
-                    continue
-                for name in buildable:
-                    if backend not in pairs[name]:
-                        continue
-                    frontend = FRONTENDS[name]
-                    wanted = wanted_for(name)
-                    failed = set()
-                    for repeat in range(1, args.repeat + 1):
-                        again = [s for s in wanted if s not in failed]
-                        progress["done"] += len(wanted) - len(again)
-
-                        def announce_here(
-                            label: str, backend: str = backend, name: str = name, repeat: int = repeat
-                        ) -> None:
-                            announce(label, backend, name, repeat)
-
-                        for scenario, result in run_frontend(
-                            frontend, backend, again, args.seconds, display, scratch, announce_here
-                        ):
-                            emit(name, backend, scenario, repeat, result)
-                            if (
-                                scenario != "idle"
-                                and result.get("status") == "ok"
-                                and int(result.get("frames") or 0) < MIN_FRAMES
-                            ):
-                                stalled.append(f"{name} / {backend} / {scenario} #{repeat}")
-                            if result.get("status") in ("timeout", "failed"):
-                                failed.add(scenario)
-                            progress["done"] += 1
-            finally:
-                if xvfb:
-                    xvfb.kill()
-                    xvfb.wait()
-        if stalled:
-            print(f"\n{len(stalled)} run(s) drew fewer than 2 frames, their numbers mean nothing:")
-            for label in stalled:
-                print(f"  {label}")
-        ran = time.time() - progress["started"]
-        mean = f", {ran / progress['done']:.1f} s a run" if progress["done"] else ""
+            names = [name for name in buildable if backend in pairs[name]]
+            if names:
+                measurement.run_backend(backend, names, real=real)
+        measurement.report_stalled()
+        ran = time.time() - measurement.started
+        mean = f", {ran / measurement.done:.1f} s a run" if measurement.done else ""
         print(
             f"\ntook {clock(time.time() - began)}: build {clock(built_at - began)}, "
-            f"probe {clock(progress['started'] - built_at)}, {progress['done']} runs {clock(ran)}{mean}"
+            f"probe {clock(measurement.started - built_at)}, {measurement.done} runs {clock(ran)}{mean}"
         )
     publish(pending, out)
     print(f"rows appended to {out}")

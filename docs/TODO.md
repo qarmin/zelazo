@@ -88,8 +88,5 @@ The states pages of `examples/gallery` (`States`, `More states`) show look probl
 
 These ruff rules are in the `ignore` list of `pyproject.toml` because they fire in code that predates the rule set. Fix the sites, then delete the line from the list (counts are from the time of adoption).
 
-- `C901` (complex-structure): 2 sites
 - `PLR0913` (too-many-parameters): 7 sites
 - `PLR0917` (too-many-positional-parameters): 7 sites
-- `PLR0915` (too-many-statements): 2 sites
-- `PLR0912` (too-many-branches): 2 sites

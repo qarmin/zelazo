@@ -549,7 +549,7 @@ def fake(out: Path) -> tuple[str, str, dict[str, str]]:
     return before, after, errors
 
 
-def main() -> None:
+def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("config")
     parser.add_argument("refs", nargs="*")
@@ -567,95 +567,87 @@ def main() -> None:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--out", default=os.environ.get("VISUAL_OUT", str(Path(REPO, "tmp", "visual"))))
-    args = parser.parse_args()
-    with Path(args.config).open() as file:
-        CONFIG.update(json.load(file))
-    if CONFIG.get("format") != 1:
-        fail(f"{args.config}: unknown format {CONFIG.get('format')}, this tool reads format 1")
-    args.out = str(Path(args.out).resolve())
-    args.project = args.project or CONFIG.get("data_storer", {}).get("project")
-    out = args.out
-    if args.clean:
-        revs = str(Path(out, "revs"))
-        for name in [entry.name for entry in Path(revs).iterdir()] if Path(revs).is_dir() else []:
-            git("worktree", "remove", "--force", str(Path(revs, name)))
-        for name in ("revs", "target", "shots", "fake"):
-            shutil.rmtree(str(Path(out, name)), ignore_errors=True)
-        git("worktree", "prune")
-        print(f"cleaned {out} (reports in {Path(out, 'compare')!s} stay)")
+    return parser.parse_args()
+
+
+def clean(out: Path) -> None:
+    revs = str(Path(out, "revs"))
+    for name in [entry.name for entry in Path(revs).iterdir()] if Path(revs).is_dir() else []:
+        git("worktree", "remove", "--force", str(Path(revs, name)))
+    for name in ("revs", "target", "shots", "fake"):
+        shutil.rmtree(str(Path(out, name)), ignore_errors=True)
+    git("worktree", "prune")
+    print(f"cleaned {out} (reports in {Path(out, 'compare')!s} stay)")
+
+
+def upload_report(args: argparse.Namespace, out: Path, server: str | None) -> None:
+    run = args.report if Path(args.report).is_dir() else str(Path(out, "compare", args.report))
+    if not (Path(run) / "data_storer.json").is_file():
+        fail(f"{run} is not a report")
+    if server is None:
+        fail("--report needs --upload")
+    stored = ds_client.upload(server, args.project, run)
+    finish(stored["comparisons"][0] if stored.get("comparisons") else {"id": "", "url": stored["url"]}, server, args)
+
+
+def find_stored(descs: list, server: str, args: argparse.Namespace) -> list:
+    return [
+        None
+        if args.force
+        else ds_client.find_snapshot(server, args.project, d["rev"], d.get("implementation", "default"))
+        for d in descs
+    ]
+
+
+def compare_directories(args: argparse.Namespace, out: Path, server: str | None) -> None:
+    if args.fake:
+        before, after, errors = fake(out)
+        names, error_sets = ["fake-before", "fake-after"], [{}, errors]
+    else:
+        before, after = args.dirs
+        names, error_sets = [Path(d).resolve().name for d in args.dirs], [{}, {}]
+    sides = args.implementations or [args.implementation, args.implementation]
+    if args.implementations:
+        names = [args.rev or time.strftime("%Y%m%d-%H%M%S")] * 2
+    snapshots = [
+        {
+            "desc": {
+                "rev": name,
+                "source": "manual",
+                "author": author() or "unknown",
+                **({"implementation": implementation} if implementation else {}),
+            },
+            "dir": directory,
+            "errors": errors_of,
+        }
+        for name, directory, errors_of, implementation in zip(names, (before, after), error_sets, sides, strict=False)
+    ]
+    descs = [snapshot["desc"] for snapshot in snapshots]
+    if not server:
+        write_run(snapshots, out, auto_compare=True)
         return
-    server = None
-    if args.upload is not None:
-        if not args.project:
-            fail("no project: give --project or set data_storer.project in the config")
-        server = ds_client.resolve_server(args.upload)
-    if args.report:
-        run = args.report if Path(args.report).is_dir() else str(Path(out, "compare", args.report))
-        if not (Path(run) / "data_storer.json").is_file():
-            fail(f"{run} is not a report")
-        if server is None:
-            fail("--report needs --upload")
-        stored = ds_client.upload(server, args.project, run)
-        finish(
-            stored["comparisons"][0] if stored.get("comparisons") else {"id": "", "url": stored["url"]}, server, args
-        )
-        return
-    if args.fake or args.dirs:
-        if args.fake:
-            before, after, errors = fake(out)
-            names, error_sets = ["fake-before", "fake-after"], [{}, errors]
-        else:
-            before, after = args.dirs
-            names, error_sets = [Path(d).resolve().name for d in args.dirs], [{}, {}]
-        sides = args.implementations or [args.implementation, args.implementation]
-        if args.implementations:
-            names = [args.rev or time.strftime("%Y%m%d-%H%M%S")] * 2
-        snapshots = [
-            {
-                "desc": {
-                    "rev": name,
-                    "source": "manual",
-                    "author": author() or "unknown",
-                    **({"implementation": implementation} if implementation else {}),
-                },
-                "dir": directory,
-                "errors": errors_of,
-            }
-            for name, directory, errors_of, implementation in zip(
-                names, (before, after), error_sets, sides, strict=False
-            )
-        ]
-        descs, found = [snapshot["desc"] for snapshot in snapshots], [None, None]
-        if server:
-            found = [
-                None
-                if args.force
-                else ds_client.find_snapshot(server, args.project, d["rev"], d.get("implementation", "default"))
-                for d in descs
-            ]
-            snapshots = [snapshot for snapshot, stored in zip(snapshots, found, strict=False) if not stored]
-            comparison, _ = publish(descs, snapshots, found, server, args.project, args)
-            finish(comparison, server, args)
-        else:
-            write_run(snapshots, out, auto_compare=True)
-        return
+    found = find_stored(descs, server, args)
+    snapshots = [snapshot for snapshot, stored in zip(snapshots, found, strict=False) if not stored]
+    comparison, _ = publish(descs, snapshots, found, server, args.project, args)
+    finish(comparison, server, args)
+
+
+def pick_refs(args: argparse.Namespace) -> list:
     if args.previous_version:
         after_ref = args.previous_version
-        before_ref = git("describe", "--tags", "--abbrev=0", f"{resolve(after_ref)}^")
-    elif args.refs and len(args.refs) <= PAIR:
-        before_ref, after_ref = args.refs[0], (args.refs[1] if len(args.refs) == PAIR else None)
-    else:
-        fail("give REF [REF2], --previous-version TAG, --dirs A B, --report RUN, --fake or --clean")
-    refs = [before_ref, after_ref]
+        return [git("describe", "--tags", "--abbrev=0", f"{resolve(after_ref)}^"), after_ref]
+    if args.refs and len(args.refs) <= PAIR:
+        return [args.refs[0], args.refs[1] if len(args.refs) == PAIR else None]
+    fail("give REF [REF2], --previous-version TAG, --dirs A B, --report RUN, --fake or --clean")
+    return []
+
+
+def compare_refs(args: argparse.Namespace, out: Path, server: str | None) -> None:
+    refs = pick_refs(args)
     descs = [describe(ref, args.implementation) for ref in refs]
     found = [None, None]
     if server:
-        found = [
-            None
-            if args.force
-            else ds_client.find_snapshot(server, args.project, d["rev"], d.get("implementation", "default"))
-            for d in descs
-        ]
+        found = find_stored(descs, server, args)
         for ref, stored in zip(refs, found, strict=False):
             if stored:
                 print(f"data_storer already has {stored['id']} ({ref or WORKING_TREE}), not rendering it")
@@ -676,6 +668,31 @@ def main() -> None:
             finish(ds_client.compare(server, args.project, ids[1], peer["id"]), server, args)
         else:
             print(f"no snapshot of {args.peer} at {descs[1]['rev']} on data_storer yet")
+
+
+def main() -> None:
+    args = parse_arguments()
+    with Path(args.config).open() as file:
+        CONFIG.update(json.load(file))
+    if CONFIG.get("format") != 1:
+        fail(f"{args.config}: unknown format {CONFIG.get('format')}, this tool reads format 1")
+    args.out = str(Path(args.out).resolve())
+    args.project = args.project or CONFIG.get("data_storer", {}).get("project")
+    out = Path(args.out)
+    if args.clean:
+        clean(out)
+        return
+    server = None
+    if args.upload is not None:
+        if not args.project:
+            fail("no project: give --project or set data_storer.project in the config")
+        server = ds_client.resolve_server(args.upload)
+    if args.report:
+        upload_report(args, out, server)
+    elif args.fake or args.dirs:
+        compare_directories(args, out, server)
+    else:
+        compare_refs(args, out, server)
 
 
 CONFIG = {}
