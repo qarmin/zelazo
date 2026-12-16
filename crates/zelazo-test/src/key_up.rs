@@ -3,8 +3,7 @@
 use zelazo_app::{AnyMsg, EventData, Key, Modifiers};
 use zelazo_ir::{EventKind, NodeKey};
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
+use crate::{HarnessError, harness::HarnessCore};
 
 /// The keys held down and the node each press went to (`None`: nothing had focus and nothing took it).
 #[derive(Debug, Default)]

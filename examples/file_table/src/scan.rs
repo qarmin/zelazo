@@ -1,7 +1,9 @@
 //! Walking a directory tree into a flat list of files, and the made-up listing tests and pictures use.
 
-use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::{
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 /// Larger trees are cut here, so a scan of `/` cannot eat the memory.
 pub const MAX_ENTRIES: usize = 2_000_000;

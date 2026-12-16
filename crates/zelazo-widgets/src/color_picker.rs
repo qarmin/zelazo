@@ -1,15 +1,19 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, Dimension, Display, FlexDirection, Grid, LayoutStyle, Role, Size, Style, Token, Track};
+use zelazo_ir::{
+    Align, Dimension, Display, FlexDirection, Grid, LayoutStyle, NodeKey, Role, Size, Style, Token, Track,
+    tokens::{color, radius},
+};
 use zelazo_theme::Color;
 
-use crate::color_square::{SHADE_SCALE, from_hsv, hue_strip, shade_square, to_hsv};
-use crate::ext::ElementExt;
-use crate::slider::slider;
-use crate::style::{boxed, token};
-use crate::text_input::text_input;
+use crate::{
+    color_square::{SHADE_SCALE, from_hsv, hue_strip, shade_square, to_hsv},
+    ext::ElementExt,
+    slider::slider,
+    style::{boxed, token},
+    text_input::text_input,
+};
 
 const PREVIEW: f32 = 56.0;
 const SWATCH: f32 = 24.0;
@@ -162,7 +166,7 @@ pub fn color_picker<Msg: 'static>(
 ) -> Element<Msg> {
     let on_input: Arc<dyn Fn(ColorInput) -> Msg + Send + Sync> = Arc::new(on_input);
     let color = state.color;
-    let preview = Element::container(format!("{key}-preview"))
+    let preview = Element::container(NodeKey::joined(key, "-preview"))
         .named(color.to_hex())
         .layout(LayoutStyle {
             size: Size {
@@ -185,7 +189,7 @@ pub fn color_picker<Msg: 'static>(
         .invalid(read_hex(&state.hex).is_none())
         .build()
         .on_input(move |text| hex_input(ColorInput::Hex(text)));
-    let summary = Element::container(format!("{key}-summary"))
+    let summary = Element::container(NodeKey::joined(key, "-summary"))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             gap: cx.space(Space::Xs),
@@ -197,10 +201,10 @@ pub fn color_picker<Msg: 'static>(
         })
         .child(hex)
         .child(Element::text(
-            format!("{key}-rgb"),
+            NodeKey::joined(key, "-rgb"),
             format!("rgb({}, {}, {})", color.r, color.g, color.b),
         ));
-    let top = Element::container(format!("{key}-top"))
+    let top = Element::container(NodeKey::joined(key, "-top"))
         .layout(LayoutStyle {
             gap: cx.space(Space::Md),
             align_items: Align::Center,
@@ -213,21 +217,23 @@ pub fn color_picker<Msg: 'static>(
         .enumerate()
         .map(|(channel, (label, value))| {
             let on_channel = Arc::clone(&on_input);
-            Element::container(format!("{key}-channel-{channel}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-channel-{channel}")))
                 .layout(LayoutStyle {
                     gap: cx.space(Space::Sm),
                     align_items: Align::Center,
                     ..LayoutStyle::default()
                 })
                 .child(
-                    Element::text(format!("{key}-channel-{channel}-label"), label).layout(LayoutStyle {
-                        size: Size {
-                            width: Dimension::Px(14.0),
-                            height: Dimension::Auto,
+                    Element::text(NodeKey::formatted(format_args!("{key}-channel-{channel}-label")), label).layout(
+                        LayoutStyle {
+                            size: Size {
+                                width: Dimension::Px(14.0),
+                                height: Dimension::Auto,
+                            },
+                            shrink: 0.0,
+                            ..LayoutStyle::default()
                         },
-                        shrink: 0.0,
-                        ..LayoutStyle::default()
-                    }),
+                    ),
                 )
                 .child(
                     slider(
@@ -243,16 +249,16 @@ pub fn color_picker<Msg: 'static>(
                     }),
                 )
                 .child(Element::text(
-                    format!("{key}-channel-{channel}-value"),
+                    NodeKey::formatted(format_args!("{key}-channel-{channel}-value")),
                     value.to_string(),
                 ))
         })
         .collect::<Vec<_>>();
     let step = SWATCH + SWATCH_GAP;
-    let palette_key = format!("{key}-palette");
+    let palette_key = NodeKey::joined(key, "-palette");
     // The swatches do not hear the pointer, the palette does: the one under it is outlined.
     let pointed = (!state.disabled)
-        .then(|| cx.pointer_over(&palette_key))
+        .then(|| cx.pointer_over(palette_key.as_str()))
         .flatten()
         .and_then(|(x, y)| swatch_at(x, y, step));
     let swatches = PALETTE.iter().enumerate().map(|(index, swatch)| {
@@ -261,7 +267,7 @@ pub fn color_picker<Msg: 'static>(
         } else {
             color::BORDER
         };
-        Element::container(format!("{key}-swatch-{index}"))
+        Element::container(NodeKey::formatted(format_args!("{key}-swatch-{index}")))
             .named(swatch.to_hex())
             .style(Style {
                 fill: Some(Token::new(swatch.to_hex())),

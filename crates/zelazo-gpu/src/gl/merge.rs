@@ -5,12 +5,10 @@
 //! that overlap stays, so the pixels do too. The quads keep their place in the buffer; an index buffer lists them in
 //! the new order.
 
-use std::ops::Range;
-use std::sync::OnceLock;
+use std::{ops::Range, sync::OnceLock};
 
 use super::kinds::{Class, Run};
-use crate::rects::PixelRect;
-use crate::scene::instances::Instance;
+use crate::{rects::PixelRect, scene::instances::Instance};
 
 /// How many groups back a run looks for one of its class: the merging stays linear in the runs.
 const LOOK_BACK: usize = 32;

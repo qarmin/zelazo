@@ -1,8 +1,7 @@
 use zelazo_app::{AnyMsg, DispatchError, EventData, Typed, WindowPicture};
 use zelazo_ir::{Code, Diagnostic, NodeKey};
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
+use crate::{error::HarnessError, harness::HarnessCore};
 
 impl HarnessCore {
     /// Delivers an event to a node, then types what the update asked to be typed into the focused node.

@@ -5,15 +5,19 @@
 use std::iter::Peekable;
 
 use harfrust::{Direction, Script, ShapePlan};
-use icu_segmenter::LineSegmenter;
-use icu_segmenter::iterators::LineBreakIterator;
-use icu_segmenter::options::{LineBreakOptions, LineBreakStrictness, LineBreakWordOption};
-use icu_segmenter::scaffold::Utf8;
+use icu_segmenter::{
+    LineSegmenter,
+    iterators::LineBreakIterator,
+    options::{LineBreakOptions, LineBreakStrictness, LineBreakWordOption},
+    scaffold::Utf8,
+};
 use rustc_hash::FxHashMap;
 use zelazo_theme::TextAdvances;
 
-use crate::shaped::{ContentWidths, FontFace, GlyphRun, PositionedGlyph, ShapedLine, ShapedText};
-use crate::style::{FamilyKey, StyleKey};
+use crate::{
+    shaped::{ContentWidths, FontFace, GlyphRun, PositionedGlyph, ShapedLine, ShapedText},
+    style::{FamilyKey, StyleKey},
+};
 
 /// The longest text, in bytes: harfrust numbers clusters by their byte offset in a `u32`.
 const LONGEST: usize = 1 << 24;

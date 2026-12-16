@@ -187,7 +187,10 @@ fn a_click_in_the_text_focuses_the_editor_and_puts_the_caret_there() {
     let point = point_at(&mut h, 1, 3);
     h.click(point).unwrap();
     assert_eq!(caret(&h), (1, 3));
-    assert_eq!(h.runtime().ui().focus.as_ref().map(|key| key.as_str()), Some("ed"));
+    assert_eq!(
+        h.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
+        Some("ed")
+    );
     h.type_text("ed", "X").unwrap();
     assert_eq!(h.app().editor.text(), "first line\nsecXond line\nthird");
     let past_the_end = point_at(&mut h, 2, 40);

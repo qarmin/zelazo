@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-use std::fmt;
+use std::{collections::HashMap, fmt};
 
 use serde::{Deserialize, Serialize};
 
@@ -221,27 +220,24 @@ impl TreeDump {
                     .parent
                     .and_then(|parent| moves.get(parent).copied().flatten())
                     .filter(|(px, py, _)| (px - dx).abs() < TOLERANCE && (py - dy).abs() < TOLERANCE);
-                match carried {
-                    Some((_, _, reported)) => {
-                        if let Some(TreeChange::Moved { inside, .. }) = changes.get_mut(reported) {
-                            *inside += 1;
-                        }
-                        if let Some(slot) = moves.get_mut(index) {
-                            *slot = Some((dx, dy, reported));
-                        }
+                if let Some((_, _, reported)) = carried {
+                    if let Some(TreeChange::Moved { inside, .. }) = changes.get_mut(reported) {
+                        *inside += 1;
                     }
-                    None => {
-                        if let Some(slot) = moves.get_mut(index) {
-                            *slot = Some((dx, dy, changes.len()));
-                        }
-                        changes.push(TreeChange::Moved {
-                            node: described(node),
-                            path: node.path.clone(),
-                            dx,
-                            dy,
-                            inside: 0,
-                        });
+                    if let Some(slot) = moves.get_mut(index) {
+                        *slot = Some((dx, dy, reported));
                     }
+                } else {
+                    if let Some(slot) = moves.get_mut(index) {
+                        *slot = Some((dx, dy, changes.len()));
+                    }
+                    changes.push(TreeChange::Moved {
+                        node: described(node),
+                        path: node.path.clone(),
+                        dx,
+                        dy,
+                        inside: 0,
+                    });
                 }
             }
             let (dw, dh) = (node.rect.width - old.rect.width, node.rect.height - old.rect.height);

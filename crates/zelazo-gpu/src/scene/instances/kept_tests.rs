@@ -7,9 +7,11 @@ use zelazo_ir::NodeKey;
 use zelazo_scene::{DisplayList, Part};
 use zelazo_theme::Theme;
 
-use super::kept::{Changed, KeptQuads};
-use super::tests::{Fake, WINDOW};
-use super::*;
+use super::{
+    kept::{Changed, KeptQuads},
+    tests::{Fake, WINDOW},
+    *,
+};
 
 struct Random(u64);
 

@@ -187,3 +187,34 @@ fn a_theme_sets_the_thickness_margin_and_color_of_its_scroll_bars() {
     );
     assert!(h.runtime().log().is_empty());
 }
+
+#[test]
+fn a_bar_widens_while_the_pointer_is_over_its_node() {
+    let theme = zelazo_theme::load(
+        "format = 1\nname = \"bars\"\nextends = \"dark\"\n[space]\nscroll_bar = 2\nscroll_bar_hover = 6\n",
+    )
+    .unwrap()
+    .theme;
+    let mut h = Harness::new(Long {
+        overflow: Overflow::Scroll,
+    })
+    .theme(theme)
+    .size(300, 300);
+    let bar_width = |h: &mut Harness<Long>| {
+        let (list, _) = h.display_list().unwrap();
+        match list
+            .commands
+            .iter()
+            .find(|command| command.part == Part::VerticalScrollBar)
+            .map(|command| &command.op)
+        {
+            Some(Op::Fill { rect, .. }) => rect.width,
+            _ => panic!("the list shows its bar"),
+        }
+    };
+    assert_eq!(bar_width(&mut h), 2.0);
+    h.hover("list").unwrap();
+    assert_eq!(bar_width(&mut h), 6.0);
+    h.pointer_leave();
+    assert_eq!(bar_width(&mut h), 2.0);
+}

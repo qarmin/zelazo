@@ -67,6 +67,26 @@ pub struct Polyline {
     pub spin: Option<Spin>,
     #[serde(default, skip_serializing_if = "PointsIn::is_units")]
     pub points_in: PointsIn,
+    /// Indices into `points` where the pen is lifted and a new stroke starts, ascending: the strokes of one line
+    /// (a check mark) share its color and width, and each has its own caps and dashes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub breaks: Vec<u32>,
+}
+
+/// The strokes of `points` cut at `breaks`; an index that is not past the previous one or not inside the points
+/// starts nothing, so a bad list still yields every point once.
+pub fn strokes<'a, T>(points: &'a [T], breaks: &'a [u32]) -> impl Iterator<Item = &'a [T]> + 'a {
+    let mut start = 0;
+    let mut cuts = breaks.iter().map(|&at| at as usize).chain([points.len()]);
+    std::iter::from_fn(move || {
+        loop {
+            let end = cuts.next()?.min(points.len());
+            if let Some(stroke) = points.get(start..end).filter(|stroke| !stroke.is_empty()) {
+                start = end;
+                return Some(stroke);
+            }
+        }
+    })
 }
 
 /// A whole turn clockwise every `turn_ms`, in `steps` jumps a turn: a frame is drawn only when the line moves to
@@ -112,6 +132,22 @@ impl Polyline {
             points,
             width,
             ..Self::default()
+        }
+    }
+
+    /// Several strokes with the pen lifted between them, as one line: a check mark is one node, not one per stroke.
+    pub fn strokes(strokes: impl IntoIterator<Item = Vec<[f32; 2]>>, width: f32) -> Self {
+        let mut points = Vec::new();
+        let mut breaks = Vec::new();
+        for stroke in strokes {
+            if !points.is_empty() {
+                breaks.push(points.len() as u32);
+            }
+            points.extend(stroke);
+        }
+        Self {
+            breaks,
+            ..Self::new(points, width)
         }
     }
 
@@ -197,6 +233,7 @@ impl PartialEq for Polyline {
             && self.dash.map(|dash| dash.map(f32::to_bits)) == other.dash.map(|dash| dash.map(f32::to_bits))
             && self.spin == other.spin
             && self.points_in == other.points_in
+            && self.breaks == other.breaks
             && self.points.len() == other.points.len()
             && self
                 .points
@@ -244,7 +281,10 @@ pub fn dashes(points: &[[f32; 2]], closed: bool, [dash, gap]: [f32; 2]) -> Vec<V
         };
         let length = (to[0] - from[0]).hypot(to[1] - from[1]);
         let mut at = 0.0;
-        while length - at > left {
+        loop {
+            if length - at <= left {
+                break;
+            }
             at += left;
             let point = [
                 from[0] + (to[0] - from[0]) * at / length,
@@ -408,5 +448,25 @@ mod tests {
         assert_eq!(closed, vec![vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 0.0]]]);
         let whole = dashes(&[[0.0, 0.0], [4.0, 0.0]], false, [0.0, 1.0]);
         assert_eq!(whole, vec![vec![[0.0, 0.0], [4.0, 0.0]]]);
+    }
+
+    #[test]
+    fn strokes_are_cut_at_the_breaks_and_a_bad_list_still_gives_every_point_once() {
+        let points = [1, 2, 3, 4, 5];
+        let cut = |breaks: &[u32]| strokes(&points, breaks).map(<[i32]>::to_vec).collect::<Vec<_>>();
+        assert_eq!(cut(&[]), [vec![1, 2, 3, 4, 5]]);
+        assert_eq!(cut(&[2]), [vec![1, 2], vec![3, 4, 5]]);
+        assert_eq!(
+            cut(&[2, 2, 0, 9]),
+            [vec![1, 2], vec![3, 4, 5]],
+            "repeated, zero and past the end"
+        );
+        let line = Polyline::strokes([vec![[0.0, 0.0], [1.0, 1.0]], vec![[2.0, 2.0], [3.0, 3.0]]], 1.0);
+        assert_eq!((line.points.len(), line.breaks.as_slice()), (4, [2].as_slice()));
+        assert_ne!(
+            line,
+            Polyline::new(line.points.clone(), 1.0),
+            "the break is part of the line"
+        );
     }
 }

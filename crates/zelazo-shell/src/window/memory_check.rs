@@ -7,8 +7,7 @@ use zelazo_app::App;
 use zelazo_ir::Code;
 use zelazo_test::HarnessError;
 
-use crate::options::WindowOptions;
-use crate::session::Session;
+use crate::{options::WindowOptions, session::Session};
 
 pub(super) struct MemoryCheck {
     reported: HashSet<String>,

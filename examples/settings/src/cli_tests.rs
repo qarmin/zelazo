@@ -78,6 +78,14 @@ fn unknown_screens_are_reported() {
 #[test]
 fn list_names_every_state() {
     let listed = run(Command::List).unwrap();
-    assert_eq!(listed.lines().count(), 8);
+    assert_eq!(listed.lines().count(), 9);
     assert!(listed.lines().any(|line| line == "profile__confirm"));
+}
+
+#[test]
+fn the_save_profile_options_parse_and_a_bad_rate_is_refused() {
+    parse(args(&["--latency", "300", "--fail-rate", "0.5", "--list"])).unwrap();
+    parse(args(&["--fail-rate", "2"])).unwrap_err();
+    parse(args(&["--latency", "soon"])).unwrap_err();
+    parse(args(&["--list"])).unwrap();
 }

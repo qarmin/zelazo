@@ -216,7 +216,7 @@ fn a_bad_inherited_token_is_reported_where_it_is_declared_and_where_text_uses_it
     let reported: Vec<String> = built
         .diagnostics
         .iter()
-        .filter_map(|d| d.node.as_ref().map(|path| path.to_string()))
+        .filter_map(|d| d.node.as_ref().map(std::string::ToString::to_string))
         .collect();
     assert_eq!(
         reported,

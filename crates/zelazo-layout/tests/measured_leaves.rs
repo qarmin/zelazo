@@ -1,8 +1,7 @@
 //! Leaves other than texts under a measure that reads only the node: an unchanged one is not solved again, and a
 //! changed one only when it answers otherwise. A leaf is not asked one question twice in a frame.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::{cell::RefCell, collections::BTreeMap};
 
 use zelazo_ir::{
     Align, Dimension, Edges, FlexDirection, Justify, LayoutStyle, Node, NodeKey, Position, Size, TreeChanges,

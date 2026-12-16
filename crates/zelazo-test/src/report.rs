@@ -2,9 +2,11 @@
 
 use zelazo_ir::Severity;
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
-use crate::tree::{FrameStats, Kept, TreeDump, TreeInput, WindowInfo, build_tree};
+use crate::{
+    error::HarnessError,
+    harness::HarnessCore,
+    tree::{FrameStats, Kept, TreeDump, TreeInput, WindowInfo, build_tree},
+};
 
 impl HarnessCore {
     pub fn tree(&mut self) -> Result<TreeDump, HarnessError> {

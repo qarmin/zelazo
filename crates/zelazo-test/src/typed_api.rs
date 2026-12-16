@@ -9,10 +9,12 @@ use zelazo_scene::Assets;
 use zelazo_theme::{Theme, ThemeChoice};
 use zelazo_video::Videos;
 
-use crate::error::HarnessError;
-use crate::harness::{Harness, HarnessCore};
-use crate::input::KeyOutcome;
-use crate::selector::Selector;
+use crate::{
+    error::HarnessError,
+    harness::{Harness, HarnessCore},
+    input::KeyOutcome,
+    selector::Selector,
+};
 
 fn typed<A: App>(msg: AnyMsg) -> Result<A::Msg, HarnessError> {
     msg.downcast::<A::Msg>()
@@ -188,6 +190,11 @@ impl<A: App> Harness<A> {
     /// See [`crate::HarnessCore::drag_to`].
     pub fn drag_to(&mut self, x: f32, y: f32) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.drag_to(x, y))
+    }
+
+    /// See [`crate::HarnessCore::middle_click`].
+    pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.middle_click(selector))
     }
 
     /// See [`crate::HarnessCore::context_click`].

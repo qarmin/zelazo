@@ -1,14 +1,18 @@
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde::{Deserialize, Serialize};
 use zelazo_app::App;
 use zelazo_ir::{Diagnostics, NodeKey, Severity};
 use zelazo_theme::Theme;
 
-use crate::HarnessError;
-use crate::explore::{Explore, ExploreReport};
-use crate::harness::{Harness, HarnessCore};
+use crate::{
+    HarnessError,
+    explore::{Explore, ExploreReport},
+    harness::{Harness, HarnessCore},
+};
 
 pub const MANIFEST_FORMAT: u32 = 1;
 
@@ -100,7 +104,7 @@ pub struct ShotEntry {
     pub screen: String,
     pub state: String,
     pub theme: String,
-    /// Pixels a unit of layout: 1 unless the shot is of a HiDPI screen.
+    /// Pixels a unit of layout: 1 unless the shot is of a `HiDPI` screen.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub scale: f32,
     pub png: String,

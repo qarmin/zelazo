@@ -1,15 +1,16 @@
 //! Placing a tree that lost or gained runs of nodes: everything before the first run is kept where it did not
 //! change, and what is kept by index (keys, reported problems) is moved along instead of found again.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{Marks, NodeKey, Splice};
 
 use super::{Lists, Placed, REPATHED, index_keys, place_rest, place_touched, rank_paint_order, scrolling};
-use crate::engine::{Flat, RawBox};
-use crate::result::NodeLayout;
+use crate::{
+    engine::{Flat, RawBox},
+    result::NodeLayout,
+};
 
 /// The nodes before the first run are placed again only where they changed, the ones from the run on are placed
 /// anew, since each has another index and maybe another parent.

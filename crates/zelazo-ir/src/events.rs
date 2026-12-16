@@ -1,6 +1,8 @@
-use serde::de::{Deserializer, SeqAccess, Visitor};
-use serde::ser::{SerializeSeq, Serializer};
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Serialize,
+    de::{Deserializer, SeqAccess, Visitor},
+    ser::{SerializeSeq, Serializer},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -44,10 +46,14 @@ pub enum EventKind {
     /// Two fingers spread or pinched over the node, a touchpad pinch, or the wheel turned with Ctrl held: a zoom by a
     /// factor around a point.
     Pinch,
+    /// The rows a virtual list shows changed (scrolled or resized): the first and one past the last visible row.
+    Visible,
+    /// The middle button went down on the node or inside it, with the position.
+    MiddlePress,
 }
 
 impl EventKind {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 24] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -70,6 +76,8 @@ impl EventKind {
         Self::Hover,
         Self::Files,
         Self::Pinch,
+        Self::Visible,
+        Self::MiddlePress,
     ];
 
     const fn bit(self) -> u32 {
@@ -95,7 +103,27 @@ impl EventKinds {
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
     /// dropped on it, which come from another application, and pinches, which take two fingers.
     pub const fn interactive(self) -> bool {
-        self.0 & !(EventKind::Shortcut.bit() | EventKind::KeyUp.bit() | EventKind::Files.bit() | EventKind::Pinch.bit())
+        self.0
+            & !(EventKind::Shortcut.bit()
+                | EventKind::KeyUp.bit()
+                | EventKind::Files.bit()
+                | EventKind::Pinch.bit()
+                | EventKind::Visible.bit())
+            != 0
+    }
+
+    /// Whether the pointer over the node or on it lights it (the `-hover` and `-pressed` colors): it is interactive
+    /// and listens for more than the wheel, keys or a press elsewhere, which is no reason to highlight a list the pointer merely crosses.
+    pub const fn highlights(self) -> bool {
+        self.0
+            & !(EventKind::Shortcut.bit()
+                | EventKind::KeyUp.bit()
+                | EventKind::Files.bit()
+                | EventKind::Pinch.bit()
+                | EventKind::Scroll.bit()
+                | EventKind::Visible.bit()
+                | EventKind::PressOutside.bit()
+                | EventKind::Key.bit())
             != 0
     }
 
@@ -178,5 +206,13 @@ mod tests {
         let json = serde_json::to_string(&kinds).unwrap();
         assert_eq!(json, r#"["press","drop"]"#);
         assert_eq!(serde_json::from_str::<EventKinds>(&json).unwrap(), kinds);
+    }
+
+    #[test]
+    fn a_popup_listening_for_keys_and_outside_presses_does_not_light_under_the_pointer() {
+        let popup: EventKinds = [EventKind::PressOutside, EventKind::Key].into_iter().collect();
+        assert!(!popup.highlights());
+        let item: EventKinds = [EventKind::Press].into_iter().collect();
+        assert!(item.highlights());
     }
 }

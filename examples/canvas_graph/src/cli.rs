@@ -1,10 +1,12 @@
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 
-use crate::Editor;
-use crate::graph::Graph;
+use crate::{Editor, graph::Graph};
 
 pub const USAGE: &str = "usage:
   canvas_graph [--gui] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
@@ -48,5 +50,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
             &request,
             cli::Data::Mock,
         ),
+        Mode::Film(request) => cli::film_plain(|| Harness::new(sample()).size(size.0, size.1), &request),
     }
 }

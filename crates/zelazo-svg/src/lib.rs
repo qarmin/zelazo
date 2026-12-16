@@ -1,13 +1,17 @@
 //! SVG pictures as images of the size they are shown at: an icon is drawn from its file at every size a view asks
 //! for, never stretched from a bitmap. Text in a file is not drawn (no fonts are loaded): icons are paths.
 
-use std::collections::HashMap;
-use std::fmt;
-use std::str::FromStr;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::{
+    collections::HashMap,
+    fmt,
+    str::FromStr,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+};
 
-use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{Options, Resolvers, Tree};
+use resvg::{
+    tiny_skia::{Pixmap, Transform},
+    usvg::{Options, Resolvers, Tree},
+};
 use zelazo_scene::{Assets, Rgba8Image};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]

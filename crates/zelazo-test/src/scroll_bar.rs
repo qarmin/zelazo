@@ -5,8 +5,7 @@ use zelazo_ir::NodeKey;
 use zelazo_layout::{Axis, Point};
 use zelazo_scene::scroll_bar_look;
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
+use crate::{error::HarnessError, harness::HarnessCore};
 
 /// The bar held down: whose, which way it runs, and where on the thumb it was grabbed.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,6 +23,23 @@ const fn along(point: Point, axis: Axis) -> f32 {
 }
 
 impl HarnessCore {
+    /// Whether `point` is on a scroll bar that nothing on a higher layer covers: what a press grabs, so what lies
+    /// behind it is not hovered either.
+    pub(crate) fn on_scroll_bar(&mut self, point: Point) -> Result<bool, HarnessError> {
+        let look = scroll_bar_look(self.runtime.theme());
+        let layout = self.layout()?;
+        let chain = layout.hit_chain(point);
+        let Some((depth, node)) = chain.iter().enumerate().find_map(|(depth, node)| {
+            node.scroll_bars(look)
+                .into_iter()
+                .any(|bar| bar.hit_area().contains(point))
+                .then_some((depth, *node))
+        }) else {
+            return Ok(false);
+        };
+        Ok(!chain.iter().take(depth).any(|above| above.layer > node.layer))
+    }
+
     /// Grabs the scroll bar under `point`, if there is one and nothing on a higher layer covers it.
     pub(crate) fn grab_scroll_bar(&mut self, point: Point) -> Result<bool, HarnessError> {
         let look = scroll_bar_look(self.runtime.theme());

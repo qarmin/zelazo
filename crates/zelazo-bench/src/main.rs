@@ -7,17 +7,12 @@
     reason = "a command line tool prints its results"
 )]
 
-use std::collections::BTreeMap;
-use std::process::ExitCode;
-use std::sync::Arc;
-use std::time::Instant;
+use std::{collections::BTreeMap, fmt::Write as _, process::ExitCode, sync::Arc, time::Instant};
 
 use serde_json::json;
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_example_benchmarks::{Bench, Scenario as Page, WINDOW};
-use zelazo_example_camera_wall::cameras::source;
-use zelazo_example_camera_wall::decoder::MjpegDecoder;
-use zelazo_example_camera_wall::{MAX_CAMERAS, Wall};
+use zelazo_example_camera_wall::{MAX_CAMERAS, Wall, cameras::source, decoder::MjpegDecoder};
 use zelazo_example_editor::{EDITOR_KEY, Notes};
 use zelazo_example_file_table::{Msg as FileMsg, Source, loaded};
 use zelazo_example_settings::Settings;
@@ -69,9 +64,10 @@ fn settings_hover(steps: usize) -> Result<Run, HarnessError> {
 }
 
 fn editor_typing(keys: usize) -> Result<Run, HarnessError> {
-    let text: String = (0..10_000)
-        .map(|line| format!("{line:06}: the quick brown fox jumps over\n"))
-        .collect();
+    let mut text = String::new();
+    for line in 0..10_000 {
+        let _ = writeln!(text, "{line:06}: the quick brown fox jumps over");
+    }
     let mut h = windowed(Harness::new(Notes::with_text(&text)).size(900, 640));
     h.focus(EDITOR_KEY)?;
     h.press_key(Key::End, Modifiers::CTRL)?;

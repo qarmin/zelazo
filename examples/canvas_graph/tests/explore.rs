@@ -1,7 +1,6 @@
 //! The explorer (`Harness::explore`): only what a user can reach, checked after every step.
 
-use zelazo_example_canvas_graph::Editor;
-use zelazo_example_canvas_graph::graph::Graph;
+use zelazo_example_canvas_graph::{Editor, graph::Graph};
 use zelazo_test::{Explore, Harness};
 
 #[test]

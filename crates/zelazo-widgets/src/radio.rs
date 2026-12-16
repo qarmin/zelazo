@@ -4,26 +4,30 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, CheckState, EventKind, FlexDirection, Justify, LayoutStyle, NodeKey, Role, State};
+use zelazo_ir::{
+    Align, CheckState, EventKind, FlexDirection, Justify, LayoutStyle, NodeKey, Role, State,
+    tokens::{color, radius},
+};
 
-use crate::style::{STOCK_MARK, boxed, px};
-use crate::toggle::{label_of, row_layout};
+use crate::{
+    style::{STOCK_MARK, boxed, px},
+    toggle::{label_of, row_layout},
+};
 
 pub const RADIO_DOT: f32 = 8.0;
 
 pub struct Radio<'a> {
     cx: &'a ViewCx,
-    key: &'a str,
+    key: NodeKey,
     label: String,
     selected: bool,
     disabled: bool,
 }
 
-pub fn radio<'a>(cx: &'a ViewCx, key: &'a str, label: impl Into<String>, selected: bool) -> Radio<'a> {
+pub fn radio(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>, selected: bool) -> Radio<'_> {
     Radio {
         cx,
-        key,
+        key: key.into(),
         label: label.into(),
         selected,
         disabled: false,
@@ -44,7 +48,7 @@ impl Radio<'_> {
             (_, true) => (color::SURFACE_VARIANT, color::BORDER, color::ON_SURFACE_MUTED),
         };
         let mark = self.cx.controls().mark;
-        let mut circle = Element::container(NodeKey::joined(self.key, "-circle"))
+        let mut circle = Element::container(NodeKey::joined(self.key.as_str(), "-circle"))
             .layout(LayoutStyle {
                 size: px(mark, mark),
                 shrink: 0.0,
@@ -55,7 +59,7 @@ impl Radio<'_> {
             .style(boxed(fill, Some(ring), radius::FULL).part());
         if self.selected {
             circle = circle.child(
-                Element::container(NodeKey::joined(self.key, "-dot"))
+                Element::container(NodeKey::joined(self.key.as_str(), "-dot"))
                     .layout(LayoutStyle {
                         size: px(RADIO_DOT * mark / STOCK_MARK, RADIO_DOT * mark / STOCK_MARK),
                         shrink: 0.0,
@@ -64,8 +68,8 @@ impl Radio<'_> {
                     .style(boxed(dot, None, radius::FULL)),
             );
         }
-        let label = label_of(self.key, &self.label);
-        Element::new(self.key, Role::RadioButton)
+        let label = label_of(self.key.as_str(), &self.label);
+        Element::new(self.key.clone(), Role::RadioButton)
             .named(self.label)
             .state(State {
                 disabled: self.disabled,
@@ -126,8 +130,8 @@ impl RadioGroup<'_> {
     }
 
     /// The key of option `index`: `<key>-<index>`.
-    pub fn option_key(key: &str, index: usize) -> String {
-        format!("{key}-{index}")
+    pub fn option_key(key: &str, index: usize) -> NodeKey {
+        NodeKey::formatted(format_args!("{key}-{index}"))
     }
 
     /// Finishes the group; choosing option `i` sends `map(i)`.
@@ -142,7 +146,7 @@ impl RadioGroup<'_> {
             let pick = Arc::clone(&pick);
             radio(
                 self.cx,
-                &Self::option_key(self.key, index),
+                Self::option_key(self.key, index),
                 label.as_str(),
                 self.selected == Some(index),
             )

@@ -4,14 +4,17 @@
 use std::ops::Range;
 
 use zelazo_app::Element;
-use zelazo_ir::tokens::{color, typography};
-use zelazo_ir::{Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, Style};
+use zelazo_ir::{
+    Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, Style,
+    tokens::{color, typography},
+};
 
-use super::columns::{Columns, column_x, expand_tabs, place, spans};
-use super::wrap::Rows;
-use super::{CARET_WIDTH, CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, COMPOSITION_LINE, CodeEditor};
-use crate::rows::RowBlock;
-use crate::style::token;
+use super::{
+    CARET_WIDTH, CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, COMPOSITION_LINE, CodeEditor,
+    columns::{Columns, column_x, expand_tabs, place, spans},
+    wrap::Rows,
+};
+use crate::{rows::RowBlock, style::token};
 
 /// The line under the segment an input method converts now, thicker than the one under the rest (egui's widths).
 const ACTIVE_SEGMENT_LINE: f32 = 2.0;

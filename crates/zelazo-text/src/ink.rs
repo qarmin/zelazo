@@ -4,10 +4,12 @@ use rustc_hash::FxHashMap;
 use zelazo_ir::{TextDecoration, TextPlacement};
 use zelazo_theme::{TextHinting, TextPosition, TextRaster, Typography};
 
-use crate::decoration::decoration_bars;
-use crate::engine::TextEngine;
-use crate::outline::{PathCommand, glyph_path};
-use crate::shaped::{FontFace, ShapedText};
+use crate::{
+    decoration::decoration_bars,
+    engine::TextEngine,
+    outline::{PathCommand, glyph_path},
+    shaped::{FontFace, ShapedText},
+};
 
 /// Corners of a box: left, top, right, bottom.
 type Corners = [f32; 4];

@@ -7,11 +7,13 @@ use zelazo_ir::NodeKey;
 use zelazo_layout::Rect;
 use zelazo_theme::Color;
 
-use crate::fingerprint::Fingerprint;
-use crate::op::{Op, Part};
-use crate::radii::Radii;
-use crate::transform::Moved;
-use crate::turn::Turn;
+use crate::{
+    fingerprint::Fingerprint,
+    op::{Op, Part},
+    radii::Radii,
+    transform::Moved,
+    turn::Turn,
+};
 
 fn square(radii: &Radii) -> bool {
     radii.is_square()

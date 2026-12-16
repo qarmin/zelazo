@@ -208,3 +208,42 @@ fn a_key_let_go_reaches_only_the_node_that_got_its_press() {
     );
     ui.assert_clean();
 }
+
+#[test]
+fn alt_and_logo_shortcuts_are_heard_and_type_nothing() {
+    #[derive(Default)]
+    struct Keys(Vec<(char, Modifiers)>);
+    impl App for Keys {
+        type Msg = (char, Modifiers);
+        fn update(&mut self, msg: Self::Msg) -> Task<Self::Msg> {
+            self.0.push(msg);
+            Task::none()
+        }
+        fn view(&self, cx: &ViewCx) -> Element<Self::Msg> {
+            column(
+                cx,
+                "root",
+                Space::Md,
+                [text_input(cx, "name", "Name", "")
+                    .build()
+                    .on_input(|_| ('?', Modifiers::NONE))],
+            )
+            .on_shortcut(|key, modifiers| match key {
+                Key::Char(letter) if modifiers.is_command() => Some((letter, modifiers)),
+                _ => None,
+            })
+        }
+    }
+    let mut ui = Harness::new(Keys::default()).size(320, 240);
+    ui.click("name").unwrap();
+    assert_eq!(
+        ui.press_key(Key::Char('d'), Modifiers::ALT).unwrap(),
+        KeyOutcome::Message(('d', Modifiers::ALT))
+    );
+    assert_eq!(
+        ui.press_key(Key::Char('e'), Modifiers::META).unwrap(),
+        KeyOutcome::Message(('e', Modifiers::META))
+    );
+    assert_eq!(ui.app().0.len(), 2, "nothing was typed into the field");
+    ui.assert_clean();
+}

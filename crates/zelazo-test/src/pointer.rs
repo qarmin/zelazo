@@ -1,11 +1,9 @@
-use zelazo_app::{AnyMsg, DispatchError, DragMove, EventData, Modifiers, PointerPress};
+use zelazo_app::{AnyMsg, DispatchError, DragMove, EventData, Modifiers, PointerButton, PointerPress};
 use zelazo_behavior::is_focusable;
 use zelazo_ir::{Cursor, EventKind, Node, NodeKey, Primitive, Role, TextContent, Token};
 use zelazo_layout::Point;
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{HarnessError, harness::HarnessCore, selector::Selector};
 
 /// What a selector points at: the interactive node, and the window point when the selector was one.
 pub(crate) struct Aim {
@@ -241,6 +239,19 @@ impl HarnessCore {
     /// A right click: menus open elsewhere close first, then the nearest node at or above the point that wants a
     /// context menu gets one, with the position inside it. Returns the message, `None` when no node wants one.
     pub fn context_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
+        self.side_click(selector.into(), PointerButton::Secondary)
+    }
+
+    /// A middle click: the nearest node at or above the point that listens for it gets the position inside it.
+    pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
+        self.side_click(selector.into(), PointerButton::Middle)
+    }
+
+    fn side_click(&mut self, selector: Selector, button: PointerButton) -> Result<Option<AnyMsg>, HarnessError> {
+        let (kind, wrap): (EventKind, fn(PointerPress) -> EventData) = match button {
+            PointerButton::Middle => (EventKind::MiddlePress, EventData::MiddlePress),
+            _ => (EventKind::ContextMenu, EventData::ContextMenu),
+        };
         let aim = self.aim(selector)?;
         let point = self
             .point_of(&aim)?
@@ -251,7 +262,7 @@ impl HarnessCore {
                 .hit_chain(point)
                 .iter()
                 .map(|placed| placed.key.clone())
-                .find(|key| self.handles(key, EventKind::ContextMenu)),
+                .find(|key| self.handles(key, kind)),
             None => None,
         };
         self.press_outside(wanting.as_ref().or(aim.target.as_ref()))?;
@@ -260,14 +271,17 @@ impl HarnessCore {
         };
         let (x, y, (width, height)) = self.local_and_size(&key, point)?;
         let press = PointerPress {
+            button,
             x,
             y,
+            window_x: point.x,
+            window_y: point.y,
             modifiers: Modifiers::NONE,
             clicks: 1,
             width,
             height,
         };
-        let sent = self.dispatch(&key, &EventData::ContextMenu(press));
+        let sent = self.dispatch(&key, &wrap(press));
         self.dirty = true;
         Ok(Some(sent?))
     }
@@ -284,6 +298,7 @@ impl HarnessCore {
             return Ok(());
         }
         self.dragged = false;
+        self.press_modifiers = modifiers;
         if self.pan_start(aim.point, aim.target.as_ref())? {
             self.pointer = aim.point;
             return Ok(());
@@ -315,8 +330,11 @@ impl HarnessCore {
         };
         let (x, y, (width, height)) = self.local_and_size(key, point)?;
         let press = PointerPress {
+            button: PointerButton::Primary,
             x,
             y,
+            window_x: point.x,
+            window_y: point.y,
             modifiers,
             clicks,
             width,
@@ -367,6 +385,7 @@ impl HarnessCore {
                 y,
                 width,
                 height,
+                modifiers: self.press_modifiers,
                 ..DragMove::default()
             };
             self.dirty = true;

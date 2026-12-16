@@ -11,70 +11,85 @@ A scenario: {"format": 1, "name": "...", "package": "zelazo-example-gallery", "a
  "steps": [{"call": "input", "params": {...}, "expect": {"/result/message": "Pressed"}}, ...]}
 `expect` maps JSON pointers into the answer to the values they must hold; a step with "error": true must fail.
 """
+
 import json
 import os
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = str(Path(__file__).resolve().parents[2])
 FORMAT = 1
 ANSWER_WITHIN = 60.0
 TIMES_KEPT = 9
 
 
-def pointer(document, path):
+def pointer(document: Any, path: str) -> Any:
     """The value at a JSON pointer, or KeyError."""
     value = document
-    for part in path.split("/")[1:]:
-        part = part.replace("~1", "/").replace("~0", "~")
-        if isinstance(value, list):
-            value = value[int(part)]
-        else:
-            value = value[part]
+    for raw_part in path.split("/")[1:]:
+        part = raw_part.replace("~1", "/").replace("~0", "~")
+        value = value[int(part)] if isinstance(value, list) else value[part]
     return value
 
 
-def run_scenario(path, out):
+def step_problems(number: int, step: dict[str, Any], answer: dict[str, Any]) -> list[str]:
+    label = f"step {number} ({step['call']})"
+    problems = []
+    if ("error" in answer) != step.get("error", False):
+        problems.append(f"{label}: {answer.get('error') or 'no error'}")
+    for path_in, wanted in step.get("expect", {}).items():
+        try:
+            found = pointer(answer, path_in)
+        except (KeyError, IndexError, ValueError, TypeError):
+            problems.append(f"{label}: nothing at {path_in}")
+            continue
+        if found != wanted:
+            problems.append(f"{label}: {path_in} is {found!r}, not {wanted!r}")
+    return problems
+
+
+def run_scenario(path: str, out: str) -> dict[str, Any]:
     started = time.monotonic()
-    with open(path) as file:
+    with Path(path).open() as file:
         scenario = json.load(file)
     name = scenario["name"]
-    folder = os.path.join(out, name)
-    os.makedirs(folder, exist_ok=True)
+    folder = str(Path(out, name))
+    Path(folder).mkdir(parents=True, exist_ok=True)
     problems = []
     if scenario.get("format") != FORMAT:
         return {"name": name, "passed": False, "seconds": 0.0, "problems": [f"format {scenario.get('format')}"]}
-    app = [os.path.join(ROOT, scenario["app"][0])] + scenario["app"][1:]
-    with open(os.path.join(folder, "stderr.log"), "w") as errors, open(os.path.join(folder, "exchange.jsonl"), "w") as log:
-        process = subprocess.Popen(app, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True)
+    app = [str(Path(ROOT, scenario["app"][0])), *scenario["app"][1:]]
+    with (
+        Path(str(Path(folder, "stderr.log"))).open("w") as errors,
+        Path(str(Path(folder, "exchange.jsonl"))).open("w") as log,
+    ):
+        process = subprocess.Popen(
+            app, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True
+        )
+        stdin, stdout = process.stdin, process.stdout
+        if stdin is None or stdout is None:
+            msg = f"{name}: the application was started without pipes"
+            raise RuntimeError(msg)
         try:
             for number, step in enumerate(scenario["steps"], start=1):
                 request = {"jsonrpc": "2.0", "id": number, "method": step["call"]}
                 if "params" in step:
                     request["params"] = step["params"]
-                process.stdin.write(json.dumps(request) + "\n")
-                process.stdin.flush()
-                line = process.stdout.readline()
+                stdin.write(json.dumps(request) + "\n")
+                stdin.flush()
+                line = stdout.readline()
                 if not line:
                     problems.append(f"step {number} ({step['call']}): the application ended")
                     break
                 answer = json.loads(line)
                 log.write(json.dumps({"request": request, "answer": answer}) + "\n")
-                failed = "error" in answer
-                if failed != step.get("error", False):
-                    problems.append(f"step {number} ({step['call']}): {answer.get('error') or 'no error'}")
-                for path_in, wanted in step.get("expect", {}).items():
-                    try:
-                        found = pointer(answer, path_in)
-                    except (KeyError, IndexError, ValueError, TypeError):
-                        problems.append(f"step {number} ({step['call']}): nothing at {path_in}")
-                        continue
-                    if found != wanted:
-                        problems.append(f"step {number} ({step['call']}): {path_in} is {found!r}, not {wanted!r}")
+                problems += step_problems(number, step, answer)
         finally:
-            process.stdin.close()
+            stdin.close()
             try:
                 process.wait(timeout=ANSWER_WITHIN)
             except subprocess.TimeoutExpired:
@@ -84,13 +99,13 @@ def run_scenario(path, out):
     return {"name": name, "passed": not problems, "seconds": round(seconds, 3), "problems": problems}
 
 
-def median(values):
+def median(values: Any) -> float:
     ordered = sorted(values)
     return ordered[len(ordered) // 2] if ordered else 0.0
 
 
-def main(arguments):
-    jobs, out, paths = os.cpu_count() or 1, os.path.join(ROOT, "tmp", "e2e"), []
+def main(arguments: list[str]) -> int:
+    jobs, out, paths = os.cpu_count() or 1, str(Path(ROOT, "tmp", "e2e")), []
     rest = iter(arguments)
     for argument in rest:
         if argument == "-j":
@@ -100,40 +115,47 @@ def main(arguments):
         else:
             paths.append(argument)
     if not paths:
-        folder = os.path.join(ROOT, "tools", "e2e", "scenarios")
-        paths = sorted(os.path.join(folder, name) for name in os.listdir(folder) if name.endswith(".json"))
-    packages = sorted({json.load(open(path)).get("package") for path in paths} - {None})
+        folder = str(Path(ROOT, "tools", "e2e", "scenarios"))
+        paths = sorted(
+            str(Path(folder, name))
+            for name in [entry.name for entry in Path(folder).iterdir()]
+            if name.endswith(".json")
+        )
+    packages = sorted({json.loads(Path(path).read_text()).get("package") for path in paths} - {None})
     build = ["cargo", "build", "-q"] + [flag for package in packages for flag in ("-p", package)]
-    if subprocess.run(build, cwd=ROOT).returncode != 0:
+    if subprocess.run(build, cwd=ROOT, check=False).returncode != 0:
         print("FAILED: the applications do not build")
         return 2
-    times_file = os.path.join(out, "times.json")
-    times = json.load(open(times_file)) if os.path.exists(times_file) else {}
-    name_of = {path: json.load(open(path))["name"] for path in paths}
+    times_file = str(Path(out, "times.json"))
+    times = json.loads(Path(times_file).read_text()) if Path(times_file).exists() else {}
+    name_of = {path: json.loads(Path(path).read_text())["name"] for path in paths}
     # The slowest first: the last one to start is then a short one, and the run ends near its longest scenario.
     paths.sort(key=lambda path: -median(times.get(name_of[path], [])))
     run = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
-    folder = os.path.join(out, run)
-    os.makedirs(folder, exist_ok=True)
+    folder = str(Path(out, run))
+    Path(folder).mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         results = list(pool.map(lambda path: run_scenario(path, folder), paths))
     wall = time.monotonic() - started
     results.sort(key=lambda result: result["name"])
     for result in results:
-        kept = times.get(result["name"], []) + [result["seconds"]]
+        kept = [*times.get(result["name"], []), result["seconds"]]
         times[result["name"]] = kept[-TIMES_KEPT:]
-    with open(times_file, "w") as file:
+    with Path(times_file).open("w") as file:
         json.dump(times, file, indent=2, sort_keys=True)
     report = {"format": FORMAT, "jobs": jobs, "seconds": round(wall, 3), "results": results}
-    with open(os.path.join(folder, "report.json"), "w") as file:
+    with Path(str(Path(folder, "report.json"))).open("w") as file:
         json.dump(report, file, indent=2)
-    lines = [f"# e2e {run}: {sum(r['passed'] for r in results)} of {len(results)} passed, {wall:.1f} s with -j {jobs}", ""]
+    lines = [
+        f"# e2e {run}: {sum(r['passed'] for r in results)} of {len(results)} passed, {wall:.1f} s with -j {jobs}",
+        "",
+    ]
     lines += ["| scenario | result | seconds |", "| --- | --- | --- |"]
     lines += [f"| {r['name']} | {'ok' if r['passed'] else 'FAILED'} | {r['seconds']} |" for r in results]
     for result in results:
         lines += [f"- {result['name']}: {problem}" for problem in result["problems"]]
-    with open(os.path.join(folder, "report.md"), "w") as file:
+    with Path(str(Path(folder, "report.md"))).open("w") as file:
         file.write("\n".join(lines) + "\n")
     print("\n".join(lines))
     print(f"report: {os.path.relpath(folder, ROOT)}/report.md")

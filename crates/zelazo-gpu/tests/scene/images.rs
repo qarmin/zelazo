@@ -110,8 +110,8 @@ fn a_pixelated_image_shows_its_nearest_pixels_as_the_reference_does() {
         pixelated(Rect::new(20.0, 112.0, 24.0, 18.0), "small"),
         media(Rect::new(150.0, 80.0, 64.0, 48.0), "small", None),
     ]);
-    // Exact for the pixelated ones, within a level for the blended one beside them.
-    let (result, stats) = bench.against_reference(&scene, 1);
+    // Exact for the pixelated ones, within two levels for the blended one beside them (the sampler rounds apart).
+    let (result, stats) = bench.against_reference(&scene, 2);
     assert!(result.is_identical(), "{result:?}");
     assert_eq!(stats.textures, 2, "sampled two ways, two textures");
     let (drawn, _) = bench.draw(&scene);

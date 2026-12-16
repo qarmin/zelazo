@@ -1,9 +1,11 @@
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use rustc_hash::FxHashMap;
-use skrifa::instance::{LocationRef, NormalizedCoord, Size};
-use skrifa::outline::{DrawSettings, HintingInstance, OutlinePen, SmoothMode, Target};
-use skrifa::{FontRef, GlyphId, MetadataProvider};
+use skrifa::{
+    FontRef, GlyphId, MetadataProvider,
+    instance::{LocationRef, NormalizedCoord, Size},
+    outline::{DrawSettings, HintingInstance, OutlinePen, SmoothMode, Target},
+};
 use zelazo_theme::{TextHinting, TextPosition};
 
 use crate::shaped::FontFace;

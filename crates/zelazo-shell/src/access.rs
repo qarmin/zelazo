@@ -1,7 +1,9 @@
 //! The tree an assistive technology sees: the same `tree.json` a test reads, as an AccessKit tree update.
 
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::{
+    collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 use accesskit::{
     Action, Live, Node, NodeId, Rect as AccessRect, Role as AccessRole, Toggled, TreeId, TreeInfo, TreeUpdate,

@@ -6,16 +6,20 @@ fail here (tools/mutter_e2e.py checks it under one).
 
 usage: window_mode_e2e.py EDITOR_BINARY WORK_DIR   (DISPLAY must point at an X server, WINIT_X11_SCALE_FACTOR=2)
 """
+
 import os
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import live  # noqa: E402
-from live import fail  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from typing import Any
+
+import live
+from live import fail
 
 
-def window_of(binary, work, name, args):
+def window_of(binary: str, work: str, name: str, args: list[str]) -> tuple[Any, ...]:
     process, call = live.launch(binary, work, name, args)
     try:
         while call("window")["presented_frames"] < 1:
@@ -30,8 +34,8 @@ def window_of(binary, work, name, args):
             process.kill()
 
 
-def main(binary, work):
-    os.makedirs(work, exist_ok=True)
+def main(binary: str, work: str) -> None:
+    Path(work).mkdir(parents=True, exist_ok=True)
     if os.environ.get("WINIT_X11_SCALE_FACTOR") != "2":
         fail("run with WINIT_X11_SCALE_FACTOR=2")
     cases = [

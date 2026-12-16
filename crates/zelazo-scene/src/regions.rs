@@ -114,17 +114,15 @@ fn merge_pass_on_grid(rects: Vec<Rect>) -> (Vec<Rect>, bool) {
                 }
             }
         }
-        let (index, grown, before) = match first.and_then(|index| Some((index, *result.get(index)?))) {
-            Some((index, kept)) => {
+        let (index, grown, before) =
+            if let Some((index, kept)) = first.and_then(|index| Some((index, *result.get(index)?))) {
                 merged = true;
                 (index, union(kept, rect), listed.get(index).copied())
-            }
-            None => {
+            } else {
                 result.push(rect);
                 listed.push(span);
                 (result.len() - 1, rect, None)
-            }
-        };
+            };
         if let Some(kept) = result.get_mut(index) {
             *kept = grown;
         }

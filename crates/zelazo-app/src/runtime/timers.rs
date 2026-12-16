@@ -6,8 +6,10 @@
 use zelazo_ir::WindowId;
 
 use super::{App, Runtime};
-use crate::event::{EventData, Hold};
-use crate::log::Source;
+use crate::{
+    event::{EventData, Hold},
+    log::Source,
+};
 
 impl<A: App> Runtime<A> {
     /// Holds timers back while the active window owes a frame (or lets them go again); task results still arrive

@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
-use std::time::Instant;
+use std::{collections::BTreeMap, time::Instant};
 
-use crate::hub::{Presented, Videos};
-use crate::showing::Showing;
+use crate::{
+    hub::{Presented, Videos},
+    showing::Showing,
+};
 
 /// One window's end of a [`Videos`] hub, made by [`Videos::viewer`]. Every window drawing the streams of one hub has
 /// its own: each takes the frames it has not drawn yet and tells where it shows the streams, and producers hear what

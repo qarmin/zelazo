@@ -102,8 +102,10 @@ mod tests {
     use zelazo_theme::Color;
 
     use super::*;
-    use crate::op::{Op, Part};
-    use crate::radii::Radii;
+    use crate::{
+        op::{Op, Part},
+        radii::Radii,
+    };
 
     #[test]
     fn the_unshared_places_are_found_from_either_end_as_one_at_a_time_finds_them() {

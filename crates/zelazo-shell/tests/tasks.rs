@@ -1,9 +1,14 @@
 //! Background tasks in a window: a result must reach the application even though the job has left the pending count
 //! by the time its waker runs.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
 
 use zelazo_app::{App, Clock, Element, Runtime, Task, ThreadPool, ViewCx};
 use zelazo_ir::Effects;

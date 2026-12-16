@@ -5,12 +5,14 @@
 mod cli;
 pub mod feed;
 
-use std::time::Duration;
+use std::{fmt::Write as _, time::Duration};
 
 pub use cli::{USAGE, run, still};
 use zelazo_app::{App, Element, Space, Task, ViewCx, WindowSpec};
-use zelazo_ir::tokens::{color, typography};
-use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size, Style, Token, WindowId};
+use zelazo_ir::{
+    Edges, FlexDirection, LayoutStyle, Style, Token, WindowId,
+    tokens::{color, typography},
+};
 pub use zelazo_shell::cli::CliError;
 use zelazo_widgets::{ElementExt, button, checkbox, column, heading, muted, row, text_input, virtual_list};
 
@@ -26,7 +28,7 @@ pub const FILTER_DELAY: Duration = Duration::from_millis(150);
 /// The window that counts the lines of each level.
 pub const COUNTS: WindowId = WindowId(1);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     /// What the filter field holds now; the lines follow `FILTER_DELAY` after the last keystroke.
     Filter(String),
@@ -114,7 +116,7 @@ impl LogViewer {
     pub fn status(&self) -> String {
         let mut status = format!("{} of {} lines", self.shown.len(), self.lines.len());
         if self.dropped > 0 {
-            status.push_str(&format!(", {} oldest dropped", self.dropped));
+            let _ = write!(status, ", {} oldest dropped", self.dropped);
         }
         if self.follow {
             status.push_str(", following the end");
@@ -168,19 +170,7 @@ impl App for LogViewer {
             .placeholder("text to look for")
             .build()
             .on_input(Msg::Filter);
-        let mut controls = vec![
-            Element::container("filter-box")
-                .layout(LayoutStyle {
-                    direction: FlexDirection::Column,
-                    size: Size {
-                        width: Dimension::Px(280.0),
-                        height: Dimension::Auto,
-                    },
-                    shrink: 0.0,
-                    ..LayoutStyle::default()
-                })
-                .child(filter),
-        ];
+        let mut controls = vec![filter];
         for level in Level::ALL {
             let key = format!("level-{}", level.name().to_lowercase());
             let shown = self.levels.get(level as usize).copied().unwrap_or(true);

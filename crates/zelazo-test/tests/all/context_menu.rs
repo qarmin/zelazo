@@ -104,7 +104,7 @@ fn the_item_under_the_pointer_is_hovered_and_escape_closes_the_menu() {
     let paste = h.rect("menu-item-2").unwrap();
     h.hover(Selector::Point(paste.x + 10.0, paste.y + 5.0)).unwrap();
     assert_eq!(
-        h.runtime().ui().hover.as_ref().map(|key| key.as_str()),
+        h.runtime().ui().hover.as_ref().map(zelazo_ir::NodeKey::as_str),
         Some("menu-item-2")
     );
     h.press_key(Key::Escape, Modifiers::NONE).unwrap();
@@ -235,4 +235,20 @@ fn a_menu_is_as_wide_as_its_longest_item() {
         "the keys inside the item: {keys:?} {item:?}"
     );
     h.assert_clean();
+}
+
+#[test]
+fn the_pointer_over_the_padding_of_a_menu_lights_nothing_only_its_items_light() {
+    let mut h = Harness::new(Board::default()).size(400, 300);
+    let board = h.rect("board").unwrap();
+    h.context_click(Selector::Point(board.x + 120.0, board.y + 150.0))
+        .unwrap();
+    h.settle();
+    let menu = h.rect("menu").unwrap();
+    h.hover(Selector::Point(menu.x + 150.0, menu.y + 150.0)).unwrap();
+    h.settle();
+    h.assert_no_visual_change(|h| {
+        h.hover(Selector::Point(menu.x + 1.5, menu.y + 1.5)).unwrap();
+        h.settle();
+    });
 }

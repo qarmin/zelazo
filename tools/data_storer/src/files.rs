@@ -1,21 +1,24 @@
 use std::path::{Path as FsPath, PathBuf};
 
-use axum::extract::{Path, Query, Request, State};
-use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, Uri};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::{
+    extract::{Path, Query, Request, State},
+    http::{HeaderValue, Uri, header::CONTENT_TYPE},
+    response::{IntoResponse, Redirect, Response},
+};
 use percent_encoding::percent_decode_str;
-use tokio::fs;
-use tokio::io::AsyncReadExt;
+use tokio::{fs, io::AsyncReadExt};
 use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::app::AppState;
-use crate::error::{AppError, IoContext};
-use crate::names::{safe_relative_path, validate_name};
-use crate::pages::{EntryKind, ListingEntry, ListingLocation, PageQuery, directory_listing, project_page};
-use crate::storage::{FILES_DIR, LATEST_ALIAS, Mode};
-use crate::templates::render_in;
+use crate::{
+    api::props_of_query,
+    app::AppState,
+    error::{AppError, IoContext},
+    names::{safe_relative_path, validate_name},
+    pages::{EntryKind, ListingEntry, ListingLocation, PageQuery, directory_listing, project_page},
+    storage::{FILES_DIR, LATEST_ALIAS, Mode},
+    templates::render_in,
+};
 
 const SNIFF_BYTES: usize = 8192;
 const PLAIN_TEXT: &str = "text/plain; charset=utf-8";
@@ -62,11 +65,14 @@ async fn resolve<'a>(state: &AppState, path: &'a str, query: Option<&str>) -> Re
     match (below, mode) {
         (None, Mode::Single) => redirect(format!("/p/{project}/")),
         (None, Mode::History) => {
-            let query = query
-                .and_then(|query| Query::<PageQuery>::try_from_uri(&format!("/?{query}").parse().ok()?).ok())
-                .map_or_else(PageQuery::default, |Query(query)| query);
+            let page_query = PageQuery {
+                props: props_of_query(query),
+                ..query
+                    .and_then(|query| Query::<PageQuery>::try_from_uri(&format!("/?{query}").parse().ok()?).ok())
+                    .map_or_else(PageQuery::default, |Query(query)| query)
+            };
             Ok(Resolved::Response(
-                project_page(state, project, &query).await?.into_response(),
+                project_page(state, project, &page_query).await?.into_response(),
             ))
         }
         (Some(""), Mode::History) => redirect(format!("/p/{project}")),

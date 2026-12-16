@@ -9,9 +9,7 @@ use zelazo_test::{DamageKind, Harness, HarnessError, Raster, WindowStats};
 use zelazo_theme::Color;
 use zelazo_video::Viewer;
 
-use crate::blink::Blink;
-use crate::clicks::ClickCounter;
-use crate::frame_log::FrameLog;
+use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog};
 
 mod files;
 mod ime;
@@ -285,7 +283,7 @@ impl<A: App> Session<A> {
             return;
         }
         // Most moves stay over the same node; only a change of the hovered node is worth a frame.
-        let over = self.harness_mut().resolve((x, y)).ok();
+        let over = self.harness_mut().hovered_at(x, y).ok().flatten();
         let runtime = self.harness().runtime();
         let reads_pointer = over.as_ref().is_some_and(|key| runtime.view_reads_pointer_over(key));
         let result = if over.as_ref() == self.harness().runtime().ui().hover.as_ref() && !reads_pointer {
@@ -344,6 +342,18 @@ impl<A: App> Session<A> {
         let result = self
             .harness_mut()
             .context_click(zelazo_test::Selector::Point(x, y))
+            .map(drop);
+        self.settle(result);
+    }
+
+    /// The middle button went down where the pointer is.
+    pub fn middle_click(&mut self) {
+        let Some((x, y)) = self.pointer else {
+            return;
+        };
+        let result = self
+            .harness_mut()
+            .middle_click(zelazo_test::Selector::Point(x, y))
             .map(drop);
         self.settle(result);
     }

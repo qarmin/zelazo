@@ -3,31 +3,37 @@ xdotool drags a card with the mouse; the card must follow and its edges with it,
 
 usage: canvas_graph_e2e.py CANVAS_GRAPH_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
 """
-import os
+
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from live import fail, wait  # noqa: E402
-import live  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import live
+from live import fail, wait
+
+EXPECTED_ARGC = 3
 
 TITLE = "zelazo graph"
 
 
-def main(binary, work):
+def main(binary: str, work: str) -> None:
     process, call = live.launch(binary, work, "graph", [])
     try:
-        def rect(key):
-            node = next((n for n in call("tree")["nodes"] if n["key"] == key), None)
-            return node and node["rect"]
 
-        wait(lambda: call("window")["presented_frames"] > 0 and rect("node-0"), "the first frame")
+        def rect(key: str) -> dict:
+            return live.node(call, key)["rect"]
+
+        wait(
+            lambda: call("window")["presented_frames"] > 0 and live.find_node(call, "node-0") is not None,
+            "the first frame",
+        )
         scale = call("window")["scale"]
         window_id = subprocess.check_output(["xdotool", "search", "--name", TITLE], text=True).split()[0]
         subprocess.check_call(["xdotool", "windowfocus", window_id])
 
-        def xdo(*arguments):
+        def xdo(*arguments: str) -> None:
             subprocess.check_call(["xdotool", *arguments])
 
         card = rect("node-0")
@@ -43,20 +49,41 @@ def main(binary, work):
 
         port, target = rect("node-3-out"), rect("node-4")
         for box in (port, target):
-            xdo("mousemove", "--window", window_id, str(int((box["x"] + 6) * scale)), str(int((box["y"] + 6) * scale)),
-                "click", "1")
+            xdo(
+                "mousemove",
+                "--window",
+                window_id,
+                str(int((box["x"] + 6) * scale)),
+                str(int((box["y"] + 6) * scale)),
+                "click",
+                "1",
+            )
             time.sleep(0.2)
-        wait(lambda: rect("edge-3-4") is not None, "a port and a card to connect")
+        wait(lambda: live.find_node(call, "edge-3-4") is not None, "a port and a card to connect")
         print("ok     a port and then a card made a new edge")
 
         alert = rect("node-4")
-        xdo("mousemove", "--window", window_id, str(int((alert["x"] + 20) * scale)), str(int((alert["y"] + 20) * scale)),
-            "click", "3")
-        wait(lambda: rect("menu-item-1") is not None, "a right click to open the card's menu")
+        xdo(
+            "mousemove",
+            "--window",
+            window_id,
+            str(int((alert["x"] + 20) * scale)),
+            str(int((alert["y"] + 20) * scale)),
+            "click",
+            "3",
+        )
+        wait(lambda: live.find_node(call, "menu-item-1") is not None, "a right click to open the card's menu")
         delete = rect("menu-item-1")
-        xdo("mousemove", "--window", window_id, str(int((delete["x"] + 10) * scale)), str(int((delete["y"] + 5) * scale)),
-            "click", "1")
-        wait(lambda: rect("node-4") is None, "Delete in the menu to remove the card")
+        xdo(
+            "mousemove",
+            "--window",
+            window_id,
+            str(int((delete["x"] + 10) * scale)),
+            str(int((delete["y"] + 5) * scale)),
+            "click",
+            "1",
+        )
+        wait(lambda: live.find_node(call, "node-4") is None, "Delete in the menu to remove the card")
         print("ok     the right mouse button opens a card's menu and Delete removes the card")
     finally:
         live.stop(process)
@@ -64,6 +91,6 @@ def main(binary, work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != EXPECTED_ARGC:
         fail(__doc__)
     main(sys.argv[1], sys.argv[2])

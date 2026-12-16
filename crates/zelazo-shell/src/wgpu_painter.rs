@@ -1,20 +1,20 @@
 //! The window drawn by wgpu: the display list on the GPU, or the CPU renderer's frame uploaded to a texture.
 
-use std::sync::Arc;
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 
-use winit::event_loop::OwnedDisplayHandle;
-use winit::window::Window;
+use winit::{event_loop::OwnedDisplayHandle, window::Window};
 use zelazo_gpu::{FramePresenter, Gpu, GpuError, GpuTimer, SceneRenderer, Timing, merged_regions, wgpu, window_plan};
 use zelazo_scene::NoAssets;
 use zelazo_text::SharedText;
 use zelazo_theme::Color;
 
-use crate::frame::{Content, Frame};
-use crate::gfx::{Gfx, Soft, describe_attempt};
-use crate::options::{Renderer, ShellError};
-use crate::painter::{MAX_SCISSORED_REGIONS, Painter, Report, Shown, micros};
-use crate::render::Link;
+use crate::{
+    frame::{Content, Frame},
+    gfx::{Gfx, Soft, describe_attempt},
+    options::{Renderer, ShellError},
+    painter::{MAX_SCISSORED_REGIONS, Painter, Report, Shown, micros},
+    render::Link,
+};
 
 impl Gfx {
     /// The window drawn by wgpu: the first backend of the plan with an adapter, else glow, else the CPU renderer.

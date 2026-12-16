@@ -1,13 +1,19 @@
-use std::collections::{BTreeSet, HashMap};
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::{
+    collections::{BTreeSet, HashMap},
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 use zelazo_ir::{EventKind, NodeKey, Value};
 
-use crate::explore::Explore;
-use crate::explore::action::{Action, Kind, Press};
-use crate::explore::rules::{top_modal, usable};
-use crate::random::Random;
-use crate::tree::{TreeDump, TreeNode};
+use crate::{
+    explore::{
+        Explore,
+        action::{Action, Kind, Press},
+        rules::{top_modal, usable},
+    },
+    random::Random,
+    tree::{TreeDump, TreeNode},
+};
 
 /// Stock text for a field: empty, long, Polish letters, numbers at and past the edges, markup, a tab; scripts the
 /// bundled fonts lack (CJK) only through `Explore::texts`.

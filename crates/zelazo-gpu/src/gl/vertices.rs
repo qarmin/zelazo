@@ -7,8 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use glow::HasContext;
 
 use super::program::{CORNER, QUAD_ATTRIBUTES};
-use crate::error::GpuError;
-use crate::scene::instances::Instance;
+use crate::{error::GpuError, scene::instances::Instance};
 
 /// The corners of a quad in the unit square, as its vertices lie in the buffer.
 const CORNERS: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
@@ -50,9 +49,10 @@ fn indices(quads: impl Iterator<Item = u32>) -> Vec<u16> {
 
 /// The places of the quads in the buffer, as `Range` of whole quads, in pieces each index can reach.
 fn pieces(quads: Range<u32>) -> impl Iterator<Item = Range<u32>> {
-    (quads.start..quads.end)
+    let end = quads.end;
+    quads
         .step_by(REACHED as usize)
-        .map(move |start| start..(start + REACHED).min(quads.end))
+        .map(move |start| start..(start + REACHED).min(end))
 }
 
 /// The index buffers: one listing every quad in order, for quads drawn as they lie, and one listing them in the

@@ -30,6 +30,7 @@ pub struct CpuTimes {
 
 /// The state a sampler carries from one reading to the next.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(not(feature = "mock"), derive(Eq))]
 pub enum Sampler {
     Proc {
         previous: Option<CpuTimes>,

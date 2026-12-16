@@ -5,12 +5,14 @@ use serde::Serialize;
 use zelazo_ir::NodeKey;
 use zelazo_layout::Rect;
 
-use crate::list::DisplayList;
-use crate::op::{Command, Op, Part, backdrop_reach};
-use crate::regions::coalesce;
-use crate::scroll::{Scroll, Votes};
-use crate::shared::{next_unshared, previous_unshared};
-use crate::watch::Watch;
+use crate::{
+    list::DisplayList,
+    op::{Command, Op, Part, backdrop_reach},
+    regions::coalesce,
+    scroll::{Scroll, Votes},
+    shared::{next_unshared, previous_unshared},
+    watch::Watch,
+};
 
 /// More separate regions than this are not worth tracking; they collapse into their bounding box.
 pub const MAX_REGIONS: usize = 32;

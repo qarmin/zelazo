@@ -1,16 +1,20 @@
 //! From the session to the painter: the frame the window owes, and what the painter did with it.
 
-use std::sync::Arc;
-use std::time::Instant;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use zelazo_app::App;
 
 use super::Handler;
-use crate::frame::{self, Content, Frame};
-use crate::frame_log::FrameRecord;
-use crate::options::ShellError;
-use crate::painter::Report;
+use crate::{
+    frame::{self, Content, Frame},
+    frame_log::FrameRecord,
+    options::ShellError,
+    painter::Report,
+};
 
 impl<A: App> Handler<A> {
     pub(super) fn redraw(&mut self) -> Result<(), ShellError> {
@@ -52,6 +56,13 @@ impl<A: App> Handler<A> {
                 );
             }
             self.ime = ime;
+        }
+        if let Some(factor) = self.session.harness_mut().runtime_mut().take_zoom() {
+            self.session.set_zoom(factor);
+            self.stale = true;
+        }
+        if let Some(title) = self.session.harness_mut().runtime_mut().take_title() {
+            gfx.window.set_title(&title);
         }
         if frame.is_some() {
             self.stale = false;
@@ -103,7 +114,7 @@ impl<A: App> Handler<A> {
                 .last_shown
                 .replace(now)
                 .map(|before| u64::try_from((now - before).as_micros()).unwrap_or(u64::MAX));
-            self.session.frames.push(FrameRecord {
+            let record = FrameRecord {
                 at_ms: self.session.harness().clock().now_ms(),
                 interval_us,
                 after_idle: self.session.frames.after_idle(),
@@ -112,7 +123,14 @@ impl<A: App> Handler<A> {
                 present_us: shown.present_us,
                 gpu_us: shown.gpu_us,
                 uploaded_bytes: shown.bytes,
-            });
+            };
+            if let Some(slow) = self.options.slow_frame {
+                let took = Duration::from_micros(stages.total_us() + shown.paint_us + shown.present_us);
+                if took > slow.threshold {
+                    (slow.report)(&record, took);
+                }
+            }
+            self.session.frames.push(record);
             let counters = &mut self.session.counters;
             counters.stages = stages;
             if let Some(interval_us) = interval_us {

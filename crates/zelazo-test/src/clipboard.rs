@@ -2,10 +2,7 @@ use zelazo_app::{AnyMsg, EventData};
 use zelazo_behavior::TextField;
 use zelazo_ir::EventKind;
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::input::KeyOutcome;
-use crate::undo::EditKind;
+use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome, undo::EditKind};
 
 impl HarnessCore {
     /// Ctrl+C, Ctrl+X and Ctrl+V that the focused node did not take itself. A paste is delivered as typed text, so

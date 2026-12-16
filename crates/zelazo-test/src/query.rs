@@ -3,9 +3,7 @@
 use zelazo_ir::{Diagnostic, Diagnostics, NodeKey};
 use zelazo_layout::{Point, Rect};
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{error::HarnessError, harness::HarnessCore, selector::Selector};
 
 impl HarnessCore {
     /// The key a selector names; a point resolves to the interactive node under it.

@@ -6,6 +6,7 @@ use zelazo_raster_cpu::Frame as Picture;
 use crate::frame::Frame;
 #[cfg(feature = "glow")]
 use crate::glow::GlowPainter;
+#[cfg(feature = "cpu")]
 use crate::soft::SoftPainter;
 #[cfg(feature = "wgpu")]
 use crate::wgpu_painter::GpuPainter;
@@ -24,6 +25,7 @@ pub(crate) enum Painter {
     #[cfg(feature = "glow")]
     Glow(Box<GlowPainter>),
     /// The CPU renderer's frame straight into the window's buffer, no graphics API in between.
+    #[cfg(feature = "cpu")]
     Soft(Box<SoftPainter>),
 }
 
@@ -34,6 +36,7 @@ impl Painter {
             Self::Gpu(painter) => painter.resize(width, height),
             #[cfg(feature = "glow")]
             Self::Glow(painter) => painter.resize(width, height),
+            #[cfg(feature = "cpu")]
             Self::Soft(painter) => painter.resize(width, height),
         }
     }
@@ -44,6 +47,7 @@ impl Painter {
             Self::Gpu(painter) => painter.show(frame),
             #[cfg(feature = "glow")]
             Self::Glow(painter) => painter.show(frame),
+            #[cfg(feature = "cpu")]
             Self::Soft(painter) => painter.show(frame),
         }
     }
@@ -62,6 +66,7 @@ impl Painter {
             Self::Gpu(painter) => picture(painter.frame.read_pixels(&painter.gpu.device, &painter.gpu.queue)),
             #[cfg(feature = "glow")]
             Self::Glow(painter) => picture(painter.read_pixels()),
+            #[cfg(feature = "cpu")]
             Self::Soft(_) => Err(
                 "this window shows the reference frame itself, without a graphics card in between: there is nothing else to read"
                     .to_owned(),

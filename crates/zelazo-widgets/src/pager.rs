@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, Dimension, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Role};
+use zelazo_ir::{
+    Align, Dimension, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Role,
+    tokens::{color, radius},
+};
 
 use crate::style::{boxed, px};
 
@@ -43,8 +45,8 @@ pub fn pager<Msg>(
 }
 
 /// The key of the box that scrolls the pages of the pager `key`.
-pub fn pager_pages_key(key: &str) -> String {
-    format!("{key}-pages")
+pub fn pager_pages_key(key: &str) -> NodeKey {
+    NodeKey::joined(key, "-pages")
 }
 
 impl<Msg: 'static> Pager<'_, Msg> {
@@ -66,7 +68,7 @@ impl<Msg: 'static> Pager<'_, Msg> {
     /// The page the pager shows now: the one most of the box sees.
     pub fn current(&self) -> usize {
         let width = f64::from(self.size.0.max(1.0));
-        let at = (self.cx.scroll(&pager_pages_key(&self.key)).x / width).round();
+        let at = (self.cx.scroll(pager_pages_key(&self.key).as_str()).x / width).round();
         (at.max(0.0) as usize).min(self.count.saturating_sub(1))
     }
 
@@ -77,7 +79,11 @@ impl<Msg: 'static> Pager<'_, Msg> {
         let near = current.saturating_sub(NEAR)..=current.saturating_add(NEAR);
         let pages_key = pager_pages_key(&self.key);
         let pages = (0..self.count).map(|index| {
-            let slot = Element::new(format!("{}-page-{index}", self.key), Role::Group).layout(LayoutStyle {
+            let slot = Element::new(
+                NodeKey::formatted(format_args!("{}-page-{index}", self.key)),
+                Role::Group,
+            )
+            .layout(LayoutStyle {
                 direction: FlexDirection::Column,
                 size: px(width, height),
                 shrink: 0.0,
@@ -111,7 +117,7 @@ impl<Msg: 'static> Pager<'_, Msg> {
         }
         let dots = (0..self.count).map(|index| {
             let fill = if index == current { color::ACCENT } else { color::BORDER };
-            Element::container(format!("{}-dot-{index}", self.key))
+            Element::container(NodeKey::formatted(format_args!("{}-dot-{index}", self.key)))
                 .layout(LayoutStyle {
                     size: px(DOT, DOT),
                     shrink: 0.0,

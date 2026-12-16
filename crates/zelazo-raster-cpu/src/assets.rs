@@ -1,11 +1,15 @@
-use std::collections::HashMap;
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock, PoisonError, RwLock},
+};
 
 use zelazo_scene::{Assets, NoAssets, Rgba8Image};
 use zelazo_video::VideoFrame;
 
-use crate::RenderError;
-use crate::decode::{Encoding, ImageDecoder};
+use crate::{
+    RenderError,
+    decode::{Encoding, ImageDecoder},
+};
 
 /// Images an application adds, replaces and removes while it runs (a photo read from a disk, a page a service
 /// rendered): every clone is the same store, so one clone goes to the window or harness and another stays with
@@ -120,17 +124,16 @@ impl<A> SharedAssets<A> {
                 .iter()
                 .find_map(|decoder| Some((Decoder::Own(Arc::clone(decoder)), decoder.size(&bytes)?)))
         };
-        let (decoder, size) = match own {
-            Some(found) => found,
-            None => {
-                let encoding = Encoding::sniff(&bytes).ok_or_else(|| {
-                    RenderError::Decode(format!("{name} is not a file of any decoder, nor a PNG, JPEG or TIFF"))
-                })?;
-                let size = encoding
-                    .size(&bytes)
-                    .ok_or_else(|| RenderError::Decode(format!("{name}: no size in its {encoding:?} header")))?;
-                (Decoder::Builtin(encoding), size)
-            }
+        let (decoder, size) = if let Some(found) = own {
+            found
+        } else {
+            let encoding = Encoding::sniff(&bytes).ok_or_else(|| {
+                RenderError::Decode(format!("{name} is not a file of any decoder, nor a PNG, JPEG or TIFF"))
+            })?;
+            let size = encoding
+                .size(&bytes)
+                .ok_or_else(|| RenderError::Decode(format!("{name}: no size in its {encoding:?} header")))?;
+            (Decoder::Builtin(encoding), size)
         };
         Ok(self.store_file(name, (decoder, bytes), size))
     }
@@ -265,7 +268,7 @@ mod tests {
     #[test]
     fn a_png_stored_as_it_is_tells_its_size_at_once_and_is_decoded_when_drawn() {
         let mut frame = crate::Frame::new(3, 2).unwrap();
-        frame.pixmap_mut().pixels_mut()[0] = tiny_skia::ColorU8::from_rgba(10, 20, 30, 255).premultiply();
+        frame.pixmap_mut().data_as_u8_slice_mut()[..4].copy_from_slice(&[10, 20, 30, 255]);
         let png = frame.to_png().unwrap();
         let store = SharedAssets::new();
         assert_eq!(store.replace_png("photo", png.clone()).unwrap(), "photo");
@@ -284,7 +287,7 @@ mod tests {
     #[test]
     fn a_png_keeps_its_pixels_with_straight_alpha() {
         let mut frame = crate::Frame::new(2, 1).unwrap();
-        frame.pixmap_mut().pixels_mut()[0] = tiny_skia::ColorU8::from_rgba(200, 100, 50, 255).premultiply();
+        frame.pixmap_mut().data_as_u8_slice_mut()[..4].copy_from_slice(&[200, 100, 50, 255]);
         let image = Encoding::Png.decode(&frame.to_png().unwrap()).unwrap();
         assert!(image.is_consistent());
         assert_eq!((image.width, image.height), (2, 1));

@@ -8,9 +8,7 @@ use zelazo_layout::Rect;
 use zelazo_raster_cpu::Frame;
 use zelazo_scene::{FOCUS_RING_WIDTH, Part};
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{HarnessError, harness::HarnessCore, selector::Selector};
 
 /// An interaction state a node is put in to see how it looks there, through the same input a user gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

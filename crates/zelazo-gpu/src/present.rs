@@ -1,7 +1,9 @@
 use wgpu::{Device, Queue, TextureFormat};
 
-use crate::error::GpuError;
-use crate::rects::{PixelRect, UploadStats};
+use crate::{
+    error::GpuError,
+    rects::{PixelRect, UploadStats},
+};
 
 const SHADER: &str = "
 @group(0) @binding(0) var frame: texture_2d<f32>;

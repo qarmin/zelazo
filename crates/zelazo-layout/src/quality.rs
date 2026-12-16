@@ -1,12 +1,10 @@
 //! What is wrong with where a node was placed: content that overflows its box, media with no size.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Overflow, Primitive, TextOverflow};
 
-use crate::engine::Flat;
-use crate::place::Traits;
-use crate::result::NodeLayout;
+use crate::{engine::Flat, place::Traits, result::NodeLayout};
 
 mod reach;
 
@@ -96,24 +94,35 @@ fn report_overflow(
         node.rect.width, node.rect.height, node.max_scroll.width, node.max_scroll.height
     );
     if let Some((child, reach)) = culprit {
-        message.push_str(&format!(
+        let _ = write!(
+            message,
             "; furthest out: {} ({}x{} at {},{}, {reach:.0}px past the edge)",
             child.key.as_str(),
             child.rect.width,
             child.rect.height,
             child.rect.x,
             child.rect.y
-        ));
+        );
     }
     let diagnostic = Diagnostic::new(Code::ContentOverflows, message);
     let diagnostic = match culprit {
         Some((child, _)) => diagnostic.with("furthest_out", DataValue::Text(child.key.as_str().to_owned())),
         None => diagnostic,
     };
+    let is_text = |node: &Node| matches!(node.kind, Primitive::Text(_));
+    let text_reaches_out = culprit
+        .and_then(|(child, _)| source.find(&child.key))
+        .map_or_else(|| source.children.iter().any(is_text), is_text);
+    let hint = if text_reaches_out {
+        "set overflow to clip or scroll, give the box more room, or keep the text on one line with `Element::ellipsis()` \
+         (`TextOverflow::Ellipsis` or `Clip`)"
+    } else {
+        "set overflow to clip or scroll, give the box more room, or let it shrink"
+    };
     found.push(
         diagnostic
             .at(&node.path)
-            .hint("set overflow to clip or scroll, give the box more room, or let it shrink")
+            .hint(hint)
             .with("overflow_x", DataValue::Float(f64::from(node.max_scroll.width)))
             .with("overflow_y", DataValue::Float(f64::from(node.max_scroll.height))),
     );

@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key};
-use zelazo_ir::tokens::{color, elevation, motion};
-use zelazo_ir::{Dimension, Edges, FlexDirection, Layer, LayoutStyle, Position, Role, Size, Style};
+use zelazo_ir::{
+    Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style,
+    tokens::{color, elevation, motion},
+};
 
 use crate::style::token;
 
@@ -159,7 +161,7 @@ impl<Msg: 'static> Drawer<Msg> {
         }
         panel_style.effects.elevation = Some(token(elevation::HIGH));
         panel_style.effects.motion = Some(token(motion::QUICK));
-        let panel = Element::new(format!("{}-panel", self.key), Role::Dialog)
+        let panel = Element::new(NodeKey::joined(&self.key, "-panel"), Role::Dialog)
             .named(self.name)
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
@@ -182,7 +184,7 @@ impl<Msg: 'static> Drawer<Msg> {
         };
         scrim_style.effects.opacity = Some((shown * 100.0).round().clamp(0.0, 100.0) as u8);
         scrim_style.effects.motion = Some(token(motion::QUICK));
-        let scrim = Element::container(format!("{}-scrim", self.key))
+        let scrim = Element::container(NodeKey::joined(&self.key, "-scrim"))
             .layout(LayoutStyle {
                 position: Position::Absolute,
                 inset: Edges {
@@ -212,7 +214,7 @@ impl<Msg: 'static> Drawer<Msg> {
     fn edge_strip(&self, width: f32) -> Element<Msg> {
         let (drag, release) = (Arc::clone(&self.on_input), Arc::clone(&self.on_input));
         let inset = side_inset(self.state.side);
-        Element::container(format!("{}-edge", self.key))
+        Element::container(NodeKey::joined(&self.key, "-edge"))
             .layer(Layer::Tooltip)
             .layout(LayoutStyle {
                 position: Position::Fixed,

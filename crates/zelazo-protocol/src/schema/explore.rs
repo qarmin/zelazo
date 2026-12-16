@@ -29,7 +29,7 @@ pub struct ExploreParams {
     pub report: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExploreResult {
     pub passed: bool,

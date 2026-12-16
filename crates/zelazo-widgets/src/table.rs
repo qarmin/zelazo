@@ -2,15 +2,18 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
-use zelazo_ir::tokens::{color, typography};
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Cursor, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Overflow, Position, Role,
-    Shown, Size, State, Style,
+    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
+    Shown, Size, State, tokens::color,
 };
 
-use crate::rows::RowBlock;
-use crate::style::{colored, list_frame, token};
-use crate::table_state::{MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, table_key};
+use crate::{
+    rows::RowBlock,
+    style::{colored, list_frame},
+    table_state::{CellAt, SortOrder, TableColumn, TableInput, table_key},
+};
+
+mod header;
 
 /// Width of the grip on a column's right edge that a drag resizes it with.
 const GRIP: f32 = 7.0;
@@ -29,6 +32,7 @@ pub struct Table<'a> {
     selected: Option<usize>,
     sort: Option<(usize, SortOrder)>,
     reveal: Option<u64>,
+    in_selection: Option<Box<dyn Fn(usize) -> bool + 'a>>,
     disabled: bool,
     rows: Rows,
 }
@@ -69,6 +73,7 @@ pub fn table<'a>(
         selected: None,
         sort: None,
         reveal: None,
+        in_selection: None,
         disabled: false,
         rows: Rows {
             header: cx.controls().table_header,
@@ -78,11 +83,11 @@ pub fn table<'a>(
 }
 
 /// Where the rows of a table scroll; the header reads its sideways offset.
-fn body_key(key: &str) -> String {
-    format!("{key}-body")
+fn body_key(key: &str) -> NodeKey {
+    NodeKey::joined(key, "-body")
 }
 
-impl Table<'_> {
+impl<'a> Table<'a> {
     /// A disabled table looks muted and ignores the pointer and the keys; it still scrolls.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -107,6 +112,14 @@ impl Table<'_> {
     #[must_use]
     pub fn selected(mut self, row: Option<usize>) -> Self {
         self.selected = row;
+        self
+    }
+
+    /// Rows that are selected besides `selected` (the row the keys move from): the application keeps the set and
+    /// grows it from the `modifiers` of `TableInput::Select`.
+    #[must_use]
+    pub fn selection(mut self, in_selection: impl Fn(usize) -> bool + 'a) -> Self {
+        self.in_selection = Some(Box::new(in_selection));
         self
     }
 
@@ -149,10 +162,68 @@ impl Table<'_> {
         cell: impl Fn(usize, usize) -> String,
         on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
+        let key = self.key.clone();
+        self.build_cells(
+            move |row, column| {
+                let text_key = NodeKey::formatted(format_args!("{key}-cell-{row}-{}-text", column.key));
+                Element::text(text_key, cell(row, column.index)).ellipsis()
+            },
+            on_input,
+        )
+    }
+
+    /// Like [`Self::build`], with an element for each cell (an icon beside a name, a progress bar, a button) instead
+    /// of text; `cell` gets the row and the column, and the keys of what it builds must be unique in the window.
+    pub fn build_cells<Msg: 'static>(
+        self,
+        cell: impl Fn(usize, CellAt<'_>) -> Element<Msg>,
+        on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        let columns = self.columns;
+        let lefts = self.lefts();
+        let cells = move |this: &Self, index: usize| {
+            columns
+                .iter()
+                .zip(&lefts)
+                .enumerate()
+                .map(|(column_index, (column, &left))| {
+                    let key = NodeKey::formatted(format_args!("{}-cell-{index}-{}", this.key, column.key));
+                    this.cell_box(key, left, column.width, this.rows.row)
+                        .role(Role::Cell)
+                        .child(cell(
+                            index,
+                            CellAt {
+                                index: column_index,
+                                key: &column.key,
+                            },
+                        ))
+                })
+                .collect()
+        };
+        self.build_with(cells, on_input)
+    }
+
+    /// Like [`Self::build_cells`], with the whole content of each row in the application's hands: `row` gets the row
+    /// index and gives the element that fills the row (its box, `table_row` high and as wide as the columns' sum,
+    /// is the table's: it carries the selection and hover colors and the `Row` role). The header still follows the
+    /// columns' widths; the row's own layout decides where its parts sit, and only the visible rows are built.
+    pub fn build_rows<Msg: 'static>(
+        self,
+        row: impl Fn(usize) -> Element<Msg>,
+        on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        self.build_with(|_, index| vec![row(index)], on_input)
+    }
+
+    fn build_with<Msg: 'static>(
+        self,
+        cells: impl Fn(&Self, usize) -> Vec<Element<Msg>>,
+        on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
         let on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync> = Arc::new(on_input);
-        let scroll = self.cx.scroll(&body_key(&self.key));
+        let scroll = self.cx.scroll(body_key(&self.key).as_str());
         let header = self.header(scroll.x as f32, &on_input);
-        let body = self.body(&cell, self.touched_row(scroll.y));
+        let body = self.body(&cells, self.touched_row(scroll.y));
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             size: Size {
@@ -236,106 +307,19 @@ impl Table<'_> {
         }))
     }
 
-    fn header<Msg: 'static>(
-        &self,
-        scroll_x: f32,
-        on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
-    ) -> Element<Msg> {
-        let mut cells = Vec::with_capacity(self.columns.len() * 2);
-        for (index, (column, left)) in self.columns.iter().zip(self.lefts()).enumerate() {
-            // Noto Sans has no arrows and there is no font fallback; the mono face has small triangles.
-            let mark = match self.sort {
-                Some((sorted, SortOrder::Ascending)) if sorted == index => Some("\u{25B2}"),
-                Some((sorted, SortOrder::Descending)) if sorted == index => Some("\u{25BC}"),
-                _ => None,
-            };
-            let mut head = self
-                .cell_box(
-                    format!("{}-head-{}", self.key, column.key),
-                    left,
-                    column.width,
-                    self.rows.header,
-                )
-                .role(Role::ColumnHeader)
-                .named(column.title.clone())
-                .state(State {
-                    selected: mark.is_some(),
-                    ..State::default()
-                })
-                .child(Element::text(
-                    format!("{}-title-{}", self.key, column.key),
-                    column.title.clone(),
-                ));
-            if let Some(mark) = mark {
-                head = head.child(
-                    Element::text(format!("{}-sort-{}", self.key, column.key), mark)
-                        .layout(LayoutStyle {
-                            margin: Edges {
-                                left: self.cx.space(Space::Xs),
-                                ..Edges::default()
-                            },
-                            ..LayoutStyle::default()
-                        })
-                        .style(Style {
-                            typography: Some(token(typography::MONO)),
-                            ..Style::default()
-                        }),
-                );
-            }
-            cells.push(head);
-        }
-        let grips = if self.disabled { 0 } else { self.columns.len() };
-        for (index, (column, left)) in self.columns.iter().zip(self.lefts()).enumerate().take(grips) {
-            let (on_input, width) = (Arc::clone(on_input), column.width);
-            cells.push(
-                Element::container(format!("{}-resize-{}", self.key, column.key))
-                    .layout(absolute(left + width - GRIP / 2.0, 0.0, GRIP, self.rows.header))
-                    .cursor(Cursor::ColResize)
-                    .keeps_focus()
-                    .child(
-                        Element::container(format!("{}-edge-{}", self.key, column.key))
-                            .layout(absolute((GRIP - 1.0) / 2.0, 7.0, 1.0, self.rows.header - 14.0))
-                            .style(colored(Some(color::BORDER), None)),
-                    )
-                    .on_drag(move |drag| {
-                        on_input(TableInput::Resize {
-                            column: index,
-                            width: (width + drag.dx).max(MIN_COLUMN_WIDTH),
-                        })
-                    }),
-            );
-        }
-        let strip = Element::container(format!("{}-header-strip", self.key))
-            .layout(absolute(-scroll_x, 0.0, self.total_width() + GRIP, self.rows.header))
-            .with_children(cells);
-        Element::container(format!("{}-header", self.key))
-            .layout(LayoutStyle {
-                size: Size {
-                    width: Dimension::Percent(100.0),
-                    height: Dimension::Px(self.rows.header),
-                },
-                overflow_x: Overflow::Clip,
-                overflow_y: Overflow::Clip,
-                shrink: 0.0,
-                ..LayoutStyle::default()
-            })
-            .style(colored(Some(color::SURFACE_VARIANT), None))
-            .child(strip)
-    }
-
     fn body<Msg: 'static>(
         &self,
-        cell: &impl Fn(usize, usize) -> String,
+        cells: &impl Fn(&Self, usize) -> Vec<Element<Msg>>,
         touched: Option<(usize, Shown)>,
     ) -> Element<Msg> {
         let key = body_key(&self.key);
-        let scroll = self.cx.scroll(&key);
+        let scroll = self.cx.scroll(key.as_str());
         let row = f64::from(self.rows.row);
         let viewport = f64::from(self.rows_viewport());
         // Only for a new request: rebuilt after the user's wheel, the rows follow the offset, not the selection.
         let new_request = self
             .reveal
-            .filter(|&request| self.cx.is_new_scroll_request(&key, request));
+            .filter(|&request| self.cx.is_new_scroll_request(key.as_str(), request));
         let wanted = new_request.zip(self.selected).map(|(request, selected)| {
             let top = selected as f64 * row;
             (
@@ -345,15 +329,16 @@ impl Table<'_> {
         });
         let scroll_y = wanted.map_or(scroll.y, |(_, y)| y);
         let visible = visible_rows(self.count, row, viewport, scroll_y, OVERSCAN);
+        self.cx
+            .report_visible(&self.key, visible_rows(self.count, row, viewport, scroll_y, 0));
         let block = RowBlock::new(visible.start, self.rows.row).within(self.count);
-        let lefts = self.lefts();
         let rows: Vec<Element<Msg>> = visible
             .map(|index| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
-                self.row(&block, index, &lefts, cell, shown)
+                self.row(&block, index, cells, shown)
             })
             .collect();
-        let content = Element::new(format!("{}-content", self.key), Role::Group)
+        let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Px(self.total_width()),
@@ -366,7 +351,7 @@ impl Table<'_> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(format!("{}-rows", self.key), rows));
+            .child(block.element(NodeKey::joined(&self.key, "-rows"), rows));
         let body = Element::new(key, Role::Group)
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
@@ -387,23 +372,11 @@ impl Table<'_> {
         &self,
         block: &RowBlock,
         index: usize,
-        lefts: &[f32],
-        cell: &impl Fn(usize, usize) -> String,
+        cells: &impl Fn(&Self, usize) -> Vec<Element<Msg>>,
         shown: Option<Shown>,
     ) -> Element<Msg> {
-        let selected = self.selected == Some(index);
-        let cells = self
-            .columns
-            .iter()
-            .zip(lefts)
-            .enumerate()
-            .map(|(column_index, (column, &left))| {
-                let key = format!("{}-cell-{index}-{}", self.key, column.key);
-                self.cell_box(key.clone(), left, column.width, self.rows.row)
-                    .role(Role::Cell)
-                    .child(Element::text(format!("{key}-text"), cell(index, column_index)))
-            });
-        Element::new(format!("{}-row-{index}", self.key), Role::Row)
+        let selected = self.selected == Some(index) || self.in_selection.as_ref().is_some_and(|chosen| chosen(index));
+        Element::new(NodeKey::formatted(format_args!("{}-row-{index}", self.key)), Role::Row)
             .state(State {
                 selected,
                 ..State::default()
@@ -427,11 +400,11 @@ impl Table<'_> {
                 Some(shown) => colored(Some(color::SURFACE), None).shown_as(shown),
                 None => colored(Some(color::SURFACE), None),
             })
-            .with_children(cells)
+            .with_children(cells(self, index))
     }
 
     /// A clipped box with room on the sides and its text centred vertically.
-    fn cell_box<Msg: 'static>(&self, key: String, left: f32, width: f32, height: f32) -> Element<Msg> {
+    fn cell_box<Msg: 'static>(&self, key: NodeKey, left: f32, width: f32, height: f32) -> Element<Msg> {
         Element::container(key).layout(LayoutStyle {
             padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
             align_items: Align::Center,

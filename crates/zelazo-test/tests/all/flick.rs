@@ -58,7 +58,7 @@ impl App for Lists {
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let row = |index: usize| {
-            button(cx, &format!("row_{index}"), format!("Row {index}"))
+            button(cx, format!("row_{index}"), format!("Row {index}"))
                 .on_press(Msg::Row(index))
                 .layout(LayoutStyle {
                     size: px(200.0, ROW),

@@ -1,7 +1,9 @@
-use std::marker::PhantomData;
-use std::sync::{Arc, LazyLock};
+use std::{
+    marker::PhantomData,
+    sync::{Arc, LazyLock},
+};
 
-use zelazo_app::{App, Driven, TextMetrics};
+use zelazo_app::{App, Driven, Modifiers, TextMetrics};
 use zelazo_ir::{Code, NodeKey, Severity};
 use zelazo_layout::{Layout, Point, Rect};
 use zelazo_raster_cpu::{CpuRenderer, Frame};
@@ -10,11 +12,9 @@ use zelazo_text::SharedText;
 use zelazo_theme::{Color, Typography};
 use zelazo_video::RenderDevice;
 
-use crate::error::HarnessError;
-use crate::selector::Selector;
-use crate::tree::DamageKind;
-use crate::video::HarnessAssets;
-use crate::window_stats::WindowStats;
+use crate::{
+    error::HarnessError, selector::Selector, tree::DamageKind, video::HarnessAssets, window_stats::WindowStats,
+};
 
 /// One text engine for every harness of the process: the embedded fonts are registered once and shaped text is cached
 /// across tests. Shaping does not depend on what is cached, so sharing cannot change a pixel.
@@ -116,6 +116,8 @@ pub struct HarnessCore {
     pub(crate) files_over: Option<NodeKey>,
     /// The pressed node got a `Drag` since the button went down, so the release is a drop.
     pub(crate) dragged: bool,
+    /// The modifiers held when the button went down, which every step of its drag carries.
+    pub(crate) press_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
     pub(crate) text_drag: Option<crate::text_press::TextDrag>,
     /// A scroll bar held down with the pointer.
@@ -187,6 +189,7 @@ impl HarnessCore {
             under: None,
             hovering: Vec::new(),
             dragged: false,
+            press_modifiers: Modifiers::NONE,
             text_drag: None,
             bar_grab: None,
             drag_scroll: false,
@@ -463,6 +466,12 @@ impl HarnessCore {
 
     pub(crate) fn ensure_frame(&mut self) -> Result<(), HarnessError> {
         self.follow_runtime();
+        if self.pane_id == zelazo_ir::WindowId::MAIN {
+            let scale = self.scale;
+            self.dirty |= self
+                .runtime
+                .set_window_size(self.width as f32 / scale, self.height as f32 / scale);
+        }
         if self.flight.is_some() {
             self.fly()?;
         }

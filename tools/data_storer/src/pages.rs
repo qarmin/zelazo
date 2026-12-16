@@ -1,19 +1,20 @@
-use std::collections::BTreeMap;
-use std::num::NonZeroUsize;
+use std::{collections::BTreeMap, num::NonZeroUsize};
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::app::AppState;
-use crate::error::AppError;
-use crate::manifest::MANIFEST_FILE;
-use crate::size::format_size;
-use crate::snapshot_pages::{has_content, sections};
-use crate::storage::{LATEST_ALIAS, Mode, ProjectInfo, UploadInfo};
+use crate::{
+    api::props_of_query,
+    app::AppState,
+    error::AppError,
+    manifest::MANIFEST_FILE,
+    size::format_size,
+    snapshot_pages::{has_content, sections},
+    storage::{LATEST_ALIAS, Mode, ProjectInfo, UploadInfo},
+};
 
 const STYLE: &str = include_str!("assets/style.css");
 const TRASH_ICON: &str = r#"<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>"#;
@@ -32,6 +33,11 @@ pub struct PageQuery {
     pub branch: Option<String>,
     pub min_screens: Option<String>,
     pub property: Option<String>,
+    /// A property key: the snapshot list is grouped by its value.
+    pub group_by: Option<String>,
+    /// Every `prop.<key>=<value>` of the query.
+    #[serde(skip)]
+    pub props: BTreeMap<String, String>,
 }
 
 pub struct ListingEntry {
@@ -74,8 +80,10 @@ pub async fn index(State(state): State<AppState>) -> Result<Markup, AppError> {
 pub async fn project(
     State(state): State<AppState>,
     Path(project): Path<String>,
-    Query(query): Query<PageQuery>,
+    RawQuery(raw): RawQuery,
+    Query(mut query): Query<PageQuery>,
 ) -> Result<Markup, AppError> {
+    query.props = props_of_query(raw.as_deref());
     project_page(&state, &project, &query).await
 }
 

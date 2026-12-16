@@ -1,8 +1,10 @@
 //! A spinning line through the harness: it turns on the application's clock, asks for a frame only at each step, and
 //! the view is not built again for it. A still harness keeps it where it was drawn.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Polyline, Size, Spin, Style};

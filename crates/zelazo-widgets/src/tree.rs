@@ -1,17 +1,18 @@
-use std::ops::Range;
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
-use zelazo_ir::tokens::{color, typography};
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Overflow, Position, Role, Shown,
-    Size, State, Style,
+    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
+    Shown, Size, State, tokens::color,
 };
 
-use crate::rows::RowBlock;
-use crate::style::{colored, list_frame, token};
-use crate::tree_state::{TreeInput, TreeKeys, TreeRow};
+use crate::{
+    icons::{Glyph, blank, glyph},
+    rows::RowBlock,
+    style::{colored, list_frame},
+    tree_state::{TreeInput, TreeKeys, TreeRow},
+};
 
 /// The row at `y` in the tree's coordinates, or `None` below the last row.
 fn row_at(y: f32, scroll_y: f64, count: usize, height: f32) -> Option<usize> {
@@ -121,6 +122,8 @@ impl TreeView<'_> {
         });
         let scroll_y = wanted.map_or(scroll.y, |(_, y)| y);
         let visible = visible_rows(self.rows.len(), row, viewport, scroll_y, OVERSCAN);
+        self.cx
+            .report_visible(&self.key, visible_rows(self.rows.len(), row, viewport, scroll_y, 0));
         let block = RowBlock::new(visible.start, self.row_height).within(self.rows.len());
         let touched = self.touched_row(scroll.y);
         let built: Vec<Element<Msg>> = visible
@@ -130,7 +133,7 @@ impl TreeView<'_> {
                 self.row(&block, index, shown)
             })
             .collect();
-        let content = Element::new(format!("{}-content", self.key), Role::Group)
+        let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
@@ -139,7 +142,7 @@ impl TreeView<'_> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(format!("{}-rows", self.key), built));
+            .child(block.element(NodeKey::joined(&self.key, "-rows"), built));
         let pointer = self.pointer_handler(scroll_y, visible, Arc::clone(&on_input));
         let keys = TreeKeys::new(self.rows, self.selected);
         let page = (viewport / row).floor() as usize;
@@ -225,36 +228,20 @@ impl TreeView<'_> {
 
     fn row<Msg: 'static>(&self, block: &RowBlock, index: usize, shown: Option<Shown>) -> Element<Msg> {
         let Some(row) = self.rows.get(index) else {
-            return Element::container(format!("{}-row-{index}", self.key));
+            return Element::container(NodeKey::formatted(format_args!("{}-row-{index}", self.key)));
         };
         let selected = self.selected == Some(index);
-        let key = format!("{}-row-{index}", self.key);
+        let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
         let mut children = Vec::with_capacity(2);
-        let mark = match (row.has_children, row.expanded) {
-            (true, true) => "\u{25BC}",
-            (true, false) => "\u{25B6}",
-            (false, _) => "",
-        };
-        // Noto Sans has no triangles and there is no font fallback in tests; the mono face has them.
-        children.push(
-            Element::text(format!("{key}-mark"), mark)
-                .layout(LayoutStyle {
-                    size: Size {
-                        width: Dimension::Px(MARK),
-                        height: Dimension::Auto,
-                    },
-                    shrink: 0.0,
-                    ..LayoutStyle::default()
-                })
-                .style(Style {
-                    typography: Some(token(typography::MONO)),
-                    foreground: Some(token(color::ON_SURFACE_MUTED)),
-                    ..Style::default()
-                }),
-        );
+        let mark_key = NodeKey::joined(key.as_str(), "-mark");
+        children.push(match (row.has_children, row.expanded) {
+            (true, true) => glyph(mark_key.as_str(), Glyph::ChevronDown, MARK),
+            (true, false) => glyph(mark_key.as_str(), Glyph::ChevronRight, MARK),
+            (false, _) => blank(mark_key.as_str(), MARK),
+        });
         // One line, cut by the row: a long name wrapping would spill out of the row's fixed height.
         children.push(
-            Element::text(format!("{key}-label"), row.label.clone()).layout(LayoutStyle {
+            Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).layout(LayoutStyle {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             }),

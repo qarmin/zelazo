@@ -24,6 +24,7 @@ fn line(key: &str, points: Vec<[f32; 2]>, width: f32, closed: bool, color: Color
             points,
             width,
             closed,
+            breaks: Vec::new(),
             turning: None,
             color,
         },

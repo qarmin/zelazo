@@ -1,6 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+};
 
 use rustc_hash::FxHashSet;
 use zelazo_ir::{InputMode, NodeKey};
@@ -12,13 +16,17 @@ mod palettes;
 mod pictures;
 mod pointer;
 mod text;
+mod visible;
+mod window;
 
 use laid::Laid;
 pub use laid::{LaidReads, LaidSizes};
 use pictures::Pictures;
 
-use crate::memo::MemoStore;
-use crate::ui::{Composition, ScrollOffset, TextCursor, UiStore};
+use crate::{
+    memo::MemoStore,
+    ui::{Composition, ScrollOffset, TextCursor, UiStore},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Space {
@@ -181,7 +189,12 @@ pub struct ViewCx {
     pub(crate) memo: Arc<Mutex<MemoStore>>,
     /// Counts what views read that changes without the application's say: a `memo` that reads any is not kept.
     pub(crate) reads: Arc<AtomicU64>,
+    /// The rows virtual lists showed in the builds since the runtime last took them; shared by every clone.
+    visible: Arc<Mutex<BTreeMap<NodeKey, std::ops::Range<usize>>>>,
     still: bool,
+    window: (f32, f32),
+    /// Set once a view asks for the window size: only then does a resize build it again.
+    window_read: Arc<AtomicBool>,
 }
 
 impl ViewCx {
@@ -222,7 +235,10 @@ impl ViewCx {
             appearances: Arc::default(),
             memo: Arc::default(),
             reads: Arc::default(),
+            visible: Arc::default(),
             still: false,
+            window: (0.0, 0.0),
+            window_read: Arc::default(),
         }
     }
 
@@ -251,6 +267,7 @@ impl ViewCx {
             pressed_read: Arc::default(),
             focus_read: Arc::default(),
             pan_read: Arc::default(),
+            window_read: Arc::default(),
             ..self.clone()
         }
     }

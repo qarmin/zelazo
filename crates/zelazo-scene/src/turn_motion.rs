@@ -1,15 +1,16 @@
 //! A turned node with a motion of its own turns to a new angle over the motion instead of jumping: the animator
 //! draws its layer at the angle on the way, as it does with colors.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use zelazo_ir::NodeKey;
 use zelazo_theme::Motion;
 
-use crate::animate::{FRAME_MS, progress};
-use crate::list::DisplayList;
-use crate::op::{Command, Op};
+use crate::{
+    animate::{FRAME_MS, progress},
+    list::DisplayList,
+    op::{Command, Op},
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Track {

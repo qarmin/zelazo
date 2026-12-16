@@ -1,8 +1,7 @@
 //! Subtrees in a theme of their own (a dark panel in a light window, a preview of another theme, a window of its own
 //! look): the view names the theme, and the runtime lays it over the window's theme for the scene.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_theme::Theme;
 

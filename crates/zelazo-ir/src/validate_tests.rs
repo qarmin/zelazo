@@ -1,10 +1,12 @@
 use super::*;
-use crate::changes::TreeChanges;
-use crate::diagnostic::Severity;
-use crate::key::WindowId;
-use crate::layout::{Dimension, LayoutStyle};
-use crate::role::Role;
-use crate::state::{CheckState, State, Value};
+use crate::{
+    changes::TreeChanges,
+    diagnostic::Severity,
+    key::WindowId,
+    layout::{Dimension, LayoutStyle},
+    role::Role,
+    state::{CheckState, State, Value},
+};
 
 fn codes(root: Node) -> Vec<Code> {
     validate(&Document::single(root)).into_iter().map(|d| d.code).collect()

@@ -14,6 +14,7 @@ being obscured) stops drawing and tells its streams they are hidden, and draws a
 
 usage: mutter_e2e.py GALLERY_BINARY CAMERA_WALL_BINARY WORK_DIR   (WAYLAND_DISPLAY and DISPLAY from mutter)
 """
+
 import json
 import os
 import re
@@ -21,6 +22,13 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
+from typing import Any
+
+STARTUP_TIMEOUT_SECONDS = 30
+SCALE_TOLERANCE = 1e-3
+MIN_PRESENTED_FRAMES = 10
+EXPECTED_ARGC = 4
 
 CAMERAS = 4
 SCALES = [1.25, 1.6666666269302368, 2.0, 1.0]
@@ -32,25 +40,35 @@ GALLERY_SIZE = (860, 620)
 SMALL_SCALE = 1.5
 RESIZES = [(500, 400), (1600, 1000), (700, 900), (2000, 1300), (640, 360), (1280, 720)]
 DISPLAY_CONFIG = [
-    "gdbus", "call", "--session", "--dest", "org.gnome.Mutter.DisplayConfig",
-    "--object-path", "/org/gnome/Mutter/DisplayConfig", "--method",
+    "gdbus",
+    "call",
+    "--session",
+    "--dest",
+    "org.gnome.Mutter.DisplayConfig",
+    "--object-path",
+    "/org/gnome/Mutter/DisplayConfig",
+    "--method",
 ]
 
 failures = []
 
 
-def check(condition, message):
+def check(condition: object, message: str) -> None:
     if not condition:
         print(f"FAILED: {message}")
         failures.append(message)
 
 
-def apply_monitors(layout):
+def apply_monitors(layout: list[tuple[str, int, float]]) -> None:
     """Applies `layout`, a list of (connector, x, scale) with the first one primary; connectors left out are off."""
     state = subprocess.run(
-        DISPLAY_CONFIG + ["org.gnome.Mutter.DisplayConfig.GetCurrentState"], capture_output=True, text=True, check=True
+        [*DISPLAY_CONFIG, "org.gnome.Mutter.DisplayConfig.GetCurrentState"], capture_output=True, text=True, check=True
     ).stdout
-    serial = re.match(r"\(uint32 (\d+),", state).group(1)
+    header = re.match(r"\(uint32 (\d+),", state)
+    if header is None:
+        msg = f"GetCurrentState answered without a serial: {state[:80]}"
+        raise RuntimeError(msg)
+    serial = header.group(1)
     modes = dict(re.findall(r"\(\('([^']+)', '[^']*', '[^']*', '[^']*'\), \[\('([^']+)'", state))
     monitors = ", ".join(
         f"({x}, 0, {scale}, 0, {'true' if index == 0 else 'false'}, [('{connector}', '{modes[connector]}', @a{{sv}} {{}})])"
@@ -58,28 +76,30 @@ def apply_monitors(layout):
     )
     # Method 1 is temporary: nothing is written to monitors.xml.
     subprocess.run(
-        DISPLAY_CONFIG + ["org.gnome.Mutter.DisplayConfig.ApplyMonitorsConfig", serial, "1", f"[{monitors}]", "{}"],
-        capture_output=True, text=True, check=True,
+        [*DISPLAY_CONFIG, "org.gnome.Mutter.DisplayConfig.ApplyMonitorsConfig", serial, "1", f"[{monitors}]", "{}"],
+        capture_output=True,
+        text=True,
+        check=True,
     )
 
 
 class App:
-    def __init__(self, binary, work, name, env, args=()):
-        self.socket = os.path.join(work, f"{name}.sock")
-        if os.path.exists(self.socket):
-            os.remove(self.socket)
-        with open(os.path.join(work, f"{name}.log"), "w") as log:
+    def __init__(self, binary: str, work: str, name: str, env: dict[str, str], args: Any = ()) -> None:
+        self.socket = str(Path(work, f"{name}.sock"))
+        Path(self.socket).unlink(missing_ok=True)
+        with Path(str(Path(work, f"{name}.log"))).open("w") as log:
             self.process = subprocess.Popen(
                 [binary, "--gui", "--control", self.socket, *args], stdout=log, stderr=subprocess.STDOUT, env=env
             )
         started = time.time()
-        while not os.path.exists(self.socket):
-            if self.process.poll() is not None or time.time() - started > 30:
+        while not Path(self.socket).exists():
+            if self.process.poll() is not None or time.time() - started > STARTUP_TIMEOUT_SECONDS:
                 self.kill()
-                raise RuntimeError(f"{name}: no control socket (exit {self.process.poll()})")
+                msg = f"{name}: no control socket (exit {self.process.poll()})"
+                raise RuntimeError(msg)
             time.sleep(0.1)
 
-    def call(self, method, params=None):
+    def call(self, method: str, params: Any = None) -> Any:
         request = {"jsonrpc": "2.0", "id": 1, "method": method}
         if params is not None:
             request["params"] = params
@@ -89,30 +109,31 @@ class App:
             connection.sendall((json.dumps(request) + "\n").encode())
             answer = json.loads(connection.makefile("r").readline())
         if "error" in answer:
-            raise RuntimeError(f"{method}: {answer['error']}")
+            msg = f"{method}: {answer['error']}"
+            raise RuntimeError(msg)
         return answer["result"]
 
-    def cpu_seconds(self):
-        with open(f"/proc/{self.process.pid}/stat") as stat:
+    def cpu_seconds(self) -> float:
+        with Path(f"/proc/{self.process.pid}/stat").open() as stat:
             fields = stat.read().rsplit(")", 1)[1].split()
         return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
-    def close(self, name):
+    def close(self, name: str) -> None:
         self.call("window", {"close": True})
         try:
             check(self.process.wait(10) == 0, f"{name}: exit code {self.process.returncode}")
         except subprocess.TimeoutExpired:
-            check(False, f"{name}: did not exit after close")
+            check(condition=False, message=f"{name}: did not exit after close")
         self.kill()
 
-    def kill(self):
+    def kill(self) -> None:
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait()
 
 
-def matches_reference(app, window, label, work):
-    path = os.path.abspath(os.path.join(work, f"{label}.png"))
+def matches_reference(app: App, window: Any, label: str, work: str) -> None:
+    path = str((Path(work) / f"{label}.png").resolve())
     shot = app.call("screenshot", {"source": "window", "path": path})
     check(
         (shot["width"], shot["height"]) == (window["width"], window["height"]),
@@ -123,7 +144,7 @@ def matches_reference(app, window, label, work):
     check(visible <= VISIBLE_PIXELS_ALLOWED, f"{label}: {visible} pixels far from the reference")
 
 
-def output_removed(camera_wall, work, renderer):
+def output_removed(camera_wall: str, work: str, renderer: str) -> None:
     name = f"output-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("DISPLAY", None)
@@ -158,7 +179,7 @@ def output_removed(camera_wall, work, renderer):
         apply_monitors([(LARGE, 0, 1.0)])
 
 
-def resizes(camera_wall, work, renderer):
+def resizes(camera_wall: str, work: str, renderer: str) -> None:
     name = f"resize-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("DISPLAY", None)
@@ -177,7 +198,9 @@ def resizes(camera_wall, work, renderer):
             f"{name}: {window['width']}x{window['height']}, presented {window['presented_frames'] - before['presented_frames']}, "
             f"lost {window['lost_frames']}"
         )
-        check((window["width"], window["height"]) == RESIZES[-1], f"{name}: ends at {window['width']}x{window['height']}")
+        check(
+            (window["width"], window["height"]) == RESIZES[-1], f"{name}: ends at {window['width']}x{window['height']}"
+        )
         if renderer != "cpu":
             matches_reference(app, window, name, work)
         time.sleep(1)
@@ -188,7 +211,7 @@ def resizes(camera_wall, work, renderer):
         app.kill()
 
 
-def fullscreen(gallery, work, platform, renderer):
+def fullscreen(gallery: str, work: str, platform: str, renderer: str) -> None:
     name = f"fullscreen-{platform}-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("DISPLAY" if platform == "wayland" else "WAYLAND_DISPLAY", None)
@@ -207,7 +230,7 @@ def fullscreen(gallery, work, platform, renderer):
         app.kill()
 
 
-def fullscreen_toggles(gallery, work, platform, renderer):
+def fullscreen_toggles(gallery: str, work: str, platform: str, renderer: str) -> None:
     """A resizable and a fixed gallery asked over the protocol to fill the monitor do, with the reference's picture,
     and go back to their size when asked to leave it (an X11 window manager refuses a window of fixed size until its
     limits are let go)."""
@@ -222,33 +245,47 @@ def fullscreen_toggles(gallery, work, platform, renderer):
                 app.call("window", {"fullscreen": True})
                 time.sleep(1.5)
                 window = app.call("window")
-                print(f"{name} full screen {round_trip}: {window['width']}x{window['height']}, lost {window['lost_frames']}")
-                check((window["width"], window["height"]) == LARGE_SIZE, f"{name}: {window['width']}x{window['height']} full screen")
+                print(
+                    f"{name} full screen {round_trip}: {window['width']}x{window['height']}, lost {window['lost_frames']}"
+                )
+                check(
+                    (window["width"], window["height"]) == LARGE_SIZE,
+                    f"{name}: {window['width']}x{window['height']} full screen",
+                )
                 if renderer != "cpu":
                     matches_reference(app, window, f"{name}-full-{round_trip}", work)
                 app.call("window", {"fullscreen": False})
                 time.sleep(1.5)
                 window = app.call("window")
                 print(f"{name} back {round_trip}: {window['width']}x{window['height']}, lost {window['lost_frames']}")
-                check((window["width"], window["height"]) == GALLERY_SIZE, f"{name}: {window['width']}x{window['height']} after full screen")
+                check(
+                    (window["width"], window["height"]) == GALLERY_SIZE,
+                    f"{name}: {window['width']}x{window['height']} after full screen",
+                )
                 if renderer != "cpu":
                     matches_reference(app, window, f"{name}-back-{round_trip}", work)
             if mode == "fixed" and platform == "x11":
-                subprocess.run(["wmctrl", "-i", "-r", x11_window_of(app.process.pid), "-b", "add,maximized_vert,maximized_horz"], check=True)
+                subprocess.run(
+                    ["wmctrl", "-i", "-r", x11_window_of(app.process.pid), "-b", "add,maximized_vert,maximized_horz"],
+                    check=True,
+                )
                 time.sleep(1)
                 window = app.call("window")
-                check((window["width"], window["height"]) == GALLERY_SIZE, f"{name}: {window['width']}x{window['height']} maximized after full screen")
+                check(
+                    (window["width"], window["height"]) == GALLERY_SIZE,
+                    f"{name}: {window['width']}x{window['height']} maximized after full screen",
+                )
             app.close(name)
         finally:
             app.kill()
 
 
-def x11_window_of(pid):
+def x11_window_of(pid: int) -> str:
     lines = subprocess.run(["wmctrl", "-lp"], capture_output=True, text=True, check=True).stdout.splitlines()
     return next(line.split()[0] for line in lines if line.split()[2] == str(pid))
 
 
-def x11_frame_extents(window_id):
+def x11_frame_extents(window_id: str) -> tuple[int, ...] | None:
     """The window manager's frame around the window (left, right, top, bottom), or None when it draws none."""
     answer = subprocess.run(
         ["xprop", "-id", window_id, "_NET_FRAME_EXTENTS"], capture_output=True, text=True, check=True
@@ -257,7 +294,7 @@ def x11_frame_extents(window_id):
     return tuple(int(value) for value in found.group(1).split(",")) if found else None
 
 
-def window_modes(gallery, work, platform, renderer):
+def window_modes(gallery: str, work: str, platform: str, renderer: str) -> None:
     """At monitor scale 2: a fixed and a borderless window have the size they asked for (on Wayland in pixels of the
     scale, Xwayland stays at scale 1), the window manager cannot maximize them on X11 and frames only the fixed one, and
     an unscaled window has exactly its size in pixels of the screen at scale 1. On Wayland each keeps its size in units
@@ -282,7 +319,9 @@ def window_modes(gallery, work, platform, renderer):
                 window = app.call("window")
                 scale = 2.0 if platform == "wayland" and not unscaled else 1.0
                 expected = tuple(round(side * scale) for side in GALLERY_SIZE)
-                print(f"{name}: {window['width']}x{window['height']} scale {window['scale']}, lost {window['lost_frames']}")
+                print(
+                    f"{name}: {window['width']}x{window['height']} scale {window['scale']}, lost {window['lost_frames']}"
+                )
                 check(window["scale"] == scale, f"{name}: scale {window['scale']}")
                 check((window["width"], window["height"]) == expected, f"{name}: {window['width']}x{window['height']}")
                 check(window["presented_frames"] > 0, f"{name}: nothing presented")
@@ -293,7 +332,9 @@ def window_modes(gallery, work, platform, renderer):
                     window_id = x11_window_of(app.process.pid)
                     frame = x11_frame_extents(window_id)
                     check((frame is None) == (mode == "borderless"), f"{name}: window manager's frame {frame}")
-                    subprocess.run(["wmctrl", "-i", "-r", window_id, "-b", "add,maximized_vert,maximized_horz"], check=True)
+                    subprocess.run(
+                        ["wmctrl", "-i", "-r", window_id, "-b", "add,maximized_vert,maximized_horz"], check=True
+                    )
                     time.sleep(1)
                     window = app.call("window")
                     kept = (window["width"], window["height"]) == expected
@@ -317,7 +358,7 @@ def window_modes(gallery, work, platform, renderer):
         apply_monitors([(LARGE, 0, 1.0)])
 
 
-def scale_changes(gallery, work, renderer):
+def scale_changes(gallery: str, work: str, renderer: str) -> None:
     name = f"scale-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("DISPLAY", None)
@@ -337,7 +378,10 @@ def scale_changes(gallery, work, renderer):
                 f"{name} {scale:.4g}: {window['width']}x{window['height']} scale {window['scale']:.4g}, "
                 f"presented {window['presented_frames'] - before['presented_frames']}, lost {window['lost_frames']}"
             )
-            check(abs(window["scale"] - scale) < 1e-3, f"{name}: scale {window['scale']} after the monitor's {scale}")
+            check(
+                abs(window["scale"] - scale) < SCALE_TOLERANCE,
+                f"{name}: scale {window['scale']} after the monitor's {scale}",
+            )
             check(
                 abs(window["width"] - expected[0]) <= 1 and abs(window["height"] - expected[1]) <= 1,
                 f"{name}: {window['width']}x{window['height']} at {scale}, expected {expected[0]}x{expected[1]}",
@@ -351,13 +395,13 @@ def scale_changes(gallery, work, renderer):
         app.kill()
 
 
-def minimize(camera_wall, work, renderer):
+def minimize(camera_wall: str, work: str, renderer: str) -> None:
     name = f"minimize-{renderer}"
     env = dict(os.environ, ZELAZO_RENDERER=renderer)
     env.pop("WAYLAND_DISPLAY", None)
     app = App(camera_wall, work, name, env, ["--res", "720", "--cameras", str(CAMERAS)])
 
-    def phase(label):
+    def phase(label: str) -> tuple[int, float, int]:
         before, cpu_before, started = app.call("window"), app.cpu_seconds(), time.time()
         time.sleep(3)
         after, cpu_after = app.call("window"), app.cpu_seconds()
@@ -371,7 +415,7 @@ def minimize(camera_wall, work, renderer):
     try:
         time.sleep(2)
         presented, _, visible = phase("shown")
-        check(presented > 10, f"{name}: only {presented} frames while shown")
+        check(presented > MIN_PRESENTED_FRAMES, f"{name}: only {presented} frames while shown")
         check(visible == CAMERAS, f"{name}: {visible} streams visible while shown")
         app.call("window", {"minimized": True})
         time.sleep(1.5)
@@ -382,19 +426,19 @@ def minimize(camera_wall, work, renderer):
         app.call("window", {"minimized": False})
         time.sleep(1.5)
         presented, _, visible = phase("restored")
-        check(presented > 10, f"{name}: only {presented} frames after restore")
+        check(presented > MIN_PRESENTED_FRAMES, f"{name}: only {presented} frames after restore")
         check(visible == CAMERAS, f"{name}: {visible} streams visible after restore")
         app.close(name)
     finally:
         app.kill()
 
 
-def main():
-    if len(sys.argv) != 4:
+def main() -> None:
+    if len(sys.argv) != EXPECTED_ARGC:
         print(__doc__)
         sys.exit(2)
     gallery, camera_wall, work = sys.argv[1:]
-    os.makedirs(work, exist_ok=True)
+    Path(work).mkdir(parents=True, exist_ok=True)
     apply_monitors([(LARGE, 0, 1.0)])
     for renderer in ["gpu", "glow", "cpu"]:
         scale_changes(gallery, work, renderer)

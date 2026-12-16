@@ -7,6 +7,7 @@ benchmarks/perf/, not in git). zelazo is built with the `rdebug` profile (releas
 lines; the spikes are profiled as the matrix builds them.
 Do not run it while something else measures: perf adds load of its own.
 """
+
 import argparse
 import os
 import pathlib
@@ -14,16 +15,20 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
+from typing import Any
+
+from frontends import Frontend
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import run  # noqa: E402
-from frontends import BACKENDS, FRONTENDS, ROOT  # noqa: E402
+import run
+from frontends import BACKENDS, FRONTENDS, ROOT
 
 TOP = 30
 WIDTH = 170
 
 
-def build(frontend):
+def build(frontend: Frontend) -> Any:
     if frontend.kind == "zelazo":
         command = frontend.build_command("rdebug")
         binary = frontend.target / "rdebug" / "benchmarks"
@@ -31,21 +36,23 @@ def build(frontend):
         command = frontend.build_command()
         binary = frontend.binary
     print("== build", " ".join(command), flush=True)
-    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         sys.exit("build failed: " + (done.stderr.strip().splitlines() or ["?"])[-1])
     return binary
 
 
-def report(data, children):
+def report(data: Path, children: Any) -> list[str]:
     command = ["perf", "report", "-i", str(data), "--sort", "sym", "--stdio", "--no-call-graph"]
     command.append("--children" if children else "--no-children")
-    done = subprocess.run(command, capture_output=True, text=True)
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
     rows = [line.rstrip()[:WIDTH] for line in done.stdout.splitlines() if re.match(r"^\s+[\d.]+%", line)]
     return rows[:TOP]
 
 
-def profile(frontend, backend, scenario, seconds, binary, display, out_dir):
+def profile(
+    frontend: Frontend, backend: str, scenario: str, seconds: float, binary: Path, display: str, out_dir: Path
+) -> dict[str, Any]:
     out_json = ROOT / "tmp/benchmark/raw" / f"perf-{frontend.name}-{backend}-{scenario}.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     command = frontend.command(scenario, backend, seconds, out_json)
@@ -54,7 +61,9 @@ def profile(frontend, backend, scenario, seconds, binary, display, out_dir):
     perf = ["perf", "record", "-F", "400", "--call-graph", "dwarf,16384", "-o", str(data), "--", *command]
     env = run.environment(frontend, backend, display)
     started = time.time()
-    done = subprocess.run(perf, env=env, cwd=ROOT, capture_output=True, text=True, timeout=seconds * 4 + 90)
+    done = subprocess.run(
+        perf, env=env, cwd=ROOT, capture_output=True, text=True, timeout=seconds * 4 + 90, check=False
+    )
     wall = time.time() - started
     if done.returncode != 0 or not data.exists():
         return {"status": "failed", "note": (done.stderr.strip().splitlines() or ["?"])[-1][:200]}
@@ -63,22 +72,33 @@ def profile(frontend, backend, scenario, seconds, binary, display, out_dir):
     else:
         row = frontend.parse(done.stdout, out_json, scenario)
     row = {**row, "status": "ok", "wall": wall}
-    text = [f"{frontend.name} / {backend} / {scenario}: fps={row.get('fps', '?')} wall={wall:.1f}s "
-            f"paint median={row.get('paint_median_ms', '?')} ms worst={row.get('paint_worst_ms', '?')} ms",
-            "", "by own time:", *report(data, False), "", "by time with what the function calls:", *report(data, True)]
+    text = [
+        (
+            f"{frontend.name} / {backend} / {scenario}: fps={row.get('fps', '?')} wall={wall:.1f}s "
+            f"paint median={row.get('paint_median_ms', '?')} ms worst={row.get('paint_worst_ms', '?')} ms"
+        ),
+        "",
+        "by own time:",
+        *report(data, children=False),
+        "",
+        "by time with what the function calls:",
+        *report(data, children=True),
+    ]
     (out_dir / f"{frontend.name}-{backend}-{scenario}.txt").write_text("\n".join(text) + "\n")
-    row["top"] = report(data, False)[:3]
+    row["top"] = report(data, children=False)[:3]
     data.unlink(missing_ok=True)
     return row
 
 
-def symbol(line):
+def symbol(line: str) -> str:
     percent, _, name = line.strip().partition("[.]")
     return f"{percent.strip()} {name.strip()[:60]}" if name else line.strip()[:70]
 
 
-def check_perf():
-    probe = subprocess.run(["perf", "record", "-o", "/dev/null", "--", "true"], capture_output=True, text=True)
+def check_perf() -> None:
+    probe = subprocess.run(
+        ["perf", "record", "-o", "/dev/null", "--", "true"], capture_output=True, text=True, check=False
+    )
     if probe.returncode == 0:
         return
     paranoid = pathlib.Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip()
@@ -88,7 +108,7 @@ def check_perf():
     )
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("frontend")
     parser.add_argument("--backend", default="")
@@ -115,7 +135,11 @@ def main():
     table = ["| scenario | fps | wall s | hottest by own time |", "| --- | --- | --- | --- |"]
     try:
         for index, scenario in enumerate(scenarios, 1):
-            print(f"[{index}/{len(scenarios)}] {frontend.name} / {backend} / {scenario} under perf ...", end=" ", flush=True)
+            print(
+                f"[{index}/{len(scenarios)}] {frontend.name} / {backend} / {scenario} under perf ...",
+                end=" ",
+                flush=True,
+            )
             try:
                 row = profile(frontend, backend, scenario, args.seconds, binary, display, out_dir)
             except subprocess.TimeoutExpired:

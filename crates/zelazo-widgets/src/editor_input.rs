@@ -197,6 +197,7 @@ mod tests {
             Modifiers {
                 shift: true,
                 ctrl: true,
+                ..Modifiers::NONE
             },
         );
         assert_eq!(editor.text(), "a");
@@ -294,6 +295,7 @@ mod tests {
             Modifiers {
                 shift: true,
                 ctrl: true,
+                ..Modifiers::NONE
             },
         );
         let copy = apply_key(&mut editor, Key::Char('c'), Modifiers::CTRL);

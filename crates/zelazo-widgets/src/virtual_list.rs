@@ -1,16 +1,17 @@
 use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::visible_rows;
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Position, Role, Size};
+use zelazo_ir::{
+    BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size,
+    tokens::{color, radius},
+};
 
-use crate::fill::Height;
-use crate::rows::RowBlock;
-use crate::style::boxed;
+use crate::{fill::Height, rows::RowBlock, style::boxed};
 
 /// A scrolling list of uniform rows of which only the visible ones exist as nodes: the view reads the scroll offset
 /// from the framework (`ViewCx::scroll`), so the application keeps no scroll state and a million rows cost as much as
 /// twenty. It fills its parent and shows as many rows as its laid out height holds (`ViewCx::viewport`); `height` fixes
-/// the height instead. Scroll it from code with `scroll_to`.
+/// the height instead. Scroll it from code with `scroll_to`; `Element::on_visible` on the built list hears which rows
+/// are in view.
 pub struct VirtualList {
     key: String,
     name: String,
@@ -20,6 +21,8 @@ pub struct VirtualList {
     scroll_y: f64,
     overscan: usize,
     reveal: Option<(u64, f64)>,
+    /// Items per row and in all, when a row holds several items (`virtual_grid`): `on_visible` then counts items.
+    items: Option<(usize, usize)>,
     cx: ViewCx,
 }
 
@@ -40,6 +43,7 @@ pub fn virtual_list(
         height: Height::Fill,
         overscan: 2,
         reveal: None,
+        items: None,
         cx: cx.clone(),
     }
 }
@@ -70,23 +74,43 @@ impl VirtualList {
         self
     }
 
+    /// Each row holds `per_row` of `total` items, which is what `on_visible` reports instead of rows: for a grid whose cells have a fixed width and are laid out by the application (`virtual_grid` widens the cells to share the row).
+    #[must_use]
+    pub fn of_items(mut self, per_row: usize, total: usize) -> Self {
+        self.items = Some((per_row, total));
+        self
+    }
+
     /// The indexes of the rows `build` will ask for.
     pub fn visible(&self) -> std::ops::Range<usize> {
+        self.rows_with(self.overscan)
+    }
+
+    fn rows_with(&self, overscan: usize) -> std::ops::Range<usize> {
         visible_rows(
             self.count,
             f64::from(self.row_height),
             f64::from(self.height.inner(&self.cx, &self.key)),
             self.scroll_y,
-            self.overscan,
+            overscan,
         )
     }
 
     /// Builds the list; `row(i)` makes the content of row `i`.
     pub fn build<Msg: 'static>(self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
         let visible = self.visible();
+        // A filling list that was not laid out yet builds for a tall window: its rows in view are not known.
+        if matches!(self.height, Height::Px(_)) || self.cx.viewport(&self.key).is_some() {
+            let rows = self.rows_with(0);
+            let seen = match self.items {
+                Some((per_row, total)) => rows.start * per_row..(rows.end * per_row).min(total),
+                None => rows,
+            };
+            self.cx.report_visible(&self.key, seen);
+        }
         let block = RowBlock::new(visible.start, self.row_height).within(self.count);
         let slots: Vec<Element<Msg>> = visible.map(|index| self.slot(&block, index, row(index))).collect();
-        let content = Element::new(format!("{}-content", self.key), Role::Group)
+        let content = Element::new(NodeKey::formatted(format_args!("{}-content", self.key)), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
@@ -95,7 +119,7 @@ impl VirtualList {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(format!("{}-rows", self.key), slots));
+            .child(block.element(NodeKey::joined(&self.key, "-rows"), slots));
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             padding: Edges::all(BORDER_WIDTH),
@@ -115,24 +139,27 @@ impl VirtualList {
     }
 
     fn slot<Msg: 'static>(&self, block: &RowBlock, index: usize, content: Element<Msg>) -> Element<Msg> {
-        Element::new(format!("{}-row-{index}", self.key), Role::Group)
-            .layout(LayoutStyle {
-                position: Position::Absolute,
-                inset: Edges {
-                    top: Some(block.row_top(index)),
-                    left: Some(0.0),
-                    right: Some(0.0),
-                    bottom: None,
-                },
-                size: Size {
-                    width: Dimension::Auto,
-                    height: Dimension::Px(self.row_height),
-                },
-                direction: FlexDirection::Column,
-                overflow_y: Overflow::Clip,
-                ..LayoutStyle::default()
-            })
-            .child(content)
+        Element::new(
+            NodeKey::formatted(format_args!("{}-row-{index}", self.key)),
+            Role::Group,
+        )
+        .layout(LayoutStyle {
+            position: Position::Absolute,
+            inset: Edges {
+                top: Some(block.row_top(index)),
+                left: Some(0.0),
+                right: Some(0.0),
+                bottom: None,
+            },
+            size: Size {
+                width: Dimension::Auto,
+                height: Dimension::Px(self.row_height),
+            },
+            direction: FlexDirection::Column,
+            overflow_y: Overflow::Clip,
+            ..LayoutStyle::default()
+        })
+        .child(content)
     }
 }
 

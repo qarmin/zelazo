@@ -202,7 +202,7 @@ fn a_tab_let_go_outside_the_dock_opens_its_panel_in_a_window_and_closing_it_brin
     let window = zelazo_widgets::FIRST_DOCK_WINDOW;
     assert!(h.windows().contains(&window), "{:?}", h.windows());
     assert!(h.select_window(window));
-    h.rect("notes-text").unwrap();
+    h.rect("notes-text-0").unwrap();
     h.assert_clean();
     assert!(h.select_window(zelazo_ir::WindowId::MAIN));
     assert!(h.close_window(window));
@@ -241,5 +241,19 @@ fn the_board_of_the_layout_page_zooms_in_on_a_double_press_and_out_on_the_button
     h.click("zoom-out").unwrap();
     assert_eq!(h.app().zoom.zoom(), 1.0);
     assert_eq!(h.rect("tile-5").unwrap(), tile);
+    h.assert_clean();
+}
+
+#[test]
+fn the_grid_page_moves_its_selection_with_keys_and_picks_a_cell_with_a_click() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.send(Msg::Page(10));
+    h.tree().unwrap();
+    h.rect("photos-cell-0").unwrap();
+    assert!(h.app().grid.visible.end > 0, "the rows in view are told");
+    h.click("photos-cell-5").unwrap();
+    assert_eq!(h.app().grid.selection.selected(), Some(5));
+    h.key(Key::Right).unwrap();
+    assert_eq!(h.app().grid.selection.selected(), Some(6));
     h.assert_clean();
 }

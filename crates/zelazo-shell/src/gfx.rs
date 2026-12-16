@@ -1,18 +1,24 @@
 use std::sync::Arc;
 
-use winit::dpi::{LogicalSize, PhysicalSize, Size};
-use winit::event_loop::{ActiveEventLoop, OwnedDisplayHandle};
-use winit::window::{Fullscreen, Theme, Window};
+use winit::{
+    dpi::{LogicalSize, PhysicalSize, Size},
+    event_loop::{ActiveEventLoop, OwnedDisplayHandle},
+    window::{Fullscreen, Theme, Window},
+};
 use zelazo_gpu::{Attempt, GpuError};
 use zelazo_text::SharedText;
 use zelazo_video::RenderDevice;
 
 #[cfg(feature = "glow")]
 use crate::glow::GlowPainter;
-use crate::options::{Renderer, ShellError, WindowMode};
+#[cfg(any(feature = "cpu", feature = "glow"))]
 use crate::painter::Painter;
-use crate::render::{Link, Made, Reporter};
+#[cfg(feature = "cpu")]
 use crate::soft::SoftPainter;
+use crate::{
+    options::{Renderer, ShellError, WindowMode},
+    render::{Link, Made, Reporter},
+};
 
 /// The window as its own thread sees it: the painter is behind `link`.
 pub(crate) struct Gfx {
@@ -265,6 +271,7 @@ impl Gfx {
         })
     }
 
+    #[cfg(feature = "cpu")]
     fn soft(display: OwnedDisplayHandle, window: Arc<Window>, soft: Soft) -> Result<Self, ShellError> {
         let Soft {
             text,
@@ -290,12 +297,20 @@ impl Gfx {
         })
     }
 
+    #[cfg(not(feature = "cpu"))]
+    fn soft(_display: OwnedDisplayHandle, _window: Arc<Window>, soft: Soft) -> Result<Self, ShellError> {
+        let mut tried: Vec<String> = soft.attempts.iter().map(describe_attempt).collect();
+        tried.push(not_built("cpu"));
+        Err(GpuError::NoAdapter(tried.join("; ")).into())
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), ShellError> {
         self.size = (width, height);
         self.link.resize(width, height)
     }
 }
 
+#[cfg(any(feature = "cpu", feature = "wgpu"))]
 pub(crate) fn cpu_device() -> RenderDevice {
     RenderDevice {
         description: "the CPU reference renderer".to_owned(),
@@ -304,7 +319,7 @@ pub(crate) fn cpu_device() -> RenderDevice {
 }
 
 /// Why a renderer that was asked for cannot be had.
-#[cfg(not(all(feature = "wgpu", feature = "glow")))]
+#[cfg(not(all(feature = "wgpu", feature = "glow", feature = "cpu")))]
 fn not_built(feature: &str) -> String {
     format!("this build has no {feature} renderer (the cargo feature `{feature}` of zelazo-shell)")
 }

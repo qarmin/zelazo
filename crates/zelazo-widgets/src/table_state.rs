@@ -27,6 +27,13 @@ impl TableColumn {
     }
 }
 
+/// The column a cell of [`crate::Table::build_cells`] is in.
+#[derive(Clone, Copy, Debug)]
+pub struct CellAt<'a> {
+    pub index: usize,
+    pub key: &'a str,
+}
+
 /// What the user did to a table; one message type for pointer, keys and header.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TableInput {

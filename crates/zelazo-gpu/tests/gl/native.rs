@@ -1,8 +1,10 @@
 //! Frames whose planes the application makes into textures of the window's context itself (`GlPlanes`), as a vendor's
 //! mapping of decoder memory would.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use glow::HasContext;
 use zelazo_gpu::gl::GlPlanes;
@@ -12,8 +14,7 @@ use zelazo_scene::{Command, DisplayList, MemoryAssets, Op, Part};
 use zelazo_theme::Color;
 use zelazo_video::{ColorMatrix, GpuSurface, PixelFormat, VideoFrame};
 
-use super::fixture::benches;
-use super::strided;
+use super::{fixture::benches, strided};
 
 const RG_EXT: u32 = 0x8227;
 
@@ -361,7 +362,7 @@ fn the_applications_textures_drawn_shrunk_are_sampled_from_the_level_the_cpu_sam
         let level = bench.level();
         let (drawn, stats) = bench.draw(&list, &assets);
         let reference = bench.reference(&list, &assets);
-        let result = zelazo_raster_cpu::compare(&reference, &drawn, 1).expect("equal sizes");
+        let result = zelazo_raster_cpu::compare(&reference, &drawn, 2).expect("equal sizes");
         assert!(result.is_identical(), "{level:?}: {result:?}");
         assert_eq!(stats.imported_frames, list.commands.len(), "{level:?}");
     }

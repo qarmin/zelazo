@@ -3,8 +3,10 @@ use std::sync::Arc;
 use wgpu::{Adapter, Device, Instance, Queue, Surface};
 use zelazo_video::RenderDevice;
 
-use crate::error::{Attempt, GpuError};
-use crate::native::WgpuDevice;
+use crate::{
+    error::{Attempt, GpuError},
+    native::WgpuDevice,
+};
 
 /// The backends a window tries, in order, with whether the try asks for a software adapter. `WGPU_BACKEND` replaces
 /// the list with what it names, as wgpu itself would.
@@ -141,7 +143,7 @@ impl Gpu {
 
     /// Why a window drawn by this adapter would show nothing, when that is known. Vivante's EGL on Wayland
     /// (i.MX6 GC2000+) never attaches a buffer for the single-buffered window surface wgpu's GL backend makes
-    /// (`TO_REPORT.md` WG-5).
+    /// (`EXTERNAL_DEPS.md` WG-5).
     pub fn blank_window(&self) -> Option<&'static str> {
         let info = self.adapter.get_info();
         (info.backend == wgpu::Backend::Gl && info.name.to_ascii_lowercase().contains("vivante"))

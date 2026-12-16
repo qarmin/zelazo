@@ -4,23 +4,27 @@ as small damaged regions (the tiles), and the stream textures must follow the nu
 
 usage: camera_wall_e2e.py CAMERA_WALL_BINARY WORK_DIR   (DISPLAY must point at an X server without a window manager)
 """
-import os
+
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from live import fail, wait  # noqa: E402
-import live  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import live
+from live import fail, wait
+
+EXPECTED_ARGC = 3
 
 TITLE = "zelazo camera wall"
 FPS = 20
 
 
-def main(binary, work):
+def main(binary: str, work: str) -> None:
     process, call = live.launch(binary, work, "camera_wall", ["--res", "360", "--cameras", "4", "--fps", str(FPS)])
     try:
-        def shown(count):
+
+        def shown(count: int) -> bool:
             window = call("window")
             if window["presented_frames"] == 0:
                 return False
@@ -63,6 +67,6 @@ def main(binary, work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != EXPECTED_ARGC:
         fail(__doc__)
     main(sys.argv[1], sys.argv[2])

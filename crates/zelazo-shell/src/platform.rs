@@ -1,4 +1,6 @@
-use zelazo_app::{MemoryPlatform, Platform};
+use std::path::PathBuf;
+
+use zelazo_app::{MemoryPlatform, Platform, Sound};
 
 use crate::control::Control;
 
@@ -24,7 +26,9 @@ pub struct SystemPlatform {
 }
 
 enum Desktop {
+    #[cfg(feature = "clipboard")]
     Untried,
+    #[cfg(feature = "clipboard")]
     Connected(arboard::Clipboard),
     Absent,
 }
@@ -32,7 +36,10 @@ enum Desktop {
 impl SystemPlatform {
     pub fn new() -> Self {
         Self {
+            #[cfg(feature = "clipboard")]
             desktop: Desktop::Untried,
+            #[cfg(not(feature = "clipboard"))]
+            desktop: Desktop::Absent,
             fallback: MemoryPlatform::default(),
         }
     }
@@ -42,6 +49,7 @@ impl SystemPlatform {
         self.connected().is_some()
     }
 
+    #[cfg(feature = "clipboard")]
     fn connected(&mut self) -> Option<&mut arboard::Clipboard> {
         if matches!(self.desktop, Desktop::Untried) {
             self.desktop = arboard::Clipboard::new().map_or(Desktop::Absent, Desktop::Connected);
@@ -50,6 +58,12 @@ impl SystemPlatform {
             Desktop::Connected(clipboard) => Some(clipboard),
             Desktop::Untried | Desktop::Absent => None,
         }
+    }
+
+    #[cfg(not(feature = "clipboard"))]
+    #[expect(clippy::unused_self, reason = "the same signature as with the clipboard")]
+    fn connected(&mut self) -> Option<&mut ()> {
+        None
     }
 }
 
@@ -63,13 +77,49 @@ impl Platform for SystemPlatform {
     fn clipboard_text(&mut self) -> Option<String> {
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
+            #[cfg(feature = "clipboard")]
             Some(system) => system.get_text().ok().filter(|text| !text.is_empty()),
+            #[cfg(not(feature = "clipboard"))]
+            Some(()) => None,
             None => self.fallback.clipboard_text(),
         }
     }
 
+    fn clipboard_files(&mut self) -> Vec<PathBuf> {
+        match self.connected() {
+            #[cfg(feature = "clipboard")]
+            Some(system) => system.get().file_list().unwrap_or_default(),
+            #[cfg(not(feature = "clipboard"))]
+            Some(()) => Vec::new(),
+            None => self.fallback.clipboard_files(),
+        }
+    }
+
+    fn set_clipboard_files(&mut self, files: &[PathBuf]) {
+        #[cfg(feature = "clipboard")]
+        let stored = self
+            .connected()
+            .is_some_and(|system| system.set().file_list(files).is_ok());
+        #[cfg(not(feature = "clipboard"))]
+        let stored = false;
+        if !stored {
+            self.fallback.set_clipboard_files(files);
+        }
+    }
+
+    fn notify(&mut self, title: &str, body: &str) {
+        crate::desktop_services::notify(title, body);
+    }
+
+    fn play_sound(&mut self, sound: Sound) {
+        crate::desktop_services::play_sound(sound);
+    }
+
     fn set_clipboard_text(&mut self, text: &str) {
+        #[cfg(feature = "clipboard")]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
+        #[cfg(not(feature = "clipboard"))]
+        let stored = false;
         if !stored {
             // The desktop refused, so from now on this process is the only place the text is.
             self.desktop = Desktop::Absent;
@@ -103,8 +153,6 @@ fn uses_memory(kind: PlatformKind, env: Option<&str>, control: Option<&Control>)
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     #[test]

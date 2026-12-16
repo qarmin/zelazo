@@ -2,17 +2,18 @@
 //! the way from where it was towards the new transform, on the clock the animator is given; one that appears with a
 //! transform to enter from moves from there.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use zelazo_ir::NodeKey;
 use zelazo_layout::Rect;
 use zelazo_theme::Motion;
 
-use crate::animate::{FRAME_MS, progress};
-use crate::list::DisplayList;
-use crate::op::Command;
-use crate::transform::{Similarity, moved_clip};
+use crate::{
+    animate::{FRAME_MS, progress},
+    list::DisplayList,
+    op::Command,
+    transform::{Similarity, moved_clip},
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Track {
@@ -165,6 +166,10 @@ fn onto(from: Rect, to: Rect) -> Similarity {
 
 /// Draws the commands of the nodes in `keys` moved by `(x, y)`, the clips inside the moved part moving with them and
 /// `clip_above`, which holds it from outside, staying: the content of a scrolling box pulled past its end.
+#[expect(
+    clippy::implicit_hasher,
+    reason = "node keys are always collected into the default hasher"
+)]
 pub fn shift_commands(
     list: &mut DisplayList,
     keys: &std::collections::HashSet<NodeKey>,

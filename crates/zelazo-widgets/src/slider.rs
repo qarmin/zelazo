@@ -1,9 +1,10 @@
-use std::ops::RangeInclusive;
-use std::sync::Arc;
+use std::{ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, EventData, Handler, Key};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Dimension, Edges, EventKind, LayoutStyle, NodeKey, Position, Role, Size, State, Value};
+use zelazo_ir::{
+    Dimension, Edges, EventKind, LayoutStyle, NodeKey, Position, Role, Size, State, Value,
+    tokens::{color, radius},
+};
 
 use crate::style::boxed;
 

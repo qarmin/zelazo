@@ -156,13 +156,11 @@ impl DmaBufImporter {
             let image = self
                 .attributes(side, code, std::slice::from_ref(plane), dma_buf.modifier)
                 .and_then(|attributes| self.image(gl, glow::TEXTURE_2D, &attributes));
-            match image {
-                Some(texture) => textures.push((texture, side)),
-                None => {
-                    Self::release(gl, textures);
-                    return None;
-                }
-            }
+            let Some(texture) = image else {
+                Self::release(gl, textures);
+                return None;
+            };
+            textures.push((texture, side));
         }
         Some(textures)
     }

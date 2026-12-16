@@ -6,20 +6,23 @@ use zelazo_ir::{Code, Diagnostic};
 use zelazo_theme::ThemeChoice;
 
 use super::{App, Delivered, MAX_SETTLE_ROUNDS, Runtime};
-use crate::inbox::Inbox;
-use crate::log::Source;
-use crate::task::Effect;
-use crate::timer::{self, Timer, TimerClock};
+use crate::{
+    inbox::Inbox,
+    log::Source,
+    task::Effect,
+    timer::{self, Timer, TimerClock},
+};
 
 impl<A: App> Runtime<A> {
     /// Delivers what is sent to `inbox` from now on with every `pump`, before the results of tasks.
     pub fn listen(&mut self, inbox: &Inbox<A::Msg>) {
-        self.inbox = Some(inbox.clone());
+        self.inbox = inbox.clone();
     }
 
-    /// The inbox this runtime listens to, for a window to wake on.
-    pub fn inbox(&self) -> Option<&Inbox<A::Msg>> {
-        self.inbox.as_ref()
+    /// The inbox this runtime listens to, for a window to wake on and for threads of the application to send to: one
+    /// is made with the runtime, so no inbox has to exist before `run_app` (take it in its `prepare` closure).
+    pub fn inbox(&self) -> &Inbox<A::Msg> {
+        &self.inbox
     }
 
     /// Applies the results of finished tasks, in the order the executor reports them; returns how many messages that was.
@@ -34,10 +37,12 @@ impl<A: App> Runtime<A> {
         let mut applied = self.fire_timers() + usize::from(woke);
         // Results that arrive together are shown together: no event can reach a view built between them.
         let mut delivered = Delivered::default();
-        for msg in self.inbox.as_ref().map_or_default(Inbox::take) {
+        // Taken after the poll, so what a finished stream sent comes before its last message.
+        let finished = self.executor.poll();
+        for msg in self.inbox.take() {
             delivered.add(self.update_only(msg, Source::Inbox));
         }
-        for completed in self.executor.poll() {
+        for completed in finished {
             match completed {
                 Ok(msg) => delivered.add(self.update_only(msg, Source::Task)),
                 Err(panic) => {
@@ -96,7 +101,7 @@ impl<A: App> Runtime<A> {
     }
 
     /// Updates the application without building its view; returns the theme an effect asked for.
-    fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
+    pub(super) fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
         self.log.push(self.clock.now_ms(), source, msg.clone());
         let task = crate::hot::update(&mut self.app, msg);
         let (jobs, effects) = task.into_parts();
@@ -108,6 +113,11 @@ impl<A: App> Runtime<A> {
                     let text = self.platform.clipboard_text();
                     self.executor.spawn(Box::new(move || answer(text)));
                 }
+                Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
+                Effect::ReadClipboardFiles(answer) => {
+                    let files = self.platform.clipboard_files();
+                    self.executor.spawn(Box::new(move || answer(files)));
+                }
                 Effect::After { delay_ms, msg, name } => {
                     let clock = TimerClock::Due(self.clock.now_ms().saturating_add(delay_ms));
                     timer::set(&mut self.timers, Timer { name, clock, msg });
@@ -116,6 +126,14 @@ impl<A: App> Runtime<A> {
                 Effect::SetTheme(next) => theme = Some(*next),
                 Effect::Typed(typed) => self.typed.push_back(typed),
                 Effect::WindowPicture(answer) => self.pictures.push(answer),
+                Effect::SetTitle(title) => self.title = Some(title),
+                Effect::SetZoom(factor) => self.zoom = Some(factor),
+                Effect::Notify { title, body } => self.platform.notify(&title, &body),
+                Effect::PlaySound(sound) => self.platform.play_sound(sound),
+                Effect::Stream(work) => {
+                    let sender = self.inbox.sender();
+                    self.executor.spawn(Box::new(move || work(sender)));
+                }
             }
         }
         for job in jobs {

@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use parley::fontique::{Collection, GenericFamily};
 use zelazo_theme::FontFamily as ThemeFamily;
 
@@ -14,7 +16,7 @@ pub struct EmbeddedFont {
     pub weight: u16,
 }
 
-/// The family and weight are stated here because the SemiBold file names itself "Noto Sans SemiBold", a family of its own.
+/// The family and weight are stated here because the `SemiBold` file names itself "Noto Sans `SemiBold`", a family of its own.
 pub const EMBEDDED: [EmbeddedFont; 3] = [
     EmbeddedFont {
         bytes: NOTO_SANS_REGULAR,
@@ -43,10 +45,10 @@ pub(crate) fn family_css(family: &ThemeFamily, added: &[String]) -> String {
     };
     let mut css = format!("'{first}'");
     for name in added {
-        css.push_str(&format!(", '{}'", name.replace('\'', "")));
+        let _ = write!(css, ", '{}'", name.replace('\'', ""));
     }
     if first != SANS_FAMILY && !matches!(family, ThemeFamily::Mono) {
-        css.push_str(&format!(", '{SANS_FAMILY}'"));
+        let _ = write!(css, ", '{SANS_FAMILY}'");
     }
     css
 }

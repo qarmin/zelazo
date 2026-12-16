@@ -4,12 +4,12 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key};
-use zelazo_ir::tokens::radius;
-use zelazo_ir::{Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, State, Style, Token, Value};
+use zelazo_ir::{
+    Dimension, Edges, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style, Token, Value, tokens::radius,
+};
 use zelazo_theme::Color;
 
-use crate::color_picker::ColorInput;
-use crate::style::token;
+use crate::{color_picker::ColorInput, style::token};
 
 pub const SQUARE_WIDTH: f32 = 240.0;
 pub const SQUARE_HEIGHT: f32 = 140.0;
@@ -74,7 +74,7 @@ fn fill_parent(left: f32, width: f32, height: f32) -> LayoutStyle {
     }
 }
 
-fn marker<Msg>(key: String, left: f32, top: f32, width: f32, height: f32) -> Element<Msg> {
+fn marker<Msg>(key: NodeKey, left: f32, top: f32, width: f32, height: f32) -> Element<Msg> {
     let mut layout = fill_parent(left, width, height);
     layout.inset.top = Some(top);
     Element::container(key).layout(layout).style(Style {
@@ -103,7 +103,7 @@ pub fn shade_square<Msg: 'static>(
     let (on_down, on_drag, on_key) = (Arc::clone(&on_input), Arc::clone(&on_input), on_input);
     let (x, y) = (saturation * SQUARE_WIDTH, (1.0 - value) * SQUARE_HEIGHT);
     let layer = |part: &str, from: &str, to: &str, vertical: bool| {
-        Element::gradient(format!("{key}-{part}"), from, to, vertical)
+        Element::gradient(NodeKey::formatted(format_args!("{key}-{part}")), from, to, vertical)
             .layout(fill_parent(0.0, SQUARE_WIDTH, SQUARE_HEIGHT))
             .style(Style {
                 radius: Some(token(radius::SM)),
@@ -148,7 +148,7 @@ pub fn shade_square<Msg: 'static>(
         .child(layer("hue", "#ffffff", &pure, false))
         .child(layer("dark", "#00000000", "#000000", true))
         .child(marker(
-            format!("{key}-marker"),
+            NodeKey::joined(key, "-marker"),
             x.clamp(MARKER / 2.0, SQUARE_WIDTH - MARKER / 2.0) - MARKER / 2.0,
             y.clamp(MARKER / 2.0, SQUARE_HEIGHT - MARKER / 2.0) - MARKER / 2.0,
             MARKER,
@@ -156,7 +156,7 @@ pub fn shade_square<Msg: 'static>(
         ))
 }
 
-/// Every hue left to right; press, drag or the arrow keys (one degree a step, ten with PageUp and PageDown) pick one.
+/// Every hue left to right; press, drag or the arrow keys (one degree a step, ten with `PageUp` and `PageDown`) pick one.
 pub fn hue_strip<Msg: 'static>(
     key: &str,
     name: &str,
@@ -166,7 +166,7 @@ pub fn hue_strip<Msg: 'static>(
     let at = |x: f32| ColorInput::Hue(((x / SQUARE_WIDTH).clamp(0.0, 1.0) * 360.0).round() as u16 % 360);
     let (on_down, on_drag, on_key) = (Arc::clone(&on_input), Arc::clone(&on_input), on_input);
     let colors = Element::gradient_through(
-        format!("{key}-colors"),
+        NodeKey::joined(key, "-colors"),
         HUE_STOPS.iter().map(|stop| Token::new(*stop)).collect(),
         0.0,
     )
@@ -207,7 +207,7 @@ pub fn hue_strip<Msg: 'static>(
         })
         .child(colors)
         .child(marker(
-            format!("{key}-marker"),
+            NodeKey::joined(key, "-marker"),
             (hue / 360.0 * SQUARE_WIDTH - 2.0).clamp(0.0, SQUARE_WIDTH - 4.0),
             0.0,
             4.0,

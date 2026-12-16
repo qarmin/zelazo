@@ -1,8 +1,7 @@
 //! The numbers behind the motion sentences of a screen, for a plot: per node and channel that differ between two
 //! tapes, its value at every moment on both sides.
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use serde::{Deserialize, Serialize};
 

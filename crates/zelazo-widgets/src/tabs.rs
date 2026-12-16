@@ -1,10 +1,15 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Role, Size, State, Token};
+use zelazo_ir::{
+    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Role, Size, State, Token,
+    tokens::{color, radius},
+};
 
-use crate::style::boxed;
+use crate::{
+    icons::{Glyph, glyph},
+    style::boxed,
+};
 
 type Pick<Msg> = Arc<dyn Fn(usize) -> Msg + Send + Sync>;
 
@@ -16,7 +21,15 @@ pub struct Tabs<'a> {
     labels: Vec<String>,
     selected: usize,
     disabled: bool,
+    icons: Vec<Option<String>>,
 }
+
+/// The size of the icon before a tab's label.
+const TAB_ICON: f32 = 16.0;
+
+/// A close button is as tall as its glyph.
+const TAB_CLOSE: f32 = 20.0;
+const TAB_CLOSE_GLYPH: f32 = 14.0;
 
 pub fn tabs<'a>(
     cx: &'a ViewCx,
@@ -30,6 +43,7 @@ pub fn tabs<'a>(
         labels: labels.into_iter().map(Into::into).collect(),
         selected,
         disabled: false,
+        icons: Vec::new(),
     }
 }
 
@@ -41,27 +55,68 @@ impl Tabs<'_> {
         self
     }
 
+    /// The image source of the icon before each tab's label, in the order of the tabs; `None` or a missing entry
+    /// leaves a tab without one.
+    #[must_use]
+    pub fn icons(mut self, sources: impl IntoIterator<Item = Option<impl Into<String>>>) -> Self {
+        self.icons = sources.into_iter().map(|source| source.map(Into::into)).collect();
+        self
+    }
+
+    /// Only the row of tabs, with no panel under it, for tabs that switch something else (the files of an editor);
+    /// pressing tab `i` sends `map(i)`.
+    pub fn bar<Msg: 'static>(self, map: impl Fn(usize) -> Msg + Send + Sync + 'static) -> Element<Msg> {
+        self.tab_list(&(Arc::new(map) as Pick<Msg>), None)
+    }
+
+    /// Like [`Self::bar`], with a close button (`{key}-tab-{i}-close`) on every tab that sends `close(i)`.
+    pub fn closable_bar<Msg: 'static>(
+        self,
+        map: impl Fn(usize) -> Msg + Send + Sync + 'static,
+        close: impl Fn(usize) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        self.tab_list(&(Arc::new(map) as Pick<Msg>), Some(&(Arc::new(close) as Pick<Msg>)))
+    }
+
     /// Finishes the widget around `content`; pressing tab `i` sends `map(i)`.
     pub fn on_select<Msg: 'static>(
         self,
         content: Element<Msg>,
         map: impl Fn(usize) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        let pick: Pick<Msg> = Arc::new(map);
+        let list = self.tab_list(&(Arc::new(map) as Pick<Msg>), None);
+        self.with_panel(list, content)
+    }
+
+    /// Like [`Self::on_select`], with a close button on every tab that sends `close(i)`.
+    pub fn on_select_closable<Msg: 'static>(
+        self,
+        content: Element<Msg>,
+        map: impl Fn(usize) -> Msg + Send + Sync + 'static,
+        close: impl Fn(usize) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        let list = self.tab_list(&(Arc::new(map) as Pick<Msg>), Some(&(Arc::new(close) as Pick<Msg>)));
+        self.with_panel(list, content)
+    }
+
+    fn tab_list<Msg: 'static>(&self, pick: &Pick<Msg>, close: Option<&Pick<Msg>>) -> Element<Msg> {
         let tab_row: Vec<Element<Msg>> = self
             .labels
             .iter()
             .enumerate()
-            .map(|(index, label)| self.tab(index, label, &pick))
+            .map(|(index, label)| self.tab(index, label, pick, close))
             .collect();
-        let list = Element::new(format!("{}-tabs", self.key), Role::TabList)
+        Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
             .named(self.key.to_owned())
             .layout(LayoutStyle {
                 gap: self.cx.space(Space::Xs),
                 ..LayoutStyle::default()
             })
-            .with_children(tab_row);
-        let panel = Element::new(format!("{}-panel", self.key), Role::TabPanel)
+            .with_children(tab_row)
+    }
+
+    fn with_panel<Msg: 'static>(self, list: Element<Msg>, content: Element<Msg>) -> Element<Msg> {
+        let panel = Element::new(NodeKey::joined(self.key, "-panel"), Role::TabPanel)
             .named(self.labels.get(self.selected).cloned().unwrap_or_default())
             .layout(LayoutStyle {
                 padding: Edges::all(self.cx.space(Space::Lg)),
@@ -79,7 +134,13 @@ impl Tabs<'_> {
             .with_children([list, panel])
     }
 
-    fn tab<Msg: 'static>(&self, index: usize, label: &str, pick: &Pick<Msg>) -> Element<Msg> {
+    fn tab<Msg: 'static>(
+        &self,
+        index: usize,
+        label: &str,
+        pick: &Pick<Msg>,
+        close: Option<&Pick<Msg>>,
+    ) -> Element<Msg> {
         let selected = index == self.selected;
         let mut style = if selected {
             boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM)
@@ -94,9 +155,9 @@ impl Tabs<'_> {
         } else {
             color::ON_SURFACE_MUTED
         }));
-        let key = format!("{}-tab-{index}", self.key);
+        let key = NodeKey::formatted(format_args!("{}-tab-{index}", self.key));
         let pick = Arc::clone(pick);
-        Element::new(key.as_str(), Role::Tab)
+        Element::new(key.clone(), Role::Tab)
             .named(label.to_owned())
             .state(State {
                 selected,
@@ -110,18 +171,55 @@ impl Tabs<'_> {
                     height: Dimension::Px(self.cx.controls().height),
                 },
                 align_items: Align::Center,
+                gap: self.cx.space(Space::Sm),
                 ..LayoutStyle::default()
             })
             .style(style)
-            .child(Element::text(format!("{key}-label"), label.to_owned()))
+            .with_children(self.icon(key.as_str(), index))
+            .child(Element::text(NodeKey::joined(key.as_str(), "-label"), label.to_owned()))
+            .with_children(close.map(|close| Self::close_button(key.as_str(), label, index, close)))
             .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press)
+    }
+}
+
+impl Tabs<'_> {
+    fn icon<Msg>(&self, key: &str, index: usize) -> Option<Element<Msg>> {
+        let source = self.icons.get(index)?.as_ref()?;
+        Some(
+            Element::image(NodeKey::joined(key, "-icon"), source.clone()).layout(LayoutStyle {
+                size: Size {
+                    width: Dimension::Px(TAB_ICON),
+                    height: Dimension::Px(TAB_ICON),
+                },
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            }),
+        )
+    }
+
+    fn close_button<Msg: 'static>(key: &str, label: &str, index: usize, close: &Pick<Msg>) -> Element<Msg> {
+        let close = Arc::clone(close);
+        Element::new(NodeKey::joined(key, "-close"), Role::Button)
+            .named(format!("Close {label}"))
+            .layout(LayoutStyle {
+                size: Size {
+                    width: Dimension::Px(TAB_CLOSE),
+                    height: Dimension::Px(TAB_CLOSE),
+                },
+                shrink: 0.0,
+                justify: zelazo_ir::Justify::Center,
+                align_items: Align::Center,
+                ..LayoutStyle::default()
+            })
+            .style(boxed(color::GHOST, None, radius::SM))
+            .child(glyph(&format!("{key}-close-mark"), Glyph::Close, TAB_CLOSE_GLYPH))
+            .on_press(close(index))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use zelazo_app::EventData;
-    use zelazo_ir::NodeKey;
 
     use super::*;
 

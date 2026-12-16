@@ -1,6 +1,5 @@
 use zelazo_app::{Key, Modifiers};
-use zelazo_example_canvas_graph::graph::Graph;
-use zelazo_example_canvas_graph::{Editor, run};
+use zelazo_example_canvas_graph::{Editor, graph::Graph, run};
 use zelazo_ir::Primitive;
 use zelazo_test::{Harness, Selector};
 

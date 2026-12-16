@@ -58,7 +58,10 @@ fn the_arrows_on_a_focused_option_choose_its_neighbours_and_stop_at_the_ends() {
     ] {
         assert_eq!(h.press_key(key, Modifiers::NONE).unwrap(), expected, "{key:?}");
     }
-    assert_eq!(h.runtime().ui().focus.as_ref().map(|key| key.as_str()), Some("size-0"));
+    assert_eq!(
+        h.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
+        Some("size-0")
+    );
 }
 
 #[test]
@@ -70,7 +73,10 @@ fn space_chooses_the_focused_option_and_tab_goes_through_the_options() {
         KeyOutcome::Message(Msg::Size(1))
     );
     h.press_key(Key::Tab, Modifiers::NONE).unwrap();
-    assert_eq!(h.runtime().ui().focus.as_ref().map(|key| key.as_str()), Some("size-2"));
+    assert_eq!(
+        h.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
+        Some("size-2")
+    );
 }
 
 #[test]

@@ -1,16 +1,21 @@
 //! A backdrop: what the commands before it drew, blurred by a gaussian in two passes (across, then down), each
 //! rounded to whole levels as the GPU's 8-bit textures between its passes round, and painted in its rounded box.
 
-use tiny_skia::{FillRule, FilterQuality, Paint, Pattern, Pixmap, SpreadMode, Transform};
+use std::sync::Arc;
+
+use vello_cpu::Pixmap;
 use zelazo_layout::Rect;
 use zelazo_scene::{DisplayList, MAX_BACKDROP_BLUR, Op, Radii, backdrop_reach};
 use zelazo_theme::Color as ThemeColor;
 
-use crate::CpuRenderer;
-use crate::bounds::KeptBounds;
-use crate::clip::Clip;
-use crate::renderer::{Pass, Surface, clear_region};
-use crate::shapes::rounded_corners;
+use crate::{
+    CpuRenderer,
+    bounds::KeptBounds,
+    canvas::Canvas,
+    paths::rounded_corners,
+    pixel::new_pixmap,
+    renderer::{Pass, Surface, clear_region},
+};
 
 /// Whole pixels of a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,8 +80,8 @@ pub(crate) fn blurred(under: &Pixmap, shown: Area, blur: f32) -> Option<Pixmap> 
     let (sigma, reach) = kernel(blur);
     let weights = weights(sigma, reach);
     let total: f32 = weights.iter().sum();
-    let (width, height) = (under.width() as i32, under.height() as i32);
-    let texels = under.data().as_chunks::<4>().0;
+    let (width, height) = (i32::from(under.width()), i32::from(under.height()));
+    let texels = under.data_as_u8_slice().as_chunks::<4>().0;
     let level = |sum: f32| round_level(sum / total);
     // Across: the rows the downward pass reads, the columns of `shown`.
     let (top, bottom) = ((shown.y as i32 - reach).max(0), (shown.y + shown.height) as i32 + reach);
@@ -103,12 +108,15 @@ pub(crate) fn blurred(under: &Pixmap, shown: Area, blur: f32) -> Option<Pixmap> 
             *pixel = sums.map(|sum| f32::from(level(sum)));
         }
     }
-    let mut out = Pixmap::new(shown.width, shown.height)?;
+    let mut out = new_pixmap(shown.width, shown.height)?;
     let last_row = rows.max(1) as i32 - 1;
     let mut sums = vec![[0.0_f32; 4]; columns];
-    for (row, target) in
-        (0..shown.height as i32).zip(out.data_mut().as_chunks_mut::<4>().0.chunks_exact_mut(columns.max(1)))
-    {
+    for (row, target) in (0..shown.height as i32).zip(
+        out.data_as_u8_slice_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .chunks_exact_mut(columns.max(1)),
+    ) {
         let y = shown.y as i32 + row;
         sums.fill([0.0; 4]);
         for (tap, weight) in (-reach..=reach).zip(&weights) {
@@ -127,6 +135,7 @@ pub(crate) fn blurred(under: &Pixmap, shown: Area, blur: f32) -> Option<Pixmap> 
             *pixel = sum.map(level);
         }
     }
+    out.recompute_may_have_transparency();
     Some(out)
 }
 
@@ -137,14 +146,15 @@ fn tinted(pixmap: &mut Pixmap, tint: ThemeColor) {
     }
     let alpha = f32::from(tint.a) / 255.0;
     let factors = [tint.r, tint.g, tint.b, u8::MAX].map(|channel| f32::from(channel) / 255.0 * alpha);
-    for pixel in pixmap.data_mut().as_chunks_mut::<4>().0 {
+    for pixel in pixmap.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
         for (channel, factor) in pixel.iter_mut().zip(factors) {
             *channel = round_level(f32::from(*channel) * factor);
         }
     }
+    pixmap.recompute_may_have_transparency();
 }
 
-/// `value.round()` clamped to a level, for a value of zero or more, without the `roundf` call baseline x86_64 makes:
+/// `value.round()` clamped to a level, for a value of zero or more, without the `roundf` call baseline `x86_64` makes:
 /// the fraction left by truncation is exact below 2^23.
 fn round_level(value: f32) -> u8 {
     let whole = value.min(255.0) as u32;
@@ -152,29 +162,12 @@ fn round_level(value: f32) -> u8 {
 }
 
 /// `blurred`, the pixels of `shown`, painted in `rect` with its rounded corners, over what `surface` has there.
-pub(crate) fn paint(surface: &mut Surface<'_>, blurred: &Pixmap, shown: Area, (rect, radii): (Rect, Radii)) {
-    let Some(path) = rounded_corners(rect, radii) else {
-        return;
-    };
-    let paint = Paint {
-        shader: Pattern::new(
-            blurred.as_ref(),
-            SpreadMode::Pad,
-            FilterQuality::Nearest,
-            1.0,
-            Transform::from_translate(shown.x as f32, shown.y as f32),
-        ),
-        anti_alias: true,
-        force_hq_pipeline: true,
-        ..Paint::default()
-    };
-    surface.pixmap.fill_path(
-        &path,
-        &paint,
-        FillRule::Winding,
-        Transform::identity(),
-        surface.clip.mask_for(rect),
-    );
+pub(crate) fn paint(surface: &mut Surface<'_>, blurred: Pixmap, shown: Area, (rect, radii): (Rect, Radii)) {
+    if let Some(path) = rounded_corners(rect, radii) {
+        surface
+            .canvas
+            .fill_path_with_pixels(&path, &Arc::new(blurred), (shown.x as i32, shown.y as i32));
+    }
 }
 
 impl CpuRenderer {
@@ -199,8 +192,13 @@ impl CpuRenderer {
         else {
             return;
         };
-        let size = (surface.pixmap.width(), surface.pixmap.height());
-        let visible = surface.clip.rect().map_or(Some(rect), |clip| clip.intersect(rect));
+        let size = surface.size();
+        let visible = surface
+            .canvas
+            .clip()
+            .rect()
+            .map_or(Some(rect), |clip| clip.intersect(rect))
+            .and_then(|visible| surface.region.map_or(Some(visible), |region| visible.intersect(region)));
         let Some(shown) = visible.and_then(|visible| Area::around(visible, size)) else {
             return;
         };
@@ -208,23 +206,28 @@ impl CpuRenderer {
             return;
         };
         let mut under = match self.spare_under.take() {
-            Some(under) if (under.width(), under.height()) == size => under,
-            _ => match Pixmap::new(size.0, size.1) {
+            Some(under) if (u32::from(under.width()), u32::from(under.height())) == size => under,
+            _ => match new_pixmap(size.0, size.1) {
                 Some(under) => under,
                 None => return,
             },
         };
-        clear_region(&mut under, read.rect(), pass.background);
+        let read = read.rect();
+        clear_region(&mut under, read, pass.background);
+        let mut canvas = self.spare_canvas.take().unwrap_or_else(|| Canvas::new(self.level));
+        canvas.begin_region(read, size);
         let mut below = Surface {
             pixmap: &mut under,
-            clip: Clip::reusing(None),
-            region: Some(read.rect()),
+            canvas: &mut canvas,
+            region: Some(read),
         };
         self.draw_range(&mut below, (list, bounds), pass, 0..index);
+        below.sync();
         if let Some(mut blurred) = blurred(&under, shown, blur) {
             tinted(&mut blurred, tint);
-            paint(surface, &blurred, shown, (rect, radii));
+            paint(surface, blurred, shown, (rect, radii));
         }
+        self.spare_canvas = Some(canvas);
         self.spare_under = Some(under);
     }
 }
@@ -235,8 +238,8 @@ mod tests {
 
     #[test]
     fn a_flat_color_stays_itself_and_an_edge_spreads_over_the_reach() {
-        let mut under = Pixmap::new(40, 10).unwrap();
-        under.fill(tiny_skia::Color::from_rgba8(200, 100, 50, 255));
+        let mut under = Pixmap::new(40, 10);
+        crate::pixel::fill_pixmap(&mut under, [200, 100, 50, 255]);
         let shown = Area {
             x: 5,
             y: 2,
@@ -245,21 +248,19 @@ mod tests {
         };
         let flat = blurred(&under, shown, 2.0).unwrap();
         assert!(
-            flat.data()
+            flat.data_as_u8_slice()
                 .as_chunks::<4>()
                 .0
                 .iter()
                 .all(|pixel| *pixel == [200, 100, 50, 255])
         );
-        let half = Rect::new(20.0, 0.0, 20.0, 10.0);
-        let mut paint = Paint::default();
-        paint.set_color_rgba8(0, 0, 0, 255);
-        under.fill_rect(
-            tiny_skia::Rect::from_xywh(half.x, half.y, half.width, half.height).unwrap(),
-            &paint,
-            Transform::identity(),
-            None,
-        );
+        for row in under.data_as_u8_slice_mut().as_chunks_mut::<{ 40 * 4 }>().0 {
+            row[20 * 4..]
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .for_each(|pixel| pixel.copy_from_slice(&[0, 0, 0, 255]));
+        }
         let edge = Area {
             x: 10,
             y: 0,
@@ -267,7 +268,7 @@ mod tests {
             height: 10,
         };
         let spread = blurred(&under, edge, 2.0).unwrap();
-        let red = |x: u32| spread.pixel(x - 10, 5).unwrap().demultiply().red();
+        let red = |x: u32| spread.data_as_u8_slice()[((5 * 20 + (x - 10)) * 4) as usize];
         assert_eq!((red(10), red(29)), (200, 0), "beyond the reach of the edge");
         assert!(
             red(19) > 100 && red(19) < 200 && red(20) > 0 && red(20) < 100,

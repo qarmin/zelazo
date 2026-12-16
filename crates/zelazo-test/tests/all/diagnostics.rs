@@ -46,7 +46,7 @@ fn covered_by_names_what_hides_a_node() {
     let mut h = Harness::new(Overlap).size(200, 200);
     let tree = h.tree().unwrap();
     assert_eq!(
-        node(&tree, "under").covered_by.as_ref().map(|k| k.as_str()),
+        node(&tree, "under").covered_by.as_ref().map(zelazo_ir::NodeKey::as_str),
         Some("over")
     );
     assert_eq!(node(&tree, "over").covered_by, None);

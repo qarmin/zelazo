@@ -2,8 +2,7 @@
 //! name, each already laid over the window's theme: colors, shadows, the scheme, the text raster and the focus ring
 //! come from it, sizes, spacing, radii, type and motion stay the window's, so the layout does not change.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use crate::Theme;
 

@@ -5,35 +5,59 @@ For each scenario the frontends run on a private Xvfb (default backend lavapipe)
 `--wait` seconds in, and benchmarks/shots/<scenario>/<frontend>.png plus a contact sheet benchmarks/shots/<scenario>.png
 (ImageMagick `import` and `montage`) are written. Look at the sheet before trusting a comparison of the numbers.
 """
+
 import argparse
 import pathlib
 import subprocess
 import sys
 import time
+from typing import Any
+
+from frontends import Frontend
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import run  # noqa: E402
-from frontends import FRONTENDS, ROOT  # noqa: E402
+import run
+from frontends import FRONTENDS, ROOT
 
 DEFAULT = ["ui_spot_100", "cost_slider", "cost_textedit", "cost_combo", "card_spot_500"]
 
 
-def shoot(frontend, backend, scenario, display, wait, target):
+def shoot(frontend: Frontend, backend: str, scenario: str, display: str, wait: float, target: Any) -> bool:
     out = ROOT / "tmp/benchmark/raw" / f"shot-{frontend.name}-{scenario}.json"
     command = frontend.command(scenario, backend, wait + 4, out)
-    process = subprocess.Popen(command, env=run.environment(frontend, backend, display), cwd=ROOT,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen(
+        command,
+        env=run.environment(frontend, backend, display),
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     try:
         time.sleep(wait)
-        done = subprocess.run(["magick", "import", "-display", display, "-window", "root", "-crop", "1600x900+0+0", "+repage",
-                               str(target)], capture_output=True, text=True)
+        done = subprocess.run(
+            [
+                "magick",
+                "import",
+                "-display",
+                display,
+                "-window",
+                "root",
+                "-crop",
+                "1600x900+0+0",
+                "+repage",
+                str(target),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         return done.returncode == 0
     finally:
         process.kill()
         process.wait()
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", action="append", default=[])
     parser.add_argument("--frontend", action="append", default=[])
@@ -63,7 +87,9 @@ def main():
             if made:
                 labelled = [part for name, target in made for part in ("-label", name, str(target))]
                 sheet = root / f"{scenario}.png"
-                subprocess.run(["montage", *labelled, "-tile", "3x", "-geometry", "800x450+4+4", str(sheet)], check=False)
+                subprocess.run(
+                    ["montage", *labelled, "-tile", "3x", "-geometry", "800x450+4+4", str(sheet)], check=False
+                )
                 print(f"  sheet: {sheet}")
     finally:
         xvfb.kill()

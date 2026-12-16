@@ -5,15 +5,19 @@
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
-use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
+use vello_cpu::{kurbo::Affine, peniko::ImageQuality};
 use zelazo_ir::{Diagnostics, NodeKey};
 use zelazo_layout::Rect;
 use zelazo_scene::{Assets, Command, DisplayList, Op, Rgba8Image, Similarity};
 use zelazo_text::SharedText;
 use zelazo_theme::Color;
 
-use crate::frame::MAX_SIDE;
-use crate::renderer::CpuRenderer;
+use crate::{
+    canvas::Canvas,
+    frame::MAX_SIDE,
+    pixel::{demultiply, new_pixmap},
+    renderer::CpuRenderer,
+};
 
 struct Kept {
     hash: u64,
@@ -96,8 +100,7 @@ fn draw_turned(
         .iter()
         .filter_map(|command| command.bounds())
         .reduce(zelazo_scene::union)?;
-    // A pixel of nothing around the layer, which bilinear sampling blends its edges into: tiny-skia draws a pixmap
-    // without smoothing the edges of its quad.
+    // A pixel of nothing around the layer, which bilinear sampling blends its edges into.
     let (left, top) = (held.x.floor() - 1.0, held.y.floor() - 1.0);
     let upright_width = side(held.right().ceil() + 1.0 - left)?;
     let upright_height = side(held.bottom().ceil() + 1.0 - top)?;
@@ -112,22 +115,20 @@ fn draw_turned(
     let drawn = upright
         .render(&list, upright_width, upright_height, Color::rgba(0, 0, 0, 0), assets)
         .ok()?;
-    let mut turned = Pixmap::new(width, height)?;
-    let paint = PixmapPaint {
-        quality: FilterQuality::Bilinear,
-        ..PixmapPaint::default()
-    };
-    let place = Transform::from_translate(left, top)
-        .post_concat(Transform::from_rotate_at(angle, x, y))
-        .post_translate(-rect.x, -rect.y);
-    turned.draw_pixmap(0, 0, drawn.frame.pixmap().as_ref(), &paint, place, None);
+    let mut turned = new_pixmap(width, height)?;
+    let place = Affine::translate((-f64::from(rect.x), -f64::from(rect.y)))
+        * Affine::rotate_about(f64::from(angle).to_radians(), (f64::from(x), f64::from(y)))
+        * Affine::translate((f64::from(left), f64::from(top)));
+    let mut canvas = Canvas::new(upright.level());
+    canvas.begin_surface((width, height));
+    canvas.draw_image(&Arc::new(drawn.frame.pixmap().clone()), place, ImageQuality::Medium);
+    canvas.flush(&mut turned);
     let data = turned
-        .pixels()
+        .data_as_u8_slice()
+        .as_chunks::<4>()
+        .0
         .iter()
-        .flat_map(|pixel| {
-            let straight = pixel.demultiply();
-            [straight.red(), straight.green(), straight.blue(), straight.alpha()]
-        })
+        .flat_map(|pixel| demultiply(*pixel))
         .collect();
     Some((Rgba8Image { width, height, data }, drawn.diagnostics))
 }

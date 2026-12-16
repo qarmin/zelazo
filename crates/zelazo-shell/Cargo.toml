@@ -7,20 +7,32 @@ authors = ["Rafał Mikrut"]
 publish = false
 
 [features]
-default = ["wgpu", "glow", "wayland-csd", "live"]
+default = ["wgpu", "glow", "cpu", "clipboard", "x11", "wayland", "wayland-csd", "system-fonts", "jpeg", "tiff", "live"]
 # `set` of a node over the control protocol (zelazo-protocol's feature of the same name).
 live = ["zelazo-protocol/live"]
 # Screen readers and other assistive technologies through AccessKit (AT-SPI over D-Bus on Linux, pure Rust). Off by
 # default: on Linux it adds about 2.5 MB of D-Bus code to the binary; `tree.json`, roles and names exist without it.
 accessibility = ["dep:accesskit", "dep:accesskit_winit"]
-# The renderers a build has; the CPU renderer is always there. `Renderer::Auto` and `ZELAZO_RENDERER` choose among
+# The system clipboard through arboard; without it copy and paste stay inside the process (`MemoryPlatform`).
+clipboard = ["dep:arboard"]
+# The display servers a Linux build can talk to; each also pulls its softbuffer and winit support.
+x11 = ["winit/x11", "softbuffer?/x11", "softbuffer?/x11-dlopen"]
+wayland = ["winit/wayland", "winit/wayland-dlopen", "softbuffer?/wayland", "softbuffer?/wayland-dlopen"]
+# The system's fonts as a fallback for glyphs the built-in fonts lack (CJK, emoji); fontconfig is loaded at run time.
+system-fonts = ["zelazo-text/system-fonts"]
+# Decoders of JPEG and TIFF files for `SharedAssets::replace_file` (PNG is always there).
+jpeg = ["zelazo-raster-cpu/jpeg"]
+tiff = ["zelazo-raster-cpu/tiff"]
+# The renderers a build has; at least one of `wgpu`, `glow` and `cpu` is required. `Renderer::Auto` and `ZELAZO_RENDERER` choose among
 # what is built, and asking for one that is not fails the window with an error that names the feature.
+# `cpu` is the reference renderer straight into the window buffer through softbuffer, and the last resort when no GPU works.
 wgpu = ["zelazo-gpu/wgpu"]
+cpu = ["dep:softbuffer"]
 glow = ["zelazo-gpu/glow"]
 # The Adwaita title bar winit draws on Wayland desktops without server-side decorations (GNOME). Winit makes it for
 # every window, also undecorated and fullscreen ones, and doing so runs `gsettings`, `fc-match` and `dbus-send` and
 # parses a font on the main thread (about 150 ms on an i.MX6); without the feature such desktops get a plain frame.
-wayland-csd = ["winit/wayland-csd-adwaita"]
+wayland-csd = ["wayland", "winit/wayland-csd-adwaita"]
 # Follows the desktop's dark mode setting on Linux through the XDG desktop portal over D-Bus (zbus, the one AccessKit
 # uses). Off by default for the same reason as `accessibility`; winit reports the setting on Windows and macOS without it.
 system-preferences = ["dep:zbus", "dep:futures-lite"]
@@ -31,27 +43,28 @@ hotpatch = ["zelazo-app/hotpatch", "dep:dioxus-devtools", "dep:subsecond"]
 [dependencies]
 accesskit = { version = "0.25.2", optional = true }
 accesskit_winit = { version = "0.34.3", optional = true }
-arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
+arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
 dioxus-devtools = { version = "0.7.10", optional = true }
 futures-lite = { version = "2.7.0", default-features = false, optional = true }
 log = "0.4.35"
 serde = "1.0.230"
 serde_json = "1.0.157"
-softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+softbuffer = { version = "0.4.8", default-features = false, optional = true }
 subsecond = { version = "0.7.10", optional = true }
 thiserror = "2.0.21"
-winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
 
 zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
+zelazo-film = { path = "../zelazo-film", version = "0.1.0" }
 zelazo-gpu = { path = "../zelazo-gpu", version = "0.1.0", default-features = false }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-layout = { path = "../zelazo-layout", version = "0.1.0" }
 zelazo-protocol = { path = "../zelazo-protocol", version = "0.1.0", default-features = false }
-zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0" }
+zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0", default-features = false }
 zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }
 zelazo-test = { path = "../zelazo-test", version = "0.1.0" }
-zelazo-text = { path = "../zelazo-text", version = "0.1.0", features = ["system-fonts"] }
+zelazo-text = { path = "../zelazo-text", version = "0.1.0" }
 zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
 zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 

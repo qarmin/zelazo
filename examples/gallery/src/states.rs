@@ -60,6 +60,7 @@ enum Control {
     Area(&'static str),
     Dropdown,
     Tabs,
+    ClosableTabs,
     Table,
     Tree,
 }
@@ -90,11 +91,12 @@ const ROWS: [Row; 14] = [
     ("empty", "Text field, empty", Control::Field("")),
 ];
 
-const MORE_ROWS: [Row; 6] = [
+const MORE_ROWS: [Row; 7] = [
     ("area", "Text area", Control::Area("Two lines\nof text")),
     ("area-empty", "Text area, empty", Control::Area("")),
     ("dropdown", "Dropdown", Control::Dropdown),
     ("tabs", "Tabs", Control::Tabs),
+    ("closable-tabs", "Closable tab", Control::ClosableTabs),
     ("table", "Table, row 2 selected", Control::Table),
     ("tree", "Tree, row 2 selected", Control::Tree),
 ];
@@ -147,6 +149,7 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
             .disabled(disabled)
             .on_change(|_| Msg::Shown),
         Control::Field(text) => text_input(cx, key, "Name", text)
+            .width_chars(FIELD_CHARS)
             .placeholder("type here")
             .disabled(disabled)
             .invalid(invalid)
@@ -170,6 +173,9 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
         Control::Tabs => tabs(cx, key, ["A", "B"], 0)
             .disabled(disabled)
             .on_select(Element::container(format!("{key}-content")), |_| Msg::Shown),
+        Control::ClosableTabs => tabs(cx, key, ["A"], 0)
+            .disabled(disabled)
+            .closable_bar(|_| Msg::Shown, |_| Msg::Shown),
         Control::Table => {
             let columns = [TableColumn::new("name", "Name", CELL_WIDTH - 10.0)];
             let height = cx.controls().table_header + 2.0 * cx.controls().table_row + 2.0;
@@ -204,17 +210,20 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
     }
 }
 
+/// A field in a cell of the grid is this many characters wide, so it fits the cell.
+const FIELD_CHARS: u32 = 8;
+
 /// The States page: buttons, toggles, radio buttons, the slider and text fields.
 pub fn page(cx: &ViewCx) -> Vec<Element<Msg>> {
-    states_table(cx, &ROWS)
+    states_table(cx, &ROWS, Space::Sm)
 }
 
-/// The More states page: the text area, the dropdown, tabs, a table and a tree, which do not fit under the rest.
+/// The More states page: the text area, the dropdown, tabs (also with a close button), a table and a tree, which do not fit under the rest.
 pub fn more(cx: &ViewCx) -> Vec<Element<Msg>> {
-    states_table(cx, &MORE_ROWS)
+    states_table(cx, &MORE_ROWS, Space::Xs)
 }
 
-fn states_table(cx: &ViewCx, rows: &[Row]) -> Vec<Element<Msg>> {
+fn states_table(cx: &ViewCx, rows: &[Row], gap: Space) -> Vec<Element<Msg>> {
     let heads = State::ALL.into_iter().map(|state| {
         cell(
             format!("state-{}", state.name()),
@@ -236,7 +245,7 @@ fn states_table(cx: &ViewCx, rows: &[Row]) -> Vec<Element<Msg>> {
         row(cx, &format!("{id}-row"), Space::Sm, std::iter::once(name).chain(cells))
     });
     let head = row(cx, "state-heads", Space::Sm, header.chain(heads));
-    vec![column(cx, "states", Space::Sm, std::iter::once(head).chain(rows))]
+    vec![column(cx, "states", gap, std::iter::once(head).chain(rows))]
 }
 
 /// The Disabled pickers page: the date and color pickers, too large for a cell of the states table; the Pickers page

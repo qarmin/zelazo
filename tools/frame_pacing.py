@@ -19,53 +19,61 @@ The exit code is 1 when a repeat had a late frame, so it can guard a device run.
 """
 
 import json
-import os
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
+from typing import Any
 
 
-def connect(path):
+def connect(path: str) -> Any:
     for _ in range(300):
         try:
             connection = socket.socket(socket.AF_UNIX)
             connection.connect(path)
-            return connection
         except OSError:
             time.sleep(0.1)
-    raise SystemExit(f"no control socket at {path}")
+        else:
+            return connection
+    msg = f"no control socket at {path}"
+    raise SystemExit(msg)
 
 
 class Control:
-    def __init__(self, path):
+    def __init__(self, path: str) -> None:
         self.connection = connect(path)
         self.reader = self.connection.makefile("rb")
         self.number = 0
 
-    def ask(self, method, params=None):
+    def ask(self, method: str, params: Any = None) -> Any:
         self.number += 1
         request = {"jsonrpc": "2.0", "id": self.number, "method": method, "params": params or {}}
         self.connection.sendall((json.dumps(request) + "\n").encode())
         answer = json.loads(self.reader.readline())
         if answer.get("error"):
-            raise SystemExit(f"{method}: {answer['error']}")
+            msg = f"{method}: {answer['error']}"
+            raise SystemExit(msg)
         return answer["result"]
 
-    def frames(self):
+    def frames(self) -> Any:
         return self.ask("window", {"frames": True})["frames"]
 
 
-def ms(us):
+def ms(us: float) -> str:
     return "-" if us is None else f"{us / 1000:.1f}"
 
 
-def describe(label, pacing):
+def describe(label: str, pacing: Any) -> list[str]:
     records = pacing["records"]
     span = records[-1]["at_ms"] - records[0]["at_ms"] if records else 0
-    lines = [f"{label}: {pacing['frames']} frames in {span} ms, interval median {ms(pacing['median_interval_us'])} ms, "
-             f"slowest {ms(pacing['slowest_interval_us'])} ms, {pacing['late_frames']} late"]
+    lines = [
+        (
+            f"{label}: {pacing['frames']} frames in {span} ms, interval median {ms(pacing['median_interval_us'])} ms, "
+            f"slowest {ms(pacing['slowest_interval_us'])} ms, {pacing['late_frames']} late"
+        )
+    ]
     median = pacing["median_interval_us"]
     start = records[0]["at_ms"] if records else 0
     for record in records:
@@ -74,14 +82,16 @@ def describe(label, pacing):
             continue
         stages = record["stages"]
         gpu = f", gpu {ms(record['gpu_us'])}" if record.get("gpu_us") is not None else ""
-        lines.append(f"  late at {record['at_ms'] - start} ms: {ms(interval)} ms after the one before (view "
-                     f"{ms(stages['view_us'])}, layout {ms(stages['layout_us'])}, scene {ms(stages['scene_us'])}, "
-                     f"raster {ms(stages['raster_us'])}, paint {ms(record['paint_us'])}, "
-                     f"present {ms(record['present_us'])}{gpu})")
+        lines.append(
+            f"  late at {record['at_ms'] - start} ms: {ms(interval)} ms after the one before (view "
+            f"{ms(stages['view_us'])}, layout {ms(stages['layout_us'])}, scene {ms(stages['scene_us'])}, "
+            f"raster {ms(stages['raster_us'])}, paint {ms(record['paint_us'])}, "
+            f"present {ms(record['present_us'])}{gpu})"
+        )
     return lines
 
 
-def watch(control, start_input, watch_ms, repeat, label):
+def watch(control: Control, start_input: Any, watch_ms: int, repeat: int, label: str) -> list[Any]:
     runs = []
     for number in range(1, repeat + 1):
         time.sleep(0.3)
@@ -95,8 +105,9 @@ def watch(control, start_input, watch_ms, repeat, label):
     return runs
 
 
-def main(argv):
-    options = {"--input": None, "--ms": "600", "--repeat": "1", "--json": None, "--socket": None}
+def parse_arguments(argv: list[str]) -> tuple[dict[str, str | None], dict[str, str], list[str] | None]:
+    options: dict[str, str | None] = {"--input": None, "--json": None, "--socket": None}
+    counts = {"--ms": "600", "--repeat": "1"}
     run = None
     rest = iter(argv)
     for arg in rest:
@@ -106,31 +117,44 @@ def main(argv):
                 if part == "--":
                     break
                 run.append(part)
-        elif arg in options:
-            options[arg] = next(rest, None)
+        elif arg in options or arg in counts:
+            value = next(rest, None)
+            if value is None:
+                raise SystemExit(__doc__)
+            if arg in counts:
+                counts[arg] = value
+            else:
+                options[arg] = value
         else:
             raise SystemExit(__doc__)
+    return options, counts, run
+
+
+def main(argv: list[str]) -> int:
+    options, counts, run = parse_arguments(argv)
     if (run is None) == (options["--socket"] is None) or run == []:
         raise SystemExit(__doc__)
     start_input = json.loads(options["--input"]) if options["--input"] else None
     label = start_input.get("action", "input") if start_input else "by itself"
     process = None
     directory = tempfile.mkdtemp(prefix="frame-pacing-")
-    path = options["--socket"]
+    socket_option = options["--socket"]
+    path = str(Path(directory, "control.sock")) if run is not None else socket_option
+    if path is None:
+        raise SystemExit(__doc__)
     if run is not None:
-        path = os.path.join(directory, "control.sock")
-        log = open(os.path.join(directory, "app.log"), "w")
+        log = Path(directory, "app.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
         process = subprocess.Popen([run[0], "--gui", "--control", path, *run[1:]], stdout=log, stderr=subprocess.STDOUT)
     try:
         control = Control(path)
-        runs = watch(control, start_input, int(options["--ms"]), int(options["--repeat"]), label)
+        runs = watch(control, start_input, int(counts["--ms"]), int(counts["--repeat"]), label)
     finally:
         if process is not None:
             process.terminate()
             process.wait(timeout=10)
     if options["--json"]:
-        with open(options["--json"], "w") as file:
-            json.dump({"format": 1, "input": start_input, "ms": int(options["--ms"]), "runs": runs}, file, indent=1)
+        with Path(options["--json"]).open("w") as file:
+            json.dump({"format": 1, "input": start_input, "ms": int(counts["--ms"]), "runs": runs}, file, indent=1)
     return 1 if any(pacing["late_frames"] for pacing in runs) else 0
 
 

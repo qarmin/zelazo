@@ -83,7 +83,7 @@ fn a_disabled_group_disables_and_mutes_every_option() {
     }
     let dot = group.find(&NodeKey::new("g-1-dot")).unwrap();
     assert_eq!(
-        dot.style.fill.as_ref().map(|token| token.as_str()),
+        dot.style.fill.as_ref().map(zelazo_ir::Token::as_str),
         Some(color::ON_SURFACE_MUTED)
     );
 }

@@ -86,3 +86,47 @@ fn arrows_on_a_focused_divider_move_it() {
     assert_eq!(h.app().editor, 340.0);
     h.assert_clean();
 }
+
+struct Narrow {
+    size: f32,
+}
+
+impl App for Narrow {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if let Msg::Sidebar(size) = msg {
+            self.size = size;
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        split_view(
+            "main",
+            Split::Horizontal,
+            self.size,
+            label("files", "Files"),
+            label("editor", "Editor"),
+        )
+        .limits(50.0, 2000.0)
+        .keep_second(cx, 200.0)
+        .on_resize(Msg::Sidebar)
+    }
+}
+
+#[test]
+fn the_first_pane_gives_way_so_the_second_keeps_its_minimum() {
+    let mut h = Harness::new(Narrow { size: 700.0 }).size(800, 300);
+    h.tree().unwrap();
+    assert_eq!(h.rect("main-first").unwrap().width, 800.0 - 6.0 - 200.0);
+    assert_eq!(h.rect("main-second").unwrap().width, 200.0);
+    h.resize(500, 300);
+    h.tree().unwrap();
+    assert_eq!(
+        h.rect("main-second").unwrap().width,
+        200.0,
+        "a narrower window keeps it too"
+    );
+    h.assert_clean();
+}

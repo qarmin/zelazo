@@ -4,8 +4,10 @@
 
 use std::fmt::Write as _;
 
-use crate::gfx::{Gfx, describe_attempt};
-use crate::options::WindowOptions;
+use crate::{
+    gfx::{Gfx, describe_attempt},
+    options::WindowOptions,
+};
 
 /// Environment variables that steer winit, wgpu, the GL and Vulkan drivers, and zelazo itself.
 const STEERING: [&str; 29] = [

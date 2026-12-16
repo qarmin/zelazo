@@ -37,7 +37,7 @@ impl Board {
             &format!("card-{index}"),
             [
                 Element::text(format!("card-{index}-title"), format!("card {index}: {presses}")),
-                button(cx, &format!("press-{index}"), "Press").on_press(Msg::Press(index)),
+                button(cx, format!("press-{index}"), "Press").on_press(Msg::Press(index)),
                 checkbox(cx, &format!("check-{index}"), "Checked", checked).on_toggle(move |on| Msg::Check(index, on)),
             ],
         )

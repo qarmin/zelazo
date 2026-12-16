@@ -1,7 +1,6 @@
 //! Live video: a new frame of a stream repaints only where the stream is shown, without building the view again.
 
-use std::cell::Cell;
-use std::time::Duration;
+use std::{cell::Cell, time::Duration};
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::{Code, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Size, Style};

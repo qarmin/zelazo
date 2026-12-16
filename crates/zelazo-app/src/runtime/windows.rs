@@ -10,15 +10,10 @@ use zelazo_ir::{TreeChanges, WindowId};
 use zelazo_theme::Theme;
 
 use super::{App, Held, Runtime};
-use crate::cx::ViewCx;
-use crate::element::Built;
-use crate::log::Source;
-use crate::overrides::Overrides;
-use crate::task::Typed;
-use crate::ui::UiStore;
+use crate::{cx::ViewCx, element::Built, log::Source, overrides::Overrides, task::Typed, ui::UiStore};
 
 /// A window the application wants open besides the main one (see [`App::windows`]).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WindowSpec {
     pub id: WindowId,

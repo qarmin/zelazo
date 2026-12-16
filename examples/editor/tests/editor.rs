@@ -1,5 +1,7 @@
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+use std::{
+    io::{BufRead, BufReader, Write},
+    process::{Command, Stdio},
+};
 
 use serde_json::{Value, json};
 use zelazo_app::{Key, Modifiers};
@@ -47,6 +49,7 @@ fn ctrl_x_and_ctrl_v_move_text_through_the_clipboard_and_a_replay_pastes_the_sam
         Modifiers {
             shift: true,
             ctrl: true,
+            ..Modifiers::NONE
         },
     )
     .unwrap();
@@ -107,7 +110,7 @@ fn an_input_method_composes_on_the_caret_line_and_commits_into_the_buffer() {
     let under = h.rect(format!("{EDITOR_KEY}-composition").as_str()).unwrap();
     assert_eq!(under.x.to_bits(), before.to_bits());
     let tree = h.tree().unwrap();
-    // No bundled font has CJK yet (OPEN_QUESTIONS): the composed text shows boxes, and the harness says so.
+    // No bundled font has CJK yet (DECISIONS.md open decisions): the composed text shows boxes, and the harness says so.
     let codes: Vec<_> = tree.diagnostics.iter().map(|d| d.code.as_str()).collect();
     assert_eq!(codes, ["W-RENDER-004"], "{:?}", tree.diagnostics);
 

@@ -1,0 +1,44 @@
+[project]
+name = "zelazo-tools"
+version = "0.0.0"
+description = "Python helper scripts of zelazo"
+requires-python = ">=3.13"
+dependencies = []
+
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["vendor", "references", "targets", "tmp", "target", ".venv"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "D",       # docstrings: only where the project wants them
+    "COM812",  # conflicts with the formatter
+    "ISC001",  # conflicts with the formatter
+    "T201",    # print is fine in scripts; use logging in libraries
+    "ANN401",  # JSON-RPC answers and parsed JSON are genuinely untyped, Any is the honest annotation
+    "S603",  # developer scripts run trusted tools with argument lists, never a shell
+    "S607",  # developer scripts find git, cargo, just and the like on PATH on purpose
+    "E501",  # prose, docstrings and table strings stay on one line (no hard-wrapping), the formatter handles code
+    "CPY001",  # the license sits in the repository root, not in every script
+    "INP001",  # scripts are run by path, they are not packages
+    "PLR0913",  # dev-script helpers take a handful of explicit arguments, a parameter object would only hide them
+    "PLR0917",  # same as PLR0913, positional calls of such helpers are short and clear
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.pyrefly]
+python-version = "3.13"
+project-includes = ["."]
+project-excludes = ["**/.venv", "**/target", "**/tmp", "**/vendor", "**/references", "**/targets"]
+search-path = ["tools", "tools/benchmark", "tools/visual"]
+
+[dependency-groups]
+dev = [
+    "pyrefly>=1.5.3",
+    "ruff>=0.17.7",
+]

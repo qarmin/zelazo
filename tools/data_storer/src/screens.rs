@@ -1,11 +1,12 @@
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
+use std::{collections::BTreeMap, fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{AppError, IoContext};
-use crate::thumbnail::is_raster;
+use crate::{
+    error::{AppError, IoContext},
+    names::validate_filters,
+    thumbnail::is_raster,
+};
 
 pub const SCREENS_FILE: &str = "screens.json";
 const MAX_SCREENS: usize = 10_000;
@@ -16,6 +17,9 @@ const MAX_SCREENS: usize = 10_000;
 pub struct ScreenInfo {
     #[serde(default)]
     pub tags: Vec<String>,
+    /// `key: value` pairs the page can filter by, e.g. `theme: dark`.
+    #[serde(default)]
+    pub filters: BTreeMap<String, String>,
     pub note: Option<String>,
     pub error: Option<String>,
     #[serde(default)]
@@ -50,6 +54,7 @@ pub fn scan(files_dir: &Path, snapshot_dir: &Path) -> Result<Screens, AppError> 
         Err(error) => return Err(error).at(&info_path),
     }
     for (key, info) in &screens.info {
+        validate_filters(key, &info.filters)?;
         for tag in &info.tags {
             let valid = !tag.is_empty()
                 && tag.len() <= 50

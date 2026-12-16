@@ -7,8 +7,10 @@ use zelazo_test::{Explore, ExploreReport, Selector};
 use zelazo_theme::{Builtin, Theme};
 
 use super::Server;
-use crate::rpc::RpcError;
-use crate::schema::{ExploreParams, ExploreResult};
+use crate::{
+    rpc::RpcError,
+    schema::{ExploreParams, ExploreResult},
+};
 
 /// What the application checks of its own state after every step of `explore`; each line is an error.
 pub type ExploreCheck<A> = Box<dyn FnMut(&A) -> Vec<String>>;
@@ -103,7 +105,7 @@ fn result(report: &ExploreReport, written: Option<String>) -> ExploreResult {
             .never_hit()
             .into_iter()
             .take(50)
-            .map(|key| key.to_string())
+            .map(std::string::ToString::to_string)
             .collect(),
         last_steps,
         report: written,

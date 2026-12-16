@@ -6,47 +6,54 @@ fresh.
 
 usage: hot_restart.py EXAMPLE [ARGS...]   (from the repository root; ARGS go to the example, after --gui --control)
 """
+
 import json
 import os
 import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
+from typing import Any
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MIN_ARGC = 2
+
+ROOT = str(Path(__file__).resolve().parents[1])
 WATCHED = ("src", "themes", "locales", "fonts")
 
 
-def say(message):
+def say(message: str) -> None:
     print(f"[hot] {time.strftime('%H:%M:%S')} {message}", flush=True)
 
 
-def newest_change(example):
+def newest_change(example: str) -> float:
     """The latest modification time of a source the example is built from."""
-    roots = [os.path.join(ROOT, "crates", name) for name in os.listdir(os.path.join(ROOT, "crates"))]
-    roots.append(os.path.join(ROOT, "examples", example))
+    roots = [
+        str(Path(ROOT, "crates", name)) for name in [entry.name for entry in Path(str(Path(ROOT, "crates"))).iterdir()]
+    ]
+    roots.append(str(Path(ROOT, "examples", example)))
     newest = 0.0
     for root in roots:
         for part in WATCHED:
-            for folder, _, files in os.walk(os.path.join(root, part)):
+            for folder, _, files in os.walk(str(Path(root, part))):
                 for name in files:
-                    newest = max(newest, os.path.getmtime(os.path.join(folder, name)))
+                    newest = max(newest, Path(folder, name).stat().st_mtime)
     return newest
 
 
 class Running:
-    def __init__(self, binary, socket_path, args):
-        if os.path.exists(socket_path):
-            os.remove(socket_path)
+    def __init__(self, binary: str, socket_path: str, args: Any) -> None:
+        Path(socket_path).unlink(missing_ok=True)
         self.process = subprocess.Popen([binary, "--gui", "--control", socket_path, *args])
         self.socket_path = socket_path
         deadline = time.time() + 30
-        while not os.path.exists(socket_path):
+        while not Path(socket_path).exists():
             if self.process.poll() is not None or time.time() > deadline:
-                raise RuntimeError("the example did not start")
+                message = "the example did not start"
+                raise RuntimeError(message)
             time.sleep(0.05)
 
-    def call(self, method, params=None):
+    def call(self, method: str, params: Any = None) -> Any:
         """One request on a connection of its own: the socket serves one client at a time, and the person using
         hot reload may want to drive the window from the protocol too."""
         request = {"jsonrpc": "2.0", "id": 1, "method": method}
@@ -57,18 +64,18 @@ class Running:
             connection.sendall((json.dumps(request) + "\n").encode())
             return json.loads(connection.makefile("r").readline())
 
-    def stop(self):
+    def stop(self) -> None:
         self.process.terminate()
         self.process.wait(timeout=10)
 
 
-def main(example, args):
+def main(example: str, args: list[str]) -> int | None:
     os.chdir(ROOT)
-    socket_path = os.path.join(ROOT, "tmp", "hot", f"{example}.sock")
-    os.makedirs(os.path.dirname(socket_path), exist_ok=True)
-    binary = os.path.join(ROOT, "target", "debug", example)
+    socket_path = str(Path(ROOT, "tmp", "hot", f"{example}.sock"))
+    Path(socket_path).parent.mkdir(parents=True, exist_ok=True)
+    binary = str(Path(ROOT, "target", "debug", example))
     build = ["cargo", "build", "-q", "-p", f"zelazo-example-{example}"]
-    if subprocess.run(build).returncode != 0:
+    if subprocess.run(build, check=False).returncode != 0:
         say("the first build failed")
         return 1
     running = Running(binary, socket_path, args)
@@ -85,7 +92,7 @@ def main(example, args):
         seen = changed
         started = time.time()
         say("a source changed, building")
-        if subprocess.run(build).returncode != 0:
+        if subprocess.run(build, check=False).returncode != 0:
             say("the build failed; the running window stays")
             continue
         log = running.call("record").get("result")
@@ -98,13 +105,15 @@ def main(example, args):
             # After the replay, which starts the UI state over: focus, carets and scroll offsets come back last.
             if ui is not None:
                 running.call("ui", {"set": ui})
-            say(f"restarted pid {running.process.pid} with {applied} messages replayed in {time.time() - started:.1f} s")
+            say(
+                f"restarted pid {running.process.pid} with {applied} messages replayed in {time.time() - started:.1f} s"
+            )
         else:
             say(f"restarted pid {running.process.pid} fresh (no replay) in {time.time() - started:.1f} s")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
+    if len(sys.argv) < MIN_ARGC:
         print(__doc__)
         sys.exit(2)
     sys.exit(main(sys.argv[1], sys.argv[2:]))

@@ -1,7 +1,10 @@
 //! `--explore SEED` and the options that go with it: the explorer of `zelazo_test` from the command line, headless,
 //! with the report written where asked and a failing exit when it found an error.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+};
 
 use zelazo_app::App;
 use zelazo_test::{Explore, Harness, Selector};
@@ -145,7 +148,7 @@ fn run<A: App>(
     let mut summary = report.summary();
     if let Some(dir) = &request.report {
         report.write(Path::new(dir))?;
-        summary.push_str(&format!("\nreport written to {}", dir.display()));
+        let _ = write!(summary, "\nreport written to {}", dir.display());
     }
     if report.passed() {
         Ok(summary)

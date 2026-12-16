@@ -7,13 +7,15 @@ use zelazo_raster_cpu::TurnedPictures;
 use zelazo_scene::{Assets, Command};
 use zelazo_text::FontFace;
 
-use super::atlas::{Atlas, Bitmap, Glyph, GlyphKey, Lookup, Slot};
-use super::backdrop::{BACKDROP, Job};
-use super::big_glyphs::{BigGlyph, BigGlyphs};
-use super::instances::{AtlasFull, Resources};
-use super::media::Media;
-use super::pixels::{MediaKind, Pixels, level_of};
-use super::shapes::{PolygonCache, Triangle};
+use super::{
+    atlas::{Atlas, Bitmap, Glyph, GlyphKey, Lookup, Slot},
+    backdrop::{BACKDROP, Job},
+    big_glyphs::{BigGlyph, BigGlyphs},
+    instances::{AtlasFull, Resources},
+    media::Media,
+    pixels::{MediaKind, Pixels, level_of},
+    shapes::{PolygonCache, Triangle},
+};
 
 /// The atlas and the textures as `build` sees them for one round of one frame.
 pub(super) struct FrameResources<'a> {

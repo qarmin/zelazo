@@ -3,14 +3,18 @@
 use std::ops::Range;
 
 use parley::{BreakReason, Cluster, Layout, Line, PositionedLayoutItem, Run};
-use skrifa::instance::{LocationRef, NormalizedCoord, Size};
-use skrifa::metrics::GlyphMetrics;
-use skrifa::{FontRef, GlyphId};
+use skrifa::{
+    FontRef, GlyphId,
+    instance::{LocationRef, NormalizedCoord, Size},
+    metrics::GlyphMetrics,
+};
 
-use crate::carets::Step;
-use crate::shaped::{ContentWidths, FontFace, GlyphRun, PositionedGlyph, ShapedLine, ShapedText};
+use crate::{
+    carets::Step,
+    shaped::{ContentWidths, FontFace, GlyphRun, PositionedGlyph, ShapedLine, ShapedText},
+};
 
-/// FreeType keeps an advance in 26.6 fixed point and rounds it half up to whole pixels.
+/// `FreeType` keeps an advance in 26.6 fixed point and rounds it half up to whole pixels.
 pub(crate) fn pixel(advance: f32) -> f32 {
     ((advance * 64.0).round() / 64.0 + 0.5).floor()
 }

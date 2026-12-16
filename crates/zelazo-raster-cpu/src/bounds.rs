@@ -1,5 +1,4 @@
-use std::ops::Range;
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_layout::Rect;
 use zelazo_scene::{Command, DisplayList, Op, next_unshared};
@@ -58,8 +57,8 @@ impl Kept {
 }
 
 /// `region` a pixel wider: the cut of a clip by the region may round an edge past it.
-pub(crate) fn reach_of(region: Option<Rect>) -> Option<Rect> {
-    region.map(|region| Rect::new(region.x - 1.0, region.y - 1.0, region.width + 2.0, region.height + 2.0))
+pub(crate) fn reach_of(region: Rect) -> Rect {
+    Rect::new(region.x - 1.0, region.y - 1.0, region.width + 2.0, region.height + 2.0)
 }
 
 impl KeptBounds {
@@ -139,7 +138,9 @@ impl KeptBounds {
     }
 }
 
-/// The clip a command is drawn under: its own clip cut by the repaint region; `None` when nothing is left of it.
+/// The clip a command is drawn under: its own clip, not cut by the repaint region (the picture of a region is the part
+/// of a full render, so a clip that the region cut would add edges the full render does not have); `None` when nothing
+/// of it is left in the region.
 /// A text is also cut to its bounds: its lines may reach past its box (a label squeezed narrower than it was
 /// measured wraps into one line more), and what a command paints outside its bounds no repaint of a region knows of.
 pub(crate) fn effective_clip(command: &Command, region: Option<Rect>) -> Option<Option<Rect>> {
@@ -148,8 +149,8 @@ pub(crate) fn effective_clip(command: &Command, region: Option<Rect>) -> Option<
         _ => command.clip,
     };
     match (clip, region) {
-        (Some(clip), Some(region)) => clip.intersect(region).map(Some),
-        (clip, region) => Some(clip.or(region)),
+        (Some(clip), Some(region)) => clip.intersect(region).map(|_| Some(clip)),
+        (clip, _) => Some(clip),
     }
 }
 
@@ -209,7 +210,7 @@ mod tests {
             Rect::new(-50.0, 290.0, 8.0, 1.0),
         ];
         // Just inside and just outside each edge of each reach.
-        for reach in regions.into_iter().filter_map(|region| reach_of(Some(region))) {
+        for reach in regions.into_iter().map(reach_of) {
             for by in [-0.25, 0.25] {
                 commands.push(fill(Rect::new(reach.right() + by, reach.y, 4.0, 4.0), None));
                 commands.push(fill(Rect::new(reach.x - 4.0 + by, reach.y, 4.0, 4.0), None));
@@ -221,7 +222,7 @@ mod tests {
         let mut kept = KeptBounds::default();
         kept.note(&list);
         for region in regions {
-            let reach = reach_of(Some(region));
+            let reach = Some(reach_of(region));
             let mut start = 0;
             while start < commands.len() {
                 let next = kept.next_near(start..commands.len(), reach);

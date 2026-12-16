@@ -3,10 +3,14 @@
 //! not show is not decoded: its thread sleeps until the window shows it again, and one shown smaller than its pictures
 //! is decoded at the size of its box, as a decoder with a scaler would.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
 
 use zelazo_gpu::{WgpuDevice, wgpu};
 use zelazo_video::{Pool, Showing, Videos};

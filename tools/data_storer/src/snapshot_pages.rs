@@ -1,18 +1,20 @@
 //! The part of a project page that lists snapshots (releases and commits, with filters) and comparisons.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use maud::{Markup, PreEscaped, html};
 use percent_encoding::utf8_percent_encode;
 
-use crate::api::SnapshotFilter;
-use crate::comparison::ComparisonMeta;
-use crate::pages::{PATH_SEGMENT, PageQuery, count, tag_style, time_tag};
-use crate::size::format_size;
-use crate::snapshot::{DEFAULT_IMPLEMENTATION, SnapshotMeta, Source, short_rev};
-use crate::templates::Headline;
-use crate::templates::image_comparison::Comparison;
+use crate::{
+    api::{PROP_PREFIX, SnapshotFilter},
+    comparison::ComparisonMeta,
+    pages::{PATH_SEGMENT, PageQuery, count, tag_style, time_tag},
+    size::format_size,
+    snapshot::{DEFAULT_IMPLEMENTATION, SnapshotMeta, Source, short_rev},
+    templates::{Headline, image_comparison::Comparison},
+};
 
 const STAR_ICON: &str = r#"<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg>"#;
+const ARROW_ICON: &str = r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg>"#;
 /// A path below a comparison's files: every part encoded as a path segment, the slashes kept.
 const PICTURE_PATH: &percent_encoding::AsciiSet = &PATH_SEGMENT.remove(b'/');
 const MAX_ROWS: usize = 200;
@@ -57,6 +59,7 @@ fn filter_of(query: &PageQuery) -> SnapshotFilter {
         source: filled(&query.source).and_then(source_named),
         min_screens: filled(&query.min_screens).and_then(|text| text.parse().ok()),
         property: filled(&query.property).map(str::to_owned),
+        props: query.props.clone(),
         q: filled(&query.q).map(str::to_owned),
     }
 }
@@ -71,10 +74,18 @@ fn tab_link(query: &PageQuery, tab: Tab) -> String {
         ("branch", &query.branch),
         ("min_screens", &query.min_screens),
         ("property", &query.property),
+        ("group_by", &query.group_by),
     ] {
         if let Some(value) = filled(value) {
             parts.push(format!("{name}={}", utf8_percent_encode(value, PATH_SEGMENT)));
         }
+    }
+    for (key, value) in &query.props {
+        parts.push(format!(
+            "{PROP_PREFIX}{}={}",
+            utf8_percent_encode(key, PATH_SEGMENT),
+            utf8_percent_encode(value, PATH_SEGMENT)
+        ));
     }
     format!("?{}", parts.join("&"))
 }
@@ -88,9 +99,11 @@ fn asks_for_snapshots(query: &PageQuery) -> bool {
         &query.branch,
         &query.min_screens,
         &query.property,
+        &query.group_by,
     ]
     .into_iter()
     .any(|value| filled(value).is_some())
+        || !query.props.is_empty()
 }
 
 pub fn has_content(snapshots: &[SnapshotMeta], comparisons: &[ComparisonMeta]) -> bool {
@@ -118,6 +131,11 @@ pub fn sections(
         .collect();
     let releases = matching.iter().filter(|snapshot| Tab::Releases.holds(snapshot)).count();
     let commits = matching.len() - releases;
+    let mut shown = shown;
+    if let Some(key) = filled(&query.group_by) {
+        shown.sort_by_key(|snapshot| snapshot.properties.get(key).cloned().unwrap_or_default());
+    }
+    let rows = grouped_rows(&shown, filled(&query.group_by));
     let mut ordered: Vec<&ComparisonMeta> = comparisons.iter().filter(|comparison| comparison.favourite).collect();
     ordered.extend(comparisons.iter().filter(|comparison| !comparison.favourite));
     let picking = comparisons.is_empty() || query.tab.is_some() || asks_for_snapshots(query);
@@ -153,7 +171,10 @@ pub fn sections(
                         th {} th { "Version" } th { "Implementation" } th { "Branch" } th { "By" }
                         th class="num" { "Screens" } th { "Date" } th class="num" { "Size" } th { "Compared" } th {}
                     }
-                    @for snapshot in shown.iter().take(MAX_ROWS) { (snapshot_row(project, snapshot, comparisons)) }
+                    @for (header, snapshot) in &rows {
+                        @if let Some(header) = header { tr class="group" { th colspan="10" { (header) } } }
+                        (snapshot_row(project, snapshot, comparisons))
+                    }
                 }
                 @if shown.len() > MAX_ROWS {
                     p class="muted" { "Showing " (MAX_ROWS) " of " (shown.len()) " - narrow the filter." }
@@ -161,6 +182,24 @@ pub fn sections(
             }
         }
     }
+}
+
+/// The rows to show (up to `MAX_ROWS`), each with the heading of its group when it opens one.
+fn grouped_rows<'a>(shown: &[&'a SnapshotMeta], group_key: Option<&str>) -> Vec<(Option<String>, &'a SnapshotMeta)> {
+    let mut last: Option<&str> = None;
+    shown
+        .iter()
+        .take(MAX_ROWS)
+        .map(|snapshot| {
+            let header = group_key.and_then(|key| {
+                let group = snapshot.properties.get(key).map_or("", String::as_str);
+                let opens = last != Some(group);
+                last = Some(group);
+                opens.then(|| format!("{key} = {group}"))
+            });
+            (header, *snapshot)
+        })
+        .collect()
 }
 
 fn distinct<'a>(
@@ -191,6 +230,10 @@ fn filters(project: &str, snapshots: &[SnapshotMeta], query: &PageQuery, tab: Ta
         .map(|snapshot| snapshot.implementation.as_str())
         .collect();
     let sources: BTreeSet<&str> = ["ci", "manual", "agent"].into_iter().collect();
+    let mut property_values: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (key, value) in snapshots.iter().flat_map(|snapshot| &snapshot.properties) {
+        property_values.entry(key).or_default().insert(value);
+    }
     html! {
         form class="filters" method="get" action=(format!("/projects/{project}")) {
             input type="hidden" name="tab" value=(tab.name());
@@ -200,6 +243,17 @@ fn filters(project: &str, snapshots: &[SnapshotMeta], query: &PageQuery, tab: Ta
             @if implementations.len() > 1 { (select("implementation", "implementation", &implementations, filled(&query.implementation))) }
             (select("branch", "branch", &branches, filled(&query.branch)))
             label { "screens at least " input type="number" min="0" name="min_screens" value=(filled(&query.min_screens).unwrap_or_default()); }
+            @for (key, values) in &property_values {
+                (select(&format!("{PROP_PREFIX}{key}"), key, values, query.props.get(*key).map(String::as_str)))
+            }
+            @if !property_values.is_empty() {
+                label { "group by "
+                    select name="group_by" {
+                        option value="" { "none" }
+                        @for (key, _) in &property_values { option value=(key) selected[filled(&query.group_by) == Some(*key)] { (key) } }
+                    }
+                }
+            }
             input type="text" name="property" placeholder="property key:value" value=(filled(&query.property).unwrap_or_default());
             button class="button" type="submit" { "Filter" }
             a class="button" href=(format!("/projects/{project}?tab={}", tab.name())) { "Clear" }
@@ -232,6 +286,7 @@ fn snapshot_row(project: &str, snapshot: &SnapshotMeta, comparisons: &[Compariso
             td {
                 a href=(format!("/p/{project}/snapshot/{}/?files", snapshot.id)) title=(snapshot.rev) { (snapshot.label()) }
                 @if snapshot.tag.is_some() { span class="muted" { " " (short_rev(&snapshot.rev)) } }
+                @for (key, value) in &snapshot.modes { span class="badge" title=(key) { (value) } " " }
                 @if !snapshot.has_commit { span class="badge" title="the sender gave no revision" { "no commit" } }
                 @if snapshot.replaced_at.is_some() { span class="badge" title="sent again, replaced the earlier one" { "replaced" } }
             }
@@ -296,7 +351,7 @@ fn comparison_tile(project: &str, comparison: &ComparisonMeta) -> Markup {
             }
             div class="sides" {
                 span class="side" { (comparison.before_label) }
-                span class="arrow" { "→" }
+                span class="arrow" { (PreEscaped(ARROW_ICON)) }
                 span class="side" { (comparison.after_label) }
             }
             @match &comparison.headline {

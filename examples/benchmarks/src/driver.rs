@@ -4,11 +4,13 @@
 //! scenario needs it and counts the frames the window presented, with the time each took to paint and the gap between
 //! presented frames (what the other frontends report as their frame time).
 
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::{
+    io::{BufRead, BufReader, Write},
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant},
+};
 
 use serde_json::{Value, json};
 use zelazo_protocol::{InputDto, KeyDto, ModifiersDto};
@@ -85,8 +87,8 @@ impl Socket {
         let input = InputDto::Key {
             key: KeyDto::PageDown,
             modifiers: ModifiersDto {
-                shift: false,
                 ctrl: true,
+                ..ModifiersDto::default()
             },
         };
         let params = serde_json::to_value(input).map_err(|error| error.to_string())?;
@@ -203,7 +205,8 @@ fn measure(socket: &Socket, scenario: Scenario, first: bool, seconds: f64) -> Re
         seen = seen.max(sample.frames);
     };
     let mut turns = 0_u32;
-    while started.elapsed().as_secs_f64() < seconds {
+    let run_time = Duration::from_secs_f64(seconds);
+    while started.elapsed() < run_time {
         let params = match (wheel_at, typing) {
             (Some((x, y)), _) => {
                 let dy = TURN * way(turns);

@@ -3,9 +3,11 @@
 
 use std::time::Duration;
 
-use zelazo_example_decoder_pool::decoder::{ROW_ALIGN, SyntheticDecoder, layout};
-use zelazo_example_decoder_pool::streams::{Streams, source};
-use zelazo_example_decoder_pool::{MAX_STREAMS, Msg, Player};
+use zelazo_example_decoder_pool::{
+    MAX_STREAMS, Msg, Player,
+    decoder::{ROW_ALIGN, SyntheticDecoder, layout},
+    streams::{Streams, source},
+};
 use zelazo_gpu::{Gpu, OffscreenTarget, SceneRenderer, WgpuDevice, read_pixels, wgpu};
 use zelazo_raster_cpu::{Frame, compare};
 use zelazo_test::{FrameMemory, Harness};

@@ -1,15 +1,17 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
 use zelazo_ir::{
-    Align, Dimension, Display, Edges, FlexDirection, Grid, GridPlace, Justify, LayoutStyle, Role, Shown, Size, State,
-    Style, Token, Track,
+    Align, Dimension, Display, Edges, FlexDirection, Grid, GridPlace, Justify, LayoutStyle, NodeKey, Role, Shown, Size,
+    State, Style, Token, Track,
+    tokens::{color, radius},
 };
 
-use crate::button::{ButtonKind, button};
-use crate::date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month};
-use crate::style::{boxed, token};
+use crate::{
+    button::{ButtonKind, button},
+    date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month},
+    style::{boxed, token},
+};
 
 pub const DAY_CELL: f32 = 32.0;
 const DAY_GAP: f32 = 2.0;
@@ -133,7 +135,7 @@ impl DatePicker<'_> {
             .get(usize::from(self.shown.month) - 1)
             .copied()
             .unwrap_or_default();
-        let header = Element::container(format!("{}-header", self.key))
+        let header = Element::container(NodeKey::joined(&self.key, "-header"))
             .layout(LayoutStyle {
                 align_items: Align::Center,
                 justify: Justify::SpaceBetween,
@@ -144,30 +146,37 @@ impl DatePicker<'_> {
                 ..LayoutStyle::default()
             })
             .with_children([
-                button(self.cx, &format!("{}-previous", self.key), "\u{2039}")
+                button(self.cx, NodeKey::joined(&self.key, "-previous").as_str(), "\u{2039}")
                     .kind(ButtonKind::Secondary)
                     .disabled(self.disabled)
                     .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(-1)))),
-                Element::text(format!("{}-title", self.key), format!("{month} {}", self.shown.year)),
-                button(self.cx, &format!("{}-next", self.key), "\u{203A}")
+                Element::text(
+                    NodeKey::joined(&self.key, "-title"),
+                    format!("{month} {}", self.shown.year),
+                ),
+                button(self.cx, NodeKey::joined(&self.key, "-next").as_str(), "\u{203A}")
                     .kind(ButtonKind::Secondary)
                     .disabled(self.disabled)
                     .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(1)))),
             ]);
         let weekdays = WEEKDAY_NAMES.iter().enumerate().map(|(index, name)| {
-            Element::container(format!("{}-weekday-{index}", self.key))
+            Element::container(NodeKey::formatted(format_args!("{}-weekday-{index}", self.key)))
                 .layout(LayoutStyle {
                     justify: Justify::Center,
                     ..LayoutStyle::default()
                 })
                 .child(
-                    Element::text(format!("{}-weekday-{index}-name", self.key), *name).style(Style {
+                    Element::text(
+                        NodeKey::formatted(format_args!("{}-weekday-{index}-name", self.key)),
+                        *name,
+                    )
+                    .style(Style {
                         foreground: Some(token(color::ON_SURFACE_MUTED)),
                         ..Style::default()
                     }),
                 )
         });
-        let weekday_row = Element::container(format!("{}-weekdays", self.key))
+        let weekday_row = Element::container(NodeKey::joined(&self.key, "-weekdays"))
             .layout(grid_style(Track::Auto))
             .with_children(weekdays);
         Element::container(self.key.as_str())
@@ -194,8 +203,8 @@ impl DatePicker<'_> {
         let length = days_in_month(shown.year, shown.month);
         let offset = shown.weekday();
         let step = DAY_CELL + DAY_GAP;
-        let days_key = format!("{}-days", self.key);
-        let touched = self.touched_day(&days_key, step, offset, length);
+        let days_key = NodeKey::joined(&self.key, "-days");
+        let touched = self.touched_day(days_key.as_str(), step, offset, length);
         let cells = (1..=length).map(|day| {
             let date = Date { day, ..shown };
             let picked = selected == Some(date);
@@ -210,7 +219,7 @@ impl DatePicker<'_> {
             if let Some((_, shown)) = touched.filter(|&(touched, _)| touched == day) {
                 style = style.shown_as(shown);
             }
-            let mut cell = Element::container(format!("{}-day-{day}", self.key))
+            let mut cell = Element::container(NodeKey::formatted(format_args!("{}-day-{day}", self.key)))
                 .role(Role::Cell)
                 .named(date.to_string())
                 .state(State {
@@ -224,7 +233,11 @@ impl DatePicker<'_> {
                 })
                 .style(style)
                 .child(
-                    Element::text(format!("{}-label-{day}", self.key), day.to_string()).style(Style {
+                    Element::text(
+                        NodeKey::formatted(format_args!("{}-label-{day}", self.key)),
+                        day.to_string(),
+                    )
+                    .style(Style {
                         foreground: picked.then(|| Token::new(color::ON_ACCENT)),
                         ..Style::default()
                     }),

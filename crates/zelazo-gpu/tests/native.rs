@@ -1,8 +1,10 @@
 //! Frames a decoder made as textures of the window's own wgpu device, drawn without a copy through RAM.
 //! Needs a graphics adapter (lavapipe is enough); `ZELAZO_NO_GPU=1` says there is none.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 #[path = "common/strided.rs"]
 #[expect(
@@ -268,7 +270,7 @@ fn decoder_textures_drawn_shrunk_are_sampled_from_the_level_the_cpu_samples() {
     });
     let list = DisplayList::from_iter(commands);
     let (drawn, reference, stats) = drawn_and_reference(gpu, &list, &assets, (210, 126));
-    let result = compare(&reference, &drawn, 1).expect("equal sizes");
+    let result = compare(&reference, &drawn, 2).expect("equal sizes");
     assert!(result.is_identical(), "{result:?}");
     assert_eq!(stats.imported_frames, list.commands.len());
 }

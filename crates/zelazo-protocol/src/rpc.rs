@@ -18,7 +18,7 @@ pub const TIMEOUT: i64 = -32008;
 pub const NO_WINDOW_FRAME: i64 = -32009;
 
 /// A JSON-RPC 2.0 error object; `data.kind` names the failure for programs, `message` explains it to people.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RpcError {
     pub code: i64,
     pub message: String,

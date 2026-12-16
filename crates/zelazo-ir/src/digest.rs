@@ -1,12 +1,14 @@
 //! A hash of a node's own content: equal digests of the same place in two trees mean the node is what it was, which
 //! is how a frame finds the nodes it has to look at again.
 
-use crate::layout::{Dimension, LayoutStyle, Track};
-use crate::layout_repr::Grid;
-use crate::node::{Node, Primitive, TextContent};
-use crate::state::{State, Value};
-use crate::style::{FocusRing, MediaFit, Shown, Style, Token, Transform};
-use crate::style_repr::Effects;
+use crate::{
+    layout::{Dimension, LayoutStyle, Track},
+    layout_repr::Grid,
+    node::{Primitive, TextContent},
+    state::{State, Value},
+    style::{FocusRing, MediaFit, Shown, Style, Token, Transform},
+    style_repr::Effects,
+};
 
 /// A 64-bit hash fed a word at a time: each word is mixed in by a multiplication to 128 bits whose halves are
 /// folded together (as in wyhash and foldhash), which costs a few instructions where gathering bytes for a block
@@ -21,7 +23,7 @@ const PAD: u64 = 0x1319_8A2E_0370_7344;
 // A NaN payload in both halves, so no pair of real lengths turns the multiplier to zero.
 const PAIR: u64 = 0x7FC4_A409_FFB2_2938;
 
-#[inline(always)]
+#[inline]
 const fn mix(a: u64, b: u64) -> u64 {
     let product = (a as u128).wrapping_mul(b as u128);
     (product as u64) ^ ((product >> 64) as u64)
@@ -34,7 +36,7 @@ impl Default for Digest {
 }
 
 impl Digest {
-    #[inline(always)]
+    #[inline]
     pub fn word(&mut self, word: u64) {
         self.state = mix(self.state ^ word, MULTIPLE);
     }
@@ -118,7 +120,7 @@ impl Digest {
     }
 
     /// Two words for one multiplication, the second one as the multiplier: half the chain of feeding them one by one.
-    #[inline(always)]
+    #[inline]
     fn pair(&mut self, first: u64, second: u64) {
         self.state = mix(self.state ^ first, second ^ PAIR);
     }
@@ -412,6 +414,10 @@ impl Digest {
                     self.number(spin.turn_ms.get());
                     self.number(u32::from(spin.steps.get()));
                 }
+                self.number(line.breaks.len() as u32);
+                for at in &line.breaks {
+                    self.number(*at);
+                }
                 self.number(line.points.len() as u32);
                 for [x, y] in &line.points {
                     self.floats(*x, *y);
@@ -445,74 +451,7 @@ fn dimension_word(dimension: Dimension) -> u64 {
     tag << 32 | u64::from(value.to_bits())
 }
 
-impl Node {
-    /// A hash of every field but the children: two nodes with one digest differ at most in what is under them.
-    pub fn digest(&self) -> u64 {
-        let Self {
-            key,
-            role,
-            kind,
-            name,
-            description,
-            state,
-            listens,
-            layer,
-            layout,
-            style,
-            cursor,
-            forward_focus,
-            keeps_focus,
-            hold_ms,
-            placement,
-            overhangs,
-            destructive,
-            input_mode,
-            capitalize,
-            pan,
-            reveal_focus,
-            children: _,
-        } = self;
-        let mut digest = Digest::default();
-        key.digest_into(&mut digest);
-        digest.word(
-            u64::from(listens.bits()) << 32
-                | u64::from(*role as u8) << 24
-                | u64::from(*overhangs) << 23
-                | u64::from(*destructive) << 22
-                | u64::from(*layer as u8) << 16
-                | u64::from(cursor.map_or(255, |cursor| cursor as u8)) << 8
-                | u64::from(*capitalize as u8) << 5
-                | u64::from(*input_mode as u8) << 2
-                | u64::from(*keeps_focus) << 1
-                | u64::from(forward_focus.is_some()),
-        );
-        if let Some(target) = forward_focus {
-            target.digest_into(&mut digest);
-        }
-        if let Some(ms) = hold_ms {
-            digest.word(u64::from(*ms) | 1 << 32);
-        }
-        if !placement.is_flow() {
-            for word in placement.digest_words() {
-                digest.word(word);
-            }
-        }
-        digest.kind(kind);
-        digest.content(name.as_ref());
-        digest.content(description.as_deref());
-        digest.state(state);
-        // The layout and the style each in a chain of their own, so the processor can mix the three at once.
-        let mut shape = Digest::default();
-        shape.layout(layout);
-        let mut look = Digest::default();
-        look.style(style);
-        pan.digest(&mut digest);
-        digest.tag(*reveal_focus as u8);
-        digest.word(shape.state);
-        digest.word(look.state);
-        digest.finish()
-    }
-}
+mod node;
 
 #[cfg(test)]
 #[path = "digest_tests.rs"]

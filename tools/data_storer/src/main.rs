@@ -1,10 +1,14 @@
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::{
+    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use clap::Parser;
-use data_storer::app::{AppState, build_router};
-use data_storer::storage::Storage;
+use data_storer::{
+    app::{AppState, build_router},
+    storage::Storage,
+};
 
 #[derive(Parser)]
 #[command(version = data_storer::api::VERSION, about = "Stores uploaded HTML reports per project and serves them")]

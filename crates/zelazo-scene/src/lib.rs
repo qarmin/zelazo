@@ -30,8 +30,8 @@ mod watch;
 pub use animate::{Animator, FRAME_MS};
 pub use assets::{Assets, MemoryAssets, NoAssets, Rgba8Image};
 pub use builder::{
-    BORDER_WIDTH, FOCUS_RING_WIDTH, SCROLL_BAR_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, Scene, build_scene,
-    build_scene_inked, build_scene_with, scroll_bar_look,
+    BORDER_WIDTH, FOCUS_RING_WIDTH, SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS,
+    Scene, build_scene, build_scene_inked, build_scene_with, scroll_bar_look,
 };
 pub use diff::{Change, ChangeKind, Damage, Differ, MAX_REGIONS, SceneDiff, diff};
 pub use drawn::{drawn_nodes, moves_any};
@@ -50,6 +50,6 @@ pub use regions::coalesce;
 pub use scale::scaled_command;
 pub use scroll::Scroll;
 pub use shared::{next_unshared, previous_unshared, unshared, write_shared};
-pub use stroke::{Capsule, capsule_reach, capsules};
+pub use stroke::{Capsule, capsule_reach, capsules, line_capsules};
 pub use transform::{Moved, Owner, Similarity};
 pub use turn::{Turn, turned_command, turned_point, turned_rect, union};

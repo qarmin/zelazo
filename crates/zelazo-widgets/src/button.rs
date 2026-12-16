@@ -1,6 +1,8 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Align, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, State};
+use zelazo_ir::{
+    Align, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, State, TextAlign, TextOverflow,
+    tokens::{color, radius},
+};
 
 use crate::style::{boxed, colored};
 
@@ -21,19 +23,21 @@ pub enum ButtonKind {
 /// A push button. Configure it, then `build()` it or finish with `on_press(msg)`.
 pub struct Button<'a> {
     cx: &'a ViewCx,
-    key: &'a str,
+    key: NodeKey,
     label: String,
     kind: ButtonKind,
     disabled: bool,
+    align: TextAlign,
 }
 
-pub fn button<'a>(cx: &'a ViewCx, key: &'a str, label: impl Into<String>) -> Button<'a> {
+pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) -> Button<'_> {
     Button {
         cx,
-        key,
+        key: key.into(),
         label: label.into(),
         kind: ButtonKind::Primary,
         disabled: false,
+        align: TextAlign::Center,
     }
 }
 
@@ -71,7 +75,40 @@ impl Button<'_> {
         self
     }
 
+    /// Where the label (and the icon before it) sits in the button: centered by default; `Start` or `End` make the
+    /// label fill the button's width and take that edge, for a button that a panel stretches (a sidebar entry, a menu
+    /// row).
+    #[must_use]
+    pub fn align(mut self, align: TextAlign) -> Self {
+        self.align = align;
+        self
+    }
+
     pub fn build<Msg>(self) -> Element<Msg> {
+        self.assemble(None)
+    }
+
+    /// The button with `icon` before its label; finish it with `.on_press(..)` of the element. The button is named
+    /// after its label, so a screen reader and a test find it by text as before.
+    pub fn with_icon<Msg>(self, icon: Element<Msg>) -> Element<Msg> {
+        self.assemble(Some(icon))
+    }
+
+    /// A square button that shows only `icon`, as a toolbar does; the label is the accessible name, so a screen reader
+    /// and a test still find it by text, and the application adds a tooltip when the icon needs explaining.
+    pub fn icon_only<Msg>(self, icon: Element<Msg>) -> Element<Msg> {
+        let height = self.cx.controls().height;
+        self.assemble_with(Some(icon), true).map_node(|mut node| {
+            node.layout.min_size.width = Dimension::Px(height);
+            node
+        })
+    }
+
+    fn assemble<Msg>(self, icon: Option<Element<Msg>>) -> Element<Msg> {
+        self.assemble_with(icon, false)
+    }
+
+    fn assemble_with<Msg>(self, icon: Option<Element<Msg>>, icon_only: bool) -> Element<Msg> {
         let style = match self.kind {
             ButtonKind::Primary => filled(color::ACCENT, color::ON_ACCENT),
             ButtonKind::Danger => filled(color::DANGER, color::ON_DANGER),
@@ -88,17 +125,45 @@ impl Button<'_> {
         };
         let sizes = self.cx.controls();
         let layout = LayoutStyle {
-            padding: Edges::symmetric(sizes.padding_y, self.cx.space(Space::Md)),
+            padding: if icon_only {
+                Edges::all(sizes.padding_y)
+            } else {
+                Edges::symmetric(sizes.padding_y, self.cx.space(Space::Md))
+            },
             min_size: zelazo_ir::Size {
                 width: Dimension::Auto,
                 height: Dimension::Px(sizes.height),
             },
-            justify: Justify::Center,
+            justify: match self.align {
+                TextAlign::Center => Justify::Center,
+                TextAlign::Start => Justify::Start,
+                TextAlign::End => Justify::End,
+            },
             align_items: Align::Center,
+            gap: if icon.is_some() { self.cx.space(Space::Sm) } else { 0.0 },
             ..LayoutStyle::default()
         };
-        let label = Element::text(NodeKey::joined(self.key, "-label"), self.label.clone());
-        Element::new(self.key, Role::Button)
+        let mut style = style;
+        let mut grow = 0.0;
+        if self.align != TextAlign::Center {
+            grow = 1.0;
+            style = style.text_align(self.align);
+        }
+        // A label that does not fit ends in an ellipsis instead of wrapping or spilling out of the button.
+        let label = Element::text(NodeKey::joined(self.key.as_str(), "-label"), self.label.clone())
+            .layout(LayoutStyle {
+                grow,
+                min_size: zelazo_ir::Size {
+                    width: Dimension::Px(0.0),
+                    height: Dimension::Auto,
+                },
+                ..LayoutStyle::default()
+            })
+            .style(zelazo_ir::Style::default().text_overflow(TextOverflow::Ellipsis));
+        if self.disabled {
+            style.effects.opacity = Some(DISABLED_OPACITY_PERCENT);
+        }
+        let node = Element::new(self.key, Role::Button)
             .named(self.label)
             .state(State {
                 disabled: self.disabled,
@@ -106,13 +171,17 @@ impl Button<'_> {
             })
             .layout(layout)
             .style(style)
-            .child(label)
+            .with_children(icon);
+        if icon_only { node } else { node.child(label) }
     }
 
     pub fn on_press<Msg>(self, msg: Msg) -> Element<Msg> {
         self.build().on_press(msg)
     }
 }
+
+/// A disabled button is drawn faded, so it reads as inactive even in a ghost style that has no fill.
+const DISABLED_OPACITY_PERCENT: u8 = 40;
 
 fn filled(fill: &'static str, foreground: &'static str) -> zelazo_ir::Style {
     let mut style = boxed(fill, None, radius::SM);
@@ -204,5 +273,43 @@ mod tests {
             node.style.fill.as_ref().map(zelazo_ir::Token::as_str),
             Some(color::ACCENT)
         );
+    }
+
+    #[test]
+    fn an_icon_comes_before_the_label_and_the_name_stays_the_label() {
+        let cx = ViewCx::default();
+        let icon = Element::<u8>::new("save-icon", Role::Image);
+        let node = button(&cx, "save", "Save").with_icon(icon).on_press(1u8).build().node;
+        let keys: Vec<&str> = node.children.iter().map(|child| child.key.as_str()).collect();
+        assert_eq!(keys, ["save-icon", "save-label"]);
+        assert_eq!(node.name, Some("Save".into()));
+        assert!(node.layout.gap > 0.0);
+    }
+
+    #[test]
+    fn a_start_aligned_button_lets_its_label_fill_the_width_from_the_left() {
+        let cx = ViewCx::default();
+        let node = built(button(&cx, "entry", "Entry").align(TextAlign::Start));
+        assert_eq!(node.layout.justify, Justify::Start);
+        assert_eq!(node.children.first().map(|label| label.layout.grow), Some(1.0));
+    }
+
+    #[test]
+    fn an_icon_only_button_has_just_the_icon_and_is_named_after_its_label() {
+        let cx = ViewCx::default();
+        let icon = Element::container("back-icon");
+        let built = button(&cx, "back", "Back")
+            .ghost()
+            .icon_only::<u8>(icon)
+            .on_press(1u8)
+            .build();
+        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+        let node = built.node;
+        assert_eq!(node.role, Role::Button);
+        assert_eq!(node.name, Some("Back".into()));
+        let keys: Vec<&str> = node.children.iter().map(|child| child.key.as_str()).collect();
+        assert_eq!(keys, ["back-icon"]);
+        assert!(node.listens.contains(EventKind::Press));
+        assert_eq!(node.layout.min_size.width, Dimension::Px(cx.controls().height));
     }
 }

@@ -1,18 +1,19 @@
 mod curves;
+pub mod films;
 pub mod image_comparison;
 
-use std::io::ErrorKind;
-use std::path::Path;
+use std::{io::ErrorKind, path::Path};
 
 use maud::Markup;
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, de::Error as _};
 use tokio::fs;
 
-use crate::error::{AppError, IoContext};
-use crate::manifest::read_manifest;
-use crate::pages::template_page;
-use crate::storage::Storage;
+use crate::{
+    error::{AppError, IoContext},
+    manifest::read_manifest,
+    pages::template_page,
+    storage::Storage,
+};
 
 pub const RESULTS_FILE: &str = "template_results.json";
 
@@ -20,6 +21,7 @@ pub const RESULTS_FILE: &str = "template_results.json";
 #[derive(Debug)]
 pub enum Template {
     ImageComparisonV1(image_comparison::SpecV1),
+    FilmsV1(films::SpecV1),
 }
 
 /// The numbers a caller wants without opening the page: how many screens fell into each status in the default view.
@@ -47,18 +49,21 @@ impl Template {
     pub fn prepare(&self, files_dir: &Path) -> Result<Prepared, AppError> {
         match self {
             Self::ImageComparisonV1(spec) => image_comparison::prepare(spec, files_dir),
+            Self::FilmsV1(spec) => films::prepare(spec, files_dir),
         }
     }
 
     pub fn results_are_current(&self, results: &[u8]) -> bool {
         match self {
             Self::ImageComparisonV1(spec) => image_comparison::results_are_current(spec, results),
+            Self::FilmsV1(_) => films::results_are_current(results),
         }
     }
 
     pub fn render(&self, results: &[u8]) -> Result<Markup, AppError> {
         match self {
             Self::ImageComparisonV1(spec) => image_comparison::render(spec, results),
+            Self::FilmsV1(spec) => Ok(films::render(spec)),
         }
     }
 }
@@ -78,8 +83,11 @@ impl<'de> Deserialize<'de> for Template {
             ("image-comparison", 1) => serde_json::from_value(data)
                 .map(Self::ImageComparisonV1)
                 .map_err(D::Error::custom),
+            ("films", 1) => serde_json::from_value(data)
+                .map(Self::FilmsV1)
+                .map_err(D::Error::custom),
             (name, version) => Err(D::Error::custom(format!(
-                "unknown template {name:?} version {version}, supported: image-comparison 1"
+                "unknown template {name:?} version {version}, supported: image-comparison 1, films 1"
             ))),
         }
     }

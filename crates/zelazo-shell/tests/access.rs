@@ -82,7 +82,10 @@ fn roles_names_states_actions_focus_and_physical_bounds_reach_the_reader() {
     let news = node("news");
     assert_eq!((news.role(), news.toggled()), (Role::CheckBox, Some(Toggled::True)));
     assert_eq!(node("level").numeric_value(), Some(30.0));
-    assert_eq!(keys.get(&node_id(&"news".into())).map(|k| k.as_str()), Some("news"));
+    assert_eq!(
+        keys.get(&node_id(&"news".into())).map(zelazo_ir::NodeKey::as_str),
+        Some("news")
+    );
     assert_eq!(update.tree.map(|tree| tree.root), Some(accesskit::NodeId(0)));
     let (again, _) = tree_update(&h.tree().unwrap(), "Form");
     assert_eq!(again.nodes.len(), update.nodes.len());

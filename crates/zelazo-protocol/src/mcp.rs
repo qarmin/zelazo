@@ -1,9 +1,11 @@
 use serde_json::{Value, json};
 use zelazo_app::App;
 
-use crate::rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success};
-use crate::schema::Method;
-use crate::server::Server;
+use crate::{
+    rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success},
+    schema::Method,
+    server::Server,
+};
 
 zelazo_ir::named_enum! {
     /// The MCP methods answered here; notifications are taken by their prefix.
@@ -67,7 +69,7 @@ pub fn tools() -> Vec<Value> {
                 "cursor": {"type": "integer", "description": "ime_preedit: byte offset of the input method's cursor in the text"},
                 "cursor_end": {"type": "integer", "description": "ime_preedit: byte offset where the active segment starting at cursor ends"},
                 "key": {"description": "tab, enter, space, escape, up, down, left, right, home, end, page_up, page_down, backspace, delete, insert, print_screen, {\"f\": 5} or {\"char\": \"a\"}"},
-                "modifiers": {"type": "object", "properties": {"shift": {"type": "boolean"}, "ctrl": {"type": "boolean"}}},
+                "modifiers": {"type": "object", "properties": {"shift": {"type": "boolean"}, "ctrl": {"type": "boolean"}, "alt": {"type": "boolean"}, "meta": {"type": "boolean"}}},
                 "clicks": {"type": "integer", "description": "2 for a double click, 3 for a triple click"},
                 "dx": {"type": "number"},
                 "dy": {"type": "number"},

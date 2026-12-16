@@ -5,9 +5,7 @@
 use zelazo_app::{AnyMsg, EventData, Key};
 use zelazo_ir::{EventKind, Node, NodeKey, Role};
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::input::KeyOutcome;
+use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Moving {

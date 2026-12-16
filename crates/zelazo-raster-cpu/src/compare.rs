@@ -1,7 +1,7 @@
 use crate::frame::{Frame, RenderError};
 
 /// How two frames of the same size differ; a pixel differs when any channel differs by more than the tolerance.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Comparison {
     pub total: usize,
     pub differing: usize,
@@ -80,14 +80,14 @@ pub fn compare(a: &Frame, b: &Frame, tolerance: u8) -> Result<Comparison, Render
 pub fn diff_frame(a: &Frame, b: &Frame, tolerance: u8) -> Result<Frame, RenderError> {
     check_sizes(a, b)?;
     let mut out = Frame::new(a.width(), a.height())?;
-    let (targets, _) = out.pixmap_mut().data_mut().as_chunks_mut::<4>();
+    let (targets, _) = out.pixmap_mut().data_as_u8_slice_mut().as_chunks_mut::<4>();
     for ((target, left), right) in targets
         .iter_mut()
         .zip(a.data().as_chunks::<4>().0)
         .zip(b.data().as_chunks::<4>().0)
     {
         if pixel_delta(left, right) > tolerance {
-            target.copy_from_slice(&[255, 0, 0, 255]);
+            *target = [255, 0, 0, 255];
         } else {
             let washed = |channel: u8| (u16::from(channel) / 4 + 191) as u8;
             *target = [washed(left[0]), washed(left[1]), washed(left[2]), 255];
@@ -102,15 +102,13 @@ mod tests {
 
     fn filled(width: u32, height: u32, rgb: [u8; 3]) -> Frame {
         let mut frame = Frame::new(width, height).unwrap();
-        frame
-            .pixmap_mut()
-            .fill(tiny_skia::Color::from_rgba8(rgb[0], rgb[1], rgb[2], 255));
+        crate::pixel::fill_pixmap(frame.pixmap_mut(), [rgb[0], rgb[1], rgb[2], 255]);
         frame
     }
 
     fn poke(frame: &mut Frame, x: u32, y: u32, rgb: [u8; 3]) {
         let index = ((y * frame.width() + x) * 4) as usize;
-        frame.pixmap_mut().data_mut()[index..index + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+        frame.pixmap_mut().data_as_u8_slice_mut()[index..index + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
     }
 
     #[test]

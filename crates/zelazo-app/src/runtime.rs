@@ -6,27 +6,27 @@ mod timers;
 mod views;
 mod windows;
 
-use std::collections::VecDeque;
-use std::fmt::Debug;
-use std::sync::Arc;
+use std::{collections::VecDeque, fmt::Debug, sync::Arc};
 
 pub use driven::{AnyMsg, Driven};
 pub use windows::WindowSpec;
 use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
 use zelazo_theme::{Theme, ThemeChoice};
 
-use crate::clock::Clock;
-use crate::cx::{TextMetrics, ViewCx};
-use crate::element::{Built, Element};
-use crate::event::{HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS};
-use crate::executor::{Executor, InlineExecutor};
-use crate::handlers::Handlers;
-use crate::inbox::Inbox;
-use crate::log::{MessageLog, Source};
-use crate::overrides::{OverrideError, Overrides};
-use crate::platform::{MemoryPlatform, Platform};
-use crate::task::{Task, Typed, WindowPicture};
-use crate::timer::Timer;
+use crate::{
+    clock::Clock,
+    cx::{TextMetrics, ViewCx},
+    element::{Built, Element},
+    event::{HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS},
+    executor::{Executor, InlineExecutor},
+    handlers::Handlers,
+    inbox::Inbox,
+    log::{MessageLog, Source},
+    overrides::{OverrideError, Overrides},
+    platform::{MemoryPlatform, Platform},
+    task::{Task, Typed, WindowPicture},
+    timer::Timer,
+};
 
 type PictureAnswer<Msg> = Box<dyn FnOnce(WindowPicture) -> Msg + Send>;
 use crate::ui::UiStore;
@@ -50,6 +50,18 @@ pub trait App: 'static {
         let _ = (id, cx);
         Element::container("window")
     }
+
+    /// The main window was resized (and once when its first frame gets a size), now `width` by `height` units of
+    /// layout: the message that remembers it, or `None`. A view that read `ViewCx::window_size` is built again either
+    /// way.
+    fn window_resized(&self, width: f32, height: f32) -> Option<Self::Msg> {
+        let _ = (width, height);
+        None
+    }
+
+    /// The main window is about to close, last thing before the process ends: save what has to be saved. Runs
+    /// synchronously; there is no task to wait for.
+    fn on_close(&mut self) {}
 
     /// The user asked to close a window besides the main one: the message that says so, or `None` to keep it open.
     fn window_closed(&self, id: WindowId) -> Option<Self::Msg> {
@@ -99,7 +111,7 @@ pub struct Runtime<A: App> {
     /// Microseconds spent building views since the runtime was made.
     view_us: u64,
     /// Where threads of the application's own send messages (see [`Inbox`]).
-    inbox: Option<Inbox<A::Msg>>,
+    inbox: Inbox<A::Msg>,
     /// What updates asked to be typed into the focused node; whoever turns keys into events (the harness, and
     /// through it the window) takes it after every message.
     typed: VecDeque<Typed>,
@@ -112,6 +124,14 @@ pub struct Runtime<A: App> {
     /// Builds of the view wait for `resume_views`; `stale` says one was asked for meanwhile.
     views: views::Views,
     windows: windows::Windows<A::Msg>,
+    /// The rows of each virtual list the application was last told about (`Element::on_visible`).
+    visible_told: std::collections::BTreeMap<NodeKey, std::ops::Range<usize>>,
+    /// The title an update asked the main window to show, until the window took it.
+    title: Option<String>,
+    /// The zoom an update asked for, until the window took it (see [`Task::set_zoom`]).
+    zoom: Option<f32>,
+    /// A replay feeds the logged messages itself, so the rows in view are not reported again.
+    replaying: bool,
 }
 
 /// Task results applied in one pump: how many, and the last theme they asked for.
@@ -152,6 +172,10 @@ impl Held {
 
 impl<A: App> Runtime<A> {
     pub fn new(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock) -> Self {
+        Self::start(app, executor, clock, false)
+    }
+
+    fn start(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock, replaying: bool) -> Self {
         let mut runtime = Self {
             app,
             built: Built::hollow(),
@@ -170,13 +194,17 @@ impl<A: App> Runtime<A> {
             system: theme::SystemTheme::default(),
             changes: TreeChanges::All,
             view_us: 0,
-            inbox: None,
+            inbox: Inbox::new(),
             typed: VecDeque::new(),
             pictures: Vec::new(),
             held: None,
             released_on_up: None,
             views: views::Views::default(),
             windows: windows::Windows::default(),
+            visible_told: std::collections::BTreeMap::new(),
+            title: None,
+            zoom: None,
+            replaying,
         };
         runtime.rebuild();
         runtime
@@ -190,7 +218,7 @@ impl<A: App> Runtime<A> {
     /// Feeds a recorded log to a fresh application. Task results are in the log as their own entries, so the tasks that
     /// the replayed updates return are dropped instead of being run a second time. Its live changes are not applied.
     pub fn replay(app: A, log: &MessageLog<A::Msg>) -> Self {
-        let mut runtime = Self::with_inline_executor(app);
+        let mut runtime = Self::start(app, Box::new(InlineExecutor::new()), Clock::default(), true);
         runtime.feed(log);
         runtime
     }
@@ -204,6 +232,8 @@ impl<A: App> Runtime<A> {
         self.forget_other_windows();
         self.overrides = Overrides::default();
         self.timers.clear();
+        self.visible_told.clear();
+        self.replaying = true;
         self.rebuild();
         self.feed(log);
     }
@@ -215,6 +245,7 @@ impl<A: App> Runtime<A> {
             drop(self.app.update(entry.msg.clone()));
             self.rebuild();
         }
+        self.replaying = false;
     }
 
     /// Counts the themes this runtime has been given: layout that depends on the theme is only reused while it stays.
@@ -262,13 +293,12 @@ impl<A: App> Runtime<A> {
 
     /// Takes back the changes of one node, or of every node; returns whether there was anything to take back.
     pub fn reset_overrides(&mut self, key: Option<&NodeKey>) -> bool {
-        let had = match key {
-            Some(key) => self.overrides.remove(key),
-            None => {
-                let had = !self.overrides.is_empty();
-                self.overrides.clear();
-                had
-            }
+        let had = if let Some(key) = key {
+            self.overrides.remove(key)
+        } else {
+            let had = !self.overrides.is_empty();
+            self.overrides.clear();
+            had
         };
         if had {
             let change = crate::Live::Reset { key: key.cloned() };
@@ -378,6 +408,39 @@ impl<A: App> Runtime<A> {
     /// Sends a message that did not come from a node event (a timer, a test, a command from the control protocol).
     pub fn send(&mut self, msg: A::Msg) {
         self.apply(msg, Source::Direct);
+    }
+
+    /// The title an update asked for since the last call (see [`Task::set_title`]); the window sets it.
+    pub fn take_title(&mut self) -> Option<String> {
+        self.title.take()
+    }
+
+    /// The zoom (a factor of the display's scale) an update asked for since the last call (see [`Task::set_zoom`]);
+    /// the window applies it.
+    pub fn take_zoom(&mut self) -> Option<f32> {
+        self.zoom.take()
+    }
+
+    /// Tells the runtime the size of the main window in units of layout. A change goes to [`App::window_resized`];
+    /// a view that read the size is built again. Returns whether anything changed.
+    pub fn set_window_size(&mut self, width: f32, height: f32) -> bool {
+        if !self.cx.set_window_size((width, height)) {
+            return false;
+        }
+        match self.app.window_resized(width, height) {
+            Some(msg) => self.send(msg),
+            None if self.cx.reads_window_size() => {
+                self.cx.forget_memos();
+                self.rebuild();
+            }
+            None => {}
+        }
+        true
+    }
+
+    /// The window is closing: gives the application its last word, once (see [`App::on_close`]).
+    pub fn close(&mut self) {
+        self.app.on_close();
     }
 
     /// The next input an update asked to be typed into the focused node (see [`Task::type_text`]).

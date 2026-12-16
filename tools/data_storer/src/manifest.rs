@@ -1,13 +1,14 @@
-use std::num::NonZeroUsize;
-use std::path::Path;
+use std::{num::NonZeroUsize, path::Path};
 
 use serde::Deserialize;
 use tokio::fs;
 
-use crate::error::{AppError, IoContext};
-use crate::snapshot::{ComparisonSpec, SnapshotSpec};
-use crate::storage::Mode;
-use crate::templates::Template;
+use crate::{
+    error::{AppError, IoContext},
+    snapshot::{ComparisonSpec, SnapshotSpec},
+    storage::Mode,
+    templates::Template,
+};
 
 /// The manifest version that carries `snapshots`; a manifest without it is the original single-comparison format.
 pub const SNAPSHOT_FORMAT: u32 = 2;

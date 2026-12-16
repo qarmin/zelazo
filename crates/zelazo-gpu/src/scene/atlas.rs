@@ -1,9 +1,11 @@
+use std::cell::RefCell;
+
 use etagere::{AllocId, Allocation, AtlasAllocator, Size, size2};
 use rustc_hash::{FxHashMap, FxHashSet};
-use tiny_skia::{FillRule, Mask, Path, PathBuilder, Transform};
 use zelazo_layout::Rect;
+use zelazo_raster_cpu::{CoverageRaster, RasterPath};
 use zelazo_scene::DisplayList;
-use zelazo_text::{FontFace, GLYPH_STEPS, PathCommand, SharedText, glyph_path};
+use zelazo_text::{FontFace, GLYPH_STEPS, SharedText, glyph_path};
 use zelazo_theme::TextRaster;
 
 use crate::scene::instances::text_glyphs;
@@ -66,20 +68,20 @@ pub(crate) struct Bitmap {
     pub alpha: Vec<u8>,
 }
 
+thread_local! {
+    static RASTER: RefCell<CoverageRaster> = RefCell::new(CoverageRaster::new());
+}
+
+/// The coverage of `parts` (outlines moved by offsets) over `width` x `height` pixels, by the rasterizer the CPU
+/// renderer fills paths with.
+pub(crate) fn coverage((width, height): (u32, u32), parts: &[(&RasterPath, (f32, f32))]) -> Option<Vec<u8>> {
+    RASTER.with(|raster| raster.borrow_mut().render((width, height), parts))
+}
+
 /// The glyph's outline as a path at its origin, `None` for one without an outline.
-pub(crate) fn outline(face: &FontFace, glyph: u32, size: f32, raster: TextRaster) -> Option<Path> {
+pub(crate) fn outline(face: &FontFace, glyph: u32, size: f32, raster: TextRaster) -> Option<RasterPath> {
     let outline = glyph_path(face, glyph, size, raster.hinting).ok()?;
-    let mut builder = PathBuilder::new();
-    for command in &outline.commands {
-        match *command {
-            PathCommand::MoveTo(x, y) => builder.move_to(x, y),
-            PathCommand::LineTo(x, y) => builder.line_to(x, y),
-            PathCommand::QuadTo(cx, cy, x, y) => builder.quad_to(cx, cy, x, y),
-            PathCommand::CurveTo(c1x, c1y, c2x, c2y, x, y) => builder.cubic_to(c1x, c1y, c2x, c2y, x, y),
-            PathCommand::Close => builder.close(),
-        }
-    }
-    builder.finish()
+    RasterPath::from_commands(&outline.commands)
 }
 
 /// How far past its whole pixel origin the variant `key` places a glyph.
@@ -96,23 +98,16 @@ pub(crate) fn rasterize(face: &FontFace, glyph: u32, size: f32, key: GlyphKey) -
         return Raster::Blank;
     };
     let (shift_x, shift_y) = subpixel_shift(key);
-    let bounds = path.bounds();
-    let (left, top) = ((bounds.left() + shift_x).floor(), (bounds.top() + shift_y).floor());
-    let width = ((bounds.right() + shift_x).ceil() - left).max(1.0) as u32;
-    let height = ((bounds.bottom() + shift_y).ceil() - top).max(1.0) as u32;
+    let [bounds_left, bounds_top, bounds_right, bounds_bottom] = path.bounds();
+    let (left, top) = ((bounds_left + shift_x).floor(), (bounds_top + shift_y).floor());
+    let width = ((bounds_right + shift_x).ceil() - left).max(1.0) as u32;
+    let height = ((bounds_bottom + shift_y).ceil() - top).max(1.0) as u32;
     if width > BIG_GLYPH || height > BIG_GLYPH {
         return Raster::Big;
     }
-    let Some(mut mask) = Mask::new(width, height) else {
+    let Some(mut alpha) = coverage((width, height), &[(&path, (shift_x - left, shift_y - top))]) else {
         return Raster::Blank;
     };
-    mask.fill_path(
-        &path,
-        FillRule::Winding,
-        true,
-        Transform::from_translate(shift_x - left, shift_y - top),
-    );
-    let mut alpha = mask.data().to_vec();
     key.raster.coverage.apply_all(&mut alpha);
     Raster::Bitmap(Bitmap {
         width,

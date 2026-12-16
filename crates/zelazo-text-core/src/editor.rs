@@ -1,11 +1,12 @@
-use std::ops::Range;
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
-use crate::buffer::{Buffer, Edit, Position};
-use crate::history::{History, Kind};
-use crate::motion::{self, Motion, next_grapheme, previous_grapheme};
-use crate::selection::{Selection, Selections};
-use crate::wrap::{LineSplice, WrapCache, WrapGrid, Wraps};
+use crate::{
+    buffer::{Buffer, Edit, Position},
+    history::{History, Kind},
+    motion::{self, Motion, next_grapheme, previous_grapheme},
+    selection::{Selection, Selections},
+    wrap::{LineSplice, WrapCache, WrapGrid, Wraps},
+};
 
 /// Text the input method is composing; it is shown at the caret but is not part of the buffer until committed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

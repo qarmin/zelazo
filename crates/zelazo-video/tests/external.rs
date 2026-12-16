@@ -1,8 +1,12 @@
 //! Frames handed over by an external decoder: its pooled buffers and its GPU surfaces.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use zelazo_video::{
     ColorMatrix, DRM_FORMAT_MOD_LINEAR, DmaBuf, DmaBufPlane, GpuSurface, PixelFormat, PlaneLayout, Pool, RenderDevice,

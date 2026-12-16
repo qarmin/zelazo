@@ -1,5 +1,4 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{
@@ -7,11 +6,14 @@ use zelazo_ir::{
     TextContent, Token,
 };
 
-use crate::event::{Handler, role_accepts};
-use crate::handlers::{Chunk, Handlers};
-use crate::memo::MemoMark;
+use crate::{
+    event::{Handler, role_accepts},
+    handlers::{Chunk, Handlers},
+    memo::MemoMark,
+};
 
 mod events;
+mod layout;
 
 /// A scroll position a view asks for; `x` is left alone when `None`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -475,7 +477,7 @@ fn check<Msg>(root: &Node, handlers: &Handlers<Msg>) -> Diagnostics {
                 found.push(
                     Diagnostic::new(Code::EventNotSupportedByRole, message)
                         .at(path)
-                        .hint("give the node a role that produces this event, or remove the handler"),
+                        .hint(crate::event::accepting_roles_hint(kind)),
                 );
             }
         }

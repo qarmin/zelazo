@@ -1,6 +1,5 @@
-use zelazo_app::{Element, Key, Modifiers};
-use zelazo_ir::tokens::color;
-use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, Role, Size, Style};
+use zelazo_app::{Element, Key, Modifiers, ViewCx};
+use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, NodeKey, Role, Size, Style, tokens::color};
 
 use crate::style::token;
 
@@ -65,6 +64,23 @@ impl<Msg: 'static> SplitView<Msg> {
         self
     }
 
+    /// Keeps the second pane at least `min` pixels along the split, whatever size is asked for and however small the
+    /// window gets, from the size the split had in the last layout (the first pane gives way instead of the second
+    /// overflowing). The first layout and a shrinking window build the view once more.
+    #[must_use]
+    pub fn keep_second(mut self, cx: &ViewCx, min: f32) -> Self {
+        let Some(total) = cx.size(&self.key) else {
+            return self;
+        };
+        let length = if self.split == Split::Horizontal {
+            total.width
+        } else {
+            total.height
+        };
+        self.max = (length - DIVIDER - min).max(self.min);
+        self
+    }
+
     pub fn on_resize(self, map: impl Fn(f32) -> Msg + Send + Sync + 'static) -> Element<Msg> {
         let (min, max, size, split) = (self.min, self.max, self.size.clamp(self.min, self.max), self.split);
         let horizontal = split == Split::Horizontal;
@@ -83,7 +99,7 @@ impl<Msg: 'static> SplitView<Msg> {
         };
         let map = std::sync::Arc::new(map);
         let (on_drag, on_key) = (std::sync::Arc::clone(&map), map);
-        let first = Element::container(format!("{}-first", self.key))
+        let first = Element::container(NodeKey::joined(&self.key, "-first"))
             .layout(LayoutStyle {
                 size: along(size),
                 shrink: 0.0,
@@ -93,7 +109,7 @@ impl<Msg: 'static> SplitView<Msg> {
                 ..LayoutStyle::default()
             })
             .child(self.first);
-        let divider = Element::new(format!("{}-divider", self.key), Role::Group)
+        let divider = Element::new(NodeKey::joined(&self.key, "-divider"), Role::Group)
             .named("Resize")
             .layout(LayoutStyle {
                 size: along(DIVIDER),
@@ -116,7 +132,7 @@ impl<Msg: 'static> SplitView<Msg> {
             .on_key(move |key, modifiers| {
                 divider_key(split, key, modifiers, size).map(|next| on_key(next.clamp(min, max)))
             });
-        let second = Element::container(format!("{}-second", self.key))
+        let second = Element::container(NodeKey::joined(&self.key, "-second"))
             .layout(LayoutStyle {
                 grow: 1.0,
                 basis: Dimension::Px(0.0),

@@ -1,12 +1,9 @@
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use zelazo_app::{App, MessageLog, Runtime};
 use zelazo_test::Harness;
 
-use crate::rpc::RpcError;
-use crate::schema::ReplayResult;
-use crate::server::Server;
+use crate::{rpc::RpcError, schema::ReplayResult, server::Server};
 
 type Record<A> = Box<dyn Fn(&Harness<A>) -> Result<Value, RpcError>>;
 type Replay<A> = Box<dyn Fn(Value, &mut Runtime<A>) -> Result<ReplayResult, RpcError>>;

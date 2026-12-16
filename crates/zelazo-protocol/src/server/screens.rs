@@ -1,7 +1,6 @@
 //! Pictures and settings of the whole screen: `screenshot`, `screens`, `set`.
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use zelazo_app::App;
 use zelazo_ir::Severity;
@@ -11,10 +10,12 @@ use zelazo_test::Selector;
 use zelazo_theme::{Theme, ThemeChoice};
 
 use super::{Server, WindowFrame};
-use crate::rpc::{HARNESS_ERROR, NO_SUCH_SCREEN, NO_WINDOW_FRAME, RpcError};
-use crate::schema::{
-    ReferenceDiffDto, ScreenDto, ScreenShotDto, ScreensParams, ScreensResult, ScreenshotParams, ScreenshotResult,
-    ScreenshotSource, SetParams, SetResult, ThemeDto,
+use crate::{
+    rpc::{HARNESS_ERROR, NO_SUCH_SCREEN, NO_WINDOW_FRAME, RpcError},
+    schema::{
+        ReferenceDiffDto, ScreenDto, ScreenShotDto, ScreensParams, ScreensResult, ScreenshotParams, ScreenshotResult,
+        ScreenshotSource, SetParams, SetResult, ThemeDto,
+    },
 };
 
 impl<A: App> Server<A> {

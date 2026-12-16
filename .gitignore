@@ -65,5 +65,6 @@ spikes/**/*.json
 spikes/**/*.load
 spikes/**/tests/snapshots/
 
-# raw benchmark rows; the committed result is docs/differences_performance.md
+# raw benchmark rows; the committed result is docs/results/DIFFERENCES_PERFORMANCE.md
 benchmarks/results/
+.ruff_cache/

@@ -17,6 +17,9 @@ macro_rules! roles {
         }
 
         impl Role {
+            /// Every role, in the order of the table.
+            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+
             pub const fn as_str(self) -> &'static str {
                 match self {
                     $(Self::$variant => $text,)+

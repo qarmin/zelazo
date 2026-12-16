@@ -23,7 +23,7 @@ A small axum server that stores uploaded static content per project and serves i
 | `src/snapshot.rs` | `SnapshotSpec` (manifest) and `SnapshotMeta`, the id of a snapshot from `(implementation, rev)` |
 | `src/elements.rs` | `<screen>.elements.json` of a snapshot (ids, kinds, texts, rects, attrs) and the sentences saying what changed between two of them (`items[].changes` of the generated comparison) |
 | `src/tapes.rs` | `<screen>[.<name>].tape.json` of a snapshot (what the moving elements look like at moments of the clock) and the sentences saying how an animation changed between two of them (`items[].motion` of the generated comparison); `src/tapes/curves.rs` the numbers behind them for plots (`items[].motion_curves`, drawn by `src/templates/curves.rs`) |
-| `src/screens.rs` | the screens of a snapshot (images by name without extension, `screens.json`) |
+| `src/screens.rs` | the screens of a snapshot (images by name without extension, `screens.json` with tags, note, error, links and `filters`, which become selects of the comparison page) |
 | `src/ingest.rs` | storing snapshots: replacing, moving tags, the comparisons an upload brings (explicit, pair, previous of its kind), `keep` |
 | `src/comparison.rs` | `ComparisonMeta`, kind and order of the sides, creating a comparison (symlinks + generated template) |
 | `src/snapshot_store.rs` | reading and deleting snapshots and comparisons, favourites |
@@ -37,6 +37,7 @@ A small axum server that stores uploaded static content per project and serves i
 | `src/manifest.rs` | `data_storer.json` parsing |
 | `src/templates/mod.rs` | `Template` (versioned dispatch on `name` + `version`), preparing at upload, rendering at view time |
 | `src/templates/image_comparison.rs` | `image-comparison` v1: validation, parallel pixel comparison, statistics, page; viewer in `src/assets/comparison.{css,js}` |
+| `src/templates/films.rs` | `films` v1: plain videos grouped by script, nothing computed or compared; `tests/api_films.rs` |
 | `src/thumbnail.rs` | shrinking a large raster thumbnail into `thumbnail.webp` (fits 800x800) |
 | `src/extract.rs` | zip extraction with the size limit (zip bomb safe) |
 | `src/names.rs` | project/upload name validation, slugs, safe relative paths |

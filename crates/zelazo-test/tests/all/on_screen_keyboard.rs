@@ -85,7 +85,10 @@ fn keys_of_an_on_screen_keyboard_type_into_the_field_that_keeps_the_focus() {
     ui.click("key_b").unwrap();
     ui.click("key_a").unwrap();
     assert_eq!(ui.app().name, "aba");
-    assert_eq!(ui.runtime().ui().focus.as_ref().map(|key| key.as_str()), Some("name"));
+    assert_eq!(
+        ui.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
+        Some("name")
+    );
     ui.click("key_backspace").unwrap();
     assert_eq!(ui.app().name, "ab");
     ui.click("city").unwrap();

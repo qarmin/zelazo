@@ -1,6 +1,8 @@
-use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
-use std::sync::{Arc, mpsc};
+use std::{
+    io::{self, BufRead, Write},
+    path::PathBuf,
+    sync::{Arc, mpsc},
+};
 
 /// Where the control protocol of a window is served. The application runs on the window's thread, so the lines are
 /// read on another one and answered between window events.
@@ -52,8 +54,7 @@ pub(crate) fn serve(control: Control, ask: Ask) -> io::Result<()> {
 
 #[cfg(unix)]
 fn serve_socket(path: &std::path::Path, ask: Ask) -> io::Result<()> {
-    use std::io::BufReader;
-    use std::os::unix::net::UnixListener;
+    use std::{io::BufReader, os::unix::net::UnixListener};
 
     if path.exists() {
         std::fs::remove_file(path)?;
@@ -92,8 +93,10 @@ fn serve_socket(_path: &std::path::Path, _ask: Ask) -> io::Result<()> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixStream;
+    use std::{
+        io::{BufRead, BufReader, Write},
+        os::unix::net::UnixStream,
+    };
 
     use super::*;
 

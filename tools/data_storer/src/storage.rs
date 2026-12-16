@@ -1,16 +1,18 @@
-use std::io::ErrorKind;
-use std::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::{
+    io::ErrorKind,
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
-use time::format_description::BorrowedFormatItem;
-use time::macros::format_description;
+use time::{OffsetDateTime, format_description::BorrowedFormatItem, macros::format_description};
 use tokio::fs;
 
-use crate::error::{AppError, IoContext};
-use crate::names::{slugify, validate_name};
+use crate::{
+    error::{AppError, IoContext},
+    names::{slugify, validate_name},
+};
 
 const STAGING_DIR: &str = ".staging";
 const MAX_ID_ATTEMPTS: u32 = 1000;

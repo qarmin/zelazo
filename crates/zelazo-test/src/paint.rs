@@ -7,9 +7,7 @@ use zelazo_raster_cpu::{Frame, RenderStats, compare};
 use zelazo_scene::{Assets, Damage, DisplayList, SceneDiff};
 use zelazo_theme::Color;
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
-use crate::render::Rendered;
+use crate::{error::HarnessError, harness::HarnessCore, render::Rendered};
 
 impl HarnessCore {
     /// The current display list drawn by the reference renderer from `assets` instead of the harness's own: a

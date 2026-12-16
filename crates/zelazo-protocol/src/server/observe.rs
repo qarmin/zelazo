@@ -1,16 +1,18 @@
 //! What the screen shows and how it changes over time: `tree`, `diff`, `wait`, `sample`.
 
-use std::collections::HashSet;
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashSet,
+    time::{Duration, Instant},
+};
 
 use serde_json::json;
 use zelazo_app::App;
 use zelazo_test::{HarnessError, Selector, StripRecorder, TapeRecorder, TreeDump, TreeFilter};
 
 use super::Server;
-use crate::rpc::{RpcError, TIMEOUT};
-use crate::schema::{
-    DiffParams, DiffResult, SampleParams, SampleResult, SampleStep, TreeParams, WaitParams, WaitResult,
+use crate::{
+    rpc::{RpcError, TIMEOUT},
+    schema::{DiffParams, DiffResult, SampleParams, SampleResult, SampleStep, TreeParams, WaitParams, WaitResult},
 };
 
 const MAX_SAMPLES: usize = 200;
@@ -117,12 +119,11 @@ impl<A: App> Server<A> {
                         .with_data(json!({"kind": "timeout", "applied_messages": applied})),
                 );
             }
-            applied += match params.advance_ms {
-                Some(step) => self.harness.advance(step),
-                None => {
-                    std::thread::sleep(POLL);
-                    self.harness.pump_tasks()
-                }
+            applied += if let Some(step) = params.advance_ms {
+                self.harness.advance(step)
+            } else {
+                std::thread::sleep(POLL);
+                self.harness.pump_tasks()
             };
         }
     }

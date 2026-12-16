@@ -4,9 +4,7 @@ use zelazo_behavior::{byte_to_char, char_to_byte};
 use zelazo_ir::{NodeKey, Role, Value};
 use zelazo_layout::Point;
 
-use crate::harness::HarnessCore;
-use crate::input::KeyOutcome;
-use crate::{HarnessError, pointer};
+use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome, pointer};
 
 /// The value of a text area and where each caret place stands in the window.
 pub(crate) struct Wrapped {

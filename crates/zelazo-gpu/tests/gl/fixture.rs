@@ -1,5 +1,7 @@
-use zelazo_gpu::SceneFrameStats;
-use zelazo_gpu::gl::{GlFramePresenter, GlHeadless, GlLevel, GlSceneRenderer, GlTarget};
+use zelazo_gpu::{
+    SceneFrameStats,
+    gl::{GlFramePresenter, GlHeadless, GlLevel, GlSceneRenderer, GlTarget},
+};
 use zelazo_ir::{LineCap, NodeKey};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::{Comparison, CpuRenderer, Frame, compare};
@@ -124,6 +126,7 @@ pub(crate) fn line(key: &str, points: Vec<[f32; 2]>, width: f32, cap: LineCap, d
         points,
         width,
         closed: false,
+        breaks: Vec::new(),
         cap,
         dash,
         color: Color::rgb(255, 210, 63),
@@ -174,8 +177,10 @@ pub(crate) fn planes(width: u32, height: u32, shift: u32) -> (Vec<u8>, Vec<u8>, 
 }
 
 pub(crate) fn i420(width: u32, height: u32, shift: u32) -> VideoFrame {
-    let (y, u, v) = planes(width, height, shift);
-    VideoFrame::i420(width, height, [y, u, v].concat()).expect("an I420 frame")
+    let (mut data, u, v) = planes(width, height, shift);
+    data.extend(u);
+    data.extend(v);
+    VideoFrame::i420(width, height, data).expect("an I420 frame")
 }
 
 pub(crate) fn nv12(width: u32, height: u32, shift: u32) -> VideoFrame {

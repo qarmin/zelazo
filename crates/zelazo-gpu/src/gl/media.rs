@@ -3,16 +3,21 @@ use zelazo_ir::Sampling;
 use zelazo_scene::ImageLevels;
 use zelazo_video::{PixelFormat, VideoFrame};
 
-use super::dmabuf::{DmaBufImporter, Imported};
-use super::external::GlExternalConverter;
-use super::native::GlPlanes;
-use super::pictures::SharedPictures;
-use super::yuv::{GlYuvConverter, GlYuvPlanes};
-use super::{GlLevel, texture, write_texels};
-use crate::error::GpuError;
-use crate::scene::instances::Place;
-use crate::scene::pixels::{
-    MediaKind, MediaStats, Origin, Pixels, UNDRAWN_BUDGET, kept, level_of, leveled, premultiplied,
+use super::{
+    GlLevel,
+    dmabuf::{DmaBufImporter, Imported},
+    external::GlExternalConverter,
+    native::GlPlanes,
+    pictures::SharedPictures,
+    texture, write_texels,
+    yuv::{GlYuvConverter, GlYuvPlanes},
+};
+use crate::{
+    error::GpuError,
+    scene::{
+        instances::Place,
+        pixels::{MediaKind, MediaStats, Origin, Pixels, UNDRAWN_BUDGET, kept, level_of, leveled, premultiplied},
+    },
 };
 
 /// The index `texture` gives a picture in the shared texture.
@@ -158,33 +163,30 @@ impl GlMedia {
         };
         // SAFETY: the context is current (the module's contract).
         unsafe { gl.active_texture(glow::TEXTURE1) };
-        let index = match found {
-            Some(index) => {
-                let entry = self.entries.get_mut(index)?;
-                entry.used = self.frame;
-                if entry.size != size {
-                    let old = std::mem::replace(&mut entry.texture, texture(gl, size, rgba, filter).ok()?);
-                    // SAFETY: the context is current and made the texture (the module's contract).
-                    unsafe { gl.delete_texture(old) };
-                    entry.size = size;
-                }
-                entry.origin = origin.origin();
-                index
+        let index = if let Some(index) = found {
+            let entry = self.entries.get_mut(index)?;
+            entry.used = self.frame;
+            if entry.size != size {
+                let old = std::mem::replace(&mut entry.texture, texture(gl, size, rgba, filter).ok()?);
+                // SAFETY: the context is current and made the texture (the module's contract).
+                unsafe { gl.delete_texture(old) };
+                entry.size = size;
             }
-            None => {
-                self.entries.push(Entry {
-                    kind,
-                    source: source.to_owned(),
-                    sampling,
-                    level,
-                    origin: origin.origin(),
-                    texture: texture(gl, size, rgba, filter).ok()?,
-                    size,
-                    planes: None,
-                    used: self.frame,
-                });
-                self.entries.len() - 1
-            }
+            entry.origin = origin.origin();
+            index
+        } else {
+            self.entries.push(Entry {
+                kind,
+                source: source.to_owned(),
+                sampling,
+                level,
+                origin: origin.origin(),
+                texture: texture(gl, size, rgba, filter).ok()?,
+                size,
+                planes: None,
+                used: self.frame,
+            });
+            self.entries.len() - 1
         };
         let bytes = self.upload(gl, (index, level), pixels)?;
         self.stats.uploads += 1;

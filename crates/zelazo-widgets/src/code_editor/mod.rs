@@ -1,16 +1,19 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_app::{Element, Key, ScrollOffset, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
-use zelazo_ir::tokens::{color, radius, typography};
-use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Role, Size};
+use zelazo_ir::{
+    Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Role, Size,
+    tokens::{color, radius, typography},
+};
 use zelazo_text_core::{Editor, Position as TextPosition};
 
-use crate::editor_input::{EditorInput, handles_key};
-use crate::fill::Height;
-use crate::rows::RowBlock;
-use crate::style::boxed;
+use crate::{
+    editor_input::{EditorInput, handles_key},
+    fill::Height,
+    rows::RowBlock,
+    style::boxed,
+};
 
 mod columns;
 mod lines;
@@ -23,7 +26,7 @@ use wrap::{Rows, row_step};
 
 /// Height of a line: the `line_height` of the `type.mono` token in the built-in themes.
 pub const CODE_ROW_HEIGHT: f32 = 18.0;
-/// Advance of one column: 0.6 em of the embedded JetBrains Mono at the 13 px of `type.mono`. Columns are placed
+/// Advance of one column: 0.6 em of the embedded `JetBrains` Mono at the 13 px of `type.mono`. Columns are placed
 /// with the shaped text's own offsets; this is the width of a selected line break and the estimate used when the
 /// runtime has no text engine.
 pub const CODE_CHAR_WIDTH: f32 = 7.8;
@@ -305,13 +308,10 @@ impl CodeEditor<'_> {
             self.reveal_offsets(&rows);
         }
         let row_count = usize::try_from(rows.count()).unwrap_or(usize::MAX);
-        let visible = visible_rows(
-            row_count,
-            f64::from(CODE_ROW_HEIGHT),
-            f64::from(self.height.inner(self.cx, self.key)),
-            self.scroll.y,
-            OVERSCAN,
-        );
+        let viewport = f64::from(self.height.inner(self.cx, self.key));
+        let visible = visible_rows(row_count, f64::from(CODE_ROW_HEIGHT), viewport, self.scroll.y, OVERSCAN);
+        let seen = visible_rows(row_count, f64::from(CODE_ROW_HEIGHT), viewport, self.scroll.y, 0);
+        self.cx.report_visible(self.key, rows.lines_of(seen));
         let lines = rows.lines_of(visible.clone());
         let (top, bottom) = (rows.first_row(lines.start), rows.first_row(lines.end));
         let block = RowBlock::new(usize::try_from(top).unwrap_or(usize::MAX), CODE_ROW_HEIGHT).within(row_count);

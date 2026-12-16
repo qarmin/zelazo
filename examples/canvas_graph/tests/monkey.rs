@@ -1,7 +1,6 @@
 //! Random input (`Harness::monkey`).
 
-use zelazo_example_canvas_graph::Editor;
-use zelazo_example_canvas_graph::graph::Graph;
+use zelazo_example_canvas_graph::{Editor, graph::Graph};
 use zelazo_test::Harness;
 
 #[test]

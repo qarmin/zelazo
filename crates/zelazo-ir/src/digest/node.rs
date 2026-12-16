@@ -1,0 +1,71 @@
+use super::Digest;
+use crate::node::Node;
+
+impl Node {
+    /// A hash of every field but the children: two nodes with one digest differ at most in what is under them.
+    pub fn digest(&self) -> u64 {
+        let Self {
+            key,
+            role,
+            kind,
+            name,
+            description,
+            state,
+            listens,
+            layer,
+            layout,
+            style,
+            cursor,
+            forward_focus,
+            keeps_focus,
+            hold_ms,
+            placement,
+            overhangs,
+            destructive,
+            input_mode,
+            capitalize,
+            pan,
+            reveal_focus,
+            children: _,
+        } = self;
+        let mut digest = Digest::default();
+        key.digest_into(&mut digest);
+        digest.word(
+            u64::from(listens.bits()) << 32
+                | u64::from(*role as u8) << 24
+                | u64::from(*overhangs) << 23
+                | u64::from(*destructive) << 22
+                | u64::from(*layer as u8) << 16
+                | u64::from(cursor.map_or(255, |cursor| cursor as u8)) << 8
+                | u64::from(*capitalize as u8) << 5
+                | u64::from(*input_mode as u8) << 2
+                | u64::from(*keeps_focus) << 1
+                | u64::from(forward_focus.is_some()),
+        );
+        if let Some(target) = forward_focus {
+            target.digest_into(&mut digest);
+        }
+        if let Some(ms) = hold_ms {
+            digest.word(u64::from(*ms) | 1 << 32);
+        }
+        if !placement.is_flow() {
+            for word in placement.digest_words() {
+                digest.word(word);
+            }
+        }
+        digest.kind(kind);
+        digest.content(name.as_ref());
+        digest.content(description.as_deref());
+        digest.state(state);
+        // The layout and the style each in a chain of their own, so the processor can mix the three at once.
+        let mut shape = Digest::default();
+        shape.layout(layout);
+        let mut look = Digest::default();
+        look.style(style);
+        pan.digest(&mut digest);
+        digest.tag(*reveal_focus as u8);
+        digest.word(shape.state);
+        digest.word(look.state);
+        digest.finish()
+    }
+}

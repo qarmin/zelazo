@@ -109,7 +109,10 @@ fn the_pointer_does_not_reach_through_the_backdrop_of_a_dialog() {
     let ask = h.rect("ask").unwrap();
     let (x, y) = (ask.x + 5.0, ask.y + 5.0);
     h.hover((x, y)).unwrap();
-    assert_eq!(h.runtime().ui().hover.as_ref().map(|key| key.as_str()), Some("ask"));
+    assert_eq!(
+        h.runtime().ui().hover.as_ref().map(zelazo_ir::NodeKey::as_str),
+        Some("ask")
+    );
     h.click((x, y)).unwrap();
     assert!(h.app().asking);
     h.hover((x, y)).unwrap();

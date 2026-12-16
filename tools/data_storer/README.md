@@ -68,6 +68,19 @@ Instead of its own `index.html`, an upload can name a template in `data_storer.j
 
 Compatibility: a template is chosen by `name` and `version`. A published version only ever gains optional fields - anything that would break existing data becomes a new version next to the old one, which keeps working. Unknown fields are rejected, so typos fail at upload instead of silently doing nothing.
 
+### `films` (version 1)
+
+Videos shown for information, not compared: no synchronised playback, no revisions, no matching between uploads. The page lists the films grouped by script, one player each, and starting one pauses the others.
+
+```json
+{"template": {"name": "films", "version": 1, "films": [
+  {"script": "button_states", "variant": "v1_dim", "file": "button_states/v1_dim.mp4", "note": "optional"},
+  {"script": "spinner", "file": "spinner/spinner.mp4"}
+]}}
+```
+
+`script` and `file` are required (`file` is an `.mp4` or `.webm` inside the upload), `variant` and `note` optional; an upload naming a file it does not contain is refused. A zelazo repository sends `tmp/films/<script>/*.mp4` with `just films_upload` (`tools/films/upload_films.py`, project `zelazo-films`, `--dry-run` only prepares the directory).
+
 ### `image-comparison`, version 1
 
 Pairs of images (screenshots of two versions, renders, plots). data_storer compares every pair at upload and computes the statistics, then serves a page with a one-line summary, a Details section (properties, links, totals) and one toolbar: the difference shown (compensated or raw, see below), the view mode (blink by default - the two versions alternate in place, the clearest view of a difference - side by side, swipe, highlight of changed pixels; onion skin and diff only under View; keys 1-6) with its one setting next to it (blink speed, swipe split or onion opacity), the statuses as toggles with counts (identical ones are off by default), the item tags, a Groups menu with checkboxes, a name filter and the pager. View also holds the image size, images per page (10 by default, only the images on the page are downloaded), the order, "region boxes" (outlines around the changed regions in highlight and diff only, off by default) and "advanced stats" - by default a card shows only how much of the image changed. In the single-image modes the cards sit two or three in a row.
@@ -104,6 +117,7 @@ Pairs of images (screenshots of two versions, renders, plots). data_storer compa
 | `items[].before`, `items[].after` | paths of `png`/`jpg`/`jpeg`/`webp`/`gif` files inside the upload; only `after` = added, only `before` = removed, neither = failed (needs `error`). |
 | `items[].group` | optional group, summarized in a table and searchable. |
 | `items[].tags` | optional tags (`[A-Za-z0-9_-]`), each one becomes a filter, e.g. `unstable`, `failed`. |
+| `items[].filters` | optional `key: value` pairs (same rules as `filters` in `screens.json`); the toolbar gets one select per key. |
 | `items[].note` | optional text shown with the image. |
 | `items[].changes` | optional list of sentences (up to 200) saying what changed in the item besides its pixels, shown as a list with the image. A comparison of two snapshots fills it from their elements files (see "Elements of a screen"). |
 | `items[].motion` | optional list of sentences (up to 200) saying how the item's animations changed, shown under "Motion" with the image; the toolbar's `motion changed` chip shows these items whatever their pixels. A comparison of two snapshots fills it from their tapes (see "Animation tapes of a screen"). |
@@ -143,9 +157,10 @@ One request still: a zip with a `data_storer.json` of `"version": 2` and a direc
 | `branch` | informative only (a branch moves, so it never identifies a snapshot). |
 | `author`, `source` (`ci`, `manual`, `agent`) | declared by the sender and not verified (there is no authentication); shown and filterable. |
 | `rev_date` | RFC 3339 date of the commit; orders the snapshots. Without it the moment of upload, and the order in the manifest breaks ties. |
+| `modes` | free-form `key: value` pairs that are part of the snapshot's identity: the same `rev` sent with `{"theme": "dark"}` and with `{"theme": "light"}` gives two snapshots (ids get a `--theme-dark` suffix), each pairs, moves tags and is pruned only among snapshots with the same modes. They are also listed in `properties`. Without `modes` nothing changes. |
 | `properties` | any `key: value` (system, renderer, scale, theme, merge request); shown on the comparison, filterable by `key` or `key:value`. A comparison warns when a key the two sides share has different values. |
 
-An optional `screens.json` inside a snapshot's directory describes screens: `{"home/main": {"tags": ["unstable"], "note": "...", "error": "...", "links": [["log", "https://..."]]}}` - `error` marks a screen that could not be rendered (it may have no image).
+An optional `screens.json` inside a snapshot's directory describes screens: `{"home/main": {"tags": ["unstable"], "note": "...", "error": "...", "links": [["log", "https://..."]]}}` - `filters` is `{"theme": "dark"}`: any `key: value` pairs (at most 10, `[A-Za-z0-9._-]`), and the comparison page shows one select ("all" or a value) per key present, combined with the other filters and remembered by the browser. Dark and light (or green, neon, a scale, a language) of one screen are therefore sent as separate screens of the **same** snapshot, e.g. `home/main--dark.png` and `home/main--light.png` with `filters.theme`; the sender defines the keys, the server knows none, so the first look can be a single theme and the others are one select away. Use `modes` only for what really makes another snapshot - `error` marks a screen that could not be rendered (it may have no image).
 
 **Elements of a screen.** Next to an image a snapshot may carry a description of what the screen is made of, in a file with the image's name and `.elements.json` instead of its extension (`home/main.png` and `home/main.elements.json`); any toolkit with an accessibility or widget tree can write it:
 
@@ -175,7 +190,7 @@ An optional `screens.json` inside a snapshot's directory describes screens: `{"h
 
 `keep` limits the snapshots **without a tag** per implementation after an upload; tagged snapshots are never pruned automatically. `mode` must be `history`.
 
-The project page opens with the comparisons as tiles (favourites first), each with a picture of the screen that changed most, its counts, a star and delete. Below, in a folded section, the snapshots are listed in **Releases** (with a tag) and **Commits**, with filters (author, source, implementation, branch, screens, property, text); select two and **Compare**; and deleting a snapshot deletes the comparisons that use it (the page lists them first).
+The project page opens with the comparisons as tiles (favourites first), each with a picture of the screen that changed most, its counts, a star and delete. Below, in a folded section, the snapshots are listed in **Releases** (with a tag) and **Commits**, with filters (author, source, implementation, branch, screens, one select per property key present in the snapshots (`?prop.theme=dark`), property, text) and `group_by` a property; select two and **Compare**; and deleting a snapshot deletes the comparisons that use it (the page lists them first).
 
 An upload of the original format (the `image-comparison` template below) into a `history` project is converted at once into two snapshots (`before` and `after` labels as their `rev`, a version-like label also as `tag`) and their comparison; the stored uploads of the original format were migrated at server start into snapshots (a hard-link backup of the project is in `<data-dir>/.backup/<time>/`), and their old addresses redirect to the comparison. `single` projects are never touched.
 
@@ -201,7 +216,7 @@ An upload of the original format (the `image-comparison` template below) into a 
 | `GET /api/projects/<project>/uploads` | uploads of a project, newest first |
 | `GET /api/projects/<project>/uploads/<id or latest>/thumbnail` | the upload thumbnail |
 | `DELETE /api/projects/<project>/uploads/<id>` | delete an upload |
-| `GET /api/projects/<project>/snapshots` | snapshots, newest first; filters `rev`, `implementation`, `tag` (a name, `any` or `none`), `branch`, `author`, `source`, `min_screens`, `property=key:value`, `q` (text). `?rev=<hash>&implementation=default` is how a tool asks whether a snapshot is already here |
+| `GET /api/projects/<project>/snapshots` | snapshots, newest first; filters `rev`, `implementation`, `tag` (a name, `any` or `none`), `branch`, `author`, `source`, `min_screens`, `property=key:value`, `prop.<key>=<value>` (any number, all must match; an empty value means "has the key"), `q` (text); `group_by=<key>` answers `{value: [snapshots]}` instead of a list. `?rev=<hash>&implementation=default` is how a tool asks whether a snapshot is already here |
 | `DELETE /api/projects/<project>/snapshots/<id>` | delete a snapshot and the comparisons that use it (`deleted_comparisons`) |
 | `GET /api/projects/<project>/comparisons` | comparisons, newest first, with `headline` (counts and `max_percent`) and `thumbnail` (a picture below the comparison's address; comparisons made before it have none until computed again) |
 | `POST /api/projects/<project>/comparisons` | `{"before": "<id>", "after": "<id>"}` compares two stored snapshots (the older one becomes the "before" side); answers the comparison with its `url` |

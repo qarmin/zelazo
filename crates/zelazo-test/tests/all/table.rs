@@ -12,6 +12,7 @@ struct Files {
     /// Row order after sorting: what the table shows at row `i` is file `order[i]`.
     order: Vec<usize>,
     opened: Option<usize>,
+    name_suffix: &'static str,
 }
 
 impl Files {
@@ -24,6 +25,7 @@ impl Files {
             ]),
             order: (0..ROWS).collect(),
             opened: None,
+            name_suffix: "",
         }
     }
 }
@@ -61,7 +63,7 @@ impl App for Files {
                 |row, column| {
                     let file = self.order.get(row).copied().unwrap_or_default();
                     match column {
-                        0 => format!("file_{file:06}.txt"),
+                        0 => format!("file_{file:06}.txt{}", self.name_suffix),
                         1 => format!("{} KB", size_of(file)),
                         _ => "Text document".to_owned(),
                     }
@@ -208,4 +210,16 @@ fn the_wheel_away_from_the_selected_row_shows_rows_where_it_scrolled() {
         .filter(|&y| y >= body.y - ControlSizes::default().table_row && y < body.bottom())
         .collect();
     assert!(visible.len() >= 7, "rows on screen after the wheel: {visible:?}");
+}
+
+#[test]
+fn a_cell_text_wider_than_its_column_stays_on_one_line() {
+    let mut files = Files::new();
+    files.name_suffix = "-with-a-very-long-name-that-can-break-at-hyphens-and-does-not-fit-the-column";
+    let mut h = Harness::new(files).size(420, 300);
+    let tree = h.tree().unwrap();
+    assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+    let cell = rect(&tree, "files-cell-0-name");
+    let line = rect(&tree, "files-cell-0-name-text");
+    assert!(line.height < cell.height, "the text wrapped: {line:?} in {cell:?}");
 }

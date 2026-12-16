@@ -3,8 +3,10 @@
 //! as a camera or a decoder would (see `next_due`). Stream `i` sends ring frame `(n + i) % RING`, the ring's own bytes
 //! as the spikes send them, not a copy.
 
-use std::sync::{Arc, OnceLock};
-use std::thread;
+use std::{
+    sync::{Arc, OnceLock},
+    thread,
+};
 
 #[cfg(unix)]
 mod sending;

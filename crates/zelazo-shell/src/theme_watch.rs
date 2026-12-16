@@ -2,8 +2,10 @@
 //! application. The files' modification times and sizes are looked at twice a second: no file notification library,
 //! and nothing worth measuring spent.
 
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime},
+};
 
 use zelazo_ir::Diagnostics;
 use zelazo_theme::ThemeChoice;

@@ -1,6 +1,9 @@
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 
 use crate::Notes;
@@ -46,5 +49,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
             &request,
             cli::Data::Mock,
         ),
+        Mode::Film(request) => cli::film_plain(|| Harness::new(Notes::default()).size(size.0, size.1), &request),
     }
 }

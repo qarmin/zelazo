@@ -4,37 +4,53 @@ usage: build_times.py [--frontend NAME]... [--out FILE]   (default: every fronte
 Every build goes to its own target directory under tmp/build_times/, so a running benchmark's binaries are never touched.
 Run it with nothing else compiling: the numbers are wall time. An edit is a comment appended to the app's main.rs.
 """
+
 import argparse
-import datetime
+import datetime as dt
 import os
 import pathlib
 import re
 import subprocess
 import sys
 import time
+from pathlib import Path
+from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from frontends import FRONTENDS  # noqa: E402
 
-HEADER = ["toolkit", "date", "clean_dev_s", "dev_edit_s", "dev_edit2_s", "clean_release_s", "release_edit_s",
-          "dev_bin_mb", "release_bin_mb", "packages"]
+HEADER = [
+    "toolkit",
+    "date",
+    "clean_dev_s",
+    "dev_edit_s",
+    "dev_edit2_s",
+    "clean_release_s",
+    "release_edit_s",
+    "dev_bin_mb",
+    "release_bin_mb",
+    "packages",
+]
 
 
-def package_of(manifest):
+def package_of(manifest: Path) -> str:
     match = re.search(r'^name\s*=\s*"([^"]+)"', manifest.read_text(), re.MULTILINE)
+    if match is None:
+        msg = f"{manifest} has no package name"
+        raise ValueError(msg)
     return match.group(1)
 
 
-def timed(command, env, cwd):
+def timed(command: list[str], env: dict[str, str], cwd: Path) -> float:
     started = time.time()
-    done = subprocess.run(command, env=env, cwd=cwd, capture_output=True, text=True)
+    done = subprocess.run(command, env=env, cwd=cwd, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         raise RuntimeError(" ".join(command) + ": " + (done.stderr.strip().splitlines() or ["?"])[-1])
     return time.time() - started
 
 
-def measure(name):
+def measure(name: str) -> list[Any]:
     frontend = FRONTENDS[name]
     if frontend.kind == "zelazo":
         directory, package, binary = ROOT, "zelazo-example-benchmarks", "benchmarks"
@@ -54,7 +70,7 @@ def measure(name):
     original = edited.read_text()
     release = [*cargo, "--release"]
 
-    def edit_and_build(command):
+    def edit_and_build(command: list[str]) -> float:
         edited.write_text(edited.read_text() + f"\n// build_times {time.time_ns()}\n")
         return timed(command, env, directory)
 
@@ -66,13 +82,26 @@ def measure(name):
         release_edit = edit_and_build(release)
     finally:
         edited.write_text(original)
-    size = lambda profile: round((target / profile / binary).stat().st_size / 1e6)
+
+    def size(profile: str) -> int:
+        return round((target / profile / binary).stat().st_size / 1e6)
+
     packages = len(re.findall(r"^name = ", lock.read_text(), re.MULTILINE))
-    return [name, datetime.date.today().isoformat(), f"{clean_dev:.1f}", f"{dev_edit:.1f}", f"{dev_edit2:.1f}",
-            f"{clean_release:.1f}", f"{release_edit:.1f}", size("debug"), size("release"), packages]
+    return [
+        name,
+        dt.datetime.now().astimezone().date().isoformat(),
+        f"{clean_dev:.1f}",
+        f"{dev_edit:.1f}",
+        f"{dev_edit2:.1f}",
+        f"{clean_release:.1f}",
+        f"{release_edit:.1f}",
+        size("debug"),
+        size("release"),
+        packages,
+    ]
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--frontend", action="append", default=[])
     parser.add_argument("--out", default=str(ROOT / "spikes/results/compile.tsv"))

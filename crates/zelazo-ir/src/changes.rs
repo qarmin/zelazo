@@ -1,8 +1,7 @@
 //! Which nodes of a tree differ from the tree a frame before: what lets layout, validation and the scene keep their
 //! answers for the rest.
 
-use crate::flags::first_true;
-use crate::node::Node;
+use crate::{flags::first_true, node::Node};
 
 /// What changed between two trees, node by node in pre-order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -1,13 +1,11 @@
 //! What a window is opened with, and how opening or running it fails.
 
-use std::path::PathBuf;
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use zelazo_gpu::GpuError;
 use zelazo_test::HarnessError;
 
-use crate::control::Control;
-use crate::platform::PlatformKind;
+use crate::{control::Control, frame_log::FrameRecord, platform::PlatformKind};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ShellError {
@@ -117,6 +115,14 @@ zelazo_ir::named_enum! {
     }
 }
 
+/// A frame that took longer than `threshold` from the first stage to the present is handed to `report`, for an
+/// application that keeps a log of its own: a window that stutters or stops drawing is found by its numbers.
+#[derive(Clone, Copy, Debug)]
+pub struct SlowFrame {
+    pub threshold: Duration,
+    pub report: fn(&FrameRecord, Duration),
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct WindowOptions {
     pub title: String,
@@ -162,16 +168,22 @@ pub struct WindowOptions {
     /// draw every frame the display takes.
     pub max_frame_rate: Option<u32>,
     /// Video frames drawn by the CPU renderer (`Renderer::Cpu`, `CpuGl`) are scaled by nearest pixels instead of
-    /// bilinear sampling: on 32-bit Arm tiny-skia's bilinear sampling of a camera at window size takes about a
-    /// second a frame. `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
+    /// bilinear sampling: on 32-bit Arm, where `vello_cpu` has no SIMD level (`EXTERNAL_DEPS.md` VC-2), bilinear sampling
+    /// of a camera at window size is slow (about a second a frame with the rasterizer used before, to be measured again). `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
     /// bilinearly.
     pub cpu_video_nearest: bool,
     /// Gets the startup report (its lines and whether the start failed) instead of the `log` crate: for an
     /// application whose logger keeps only its own modules' info lines.
     pub startup_report: Option<fn(&[String], bool)>,
+    /// Reports every frame slower than the threshold, with the time it took in all.
+    pub slow_frame: Option<SlowFrame>,
     /// A theme file the window loads again whenever it changes on disk (`--theme brand.toml`): a theme is tried out
     /// in the running application. A file that fails to load leaves the theme as it was and logs the problems.
     pub theme_file: Option<PathBuf>,
+    /// Opens the window maximized (a resizable window; the size asked for is what it returns to).
+    pub maximized: bool,
+    /// Kept up to date with whether the window is maximized, so an application can save it for the next start.
+    pub maximized_report: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Ctrl + and Ctrl - leave the zoom alone and reach the application like other keys (Ctrl 0 too).
     pub no_zoom_keys: bool,
 }

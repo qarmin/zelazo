@@ -1,7 +1,10 @@
 use zelazo_app::App;
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 use zelazo_widgets::Date;
 
@@ -10,7 +13,7 @@ use crate::{Gallery, Msg, PAGES};
 pub const USAGE: &str = "usage:
   gallery [--gui] [--theme dark|light|neon|high_contrast|system|FILE.toml] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
     every widget, a tab per family
-  gallery --png FILE [--page N] [--theme NAME] [--scale S] [--window WxH]    one picture of page N (0 to 9) at S pixels a unit
+  gallery --png FILE [--page N] [--theme NAME] [--scale S] [--window WxH]    one picture of page N (0 to 10) at S pixels a unit
   gallery --stdio | --mcp [--theme NAME] [--scale S] [--window WxH]    control protocol on stdin and stdout
   gallery --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window: only what a user can reach, checked after every step";
 
@@ -105,6 +108,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Serve(how) => cli::serve(Server::new(harness()), how).map(|()| String::new()),
         Mode::Picture(path) => cli::picture(harness(), &path),
         Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
+        Mode::Film(request) => cli::film_plain(harness, &request),
     }
 }
 

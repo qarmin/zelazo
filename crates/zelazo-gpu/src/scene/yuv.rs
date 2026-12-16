@@ -1,5 +1,4 @@
-use wgpu::util::DeviceExt;
-use wgpu::{Device, Queue};
+use wgpu::{Device, Queue, util::DeviceExt};
 use zelazo_video::{Chroma, PixelFormat, VideoFrame};
 
 /// The pipeline that turns YUV planes into RGBA; one for the renderer, shared by every stream.

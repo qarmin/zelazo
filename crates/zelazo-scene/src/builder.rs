@@ -1,31 +1,30 @@
-use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 pub use zelazo_ir::BORDER_WIDTH;
-use zelazo_ir::tokens::color;
 use zelazo_ir::{
     BorderOpening, Code, Diagnostic, Diagnostics, FocusRing, Interaction, Node, NodeKey, NodePath, Primitive, Shown,
-    Style, TextContent, Token,
+    Style, TextContent, Token, tokens::color,
 };
 use zelazo_layout::{Layout, NodeLayout, Rect};
 use zelazo_theme::{Color, Motion, ResolvedStyle, Theme};
 
-use crate::fade::{Fade, inherited_fades};
-use crate::inherit::{TextStyle, inherited_text_styles};
-use crate::ink::{NoInk, TextInk};
-use crate::list::DisplayList;
-use crate::op::{Command, Op, Part, Turning, polyline_bounds};
-use crate::text_op::Defaults;
+use crate::{
+    fade::{Fade, inherited_fades},
+    inherit::{TextStyle, inherited_text_styles},
+    ink::{NoInk, TextInk},
+    list::DisplayList,
+    op::{Command, Op, Part, Turning, polyline_bounds},
+    text_op::Defaults,
+};
 
 mod bars;
 mod outline;
 mod states;
 
-pub use bars::{SCROLL_BAR_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look};
+pub use bars::{SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look};
 use bars::{add_scroll_bars, note_scroll_bars};
-pub(crate) use bars::{bar_look, scroll_bar_commands};
+pub(crate) use bars::{bar_look, hover_chain, scroll_bar_commands};
 use outline::{along_sides, open_at_top, radii_of, rounded_outline};
 use states::{owner, with_interaction};
 
@@ -96,7 +95,13 @@ pub fn build_scene_inked(
             note_scroll_bars(layout, placed, commands.len(), &mut bars_after);
         }
     }
-    add_scroll_bars(layout, theme, (&bars_after, &inherited), &mut commands);
+    add_scroll_bars(
+        layout,
+        theme,
+        interaction.hover.as_ref(),
+        (&bars_after, &inherited),
+        &mut commands,
+    );
     let commands = crate::turn::group_turned(commands, inherited.iter().any(|fade| fade.turn.is_some()));
     Scene {
         list: DisplayList { commands },
@@ -219,19 +224,18 @@ fn paint_node(
         None => resolver,
         Some(name) => {
             let window = resolver.defaults.theme;
-            match window.nested(name) {
-                Some(theme) => nested.entry(Arc::clone(name)).or_insert_with(|| Resolver {
+            if let Some(theme) = window.nested(name) {
+                nested.entry(Arc::clone(name)).or_insert_with(|| Resolver {
                     defaults: Defaults::new(theme, *ink),
                     known: FxHashMap::default(),
-                }),
-                None => {
-                    found.push(
-                        Diagnostic::new(Code::UnknownSubtreeTheme, format!("no theme {name} was registered"))
-                            .at(&placed.path)
-                            .hint("build the subtree with `ViewCx::themed`, which registers its theme"),
-                    );
-                    resolver
-                }
+                })
+            } else {
+                found.push(
+                    Diagnostic::new(Code::UnknownSubtreeTheme, format!("no theme {name} was registered"))
+                        .at(&placed.path)
+                        .hint("build the subtree with `ViewCx::themed`, which registers its theme"),
+                );
+                resolver
             }
         }
     };
@@ -352,6 +356,7 @@ fn paint_node(
                 points,
                 width: border_width,
                 closed: sides.is_none() && gap.is_none(),
+                breaks: Vec::new(),
                 cap: zelazo_ir::LineCap::Butt,
                 dash,
                 color,
@@ -371,7 +376,7 @@ fn paint_node(
     }
     let ring = source.style.effects.focus_ring.unwrap_or_default() == FocusRing::Shown;
     let focused = interaction.focus_visible && interaction.focus.as_ref() == Some(&placed.key);
-    if ring && (focused || source.style.effects.shown == Some(Shown::Focused)) {
+    if ring && theme.focus_ring.width > 0.0 && (focused || source.style.effects.shown == Some(Shown::Focused)) {
         let look = theme.focus_ring;
         let out = look.offset;
         let ring = Rect::new(
@@ -382,15 +387,38 @@ fn paint_node(
         );
 
         match theme.color(&Token::new(color::FOCUS_RING)) {
-            Ok(color) => push(
-                Part::Focus,
-                Op::Stroke {
-                    rect: ring,
-                    radii: radii.grown(out),
-                    width: look.width,
-                    color,
-                },
-            ),
+            Ok(color) => {
+                push(
+                    Part::Focus,
+                    Op::Stroke {
+                        rect: ring,
+                        radii: radii.grown(out),
+                        width: look.width,
+                        color,
+                    },
+                );
+                // A ring of the fill's own color (the accent on a primary button) cannot be seen, so a line of the
+                // color for text on it runs just inside the ring.
+                if style.fill == Some(color) {
+                    match theme.color(&Token::new(color::ON_ACCENT)) {
+                        Ok(inner) => push(
+                            Part::FocusInner,
+                            Op::Stroke {
+                                rect: Rect::new(
+                                    ring.x + look.width,
+                                    ring.y + look.width,
+                                    (ring.width - 2.0 * look.width).max(0.0),
+                                    (ring.height - 2.0 * look.width).max(0.0),
+                                ),
+                                radii: radii.grown(out - look.width),
+                                width: look.width,
+                                color: inner,
+                            },
+                        ),
+                        Err(problem) => found.push(problem.at(&placed.path)),
+                    }
+                }
+            }
             Err(problem) => found.push(problem.at(&placed.path)),
         }
     }
@@ -444,6 +472,7 @@ fn content_op(
                 points,
                 width: line.width,
                 closed: line.closed,
+                breaks: line.breaks.clone(),
                 cap: line.cap,
                 dash: line.dash,
                 color,

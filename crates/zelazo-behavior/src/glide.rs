@@ -79,7 +79,7 @@ impl Glide {
         let end = if speed > 0.0 { high.max(low) } else { low };
         let past = if speed > 0.0 { reach > end } else { reach < end };
         let travel = (end - position).abs();
-        if !(position.is_finite() && deceleration.is_finite() && deceleration > 0.0) || !past || travel < 0.5 {
+        if !position.is_finite() || !deceleration.is_finite() || deceleration <= 0.0 || !past || travel < 0.5 {
             return Self::fling(position, speed, deceleration, (low, high), None, now_ms);
         }
         let arriving = (speed * speed - 2.0 * deceleration * travel).max(0.0).sqrt();

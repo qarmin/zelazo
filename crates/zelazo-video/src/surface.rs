@@ -1,6 +1,4 @@
-use std::any::Any;
-use std::fmt;
-use std::sync::Arc;
+use std::{any::Any, fmt, sync::Arc};
 
 use crate::frame::VideoFrame;
 

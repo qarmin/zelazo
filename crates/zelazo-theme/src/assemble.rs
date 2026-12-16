@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 
-use zelazo_ir::tokens::short_name;
-use zelazo_ir::{Code, DataValue, Diagnostic, Diagnostics, Severity};
+use zelazo_ir::{Code, DataValue, Diagnostic, Diagnostics, Severity, tokens::short_name};
 
-use crate::color::Color;
-use crate::colors::{ColorFailure, color_diagnostic, resolve_colors};
-use crate::file::{ElevationDef, FORMAT_VERSION, Motion, ThemeFile, Typography};
-use crate::raster::{TextCoverage, TextRaster};
-use crate::required::{CONTRAST_PAIRS, REQUIRED};
-use crate::theme::{FocusRingLook, Shadow, Theme};
-use crate::token::{Category, is_valid_name};
+use crate::{
+    color::Color,
+    colors::{ColorFailure, color_diagnostic, resolve_colors},
+    file::{ElevationDef, FORMAT_VERSION, Motion, ThemeFile, Typography},
+    raster::{TextCoverage, TextRaster},
+    required::{CONTRAST_PAIRS, REQUIRED},
+    theme::{FocusRingLook, Shadow, Theme},
+    token::{Category, is_valid_name},
+};
 
 #[derive(Debug)]
 pub struct Loaded {

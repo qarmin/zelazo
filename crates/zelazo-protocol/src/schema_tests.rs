@@ -50,7 +50,7 @@ fn inputs_are_chosen_by_action_and_keys_by_name_or_char() {
             key: KeyDto::Tab,
             modifiers: ModifiersDto {
                 shift: true,
-                ctrl: false
+                ..ModifiersDto::default()
             }
         }
     );

@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use zelazo_ir::EventKind;
-use zelazo_ir::tokens::color;
+use zelazo_ir::{EventKind, tokens::color};
 
 use crate::tree::{TreeDump, TreeNode};
 

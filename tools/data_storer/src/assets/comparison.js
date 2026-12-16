@@ -241,6 +241,8 @@ const groupChecks = [...document.querySelectorAll("[data-group-check]")];
 const statuses = new Set([...document.querySelectorAll("[data-status-toggle].on")].map((button) => button.dataset.statusToggle));
 const tagToggles = new Set([...document.querySelectorAll("[data-tag-toggle]")].map((button) => button.dataset.tagToggle));
 const tags = new Set(tagToggles);
+const filterSelects = [...document.querySelectorAll("[data-filter-key]")];
+const itemFilters = new WeakMap(items.map((element) => [element, element.dataset.filters ? JSON.parse(element.dataset.filters) : {}]));
 const motionToggle = document.querySelector("[data-motion-toggle]");
 let page = 0;
 
@@ -255,6 +257,7 @@ function applyFilter(keepPage = false) {
         return (
             (statuses.has(element.dataset.status) || (element.dataset.motion && motionToggle?.classList.contains("on"))) &&
             words.every((word) => name.includes(word)) &&
+            filterSelects.every((select) => !select.value || itemFilters.get(element)[select.dataset.filterKey] === select.value) &&
             own.every((tag) => !tagToggles.has(tag) || tags.has(tag)) &&
             (element.dataset.group === "" || groups.has(element.dataset.group))
         );
@@ -348,6 +351,14 @@ document.querySelectorAll("[data-tag-toggle]").forEach((button) =>
         applyFilter();
     }),
 );
+filterSelects.forEach((select) => {
+    const saved = recall(`filter-${select.dataset.filterKey}`, "");
+    if ([...select.options].some((option) => option.value === saved)) select.value = saved;
+    select.addEventListener("change", () => {
+        remember(`filter-${select.dataset.filterKey}`, select.value);
+        applyFilter();
+    });
+});
 groupChecks.forEach((check) => check.addEventListener("change", () => applyFilter()));
 document.querySelectorAll("[data-groups]").forEach((button) =>
     button.addEventListener("click", () => {

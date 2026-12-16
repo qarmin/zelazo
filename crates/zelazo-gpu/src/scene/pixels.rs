@@ -1,7 +1,9 @@
 //! What a frame shows of images, videos and canvases, whichever API draws it.
 
-use std::borrow::Cow;
-use std::sync::{Arc, Weak};
+use std::{
+    borrow::Cow,
+    sync::{Arc, Weak},
+};
 
 use zelazo_ir::Sampling;
 use zelazo_scene::{ImageLevels, Rgba8Image, image_level, video_level};

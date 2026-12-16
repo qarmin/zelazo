@@ -15,6 +15,7 @@ mod dropdown;
 mod editor_input;
 mod ext;
 mod fill;
+mod icons;
 mod layout;
 mod list;
 mod menu;
@@ -24,6 +25,7 @@ mod picture;
 mod progress;
 mod radio;
 mod rows;
+mod selection_band;
 mod slider;
 mod snackbar;
 mod spin_box;
@@ -39,6 +41,7 @@ mod toggle;
 mod tooltip;
 mod tree;
 mod tree_state;
+mod virtual_grid;
 mod virtual_list;
 mod zoom;
 
@@ -51,7 +54,7 @@ pub use color_picker::{ColorInput, ColorPickerState, PALETTE, color_picker};
 pub use color_square::{HUE_HEIGHT, SQUARE_HEIGHT, SQUARE_WIDTH, from_hsv, to_hsv};
 pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month, is_leap};
 pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key, date_picker};
-pub use dialog::{DIALOG_WIDTH, dialog};
+pub use dialog::{DIALOG_WIDTH, dialog, dialog_with_width};
 pub use dock::{DOCK_TAB_HEIGHT, DOCK_TAB_WIDTHS, DockTabs, dock, drop_zone};
 pub use dock_float::Floating;
 pub use dock_layout::{DOCK_LAYOUT_FORMAT, DockLayoutError};
@@ -69,6 +72,7 @@ pub use picture::picture_box;
 pub use progress::progress_bar;
 pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
 pub use rows::RowBlock;
+pub use selection_band::{Band, selection_band};
 pub use slider::{SLIDER_HEIGHT, Slider, Steps, slider};
 pub use snackbar::{
     SNACKBAR_MAX_WIDTH, Snack, SnackEnd, SnackId, SnackbarInput, SnackbarOutcome, SnackbarTime, Snackbars, snackbar,
@@ -76,7 +80,9 @@ pub use snackbar::{
 pub use spin_box::{SpinBox, SpinBoxState, SpinInput, spin_box};
 pub use split::{DIVIDER, Split, SplitView, divider_key, split_view};
 pub use table::{Table, table};
-pub use table_state::{MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, TableOutcome, TableState, table_key};
+pub use table_state::{
+    CellAt, MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, TableOutcome, TableState, table_key,
+};
 pub use tabs::{Tabs, tabs};
 pub use text::{caption, error_text, heading, label, link, muted, title};
 pub use text_area::{TextArea, text_area};
@@ -85,5 +91,6 @@ pub use toggle::{Checkbox, Switch, checkbox, switch};
 pub use tooltip::{TOOLTIP_DELAY_MS, with_tooltip};
 pub use tree::{TreeView, tree_view};
 pub use tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState, flatten_tree, tree_key};
+pub use virtual_grid::{VirtualGrid, virtual_grid};
 pub use virtual_list::{VirtualList, virtual_list};
 pub use zoom::{ZoomInput, ZoomState, ZoomView, zoom_view};

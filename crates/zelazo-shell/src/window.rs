@@ -1,11 +1,15 @@
-use std::collections::VecDeque;
-use std::sync::{Arc, mpsc};
-use std::time::Instant;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, mpsc},
+    time::Instant,
+};
 
-use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
-use winit::window::{CursorIcon, WindowId};
+use winit::{
+    application::ApplicationHandler,
+    event::WindowEvent,
+    event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
+    window::{CursorIcon, WindowId},
+};
 use zelazo_app::{App, Clock, Runtime, ThreadPool, Waker};
 use zelazo_gpu::GpuError;
 use zelazo_ir::Cursor;
@@ -13,13 +17,15 @@ use zelazo_layout::Rect;
 use zelazo_protocol::Server;
 use zelazo_test::{Harness, Raster, RenderPath};
 
-use crate::control;
-use crate::gfx::{Gfx, Opening};
-use crate::options::{Renderer, ShellError, WindowMode, WindowOptions};
-use crate::painter::Report;
-use crate::platform::platform_for;
-use crate::session::Session;
-use crate::wall::WallClock;
+use crate::{
+    control,
+    gfx::{Gfx, Opening},
+    options::{Renderer, ShellError, WindowMode, WindowOptions},
+    painter::Report,
+    platform::platform_for,
+    session::Session,
+    wall::WallClock,
+};
 
 mod capture;
 mod events;
@@ -32,6 +38,8 @@ mod pacing;
 mod paint;
 mod resize;
 mod visibility;
+mod windowing;
+use windowing::windowing;
 
 type Answer = mpsc::Sender<Option<String>>;
 
@@ -239,6 +247,9 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         match Gfx::new(event_loop, opening) {
             Ok(gfx) => {
                 self.asked = matches!(self.options.mode, WindowMode::Fixed | WindowMode::Borderless).then_some(asked);
+                if self.options.maximized {
+                    gfx.window.set_maximized(true);
+                }
                 let ready = gfx.ready;
                 self.session.counters.renderer = if gfx.on_gpu { RenderPath::Gpu } else { RenderPath::Cpu };
                 self.take_on(&gfx);
@@ -304,6 +315,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         self.answer_waiting();
         // A close asked while a frame was painting is answered only now, and nothing may come after it.
         if self.session.close_requested {
+            self.session.harness_mut().runtime_mut().close();
             event_loop.exit();
             return;
         }
@@ -389,23 +401,24 @@ impl Shell {
         }
         #[cfg(feature = "glow")]
         zelazo_gpu::gl::set_program_cache(options.gl_program_cache.directory());
-        let system_fonts = std::env::var("ZELAZO_SYSTEM_FONTS");
-        let bundled_only = options.bundled_fonts_only || system_fonts.as_deref() == Ok("0");
-        let at_start = options.system_fonts_at_start || system_fonts.as_deref() == Ok("1");
-        if !bundled_only && at_start {
-            let text = session.harness().text_engine().with_system_fonts();
-            session.harness_mut().set_text_engine(text);
-            session.counters.system_fonts = true;
-        } else if !bundled_only {
-            session.harness_mut().system_fonts_when_missing();
+        #[cfg(feature = "system-fonts")]
+        {
+            let system_fonts = std::env::var("ZELAZO_SYSTEM_FONTS");
+            let bundled_only = options.bundled_fonts_only || system_fonts.as_deref() == Ok("0");
+            let at_start = options.system_fonts_at_start || system_fonts.as_deref() == Ok("1");
+            if !bundled_only && at_start {
+                let text = session.harness().text_engine().with_system_fonts();
+                session.harness_mut().set_text_engine(text);
+                session.counters.system_fonts = true;
+            } else if !bundled_only {
+                session.harness_mut().system_fonts_when_missing();
+            }
         }
         if let Some(videos) = session.harness().video_hub() {
             let proxy = self.event_loop.create_proxy();
             videos.set_waker(move || drop(proxy.send_event(ShellEvent::TasksFinished)));
         }
-        if let Some(inbox) = session.harness().runtime().inbox() {
-            inbox.set_waker(self.waker());
-        }
+        session.harness().runtime().inbox().set_waker(self.waker());
         session
             .harness_mut()
             .runtime_mut()
@@ -490,18 +503,4 @@ where
     // Built once more when the window runs, not after each step of setting it up (see `Runtime::defer_views`).
     runtime.defer_views();
     shell.run(prepare(Harness::with_runtime(runtime)), options)
-}
-
-/// Which windowing system winit connected to.
-fn windowing(event_loop: &ActiveEventLoop) -> &'static str {
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        use winit::platform::wayland::ActiveEventLoopExtWayland as _;
-        if event_loop.is_wayland() { "Wayland" } else { "X11" }
-    }
-    #[cfg(not(all(unix, not(target_os = "macos"))))]
-    {
-        let _ = event_loop;
-        std::env::consts::OS
-    }
 }

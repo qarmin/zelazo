@@ -1,16 +1,17 @@
 //! Where one node goes in the window, given its solved box and what its parent hands down.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{
     Anchor, AnchorAlign, AnchorSide, BORDER_WIDTH, Display, Layer, Node, NodeKey, NodePath, Overflow, Placement,
     Position, Primitive, Size,
 };
 
-use crate::engine::{Flat, RawBox};
-use crate::geometry::{Rect, UNBOUNDED, round, round_f32};
-use crate::result::NodeLayout;
+use crate::{
+    engine::{Flat, RawBox},
+    geometry::{Rect, UNBOUNDED, round, round_f32},
+    result::NodeLayout,
+};
 
 /// What placing reads from a node besides its key and its solved box.
 #[derive(Clone, Copy, PartialEq)]
@@ -90,15 +91,13 @@ pub(crate) struct Context {
     size: Size<f32>,
 }
 
-pub(crate) fn rect_bits(rect: Option<Rect>) -> Option<[u32; 4]> {
-    rect.map(|rect| {
-        [
-            rect.x.to_bits(),
-            rect.y.to_bits(),
-            rect.width.to_bits(),
-            rect.height.to_bits(),
-        ]
-    })
+pub(crate) fn rect_bits(rect: Rect) -> [u32; 4] {
+    [
+        rect.x.to_bits(),
+        rect.y.to_bits(),
+        rect.width.to_bits(),
+        rect.height.to_bits(),
+    ]
 }
 
 impl Context {
@@ -107,9 +106,9 @@ impl Context {
             && self.y.to_bits() == other.y.to_bits()
             && self.scroll_x.to_bits() == other.scroll_x.to_bits()
             && self.scroll_y.to_bits() == other.scroll_y.to_bits()
-            && rect_bits(self.own_clip) == rect_bits(other.own_clip)
+            && self.own_clip.map(rect_bits) == other.own_clip.map(rect_bits)
             && self.faded == other.faded
-            && rect_bits(Some(self.window)) == rect_bits(Some(other.window))
+            && rect_bits(self.window) == rect_bits(other.window)
             && self.size.width.to_bits() == other.size.width.to_bits()
             && self.size.height.to_bits() == other.size.height.to_bits()
     }
@@ -200,10 +199,10 @@ fn anchored(anchor: Anchor, around: Rect, size: Size<f32>, window: Rect) -> ((f6
         (along, across)
     };
     let flips = along > room && other_room > room;
-    let main = if after_side != flips {
-        start + length + gap
-    } else {
+    let main = if after_side == flips {
         start - gap - along
+    } else {
+        start + length + gap
     };
     let main = if along > room.max(other_room) {
         main + into_window(main, along as f32, area_start as f32, area_length)
@@ -369,7 +368,7 @@ pub(crate) fn shift(node: &mut NodeLayout, traits: Traits, context: &mut Context
         traits.overflow_x,
         traits.overflow_y,
     );
-    let same_clip = rect_bits(clip) == rect_bits(context.own_clip);
+    let same_clip = clip.map(rect_bits) == context.own_clip.map(rect_bits);
     context.own_clip = clip;
     Some(same_clip)
 }

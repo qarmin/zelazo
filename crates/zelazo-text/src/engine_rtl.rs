@@ -8,8 +8,10 @@ use zelazo_ir::TextOverflow;
 use zelazo_theme::Typography;
 
 use super::{TextEngine, first_line};
-use crate::shaped::{ShapedText, collect};
-use crate::style::StyleKey;
+use crate::{
+    shaped::{ShapedText, collect},
+    style::StyleKey,
+};
 
 impl TextEngine {
     /// `text` right to left, wrapped at `max_width` (one line per paragraph without), each line from the left edge:

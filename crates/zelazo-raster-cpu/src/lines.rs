@@ -1,18 +1,25 @@
 //! Lines drawn from the coverage of their capsules (`zelazo_scene::Capsule`), the model the GPU draws them with:
 //! where capsules meet, a pixel takes the larger of their coverages, as the distance to the nearest of them gives.
 
-use tiny_skia::{Color, Pixmap};
-use zelazo_ir::LineCap;
-use zelazo_layout::Rect;
-use zelazo_scene::{Capsule, capsule_reach, capsules, polyline_bounds};
+use std::sync::Arc;
 
-use crate::clip::Clip;
-use crate::coverage::{blend_alpha, store};
+use zelazo_ir::LineCap;
+use zelazo_scene::{Capsule, capsule_reach, line_capsules, polyline_bounds};
+use zelazo_theme::Color;
+
+use crate::{
+    pixel::{new_pixmap, premultiply},
+    renderer::Surface,
+};
+
+/// The coverage of a capsule's pixel as a level.
+fn store(coverage: f32) -> u8 {
+    (coverage.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
 
 pub(crate) fn draw_line(
-    pixmap: &mut Pixmap,
-    clip: &mut Clip,
-    (points, closed): (&[[f32; 2]], bool),
+    surface: &mut Surface<'_>,
+    line @ (points, _, _): (&[[f32; 2]], &[u32], bool),
     stroke: (f32, LineCap, Option<[f32; 2]>),
     color: Color,
 ) {
@@ -20,10 +27,10 @@ pub(crate) fn draw_line(
     if !(width > 0.0 && width.is_finite()) {
         return;
     }
-    let surface = Rect::new(0.0, 0.0, pixmap.width() as f32, pixmap.height() as f32);
+    let (clip, extent) = (surface.canvas.clip().rect(), surface.extent());
     let Some(area) = polyline_bounds(points, width)
-        .intersect(surface)
-        .and_then(|area| clip.rect().map_or(Some(area), |clip| clip.intersect(area)))
+        .intersect(extent)
+        .and_then(|area| clip.map_or(Some(area), |clip| clip.intersect(area)))
     else {
         return;
     };
@@ -34,7 +41,7 @@ pub(crate) fn draw_line(
     let reach = capsule_reach(width);
     // A cut end covers pixels up to half a pixel past its point, a little farther than `reach` from it.
     let search = reach + 0.5;
-    capsules((points, closed), stroke, |capsule| {
+    line_capsules(line, stroke, |capsule| {
         let (low, high) = (capsule.from[1].min(capsule.to[1]), capsule.from[1].max(capsule.to[1]));
         let first_row = floor(low - search - 0.5).max(top);
         let end_row = (ceil(high + search - 0.5) + 1).min(bottom);
@@ -56,11 +63,26 @@ pub(crate) fn draw_line(
             }
         }
     });
-    let mask = clip.mask_for(area);
-    blend_alpha(pixmap, (left, top, row as u32), alpha.into_boxed_slice(), color, mask);
+    let Some(mut pixmap) = new_pixmap(row as u32, (bottom - top) as u32) else {
+        return;
+    };
+    let paint = [color.r, color.g, color.b, color.a];
+    for (pixel, coverage) in pixmap
+        .data_as_u8_slice_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(&alpha)
+    {
+        let level = crate::pixel::premultiply_channel(*coverage, paint[3]);
+        *pixel = premultiply([paint[0], paint[1], paint[2], level]);
+        pixel[3] = level;
+    }
+    pixmap.recompute_may_have_transparency();
+    surface.canvas.draw_pixels(&Arc::new(pixmap), (left, top));
 }
 
-/// `value.floor() as i32` without the call to `floorf` that baseline x86_64, which has no rounding instruction,
+/// `value.floor() as i32` without the call to `floorf` that baseline `x86_64`, which has no rounding instruction,
 /// makes for every row of every capsule.
 fn floor(value: f32) -> i32 {
     let toward_zero = value as i32;

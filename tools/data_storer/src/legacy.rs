@@ -1,16 +1,19 @@
 //! The original upload (one `image-comparison` v1 template with a `before` and an `after` side) as two snapshots.
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
-use time::format_description::well_known::Rfc3339;
-use time::{Duration, OffsetDateTime};
+use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::error::{AppError, IoContext};
-use crate::ingest::Incoming;
-use crate::screens::{SCREENS_FILE, ScreenInfo};
-use crate::snapshot::SnapshotSpec;
-use crate::templates::image_comparison::{Comparison, ItemV1, SpecV1};
+use crate::{
+    error::{AppError, IoContext},
+    ingest::Incoming,
+    screens::{SCREENS_FILE, ScreenInfo},
+    snapshot::SnapshotSpec,
+    templates::image_comparison::{Comparison, ItemV1, SpecV1},
+};
 
 pub const BEFORE_DIR: &str = "before";
 pub const AFTER_DIR: &str = "after";
@@ -54,11 +57,17 @@ fn info_of(item: &ItemV1) -> Option<ScreenInfo> {
         .collect();
     let info = ScreenInfo {
         tags: item.tags.clone(),
+        filters: item.filters.clone(),
         note: item.note.clone(),
         error: item.error.clone(),
         links,
     };
-    (!info.tags.is_empty() || info.note.is_some() || info.error.is_some() || !info.links.is_empty()).then_some(info)
+    (!info.tags.is_empty()
+        || !info.filters.is_empty()
+        || info.note.is_some()
+        || info.error.is_some()
+        || !info.links.is_empty())
+    .then_some(info)
 }
 
 fn properties(spec: &SpecV1) -> BTreeMap<String, String> {
@@ -128,6 +137,7 @@ pub fn convert(spec: &SpecV1, files_dir: &Path, work: &Path, when: OffsetDateTim
             } else {
                 BTreeMap::new()
             },
+            modes: BTreeMap::new(),
         };
         incoming.push(Incoming {
             spec: spec_of_side,

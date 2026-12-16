@@ -3,8 +3,10 @@ use zelazo_ir::Sampling;
 use zelazo_scene::ImageLevels;
 use zelazo_video::{PixelFormat, VideoFrame};
 
-use super::pixels::{MediaKind, MediaStats, Origin, Pixels, UNDRAWN_BUDGET, kept, level_of, leveled, premultiplied};
-use super::yuv::{YuvConverter, YuvPlanes};
+use super::{
+    pixels::{MediaKind, MediaStats, Origin, Pixels, UNDRAWN_BUDGET, kept, level_of, leveled, premultiplied},
+    yuv::{YuvConverter, YuvPlanes},
+};
 use crate::native::WgpuPlanes;
 
 struct Entry {
@@ -203,32 +205,29 @@ impl Media {
             Sampling::Linear => &self.sampler,
             Sampling::Nearest => &self.nearest,
         };
-        let index = match found {
-            Some(index) => {
-                let entry = self.entries.get_mut(index)?;
-                entry.used = self.frame;
-                if (entry.texture.width(), entry.texture.height()) != (width, height) {
-                    entry.texture = texture_for(device, width, height);
-                    entry.bind_group = bind(device, &self.layout, sampler, &entry.texture);
-                }
-                entry.origin = origin.origin();
-                index
+        let index = if let Some(index) = found {
+            let entry = self.entries.get_mut(index)?;
+            entry.used = self.frame;
+            if (entry.texture.width(), entry.texture.height()) != (width, height) {
+                entry.texture = texture_for(device, width, height);
+                entry.bind_group = bind(device, &self.layout, sampler, &entry.texture);
             }
-            None => {
-                let texture = texture_for(device, width, height);
-                self.entries.push(Entry {
-                    kind,
-                    source: source.to_owned(),
-                    sampling,
-                    level,
-                    origin: origin.origin(),
-                    bind_group: bind(device, &self.layout, sampler, &texture),
-                    texture,
-                    planes: None,
-                    used: self.frame,
-                });
-                self.entries.len() - 1
-            }
+            entry.origin = origin.origin();
+            index
+        } else {
+            let texture = texture_for(device, width, height);
+            self.entries.push(Entry {
+                kind,
+                source: source.to_owned(),
+                sampling,
+                level,
+                origin: origin.origin(),
+                bind_group: bind(device, &self.layout, sampler, &texture),
+                texture,
+                planes: None,
+                used: self.frame,
+            });
+            self.entries.len() - 1
         };
         let bytes = self.upload(device, queue, (index, level), pixels)?;
         self.stats.uploads += 1;

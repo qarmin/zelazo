@@ -1,9 +1,14 @@
-use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::{
+    collections::BTreeMap,
+    time::{Duration, Instant},
+};
 
-use zelazo_example_camera_wall::cameras::{Cameras, Feed, encode, encode_loop, picture, source};
-use zelazo_example_camera_wall::decoder::{MjpegDecoder, MjpegOutput};
-use zelazo_example_camera_wall::{MAX_CAMERAS, Wall, grid, run, still_videos};
+use zelazo_example_camera_wall::{
+    MAX_CAMERAS, Wall,
+    cameras::{Cameras, Feed, encode, encode_loop, picture, source},
+    decoder::{MjpegDecoder, MjpegOutput},
+    grid, run, still_videos,
+};
 use zelazo_test::{DamageKind, Harness};
 use zelazo_video::{Orientation, Rotation, Showing, Videos};
 

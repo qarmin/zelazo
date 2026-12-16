@@ -1,11 +1,12 @@
 //! The textures and passes of the frame's backdrops on wgpu (see `backdrop.rs`).
 
 use bytemuck::{Pod, Zeroable};
-use wgpu::util::DeviceExt;
-use wgpu::{Device, TextureFormat};
+use wgpu::{Device, TextureFormat, util::DeviceExt};
 
-use super::backdrop::{BACKDROP, Job};
-use super::media::Media;
+use super::{
+    backdrop::{BACKDROP, Job},
+    media::Media,
+};
 use crate::rects::PixelRect;
 
 /// The uniforms of one pass, as `Blur` in blur.wgsl.

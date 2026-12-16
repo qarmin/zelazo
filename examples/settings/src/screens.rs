@@ -21,7 +21,7 @@ fn press_save(h: &mut Harness<Settings>) -> Result<(), HarnessError> {
 }
 
 /// Every screen state of the example, with the scripted steps that lead to it from a fresh start.
-pub const STATES: [(&str, &str, Steps); 8] = [
+pub const STATES: [(&str, &str, Steps); 9] = [
     ("profile", "empty", |_| Ok(())),
     ("profile", "filled", fill_profile),
     ("profile", "error", press_save),
@@ -34,6 +34,11 @@ pub const STATES: [(&str, &str, Steps); 8] = [
         press_save(h)?;
         h.click("confirm-ok")?;
         h.send(Msg::Progress(0.6));
+        Ok(())
+    }),
+    ("profile", "save_failed", |h| {
+        fill_profile(h)?;
+        h.send(Msg::SaveFailed);
         Ok(())
     }),
     ("appearance", "default", |h| h.click("nav-appearance").map(|_| ())),

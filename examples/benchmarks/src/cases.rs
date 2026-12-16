@@ -6,16 +6,20 @@
 use std::sync::OnceLock;
 
 use zelazo_app::{Element, ViewCx};
-use zelazo_ir::tokens::{color, radius};
-use zelazo_ir::{Dimension, Edges, Effects, FlexDirection, LayoutStyle, Size, Style, Token};
+use zelazo_ir::{
+    Dimension, Edges, Effects, FlexDirection, LayoutStyle, Size, Style, Token,
+    tokens::{color, radius},
+};
 use zelazo_text_core::Editor;
 use zelazo_widgets::{
     DropdownState, TableColumn, TreeRow, button, checkbox, dropdown, progress_bar, slider, switch, table, text_input,
     tree_view,
 };
 
-use crate::Msg;
-use crate::scenes::{fixed, grow, sized_bar, wrapped};
+use crate::{
+    Msg,
+    scenes::{fixed, grow, sized_bar, wrapped},
+};
 
 pub const TABLE: &str = "big-table";
 pub const TABLE_BODY: &str = "big-table-body";
@@ -253,7 +257,7 @@ fn card(cx: &ViewCx, key: &str, label: String, index: usize) -> Element<Msg> {
             ..LayoutStyle::default()
         })
         .child(checkbox(cx, &format!("{key}-on"), "on".to_owned(), index.is_multiple_of(2)).on_toggle(|_| Msg::Ignore))
-        .child(button(cx, &format!("{key}-open"), "open".to_owned()).on_press(Msg::Ignore));
+        .child(button(cx, format!("{key}-open"), "open".to_owned()).on_press(Msg::Ignore));
     Element::container(key.to_owned())
         .layout(LayoutStyle {
             direction: FlexDirection::Column,

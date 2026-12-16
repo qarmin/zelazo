@@ -1,22 +1,26 @@
-use std::borrow::Cow;
-use std::sync::{Arc, LazyLock};
+use std::{
+    borrow::Cow,
+    sync::{Arc, LazyLock},
+};
 
-use parley::fontique::{Blob, Collection, CollectionOptions, FontInfoOverride, SourceCache};
 use parley::{
     Alignment, AlignmentOptions, BaseDirection, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext,
     LineHeight, StyleProperty,
+    fontique::{Blob, Collection, CollectionOptions, FontInfoOverride, SourceCache},
 };
 use zelazo_ir::{TextAlign, TextOverflow, TextPlacement, WritingDirection};
 use zelazo_theme::{TextAdvances, Typography};
 
-use crate::cache::TextCache;
-use crate::carets::{boundaries, line_steps};
-use crate::fonts::{EMBEDDED, family_css, map_generic_families};
-use crate::ink::GlyphBoxes;
-use crate::pixel::{break_lines, collect_pixel, content_widths};
-use crate::quick::Quick;
-use crate::shaped::{ContentWidths, ShapedText, collect};
-use crate::style::StyleKey;
+use crate::{
+    cache::TextCache,
+    carets::{boundaries, line_steps},
+    fonts::{EMBEDDED, family_css, map_generic_families},
+    ink::GlyphBoxes,
+    pixel::{break_lines, collect_pixel, content_widths},
+    quick::Quick,
+    shaped::{ContentWidths, ShapedText, collect},
+    style::StyleKey,
+};
 
 /// Room that keeps a line exactly as wide as the limit out of the shared case, where the break is the breaker's call.
 const FITS_SLACK: f32 = 0.01;
@@ -67,10 +71,10 @@ pub struct TextEngine {
     pub(crate) glyph_boxes: GlyphBoxes,
 }
 
-struct Built {
+pub(crate) struct Built {
     style: StyleKey,
     text: Box<str>,
-    layout: Layout<()>,
+    pub(crate) layout: Layout<()>,
     widths: ContentWidths,
 }
 
@@ -412,7 +416,7 @@ impl TextEngine {
     }
 
     /// The layout of `text`, built now unless it is the one built last; building notes the content widths.
-    fn built(&mut self, text: &str, style: &StyleKey, typography: &Typography) -> &mut Built {
+    pub(crate) fn built(&mut self, text: &str, style: &StyleKey, typography: &Typography) -> &mut Built {
         let built = match self.last.take() {
             Some(last) if last.style == *style && *last.text == *text => last,
             _ => {

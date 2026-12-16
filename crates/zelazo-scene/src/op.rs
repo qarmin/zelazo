@@ -5,9 +5,7 @@ use zelazo_ir::{GradientShape, LineCap, MediaFit, Sampling, Spin, TextDecoration
 use zelazo_layout::Rect;
 use zelazo_theme::{Color, Shadow, TextRaster, Typography};
 
-use crate::fingerprint::Fingerprint;
-use crate::ink::InkReach;
-use crate::radii::Radii;
+use crate::{fingerprint::Fingerprint, ink::InkReach, radii::Radii};
 
 #[expect(
     clippy::trivially_copy_pass_by_ref,
@@ -121,12 +119,15 @@ pub enum Op {
         points: Vec<[f32; 2]>,
         color: Color,
     },
-    /// Straight lines through `points` (window coordinates) with round joins; `rect` holds all of it.
+    /// Straight lines through `points` (window coordinates), in strokes where `breaks` lift the pen, with round joins; `rect` holds all of it.
     Polyline {
         rect: Rect,
         points: Vec<[f32; 2]>,
         width: f32,
         closed: bool,
+        /// Where in `points` the pen is lifted and the next stroke starts, see `zelazo_ir::strokes`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        breaks: Vec<u32>,
         #[serde(default, skip_serializing_if = "LineCap::is_round")]
         cap: LineCap,
         /// A dash and the gap after it, along the line from its first point.
@@ -156,7 +157,7 @@ pub struct Turning {
 }
 
 /// The bytes `start..end` of a text command's text in `color`; a later span wins where two overlap.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpanColor {
     pub start: u32,
@@ -200,6 +201,8 @@ pub enum Part {
     Fill,
     Border,
     Focus,
+    /// A line inside the focus ring where the ring has the color of the node's fill and would not show.
+    FocusInner,
     Content,
     /// The thumbs of a scrolling node's scroll bars, over its content.
     VerticalScrollBar,
@@ -387,6 +390,7 @@ impl Op {
                 points,
                 width,
                 closed,
+                breaks,
                 cap,
                 dash,
                 color,
@@ -410,6 +414,10 @@ impl Op {
                         .float(*y)
                         .number(spin.turn_ms.get())
                         .number(u32::from(spin.steps.get()));
+                }
+                hasher.number(breaks.len() as u32);
+                for at in breaks {
+                    hasher.number(*at);
                 }
                 for [x, y] in points {
                     hasher.float(*x).float(*y);

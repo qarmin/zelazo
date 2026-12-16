@@ -1,9 +1,11 @@
 //! What a screen is made of, sent next to its image as `<screen>.elements.json`, and what changed between two of them
 //! in words.
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
-use std::fs;
-use std::path::Path;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    fs,
+    path::Path,
+};
 
 use serde::Deserialize;
 

@@ -5,10 +5,7 @@ use std::collections::BTreeMap;
 
 use zelazo_ir::Layer;
 
-use crate::engine::Flat;
-use crate::geometry::Rect;
-use crate::place::Traits;
-use crate::result::NodeLayout;
+use crate::{engine::Flat, geometry::Rect, place::Traits, result::NodeLayout};
 
 /// What makes a box overflow: its visible descendant in the base layer that reaches furthest beyond its right
 /// edge, or else its bottom edge (by index, with how far), and one meant to stand out (in a higher layer, or one

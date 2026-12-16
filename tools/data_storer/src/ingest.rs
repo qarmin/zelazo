@@ -1,19 +1,23 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+};
 
 use serde::Serialize;
 use time::OffsetDateTime;
 use tokio::fs;
 
-use crate::comparison::{self, ComparisonMeta, comparison_id, ordered};
-use crate::error::{AppError, IoContext};
-use crate::manifest::Manifest;
-use crate::names::safe_relative_path;
-use crate::screens::{SCREENS_FILE, scan};
-use crate::snapshot::{SnapshotMeta, SnapshotSpec};
-use crate::snapshot_store::{SNAPSHOT_FILE, write_json};
-use crate::storage::{FILES_DIR, Storage};
+use crate::{
+    comparison::{self, ComparisonMeta, comparison_id, ordered},
+    error::{AppError, IoContext},
+    manifest::Manifest,
+    names::safe_relative_path,
+    screens::{SCREENS_FILE, scan},
+    snapshot::{SnapshotMeta, SnapshotSpec},
+    snapshot_store::{SNAPSHOT_FILE, write_json},
+    storage::{FILES_DIR, Storage},
+};
 
 const MAX_SNAPSHOTS_PER_UPLOAD: usize = 50;
 
@@ -124,7 +128,11 @@ pub async fn ingest(
     for (_, meta) in &stored {
         let Some(tag) = &meta.tag else { continue };
         for mut other in storage.list_snapshots(project).await? {
-            if other.id != meta.id && other.implementation == meta.implementation && other.tag.as_ref() == Some(tag) {
+            if other.id != meta.id
+                && other.implementation == meta.implementation
+                && other.modes == meta.modes
+                && other.tag.as_ref() == Some(tag)
+            {
                 moved_tags.push(format!("{tag} (was on {})", other.id));
                 other.tag = None;
                 storage.write_snapshot_meta(project, &other).await?;
@@ -221,6 +229,7 @@ pub fn previous_of(snapshot: &SnapshotMeta, all: &[SnapshotMeta]) -> Option<Snap
     let older = |other: &&SnapshotMeta| {
         other.id != snapshot.id
             && other.implementation == snapshot.implementation
+            && other.modes == snapshot.modes
             && other.tag.is_some() == snapshot.tag.is_some()
             && other.time() < snapshot.time()
     };
@@ -247,14 +256,17 @@ async fn prune(
     uploaded: &[&SnapshotMeta],
     keep: NonZeroUsize,
 ) -> Result<Vec<String>, AppError> {
-    let implementations: BTreeSet<&str> = uploaded.iter().map(|meta| meta.implementation.as_str()).collect();
+    let kinds: BTreeSet<(&str, &BTreeMap<String, String>)> = uploaded
+        .iter()
+        .map(|meta| (meta.implementation.as_str(), &meta.modes))
+        .collect();
     let mut pruned = Vec::new();
-    for implementation in implementations {
+    for (implementation, modes) in kinds {
         let stale: Vec<String> = storage
             .list_snapshots(project)
             .await?
             .into_iter()
-            .filter(|meta| meta.implementation == implementation && meta.tag.is_none())
+            .filter(|meta| meta.implementation == implementation && &meta.modes == modes && meta.tag.is_none())
             .skip(keep.get())
             .filter(|meta| !uploaded.iter().any(|new| new.id == meta.id))
             .map(|meta| meta.id)

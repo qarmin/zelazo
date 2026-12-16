@@ -1,15 +1,12 @@
-use std::collections::BTreeMap;
-use std::fmt::Write as _;
-use std::fs;
-use std::path::Path;
+use std::{collections::BTreeMap, fmt::Write as _, fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 use zelazo_ir::NodeKey;
 
-use crate::HarnessError;
-use crate::explore::action::Action;
-use crate::explore::rules::Problem;
-use crate::explore::shrink::Shrunk;
+use crate::{
+    HarnessError,
+    explore::{action::Action, rules::Problem, shrink::Shrunk},
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -21,7 +18,7 @@ pub struct Step {
 }
 
 /// What the frame looked like around the first problem that ended the run.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Evidence {
     pub tree_before: Option<String>,
     pub tree_after: Option<String>,

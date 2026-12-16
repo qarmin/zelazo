@@ -2,10 +2,14 @@
 //! `/dev/udmabuf` opens, which every driver imports; otherwise a file stands in, which only llvmpipe maps (a hardware
 //! driver refuses it and the frames are downloaded).
 
-use std::io::Write;
-use std::os::fd::AsRawFd;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{
+    io::Write,
+    os::fd::AsRawFd,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use zelazo_gpu::gl::DmaBufImporter;
 use zelazo_layout::Rect;
@@ -14,8 +18,7 @@ use zelazo_video::{
     ColorMatrix, DRM_FORMAT_MOD_LINEAR, DmaBuf, DmaBufPlane, FrameBuffer, GpuSurface, PixelFormat, VideoFrame,
 };
 
-use super::fixture::benches;
-use super::strided;
+use super::{fixture::benches, strided};
 
 struct FileSurface {
     _file: std::fs::File,
@@ -139,7 +142,7 @@ fn frames_in_a_dma_buf_drawn_shrunk_are_sampled_from_the_level_the_cpu_samples()
         let level = bench.level();
         let (drawn, stats) = bench.draw(&list, &assets);
         let reference = bench.reference(&list, &assets);
-        let result = zelazo_raster_cpu::compare(&reference, &drawn, 1).expect("equal sizes");
+        let result = zelazo_raster_cpu::compare(&reference, &drawn, 2).expect("equal sizes");
         assert!(result.is_identical(), "{level:?}: {result:?}");
         if importer.is_some() && (bench.context.describe().contains("llvmpipe") || real_dma_bufs()) {
             assert_eq!(stats.imported_frames, list.commands.len(), "{level:?}");

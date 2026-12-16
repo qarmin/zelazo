@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 
-use taffy::geometry::Size as TaffySize;
-use taffy::style::AvailableSpace;
+use taffy::{geometry::Size as TaffySize, style::AvailableSpace};
 use zelazo_ir::{Code, Diagnostic, Diagnostics, MAX_DEPTH, Node, NodeKey, NodePath, Size, TreeChanges};
 
-use crate::answers::Asked;
 pub(crate) use crate::geometry::Point;
-use crate::measure::{Available, Measure};
-use crate::remember::{LayoutMemory, solve};
-use crate::result::Layout;
+use crate::{
+    answers::Asked,
+    measure::{Available, Measure},
+    remember::{LayoutMemory, solve},
+    result::Layout,
+};
 
 pub(crate) struct Flat<'a> {
     pub(crate) node: &'a Node,

@@ -1,5 +1,4 @@
-use std::fmt;
-use std::sync::Arc;
+use std::{fmt, sync::Arc};
 
 use zelazo_ir::{EventKind, Role, Value};
 
@@ -30,26 +29,46 @@ pub enum Key {
 pub struct Modifiers {
     pub shift: bool,
     pub ctrl: bool,
+    /// Alt (Option on a Mac).
+    pub alt: bool,
+    /// The logo key: Super on Linux, Windows on Windows, Command on a Mac.
+    pub meta: bool,
 }
 
 impl Modifiers {
     pub const NONE: Self = Self {
         shift: false,
         ctrl: false,
+        alt: false,
+        meta: false,
     };
     pub const SHIFT: Self = Self {
         shift: true,
-        ctrl: false,
+        ..Self::NONE
     };
     pub const CTRL: Self = Self {
-        shift: false,
         ctrl: true,
+        ..Self::NONE
     };
+    pub const ALT: Self = Self {
+        alt: true,
+        ..Self::NONE
+    };
+    pub const META: Self = Self {
+        meta: true,
+        ..Self::NONE
+    };
+
+    /// Alt or the logo key is held, so a character key is a shortcut and types nothing.
+    pub fn is_command(self) -> bool {
+        self.alt || self.meta
+    }
 }
 
 /// A pointer movement with the button held, delivered to the node the press started on even when the pointer has
 /// left it. `x` and `y` are relative to that node's top-left corner, `dx` and `dy` are the step since the last event;
-/// `width` and `height` are the node's size, what a stretched slider maps the pointer along.
+/// `width` and `height` are the node's size, what a stretched slider maps the pointer along. A drag ends with
+/// `Element::on_drop`, which carries the same fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DragMove {
     pub x: f32,
@@ -58,6 +77,10 @@ pub struct DragMove {
     pub dy: f32,
     pub width: f32,
     pub height: f32,
+    /// The modifiers held when the button went down (Ctrl at the start of a rubber band adds to the selection).
+    pub modifiers: Modifiers,
+    /// The first step of this drag: where the pointer went down is a step back by `dx` and `dy`.
+    pub started: bool,
 }
 
 /// The value of a node with `Pan::Value` after a step of a drag or of the glide that follows a release at speed;
@@ -68,13 +91,29 @@ pub struct Slide {
     pub settled: bool,
 }
 
+/// A button of the pointer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PointerButton {
+    #[default]
+    Primary,
+    Secondary,
+    Middle,
+}
+
 /// The pointer button going down on a node. `x` and `y` are relative to the node's top-left corner; `clicks` is 1
 /// for a single press, 2 for the second press of a double click, 3 for a triple click; `width` and `height` are the
 /// node's size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerPress {
+    /// The button that went down: `Primary` for `on_pointer_down`, `Secondary` for `on_context_menu`, `Middle` for
+    /// `on_middle_press`.
+    pub button: PointerButton,
     pub x: f32,
     pub y: f32,
+    /// Where the pointer is in the window, for what is not placed relative to the node (a menu that opens at the
+    /// click and is a child of the root).
+    pub window_x: f32,
+    pub window_y: f32,
     pub modifiers: Modifiers,
     pub clicks: u8,
     pub width: f32,
@@ -155,6 +194,13 @@ pub enum EventData {
     Files(FileDrop),
     /// A step of a zoom gesture over the node (`Element::on_pinch`).
     Pinch(Pinch),
+    /// The rows of a virtual list in view, from the first to one past the last (`VirtualList::on_visible`).
+    Visible {
+        start: usize,
+        end: usize,
+    },
+    /// The middle button (`Element::on_middle_press`).
+    MiddlePress(PointerPress),
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -193,6 +239,8 @@ impl EventData {
             Self::Hover(_) => EventKind::Hover,
             Self::Files(_) => EventKind::Files,
             Self::Pinch(_) => EventKind::Pinch,
+            Self::Visible { .. } => EventKind::Visible,
+            Self::MiddlePress(_) => EventKind::MiddlePress,
         }
     }
 }
@@ -254,6 +302,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         EventKind::Press
         | EventKind::DoublePress
         | EventKind::ContextMenu
+        | EventKind::MiddlePress
         | EventKind::Focus
         | EventKind::Blur
         | EventKind::Drag
@@ -284,10 +333,35 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         EventKind::Submit => matches!(role, Role::TextInput | Role::TextArea | Role::ComboBox),
         EventKind::Scroll => matches!(
             role,
-            Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas
+            Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas | Role::TabList
         ),
+        EventKind::Visible => matches!(role, Role::List | Role::Table),
         _ => true,
     }
+}
+
+const HINT_ROLES: usize = 8;
+
+/// Names the roles that produce `kind`, so the fix is in the message and not in a search of the source.
+pub(crate) fn accepting_roles_hint(kind: EventKind) -> String {
+    let accepting: Vec<&str> = Role::ALL
+        .iter()
+        .filter(|role| role_accepts(**role, kind))
+        .map(|role| role.as_str())
+        .collect();
+    let shown = accepting
+        .iter()
+        .take(HINT_ROLES)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let more = accepting.len().saturating_sub(HINT_ROLES);
+    let rest = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    format!("give the node a role that produces this event ({shown}{rest}), or remove the handler")
 }
 
 #[cfg(test)]

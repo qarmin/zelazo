@@ -2,14 +2,21 @@ use std::sync::Arc;
 
 use zelazo_ir::NodeKey;
 
-use crate::event::{Key, Modifiers};
-use crate::timer::{TimerControl, TimerName};
+use crate::{
+    event::{Key, Modifiers},
+    inbox::Sender,
+    timer::{TimerControl, TimerName},
+};
 
 pub type Job<Msg> = Box<dyn FnOnce() -> Msg + Send>;
 
 /// Something the framework does for an update with a service it owns.
 pub enum Effect<Msg> {
     CopyToClipboard(String),
+    /// Puts files on the clipboard as a file manager's copy does (`text/uri-list`).
+    CopyFilesToClipboard(Vec<std::path::PathBuf>),
+    /// Reads the files the clipboard holds (empty when none) and turns them into a message.
+    ReadClipboardFiles(Box<dyn FnOnce(Vec<std::path::PathBuf>) -> Msg + Send>),
     /// Reads the clipboard and turns the text (`None` when it holds none) into a message.
     ReadClipboard(Box<dyn FnOnce(Option<String>) -> Msg + Send>),
     /// `msg` once the runtime's clock has moved `delay_ms` on; a named one replaces a waiting timer of its name.
@@ -26,6 +33,19 @@ pub enum Effect<Msg> {
     Typed(Typed),
     /// The picture of the window as the view built after this update draws it, turned into a message.
     WindowPicture(Box<dyn FnOnce(WindowPicture) -> Msg + Send>),
+    /// The title of the main window, such as the folder an explorer shows.
+    SetTitle(String),
+    /// The zoom of the whole application over the display's scale (1.0 is none); the window clamps it to its range.
+    SetZoom(f32),
+    /// A message of the desktop (a notification bubble).
+    Notify {
+        title: String,
+        body: String,
+    },
+    /// A short sound of the desktop's sound theme.
+    PlaySound(crate::Sound),
+    /// Work on the executor that sends messages while it runs and ends in one more (see `Task::stream`).
+    Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
 }
 
 /// What the window shows, from the reference renderer: `width * height` pixels of four bytes, red first, opaque.
@@ -106,6 +126,70 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::SetTheme(Box::new(crate::ThemeChoice::system(light, dark)))],
+        }
+    }
+
+    /// Work for the executor that sends many messages while it runs (progress, batches of results) through the
+    /// sender, and returns the last one when it ends. The runtime delivers what was sent before that final message,
+    /// in order.
+    pub fn stream(work: impl FnOnce(Sender<Msg>) -> Msg + Send + 'static) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Stream(Box::new(work))],
+        }
+    }
+
+    /// Puts `files` on the system clipboard as a file list, which a file manager pastes; the text on it is left alone.
+    pub fn copy_files_to_clipboard(files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::CopyFilesToClipboard(
+                files.into_iter().map(Into::into).collect(),
+            )],
+        }
+    }
+
+    /// Reads the files on the clipboard (a copy in a file manager) and turns them, empty for none, into a message.
+    pub fn read_clipboard_files(answer: impl FnOnce(Vec<std::path::PathBuf>) -> Msg + Send + 'static) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::ReadClipboardFiles(Box::new(answer))],
+        }
+    }
+
+    /// Sets the title of the main window; the window shows it with its next frame.
+    pub fn set_title(title: impl Into<String>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::SetTitle(title.into())],
+        }
+    }
+
+    /// Scales the whole application by `factor` over the display's scale, as Ctrl and plus do: a "manual application
+    /// scale" setting. The window keeps it between 0.5 and 3.0.
+    pub fn set_zoom(factor: f32) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::SetZoom(factor)],
+        }
+    }
+
+    /// Shows a desktop notification. Best effort: a system without a notification service shows nothing.
+    pub fn notify(title: impl Into<String>, body: impl Into<String>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Notify {
+                title: title.into(),
+                body: body.into(),
+            }],
+        }
+    }
+
+    /// Plays a short sound of the desktop. Best effort: a system without a player stays silent.
+    pub fn play_sound(sound: crate::Sound) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::PlaySound(sound)],
         }
     }
 
@@ -232,8 +316,25 @@ impl<Msg: Send + 'static> Task<Msg> {
                     let change = Arc::clone(&change);
                     Effect::ReadClipboard(Box::new(move |text| change(answer(text))))
                 }
+                Effect::CopyFilesToClipboard(files) => Effect::CopyFilesToClipboard(files),
+                Effect::ReadClipboardFiles(answer) => {
+                    let change = Arc::clone(&change);
+                    Effect::ReadClipboardFiles(Box::new(move |files| change(answer(files))))
+                }
                 Effect::SetTheme(theme) => Effect::SetTheme(theme),
                 Effect::Typed(typed) => Effect::Typed(typed),
+                Effect::SetTitle(title) => Effect::SetTitle(title),
+                Effect::SetZoom(factor) => Effect::SetZoom(factor),
+                Effect::Notify { title, body } => Effect::Notify { title, body },
+                Effect::PlaySound(sound) => Effect::PlaySound(sound),
+                Effect::Stream(work) => {
+                    let change = Arc::clone(&change);
+                    let back = Arc::clone(&change);
+                    Effect::Stream(Box::new(move |sender: Sender<Other>| {
+                        let work_sender = sender.map(move |msg| back(msg));
+                        change(work(work_sender))
+                    }))
+                }
                 Effect::WindowPicture(answer) => {
                     let change = Arc::clone(&change);
                     Effect::WindowPicture(Box::new(move |picture| change(answer(picture))))
@@ -302,6 +403,9 @@ mod tests {
             Task::type_text("ab"),
             Task::timer("snack", std::time::Duration::from_millis(7), 1),
             Task::pause_timer("snack"),
+            Task::set_title("Home"),
+            Task::copy_files_to_clipboard(["/a", "/b"]),
+            Task::read_clipboard_files(|files| files.len()),
         ])
         .map(|length| length * 2);
         assert!(!task.is_none());
@@ -317,6 +421,13 @@ mod tests {
                 Effect::SetTheme(theme) => theme.pick(None).name.clone(),
                 Effect::Typed(typed) => format!("{typed:?}"),
                 Effect::WindowPicture(_) => "picture".to_owned(),
+                Effect::SetTitle(title) => format!("title {title}"),
+                Effect::CopyFilesToClipboard(files) => format!("files {}", files.len()),
+                Effect::ReadClipboardFiles(answer) => answer(vec!["/x".into()]).to_string(),
+                Effect::Stream(_) => "stream".to_owned(),
+                Effect::SetZoom(factor) => format!("zoom {factor}"),
+                Effect::Notify { title, .. } => format!("notify {title}"),
+                Effect::PlaySound(sound) => format!("sound {sound:?}"),
             })
             .collect();
         assert_eq!(
@@ -327,7 +438,10 @@ mod tests {
                 "42 after 5 None",
                 "Text(\"ab\")",
                 "2 after 7 Some(TimerName(\"snack\"))",
-                "Pause snack"
+                "Pause snack",
+                "title Home",
+                "files 2",
+                "2"
             ]
         );
     }

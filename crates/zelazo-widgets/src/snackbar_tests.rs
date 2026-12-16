@@ -1,7 +1,7 @@
 use super::*;
 
 fn ended((outcome, _): (Option<SnackbarOutcome>, Task<SnackbarInput>)) -> Option<SnackEnd> {
-    outcome.map(|outcome| outcome.end)
+    Some(outcome?.end)
 }
 
 #[test]

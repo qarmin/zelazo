@@ -126,7 +126,10 @@ fn a_view_that_stopped_showing_tooltips_is_not_built_again_as_the_pointer_moves(
 fn a_tooltip_shows_while_the_keyboard_has_its_control_and_not_after_a_click() {
     let mut h = Harness::new(Toolbar).size(400, 200);
     h.press_key(zelazo_app::Key::Tab, zelazo_app::Modifiers::NONE).unwrap();
-    assert_eq!(h.runtime().ui().focus.as_ref().map(|key| key.as_str()), Some("save"));
+    assert_eq!(
+        h.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
+        Some("save")
+    );
     h.rect("save-tooltip").unwrap();
     h.press_key(zelazo_app::Key::Tab, zelazo_app::Modifiers::NONE).unwrap();
     assert!(h.rect("save-tooltip").is_err(), "gone with the focus");

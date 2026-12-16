@@ -9,8 +9,10 @@ use zelazo_ir::{
 use zelazo_layout::{Layout, Rect};
 use zelazo_scene::{Damage, DisplayList, Op, Part, SceneDiff, SceneStats, TextStyle};
 
-use crate::video_stats::{VideoDevice, VideoStreamStats};
-use crate::window_stats::WindowStats;
+use crate::{
+    video_stats::{VideoDevice, VideoStreamStats},
+    window_stats::WindowStats,
+};
 
 pub const TREE_FORMAT: u32 = 1;
 

@@ -366,7 +366,7 @@ fn every_registered_screen_is_photographed_in_every_theme_under_a_stable_name() 
 #[test]
 fn sweep_clicks_every_enabled_control_and_reports_the_ones_that_break_something() {
     let report = sweep(harness).unwrap();
-    let visited: Vec<&str> = report.visited.iter().map(|k| k.as_str()).collect();
+    let visited: Vec<&str> = report.visited.iter().map(zelazo_ir::NodeKey::as_str).collect();
     assert!(
         visited.contains(&"save")
             && visited.contains(&"agree")

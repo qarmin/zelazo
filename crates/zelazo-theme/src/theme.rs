@@ -3,10 +3,12 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use zelazo_ir::{Code, DataValue, Diagnostic, Diagnostics, NodePath, Style, Token};
 
-use crate::color::Color;
-use crate::file::{FORMAT_VERSION, Motion, Scheme, Typography};
-use crate::raster::TextRaster;
-use crate::token::{Category, is_valid_name, parse_token};
+use crate::{
+    color::Color,
+    file::{FORMAT_VERSION, Motion, Scheme, Typography},
+    raster::TextRaster,
+    token::{Category, is_valid_name, parse_token},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shadow {

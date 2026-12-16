@@ -3,8 +3,10 @@
 use zelazo_ir::{EventKind, NodeKey};
 
 use super::{App, DispatchError, Held, Runtime};
-use crate::event::{EventData, HOLD_MS, Hold};
-use crate::log::Source;
+use crate::{
+    event::{EventData, HOLD_MS, Hold},
+    log::Source,
+};
 
 impl<A: App> Runtime<A> {
     /// Delivers an event to a node and returns the message it produced.

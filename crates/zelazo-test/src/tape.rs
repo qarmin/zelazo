@@ -9,9 +9,7 @@ use zelazo_layout::Rect;
 use zelazo_scene::{DisplayList, Op, Part};
 use zelazo_theme::Color;
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
-use crate::tree_diff::described;
+use crate::{error::HarnessError, harness::HarnessCore, tree_diff::described};
 
 /// 2 added `turn`.
 pub const TAPE_FORMAT: u32 = 2;

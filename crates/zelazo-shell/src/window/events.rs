@@ -3,8 +3,10 @@
 
 use std::time::Instant;
 
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::{
+    event::WindowEvent,
+    event_loop::{ActiveEventLoop, ControlFlow},
+};
 use zelazo_app::App;
 
 use super::{Handler, ShellEvent};
@@ -18,13 +20,19 @@ impl<A: App> Handler<A> {
             access.process_event(&gfx.window, &event);
         }
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                self.session.harness_mut().runtime_mut().close();
+                event_loop.exit();
+            }
             WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
                 self.warn_if_resized(size.width, size.height);
                 if let Some(Err(error)) = self.gfx.as_mut().map(|gfx| gfx.resize(size.width, size.height)) {
                     self.fail(event_loop, error);
                 }
                 self.session.resized(size.width, size.height);
+                if let (Some(report), Some(gfx)) = (&self.options.maximized_report, self.gfx.as_ref()) {
+                    report.store(gfx.window.is_maximized(), std::sync::atomic::Ordering::Relaxed);
+                }
                 self.stale = true;
             }
             WindowEvent::Focused(focused) => {

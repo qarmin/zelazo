@@ -34,6 +34,11 @@ compare_screens_release tag *args:
 compare_screens_send run *args:
     {{visual}} --report {{run}} --upload {{args}}
 
+# the films `--film` made (tmp/films/<script>/*.mp4), sent to data_storer as plain videos to play one by one; not a comparison
+[group('data_storer')]
+films_upload *args:
+    python3 -I tools/films/upload_films.py {{args}}
+
 # made-up screens without building anything, to check the tool and a server
 [group('data_storer')]
 compare_screens_test project="zelazo-screens-test" *args:
@@ -51,69 +56,85 @@ data_storer_run:
 
 ## fix
 
-# fmt + clippy --fix + fmt
+# fmt + clippy --fix + fmt (before a commit)
 [group('fix')]
 fix:
-    cargo +nightly fmt
-    cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
-    cargo +nightly fmt
+    tools/timed.sh fmt cargo +nightly fmt
+    tools/timed.sh clippy-fix cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
+    tools/timed.sh fmt cargo +nightly fmt
     cargo fmt 2>/dev/null
+    just fix-python
 
-# after every change: formatting, automatic fixes and clippy with warnings as errors, no tests
+# clippy --fix without formatting, for the edit loop
+[group('fix')]
+fix-noformat:
+    tools/timed.sh clippy-fix cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
+
+# before a commit: formatting, automatic fixes and clippy with warnings as errors, no tests
 lint: fix
-    cargo clippy --all-features --all-targets -- -D warnings
+    tools/timed.sh clippy cargo clippy --all-features --all-targets -- -D warnings
+
+# after every change in the edit loop: automatic fixes and clippy with warnings as errors, no formatting, no tests
+lint-noformat: fix-noformat
+    tools/timed.sh clippy cargo clippy --all-features --all-targets -- -D warnings
 
 # everything at once, only when asked: fix, clippy with warnings as errors, all tests, every example run once
 [group('fix')]
 check: fix
-    cargo clippy --all-features --all-targets -- -D warnings
-    cargo test --all-features --all-targets --no-fail-fast
+    tools/timed.sh clippy cargo clippy --all-features --all-targets -- -D warnings
+    tools/timed.sh test cargo test --all-features --all-targets --no-fail-fast
     for manifest in examples/*/Cargo.toml; do just examples/smoke "$(basename "$(dirname "$manifest")")"; done
 
 ## test
 
 [group('test')]
 test:
-    cargo test --all-features --all-targets
+    tools/timed.sh test cargo test --all-features --all-targets
 
 # the API documentation, private items included, without a warning (broken or ambiguous links)
 [group('test')]
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --all-features --document-private-items
 
-# every feature alone and every combination of the crates with features build without warnings (cargo-hack)
+# every feature alone (pairs for zelazo-shell) and every combination of the other crates with features build without warnings (cargo-hack)
 [group('test')]
 features:
     #!/usr/bin/env bash
     set -euo pipefail
     # Not RUSTFLAGS=-D warnings: changed flags would rebuild every dependency, here and in the next ordinary build.
     log="$(mktemp)"
-    cargo hack check --feature-powerset --no-dev-deps -p zelazo-shell -p zelazo-gpu -p zelazo-protocol -p zelazo-text 2>&1 | tee "$log"
+    cargo hack check --feature-powerset --depth 2 --at-least-one-of wgpu,glow,cpu --at-least-one-of x11,wayland --no-dev-deps -p zelazo-shell 2>&1 | tee "$log"
+    cargo hack check --feature-powerset --no-dev-deps -p zelazo-gpu -p zelazo-protocol -p zelazo-text 2>&1 | tee -a "$log"
     if grep -q "^warning" "$log"; then rm "$log"; echo "warnings above"; exit 1; fi
     rm "$log"
 
 # a real window on a private X server (Xvfb): input through X, the screen equal to the reference frame, idle = 0 frames
 [group('test')]
 test-window:
-    tools/test_window_xvfb.sh
+    tools/timed.sh test-window tools/test_window_xvfb.sh
 
 # windows under a private headless GNOME mutter: the monitor's scale changed under the gallery (Wayland), a minimized camera wall (X11)
 [group('test')]
 test-mutter:
-    tools/test_window_mutter.sh
+    tools/timed.sh test-mutter tools/test_window_mutter.sh
+
+# the gallery in a Wayland window on a headless weston (no monitor): every renderer presents, matches the reference, resizes, closes
+[group('test')]
+test-weston:
+    tools/timed.sh test-weston tools/test_window_weston.sh
 
 ## build time budget
 # end-to-end scenarios (tools/e2e/scenarios), each its own application in --stdio mode, N at a time: just e2e -j 8
 [group('test')]
 e2e *args:
-    python3 -I tools/e2e/run.py {{args}}
+    tools/timed.sh e2e python3 -I tools/e2e/run.py {{args}}
 
 # After a one line edit, a crate and its tests must rebuild fast: the edit-test loop is the product's main promise.
 
 # edit-rebuild time of every crate against the budget (BUDGET_SECONDS, default 3)
 [group('test')]
 build-times:
-    tools/build_times.sh
+    tools/timed.sh build-times tools/build_times.sh
 
 ## benchmark
 
@@ -128,14 +149,14 @@ stable_benchmark ref *args:
 # check the workspace for aarch64 Linux, Windows and macOS
 [group('cross')]
 cross:
-    cargo zigbuild --target aarch64-unknown-linux-gnu.2.28 --workspace
-    cargo check --target x86_64-pc-windows-gnu --workspace --all-targets
-    cargo check --target aarch64-apple-darwin --workspace --all-targets
+    tools/timed.sh cross-aarch64 cargo zigbuild --target aarch64-unknown-linux-gnu.2.28 --workspace
+    tools/timed.sh cross-windows cargo check --target x86_64-pc-windows-gnu --workspace --all-targets
+    tools/timed.sh cross-macos cargo check --target aarch64-apple-darwin --workspace --all-targets
 
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]
 test-aarch64:
-    tools/test_qemu_aarch64.sh
+    tools/timed.sh test-aarch64 tools/test_qemu_aarch64.sh
 
 ## install
 
@@ -287,8 +308,9 @@ setup:
 [group('setup')]
 sync:
     # cd frontend && npm ci && npm run build
+    uv sync --locked
 
-## benchmarks (all frontends, one local CSV per machine in benchmarks/results/ (not committed), see tools/benchmark and docs/differences_performance.md)
+## benchmarks (all frontends, one local CSV per machine in benchmarks/results/ (not committed), see tools/benchmark and docs/results/DIFFERENCES_PERFORMANCE.md)
 
 # quick pass: every frontend on cpu and the real GPU (vulkan, gl; zelazo also on its glow renderer: glow-es3, glow-es2) when DISPLAY is set, else on the software ones (lavapipe, gl-software, glow-es3-software, glow-es2-software), 2 s a run; a scenario that timed out is not repeated
 [group('benchmark')]
@@ -339,7 +361,19 @@ benchmark_build *args:
     python3 -I tools/benchmark/build_times.py $(for f in {{args}}; do printf -- '--frontend %s ' "$f"; done)
     python3 -I tools/benchmark/report.py
 
-# docs/differences_performance.md from the results already in benchmarks/results/
+# docs/results/DIFFERENCES_PERFORMANCE.md from the results already in benchmarks/results/
 [group('benchmark')]
 benchmark_report:
     python3 -I tools/benchmark/report.py
+
+[group('fix')]
+fix-python:
+    uv run ruff format
+    uv run ruff check --fix
+    uv run pyrefly check
+
+[group('fix')]
+lint-python:
+    uv run ruff format --check
+    uv run ruff check
+    uv run pyrefly check

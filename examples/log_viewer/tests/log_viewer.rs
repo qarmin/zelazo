@@ -1,7 +1,10 @@
 use std::time::Duration;
 
-use zelazo_example_log_viewer::feed::{Feed, Level};
-use zelazo_example_log_viewer::{LIST_KEY, LogViewer, Msg, run, still};
+use zelazo_example_log_viewer::{
+    LIST_KEY, LogViewer, Msg,
+    feed::{Feed, Level},
+    run, still,
+};
 use zelazo_test::Harness;
 
 fn shown_lines(h: &mut Harness<LogViewer>) -> Vec<String> {

@@ -1,15 +1,12 @@
 //! What the moving parts of a screen do over time, sent next to its image as `<screen>.tape.json` (what the screen
 //! does by itself) and `<screen>.<name>.tape.json` (after an input), and how an animation changed between two of
 //! them in words: when a node moves, where it starts and ends, and how far its curve strays between.
-use std::collections::BTreeMap;
-use std::path::Path;
-use std::{fmt, fs};
+use std::{collections::BTreeMap, fmt, fs, path::Path};
 
 mod curves;
 
 pub use curves::{MAX_CURVES, MAX_MOMENTS, MotionCurve, curves_of};
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, de::Error as _};
 
 pub const TAPE_SUFFIX: &str = ".tape.json";
 /// Format 2 added `turn` to a look; format 1 is still read.

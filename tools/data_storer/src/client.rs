@@ -1,9 +1,9 @@
-use std::convert::Infallible;
-use std::fmt;
-use std::net::SocketAddr;
+use std::{convert::Infallible, fmt, net::SocketAddr};
 
-use axum::extract::{ConnectInfo, FromRequestParts};
-use axum::http::request::Parts;
+use axum::{
+    extract::{ConnectInfo, FromRequestParts},
+    http::request::Parts,
+};
 
 pub struct Client(Option<SocketAddr>);
 

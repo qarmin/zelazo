@@ -3,14 +3,16 @@ use zelazo_behavior::{Direction, TextField, next_focus};
 use zelazo_ir::{Display, EventKind, Layer, Node, NodeKey, Role, Value};
 use zelazo_layout::Point;
 
-use crate::HarnessError;
-use crate::harness::HarnessCore;
-use crate::list_keys::list_role;
-use crate::selector::Selector;
-use crate::undo::{EditKind, Snapshot};
+use crate::{
+    HarnessError,
+    harness::HarnessCore,
+    list_keys::list_role,
+    selector::Selector,
+    undo::{EditKind, Snapshot},
+};
 
 /// What a key press did, so a test can assert on it instead of guessing.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyOutcome<Msg> {
     Ignored,
     FocusMoved(NodeKey),
@@ -302,6 +304,7 @@ impl HarnessCore {
             _ => {}
         }
         let kind = match key {
+            Key::Char(_) if modifiers.is_command() => return Ok(KeyOutcome::Ignored),
             Key::Char(_) if !word => EditKind::Typing,
             _ => EditKind::Other,
         };

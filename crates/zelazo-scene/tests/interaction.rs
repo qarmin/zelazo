@@ -440,3 +440,32 @@ fn a_theme_draws_the_focus_ring_wider_and_out_of_the_box_with_rounder_corners() 
     assert_eq!((out.width, out.height), (edge.width + 7.0, edge.height + 7.0));
     assert!(radius.to_bits() == 0 || (out_radius - (radius + 3.5)).abs() < 1e-6);
 }
+
+#[test]
+fn a_ring_of_the_fills_own_color_gets_an_inner_line_and_one_that_shows_does_not() {
+    let focused = zelazo_ir::Interaction {
+        focus: Some(NodeKey::new("go")),
+        focus_visible: true,
+        ..zelazo_ir::Interaction::default()
+    };
+    let tree = column([interactive("go")]);
+    let parts_of = |theme: &Theme| -> Vec<Part> {
+        scene_with(&tree, &focused, theme)
+            .list
+            .commands
+            .iter()
+            .filter(|command| matches!(command.part, Part::Focus | Part::FocusInner))
+            .map(|command| command.part)
+            .collect()
+    };
+    assert_eq!(
+        parts_of(&Theme::light()),
+        [Part::Focus, Part::FocusInner],
+        "the light theme's ring is its accent, the fill of this node"
+    );
+    assert_eq!(
+        parts_of(&Theme::dark()),
+        [Part::Focus],
+        "the dark ring differs from the accent"
+    );
+}

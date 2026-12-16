@@ -3,17 +3,24 @@
 //! each ending at such a character (a space, a digit), shaped alone and joined glyph for glyph. Formats the check
 //! does not read count as reaching the character.
 
-use skrifa::MetadataProvider;
-use skrifa::raw::tables::gpos::{
-    CursivePos, MarkBasePos, MarkLigPos, MarkMarkPos, PairPos, PositionChainContext, PositionSequenceContext,
-    PositionSubtables, SinglePos,
+use skrifa::{
+    MetadataProvider,
+    raw::{
+        FontRef, ReadError, TableProvider,
+        tables::{
+            gpos::{
+                CursivePos, MarkBasePos, MarkLigPos, MarkMarkPos, PairPos, PositionChainContext,
+                PositionSequenceContext, PositionSubtables, SinglePos,
+            },
+            gsub::{
+                AlternateSubst, LigatureSubst, MultipleSubst, ReverseChainSingleSubst, SingleSubst,
+                SubstitutionSubtables,
+            },
+            layout::{ChainedSequenceContext, ClassDef, CoverageTable, LookupFlag, SequenceContext},
+        },
+        types::{BigEndian, GlyphId, GlyphId16, Tag},
+    },
 };
-use skrifa::raw::tables::gsub::{
-    AlternateSubst, LigatureSubst, MultipleSubst, ReverseChainSingleSubst, SingleSubst, SubstitutionSubtables,
-};
-use skrifa::raw::tables::layout::{ChainedSequenceContext, ClassDef, CoverageTable, LookupFlag, SequenceContext};
-use skrifa::raw::types::{BigEndian, GlyphId, GlyphId16, Tag};
-use skrifa::raw::{FontRef, ReadError, TableProvider};
 
 /// GDEF glyph classes a lookup may skip over.
 const LIGATURE_CLASS: u32 = 2;
@@ -230,13 +237,17 @@ fn inert_chain(context: &ChainedSequenceContext, glyph: GlyphId) -> Result<bool,
                     })
                 })?)
         }
+        #[expect(
+            clippy::redundant_closure_for_method_calls,
+            reason = "skrifa does not re-export ArrayOfOffsets"
+        )]
         ChainedSequenceContext::Format3(table) => {
             let coverages = [
                 table.backtrack_coverages(),
                 table.input_coverages(),
                 table.lookahead_coverages(),
             ];
-            all(coverages.iter().flat_map(|each| each.iter()), |coverage| {
+            all(coverages.iter().flat_map(|array| array.iter()), |coverage| {
                 misses(Ok(coverage), glyph)
             })
         }

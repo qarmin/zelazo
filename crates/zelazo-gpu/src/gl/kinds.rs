@@ -9,13 +9,16 @@ use std::ops::Range;
 
 use glow::HasContext;
 
-use super::GlLevel;
-use super::program::link;
-use crate::error::GpuError;
-use crate::scene::batch::Batch;
-use crate::scene::instances::kept::Changed;
-use crate::scene::instances::{
-    Instance, KIND_FILL, KIND_GLYPH, KIND_GRADIENT, KIND_MEDIA, KIND_SEGMENT, KIND_SHADOW, KIND_STROKE, KIND_TRIANGLE,
+use super::{GlLevel, program::link};
+use crate::{
+    error::GpuError,
+    scene::{
+        batch::Batch,
+        instances::{
+            Instance, KIND_FILL, KIND_GLYPH, KIND_GRADIENT, KIND_MEDIA, KIND_SEGMENT, KIND_SHADOW, KIND_STROKE,
+            KIND_TRIANGLE, kept::Changed,
+        },
+    },
 };
 
 const VERTEX: &str = include_str!("scene.vert");
@@ -36,7 +39,7 @@ pub(super) enum Class {
 
 impl Class {
     /// The kind is a whole number the quad was made with, so it is compared as it is: rounding is a library call
-    /// on a CPU without a rounding instruction (ARMv7), and every quad of every frame is classified.
+    /// on a CPU without a rounding instruction (`ARMv7`), and every quad of every frame is classified.
     pub fn of(quad: &Instance) -> Self {
         let kind = quad.params[2];
         if is_fast(quad, kind) {
@@ -73,7 +76,7 @@ impl Class {
     }
 }
 
-/// `fract() == 0.0` without the library call `fract` is on ARMv7: from 2^23 on every finite `f32` is whole.
+/// `fract() == 0.0` without the library call `fract` is on `ARMv7`: from 2^23 on every finite `f32` is whole.
 #[expect(clippy::float_cmp, reason = "whole means exactly whole")]
 fn whole(values: &[f32]) -> bool {
     values.iter().all(|&value| {

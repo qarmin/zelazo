@@ -1,5 +1,5 @@
 use super::*;
-use crate::{CheckState, Cursor, EventKind, Layer, Polyline, Role, TextPlacement};
+use crate::{CheckState, Cursor, EventKind, Layer, Node, Polyline, Role, TextPlacement};
 
 /// One node per field of a node, each differing from `base` in that field alone.
 fn variants(base: &Node) -> Vec<Node> {

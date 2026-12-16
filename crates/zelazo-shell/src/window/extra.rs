@@ -5,17 +5,18 @@
 
 use std::time::Instant;
 
-use winit::event::WindowEvent;
-use winit::event_loop::ActiveEventLoop;
+use winit::{event::WindowEvent, event_loop::ActiveEventLoop};
 use zelazo_app::App;
 use zelazo_ir::{Cursor, WindowId};
 use zelazo_layout::Rect;
 
 use super::{Handler, pacing};
-use crate::gfx::{Gfx, Opening};
-use crate::options::WindowMode;
-use crate::render::Reporter;
-use crate::session::SessionPane;
+use crate::{
+    gfx::{Gfx, Opening},
+    options::WindowMode,
+    render::Reporter,
+    session::SessionPane,
+};
 
 /// What the handler keeps of a window while it works on another.
 pub(super) struct Place {
@@ -156,20 +157,17 @@ impl<A: App> Handler<A> {
             }
         };
         if let Some(made) = gfx.made.take().and_then(|made| made.recv().ok()) {
-            match made.backend {
-                Some(backend) => {
-                    gfx.attempts = made.attempts;
-                    gfx.backend = backend;
-                    gfx.device = made.device;
-                    gfx.ready = true;
-                }
-                None => {
-                    self.fail(
-                        event_loop,
-                        zelazo_gpu::GpuError::NoAdapter(format!("window {}", id.0)).into(),
-                    );
-                    return;
-                }
+            if let Some(backend) = made.backend {
+                gfx.attempts = made.attempts;
+                gfx.backend = backend;
+                gfx.device = made.device;
+                gfx.ready = true;
+            } else {
+                self.fail(
+                    event_loop,
+                    zelazo_gpu::GpuError::NoAdapter(format!("window {}", id.0)).into(),
+                );
+                return;
             }
         }
         let size = gfx.size;

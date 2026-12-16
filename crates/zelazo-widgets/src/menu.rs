@@ -1,13 +1,16 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Key, Space, ViewCx};
-use zelazo_ir::tokens::{color, elevation, motion, radius};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, Position, Role, Size, State, Style,
+    Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size,
+    State, Style,
+    tokens::{color, elevation, motion, radius},
 };
 
-use crate::layout::separator;
-use crate::style::{boxed, colored, token};
+use crate::{
+    layout::separator,
+    style::{boxed, colored, token},
+};
 
 const ITEM_HEIGHT: f32 = 28.0;
 const MIN_WIDTH: f32 = 180.0;
@@ -21,6 +24,8 @@ pub struct MenuItem {
     pub divided: bool,
     /// The keys that do the same, shown at the right end (the application listens for them itself).
     pub shortcut: Option<String>,
+    /// Picking it deletes or discards something; the explorer and agents treat it as needing care.
+    pub destructive: bool,
 }
 
 impl MenuItem {
@@ -30,6 +35,7 @@ impl MenuItem {
             disabled: false,
             divided: false,
             shortcut: None,
+            destructive: false,
         }
     }
 
@@ -43,6 +49,13 @@ impl MenuItem {
     #[must_use]
     pub fn divided(mut self) -> Self {
         self.divided = true;
+        self
+    }
+
+    /// Marks the item as destructive (delete, discard), like `Element::destructive` on a button.
+    #[must_use]
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
         self
     }
 
@@ -104,7 +117,7 @@ pub(crate) fn menu_list<Msg: 'static>(
     let veil = cx.theme().optional_color(&token(color::GHOST)).is_some();
     let rows = items.iter().enumerate().flat_map(|(index, item)| {
         let line = (item.divided && index > 0).then(|| {
-            separator(&format!("{key}-divider-{index}")).map_node(|mut node| {
+            separator(NodeKey::formatted(format_args!("{key}-divider-{index}")).as_str()).map_node(|mut node| {
                 node.layout.margin = Edges::symmetric(PADDING, 0.0);
                 node
             })
@@ -118,7 +131,7 @@ pub(crate) fn menu_list<Msg: 'static>(
                 (false, false) => Style::default(),
             }
         };
-        let row = Element::new(format!("{key}-item-{index}"), Role::MenuItem)
+        let row = Element::new(NodeKey::formatted(format_args!("{key}-item-{index}")), Role::MenuItem)
             .named(item.label.clone())
             .state(State {
                 disabled: item.disabled,
@@ -137,12 +150,19 @@ pub(crate) fn menu_list<Msg: 'static>(
                 ..LayoutStyle::default()
             })
             .style(style)
-            .child(Element::text(format!("{key}-item-{index}-label"), item.label.clone()))
+            .child(Element::text(
+                NodeKey::formatted(format_args!("{key}-item-{index}-label")),
+                item.label.clone(),
+            ))
             .with_children(item.shortcut.as_ref().map(|keys| {
-                Element::text(format!("{key}-item-{index}-shortcut"), keys.clone())
-                    .style(colored(None, Some(color::ON_SURFACE_MUTED)))
+                Element::text(
+                    NodeKey::formatted(format_args!("{key}-item-{index}-shortcut")),
+                    keys.clone(),
+                )
+                .style(colored(None, Some(color::ON_SURFACE_MUTED)))
             }))
             .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press);
+        let row = if item.destructive { row.destructive() } else { row };
         line.into_iter().chain([row])
     });
     let mut style = boxed(color::SURFACE, Some(color::BORDER), radius::SM);
@@ -197,5 +217,15 @@ mod tests {
             Some(color::ON_SURFACE_MUTED)
         );
         assert!(node("m-item-1-shortcut").is_none());
+    }
+
+    #[test]
+    fn a_destructive_item_marks_its_node() {
+        let cx = ViewCx::default();
+        let items = [MenuItem::new("Rename"), MenuItem::new("Delete").destructive()];
+        let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
+        let node = |key: &str| built.node.find(&NodeKey::new(key)).unwrap();
+        assert!(!node("m-item-0").destructive);
+        assert!(node("m-item-1").destructive);
     }
 }

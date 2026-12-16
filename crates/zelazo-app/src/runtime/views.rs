@@ -4,9 +4,16 @@
 use zelazo_ir::{Capitalize, EventKind, NodeKey, TreeChanges, Value};
 
 use super::{App, Runtime};
-use crate::cx::{FocusField, LaidReads, LaidSizes, starts_sentence};
-use crate::element::{Built, ScrollRequest};
-use crate::ui::UiStore;
+use crate::{
+    cx::{FocusField, LaidReads, LaidSizes, starts_sentence},
+    element::{Built, ScrollRequest},
+    event::EventData,
+    log::Source,
+    ui::UiStore,
+};
+
+/// How often telling the application the rows in view may change them again within one rebuild.
+const MAX_VISIBLE_ROUNDS: usize = 8;
 
 /// Whether builds of the view wait for `resume_views`, and whether one was asked for meanwhile.
 #[derive(Clone, Copy, Default)]
@@ -105,7 +112,55 @@ impl<A: App> Runtime<A> {
         self.changes = TreeChanges::All;
     }
 
+    /// Builds the views, and again while telling the application which rows of its virtual lists are in view makes
+    /// it change what it shows.
     pub(super) fn rebuild(&mut self) {
+        for round in 1..=MAX_VISIBLE_ROUNDS {
+            self.rebuild_once();
+            // The last round tells nobody: what an update changed would be left unbuilt.
+            if self.views.deferred || round == MAX_VISIBLE_ROUNDS || !self.tell_visible() {
+                break;
+            }
+        }
+    }
+
+    /// Hands the rows of each virtual list that changed since the application was told to its `on_visible` handler;
+    /// whether it told anyone.
+    fn tell_visible(&mut self) -> bool {
+        let mut told = false;
+        // A list that left the view is told its rows again when it comes back.
+        let handlers = &self.built.handlers;
+        self.visible_told
+            .retain(|key, _| handlers.contains_key(&(key.clone(), EventKind::Visible)));
+        for (key, rows) in self.cx.take_visible() {
+            let handler = self.built.handlers.get(&(key.clone(), EventKind::Visible));
+            if handler.is_none() || self.visible_told.get(&key) == Some(&rows) {
+                continue;
+            }
+            let data = EventData::Visible {
+                start: rows.start,
+                end: rows.end,
+            };
+            let msg = handler.and_then(|handler| handler.call(&data));
+            self.visible_told.insert(key.clone(), rows);
+            if self.replaying {
+                continue;
+            }
+            if let Some(msg) = msg {
+                let source = Source::Event {
+                    key,
+                    event: EventKind::Visible,
+                };
+                if let Some(theme) = self.update_only(msg, source) {
+                    self.set_theme_choice(theme);
+                }
+                told = true;
+            }
+        }
+        told
+    }
+
+    fn rebuild_once(&mut self) {
         if self.views.deferred {
             self.views.stale = true;
             return;

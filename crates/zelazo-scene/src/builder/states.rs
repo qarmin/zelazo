@@ -15,7 +15,7 @@ pub(super) fn owner<'t>(
     let mut at = placed.parent;
     while let Some(index) = at {
         let (source, node) = (sources.get(index)?, nodes.get(index)?);
-        if source.listens.interactive() || source.style.effects.shown.is_some() {
+        if source.listens.highlights() || source.style.effects.shown.is_some() {
             return Some((source, &node.key));
         }
         at = node.parent;
@@ -38,7 +38,7 @@ pub(super) fn with_interaction<'s>(
         return with_variants(style, theme, selected, Some("disabled"));
     }
     let shown = source.style.effects.shown;
-    let interactive = !source.state.disabled && (source.listens.interactive() || shown.is_some());
+    let interactive = !source.state.disabled && (source.listens.highlights() || shown.is_some());
     let pointer = if !interactive {
         None
     } else if shown == Some(Shown::Pressed) || interaction.pressed.as_ref() == Some(key) {

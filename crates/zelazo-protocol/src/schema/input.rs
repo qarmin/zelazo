@@ -31,6 +31,8 @@ pub enum KeyDto {
 pub struct ModifiersDto {
     pub shift: bool,
     pub ctrl: bool,
+    pub alt: bool,
+    pub meta: bool,
 }
 
 /// One scripted input, chosen by `action`: `{"action": "click", "target": {"key": "save"}}`.
@@ -100,6 +102,10 @@ pub enum InputDto {
     },
     /// A right click: the nearest node at or above the target that wants a context menu gets one.
     ContextClick {
+        target: SelectorDto,
+    },
+    /// A middle click: the nearest node at or above the target that listens for it (`Element::on_middle_press`).
+    MiddleClick {
         target: SelectorDto,
     },
     Release {

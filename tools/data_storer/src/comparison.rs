@@ -1,21 +1,27 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tokio::fs;
 
-use crate::elements::changes_of;
-use crate::error::{AppError, IoContext};
-use crate::manifest::{MANIFEST_FILE, read_manifest};
-use crate::screens::{ScreenInfo, Screens, scan};
-use crate::snapshot::{SnapshotMeta, short_rev};
-use crate::storage::{FILES_DIR, Storage};
-use crate::tapes::{MotionCurve, curves_of, motion_of, tapes_of};
-use crate::templates::RESULTS_FILE;
-use crate::templates::image_comparison::{Comparison, DiffView};
-use crate::thumbnail::{PREVIEW_FILE, Preview, create_preview};
+use crate::{
+    elements::changes_of,
+    error::{AppError, IoContext},
+    manifest::{MANIFEST_FILE, read_manifest},
+    screens::{ScreenInfo, Screens, scan},
+    snapshot::{SnapshotMeta, short_rev},
+    storage::{FILES_DIR, Storage},
+    tapes::{MotionCurve, curves_of, motion_of, tapes_of},
+    templates::{
+        RESULTS_FILE,
+        image_comparison::{Comparison, DiffView},
+    },
+    thumbnail::{PREVIEW_FILE, Preview, create_preview},
+};
 
 pub const COMPARISON_FILE: &str = "comparison.json";
 const SIDE_BEFORE: &str = "before";
@@ -145,6 +151,7 @@ fn items(before: &Screens, after: &Screens, said: &Said) -> Vec<Value> {
             let mut tags: Vec<&String> = infos.iter().flat_map(|info| &info.tags).collect();
             tags.sort();
             tags.dedup();
+            let filters: BTreeMap<&String, &String> = infos.iter().flat_map(|info| &info.filters).collect();
             let name = if duplicated.contains(&plain(key)) {
                 key.clone()
             } else {
@@ -158,6 +165,9 @@ fn items(before: &Screens, after: &Screens, said: &Said) -> Vec<Value> {
                 }
                 if !tags.is_empty() {
                     slot.insert("tags".to_owned(), json!(tags));
+                }
+                if !filters.is_empty() {
+                    slot.insert("filters".to_owned(), json!(filters));
                 }
                 if let Some(note) = infos.iter().rev().find_map(|info| info.note.clone()) {
                     slot.insert("note".to_owned(), json!(note));

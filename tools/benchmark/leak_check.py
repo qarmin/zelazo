@@ -5,22 +5,28 @@ RSS is read from /proc every second; the first 5 seconds (start, caches filling)
 line per run with the growth in MiB a minute and exits 1 when one is over the limit (default 20 MiB a minute).
 Runs shorter than a minute can report the first filling of caches as growth (Slint at 25 s: +33 MiB/min, at 75 s: 0).
 """
+
 import argparse
 import pathlib
 import subprocess
 import sys
 import time
+from typing import Any
+
+from frontends import Frontend
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from frontends import FRONTENDS, ROOT  # noqa: E402
-import run as runner  # noqa: E402  (its main() is guarded below)
+import run as runner
+from frontends import FRONTENDS, ROOT
+
+MIN_SLOPE_POINTS = 3
 
 WARMUP = 5.0
 
 
-def rss_mib(pid):
+def rss_mib(pid: int) -> float | None:
     try:
-        with open(f"/proc/{pid}/status") as status:
+        with pathlib.Path(f"/proc/{pid}/status").open() as status:
             for line in status:
                 if line.startswith("VmRSS:"):
                     return int(line.split()[1]) / 1024
@@ -29,10 +35,10 @@ def rss_mib(pid):
     return None
 
 
-def slope(points):
+def slope(points: Any) -> float:
     """Least squares slope of (seconds, MiB) in MiB per minute."""
     n = len(points)
-    if n < 3:
+    if n < MIN_SLOPE_POINTS:
         return 0.0
     mean_x = sum(x for x, _ in points) / n
     mean_y = sum(y for _, y in points) / n
@@ -40,7 +46,7 @@ def slope(points):
     return 60 * sum((x - mean_x) * (y - mean_y) for x, y in points) / denominator if denominator else 0.0
 
 
-def check(frontend, scenario, backend, seconds):
+def check(frontend: Frontend, scenario: str, backend: str, seconds: float) -> tuple[float, float, int]:
     xvfb, display = runner.start_xvfb()
     try:
         env = runner.environment(frontend, backend, display)
@@ -63,7 +69,7 @@ def check(frontend, scenario, backend, seconds):
         xvfb.wait()
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--frontend", action="append", default=[])
     parser.add_argument("--scenario", action="append", default=[])
@@ -80,7 +86,10 @@ def main():
             growth, last, samples = check(frontend, scenario, args.backend, args.seconds)
             flag = "LEAK?" if growth > args.limit else "ok"
             leaking |= growth > args.limit
-            print(f"{name:8} {args.backend:10} {scenario:18} {growth:+7.1f} MiB/min, {last:6.0f} MiB at the end ({samples} samples) {flag}", flush=True)
+            print(
+                f"{name:8} {args.backend:10} {scenario:18} {growth:+7.1f} MiB/min, {last:6.0f} MiB at the end ({samples} samples) {flag}",
+                flush=True,
+            )
     return 1 if leaking else 0
 
 

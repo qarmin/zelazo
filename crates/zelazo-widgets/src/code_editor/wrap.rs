@@ -1,16 +1,17 @@
 //! Soft-wrapped lines: rows of a grid as wide as the editor (one column's advance, exact for a monospaced font),
 //! counted for the whole text by `Editor::wraps` and shaped row by row only where the editor shows them.
 
-use std::ops::Range;
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_app::{Key, Modifiers};
 use zelazo_behavior::nearest_boundary;
 use zelazo_text_core::{Position as TextPosition, WrapGrid, Wraps, row_breaks};
 
-use super::columns::{column_at, place};
-use super::long::{Tabs, shown_text};
-use super::{BORDER, CODE_CHAR_WIDTH, CodeEditor, LineOffsets};
+use super::{
+    BORDER, CODE_CHAR_WIDTH, CodeEditor, LineOffsets,
+    columns::{column_at, place},
+    long::{Tabs, shown_text},
+};
 
 /// How the rows the editor scrolls through map to lines.
 #[derive(Clone, Debug)]

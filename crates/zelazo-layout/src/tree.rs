@@ -10,9 +10,11 @@ use taffy::{
     compute_grid_layout, compute_hidden_layout, compute_leaf_layout, compute_oof_layout, compute_root_layout,
 };
 
-use crate::answers::{Answers, Asked, Recent, fixed_room, settled};
-use crate::engine::{RawBox, raw_box};
-use crate::shared::StylePool;
+use crate::{
+    answers::{Answers, Asked, Recent, fixed_room, settled},
+    engine::{RawBox, raw_box},
+    shared::StylePool,
+};
 
 /// Nodes by slot: a node keeps its slot for as long as it is in the tree, wherever it moves in the pre-order.
 pub(crate) struct Tree {

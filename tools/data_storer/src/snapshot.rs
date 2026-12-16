@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::error::AppError;
-use crate::names::{slugify, stable_hash, validate_name};
+use crate::{
+    error::AppError,
+    names::{slugify, stable_hash, validate_name},
+};
 
 pub const DEFAULT_IMPLEMENTATION: &str = "default";
 const MAX_ID_CHARS: usize = 90;
@@ -35,6 +36,10 @@ pub struct SnapshotSpec {
     pub rev_date: Option<String>,
     #[serde(default)]
     pub properties: BTreeMap<String, String>,
+    /// Properties that are part of the snapshot's identity: the same revision sent with other modes (theme=dark,
+    /// theme=light, anything the sender chooses) is a different snapshot. They are also listed in `properties`.
+    #[serde(default)]
+    pub modes: BTreeMap<String, String>,
 }
 
 /// A comparison a manifest asks for, by the `dir` of two of its snapshots.
@@ -60,6 +65,8 @@ pub struct SnapshotMeta {
     pub rev_date: Option<OffsetDateTime>,
     #[serde(default)]
     pub properties: BTreeMap<String, String>,
+    #[serde(default)]
+    pub modes: BTreeMap<String, String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     /// When the snapshot sent before this one with the same key was stored, if this one replaced it.
@@ -109,6 +116,17 @@ pub fn snapshot_id(implementation: &str, rev: &str) -> String {
     }
 }
 
+/// The id of a snapshot with modes: the id without them, then one `--key-value` part per mode in key order.
+pub fn snapshot_id_with_modes(implementation: &str, rev: &str, modes: &BTreeMap<String, String>) -> String {
+    let mut id = snapshot_id(implementation, rev);
+    for (key, value) in modes {
+        let part: String = slugify(&format!("{key}-{value}")).chars().take(30).collect();
+        id.push_str("--");
+        id.push_str(part.trim_matches('-'));
+    }
+    id
+}
+
 pub fn parse_rev_date(text: &str) -> Result<OffsetDateTime, AppError> {
     OffsetDateTime::parse(text.trim(), &Rfc3339).map_err(|_| {
         AppError::BadRequest(format!(
@@ -154,8 +172,15 @@ impl SnapshotSpec {
                 "at most {MAX_PROPERTIES} properties, keys up to 100 and values up to 1000 characters"
             )));
         }
+        let mut properties = self.properties;
+        for (key, value) in &self.modes {
+            if key.trim().is_empty() || value.trim().is_empty() {
+                return Err(AppError::BadRequest("a mode needs a key and a value".to_owned()));
+            }
+            properties.insert(key.clone(), value.clone());
+        }
         Ok(SnapshotMeta {
-            id: snapshot_id(&implementation, &rev),
+            id: snapshot_id_with_modes(&implementation, &rev, &self.modes),
             rev,
             implementation,
             has_commit,
@@ -164,7 +189,8 @@ impl SnapshotSpec {
             author: field("author", &self.author)?,
             source: self.source,
             rev_date: self.rev_date.as_deref().map(parse_rev_date).transpose()?,
-            properties: self.properties,
+            properties,
+            modes: self.modes,
             created_at: now,
             replaced_at: None,
             size_bytes,
@@ -181,6 +207,18 @@ mod tests {
     fn id_is_the_revision_and_keeps_the_implementation_apart() {
         assert_eq!(snapshot_id(DEFAULT_IMPLEMENTATION, "abc123"), "abc123");
         assert_eq!(snapshot_id("egui", "abc123"), "egui--abc123");
+    }
+
+    #[test]
+    fn modes_make_the_id_different_and_stay_properties() {
+        let dark = BTreeMap::from([("theme".to_owned(), "dark".to_owned())]);
+        let light = BTreeMap::from([("theme".to_owned(), "light".to_owned())]);
+        assert_eq!(snapshot_id_with_modes("egui", "abc", &BTreeMap::new()), "egui--abc");
+        assert_eq!(snapshot_id_with_modes("egui", "abc", &dark), "egui--abc--theme-dark");
+        assert_ne!(
+            snapshot_id_with_modes("egui", "abc", &dark),
+            snapshot_id_with_modes("egui", "abc", &light)
+        );
     }
 
     #[test]

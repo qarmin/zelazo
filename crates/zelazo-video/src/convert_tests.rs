@@ -1,15 +1,15 @@
-use super::lanes::lane;
-use super::*;
-use crate::format::{Chroma, ColorMatrix, PixelFormat};
-use crate::frame::VideoFrame;
-use crate::plane::PlaneLayout;
+use super::{lanes::lane, *};
+use crate::{
+    format::{Chroma, ColorMatrix, PixelFormat},
+    frame::VideoFrame,
+    plane::PlaneLayout,
+};
 
 #[test]
 fn the_integer_rounding_matches_round_for_every_value_a_conversion_can_reach() {
-    let mut value = -300.0_f32;
-    while value < 600.0 {
+    for step in 0..14_400_i32 {
+        let value = -300.0_f32 + step as f32 * 0.0625;
         assert_eq!(channel(value), value.round().clamp(0.0, 255.0) as u8, "{value}");
-        value += 0.0625;
     }
     for exact in [0.5_f32, 1.5, 2.5, 254.5, 255.5, 0.499_999_97, 127.500_01, -0.5, -0.4] {
         assert_eq!(channel(exact), exact.round().clamp(0.0, 255.0) as u8, "{exact}");
@@ -18,10 +18,9 @@ fn the_integer_rounding_matches_round_for_every_value_a_conversion_can_reach() {
 
 #[test]
 fn the_float_rounding_of_a_row_equals_the_integer_rounding_around_every_half_and_whole() {
-    let mut value = -300.0_f32;
-    while value < 600.0 {
+    for step in 0..3_686_400_i32 {
+        let value = -300.0_f32 + step as f32 / 4096.0;
         assert_eq!(lane(value), u32::from(channel(value)), "{value}");
-        value += 1.0 / 4096.0;
     }
     for whole in -2..=257 {
         for centre in [whole as f32, whole as f32 + 0.5] {

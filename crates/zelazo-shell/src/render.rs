@@ -1,14 +1,15 @@
-use std::sync::mpsc;
-use std::thread::JoinHandle;
+use std::{sync::mpsc, thread::JoinHandle};
 
 use zelazo_gpu::{Attempt, GpuError};
 use zelazo_raster_cpu::Frame as Picture;
 use zelazo_video::RenderDevice;
 
-use crate::frame::Frame;
-use crate::options::ShellError;
-use crate::painter::{Painter, Report};
-use crate::window::ShellEvent;
+use crate::{
+    frame::Frame,
+    options::ShellError,
+    painter::{Painter, Report},
+    window::ShellEvent,
+};
 
 /// What the painter did with the frame it was given, if any, and the picture it drew.
 type Captured = (Option<Result<Report, GpuError>>, Result<Picture, String>);

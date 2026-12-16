@@ -29,18 +29,19 @@ mod yuv;
 
 use glow::HasContext;
 
-pub use self::cache::{program_cache, set_program_cache};
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 pub use self::context::{GlHeadless, GlWindow, warm_up};
-pub use self::dmabuf::DmaBufImporter;
-pub use self::frame::{GlFramePresenter, GlTarget};
-pub use self::native::{GlDevice, GlPlanes};
-pub use self::scene::GlSceneRenderer;
-pub use self::timer::{GlTimeSource, GlTimer, GlTiming};
 #[cfg(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))))]
 pub use self::unavailable::{GlHeadless, GlWindow, warm_up};
-use crate::error::GpuError;
-use crate::scene::FIRST_ATLAS_SIDE;
+pub use self::{
+    cache::{program_cache, set_program_cache},
+    dmabuf::DmaBufImporter,
+    frame::{GlFramePresenter, GlTarget},
+    native::{GlDevice, GlPlanes},
+    scene::GlSceneRenderer,
+    timer::{GlTimeSource, GlTimer, GlTiming},
+};
+use crate::{error::GpuError, scene::FIRST_ATLAS_SIDE};
 
 /// A size or a position as OpenGL takes it.
 fn int(value: u32) -> i32 {

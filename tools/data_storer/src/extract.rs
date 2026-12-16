@@ -1,6 +1,8 @@
-use std::fs::File;
-use std::io::{self, Read};
-use std::path::Path;
+use std::{
+    fs::File,
+    io::{self, Read},
+    path::Path,
+};
 
 use crate::error::{AppError, IoContext};
 

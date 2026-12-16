@@ -1,5 +1,7 @@
-use zelazo_gpu::gl::{GlFramePresenter, GlLevel, GlSceneRenderer, GlTarget};
-use zelazo_gpu::{GpuError, PixelRect};
+use zelazo_gpu::{
+    GpuError, PixelRect,
+    gl::{GlFramePresenter, GlLevel, GlSceneRenderer, GlTarget},
+};
 use zelazo_ir::{LineCap, MediaFit};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::{Frame, compare};

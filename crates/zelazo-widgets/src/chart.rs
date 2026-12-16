@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
+use readout::readout;
 use zelazo_app::{Element, Handler, Space, ViewCx};
-use zelazo_ir::tokens::{color, radius, typography};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, Justify, LayoutStyle, Position, Role, Size, Style, Token,
+    Align, Dimension, Edges, EventKind, FlexDirection, Justify, LayoutStyle, NodeKey, Position, Role, Size, Style,
+    Token,
+    tokens::{color, radius, typography},
 };
 
-use crate::style::{boxed, colored, token};
+use crate::style::{colored, token};
 
 const Y_LABELS: f32 = 48.0;
 const X_LABELS: f32 = 20.0;
@@ -130,12 +132,12 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
     for (index, value) in y_ticks.iter().enumerate() {
         let y = plot.1 + to_y(*value);
         children.push(
-            Element::container(format!("{key}-grid-y-{index}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-grid-y-{index}")))
                 .layout(absolute(plot.0, y, plot.2, 1.0))
                 .style(colored(Some(color::BORDER), None)),
         );
         children.push(
-            Element::container(format!("{key}-tick-y-{index}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-tick-y-{index}")))
                 .layout(LayoutStyle {
                     justify: Justify::End,
                     align_items: Align::Center,
@@ -145,18 +147,30 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
                     },
                     ..absolute(0.0, y - 8.0, Y_LABELS, 16.0)
                 })
-                .child(Element::text(format!("{key}-tick-y-{index}-label"), tick_label(*value)).style(muted.clone())),
+                .child(
+                    Element::text(
+                        NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")),
+                        tick_label(*value),
+                    )
+                    .style(muted.clone()),
+                ),
         );
     }
     for (index, value) in x_ticks.iter().enumerate() {
         let x = plot.0 + to_x(*value);
         children.push(
-            Element::container(format!("{key}-tick-x-{index}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-tick-x-{index}")))
                 .layout(LayoutStyle {
                     justify: Justify::Center,
                     ..absolute(x - 30.0, plot.1 + plot.3 + 2.0, 60.0, X_LABELS - 2.0)
                 })
-                .child(Element::text(format!("{key}-tick-x-{index}-label"), tick_label(*value)).style(muted.clone())),
+                .child(
+                    Element::text(
+                        NodeKey::formatted(format_args!("{key}-tick-x-{index}-label")),
+                        tick_label(*value),
+                    )
+                    .style(muted.clone()),
+                ),
         );
     }
     let mut legend = Vec::new();
@@ -175,7 +189,7 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
             let mut outline = points.clone();
             outline.extend([[last[0], plot.3], [first[0], plot.3]]);
             children.push(
-                Element::polyline(format!("{key}-area-{index}"), outline, 0.0)
+                Element::polyline(NodeKey::formatted(format_args!("{key}-area-{index}")), outline, 0.0)
                     .named(format!("{} area", line.name))
                     .layout(absolute(plot.0, plot.1, plot.2, plot.3))
                     .style(Style {
@@ -185,30 +199,43 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
             );
         }
         lines.push(
-            Element::polyline(format!("{key}-series-{index}"), points, LINE_WIDTH)
-                .named(line.name.clone())
-                .layout(absolute(plot.0, plot.1, plot.2, plot.3))
-                .style(Style {
-                    foreground: Some(line.color.clone()),
-                    ..Style::default()
-                }),
+            Element::polyline(
+                NodeKey::formatted(format_args!("{key}-series-{index}")),
+                points,
+                LINE_WIDTH,
+            )
+            .named(line.name.clone())
+            .layout(absolute(plot.0, plot.1, plot.2, plot.3))
+            .style(Style {
+                foreground: Some(line.color.clone()),
+                ..Style::default()
+            }),
         );
         legend.push(
-            Element::container(format!("{key}-legend-{index}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-legend-{index}")))
                 .layout(LayoutStyle {
                     gap: cx.space(Space::Xs),
                     align_items: Align::Center,
                     ..LayoutStyle::default()
                 })
                 .child(
-                    Element::polyline(format!("{key}-legend-{index}-mark"), vec![[0.0, 5.0], [14.0, 5.0]], 3.0).style(
-                        Style {
-                            foreground: Some(line.color.clone()),
-                            ..Style::default()
-                        },
-                    ),
+                    Element::polyline(
+                        NodeKey::formatted(format_args!("{key}-legend-{index}-mark")),
+                        vec![[0.0, 5.0], [14.0, 5.0]],
+                        3.0,
+                    )
+                    .style(Style {
+                        foreground: Some(line.color.clone()),
+                        ..Style::default()
+                    }),
                 )
-                .child(Element::text(format!("{key}-legend-{index}-name"), line.name.clone()).style(muted.clone())),
+                .child(
+                    Element::text(
+                        NodeKey::formatted(format_args!("{key}-legend-{index}-name")),
+                        line.name.clone(),
+                    )
+                    .style(muted.clone()),
+                ),
         );
     }
     children.extend(lines);
@@ -234,7 +261,7 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
             .keeps_focus(),
     );
     children.push(
-        Element::container(format!("{key}-legend"))
+        Element::container(NodeKey::formatted(format_args!("{key}-legend")))
             .layout(LayoutStyle {
                 gap: cx.space(Space::Md),
                 align_items: Align::Center,
@@ -307,12 +334,12 @@ pub fn bar_chart<Msg>(
     for (index, value) in ticks.iter().enumerate() {
         let y = plot.1 + plot.3 - to_height(*value);
         children.push(
-            Element::container(format!("{key}-grid-y-{index}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-grid-y-{index}")))
                 .layout(absolute(plot.0, y, plot.2, 1.0))
                 .style(colored(Some(color::BORDER), None)),
         );
         children.push(
-            Element::container(format!("{key}-tick-y-{index}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-tick-y-{index}")))
                 .layout(LayoutStyle {
                     justify: Justify::End,
                     align_items: Align::Center,
@@ -322,7 +349,13 @@ pub fn bar_chart<Msg>(
                     },
                     ..absolute(0.0, y - 8.0, Y_LABELS, 16.0)
                 })
-                .child(Element::text(format!("{key}-tick-y-{index}-label"), tick_label(*value)).style(muted.clone())),
+                .child(
+                    Element::text(
+                        NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")),
+                        tick_label(*value),
+                    )
+                    .style(muted.clone()),
+                ),
         );
     }
     let slot = plot.2 / bars.len().max(1) as f32;
@@ -333,7 +366,7 @@ pub fn bar_chart<Msg>(
         let left = plot.0 + slot * index as f32 + (slot - bar_width) / 2.0;
         let bottom = plot.1 + plot.3;
         children.push(
-            Element::new(format!("{key}-bar-{index}"), Role::Group)
+            Element::new(NodeKey::formatted(format_args!("{key}-bar-{index}")), Role::Group)
                 .named(bar.label.clone())
                 .state(zelazo_ir::State {
                     value: Some(zelazo_ir::Value::Number(value)),
@@ -347,21 +380,33 @@ pub fn bar_chart<Msg>(
                 }),
         );
         children.push(
-            Element::container(format!("{key}-value-{index}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-value-{index}")))
                 .layout(LayoutStyle {
                     justify: Justify::Center,
                     ..absolute(plot.0 + slot * index as f32, bottom - bar_height - 16.0, slot, 16.0)
                 })
-                .child(Element::text(format!("{key}-value-{index}-label"), tick_label(value)).style(muted.clone())),
+                .child(
+                    Element::text(
+                        NodeKey::formatted(format_args!("{key}-value-{index}-label")),
+                        tick_label(value),
+                    )
+                    .style(muted.clone()),
+                ),
         );
         children.push(
-            Element::container(format!("{key}-category-{index}"))
+            Element::container(NodeKey::formatted(format_args!("{key}-category-{index}")))
                 .layout(LayoutStyle {
                     justify: Justify::Center,
                     overflow_x: zelazo_ir::Overflow::Clip,
                     ..absolute(plot.0 + slot * index as f32, bottom + 2.0, slot, X_LABELS - 2.0)
                 })
-                .child(Element::text(format!("{key}-category-{index}-label"), bar.label.clone()).style(muted.clone())),
+                .child(
+                    Element::text(
+                        NodeKey::formatted(format_args!("{key}-category-{index}-label")),
+                        bar.label.clone(),
+                    )
+                    .style(muted.clone()),
+                ),
         );
     }
     Element::new(key, Role::Group)
@@ -378,107 +423,6 @@ pub fn bar_chart<Msg>(
         .with_children(children)
 }
 
-type Scale<'a> = (&'a dyn Fn(f64) -> f32, &'a dyn Fn(f64) -> f32);
-
-/// Under the pointer at data `x`: a vertical line, a dot on the nearest point of every series and their values.
-fn readout<Msg>(
-    key: &str,
-    series: &[Series],
-    x: f64,
-    (left, top, width, height): (f32, f32, f32, f32),
-    (to_x, to_y): Scale<'_>,
-    muted: &Style,
-) -> Vec<Element<Msg>> {
-    // The readout sits on a reading of the first series, not between two.
-    let x = series
-        .first()
-        .and_then(|line| {
-            line.points
-                .iter()
-                .map(|point| point.0)
-                .filter(|px| px.is_finite())
-                .min_by(|a, b| (a - x).abs().total_cmp(&(b - x).abs()))
-        })
-        .unwrap_or(x);
-    let mut parts = Vec::new();
-    let mut values = Vec::new();
-    for (index, line) in series.iter().enumerate() {
-        let nearest = line
-            .points
-            .iter()
-            .filter(|(px, py)| px.is_finite() && py.is_finite())
-            .min_by(|a, b| (a.0 - x).abs().total_cmp(&(b.0 - x).abs()));
-        if let Some(&(px, py)) = nearest {
-            parts.push(
-                Element::polyline(format!("{key}-readout-dot-{index}"), vec![[to_x(px), to_y(py)]], 8.0)
-                    .layout(absolute(left, top, width, height))
-                    .style(Style {
-                        foreground: Some(line.color.clone()),
-                        ..Style::default()
-                    }),
-            );
-            values.push(format!("{} {}", line.name, short(py)));
-        }
-    }
-    let at = to_x(x).clamp(0.0, width);
-    parts.insert(
-        0,
-        Element::container(format!("{key}-readout-line"))
-            .layout(absolute(left + at, top, 1.0, height))
-            .style(colored(Some(color::ON_SURFACE_MUTED), None)),
-    );
-    let label = format!("{}: {}", short(x), values.join(", "));
-    let label_width = (label.chars().count() as f32 * 6.5 + 16.0).min(width);
-    let label_left = if at + 8.0 + label_width <= width {
-        at + 8.0
-    } else {
-        (at - 8.0 - label_width).max(0.0)
-    };
-    parts.push(
-        Element::container(format!("{key}-readout"))
-            .layout(LayoutStyle {
-                padding: Edges::symmetric(2.0, 6.0),
-                ..absolute(left + label_left, top + 4.0, label_width, 22.0)
-            })
-            .style(boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM))
-            .child(Element::text(format!("{key}-readout-text"), label).style(muted.clone())),
-    );
-    parts
-}
-
-/// One decimal at most: what a readout needs, without the noise of a measurement.
-fn short(value: f64) -> String {
-    let rounded = (value * 10.0).round() / 10.0;
-    if rounded.fract() == 0.0 {
-        format!("{rounded:.0}")
-    } else {
-        format!("{rounded:.1}")
-    }
-}
-
+mod readout;
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ticks_are_round_and_cover_the_data() {
-        assert_eq!(nice_ticks(0.0, 10.0, 5), [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]);
-        assert_eq!(nice_ticks(3.2, 97.0, 5), [0.0, 20.0, 40.0, 60.0, 80.0, 100.0]);
-        assert_eq!(nice_ticks(-0.3, 0.4, 4), [-0.4, -0.2, 0.0, 0.2, 0.4].map(|v: f64| v));
-        assert_eq!(
-            nice_ticks(5.0, 5.0, 4),
-            [4.0, 4.5, 5.0, 5.5, 6.0],
-            "one value gets room around it"
-        );
-        assert!(nice_ticks(f64::NAN, 1.0, 4).is_empty());
-    }
-
-    #[test]
-    fn labels_are_short() {
-        assert_eq!(tick_label(0.2), "0.2");
-        assert_eq!(tick_label(40.0), "40");
-        assert_eq!(tick_label(-0.0), "0");
-        assert_eq!(tick_label(20_000.0), "20k");
-        assert_eq!(tick_label(0.30000000000000004), "0.3");
-    }
-}
+mod tests;

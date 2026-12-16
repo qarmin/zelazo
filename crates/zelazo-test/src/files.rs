@@ -7,9 +7,7 @@ use zelazo_app::{EventData, FileDrop};
 use zelazo_ir::{EventKind, Node, NodeKey};
 use zelazo_layout::Point;
 
-use crate::error::HarnessError;
-use crate::harness::HarnessCore;
-use crate::selector::Selector;
+use crate::{error::HarnessError, harness::HarnessCore, selector::Selector};
 
 impl HarnessCore {
     /// Files dragged over the target (its middle, or the point), not let go yet; the node that heard them.

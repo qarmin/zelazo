@@ -1,14 +1,18 @@
 //! Theme files that build on others: `extends` of a built-in theme or of another file, and a light and a dark
 //! variant in one file, which load as a [`ThemeChoice`] the system's dark mode setting picks from.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use serde::{Deserialize, Serialize};
 use zelazo_ir::{Code, Diagnostic, Diagnostics};
 
-use crate::file::{ElevationDef, Motion, Scheme, ThemeFile, Typography};
-use crate::{Builtin, Loaded, ThemeChoice, assemble, builtin_file};
+use crate::{
+    Builtin, Loaded, ThemeChoice, assemble, builtin_file,
+    file::{ElevationDef, Motion, Scheme, ThemeFile, Typography},
+};
 
 /// How long a chain of files extending files may be.
 const MAX_DEPTH: usize = 16;

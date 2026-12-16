@@ -2,12 +2,17 @@ use std::path::PathBuf;
 
 use zelazo_app::App;
 use zelazo_protocol::Server;
-use zelazo_shell::cli::{self, CliError, Common, Mode};
-use zelazo_shell::{WindowOptions, run_app};
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
 use zelazo_test::Harness;
 
-use crate::feed::{Feed, Line, synthetic_line};
-use crate::{LogViewer, Msg};
+use crate::{
+    LogViewer, Msg,
+    feed::{Feed, Line, synthetic_line},
+};
 
 pub const USAGE: &str = "usage:
   log_viewer [--gui] [FILE | --rate N] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
@@ -107,5 +112,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Serve(how) => cli::serve(Server::new(pictured()), how).map(|()| String::new()),
         Mode::Picture(path) => cli::picture(pictured(), &path),
         Mode::Explore(request) => cli::explore_shrinking(pictured, &request, cli::Data::Mock),
+        Mode::Film(request) => cli::film_plain(pictured, &request),
     }
 }

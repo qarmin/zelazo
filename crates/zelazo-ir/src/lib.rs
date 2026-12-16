@@ -42,7 +42,7 @@ pub use node::{Capitalize, InputMode, Node, Primitive, TextContent};
 pub use pan::{Pan, PanAxis, PanValue, RevealFocus};
 pub use placement::{Anchor, AnchorAlign, AnchorSide, Placement};
 pub use role::{NamePolicy, Role};
-pub use shape::{Gradient, GradientShape, LineCap, PointsIn, Polyline, Spin, arc_points, dashes};
+pub use shape::{Gradient, GradientShape, LineCap, PointsIn, Polyline, Spin, arc_points, dashes, strokes};
 pub use state::{CheckState, State, Value};
 pub use style::{
     BORDER_WIDTH, Corner, Corners, Cursor, FocusRing, Layer, MediaFit, Px, Sampling, Shown, Style, Token, Transform,

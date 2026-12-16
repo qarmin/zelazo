@@ -56,7 +56,8 @@ impl<Msg> Element<Msg> {
         self.on_event(Handler::Fixed(msg), EventKind::DoublePress)
     }
 
-    /// A right click on this node or inside it, with the position relative to this node: where its menu opens.
+    /// A right click on this node or inside it, with the position relative to this node (and in the window, `window_x`
+    /// and `window_y`): where its menu opens.
     #[must_use]
     pub fn on_context_menu(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
@@ -64,6 +65,16 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::ContextMenu)
+    }
+
+    /// A click of the middle button on this node or inside it, with the position as for `on_context_menu`.
+    #[must_use]
+    pub fn on_middle_press(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::MiddlePress(press) => Some(map(*press)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::MiddlePress)
     }
 
     #[must_use]
@@ -279,5 +290,17 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::Scroll)
+    }
+
+    /// The rows of a virtual list that are in view changed: when the list is first built, when it is scrolled, and
+    /// when it is resized (`VirtualList`); the range runs from the first visible row to one past the last, without
+    /// the overscan.
+    #[must_use]
+    pub fn on_visible(self, map: impl Fn(std::ops::Range<usize>) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Visible { start, end } => Some(map(*start..*end)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Visible)
     }
 }

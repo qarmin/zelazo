@@ -1,12 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
+};
 
-use crate::frame::VideoFrame;
-use crate::producer::ProducerReport;
-use crate::showing::Showing;
-use crate::surface::RenderDevice;
-use crate::viewer::Viewer;
+use crate::{frame::VideoFrame, producer::ProducerReport, showing::Showing, surface::RenderDevice, viewer::Viewer};
 
 type Waker = Arc<dyn Fn() + Send + Sync>;
 

@@ -164,7 +164,7 @@ fn the_page_follows_a_drag_and_a_flick_while_the_keyboard_shows() {
         "no further than the keyboard covers"
     );
     assert_eq!(
-        ui.runtime().ui().focus.as_ref().map(|key| key.as_str()),
+        ui.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
         Some("field_1"),
         "still typing there"
     );

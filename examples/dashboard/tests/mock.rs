@@ -1,13 +1,15 @@
 //! Mock mode (decision 13): the dashboard driven by a scenario instead of the machine, and the contract that live and
 //! mocked readings both keep.
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use zelazo_app::Scenario;
-use zelazo_example_dashboard::metrics::{Sample, Sampler};
-use zelazo_example_dashboard::mock::record;
-use zelazo_example_dashboard::{Dashboard, Msg, TICK, run};
+use zelazo_example_dashboard::{
+    Dashboard, Msg, TICK,
+    metrics::{Sample, Sampler},
+    mock::record,
+    run,
+};
 use zelazo_test::Harness;
 
 fn overload() -> Arc<Scenario<Sample>> {

@@ -1,20 +1,21 @@
-use std::path::Path;
-use std::sync::Arc;
-use std::time::Instant;
+use std::{path::Path, sync::Arc, time::Instant};
 
 use winit::window::Window;
-use zelazo_gpu::gl::{
-    DmaBufImporter, GlDevice, GlFramePresenter, GlLevel, GlSceneRenderer, GlTarget, GlTimer, GlWindow,
+use zelazo_gpu::{
+    Attempt, GpuError, PixelRect,
+    gl::{DmaBufImporter, GlDevice, GlFramePresenter, GlLevel, GlSceneRenderer, GlTarget, GlTimer, GlWindow},
+    merged_regions,
 };
-use zelazo_gpu::{Attempt, GpuError, PixelRect, merged_regions};
 use zelazo_scene::NoAssets;
 use zelazo_text::SharedText;
 use zelazo_theme::Color;
 use zelazo_video::RenderDevice;
 
-use crate::frame::{Content, Frame};
-use crate::painter::{MAX_SCISSORED_REGIONS, Report, Shown, micros};
-use crate::soft::stale_regions;
+use crate::{
+    buffer_age::stale_regions,
+    frame::{Content, Frame},
+    painter::{MAX_SCISSORED_REGIONS, Report, Shown, micros},
+};
 
 /// Draws the display list with OpenGL (glow) into a frame texture and copies that to the window: the path for
 /// devices whose driver wgpu cannot use.

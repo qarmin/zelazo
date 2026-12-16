@@ -2,8 +2,10 @@
 //! dropped, by the window or by the stream that got a newer frame. A `Pooled<Vec<u8>>` is a `FrameBuffer`, so a
 //! decoder that fills pooled buffers allocates nothing per frame once its pool holds as many as are in flight.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{
+    Arc, Mutex, PoisonError,
+    atomic::{AtomicUsize, Ordering},
+};
 
 struct Shared<T> {
     free: Mutex<Vec<T>>,

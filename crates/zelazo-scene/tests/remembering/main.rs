@@ -1,7 +1,6 @@
 //! A scene that remembers the last frame must be exactly the scene built from scratch, whatever changed in between.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{Interaction, Node, NodeKey, Size, TreeChanges};
 use zelazo_layout::{EstimateMeasure, Layout, LayoutMemory, layout_frame};

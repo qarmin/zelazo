@@ -4,7 +4,7 @@
 //! A pixel takes the line's width across, measured from the line's middle to the pixel's centre, with a ramp one pixel
 //! wide centred on each edge: the feathering egui gives a stroke. A line narrower than a pixel is drawn one pixel wide
 //! with its width as opacity. The ink a line leaves per unit of its length is then its width at any angle, where an
-//! area coverage of a thin line (tiny-skia's hairlines in particular) leaves a diagonal lighter than a vertical one.
+//! area coverage of a thin line (a hairline antialiased along its major axis in particular) leaves a diagonal lighter than a vertical one.
 
 use zelazo_ir::{LineCap, dashes};
 
@@ -56,7 +56,7 @@ impl Capsule {
             along = raw.clamp(low, high);
         }
         let (dx, dy) = (x - (ax + abx * along), y - (ay + aby * along));
-        let distance = (dx * dx + dy * dy).sqrt();
+        let distance = dx.hypot(dy);
         (capsule_reach(width) - distance).clamp(0.0, 1.0) * width.min(1.0) * ends
     }
 }
@@ -113,6 +113,18 @@ pub fn capsules(
             }
         }
         (_, None) => open(points),
+    }
+}
+
+/// [`capsules`] of every stroke of a line whose pen is lifted at `breaks` (`zelazo_ir::strokes`); each stroke has its
+/// own caps, dashes and closing segment.
+pub fn line_capsules(
+    (points, breaks, closed): (&[[f32; 2]], &[u32], bool),
+    stroke: (f32, LineCap, Option<[f32; 2]>),
+    mut push: impl FnMut(Capsule),
+) {
+    for points in zelazo_ir::strokes(points, breaks) {
+        capsules((points, closed), stroke, &mut push);
     }
 }
 
@@ -208,5 +220,28 @@ mod tests {
             dot.push(capsule);
         });
         assert_eq!(dot, vec![Capsule::round([5.0, 5.0], [5.0, 5.0])]);
+    }
+
+    #[test]
+    fn a_lifted_pen_gives_every_stroke_its_own_ends_and_no_segment_between_them() {
+        let points = [[0.0, 0.0], [10.0, 0.0], [20.0, 20.0], [30.0, 20.0]];
+        let mut drawn = Vec::new();
+        line_capsules((&points, &[2], false), (2.0, LineCap::Round, None), |capsule| {
+            drawn.push(capsule);
+        });
+        let from_to: Vec<_> = drawn.iter().map(|capsule| (capsule.from, capsule.to)).collect();
+        assert_eq!(
+            from_to,
+            [([0.0, 0.0], [10.0, 0.0]), ([20.0, 20.0], [30.0, 20.0])],
+            "nothing joins [10, 0] to [20, 20]"
+        );
+        let mut butt = Vec::new();
+        line_capsules((&points, &[2], false), (2.0, LineCap::Butt, None), |capsule| {
+            butt.push(capsule);
+        });
+        assert!(
+            butt.iter().all(|capsule| capsule.cut_start && capsule.cut_end),
+            "each stroke is cut at both ends"
+        );
     }
 }

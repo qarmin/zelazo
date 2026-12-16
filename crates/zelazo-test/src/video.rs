@@ -1,5 +1,4 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{Code, DataValue, Diagnostic};
 use zelazo_layout::Rect;
@@ -7,9 +6,11 @@ use zelazo_raster_cpu::{compare, missing_assets};
 use zelazo_scene::{Assets, Command, DisplayList, Op, Rgba8Image};
 use zelazo_video::{Showing, VideoFrame, Videos, Viewer};
 
-use crate::error::HarnessError;
-use crate::harness::{HarnessCore, Raster};
-use crate::tree::DamageKind;
+use crate::{
+    error::HarnessError,
+    harness::{HarnessCore, Raster},
+    tree::DamageKind,
+};
 
 /// The application's assets with live video streams in front of them.
 pub(crate) struct HarnessAssets {

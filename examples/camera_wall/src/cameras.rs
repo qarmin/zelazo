@@ -1,10 +1,14 @@
 //! Simulated MJPEG cameras: a few JPEG frames are encoded once, then every camera thread decodes them in a loop at
 //! its frame rate and publishes the result, which is exactly the work a real USB or IP camera feed costs.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::{
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
 
 use zelazo_video::{FrameSource, Orientation, ProducerReport, Showing, Videos};
 

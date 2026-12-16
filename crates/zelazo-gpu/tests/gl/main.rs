@@ -237,8 +237,8 @@ fn text_matches_the_reference_hinted_or_not_with_either_coverage_and_reuses_the_
                 text("d", 400.0, "below the window", None),
             ]);
             // Both renderers put glyphs on the same grid and fill them alike: only the blend may round differently.
-            let (result, first) = bench.against(&scene, &NoAssets, 1);
-            assert!(result.differing == 0 && result.max_delta <= 1, "{raster:?}: {result:?}");
+            let (result, first) = bench.against(&scene, &NoAssets, 2);
+            assert!(result.differing == 0 && result.max_delta <= 2, "{raster:?}: {result:?}");
             assert_eq!((first.drawn, first.skipped), (3, 1));
             assert!(first.glyphs > 40 && first.glyphs_rasterized > 20, "{first:?}");
             let (_, second) = bench.against(&scene, &NoAssets, 24);

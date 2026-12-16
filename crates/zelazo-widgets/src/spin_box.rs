@@ -1,16 +1,13 @@
-//! A whole number in a field between two buttons that step it, as Qt's and Slint's SpinBox. Typing edits a draft that
+//! A whole number in a field between two buttons that step it, as Qt's and Slint's `SpinBox`. Typing edits a draft that
 //! becomes the value once it reads as a number in range (until then the field shows itself invalid); the buttons, Up
 //! and Down step the value and stop at the ends of the range.
 
-use std::ops::RangeInclusive;
-use std::sync::Arc;
+use std::{ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::{Align, Dimension, LayoutStyle, Role, Size, State};
+use zelazo_ir::{Align, Dimension, LayoutStyle, NodeKey, Role, Size, State};
 
-use crate::button::button;
-use crate::ext::ElementExt;
-use crate::text_input::text_input;
+use crate::{button::button, ext::ElementExt, text_input::text_input};
 
 const FIELD_WIDTH: f32 = 72.0;
 
@@ -128,12 +125,12 @@ impl SpinBox<'_> {
     pub fn build<Msg: 'static>(self, on_input: impl Fn(SpinInput) -> Msg + Send + Sync + 'static) -> Element<Msg> {
         let on_input: Arc<dyn Fn(SpinInput) -> Msg + Send + Sync> = Arc::new(on_input);
         let (value, (low, high)) = (self.state.value, (*self.range.start(), *self.range.end()));
-        let down = button(self.cx, &format!("{}-down", self.key), "-")
+        let down = button(self.cx, NodeKey::formatted(format_args!("{}-down", self.key)), "-")
             .secondary()
             .disabled(self.disabled || value <= low)
             .on_press(on_input(SpinInput::Down))
             .map_node(square);
-        let up = button(self.cx, &format!("{}-up", self.key), "+")
+        let up = button(self.cx, NodeKey::formatted(format_args!("{}-up", self.key)), "+")
             .secondary()
             .disabled(self.disabled || value >= high)
             .on_press(on_input(SpinInput::Up))
@@ -154,6 +151,7 @@ impl SpinBox<'_> {
                 width: Dimension::Px(field_width),
                 height: node.layout.size.height,
             };
+            node.layout.min_size.width = Dimension::Auto;
             node.layout.shrink = 0.0;
             node.input_mode = zelazo_ir::InputMode::Digits;
             node
