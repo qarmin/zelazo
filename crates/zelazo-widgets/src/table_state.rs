@@ -27,7 +27,7 @@ impl TableColumn {
     }
 }
 
-/// The column a cell of [`Table::build_cells`] is in.
+/// The column a cell of [`crate::Table::build_cells`] is in.
 #[derive(Clone, Copy, Debug)]
 pub struct CellAt<'a> {
     pub index: usize,

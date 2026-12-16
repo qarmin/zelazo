@@ -74,7 +74,7 @@ impl Canvas {
         self.begin_region(Rect::new(0.0, 0.0, width as f32, height as f32), (width, height));
     }
 
-    /// Starts recording what lies in `region`, whole pixels on tile boundaries (see [`tile_aligned`]) of a target of
+    /// Starts recording what lies in `region`, whole pixels on tile boundaries of a target of
     /// `target` pixels. The context is the one of a full render, the surface at the origin with nothing cut, and
     /// only the region is rasterized from it onto the target: `vello_cpu`'s pixels depend on the f32 values of the
     /// coordinates, on where its 4x4 tiles lie and on whether a clip cuts through a tile, so only that gives the pixels
