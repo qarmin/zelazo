@@ -61,7 +61,11 @@ impl SystemPlatform {
     }
 
     #[cfg(not(feature = "clipboard"))]
-    #[expect(clippy::unused_self, reason = "the same signature as with the clipboard")]
+    #[expect(
+        clippy::unused_self,
+        clippy::needless_pass_by_ref_mut,
+        reason = "the same signature as with the clipboard"
+    )]
     fn connected(&mut self) -> Option<&mut ()> {
         None
     }

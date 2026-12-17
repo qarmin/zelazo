@@ -85,7 +85,7 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 ## Targets
 
 - Browser: `zelazo-shell` builds for `wasm32-unknown-unknown` with `--no-default-features --features cpu` (`just cross-wasm`) but there is no entry point yet: a web backend (canvas, winit's web support, an event loop without threads), an executor without `std::thread` in `zelazo-app`, services without files and sockets (protocol over a WebSocket or `postMessage`, clipboard through the browser), and a headless browser run for tests. The `wgpu` feature does not build there: `render.rs` spawns a render thread, which a browser has not.
-- Linux without a desktop: a DRM/KMS (or framebuffer) window with evdev or libinput touch, no X11 or Wayland.
+- Linux without a desktop: `zelazo-kms` is written but never run on a real display (the container has no `/dev/dri`): verify it on a device or in qemu (virtio-gpu). Missing: double buffering with page flips (one buffer, tearing), the control protocol, rotation and a touch calibration, a mouse cursor, libudev hot plug (devices are read once at start), non-US keyboard layouts (xkb), the GPU renderer (gbm and EGL), and `zelazo-kms` depends on `zelazo-shell` only for `Session` (a split of the input logic from winit would drop winit from that build).
 - Android: `android-activity` through winit, IME, loss of the surface on pause; needs `ANDROID_NDK_HOME` and an emulator in the container (the Dockerfile, ask first).
 
 ## Look
