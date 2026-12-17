@@ -8,9 +8,30 @@ use crate::{
     native::WgpuDevice,
 };
 
+/// `ZELAZO_GPU_SOFTWARE=1`: only a software adapter (WARP under DirectX 12, lavapipe or llvmpipe elsewhere), as on a
+/// remote desktop or a virtual machine without a GPU, and a way around a broken driver.
+pub const SOFTWARE_VARIABLE: &str = "ZELAZO_GPU_SOFTWARE";
+
+fn software_only() -> bool {
+    std::env::var(SOFTWARE_VARIABLE).as_deref() == Ok("1")
+}
+
 /// The backends a window tries, in order, with whether the try asks for a software adapter. `WGPU_BACKEND` replaces
-/// the list with what it names, as wgpu itself would.
+/// the list with what it names, as wgpu itself would; `ZELAZO_GPU_SOFTWARE=1` keeps only the software tries.
 pub fn window_plan() -> Vec<(String, wgpu::Backends, bool)> {
+    let plan = full_plan();
+    if software_only() {
+        return plan
+            .into_iter()
+            .map(|(name, backends, _)| (format!("{name}, software only ({SOFTWARE_VARIABLE}=1)"), backends, true))
+            .rev()
+            .take(1)
+            .collect();
+    }
+    plan
+}
+
+fn full_plan() -> Vec<(String, wgpu::Backends, bool)> {
     if let Some(chosen) = wgpu::Backends::from_env() {
         let named = std::env::var("WGPU_BACKEND").unwrap_or_default();
         return vec![(format!("WGPU_BACKEND={named}"), chosen, false)];
@@ -63,7 +84,7 @@ impl Gpu {
 
     /// A device without a window, for offscreen rendering and tests.
     pub fn headless() -> Result<Self, GpuError> {
-        Self::new(Self::instance(), None)
+        Self::with_adapter(Self::instance(), None, software_only())
     }
 
     /// One headless device for the whole process, for tests that run in parallel. Creating devices on several

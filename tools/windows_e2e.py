@@ -5,7 +5,8 @@ screen shows must be those of the reference CPU frame, and an idle or minimized 
 The script takes over the mouse and keyboard for about a minute per run; the desktop must be unlocked.
 
 usage: python -I tools/windows_e2e.py EDITOR_EXE WORK_DIR [RUN ...]
-       RUN is RENDERER[:WGPU_BACKEND][:THREAD], for example gpu:dx12:1 cpu glow; without runs every one is checked.
+       RUN is RENDERER[:WGPU_BACKEND][:THREAD], for example gpu:dx12:1 cpu glow, where the renderer `software` is wgpu
+       on a software adapter only (WARP, ZELAZO_GPU_SOFTWARE=1); without runs every one is checked.
 """
 
 import base64
@@ -29,7 +30,9 @@ TITLE = "zelazo editor"
 EDGE_DELTA = 24
 MAX_WORST_DELTA = 72
 MAX_EDGE_SHARE = 1.0
-RUNS = ("auto::1", "gpu:dx12:0", "gpu:vulkan:1", "gpu:gl:1", "cpu::1", "cpu::0")
+RUNS = ("auto::1", "gpu:dx12:0", "gpu:vulkan:1", "gpu:gl:1", "software::1", "cpu::1", "cpu::0")
+# The renderer of a run that draws with wgpu on a software adapter only (WARP), as a remote desktop or a VM without a GPU.
+SOFTWARE = "software"
 GLOW_REFUSAL = "used only on Linux"
 DEFAULT_DPI = 96
 WINDOW_AT = (100, 100)
@@ -53,8 +56,12 @@ class Run:
 
     def environment(self) -> dict[str, str]:
         env = dict(os.environ, ZELAZO_RENDERER=self.renderer, ZELAZO_CARET_BLINK="0")
+        env.pop("ZELAZO_GPU_SOFTWARE", None)
         if self.renderer == "auto":
             del env["ZELAZO_RENDERER"]
+        if self.renderer == SOFTWARE:
+            env["ZELAZO_RENDERER"] = "gpu"
+            env["ZELAZO_GPU_SOFTWARE"] = "1"
         env["ZELAZO_RENDER_THREAD"] = "1" if self.thread else "0"
         if self.backend:
             env["WGPU_BACKEND"] = self.backend

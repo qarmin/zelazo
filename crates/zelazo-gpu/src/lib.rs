@@ -22,7 +22,7 @@ mod stats;
 mod timer;
 
 #[cfg(feature = "wgpu")]
-pub use context::{Gpu, window_plan};
+pub use context::{Gpu, SOFTWARE_VARIABLE, window_plan};
 pub use error::{Attempt, GpuError};
 #[cfg(feature = "wgpu")]
 pub use native::{WgpuDevice, WgpuPlanes};

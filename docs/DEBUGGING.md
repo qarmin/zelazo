@@ -115,6 +115,7 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 | `ZELAZO_CONTROL=SOCKET` | the window serves the control protocol on this Unix socket (or loopback port, `127.0.0.1:PORT`) when its options chose none (`WindowOptions::control`) | driving and reading any application's window (`tree`, `screenshot`, `input`), also one without a `--control` option, e.g. an application built on a library's example |
 | `ZELAZO_QUIET=1` | no startup report | |
 | `ZELAZO_TEST_SHOTS=DIR` | every `Harness` of a test writes its last frame and tree into `DIR` when it is dropped, also in a test that failed | seeing the state a test ended in without changing the test |
+| `ZELAZO_GPU_SOFTWARE=1` | wgpu takes only a software adapter: WARP (Microsoft Basic Render Driver) under DirectX 12, lavapipe or llvmpipe elsewhere; the window's plan keeps only its last try, and the tests of `zelazo-gpu` compare on it | what a remote desktop or a virtual machine without a GPU shows, a broken driver ruled out; `the_software_switch_gives_a_software_adapter` checks the adapter's kind |
 | `ZELAZO_NO_GPU=1` | the tests of `zelazo-gpu` that need a graphics adapter pass without running | a machine with no adapter at all (a software one is enough otherwise) |
 | `ZELAZO_KEEP_SHOTS=1` | some renderer tests leave their frames in `tmp/` | looking at what a GPU test compared |
 | `UPDATE_GOLDEN=1` | golden screenshots of the framework's tests and stored animation tapes (`Tape::check_stored`) are written instead of compared | only deliberately, and after looking at the PNG |

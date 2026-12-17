@@ -20,6 +20,17 @@ use zelazo_raster_cpu::{Frame, compare};
 use zelazo_scene::{DisplayList, Op, SpanColor};
 use zelazo_theme::{Color, Shadow, TextCoverage, TextRaster};
 
+/// With `ZELAZO_GPU_SOFTWARE=1` every comparison here runs on the software adapter (WARP, lavapipe), the one a
+/// remote desktop or a virtual machine without a GPU gets.
+#[test]
+fn the_software_switch_gives_a_software_adapter() {
+    let Some(bench) = bench() else { return };
+    let kind = bench.gpu.adapter.get_info().device_type;
+    if std::env::var(zelazo_gpu::SOFTWARE_VARIABLE).as_deref() == Ok("1") {
+        assert_eq!(kind, zelazo_gpu::wgpu::DeviceType::Cpu, "{}", bench.gpu.describe());
+    }
+}
+
 #[test]
 fn an_empty_list_is_the_background_and_no_draw_call() {
     let Some(mut bench) = bench() else { return };
