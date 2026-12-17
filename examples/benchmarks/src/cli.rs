@@ -103,7 +103,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
     }
 }
 
-#[cfg(unix)]
 fn measure_in_window(
     bench: Bench,
     size: (u32, u32),
@@ -113,17 +112,14 @@ fn measure_in_window(
     videos: Videos,
     csv: bool,
 ) -> Result<String, CliError> {
-    use std::{
-        path::PathBuf,
-        sync::{Arc, Mutex, PoisonError},
-    };
+    use std::sync::{Arc, Mutex, PoisonError};
 
     use zelazo_shell::{Control, WindowOptions, run_app};
 
     use crate::{driver, video};
 
-    let path = std::env::temp_dir().join(format!("zelazo-benchmarks-{}.sock", std::process::id()));
-    let driven = path.clone();
+    let endpoint = control_endpoint()?;
+    let driven = endpoint.clone();
     let scenarios = scenarios.to_vec();
     let outcome: Arc<Mutex<Option<Result<String, String>>>> = Arc::default();
     let reported = Arc::clone(&outcome);
@@ -144,7 +140,7 @@ fn measure_in_window(
     video::start(&videos);
     let window = WindowOptions {
         title: "zelazo benchmarks".to_owned(),
-        control: Some(Control::Socket(PathBuf::from(&path))),
+        control: Some(Control::Socket(endpoint)),
         debug_overlay,
         ..WindowOptions::default()
     };
@@ -164,17 +160,14 @@ fn measure_in_window(
     }
 }
 
-#[cfg(not(unix))]
-fn measure_in_window(
-    _: Bench,
-    _: (u32, u32),
-    _: &[Scenario],
-    _: f64,
-    _: bool,
-    _: Videos,
-    _: bool,
-) -> Result<String, CliError> {
-    Err(CliError::App(
-        "the benchmarks drive the window through a Unix socket; not on this system yet".to_owned(),
-    ))
+/// A Unix socket where there is one, else a free port of this machine: the driver thread must know the address
+/// before the window opens it.
+fn control_endpoint() -> Result<zelazo_protocol::Endpoint, CliError> {
+    if cfg!(unix) {
+        let path = std::env::temp_dir().join(format!("zelazo-benchmarks-{}.sock", std::process::id()));
+        return Ok(zelazo_protocol::Endpoint::Unix(path));
+    }
+    let free = std::net::TcpListener::bind("127.0.0.1:0").and_then(|probe| probe.local_addr());
+    free.map(zelazo_protocol::Endpoint::Tcp)
+        .map_err(|error| CliError::App(format!("no free port for the control connection: {error}")))
 }

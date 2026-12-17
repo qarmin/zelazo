@@ -9,7 +9,7 @@ use zelazo_test::Harness;
 use crate::{Editor, graph::Graph};
 
 pub const USAGE: &str = "usage:
-  canvas_graph [--gui] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
+  canvas_graph [--gui] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     a node graph: drag the cards, press an output port and then a node to connect them, Delete removes
   canvas_graph --png FILE [--window WxH]    one picture of the sample graph
   canvas_graph --stdio | --mcp [--window WxH]    control protocol on stdin and stdout

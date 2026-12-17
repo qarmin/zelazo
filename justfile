@@ -5,7 +5,9 @@ default:
 
 # data_storer is $DATA_STORER (host:port); without it the tools try 127.0.0.1:8787, then the docker gateway
 base_branch := "master"
-visual := "python3 -I tools/visual/compare_visuals.py tools/visual/screens.json"
+# On Windows `python3` is the Microsoft Store stub, the interpreter is `python`.
+python := if os_family() == "windows" { "python" } else { "python3" }
+visual := "{{python}} -I tools/visual/compare_visuals.py tools/visual/screens.json"
 
 alias screens := compare_screens_upload
 
@@ -37,7 +39,7 @@ compare_screens_send run *args:
 # the films `--film` made (tmp/films/<script>/*.mp4), sent to data_storer as plain videos to play one by one; not a comparison
 [group('data_storer')]
 films_upload *args:
-    python3 -I tools/films/upload_films.py {{args}}
+    {{python}} -I tools/films/upload_films.py {{args}}
 
 # made-up screens without building anything, to check the tool and a server
 [group('data_storer')]
@@ -113,6 +115,15 @@ features:
 test-window:
     tools/timed.sh test-window tools/test_window_xvfb.sh
 
+# a real window on the Windows desktop with every renderer: Win32 input (SendInput: Unicode, AltGr on the Polish layout, the clipboard with CRLF, quarter wheel notches), resize, a dragged border, minimize, maximize, the screen equal to the reference frame, idle = 0 frames; then the file chooser opened, saved, a folder picked and cancelled, answered by window messages, and hot reload (a touched source restarts settings on its page); takes the mouse and keyboard for about two minutes
+[group('test')]
+test-window-windows:
+    cargo build -p zelazo-example-editor
+    cargo build -p zelazo-app --example file_dialog_probe
+    tools/timed.sh test-window-windows {{python}} -I tools/windows_e2e.py target/debug/editor.exe tmp/windows-e2e
+    tools/timed.sh test-dialog-windows {{python}} -I tools/windows_dialog_e2e.py target/debug/examples/file_dialog_probe.exe tmp/windows-dialog
+    tools/timed.sh test-hot-restart-windows {{python}} -I tools/hot_restart_e2e.py
+
 # windows under a private headless GNOME mutter: the monitor's scale changed under the gallery (Wayland), a minimized camera wall (X11)
 [group('test')]
 test-mutter:
@@ -127,7 +138,7 @@ test-weston:
 # end-to-end scenarios (tools/e2e/scenarios), each its own application in --stdio mode, N at a time: just e2e -j 8
 [group('test')]
 e2e *args:
-    tools/timed.sh e2e python3 -I tools/e2e/run.py {{args}}
+    tools/timed.sh e2e {{python}} -I tools/e2e/run.py {{args}}
 
 # After a one line edit, a crate and its tests must rebuild fast: the edit-test loop is the product's main promise.
 
@@ -315,56 +326,56 @@ sync:
 # quick pass: every frontend on cpu and the real GPU (vulkan, gl; zelazo also on its glow renderer: glow-es3, glow-es2) when DISPLAY is set, else on the software ones (lavapipe, gl-software, glow-es3-software, glow-es2-software), 2 s a run; a scenario that timed out is not repeated
 [group('benchmark')]
 benchmark *args:
-    python3 -I tools/benchmark/run.py {{args}}
-    python3 -I tools/benchmark/report.py
+    {{python}} -I tools/benchmark/run.py {{args}}
+    {{python}} -I tools/benchmark/report.py
 
 # for reports: 4 s a run, 2 repeats, the extra zelazo scenarios (hours; `--backend X` narrows it)
 [group('benchmark')]
 benchmark_full *args:
-    python3 -I tools/benchmark/run.py --seconds 4 --repeat 2 --extra {{args}}
-    python3 -I tools/benchmark/report.py
+    {{python}} -I tools/benchmark/run.py --seconds 4 --repeat 2 --extra {{args}}
+    {{python}} -I tools/benchmark/report.py
 
 # one frontend, optionally on named backends: `just benchmark_one egui`, `just benchmark_one zelazo cpu lavapipe`
 [group('benchmark')]
 benchmark_one frontend *backends:
-    python3 -I tools/benchmark/run.py --frontend {{frontend}} $(for b in {{backends}}; do printf -- '--backend %s ' "$b"; done)
-    python3 -I tools/benchmark/report.py
+    {{python}} -I tools/benchmark/run.py --frontend {{frontend}} $(for b in {{backends}}; do printf -- '--backend %s ' "$b"; done)
+    {{python}} -I tools/benchmark/report.py
 
 # resident memory over a minute per scenario, a steady growth is a leak: `just benchmark_leaks --frontend zelazo --scenario text_wall`
 [group('benchmark')]
 benchmark_leaks *args:
-    python3 -I tools/benchmark/leak_check.py {{args}}
+    {{python}} -I tools/benchmark/leak_check.py {{args}}
 
 # the newest run against the one before it in benchmarks/results/*.csv: cells that moved by more than 15%, exit 1 on a slowdown
 [group('benchmark')]
 benchmark_compare *args:
-    python3 -I tools/benchmark/compare.py {{args}}
+    {{python}} -I tools/benchmark/compare.py {{args}}
 
 # every scenario of one frontend under perf, a profile per scenario in benchmarks/perf/: `just bench_perf zelazo`, `just bench_perf zelazo --backend vulkan --scenario text_wall`; needs kernel.perf_event_paranoid <= 2 (`sudo sysctl kernel.perf_event_paranoid=1`)
 [group('benchmark')]
 bench_perf frontend *args:
-    python3 -I tools/benchmark/perf_run.py {{frontend}} {{args}}
+    {{python}} -I tools/benchmark/perf_run.py {{frontend}} {{args}}
 
 # a picture of every frontend on the same scenario and a contact sheet in benchmarks/shots/, to see that they show the same thing: `just benchmark_shots --scenario card_spot_500`
 [group('benchmark')]
 benchmark_shots *args:
-    python3 -I tools/benchmark/shots.py {{args}}
+    {{python}} -I tools/benchmark/shots.py {{args}}
 
 # screenshots of every frontend x backend x scenario grouped per scenario in tmp/benchmarks_screens/ (taken 0.5 s and 2 s after the start, contact sheet per scenario, failed jobs in index.md), to see that each scenario shows what it measures: `just benchmark_screens`, `just benchmark_screens --frontend egui --scenario cost_slider --at 1`
 [group('benchmark')]
 benchmark_screens *args:
-    python3 -I tools/benchmark/screens.py {{args}}
+    {{python}} -I tools/benchmark/screens.py {{args}}
 
 # build times and binary sizes (clean and after an edit, dev and release) of every frontend into spikes/results/compile.tsv; run on a quiet machine, takes a long time: `just benchmark_build slint`
 [group('benchmark')]
 benchmark_build *args:
-    python3 -I tools/benchmark/build_times.py $(for f in {{args}}; do printf -- '--frontend %s ' "$f"; done)
-    python3 -I tools/benchmark/report.py
+    {{python}} -I tools/benchmark/build_times.py $(for f in {{args}}; do printf -- '--frontend %s ' "$f"; done)
+    {{python}} -I tools/benchmark/report.py
 
 # docs/results/DIFFERENCES_PERFORMANCE.md from the results already in benchmarks/results/
 [group('benchmark')]
 benchmark_report:
-    python3 -I tools/benchmark/report.py
+    {{python}} -I tools/benchmark/report.py
 
 [group('fix')]
 fix-python:

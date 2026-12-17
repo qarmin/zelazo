@@ -1,3 +1,4 @@
+mod endpoint;
 mod mcp;
 mod replay;
 mod rpc;
@@ -5,6 +6,7 @@ mod schema;
 mod server;
 mod transport;
 
+pub use endpoint::{Endpoint, EndpointError, Listener, Stream};
 pub use mcp::{MCP_PROTOCOL_VERSION, McpServer, tools};
 pub use replay::ReplayHooks;
 pub use rpc::{
@@ -18,6 +20,4 @@ pub use schema::{
     ScreenshotResult, ScreenshotSource, SelectorDto, SetParams, ThemeDto, WINDOW_METHOD,
 };
 pub use server::{Server, WindowFrame};
-#[cfg(unix)]
-pub use transport::serve_unix;
-pub use transport::{serve_lines, serve_mcp};
+pub use transport::{serve_lines, serve_mcp, serve_socket};

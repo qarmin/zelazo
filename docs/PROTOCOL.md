@@ -9,7 +9,8 @@ JSON-RPC 2.0, one JSON message per line, UTF-8. Implementation: `crates/zelazo-p
 | `settings --stdio [--screen screen__state] [--theme NAME] [--window WxH]` | protocol on stdin and stdout (stdout carries only responses) |
 | `settings --mcp` | the same server as MCP (`initialize`, `tools/list`, `tools/call`), `zelazo_*` tools |
 | `<example> --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]... [--explore-only KEY]... [--explore-step-ms N] [--explore-max-seconds N] [--explore-keep-going] [--explore-shrink] [--live [--allow-unmarked]]` (`just examples/explore <example> [seed] [steps]`) | the explorer without a window; prints the report, exit 1 when it found an error; an application on live data (`cli::Data::Live`) needs `--live`; `--explore-shrink` (where the example starts through `cli::explore_shrinking`) shrinks the first error and writes `shrunk.json` |
-| `settings --control PATH` | Unix socket, one connection at a time (Unix only) |
+| `settings --control PATH` | Unix socket, one connection at a time (Linux, macOS) |
+| `settings --control 127.0.0.1:PORT` | the same on a TCP port of this machine (every system; `tcp:PORT` and `localhost:PORT` mean `127.0.0.1:PORT`, port 0 takes a free one and prints `control: 127.0.0.1:N` on stderr); an address other machines reach is refused, `TCP_NODELAY` is set on both ends |
 | `settings --gui [--stdio \| --control PATH]`, `editor --gui [--stdio \| --control PATH]` | the application in a window (`zelazo-shell`); the same server handles the protocol between window events, so the agent and the mouse drive one application, and the window shows the effects of requests; its `--control` socket serves several connections at once (a script scrolling and an agent reading the tree), their lines answered one after another |
 
 ## Methods

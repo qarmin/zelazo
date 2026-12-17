@@ -40,7 +40,7 @@ impl From<cli::CliError> for CliError {
 pub enum ServeMode {
     Stdio,
     Mcp,
-    Socket(PathBuf),
+    Socket(zelazo_protocol::Endpoint),
 }
 
 #[derive(Debug, PartialEq)]
@@ -94,9 +94,9 @@ pub const USAGE: &str = "usage:
   settings --capture-all DIR [--window WxH] [--scale S]    every state in every theme, also at S pixels a unit
   settings --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]... [--explore-only KEY]... [--screen <screen>__<state>] [--theme NAME] [--window WxH]
     the explorer (zelazo_test::Explore) without a window: only what a user can reach, checked after every step
-  settings --stdio | --mcp | --control SOCKET [--screen <screen>__<state>] [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH]
-    control protocol (JSON-RPC, one JSON message per line) on stdin and stdout, the same over MCP, or on a Unix socket
-  settings [--gui] [--stdio | --control SOCKET] [--debug-overlay] [--screen <screen>__<state>] [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH]
+  settings --stdio | --mcp | --control SOCKET|127.0.0.1:PORT [--screen <screen>__<state>] [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH]
+    control protocol (JSON-RPC, one JSON message per line) on stdin and stdout, the same over MCP, or on a Unix socket or a loopback TCP port
+  settings [--gui] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--screen <screen>__<state>] [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH]
     the application in a window; with --stdio or --control the same protocol drives the window; F12 shows what was
     repainted and how long it took, --debug-overlay starts with that shown";
 
@@ -284,16 +284,9 @@ fn serve(mode: &ServeMode, screen: Option<&str>, theme: Builtin, window: (u32, u
             let mut server = McpServer::new(server);
             serve_mcp(&mut server, std::io::stdin().lock(), std::io::stdout().lock())?;
         }
-        #[cfg(unix)]
-        ServeMode::Socket(path) => {
+        ServeMode::Socket(endpoint) => {
             let mut server = server;
-            zelazo_protocol::serve_unix(&mut server, path, None)?;
-        }
-        #[cfg(not(unix))]
-        ServeMode::Socket(_) => {
-            return Err(CliError::Usage(
-                "--control needs Unix domain sockets, use --stdio on this platform".to_owned(),
-            ));
+            zelazo_protocol::serve_socket(&mut server, endpoint, None)?;
         }
     }
     Ok(String::new())

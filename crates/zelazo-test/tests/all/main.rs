@@ -24,6 +24,7 @@ mod covered;
 mod cursor;
 mod dashed_border;
 mod date_picker;
+mod deep_stack;
 mod diagnostics;
 mod direction;
 mod disabled;

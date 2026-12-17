@@ -277,9 +277,9 @@ Additionally [K]: `libdbus`/AT-SPI for accessibility (AccessKit, the `accessibil
 
 ### 11.3. Without a GPU and on weak hardware
 
-- **Without a GPU** (container, CI): zelazo has a CPU renderer (`ZELAZO_RENDERER=cpu`, chosen by itself when no adapter works) and the lavapipe software adapter last in the wgpu plan; the benchmark matrix covers `cpu`, `lavapipe`, `gl-software` (performance file).
+- **Without a GPU** (container, CI): zelazo has a CPU renderer (`ZELAZO_RENDERER=cpu`, chosen by itself when no adapter works) and a software adapter last in the wgpu plan (lavapipe, WARP on Windows; `ZELAZO_GPU_SOFTWARE=1` takes only it); the benchmark matrix covers `cpu`, `lavapipe`, `gl-software` (performance file).
 - **Required by wgpu**: Vulkan 1.1+ or GL ES 3.0+/GL 3.3+ (API table in the performance file); a GL ES 2 driver (Vivante GC2000, i.MX6) is **not enough** for wgpu, while zelazo's glow renderer, egui glow and Slint femtovg work.
-- **Windows and macOS**: no additional libraries (DX12 and Metal are part of the system); zelazo on Windows is compile-only (cross-check), on macOS unverified.
+- **Windows and macOS**: no additional libraries (DX12 and Metal are part of the system); zelazo on Windows is tested (CI on WARP, `just test-window-windows` on a real desktop), on macOS unverified.
 - **Tauri** requires the system WebView (WebKitGTK on Linux, WebView2 on Windows, WKWebView on macOS); fractional scaling on Wayland does not work in WebKitGTK.
 
 ## 12. Themes and styling
@@ -371,7 +371,7 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 | touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press | yes | partial (touch scrolling) | partial | yes (`Flickable`, gesture handlers) |
 | on-screen keyboard of the application, page that pans for the keyboard | yes | no | no | partial (virtual keyboard support) |
 | files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out missing) | partial (files in, internal payloads) | partial (files in) | partial (`DragArea`, `DropArea`) |
-| clipboard: text, files; native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal) | partial (text only; dialogs through `rfd`) | partial (text) | partial (text) |
+| clipboard: text, files; native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) | partial (text only; dialogs through `rfd`) | partial (text) | partial (text) |
 | multiple windows, undocking a panel into its own window | yes | partial (viewports) | yes | yes |
 | accessibility (AccessKit): roles, names, states, actions, per window; off at run time | yes (`accessibility` feature, off by default) | yes | no | yes |
 
@@ -392,7 +392,7 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 | platform | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
 | --- | --- | --- | --- | --- |
 | Linux x86_64 and aarch64 (X11, Wayland) | yes (real window tests under Xvfb and Weston, qemu aarch64) | yes | yes | yes |
-| Windows | partial (cross-checked, no real window test) | yes | yes | yes |
+| Windows 10 and 11 (MSVC) | yes (CI with tests on WARP; a real window test on the desktop with DirectX 12, Vulkan, GL, WARP and the CPU: Unicode, AltGr and dead keys, the clipboard, wheel, a dragged border, minimize, maximize, monitors at 100% and 150% with the window moved and dragged between them, the file chooser; glow has no WGL context, so it is refused there) | yes | yes | yes |
 | macOS | no (unverified; no OpenGL context there, only wgpu and the CPU renderer) | yes | yes | yes |
 | web, mobile, microcontrollers | no (desktop first) | partial (web, mobile) | partial (web) | yes |
 

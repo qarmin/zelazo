@@ -1,10 +1,12 @@
 """How smoothly a real window shows an animation: the frames it presented while one ran, from the `frames` of the
 zelazo control protocol's `window` method; python3 standard library only.
 
-usage: frame_pacing.py (--socket PATH | --run BINARY [ARG...] --) [--input JSON] [--ms 600] [--repeat 1] [--json FILE]
+usage: frame_pacing.py (--socket PATH|127.0.0.1:PORT | --run BINARY [ARG...] --) [--input JSON] [--ms 600] [--repeat 1]
+                       [--json FILE]
 
---socket talks to a window already open with `--control PATH`; --run starts `BINARY --gui --control <temp> ARG...`
-and closes it after. --input is the `input` of the protocol that starts the animation (nothing: what the screen does
+--socket talks to a window already open with `--control PATH` (or a loopback port); --run starts
+`BINARY --gui --control <temp> ARG...` (a free loopback port where Python has no Unix sockets: Windows) and closes it
+after. --input is the `input` of the protocol that starts the animation (nothing: what the screen does
 by itself), --ms how long to watch after it. Every repeat prints one line, then the late frames (more than one and a
 half median intervals after the one before) with where their time went:
 
@@ -19,6 +21,7 @@ The exit code is 1 when a repeat had a late frame, so it can guard a device run.
 """
 
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -27,12 +30,25 @@ import time
 from pathlib import Path
 from typing import Any
 
+PORT = re.compile(r"(\d+\.\d+\.\d+\.\d+):(\d+)")
+
+
+def free_endpoint() -> str:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return f"127.0.0.1:{probe.getsockname()[1]}"
+
 
 def connect(path: str) -> Any:
+    port = PORT.fullmatch(path)
     for _ in range(300):
         try:
-            connection = socket.socket(socket.AF_UNIX)
-            connection.connect(path)
+            if port:
+                connection = socket.create_connection((port.group(1), int(port.group(2))))
+                connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            else:
+                connection = socket.socket(socket.AF_UNIX)  # pyrefly: ignore[missing-attribute]
+                connection.connect(path)
         except OSError:
             time.sleep(0.1)
         else:
@@ -139,12 +155,19 @@ def main(argv: list[str]) -> int:
     process = None
     directory = tempfile.mkdtemp(prefix="frame-pacing-")
     socket_option = options["--socket"]
-    path = str(Path(directory, "control.sock")) if run is not None else socket_option
+    if run is None:
+        path = socket_option
+    elif hasattr(socket, "AF_UNIX"):
+        path = str(Path(directory, "control.sock"))
+    else:
+        path = free_endpoint()
     if path is None:
         raise SystemExit(__doc__)
     if run is not None:
         log = Path(directory, "app.log").open("w")  # noqa: SIM115 - stays open for the process lifetime
-        process = subprocess.Popen([run[0], "--gui", "--control", path, *run[1:]], stdout=log, stderr=subprocess.STDOUT)
+        # Windows' CreateProcess does not find a relative path written with forward slashes.
+        binary = str(Path(run[0]).resolve()) if Path(run[0]).exists() else run[0]
+        process = subprocess.Popen([binary, "--gui", "--control", path, *run[1:]], stdout=log, stderr=subprocess.STDOUT)
     try:
         control = Control(path)
         runs = watch(control, start_input, int(counts["--ms"]), int(counts["--repeat"]), label)

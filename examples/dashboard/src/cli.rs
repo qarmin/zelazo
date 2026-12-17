@@ -9,7 +9,7 @@ use zelazo_test::Harness;
 use crate::{Dashboard, HISTORY, Msg, metrics::Sampler};
 
 const USAGE: &str = "usage:
-  dashboard [--gui] [--synthetic] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
+  dashboard [--gui] [--synthetic] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     this machine's CPU, memory and load every 500 ms (/proc on Linux), a made-up machine with --synthetic
   dashboard --png FILE [--window WxH]    one picture of two minutes of the made-up machine
   dashboard --stdio | --mcp [--window WxH]    control protocol on stdin and stdout, the same still data

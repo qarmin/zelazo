@@ -37,6 +37,21 @@ jobs:
           mesa-vulkan-drivers libvulkan1 libegl1 libfontconfig-dev libxkbcommon-dev libwayland-dev libx11-dev
       - run: cargo test --all-features --all-targets --no-fail-fast
 
+  # Windows with MSVC: no GPU on the runner, so wgpu draws on WARP, as a remote desktop or a VM without a GPU would.
+  windows:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    env:
+      ZELAZO_GPU_SOFTWARE: "1"
+      WGPU_BACKEND: dx12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo clippy --all-features --all-targets -- -D warnings
+      - run: cargo test --all-features --all-targets --no-fail-fast
+
   docs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest

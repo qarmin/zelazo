@@ -11,5 +11,7 @@ start=$(date +%s.%N)
 "$@"
 code=$?
 end=$(date +%s.%N)
-printf '%s\t%s\t%.1f\t%d\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$label" "$(echo "$end - $start" | bc)" "$code" >>"$log"
+# awk, not bc: Git Bash on Windows has no bc.
+seconds=$(awk -v start="$start" -v end="$end" 'BEGIN { printf "%.1f", end - start }')
+printf '%s\t%s\t%s\t%d\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$label" "$seconds" "$code" >>"$log"
 exit "$code"

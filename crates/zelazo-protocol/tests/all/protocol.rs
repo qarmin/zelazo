@@ -1,7 +1,4 @@
-#[cfg(unix)]
 use std::io::{BufRead, BufReader, Write};
-#[cfg(unix)]
-use std::os::unix::net::UnixStream;
 #[cfg(unix)]
 use std::path::PathBuf;
 #[cfg(unix)]
@@ -10,8 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use zelazo_protocol::{
-    DISPATCH_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, McpServer, NO_SUCH_NODE, PARSE_ERROR,
-    serve_lines,
+    DISPATCH_ERROR, Endpoint, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, McpServer, NO_SUCH_NODE, PARSE_ERROR,
+    serve_lines, serve_socket,
 };
 use zelazo_raster_cpu::Frame;
 use zelazo_test::{Harness, TreeDump};
@@ -317,26 +314,22 @@ fn socket_path() -> PathBuf {
     std::env::temp_dir().join(format!("zelazo-{}-{nanos}.sock", std::process::id()))
 }
 
-#[cfg(unix)]
-#[test]
-fn a_controller_can_talk_to_the_server_over_a_unix_socket() {
-    use zelazo_protocol::serve_unix;
-
-    let path = socket_path();
-    let server_path = path.clone();
+/// Serves one connection at `endpoint` on a thread, asks two requests over it and returns what the application saved.
+fn talk_over(endpoint: &Endpoint) -> u32 {
+    let served = endpoint.clone();
     let handle = std::thread::spawn(move || {
         let mut s = server();
-        serve_unix(&mut s, &server_path, Some(1)).expect("served");
+        serve_socket(&mut s, &served, Some(1)).expect("served");
         s.harness().app().saved
     });
     let stream = (0..200)
         .find_map(|_| {
-            UnixStream::connect(&path).ok().or_else(|| {
+            endpoint.connect().ok().or_else(|| {
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 None
             })
         })
-        .expect("the socket appears");
+        .expect("the endpoint appears");
     let mut reader = BufReader::new(stream.try_clone().expect("clone"));
     let mut writer = stream;
     let mut ask = |request: Value| {
@@ -346,19 +339,38 @@ fn a_controller_can_talk_to_the_server_over_a_unix_socket() {
         serde_json::from_str::<Value>(&line).expect("JSON")
     };
     assert_eq!(
-        ask(json!({"jsonrpc": "2.0", "id": 1, "method": "hello"}))["result"]["protocol_format"],
-        json!(1)
+        ask(json!({"jsonrpc": "2.0", "id": 1, "method": "hello"})).pointer("/result/protocol_format"),
+        Some(&json!(1))
     );
     assert_eq!(
         ask(
             json!({"jsonrpc": "2.0", "id": 2, "method": "input", "params": {"action": "click", "target": {"key": "save"}}})
-        )["result"]["message"],
-        json!("Save")
+        )
+        .pointer("/result/message"),
+        Some(&json!("Save"))
     );
     drop(writer);
     drop(reader);
-    assert_eq!(handle.join().expect("server thread"), 1);
+    handle.join().expect("server thread")
+}
+
+#[cfg(unix)]
+#[test]
+fn a_controller_can_talk_to_the_server_over_a_unix_socket() {
+    let path = socket_path();
+    assert_eq!(talk_over(&Endpoint::Unix(path.clone())), 1);
     assert!(!path.exists(), "the socket file is removed when serving ends");
+}
+
+#[test]
+fn a_controller_can_talk_to_the_server_over_a_loopback_port() {
+    // A free port, given back before the server takes it: the test runs where port 0 could not be told to the client.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|probe| probe.local_addr())
+        .expect("a free port")
+        .port();
+    let endpoint = Endpoint::parse(format!("127.0.0.1:{port}").as_ref()).expect("a loopback address");
+    assert_eq!(talk_over(&endpoint), 1);
 }
 
 fn mcp(server: &mut McpServer<Form>, request: &Value) -> Option<Value> {

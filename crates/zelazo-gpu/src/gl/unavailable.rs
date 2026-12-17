@@ -15,6 +15,10 @@ pub struct GlWindow<W> {
     window: PhantomData<W>,
 }
 
+#[expect(
+    clippy::needless_pass_by_ref_mut,
+    reason = "the signatures of the EGL window, so the callers compile the same on every system"
+)]
 impl<W> GlWindow<W> {
     pub fn new(_window: W, _size: (u32, u32), _level: GlLevel) -> Result<Self, GpuError> {
         Err(GpuError::Gl(REASON.to_owned()))

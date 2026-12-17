@@ -185,6 +185,7 @@ impl<A: App> Handler<A> {
             self.session.harness_mut().set_video_scaling(scaling);
         }
         self.session.set_scale(self.options.scale_of(gfx.window.scale_factor()));
+        self.pacing.follow_display(events::refresh_rate(&gfx.window));
         // On Linux winit knows only the theme it was told to draw its own frame in; the portal says the setting there.
         #[cfg(not(target_os = "linux"))]
         if let Some(theme) = gfx.window.theme() {
@@ -375,7 +376,8 @@ impl Shell {
     /// Shows the application and returns when the window is closed, with the server and its application state.
     pub fn run<A: App>(mut self, server: Server<A>, options: WindowOptions) -> Result<Server<A>, ShellError> {
         self.warm_up(options.renderer);
-        if let Some(control) = options.control() {
+        let control = options.control()?;
+        if let Some(control) = control.clone() {
             control::serve(control, ask_through(self.event_loop.create_proxy()))?;
         }
         let mut session = Session::new(server);
@@ -422,7 +424,7 @@ impl Shell {
         session
             .harness_mut()
             .runtime_mut()
-            .set_platform(platform_for(options.platform, options.control().as_ref()));
+            .set_platform(platform_for(options.platform, control.as_ref()));
         let blink = options.caret_blink().half_period_ms();
         if let Some(half_period_ms) = blink {
             session.set_caret_blink_ms(half_period_ms);

@@ -29,7 +29,7 @@ fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
     assert_eq!(
         gui.mode().unwrap(),
         Mode::Window {
-            control: Some(Control::Socket("/tmp/s".into())),
+            control: Some(Control::Socket(zelazo_protocol::Endpoint::Unix("/tmp/s".into()))),
             debug_overlay: false
         }
     );
@@ -74,7 +74,7 @@ fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
     assert_eq!(
         common(&["--control", "/tmp/s"]).unwrap().mode().unwrap(),
         Mode::Window {
-            control: Some(Control::Socket("/tmp/s".into())),
+            control: Some(Control::Socket(zelazo_protocol::Endpoint::Unix("/tmp/s".into()))),
             debug_overlay: false
         },
         "the window is the default"

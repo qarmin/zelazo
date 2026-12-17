@@ -59,7 +59,16 @@ fn main() -> ExitCode {
     let control = after("--control");
     let options = WindowOptions {
         title: "zelazo hotpatch".to_owned(),
-        control: control.map(|path| zelazo_shell::Control::Socket(path.into())),
+        control: match control
+            .map(|value| zelazo_protocol::Endpoint::parse(value.as_ref()))
+            .transpose()
+        {
+            Ok(endpoint) => endpoint.map(zelazo_shell::Control::Socket),
+            Err(error) => {
+                eprintln!("error: --control: {error}");
+                return ExitCode::FAILURE;
+            }
+        },
         ..WindowOptions::default()
     };
     match run_app(Counter::default(), options, |harness| {

@@ -20,12 +20,16 @@ hotpatch = ["dep:subsecond"]
 file-portal = ["dep:zbus", "dep:futures-lite"]
 
 [dependencies]
-futures-lite = { version = "2.7.0", default-features = false, optional = true }
 rustc-hash = "2.1.4"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 subsecond = { version = "0.7.10", optional = true }
 thiserror = "2.0.21"
-zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
+
+# The desktop portal is D-Bus, which only Unix desktops have.
+[target.'cfg(unix)'.dependencies]
+futures-lite = { version = "2.7.0", default-features = false, optional = true }
+zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
+

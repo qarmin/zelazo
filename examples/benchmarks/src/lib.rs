@@ -6,7 +6,6 @@
 
 mod cases;
 mod cli;
-#[cfg(unix)]
 mod driver;
 mod scenes;
 mod spike_data;

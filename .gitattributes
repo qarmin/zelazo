@@ -1,0 +1,14 @@
+# Every text file is LF in the working tree on every system. Goldens (JSON snapshots, stored formats), `include_str!`
+# sources, film scripts and shell scripts are compared or run byte for byte, and Git for Windows' `core.autocrlf=true`
+# would otherwise check them out with CRLF.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tif binary
+*.tiff binary
+*.ttf binary
+*.otf binary
+*.mp4 binary
+*.ico binary

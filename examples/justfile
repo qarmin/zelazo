@@ -5,6 +5,8 @@
 
 set working-directory := ".."
 
+python := if os_family() == "windows" { "python" } else { "python3" }
+
 # recipes and the examples they take
 default:
     @just --justfile {{justfile()}} --list --unsorted
@@ -26,7 +28,7 @@ runr example *args:
 
 # hot reload: the window rebuilds and restarts in the state it had whenever a source changes (state needs replay)
 dev example *args:
-    python3 -I tools/hot_restart.py {{example}} {{args}}
+    {{python}} -I tools/hot_restart.py {{example}} {{args}}
 
 # level 1 hot reload (subsecond): `dx serve --hot-patch` swaps changed functions of an example whose whole application
 # is in main.rs into the running window (`just hot hotpatch`); needs dioxus-cli 0.7 (`cargo install dioxus-cli`)

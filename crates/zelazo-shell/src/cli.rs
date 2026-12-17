@@ -245,7 +245,7 @@ pub struct Common {
     pub tape_strip: Option<PathBuf>,
     pub serve: Option<Serve>,
     pub gui: bool,
-    pub control: Option<PathBuf>,
+    pub control: Option<zelazo_protocol::Endpoint>,
     pub debug_overlay: bool,
     pub theme: Option<ThemeArg>,
     pub window_mode: WindowMode,
@@ -280,7 +280,10 @@ impl Common {
             Flag::Mcp => self.serve = Some(Serve::Mcp),
             Flag::Gui => self.gui = true,
             Flag::DebugOverlay => self.debug_overlay = true,
-            Flag::Control => self.control = Some(PathBuf::from(value(arg, rest)?)),
+            Flag::Control => {
+                let endpoint = zelazo_protocol::Endpoint::parse(value(arg, rest)?.as_ref());
+                self.control = Some(endpoint.map_err(|error| CliError::Usage(format!("--control: {error}")))?);
+            }
             Flag::Theme => self.theme = Some(parsed(arg, rest)?),
             Flag::WindowMode => self.window_mode = parsed(arg, rest)?,
             Flag::Unscaled => self.unscaled = true,
@@ -324,10 +327,14 @@ impl Common {
         }
         if self.gui || (self.serve.is_none() && self.png.is_none()) {
             let control = match (&self.control, self.serve, &self.png) {
-                (Some(path), None, None) => Some(Control::Socket(path.clone())),
+                (Some(endpoint), None, None) => Some(Control::Socket(endpoint.clone())),
                 (None, Some(Serve::Lines), None) => Some(Control::Stdio),
                 (None, None, None) => None,
-                _ => return Err(CliError::Usage("--gui takes --stdio or --control SOCKET".to_owned())),
+                _ => {
+                    return Err(CliError::Usage(
+                        "--gui takes --stdio or --control SOCKET|127.0.0.1:PORT".to_owned(),
+                    ));
+                }
             };
             return Ok(Mode::Window {
                 control,

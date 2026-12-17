@@ -17,7 +17,7 @@ use crate::{
 };
 
 pub const USAGE: &str = "usage:
-  decoder_pool [--gui] [--streams N] [--res 360|720|1080] [--fps F] [--ram] [--full-size] [--stdio | --control SOCKET]
+  decoder_pool [--gui] [--streams N] [--res 360|720|1080] [--fps F] [--ram] [--full-size] [--stdio | --control SOCKET|127.0.0.1:PORT]
                [--debug-overlay] [--window WxH]
     N synthetic decoders (1-4, default 4) at F frames per second (default 30): into textures of the window's GPU
     when wgpu draws it, else (or with --ram) into pooled RAM buffers with padded rows; a stream shown smaller than R

@@ -13,9 +13,7 @@ impl<A: App> Handler<A> {
     /// not go back to the event loop meanwhile: Vivante's EGL hands the render thread no display while this thread
     /// reads the display's events.
     pub(super) fn first_frame_while_made(&mut self, event_loop: &ActiveEventLoop) {
-        if let Err(error) = self.redraw() {
-            self.fail(event_loop, error);
-        }
+        let drawn = self.redraw();
         let made = self
             .gfx
             .as_mut()
@@ -28,7 +26,13 @@ impl<A: App> Handler<A> {
                 device: RenderDevice::default(),
             })
         });
+        // A render thread that made no painter has ended, so the first frame could not reach it: the reason the
+        // painter gave is the one to tell, not that the thread is gone.
+        let no_painter = made.as_ref().is_some_and(|made| made.backend.is_none());
         self.report_graphics(event_loop, made);
+        if let (false, Err(error)) = (no_painter, drawn) {
+            self.fail(event_loop, error);
+        }
     }
 
     /// Prints the startup report with the window's graphics: at once for a painter made on the window's thread,

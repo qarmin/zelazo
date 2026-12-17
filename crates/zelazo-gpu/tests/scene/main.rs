@@ -20,6 +20,17 @@ use zelazo_raster_cpu::{Frame, compare};
 use zelazo_scene::{DisplayList, Op, SpanColor};
 use zelazo_theme::{Color, Shadow, TextCoverage, TextRaster};
 
+/// With `ZELAZO_GPU_SOFTWARE=1` every comparison here runs on the software adapter (WARP, lavapipe), the one a
+/// remote desktop or a virtual machine without a GPU gets.
+#[test]
+fn the_software_switch_gives_a_software_adapter() {
+    let Some(bench) = bench() else { return };
+    let kind = bench.gpu.adapter.get_info().device_type;
+    if std::env::var(zelazo_gpu::SOFTWARE_VARIABLE).as_deref() == Ok("1") {
+        assert_eq!(kind, zelazo_gpu::wgpu::DeviceType::Cpu, "{}", bench.gpu.describe());
+    }
+}
+
 #[test]
 fn an_empty_list_is_the_background_and_no_draw_call() {
     let Some(mut bench) = bench() else { return };
@@ -253,9 +264,11 @@ fn text_matches_the_reference_hinted_or_not_with_either_coverage_and_reuses_the_
             ),
             line(400.0, "below the window", None),
         ]);
-        // Both renderers put glyphs on the same grid and fill them alike: only the blend may round differently.
-        let (result, first) = bench.against_reference(&scene, 1);
-        assert!(result.differing == 0 && result.max_delta <= 1, "{raster:?}: {result:?}");
+        // Both renderers put glyphs on the same grid and fill them alike: only the blend may round differently, by
+        // one step per rounding. Lavapipe stays within 1; Intel's blender (DX12, Vulkan and GL alike) rounds both the
+        // premultiplied ink and the blend its own way, and a steep curve (`Fuller`) adds them up to 2 on a few pixels.
+        let (result, first) = bench.against_reference(&scene, 2);
+        assert!(result.differing == 0 && result.max_delta <= 2, "{raster:?}: {result:?}");
         assert_eq!((first.drawn, first.skipped), (3, 1));
         assert!(first.glyphs > 40 && first.glyphs_rasterized > 20, "{first:?}");
         assert!(first.glyphs_rasterized <= first.atlas_glyphs);
