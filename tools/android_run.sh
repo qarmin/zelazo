@@ -3,7 +3,14 @@
 # screenshot into tmp/screens/android.png. Logs: tmp/logs/android/. Leaves the emulator running; stop it with `adb emu kill`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export ANDROID_NDK_HOME="${ANDROID_HOME:?}/ndk-current" ANDROID_SDK_ROOT="${ANDROID_HOME}"
+ANDROID_NDK_HOME="$(ls -d "${ANDROID_HOME:?}"/ndk/*/ 2>/dev/null | sort -V | tail -1)"
+ANDROID_NDK_HOME="${ANDROID_NDK_HOME%/}"
+if [[ ! -f "${ANDROID_NDK_HOME}/source.properties" ]]; then
+    echo "no NDK under ${ANDROID_HOME}/ndk (ANDROID_HOME=${ANDROID_HOME}); run tools/android_setup.sh" >&2
+    exit 1
+fi
+export ANDROID_NDK_HOME ANDROID_SDK_ROOT="${ANDROID_HOME}"
+echo "NDK: ${ANDROID_NDK_HOME}" >&2
 PACKAGE=dev.zelazo.gallery
 mkdir -p tmp/logs/android tmp/screens
 
