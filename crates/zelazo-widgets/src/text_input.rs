@@ -109,6 +109,7 @@ pub struct TextInput<'a> {
     read_only: bool,
     masked: bool,
     width_chars: u32,
+    centered_in: Option<f32>,
     look: Option<FieldLook>,
 }
 
@@ -181,6 +182,7 @@ pub fn text_input<'a>(
         read_only: false,
         masked: false,
         width_chars: DEFAULT_WIDTH_CHARS,
+        centered_in: None,
         look: None,
     }
 }
@@ -228,6 +230,14 @@ impl TextInput<'_> {
         self
     }
 
+    /// The text sits in the middle of `width` (the room between the paddings of a field of a fixed width) while it fits;
+    /// longer text starts at the left padding and scrolls as usual.
+    #[must_use]
+    pub fn centered_in(mut self, width: f32) -> Self {
+        self.centered_in = Some(width);
+        self
+    }
+
     /// The look of an application's own design instead of the bundled one.
     #[must_use]
     pub fn look(mut self, look: FieldLook) -> Self {
@@ -246,8 +256,9 @@ impl TextInput<'_> {
 
     /// Attach `on_input` and `on_submit` from [`ElementExt`](crate::ElementExt) to the result.
     pub fn build<Msg>(mut self) -> Element<Msg> {
-        let look = self.look.take().unwrap_or_else(|| FieldLook::of(self.cx));
+        let mut look = self.look.take().unwrap_or_else(|| FieldLook::of(self.cx));
         let shown = if self.disabled { None } else { self.shown() };
+        look.padding.left += self.centering(&look, shown.as_ref());
         let composing = shown.as_ref().is_some_and(|shown| shown.composed.is_some());
         let shown_placeholder = (self.value.is_empty() && !composing)
             .then_some(self.placeholder.as_deref())
@@ -320,6 +331,22 @@ impl TextInput<'_> {
             Some((request, x)) => field.scroll_to_point(request, f64::from(x), 0.0),
             None => field,
         }
+    }
+
+    /// How far the text moves right of the left padding to stand in the middle of `centered_in`.
+    fn centering(&self, look: &FieldLook, shown: Option<&Shown>) -> f32 {
+        let Some(inner) = self.centered_in else {
+            return 0.0;
+        };
+        let text = match (&self.placeholder, shown) {
+            (Some(placeholder), _) if self.value.is_empty() => placeholder.clone(),
+            (_, Some(shown)) => shown.text.clone(),
+            _ => self.veiled(&self.value),
+        };
+        self.cx
+            .caret_offsets(&text, look.typography.as_str())
+            .and_then(|offsets| offsets.last().copied())
+            .map_or(0.0, |width| ((inner - width) / 2.0).max(0.0))
     }
 
     /// The padding and `width_chars` probe characters; `Auto` without a text engine or for no characters.

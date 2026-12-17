@@ -6,7 +6,10 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use crate::style::{STOCK_MARK, boxed, colored, px};
+use crate::style::{STOCK_MARK, boxed, colored, focus_frame, px};
+
+/// Air between the mark and the focus ring that runs round the whole control.
+const RING_PADDING: (f32, f32) = (0.0, 4.0);
 
 const CHECK_WIDTH: f32 = 2.0;
 /// The Material 3 check mark in a `STOCK_MARK` box: the center lines of its short and long stroke.
@@ -17,6 +20,7 @@ pub(crate) fn row_layout(cx: &ViewCx) -> LayoutStyle {
     LayoutStyle {
         gap: cx.space(Space::Sm),
         align_items: Align::Center,
+        padding: Edges::symmetric(RING_PADDING.0, RING_PADDING.1),
         ..LayoutStyle::default()
     }
 }
@@ -110,6 +114,7 @@ impl Checkbox<'_> {
                 ..check_state(self.checked)
             })
             .layout(row_layout(self.cx))
+            .style(focus_frame(radius::SM))
             .with_children([mark_box, label])
     }
 
@@ -180,6 +185,7 @@ impl Switch<'_> {
                 ..check_state(self.on)
             })
             .layout(row_layout(self.cx))
+            .style(focus_frame(radius::SM))
             .with_children([track, label])
     }
 

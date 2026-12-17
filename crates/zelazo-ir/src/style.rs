@@ -315,6 +315,13 @@ impl Style {
         self.effects.part = true;
         self
     }
+
+    /// The pointer never lights this node, although it listens to it: the frame of a list lights its rows instead.
+    #[must_use]
+    pub fn steady(mut self) -> Self {
+        self.effects.steady = true;
+        self
+    }
 }
 
 /// The look a node takes under the pointer or with the keyboard focus, kept without either: a gallery shows a widget
