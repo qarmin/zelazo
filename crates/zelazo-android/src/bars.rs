@@ -1,4 +1,7 @@
-use jni::{Env, jni_sig, jni_str, objects::{JObject, JValue}};
+use jni::{
+    Env, jni_sig, jni_str,
+    objects::{JObject, JValue},
+};
 
 use crate::{activity::Android, error::AndroidError};
 
@@ -19,7 +22,12 @@ impl Android {
     pub fn set_system_bars_light(&self, light: bool) -> Result<(), AndroidError> {
         self.with(|env, activity| {
             let window = env
-                .call_method(activity, jni_str!("getWindow"), jni_sig!(() -> android.view.Window), &[])?
+                .call_method(
+                    activity,
+                    jni_str!("getWindow"),
+                    jni_sig!(() -> android.view.Window),
+                    &[],
+                )?
                 .l()?;
             let sdk = sdk_version(env)?;
             make_transparent(env, &window, sdk)?;
@@ -40,7 +48,12 @@ pub(crate) fn sdk_version(env: &mut Env) -> Result<i32, AndroidError> {
 
 fn make_transparent(env: &mut Env, window: &JObject, sdk: i32) -> Result<(), AndroidError> {
     for setter in [jni_str!("setStatusBarColor"), jni_str!("setNavigationBarColor")] {
-        env.call_method(window, setter, jni_sig!((color: int) -> void), &[JValue::Int(TRANSPARENT)])?;
+        env.call_method(
+            window,
+            setter,
+            jni_sig!((color: int) -> void),
+            &[JValue::Int(TRANSPARENT)],
+        )?;
     }
     if sdk >= API_NAVIGATION_CONTRAST {
         env.call_method(

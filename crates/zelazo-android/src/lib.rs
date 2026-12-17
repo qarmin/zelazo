@@ -11,6 +11,7 @@ mod clipboard;
 mod error;
 mod insets;
 mod intents;
+mod vibration;
 
 pub use activity::Android;
 pub use error::AndroidError;

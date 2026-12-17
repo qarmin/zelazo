@@ -37,3 +37,6 @@ config_changes = "orientation|keyboardHidden|screenSize|smallestScreenSize|scree
 debug = 0
 strip = "symbols"
 opt-level = 1
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.VIBRATE"
