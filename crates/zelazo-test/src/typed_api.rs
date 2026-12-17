@@ -71,8 +71,26 @@ impl<A: App> Harness<A> {
             .expect("the harness drives a Runtime<A>")
     }
 
+    /// The runtime to change; the frame is built again, as anything may have changed.
     pub fn runtime_mut(&mut self) -> &mut Runtime<A> {
         self.core.dirty = true;
+        self.runtime_unmarked()
+    }
+
+    /// The window title an update asked for since the last call (see [`Runtime::take_title`]). Unlike taking it
+    /// through `runtime_mut`, this leaves the frame clean: a window asks every frame, and marking it stale each time
+    /// built frames without end in an idle window.
+    pub fn take_title(&mut self) -> Option<String> {
+        self.runtime_unmarked().take_title()
+    }
+
+    /// The zoom an update asked for since the last call (see [`Runtime::take_zoom`]); leaves the frame clean like
+    /// [`Harness::take_title`].
+    pub fn take_zoom(&mut self) -> Option<f32> {
+        self.runtime_unmarked().take_zoom()
+    }
+
+    fn runtime_unmarked(&mut self) -> &mut Runtime<A> {
         self.core
             .runtime
             .as_any_mut()

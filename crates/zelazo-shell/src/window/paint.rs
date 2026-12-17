@@ -55,11 +55,11 @@ impl<A: App> Handler<A> {
             }
             self.ime = ime;
         }
-        if let Some(factor) = self.session.harness_mut().runtime_mut().take_zoom() {
+        if let Some(factor) = self.session.harness_mut().take_zoom() {
             self.session.set_zoom(factor);
             self.stale = true;
         }
-        if let Some(title) = self.session.harness_mut().runtime_mut().take_title() {
+        if let Some(title) = self.session.harness_mut().take_title() {
             gfx.window.set_title(&title);
         }
         if frame.is_some() {
