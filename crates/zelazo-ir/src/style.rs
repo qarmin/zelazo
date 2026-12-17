@@ -352,6 +352,9 @@ pub enum FocusRing {
     #[default]
     Shown,
     Hidden,
+    /// Runs round the node's first child (the box of a checkbox, the track of a switch) and not round the whole node,
+    /// label included.
+    Mark,
 }
 
 impl FocusRing {
@@ -359,6 +362,7 @@ impl FocusRing {
         match self {
             Self::Shown => 0,
             Self::Hidden => 1,
+            Self::Mark => 2,
         }
     }
 }

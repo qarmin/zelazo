@@ -17,7 +17,7 @@ use zelazo_ir::{
     tokens::{color, motion},
 };
 pub use zelazo_shell::cli::CliError;
-use zelazo_theme::Color;
+use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorInput, ColorPickerState, Date, DateInput, DatePickerState, DockInput, DockState, DropdownInput,
     DropdownState, ElementExt, MenuBarInput, MenuBarState, Series, Snack, SnackEnd, SnackbarInput, Snackbars,
@@ -37,6 +37,7 @@ pub const PAGES: [&str; 11] = [
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     Page(usize),
+    Theme(Builtin),
     Pressed,
     ResetPresses,
     Check(bool),
@@ -91,19 +92,38 @@ pub struct Gallery {
     pub reset_from: u32,
 }
 
+/// The tree of the Data page: this many folders with this many files each, to try a large hierarchy.
+const TOP_FOLDERS: usize = 500;
+const FILES_PER_FOLDER: usize = 100;
+/// The folder the Data page opens.
+const OPEN_FOLDER: &str = "folder 0001";
+/// Rows of the table of the Data page.
+const TABLE_ROWS: usize = 100_000;
+
 fn folders() -> Vec<Folder> {
-    ["src", "tests", "docs"]
-        .into_iter()
-        .map(|top| Folder {
-            id: top.to_owned(),
-            children: (1..=4)
-                .map(|i| Folder {
-                    id: format!("{top}/part {i}"),
-                    children: Vec::new(),
-                })
-                .collect(),
+    (1..=TOP_FOLDERS)
+        .map(|top| {
+            let id = format!("folder {top:04}");
+            Folder {
+                children: (1..=FILES_PER_FOLDER)
+                    .map(|i| Folder {
+                        id: format!("{id}/file {i:03}"),
+                        children: Vec::new(),
+                    })
+                    .collect(),
+                id,
+            }
         })
         .collect()
+}
+
+/// A made-up planet for row `row`: the same numbers every time, spread so that columns look like data.
+fn planet(row: usize, column: usize) -> String {
+    match column {
+        0 => format!("Planet {:06}", row + 1),
+        1 => ((row * 7919) % 150).to_string(),
+        _ => format!("{:.1}", 8.0 + ((row * 104_729) % 40_000) as f32 / 10.0),
+    }
 }
 
 impl Gallery {
@@ -140,7 +160,7 @@ impl Gallery {
             grid: GridState::default(),
             reset_from: 0,
         };
-        gallery.tree.expanded.insert("src".to_owned());
+        gallery.tree.expanded.insert(OPEN_FOLDER.to_owned());
         gallery.flatten();
         gallery
     }
@@ -249,31 +269,28 @@ impl Gallery {
         ]
     }
 
+    /// A button for each built-in theme, the one in use pressed in: the look changes while the page stays.
+    fn theme_bar(cx: &ViewCx) -> Element<Msg> {
+        let buttons = Builtin::ALL.iter().map(|&theme| {
+            let name = theme.as_str();
+            let key = format!("theme-{name}");
+            let label = name.replace('_', " ");
+            let themed = button(cx, key, label);
+            let themed = if cx.theme().name == name {
+                themed
+            } else {
+                themed.secondary()
+            };
+            themed.on_press(Msg::Theme(theme))
+        });
+        row(cx, "themes", Space::Sm, buttons)
+    }
+
     fn data(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
-        const PLANETS: [(&str, u32, f32); 8] = [
-            ("Mercury", 0, 4222.6),
-            ("Venus", 0, 2802.0),
-            ("Earth", 1, 24.0),
-            ("Mars", 2, 24.7),
-            ("Jupiter", 95, 9.9),
-            ("Saturn", 146, 10.7),
-            ("Uranus", 28, 17.2),
-            ("Neptune", 16, 16.1),
-        ];
-        let planets = table(cx, "planets", "Planets", &self.table.columns, PLANETS.len(), 260.0)
+        let planets = table(cx, "planets", "Planets", &self.table.columns, TABLE_ROWS, 260.0)
             .selected(self.table.selected)
             .sorted(self.table.sort)
-            .build(
-                |row, column| {
-                    let (name, moons, day) = PLANETS.get(row).copied().unwrap_or(("", 0, 0.0));
-                    match column {
-                        0 => name.to_owned(),
-                        1 => moons.to_string(),
-                        _ => format!("{day:.1}"),
-                    }
-                },
-                Msg::Table,
-            );
+            .build(planet, Msg::Table);
         let tree = tree_view(cx, "folders", "Folders", &self.tree_rows, 260.0)
             .selected(self.tree.selected_row(&self.tree_rows))
             .build(Msg::Tree);
@@ -389,6 +406,7 @@ impl App for Gallery {
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Page(page) => self.page = page.min(PAGES.len() - 1),
+            Msg::Theme(theme) => return Task::set_theme(Theme::builtin(theme)),
             Msg::Pressed => self.presses += 1,
             Msg::ResetPresses => {
                 self.reset_from = std::mem::take(&mut self.presses);
@@ -465,15 +483,12 @@ impl App for Gallery {
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
                 gap: cx.space(Space::Md),
-                padding: zelazo_ir::Edges::all(cx.space(Space::Lg)),
+                padding: zelazo_ir::Edges::symmetric(cx.space(Space::Sm), cx.space(Space::Lg)),
                 ..LayoutStyle::default()
             })
             .with_children([
                 tabs(cx, "pages", PAGES, self.page).on_select(panel, Msg::Page),
-                muted(
-                    "hint",
-                    "Themes: --theme dark, light or neon, or set {\"theme\":{\"builtin\":\"neon\"}} over the protocol",
-                ),
+                Self::theme_bar(cx),
             ])
             .with_children(snackbar(cx, &self.snacks, Msg::Snack))
     }

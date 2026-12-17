@@ -40,6 +40,11 @@ pub fn focus_frame(radius: &'static str) -> Style {
     }
 }
 
+/// A control whose focus ring runs round its first child, the mark, and not round the label beside it.
+pub fn mark_ring() -> Style {
+    Style::default().focus_ring(zelazo_ir::FocusRing::Mark)
+}
+
 /// The bordered box of a table or a tree.
 pub fn list_frame() -> Style {
     boxed(
