@@ -68,5 +68,5 @@ done
 [[ -n "${APP_PID}" ]] || { echo "the app did not start" >&2; adb logcat -d | grep -E "panic|FATAL" | tail -30; exit 1; }
 echo "following the log of pid ${APP_PID} (saved to tmp/logs/android/logcat.txt), Ctrl+C to stop" >&2
 trap 'adb shell am force-stop "${PACKAGE}"; echo "stopped ${PACKAGE}" >&2; exit 0' INT TERM
-# The file keeps everything; the terminal skips the buffer queue chatter of the graphics stack.
-adb logcat -v time --pid="${APP_PID}" | tee tmp/logs/android/logcat.txt | grep --line-buffered -v -E 'BLASTBufferQueue|graphicBufferId|mTimestamp='
+# The file keeps everything; the terminal skips the buffer queue chatter of the graphics stack and anything below warnings except the app's own output.
+adb logcat -v time --pid="${APP_PID}" | tee tmp/logs/android/logcat.txt | grep --line-buffered -E 'RustStdoutStderr| [WEF]/' | grep --line-buffered -v -E 'BLASTBufferQueue|graphicBufferId|mTimestamp='

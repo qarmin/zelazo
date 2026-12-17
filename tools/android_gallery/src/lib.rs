@@ -17,7 +17,6 @@ fn android_main(app: zelazo_shell::AndroidApp) {
             zelazo_example_gallery::still(),
             zelazo_shell::WindowOptions {
                 renderer,
-                trace_input: true,
                 ..zelazo_shell::WindowOptions::default()
             },
             zelazo_protocol::Server::new,
