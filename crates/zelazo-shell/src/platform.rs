@@ -1,8 +1,12 @@
 use std::path::PathBuf;
 
-use zelazo_app::{MemoryPlatform, Platform, Sound};
+use zelazo_app::{Haptic, MemoryPlatform, Platform, Sound};
 
 use crate::control::Control;
+
+/// How long a `Haptic::Buzz` runs.
+#[cfg(target_os = "android")]
+const BUZZ_MS: u64 = 120;
 
 /// Which platform a window gives its application; `ZELAZO_PLATFORM=memory|system` wins over it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -124,6 +128,30 @@ impl Platform for SystemPlatform {
 
     fn play_sound(&mut self, sound: Sound) {
         crate::desktop_services::play_sound(sound);
+    }
+
+    fn haptic(&mut self, haptic: Haptic) {
+        #[cfg(target_os = "android")]
+        if let Some(android) = zelazo_android::Android::current() {
+            let done = match haptic {
+                Haptic::Tick => android.haptic_tick(),
+                Haptic::Buzz => android.vibrate(std::time::Duration::from_millis(BUZZ_MS)),
+            };
+            if let Err(error) = done {
+                log::warn!("haptic: {error}");
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = haptic;
+    }
+
+    fn share_text(&mut self, text: &str) {
+        #[cfg(target_os = "android")]
+        if let Some(Err(error)) = zelazo_android::Android::current().map(|android| android.share_text(text)) {
+            log::warn!("share: {error}");
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = text;
     }
 
     fn set_clipboard_text(&mut self, text: &str) {

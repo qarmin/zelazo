@@ -3,6 +3,7 @@
 
 mod cli;
 mod dock_page;
+mod fit;
 mod grid_page;
 mod shapes;
 mod states;
@@ -11,7 +12,7 @@ mod zoom_board;
 pub use cli::{USAGE, run, still};
 use dock_page::{first_dock, menus};
 pub use grid_page::{GridInput, GridState};
-use zelazo_app::{App, Element, Space, Task, ViewCx, WindowSpec};
+use zelazo_app::{App, Element, Haptic, Space, Task, ViewCx, WindowSpec};
 use zelazo_ir::{
     Align, Dimension, Effects, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size, WindowId,
     tokens::{color, motion},
@@ -264,6 +265,8 @@ impl Gallery {
             .layout(LayoutStyle {
                 gap: cx.space(Space::Lg),
                 align_items: Align::Start,
+                // The pickers go under each other where the window is too narrow for both.
+                wrap: true,
                 ..LayoutStyle::default()
             }),
         ]
@@ -298,6 +301,7 @@ impl Gallery {
             Element::container("data")
                 .layout(LayoutStyle {
                     gap: cx.space(Space::Md),
+                    wrap: true,
                     ..LayoutStyle::default()
                 })
                 .child(Element::container("folders-box").layout(fixed(220.0)).child(tree))
@@ -320,7 +324,7 @@ impl Gallery {
                     Series::new("first", color::ACCENT, wave(0.0)).area(),
                     Series::new("second", color::WARNING, wave(2.0)),
                 ],
-                560.0,
+                fit::width(cx, 560.0),
                 220.0,
             ),
             bar_chart(
@@ -330,7 +334,7 @@ impl Gallery {
                 &[("Mon", 12.0), ("Tue", 30.0), ("Wed", 18.5), ("Thu", 7.0), ("Fri", 41.0)]
                     .map(|(day, value)| Bar::new(day, value)),
                 color::SUCCESS,
-                560.0,
+                fit::width(cx, 560.0),
                 180.0,
             ),
         ]
@@ -347,17 +351,17 @@ impl Gallery {
                 Element::container("split-box")
                     .layout(LayoutStyle {
                         size: Size {
-                            width: Dimension::Px(540.0),
+                            width: Dimension::Px(fit::width(cx, 540.0)),
                             height: Dimension::Px(220.0),
                         },
                         ..LayoutStyle::default()
                     })
                     .child(
                         split_view("split", Split::Horizontal, self.split, first, second)
-                            .limits(120.0, 420.0)
+                            .limits(120.0, (fit::width(cx, 540.0) - 120.0).max(120.0))
                             .on_resize(Msg::Split),
                     ),
-                pager(cx, "screens", "Screens", 4, (540.0, 120.0)).build(|index| {
+                pager(cx, "screens", "Screens", 4, (fit::width(cx, 540.0), 120.0)).build(|index| {
                     card(
                         cx,
                         &format!("screen-{index}"),
@@ -369,14 +373,45 @@ impl Gallery {
                 }),
             ],
         );
+        // Side by side only where both fit: the split and the zoom board are about 800 units wide together.
+        let stacked = fit::width(cx, SIDE_BY_SIDE) < SIDE_BY_SIDE;
+        let direction = if stacked {
+            FlexDirection::Column
+        } else {
+            FlexDirection::Row
+        };
         vec![
-            row(cx, "layouts", Space::Md, [panes, self.zoomed(cx)]).layout(LayoutStyle {
+            if stacked {
+                column(cx, "layouts", Space::Md, [panes, self.zoomed(cx)])
+            } else {
+                row(cx, "layouts", Space::Md, [panes, self.zoomed(cx)])
+            }
+            .layout(LayoutStyle {
+                direction,
                 gap: cx.space(Space::Md),
                 align_items: Align::Start,
                 ..LayoutStyle::default()
             }),
         ]
     }
+}
+
+const SIDE_BY_SIDE: f32 = 800.0;
+
+/// A page of fixed-size boards: on a screen narrower than they are, a drag moves them sideways instead of cutting them
+/// off.
+fn sideways(cx: &ViewCx, page: Vec<Element<Msg>>) -> Vec<Element<Msg>> {
+    vec![
+        Element::container("sideways")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                gap: cx.space(Space::Md),
+                overflow_x: Overflow::ScrollHidden,
+                ..LayoutStyle::default()
+            })
+            .drag_scrolls(None)
+            .with_children(page),
+    ]
 }
 
 fn fixed(width: f32) -> LayoutStyle {
@@ -407,14 +442,18 @@ impl App for Gallery {
         match msg {
             Msg::Page(page) => self.page = page.min(PAGES.len() - 1),
             Msg::Theme(theme) => return Task::set_theme(Theme::builtin(theme)),
-            Msg::Pressed => self.presses += 1,
+            Msg::Pressed => {
+                self.presses += 1;
+                return Task::haptic(Haptic::Tick);
+            }
             Msg::ResetPresses => {
                 self.reset_from = std::mem::take(&mut self.presses);
-                return self
+                let shown = self
                     .snacks
                     .show(Snack::new("Presses reset").action("Undo"))
                     .1
                     .map(Msg::Snack);
+                return Task::batch([Task::haptic(Haptic::Buzz), shown]);
             }
             Msg::Snack(input) => {
                 let (outcome, task) = self.snacks.apply(input);
@@ -423,9 +462,18 @@ impl App for Gallery {
                 }
                 return task.map(Msg::Snack);
             }
-            Msg::Check(checked) => self.checked = checked,
-            Msg::Toggle(on) => self.on = on,
-            Msg::Speed(speed) => self.speed = speed,
+            Msg::Check(checked) => {
+                self.checked = checked;
+                return Task::haptic(Haptic::Tick);
+            }
+            Msg::Toggle(on) => {
+                self.on = on;
+                return Task::haptic(Haptic::Tick);
+            }
+            Msg::Speed(speed) => {
+                self.speed = speed;
+                return Task::haptic(Haptic::Tick);
+            }
             Msg::Copies(input) => drop(self.copies.apply(input, &COPIES, 1)),
             Msg::Name(name) => self.name = name,
             Msg::Volume(volume) => self.volume = volume,
@@ -472,9 +520,9 @@ impl App for Gallery {
             3 => Self::chart(cx),
             4 => self.layout_page(cx),
             5 => self.dock_page(cx),
-            6 => shapes::page(),
-            7 => states::page(cx),
-            8 => states::more(cx),
+            6 => sideways(cx, shapes::page()),
+            7 => sideways(cx, states::page(cx)),
+            8 => sideways(cx, states::more(cx)),
             10 => self.grid_page(cx),
             _ => states::disabled_pickers(cx),
         };

@@ -31,7 +31,7 @@ pub use handlers::Handlers;
 pub use inbox::{Inbox, Sender};
 pub use log::{LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MessageLog, Source};
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
-pub use platform::{MemoryPlatform, Platform, Sound};
+pub use platform::{Haptic, MemoryPlatform, Platform, Sound};
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};

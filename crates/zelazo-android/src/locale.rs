@@ -15,7 +15,12 @@ impl Android {
                 )?
                 .l()?;
             let tag = env
-                .call_method(&locale, jni_str!("toLanguageTag"), jni_sig!(() -> java.lang.String), &[])?
+                .call_method(
+                    &locale,
+                    jni_str!("toLanguageTag"),
+                    jni_sig!(() -> java.lang.String),
+                    &[],
+                )?
                 .l()?;
             let tag = env.cast_local::<jni::objects::JString>(tag)?;
             Ok(tag.try_to_string(env)?)
