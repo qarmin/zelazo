@@ -38,6 +38,7 @@ DEFAULT_DPI = 96
 WINDOW_AT = (100, 100)
 # Windows 11 rounds a window's corners; at the client area's bottom corners the screen shows what lies behind.
 ROUNDED_CORNER = 8
+SCREEN_LAG = 10.0
 
 
 @dataclass(frozen=True)
@@ -128,14 +129,31 @@ class Editor:
         width, height = counters["width"], counters["height"]
         if self.window.client_size() != (width, height):
             fail(f"{step}: the client area is {self.window.client_size()}, the window drew {width}x{height}")
+        x, y = self.window.client_origin()
+        if not any(
+            left <= x and top <= y and x + width <= right and y + height <= bottom
+            for left, top, right, bottom in (monitor.bounds for monitor in win32.monitors())
+        ):
+            fail(
+                f"{step}: the client area at {x},{y} ({width}x{height}) is not wholly on one monitor, its pixels cannot be read"
+            )
         shown = self.window.client_pixels(width, height)
         png = base64.b64decode(self.call("screenshot")["data_base64"])
         reference_width, reference_height, reference = png_rgb.decode_rgb(png)
         if (reference_width, reference_height) != (width, height):
             fail(f"{step}: the reference is {reference_width}x{reference_height}, the window {width}x{height}")
         corner = round(ROUNDED_CORNER * self.window.dpi() / DEFAULT_DPI) if not self.window.is_maximized() else 0
-        shown = mask_bottom_corners(shown, reference, width, height, corner)
-        problem, verdict = compare(shown, reference, width * height, exact=counters["renderer"] == "cpu")
+        exact = counters["renderer"] == "cpu"
+        # The screen may lag the counted present: WARP finishes a 4K frame seconds after `present` returned, and
+        # meanwhile the compositor stretches the previous buffer over the window.
+        deadline = time.time() + SCREEN_LAG
+        while True:
+            shown = mask_bottom_corners(shown, reference, width, height, corner)
+            problem, verdict = compare(shown, reference, width * height, exact=exact)
+            if not problem or time.time() > deadline:
+                break
+            time.sleep(0.5)
+            shown = self.window.client_pixels(width, height)
         if problem:
             (self.work / f"reference-{step}.png").write_bytes(png)
             (self.work / f"shown-{step}.rgb").write_bytes(shown)
@@ -203,6 +221,7 @@ def check_run(binary: str, work: Path, run: Run) -> None:
         checks.drag_resize(editor)
         checks.minimize(editor)
         checks.maximize(editor)
+        checks.monitors(editor)
     except BaseException:
         editor.process.kill()
         raise

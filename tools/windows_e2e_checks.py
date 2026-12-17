@@ -18,12 +18,21 @@ DRAG_STEPS = 8
 DRAG_STEP_PIXELS = 25
 MIN_FRAMES_DURING_DRAG = 3
 NEW_SIZE = (900, 640)
+SCALE_EPSILON = 1e-3
+# Windows rounds a window's suggested size at a new scale to whole pixels.
+UNITS_EPSILON = 2.0
+MONITOR_MARGIN = 150
+MOVE_STEPS = 20
+# Physical pixels above the client area at 96 DPI where the title bar is (it is about 30 high).
+TITLE_BAR_GRAB = 12
+MAXIMIZED_SLACK = 16
+WINDOW_HOME = (100, 100)
 
 
 def start(editor: Editor) -> dict[str, Any]:
     counters = editor.assert_shows_reference("start")
     expected_scale = editor.window.dpi() / DEFAULT_DPI
-    if abs(counters["scale"] - expected_scale) > 1e-3:  # noqa: PLR2004 - a scale is a ratio of whole DPIs
+    if abs(counters["scale"] - expected_scale) > SCALE_EPSILON:
         fail(f"the window is laid out for a scale of {counters['scale']}, the monitor has {expected_scale}")
     if counters["render_thread"] != editor.run.thread:
         fail(f"render_thread is {counters['render_thread']}, the run asked for {editor.run.thread}")
@@ -231,3 +240,97 @@ def maximize(editor: Editor) -> None:
     editor.window.show(win32.SW_RESTORE)
     wait(lambda: editor.call("window")["width"] == editor.window.client_size()[0], "the restored size to be drawn")
     editor.assert_shows_reference("unmaximized")
+
+
+def other_monitor(editor: Editor) -> tuple[win32.Monitor, win32.Monitor] | None:
+    """The monitor the window is on and one with another scale, when the desktop has such."""
+    here = editor.window.dpi()
+    shown = [monitor for monitor in win32.monitors() if monitor.dpi == here]
+    other = [monitor for monitor in win32.monitors() if monitor.dpi != here]
+    return (shown[0], other[0]) if shown and other else None
+
+
+def scale_reached(editor: Editor, monitor: win32.Monitor) -> dict[str, Any]:
+    expected = monitor.dpi / DEFAULT_DPI
+    wait(
+        lambda: (
+            abs(editor.call("window")["scale"] - expected) < SCALE_EPSILON
+            and editor.call("window")["width"] == editor.window.client_size()[0]
+        ),
+        f"the window to be laid out for the scale {expected} of the monitor it is on",
+    )
+    return editor.settle()
+
+
+def logical_width(counters: dict[str, Any]) -> float:
+    return counters["width"] / counters["scale"]
+
+
+def middle(monitor: win32.Monitor) -> tuple[int, int]:
+    """Where to drop the grabbed title bar so the whole window lands on `monitor`: its work area's middle, high up."""
+    left, top, right, _ = monitor.work
+    return (left + right) // 2, top + MONITOR_MARGIN
+
+
+def drag_title_bar(editor: Editor, to: tuple[int, int]) -> None:
+    """Drags the window by its title bar with the mouse so that the grabbed point ends at `to`, as a user moves it."""
+    x, y = editor.window.client_origin()
+    grab = (x + editor.window.client_size()[0] // 3, y - round(TITLE_BAR_GRAB * editor.window.dpi() / DEFAULT_DPI))
+    win32.move_mouse(*grab)
+    time.sleep(0.2)
+    win32.press(down=True)
+    try:
+        for step in range(1, MOVE_STEPS + 1):
+            win32.move_mouse(
+                grab[0] + (to[0] - grab[0]) * step // MOVE_STEPS, grab[1] + (to[1] - grab[1]) * step // MOVE_STEPS
+            )
+            time.sleep(0.04)
+    finally:
+        win32.press(down=False)
+    editor.park_pointer()
+
+
+def monitors(editor: Editor) -> None:
+    """Monitors with different scales: the window moved by the program and dragged by the user between them must lay
+    itself out for the scale it is on, keep its size in layout units and show the reference frame on each; then it is
+    maximized on the other monitor. Skipped on a desktop with one scale."""
+    pair = other_monitor(editor)
+    if pair is None:
+        print("skip   monitors: every monitor has the same scale")
+        return
+    home, away = pair
+    before = editor.settle()
+    units = logical_width(before)
+
+    editor.window.place(away.work[0] + MONITOR_MARGIN, away.work[1] + MONITOR_MARGIN, *editor.window.outer_size())
+    moved = scale_reached(editor, away)
+    if abs(logical_width(moved) - units) > UNITS_EPSILON:
+        fail(f"moved to scale {moved['scale']} the window is {logical_width(moved)} units wide, it was {units}")
+    print(
+        f"ok     moved to the other monitor: scale {before['scale']} -> {moved['scale']}, still {units:.0f} units wide"
+    )
+    editor.assert_shows_reference(f"scale-{moved['scale']}")
+
+    drag_title_bar(editor, middle(home))
+    back = scale_reached(editor, home)
+    if abs(logical_width(back) - units) > UNITS_EPSILON:
+        fail(f"dragged back the window is {logical_width(back)} units wide, it was {units}")
+    print(f"ok     dragged back by the title bar: scale {back['scale']}, {logical_width(back):.0f} units wide")
+    editor.assert_shows_reference("dragged-back")
+
+    drag_title_bar(editor, middle(away))
+    dragged = scale_reached(editor, away)
+    print(f"ok     dragged across again: scale {dragged['scale']}, {logical_width(dragged):.0f} units wide")
+    editor.assert_shows_reference("dragged-across")
+
+    editor.window.show(win32.SW_MAXIMIZE)
+    wait(editor.window.is_maximized, "the window to maximize on the other monitor")
+    work_width = away.work[2] - away.work[0]
+    wait(lambda: editor.call("window")["width"] >= work_width - MAXIMIZED_SLACK, "the maximized width to be drawn")
+    editor.assert_shows_reference("maximized-on-other-monitor")
+    editor.window.show(win32.SW_RESTORE)
+    wait(lambda: not editor.window.is_maximized(), "the window to come back from maximized")
+
+    editor.window.place(*WINDOW_HOME, *editor.window.outer_size())
+    scale_reached(editor, home)
+    editor.assert_shows_reference("home-again")

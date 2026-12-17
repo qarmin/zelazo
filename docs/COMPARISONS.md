@@ -392,7 +392,7 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 | platform | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
 | --- | --- | --- | --- | --- |
 | Linux x86_64 and aarch64 (X11, Wayland) | yes (real window tests under Xvfb and Weston, qemu aarch64) | yes | yes | yes |
-| Windows 10 and 11 (MSVC) | yes (CI with tests on WARP; a real window test on the desktop with DirectX 12, Vulkan, GL, WARP and the CPU: Unicode and AltGr input, the clipboard, wheel, a dragged border, minimize, maximize, the file chooser; glow has no WGL context, so it is refused there) | yes | yes | yes |
+| Windows 10 and 11 (MSVC) | yes (CI with tests on WARP; a real window test on the desktop with DirectX 12, Vulkan, GL, WARP and the CPU: Unicode, AltGr and dead keys, the clipboard, wheel, a dragged border, minimize, maximize, monitors at 100% and 150% with the window moved and dragged between them, the file chooser; glow has no WGL context, so it is refused there) | yes | yes | yes |
 | macOS | no (unverified; no OpenGL context there, only wgpu and the CPU renderer) | yes | yes | yes |
 | web, mobile, microcontrollers | no (desktop first) | partial (web, mobile) | partial (web) | yes |
 

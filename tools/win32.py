@@ -6,6 +6,7 @@ screen shows. Windows only; the process is made per-monitor DPI aware first, so 
 import ctypes
 import time
 from ctypes import wintypes
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -21,6 +22,7 @@ def last_error() -> int:
 user32 = _library("user32")
 gdi32 = _library("gdi32")
 kernel32 = _library("kernel32")
+shcore = _library("shcore")
 
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
@@ -118,6 +120,9 @@ SIGNATURES: list[tuple[Any, Any, list[Any]]] = [
     (user32.GetClientRect, wintypes.BOOL, [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]),
     (user32.GetWindowRect, wintypes.BOOL, [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]),
     (user32.GetDpiForWindow, wintypes.UINT, [wintypes.HWND]),
+    (user32.EnumDisplayMonitors, wintypes.BOOL, [wintypes.HDC, ctypes.c_void_p, ctypes.c_void_p, wintypes.LPARAM]),
+    (user32.GetMonitorInfoW, wintypes.BOOL, [wintypes.HMONITOR, ctypes.c_void_p]),
+    (shcore.GetDpiForMonitor, ctypes.c_long, [wintypes.HMONITOR, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]),
     (
         user32.SetWindowPos,
         wintypes.BOOL,
@@ -240,6 +245,55 @@ def wheel(delta: int) -> None:
     time.sleep(0.03)
 
 
+class MonitorInfo(ctypes.Structure):
+    _fields_ = (
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    )
+
+
+@dataclass(frozen=True)
+class Monitor:
+    """A monitor in physical pixels of the virtual desktop, with its work area (without the taskbar) and its DPI."""
+
+    bounds: tuple[int, int, int, int]
+    work: tuple[int, int, int, int]
+    dpi: int
+    primary: bool
+
+
+MonitorEnumProc = ctypes.WINFUNCTYPE(  # pyrefly: ignore[missing-attribute]
+    wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+)
+MDT_EFFECTIVE_DPI = 0
+MONITORINFOF_PRIMARY = 1
+
+
+def monitors() -> list[Monitor]:
+    found: list[Monitor] = []
+
+    def visit(handle: int, _dc: int, _rect: Any, _data: int) -> bool:
+        info = MonitorInfo(cbSize=ctypes.sizeof(MonitorInfo))
+        user32.GetMonitorInfoW(handle, ctypes.byref(info))
+        dpi_x, dpi_y = ctypes.c_uint(), ctypes.c_uint()
+        shcore.GetDpiForMonitor(handle, MDT_EFFECTIVE_DPI, ctypes.byref(dpi_x), ctypes.byref(dpi_y))
+        bounds, work = info.rcMonitor, info.rcWork
+        found.append(
+            Monitor(
+                (bounds.left, bounds.top, bounds.right, bounds.bottom),
+                (work.left, work.top, work.right, work.bottom),
+                dpi_x.value,
+                bool(info.dwFlags & MONITORINFOF_PRIMARY),
+            )
+        )
+        return True
+
+    user32.EnumDisplayMonitors(None, None, MonitorEnumProc(visit), 0)
+    return found
+
+
 class Window:
     def __init__(self, hwnd: int) -> None:
         self.hwnd = hwnd
@@ -311,6 +365,10 @@ class Window:
         rect = wintypes.RECT()
         user32.GetWindowRect(self.hwnd, ctypes.byref(rect))
         return rect.left, rect.top, rect.right, rect.bottom
+
+    def outer_size(self) -> tuple[int, int]:
+        left, top, right, bottom = self.outer()
+        return right - left, bottom - top
 
     def dpi(self) -> int:
         return user32.GetDpiForWindow(self.hwnd)
