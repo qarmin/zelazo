@@ -3415,6 +3415,7 @@ name = "zelazo-example-android-gallery"
 version = "0.1.0"
 dependencies = [
  "log",
+ "zelazo-android",
  "zelazo-example-gallery",
  "zelazo-protocol",
  "zelazo-shell",

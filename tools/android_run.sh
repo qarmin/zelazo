@@ -2,6 +2,8 @@
 # Deploys the Android gallery (tools/android_gallery) and starts it, then saves a screenshot to tmp/screens/android.png.
 #   tools/android_run.sh              to the connected device (adb); when none is connected, boots the AVD `zelazo`
 #   tools/android_run.sh --emulator   always the emulator (headless, needs /dev/kvm; leave it with `adb emu kill`)
+#   tools/android_run.sh --debug       the unoptimized build (fast to build, several times slower to run: not for judging
+#                                      how scrolling feels); the default is the optimized `phone` profile
 # Only the ABI of the target is built. ANDROID_SERIAL picks one of several devices. Logs: tmp/logs/android/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,13 +18,13 @@ PACKAGE=dev.zelazo.gallery
 mkdir -p tmp/logs/android tmp/screens
 
 connected() { [[ -n "$(adb devices | awk 'NR > 1 && $2 == "device"')" ]]; }
-if [[ "${1:-}" == --emulator ]] && ! adb devices | grep -q '^emulator-.*device$'; then
+if [[ " $* " == *" --emulator "* ]] && ! adb devices | grep -q '^emulator-.*device$'; then
     setsid nohup "${ANDROID_HOME}/emulator/emulator" -avd zelazo -no-window -no-audio -no-snapshot -gpu swiftshader_indirect \
         > tmp/logs/android/emulator.log 2>&1 &
     adb wait-for-device
-elif [[ "${1:-}" != --emulator ]] && ! connected; then
+elif [[ " $* " != *" --emulator "* ]] && ! connected; then
     echo "no device connected, booting the emulator" >&2
-    exec "$0" --emulator
+    exec "$0" --emulator "$@"
 fi
 until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do sleep 3; done
 
@@ -34,10 +36,19 @@ case "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" in
     *) echo "unknown ABI" >&2; exit 1 ;;
 esac
 echo "building for ${TARGET}" >&2
-(cd tools/android_gallery && cargo apk build --lib --target "${TARGET}")
-APK=tools/android_gallery/target/debug/apk/zelazo-gallery.apk
+PROFILE=phone
+KEYSTORE=tmp/android/phone.keystore
+if [[ ! -f "${KEYSTORE}" ]]; then
+    mkdir -p tmp/android
+    keytool -genkeypair -keystore "${KEYSTORE}" -storepass android -keypass android -alias zelazo -keyalg RSA -keysize 2048 \
+        -validity 10000 -dname "CN=zelazo test build" >&2
+fi
+for arg in "$@"; do [[ "${arg}" == --debug ]] && PROFILE=dev; done
+(cd tools/android_gallery && cargo apk build --lib --target "${TARGET}" --profile "${PROFILE}")
+APK=tools/android_gallery/target/$([[ "${PROFILE}" == dev ]] && echo debug || echo "${PROFILE}")/apk/zelazo-gallery.apk
 ls -lh "${APK}" >&2
-adb install -r "${APK}"
+# A build signed with another key (debug against phone) cannot update the installed one: it is removed first.
+adb install -r "${APK}" || { adb uninstall "${PACKAGE}" >/dev/null; adb install "${APK}"; }
 adb logcat -c
 adb shell am start -n "${PACKAGE}/android.app.NativeActivity"
 sleep 8

@@ -8,6 +8,7 @@
 mod activity;
 mod bars;
 mod clipboard;
+mod device;
 mod error;
 mod insets;
 mod intents;

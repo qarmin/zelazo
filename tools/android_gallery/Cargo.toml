@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 log = "0.4.35"
 zelazo-example-gallery = { path = "../../examples/gallery", version = "0.1.0" }
+zelazo-android = { path = "../../crates/zelazo-android", version = "0.1.0" }
 zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
 zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", features = ["android"] }
 
@@ -21,6 +22,12 @@ zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", features
 package = "dev.zelazo.gallery"
 build_targets = ["aarch64-linux-android", "x86_64-linux-android"]
 apk_name = "zelazo-gallery"
+
+# A throwaway key for sideloading a test build, made by tools/android_run.sh into tmp/ (the password is the public
+# convention of Android's debug key, not a secret).
+[package.metadata.android.signing.phone]
+path = "../../tmp/android/phone.keystore"
+keystore_password = "android"
 
 [package.metadata.android.sdk]
 min_sdk_version = 26
@@ -40,3 +47,15 @@ opt-level = 1
 
 [[package.metadata.android.uses_permission]]
 name = "android.permission.VIBRATE"
+
+# For a real phone: optimized (the debug build is several times slower and shows as a view that lags behind the
+# finger). A profile of its own, since cargo-apk signs `release` only with a keystore configured in this file, and
+# any other profile with the debug key.
+[profile.phone]
+inherits = "release"
+opt-level = 3
+debug = 0
+strip = "symbols"
+codegen-units = 16
+lto = false
+panic = "unwind"
