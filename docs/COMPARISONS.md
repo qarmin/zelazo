@@ -108,7 +108,7 @@ A common pattern that works regardless of framework (from large device and libra
 | tree | ✓ `tree_view` | a third-party project | none | no std | gpui-component | none |
 | tabs, dialog, context menu, menu bar, tooltips | ✓ | partly (Window, Modal, Menu) | no tabs or dialog | ✓ | gpui-component | none |
 | dock (tabs movable between groups) | ✓ `dock` | `egui_dock`, `egui_tiles` | `pane_grid` | none | gpui-component | none |
-| date_picker, color_picker | ✓ | ✓ colour, no date in the core | none | ✓ DatePicker, TimePicker | gpui-component | none |
+| date_picker, time_picker, color_picker | ✓ (`time_picker`: boards of hour and minute buttons) | ✓ colour, no date in the core | none | ✓ DatePicker, TimePicker | gpui-component | none |
 | charts | ✓ `line_chart`, `bar_chart` | `egui_plot` | `canvas` | none | none | none |
 | video (many streams, YUV on GPU) | ✓ `zelazo-video` (RGBA, NV12, I420) | RGBA image | `image::Handle` (drops frames) or own `shader` | `Image` | `img` | Linux: byte upload only |
 | split view | ✓ | yes | `pane_grid` | none | gpui-component | none |

@@ -22,10 +22,10 @@ use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorInput, ColorPickerState, Date, DateInput, DatePickerState, DockInput, DockState, DropdownInput,
     DropdownState, ElementExt, MenuBarInput, MenuBarState, Series, Snack, SnackEnd, SnackbarInput, Snackbars,
-    SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState, TreeInput, TreeRow, TreeState, ZoomInput,
-    ZoomState, bar_chart, button, card, checkbox, color_picker, column, date_picker, dropdown, flatten_tree,
-    line_chart, link, muted, pager, progress_bar, radio_group, row, slider, snackbar, spin_box, split_view, switch,
-    table, tabs, text_input, tree_view, with_tooltip,
+    SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput,
+    TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, card, checkbox, color_picker, column, date_picker,
+    dropdown, flatten_tree, line_chart, link, muted, pager, progress_bar, radio_group, row, slider, snackbar, spin_box,
+    split_view, switch, table, tabs, text_input, time_picker, tree_view, with_tooltip,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -48,6 +48,7 @@ pub enum Msg {
     Name(String),
     Volume(f64),
     Date(DateInput),
+    Time(TimeInput),
     Color(ColorInput),
     Table(TableInput),
     Tree(TreeInput),
@@ -77,6 +78,7 @@ pub struct Gallery {
     pub name: String,
     pub volume: f64,
     pub date: DatePickerState,
+    pub time: TimePickerState,
     pub color: ColorPickerState,
     pub table: TableState,
     pub folders: Vec<Folder>,
@@ -139,6 +141,7 @@ impl Gallery {
             name: String::new(),
             volume: 40.0,
             date: DatePickerState::new(today),
+            time: TimePickerState::default(),
             color: ColorPickerState::new(Color::rgb(0, 229, 255)),
             table: TableState::new(vec![
                 TableColumn::new("planet", "Planet", 120.0),
@@ -260,6 +263,7 @@ impl Gallery {
                         .selected(self.date.selected)
                         .build(Msg::Date),
                     color_picker(cx, "color", "Color", &self.color, Msg::Color),
+                    time_picker(cx, "time", "Time", self.time.time).build(Msg::Time),
                 ],
             )
             .layout(LayoutStyle {
@@ -478,6 +482,7 @@ impl App for Gallery {
             Msg::Name(name) => self.name = name,
             Msg::Volume(volume) => self.volume = volume,
             Msg::Date(input) => drop(self.date.apply(input)),
+            Msg::Time(input) => self.time.apply(input),
             Msg::Color(input) => drop(self.color.apply(input)),
             Msg::Table(input) => drop(self.table.apply(input)),
             Msg::Tree(input) => {
