@@ -43,6 +43,7 @@ pub trait Driven {
     fn select_window(&mut self, id: WindowId) -> bool;
     fn close_window(&mut self, id: WindowId) -> bool;
     fn set_window_size(&mut self, width: f32, height: f32) -> bool;
+    fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool;
     fn viewports_ask_for_a_view(&self, viewports: &LaidSizes) -> bool;
     fn set_viewports(&mut self, viewports: LaidSizes) -> bool;
     fn measured(&self) -> Vec<NodeKey>;
@@ -167,6 +168,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_window_size(&mut self, width: f32, height: f32) -> bool {
         Self::set_window_size(self, width, height)
+    }
+
+    fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
+        Self::set_safe_area(self, area)
     }
 
     fn close_window(&mut self, id: WindowId) -> bool {

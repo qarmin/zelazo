@@ -3380,6 +3380,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zelazo-android"
+version = "0.1.0"
+dependencies = [
+ "android-activity",
+ "jni",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "zelazo-app"
 version = "0.1.0"
 dependencies = [
@@ -3540,6 +3550,7 @@ dependencies = [
  "thiserror 2.0.21",
  "web-time",
  "winit",
+ "zelazo-android",
  "zelazo-app",
  "zelazo-film",
  "zelazo-gpu",

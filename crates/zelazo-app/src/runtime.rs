@@ -438,6 +438,19 @@ impl<A: App> Runtime<A> {
         true
     }
 
+    /// Tells the runtime what the system covers at the edges of the main window, in units of layout (see
+    /// [`ViewCx::safe_area`]). A view that read it is built again. Returns whether anything changed.
+    pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
+        if !self.cx.set_safe_area(area) {
+            return false;
+        }
+        if self.cx.reads_window_size() {
+            self.cx.forget_memos();
+            self.rebuild();
+        }
+        true
+    }
+
     /// The window is closing: gives the application its last word, once (see [`App::on_close`]).
     pub fn close(&mut self) {
         self.app.on_close();

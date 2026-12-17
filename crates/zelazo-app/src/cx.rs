@@ -193,7 +193,8 @@ pub struct ViewCx {
     visible: Arc<Mutex<BTreeMap<NodeKey, std::ops::Range<usize>>>>,
     still: bool,
     window: (f32, f32),
-    /// Set once a view asks for the window size: only then does a resize build it again.
+    safe_area: zelazo_ir::Edges<f32>,
+    /// Set once a view asks for the window size or the safe area: only then does a change build it again.
     window_read: Arc<AtomicBool>,
 }
 
@@ -238,6 +239,7 @@ impl ViewCx {
             visible: Arc::default(),
             still: false,
             window: (0.0, 0.0),
+            safe_area: zelazo_ir::Edges::all(0.0),
             window_read: Arc::default(),
         }
     }

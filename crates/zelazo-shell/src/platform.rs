@@ -79,6 +79,13 @@ impl Default for SystemPlatform {
 
 impl Platform for SystemPlatform {
     fn clipboard_text(&mut self) -> Option<String> {
+        #[cfg(target_os = "android")]
+        if let Some(android) = zelazo_android::Android::current() {
+            match android.clipboard_text() {
+                Ok(text) => return text.filter(|text| !text.is_empty()),
+                Err(error) => log::warn!("clipboard: {error}"),
+            }
+        }
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
             #[cfg(all(feature = "clipboard", not(target_os = "android")))]
@@ -120,6 +127,13 @@ impl Platform for SystemPlatform {
     }
 
     fn set_clipboard_text(&mut self, text: &str) {
+        #[cfg(target_os = "android")]
+        if let Some(android) = zelazo_android::Android::current() {
+            match android.set_clipboard_text(text) {
+                Ok(()) => return,
+                Err(error) => log::warn!("clipboard: {error}"),
+            }
+        }
         #[cfg(all(feature = "clipboard", not(target_os = "android")))]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
         #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]

@@ -36,6 +36,7 @@ mod next_frame;
 mod pacing;
 mod paint;
 mod resize;
+mod safe_area;
 mod visibility;
 mod windowing;
 use web_time::Instant;
@@ -80,6 +81,11 @@ struct Handler<A: App> {
     /// `Runtime::hold_timers`).
     redraw_pending: bool,
     cursor: Cursor,
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(dead_code, reason = "only Android covers part of the window")
+    )]
+    safe_area: zelazo_ir::Edges<f32>,
     failure: Option<ShellError>,
     proxy: EventLoopProxy<ShellEvent>,
     /// Control requests that arrived while a frame was with the render thread. They are answered after its
@@ -278,6 +284,16 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         }
     }
 
+    /// Android destroys the window's surface when the screen goes off or the app leaves the screen; what draws into it
+    /// must be gone before that, and `resumed` makes it again.
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        if cfg!(target_os = "android") {
+            self.release_timers();
+            self.gfx = None;
+            self.stale = true;
+        }
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, winit: WindowId, event: WindowEvent) {
         match self.window_of(winit) {
             Some(zelazo_ir::WindowId::MAIN) | None => {
@@ -340,6 +356,9 @@ impl Shell {
     #[cfg(target_os = "android")]
     pub fn for_android(app: winit::platform::android::activity::AndroidApp) -> Result<Self, ShellError> {
         use winit::platform::android::EventLoopBuilderExtAndroid;
+        if let Err(error) = zelazo_android::Android::init(&app) {
+            log::warn!("the Java side of Android is not available: {error}");
+        }
         Self::from_builder(EventLoop::<ShellEvent>::with_user_event().with_android_app(app))
     }
 
@@ -473,6 +492,7 @@ impl Shell {
             stale: true,
             redraw_pending: false,
             cursor: Cursor::Arrow,
+            safe_area: zelazo_ir::Edges::all(0.0),
             failure: None,
             place_id: zelazo_ir::WindowId::MAIN,
             places: Vec::new(),

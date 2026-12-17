@@ -483,7 +483,10 @@ impl App for Gallery {
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
                 gap: cx.space(Space::Md),
-                padding: zelazo_ir::Edges::symmetric(cx.space(Space::Sm), cx.space(Space::Lg)),
+                padding: padded_by_system(
+                    zelazo_ir::Edges::symmetric(cx.space(Space::Sm), cx.space(Space::Lg)),
+                    cx,
+                ),
                 ..LayoutStyle::default()
             })
             .with_children([
@@ -491,5 +494,16 @@ impl App for Gallery {
                 Self::theme_bar(cx),
             ])
             .with_children(snackbar(cx, &self.snacks, Msg::Snack))
+    }
+}
+
+/// `padding` and, on top of it, what the system covers at the edges of the window (Android's bars).
+fn padded_by_system(padding: zelazo_ir::Edges<f32>, cx: &ViewCx) -> zelazo_ir::Edges<f32> {
+    let covered = cx.safe_area();
+    zelazo_ir::Edges {
+        top: padding.top + covered.top,
+        right: padding.right + covered.right,
+        bottom: padding.bottom + covered.bottom,
+        left: padding.left + covered.left,
     }
 }

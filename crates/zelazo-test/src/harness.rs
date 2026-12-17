@@ -101,6 +101,8 @@ pub struct HarnessCore {
     pub(crate) height: u32,
     /// Physical pixels per unit of layout.
     pub(crate) scale: f32,
+    /// What the system covers at the edges of the window, in physical pixels (`set_safe_area`).
+    pub(crate) safe_area: zelazo_ir::Edges<f32>,
     pub(crate) text: SharedText,
     pub(crate) renderer: CpuRenderer,
     pub(crate) assets: HarnessAssets,
@@ -175,6 +177,7 @@ impl HarnessCore {
             width: 800,
             height: 600,
             scale: 1.0,
+            safe_area: zelazo_ir::Edges::all(0.0),
             renderer: CpuRenderer::new(text.clone()),
             text,
             assets: HarnessAssets {
@@ -238,6 +241,12 @@ impl HarnessCore {
             self.rendered = None;
             self.dirty = true;
         }
+    }
+
+    /// Tells the application what the system covers at the edges of the window, in physical pixels (`ViewCx::safe_area`
+    /// gets it in units of layout).
+    pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) {
+        self.safe_area = area;
     }
 
     /// The window as on a display with `scale` physical pixels per unit of layout: the frame keeps its size in
@@ -471,6 +480,13 @@ impl HarnessCore {
             self.dirty |= self
                 .runtime
                 .set_window_size(self.width as f32 / scale, self.height as f32 / scale);
+            let area = self.safe_area;
+            self.dirty |= self.runtime.set_safe_area(zelazo_ir::Edges {
+                top: area.top / scale,
+                right: area.right / scale,
+                bottom: area.bottom / scale,
+                left: area.left / scale,
+            });
         }
         if self.flight.is_some() {
             self.fly()?;
