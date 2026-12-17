@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Deploys the Android gallery (tools/android_gallery) and starts it, then saves a screenshot to tmp/screens/android.png.
+# Deploys the Android gallery (tools/android_gallery) and starts it, then follows its log (also saved to
+# tmp/logs/android/logcat.txt) until Ctrl+C; with --detach it saves a screenshot to tmp/screens/android.png and returns.
 #   tools/android_run.sh              to the connected device (adb); when none is connected, boots the AVD `zelazo`
 #   tools/android_run.sh --emulator   always the emulator (headless, needs /dev/kvm; leave it with `adb emu kill`)
+#   tools/android_run.sh --detach     start and return (`just androidd`)
 #   tools/android_run.sh --debug       the unoptimized build (fast to build, several times slower to run: not for judging
 #                                      how scrolling feels); the default is the optimized `phone` profile
 # Only the ABI of the target is built. ANDROID_SERIAL picks one of several devices. Logs: tmp/logs/android/.
@@ -50,8 +52,20 @@ ls -lh "${APK}" >&2
 # A build signed with another key (debug against phone) cannot update the installed one: it is removed first.
 adb install -r "${APK}" || { adb uninstall "${PACKAGE}" >/dev/null; adb install "${APK}"; }
 adb logcat -c
-adb shell am start -n "${PACKAGE}/android.app.NativeActivity"
-sleep 8
-adb exec-out screencap -p > tmp/screens/android.png
-adb logcat -d | grep -E "RustStdoutStderr|panic|FATAL" | tail -30 > tmp/logs/android/logcat.txt || true
-echo "screenshot: tmp/screens/android.png, logcat: tmp/logs/android/logcat.txt"
+adb shell am start -n "${PACKAGE}/android.app.NativeActivity" >&2
+if [[ " $* " == *" --detach "* ]]; then
+    sleep 8
+    adb exec-out screencap -p > tmp/screens/android.png
+    adb logcat -d | grep -E "RustStdoutStderr|panic|FATAL" | tail -30 > tmp/logs/android/logcat.txt || true
+    echo "screenshot: tmp/screens/android.png, logcat: tmp/logs/android/logcat.txt"
+    exit 0
+fi
+APP_PID=""
+for _ in $(seq 20); do
+    APP_PID="$(adb shell pidof "${PACKAGE}" | tr -d '\r')" && [[ -n "${APP_PID}" ]] && break
+    sleep 0.5
+done
+[[ -n "${APP_PID}" ]] || { echo "the app did not start" >&2; adb logcat -d | grep -E "panic|FATAL" | tail -30; exit 1; }
+echo "following the log of pid ${APP_PID} (saved to tmp/logs/android/logcat.txt), Ctrl+C to stop" >&2
+trap 'exit 0' INT TERM
+adb logcat -v time --pid="${APP_PID}" | tee tmp/logs/android/logcat.txt

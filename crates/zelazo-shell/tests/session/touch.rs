@@ -134,3 +134,17 @@ fn a_touch_the_system_takes_away_in_the_middle_of_a_pan_leaves_the_list_where_it
     assert_eq!(offset, 20.0, "no further than the finger took it");
     assert_eq!(session.next_timer_ms(), None, "and no glide");
 }
+
+#[test]
+fn a_finger_on_a_scrolling_list_lights_nothing_up_before_it_is_known_to_be_a_tap() {
+    let mut session = session();
+    let (x, y) = center(&mut session, "list");
+    session.touch(1, Finger::Down, (x, y), 1000);
+    session.touch(1, Finger::Moved, (x, y - 3.0), 1010);
+    let ui = session.harness().runtime().ui();
+    assert_eq!((ui.hover.as_ref(), ui.pressed.as_ref()), (None, None));
+    session.touch(1, Finger::Moved, (x, y - 40.0), 1020);
+    session.touch(1, Finger::Up, (x, y - 40.0), 1030);
+    let ui = session.harness().runtime().ui();
+    assert_eq!((ui.hover.as_ref(), ui.pressed.as_ref()), (None, None));
+}

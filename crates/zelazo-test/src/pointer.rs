@@ -73,7 +73,13 @@ impl HarnessCore {
     }
 
     pub(crate) fn sync_pointer(&mut self) {
-        let (hover, pressed) = (self.tracker.hover().cloned(), self.tracker.pressed().cloned());
+        // A finger that may still turn into a pan shows neither hover nor press: scrolling must not light rows up.
+        let undecided = self.pan_undecided();
+        let (hover, pressed) = if undecided {
+            (None, None)
+        } else {
+            (self.tracker.hover().cloned(), self.tracker.pressed().cloned())
+        };
         let now = self.runtime.clock().now_ms();
         let pointer = match (&hover, self.pointer) {
             (Some(key), Some(point)) if self.runtime.view_reads_pointer_over(key) => self.local(key, point).ok(),

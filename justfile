@@ -175,6 +175,11 @@ cross-wasm:
 android *args:
     tools/timed.sh android tools/android_run.sh {{args}}
 
+# the same, but starts the app and returns (screenshot in tmp/screens/android.png)
+[group('cross')]
+androidd *args:
+    tools/timed.sh androidd tools/android_run.sh --detach {{args}}
+
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]
 test-aarch64:

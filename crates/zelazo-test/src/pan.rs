@@ -277,6 +277,15 @@ impl HarnessCore {
         Ok(Some((key, value)))
     }
 
+    /// A finger is down in a box that scrolls and has not moved far enough to tell a pan from a tap.
+    pub(crate) fn pan_undecided(&self) -> bool {
+        self.drag_scroll
+            && self
+                .pan
+                .as_ref()
+                .is_some_and(|pan| !pan.moving && self.panned_box_under(pan.from))
+    }
+
     fn panned_box_under(&self, point: Point) -> bool {
         self.hit_layout().is_some_and(|layout| {
             let root = self.runtime.node();
