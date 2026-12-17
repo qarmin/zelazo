@@ -6,7 +6,7 @@ fn named(key: NamedKey) -> Option<Key> {
         NamedKey::Tab => Key::Tab,
         NamedKey::Enter => Key::Enter,
         NamedKey::Space => Key::Space,
-        NamedKey::Escape => Key::Escape,
+        NamedKey::Escape | NamedKey::BrowserBack => Key::Escape,
         NamedKey::ArrowUp => Key::Up,
         NamedKey::ArrowDown => Key::Down,
         NamedKey::ArrowLeft => Key::Left,
