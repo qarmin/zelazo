@@ -26,6 +26,36 @@ pub trait Platform {
     fn share_text(&mut self, _text: &str) {}
 }
 
+/// The operating system the program was built for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Os {
+    Linux,
+    Windows,
+    MacOs,
+    Android,
+    Web,
+    Other,
+}
+
+impl Os {
+    /// The target of this build; what a widget needs to follow the habits of the system (the order of dialog buttons).
+    pub const fn current() -> Self {
+        if cfg!(target_os = "android") {
+            Self::Android
+        } else if cfg!(target_os = "linux") {
+            Self::Linux
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_arch = "wasm32") {
+            Self::Web
+        } else {
+            Self::Other
+        }
+    }
+}
+
 /// Touch feedback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Haptic {
