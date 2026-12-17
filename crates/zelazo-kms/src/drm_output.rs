@@ -8,11 +8,14 @@ use drm::{
     control::{Device as ControlDevice, connector, crtc, dumbbuffer::DumbBuffer, framebuffer},
 };
 
-use crate::error::KmsError;
+use crate::{
+    blit::{self, PixelFormat, Target},
+    error::KmsError,
+    rotation::Rotation,
+};
 
 const BITS_PER_PIXEL: u32 = 32;
 const COLOR_DEPTH: u32 = 24;
-const BYTES_PER_PIXEL: usize = 4;
 
 struct Card(File);
 
@@ -26,7 +29,7 @@ impl drm::Device for Card {}
 impl ControlDevice for Card {}
 
 /// One output of a DRM device showing one dumb buffer in the connector's preferred mode.
-pub struct Display {
+pub struct DrmOutput {
     card: Card,
     buffer: Option<DumbBuffer>,
     framebuffer: framebuffer::Handle,
@@ -36,7 +39,7 @@ pub struct Display {
     size: (u32, u32),
 }
 
-impl Display {
+impl DrmOutput {
     pub fn open(path: &str) -> Result<Self, KmsError> {
         let file = OpenOptions::new()
             .read(true)
@@ -92,36 +95,36 @@ impl Display {
         self.size
     }
 
-    /// Copies RGBA rows `rows` of a frame of this display's size into the scanout buffer as XRGB.
-    pub fn present(&mut self, rgba: &[u8], rows: std::ops::Range<usize>) -> Result<(), KmsError> {
+    pub fn describe(&self) -> String {
+        format!("DRM/KMS {}x{}, one XRGB8888 dumb buffer", self.size.0, self.size.1)
+    }
+
+    /// Copies rows `rows` of an RGBA frame of `app` size into the scanout buffer, turned by `rotation`.
+    pub fn present(
+        &mut self,
+        rgba: &[u8],
+        app: (usize, usize),
+        rows: std::ops::Range<usize>,
+        rotation: Rotation,
+    ) -> Result<(), KmsError> {
         let Some(buffer) = self.buffer.as_mut() else {
             return Ok(());
         };
         let pitch = drm::buffer::Buffer::pitch(buffer) as usize;
-        let width = self.size.0 as usize;
+        let size = (self.size.0 as usize, self.size.1 as usize);
         let mut mapping = self.card.map_dumb_buffer(buffer).map_err(KmsError::Display)?;
-        for row in rows {
-            let (Some(from), Some(to)) = (
-                rgba.get(row * width * BYTES_PER_PIXEL..(row + 1) * width * BYTES_PER_PIXEL),
-                mapping.get_mut(row * pitch..row * pitch + width * BYTES_PER_PIXEL),
-            ) else {
-                continue;
-            };
-            for (target, source) in to
-                .as_chunks_mut::<BYTES_PER_PIXEL>()
-                .0
-                .iter_mut()
-                .zip(from.as_chunks::<BYTES_PER_PIXEL>().0)
-            {
-                let rgba = u32::from_le_bytes(*source);
-                *target = ((rgba & 0xff) << 16 | rgba & 0xff00 | (rgba >> 16) & 0xff).to_le_bytes();
-            }
-        }
+        let mut target = Target {
+            pixels: &mut mapping,
+            pitch,
+            size,
+            format: PixelFormat::XRGB,
+        };
+        blit::copy(&mut target, rgba, app, rows, rotation);
         Ok(())
     }
 }
 
-impl Drop for Display {
+impl Drop for DrmOutput {
     fn drop(&mut self) {
         if let Some(saved) = &self.saved {
             let restored = self.card.set_crtc(
