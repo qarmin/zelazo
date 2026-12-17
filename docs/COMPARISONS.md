@@ -356,6 +356,7 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 
 | feature | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
 | --- | --- | --- | --- | --- |
+| rich text (bold, italic, code, links in one paragraph) | partial (`rich_text`: words as nodes in a wrapping row; no selection across words) | partial (`RichText`) | partial (`rich_text`) | yes (`StyledText`) |
 | shaping, wrapping, bidi, right-to-left areas | yes (parley, harfrust) | partial (no bidi) | yes (cosmic-text) | yes |
 | ellipsis, line limit, clipping, ink drawn past the box | yes | partial (truncate) | partial (no ellipsis) | yes (`elide`) |
 | variable fonts, italic, system font fallback (CJK, symbols), own fonts | yes | partial | partial (bold needs a static Bold file) | ? |

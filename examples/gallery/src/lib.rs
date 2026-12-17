@@ -21,11 +21,11 @@ pub use zelazo_shell::cli::CliError;
 use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorInput, ColorPickerState, Date, DateInput, DatePickerState, DockInput, DockState, DropdownInput,
-    DropdownState, ElementExt, MenuBarInput, MenuBarState, Series, Snack, SnackEnd, SnackbarInput, Snackbars,
+    DropdownState, ElementExt, MenuBarInput, MenuBarState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, Span,
     SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput,
     TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, card, checkbox, color_picker, column, date_picker,
-    dropdown, flatten_tree, line_chart, link, muted, pager, progress_bar, radio_group, row, slider, snackbar, spin_box,
-    split_view, switch, table, tabs, text_input, time_picker, tree_view, with_tooltip,
+    dropdown, flatten_tree, line_chart, link, muted, pager, progress_bar, radio_group, rich_text, row, slider,
+    snackbar, spin_box, split_view, switch, table, tabs, text_input, time_picker, tree_view, with_tooltip,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -199,6 +199,30 @@ impl Gallery {
                     link("reset", "reset", Msg::ResetPresses),
                 ],
             ),
+            rich_text(
+                cx,
+                "rich",
+                &[
+                    Span::plain("One paragraph with "),
+                    Span::strong("bold"),
+                    Span::plain(", "),
+                    Span::emphasis("italic"),
+                    Span::plain(" and "),
+                    Span::code("code"),
+                    Span::plain(" words, and a "),
+                    Span::link("link that wraps with the text", Msg::ResetPresses),
+                    Span::plain(". It flows over lines as one text."),
+                ],
+            )
+            .layout(LayoutStyle {
+                direction: FlexDirection::Row,
+                wrap: true,
+                size: zelazo_ir::Size {
+                    width: Dimension::Px(fit::width(cx, 360.0)),
+                    height: Dimension::Auto,
+                },
+                ..LayoutStyle::default()
+            }),
             dropdown(
                 cx,
                 "fruit",

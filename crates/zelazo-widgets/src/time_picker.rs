@@ -12,7 +12,7 @@ use crate::{
 };
 
 const HOURS: u8 = 24;
-const HOUR_COLUMNS: usize = 6;
+const HOUR_COLUMNS: usize = 8;
 const MINUTE_COLUMNS: usize = 6;
 const DEFAULT_MINUTE_STEP: u8 = 5;
 const MINUTES: u8 = 60;
