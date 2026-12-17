@@ -155,8 +155,11 @@ impl Switch<'_> {
     pub fn build<Msg>(self) -> Element<Msg> {
         let (track_fill, thumb_fill) = match (self.on, self.disabled) {
             (true, false) => (color::ACCENT, color::ON_ACCENT),
-            (false, _) => (color::SURFACE_VARIANT, color::ON_SURFACE_MUTED),
+            (false, false) => (color::SURFACE_VARIANT, color::ON_SURFACE_MUTED),
             (true, true) => (color::BORDER, color::ON_SURFACE_MUTED),
+            // The theme turns a disabled node's `on_surface` into its muted `-disabled` color; `border` there would
+            // become the track's own color and the thumb would vanish.
+            (false, true) => (color::SURFACE_VARIANT, color::ON_SURFACE),
         };
         let justify = if self.on { Justify::End } else { Justify::Start };
         let sizes = self.cx.controls();
