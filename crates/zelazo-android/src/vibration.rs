@@ -9,6 +9,7 @@ use crate::{activity::Android, error::AndroidError};
 
 const VIBRATOR_SERVICE: &str = "vibrator";
 const DEFAULT_AMPLITUDE: i32 = -1;
+const HAPTIC_VIRTUAL_KEY: i32 = 1;
 
 impl Android {
     /// Vibrates for `duration` (a short tick of 10-20 ms works as touch feedback). Needs `android.permission.VIBRATE`
@@ -34,6 +35,36 @@ impl Android {
                 jni_str!("vibrate"),
                 jni_sig!((effect: android.os.VibrationEffect) -> void),
                 &[JValue::Object(&effect)],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// System touch feedback (the virtual key tick) on the activity's decor view; needs no permission and respects the
+    /// user's touch feedback setting.
+    pub fn haptic_tick(&self) -> Result<(), AndroidError> {
+        self.with(|env, activity| {
+            let window = env
+                .call_method(
+                    activity,
+                    jni_str!("getWindow"),
+                    jni_sig!(() -> android.view.Window),
+                    &[],
+                )?
+                .l()?;
+            let decor = env
+                .call_method(
+                    &window,
+                    jni_str!("getDecorView"),
+                    jni_sig!(() -> android.view.View),
+                    &[],
+                )?
+                .l()?;
+            env.call_method(
+                &decor,
+                jni_str!("performHapticFeedback"),
+                jni_sig!((feedback: int) -> boolean),
+                &[JValue::Int(HAPTIC_VIRTUAL_KEY)],
             )?;
             Ok(())
         })
