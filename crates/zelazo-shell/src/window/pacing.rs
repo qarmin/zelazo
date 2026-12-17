@@ -1,11 +1,21 @@
-//! An optional ceiling on the frame rate (`WindowOptions::max_frame_rate`): a frame owed sooner than one interval
-//! after the last one waits until then, and whatever changed meanwhile goes into that one frame.
+//! A ceiling on the frame rate: a frame owed sooner than one interval after the last one waits until then, and whatever
+//! changed meanwhile goes into that one frame. The interval is the application's (`WindowOptions::max_frame_rate`),
+//! and at least most of the monitor's refresh interval: a present that does not wait for the display (the CPU
+//! renderer's pixel buffer, DirectX 12 when a frame changes nothing on screen) let an animation draw 800 frames a
+//! second on Windows. `ZELAZO_MAX_FPS=0` lifts both, for measurements.
 
 use std::time::{Duration, Instant};
+
+/// The share of the refresh interval a frame waits at least: less than all of it, so a present that does wait for
+/// the display (and returns a little before its interval ends) is never held past the next refresh.
+const DISPLAY_SHARE: f64 = 0.9;
+const MILLIHERTZ: f64 = 1000.0;
 
 #[derive(Debug, Default)]
 pub(super) struct Pacing {
     interval: Option<Duration>,
+    display: Option<Duration>,
+    lifted: bool,
     last: Option<Instant>,
     /// When a frame held back may be built.
     due: Option<Instant>,
@@ -17,22 +27,29 @@ impl Pacing {
             interval: max_frame_rate
                 .filter(|&rate| rate > 0)
                 .map(|rate| Duration::from_secs(1) / rate),
+            lifted: max_frame_rate == Some(0),
             ..Self::default()
         }
     }
 
+    /// The refresh rate of the monitor the window is on, when the system says it.
+    pub fn follow_display(&mut self, millihertz: Option<u32>) {
+        self.display = millihertz
+            .filter(|&rate| rate > 0 && !self.lifted)
+            .map(|rate| Duration::from_secs_f64(MILLIHERTZ / f64::from(rate) * DISPLAY_SHARE));
+    }
+
     /// Whether a frame owed at `now` must wait; it then remembers until when.
     pub fn holds(&mut self, now: Instant) -> bool {
-        let next = self.interval.zip(self.last).map(|(interval, last)| last + interval);
+        let gap = self.interval.max(self.display);
+        let next = gap.zip(self.last).map(|(gap, last)| last + gap);
         self.due = next.filter(|&next| now < next);
         self.due.is_some()
     }
 
     /// A frame was built at `now`.
     pub fn built(&mut self, now: Instant) {
-        if self.interval.is_some() {
-            self.last = Some(now);
-        }
+        self.last = Some(now);
         self.due = None;
     }
 
@@ -75,5 +92,28 @@ mod tests {
         assert!(!pacing.holds(later));
         pacing.built(later);
         assert_eq!(pacing.due(), None);
+    }
+
+    #[test]
+    fn a_frame_waits_most_of_the_monitors_refresh_interval_unless_the_ceiling_is_lifted() {
+        let mut pacing = Pacing::new(None);
+        pacing.follow_display(Some(60_000));
+        let start = Instant::now();
+        pacing.built(start);
+        assert!(pacing.holds(start + Duration::from_millis(1)));
+        assert_eq!(pacing.due(), Some(start + Duration::from_secs_f64(0.015)));
+        assert!(!pacing.holds(start + Duration::from_millis(16)), "a present that waited for the display is not held");
+
+        let mut slower = Pacing::new(Some(30));
+        slower.follow_display(Some(60_000));
+        slower.built(start);
+        assert!(slower.holds(start + Duration::from_millis(20)), "the application's lower ceiling wins");
+
+        let mut lifted = Pacing::new(Some(0));
+        lifted.follow_display(Some(60_000));
+        lifted.built(start);
+        assert!(!lifted.holds(start + Duration::from_millis(1)));
+        pacing.follow_display(None);
+        assert!(!pacing.holds(start + Duration::from_millis(1)), "an unknown refresh rate holds nothing");
     }
 }

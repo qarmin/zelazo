@@ -185,6 +185,7 @@ impl<A: App> Handler<A> {
             self.session.harness_mut().set_video_scaling(scaling);
         }
         self.session.set_scale(self.options.scale_of(gfx.window.scale_factor()));
+        self.pacing.follow_display(events::refresh_rate(&gfx.window));
         // On Linux winit knows only the theme it was told to draw its own frame in; the portal says the setting there.
         #[cfg(not(target_os = "linux"))]
         if let Some(theme) = gfx.window.theme() {

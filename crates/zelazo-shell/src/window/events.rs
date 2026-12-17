@@ -52,8 +52,11 @@ impl<A: App> Handler<A> {
                     self.keep_pixels(&mut inner_size_writer);
                 }
                 self.session.set_scale(self.options.scale_of(scale_factor));
+                self.follow_monitor();
                 self.stale = true;
             }
+            // Another monitor may refresh at another rate.
+            WindowEvent::Moved(_) => self.follow_monitor(),
             WindowEvent::RedrawRequested => {
                 if self.window_hidden() {
                     self.check_minimized();
@@ -68,6 +71,12 @@ impl<A: App> Handler<A> {
             other => self.input(other),
         }
         self.request_frame_if_needed();
+    }
+
+    pub(super) fn follow_monitor(&mut self) {
+        if let Some(gfx) = &self.gfx {
+            self.pacing.follow_display(refresh_rate(&gfx.window));
+        }
     }
 
     pub(super) fn wait_for_what_comes(&mut self, event_loop: &ActiveEventLoop) {
@@ -158,4 +167,9 @@ impl<A: App> Handler<A> {
         }
         self.request_frame_if_needed();
     }
+}
+
+/// The refresh rate of the monitor `window` is on, in millihertz, when the system says it.
+pub(super) fn refresh_rate(window: &winit::window::Window) -> Option<u32> {
+    window.current_monitor()?.refresh_rate_millihertz()
 }

@@ -165,8 +165,9 @@ pub struct WindowOptions {
     pub no_accessibility: bool,
     pub gl_program_cache: GlProgramCache,
     /// At most this many frames a second: what changes faster (a scrolled list, input at the rate of the device)
-    /// is shown less often and costs a weak CPU less. `ZELAZO_MAX_FPS=N` does the same and wins; `None` and `0`
-    /// draw every frame the display takes.
+    /// is shown less often and costs a weak CPU less. `ZELAZO_MAX_FPS=N` does the same and wins. `None` draws every
+    /// frame the display takes: at most one each nine tenths of the monitor's refresh interval, also where a present
+    /// does not wait for the display; `0` lifts that too.
     pub max_frame_rate: Option<u32>,
     /// Video frames drawn by the CPU renderer (`Renderer::Cpu`, `CpuGl`) are scaled by nearest pixels instead of
     /// bilinear sampling: on 32-bit Arm, where `vello_cpu` has no SIMD level (`EXTERNAL_DEPS.md` VC-2), bilinear sampling
