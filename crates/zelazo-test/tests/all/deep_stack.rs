@@ -38,7 +38,11 @@ impl App for Deep {
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let mut inner = Element::container("level-0")
             .child(button(cx, "press", format!("pressed {}", self.pressed)).on_press(Msg::Pressed))
-            .child(text_input(cx, "field", "Field", self.typed.clone()).build().on_input(Msg::Typed));
+            .child(
+                text_input(cx, "field", "Field", self.typed.clone())
+                    .build()
+                    .on_input(Msg::Typed),
+            );
         for level in 1..NESTED {
             inner = Element::container(format!("level-{level}"))
                 .layout(LayoutStyle {

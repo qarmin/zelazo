@@ -76,7 +76,14 @@ impl FileDialog {
     pub(super) fn show_windows(&self) -> Result<Vec<PathBuf>, DialogError> {
         let mut command = Command::new("powershell.exe");
         command
-            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass"])
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-STA",
+                "-ExecutionPolicy",
+                "Bypass",
+            ])
             .args(["-EncodedCommand", &encoded(SCRIPT)])
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(std::process::Stdio::null());
@@ -147,7 +154,9 @@ mod tests {
 
     #[test]
     fn the_mode_title_and_directory_travel_as_variables_never_as_script() {
-        let dialog = FileDialog::new("Pick'; Remove-Item C:\\ #").multiple().directory(r"C:\Users\me");
+        let dialog = FileDialog::new("Pick'; Remove-Item C:\\ #")
+            .multiple()
+            .directory(r"C:\Users\me");
         assert_eq!(
             dialog.windows_environment(),
             [
@@ -156,12 +165,18 @@ mod tests {
                 (DIRECTORY, r"C:\Users\me".to_owned()),
             ]
         );
-        assert_eq!(FileDialog::new("x").save().windows_environment()[0], (MODE, "save".to_owned()));
+        assert_eq!(
+            FileDialog::new("x").save().windows_environment()[0],
+            (MODE, "save".to_owned())
+        );
         assert_eq!(
             FileDialog::new("x").save().pick_directory().windows_environment()[0],
             (MODE, "directory".to_owned())
         );
-        assert!(!SCRIPT.contains("Invoke-Expression"), "the variables are only read, never run");
+        assert!(
+            !SCRIPT.contains("Invoke-Expression"),
+            "the variables are only read, never run"
+        );
     }
 
     #[test]

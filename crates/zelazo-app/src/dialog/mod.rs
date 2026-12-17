@@ -29,7 +29,9 @@ pub struct FileDialog {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DialogError {
-    #[error("no file chooser: neither zenity nor kdialog is installed and the desktop portal is not built in, or on Windows powershell.exe is missing")]
+    #[error(
+        "no file chooser: neither zenity nor kdialog is installed and the desktop portal is not built in, or on Windows powershell.exe is missing"
+    )]
     NoBackend,
     #[error("the chooser failed to run: {0}")]
     Spawn(String),
@@ -78,7 +80,6 @@ impl FileDialog {
         #[cfg(not(windows))]
         self.show_with_tools()
     }
-
 }
 
 fn parse_output(stdout: &[u8], success: bool) -> Vec<PathBuf> {

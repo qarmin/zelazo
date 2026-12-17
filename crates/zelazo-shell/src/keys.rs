@@ -58,7 +58,9 @@ fn chord_symbol(character: char) -> char {
 /// dead key types the dead key's character (`'` then space is `'` on US-International), so it is that text.
 pub fn translate(key: &WinitKey, text: Option<&str>, chord: bool) -> Vec<Key> {
     match key {
-        WinitKey::Named(NamedKey::Space) if !chord && text.is_some_and(|text| text != " ") => text.map_or_default(typed),
+        WinitKey::Named(NamedKey::Space) if !chord && text.is_some_and(|text| text != " ") => {
+            text.map_or_default(typed)
+        }
         WinitKey::Named(name) => named(*name).into_iter().collect(),
         WinitKey::Character(characters) if chord => {
             let lower = characters.chars().flat_map(char::to_lowercase);
@@ -138,7 +140,11 @@ mod tests {
         assert_eq!(translate(&space, Some("'"), false), [Key::Char('\'')]);
         assert_eq!(translate(&space, Some(" "), false), [Key::Space]);
         assert_eq!(translate(&space, None, false), [Key::Space]);
-        assert_eq!(translate(&space, Some("'"), true), [Key::Space], "a chord stays the key");
+        assert_eq!(
+            translate(&space, Some("'"), true),
+            [Key::Space],
+            "a chord stays the key"
+        );
     }
 
     #[test]

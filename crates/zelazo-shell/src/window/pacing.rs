@@ -102,18 +102,27 @@ mod tests {
         pacing.built(start);
         assert!(pacing.holds(start + Duration::from_millis(1)));
         assert_eq!(pacing.due(), Some(start + Duration::from_secs_f64(0.015)));
-        assert!(!pacing.holds(start + Duration::from_millis(16)), "a present that waited for the display is not held");
+        assert!(
+            !pacing.holds(start + Duration::from_millis(16)),
+            "a present that waited for the display is not held"
+        );
 
         let mut slower = Pacing::new(Some(30));
         slower.follow_display(Some(60_000));
         slower.built(start);
-        assert!(slower.holds(start + Duration::from_millis(20)), "the application's lower ceiling wins");
+        assert!(
+            slower.holds(start + Duration::from_millis(20)),
+            "the application's lower ceiling wins"
+        );
 
         let mut lifted = Pacing::new(Some(0));
         lifted.follow_display(Some(60_000));
         lifted.built(start);
         assert!(!lifted.holds(start + Duration::from_millis(1)));
         pacing.follow_display(None);
-        assert!(!pacing.holds(start + Duration::from_millis(1)), "an unknown refresh rate holds nothing");
+        assert!(
+            !pacing.holds(start + Duration::from_millis(1)),
+            "an unknown refresh rate holds nothing"
+        );
     }
 }

@@ -36,7 +36,9 @@ impl ApplicationHandler for Probe {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::KeyboardInput { event, is_synthetic, .. } => println!(
+            WindowEvent::KeyboardInput {
+                event, is_synthetic, ..
+            } => println!(
                 "key {:?} logical={:?} text={:?} physical={:?} location={:?} repeat={} synthetic={is_synthetic}",
                 event.state, event.logical_key, event.text, event.physical_key, event.location, event.repeat
             ),
