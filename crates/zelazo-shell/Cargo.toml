@@ -74,6 +74,7 @@ futures-lite = { version = "2.7.0", default-features = false, optional = true }
 zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15.1"
 zelazo-android = { path = "../zelazo-android", version = "0.1.0" }
 
 # Android has no arboard backend; the clipboard feature is a no-op there and copy and paste stay inside the process.

@@ -56,6 +56,8 @@ pub use session::{Paint, Scene, Session};
 pub use touch::Finger;
 pub use window::{Shell, run_app, run_app_in};
 #[cfg(target_os = "android")]
+pub mod android;
+#[cfg(target_os = "android")]
 pub use winit::platform::android::activity::AndroidApp;
 pub use zelazo_ir::Cursor;
 pub use zelazo_test::WindowStats;

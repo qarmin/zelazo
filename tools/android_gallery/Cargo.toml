@@ -12,10 +12,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-log = "0.4.35"
 zelazo-example-gallery = { path = "../../examples/gallery", version = "0.1.0" }
-zelazo-android = { path = "../../crates/zelazo-android", version = "0.1.0" }
-zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
 zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", features = ["android"] }
 
 [package.metadata.android]

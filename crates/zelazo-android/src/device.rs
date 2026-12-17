@@ -6,6 +6,15 @@ use crate::{activity::Android, error::AndroidError};
 const EMULATOR_HARDWARE: [&str; 2] = ["ranchu", "goldfish"];
 
 impl Android {
+    /// `Build.VERSION.SDK_INT`: the API level of the system.
+    pub fn sdk_int(&self) -> Result<i32, AndroidError> {
+        self.with(|env, _activity| {
+            Ok(env
+                .get_static_field(jni_str!("android/os/Build$VERSION"), jni_str!("SDK_INT"), jni_sig!(int))?
+                .i()?)
+        })
+    }
+
     /// Whether this is the Android emulator, where the GPU drivers of the host are not those of a phone.
     pub fn is_emulator(&self) -> Result<bool, AndroidError> {
         self.with(|env, _activity| {
