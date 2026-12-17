@@ -6,7 +6,8 @@ license = "MIT OR Apache-2.0"
 authors = ["Rafał Mikrut"]
 publish = false
 
-[dependencies]
+# A Linux console only: elsewhere the crate is empty, so the workspace still builds for Windows and macOS.
+[target.'cfg(target_os = "linux")'.dependencies]
 drm = "0.15.0"
 input = "0.10.0"
 libc = "0.2.191"

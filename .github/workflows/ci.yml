@@ -22,7 +22,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libwayland-dev libx11-dev
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libwayland-dev libx11-dev libudev-dev libinput-dev
       - run: cargo fmt --check
       - run: cargo clippy --all-features --all-targets -- -D warnings
 
@@ -34,7 +34,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: >
           sudo apt-get update && sudo apt-get install -y
-          mesa-vulkan-drivers libvulkan1 libegl1 libfontconfig-dev libxkbcommon-dev libwayland-dev libx11-dev
+          mesa-vulkan-drivers libvulkan1 libegl1 libfontconfig-dev libxkbcommon-dev libwayland-dev libx11-dev libudev-dev libinput-dev
       - run: cargo test --all-features --all-targets --no-fail-fast
 
   # Windows with MSVC: no GPU on the runner, so wgpu draws on WARP, as a remote desktop or a VM without a GPU would.
@@ -58,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libwayland-dev libx11-dev
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libwayland-dev libx11-dev libudev-dev libinput-dev
       - run: cargo doc --no-deps --workspace --all-features --document-private-items
         env:
           RUSTDOCFLAGS: -D warnings
