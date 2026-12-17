@@ -444,6 +444,10 @@ impl<A: App> Runtime<A> {
         if !self.cx.set_safe_area(area) {
             return false;
         }
+        // An on-screen keyboard that came up after the focus did covers the focused field: reveal it again.
+        if self.ui.focus.is_some() {
+            self.ui.focus_moves += 1;
+        }
         if self.cx.reads_window_size() {
             self.cx.forget_memos();
             self.rebuild();

@@ -48,7 +48,7 @@
   ],
   "tracks": [
     {
-      "path": "gallery/pages/pages-panel/page-content/fading",
+      "path": "gallery/gallery-scroll/pages/pages-panel/page-content/fading",
       "node": "label \"The switch fades this note in and out\" (fading)",
       "rest": {
         "drawn": [
@@ -252,7 +252,7 @@
       ]
     },
     {
-      "path": "gallery/pages/pages-panel/page-content/toggle/toggle-track",
+      "path": "gallery/gallery-scroll/pages/pages-panel/page-content/toggle/toggle-track",
       "node": "group (toggle-track)",
       "rest": {
         "drawn": [
@@ -478,7 +478,7 @@
       ]
     },
     {
-      "path": "gallery/pages/pages-panel/page-content/toggle/toggle-track/toggle-thumb",
+      "path": "gallery/gallery-scroll/pages/pages-panel/page-content/toggle/toggle-track/toggle-thumb",
       "node": "group (toggle-thumb)",
       "rest": {
         "drawn": [

@@ -13,7 +13,7 @@ use dock_page::{first_dock, menus};
 pub use grid_page::{GridInput, GridState};
 use zelazo_app::{App, Element, Space, Task, ViewCx, WindowSpec};
 use zelazo_ir::{
-    Align, Dimension, Effects, FlexDirection, LayoutStyle, Size, WindowId,
+    Align, Dimension, Effects, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size, WindowId,
     tokens::{color, motion},
 };
 pub use zelazo_shell::cli::CliError;
@@ -489,10 +489,26 @@ impl App for Gallery {
                 ),
                 ..LayoutStyle::default()
             })
-            .with_children([
-                tabs(cx, "pages", PAGES, self.page).on_select(panel, Msg::Page),
-                Self::theme_bar(cx),
-            ])
+            .child(
+                Element::container("gallery-scroll")
+                    .layout(LayoutStyle {
+                        direction: FlexDirection::Column,
+                        gap: cx.space(Space::Md),
+                        grow: 1.0,
+                        min_size: Size {
+                            width: Dimension::Auto,
+                            height: Dimension::Px(0.0),
+                        },
+                        overflow_y: Overflow::ScrollHidden,
+                        ..LayoutStyle::default()
+                    })
+                    .drag_scrolls(None)
+                    .reveals_focus(RevealFocus::Nearest)
+                    .with_children([
+                        tabs(cx, "pages", PAGES, self.page).on_select(panel, Msg::Page),
+                        Self::theme_bar(cx),
+                    ]),
+            )
             .with_children(snackbar(cx, &self.snacks, Msg::Snack))
     }
 }
