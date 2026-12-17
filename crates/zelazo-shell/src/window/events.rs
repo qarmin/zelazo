@@ -80,6 +80,7 @@ impl<A: App> Handler<A> {
 
     pub(super) fn wait_for_what_comes(&mut self, event_loop: &ActiveEventLoop) {
         self.update_safe_area();
+        self.update_system_bars();
         self.session.set_time(self.now_ms());
         // A turn of the wheel that moved nothing built a frame with nothing to show: no report releases its waiters.
         self.release_parked(!self.frame_coming());

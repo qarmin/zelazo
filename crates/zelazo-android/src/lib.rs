@@ -1,11 +1,12 @@
 //! The Android platform as a small safe Rust API, so application code never touches JNI or `unsafe`: the system bars
-//! (`insets`), the clipboard, vibration, opening links. One `Android` per activity, made in `android_main`.
+//! (`insets`, `set_system_bars_light`), the clipboard, vibration, opening links. One `Android` per activity, made in `android_main`.
 //! Calls block on the Java side and may be made from any thread; each returns an error instead of panicking when
 //! Android refuses (a missing permission, no handler for a link).
 
 #![cfg(target_os = "android")]
 
 mod activity;
+mod bars;
 mod clipboard;
 mod error;
 mod insets;

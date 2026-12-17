@@ -86,6 +86,11 @@ struct Handler<A: App> {
         expect(dead_code, reason = "only Android covers part of the window")
     )]
     safe_area: zelazo_ir::Edges<f32>,
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(dead_code, reason = "only Android has system bars to tell")
+    )]
+    system_bars_light: Option<bool>,
     failure: Option<ShellError>,
     proxy: EventLoopProxy<ShellEvent>,
     /// Control requests that arrived while a frame was with the render thread. They are answered after its
@@ -493,6 +498,7 @@ impl Shell {
             redraw_pending: false,
             cursor: Cursor::Arrow,
             safe_area: zelazo_ir::Edges::all(0.0),
+            system_bars_light: None,
             failure: None,
             place_id: zelazo_ir::WindowId::MAIN,
             places: Vec::new(),
