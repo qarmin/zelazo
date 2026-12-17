@@ -41,7 +41,7 @@ def answer(probe: str, mode: str, directory: Path, actions: list[tuple[str, str]
         def shown() -> bool:
             # The folder chooser's title is the system's own, in its language: the new dialog is the one.
             new = [w for w in win32.windows_titled("", DIALOG_CLASS) if w.hwnd not in before]
-            ready = [w for w in new if mode == "directory" or (w.title() == title and w.has_item(win32.FILE_NAME_FIELD))]
+            ready = [w for w in new if mode == "directory" or (w.title() == title and w.file_name_field() is not None)]
             found.extend(ready[:1])
             return bool(ready) or process.poll() is not None
 
@@ -53,7 +53,7 @@ def answer(probe: str, mode: str, directory: Path, actions: list[tuple[str, str]
         dialog = found[0]
         time.sleep(0.3)
         for action, text in actions:
-            if action == "name" and not dialog.set_item_text(win32.FILE_NAME_FIELD, text):
+            if action == "name" and not dialog.set_file_name(text):
                 fail(f"{mode}: the chooser has no file name field")
             elif action in BUTTONS:
                 dialog.command(BUTTONS[action])

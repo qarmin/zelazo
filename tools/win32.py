@@ -45,10 +45,10 @@ EXTENDED = {VK["ralt"], VK["home"], VK["end"]}
 SW_MINIMIZE, SW_MAXIMIZE, SW_RESTORE = 6, 3, 9
 SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW = 0x2, 0x1, 0x4, 0x40
 HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
-WM_CLOSE, WM_INPUTLANGCHANGEREQUEST, WM_COMMAND = 0x10, 0x50, 0x111
+WM_SETTEXT, WM_CLOSE, WM_INPUTLANGCHANGEREQUEST, WM_COMMAND = 0xC, 0x10, 0x50, 0x111
 IDOK, IDCANCEL = 1, 2
-# The "File name" combo box of the common open and save dialogs (cmb13 in dlgs.h).
-FILE_NAME_FIELD = 0x47C
+# The file name field of the common choosers: cmb13 of dlgs.h when opening, the edit with id 1001 when saving.
+FILE_NAME_FIELDS = (0x47C, 0x3E9)
 CF_UNICODETEXT, GMEM_MOVEABLE = 13, 0x2
 SRCCOPY, CAPTUREBLT = 0x00CC0020, 0x40000000
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
@@ -122,7 +122,10 @@ SIGNATURES: list[tuple[Any, Any, list[Any]]] = [
     (user32.SetForegroundWindow, wintypes.BOOL, [wintypes.HWND]),
     (user32.GetForegroundWindow, wintypes.HWND, []),
     (user32.GetClassNameW, ctypes.c_int, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]),
-    (user32.SetDlgItemTextW, wintypes.BOOL, [wintypes.HWND, ctypes.c_int, wintypes.LPCWSTR]),
+    (user32.SendMessageW, ctypes.c_ssize_t, [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, ctypes.c_void_p]),
+    (user32.GetDlgCtrlID, ctypes.c_int, [wintypes.HWND]),
+    (user32.EnumChildWindows, wintypes.BOOL, [wintypes.HWND, ctypes.c_void_p, wintypes.LPARAM]),
+    (user32.FindWindowExW, wintypes.HWND, [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]),
     (user32.GetDlgItem, wintypes.HWND, [wintypes.HWND, ctypes.c_int]),
     (user32.GetWindowThreadProcessId, wintypes.DWORD, [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]),
     (user32.IsWindowVisible, wintypes.BOOL, [wintypes.HWND]),
@@ -245,16 +248,38 @@ class Window:
         hwnd = user32.GetForegroundWindow()
         return Window(hwnd) if hwnd else None
 
-    def set_item_text(self, item: int, text: str) -> bool:
-        """Writes a dialog control's text by message: no keyboard, so nothing the user does interferes."""
-        return bool(user32.SetDlgItemTextW(self.hwnd, item, text))
+    def descendant(self, identifiers: tuple[int, ...]) -> int | None:
+        """The first window anywhere under this one whose control id is one of `identifiers`: the controls of the
+        Vista chooser sit several windows deep, where `GetDlgItem` does not look."""
+        found: list[int] = []
 
-    def has_item(self, item: int) -> bool:
-        return bool(user32.GetDlgItem(self.hwnd, item))
+        def visit(hwnd: int, _: int) -> bool:
+            if user32.GetDlgCtrlID(hwnd) in identifiers:
+                found.append(hwnd)
+                return False
+            return True
+
+        user32.EnumChildWindows(self.hwnd, EnumWindowsProc(visit), 0)
+        return found[0] if found else None
+
+    def file_name_field(self) -> int | None:
+        """The edit field the open or save chooser reads the file name from, inside its combo box when it has one."""
+        control = self.descendant(FILE_NAME_FIELDS)
+        if control is None:
+            return None
+        if Window(control).class_name() == "Edit":
+            return control
+        inner = user32.FindWindowExW(control, None, "ComboBox", None) or control
+        return user32.FindWindowExW(inner, None, "Edit", None) or None
+
+    def set_file_name(self, text: str) -> bool:
+        """Writes the file name by message: no keyboard, so nothing the user does interferes."""
+        field = self.file_name_field()
+        return field is not None and bool(user32.SendMessageW(field, WM_SETTEXT, 0, ctypes.c_wchar_p(text)))
 
     def command(self, identifier: int) -> None:
         """Presses a dialog's button by its identifier (`IDOK`, `IDCANCEL`), as a click on it would."""
-        user32.PostMessageW(self.hwnd, WM_COMMAND, identifier, 0)
+        user32.SendMessageW(self.hwnd, WM_COMMAND, identifier, user32.GetDlgItem(self.hwnd, identifier) or 0)
 
     def title(self) -> str:
         buffer = ctypes.create_unicode_buffer(512)
@@ -325,7 +350,8 @@ class Window:
 
 
 EnumWindowsProc = ctypes.WINFUNCTYPE(  # pyrefly: ignore[missing-attribute]
-    wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    wintypes.BOOL, wintypes.HWND, wintypes.LPARAM
+)
 
 
 def windows_titled(title: str, class_name: str) -> list[Window]:
