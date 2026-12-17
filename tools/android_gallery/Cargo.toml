@@ -31,3 +31,9 @@ label = "zelazo gallery"
 
 [package.metadata.android.application.activity]
 config_changes = "orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|uiMode|density"
+
+# The APK is pushed to the device, so no debug info (a debug .so is 500 MB).
+[profile.dev]
+debug = 0
+strip = "symbols"
+opt-level = 1

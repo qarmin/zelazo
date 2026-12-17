@@ -170,6 +170,11 @@ cross-wasm:
     tools/timed.sh cross-wasm cargo check --target wasm32-unknown-unknown -p zelazo-widgets -p zelazo-gpu
     tools/timed.sh cross-wasm-shell cargo check --target wasm32-unknown-unknown -p zelazo-shell --no-default-features --features cpu
 
+# the gallery as an APK on the connected Android device, or in the headless emulator when none is connected (`just android --emulator`); screenshot in tmp/screens/android.png
+[group('cross')]
+android *args:
+    tools/timed.sh android tools/android_run.sh {{args}}
+
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]
 test-aarch64:

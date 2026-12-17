@@ -116,5 +116,5 @@ Text from outside (the command line, a protocol method, a theme name, a state, a
 
 - `tools/wasm_setup.sh`: `wasm32-unknown-unknown`, `wasm-bindgen-cli` (into the mounted `~/.cargo`); `just cross-wasm` checks the core, the GPU crate and the shell for the browser.
 - `tools/android_setup.sh [--emulator]`: the Android SDK, NDK, rust targets and `cargo-apk` into `$ANDROID_HOME` (a directory outside the container that is mounted into it, so it is downloaded once); with `--emulator` also an emulator image and the AVD `zelazo`, which needs `/dev/kvm`.
-- `tools/android_run.sh`: builds `tools/android_gallery` (the gallery as an APK, `cargo apk`, CPU renderer), boots the AVD headless, installs and starts it and saves `tmp/screens/android.png`; then `adb shell input tap X Y` and `adb exec-out screencap -p` drive it like any app.
+- `just android [--emulator]` (`tools/android_run.sh`): builds `tools/android_gallery` (the gallery as an APK, `cargo apk`, CPU renderer, only the ABI of the target, no debug info: a debug `.so` is 500 MB and a push of it hangs) and installs and starts it on the connected device, or in the headless AVD when none is connected (or with `--emulator`); saves `tmp/screens/android.png`; then `adb shell input tap X Y` and `adb exec-out screencap -p` drive it.
 
