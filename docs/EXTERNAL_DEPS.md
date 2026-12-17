@@ -122,6 +122,18 @@ Report at: https://github.com/anomalyco/rune/issues (the README says it takes no
 |---|---|---|---|
 | RU-1 | The stock multi-line `text_input` (`TextEdit`) with 5 MB of text (about 100k lines): the first frame takes about 1.1 s, every frame after an edit takes over 1 s and one frame during typing took 22 to 24 s (release build, lavapipe); under a loaded machine the window stays black for the first seconds. | `spikes/rune/src/editor.rs` (own virtualized editor on `El::virtual_rows`, the default in the spike; `SPIKE_RUNE_EDITOR=stock` for the stock one) | to confirm (the `dev` branch re-lays only the paragraphs an edit touched since 2026-11-13, `changelog/unreleased/2026-11-13-edit-cost.md`; remeasure on a newer revision before reporting) |
 
+### cargo-apk 0.10
+
+| # | What | Where in zelazo (workaround) | Status |
+|---|---|---|---|
+| CA-1 | It expands the workspace glob `members = ["examples/*"]` itself and fails with `examples/justfile/Cargo.toml: Not a directory` on a file the glob matches (cargo skips it). | `tools/android_gallery` is its own workspace, so cargo-apk never reads the root manifest | to report (cargo-apk, `ndk-build` / `cargo-subcommand`) |
+
+### Android emulator (API 35, x86_64, swiftshader_indirect)
+
+| # | What | Where in zelazo (workaround) | Status |
+|---|---|---|---|
+| AE-1 | The emulator process dies on the host the moment an app opens a wgpu Vulkan device in the guest (`SPIR-V ERROR: Invalid source language operand: 10` in the log). | `tools/android_gallery/src/lib.rs` asks for `Renderer::Cpu`; real devices may use the GPU, not tried | pitfall |
+
 ### Tools and environment
 
 | # | What | Where in zelazo (workaround) | Status | Report at |
@@ -207,6 +219,12 @@ Obsolete as a dependency: zelazo no longer uses tiny-skia (`docs/DECISIONS.md` r
 | # | What | Where in zelazo (workaround) | Status |
 |---|---|---|---|
 | AB-1 | `Set::file_list` offers only `text/uri-list` (X11 and Wayland); there is no way to add another MIME type next to it, so Nautilus (which pastes and cuts only from `x-special/gnome-copied-files`) does not see the files zelazo copies. Minimal example: `Clipboard::new()?.set().file_list(&[path])`, then paste in Nautilus. | `SystemPlatform::set_clipboard_files` in `crates/zelazo-shell/src/platform.rs` (none yet) | to report (arboard issues) |
+
+### arboard 3.7.0 (Android)
+
+| # | What | Where in zelazo (workaround) | Status |
+|---|---|---|---|
+| AB-2 | No Android backend (`platform::Clipboard` does not exist), so a dependency on it breaks the whole build for `*-linux-android`. | `zelazo-shell` takes `arboard` only for `cfg(not(target_os = "android"))`; copy and paste stay in the process there | pitfall |
 
 ### serde_json
 

@@ -333,7 +333,18 @@ pub struct Shell {
 
 impl Shell {
     pub fn new() -> Result<Self, ShellError> {
-        let event_loop = EventLoop::<ShellEvent>::with_user_event()
+        Self::from_builder(&mut EventLoop::<ShellEvent>::with_user_event())
+    }
+
+    /// The loop of an Android activity: `android_main` gets the `AndroidApp` from the system.
+    #[cfg(target_os = "android")]
+    pub fn for_android(app: winit::platform::android::activity::AndroidApp) -> Result<Self, ShellError> {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        Self::from_builder(EventLoop::<ShellEvent>::with_user_event().with_android_app(app))
+    }
+
+    fn from_builder(builder: &mut winit::event_loop::EventLoopBuilder<ShellEvent>) -> Result<Self, ShellError> {
+        let event_loop = builder
             .build()
             .map_err(|error| ShellError::EventLoop(error.to_string()))?;
         Ok(Self {
@@ -498,7 +509,20 @@ where
     A: App,
     A::Msg: Send + 'static,
 {
-    let mut shell = Shell::new()?;
+    run_app_in(Shell::new()?, app, options, prepare)
+}
+
+/// `run_app` on a shell made by the caller (`Shell::for_android`).
+pub fn run_app_in<A>(
+    mut shell: Shell,
+    app: A,
+    options: WindowOptions,
+    prepare: impl FnOnce(Harness<A>) -> Server<A>,
+) -> Result<Server<A>, ShellError>
+where
+    A: App,
+    A::Msg: Send + 'static,
+{
     shell.warm_up(options.renderer);
     let executor = ThreadPool::with_default_threads(Some(&shell.waker()));
     let mut runtime = Runtime::new(app, Box::new(executor), Clock::default());

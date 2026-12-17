@@ -29,6 +29,8 @@ tiff = ["zelazo-raster-cpu/tiff"]
 wgpu = ["zelazo-gpu/wgpu"]
 cpu = ["dep:softbuffer"]
 glow = ["zelazo-gpu/glow"]
+# The activity backend of android-activity through winit; an Android build needs exactly one (`--features android`).
+android = ["winit/android-native-activity"]
 # The Adwaita title bar winit draws on Wayland desktops without server-side decorations (GNOME). Winit makes it for
 # every window, also undecorated and fullscreen ones, and doing so runs `gsettings`, `fc-match` and `dbus-send` and
 # parses a font on the main thread (about 150 ms on an i.MX6); without the feature such desktops get a plain frame.
@@ -43,7 +45,6 @@ hotpatch = ["zelazo-app/hotpatch", "dep:dioxus-devtools", "dep:subsecond"]
 [dependencies]
 accesskit = { version = "0.25.2", optional = true }
 accesskit_winit = { version = "0.34.3", optional = true }
-arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
 dioxus-devtools = { version = "0.7.10", optional = true }
 log = "0.4.35"
 serde = "1.0.230"
@@ -71,6 +72,10 @@ zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-lite = { version = "2.7.0", default-features = false, optional = true }
 zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
+
+# Android has no arboard backend; the clipboard feature is a no-op there and copy and paste stay inside the process.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
 
 [dev-dependencies]
 serde_json = "1.0.157"
