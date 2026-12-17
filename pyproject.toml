@@ -33,6 +33,8 @@ ignore = [
 
 [tool.pyrefly]
 python-version = "3.13"
+# The tools are checked as CI runs them; the Windows-only ones (tools/win32.py) say so with a `sys.platform` check.
+python-platform = "linux"
 project-includes = ["."]
 project-excludes = ["**/.venv", "**/target", "**/tmp", "**/vendor", "**/references", "**/targets"]
 search-path = ["tools", "tools/benchmark", "tools/visual"]

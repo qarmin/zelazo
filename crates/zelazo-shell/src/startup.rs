@@ -49,6 +49,33 @@ fn file_line(path: &str, prefix: &str) -> Option<String> {
         .map(|value| value.trim().trim_matches('"').trim_start_matches(':').trim().to_owned())
 }
 
+/// The processor's own name where there is no `/proc/cpuinfo` (Windows, macOS on Intel).
+#[cfg(target_arch = "x86_64")]
+fn cpu_brand() -> Option<String> {
+    use std::arch::x86_64::__cpuid;
+
+    const BRAND_LEAVES: [u32; 3] = [0x8000_0002, 0x8000_0003, 0x8000_0004];
+    if __cpuid(0x8000_0000).eax < BRAND_LEAVES[2] {
+        return None;
+    }
+    let bytes: Vec<u8> = BRAND_LEAVES
+        .iter()
+        .flat_map(|&leaf| {
+            let registers = __cpuid(leaf);
+            [registers.eax, registers.ebx, registers.ecx, registers.edx]
+        })
+        .flat_map(u32::to_le_bytes)
+        .take_while(|&byte| byte != 0)
+        .collect();
+    let brand = String::from_utf8_lossy(&bytes).trim().to_owned();
+    (!brand.is_empty()).then_some(brand)
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn cpu_brand() -> Option<String> {
+    None
+}
+
 fn cpu_level() -> &'static str {
     #[cfg(target_arch = "x86_64")]
     {
@@ -74,7 +101,9 @@ pub fn system(title: &str) -> Vec<String> {
     let os = file_line("/etc/os-release", "PRETTY_NAME=").unwrap_or_else(|| std::env::consts::OS.to_owned());
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease")
         .map_or_else(|_| String::new(), |k| format!(", kernel {}", k.trim()));
-    let cpu = file_line("/proc/cpuinfo", "model name").unwrap_or_else(|| "unknown CPU".to_owned());
+    let cpu = file_line("/proc/cpuinfo", "model name")
+        .or_else(cpu_brand)
+        .unwrap_or_else(|| "unknown CPU".to_owned());
     let threads = std::thread::available_parallelism().map_or(0, std::num::NonZero::get);
     let mode = if cfg!(debug_assertions) {
         "debug build: a lot slower than release"

@@ -53,7 +53,8 @@ fn chord_symbol(character: char) -> char {
 
 /// The framework keys of one winit key press. A chord (see `is_chord`) is named by its lowercase letter, as the
 /// widgets expect (`Ctrl+C` is `Char('c')` whatever Shift and Caps Lock say), and a plus or minus by `chord_symbol`;
-/// anything else that produces text is that text, one key per character.
+/// anything else that produces text is that text, one key per character, also a key winit cannot name: on Windows
+/// text sent as `VK_PACKET` (the on-screen keyboard, input methods, remote desktop tools) is such a key.
 pub fn translate(key: &WinitKey, text: Option<&str>, chord: bool) -> Vec<Key> {
     match key {
         WinitKey::Named(name) => named(*name).into_iter().collect(),
@@ -61,14 +62,17 @@ pub fn translate(key: &WinitKey, text: Option<&str>, chord: bool) -> Vec<Key> {
             let lower = characters.chars().flat_map(char::to_lowercase);
             lower.map(chord_symbol).map(Key::Char).collect()
         }
-        WinitKey::Character(characters) => text
-            .unwrap_or(characters.as_str())
-            .chars()
-            .filter(|character| !character.is_control())
-            .map(Key::Char)
-            .collect(),
+        WinitKey::Character(characters) => typed(text.unwrap_or(characters.as_str())),
+        WinitKey::Unidentified(_) if !chord => text.map_or_default(typed),
         WinitKey::Unidentified(_) | WinitKey::Dead(_) => Vec::new(),
     }
+}
+
+fn typed(text: &str) -> Vec<Key> {
+    text.chars()
+        .filter(|character| !character.is_control())
+        .map(Key::Char)
+        .collect()
 }
 
 #[cfg(test)]
@@ -107,6 +111,23 @@ mod tests {
         assert_eq!(translate(&character("A"), Some("A"), false), [Key::Char('A')]);
         assert_eq!(translate(&character("ł"), Some("ł"), false), [Key::Char('ł')]);
         assert_eq!(translate(&character("x"), None, false), [Key::Char('x')]);
+    }
+
+    #[test]
+    fn a_key_winit_cannot_name_types_its_text_and_a_dead_key_nothing() {
+        let packet = WinitKey::Unidentified(winit::keyboard::NativeKey::Windows(0xE7));
+        assert_eq!(translate(&packet, Some("ż"), false), [Key::Char('ż')]);
+        assert_eq!(
+            translate(&packet, Some("日本"), false),
+            [Key::Char('日'), Key::Char('本')]
+        );
+        assert_eq!(translate(&packet, None, false), []);
+        assert_eq!(
+            translate(&packet, Some("x"), true),
+            [],
+            "a chord on an unknown key is no shortcut"
+        );
+        assert_eq!(translate(&WinitKey::Dead(Some('^')), None, false), []);
     }
 
     #[test]
