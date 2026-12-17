@@ -9,7 +9,7 @@ use zelazo_test::Harness;
 use crate::Notes;
 
 pub const USAGE: &str = "usage:
-  editor [--gui] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
+  editor [--gui] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     the editor in a window; the control protocol can drive it; F12 shows what was repainted and how long it took,
     --debug-overlay starts with that shown
   editor --png FILE [--window WxH]    one picture of the editor

@@ -6,14 +6,12 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
-    path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
-use zelazo_protocol::{InputDto, KeyDto, ModifiersDto};
+use zelazo_protocol::{Endpoint, InputDto, KeyDto, ModifiersDto};
 
 use crate::scenes::Scenario;
 
@@ -50,11 +48,11 @@ struct Sample {
     interval_us: u64,
 }
 
-struct Socket(PathBuf);
+struct Socket(Endpoint);
 
 impl Socket {
     fn call(&self, method: &str, params: &Value) -> Result<Value, String> {
-        let mut stream = UnixStream::connect(&self.0).map_err(|error| error.to_string())?;
+        let mut stream = self.0.connect().map_err(|error| error.to_string())?;
         stream
             .set_read_timeout(Some(ANSWER_WITHIN))
             .map_err(|error| error.to_string())?;
@@ -287,8 +285,8 @@ fn still(scenario: Scenario, frames: u64, paint_us: u64, elapsed: f64) -> Measur
 }
 
 /// Waits for the window, runs the scenarios and returns what they reached, with the graphics the window uses.
-pub fn run(path: &Path, scenarios: &[Scenario], seconds: f64) -> Result<(Vec<Measured>, String), String> {
-    let socket = Socket(path.to_owned());
+pub fn run(endpoint: &Endpoint, scenarios: &[Scenario], seconds: f64) -> Result<(Vec<Measured>, String), String> {
+    let socket = Socket(endpoint.clone());
     let deadline = Instant::now() + Duration::from_secs(60);
     while socket.window(&json!({})).map_or(0, |sample| sample.frames) == 0 {
         if Instant::now() > deadline {

@@ -79,7 +79,7 @@ Every application started through `zelazo_shell` (`run_app`) takes the same opti
 | `--png FILE --tape FILE.json [--tape-input JSON] [--tape-ms N] [--tape-strip FILE.png]` | also the animation as numbers after an input of the protocol (or what the screen does by itself): every moving node's place and colors each 16 ms for N ms (1000 by default), and with `--tape-strip` the moving part of the screen at each moment it changed, side by side; compared by `tape_diff` (`docs/DEBUGGING.md`, "Animations") |
 | `--stdio` | the control protocol (JSON-RPC, one request a line) on stdin and stdout |
 | `--mcp` | the same operations as MCP tools |
-| `--gui --control SOCKET` | a real window that also answers the protocol on a Unix socket: mouse and agent at once |
+| `--gui --control SOCKET` | a real window that also answers the protocol on a Unix socket, or on a loopback TCP port given as `127.0.0.1:PORT` (Windows has no Unix sockets; port 0 takes a free one and prints `control: 127.0.0.1:N` on stderr): mouse and agent at once |
 | `--debug-overlay` | the window with the overlay on from the start (F12 toggles it in any window) |
 | `--still` | the window opens still (`ViewCx::still`): spinning lines and whatever the application animates by itself stand at their first frame, motions answering input still run; a `--png` picture is always still, its `--tape` is not (recording what moves is its point) |
 | `--theme NAME` | another theme of the application |
@@ -112,7 +112,7 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 | `ZELAZO_MAX_FPS=N` | the window shows at most N frames a second (`WindowOptions::max_frame_rate`); `0` lifts the ceiling an application set | how much CPU fewer frames save on a device; whether a stutter comes from the frame rate |
 | `ZELAZO_CPU_VIDEO=nearest\|bilinear` | the CPU renderer of a window scales video frames by nearest pixels or bilinearly (the reference; `WindowOptions::cpu_video_nearest`) | a video on the `cpu` or `cpu-gl` path that is too slow, or looks blocky |
 | `ZELAZO_PLATFORM=memory\|system` | a clipboard of this process only, or the desktop's; wins over `WindowOptions::platform`, whose default `PlatformKind::Auto` already keeps a window started with `--gui --stdio` in memory | an agent drives a window over a socket on a desktop somebody uses; checking the system clipboard from a window an agent started on stdio |
-| `ZELAZO_CONTROL=SOCKET` | the window serves the control protocol on this Unix socket when its options chose none (`WindowOptions::control`) | driving and reading any application's window (`tree`, `screenshot`, `input`), also one without a `--control` option, e.g. an application built on a library's example |
+| `ZELAZO_CONTROL=SOCKET` | the window serves the control protocol on this Unix socket (or loopback port, `127.0.0.1:PORT`) when its options chose none (`WindowOptions::control`) | driving and reading any application's window (`tree`, `screenshot`, `input`), also one without a `--control` option, e.g. an application built on a library's example |
 | `ZELAZO_QUIET=1` | no startup report | |
 | `ZELAZO_TEST_SHOTS=DIR` | every `Harness` of a test writes its last frame and tree into `DIR` when it is dropped, also in a test that failed | seeing the state a test ended in without changing the test |
 | `ZELAZO_NO_GPU=1` | the tests of `zelazo-gpu` that need a graphics adapter pass without running | a machine with no adapter at all (a software one is enough otherwise) |

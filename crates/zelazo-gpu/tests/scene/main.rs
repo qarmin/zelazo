@@ -253,9 +253,11 @@ fn text_matches_the_reference_hinted_or_not_with_either_coverage_and_reuses_the_
             ),
             line(400.0, "below the window", None),
         ]);
-        // Both renderers put glyphs on the same grid and fill them alike: only the blend may round differently.
-        let (result, first) = bench.against_reference(&scene, 1);
-        assert!(result.differing == 0 && result.max_delta <= 1, "{raster:?}: {result:?}");
+        // Both renderers put glyphs on the same grid and fill them alike: only the blend may round differently, by
+        // one step per rounding. Lavapipe stays within 1; Intel's blender (DX12, Vulkan and GL alike) rounds both the
+        // premultiplied ink and the blend its own way, and a steep curve (`Fuller`) adds them up to 2 on a few pixels.
+        let (result, first) = bench.against_reference(&scene, 2);
+        assert!(result.differing == 0 && result.max_delta <= 2, "{raster:?}: {result:?}");
         assert_eq!((first.drawn, first.skipped), (3, 1));
         assert!(first.glyphs > 40 && first.glyphs_rasterized > 20, "{first:?}");
         assert!(first.glyphs_rasterized <= first.atlas_glyphs);

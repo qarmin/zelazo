@@ -15,7 +15,7 @@ use crate::{
 };
 
 pub const USAGE: &str = "usage:
-  log_viewer [--gui] [FILE | --rate N] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
+  log_viewer [--gui] [FILE | --rate N] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     FILE as it grows (like tail -f), or a made-up service writing N lines every 100 ms (default 20)
   log_viewer --png FILE [--lines N] [--window WxH]    one picture of N made-up lines (default 500)
   log_viewer --stdio | --mcp [--lines N] [--window WxH]    control protocol on stdin and stdout

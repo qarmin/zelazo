@@ -17,7 +17,7 @@ use crate::{
 
 pub const USAGE: &str = "usage:
   camera_wall [--gui] [--cameras N] [--res 360|720|1080|4k] [--fps F] [--rgba] [--turn 90|180|270]
-              [--mirror] [--decode-all] [--full-frames] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
+              [--mirror] [--decode-all] [--full-frames] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     N simulated MJPEG cameras (1-9, default 4) decoded on their own threads at F frames per second (default 30);
     frames go to the GPU as I420 (1.5 bytes per pixel), with --rgba as RGBA (no repacking, 4 bytes per pixel); --turn and
     --mirror show every camera turned clockwise or mirrored, as one mounted on its side or a front camera, without a copy;

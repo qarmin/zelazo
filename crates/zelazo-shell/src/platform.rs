@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn an_agent_on_stdio_gets_the_memory_platform_unless_asked_otherwise() {
-        let socket = Control::Socket(PathBuf::from("/tmp/app.sock"));
+        let socket = Control::Socket(zelazo_protocol::Endpoint::Unix(PathBuf::from("/tmp/app.sock")));
         assert!(uses_memory(PlatformKind::Auto, None, Some(&Control::Stdio)));
         assert!(!uses_memory(PlatformKind::Auto, None, None));
         assert!(!uses_memory(PlatformKind::Auto, None, Some(&socket)));

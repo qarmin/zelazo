@@ -1,8 +1,12 @@
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, BufReader, Write};
 
 use zelazo_app::App;
 
-use crate::{mcp::McpServer, server::Server};
+use crate::{
+    endpoint::{Endpoint, Listener},
+    mcp::McpServer,
+    server::Server,
+};
 
 /// Newline delimited JSON: one request per line in, one response per line out, until the reader ends.
 pub fn serve_lines<A: App>(server: &mut Server<A>, reader: impl BufRead, writer: impl Write) -> io::Result<()> {
@@ -32,47 +36,19 @@ fn pump_lines(
     Ok(())
 }
 
-#[cfg(unix)]
-pub use unix::serve_unix;
-
-#[cfg(unix)]
-mod unix {
-    use std::{
-        io::{self, BufReader},
-        os::unix::net::UnixListener,
-        path::Path,
-    };
-
-    use zelazo_app::App;
-
-    use super::serve_lines;
-    use crate::server::Server;
-
-    /// Listens on a Unix socket and serves one connection at a time (the application is single threaded, so two
-    /// controllers at once would only interleave). `connections` limits how many are served; `None` serves forever.
-    /// A stale socket file from a crashed run is replaced; the file is removed when serving ends.
-    pub fn serve_unix<A: App>(server: &mut Server<A>, path: &Path, connections: Option<usize>) -> io::Result<()> {
-        if path.exists() {
-            std::fs::remove_file(path)?;
+/// Listens at `endpoint` and serves one connection at a time (the application is single threaded, so two controllers
+/// at once would only interleave). `connections` limits how many are served; `None` serves forever. A port asked as 0
+/// is told on stderr (`control: 127.0.0.1:50123`), so whoever started the process can connect.
+pub fn serve_socket<A: App>(server: &mut Server<A>, endpoint: &Endpoint, connections: Option<usize>) -> io::Result<()> {
+    let listener = Listener::bind(endpoint)?;
+    listener.announce_chosen_port(endpoint)?;
+    let mut served = 0;
+    loop {
+        if connections.is_some_and(|limit| served >= limit) {
+            return Ok(());
         }
-        let listener = UnixListener::bind(path)?;
-        let result = accept_loop(server, &listener, connections);
-        let _ = std::fs::remove_file(path);
-        result
-    }
-
-    fn accept_loop<A: App>(
-        server: &mut Server<A>,
-        listener: &UnixListener,
-        connections: Option<usize>,
-    ) -> io::Result<()> {
-        for (served, stream) in listener.incoming().enumerate() {
-            let stream = stream?;
-            serve_lines(server, BufReader::new(stream.try_clone()?), stream)?;
-            if connections.is_some_and(|limit| served + 1 >= limit) {
-                break;
-            }
-        }
-        Ok(())
+        let stream = listener.accept()?;
+        serve_lines(server, BufReader::new(stream.try_clone()?), stream)?;
+        served += 1;
     }
 }

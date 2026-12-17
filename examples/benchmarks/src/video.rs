@@ -8,10 +8,8 @@ use std::{
     thread,
 };
 
-#[cfg(unix)]
 mod sending;
 
-#[cfg(unix)]
 pub use sending::{send_frames, start};
 
 pub(crate) const RING: usize = 8;

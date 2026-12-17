@@ -130,7 +130,8 @@ pub struct WindowOptions {
     /// One unit of layout is one pixel of the screen whatever scale the display reports: a device whose design is
     /// in the pixels of its panel.
     pub unscaled: bool,
-    /// Serve the control protocol next to the window; without it `ZELAZO_CONTROL=SOCKET` serves it on that Unix socket.
+    /// Serve the control protocol next to the window; without it `ZELAZO_CONTROL` serves it on the Unix socket or loopback port
+    /// (`127.0.0.1:7878`) it names.
     pub control: Option<Control>,
     pub renderer: Renderer,
     /// The way to the system (the clipboard): the desktop's, or one of this process for an agent.
@@ -262,7 +263,7 @@ impl WindowOptions {
 
     /// Where the control protocol is served: the options' choice, else `ZELAZO_CONTROL`, so an agent can drive any
     /// application's window, also one that has no command line option for it.
-    pub(crate) fn control(&self) -> Option<Control> {
+    pub(crate) fn control(&self) -> std::io::Result<Option<Control>> {
         control_from(self.control.clone(), std::env::var_os("ZELAZO_CONTROL"))
     }
 
@@ -288,11 +289,16 @@ pub(crate) fn gpu_time_always() -> bool {
     *ALWAYS.get_or_init(|| std::env::var("ZELAZO_GPU_TIME").as_deref() == Ok("1"))
 }
 
-fn control_from(chosen: Option<Control>, env: Option<std::ffi::OsString>) -> Option<Control> {
-    chosen.or_else(|| {
-        env.filter(|path| !path.is_empty())
-            .map(|path| Control::Socket(PathBuf::from(path)))
-    })
+fn control_from(chosen: Option<Control>, env: Option<std::ffi::OsString>) -> std::io::Result<Option<Control>> {
+    if chosen.is_some() {
+        return Ok(chosen);
+    }
+    let Some(env) = env.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    zelazo_protocol::Endpoint::parse(&env)
+        .map(|endpoint| Some(Control::Socket(endpoint)))
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("ZELAZO_CONTROL: {error}")))
 }
 
 #[cfg(test)]
@@ -302,13 +308,16 @@ mod tests {
     #[test]
     fn the_control_socket_comes_from_the_environment_unless_the_options_chose() {
         let env = Some(std::ffi::OsString::from("/tmp/app.sock"));
-        assert_eq!(
-            control_from(None, env.clone()),
-            Some(Control::Socket(PathBuf::from("/tmp/app.sock")))
-        );
-        assert_eq!(control_from(Some(Control::Stdio), env), Some(Control::Stdio));
-        assert_eq!(control_from(None, Some(std::ffi::OsString::new())), None);
-        assert_eq!(control_from(None, None), None);
+        let socket = Control::Socket(zelazo_protocol::Endpoint::Unix(PathBuf::from("/tmp/app.sock")));
+        assert_eq!(control_from(None, env.clone()).unwrap(), Some(socket));
+        let port = Some(std::ffi::OsString::from("127.0.0.1:7878"));
+        let tcp = Control::Socket(zelazo_protocol::Endpoint::Tcp(([127, 0, 0, 1], 7878).into()));
+        assert_eq!(control_from(None, port).unwrap(), Some(tcp));
+        assert_eq!(control_from(Some(Control::Stdio), env).unwrap(), Some(Control::Stdio));
+        assert_eq!(control_from(None, Some(std::ffi::OsString::new())).unwrap(), None);
+        assert_eq!(control_from(None, None).unwrap(), None);
+        let open = control_from(None, Some(std::ffi::OsString::from("0.0.0.0:7878"))).unwrap_err();
+        assert!(open.to_string().contains("only on this machine"), "{open}");
     }
 
     #[test]

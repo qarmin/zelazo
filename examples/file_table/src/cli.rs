@@ -15,7 +15,7 @@ use crate::{
 };
 
 pub const USAGE: &str = "usage:
-  file_table [--gui] [DIR | --synthetic N] [--stdio | --control SOCKET] [--debug-overlay] [--window WxH]
+  file_table [--gui] [DIR | --synthetic N] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     every file under DIR (default: the current directory) in a table, scanned in the background
   file_table --png FILE [DIR | --synthetic N] [--window WxH]    one picture
   file_table --stdio | --mcp [DIR | --synthetic N] [--window WxH]    control protocol on stdin and stdout
