@@ -2,7 +2,7 @@ use jni::{Env, jni_sig, jni_str, objects::{JObject, JValue}};
 
 use crate::{activity::Android, error::AndroidError};
 
-const API_INSETS_CONTROLLER: i32 = 30;
+pub(crate) const API_INSETS_CONTROLLER: i32 = 30;
 const API_LIGHT_NAVIGATION_BAR: i32 = 26;
 const API_LIGHT_STATUS_BAR: i32 = 23;
 const API_NAVIGATION_CONTRAST: i32 = 29;
@@ -32,7 +32,7 @@ impl Android {
     }
 }
 
-fn sdk_version(env: &mut Env) -> Result<i32, AndroidError> {
+pub(crate) fn sdk_version(env: &mut Env) -> Result<i32, AndroidError> {
     Ok(env
         .get_static_field(jni_str!("android/os/Build$VERSION"), jni_str!("SDK_INT"), jni_sig!(int))?
         .i()?)
