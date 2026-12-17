@@ -375,6 +375,15 @@ What a slow CPU and GPU (an i.MX6 with Vivante GC2000+) asks for, each a choice 
 - A turned label or card: `Style::rotate(degrees)` (clockwise). The node and everything in it are drawn upright into a picture of their own, which is drawn turned, and the pointer finds them where they are drawn; a turned subtree costs a CPU raster of its picture whenever something in it changes, so keep what changes every frame out of it. With a `motion` on the node it turns to a new angle over the motion; keep calling `rotate` (also with 0) on a node that turns back upright, since only a node without `rotate` has no layer.
 - A frosted panel: `Style::backdrop_blur(12.0)` with a translucent `fill` on the same node; what lies under the box shows through blurred. It costs drawing what lies within its reach once more and two blur passes per frame that repaints it, so keep such panels few and not much larger than needed.
 
+### On Windows
+
+- The main thread has 1 MiB of stack (8 MiB on Linux) and the window runs the application on it. The deepest tree the IR allows (`MAX_DEPTH`) passes frames, clicks and typing in a debug build with 512 KiB (`deep_stack.rs`), so the framework leaves an application half of it; a recursive `update` or a large value on the stack of `view` is what overflows. Move such work to `Task::run`, or give the binary more with `-C link-arg=/STACK:8388608` for the MSVC target in `.cargo/config.toml`.
+- A release build meant for users carries `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`, otherwise a console window opens beside it; stderr then goes nowhere, so an application that wants reports from users writes its own log file.
+- The control connection is a loopback port there (`--control 127.0.0.1:0` prints the port it got); any other address is refused, which also keeps Windows' firewall prompt away.
+- Without a GPU (a remote desktop, a virtual machine) wgpu draws on WARP; `ZELAZO_GPU_SOFTWARE=1` shows what such a user sees.
+- Checkouts need `.gitattributes` with `eol=lf` when tests compare text files (goldens, digests, film scripts): Git for Windows turns them into CRLF otherwise.
+- `FileDialog` there runs `powershell.exe`, which takes about half a second to show the chooser.
+
 ### The global allocator
 
 A window frees the last view on a thread of its own (`zelazo-discard`) while the window thread builds the next one; glibc's `malloc` frees a block into the arena of the thread that allocated it, under that arena's lock, so the two threads queue on it. An allocator with remote free lists avoids the lock, and it is the largest single lever on the window thread. The framework stays on the system allocator (no C linked in by default); an application chooses for itself:
