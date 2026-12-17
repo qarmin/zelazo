@@ -98,6 +98,18 @@ Large pages with a small change, headless (`Raster::OnDemand`, release, wall tim
 
 The frames of an animation, from `tools/frame_pacing.py` (the gallery's switch, fullscreen, 5 repeats, 2026-11-20): 5 frames 30 ms apart on `glow` and on `cpu-gl`, none late; a frame builds in 1.5 ms (view, layout, scene) and paints in 1 ms on `glow`, 5 ms on `cpu-gl` (3.8 ms of it the CPU raster). The 30 ms between frames is the compositor's pace, not the frame's cost.
 
+The framework's own examples on another i.MX6QP of the same kind (wrynose 6.18, weston fbdev + g2d, 1024x1280 fullscreen, release with `-C target-cpu=cortex-a9 -C target-feature=+neon`, 2026-12-17, `tmp/scripts/device_check.py` of that session: an example opened once per renderer, the window's picture against the reference, CPU of the app from `/proc` and of weston, the wheel turned 40 px a frame over the table of `file_table` for 6 s with `next_frame`):
+
+| renderer | first frame | gallery against the reference | idle | `file_table` scrolled: fps, app CPU, weston CPU | paint of a scrolled frame |
+| --- | --- | --- | --- | --- | --- |
+| `Auto` (glow) | 0.38 s (1.5 s with an empty program cache) | 36 pixels far, max delta 229 (`docs/TODO.md`, Devices) | 0 frames, 0% | - | - |
+| `glow` | 0.31 s | the same | 0 frames, 0% | 27.0, 44%, 3% | 9.3 ms |
+| `cpu-gl` | 0.39 s | identical | 0 frames, 0% | 13.7, 84%, 1% | 57 ms, 42 ms of it the CPU raster |
+| `cpu` (softbuffer) | 0.36 s | - | 0 frames, 0% | 9.6, 58%, 34% | 52 ms, 39 ms raster |
+| `gpu` (wgpu GL) | 6-8 s | 36 pixels far | 0 frames, 0% | no frame presented (`EXTERNAL_DEPS.md` WG-5) | - |
+
+RSS 25-40 MiB on every path. The gallery's switch animates in 6 frames 30 ms apart on `glow` and `cpu-gl`, none late. The CPU reference frame of the gallery drawn on the Cortex-A9 (vello_cpu without SIMD, `EXTERNAL_DEPS.md` VC-2) is byte for byte the frame of x86_64. Before the fix of that day every path but wgpu kept a core busy in an idle window: the window took the title and zoom through `Harness::runtime_mut`, which marked every frame stale, so frames that changed nothing were built without end.
+
 29.7 fps is the rate of the content (a spinner step every 1/30 s, a camera at 30 fps), not a limit; a scroll is driven every 16 ms, so its frame rate is what the app manages. Before this work (2026-11-18) the same list scrolled at 3-5 fps on glow (one shader with a branch per kind, which Vivante pays in full), and the spinner cost 19%. Device specifics that matter for any toolkit: Vivante pays every branch of a fragment shader and every highp varying on every pixel, weston's g2d renderer copies a whole `wl_shm` buffer on every commit (so a CPU renderer costs the compositor 68% at 30 fps), and `GPU_VIV_EXT_RESOLVE=0` is needed for swap damage to be honoured (`EXTERNAL_DEPS.md` EN-5, EN-6 and `docs/EXTERNAL_DEPS.md` EN-7). How egui and zelazo draw a frame, group by group: `docs/COMPARISONS.md`.
 
 ## 5. Lessons from older measurements (other projects and machines, numbers no longer kept)

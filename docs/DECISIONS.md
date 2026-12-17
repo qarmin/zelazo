@@ -97,3 +97,4 @@ Also open: crate names, editor scope (wrapping, bidi), verifying whether the GPU
 ### Devices
 
 17. **Device window** (`WindowMode::fullscreen`, `borderless`, touch): not yet tried on Weston with a real touch screen.
+73. **Framebuffer output for `zelazo-kms`**: the i.MX6 devices show their display only through the mxc framebuffer (`/dev/fb0`); their DRM node is the GPU (galcore) without modesetting, so `zelazo-kms` cannot draw there. Options: an fbdev output next to DRM (mmap of `/dev/fb0`, `FBIOPAN_DISPLAY` for double buffering, the same libinput input), or keep running under weston there. Recommendation: an fbdev output, since it is small and the device the port runs on has no other way without a compositor.
