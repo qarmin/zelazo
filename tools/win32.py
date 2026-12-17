@@ -45,7 +45,10 @@ EXTENDED = {VK["ralt"], VK["home"], VK["end"]}
 SW_MINIMIZE, SW_MAXIMIZE, SW_RESTORE = 6, 3, 9
 SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW = 0x2, 0x1, 0x4, 0x40
 HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
-WM_CLOSE, WM_INPUTLANGCHANGEREQUEST = 0x10, 0x50
+WM_CLOSE, WM_INPUTLANGCHANGEREQUEST, WM_COMMAND = 0x10, 0x50, 0x111
+IDOK, IDCANCEL = 1, 2
+# The "File name" combo box of the common open and save dialogs (cmb13 in dlgs.h).
+FILE_NAME_FIELD = 0x47C
 CF_UNICODETEXT, GMEM_MOVEABLE = 13, 0x2
 SRCCOPY, CAPTUREBLT = 0x00CC0020, 0x40000000
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
@@ -118,6 +121,12 @@ SIGNATURES: list[tuple[Any, Any, list[Any]]] = [
     ),
     (user32.SetForegroundWindow, wintypes.BOOL, [wintypes.HWND]),
     (user32.GetForegroundWindow, wintypes.HWND, []),
+    (user32.GetClassNameW, ctypes.c_int, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]),
+    (user32.SetDlgItemTextW, wintypes.BOOL, [wintypes.HWND, ctypes.c_int, wintypes.LPCWSTR]),
+    (user32.GetDlgItem, wintypes.HWND, [wintypes.HWND, ctypes.c_int]),
+    (user32.GetWindowThreadProcessId, wintypes.DWORD, [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]),
+    (user32.IsWindowVisible, wintypes.BOOL, [wintypes.HWND]),
+    (user32.GetWindowTextW, ctypes.c_int, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]),
     (user32.ShowWindow, wintypes.BOOL, [wintypes.HWND, ctypes.c_int]),
     (user32.IsIconic, wintypes.BOOL, [wintypes.HWND]),
     (user32.IsZoomed, wintypes.BOOL, [wintypes.HWND]),
@@ -227,9 +236,35 @@ class Window:
         self.hwnd = hwnd
 
     @staticmethod
-    def find(title: str) -> "Window | None":
-        hwnd = user32.FindWindowW(None, title)
+    def find(title: str, class_name: str | None = None) -> "Window | None":
+        hwnd = user32.FindWindowW(class_name, title)
         return Window(hwnd) if hwnd else None
+
+    @staticmethod
+    def foreground() -> "Window | None":
+        hwnd = user32.GetForegroundWindow()
+        return Window(hwnd) if hwnd else None
+
+    def set_item_text(self, item: int, text: str) -> bool:
+        """Writes a dialog control's text by message: no keyboard, so nothing the user does interferes."""
+        return bool(user32.SetDlgItemTextW(self.hwnd, item, text))
+
+    def has_item(self, item: int) -> bool:
+        return bool(user32.GetDlgItem(self.hwnd, item))
+
+    def command(self, identifier: int) -> None:
+        """Presses a dialog's button by its identifier (`IDOK`, `IDCANCEL`), as a click on it would."""
+        user32.PostMessageW(self.hwnd, WM_COMMAND, identifier, 0)
+
+    def title(self) -> str:
+        buffer = ctypes.create_unicode_buffer(512)
+        user32.GetWindowTextW(self.hwnd, buffer, len(buffer))
+        return buffer.value
+
+    def class_name(self) -> str:
+        buffer = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(self.hwnd, buffer, len(buffer))
+        return buffer.value
 
     def client_origin(self) -> tuple[int, int]:
         point = wintypes.POINT(0, 0)
@@ -287,6 +322,24 @@ class Window:
         """What the screen shows in the window's client area as RGB bytes, rows from the top."""
         x, y = self.client_origin()
         return screen_pixels(x, y, width, height)
+
+
+EnumWindowsProc = ctypes.WINFUNCTYPE(  # pyrefly: ignore[missing-attribute]
+    wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+
+def windows_titled(title: str, class_name: str) -> list[Window]:
+    """The visible top-level windows of this class whose title starts with `title`, whatever process made them."""
+    found: list[Window] = []
+
+    def visit(hwnd: int, _: int) -> bool:
+        window = Window(hwnd)
+        if user32.IsWindowVisible(hwnd) and window.class_name() == class_name and window.title().startswith(title):
+            found.append(window)
+        return True
+
+    user32.EnumWindows(EnumWindowsProc(visit), 0)
+    return found
 
 
 def screen_pixels(x: int, y: int, width: int, height: int) -> bytes:
