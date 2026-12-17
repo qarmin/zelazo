@@ -1,6 +1,7 @@
-use std::{num::NonZeroU32, ops::Range, sync::Arc, time::Instant};
+use std::{num::NonZeroU32, ops::Range, sync::Arc};
 
 use softbuffer::{Context, Surface};
+use web_time::Instant;
 use winit::{event_loop::OwnedDisplayHandle, window::Window};
 use zelazo_gpu::{GpuError, PixelRect};
 use zelazo_raster_cpu::CpuRenderer;

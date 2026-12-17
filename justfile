@@ -164,6 +164,12 @@ cross:
     tools/timed.sh cross-windows cargo check --target x86_64-pc-windows-gnu --workspace --all-targets
     tools/timed.sh cross-macos cargo check --target aarch64-apple-darwin --workspace --all-targets
 
+# the core and the shell's CPU renderer for the browser (`wasm32-unknown-unknown`); the shell needs `--no-default-features` there
+[group('cross')]
+cross-wasm:
+    tools/timed.sh cross-wasm cargo check --target wasm32-unknown-unknown -p zelazo-widgets -p zelazo-gpu
+    tools/timed.sh cross-wasm-shell cargo check --target wasm32-unknown-unknown -p zelazo-shell --no-default-features --features cpu
+
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]
 test-aarch64:

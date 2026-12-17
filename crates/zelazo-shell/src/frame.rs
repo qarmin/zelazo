@@ -1,5 +1,6 @@
-use std::{collections::HashMap, sync::Arc, time::Instant};
+use std::{collections::HashMap, sync::Arc};
 
+use web_time::Instant;
 use zelazo_app::App;
 use zelazo_gpu::PixelRect;
 use zelazo_scene::{Assets, Command, DisplayList, Op, Rgba8Image};

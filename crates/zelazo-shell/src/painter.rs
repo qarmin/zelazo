@@ -1,5 +1,4 @@
-use std::time::Instant;
-
+use web_time::Instant;
 use zelazo_gpu::{GpuError, SceneFrameStats};
 use zelazo_raster_cpu::Frame as Picture;
 

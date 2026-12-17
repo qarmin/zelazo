@@ -1,7 +1,8 @@
 //! The window drawn by wgpu: the display list on the GPU, or the CPU renderer's frame uploaded to a texture.
 
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
 
+use web_time::Instant;
 use winit::{event_loop::OwnedDisplayHandle, window::Window};
 use zelazo_gpu::{FramePresenter, Gpu, GpuError, GpuTimer, SceneRenderer, Timing, merged_regions, wgpu, window_plan};
 use zelazo_scene::NoAssets;

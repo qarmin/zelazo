@@ -1,7 +1,6 @@
 use std::{
     collections::VecDeque,
     sync::{Arc, mpsc},
-    time::Instant,
 };
 
 use winit::{
@@ -39,6 +38,7 @@ mod paint;
 mod resize;
 mod visibility;
 mod windowing;
+use web_time::Instant;
 use windowing::windowing;
 
 type Answer = mpsc::Sender<Option<String>>;

@@ -1,8 +1,7 @@
 //! What reaches the window the handler works on: its winit events, the wake before the loop sleeps, and the events
 //! of the shell (finished tasks, control requests, reports of frames, accessibility).
 
-use std::time::Instant;
-
+use web_time::Instant;
 use winit::{
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow},

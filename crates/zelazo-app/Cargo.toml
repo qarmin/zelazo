@@ -25,6 +25,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 subsecond = { version = "0.7.10", optional = true }
 thiserror = "2.0.21"
+web-time = "1.1.0"
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
 

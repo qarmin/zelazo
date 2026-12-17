@@ -1,10 +1,8 @@
 //! From the session to the painter: the frame the window owes, and what the painter did with it.
 
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
 
+use web_time::Instant;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use zelazo_app::App;
 

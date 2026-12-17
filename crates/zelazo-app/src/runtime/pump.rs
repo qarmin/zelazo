@@ -1,7 +1,8 @@
 //! Messages applied to the application: from tasks, the inbox and events, and the effects their updates ask for.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use web_time::Instant;
 use zelazo_ir::{Code, Diagnostic};
 use zelazo_theme::ThemeChoice;
 

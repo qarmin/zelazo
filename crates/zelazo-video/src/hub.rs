@@ -1,8 +1,10 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant},
+    time::Duration,
 };
+
+use web_time::Instant;
 
 use crate::{frame::VideoFrame, producer::ProducerReport, showing::Showing, surface::RenderDevice, viewer::Viewer};
 

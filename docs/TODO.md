@@ -82,6 +82,12 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 - Verify: the vello_cpu renderer on the Cortex-A9 (armv7): `fearless_simd` has no 32-bit Arm level, so it runs scalar code, measured 1.6 to 2.8 times slower than tiny-skia's NEON in the spike (`EXTERNAL_DEPS.md` VC-2); measure a screen and a scrolled list there, and check the bytes against the x86_64 reference level.
 - Window modes (`fullscreen`, `borderless`, touch) not tried on Weston with a real touch screen (`docs/DECISIONS.md` 17).
 
+## Targets
+
+- Browser: `zelazo-shell` builds for `wasm32-unknown-unknown` with `--no-default-features --features cpu` (`just cross-wasm`) but there is no entry point yet: a web backend (canvas, winit's web support, an event loop without threads), an executor without `std::thread` in `zelazo-app`, services without files and sockets (protocol over a WebSocket or `postMessage`, clipboard through the browser), and a headless browser run for tests. The `wgpu` feature does not build there: `render.rs` spawns a render thread, which a browser has not.
+- Linux without a desktop: a DRM/KMS (or framebuffer) window with evdev or libinput touch, no X11 or Wayland.
+- Android: `android-activity` through winit, IME, loss of the surface on pause; needs `ANDROID_NDK_HOME` and an emulator in the container (the Dockerfile, ask first).
+
 ## Look
 
 The states pages of `examples/gallery` (`States`, `More states`) show look problems that wait for a decision of the theme's design: a pressed text area, dropdown and selected tab that look like rest in the dark and neon themes (`surface-pressed` is 2-3 levels from `surface` there). Also not decided: the focus ring of a checkbox, a switch and a slider is the square tight box of the whole row or track and cuts through the mark (a ring with the control's radius and some room would read better, but changes the sizes `controls_have_the_sizes_the_design_asks_for` pins).
