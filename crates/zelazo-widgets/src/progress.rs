@@ -1,12 +1,40 @@
 use zelazo_app::Element;
 use zelazo_ir::{
-    Dimension, LayoutStyle, NodeKey, Overflow, Role, Size, State, Value,
+    Dimension, LayoutStyle, NodeKey, Overflow, Polyline, Role, Size, Spin, State, Style, Value,
     tokens::{color, radius},
 };
 
-use crate::style::boxed;
+use crate::style::{boxed, token};
 
 const BAR_HEIGHT: f32 = 8.0;
+
+const SPINNER_TURN_MS: u32 = 900;
+const SPINNER_STEPS: u16 = 24;
+const SPINNER_SWEEP: f32 = 270.0;
+const SPINNER_START: f32 = -90.0;
+
+/// An arc that turns on the clock while something of unknown length is going on, `size` units wide. It is a progress
+/// bar without a value in the tree. The turning is done by the window's animator, so it costs no view, layout or scene.
+pub fn spinner<Msg>(key: &str, name: impl Into<String>, size: f32) -> Element<Msg> {
+    let width = (size / 8.0).max(1.5);
+    let radius = (size - width) / 2.0;
+    let line = Polyline::arc([size / 2.0, size / 2.0], radius, SPINNER_START, SPINNER_SWEEP, width)
+        .spinning(Spin::new(SPINNER_TURN_MS, SPINNER_STEPS));
+    Element::new(key, Role::ProgressBar)
+        .named(name.into())
+        .layout(LayoutStyle {
+            size: Size {
+                width: Dimension::Px(size),
+                height: Dimension::Px(size),
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        })
+        .child(Element::line(NodeKey::joined(key, "-arc"), line).style(Style {
+            foreground: Some(token(color::ACCENT)),
+            ..Style::default()
+        }))
+}
 
 /// A horizontal bar showing `value` from 0.0 to 1.0; anything else (NaN, infinite, outside the range) is clamped.
 pub fn progress_bar<Msg>(key: &str, name: impl Into<String>, value: f32) -> Element<Msg> {
@@ -69,6 +97,14 @@ mod tests {
         assert_eq!(fill_percent(7.0).0, Some(Value::Number(1.0)));
         assert_eq!(fill_percent(f32::NAN).0, Some(Value::Number(0.0)));
         assert_eq!(fill_percent(f32::INFINITY).0, Some(Value::Number(0.0)));
+    }
+
+    #[test]
+    fn a_spinner_is_a_named_progress_bar_without_a_value_around_one_turning_arc() {
+        let built = spinner::<u8>("s", "Loading", 24.0).build();
+        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+        assert_eq!((built.node.role, built.node.state.value), (Role::ProgressBar, None));
+        assert_eq!(built.node.children.len(), 1);
     }
 
     #[test]

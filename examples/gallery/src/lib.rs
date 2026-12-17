@@ -24,8 +24,9 @@ use zelazo_widgets::{
     DropdownState, ElementExt, MenuBarInput, MenuBarState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, Span,
     SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput,
     TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, card, checkbox, color_picker, column, date_picker,
-    dropdown, flatten_tree, line_chart, link, muted, pager, progress_bar, radio_group, rich_text, row, slider,
-    snackbar, spin_box, split_view, switch, table, tabs, text_input, time_picker, tree_view, with_tooltip,
+    dropdown, flatten_tree, group_box, line_chart, link, muted, pager, progress_bar, radio_group, rich_text, row,
+    slider, snackbar, spin_box, spinner, split_view, switch, table, tabs, text_input, time_picker, tree_view,
+    with_tooltip,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -278,6 +279,30 @@ impl Gallery {
 
     fn pickers(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
         vec![
+            group_box(
+                cx,
+                "busy",
+                "Working",
+                [row(
+                    cx,
+                    "busy-row",
+                    Space::Md,
+                    [
+                        spinner("spinner", "Loading", 24.0),
+                        muted("busy-note", "Something of unknown length"),
+                    ],
+                )],
+            )
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                size: zelazo_ir::Size {
+                    width: Dimension::Px(fit::width(cx, 360.0)),
+                    height: Dimension::Auto,
+                },
+                padding: zelazo_ir::Edges::all(cx.space(Space::Md)),
+                gap: cx.space(Space::Sm),
+                ..LayoutStyle::default()
+            }),
             row(
                 cx,
                 "pickers",
