@@ -393,6 +393,7 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 | --- | --- | --- | --- | --- |
 | Linux x86_64 and aarch64 (X11, Wayland) | yes (real window tests under Xvfb and Weston, qemu aarch64) | yes | yes | yes |
 | Windows 10 and 11 (MSVC) | yes (CI with tests on WARP; a real window test on the desktop with DirectX 12, Vulkan, GL, WARP and the CPU: Unicode, AltGr and dead keys, the clipboard, wheel, a dragged border, minimize, maximize, monitors at 100% and 150% with the window moved and dragged between them, the file chooser; glow has no WGL context, so it is refused there) | yes | yes | yes |
+| Linux console without a compositor (DRM/KMS, framebuffer) | partial (`zelazo-kms`: the CPU renderer on `/dev/fb0` of an i.MX6, turned as weston's `transform`, libinput; one buffer, no control protocol, its DRM/KMS output not run on hardware yet) | no | no | yes (LinuxKMS backend) |
 | macOS | no (unverified; no OpenGL context there, only wgpu and the CPU renderer) | yes | yes | yes |
 | web, mobile, microcontrollers | no (desktop first) | partial (web, mobile) | partial (web) | yes |
 

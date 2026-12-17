@@ -15,7 +15,7 @@ use input::{
 use zelazo_app::{App, Modifiers};
 use zelazo_shell::{Finger, Session};
 
-use crate::{error::KmsError, keymap};
+use crate::{error::KmsError, keymap, rotation::Rotation};
 
 const INPUT_DIRECTORY: &str = "/dev/input";
 const EVENT_PREFIX: &str = "event";
@@ -47,13 +47,18 @@ impl LibinputInterface for Opener {
 /// Every `/dev/input/event*` device through libinput, applied to a session as touch, pointer and key input.
 pub struct Inputs {
     libinput: Libinput,
+    /// The panel's own size: libinput's absolute positions are on it, before the rotation.
+    panel: (u32, u32),
+    rotation: Rotation,
+    /// The application's size: where the pointer lives.
     screen: (u32, u32),
     pointer: (f32, f32),
     modifiers: Modifiers,
 }
 
 impl Inputs {
-    pub fn open(screen: (u32, u32)) -> Result<Self, KmsError> {
+    pub fn open(panel: (u32, u32), rotation: Rotation) -> Result<Self, KmsError> {
+        let screen = rotation.app_size(panel);
         let mut libinput = Libinput::new_from_path(Opener);
         let mut opened = 0;
         let entries = std::fs::read_dir(INPUT_DIRECTORY).map_err(|_| KmsError::NoInput)?;
@@ -77,6 +82,8 @@ impl Inputs {
         log::info!("{opened} input devices");
         Ok(Self {
             libinput,
+            panel,
+            rotation,
             screen,
             pointer: (screen.0 as f32 / 2.0, screen.1 as f32 / 2.0),
             modifiers: Modifiers::NONE,
@@ -105,8 +112,14 @@ impl Inputs {
         Ok(any)
     }
 
+    /// An absolute position on the panel as the application sees it.
+    fn on_app(&self, x: f64, y: f64) -> (f32, f32) {
+        let panel = (self.panel.0 as f32, self.panel.1 as f32);
+        self.rotation.to_app(panel, x as f32, y as f32)
+    }
+
     fn touch<A: App>(&self, session: &mut Session<A>, event: &TouchEvent, now_ms: u64) {
-        let (width, height) = self.screen;
+        let (width, height) = self.panel;
         let (finger, slot, at) = match event {
             TouchEvent::Down(down) => (
                 Finger::Down,
@@ -123,7 +136,7 @@ impl Inputs {
             TouchEvent::Frame(_) | _ => return,
         };
         let id = u64::from(slot.unwrap_or(0));
-        let at = at.map_or(self.pointer, |(x, y)| (x as f32, y as f32));
+        let at = at.map_or(self.pointer, |(x, y)| self.on_app(x, y));
         session.touch(id, finger, at, now_ms);
     }
 
@@ -131,14 +144,15 @@ impl Inputs {
         let (width, height) = (self.screen.0 as f32, self.screen.1 as f32);
         match event {
             PointerEvent::Motion(motion) => {
-                self.pointer.0 = (self.pointer.0 + motion.dx() as f32).clamp(0.0, width - 1.0);
-                self.pointer.1 = (self.pointer.1 + motion.dy() as f32).clamp(0.0, height - 1.0);
+                let (dx, dy) = self.rotation.delta_to_app(motion.dx() as f32, motion.dy() as f32);
+                self.pointer.0 = (self.pointer.0 + dx).clamp(0.0, width - 1.0);
+                self.pointer.1 = (self.pointer.1 + dy).clamp(0.0, height - 1.0);
                 session.pointer_moved(self.pointer.0, self.pointer.1);
             }
             PointerEvent::MotionAbsolute(motion) => {
-                self.pointer = (
-                    motion.absolute_x_transformed(self.screen.0) as f32,
-                    motion.absolute_y_transformed(self.screen.1) as f32,
+                self.pointer = self.on_app(
+                    motion.absolute_x_transformed(self.panel.0),
+                    motion.absolute_y_transformed(self.panel.1),
                 );
                 session.pointer_moved(self.pointer.0, self.pointer.1);
             }

@@ -10,25 +10,30 @@ use zelazo_protocol::Server;
 use zelazo_shell::Session;
 use zelazo_test::{Harness, Raster};
 
-use crate::{display::Display, error::KmsError, input::Inputs};
+use crate::{
+    console::GraphicsMode,
+    error::KmsError,
+    input::Inputs,
+    output::{Display, Output},
+    rotation::Rotation,
+    stop,
+};
 
-const DEFAULT_DEVICE: &str = "/dev/dri/card0";
-const DEVICE_VARIABLE: &str = "ZELAZO_DRM_DEVICE";
+const ROTATION_VARIABLE: &str = "ZELAZO_KMS_ROTATION";
 /// Upper bound of a wait while a frame is owed, so a busy application still reads its input.
 const FRAME_INTERVAL: Duration = Duration::from_millis(16);
 
 #[derive(Clone, Debug, Default)]
 pub struct KmsOptions {
-    /// The DRM device; `ZELAZO_DRM_DEVICE`, else `/dev/dri/card0`.
-    pub device: Option<String>,
+    pub output: Output,
+    /// How the picture is turned on the panel; `ZELAZO_KMS_ROTATION` (`0`, `90`, `180`, `270`, or weston's
+    /// `rotate-270`) wins over it.
+    pub rotation: Rotation,
 }
 
 impl KmsOptions {
-    fn device(&self) -> String {
-        self.device
-            .clone()
-            .or_else(|| std::env::var(DEVICE_VARIABLE).ok())
-            .unwrap_or_else(|| DEFAULT_DEVICE.to_owned())
+    fn rotation(&self) -> Result<Rotation, KmsError> {
+        std::env::var(ROTATION_VARIABLE).map_or(Ok(self.rotation), |text| text.parse())
     }
 }
 
@@ -54,11 +59,21 @@ where
     let mut session = Session::new(prepare(Harness::with_runtime(runtime)));
     session.harness().runtime().inbox().set_waker(waker);
 
-    let mut display = Display::open(&options.device())?;
-    let size = display.size();
-    let mut inputs = Inputs::open(size)?;
+    let rotation = options.rotation()?;
+    let mut display = Display::open(&options.output)?;
+    let panel = display.size();
+    let app_size = rotation.app_size(panel);
+    report(&format!(
+        "drawing: the CPU reference renderer on {}, the application {}x{} turned {rotation:?}",
+        display.describe(),
+        app_size.0,
+        app_size.1
+    ));
+    let _graphics = GraphicsMode::enter();
+    stop::catch();
+    let mut inputs = Inputs::open(panel, rotation)?;
     session.set_raster(Raster::Incremental);
-    session.resized(size.0, size.1);
+    session.resized(app_size.0, app_size.1);
     session.harness_mut().runtime_mut().resume_views();
 
     let started = Instant::now();
@@ -67,13 +82,13 @@ where
     loop {
         session.set_time(now_ms());
         session.deliver_tasks();
-        if session.close_requested {
+        if session.close_requested || stop::asked() {
             session.harness_mut().runtime_mut().close();
             return Ok(session.into_server());
         }
         if session.needs_frame() || stale {
             stale = false;
-            show(&mut session, &mut display)?;
+            show(&mut session, &mut display, rotation)?;
         }
         let wait = if session.needs_frame() {
             Some(FRAME_INTERVAL)
@@ -88,7 +103,7 @@ where
     }
 }
 
-fn show<A: App>(session: &mut Session<A>, display: &mut Display) -> Result<(), KmsError> {
+fn show<A: App>(session: &mut Session<A>, display: &mut Display, rotation: Rotation) -> Result<(), KmsError> {
     let paint = match session.paint() {
         Ok(paint) => paint,
         Err(error) => {
@@ -96,7 +111,7 @@ fn show<A: App>(session: &mut Session<A>, display: &mut Display) -> Result<(), K
             return Ok(());
         }
     };
-    let height = paint.size.1 as usize;
+    let (width, height) = (paint.size.0 as usize, paint.size.1 as usize);
     let rows = match &paint.damage {
         None => 0..height,
         Some(damage) => {
@@ -108,7 +123,19 @@ fn show<A: App>(session: &mut Session<A>, display: &mut Display) -> Result<(), K
             }
         }
     };
-    display.present(paint.rgba, rows)
+    display.present(paint.rgba, (width, height), rows, rotation)
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "without a logger the startup line is for the terminal the application runs in"
+)]
+fn report(line: &str) {
+    if log::max_level() == log::LevelFilter::Off {
+        eprintln!("[zelazo] {line}");
+    } else {
+        log::info!(target: "zelazo", "{line}");
+    }
 }
 
 fn wait_for_input(inputs: &Inputs, wake: &UnixStream, timeout: Option<Duration>) -> std::io::Result<()> {
