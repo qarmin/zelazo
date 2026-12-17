@@ -66,7 +66,7 @@ for renderer in gpu cpu; do
 done
 # Hot reload level 2: a touched source rebuilds and restarts settings in the state it had.
 echo "--- hot restart"
-env -u WAYLAND_DISPLAY xvfb-run -a tools/hot_restart_e2e.sh
+env -u WAYLAND_DISPLAY xvfb-run -a python3 -I tools/hot_restart_e2e.py
 # Every widget: the gallery's tabs clicked through, the screen against the reference on every page, every renderer.
 for renderer in gpu glow cpu; do
   echo "--- gallery, ZELAZO_RENDERER=$renderer"

@@ -115,13 +115,14 @@ features:
 test-window:
     tools/timed.sh test-window tools/test_window_xvfb.sh
 
-# a real window on the Windows desktop with every renderer: Win32 input (SendInput: Unicode, AltGr on the Polish layout, the clipboard with CRLF, quarter wheel notches), resize, a dragged border, minimize, maximize, the screen equal to the reference frame, idle = 0 frames; then the file chooser opened, saved, a folder picked and cancelled, answered by window messages; takes the mouse and keyboard for about two minutes
+# a real window on the Windows desktop with every renderer: Win32 input (SendInput: Unicode, AltGr on the Polish layout, the clipboard with CRLF, quarter wheel notches), resize, a dragged border, minimize, maximize, the screen equal to the reference frame, idle = 0 frames; then the file chooser opened, saved, a folder picked and cancelled, answered by window messages, and hot reload (a touched source restarts settings on its page); takes the mouse and keyboard for about two minutes
 [group('test')]
 test-window-windows:
     cargo build -p zelazo-example-editor
     cargo build -p zelazo-app --example file_dialog_probe
     tools/timed.sh test-window-windows {{python}} -I tools/windows_e2e.py target/debug/editor.exe tmp/windows-e2e
     tools/timed.sh test-dialog-windows {{python}} -I tools/windows_dialog_e2e.py target/debug/examples/file_dialog_probe.exe tmp/windows-dialog
+    tools/timed.sh test-hot-restart-windows {{python}} -I tools/hot_restart_e2e.py
 
 # windows under a private headless GNOME mutter: the monitor's scale changed under the gallery (Wayland), a minimized camera wall (X11)
 [group('test')]
