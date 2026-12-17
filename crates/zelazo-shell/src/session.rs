@@ -54,6 +54,7 @@ pub struct Session<A: App> {
     pub counters: WindowStats,
     pub(crate) frames: FrameLog,
     debug_overlay: bool,
+    pub(crate) trace_input: bool,
     clock_frozen: bool,
     pub(crate) blink: Blink,
     /// How long the caret stays on, and then off, in every window.
@@ -132,6 +133,7 @@ impl<A: App> Session<A> {
             counters: WindowStats::default(),
             frames: FrameLog::default(),
             debug_overlay: false,
+            trace_input: false,
             clock_frozen: false,
             blink: Blink::default(),
             blink_ms: crate::blink::BLINK_MS,
@@ -415,6 +417,10 @@ impl<A: App> Session<A> {
 
     pub fn set_clock_frozen(&mut self, frozen: bool) {
         self.clock_frozen = frozen;
+    }
+
+    pub fn set_trace_input(&mut self, on: bool) {
+        self.trace_input = on;
     }
 
     /// Shows or hides the debug overlay; returns whether that changed what the window has to show.

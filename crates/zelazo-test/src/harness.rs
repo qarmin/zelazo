@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use zelazo_app::{App, Driven, Modifiers, TextMetrics};
+use zelazo_app::{App, Driven, EventData, Modifiers, TextMetrics};
 use zelazo_ir::{Code, NodeKey, Severity};
 use zelazo_layout::{Layout, Point, Rect};
 use zelazo_raster_cpu::{CpuRenderer, Frame};
@@ -127,6 +127,8 @@ pub struct HarnessCore {
     /// A drag of the pointer scrolls (see `Harness::drag_scrolls`), and the press that may be doing so.
     pub(crate) drag_scroll: bool,
     pub(crate) pan: Option<crate::pan::Panning>,
+    /// The `PointerDown` of a finger that may still pan: told to its node only when the finger lifts as a tap.
+    pub(crate) late_down: Option<(NodeKey, EventData)>,
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
     /// A box that just stopped moving under the pointer, and until when a tap on it only lands on it.
@@ -197,6 +199,7 @@ impl HarnessCore {
             bar_grab: None,
             drag_scroll: false,
             pan: None,
+            late_down: None,
             flight: None,
             calm: None,
             overshoot: None,

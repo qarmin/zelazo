@@ -122,6 +122,11 @@ impl HarnessCore {
         self.drag_scroll = on;
     }
 
+    /// Whether a press waits to be told to its node until the finger lifts as a tap.
+    pub fn late_down_pending(&self) -> bool {
+        self.late_down.is_some()
+    }
+
     pub fn drag_scrolls_now(&self) -> bool {
         self.drag_scroll
     }
@@ -283,7 +288,16 @@ impl HarnessCore {
             && self
                 .pan
                 .as_ref()
-                .is_some_and(|pan| !pan.moving && self.panned_box_under(pan.from))
+                .is_some_and(|pan| !pan.moving && self.scrolling_box_under(pan.from))
+    }
+
+    fn scrolling_box_under(&self, point: Point) -> bool {
+        self.hit_layout().is_some_and(|layout| {
+            layout.hit_chain(point).iter().any(|placed| {
+                let range = placed.scroll_range();
+                range.width > 0.0 || range.height > 0.0
+            })
+        })
     }
 
     fn panned_box_under(&self, point: Point) -> bool {
@@ -313,6 +327,7 @@ impl HarnessCore {
                 return Ok(false);
             }
             pan.moving = true;
+            self.late_down = None;
             if let Panned::Value { anchor, .. } = &mut pan.what {
                 *anchor = Some(point);
             }

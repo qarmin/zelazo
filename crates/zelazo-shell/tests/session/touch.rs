@@ -148,3 +148,24 @@ fn a_finger_on_a_scrolling_list_lights_nothing_up_before_it_is_known_to_be_a_tap
     let ui = session.harness().runtime().ui();
     assert_eq!((ui.hover.as_ref(), ui.pressed.as_ref()), (None, None));
 }
+
+#[test]
+fn a_row_that_listens_for_the_press_hears_it_only_when_the_finger_lifts_as_a_tap() {
+    let mut session = session();
+    let (x, y) = center(&mut session, "row0");
+    session.touch(1, Finger::Down, (x, y), 1000);
+    assert_eq!(
+        session.harness().app().picked,
+        None,
+        "a finger that may pan has chosen nothing yet"
+    );
+    session.touch(1, Finger::Moved, (x, y - 30.0), 1010);
+    session.touch(1, Finger::Up, (x, y - 30.0), 1020);
+    assert_eq!(session.harness().app().picked, None, "a pan chooses nothing");
+
+    let mut session = crate::app::session();
+    let (x, y) = center(&mut session, "row1");
+    session.touch(2, Finger::Down, (x, y), 2000);
+    session.touch(2, Finger::Up, (x, y), 2050);
+    assert_eq!(session.harness().app().picked, Some(1), "a tap chooses on its release");
+}

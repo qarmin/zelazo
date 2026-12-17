@@ -151,6 +151,9 @@ pub struct WindowOptions {
     pub check_memory: bool,
     /// Start with the debug overlay shown; F12 and `ZELAZO_DEBUG_OVERLAY=1` turn it on as well.
     pub debug_overlay: bool,
+    /// Log every finger event with what is hovered, pressed and scrolled afterwards (to stderr); `ZELAZO_TRACE_INPUT=1`
+    /// does the same.
+    pub trace_input: bool,
     /// Paint and present on the window's thread instead of a render thread; `ZELAZO_RENDER_THREAD=0` does the same.
     pub single_thread: bool,
     /// Only the bundled fonts, as in tests and screenshots; `ZELAZO_SYSTEM_FONTS=0` does the same. By default the

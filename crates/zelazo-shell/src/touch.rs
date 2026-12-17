@@ -105,7 +105,36 @@ impl<A: App> Session<A> {
 
     /// Finger `id` at this physical pixel of the window. A finger leaves no pointer behind when it lifts, so nothing
     /// stays hovered.
-    pub fn touch(&mut self, id: u64, finger: Finger, (x, y): (f32, f32), at_ms: u64) {
+    pub fn touch(&mut self, id: u64, finger: Finger, at: (f32, f32), at_ms: u64) {
+        self.handle_touch(id, finger, at, at_ms);
+        if self.trace_input {
+            self.trace_touch(id, finger, at, at_ms);
+        }
+    }
+
+    #[expect(
+        clippy::print_stderr,
+        reason = "an input trace is asked for explicitly and goes to the terminal or logcat, whatever the logger"
+    )]
+    fn trace_touch(&self, id: u64, finger: Finger, (x, y): (f32, f32), at_ms: u64) {
+        let (hover, pressed, scroll) = {
+            let ui = self.harness().runtime().ui();
+            let scroll: Vec<String> = ui
+                .scroll
+                .iter()
+                .filter(|(_, offset)| offset.x != 0.0 || offset.y != 0.0)
+                .map(|(key, offset)| format!("{key}=({:.1},{:.1})", offset.x, offset.y))
+                .collect();
+            (ui.hover.clone(), ui.pressed.clone(), scroll)
+        };
+        let late = self.harness().late_down_pending();
+        eprintln!(
+            "[input] t={at_ms} finger {id} {finger:?} at ({x:.0},{y:.0}) hover={hover:?} pressed={pressed:?} late_down={late} scroll=[{}]",
+            scroll.join(" ")
+        );
+    }
+
+    fn handle_touch(&mut self, id: u64, finger: Finger, (x, y): (f32, f32), at_ms: u64) {
         if let Some(fingers) = self
             .fingers
             .pinch
