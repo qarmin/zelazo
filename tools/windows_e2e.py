@@ -196,6 +196,7 @@ def check_run(binary: str, work: Path, run: Run) -> None:
         checks.idle(editor, counters)
         checks.typing(editor)
         checks.altgr(editor)
+        checks.dead_keys(editor)
         checks.clipboard(editor)
         checks.wheel(editor)
         checks.resize(editor)

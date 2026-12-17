@@ -51,7 +51,14 @@ def typing(editor: Editor) -> None:
     win32.chord("enter")
     # VK_PACKET strokes, as an on-screen keyboard or an input method sends: Polish letters and CJK whatever the layout.
     win32.type_unicode("Zażółć gęślą jaźń 日本")
-    wait(lambda: editor.status().startswith("2 lines"), "two typed lines in the status line")
+    try:
+        wait(lambda: editor.status().startswith("2 lines"), "two typed lines in the status line")
+    except SystemExit:
+        front = win32.Window.foreground()
+        fail(
+            f"typing reached nothing: status {editor.status()!r}, texts {editor.texts()[:8]}, "
+            f"the foreground window {front.title() if front else None!r}"
+        )
     texts = editor.texts()
     for expected in ("hello window", "Zażółć gęślą jaźń 日本"):
         if not any(expected in text for text in texts):
@@ -73,6 +80,37 @@ def altgr(editor: Editor) -> None:
     if not editor.status().startswith(before.split(",", 1)[0]):
         fail(f"AltGr changed the document's lines: {before!r} became {editor.status()!r}")
     print("ok     AltGr: the Polish layout types ąśŻ")
+
+
+def dead_keys(editor: Editor) -> None:
+    """A dead key types nothing and changes the next letter: on US-International ' then e is é, ' then space is '."""
+    before = editor.status()
+    installed = win32.installed_layouts()
+    handle = editor.window.switch_layout(win32.US_INTERNATIONAL)
+    try:
+        # The first dead key after the layout changes does not combine in winit (EXTERNAL_DEPS.md WI-9).
+        win32.chord("quote")
+        win32.chord("space")
+        win32.chord("quote")
+        win32.chord("e")
+        win32.chord("quote")
+        win32.chord("space")
+        win32.chord("shift", "quote")
+        win32.chord("shift", "a")
+        try:
+            wait(
+                lambda: any("é'Ä" in text for text in editor.texts()), "the dead keys of US-International", timeout=3.0
+            )
+        except SystemExit:
+            last = [text for text in editor.texts() if "ąśŻ" in text]
+            fail(f"US-International ' e ' space \" A typed {last!r}, expected é'Ä after ąśŻ")
+    finally:
+        editor.window.switch_layout("00000409")
+        if handle and handle not in installed:
+            win32.unload_layout(handle)
+    if not editor.status().startswith(before.split(",", 1)[0]):
+        fail(f"the dead keys changed the document's lines: {before!r} became {editor.status()!r}")
+    print("ok     dead keys: US-International types é'Ä")
 
 
 def clipboard(editor: Editor) -> None:

@@ -40,6 +40,8 @@ VK = {
     "end": 0x23,
     "f12": 0x7B,
     "escape": 0x1B,
+    "space": 0x20,
+    "quote": 0xDE,
 }
 EXTENDED = {VK["ralt"], VK["home"], VK["end"]}
 SW_MINIMIZE, SW_MAXIMIZE, SW_RESTORE = 6, 3, 9
@@ -54,6 +56,8 @@ SRCCOPY, CAPTUREBLT = 0x00CC0020, 0x40000000
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
 KLF_ACTIVATE = 0x1
 POLISH_PROGRAMMERS = "00000415"
+# US-International, part of every Windows: the apostrophe is a dead key, ' then e types é.
+US_INTERNATIONAL = "00020409"
 
 
 class MouseInput(ctypes.Structure):
@@ -135,6 +139,8 @@ SIGNATURES: list[tuple[Any, Any, list[Any]]] = [
     (user32.IsZoomed, wintypes.BOOL, [wintypes.HWND]),
     (user32.PostMessageW, wintypes.BOOL, [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]),
     (user32.LoadKeyboardLayoutW, ctypes.c_void_p, [wintypes.LPCWSTR, wintypes.UINT]),
+    (user32.UnloadKeyboardLayout, wintypes.BOOL, [ctypes.c_void_p]),
+    (user32.GetKeyboardLayoutList, ctypes.c_int, [ctypes.c_int, ctypes.c_void_p]),
     (user32.OpenClipboard, wintypes.BOOL, [wintypes.HWND]),
     (user32.GetClipboardData, wintypes.HANDLE, [wintypes.UINT]),
     (user32.SetClipboardData, wintypes.HANDLE, [wintypes.UINT, wintypes.HANDLE]),
@@ -337,16 +343,30 @@ class Window:
     def close(self) -> None:
         user32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
 
-    def switch_layout(self, layout: str) -> None:
-        """Asks the window to type with another keyboard layout (`00000415` is Polish (Programmers)): AltGr + A is ą."""
+    def switch_layout(self, layout: str) -> int:
+        """Asks the window to type with another keyboard layout (`00000415` is Polish (Programmers)): AltGr + A is ą.
+        Returns the layout's handle, for `unload_layout` when the user does not have it."""
         handle = user32.LoadKeyboardLayoutW(layout, KLF_ACTIVATE)
         user32.PostMessageW(self.hwnd, WM_INPUTLANGCHANGEREQUEST, 0, handle or 0)
         time.sleep(0.3)
+        return handle or 0
 
     def client_pixels(self, width: int, height: int) -> bytes:
         """What the screen shows in the window's client area as RGB bytes, rows from the top."""
         x, y = self.client_origin()
         return screen_pixels(x, y, width, height)
+
+
+def installed_layouts() -> set[int]:
+    count = user32.GetKeyboardLayoutList(0, None)
+    handles = (ctypes.c_void_p * count)()
+    user32.GetKeyboardLayoutList(count, handles)
+    return {handle or 0 for handle in handles}
+
+
+def unload_layout(handle: int) -> None:
+    """Takes a layout loaded only for a test out of the user's list again."""
+    user32.UnloadKeyboardLayout(handle)
 
 
 EnumWindowsProc = ctypes.WINFUNCTYPE(  # pyrefly: ignore[missing-attribute]

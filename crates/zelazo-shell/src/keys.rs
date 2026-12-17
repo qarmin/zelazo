@@ -54,9 +54,11 @@ fn chord_symbol(character: char) -> char {
 /// The framework keys of one winit key press. A chord (see `is_chord`) is named by its lowercase letter, as the
 /// widgets expect (`Ctrl+C` is `Char('c')` whatever Shift and Caps Lock say), and a plus or minus by `chord_symbol`;
 /// anything else that produces text is that text, one key per character, also a key winit cannot name: on Windows
-/// text sent as `VK_PACKET` (the on-screen keyboard, input methods, remote desktop tools) is such a key.
+/// text sent as `VK_PACKET` (the on-screen keyboard, input methods, remote desktop tools) is such a key. Space after a
+/// dead key types the dead key's character (`'` then space is `'` on US-International), so it is that text.
 pub fn translate(key: &WinitKey, text: Option<&str>, chord: bool) -> Vec<Key> {
     match key {
+        WinitKey::Named(NamedKey::Space) if !chord && text.is_some_and(|text| text != " ") => text.map_or_default(typed),
         WinitKey::Named(name) => named(*name).into_iter().collect(),
         WinitKey::Character(characters) if chord => {
             let lower = characters.chars().flat_map(char::to_lowercase);
@@ -128,6 +130,15 @@ mod tests {
             "a chord on an unknown key is no shortcut"
         );
         assert_eq!(translate(&WinitKey::Dead(Some('^')), None, false), []);
+    }
+
+    #[test]
+    fn space_after_a_dead_key_types_the_dead_keys_character() {
+        let space = WinitKey::Named(NamedKey::Space);
+        assert_eq!(translate(&space, Some("'"), false), [Key::Char('\'')]);
+        assert_eq!(translate(&space, Some(" "), false), [Key::Space]);
+        assert_eq!(translate(&space, None, false), [Key::Space]);
+        assert_eq!(translate(&space, Some("'"), true), [Key::Space], "a chord stays the key");
     }
 
     #[test]
