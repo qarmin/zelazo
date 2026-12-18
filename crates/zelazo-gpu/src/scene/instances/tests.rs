@@ -95,6 +95,7 @@ fn media_with_pixels_is_a_textured_quad_and_media_without_the_placeholder() {
             source: "b".to_owned(),
             fit: zelazo_ir::MediaFit::Fill,
             tint: zelazo_theme::Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         },
     );
     let (quads, stats) = built_quads(vec![image("nope"), image("a"), video]);
@@ -282,6 +283,7 @@ fn a_video_waiting_for_its_first_frame_is_no_quad_and_not_missing() {
                 source: source.to_owned(),
                 fit: zelazo_ir::MediaFit::Fill,
                 tint: zelazo_theme::Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
             },
         )
     };
@@ -301,6 +303,7 @@ fn a_covering_video_is_a_larger_picture_within_the_bounds_of_its_box() {
             source: "a".to_owned(),
             fit: zelazo_ir::MediaFit::Cover,
             tint: zelazo_theme::Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         },
     )]);
     let [quad] = quads.instances[..] else {

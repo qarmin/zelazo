@@ -252,6 +252,7 @@ mod tests {
                     source: "missing".to_owned(),
                     fit: zelazo_ir::MediaFit::Fill,
                     tint: Color::white(),
+                    sampling: zelazo_ir::Sampling::Linear,
                 },
             ),
             command(

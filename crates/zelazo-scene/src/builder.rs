@@ -483,6 +483,7 @@ fn content_op(
             source: stream.clone(),
             fit: source.style.effects.fit.unwrap_or_default(),
             tint: Color::white(),
+            sampling: source.style.effects.sampling.unwrap_or_default(),
         }),
         // Width 0 is a shape drawn only by its fill.
         Primitive::Polyline(line) if line.width <= 0.0 => None,

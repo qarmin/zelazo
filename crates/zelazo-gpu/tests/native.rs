@@ -205,6 +205,7 @@ fn an_rgba_texture_is_copied_on_the_gpu_and_textures_that_do_not_fit_are_downloa
             source: source.to_owned(),
             fit: MediaFit::Fill,
             tint: Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         };
         Command::new(NodeKey::new(source), Part::Fill, None, op)
     };

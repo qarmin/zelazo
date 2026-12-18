@@ -406,7 +406,9 @@ pub(crate) fn build_one(
             }
             Op::Image { rect, source, .. } | Op::Video { rect, source, .. } | Op::Canvas { rect, source, .. } => {
                 let (kind, tint, fit, sampling) = match &command.op {
-                    Op::Video { fit, tint, .. } => (MediaKind::Video, *tint, *fit, Sampling::Linear),
+                    Op::Video {
+                        fit, tint, sampling, ..
+                    } => (MediaKind::Video, *tint, *fit, *sampling),
                     Op::Canvas { tint, .. } => (MediaKind::Canvas, *tint, MediaFit::Fill, Sampling::Linear),
                     Op::Image { tint, sampling, .. } => (MediaKind::Image, *tint, MediaFit::Fill, *sampling),
                     _ => (MediaKind::Image, Color::white(), MediaFit::Fill, Sampling::Linear),

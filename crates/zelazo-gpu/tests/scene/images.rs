@@ -76,6 +76,7 @@ fn scaled_clipped_and_fractional_images_are_close_to_the_reference() {
                 source: "small".to_owned(),
                 fit: zelazo_ir::MediaFit::Fill,
                 tint: Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
             },
         ),
     ]);

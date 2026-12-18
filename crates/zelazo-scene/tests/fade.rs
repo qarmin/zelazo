@@ -51,3 +51,29 @@ fn an_opacity_above_fades_images_video_canvases_and_gradients() {
     };
     assert_eq!(*tint, Color::white());
 }
+
+#[test]
+fn a_pixelated_video_node_asks_for_nearest_sampling() {
+    let size = Size {
+        width: 100.0,
+        height: 100.0,
+    };
+    let sampling = |node: Node| {
+        let built = build_scene(
+            &node,
+            &layout_window(&node, size, &EstimateMeasure::default()),
+            &Theme::dark(),
+        );
+        let Op::Video { sampling, .. } = &built.list.commands[0].op else {
+            panic!("not a video")
+        };
+        *sampling
+    };
+    let mut pixelated = sized(Node::video("camera", "camera-1"));
+    pixelated.style = pixelated.style.pixelated();
+    assert_eq!(sampling(pixelated), zelazo_ir::Sampling::Nearest);
+    assert_eq!(
+        sampling(sized(Node::video("camera", "camera-1"))),
+        zelazo_ir::Sampling::Linear
+    );
+}

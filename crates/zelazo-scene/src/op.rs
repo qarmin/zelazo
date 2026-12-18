@@ -94,6 +94,9 @@ pub enum Op {
         fit: MediaFit,
         #[serde(default = "Color::white", skip_serializing_if = "Color::is_white")]
         tint: Color,
+        /// How a frame is sampled when it is drawn at another size than its own.
+        #[serde(default, skip_serializing_if = "Sampling::is_linear")]
+        sampling: Sampling,
     },
     Canvas {
         rect: Rect,
@@ -349,7 +352,14 @@ impl Op {
                 source,
                 fit,
                 tint,
-            } => hasher.tag(5).rect(*rect).text(source).tag(fit.bits()).color(*tint),
+                sampling,
+            } => hasher
+                .tag(5)
+                .rect(*rect)
+                .text(source)
+                .tag(fit.bits())
+                .color(*tint)
+                .tag(sampling.bits()),
             Self::Canvas { rect, source, tint } => hasher.tag(6).rect(*rect).text(source).color(*tint),
             Self::Gradient {
                 rect,
