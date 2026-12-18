@@ -18,7 +18,7 @@ Licensed under MIT OR Apache-2.0.
 
 - Young and maintained by one person; APIs change, there is no external user base yet.
 - A smaller widget set than Slint or Qt, no visual designer, no ecosystem of third-party components.
-- Linux is the tested platform; Windows is only cross-checked and macOS is untested.
+- Linux is the tested platform; Windows is only cross-checked and macOS is untested. A browser page (wasm32, the CPU renderer on a canvas, `just web-test`) and Android work as a base; the GPU renderer does not run in a browser yet.
 - Input methods (IME) are tested only with synthetic input, not yet with ibus or fcitx.
 - Building the view for thousands of widgets is costly without `ViewCx::memo`.
 
