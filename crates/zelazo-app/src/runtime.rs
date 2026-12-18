@@ -39,6 +39,13 @@ pub trait App: 'static {
 
     fn view(&self, cx: &ViewCx) -> Element<Self::Msg>;
 
+    /// The task to run once when the application starts (open the file given on the command line, read the settings),
+    /// before the first frame; its answers arrive as messages like those of any other task. Not run when a recorded
+    /// log is replayed, which holds the answers already.
+    fn init(&mut self) -> Task<Self::Msg> {
+        Task::none()
+    }
+
     /// The windows to keep open besides the main one, each built by `window_view`; asked after every update. A window
     /// the list drops is closed, one it adds is opened.
     fn windows(&self) -> Vec<WindowSpec> {
@@ -206,7 +213,13 @@ impl<A: App> Runtime<A> {
             zoom: None,
             replaying,
         };
-        runtime.rebuild();
+        if replaying {
+            runtime.rebuild();
+        } else {
+            let task = runtime.app.init();
+            let theme = runtime.run_task(task);
+            runtime.show(theme);
+        }
         runtime
     }
 
