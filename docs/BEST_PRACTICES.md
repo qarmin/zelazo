@@ -95,7 +95,7 @@ Keep recipes thin: a recipe that grows beyond a few lines becomes a script in `t
 - **Typed, not stringly.** Parse text once into an enum (`named_enum!`, `FromStr`), never `match` on a literal in the logic. Keys and ids are constants (`const SAVE: &str = "settings-save"`) built by a function when they repeat (`row_key(i)`), shared by the view and the tests. A key is global in the window: prefix it with the screen, and never use `-row-` in a child key of a `virtual_list`.
 - Widgets are functions returning `Element<Msg>`; the application's own widgets live in one crate and use tokens (`color::SURFACE`, a spacing token), never a literal color or size in a screen.
 - Text that may be longer than its box has an explicit `text_overflow` (`Ellipsis`); a one-line cell is marked so, because text wraps by default.
-- `view` builds only what is visible and has no side effects; a long list is a `virtual_list`; a subtree that rarely changes is in `ViewCx::memo`.
+- `view` builds only what is visible and has no side effects; a long list is a `virtual_list` (rows of different heights: `.row_heights(&RowHeights::new(..))`, built once and kept in the state); a subtree that rarely changes is in `ViewCx::memo`.
 - Time is a message (`Task::after`, `Task::timer`), not `Instant::now()` in `update`; animations that run by themselves read `cx.still()`.
 - Comments only for a non-obvious reason, one line. No commented-out code. Only the plain hyphen `-`, never an em or en dash, in code, comments, commit messages and docs. Documentation is one paragraph per line, not wrapped.
 - Everything in the repository (code, docs, commits) is in one language agreed in its `CLAUDE.md`.
@@ -167,6 +167,8 @@ let backend = runtime::start(&config, Arc::new(move || published.send(Msg::Backe
 // ...
 run_app(shell, options, |harness| Server::new(harness.listen(&inbox)))
 ```
+
+`App::init` returns the task that runs once at start (open the file given on the command line); it is not run when a log is replayed.
 
 `Inbox` is for what has no end (successive service states, bus events); a single query with a result is `Task::run`. A message from `Inbox` reaches `update` like any other and is in the log, so replay reproduces it. Every state a service can be in (loading, error) must have its own drawing on the screen that depends on it.
 
