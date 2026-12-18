@@ -66,6 +66,14 @@ pub trait App: 'static {
         None
     }
 
+    /// The main window gained or lost the keyboard focus: the message that tells the application, or `None`. After a
+    /// system dialog (the permission question of Android) the window gets its focus back, so this is where an
+    /// application asks again what the dialog may have changed.
+    fn window_focused(&self, focused: bool) -> Option<Self::Msg> {
+        let _ = focused;
+        None
+    }
+
     /// The main window is about to close, last thing before the process ends: save what has to be saved. Runs
     /// synchronously; there is no task to wait for.
     fn on_close(&mut self) {}
@@ -448,6 +456,16 @@ impl<A: App> Runtime<A> {
             }
             None => {}
         }
+        true
+    }
+
+    /// Tells the runtime that the main window gained or lost the focus (see [`App::window_focused`]). Returns whether a
+    /// message was sent.
+    pub fn set_window_focused(&mut self, focused: bool) -> bool {
+        let Some(msg) = self.app.window_focused(focused) else {
+            return false;
+        };
+        self.send(msg);
         true
     }
 

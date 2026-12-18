@@ -246,6 +246,11 @@ impl HarnessCore {
         }
     }
 
+    /// Tells the application that its window gained or lost the keyboard focus (`App::window_focused`).
+    pub fn set_window_focused(&mut self, focused: bool) {
+        self.dirty |= self.runtime.set_window_focused(focused);
+    }
+
     /// Tells the application what the system covers at the edges of the window, in physical pixels (`ViewCx::safe_area`
     /// gets it in units of layout).
     pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) {

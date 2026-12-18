@@ -1,5 +1,5 @@
 //! The Android platform as a small safe Rust API, so application code never touches JNI or `unsafe`: the system bars
-//! (`insets`, `set_system_bars_light`), the clipboard, vibration and haptic tick, share sheet, opening links, the locale, the private directories, permissions and all files access. One `Android` per activity, made in `android_main`.
+//! (`insets`, `set_system_bars_light`), the clipboard, vibration and haptic tick, share sheet (text and files), notifications, opening links, the locale, the private directories, permissions and all files access. One `Android` per activity, made in `android_main`.
 //! Calls block on the Java side and may be made from any thread; each returns an error instead of panicking when
 //! Android refuses (a missing permission, no handler for a link).
 
@@ -13,8 +13,10 @@ mod error;
 mod insets;
 mod intents;
 mod locale;
+mod notifications;
 mod paths;
 mod permissions;
+mod share_file;
 mod vibration;
 
 pub use activity::Android;

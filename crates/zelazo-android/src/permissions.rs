@@ -31,7 +31,7 @@ impl Android {
     }
 
     /// Shows the system dialog that asks for permissions (short names, as in `has_permission`). The answer is not
-    /// delivered to the app: ask `has_permission` again when the window is active again.
+    /// delivered to the app: ask `has_permission` again when the window has the focus again (`App::window_focused`).
     pub fn request_permissions(&self, names: &[&str]) -> Result<(), AndroidError> {
         self.with(|env, activity| {
             let length = i32::try_from(names.len()).map_err(|_| AndroidError::Unavailable("that many permissions"))?;

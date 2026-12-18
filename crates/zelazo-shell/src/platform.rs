@@ -123,6 +123,13 @@ impl Platform for SystemPlatform {
     }
 
     fn notify(&mut self, title: &str, body: &str) {
+        #[cfg(target_os = "android")]
+        if let Some(android) = zelazo_android::Android::current() {
+            if let Err(error) = android.notify(title, body) {
+                log::warn!("notification: {error}");
+            }
+            return;
+        }
         crate::desktop_services::notify(title, body);
     }
 
