@@ -396,7 +396,8 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 | Windows 10 and 11 (MSVC) | yes (CI with tests on WARP; a real window test on the desktop with DirectX 12, Vulkan, GL, WARP and the CPU: Unicode, AltGr and dead keys, the clipboard, wheel, a dragged border, minimize, maximize, monitors at 100% and 150% with the window moved and dragged between them, the file chooser; glow has no WGL context, so it is refused there) | yes | yes | yes |
 | Linux console without a compositor (DRM/KMS, framebuffer) | partial (`zelazo-kms`: the CPU renderer on `/dev/fb0` of an i.MX6, turned as weston's `transform`, libinput; one buffer, no control protocol, its DRM/KMS output not run on hardware yet) | no | no | yes (LinuxKMS backend) |
 | macOS | no (unverified; no OpenGL context there, only wgpu and the CPU renderer) | yes | yes | yes |
-| web, mobile, microcontrollers | no (desktop first) | partial (web, mobile) | partial (web) | yes |
+| web (wasm32 in a browser page) | partial (the CPU renderer into a canvas through winit and softbuffer: mouse, touch, wheel, keyboard, composition and soft keyboard text, clipboard, resize, scale; no WebGPU renderer, no file dialogs, the control protocol only as `window.zelazoRequest`; `just web-test` in headless Chromium) | partial (web) | partial (web) | yes |
+| mobile, microcontrollers | partial (Android through the gallery APK on an emulator, no iOS, no microcontrollers) | partial (mobile) | no | yes |
 
 ## 14. How each toolkit draws a frame
 

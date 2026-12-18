@@ -206,6 +206,19 @@ mod tests {
     }
 
     #[test]
+    fn inline_with_a_waker_wakes_for_every_spawned_job_and_still_runs_them_on_poll() {
+        let woken = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&woken);
+        let mut executor = InlineExecutor::with_waker(Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+        executor.spawn(job(|| 1));
+        executor.spawn(job(|| 2));
+        assert_eq!(woken.load(Ordering::SeqCst), 2);
+        assert_eq!(executor.poll(), vec![Ok(1), Ok(2)]);
+    }
+
+    #[test]
     fn inline_runs_nothing_until_polled_then_in_spawn_order() {
         let mut executor = InlineExecutor::new();
         executor.spawn(job(|| 1));
