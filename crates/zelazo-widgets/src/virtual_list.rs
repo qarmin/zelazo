@@ -5,7 +5,7 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use crate::{fill::Height, rows::RowBlock, style::boxed};
+use crate::{fill::Height, row_heights::RowHeights, rows::RowBlock, style::boxed};
 
 /// A scrolling list of uniform rows of which only the visible ones exist as nodes: the view reads the scroll offset
 /// from the framework (`ViewCx::scroll`), so the application keeps no scroll state and a million rows cost as much as
@@ -23,6 +23,8 @@ pub struct VirtualList {
     reveal: Option<(u64, f64)>,
     /// Items per row and in all, when a row holds several items (`virtual_grid`): `on_visible` then counts items.
     items: Option<(usize, usize)>,
+    /// Rows of different heights; `row_height` then only sizes the list when it fills an unsized parent.
+    heights: Option<RowHeights>,
     cx: ViewCx,
 }
 
@@ -44,6 +46,7 @@ pub fn virtual_list(
         overscan: 2,
         reveal: None,
         items: None,
+        heights: None,
         cx: cx.clone(),
     }
 }
@@ -81,12 +84,24 @@ impl VirtualList {
         self
     }
 
+    /// Rows of the heights given instead of `row_height` each; the list then has as many rows as there are heights.
+    #[must_use]
+    pub fn row_heights(mut self, heights: &RowHeights) -> Self {
+        self.count = heights.count();
+        self.heights = Some(heights.clone());
+        self
+    }
+
     /// The indexes of the rows `build` will ask for.
     pub fn visible(&self) -> std::ops::Range<usize> {
         self.rows_with(self.overscan)
     }
 
     fn rows_with(&self, overscan: usize) -> std::ops::Range<usize> {
+        if let Some(heights) = &self.heights {
+            let viewport = f64::from(self.height.inner(&self.cx, &self.key));
+            return heights.visible(viewport, self.scroll_y, overscan);
+        }
         visible_rows(
             self.count,
             f64::from(self.row_height),
@@ -108,13 +123,29 @@ impl VirtualList {
             };
             self.cx.report_visible(&self.key, seen);
         }
-        let block = RowBlock::new(visible.start, self.row_height).within(self.count);
-        let slots: Vec<Element<Msg>> = visible.map(|index| self.slot(&block, index, row(index))).collect();
+        let (block, slots) = if let Some(heights) = &self.heights {
+            let (block, tops) = RowBlock::spanning(heights, visible.clone());
+            let slots = visible
+                .zip(tops)
+                .map(|(index, top)| self.slot(top, heights.height(index), index, row(index)))
+                .collect();
+            (block, slots)
+        } else {
+            let block = RowBlock::new(visible.start, self.row_height).within(self.count);
+            let slots = visible
+                .map(|index| self.slot(block.row_top(index), self.row_height, index, row(index)))
+                .collect();
+            (block, slots)
+        };
+        let total = self
+            .heights
+            .as_ref()
+            .map_or(self.count as f32 * self.row_height, |heights| heights.total() as f32);
         let content = Element::new(NodeKey::formatted(format_args!("{}-content", self.key)), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
-                    height: Dimension::Px(self.count as f32 * self.row_height),
+                    height: Dimension::Px(total),
                 },
                 shrink: 0.0,
                 ..LayoutStyle::default()
@@ -138,7 +169,7 @@ impl VirtualList {
         }
     }
 
-    fn slot<Msg: 'static>(&self, block: &RowBlock, index: usize, content: Element<Msg>) -> Element<Msg> {
+    fn slot<Msg: 'static>(&self, top: f32, height: f32, index: usize, content: Element<Msg>) -> Element<Msg> {
         Element::new(
             NodeKey::formatted(format_args!("{}-row-{index}", self.key)),
             Role::Group,
@@ -146,14 +177,14 @@ impl VirtualList {
         .layout(LayoutStyle {
             position: Position::Absolute,
             inset: Edges {
-                top: Some(block.row_top(index)),
+                top: Some(top),
                 left: Some(0.0),
                 right: Some(0.0),
                 bottom: None,
             },
             size: Size {
                 width: Dimension::Auto,
-                height: Dimension::Px(self.row_height),
+                height: Dimension::Px(height),
             },
             direction: FlexDirection::Column,
             overflow_y: Overflow::Clip,
@@ -183,6 +214,31 @@ mod tests {
         assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
         let content = built.node.children.first().map(|c| c.children[0].children.len());
         assert_eq!(content, Some(6));
+    }
+
+    #[test]
+    fn rows_of_different_heights_stand_at_their_summed_tops() {
+        let cx = ViewCx::default();
+        let heights = RowHeights::new([28.0, 64.0, 28.0, 64.0]);
+        let built = virtual_list(&cx, "tags", "Tags", 0, 28.0)
+            .row_heights(&heights)
+            .height(100.0)
+            .overscan(0)
+            .build(|i| Element::<u8>::text(format!("cell{i}"), format!("Row {i}")))
+            .build();
+        let rows = &built.node.children[0].children[0].children;
+        let tops: Vec<_> = rows
+            .iter()
+            .map(|row| (row.layout.inset.top, row.layout.size.height))
+            .collect();
+        assert_eq!(
+            tops,
+            [
+                (Some(0.0), Dimension::Px(28.0)),
+                (Some(28.0), Dimension::Px(64.0)),
+                (Some(92.0), Dimension::Px(28.0)),
+            ]
+        );
     }
 
     #[test]

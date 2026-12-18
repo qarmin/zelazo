@@ -1,6 +1,8 @@
 use zelazo_app::Element;
 use zelazo_ir::{Dimension, Edges, LayoutStyle, NodeKey, Position, Role, Size};
 
+use crate::row_heights::RowHeights;
+
 /// The height of a block of rows grows in steps of this many rows.
 const ROWS_OF_ROOM: usize = 8;
 
@@ -30,6 +32,30 @@ impl RowBlock {
             row_height,
             total: None,
         }
+    }
+
+    /// A block over the rows `range` of `heights`, and the top of each of them inside it. Rows of different heights
+    /// cannot be told apart by their number, so the block's height is what they add up to.
+    pub fn spanning(heights: &RowHeights, range: std::ops::Range<usize>) -> (Self, Vec<f32>) {
+        let exact = heights.top(range.start);
+        let mut top = exact as f32;
+        if f64::from(top) > exact {
+            top = top.next_down();
+        }
+        let remainder = (exact - f64::from(top)) as f32;
+        let tops = range
+            .clone()
+            .map(|index| (heights.top(index) - exact) as f32 + remainder)
+            .collect();
+        let height = (heights.top(range.end) - exact) as f32;
+        let block = Self {
+            top,
+            remainder,
+            first: range.start,
+            row_height: height / range.len().max(1) as f32,
+            total: None,
+        };
+        (block, tops)
     }
 
     /// The content has `total` rows: before its end the block keeps its size while the list scrolls on (see
