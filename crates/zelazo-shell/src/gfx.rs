@@ -97,6 +97,8 @@ impl Gfx {
             .with_fullscreen((mode == WindowMode::Fullscreen).then_some(Fullscreen::Borderless(None)))
             // Shown once the accessibility adapter is attached, which has to happen first.
             .with_visible(false);
+        #[cfg(target_family = "wasm")]
+        let attributes = winit::platform::web::WindowAttributesExtWebSys::with_append(attributes, true);
         let window = Arc::new(
             event_loop
                 .create_window(attributes)

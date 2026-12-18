@@ -78,8 +78,12 @@ android_logger = "0.15.1"
 jni-high = { version = "0.2.0", features = ["native-activity"] }
 
 # Android has no arboard backend; the clipboard feature is a no-op there and copy and paste stay inside the process.
-[target.'cfg(not(target_os = "android"))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
+
+# The browser: the page's size, the clipboard and the input fields (`window/web.rs`).
+[target.'cfg(target_family = "wasm")'.dependencies]
+web-sys = { version = "0.3.107", features = ["Window"] }
 
 [dev-dependencies]
 serde_json = "1.0.157"

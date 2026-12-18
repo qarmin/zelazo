@@ -180,6 +180,21 @@ android *args:
 androidd *args:
     tools/timed.sh androidd tools/android_run.sh --detach {{args}}
 
+# the gallery for the browser into tmp/web (index.html, wasm module and script); `web-build --release` for the optimised module
+[group('cross')]
+web-build *args:
+    tools/timed.sh web-build tools/web_build.sh {{args}}
+
+# serves tmp/web on http://localhost:8000 (build it first with `just web-build`)
+[group('cross')]
+web-serve:
+    python3 -m http.server 8000 --bind 127.0.0.1 --directory tmp/web
+
+# builds the gallery for the browser, loads it in headless Chromium, takes screenshots into tmp/screens/web_*.png and checks them
+[group('test')]
+web-test: web-build
+    tools/timed.sh web-test node tools/web_test.mjs tmp/web tmp/screens
+
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]
 test-aarch64:

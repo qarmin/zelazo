@@ -30,6 +30,10 @@ impl<A: App> Handler<A> {
         let Some(gfx) = &mut self.gfx else {
             return Ok(None);
         };
+        // A browser canvas has no size until the page has laid it out; its first `Resized` event comes soon after.
+        if gfx.size.0 == 0 || gfx.size.1 == 0 {
+            return Ok(None);
+        }
         let frame = frame::build(&mut self.session, gfx.on_gpu, gfx.size, self.stale, &mut self.spare)?;
         if let Some(Frame {
             content: Content::Scene { media, .. },

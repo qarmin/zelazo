@@ -32,9 +32,9 @@ pub struct SystemPlatform {
 }
 
 enum Desktop {
-    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
     Untried,
-    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
     Connected(arboard::Clipboard),
     Absent,
 }
@@ -42,9 +42,9 @@ enum Desktop {
 impl SystemPlatform {
     pub fn new() -> Self {
         Self {
-            #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+            #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
             desktop: Desktop::Untried,
-            #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+            #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             desktop: Desktop::Absent,
             fallback: MemoryPlatform::default(),
         }
@@ -55,7 +55,7 @@ impl SystemPlatform {
         self.connected().is_some()
     }
 
-    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
     fn connected(&mut self) -> Option<&mut arboard::Clipboard> {
         if matches!(self.desktop, Desktop::Untried) {
             self.desktop = arboard::Clipboard::new().map_or(Desktop::Absent, Desktop::Connected);
@@ -66,7 +66,7 @@ impl SystemPlatform {
         }
     }
 
-    #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+    #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
     #[expect(
         clippy::unused_self,
         clippy::needless_pass_by_ref_mut,
@@ -92,9 +92,9 @@ impl Platform for SystemPlatform {
         }
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
-            #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+            #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
             Some(system) => system.get_text().ok().filter(|text| !text.is_empty()),
-            #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+            #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             Some(()) => None,
             None => self.fallback.clipboard_text(),
         }
@@ -102,20 +102,20 @@ impl Platform for SystemPlatform {
 
     fn clipboard_files(&mut self) -> Vec<PathBuf> {
         match self.connected() {
-            #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+            #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
             Some(system) => system.get().file_list().unwrap_or_default(),
-            #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+            #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             Some(()) => Vec::new(),
             None => self.fallback.clipboard_files(),
         }
     }
 
     fn set_clipboard_files(&mut self, files: &[PathBuf]) {
-        #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+        #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
         let stored = self
             .connected()
             .is_some_and(|system| system.set().file_list(files).is_ok());
-        #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+        #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
         let stored = false;
         if !stored {
             self.fallback.set_clipboard_files(files);
@@ -163,9 +163,9 @@ impl Platform for SystemPlatform {
             Ok(()) => return,
             Err(error) => log::warn!("clipboard: {error}"),
         }
-        #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+        #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
-        #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+        #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
         let stored = false;
         if !stored {
             // The desktop refused, so from now on this process is the only place the text is.

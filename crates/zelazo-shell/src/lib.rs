@@ -56,6 +56,8 @@ pub use overlay::{Made, lines as overlay_lines, overlay};
 pub use platform::{PlatformKind, SystemPlatform, platform_for};
 pub use session::{Paint, Scene, Session};
 pub use touch::Finger;
+#[cfg(target_family = "wasm")]
+pub use window::run_app_web;
 pub use window::{Shell, run_app, run_app_in};
 #[cfg(target_os = "android")]
 pub mod android;

@@ -1,0 +1,26 @@
+[package]
+name = "zelazo-example-web-gallery"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Its own workspace, like the Android gallery: the root workspace builds natively and this one only for the browser.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+console_error_panic_hook = "0.1.7"
+console_log = "1.1.0"
+log = "0.4.35"
+wasm-bindgen = "0.2.130"
+zelazo-example-gallery = { path = "../../examples/gallery", version = "0.1.0", default-features = false }
+zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
+zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", default-features = false, features = ["cpu"] }
+
+# The module is loaded over the network: no debug info (a debug build is 90 MB), a little optimisation for the CPU renderer.
+[profile.dev]
+debug = 0
+opt-level = 1

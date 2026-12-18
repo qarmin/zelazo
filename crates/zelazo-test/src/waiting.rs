@@ -1,7 +1,8 @@
 //! Waiting for what other threads do, and checking that an input changed nothing the user can see.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use web_time::Instant;
 use zelazo_app::App;
 use zelazo_raster_cpu::compare;
 

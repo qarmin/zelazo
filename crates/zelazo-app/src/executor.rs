@@ -48,11 +48,15 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 /// Runs jobs on the caller's thread when `poll` is called, in the order they were spawned: tests and replays are deterministic.
 pub struct InlineExecutor<Msg> {
     queue: VecDeque<Job<Msg>>,
+    waker: Option<Waker>,
 }
 
 impl<Msg> Default for InlineExecutor<Msg> {
     fn default() -> Self {
-        Self { queue: VecDeque::new() }
+        Self {
+            queue: VecDeque::new(),
+            waker: None,
+        }
     }
 }
 
@@ -60,11 +64,23 @@ impl<Msg> InlineExecutor<Msg> {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// An executor that calls `waker` for every spawned job, so a window loop without threads (the browser) comes back
+    /// to `poll` and runs it.
+    pub fn with_waker(waker: Waker) -> Self {
+        Self {
+            queue: VecDeque::new(),
+            waker: Some(waker),
+        }
+    }
 }
 
 impl<Msg> Executor<Msg> for InlineExecutor<Msg> {
     fn spawn(&mut self, job: Job<Msg>) {
         self.queue.push_back(job);
+        if let Some(wake) = &self.waker {
+            wake();
+        }
     }
 
     fn poll(&mut self) -> Vec<Completed<Msg>> {

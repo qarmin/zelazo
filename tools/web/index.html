@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zelazo gallery</title>
+<style>
+html, body { margin: 0; height: 100%; background: #202020; overflow: hidden; }
+/* !important beats the size winit sets on the canvas, so the page's size is the window's size and a resize reaches the app. */
+canvas { display: block; width: 100vw !important; height: 100vh !important; }
+</style>
+</head>
+<body>
+<script type="module">
+import init from "./zelazo_example_web_gallery.js";
+init().then(() => { window.zelazoReady = true; }).catch((error) => {
+  // winit's event loop ends the start function with an exception on purpose; that is not a failure.
+  if (!String(error).includes("Using exceptions for control flow")) { console.error(error); window.zelazoError = String(error); }
+  else { window.zelazoReady = true; }
+});
+</script>
+</body>
+</html>

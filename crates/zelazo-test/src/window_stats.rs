@@ -104,15 +104,15 @@ impl Stages {
 }
 
 /// Reads the time each stage of a frame took, one after another.
-pub(crate) struct StageClock(std::time::Instant);
+pub(crate) struct StageClock(web_time::Instant);
 
 impl StageClock {
     pub(crate) fn start() -> Self {
-        Self(std::time::Instant::now())
+        Self(web_time::Instant::now())
     }
 
     pub(crate) fn lap(&mut self) -> u64 {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let spent = now.duration_since(self.0);
         self.0 = now;
         u64::try_from(spent.as_micros()).unwrap_or(u64::MAX)

@@ -38,6 +38,10 @@ mod paint;
 mod resize;
 mod safe_area;
 mod visibility;
+#[cfg(target_family = "wasm")]
+mod web;
+#[cfg(target_family = "wasm")]
+pub use web::run_app_web;
 mod windowing;
 use web_time::Instant;
 use windowing::windowing;
@@ -122,6 +126,10 @@ impl<A: App> Handler<A> {
     }
 
     fn fail(&mut self, event_loop: &ActiveEventLoop, error: ShellError) {
+        // A browser page has no one to return the error to.
+        if cfg!(target_family = "wasm") {
+            log::error!("{error}");
+        }
         self.failure.get_or_insert(error);
         event_loop.exit();
     }
@@ -248,7 +256,8 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             unscaled: self.options.unscaled,
             renderer: self.options.renderer,
             text: self.session.harness().text_engine(),
-            threaded: !(self.options.single_thread || std::env::var("ZELAZO_RENDER_THREAD").as_deref() == Ok("0")),
+            threaded: cfg!(not(target_family = "wasm"))
+                && !(self.options.single_thread || std::env::var("ZELAZO_RENDER_THREAD").as_deref() == Ok("0")),
             proxy: crate::render::Reporter {
                 proxy: self.proxy.clone(),
                 window: zelazo_ir::WindowId::MAIN,
@@ -265,7 +274,9 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                 let ready = gfx.ready;
                 self.session.counters.renderer = if gfx.on_gpu { RenderPath::Gpu } else { RenderPath::Cpu };
                 self.take_on(&gfx);
-                self.session.resized(gfx.size.0, gfx.size.1);
+                if gfx.size.0 > 0 && gfx.size.1 > 0 {
+                    self.session.resized(gfx.size.0, gfx.size.1);
+                }
                 self.session.counters.render_thread = gfx.link.threaded();
                 #[cfg(feature = "accessibility")]
                 {
@@ -410,6 +421,17 @@ impl Shell {
 
     /// Shows the application and returns when the window is closed, with the server and its application state.
     pub fn run<A: App>(mut self, server: Server<A>, options: WindowOptions) -> Result<Server<A>, ShellError> {
+        let mut handler = self.handler(server, options)?;
+        self.event_loop
+            .run_app(&mut handler)
+            .map_err(|error| ShellError::EventLoop(error.to_string()))?;
+        match handler.failure {
+            Some(error) => Err(error),
+            None => Ok(handler.session.into_server()),
+        }
+    }
+
+    fn handler<A: App>(&mut self, server: Server<A>, options: WindowOptions) -> Result<Handler<A>, ShellError> {
         self.warm_up(options.renderer);
         let control = options.control()?;
         if let Some(control) = control.clone() {
@@ -505,13 +527,7 @@ impl Shell {
             places: Vec::new(),
         };
         handler.session.harness_mut().runtime_mut().resume_views();
-        self.event_loop
-            .run_app(&mut handler)
-            .map_err(|error| ShellError::EventLoop(error.to_string()))?;
-        match handler.failure {
-            Some(error) => Err(error),
-            None => Ok(handler.session.into_server()),
-        }
+        Ok(handler)
     }
 }
 
