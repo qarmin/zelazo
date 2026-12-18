@@ -4,9 +4,30 @@
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: zelazo_shell::AndroidApp) {
+    #[cfg(feature = "bridge-probe")]
+    probe::start(&app);
     let _ = zelazo_shell::android::run(
         app,
         zelazo_example_gallery::still(),
         zelazo_shell::WindowOptions::default(),
     );
+}
+
+#[cfg(all(target_os = "android", feature = "bridge-probe"))]
+mod probe {
+    pub fn start(app: &zelazo_shell::AndroidApp) {
+        let Ok(android) = zelazo_android::Android::init(app) else {
+            return;
+        };
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            log::warn!("probe: asking for notifications");
+            match android.request_permissions_for_result(&["POST_NOTIFICATIONS"]) {
+                Ok(answer) => log::warn!("probe: permissions answered {:?}", answer.recv()),
+                Err(error) => log::warn!("probe: permissions failed {error}"),
+            }
+            log::warn!("probe: asking for a directory");
+            log::warn!("probe: directory answered {:?}", android.pick_directory_uri());
+        });
+    }
 }

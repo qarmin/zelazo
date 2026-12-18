@@ -5057,6 +5057,7 @@ dependencies = [
  "thiserror 2.0.21",
  "web-time",
  "zbus 6.6.0",
+ "zelazo-android",
  "zelazo-ir",
  "zelazo-theme",
 ]

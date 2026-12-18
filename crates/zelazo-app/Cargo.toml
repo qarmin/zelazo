@@ -29,6 +29,9 @@ web-time = "1.1.0"
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
 
+[target.'cfg(target_os = "android")'.dependencies]
+zelazo-android = { path = "../zelazo-android", version = "0.1.0" }
+
 # The desktop portal is D-Bus, which only Unix desktops have.
 [target.'cfg(unix)'.dependencies]
 futures-lite = { version = "2.7.0", default-features = false, optional = true }

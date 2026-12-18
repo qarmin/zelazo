@@ -46,7 +46,7 @@ if [[ ! -f "${KEYSTORE}" ]]; then
         -validity 10000 -dname "CN=zelazo test build" >&2
 fi
 for arg in "$@"; do [[ "${arg}" == --debug ]] && PROFILE=dev; done
-(cd tools/android_gallery && cargo apk build --lib --target "${TARGET}" --profile "${PROFILE}")
+(cd tools/android_gallery && cargo apk build --lib --target "${TARGET}" --profile "${PROFILE}" ${ANDROID_FEATURES:+--features "${ANDROID_FEATURES}"})
 APK=tools/android_gallery/target/$([[ "${PROFILE}" == dev ]] && echo debug || echo "${PROFILE}")/apk/zelazo-gallery.apk
 ls -lh "${APK}" >&2
 # A build signed with another key (debug against phone) cannot update the installed one: it is removed first.

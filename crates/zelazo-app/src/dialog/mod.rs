@@ -8,10 +8,14 @@ use std::path::PathBuf;
 
 use crate::Task;
 
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(all(feature = "file-portal", unix))]
 mod portal;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "android")))]
 mod tools;
+#[cfg(any(target_os = "android", test))]
+mod tree;
 #[cfg(windows)]
 mod windows;
 
@@ -84,11 +88,14 @@ impl FileDialog {
     pub fn show(&self) -> Result<Vec<PathBuf>, DialogError> {
         #[cfg(windows)]
         return self.show_windows();
-        #[cfg(not(windows))]
+        #[cfg(target_os = "android")]
+        return self.show_android();
+        #[cfg(not(any(windows, target_os = "android")))]
         self.show_with_tools()
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn parse_output(stdout: &[u8], success: bool) -> Vec<PathBuf> {
     if !success {
         return Vec::new();

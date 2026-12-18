@@ -5,7 +5,7 @@ use jni::{
 
 use crate::{activity::Android, error::AndroidError};
 
-const PERMISSION_PREFIX: &str = "android.permission.";
+pub(crate) const PERMISSION_PREFIX: &str = "android.permission.";
 const GRANTED: i32 = 0;
 const REQUEST_CODE: i32 = 1;
 const ALL_FILES_FIRST_SDK: i32 = 30;

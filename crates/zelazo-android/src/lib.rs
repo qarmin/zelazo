@@ -7,6 +7,7 @@
 
 mod activity;
 mod bars;
+mod bridge;
 mod clipboard;
 mod device;
 mod error;
@@ -16,9 +17,11 @@ mod locale;
 mod notifications;
 mod paths;
 mod permissions;
+mod picker;
 mod share_file;
 mod vibration;
 
 pub use activity::Android;
+pub use bridge::{ActivityOutcome, PermissionOutcome};
 pub use error::AndroidError;
 pub use insets::Insets;

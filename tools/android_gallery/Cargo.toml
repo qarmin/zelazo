@@ -11,7 +11,13 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Asks for a permission and a directory through the result bridge at start and logs the answers (`tools/android_probe.sh`).
+bridge-probe = ["dep:zelazo-android", "dep:log"]
+
 [dependencies]
+log = { version = "0.4.35", optional = true }
+zelazo-android = { path = "../../crates/zelazo-android", version = "0.1.0", optional = true }
 zelazo-example-gallery = { path = "../../examples/gallery", version = "0.1.0" }
 zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", features = ["android"] }
 
