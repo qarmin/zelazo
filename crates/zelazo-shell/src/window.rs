@@ -7,7 +7,7 @@ use winit::{
     application::ApplicationHandler,
     event::WindowEvent,
     event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
-    window::{CursorIcon, WindowId},
+    window::WindowId,
 };
 use zelazo_app::{App, Clock, Runtime, ThreadPool, Waker};
 use zelazo_gpu::GpuError;
@@ -27,6 +27,7 @@ use crate::{
 };
 
 mod capture;
+mod cursor;
 mod events;
 mod extra;
 mod input;
@@ -85,6 +86,8 @@ struct Handler<A: App> {
     /// `Runtime::hold_timers`).
     redraw_pending: bool,
     cursor: Cursor,
+    /// A browser reports a resize from inside a borrow of the canvas, where changing the cursor panics: it waits for the next event.
+    cursor_deferred: bool,
     #[cfg_attr(
         not(target_os = "android"),
         expect(dead_code, reason = "only Android covers part of the window")
@@ -135,29 +138,14 @@ impl<A: App> Handler<A> {
     }
 
     fn request_frame_if_needed(&mut self) {
-        let Some(gfx) = &self.gfx else {
-            return;
-        };
-        let cursor = self.session.cursor();
-        if cursor != self.cursor {
-            self.cursor = cursor;
-            gfx.window.set_cursor(match cursor {
-                Cursor::Text => CursorIcon::Text,
-                Cursor::Pointer => CursorIcon::Pointer,
-                Cursor::Move => CursorIcon::Move,
-                Cursor::Grab => CursorIcon::Grab,
-                Cursor::Grabbing => CursorIcon::Grabbing,
-                Cursor::ColResize => CursorIcon::ColResize,
-                Cursor::RowResize => CursorIcon::RowResize,
-                Cursor::NotAllowed => CursorIcon::NotAllowed,
-                Cursor::Crosshair => CursorIcon::Crosshair,
-                Cursor::Wait => CursorIcon::Wait,
-                // `Cursor` may grow; a shape this window does not know is the arrow.
-                _ => CursorIcon::Default,
-            });
+        if !self.cursor_deferred {
+            self.apply_cursor();
         }
         // While a frame is in flight its report asks for the next one; one held back by the frame rate ceiling
         // is asked for when its time comes (`about_to_wait`).
+        let Some(gfx) = &self.gfx else {
+            return;
+        };
         let paced = self.pacing.waiting(Instant::now());
         let wanted = (self.session.needs_frame() || self.stale) && !gfx.link.busy() && !paced;
         if wanted && self.may_draw() {
@@ -520,6 +508,7 @@ impl Shell {
             stale: true,
             redraw_pending: false,
             cursor: Cursor::Arrow,
+            cursor_deferred: false,
             safe_area: zelazo_ir::Edges::all(0.0),
             system_bars_light: None,
             failure: None,

@@ -18,6 +18,8 @@ impl<A: App> Handler<A> {
         if let (Some(access), Some(gfx)) = (self.access.as_mut(), self.gfx.as_ref()) {
             access.process_event(&gfx.window, &event);
         }
+        self.cursor_deferred = cfg!(target_family = "wasm")
+            && matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. });
         match event {
             WindowEvent::CloseRequested => {
                 self.session.harness_mut().runtime_mut().close();
@@ -57,6 +59,7 @@ impl<A: App> Handler<A> {
             // Another monitor may refresh at another rate.
             WindowEvent::Moved(_) => self.follow_monitor(),
             WindowEvent::RedrawRequested => {
+                self.apply_cursor();
                 if self.window_hidden() {
                     self.check_minimized();
                 }

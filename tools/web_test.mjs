@@ -97,18 +97,42 @@ const canvasColors = `(() => {
   return seen.size;
 })()`;
 
+const regionHash = (x, y, width, height) => `(() => {
+  const canvas = document.querySelector("canvas");
+  const data = canvas.getContext("2d").getImageData(${x}, ${y}, ${width}, ${height}).data;
+  let hash = 0;
+  for (let i = 0; i < data.length; i++) hash = (Math.imul(hash, 31) + data[i]) | 0;
+  return hash;
+})()`;
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+async function click(cdp, x, y) {
+  const at = { x, y, button: "left", clickCount: 1 };
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+}
+
+async function typeText(cdp, text) {
+  for (const char of text) {
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: char, text: char });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: char });
+  }
+}
+
 const server = await serve();
 const url = `http://127.0.0.1:${server.address().port}/`;
-const profile = mkdtempSync(join(tmpdir(), "zelazo-chrome-"));
-const chrome = spawn(
-  chromePath(),
-  ["--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-   "--window-size=1100,800", "about:blank"],
-  { stdio: ["ignore", "ignore", "pipe"] },
-);
-let code = 1;
-let cdp;
-try {
+const browsers = [];
+
+async function launch(extraArgs = []) {
+  const profile = mkdtempSync(join(tmpdir(), "zelazo-chrome-"));
+  const chrome = spawn(
+    chromePath(),
+    ["--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1100,800", ...extraArgs, "about:blank"],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  browsers.push(chrome);
   const endpoint = await new Promise((resolve, reject) => {
     let text = "";
     chrome.stderr.on("data", (chunk) => {
@@ -118,14 +142,21 @@ try {
     });
     chrome.on("exit", () => reject(new Error("Chromium exited:\n" + text)));
   });
-  const port = new URL(endpoint).port;
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const page = targets.find((target) => target.type === "page");
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  return new URL(endpoint).port;
+}
+
+const canvasSize = (cdp) => cdp.evaluate(`(() => { const c = document.querySelector("canvas"); return c ? c.width + "x" + c.height : "none"; })()`);
+
+async function openPage(port, url, metrics) {
+  const created = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
+  const socket = new WebSocket(created.webSocketDebuggerUrl);
   await new Promise((resolve) => socket.addEventListener("open", resolve));
-  cdp = new Cdp(socket);
+  const cdp = new Cdp(socket);
+  pages.push(cdp);
   await cdp.send("Runtime.enable");
   await cdp.send("Page.enable");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { mobile: false, ...metrics });
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: "Error.stackTraceLimit = 80;" });
   await cdp.send("Page.navigate", { url });
   await until("the module to start", async () => (await cdp.evaluate("window.zelazoReady === true || window.zelazoError || false")) || false);
   expect("module started without an error", (await cdp.evaluate("window.zelazoError ?? null")) === null);
@@ -134,15 +165,46 @@ try {
     return count > 1 ? count : false;
   });
   expect("the canvas has a drawn frame", colors > 1, `${colors} distinct colors sampled`);
+  return cdp;
+}
+
+const pages = [];
+let code = 1;
+try {
+  const port = await launch();
+  const cdp = await openPage(port, url, { width: 1100, height: 800, deviceScaleFactor: 1 });
+  expect("the canvas is the size of the page", (await canvasSize(cdp)) === "1100x800", await canvasSize(cdp));
   await screenshot(cdp, "web_first_frame.png");
+  const before = await cdp.evaluate(regionHash(32, 60, 300, 24));
+  await click(cdp, 70, 72);
+  await settle();
+  const after = await cdp.evaluate(regionHash(32, 60, 300, 24));
+  expect("a click on the Primary button changes the counter text", before !== after, `${before} -> ${after}`);
+  await screenshot(cdp, "web_clicked.png");
+  const fieldBefore = await cdp.evaluate(regionHash(32, 390, 400, 32));
+  await click(cdp, 300, 406);
+  await typeText(cdp, "hello");
+  await settle();
+  const fieldAfter = await cdp.evaluate(regionHash(32, 390, 400, 32));
+  expect("typing into the text field changes it", fieldBefore !== fieldAfter, `${fieldBefore} -> ${fieldAfter}`);
+  await screenshot(cdp, "web_typed.png");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 700, height: 500, deviceScaleFactor: 1, mobile: false });
+  const resized = await until("the canvas to follow the new size", async () => ((await canvasSize(cdp)) === "700x500" ? true : false), 5000).catch(() => false);
+  expect("a resize of the page resizes the canvas", resized, await canvasSize(cdp));
+  await settle();
+  await screenshot(cdp, "web_resized.png");
+
+  const sharpPort = await launch(["--force-device-scale-factor=2"]);
+  const sharp = await openPage(sharpPort, url, { width: 800, height: 600, deviceScaleFactor: 2 });
+  expect("a page at scale 2 has a canvas of twice the pixels", (await canvasSize(sharp)) === "1600x1200", await canvasSize(sharp));
+  await screenshot(sharp, "web_scale2.png");
   code = failures.length === 0 ? 0 : 1;
 } catch (error) {
   console.error("FAIL", error.message);
-  await screenshot(cdp, "web_failure.png").catch(() => {});
-  console.error("canvas:", await cdp?.evaluate("(() => { const c = document.querySelector(\"canvas\"); return c ? JSON.stringify([c.width, c.height, c.getBoundingClientRect(), c.style.cssText, innerWidth, innerHeight]) : \"none\"; })()").catch(() => "?"));
+  for (const [index, cdp] of pages.entries()) await screenshot(cdp, `web_failure_${index}.png`).catch(() => {});
 } finally {
-  for (const line of cdp?.logs ?? []) console.error("console:", line);
-  chrome.kill();
+  for (const cdp of pages) for (const line of cdp.logs) console.error("console:", line);
+  for (const chrome of browsers) chrome.kill();
   server.close();
 }
 process.exit(code);
