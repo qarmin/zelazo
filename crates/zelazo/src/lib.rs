@@ -4,7 +4,10 @@
 #[cfg(all(feature = "android", target_os = "android"))]
 pub mod android {
     pub use zelazo_android::*;
-    pub use zelazo_shell::{AndroidApp, android::run};
+    pub use zelazo_shell::{
+        AndroidApp,
+        android::{run, run_with},
+    };
 }
 pub use zelazo_app as app;
 pub use zelazo_behavior as behavior;
