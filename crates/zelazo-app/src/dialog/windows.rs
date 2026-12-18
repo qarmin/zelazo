@@ -12,6 +12,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MODE: &str = "ZELAZO_DIALOG_MODE";
 const TITLE: &str = "ZELAZO_DIALOG_TITLE";
 const DIRECTORY: &str = "ZELAZO_DIALOG_DIRECTORY";
+const FILE_NAME: &str = "ZELAZO_DIALOG_FILE_NAME";
 const FILTER: &str = "ZELAZO_DIALOG_FILTER";
 
 /// Given whole as `-EncodedCommand`: `-Command -` would run standard input line by line, which splits `if` from
@@ -31,6 +32,7 @@ try {
         if ($mode -eq 'save') {
             $d = New-Object System.Windows.Forms.SaveFileDialog
             $d.OverwritePrompt = $true
+            if ($env:ZELAZO_DIALOG_FILE_NAME) { $d.FileName = $env:ZELAZO_DIALOG_FILE_NAME }
         } else {
             $d = New-Object System.Windows.Forms.OpenFileDialog
             $d.Multiselect = ($mode -eq 'multiple')
@@ -112,6 +114,9 @@ impl FileDialog {
         let mut environment = vec![(MODE, mode.to_owned()), (TITLE, self.title.clone())];
         if let Some(directory) = &self.directory {
             environment.push((DIRECTORY, directory.to_string_lossy().into_owned()));
+        }
+        if let Some(name) = self.file_name.as_ref().filter(|_| mode == "save") {
+            environment.push((FILE_NAME, name.clone()));
         }
         if !self.filters.is_empty() {
             environment.push((FILTER, windows_filter(&self.filters)));

@@ -45,6 +45,10 @@ impl FileDialog {
         }
     }
 
+    fn suggested_name(&self) -> Option<&str> {
+        self.file_name.as_deref().filter(|_| self.save && !self.pick_directory)
+    }
+
     fn zenity_arguments(&self) -> Vec<OsString> {
         let mut args: Vec<OsString> = vec!["--file-selection".into(), format!("--title={}", self.title).into()];
         if self.save {
@@ -58,9 +62,12 @@ impl FileDialog {
             args.push("--multiple".into());
             args.push("--separator=\n".into());
         }
-        if let Some(directory) = &self.directory {
-            let mut start = directory.clone().into_os_string();
+        if self.directory.is_some() || self.suggested_name().is_some() {
+            let mut start = self.directory.clone().unwrap_or_default().into_os_string();
             start.push("/");
+            if let Some(name) = self.suggested_name() {
+                start.push(name);
+            }
             let mut argument = OsString::from("--filename=");
             argument.push(start);
             args.push(argument);
@@ -78,7 +85,10 @@ impl FileDialog {
             (true, _) => "--getsavefilename",
             _ => "--getopenfilename",
         };
-        let start = self.directory.clone().unwrap_or_else(|| PathBuf::from("."));
+        let mut start = self.directory.clone().unwrap_or_else(|| PathBuf::from("."));
+        if let Some(name) = self.suggested_name() {
+            start.push(name);
+        }
         let mut args: Vec<OsString> = vec!["--title".into(), self.title.clone().into(), mode.into(), start.into()];
         if self.multiple && !self.save && !self.pick_directory {
             args.push("--multiple".into());
@@ -124,6 +134,15 @@ mod tests {
                 "--file-filter=Images | *.png *.jpg"
             ]
         );
+    }
+
+    #[test]
+    fn the_suggested_name_follows_the_directory() {
+        let dialog = FileDialog::new("Save").save().directory("/tmp").file_name("a.txt");
+        assert!(strings(dialog.arguments(Backend::Zenity)).contains(&"--filename=/tmp/a.txt".to_owned()));
+        assert!(strings(dialog.arguments(Backend::Kdialog)).contains(&"/tmp/a.txt".to_owned()));
+        let open = FileDialog::new("Open").directory("/tmp").file_name("a.txt");
+        assert!(strings(open.arguments(Backend::Zenity)).contains(&"--filename=/tmp/".to_owned()));
     }
 
     #[test]

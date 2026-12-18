@@ -23,6 +23,8 @@ pub struct FileDialog {
     pub multiple: bool,
     pub save: bool,
     pub pick_directory: bool,
+    /// The name a save chooser suggests (`dicom_tags.txt`); ignored when picking.
+    pub file_name: Option<String>,
     /// Pattern groups such as `("Images", ["png", "jpg"])`.
     pub filters: Vec<(String, Vec<String>)>,
 }
@@ -62,6 +64,11 @@ impl FileDialog {
 
     pub fn pick_directory(mut self) -> Self {
         self.pick_directory = true;
+        self
+    }
+
+    pub fn file_name(mut self, name: impl Into<String>) -> Self {
+        self.file_name = Some(name.into());
         self
     }
 
