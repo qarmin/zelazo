@@ -124,6 +124,11 @@ async function chord(cdp, key, code, keyCode, commands = []) {
   await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Control", code: "ControlLeft", windowsVirtualKeyCode: 17 });
 }
 
+async function tap(cdp, x, y) {
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
 async function typeText(cdp, text) {
   for (const char of text) {
     await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: char, text: char });
@@ -166,7 +171,10 @@ async function openPage(port, url, metrics) {
   await cdp.send("Runtime.enable");
   await cdp.send("Page.enable");
   await cdp.send("Emulation.setDeviceMetricsOverride", { mobile: false, ...metrics });
-  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: "Error.stackTraceLimit = 80;" });
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `Error.stackTraceLimit = 80;
+    window.zelazoPresented = 0;
+    const put = CanvasRenderingContext2D.prototype.putImageData;
+    CanvasRenderingContext2D.prototype.putImageData = function (...args) { window.zelazoPresented++; return put.apply(this, args); };` });
   await cdp.send("Page.navigate", { url });
   await until("the module to start", async () => (await cdp.evaluate("window.zelazoReady === true || window.zelazoError || false")) || false);
   expect("module started without an error", (await cdp.evaluate("window.zelazoError ?? null")) === null);
@@ -184,12 +192,18 @@ try {
   const port = await launch();
   const cdp = await openPage(port, url, { width: 1100, height: 800, deviceScaleFactor: 1 });
   expect("the canvas is the size of the page", (await canvasSize(cdp)) === "1100x800", await canvasSize(cdp));
+  await settle();
+  await cdp.evaluate("window.zelazoPresented = 0");
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  const idleFrames = await cdp.evaluate("window.zelazoPresented");
+  expect("an idle page presents no frames", idleFrames === 0, `${idleFrames} frames in 2 s`);
   await screenshot(cdp, "web_first_frame.png");
   const before = await cdp.evaluate(regionHash(32, 60, 300, 24));
   await click(cdp, 70, 72);
   await settle();
   const after = await cdp.evaluate(regionHash(32, 60, 300, 24));
   expect("a click on the Primary button changes the counter text", before !== after, `${before} -> ${after}`);
+  expect("the frame counter counts presented frames", (await cdp.evaluate("window.zelazoPresented")) > 0);
   await screenshot(cdp, "web_clicked.png");
   const fieldBefore = await cdp.evaluate(regionHash(32, 390, 400, 32));
   await click(cdp, 300, 406);
@@ -221,6 +235,46 @@ try {
   const pasted = await cdp.evaluate(regionHash(32, 390, 400, 32));
   expect("Ctrl+V pastes the browser's clipboard into the field", pasted !== committed, `${committed} -> ${pasted}`);
   await screenshot(cdp, "web_pasted.png");
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 345, y: 72 });
+  await settle();
+  const overButton = await cdp.evaluate(`document.querySelector("canvas").style.cursor`);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 300, y: 406 });
+  await settle();
+  const overField = await cdp.evaluate(`document.querySelector("canvas").style.cursor`);
+  expect("the cursor follows what is under the pointer", overButton === "pointer" && overField === "text", `${overButton}, ${overField}`);
+  await click(cdp, 202, 23);
+  await settle();
+  const dataPage = await cdp.evaluate(regionHash(20, 60, 1060, 700));
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 500, y: 200 });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 500, y: 200, deltaX: 0, deltaY: 300 });
+  await settle();
+  const scrolled = await cdp.evaluate(regionHash(20, 60, 1060, 700));
+  expect("the wheel scrolls the Data page", scrolled !== dataPage, `${dataPage} -> ${scrolled}`);
+  await screenshot(cdp, "web_wheel.png");
+  const seen = new Set();
+  for (const [index, x] of [55, 135, 202, 264, 333, 400, 468, 541, 607, 681, 753].entries()) {
+    await click(cdp, x, 23);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    seen.add(await cdp.evaluate(regionHash(0, 50, 1100, 650)));
+    if (index === 3 || index === 6) await screenshot(cdp, `web_page_${index}.png`);
+  }
+  expect("every page of the gallery draws a different screen", seen.size === 11, `${seen.size} different of 11`);
+  expect("no page panicked", !cdp.logs.some((line) => line.includes("panicked") || line.startsWith("exception")));
+  await click(cdp, 55, 23);
+  await settle();
+  await tap(cdp, 70, 72);
+  await settle();
+  const tapped = await cdp.evaluate(regionHash(32, 60, 300, 24));
+  expect("a touch tap on the Primary button changes the counter text", tapped !== after, `${after} -> ${tapped}`);
+  const bottom = regionHash(0, 700, 1100, 100);
+  const quiet = await cdp.evaluate(bottom);
+  await click(cdp, 345, 72);
+  await settle();
+  const snack = await cdp.evaluate(bottom);
+  expect("the reset link shows a snackbar", snack !== quiet, `${quiet} -> ${snack}`);
+  await screenshot(cdp, "web_snackbar.png");
+  const hidden = await until("the snackbar's timer to hide it", async () => ((await cdp.evaluate(bottom)) === quiet ? true : false), 15000).catch(() => false);
+  expect("a task timer hides the snackbar again", hidden);
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 700, height: 500, deviceScaleFactor: 1, mobile: false });
   const resized = await until("the canvas to follow the new size", async () => ((await canvasSize(cdp)) === "700x500" ? true : false), 5000).catch(() => false);
   expect("a resize of the page resizes the canvas", resized, await canvasSize(cdp));
