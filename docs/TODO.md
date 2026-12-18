@@ -100,3 +100,4 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 ## Look
 
 The states pages of `examples/gallery` (`States`, `More states`) show look problems that wait for a decision of the theme's design: a pressed text area, dropdown and selected tab that look like rest in the dark and neon themes (`surface-pressed` is 2-3 levels from `surface` there). Also not decided: the focus ring of a checkbox, a switch and a slider is the square tight box of the whole row or track and cuts through the mark (a ring with the control's radius and some room would read better, but changes the sizes `controls_have_the_sizes_the_design_asks_for` pins).
+- Images: `Element::image` has no fit (cover or contain; only video has `Style::fit`), so a port that wants square-cropped and whole-picture thumbnails pads pixels itself; `SharedAssets` has no remove or clear, so an app cannot free thumbnails it stored.
