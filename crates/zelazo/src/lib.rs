@@ -3,7 +3,7 @@
 
 #[cfg(all(feature = "android", target_os = "android"))]
 pub mod android {
-    pub use zelazo_android::*;
+    pub use jni_high::{AndroidContext, BridgeError, BridgeResult, android::*};
     pub use zelazo_shell::{
         AndroidApp,
         android::{run, run_with},

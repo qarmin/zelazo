@@ -41,7 +41,7 @@ where
         );
     }
     let result = Shell::for_android(app).and_then(|shell| {
-        let emulator = zelazo_android::Android::current().is_some_and(|android| android.is_emulator().unwrap_or(false));
+        let emulator = jni_high::android::device::is_emulator().unwrap_or(false);
         if emulator && options.renderer == Renderer::Auto {
             options.renderer = Renderer::Cpu;
         }

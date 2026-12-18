@@ -15,6 +15,8 @@ compile_error!("zelazo-shell needs a display server feature on Linux and the BSD
 
 #[cfg(feature = "accessibility")]
 pub mod access;
+#[cfg(target_os = "android")]
+mod android_services;
 mod blink;
 #[cfg(any(feature = "cpu", feature = "glow"))]
 mod buffer_age;

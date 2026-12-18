@@ -361,7 +361,7 @@ impl Shell {
     #[cfg(target_os = "android")]
     pub fn for_android(app: winit::platform::android::activity::AndroidApp) -> Result<Self, ShellError> {
         use winit::platform::android::EventLoopBuilderExtAndroid;
-        if let Err(error) = zelazo_android::Android::init(&app) {
+        if let Err(error) = jni_high::AndroidContext::init(app.clone()) {
             log::warn!("the Java side of Android is not available: {error}");
         }
         Self::from_builder(EventLoop::<ShellEvent>::with_user_event().with_android_app(app))

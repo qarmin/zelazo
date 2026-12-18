@@ -7,6 +7,8 @@ use crate::control::Control;
 /// How long a `Haptic::Buzz` runs.
 #[cfg(target_os = "android")]
 const BUZZ_MS: u64 = 120;
+#[cfg(target_os = "android")]
+const CLIPBOARD_LABEL: &str = "zelazo";
 
 /// Which platform a window gives its application; `ZELAZO_PLATFORM=memory|system` wins over it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,11 +86,9 @@ impl Default for SystemPlatform {
 impl Platform for SystemPlatform {
     fn clipboard_text(&mut self) -> Option<String> {
         #[cfg(target_os = "android")]
-        if let Some(android) = zelazo_android::Android::current() {
-            match android.clipboard_text() {
-                Ok(text) => return text.filter(|text| !text.is_empty()),
-                Err(error) => log::warn!("clipboard: {error}"),
-            }
+        match jni_high::android::clipboard::get_text() {
+            Ok(text) => return text.filter(|text| !text.is_empty()),
+            Err(error) => log::warn!("clipboard: {error}"),
         }
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
@@ -124,12 +124,8 @@ impl Platform for SystemPlatform {
 
     fn notify(&mut self, title: &str, body: &str) {
         #[cfg(target_os = "android")]
-        if let Some(android) = zelazo_android::Android::current() {
-            if let Err(error) = android.notify(title, body) {
-                log::warn!("notification: {error}");
-            }
-            return;
-        }
+        crate::android_services::notify(title, body);
+        #[cfg(not(target_os = "android"))]
         crate::desktop_services::notify(title, body);
     }
 
@@ -139,10 +135,10 @@ impl Platform for SystemPlatform {
 
     fn haptic(&mut self, haptic: Haptic) {
         #[cfg(target_os = "android")]
-        if let Some(android) = zelazo_android::Android::current() {
+        {
             let done = match haptic {
-                Haptic::Tick => android.haptic_tick(),
-                Haptic::Buzz => android.vibrate(std::time::Duration::from_millis(BUZZ_MS)),
+                Haptic::Tick => jni_high::android::vibration::haptic_tick(),
+                Haptic::Buzz => jni_high::android::vibration::vibrate(BUZZ_MS),
             };
             if let Err(error) = done {
                 log::warn!("haptic: {error}");
@@ -154,7 +150,7 @@ impl Platform for SystemPlatform {
 
     fn share_text(&mut self, text: &str) {
         #[cfg(target_os = "android")]
-        if let Some(Err(error)) = zelazo_android::Android::current().map(|android| android.share_text(text)) {
+        if let Some(Err(error)) = Some(jni_high::android::share::text(None, text)) {
             log::warn!("share: {error}");
         }
         #[cfg(not(target_os = "android"))]
@@ -163,11 +159,9 @@ impl Platform for SystemPlatform {
 
     fn set_clipboard_text(&mut self, text: &str) {
         #[cfg(target_os = "android")]
-        if let Some(android) = zelazo_android::Android::current() {
-            match android.set_clipboard_text(text) {
-                Ok(()) => return,
-                Err(error) => log::warn!("clipboard: {error}"),
-            }
+        match jni_high::android::clipboard::set_text(CLIPBOARD_LABEL, text) {
+            Ok(()) => return,
+            Err(error) => log::warn!("clipboard: {error}"),
         }
         #[cfg(all(feature = "clipboard", not(target_os = "android")))]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());

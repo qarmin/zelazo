@@ -14,8 +14,6 @@ mod android;
 mod portal;
 #[cfg(not(any(windows, target_os = "android")))]
 mod tools;
-#[cfg(any(target_os = "android", test))]
-mod tree;
 #[cfg(windows)]
 mod windows;
 

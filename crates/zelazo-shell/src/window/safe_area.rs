@@ -10,10 +10,10 @@ impl<A: App> Handler<A> {
     /// asks before it waits.
     #[cfg(target_os = "android")]
     pub(super) fn update_safe_area(&mut self) {
-        let Some(android) = zelazo_android::Android::current() else {
+        if jni_high::AndroidContext::get().is_none() {
             return;
-        };
-        let insets = match android.insets() {
+        }
+        let insets = match jni_high::android::insets::insets() {
             Ok(insets) => insets,
             Err(error) => {
                 log::warn!("insets: {error}");
@@ -36,15 +36,15 @@ impl<A: App> Handler<A> {
     /// The system draws its icons dark on a light theme and light on a dark one; asked again only when that changes.
     #[cfg(target_os = "android")]
     pub(super) fn update_system_bars(&mut self) {
-        let Some(android) = zelazo_android::Android::current() else {
+        if jni_high::AndroidContext::get().is_none() {
             return;
-        };
+        }
         let light = self.session.harness_mut().runtime_mut().theme().scheme == zelazo_theme::Scheme::Light;
         if self.system_bars_light == Some(light) {
             return;
         }
         self.system_bars_light = Some(light);
-        if let Err(error) = android.set_system_bars_light(light) {
+        if let Err(error) = jni_high::android::system_bars::set_light(light) {
             log::warn!("system bars: {error}");
         }
     }
