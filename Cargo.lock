@@ -5415,6 +5415,7 @@ dependencies = [
  "dioxus-devtools",
  "futures-lite",
  "jni-high",
+ "js-sys",
  "log",
  "serde",
  "serde_json",

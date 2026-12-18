@@ -11,6 +11,7 @@ const DEFAULT_VIEWPORT: (u32, u32) = (1024, 768);
 impl Shell {
     /// Hands the application to the browser's event loop and returns at once: the page keeps it running.
     pub fn spawn<A: App + 'static>(mut self, server: Server<A>, options: WindowOptions) -> Result<(), ShellError> {
+        super::web_control::install(self.event_loop.create_proxy());
         let handler = self.handler(server, options)?;
         self.event_loop.spawn_app(handler);
         Ok(())

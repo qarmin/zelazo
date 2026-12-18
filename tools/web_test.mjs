@@ -105,6 +105,18 @@ const regionHash = (x, y, width, height) => `(() => {
   return hash;
 })()`;
 
+let requestId = 0;
+async function fieldValue(cdp) {
+  const { result } = await request(cdp, "tree", { interactive: true });
+  return result.nodes.find((node) => node.key === "name")?.state?.value?.text;
+}
+
+async function request(cdp, method, params = {}) {
+  const line = JSON.stringify({ jsonrpc: "2.0", id: ++requestId, method, params });
+  const answer = await cdp.evaluate(`zelazoRequest(${JSON.stringify(line)})`, true);
+  return answer === null ? null : JSON.parse(answer);
+}
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
 
 async function click(cdp, x, y) {
@@ -192,6 +204,8 @@ try {
   const port = await launch();
   const cdp = await openPage(port, url, { width: 1100, height: 800, deviceScaleFactor: 1 });
   expect("the canvas is the size of the page", (await canvasSize(cdp)) === "1100x800", await canvasSize(cdp));
+  const hello = await request(cdp, "hello");
+  expect("the page answers the control protocol", hello?.result?.window?.[0] === 1100 || hello?.result?.window?.width === 1100, JSON.stringify(hello?.result?.window));
   await settle();
   await cdp.evaluate("window.zelazoPresented = 0");
   await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -211,6 +225,7 @@ try {
   await settle();
   const fieldAfter = await cdp.evaluate(regionHash(32, 390, 400, 32));
   expect("typing into the text field changes it", fieldBefore !== fieldAfter, `${fieldBefore} -> ${fieldAfter}`);
+  expect("the field's value in the protocol's tree is the typed text", (await fieldValue(cdp)) === "hello", await fieldValue(cdp));
   await screenshot(cdp, "web_typed.png");
   await cdp.send("Input.imeSetComposition", { text: "zo", selectionStart: 2, selectionEnd: 2 });
   await settle();
@@ -221,6 +236,7 @@ try {
   await settle();
   const committed = await cdp.evaluate(regionHash(32, 390, 400, 32));
   expect("the committed text replaces the composition", committed !== composing && committed !== fieldAfter, `${composing} -> ${committed}`);
+  expect("the committed text is in the field's value", (await fieldValue(cdp)) === "hello\u017c\u00f3", await fieldValue(cdp));
   await screenshot(cdp, "web_committed.png");
   await cdp.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   await chord(cdp, "a", "KeyA", 65);
@@ -234,6 +250,7 @@ try {
   await settle();
   const pasted = await cdp.evaluate(regionHash(32, 390, 400, 32));
   expect("Ctrl+V pastes the browser's clipboard into the field", pasted !== committed, `${committed} -> ${pasted}`);
+  expect("the pasted text replaced the selection", (await fieldValue(cdp)) === "pasted", await fieldValue(cdp));
   await screenshot(cdp, "web_pasted.png");
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 345, y: 72 });
   await settle();

@@ -42,6 +42,8 @@ mod visibility;
 #[cfg(target_family = "wasm")]
 mod web;
 #[cfg(target_family = "wasm")]
+mod web_control;
+#[cfg(target_family = "wasm")]
 mod web_input;
 #[cfg(target_family = "wasm")]
 pub use web::run_app_web;
