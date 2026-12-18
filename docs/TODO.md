@@ -81,7 +81,6 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 ## Devices
 
 - i.MX8 (GC7000L): not run yet (the test device is not usable); to check wgpu with the Vivante `libEGL` or Vulkan, and whether the full-screen copy of the persistent texture every frame (zelazo-gpu does not use wgpu 31 `present_with_damage` yet, `docs/EXTERNAL_DEPS.md` WG-1) costs more than drawing on a fill-bound GPU.
-- i.MX6 (Vivante GC2000+, glow and wgpu alike): the rounded left end of a progress bar's fill (the gallery's first page, about x 32-35, y 398-405 at 1024x1280) is drawn in the track's color, and its accent pixels land in the window's top left corner (0-3, 0-2); llvmpipe draws it right, so the window e2e (64 pixels allowed) does not see it. Both renderers clip the fill by the track's `radius::FULL`: suspect the precision of the rounded clip in the shaders on Vivante.
 - The CPU renderer on the Cortex-A9 costs about 40 ms of raster for a scrolled table (`results/PERFORMANCE_ANALYSIS.md` section 4): a NEON level for vello_cpu on armv7 (`EXTERNAL_DEPS.md` VC-2) or damage-limited raster of a scroll would be what makes `cpu-gl` usable there.
 - Window modes (`fullscreen`, `borderless`, touch) not tried on Weston with a real touch screen (`docs/DECISIONS.md` 17).
 

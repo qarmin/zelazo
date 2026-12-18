@@ -102,7 +102,7 @@ The framework's own examples on another i.MX6QP of the same kind (wrynose 6.18, 
 
 | renderer | first frame | gallery against the reference | idle | `file_table` scrolled: fps, app CPU, weston CPU | paint of a scrolled frame |
 | --- | --- | --- | --- | --- | --- |
-| `Auto` (glow) | 0.38 s (1.5 s with an empty program cache) | 36 pixels far, max delta 229 (`docs/TODO.md`, Devices) | 0 frames, 0% | - | - |
+| `Auto` (glow) | 0.38 s (1.5 s with an empty program cache) | 2 pixels far, max delta 56, as on llvmpipe (36 pixels and 229 before the clip fix of 2026-12-18, `EXTERNAL_DEPS.md` EN-25) | 0 frames, 0% | - | - |
 | `glow` | 0.31 s | the same | 0 frames, 0% | 27.0, 44%, 3% | 9.3 ms |
 | `cpu-gl` | 0.39 s | identical | 0 frames, 0% | 13.7, 84%, 1% | 57 ms, 42 ms of it the CPU raster |
 | `cpu` (softbuffer) | 0.36 s | - | 0 frames, 0% | 9.6, 58%, 34% | 52 ms, 39 ms raster |
