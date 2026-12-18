@@ -283,6 +283,14 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::Pinch)
     }
 
+    /// The plain wheel over this node zooms its pinch listener ([`Self::on_pinch`]) and the wheel with Ctrl scrolls,
+    /// the other way round than by default: an image viewer. Needs `on_pinch` on this node or above it.
+    #[must_use]
+    pub fn wheel_zooms(mut self) -> Self {
+        self.node.listens.insert(EventKind::WheelZoom);
+        self
+    }
+
     #[must_use]
     pub fn on_scroll(self, map: impl Fn(f64, f64) -> Msg + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {

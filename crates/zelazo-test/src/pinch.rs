@@ -35,6 +35,18 @@ impl HarnessCore {
         self.pinch_listener(Point { x, y }).ok().flatten().is_some()
     }
 
+    /// Whether the node under this window point asks for the plain wheel to zoom (`Element::wheel_zooms`) and for
+    /// Ctrl + wheel to scroll.
+    pub fn wheel_zooms_at(&mut self, x: f32, y: f32) -> bool {
+        let Ok(Some(key)) = self.pinch_listener(Point { x, y }) else {
+            return false;
+        };
+        self.runtime
+            .node()
+            .find(&key)
+            .is_some_and(|node| node.listens.contains(EventKind::WheelZoom))
+    }
+
     fn pinch_listener(&mut self, point: Point) -> Result<Option<NodeKey>, HarnessError> {
         let Some(top) = self.layout()?.hit_test(point).map(|top| top.key.clone()) else {
             return Ok(None);

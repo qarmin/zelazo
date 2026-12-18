@@ -365,7 +365,9 @@ impl<A: App> Session<A> {
         let Some((x, y)) = self.pointer else {
             return;
         };
-        if self.modifiers.ctrl && self.zoom_by_wheel((x, y), dy) {
+        let ctrl = self.modifiers.ctrl;
+        // A zoom view that asked for it zooms with the plain wheel and scrolls with Ctrl.
+        if ctrl != self.harness_mut().wheel_zooms_at(x, y) && self.zoom_by_wheel((x, y), dy) {
             return;
         }
         self.pending_wheel = match self.pending_wheel {

@@ -11,6 +11,7 @@ use zelazo_widgets::{ZoomInput, ZoomState, zoom_view};
 struct Photo {
     zoom: ZoomState,
     pressed: usize,
+    wheel_zooms: bool,
 }
 
 impl App for Photo {
@@ -23,7 +24,9 @@ impl App for Photo {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<ZoomInput> {
-        let photo = zoom_view(cx, "zoom", &self.zoom).build(Element::container("photo"), |input| input);
+        let view = zoom_view(cx, "zoom", &self.zoom);
+        let view = if self.wheel_zooms { view.wheel_zooms() } else { view };
+        let photo = view.build(Element::container("photo"), |input| input);
         Element::container("root").child(Element::container("box").child(photo).layout(LayoutStyle {
             size: Size {
                 width: Dimension::Px(200.0),
@@ -108,4 +111,32 @@ fn the_wheel_with_ctrl_and_a_touchpad_pinch_zoom_where_the_pointer_is() {
         "half as large: the whole again"
     );
     assert_eq!(session.harness().app().zoom.zoom(), 1.0);
+}
+
+#[test]
+fn a_zoom_view_that_asked_for_it_zooms_with_the_plain_wheel_and_scrolls_with_ctrl() {
+    let mut session = Session::new(Server::new(
+        Harness::new(Photo {
+            wheel_zooms: true,
+            ..Photo::default()
+        })
+        .size(300, 200),
+    ));
+    let (x, y, ..) = photo(&mut session);
+    session.pointer_moved(x + 100.0, y + 50.0);
+    session.wheel(0.0, -200.0);
+    session.wheel(0.0, -200.0);
+    assert_eq!(
+        photo(&mut session),
+        (x - 100.0, y - 50.0, 400.0, 200.0),
+        "two plain turns of 200 units double it"
+    );
+    session.set_modifiers(Modifiers::CTRL);
+    session.wheel(0.0, 30.0);
+    assert_eq!(
+        photo(&mut session),
+        (x - 100.0, y - 80.0, 400.0, 200.0),
+        "with Ctrl the wheel scrolls"
+    );
+    assert!((session.harness().app().zoom.zoom() - 2.0).abs() < 1e-4);
 }
