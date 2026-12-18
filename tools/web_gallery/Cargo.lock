@@ -661,9 +661,9 @@ checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 
 [[package]]
 name = "imagia"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "334385ac0d4b20acc503cc940e2b9d0e67d6ec439915d9550c37dcbbfca0f7c9"
+checksum = "bb06a0357083c93c4469920cb275ace429bd35d0d019d52be2a9b2db3c778358"
 dependencies = [
  "fdeflate",
  "miniz_oxide",
