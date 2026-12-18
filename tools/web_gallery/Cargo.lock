@@ -2383,6 +2383,7 @@ dependencies = [
  "serde_json",
  "softbuffer",
  "thiserror 2.0.21",
+ "wasm-bindgen",
  "web-sys",
  "web-time",
  "winit",

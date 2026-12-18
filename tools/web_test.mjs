@@ -58,8 +58,8 @@ class Cdp {
     this.socket.send(JSON.stringify({ id, method, params }));
     return new Promise((resolve, reject) => this.waiting.set(id, { resolve, reject }));
   }
-  async evaluate(expression) {
-    const { result, exceptionDetails } = await this.send("Runtime.evaluate", { expression, returnByValue: true });
+  async evaluate(expression, awaitPromise = false) {
+    const { result, exceptionDetails } = await this.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise });
     if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
     return result.value;
   }
@@ -112,6 +112,16 @@ async function click(cdp, x, y) {
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+}
+
+async function chord(cdp, key, code, keyCode, commands = []) {
+  // Control goes first, as on a keyboard: winit's web backend reports a key's modifiers only after the key itself.
+  const control = { key: "Control", code: "ControlLeft", windowsVirtualKeyCode: 17, modifiers: 2 };
+  const ctrl = { key, code, windowsVirtualKeyCode: keyCode, modifiers: 2, commands };
+  await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...control });
+  await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...ctrl });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...ctrl, commands: [] });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Control", code: "ControlLeft", windowsVirtualKeyCode: 17 });
 }
 
 async function typeText(cdp, text) {
@@ -188,6 +198,29 @@ try {
   const fieldAfter = await cdp.evaluate(regionHash(32, 390, 400, 32));
   expect("typing into the text field changes it", fieldBefore !== fieldAfter, `${fieldBefore} -> ${fieldAfter}`);
   await screenshot(cdp, "web_typed.png");
+  await cdp.send("Input.imeSetComposition", { text: "zo", selectionStart: 2, selectionEnd: 2 });
+  await settle();
+  const composing = await cdp.evaluate(regionHash(32, 390, 400, 32));
+  expect("an input method's composition shows in the field", composing !== fieldAfter, `${fieldAfter} -> ${composing}`);
+  await screenshot(cdp, "web_composing.png");
+  await cdp.send("Input.insertText", { text: "\u017c\u00f3" });
+  await settle();
+  const committed = await cdp.evaluate(regionHash(32, 390, 400, 32));
+  expect("the committed text replaces the composition", committed !== composing && committed !== fieldAfter, `${composing} -> ${committed}`);
+  await screenshot(cdp, "web_committed.png");
+  await cdp.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+  await chord(cdp, "a", "KeyA", 65);
+  await screenshot(cdp, "web_selected.png");
+  await chord(cdp, "c", "KeyC", 67);
+  await settle();
+  const copied = await cdp.evaluate(`navigator.clipboard.readText()`, true);
+  expect("Ctrl+A, Ctrl+C put the field's text on the browser's clipboard", copied === "hello\u017c\u00f3", JSON.stringify(copied));
+  await cdp.evaluate(`navigator.clipboard.writeText("pasted")`, true);
+  await chord(cdp, "v", "KeyV", 86, ["paste"]);
+  await settle();
+  const pasted = await cdp.evaluate(regionHash(32, 390, 400, 32));
+  expect("Ctrl+V pastes the browser's clipboard into the field", pasted !== committed, `${committed} -> ${pasted}`);
+  await screenshot(cdp, "web_pasted.png");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 700, height: 500, deviceScaleFactor: 1, mobile: false });
   const resized = await until("the canvas to follow the new size", async () => ((await canvasSize(cdp)) === "700x500" ? true : false), 5000).catch(() => false);
   expect("a resize of the page resizes the canvas", resized, await canvasSize(cdp));

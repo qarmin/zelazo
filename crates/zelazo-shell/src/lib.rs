@@ -43,6 +43,8 @@ mod startup;
 mod theme_watch;
 mod touch;
 mod wall;
+#[cfg(target_family = "wasm")]
+mod web_clipboard;
 #[cfg(feature = "wgpu")]
 mod wgpu_painter;
 mod window;

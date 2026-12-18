@@ -42,6 +42,8 @@ mod visibility;
 #[cfg(target_family = "wasm")]
 mod web;
 #[cfg(target_family = "wasm")]
+mod web_input;
+#[cfg(target_family = "wasm")]
 pub use web::run_app_web;
 mod windowing;
 use web_time::Instant;
@@ -63,6 +65,9 @@ pub(crate) enum ShellEvent {
     Patched,
     #[cfg(feature = "accessibility")]
     Access(accesskit_winit::Event),
+    /// The page's input element heard an input method or a soft keyboard.
+    #[cfg(target_family = "wasm")]
+    WebText(web_input::WebText),
 }
 
 #[cfg(feature = "accessibility")]
@@ -88,6 +93,8 @@ struct Handler<A: App> {
     cursor: Cursor,
     /// A browser reports a resize from inside a borrow of the canvas, where changing the cursor panics: it waits for the next event.
     cursor_deferred: bool,
+    #[cfg(target_family = "wasm")]
+    web_input: Option<web_input::WebInput>,
     #[cfg_attr(
         not(target_os = "android"),
         expect(dead_code, reason = "only Android covers part of the window")
@@ -271,6 +278,15 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                     self.access = self.accessibility(event_loop, &gfx, &self.options.title);
                 }
                 gfx.window.set_visible(true);
+                #[cfg(target_family = "wasm")]
+                {
+                    let canvas = winit::platform::web::WindowExtWebSys::canvas(&*gfx.window);
+                    self.web_input = canvas.and_then(|canvas| {
+                        web_input::WebInput::new(&canvas, &self.proxy)
+                            .inspect_err(|error| log::warn!("{error}"))
+                            .ok()
+                    });
+                }
                 self.gfx = Some(gfx);
                 self.report = Some(report);
                 self.stale = true;
@@ -320,6 +336,8 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             ShellEvent::Frame(id, _) => Some(*id),
             #[cfg(feature = "accessibility")]
             ShellEvent::Access(access) => self.window_of(access.window_id),
+            #[cfg(target_family = "wasm")]
+            ShellEvent::WebText(_) => None,
             ShellEvent::TasksFinished
             | ShellEvent::Request(..)
             | ShellEvent::Preference(_)
@@ -509,6 +527,8 @@ impl Shell {
             redraw_pending: false,
             cursor: Cursor::Arrow,
             cursor_deferred: false,
+            #[cfg(target_family = "wasm")]
+            web_input: None,
             safe_area: zelazo_ir::Edges::all(0.0),
             system_bars_light: None,
             failure: None,

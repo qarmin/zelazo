@@ -57,6 +57,10 @@ impl<A: App> Handler<A> {
                     PhysicalSize::new(caret.width, caret.height),
                 );
             }
+            #[cfg(target_family = "wasm")]
+            if let Some(input) = &self.web_input {
+                input.set_area(ime.map(|caret| (caret, gfx.window.scale_factor())));
+            }
             self.ime = ime;
         }
         if let Some(factor) = self.session.harness_mut().take_zoom() {

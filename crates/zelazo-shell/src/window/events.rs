@@ -148,6 +148,12 @@ impl<A: App> Handler<A> {
                     access.handle(event.window_event, &mut self.session);
                 }
             }
+            #[cfg(target_family = "wasm")]
+            ShellEvent::WebText(super::web_input::WebText::Preedit(text, cursor)) => {
+                self.session.ime_preedit(&text, cursor)
+            }
+            #[cfg(target_family = "wasm")]
+            ShellEvent::WebText(super::web_input::WebText::Commit(text)) => self.session.ime_commit(&text),
             ShellEvent::Request(line, answer) => {
                 if self.gfx.as_ref().is_some_and(|gfx| gfx.link.busy()) {
                     self.waiting.push_back((line, answer));

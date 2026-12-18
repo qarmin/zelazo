@@ -90,6 +90,10 @@ impl Platform for SystemPlatform {
             Ok(text) => return text.filter(|text| !text.is_empty()),
             Err(error) => log::warn!("clipboard: {error}"),
         }
+        #[cfg(target_family = "wasm")]
+        if let Some(text) = crate::web_clipboard::text() {
+            return Some(text).filter(|text| !text.is_empty());
+        }
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
             #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
@@ -158,6 +162,8 @@ impl Platform for SystemPlatform {
     }
 
     fn set_clipboard_text(&mut self, text: &str) {
+        #[cfg(target_family = "wasm")]
+        crate::web_clipboard::set_text(text);
         #[cfg(target_os = "android")]
         match jni_high::android::clipboard::set_text(CLIPBOARD_LABEL, text) {
             Ok(()) => return,

@@ -5421,6 +5421,7 @@ dependencies = [
  "softbuffer",
  "subsecond",
  "thiserror 2.0.21",
+ "wasm-bindgen",
  "web-sys",
  "web-time",
  "winit",
