@@ -286,6 +286,13 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// Changes the style the element already has (a widget's typography and colors stay), where `style` replaces it.
+    #[must_use]
+    pub fn style_with(mut self, change: impl FnOnce(Style) -> Style) -> Self {
+        self.node.style = change(std::mem::take(&mut self.node.style));
+        self
+    }
+
     /// The pointer's shape over this element and everything in it that does not choose its own.
     #[must_use]
     pub fn cursor(mut self, cursor: Cursor) -> Self {
