@@ -13,6 +13,7 @@ compile_error!("zelazo-shell needs at least one renderer feature: `wgpu`, `glow`
 ))]
 compile_error!("zelazo-shell needs a display server feature on Linux and the BSDs: `x11` or `wayland`");
 
+mod accent_native;
 #[cfg(feature = "accessibility")]
 pub mod access;
 #[cfg(target_os = "android")]

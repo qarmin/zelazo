@@ -6,7 +6,10 @@ use zelazo_theme::{Color, Scheme, TextScale};
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(
     not(all(feature = "system-preferences", target_os = "linux")),
-    expect(dead_code, reason = "only the portal tells preferences")
+    expect(
+        dead_code,
+        reason = "only the portal tells every preference, Windows and macOS tell the accent"
+    )
 )]
 pub(crate) enum Preference {
     Scheme(Option<Scheme>),
@@ -30,7 +33,21 @@ pub(crate) fn watch(tell: impl Fn(Preference) + Send + 'static) {
     }
 }
 
-#[cfg(not(all(feature = "system-preferences", target_os = "linux")))]
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn watch(tell: impl Fn(Preference) + Send + 'static) {
+    let spawned = std::thread::Builder::new()
+        .name("zelazo-accent".to_owned())
+        .spawn(move || tell(Preference::Accent(crate::accent_native::read())));
+    if let Err(error) = spawned {
+        log::warn!("no thread to read the system accent: {error}");
+    }
+}
+
+#[cfg(not(any(
+    all(feature = "system-preferences", target_os = "linux"),
+    windows,
+    target_os = "macos"
+)))]
 pub(crate) fn watch(tell: impl Fn(Preference) + Send + 'static) {
     drop(tell);
 }
