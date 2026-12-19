@@ -190,6 +190,8 @@ fn set_switches_themes_and_reports_a_broken_theme_file_with_its_diagnostics() {
 
     result(&mut s, "set", json!({"theme": {"builtin": "system"}}));
     assert!(s.harness().runtime().follows_system_theme());
+    result(&mut s, "set", json!({"theme": {"builtin": "system-accent"}}));
+    assert!(s.harness().runtime().follows_system_theme());
     let folder = std::env::temp_dir().join(format!("zelazo-protocol-theme-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join("pair.toml");

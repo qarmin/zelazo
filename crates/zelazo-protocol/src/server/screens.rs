@@ -224,14 +224,24 @@ fn difference(drawn: &Frame, expected: &Frame) -> ReferenceDiffDto {
     diff
 }
 
+const SYSTEM_THEME: &str = "system";
+const SYSTEM_ACCENT_THEME: &str = "system-accent";
+
+fn system_choice() -> ThemeChoice {
+    ThemeChoice::system(Theme::light(), Theme::dark())
+}
+
 fn theme_of(choice: ThemeDto) -> Result<ThemeChoice, RpcError> {
     let loaded = match choice {
-        ThemeDto::Builtin(name) if name == "system" => return Ok(ThemeChoice::system(Theme::light(), Theme::dark())),
+        ThemeDto::Builtin(name) if name == SYSTEM_THEME => return Ok(system_choice()),
+        ThemeDto::Builtin(name) if name == SYSTEM_ACCENT_THEME => return Ok(system_choice().following_accent()),
         ThemeDto::Builtin(name) => {
             return name
                 .parse()
                 .map(|which| Theme::builtin(which).into())
-                .map_err(|error: zelazo_ir::UnknownName| RpcError::invalid_params(format!("{error}, system")));
+                .map_err(|error: zelazo_ir::UnknownName| {
+                    RpcError::invalid_params(format!("{error}, {SYSTEM_THEME}, {SYSTEM_ACCENT_THEME}"))
+                });
         }
         ThemeDto::Toml(text) => zelazo_theme::load_choice(&text, None),
         ThemeDto::Path(path) => zelazo_theme::load_file(std::path::Path::new(&path)),

@@ -222,7 +222,7 @@ pub struct ClockResult {
     pub applied_messages: usize,
 }
 
-/// Switches the theme to a built-in one (`"dark"`, `"light"`), `"system"` (light or dark as the desktop prefers), a
+/// Switches the theme to a built-in one (`"dark"`, `"light"`), `"system"` (light or dark as the desktop prefers), `"system-accent"` (the same with the desktop accent color), a
 /// theme file in TOML text, or a theme file by its path; a file with `[light]` and `[dark]` follows the desktop too.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
