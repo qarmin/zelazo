@@ -323,6 +323,13 @@ impl HarnessCore {
         self.dirty = true;
     }
 
+    /// The SIMD level the CPU renderer rasterizes with; the reference level unless a window opts into the fastest.
+    pub fn set_simd(&mut self, simd: zelazo_raster_cpu::SimdLevel) {
+        self.renderer.set_simd(simd);
+        self.rendered = None;
+        self.dirty = true;
+    }
+
     /// Changes when the CPU renderer paints; the window picks the mode that fits how it shows frames.
     pub fn set_raster(&mut self, raster: Raster) {
         if self.raster != raster {

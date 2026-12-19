@@ -203,7 +203,10 @@ impl<A: App> Handler<A> {
         });
         if !gfx.on_gpu {
             let scaling = self.options.cpu_video_scaling();
-            self.session.harness_mut().set_video_scaling(scaling);
+            let simd = self.options.cpu_simd();
+            let harness = self.session.harness_mut();
+            harness.set_video_scaling(scaling);
+            harness.set_simd(simd);
         }
         self.session.set_scale(self.options.scale_of(gfx.window.scale_factor()));
         self.pacing.follow_display(events::refresh_rate(&gfx.window));

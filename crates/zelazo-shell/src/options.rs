@@ -194,6 +194,10 @@ pub struct WindowOptions {
     /// of a camera at window size is slow (about a second a frame with the rasterizer used before, to be measured again). `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
     /// bilinearly.
     pub cpu_video_nearest: bool,
+    /// The CPU renderer rasterizes with the best SIMD level of the machine (AVX2, AVX-512, NEON) instead of the
+    /// reference level: faster, but a few edge pixels differ by one level from the reference frames. For a window
+    /// that compares pixels with nothing. `ZELAZO_CPU_SIMD=fastest|reference` does the same and wins.
+    pub cpu_simd_fastest: bool,
     /// Gets the startup report (its lines and whether the start failed) instead of the `log` crate: for an
     /// application whose logger keeps only its own modules' info lines.
     pub startup_report: Option<fn(&[String], bool)>,
@@ -297,6 +301,10 @@ impl WindowOptions {
         }
     }
 
+    pub(crate) fn cpu_simd(&self) -> zelazo_raster_cpu::SimdLevel {
+        simd_from(std::env::var("ZELAZO_CPU_SIMD").ok().as_deref(), self.cpu_simd_fastest)
+    }
+
     /// Where the control protocol is served: the options' choice, else `ZELAZO_CONTROL`, so an agent can drive any
     /// application's window, also one that has no command line option for it.
     pub(crate) fn control(&self) -> std::io::Result<Option<Control>> {
@@ -337,9 +345,33 @@ fn control_from(chosen: Option<Control>, env: Option<std::ffi::OsString>) -> std
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("ZELAZO_CONTROL: {error}")))
 }
 
+fn simd_from(env: Option<&str>, fastest: bool) -> zelazo_raster_cpu::SimdLevel {
+    use zelazo_raster_cpu::SimdLevel;
+    let fastest = match env {
+        Some("fastest") => true,
+        Some("reference") => false,
+        _ => fastest,
+    };
+    if fastest {
+        SimdLevel::Fastest
+    } else {
+        SimdLevel::Reference
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_simd_level_comes_from_the_environment_unless_it_says_nothing_known() {
+        use zelazo_raster_cpu::SimdLevel;
+        assert_eq!(simd_from(None, false), SimdLevel::Reference);
+        assert_eq!(simd_from(None, true), SimdLevel::Fastest);
+        assert_eq!(simd_from(Some("fastest"), false), SimdLevel::Fastest);
+        assert_eq!(simd_from(Some("reference"), true), SimdLevel::Reference);
+        assert_eq!(simd_from(Some("avx"), true), SimdLevel::Fastest);
+    }
 
     #[test]
     fn the_control_socket_comes_from_the_environment_unless_the_options_chose() {

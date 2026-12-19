@@ -75,7 +75,6 @@ About 60 MiB above the CPU renderer at idle. `MemoryHints::MemoryUsage` is alrea
 
 - Profile the vello_cpu renderer on the framework scenarios that got slower against tiny-skia (`settings_hover` 0.02 to 0.04 ms, `list_scroll` 0.31 to 0.53 ms, `video_tiles_cpu` 3.13 to 3.96 ms; `docs/results/VELLO_CPU_SPIKE.md`): the region copy in `Canvas::render_region`, the full-size context per region (VC-4), the bilinear video sampler.
 - The CPU renderer no longer moves the pixels of a scrolled list (`repaint_scrolled` repaints the damaged regions); measure a scrolled list on the i.MX6 and bring the pixel moving back only if the repaint is too slow there.
-- A `WindowOptions` / `ZELAZO_` switch for `SimdLevel::Fastest` (the AVX2 / AVX-512 / NEON level, faster than the reference level but a level different in a few edge pixels) for windows that do not compare pixels with anything.
 
 ### Idle memory
 
