@@ -208,6 +208,17 @@ pub struct WindowOptions {
     pub maximized_report: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Ctrl + and Ctrl - leave the zoom alone and reach the application like other keys (Ctrl 0 too).
     pub no_zoom_keys: bool,
+    /// The icon of the title bar and the taskbar (Windows, X11 and desktops that read it; Wayland takes it from the
+    /// desktop file that `app_id` names).
+    pub icon: Option<crate::WindowIcon>,
+    /// The Wayland `app_id` and the X11 class and instance a desktop file and the taskbar match the window on.
+    pub app_id: Option<String>,
+    /// The smallest size a user can resize the window to, in units of layout (pixels with `unscaled`); a `Fixed`
+    /// window is held at its size whatever this says.
+    pub min_size: Option<(u32, u32)>,
+    /// Where the window opens, in units of layout (pixels with `unscaled`) from the top left of the desktop: the
+    /// place an application saved when it closed. A Wayland compositor decides the place itself and ignores it.
+    pub position: Option<(i32, i32)>,
 }
 
 /// Whether and how fast the text caret blinks.

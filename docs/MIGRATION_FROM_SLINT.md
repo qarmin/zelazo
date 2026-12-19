@@ -161,7 +161,7 @@ A port judged by what the user sees (Krokiet) treats the theme as a file of the 
 | `StyledText` (selectable rich text) | `rich_text` flows words as nodes: no selection across words | none yet (`TODO.md`) |
 | Indeterminate `ProgressIndicator` | Missing | `spinner`, or a bar stepped by a timer (Krokiet steps a sliding segment every 33 ms by a message) |
 | `Image.image-fit` | Missing on images (video has `Style::fit`) | pad the picture yourself, or show it through the video hub (`Element::video`), as `dcmki_viewer` does |
-| Window icon, application id (desktop file), tray icon, minimum window size, start position | Missing | none; the window size is saved by `on_close` and restored through the first `window_resized` (`krokiet_zelazo/src/host.rs`) |
+| Window icon, application id (desktop file), minimum window size, start position | `WindowOptions::{icon (WindowIcon::new(rgba, w, h)), app_id, min_size, position}` (Wayland `app_id`, X11 class; Wayland ignores `position`) | a tray icon is missing; the window size is saved by `on_close` and restored through the first `window_resized` (`krokiet_zelazo/src/host.rs`) |
 | Dragging files out of the window | `on_files` only receives | file clipboard (`Task::copy_files_to_clipboard`), no cut flag |
 | `Flickable` overshoot | `drag_scrolls_elastic` and kinetic glide exist | |
 | Platform file chooser | `FileDialog` (zenity, kdialog, `file-portal` feature, `powershell.exe` on Windows, a directory chooser on Android through `jni-high`) | the portal path was written without a real portal to test against (`TODO.md`, "Verify") |

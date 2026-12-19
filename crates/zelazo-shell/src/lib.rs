@@ -29,6 +29,7 @@ mod frame_log;
 mod gfx;
 #[cfg(feature = "glow")]
 mod glow;
+mod identity;
 mod keys;
 mod options;
 mod overlay;
@@ -57,6 +58,7 @@ pub use blink::BLINK_MS;
 pub use clicks::ClickCounter;
 pub use control::Control;
 pub use frame_log::{FramePacing, FrameRecord};
+pub use identity::WindowIcon;
 pub use options::{CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrame, WheelStep, WindowMode, WindowOptions};
 pub use overlay::{Made, lines as overlay_lines, overlay};
 pub use platform::{PlatformKind, SystemPlatform, platform_for};

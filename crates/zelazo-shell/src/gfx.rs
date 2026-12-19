@@ -16,6 +16,7 @@ use crate::painter::Painter;
 #[cfg(feature = "cpu")]
 use crate::soft::SoftPainter;
 use crate::{
+    identity::Identity,
     options::{Renderer, ShellError, WindowMode},
     render::{Link, Made, Reporter},
 };
@@ -68,6 +69,7 @@ pub(crate) struct Opening<'a> {
     pub text: SharedText,
     pub threaded: bool,
     pub proxy: Reporter,
+    pub identity: Identity<'a>,
 }
 
 impl Gfx {
@@ -81,6 +83,7 @@ impl Gfx {
             text,
             threaded,
             proxy,
+            identity,
         } = opening;
         let inner: Size = if unscaled {
             PhysicalSize::new(size.0, size.1).into()
@@ -100,6 +103,7 @@ impl Gfx {
             .with_fullscreen((mode == WindowMode::Fullscreen).then_some(Fullscreen::Borderless(None)))
             // Shown once the accessibility adapter is attached, which has to happen first.
             .with_visible(false);
+        let attributes = identity.apply(attributes);
         #[cfg(target_family = "wasm")]
         let attributes = winit::platform::web::WindowAttributesExtWebSys::with_append(attributes, true);
         let window = Arc::new(

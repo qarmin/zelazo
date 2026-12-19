@@ -147,6 +147,13 @@ impl<A: App> Handler<A> {
                 proxy: self.proxy.clone(),
                 window: id,
             },
+            identity: crate::identity::Identity {
+                icon: self.options.icon.as_ref(),
+                app_id: self.options.app_id.as_deref(),
+                min_size: None,
+                position: None,
+                unscaled: self.options.unscaled,
+            },
         };
         let mut gfx = match Gfx::new(event_loop, opening) {
             Ok(gfx) => gfx,

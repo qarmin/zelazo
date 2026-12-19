@@ -264,6 +264,13 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                 proxy: self.proxy.clone(),
                 window: zelazo_ir::WindowId::MAIN,
             },
+            identity: crate::identity::Identity {
+                icon: self.options.icon.as_ref(),
+                app_id: self.options.app_id.as_deref(),
+                min_size: self.options.min_size,
+                position: self.options.position,
+                unscaled: self.options.unscaled,
+            },
         };
         let mut report = crate::startup::system(&self.options.title);
         report.extend(crate::startup::environment());
