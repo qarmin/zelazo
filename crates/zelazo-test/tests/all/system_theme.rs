@@ -3,7 +3,7 @@
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_test::Harness;
-use zelazo_theme::{Scheme, TextScale, Theme};
+use zelazo_theme::{Color, Scheme, TextScale, Theme};
 use zelazo_widgets::button;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,5 +99,33 @@ fn the_system_text_size_scales_every_theme_until_it_is_one_again_and_keeps_reduc
     );
     assert_eq!(TextScale::new(f32::NAN), None);
     assert_eq!(TextScale::new(0.1).map(TextScale::get), Some(TextScale::MIN));
+    h.assert_clean();
+}
+
+struct Accented;
+
+impl App for Accented {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let label = cx.system_accent().map_or("none".to_owned(), |color| format!("{color}"));
+        button(cx, "accent", label).on_press(())
+    }
+}
+
+#[test]
+fn the_system_accent_color_reaches_the_view_and_builds_it_again_when_it_changes() {
+    let mut h = Harness::new(Accented).size(300, 100);
+    assert_eq!(h.runtime().system_accent(), None);
+    assert!(h.tree_json().unwrap().contains("none"));
+    h.set_system_accent(Some(Color::rgb(255, 0, 128)));
+    assert_eq!(h.runtime().system_accent(), Some(Color::rgb(255, 0, 128)));
+    assert!(h.tree_json().unwrap().contains("#ff0080"));
+    h.set_system_accent(None);
+    assert!(h.tree_json().unwrap().contains("none"));
     h.assert_clean();
 }

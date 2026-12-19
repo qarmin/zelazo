@@ -1,7 +1,7 @@
 //! What the desktop says the user prefers: dark or light, reduced motion and the size of text, read from the XDG desktop portal over
 //! D-Bus on Linux (feature `system-preferences`), now and whenever it changes.
 
-use zelazo_theme::{Scheme, TextScale};
+use zelazo_theme::{Color, Scheme, TextScale};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(
@@ -12,6 +12,7 @@ pub(crate) enum Preference {
     Scheme(Option<Scheme>),
     ReducedMotion(bool),
     TextScale(TextScale),
+    Accent(Option<Color>),
 }
 
 /// Calls `tell` with what the portal reports and again on every change; the reading runs on a thread of its own.
@@ -64,13 +65,14 @@ pub(crate) fn forced_reduced_motion() -> Option<bool> {
 mod portal {
     use futures_lite::StreamExt;
     use zbus::{Connection, OwnedVariant, Proxy, Variant};
-    use zelazo_theme::{Scheme, TextScale};
+    use zelazo_theme::{Color, Scheme, TextScale};
 
     use super::Preference;
 
     const APPEARANCE: &str = "org.freedesktop.appearance";
     const COLOR_SCHEME: &str = "color-scheme";
     const REDUCED_MOTION: &str = "reduced-motion";
+    const ACCENT_COLOR: &str = "accent-color";
     /// What GNOME says where the portal has no `reduced-motion` yet.
     const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
     const ENABLE_ANIMATIONS: &str = "enable-animations";
@@ -110,6 +112,9 @@ mod portal {
                 .is_some_and(|value| animations_off(&value)),
         };
         tell(Preference::ReducedMotion(motion));
+        tell(Preference::Accent(
+            read(APPEARANCE, ACCENT_COLOR).await.and_then(|value| accent_of(&value)),
+        ));
         if let Some(scale) = read(GNOME_INTERFACE, TEXT_SCALING)
             .await
             .and_then(|value| text_scale_of(&value))
@@ -122,6 +127,7 @@ mod portal {
             };
             match (namespace.as_str(), key.as_str()) {
                 (APPEARANCE, COLOR_SCHEME) => tell(Preference::Scheme(scheme_of(&value))),
+                (APPEARANCE, ACCENT_COLOR) => tell(Preference::Accent(accent_of(&value))),
                 (APPEARANCE, REDUCED_MOTION) => tell(Preference::ReducedMotion(reduced_of(&value))),
                 (GNOME_INTERFACE, ENABLE_ANIMATIONS) if !has_portal_motion => {
                     tell(Preference::ReducedMotion(animations_off(&value)));
@@ -163,6 +169,13 @@ mod portal {
         matches!(unwrapped(value), Variant::Bool(false))
     }
 
+    /// The portal's `accent-color`: red, green and blue in 0 to 1; a value outside that range means no accent.
+    pub(super) fn accent_of(value: &Variant<'_>) -> Option<Color> {
+        let (red, green, blue) = <(f64, f64, f64)>::try_from(unwrapped(value).try_clone().ok()?).ok()?;
+        let channel = |value: f64| (0.0..=1.0).contains(&value).then(|| (value * 255.0).round() as u8);
+        Some(Color::rgb(channel(red)?, channel(green)?, channel(blue)?))
+    }
+
     pub(super) fn text_scale_of(value: &Variant<'_>) -> Option<TextScale> {
         match unwrapped(value) {
             Variant::F64(scale) => TextScale::new(*scale as f32),
@@ -192,6 +205,12 @@ mod portal {
                 Some(TextScale::MAX)
             );
             assert_eq!(text_scale_of(&Variant::U32(1)), None);
+            assert_eq!(
+                accent_of(&Variant::from((1.0_f64, 0.0_f64, 0.5_f64))),
+                Some(Color::rgb(255, 0, 128))
+            );
+            assert_eq!(accent_of(&Variant::from((-1.0_f64, -1.0_f64, -1.0_f64))), None);
+            assert_eq!(accent_of(&Variant::U32(1)), None);
         }
     }
 }

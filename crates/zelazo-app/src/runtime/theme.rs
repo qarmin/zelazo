@@ -1,7 +1,7 @@
 //! Which theme the view is built with: one the application fixed, or the light or the dark one as the system's dark
 //! mode setting says (egui's `ThemePreference::System`, Slint's `ColorScheme`).
 
-use zelazo_theme::{Scheme, TextScale, Theme, ThemeChoice};
+use zelazo_theme::{Color, Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, Runtime};
 
@@ -45,6 +45,19 @@ impl<A: App> Runtime<A> {
         {
             self.apply_theme(theme);
         }
+    }
+
+    /// The system's accent color (or a test says so), as [`ViewCx::system_accent`] reads it; the view is built again
+    /// when it changes.
+    pub fn set_system_accent(&mut self, accent: Option<Color>) {
+        if self.cx.set_system_accent(accent) {
+            self.cx.forget_memos();
+            self.rebuild();
+        }
+    }
+
+    pub fn system_accent(&self) -> Option<Color> {
+        self.cx.system_accent()
     }
 
     pub fn system_scheme(&self) -> Option<Scheme> {

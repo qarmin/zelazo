@@ -4,7 +4,7 @@
 use std::{any::Any, sync::Arc, time::Duration};
 
 use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
-use zelazo_theme::{Scheme, TextScale, Theme, ThemeChoice};
+use zelazo_theme::{Color, Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, DispatchError, Runtime, WindowSpec};
 use crate::{
@@ -65,6 +65,7 @@ pub trait Driven {
     fn shared_theme(&self) -> Arc<Theme>;
     fn set_theme_choice(&mut self, choice: ThemeChoice);
     fn set_system_scheme(&mut self, scheme: Option<Scheme>);
+    fn set_system_accent(&mut self, accent: Option<Color>);
     fn set_reduced_motion(&mut self, reduced: bool);
     fn set_text_scale(&mut self, scale: TextScale);
     fn take_typed(&mut self) -> Option<Typed>;
@@ -261,6 +262,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_system_scheme(&mut self, scheme: Option<Scheme>) {
         Self::set_system_scheme(self, scheme);
+    }
+
+    fn set_system_accent(&mut self, accent: Option<Color>) {
+        Self::set_system_accent(self, accent);
     }
 
     fn set_reduced_motion(&mut self, reduced: bool) {

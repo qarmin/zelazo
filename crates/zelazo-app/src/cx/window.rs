@@ -32,6 +32,19 @@ impl ViewCx {
         changed
     }
 
+    /// The accent color the user chose in the system's settings (the portal's `accent-color`), or `None` where the
+    /// system has none. A theme does not follow it by itself: a view that wants to, builds its accent from it.
+    pub fn system_accent(&self) -> Option<zelazo_theme::Color> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.system_accent
+    }
+
+    pub(crate) fn set_system_accent(&mut self, accent: Option<zelazo_theme::Color>) -> bool {
+        let changed = self.system_accent != accent;
+        self.system_accent = accent;
+        changed
+    }
+
     pub(crate) fn reads_window_size(&self) -> bool {
         self.window_read.load(Ordering::Relaxed)
     }

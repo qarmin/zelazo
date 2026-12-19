@@ -120,6 +120,7 @@ impl<A: App> Handler<A> {
                 self.stale = true;
             }
             ShellEvent::Preference(Preference::Scheme(scheme)) => self.session.harness_mut().set_system_scheme(scheme),
+            ShellEvent::Preference(Preference::Accent(accent)) => self.session.harness_mut().set_system_accent(accent),
             ShellEvent::Preference(Preference::ReducedMotion(reduced)) => {
                 if crate::preferences::forced_reduced_motion().is_none() {
                     self.session.harness_mut().set_reduced_motion(reduced);

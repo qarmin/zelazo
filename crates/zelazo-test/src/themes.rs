@@ -47,6 +47,12 @@ impl HarnessCore {
         self.dirty = true;
     }
 
+    /// The system's accent color, as `ViewCx::system_accent` reads it.
+    pub fn set_system_accent(&mut self, accent: Option<zelazo_theme::Color>) {
+        self.runtime.set_system_accent(accent);
+        self.dirty = true;
+    }
+
     /// What the system prefers, as a window hears it; a harness that follows the system switches its theme.
     pub fn set_system_scheme(&mut self, scheme: Option<Scheme>) {
         self.runtime.set_system_scheme(scheme);
