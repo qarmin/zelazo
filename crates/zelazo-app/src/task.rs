@@ -133,6 +133,16 @@ impl<Msg: Send + 'static> Task<Msg> {
         }
     }
 
+    /// Switches to a [`ThemeChoice`](crate::ThemeChoice), for example `ThemeChoice::system(light, dark).following_accent()`:
+    /// the theme follows the system's dark mode and accent color, now and whenever they change, until another
+    /// `set_theme`.
+    pub fn set_theme_choice(choice: crate::ThemeChoice) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::SetTheme(Box::new(choice))],
+        }
+    }
+
     /// Work for the executor that sends many messages while it runs (progress, batches of results) through the
     /// sender, and returns the last one when it ends. The runtime delivers what was sent before that final message,
     /// in order.

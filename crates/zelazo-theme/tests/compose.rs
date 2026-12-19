@@ -33,7 +33,7 @@ fn codes(problems: &Diagnostics) -> Vec<Code> {
 fn one(choice: &ThemeChoice) -> &Theme {
     match choice {
         ThemeChoice::Fixed(theme) => theme,
-        ThemeChoice::System { .. } => panic!("a pair"),
+        ThemeChoice::System { .. } | ThemeChoice::FollowAccent(_) => panic!("a pair"),
     }
 }
 

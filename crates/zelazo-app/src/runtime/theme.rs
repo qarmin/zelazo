@@ -11,9 +11,10 @@ use super::{App, Runtime};
 pub(super) struct SystemTheme {
     scheme: Option<Scheme>,
     following: Option<Box<ThemeChoice>>,
+    accented: bool,
     reduced_motion: bool,
     text_scale: TextScale,
-    /// While motion is reduced or text scaled: the theme as it was given, before either.
+    /// While motion is reduced, text scaled or the accent followed: the theme as it was given, before either.
     given: Option<Box<Theme>>,
 }
 
@@ -26,7 +27,8 @@ impl<A: App> Runtime<A> {
     /// A fixed theme, or a pair the system's dark mode setting picks from now on (see [`Runtime::set_system_scheme`]).
     pub fn set_theme_choice(&mut self, choice: ThemeChoice) {
         let theme = choice.pick(self.system.scheme).clone();
-        self.system.following = matches!(choice, ThemeChoice::System { .. }).then(|| Box::new(choice));
+        self.system.accented = choice.follows_accent();
+        self.system.following = choice.follows_scheme().then(|| Box::new(choice));
         self.apply_theme(theme);
     }
 
@@ -50,8 +52,13 @@ impl<A: App> Runtime<A> {
     /// The system's accent color (or a test says so), as [`ViewCx::system_accent`] reads it; the view is built again
     /// when it changes.
     pub fn set_system_accent(&mut self, accent: Option<Color>) {
-        if self.cx.set_system_accent(accent) {
-            self.cx.forget_memos();
+        if !self.cx.set_system_accent(accent) {
+            return;
+        }
+        self.cx.forget_memos();
+        if self.system.accented {
+            self.apply_given_theme();
+        } else {
             self.rebuild();
         }
     }
@@ -106,8 +113,13 @@ impl<A: App> Runtime<A> {
     }
 
     fn apply_theme(&mut self, theme: Theme) {
-        let adjusted = self.system.reduced_motion || self.system.text_scale != TextScale::ONE;
+        let accent = self.system.accented.then(|| self.cx.system_accent()).flatten();
+        let adjusted = self.system.reduced_motion || self.system.text_scale != TextScale::ONE || self.system.accented;
         self.system.given = adjusted.then(|| Box::new(theme.clone()));
+        let theme = match accent {
+            Some(accent) => theme.with_accent(accent),
+            None => theme,
+        };
         let theme = if self.system.reduced_motion {
             theme.without_motion()
         } else {
