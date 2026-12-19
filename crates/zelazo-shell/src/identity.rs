@@ -32,8 +32,33 @@ pub(crate) struct Identity<'a> {
     pub app_id: Option<&'a str>,
     pub min_size: Option<(u32, u32)>,
     pub position: Option<(i32, i32)>,
+    pub monitor: Option<MonitorPlace>,
     /// Sizes and positions are in pixels of the screen, not in units of layout.
     pub unscaled: bool,
+}
+
+/// Where a monitor's top left is on the desktop, in pixels, and its scale.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MonitorPlace {
+    pub origin: (i32, i32),
+    pub scale: f64,
+}
+
+impl MonitorPlace {
+    pub(crate) fn of(monitor: &winit::monitor::MonitorHandle) -> Self {
+        let origin = monitor.position();
+        Self {
+            origin: (origin.x, origin.y),
+            scale: monitor.scale_factor(),
+        }
+    }
+
+    fn place(self, (x, y): (i32, i32), unscaled: bool) -> PhysicalPosition<i32> {
+        let scale = if unscaled { 1.0 } else { self.scale };
+        #[expect(clippy::cast_possible_truncation)]
+        let moved = |offset: i32, origin: i32| origin.saturating_add((f64::from(offset) * scale).round() as i32);
+        PhysicalPosition::new(moved(x, self.origin.0), moved(y, self.origin.1))
+    }
 }
 
 impl Identity<'_> {
@@ -49,7 +74,10 @@ impl Identity<'_> {
             };
             attributes = attributes.with_min_inner_size(size);
         }
-        if let Some((x, y)) = self.position {
+        if let Some(monitor) = self.monitor {
+            let position: Position = monitor.place(self.position.unwrap_or_default(), self.unscaled).into();
+            attributes = attributes.with_position(position);
+        } else if let Some((x, y)) = self.position {
             let position: Position = if self.unscaled {
                 PhysicalPosition::new(x, y).into()
             } else {
@@ -107,11 +135,23 @@ mod tests {
             app_id: Some("org.example.app"),
             min_size: Some((320, 200)),
             position: Some((10, 20)),
+            monitor: None,
             unscaled: false,
         };
         let attributes = identity.apply(WindowAttributes::default());
         assert!(attributes.window_icon.is_some());
         assert_eq!(attributes.min_inner_size, Some(LogicalSize::new(320, 200).into()));
         assert_eq!(attributes.position, Some(LogicalPosition::new(10, 20).into()));
+    }
+
+    #[test]
+    fn a_position_is_from_the_top_left_of_the_chosen_monitor() {
+        let monitor = MonitorPlace {
+            origin: (1920, -100),
+            scale: 2.0,
+        };
+        assert_eq!(monitor.place((10, 20), false), PhysicalPosition::new(1940, -60));
+        assert_eq!(monitor.place((10, 20), true), PhysicalPosition::new(1930, -80));
+        assert_eq!(monitor.place((0, 0), false), PhysicalPosition::new(1920, -100));
     }
 }

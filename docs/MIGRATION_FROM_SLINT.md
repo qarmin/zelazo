@@ -160,7 +160,7 @@ A port judged by what the user sees (Krokiet) treats the theme as a file of the 
 | Native menu bar, system palette as values | `menu_bar` is drawn by the app; `ViewCx` has the scheme only | `Os::current()`, `Task::follow_system_theme` |
 | `StyledText` (selectable rich text) | `rich_text` flows words as nodes: no selection across words | none yet (`TODO.md`) |
 | `Image.image-fit` | `Style::fit` on `Element::image` and `Element::video` (`Fill`, `Contain`, `Cover`) | - |
-| Window icon, application id (desktop file), minimum window size, start position | `WindowOptions::{icon (WindowIcon::new(rgba, w, h)), app_id, min_size, position}` (Wayland `app_id`, X11 class; Wayland ignores `position`) | a tray icon is missing; the window size is saved by `on_close` and restored through the first `window_resized` (`krokiet_zelazo/src/host.rs`) |
+| Window icon, application id (desktop file), minimum window size, start position | `WindowOptions::{icon (WindowIcon::new(rgba, w, h)), app_id, min_size, position, monitor (index)}` (Wayland `app_id`, X11 class; Wayland ignores `position`) | a tray icon is missing; the window size is saved by `on_close` and restored through the first `window_resized` (`krokiet_zelazo/src/host.rs`) |
 | Dragging files out of the window | `on_files` only receives | file clipboard (`Task::copy_files_to_clipboard`), no cut flag |
 | `Flickable` overshoot | `drag_scrolls_elastic` and kinetic glide exist | |
 | Platform file chooser | `FileDialog` (zenity, kdialog, `file-portal` feature, `powershell.exe` on Windows, a directory chooser on Android through `jni-high`) | the portal path was written without a real portal to test against (`TODO.md`, "Verify") |

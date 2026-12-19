@@ -219,6 +219,10 @@ pub struct WindowOptions {
     /// Where the window opens, in units of layout (pixels with `unscaled`) from the top left of the desktop: the
     /// place an application saved when it closed. A Wayland compositor decides the place itself and ignores it.
     pub position: Option<(i32, i32)>,
+    /// The monitor the window opens on, by its index in the system's list (the primary one is usually first); `position`
+    /// is then from that monitor's top left. An index past the list leaves the choice to the desktop. Only the main
+    /// window; a Wayland compositor ignores it like `position`.
+    pub monitor: Option<usize>,
 }
 
 /// Whether and how fast the text caret blinks.

@@ -269,6 +269,12 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                 app_id: self.options.app_id.as_deref(),
                 min_size: self.options.min_size,
                 position: self.options.position,
+                monitor: self
+                    .options
+                    .monitor
+                    .and_then(|index| event_loop.available_monitors().nth(index))
+                    .as_ref()
+                    .map(crate::identity::MonitorPlace::of),
                 unscaled: self.options.unscaled,
             },
         };

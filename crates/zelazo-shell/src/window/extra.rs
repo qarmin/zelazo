@@ -152,6 +152,7 @@ impl<A: App> Handler<A> {
                 app_id: self.options.app_id.as_deref(),
                 min_size: None,
                 position: None,
+                monitor: None,
                 unscaled: self.options.unscaled,
             },
         };
