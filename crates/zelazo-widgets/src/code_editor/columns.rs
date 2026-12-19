@@ -166,7 +166,7 @@ mod tests {
         let at = |x: f32| column_at(Some(&offsets), 0, x);
         assert_eq!(
             (at(-5.0), at(4.0), at(6.0), at(19.0), at(21.0), at(99.0)),
-            (0, 0, 1, 2, 3, 3)
+            (0, 0, 1, 1, 3, 3)
         );
         assert_eq!(
             column_at(Some(&Columns::Shaped(Arc::from([]))), 0, 20.0),

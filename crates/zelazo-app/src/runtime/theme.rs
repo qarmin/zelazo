@@ -49,7 +49,7 @@ impl<A: App> Runtime<A> {
         }
     }
 
-    /// The system's accent color (or a test says so), as [`ViewCx::system_accent`] reads it; the view is built again
+    /// The system's accent color (or a test says so), as [`crate::ViewCx::system_accent`] reads it; the view is built again
     /// when it changes.
     pub fn set_system_accent(&mut self, accent: Option<Color>) {
         if !self.cx.set_system_accent(accent) {
