@@ -150,6 +150,17 @@ pub fn dialog_buttons<Msg: Clone>(
     order: Option<ButtonOrder>,
     buttons: impl IntoIterator<Item = (DialogButton, Msg)>,
 ) -> Element<Msg> {
+    dialog_buttons_labeled(cx, key, order, buttons, |which| which.label().to_owned())
+}
+
+/// [`dialog_buttons`] with the labels from `label` (a translation catalog) instead of the English ones.
+pub fn dialog_buttons_labeled<Msg: Clone>(
+    cx: &ViewCx,
+    key: &str,
+    order: Option<ButtonOrder>,
+    buttons: impl IntoIterator<Item = (DialogButton, Msg)>,
+    label: impl Fn(DialogButton) -> String,
+) -> Element<Msg> {
     let order = order.unwrap_or_else(ButtonOrder::of_this_system);
     let mut buttons: Vec<_> = buttons.into_iter().collect();
     let first = order == ButtonOrder::AffirmativeFirst;
@@ -165,7 +176,7 @@ pub fn dialog_buttons<Msg: Clone>(
             button(
                 cx,
                 NodeKey::joined(key, &format!("-{}", which.id())).as_str(),
-                which.label(),
+                label(which),
             )
             .kind(which.kind())
             .on_press(msg)
@@ -202,6 +213,21 @@ mod tests {
         };
         assert_eq!(keys(ButtonOrder::AffirmativeFirst), ["d-ok", "d-cancel", "d-discard"]);
         assert_eq!(keys(ButtonOrder::AffirmativeLast), ["d-cancel", "d-discard", "d-ok"]);
+    }
+
+    #[test]
+    fn labeled_buttons_take_their_text_from_the_given_function() {
+        let cx = ViewCx::default();
+        let built = dialog_buttons_labeled(
+            &cx,
+            "d",
+            Some(ButtonOrder::AffirmativeLast),
+            [(DialogButton::Cancel, 0u8), (DialogButton::Ok, 1)],
+            |which| format!("t-{}", which.id()),
+        )
+        .build();
+        let names: Vec<_> = built.node.children.iter().map(|c| c.name.clone()).collect();
+        assert_eq!(names, [Some("t-cancel".into()), Some("t-ok".into())]);
     }
 
     #[test]
