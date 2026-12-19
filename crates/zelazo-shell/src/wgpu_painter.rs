@@ -119,6 +119,10 @@ pub(crate) struct GpuPainter {
 
 impl GpuPainter {
     pub fn resize(&mut self, width: u32, height: u32) {
+        // wgpu refuses a surface without area; the size that follows configures it.
+        if width == 0 || height == 0 {
+            return;
+        }
         (self.config.width, self.config.height) = (width, height);
         self.surface.configure(&self.gpu.device, &self.config);
     }
