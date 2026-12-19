@@ -10,6 +10,7 @@ Licensed under MIT OR Apache-2.0.
 - **Deterministic rendering.** The CPU renderer is the reference: screenshots are identical on x86_64 and aarch64, and the GPU renderer is verified against it. Golden screenshots, structural tree diffs and a screen comparison server (`tools/data_storer`) catch regressions.
 - **Diagnostics instead of panics.** Layout overflow, missing glyphs, wrong theme tokens, unnamed clickable nodes and similar problems are reported as coded diagnostics; a warning in a test is an error.
 - **Fast iteration.** Small crates with a strict edit-rebuild budget, hot reload of the view, a mock mode for screens without services.
+- **Low resource use.** An idle window draws nothing: 0 frames and about 0% CPU (no polling, no repaint timers), and a static screen of a real application stays at 0%. Frames are incremental, so a small change costs a small repaint instead of a whole page. A real touch application takes 35-40 MiB of RAM and a `cpu` (software) path takes 25-40 MiB on a Cortex-A9 class device, with no GPU needed; it runs on a weak GPU through glow (OpenGL ES 2 or 3) as well as wgpu. A frame limit and a render thread keep the UI thread free. Numbers and their conditions are in `docs/results/PERFORMANCE_ANALYSIS.md`.
 - **Heavy content.** Virtualized lists and tables with huge row counts, a code editor for large files, multiple video streams with YUV conversion on the GPU, incremental frames (only changed nodes are laid out, painted and uploaded), idle windows draw nothing.
 - **Pixel-exact styling** when porting an existing design: literal borders, corners, dashes, text boxes with alignment and ellipsis, SVG assets.
 - **Simple cross-builds.** Pure Rust, no C++ toolchain; aarch64 Linux and Windows are checked from Linux.
@@ -18,7 +19,7 @@ Licensed under MIT OR Apache-2.0.
 
 - Young and maintained by one person; APIs change, there is no external user base yet.
 - A smaller widget set than Slint or Qt, no visual designer, no ecosystem of third-party components.
-- Linux is the tested platform; Windows is only cross-checked and macOS is untested. A browser page (wasm32, the CPU renderer on a canvas, `just web-test`) and Android work as a base; the GPU renderer does not run in a browser yet.
+- Linux is the tested platform; Windows is only cross-checked and macOS is untested. A browser page (wasm32, wgpu on WebGPU or WebGL 2 or the CPU renderer on a canvas, `just web-test`) and Android work as a base.
 - Input methods (IME) are tested only with synthetic input, not yet with ibus or fcitx.
 - Building the view for thousands of widgets is costly without `ViewCx::memo`.
 
@@ -55,5 +56,6 @@ More commands (cross builds, aarch64 under qemu, real windows under Xvfb, benchm
 - `docs/WORKFLOW.md` everyday commands, adding a widget, a diagnostic code or a theme token.
 - `docs/PROTOCOL.md` the control protocol; `docs/DEBUGGING.md` driving a running application, finding bugs, and keeping screens from regressing (pixels, tree and frame numbers).
 - `docs/COMPARISONS.md` comparison with other toolkits and a feature matrix; `docs/results/` measurements; `docs/TODO.md` open work.
+- `docs/MIGRATION_FROM_SLINT.md` and `docs/MIGRATION_FROM_EGUI.md` moving an existing application from Slint, egui (and iced, Qt) to zelazo.
 - `docs/EXTERNAL_DEPS.md` problems in external dependencies.
 - `spikes/` the toolkit measurements the design is based on (separate cargo projects, outside the workspace).
