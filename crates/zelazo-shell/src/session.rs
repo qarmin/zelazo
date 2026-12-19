@@ -366,8 +366,9 @@ impl<A: App> Session<A> {
             return;
         };
         let ctrl = self.modifiers.ctrl;
+        // Not through `harness_mut`: that would apply the wheel summed so far and defeat the summing.
         // A zoom view that asked for it zooms with the plain wheel and scrolls with Ctrl.
-        if ctrl != self.harness_mut().wheel_zooms_at(x, y) && self.zoom_by_wheel((x, y), dy) {
+        if ctrl != self.server.harness_mut().wheel_zooms_at(x, y) && self.zoom_by_wheel((x, y), dy) {
             return;
         }
         self.pending_wheel = match self.pending_wheel {

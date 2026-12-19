@@ -22,6 +22,10 @@ pub fn spinner<Msg>(key: &str, name: impl Into<String>, size: f32) -> Element<Ms
         .spinning(Spin::new(SPINNER_TURN_MS, SPINNER_STEPS));
     Element::new(key, Role::ProgressBar)
         .named(name.into())
+        .state(State {
+            busy: true,
+            ..State::default()
+        })
         .layout(LayoutStyle {
             size: Size {
                 width: Dimension::Px(size),
@@ -100,10 +104,11 @@ mod tests {
     }
 
     #[test]
-    fn a_spinner_is_a_named_progress_bar_without_a_value_around_one_turning_arc() {
+    fn a_spinner_is_a_busy_named_progress_bar_without_a_value_around_one_turning_arc() {
         let built = spinner::<u8>("s", "Loading", 24.0).build();
         assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
         assert_eq!((built.node.role, built.node.state.value), (Role::ProgressBar, None));
+        assert!(built.node.state.busy);
         assert_eq!(built.node.children.len(), 1);
     }
 

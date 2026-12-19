@@ -65,7 +65,12 @@ impl MjpegDecoder {
         let mut decode = Decode::new(jpeg).format(Format::Jpeg);
         if let Some((wanted_width, wanted_height)) = self.at_least {
             let header = imagia::info(jpeg).map_err(decode_error)?;
-            decode = decode.scale(Scale::fitting(header.width, header.height, wanted_width, wanted_height));
+            decode = decode.scale(Scale::fitting_integer(
+                header.width,
+                header.height,
+                wanted_width,
+                wanted_height,
+            ));
         }
         let image = decode.run().map_err(decode_error)?;
         let size = (image.width(), image.height());

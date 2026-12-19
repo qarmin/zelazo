@@ -84,14 +84,16 @@ lint-noformat: fix-noformat
 [group('fix')]
 check: fix
     tools/timed.sh clippy cargo clippy --all-features --all-targets -- -D warnings
-    tools/timed.sh test cargo test --all-features --all-targets --no-fail-fast
+    tools/timed.sh test cargo nextest run --all-features --all-targets --no-fail-fast
+    tools/timed.sh test-doc cargo test --all-features --doc
     for manifest in examples/*/Cargo.toml; do just examples/smoke "$(basename "$(dirname "$manifest")")"; done
 
 ## test
 
 [group('test')]
 test:
-    tools/timed.sh test cargo test --all-features --all-targets
+    tools/timed.sh test cargo nextest run --all-features --all-targets --no-fail-fast
+    tools/timed.sh test-doc cargo test --all-features --doc
 
 # the API documentation, private items included, without a warning (broken or ambiguous links)
 [group('test')]

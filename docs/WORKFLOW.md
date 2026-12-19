@@ -9,7 +9,7 @@
 | Command | What it does |
 |---|---|
 | `just fix` | rustfmt (nightly), `clippy --fix`, rustfmt; always after changes |
-| `just test` | `cargo test` of the whole workspace (the `zelazo-gpu` tests need a graphics adapter, a software lavapipe is enough, and `ZELAZO_NO_GPU=1` says explicitly that there is none) |
+| `just test` | `cargo nextest run` of the whole workspace (doctests are not run by nextest: `cargo test --doc`) (the `zelazo-gpu` tests need a graphics adapter, a software lavapipe is enough, and `ZELAZO_NO_GPU=1` says explicitly that there is none) |
 | `just cross` | builds for aarch64 Linux (zigbuild) and checks Windows (gnu) and macOS (aarch64) with the tests |
 | `just doc` | `cargo doc` of the workspace with private items, warnings as errors (a broken or ambiguous doc link) |
 | `just features` | every single feature and pair of the cargo features of `zelazo-shell` (with a renderer and a display server always on) and every combination of those of `zelazo-gpu`, `zelazo-protocol`, `zelazo-text` builds without a warning (`cargo hack --feature-powerset`; `just lint` sees only `--all-features`) |
@@ -38,7 +38,7 @@
 | `just examples/stdio <example>`, `just examples/mcp <example>`, `just examples/help <example>` | the example's control protocol on stdin and stdout, a description of the arguments |
 | `cargo run -p zelazo-example-settings -- --screen profile__confirm --theme light --png a.png` | one state |
 
-Screenshot and snapshot references are refreshed deliberately: `UPDATE_GOLDEN=1 cargo test -p <crate>`. Do this only for an intended change of looks, layout or theme, and always look at the PNG (read the image file), because tests do not see errors like "the text is not drawn".
+Screenshot and snapshot references are refreshed deliberately: `UPDATE_GOLDEN=1 cargo nextest run -p <crate>`. Do this only for an intended change of looks, layout or theme, and always look at the PNG (read the image file), because tests do not see errors like "the text is not drawn".
 
 ## Hot reload
 
@@ -72,7 +72,7 @@ Level 1, without a restart: `just examples/hot hotpatch` runs `dx serve --hot-pa
 - A position in long content does not fit in f32 (above 16.7 million px the step is 2 px, at 200 million 16 px). Scroll offsets are f64, and a widget with millions of rows puts them in `RowBlock` (an f32 block, the rest in row offsets), never `top: index as f32 * height`.
 
 - **`rustfmt` changes text.** Scripts that replace code fragments by text stop matching after `just fix`; read the current file before editing.
-- **`cargo test` stops at the first failing test file**, so the following files do not run. After a change of looks refresh the references and only then read everything.
+- **`cargo test` stops at the first failing test file**, so the following files do not run; `cargo nextest run --no-fail-fast` (what `just test` uses) runs them all. After a change of looks refresh the references and only then read everything.
 - **vello_cpu:** its output depends on more than the scene (tile position, clip edges, the SIMD level: `EXTERNAL_DEPS.md` VC-1, VC-13), so the CPU renderer always uses the `Reference` level, repaints a region from a full-size context with only the output cut, and does not intersect a command's clip with the region; curves are flattened at 0.25 px, so round corners are drawn as arcs of line segments (VC-15); a `Pixmap` written through its byte slice needs `recompute_may_have_transparency` (VC-17); lines (`Polyline`) go through `zelazo_scene::Capsule::coverage`, the same function as the GPU's shader, not through a stroker; a conic gradient needs `Extend::Repeat` (VC-16).
 - **Parley/fontique:** the SemiBold file is named "Noto Sans SemiBold" and without overriding the family weight 600 takes Regular; `Blob` has a global id counter, so fonts are shared through `LazyLock`; `default-features = false` disables fontconfig (C).
 - **Taffy 0.16:** `AlignItems` is a struct with constants (`FLEX_START`), `min_size` uses `LengthPercentageAuto`, text measurement through `compute_leaf_layout`; Taffy descends the tree recursively, so the IR has a depth limit of 48 (serde_json has a limit of 128 levels).

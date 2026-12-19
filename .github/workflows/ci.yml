@@ -35,7 +35,9 @@ jobs:
       - run: >
           sudo apt-get update && sudo apt-get install -y
           mesa-vulkan-drivers libvulkan1 libegl1 libfontconfig-dev libxkbcommon-dev libwayland-dev libx11-dev libudev-dev libinput-dev
-      - run: cargo test --all-features --all-targets --no-fail-fast
+      - uses: taiki-e/install-action@nextest
+      - run: cargo nextest run --all-features --all-targets --no-fail-fast
+      - run: cargo test --all-features --doc
 
   # Windows with MSVC: no GPU on the runner, so wgpu draws on WARP, as a remote desktop or a VM without a GPU would.
   windows:
@@ -50,7 +52,9 @@ jobs:
         with:
           components: clippy
       - run: cargo clippy --all-features --all-targets -- -D warnings
-      - run: cargo test --all-features --all-targets --no-fail-fast
+      - uses: taiki-e/install-action@nextest
+      - run: cargo nextest run --all-features --all-targets --no-fail-fast
+      - run: cargo test --all-features --doc
 
   docs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository

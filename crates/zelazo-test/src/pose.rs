@@ -6,7 +6,7 @@ use zelazo_behavior::is_focusable;
 use zelazo_ir::{Diagnostic, Layer, NodeKey};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::Frame;
-use zelazo_scene::{FOCUS_RING_WIDTH, Part};
+use zelazo_scene::{FOCUS_RING_WIDTH, Op, Part};
 
 use crate::{HarnessError, harness::HarnessCore, selector::Selector};
 
@@ -203,6 +203,11 @@ impl HarnessCore {
                 let same_layer = layout.get(&command.key).map_or(Layer::Base, |node| node.layer) == layer;
                 let Some(painted) = command.bounds().filter(|_| same_layer && command.part != Part::Shadow) else {
                     continue;
+                };
+                // The reach of a text's ink is a damage estimate (at least two pixels a side), not what the pose paints.
+                let painted = match &command.op {
+                    Op::Text { rect, .. } => painted.intersect(*rect).unwrap_or(painted),
+                    _ => painted,
                 };
                 if !contains(allowed, painted) {
                     faults.push(PoseFault::PaintsOutside {
