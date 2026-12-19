@@ -347,6 +347,7 @@ fn a_missing_image_is_the_same_placeholder_as_in_the_reference() {
         Op::Image {
             rect: Rect::new(20.0, 20.0, 64.0, 48.0),
             source: "missing".to_owned(),
+            fit: zelazo_ir::MediaFit::Fill,
             tint: zelazo_theme::Color::white(),
             sampling: zelazo_ir::Sampling::Linear,
         },

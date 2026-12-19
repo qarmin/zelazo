@@ -161,6 +161,7 @@ mod tests {
             Op::Image {
                 rect: at,
                 source: "logo".to_owned(),
+                fit: zelazo_ir::MediaFit::Fill,
                 tint: Color::white(),
                 sampling: zelazo_ir::Sampling::Linear,
             },

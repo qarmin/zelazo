@@ -475,6 +475,7 @@ fn content_op(
         Primitive::Image(picture) => Some(Op::Image {
             rect,
             source: picture.clone(),
+            fit: source.style.effects.fit.unwrap_or_default(),
             tint: style.foreground.unwrap_or_else(Color::white),
             sampling: source.style.effects.sampling.unwrap_or_default(),
         }),

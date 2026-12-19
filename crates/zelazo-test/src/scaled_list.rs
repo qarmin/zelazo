@@ -28,6 +28,7 @@ impl ScaledList {
             let Op::Image {
                 rect,
                 source,
+                fit,
                 tint,
                 sampling,
             } = &scaled.op
@@ -40,6 +41,7 @@ impl ScaledList {
             let op = Op::Image {
                 rect: *rect,
                 source,
+                fit: *fit,
                 tint: *tint,
                 sampling: *sampling,
             };

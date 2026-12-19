@@ -410,7 +410,9 @@ pub(crate) fn build_one(
                         fit, tint, sampling, ..
                     } => (MediaKind::Video, *tint, *fit, *sampling),
                     Op::Canvas { tint, .. } => (MediaKind::Canvas, *tint, MediaFit::Fill, Sampling::Linear),
-                    Op::Image { tint, sampling, .. } => (MediaKind::Image, *tint, MediaFit::Fill, *sampling),
+                    Op::Image {
+                        fit, tint, sampling, ..
+                    } => (MediaKind::Image, *tint, *fit, *sampling),
                     _ => (MediaKind::Image, Color::white(), MediaFit::Fill, Sampling::Linear),
                 };
                 built.volatile = true;

@@ -320,14 +320,18 @@ impl CpuRenderer {
             Op::Image {
                 rect,
                 source,
+                fit,
                 tint,
                 sampling,
             } => {
-                let drawn = (rect.width, rect.height);
-                let image = (pass.assets.image(source)).map(|image| self.levels.drawn(source, image, drawn, *sampling));
+                let image = pass.assets.image(source).map(|image| {
+                    let [_, _, width, height] =
+                        fit.place([rect.x, rect.y, rect.width, rect.height], (image.width, image.height));
+                    self.levels.drawn(source, image, (width, height), *sampling)
+                });
                 draw_media(
                     surface,
-                    (*rect, *tint, MediaFit::Fill, *sampling),
+                    (*rect, *tint, *fit, *sampling),
                     image.as_deref().map(Pixels::of_image).as_ref(),
                     (command, Some(&mut self.pictures)),
                     pass,

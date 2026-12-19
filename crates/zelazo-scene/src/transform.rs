@@ -256,11 +256,13 @@ impl Op {
             Self::Image {
                 rect: at,
                 source,
+                fit,
                 tint,
                 sampling,
             } => Self::Image {
                 rect: t.rect(*at),
                 source: source.clone(),
+                fit: *fit,
                 tint: *tint,
                 sampling: *sampling,
             },

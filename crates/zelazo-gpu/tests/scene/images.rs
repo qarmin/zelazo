@@ -30,6 +30,7 @@ pub(crate) fn media(rect: Rect, source: &str, clip: Option<Rect>) -> (Option<Rec
         Op::Image {
             rect,
             source: source.to_owned(),
+            fit: zelazo_ir::MediaFit::Fill,
             tint: zelazo_theme::Color::white(),
             sampling: zelazo_ir::Sampling::Linear,
         },
@@ -99,6 +100,7 @@ fn a_pixelated_image_shows_its_nearest_pixels_as_the_reference_does() {
             Op::Image {
                 rect,
                 source: source.to_owned(),
+                fit: zelazo_ir::MediaFit::Fill,
                 tint: zelazo_theme::Color::white(),
                 sampling: zelazo_ir::Sampling::Nearest,
             },

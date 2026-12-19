@@ -241,6 +241,7 @@ mod tests {
                 Op::Image {
                     rect,
                     source: "photo".to_owned(),
+                    fit: zelazo_ir::MediaFit::Fill,
                     tint: zelazo_theme::Color::white(),
                     sampling: zelazo_ir::Sampling::Linear,
                 },
@@ -266,6 +267,7 @@ mod tests {
                         Op::Image {
                             rect,
                             source: "turned".to_owned(),
+                            fit: zelazo_ir::MediaFit::Fill,
                             tint: Color::white(),
                             sampling: zelazo_ir::Sampling::Linear,
                         },

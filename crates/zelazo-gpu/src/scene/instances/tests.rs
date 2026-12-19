@@ -83,6 +83,7 @@ fn media_with_pixels_is_a_textured_quad_and_media_without_the_placeholder() {
             Op::Image {
                 rect,
                 source: source.to_owned(),
+                fit: zelazo_ir::MediaFit::Fill,
                 tint: Color::white(),
                 sampling: zelazo_ir::Sampling::Linear,
             },

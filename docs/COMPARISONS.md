@@ -862,7 +862,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **Weaknesses / pitfalls** One texture per image and per SVG size: every distinct icon breaks the batch (one draw call + texture bind per icon run); a texture of an image scrolled off screen for one frame is deleted and re-uploaded when it comes back (scrolling lists with icons); whole-texture reupload for any change (no sub-rect updates for video); premultiply scan per upload; decoded PNGs and SVG rasters never freed.
 
-**Knobs** `SharedAssets::replace_png`, `SvgAssets::add_lazily`, `Element::video` with `MediaFit`; no knob for filtering, atlas packing or texture eviction policy.
+**Knobs** `SharedAssets::replace_png`, `SvgAssets::add_lazily`, `Element::image` and `Element::video` with `MediaFit`; no knob for filtering, atlas packing or texture eviction policy.
 
 ### G8 GPU submission
 

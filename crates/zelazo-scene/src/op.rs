@@ -79,6 +79,8 @@ pub enum Op {
     Image {
         rect: Rect,
         source: String,
+        #[serde(default, skip_serializing_if = "is_fill")]
+        fit: MediaFit,
         #[serde(default = "Color::white", skip_serializing_if = "Color::is_white")]
         tint: Color,
         /// How the picture is sampled when it is drawn at another size than its own.
@@ -344,9 +346,16 @@ impl Op {
             Self::Image {
                 rect,
                 source,
+                fit,
                 tint,
                 sampling,
-            } => hasher.tag(4).rect(*rect).text(source).color(*tint).tag(sampling.bits()),
+            } => hasher
+                .tag(4)
+                .rect(*rect)
+                .text(source)
+                .tag(fit.bits())
+                .color(*tint)
+                .tag(sampling.bits()),
             Self::Video {
                 rect,
                 source,

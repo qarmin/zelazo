@@ -77,3 +77,26 @@ fn a_pixelated_video_node_asks_for_nearest_sampling() {
         zelazo_ir::Sampling::Linear
     );
 }
+
+#[test]
+fn an_image_node_takes_its_fit_from_the_style() {
+    let size = Size {
+        width: 100.0,
+        height: 100.0,
+    };
+    let fit = |node: Node| {
+        let built = build_scene(
+            &node,
+            &layout_window(&node, size, &EstimateMeasure::default()),
+            &Theme::dark(),
+        );
+        let Op::Image { fit, .. } = &built.list.commands[0].op else {
+            panic!("not an image")
+        };
+        *fit
+    };
+    let mut cropped = sized(Node::image("photo", "photo.png"));
+    cropped.style = cropped.style.fit(zelazo_ir::MediaFit::Cover);
+    assert_eq!(fit(cropped), zelazo_ir::MediaFit::Cover);
+    assert_eq!(fit(sized(Node::image("photo", "photo.png"))), zelazo_ir::MediaFit::Fill);
+}
