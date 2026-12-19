@@ -1,5 +1,5 @@
 //! SVG pictures as images of the size they are shown at: an icon is drawn from its file at every size a view asks
-//! for, never stretched from a bitmap. Text in a file is not drawn (no fonts are loaded): icons are paths.
+//! for, never stretched from a bitmap. Rendering is imagia's SVG codec (system fonts only for `text`).
 
 use std::{
     collections::HashMap,
@@ -8,10 +8,6 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
-use resvg::{
-    tiny_skia::{Pixmap, Transform},
-    usvg::{Options, Resolvers, Tree},
-};
 use zelazo_scene::{Assets, Rgba8Image};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -20,16 +16,6 @@ pub enum SvgError {
     Parse(String),
     #[error("a picture {0}x{1} cannot be made")]
     Size(u32, u32),
-}
-
-/// How a drawing takes a box of another shape than its own.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Fit {
-    /// As large as fits, its shape kept, in the middle of the box.
-    #[default]
-    Contain,
-    /// Stretched to the box on both axes.
-    Stretch,
 }
 
 /// What the pixels of the picture carry.
@@ -42,135 +28,76 @@ pub enum Ink {
     Colors,
 }
 
-/// A parsed SVG file.
+/// An SVG file that was checked to be readable; every size is decoded from its bytes.
 pub struct Svg {
-    tree: Tree,
+    data: Arc<[u8]>,
+    size: (u32, u32),
 }
 
 impl fmt::Debug for Svg {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (width, height) = self.size();
+        let (width, height) = self.size;
         write!(f, "Svg({width}x{height})")
     }
 }
 
 impl Svg {
     pub fn parse(data: &[u8]) -> Result<Self, SvgError> {
-        Tree::from_data(data, &Options::default(), &Resolvers::default())
-            .map(|tree| Self { tree })
-            .map_err(|error| SvgError::Parse(error.to_string()))
+        let info = imagia::info(data).map_err(|error| SvgError::Parse(error.to_string()))?;
+        if info.format != imagia::Format::Svg {
+            return Err(SvgError::Parse("not an SVG file".to_owned()));
+        }
+        Ok(Self {
+            data: data.into(),
+            size: (info.width, info.height),
+        })
     }
 
     /// The size the file gives itself.
     pub fn size(&self) -> (f32, f32) {
-        let size = self.tree.size();
-        (size.width(), size.height())
+        (self.size.0 as f32, self.size.1 as f32)
     }
 
-    /// The drawing in exactly `width` by `height` pixels.
-    pub fn render(&self, width: u32, height: u32, fit: Fit, ink: Ink) -> Result<Rgba8Image, SvgError> {
-        self.render_turned(width, height, fit, ink, 0)
-    }
-
-    /// [`Self::render`] with the fitted drawing turned clockwise about the middle of the box by `degrees`; what a
-    /// turn carries out of the box is cut off.
-    pub fn render_turned(
-        &self,
-        width: u32,
-        height: u32,
-        fit: Fit,
-        ink: Ink,
-        degrees: u16,
-    ) -> Result<Rgba8Image, SvgError> {
-        self.render_on((width, height), (width, height), fit, ink, degrees)
-    }
-
-    /// [`Self::render_turned`] on a picture grown evenly on every side to hold the whole turned box
-    /// ([`turned_size`]), so nothing of the drawing is cut off; the drawing keeps the size it has in `width` by `height`.
-    pub fn render_turned_whole(
-        &self,
-        width: u32,
-        height: u32,
-        fit: Fit,
-        ink: Ink,
-        degrees: u16,
-    ) -> Result<Rgba8Image, SvgError> {
-        self.render_on((width, height), turned_size(width, height, degrees), fit, ink, degrees)
-    }
-
-    fn render_on(
-        &self,
-        (width, height): (u32, u32),
-        (picture_width, picture_height): (u32, u32),
-        fit: Fit,
-        ink: Ink,
-        degrees: u16,
-    ) -> Result<Rgba8Image, SvgError> {
-        let mut pixmap =
-            Pixmap::new(picture_width, picture_height).ok_or(SvgError::Size(picture_width, picture_height))?;
-        let (own_width, own_height) = self.size();
-        let (across, down) = (width as f32 / own_width, height as f32 / own_height);
-        let (across, down) = match fit {
-            Fit::Contain => (across.min(down), across.min(down)),
-            Fit::Stretch => (across, down),
-        };
-        let transform = Transform::from_scale(across, down).post_translate(
-            (picture_width as f32 - own_width * across) / 2.0,
-            (picture_height as f32 - own_height * down) / 2.0,
-        );
-        let transform = if degrees.is_multiple_of(360) {
-            transform
-        } else {
-            transform.post_rotate_at(
-                f32::from(degrees % 360),
-                picture_width as f32 / 2.0,
-                picture_height as f32 / 2.0,
-            )
-        };
-        resvg::render(&self.tree, transform, &mut pixmap.as_mut());
-        let mut data = Vec::with_capacity(pixmap.data().len());
-        for pixel in pixmap.pixels() {
-            let straight = pixel.demultiply();
-            match ink {
-                Ink::Mask => data.extend([255, 255, 255, straight.alpha()]),
-                Ink::Colors => data.extend([straight.red(), straight.green(), straight.blue(), straight.alpha()]),
+    /// The drawing as large as fits in exactly `width` by `height` pixels, its shape kept, in the middle.
+    pub fn render(&self, width: u32, height: u32, ink: Ink) -> Result<Rgba8Image, SvgError> {
+        if width == 0 || height == 0 {
+            return Err(SvgError::Size(width, height));
+        }
+        let drawn = imagia::Decode::new(&self.data)
+            .format(imagia::Format::Svg)
+            .render_size(width, height)
+            .run()
+            .map_err(|error| SvgError::Parse(error.to_string()))?;
+        let (drawn_width, drawn_height) = (drawn.width().min(width), drawn.height().min(height));
+        let (left, top) = ((width - drawn_width) / 2, (height - drawn_height) / 2);
+        let source = drawn.width() as usize;
+        let rgba = drawn.into_rgba8();
+        let mut data = vec![0; width as usize * height as usize * 4];
+        for row in 0..drawn_height as usize {
+            let from = row * source * 4;
+            let to = ((top as usize + row) * width as usize + left as usize) * 4;
+            let length = drawn_width as usize * 4;
+            let (Some(line), Some(target)) = (rgba.get(from..from + length), data.get_mut(to..to + length)) else {
+                return Err(SvgError::Size(width, height));
+            };
+            target.copy_from_slice(line);
+        }
+        if ink == Ink::Mask {
+            for pixel in data.as_chunks_mut::<4>().0 {
+                pixel[..3].fill(u8::MAX);
             }
         }
-        Ok(Rgba8Image {
-            width: picture_width,
-            height: picture_height,
-            data,
-        })
+        Ok(Rgba8Image { width, height, data })
     }
 }
 
-/// The size of a picture that holds a `width` by `height` box turned by `degrees` about its middle: at least the box,
-/// grown by the same whole number of pixels on both sides of each axis, so the box stays in the middle.
-pub fn turned_size(width: u32, height: u32, degrees: u16) -> (u32, u32) {
-    let angle = f64::from(degrees % 360).to_radians();
-    let (sin, cos) = (angle.sin().abs(), angle.cos().abs());
-    let (w, h) = (f64::from(width), f64::from(height));
-    // A quarter turn computes its sine and cosine a hair off zero; that must not add a pixel.
-    let grown = |length: u32, needed: f64| {
-        let extra = ((needed - f64::from(length)) / 2.0 - 1e-6).ceil().max(0.0) as u32;
-        length + 2 * extra
-    };
-    (grown(width, w * cos + h * sin), grown(height, w * sin + h * cos))
-}
-
-/// The name of one picture of an SVG as an image source: `gear@24x24`, `logo@120x40#colors`, `bar@8x40#stretch`,
-/// `arrow@32x32#turn=135`, `arrow@32x32#turn=45#whole`.
+/// The name of one picture of an SVG as an image source: `gear@24x24`, `logo@120x40#colors`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SvgSource {
     pub name: String,
     pub width: u32,
     pub height: u32,
-    pub fit: Fit,
     pub ink: Ink,
-    /// Degrees clockwise, 0 to 359.
-    pub turn: u16,
-    /// The picture grows to hold the whole turned box instead of cutting what the turn carries out of it.
-    pub whole: bool,
 }
 
 impl SvgSource {
@@ -180,10 +107,7 @@ impl SvgSource {
             name: name.into(),
             width,
             height,
-            fit: Fit::Contain,
             ink: Ink::Mask,
-            turn: 0,
-            whole: false,
         }
     }
 
@@ -193,37 +117,6 @@ impl SvgSource {
         self.ink = Ink::Colors;
         self
     }
-
-    #[must_use]
-    pub fn stretched(mut self) -> Self {
-        self.fit = Fit::Stretch;
-        self
-    }
-
-    /// Turned clockwise about the middle of its box, e.g. one arrow file for every direction.
-    #[must_use]
-    pub fn turned(mut self, degrees: u16) -> Self {
-        self.turn = degrees % 360;
-        self
-    }
-
-    /// Turned without cutting: the picture is [`Self::picture_size`], larger than the box when the turn is not a
-    /// multiple of a quarter, with the drawing of the box's size in its middle. Lay the image node out at that size
-    /// around the box's middle.
-    #[must_use]
-    pub fn whole(mut self) -> Self {
-        self.whole = true;
-        self
-    }
-
-    /// The size of the picture in pixels.
-    pub fn picture_size(&self) -> (u32, u32) {
-        if self.whole {
-            turned_size(self.width, self.height, self.turn)
-        } else {
-            (self.width, self.height)
-        }
-    }
 }
 
 impl fmt::Display for SvgSource {
@@ -231,15 +124,6 @@ impl fmt::Display for SvgSource {
         write!(f, "{}@{}x{}", self.name, self.width, self.height)?;
         if self.ink == Ink::Colors {
             f.write_str("#colors")?;
-        }
-        if self.fit == Fit::Stretch {
-            f.write_str("#stretch")?;
-        }
-        if self.turn != 0 {
-            write!(f, "#turn={}", self.turn)?;
-        }
-        if self.whole {
-            f.write_str("#whole")?;
         }
         Ok(())
     }
@@ -251,7 +135,7 @@ impl From<SvgSource> for String {
     }
 }
 
-/// The text is not `name@WIDTHxHEIGHT` with the flags `#colors`, `#stretch`, `#turn=DEGREES` and `#whole`.
+/// The text is not `name@WIDTHxHEIGHT` with the optional flag `#colors`.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0:?} does not name a picture of an SVG, such as gear@24x24")]
 pub struct NotAnSvgSource(String);
@@ -275,12 +159,7 @@ impl FromStr for SvgSource {
         for flag in parts {
             source = match flag {
                 "colors" => source.colors(),
-                "stretch" => source.stretched(),
-                "whole" => source.whole(),
-                _ => match flag.strip_prefix("turn=").map(str::parse::<u16>) {
-                    Some(Ok(degrees)) if degrees < 360 => source.turned(degrees),
-                    _ => return Err(wrong()),
-                },
+                _ => return Err(wrong()),
             };
         }
         if name.is_empty() {
@@ -373,14 +252,9 @@ impl<A> SvgAssets<A> {
         }
         let wanted: SvgSource = source.parse().ok()?;
         let file = self.files.get(&wanted.name)?;
-        let render = if wanted.whole {
-            Svg::render_turned_whole
-        } else {
-            Svg::render_turned
-        };
         let image = file
             .svg()
-            .and_then(|svg| render(svg, wanted.width, wanted.height, wanted.fit, wanted.ink, wanted.turn).ok())
+            .and_then(|svg| svg.render(wanted.width, wanted.height, wanted.ink).ok())
             .map(Arc::new);
         drawn.insert(source.to_owned(), image.clone());
         Some(image)

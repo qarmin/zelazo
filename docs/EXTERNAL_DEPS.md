@@ -76,13 +76,16 @@ Report at: https://github.com/linebender/parley/issues
 | PA-8 | No cheap path for a short label of one style: `RangedBuilder::build` of a 7-character ASCII text is about 29 thousand instructions (callgrind, `ui_full_1000`: shaping 19, analysis with bidi and line segmenting 6, font selection 5), and walking the clusters of a run to learn which bytes each glyph comes from (`Run::visual_clusters`, `Cluster::glyphs`, see PA-7) another 6 thousand per collected layout. A page whose every text changes pays it per text and frame. | each text is built once per frame and shaped whole once (`TextEngine::built`, `whole`) | to confirm (a minimal benchmark on a clean project) |
 | PA-9 | No way to lay text out with glyph advances rounded to whole pixels, as Chrome on Linux (no subpixel positioning) and toolkits on hinted FreeType advances do: `quantize` of `ranged_builder` rounds only vertical metrics. A design matched against Chrome screenshots ends words up to 3 px away ("Playlist" in Roboto 500 at 14 px: 44 px instead of 47 px). It cannot be added on top: the advances are not writable before line breaking, alignment and content widths use them, and a per-cluster `LetterSpacing` correction splits the shaping items at every style change (`shape/mod.rs` itemizes on letter spacing), which drops kerning between clusters. | `crates/zelazo-text/src/pixel.rs` (`TextAdvances::Pixel`): the glyphs of parley's lines are placed again on rounded advances (own advance from skrifa's `GlyphMetrics`), wrapped text is broken over the pieces `break_all_lines(Some(0.0))` gives and the breaks handed back with `break_next_with_length`; content widths and carets are computed from the same advances, not from parley's | to report (a request: a builder option, or letter spacing that does not itemize; the workaround reshapes nothing but walks every line again) |
 
-### resvg 0.51.0
+### imagia 0.3.0 (SVG codec)
 
-Report at: https://github.com/linebender/resvg/issues
+Report at: https://github.com/qarmin/imagia/issues (the project is the user's own, so these are features to add there)
 
 | # | What | Where in zelazo (workaround) | Status |
 |---|---|---|---|
-| RS-1 | `default-features = false` turns off text without a runtime warning: a `<text>` element in a file simply disappears from the drawing. A log or an error "the file contains text, and the `text` feature is off" would help. | `crates/zelazo-svg` (icons are paths; described in the crate documentation) | to report (minor) |
+| IM-1 | No public parsed SVG tree: every size is a new `Decode::new(bytes).render_size(w, h)`, which parses the file again. An icon set drawn at several sizes (scales, DPI) pays the parse each time. | `Svg` in `crates/zelazo-svg/src/lib.rs` keeps the bytes and decodes per size; `SvgAssets` caches every drawn size | to add in imagia (a parsed `SvgTree` with `render(transform, size)`) |
+| IM-2 | `render_size` only fits the box keeping the aspect ratio and returns a picture of the fitted size, not of the box; there is no stretch to a box of another shape (`preserveAspectRatio="none"`). | `Svg::render` puts the fitted picture in the middle of a transparent box; the stretch mode (`#stretch`) of the resvg version was removed | to add in imagia |
+| IM-3 | No render with an affine transform (a turn about the middle of the box, a flip) at the final size, so an arrow file cannot be drawn in every direction sharply, and a turn cannot grow the picture to hold the turned box. | `SvgSource` has no `#turn=N` and `#whole` (they were used only in tests); a view that needs a direction ships one file per direction | to add in imagia (with IM-1) |
+| IM-4 | `info` gives the size rounded up to whole pixels, so a file of `width="20.5"` has no exact size for a box sized by the shape of its icon. | `Svg::size` returns the rounded size | to confirm |
 
 ### wgpu 31.0.1
 

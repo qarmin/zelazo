@@ -20,7 +20,7 @@ test = ["dep:zelazo-test"]
 protocol = ["dep:zelazo-protocol"]
 # Films of an application made from a TOML script through ffmpeg (`zelazo::film`); `shell` has `--film` with it always.
 film = ["dep:zelazo-film"]
-# SVG icons (`zelazo::svg`, `SvgAssets`), through resvg.
+# SVG icons (`zelazo::svg`, `SvgAssets`), through imagia.
 svg = ["dep:zelazo-svg"]
 # Fluent translations (`zelazo::i18n`).
 i18n = ["dep:zelazo-i18n"]
