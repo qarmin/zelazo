@@ -90,4 +90,4 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: cargo check --target wasm32-unknown-unknown -p zelazo-widgets -p zelazo-gpu
-      - run: cargo check --target wasm32-unknown-unknown -p zelazo-shell --no-default-features --features cpu
+      - run: cargo check --target wasm32-unknown-unknown -p zelazo-shell --no-default-features --features cpu,wgpu

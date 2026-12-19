@@ -224,29 +224,37 @@ impl Atlas {
         }
         let threads = std::thread::available_parallelism().map_or(1, usize::from).clamp(1, 4);
         let part = missing.len().div_ceil(threads);
-        let bitmaps: Vec<Raster> = std::thread::scope(|scope| {
-            #[expect(clippy::needless_collect, reason = "every thread starts before the first is joined")]
-            let parts: Vec<_> = missing
-                .chunks(part)
-                .map(|glyphs| {
-                    let raster = scope.spawn(move || {
-                        glyphs
-                            .iter()
-                            .map(|(key, face, size)| rasterize(face, key.glyph, *size, *key))
-                            .collect::<Vec<_>>()
-                    });
-                    (raster, glyphs.len())
-                })
-                .collect();
-            parts
-                .into_iter()
-                .flat_map(|(raster, count)| {
-                    raster
-                        .join()
-                        .unwrap_or_else(|_| (0..count).map(|_| Raster::Blank).collect())
-                })
+        // A browser page cannot spawn a thread, and a single core gains nothing from one.
+        let bitmaps: Vec<Raster> = if threads == 1 {
+            missing
+                .iter()
+                .map(|(key, face, size)| rasterize(face, key.glyph, *size, *key))
                 .collect()
-        });
+        } else {
+            std::thread::scope(|scope| {
+                #[expect(clippy::needless_collect, reason = "every thread starts before the first is joined")]
+                let parts: Vec<_> = missing
+                    .chunks(part)
+                    .map(|glyphs| {
+                        let raster = scope.spawn(move || {
+                            glyphs
+                                .iter()
+                                .map(|(key, face, size)| rasterize(face, key.glyph, *size, *key))
+                                .collect::<Vec<_>>()
+                        });
+                        (raster, glyphs.len())
+                    })
+                    .collect();
+                parts
+                    .into_iter()
+                    .flat_map(|(raster, count)| {
+                        raster
+                            .join()
+                            .unwrap_or_else(|_| (0..count).map(|_| Raster::Blank).collect())
+                    })
+                    .collect()
+            })
+        };
         let mut added = Vec::new();
         for ((key, _, _), bitmap) in missing.into_iter().zip(bitmaps) {
             match self.insert(key, bitmap) {

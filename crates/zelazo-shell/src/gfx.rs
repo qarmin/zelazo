@@ -42,6 +42,9 @@ pub(crate) struct Gfx {
     pub made: Option<std::sync::mpsc::Receiver<Made>>,
     /// The pictures and video frames of the last display list sent to the GPU, for the reference it is compared with.
     pub drawn_media: Option<Arc<crate::frame::Media>>,
+    /// Where the page's task leaves the painter it made, until the window has taken it (`web_gpu.rs`).
+    #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+    pub web_made: Option<crate::web_gpu::Slot>,
 }
 
 /// What a window drawn by the CPU renderer or by glow needs besides the window.
@@ -201,6 +204,10 @@ impl Gfx {
     }
 
     #[cfg(not(feature = "glow"))]
+    #[cfg_attr(
+        all(target_family = "wasm", feature = "wgpu"),
+        expect(dead_code, reason = "a canvas that wgpu took cannot show the CPU frame")
+    )]
     pub(crate) fn glow_or_soft(
         display: OwnedDisplayHandle,
         window: Arc<Window>,
@@ -250,6 +257,8 @@ impl Gfx {
             ready: false,
             made: Some(made),
             drawn_media: None,
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            web_made: None,
         })
     }
 
@@ -270,6 +279,8 @@ impl Gfx {
             ready: true,
             made: None,
             drawn_media: None,
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            web_made: None,
         })
     }
 
@@ -296,6 +307,8 @@ impl Gfx {
             ready: true,
             made: None,
             drawn_media: None,
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            web_made: None,
         })
     }
 

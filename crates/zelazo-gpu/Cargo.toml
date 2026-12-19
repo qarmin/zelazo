@@ -17,7 +17,6 @@ glow = ["dep:glow", "dep:glutin", "dep:raw-window-handle"]
 bytemuck = { version = "1.25.2", features = ["derive"] }
 etagere = "0.3.1"
 glow = { version = "0.18.0", optional = true }
-pollster = { version = "1.0.3", optional = true }
 rustc-hash = "2.1.4"
 thiserror = "2.0.21"
 wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["std", "vulkan", "gles", "dx12", "metal", "wgsl"] }
@@ -28,6 +27,13 @@ zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }
 zelazo-text = { path = "../zelazo-text", version = "0.1.0" }
 zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
 zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+pollster = { version = "1.0.3", optional = true }
+
+# The browser's two backends: WebGPU, and WebGL 2 where a browser has no WebGPU.
+[target.'cfg(target_family = "wasm")'.dependencies]
+wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["webgpu", "webgl", "fragile-send-sync-non-atomic-wasm"] }
 
 [target.'cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))'.dependencies]
 glutin = { version = "0.32.3", optional = true, default-features = false, features = ["egl", "x11", "wayland"] }

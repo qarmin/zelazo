@@ -4,58 +4,35 @@ use std::sync::Arc;
 
 use web_time::Instant;
 use winit::{event_loop::OwnedDisplayHandle, window::Window};
-use zelazo_gpu::{FramePresenter, Gpu, GpuError, GpuTimer, SceneRenderer, Timing, merged_regions, wgpu, window_plan};
+use zelazo_gpu::{FramePresenter, Gpu, GpuError, GpuTimer, SceneRenderer, Timing, merged_regions, wgpu};
 use zelazo_scene::NoAssets;
 use zelazo_text::SharedText;
 use zelazo_theme::Color;
+use zelazo_video::RenderDevice;
 
 use crate::{
     frame::{Content, Frame},
-    gfx::{Gfx, Soft, describe_attempt},
-    options::{Renderer, ShellError},
-    painter::{MAX_SCISSORED_REGIONS, Painter, Report, Shown, micros},
-    render::Link,
+    painter::{MAX_SCISSORED_REGIONS, Report, Shown, micros},
 };
 
-impl Gfx {
-    /// The window drawn by wgpu: the first backend of the plan with an adapter, else glow, else the CPU renderer.
-    pub(crate) fn wgpu_or_glow(
-        display: OwnedDisplayHandle,
-        window: Arc<Window>,
-        renderer: Renderer,
-        mut soft: Soft,
-    ) -> Result<Self, ShellError> {
-        let (found, attempts) = Gpu::for_window(
-            &window_plan(),
-            |backends| {
-                let mut descriptor =
-                    wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display.clone())).with_env();
-                descriptor.backends = backends;
-                wgpu::Instance::new(descriptor)
-            },
-            |instance| {
-                instance
-                    .create_surface(Arc::clone(&window))
-                    .map_err(|error| error.to_string())
-            },
-        );
-        let Some((gpu, surface)) = found else {
-            if renderer == Renderer::Gpu {
-                let tried: Vec<String> = attempts.iter().map(describe_attempt).collect();
-                return Err(GpuError::NoAdapter(tried.join("; ")).into());
-            }
-            soft.attempts = attempts;
-            soft.drawing = "the CPU reference renderer: no graphics adapter could be used (the tries above)";
-            return Self::glow_or_soft(display, window, soft);
-        };
-        if renderer == Renderer::Auto && gpu.blank_window().is_some() {
-            drop(surface);
-            drop(gpu);
-            soft.attempts = attempts;
-            soft.drawing = "the CPU reference renderer: wgpu's GL surface stays blank on Vivante GPUs \
-                            (ZELAZO_RENDERER=gpu uses it anyway) and glow could not be used (the tries above)";
-            return Self::glow_or_soft(display, window, soft);
-        }
+/// What a window drawn by wgpu is made of, once an adapter and a surface are found.
+pub(crate) struct BuiltGpu {
+    pub painter: GpuPainter,
+    pub on_gpu: bool,
+    pub drawing: &'static str,
+    pub backend: String,
+    pub device: RenderDevice,
+    pub size: (u32, u32),
+}
+
+impl GpuPainter {
+    /// Configures the surface and makes the renderers on `gpu`.
+    pub(crate) fn build(
+        window: &Arc<Window>,
+        gpu: Gpu,
+        surface: wgpu::Surface<'static>,
+        text: SharedText,
+    ) -> Result<BuiltGpu, GpuError> {
         let actual = window.inner_size();
         let mut config = surface
             .get_default_config(&gpu.adapter, actual.width.max(1), actual.height.max(1))
@@ -83,13 +60,6 @@ impl Gfx {
         } else {
             FramePresenter::new(&gpu.device, config.format)
         };
-        let Soft {
-            text,
-            threaded,
-            proxy,
-            attempts: _,
-            drawing: _,
-        } = soft;
         let scene = on_gpu.then(|| Box::new(SceneRenderer::new(&gpu.device, frame.source_format(), text.clone())));
         let backend = format!("{}, surface {:?}", gpu.describe(), config.format);
         let device = if on_gpu {
@@ -99,8 +69,8 @@ impl Gfx {
         };
         let size = (config.width, config.height);
         let timer = GpuTimer::new(&gpu.device, &gpu.queue);
-        let painter = GpuPainter {
-            window: Arc::clone(&window),
+        let painter = Self {
+            window: Arc::clone(window),
             surface,
             gpu,
             config,
@@ -111,20 +81,21 @@ impl Gfx {
             text,
             timer,
         };
-        Ok(Self {
-            window,
-            link: Link::new(Painter::Gpu(Box::new(painter)), threaded, proxy)?,
-            size,
+        Ok(BuiltGpu {
+            painter,
             on_gpu,
-            attempts,
             drawing,
             backend,
             device,
-            ready: true,
-            made: None,
-            drawn_media: None,
+            size,
         })
     }
+}
+
+pub(crate) fn instance(display: &OwnedDisplayHandle, backends: wgpu::Backends) -> wgpu::Instance {
+    let mut descriptor = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display.clone())).with_env();
+    descriptor.backends = backends;
+    wgpu::Instance::new(descriptor)
 }
 
 pub(crate) struct GpuPainter {

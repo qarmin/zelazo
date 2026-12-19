@@ -48,7 +48,7 @@ pub enum Renderer {
 impl Renderer {
     /// `Auto` settled by the environment: `ZELAZO_RENDERER=cpu`, `cpu-gl`, `gpu` (or `wgpu`) or `glow`.
     pub(crate) fn resolved(self) -> Self {
-        let wanted = std::env::var("ZELAZO_RENDERER").ok();
+        let wanted = wanted_name();
         match self {
             Self::Auto => wanted.as_deref().and_then(Self::named).unwrap_or(self),
             choice => choice,
@@ -63,6 +63,23 @@ impl Renderer {
             "glow" => Some(Self::Glow),
             _ => None,
         }
+    }
+}
+
+/// `ZELAZO_RENDERER`; in a page the `renderer` of its address (`?renderer=cpu`), which has no environment.
+fn wanted_name() -> Option<String> {
+    #[cfg(target_family = "wasm")]
+    {
+        let search = web_sys::window()?.location().search().ok()?;
+        search
+            .trim_start_matches('?')
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("renderer="))
+            .map(str::to_owned)
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        std::env::var("ZELAZO_RENDERER").ok()
     }
 }
 

@@ -148,6 +148,8 @@ impl<A: App> Handler<A> {
                     access.handle(event.window_event, &mut self.session);
                 }
             }
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            ShellEvent::PainterMade(_) => self.painter_made(event_loop),
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Preedit(text, cursor)) => {
                 self.session.ime_preedit(&text, cursor)

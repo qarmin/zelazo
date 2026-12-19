@@ -170,7 +170,7 @@ cross:
 [group('cross')]
 cross-wasm:
     tools/timed.sh cross-wasm cargo check --target wasm32-unknown-unknown -p zelazo-widgets -p zelazo-gpu
-    tools/timed.sh cross-wasm-shell cargo check --target wasm32-unknown-unknown -p zelazo-shell --no-default-features --features cpu
+    tools/timed.sh cross-wasm-shell cargo check --target wasm32-unknown-unknown -p zelazo-shell --no-default-features --features cpu,wgpu
 
 # the gallery as an APK on the connected Android device, or in the headless emulator when none is connected (`just android --emulator`); screenshot in tmp/screens/android.png
 [group('cross')]
@@ -192,10 +192,11 @@ web-build *args:
 web-serve:
     python3 -m http.server 8000 --bind 127.0.0.1 --directory tmp/web
 
-# builds the gallery for the browser, loads it in headless Chromium, takes screenshots into tmp/screens/web_*.png and checks them
+# builds the gallery for the browser, loads it in headless Chromium (the CPU renderer, then wgpu on WebGL 2 and WebGPU), takes screenshots into tmp/screens/web_*.png and checks them
 [group('test')]
 web-test: web-build
     tools/timed.sh web-test node tools/web_test.mjs tmp/web tmp/screens
+    tools/timed.sh web-test-gpu node tools/web_test_gpu.mjs tmp/web tmp/screens
 
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]

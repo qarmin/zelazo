@@ -18,7 +18,7 @@ log = "0.4.35"
 wasm-bindgen = "0.2.130"
 zelazo-example-gallery = { path = "../../examples/gallery", version = "0.1.0", default-features = false }
 zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
-zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", default-features = false, features = ["cpu"] }
+zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", default-features = false, features = ["cpu", "wgpu"] }
 
 # The module is loaded over the network: no debug info (a debug build is 90 MB), a little optimisation for the CPU renderer.
 [profile.dev]

@@ -80,6 +80,12 @@ pub(crate) fn read_texture(device: &Device, queue: &Queue, texture: &wgpu::Textu
         // The receiver lives until the poll below returns, a failed send only means nobody waits any more.
         drop(sender.send(result));
     });
+    // A page cannot wait for the promise that maps the buffer: its own event loop settles it.
+    if cfg!(target_family = "wasm") {
+        return Err(GpuError::Readback(
+            "a browser cannot read the GPU back synchronously".to_owned(),
+        ));
+    }
     device
         .poll(wgpu::PollType::wait_indefinitely())
         .map_err(|error| GpuError::Readback(error.to_string()))?;

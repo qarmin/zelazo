@@ -45,6 +45,10 @@ mod touch;
 mod wall;
 #[cfg(target_family = "wasm")]
 mod web_clipboard;
+#[cfg(all(target_family = "wasm", feature = "wgpu"))]
+mod web_gpu;
+#[cfg(all(not(target_family = "wasm"), feature = "wgpu"))]
+mod wgpu_native;
 #[cfg(feature = "wgpu")]
 mod wgpu_painter;
 mod window;

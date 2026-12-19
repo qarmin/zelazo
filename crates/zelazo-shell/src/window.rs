@@ -45,6 +45,8 @@ mod web;
 mod web_control;
 #[cfg(target_family = "wasm")]
 mod web_input;
+#[cfg(all(target_family = "wasm", feature = "wgpu"))]
+mod web_painter;
 #[cfg(target_family = "wasm")]
 pub use web::run_app_web;
 mod windowing;
@@ -70,6 +72,9 @@ pub(crate) enum ShellEvent {
     /// The page's input element heard an input method or a soft keyboard.
     #[cfg(target_family = "wasm")]
     WebText(web_input::WebText),
+    /// The page's task made the painter of a window, or found it cannot.
+    #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+    PainterMade(zelazo_ir::WindowId),
 }
 
 #[cfg(feature = "accessibility")]
@@ -336,6 +341,8 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
         let window = match &event {
             ShellEvent::Frame(id, _) => Some(*id),
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            ShellEvent::PainterMade(id) => Some(*id),
             #[cfg(feature = "accessibility")]
             ShellEvent::Access(access) => self.window_of(access.window_id),
             #[cfg(target_family = "wasm")]
