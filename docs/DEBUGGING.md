@@ -82,7 +82,7 @@ Every application started through `zelazo_shell` (`run_app`) takes the same opti
 | `--gui --control SOCKET` | a real window that also answers the protocol on a Unix socket, or on a loopback TCP port given as `127.0.0.1:PORT` (Windows has no Unix sockets; port 0 takes a free one and prints `control: 127.0.0.1:N` on stderr): mouse and agent at once |
 | `--debug-overlay` | the window with the overlay on from the start (F12 toggles it in any window) |
 | `--still` | the window opens still (`ViewCx::still`): spinning lines and whatever the application animates by itself stand at their first frame, motions answering input still run; a `--png` picture is always still, its `--tape` is not (recording what moves is its point) |
-| `--theme NAME` | another theme of the application |
+| `--theme NAME` | another theme of the application (`system` follows the desktop scheme, `system-accent` also its accent color) |
 | `--window WxH`, `--window-mode fixed\|borderless\|fullscreen`, `--unscaled` | size and kind of the window; `--unscaled` ignores the display's scale (a device with a fixed layout) |
 
 An application adds its own on top; the one worth copying is `--screen <id>` (a registry of screen states, `docs/BEST_PRACTICES.md`), because every tool below then works on any state of the application without clicking to it.

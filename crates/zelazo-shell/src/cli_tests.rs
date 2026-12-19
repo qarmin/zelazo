@@ -18,6 +18,9 @@ fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
     let system = common(&["--theme", "system"]).unwrap();
     assert_eq!(system.theme, Some(ThemeArg::System));
     assert!(matches!(system.theme(), Ok(zelazo_app::ThemeChoice::System { .. })));
+    let accent = common(&["--theme", "system-accent"]).unwrap();
+    assert_eq!(accent.theme, Some(ThemeArg::SystemAccent));
+    assert!(accent.theme().unwrap().follows_accent());
     let file = common(&["--theme", "/nowhere/brand.toml"]).unwrap();
     assert_eq!(
         file.window_options().theme_file,
@@ -94,7 +97,7 @@ fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
         common(&["--theme", "sepia"])
             .unwrap_err()
             .to_string()
-            .contains("dark, light, neon, high_contrast, system or a .toml file")
+            .contains("dark, light, neon, high_contrast, system, system-accent or a .toml file")
     );
     common(&["--window", "big"]).unwrap_err();
     let device = common(&["--window-mode", "fullscreen", "--unscaled"])
