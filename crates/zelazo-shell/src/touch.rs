@@ -34,23 +34,50 @@ pub(crate) struct Fingers {
     /// says so.
     drags_scrolled: bool,
     pinch: Option<[(u64, (f32, f32)); 2]>,
-    /// A zoom not applied yet: where it was, and by how much as a power of two, so steps add up exactly.
-    pending: Option<((f32, f32), f32)>,
+    /// A zoom not applied yet: where it was, by how much as a power of two so steps add up exactly, and the turn in
+    /// radians.
+    pending: Option<Pending>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pending {
+    at: (f32, f32),
+    doublings: f32,
+    rotation: f32,
+}
+
+/// A gesture step not applied yet: the point, the zoom factor and the turn in radians.
+pub(crate) struct PinchStep {
+    pub at: (f32, f32),
+    pub scale: f32,
+    pub rotation: f32,
 }
 
 impl Fingers {
-    pub(crate) fn take_pinch(&mut self) -> Option<((f32, f32), f32)> {
-        self.pending.take().map(|(at, doublings)| (at, doublings.exp2()))
+    pub(crate) fn take_pinch(&mut self) -> Option<PinchStep> {
+        self.pending.take().map(|pending| PinchStep {
+            at: pending.at,
+            scale: pending.doublings.exp2(),
+            rotation: pending.rotation,
+        })
     }
 
     pub(crate) fn pinch_pending(&self) -> bool {
         self.pending.is_some()
     }
 
-    /// Adds a step of a zoom gesture at a point of the window (layout units).
-    fn add_pinch(&mut self, at: (f32, f32), doublings: f32) {
-        let before = self.pending.map_or(0.0, |(_, doublings)| doublings);
-        self.pending = Some((at, before + doublings));
+    /// Adds a step of a gesture at a point of the window (layout units).
+    fn add_pinch(&mut self, at: (f32, f32), doublings: f32, rotation: f32) {
+        let before = self.pending.unwrap_or(Pending {
+            at,
+            doublings: 0.0,
+            rotation: 0.0,
+        });
+        self.pending = Some(Pending {
+            at,
+            doublings: before.doublings + doublings,
+            rotation: before.rotation + rotation,
+        });
     }
 }
 
@@ -60,6 +87,22 @@ fn middle([(_, a), (_, b)]: [(u64, (f32, f32)); 2]) -> (f32, f32) {
 
 fn spread([(_, a), (_, b)]: [(u64, (f32, f32)); 2]) -> f32 {
     (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+/// The angle of the line from the first finger to the second, clockwise on the screen (y grows downwards).
+fn angle([(_, a), (_, b)]: [(u64, (f32, f32)); 2]) -> f32 {
+    (b.1 - a.1).atan2(b.0 - a.0)
+}
+
+/// The turn from one angle to another by the shorter way, in (-pi, pi].
+fn turned(from: f32, to: f32) -> f32 {
+    let tau = std::f32::consts::TAU;
+    let delta = (to - from).rem_euclid(tau);
+    if delta > std::f32::consts::PI {
+        delta - tau
+    } else {
+        delta
+    }
 }
 
 /// Units of wheel movement with Ctrl that zoom by two.
@@ -90,7 +133,7 @@ impl<A: App> Session<A> {
 
     fn pinch_finger_moved(&mut self, mut fingers: [(u64, (f32, f32)); 2], id: u64, (x, y): (f32, f32)) {
         let scale = self.harness().scale_factor();
-        let before = spread(fingers);
+        let (before, before_angle) = (spread(fingers), angle(fingers));
         for finger in &mut fingers {
             if finger.0 == id {
                 finger.1 = (x / scale, y / scale);
@@ -99,13 +142,44 @@ impl<A: App> Session<A> {
         self.fingers.pinch = Some(fingers);
         let after = spread(fingers);
         if before >= CLOSEST && after >= CLOSEST {
-            self.fingers.add_pinch(middle(fingers), (after / before).log2());
+            let rotation = turned(before_angle, angle(fingers));
+            self.fingers
+                .add_pinch(middle(fingers), (after / before).log2(), rotation);
         }
     }
 
     /// Finger `id` at this physical pixel of the window. A finger leaves no pointer behind when it lifts, so nothing
     /// stays hovered.
-    pub fn touch(&mut self, id: u64, finger: Finger, (x, y): (f32, f32), at_ms: u64) {
+    pub fn touch(&mut self, id: u64, finger: Finger, at: (f32, f32), at_ms: u64) {
+        self.handle_touch(id, finger, at, at_ms);
+        if self.trace_input {
+            self.trace_touch(id, finger, at, at_ms);
+        }
+    }
+
+    #[expect(
+        clippy::print_stderr,
+        reason = "an input trace is asked for explicitly and goes to the terminal or logcat, whatever the logger"
+    )]
+    fn trace_touch(&self, id: u64, finger: Finger, (x, y): (f32, f32), at_ms: u64) {
+        let (hover, pressed, scroll) = {
+            let ui = self.harness().runtime().ui();
+            let scroll: Vec<String> = ui
+                .scroll
+                .iter()
+                .filter(|(_, offset)| offset.x != 0.0 || offset.y != 0.0)
+                .map(|(key, offset)| format!("{key}=({:.1},{:.1})", offset.x, offset.y))
+                .collect();
+            (ui.hover.clone(), ui.pressed.clone(), scroll)
+        };
+        let late = self.harness().late_down_pending();
+        eprintln!(
+            "[input] t={at_ms} finger {id} {finger:?} at ({x:.0},{y:.0}) hover={hover:?} pressed={pressed:?} late_down={late} scroll=[{}]",
+            scroll.join(" ")
+        );
+    }
+
+    fn handle_touch(&mut self, id: u64, finger: Finger, (x, y): (f32, f32), at_ms: u64) {
         if let Some(fingers) = self
             .fingers
             .pinch
@@ -157,7 +231,7 @@ impl<A: App> Session<A> {
         if !self.pinches_at(at) {
             return false;
         }
-        self.fingers.add_pinch(at, -dy / WHEEL_DOUBLES);
+        self.fingers.add_pinch(at, -dy / WHEEL_DOUBLES, 0.0);
         true
     }
 
@@ -167,14 +241,25 @@ impl<A: App> Session<A> {
             return;
         };
         if self.pinches_at((x, y)) {
-            self.fingers.add_pinch((x, y), (1.0 + delta).max(0.1).log2());
+            self.fingers.add_pinch((x, y), (1.0 + delta).max(0.1).log2(), 0.0);
+        }
+    }
+
+    /// A touchpad rotation (`degrees` above 0 turns clockwise) turns the node under the pointer that listens for
+    /// pinches.
+    pub fn touchpad_rotation(&mut self, degrees: f32) {
+        let Some((x, y)) = self.pointer else {
+            return;
+        };
+        if self.pinches_at((x, y)) {
+            self.fingers.add_pinch((x, y), 0.0, degrees.to_radians());
         }
     }
 
     /// A zoom already waiting there was heard by a node that listens for pinches; asking the harness would apply it
     /// first, and the steps of one frame would not add up.
     fn pinches_at(&mut self, at: (f32, f32)) -> bool {
-        self.fingers.pending.is_some_and(|(pending, _)| pending == at) || self.harness_mut().pinches_at(at.0, at.1)
+        self.fingers.pending.is_some_and(|pending| pending.at == at) || self.harness_mut().pinches_at(at.0, at.1)
     }
 
     /// The press of the first finger is taken away: nothing is clicked and a pan stops where it is.

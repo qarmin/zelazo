@@ -18,6 +18,51 @@ pub trait Platform {
 
     /// Plays a sound; best effort.
     fn play_sound(&mut self, sound: Sound);
+
+    /// Touch feedback from the device's vibration motor; best effort, nothing on a machine without one.
+    fn haptic(&mut self, _haptic: Haptic) {}
+
+    /// Offers `text` to other apps (the share sheet of a phone); best effort, nothing on a desktop.
+    fn share_text(&mut self, _text: &str) {}
+}
+
+/// The operating system the program was built for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Os {
+    Linux,
+    Windows,
+    MacOs,
+    Android,
+    Web,
+    Other,
+}
+
+impl Os {
+    /// The target of this build; what a widget needs to follow the habits of the system (the order of dialog buttons).
+    pub const fn current() -> Self {
+        if cfg!(target_os = "android") {
+            Self::Android
+        } else if cfg!(target_os = "linux") {
+            Self::Linux
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_arch = "wasm32") {
+            Self::Web
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// Touch feedback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Haptic {
+    /// The short tick of a key or a switch; follows the user's touch feedback setting.
+    Tick,
+    /// A longer buzz that says something happened (a job finished, an error).
+    Buzz,
 }
 
 /// A short sound of the desktop's sound theme.
@@ -49,6 +94,10 @@ pub struct MemoryPlatform {
     pub notifications: Vec<(String, String)>,
     /// Every sound asked for.
     pub sounds: Vec<Sound>,
+    /// Every touch feedback asked for.
+    pub haptics: Vec<Haptic>,
+    /// Every text offered to the share sheet.
+    pub shared: Vec<String>,
 }
 
 impl Platform for MemoryPlatform {
@@ -74,6 +123,14 @@ impl Platform for MemoryPlatform {
 
     fn play_sound(&mut self, sound: Sound) {
         self.sounds.push(sound);
+    }
+
+    fn haptic(&mut self, haptic: Haptic) {
+        self.haptics.push(haptic);
+    }
+
+    fn share_text(&mut self, text: &str) {
+        self.shared.push(text.to_owned());
     }
 }
 

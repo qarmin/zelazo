@@ -97,6 +97,7 @@ pub fn every_format_at(
             source: source.clone(),
             fit: MediaFit::Fill,
             tint: Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         };
         commands.push(Command::new(NodeKey::new(&source), Part::Fill, None, op));
         assets = assets.with_video(&source, frame(format, matrix, index as u32 + 1));
@@ -141,6 +142,7 @@ pub fn every_orientation_as(mut frame: impl FnMut(PixelFormat, u32) -> VideoFram
                 source: source.clone(),
                 fit: MediaFit::Fill,
                 tint: Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
             };
             commands.push(Command::new(NodeKey::new(&source), Part::Fill, None, op));
             let seed = (column * formats.len() + row) as u32 + 1;
@@ -181,6 +183,7 @@ pub fn every_level_as(
                 source: source.clone(),
                 fit,
                 tint: Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
             };
             commands.push(Command::new(NodeKey::new(&source), Part::Fill, None, op));
             let seed = (row * columns.len() + column) as u32 + 1;

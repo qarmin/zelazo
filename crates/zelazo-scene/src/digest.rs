@@ -53,6 +53,7 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
     bytes.tag(u8::from(node.listens.interactive()));
     bytes.tag(effects.shown.map_or(u8::MAX, zelazo_ir::Shown::bits));
     bytes.tag(u8::from(effects.part));
+    bytes.tag(u8::from(effects.steady));
     bytes.tag(effects.focus_ring.map_or(u8::MAX, zelazo_ir::FocusRing::bits));
     bytes.tag(effects.fit.map_or(u8::MAX, zelazo_ir::MediaFit::bits));
     bytes.tag(effects.sampling.map_or(u8::MAX, zelazo_ir::Sampling::bits));

@@ -360,8 +360,15 @@ fn the_focus_ring_is_two_pixels_on_the_edge_unless_the_theme_sets_its_width_and_
 
 #[test]
 fn a_type_token_is_upright_unless_it_asks_for_italic() {
-    assert!(Theme::dark().typography.values().all(|style| !style.italic));
-    assert!(!Theme::dark().to_json().unwrap().contains("italic"));
+    let dark = Theme::dark();
+    let mut italic: Vec<_> = dark
+        .typography
+        .iter()
+        .filter(|(_, style)| style.italic)
+        .map(|(token, _)| token.as_str().to_owned())
+        .collect();
+    italic.sort();
+    assert_eq!(italic, ["emphasis", "strong_emphasis"]);
     let theme = load(&dark_with(
         "[type.quote]\nfamily = \"sans\"\nsize = 14\nline_height = 20\nitalic = true\n",
     ))

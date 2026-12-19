@@ -10,7 +10,7 @@ use zelazo_ir::{
 };
 
 use crate::{
-    style::{STOCK_MARK, boxed, px},
+    style::{STOCK_MARK, boxed, mark_ring, px},
     toggle::{label_of, row_layout},
 };
 
@@ -77,6 +77,7 @@ impl Radio<'_> {
                 ..State::default()
             })
             .layout(row_layout(self.cx))
+            .style(mark_ring())
             .with_children([circle, label])
     }
 

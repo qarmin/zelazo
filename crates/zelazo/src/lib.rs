@@ -1,6 +1,14 @@
 //! One dependency for a zelazo application: the crates of the framework under short names, and the cargo features
 //! that decide which of them and which of their optional parts are built.
 
+#[cfg(all(feature = "android", target_os = "android"))]
+pub mod android {
+    pub use jni_high::{AndroidContext, BridgeError, BridgeResult, android::*};
+    pub use zelazo_shell::{
+        AndroidApp,
+        android::{run, run_with},
+    };
+}
 pub use zelazo_app as app;
 pub use zelazo_behavior as behavior;
 #[cfg(feature = "film")]

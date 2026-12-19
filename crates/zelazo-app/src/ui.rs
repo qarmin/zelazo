@@ -47,7 +47,7 @@ pub struct UiStore {
     #[serde(skip)]
     pub scroll_requests: BTreeMap<NodeKey, u64>,
     /// How many times the focus went to another node or to none: a change of focus between two frames shows here
-    /// even when it came back to the same node.
+    /// even when it came back to the same node. Also counted when the safe area changes while a node has the focus.
     #[serde(skip)]
     pub focus_moves: u64,
     /// Gone with the next key press of the input method, so not part of the saved format either.

@@ -181,6 +181,22 @@ impl<A> SharedAssets<A> {
         images.remove(name).is_some()
     }
 
+    /// Names of the stored images, sorted.
+    pub fn names(&self) -> Vec<String> {
+        let images = self.images.read().unwrap_or_else(PoisonError::into_inner);
+        let mut names: Vec<String> = images.keys().cloned().collect();
+        names.sort_unstable();
+        names
+    }
+
+    /// Removes every stored image and returns how many there were.
+    pub fn clear(&self) -> usize {
+        let mut images = self.images.write().unwrap_or_else(PoisonError::into_inner);
+        let count = images.len();
+        images.clear();
+        count
+    }
+
     fn stored(&self, source: &str) -> Option<Arc<Rgba8Image>> {
         let images = self.images.read().unwrap_or_else(PoisonError::into_inner);
         let (name, version) = match source.rsplit_once('#') {
@@ -263,6 +279,17 @@ mod tests {
         assert_eq!(assets.image("logo").unwrap().data[0], 9, "other sources go on");
         assert!(loader.remove("page"));
         assert!(assets.image("page#2").is_none());
+    }
+
+    #[test]
+    fn stored_names_are_listed_and_cleared() {
+        let store = SharedAssets::new();
+        store.replace("b", square(1, 1));
+        store.replace("a", square(1, 2));
+        assert_eq!(store.names(), ["a", "b"]);
+        assert_eq!(store.clear(), 2);
+        assert!(store.names().is_empty());
+        assert!(store.image("a").is_none());
     }
 
     #[test]

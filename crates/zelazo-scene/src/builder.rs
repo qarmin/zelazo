@@ -203,6 +203,23 @@ impl<'a> Painter<'a> {
     }
 }
 
+/// The box and corners of the first child of `placed`: what a `FocusRing::Mark` runs round.
+fn mark_of(
+    placed: &NodeLayout,
+    (sources, nodes): (&[&Node], &[NodeLayout]),
+    resolver: &mut Resolver<'_>,
+    found: &mut Diagnostics,
+) -> Option<(Rect, crate::Radii)> {
+    let child = nodes
+        .get(placed.index + 1)
+        .filter(|child| child.parent == Some(placed.index))?;
+    let source = sources.get(child.index)?;
+    let style = resolver.resolve(Cow::Borrowed(&source.style), &child.path, found);
+    let corners = (source.style.effects.corners.as_ref(), style.radius.unwrap_or(0.0));
+    let radii = radii_of(corners, child.rect, resolver.defaults.theme, (&child.path, found));
+    Some((child.rect, radii))
+}
+
 fn paint_node(
     source: &Node,
     text_style: &TextStyle,
@@ -374,16 +391,23 @@ fn paint_node(
             },
         );
     }
-    let ring = source.style.effects.focus_ring.unwrap_or_default() == FocusRing::Shown;
+    let ring_kind = source.style.effects.focus_ring.unwrap_or_default();
+    let ring = ring_kind != FocusRing::Hidden;
     let focused = interaction.focus_visible && interaction.focus.as_ref() == Some(&placed.key);
     if ring && theme.focus_ring.width > 0.0 && (focused || source.style.effects.shown == Some(Shown::Focused)) {
         let look = theme.focus_ring;
-        let out = look.offset;
+        let (target, target_radii) = match ring_kind {
+            FocusRing::Mark => mark_of(placed, (sources, nodes), resolver, found).unwrap_or((rect, radii)),
+            _ => (rect, radii),
+        };
+        // The line of a ring round a mark sits just outside it instead of on its border.
+        let out = look.offset + if ring_kind == FocusRing::Mark { look.width } else { 0.0 };
+        let radii = target_radii;
         let ring = Rect::new(
-            rect.x - out,
-            rect.y - out,
-            rect.width + 2.0 * out,
-            rect.height + 2.0 * out,
+            target.x - out,
+            target.y - out,
+            target.width + 2.0 * out,
+            target.height + 2.0 * out,
         );
 
         match theme.color(&Token::new(color::FOCUS_RING)) {
@@ -451,6 +475,7 @@ fn content_op(
         Primitive::Image(picture) => Some(Op::Image {
             rect,
             source: picture.clone(),
+            fit: source.style.effects.fit.unwrap_or_default(),
             tint: style.foreground.unwrap_or_else(Color::white),
             sampling: source.style.effects.sampling.unwrap_or_default(),
         }),
@@ -459,6 +484,7 @@ fn content_op(
             source: stream.clone(),
             fit: source.style.effects.fit.unwrap_or_default(),
             tint: Color::white(),
+            sampling: source.style.effects.sampling.unwrap_or_default(),
         }),
         // Width 0 is a shape drawn only by its fill.
         Primitive::Polyline(line) if line.width <= 0.0 => None,
@@ -478,6 +504,7 @@ fn content_op(
                 color,
                 turning: line.spin.map(|spin| Turning {
                     center: [rect.x + rect.width / 2.0, rect.y + rect.height / 2.0],
+                    width: rect.width,
                     spin,
                 }),
             })

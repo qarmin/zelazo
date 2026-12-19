@@ -48,7 +48,7 @@ pub enum Renderer {
 impl Renderer {
     /// `Auto` settled by the environment: `ZELAZO_RENDERER=cpu`, `cpu-gl`, `gpu` (or `wgpu`) or `glow`.
     pub(crate) fn resolved(self) -> Self {
-        let wanted = std::env::var("ZELAZO_RENDERER").ok();
+        let wanted = wanted_name();
         match self {
             Self::Auto => wanted.as_deref().and_then(Self::named).unwrap_or(self),
             choice => choice,
@@ -63,6 +63,23 @@ impl Renderer {
             "glow" => Some(Self::Glow),
             _ => None,
         }
+    }
+}
+
+/// `ZELAZO_RENDERER`; in a page the `renderer` of its address (`?renderer=cpu`), which has no environment.
+fn wanted_name() -> Option<String> {
+    #[cfg(target_family = "wasm")]
+    {
+        let search = web_sys::window()?.location().search().ok()?;
+        search
+            .trim_start_matches('?')
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("renderer="))
+            .map(str::to_owned)
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        std::env::var("ZELAZO_RENDERER").ok()
     }
 }
 
@@ -151,6 +168,9 @@ pub struct WindowOptions {
     pub check_memory: bool,
     /// Start with the debug overlay shown; F12 and `ZELAZO_DEBUG_OVERLAY=1` turn it on as well.
     pub debug_overlay: bool,
+    /// Log every finger event with what is hovered, pressed and scrolled afterwards (to stderr); `ZELAZO_TRACE_INPUT=1`
+    /// does the same.
+    pub trace_input: bool,
     /// Paint and present on the window's thread instead of a render thread; `ZELAZO_RENDER_THREAD=0` does the same.
     pub single_thread: bool,
     /// Only the bundled fonts, as in tests and screenshots; `ZELAZO_SYSTEM_FONTS=0` does the same. By default the
@@ -174,6 +194,10 @@ pub struct WindowOptions {
     /// of a camera at window size is slow (about a second a frame with the rasterizer used before, to be measured again). `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
     /// bilinearly.
     pub cpu_video_nearest: bool,
+    /// The CPU renderer rasterizes with the best SIMD level of the machine (AVX2, AVX-512, NEON) instead of the
+    /// reference level: faster, but a few edge pixels differ by one level from the reference frames. For a window
+    /// that compares pixels with nothing. `ZELAZO_CPU_SIMD=fastest|reference` does the same and wins.
+    pub cpu_simd_fastest: bool,
     /// Gets the startup report (its lines and whether the start failed) instead of the `log` crate: for an
     /// application whose logger keeps only its own modules' info lines.
     pub startup_report: Option<fn(&[String], bool)>,
@@ -188,6 +212,21 @@ pub struct WindowOptions {
     pub maximized_report: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Ctrl + and Ctrl - leave the zoom alone and reach the application like other keys (Ctrl 0 too).
     pub no_zoom_keys: bool,
+    /// The icon of the title bar and the taskbar (Windows, X11 and desktops that read it; Wayland takes it from the
+    /// desktop file that `app_id` names).
+    pub icon: Option<crate::WindowIcon>,
+    /// The Wayland `app_id` and the X11 class and instance a desktop file and the taskbar match the window on.
+    pub app_id: Option<String>,
+    /// The smallest size a user can resize the window to, in units of layout (pixels with `unscaled`); a `Fixed`
+    /// window is held at its size whatever this says.
+    pub min_size: Option<(u32, u32)>,
+    /// Where the window opens, in units of layout (pixels with `unscaled`) from the top left of the desktop: the
+    /// place an application saved when it closed. A Wayland compositor decides the place itself and ignores it.
+    pub position: Option<(i32, i32)>,
+    /// The monitor the window opens on, by its index in the system's list (the primary one is usually first); `position`
+    /// is then from that monitor's top left. An index past the list leaves the choice to the desktop. Only the main
+    /// window; a Wayland compositor ignores it like `position`.
+    pub monitor: Option<usize>,
 }
 
 /// Whether and how fast the text caret blinks.
@@ -262,6 +301,10 @@ impl WindowOptions {
         }
     }
 
+    pub(crate) fn cpu_simd(&self) -> zelazo_raster_cpu::SimdLevel {
+        simd_from(std::env::var("ZELAZO_CPU_SIMD").ok().as_deref(), self.cpu_simd_fastest)
+    }
+
     /// Where the control protocol is served: the options' choice, else `ZELAZO_CONTROL`, so an agent can drive any
     /// application's window, also one that has no command line option for it.
     pub(crate) fn control(&self) -> std::io::Result<Option<Control>> {
@@ -302,9 +345,33 @@ fn control_from(chosen: Option<Control>, env: Option<std::ffi::OsString>) -> std
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("ZELAZO_CONTROL: {error}")))
 }
 
+fn simd_from(env: Option<&str>, fastest: bool) -> zelazo_raster_cpu::SimdLevel {
+    use zelazo_raster_cpu::SimdLevel;
+    let fastest = match env {
+        Some("fastest") => true,
+        Some("reference") => false,
+        _ => fastest,
+    };
+    if fastest {
+        SimdLevel::Fastest
+    } else {
+        SimdLevel::Reference
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_simd_level_comes_from_the_environment_unless_it_says_nothing_known() {
+        use zelazo_raster_cpu::SimdLevel;
+        assert_eq!(simd_from(None, false), SimdLevel::Reference);
+        assert_eq!(simd_from(None, true), SimdLevel::Fastest);
+        assert_eq!(simd_from(Some("fastest"), false), SimdLevel::Fastest);
+        assert_eq!(simd_from(Some("reference"), true), SimdLevel::Reference);
+        assert_eq!(simd_from(Some("avx"), true), SimdLevel::Fastest);
+    }
 
     #[test]
     fn the_control_socket_comes_from_the_environment_unless_the_options_chose() {

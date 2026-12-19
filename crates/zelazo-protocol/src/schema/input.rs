@@ -3,6 +3,10 @@ use zelazo_test::Pose;
 
 use super::SelectorDto;
 
+const fn no_zoom() -> f32 {
+    1.0
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyDto {
@@ -95,10 +99,14 @@ pub enum InputDto {
         paths: Vec<String>,
     },
     /// A step of a zoom gesture by `scale` around the target (its middle, or a point): two fingers spread (above 1) or
-    /// pinched (below 1). The nearest node there that listens for pinches hears it (`Element::on_pinch`).
+    /// pinched (below 1), and turned by `rotation` radians (clockwise, default 0). The nearest node there that listens
+    /// for pinches hears it (`Element::on_pinch`).
     Pinch {
         target: SelectorDto,
+        #[serde(default = "no_zoom")]
         scale: f32,
+        #[serde(default)]
+        rotation: f32,
     },
     /// A right click: the nearest node at or above the target that wants a context menu gets one.
     ContextClick {

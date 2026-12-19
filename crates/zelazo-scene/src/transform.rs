@@ -256,11 +256,13 @@ impl Op {
             Self::Image {
                 rect: at,
                 source,
+                fit,
                 tint,
                 sampling,
             } => Self::Image {
                 rect: t.rect(*at),
                 source: source.clone(),
+                fit: *fit,
                 tint: *tint,
                 sampling: *sampling,
             },
@@ -269,11 +271,13 @@ impl Op {
                 source,
                 fit,
                 tint,
+                sampling,
             } => Self::Video {
                 rect: t.rect(*at),
                 source: source.clone(),
                 fit: *fit,
                 tint: *tint,
+                sampling: *sampling,
             },
             Self::Canvas { rect: at, source, tint } => Self::Canvas {
                 rect: t.rect(*at),
@@ -323,6 +327,7 @@ impl Op {
                 color: *color,
                 turning: turning.map(|turning| Turning {
                     center: point(turning.center),
+                    width: turning.width * factor,
                     ..turning
                 }),
             },

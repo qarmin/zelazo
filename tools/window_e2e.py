@@ -39,6 +39,9 @@ def gpu_ms(micros: float) -> str:
     return "not measured" if micros is None else f"{micros / 1000:.2f} ms"
 
 
+IDLE_CPU_SECONDS = 0.2
+
+
 class Window:
     def __init__(self, binary: str, work: str) -> None:
         self.work = work
@@ -206,12 +209,25 @@ def check_start(window: Window) -> dict:
     return counters
 
 
+def cpu_seconds(process: subprocess.Popen) -> float | None:
+    stat = Path(f"/proc/{process.pid}/stat")
+    if not stat.exists():
+        return None
+    fields = stat.read_text().rsplit(")", 1)[1].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
 def check_idle(window: Window, counters: dict) -> None:
+    before = cpu_seconds(window.process)
     time.sleep(1.0)
+    after = cpu_seconds(window.process)
     idle = window.call("window")
     if idle["presented_frames"] != counters["presented_frames"]:
         fail(f"an idle window presented {idle['presented_frames'] - counters['presented_frames']} frames")
-    print("ok     idle: no frame presented in a second")
+    # A window that builds frames which change nothing presents none and still keeps a core busy.
+    if before is not None and after is not None and after - before > IDLE_CPU_SECONDS:
+        fail(f"an idle window took {after - before:.2f} s of CPU in a second")
+    print("ok     idle: no frame presented in a second, CPU stays low")
 
 
 def check_typing(window: Window, counters: dict) -> None:

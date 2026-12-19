@@ -156,6 +156,7 @@ pub(crate) fn image(rect: Rect, source: &str, clip: Option<Rect>) -> Command {
     let op = Op::Image {
         rect,
         source: source.to_owned(),
+        fit: zelazo_ir::MediaFit::Fill,
         tint: Color::white(),
         sampling: zelazo_ir::Sampling::Linear,
     };

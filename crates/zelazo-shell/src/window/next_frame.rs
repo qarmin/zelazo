@@ -2,9 +2,10 @@
 //! that moves something and wants it on screen asks once instead of asking for the counters in a loop (which kept a
 //! core busy and cost a window at 60 fps a tenth of a core in the asking alone).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use web_time::Instant;
 use zelazo_app::App;
 use zelazo_ir::WindowId;
 use zelazo_protocol::WINDOW_METHOD;

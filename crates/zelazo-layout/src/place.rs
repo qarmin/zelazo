@@ -282,6 +282,7 @@ struct Spot {
     scrolls: Size<bool>,
     bars: Size<bool>,
     layer: Layer,
+    lift: u8,
     visible: bool,
     opaque: bool,
 }
@@ -314,6 +315,7 @@ pub(crate) fn place(
         scrolls: spot.scrolls,
         bars: spot.bars,
         layer: spot.layer,
+        lift: spot.lift,
         visible: spot.visible,
         opaque: spot.opaque,
         z,
@@ -340,6 +342,7 @@ pub(crate) fn place_again(
     node.scrolls = spot.scrolls;
     node.bars = spot.bars;
     node.layer = spot.layer;
+    node.lift = spot.lift;
     node.visible = spot.visible;
     node.opaque = spot.opaque;
     context
@@ -475,6 +478,10 @@ fn spot(
             height: traits.overflow_y == Overflow::Scroll,
         },
         layer: parent.map_or(traits.layer, |p| p.layer.max(traits.layer)),
+        lift: parent.map_or(0, |p| {
+            p.lift
+                .saturating_add(u8::from(traits.layer != Layer::Base && traits.layer <= p.layer))
+        }),
         visible: parent.is_none_or(|p| p.visible) && !traits.hidden,
         opaque: !faded && traits.paints,
     };

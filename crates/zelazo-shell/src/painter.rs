@@ -1,5 +1,4 @@
-use std::time::Instant;
-
+use web_time::Instant;
 use zelazo_gpu::{GpuError, SceneFrameStats};
 use zelazo_raster_cpu::Frame as Picture;
 
@@ -27,6 +26,9 @@ pub(crate) enum Painter {
     /// The CPU renderer's frame straight into the window's buffer, no graphics API in between.
     #[cfg(feature = "cpu")]
     Soft(Box<SoftPainter>),
+    /// A browser hands out the adapter and the device through promises: until they come, frames are not shown.
+    #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+    Pending,
 }
 
 impl Painter {
@@ -38,6 +40,8 @@ impl Painter {
             Self::Glow(painter) => painter.resize(width, height),
             #[cfg(feature = "cpu")]
             Self::Soft(painter) => painter.resize(width, height),
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            Self::Pending => {}
         }
     }
 
@@ -49,6 +53,8 @@ impl Painter {
             Self::Glow(painter) => painter.show(frame),
             #[cfg(feature = "cpu")]
             Self::Soft(painter) => painter.show(frame),
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            Self::Pending => Ok(Report::lost(frame.content.into_pixels(), false)),
         }
     }
 
@@ -71,6 +77,8 @@ impl Painter {
                 "this window shows the reference frame itself, without a graphics card in between: there is nothing else to read"
                     .to_owned(),
             ),
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            Self::Pending => Err("the browser has not given the page a graphics device yet".to_owned()),
         }
     }
 }

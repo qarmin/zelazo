@@ -82,6 +82,11 @@ fn inputs_are_chosen_by_action_and_keys_by_name_or_char() {
     let pinched: InputDto =
         serde_json::from_str("{\"action\":\"pinch\",\"target\":{\"key\":\"photo\"},\"scale\":1.5}").unwrap();
     assert!(matches!(pinched, InputDto::Pinch { scale, .. } if (scale - 1.5).abs() < f32::EPSILON));
+    let turned: InputDto =
+        serde_json::from_str("{\"action\":\"pinch\",\"target\":{\"key\":\"photo\"},\"rotation\":0.5}").unwrap();
+    assert!(
+        matches!(turned, InputDto::Pinch { scale, rotation, .. } if (scale - 1.0).abs() < f32::EPSILON && (rotation - 0.5).abs() < f32::EPSILON)
+    );
 }
 
 #[test]

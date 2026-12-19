@@ -84,6 +84,9 @@ tokens! {
         TITLE => "title",
         HEADING => "heading",
         MONO => "mono",
+        STRONG => "strong",
+        EMPHASIS => "emphasis",
+        STRONG_EMPHASIS => "strong_emphasis",
     }
     motion "motion" {
         NONE => "none",

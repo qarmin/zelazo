@@ -39,6 +39,13 @@ impl<A: App> Session<A> {
                 Err(error) => log::warn!("window system_scheme: {error}"),
             }
         }
+        // The desktop's accent color as the window would hear it: "#rrggbb" or null for none.
+        if let Some(accent) = request.pointer("/params/system_accent") {
+            match accent.as_str().map(zelazo_theme::Color::parse).transpose() {
+                Ok(color) => self.harness_mut().set_system_accent(color),
+                Err(error) => log::warn!("window system_accent: {error}"),
+            }
+        }
         // A turn of the wheel as the window gets one, summed with the others until the next frame: what a
         // fast mouse wheel does, which the protocol's `scroll` (one view per call) does not show.
         if let Some(size) = request.pointer("/params/resize") {
@@ -93,6 +100,8 @@ impl<A: App> Session<A> {
             fields.insert("scale".to_owned(), harness.scale_factor().into());
             let scheme = serde_json::to_value(harness.runtime().system_scheme()).unwrap_or(Value::Null);
             fields.insert("system_scheme".to_owned(), scheme);
+            let accent = harness.runtime().system_accent().map(|color| color.to_string());
+            fields.insert("system_accent".to_owned(), accent.into());
             fields.insert("reduced_motion".to_owned(), harness.runtime().reduced_motion().into());
             fields.insert("text_scale".to_owned(), harness.runtime().text_scale().get().into());
             fields.insert("zoom".to_owned(), self.zoom().into());

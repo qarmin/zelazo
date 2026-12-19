@@ -195,6 +195,7 @@ fn an_rgba_dma_buf_is_imported_as_one_plane_of_four_bytes() {
         source: "rgba".to_owned(),
         fit: zelazo_ir::MediaFit::Fill,
         tint: zelazo_theme::Color::white(),
+        sampling: zelazo_ir::Sampling::Linear,
     };
     let list = DisplayList::from_iter(vec![zelazo_scene::Command::new(
         zelazo_ir::NodeKey::new("rgba"),

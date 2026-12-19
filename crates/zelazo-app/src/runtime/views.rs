@@ -165,7 +165,7 @@ impl<A: App> Runtime<A> {
             self.views.stale = true;
             return;
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let building = crate::memo::Building::start();
         self.build_views();
         self.build_other_windows();

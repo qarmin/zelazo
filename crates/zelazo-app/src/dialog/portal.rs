@@ -63,6 +63,9 @@ fn options<'a>(dialog: &'a FileDialog, token: &'a str) -> HashMap<&'static str, 
         bytes.push(0);
         options.insert("current_folder", Variant::from(bytes));
     }
+    if let Some(name) = dialog.file_name.as_ref().filter(|_| dialog.save) {
+        options.insert("current_name", Variant::from(name.as_str()));
+    }
     if !dialog.filters.is_empty() {
         let filters: Vec<(&str, Vec<(u32, String)>)> = dialog
             .filters

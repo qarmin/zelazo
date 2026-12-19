@@ -6,7 +6,7 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use crate::style::boxed;
+use crate::style::{boxed, focus_frame};
 
 pub const SLIDER_HEIGHT: f32 = 24.0;
 const THUMB: f32 = 16.0;
@@ -143,6 +143,7 @@ impl Slider {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
+            .style(focus_frame(radius::FULL))
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::PointerDown)
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Drag)
             .on_event(Handler::Map(handler), EventKind::Key)

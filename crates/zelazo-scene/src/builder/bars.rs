@@ -25,7 +25,7 @@ pub(super) fn note_scroll_bars(
         let Some(node) = layout.nodes().get(index) else {
             break;
         };
-        if node.layer != placed.layer {
+        if (node.layer, node.lift) != (placed.layer, placed.lift) {
             break;
         }
         if node.shows_scroll_bar() {

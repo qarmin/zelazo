@@ -54,6 +54,7 @@ pub struct Session<A: App> {
     pub counters: WindowStats,
     pub(crate) frames: FrameLog,
     debug_overlay: bool,
+    pub(crate) trace_input: bool,
     clock_frozen: bool,
     pub(crate) blink: Blink,
     /// How long the caret stays on, and then off, in every window.
@@ -132,6 +133,7 @@ impl<A: App> Session<A> {
             counters: WindowStats::default(),
             frames: FrameLog::default(),
             debug_overlay: false,
+            trace_input: false,
             clock_frozen: false,
             blink: Blink::default(),
             blink_ms: crate::blink::BLINK_MS,
@@ -164,11 +166,12 @@ impl<A: App> Session<A> {
             let result = self.server.harness_mut().scroll_at(x, y, dx, dy);
             self.settle(result);
         }
-        if let Some(((x, y), scale)) = self.fingers.take_pinch() {
-            let result = self
-                .server
-                .harness_mut()
-                .pinch(zelazo_test::Selector::Point(x, y), scale);
+        if let Some(step) = self.fingers.take_pinch() {
+            let result = self.server.harness_mut().pinch_turn(
+                zelazo_test::Selector::Point(step.at.0, step.at.1),
+                step.scale,
+                step.rotation,
+            );
             self.settle(result);
         }
         self.server.harness_mut()
@@ -363,7 +366,10 @@ impl<A: App> Session<A> {
         let Some((x, y)) = self.pointer else {
             return;
         };
-        if self.modifiers.ctrl && self.zoom_by_wheel((x, y), dy) {
+        let ctrl = self.modifiers.ctrl;
+        // Not through `harness_mut`: that would apply the wheel summed so far and defeat the summing.
+        // A zoom view that asked for it zooms with the plain wheel and scrolls with Ctrl.
+        if ctrl != self.server.harness_mut().wheel_zooms_at(x, y) && self.zoom_by_wheel((x, y), dy) {
             return;
         }
         self.pending_wheel = match self.pending_wheel {
@@ -415,6 +421,10 @@ impl<A: App> Session<A> {
 
     pub fn set_clock_frozen(&mut self, frozen: bool) {
         self.clock_frozen = frozen;
+    }
+
+    pub fn set_trace_input(&mut self, on: bool) {
+        self.trace_input = on;
     }
 
     /// Shows or hides the debug overlay; returns whether that changed what the window has to show.

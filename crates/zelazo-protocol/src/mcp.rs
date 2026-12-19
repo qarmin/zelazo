@@ -75,6 +75,7 @@ pub fn tools() -> Vec<Value> {
                 "dy": {"type": "number"},
                 "pose": {"type": "string", "enum": ["hovered", "pressed", "focused"]},
                 "scale": {"type": "number", "description": "pinch: how much a step of two fingers zooms, above 1 spreads, below 1 pinches"},
+                "rotation": {"type": "number", "description": "pinch: how far a step of two fingers turns, in radians, positive clockwise"},
                 "paths": {"type": "array", "items": {"type": "string"}, "description": "hover_files and drop_files: the files dragged from another application"}
             }),
         ),

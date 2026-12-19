@@ -73,7 +73,13 @@ impl HarnessCore {
     }
 
     pub(crate) fn sync_pointer(&mut self) {
-        let (hover, pressed) = (self.tracker.hover().cloned(), self.tracker.pressed().cloned());
+        // A finger that may still turn into a pan shows neither hover nor press: scrolling must not light rows up.
+        let undecided = self.pan_undecided();
+        let (hover, pressed) = if undecided {
+            (None, None)
+        } else {
+            (self.tracker.hover().cloned(), self.tracker.pressed().cloned())
+        };
         let now = self.runtime.clock().now_ms();
         let pointer = match (&hover, self.pointer) {
             (Some(key), Some(point)) if self.runtime.view_reads_pointer_over(key) => self.local(key, point).ok(),
@@ -298,6 +304,7 @@ impl HarnessCore {
             return Ok(());
         }
         self.dragged = false;
+        self.late_down = None;
         self.press_modifiers = modifiers;
         if self.pan_start(aim.point, aim.target.as_ref())? {
             self.pointer = aim.point;
@@ -340,7 +347,12 @@ impl HarnessCore {
             width,
             height,
         };
-        let sent = self.dispatch(key, &EventData::PointerDown(press));
+        let down = EventData::PointerDown(press);
+        if self.pan_undecided() {
+            self.late_down = Some((key.clone(), down));
+            return Ok(());
+        }
+        let sent = self.dispatch(key, &down);
         self.dirty = true;
         sent?;
         Ok(())
@@ -350,11 +362,16 @@ impl HarnessCore {
         if self.release_scroll_bar() {
             return Ok(None);
         }
+        let late_down = self.late_down.take();
         if self.pan_end()? {
             if aim.point.is_some() {
                 self.pointer = aim.point;
             }
             return Ok(None);
+        }
+        if let Some((key, down)) = late_down {
+            self.dispatch(&key, &down)?;
+            self.dirty = true;
         }
         if self.runtime.release_held(false) {
             // A hold was told to the node: its end is not a click.

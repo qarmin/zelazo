@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use zelazo_app::{App, Driven, Modifiers, TextMetrics};
+use zelazo_app::{App, Driven, EventData, Modifiers, TextMetrics};
 use zelazo_ir::{Code, NodeKey, Severity};
 use zelazo_layout::{Layout, Point, Rect};
 use zelazo_raster_cpu::{CpuRenderer, Frame};
@@ -101,6 +101,8 @@ pub struct HarnessCore {
     pub(crate) height: u32,
     /// Physical pixels per unit of layout.
     pub(crate) scale: f32,
+    /// What the system covers at the edges of the window, in physical pixels (`set_safe_area`).
+    pub(crate) safe_area: zelazo_ir::Edges<f32>,
     pub(crate) text: SharedText,
     pub(crate) renderer: CpuRenderer,
     pub(crate) assets: HarnessAssets,
@@ -125,6 +127,8 @@ pub struct HarnessCore {
     /// A drag of the pointer scrolls (see `Harness::drag_scrolls`), and the press that may be doing so.
     pub(crate) drag_scroll: bool,
     pub(crate) pan: Option<crate::pan::Panning>,
+    /// The `PointerDown` of a finger that may still pan: told to its node only when the finger lifts as a tap.
+    pub(crate) late_down: Option<(NodeKey, EventData)>,
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
     /// A box that just stopped moving under the pointer, and until when a tap on it only lands on it.
@@ -175,6 +179,7 @@ impl HarnessCore {
             width: 800,
             height: 600,
             scale: 1.0,
+            safe_area: zelazo_ir::Edges::all(0.0),
             renderer: CpuRenderer::new(text.clone()),
             text,
             assets: HarnessAssets {
@@ -194,6 +199,7 @@ impl HarnessCore {
             bar_grab: None,
             drag_scroll: false,
             pan: None,
+            late_down: None,
             flight: None,
             calm: None,
             overshoot: None,
@@ -238,6 +244,17 @@ impl HarnessCore {
             self.rendered = None;
             self.dirty = true;
         }
+    }
+
+    /// Tells the application that its window gained or lost the keyboard focus (`App::window_focused`).
+    pub fn set_window_focused(&mut self, focused: bool) {
+        self.dirty |= self.runtime.set_window_focused(focused);
+    }
+
+    /// Tells the application what the system covers at the edges of the window, in physical pixels (`ViewCx::safe_area`
+    /// gets it in units of layout).
+    pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) {
+        self.safe_area = area;
     }
 
     /// The window as on a display with `scale` physical pixels per unit of layout: the frame keeps its size in
@@ -302,6 +319,13 @@ impl HarnessCore {
     /// How the CPU renderer scales video frames: a window on a CPU too slow for bilinear sampling picks nearest.
     pub fn set_video_scaling(&mut self, scaling: zelazo_raster_cpu::VideoScaling) {
         self.renderer.set_video_scaling(scaling);
+        self.rendered = None;
+        self.dirty = true;
+    }
+
+    /// The SIMD level the CPU renderer rasterizes with; the reference level unless a window opts into the fastest.
+    pub fn set_simd(&mut self, simd: zelazo_raster_cpu::SimdLevel) {
+        self.renderer.set_simd(simd);
         self.rendered = None;
         self.dirty = true;
     }
@@ -471,6 +495,13 @@ impl HarnessCore {
             self.dirty |= self
                 .runtime
                 .set_window_size(self.width as f32 / scale, self.height as f32 / scale);
+            let area = self.safe_area;
+            self.dirty |= self.runtime.set_safe_area(zelazo_ir::Edges {
+                top: area.top / scale,
+                right: area.right / scale,
+                bottom: area.bottom / scale,
+                left: area.left / scale,
+            });
         }
         if self.flight.is_some() {
             self.fly()?;

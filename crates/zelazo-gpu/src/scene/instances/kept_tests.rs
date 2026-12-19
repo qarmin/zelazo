@@ -53,6 +53,7 @@ fn random_command(random: &mut Random) -> Arc<Command> {
         4 => Op::Image {
             rect,
             source: ["a", "b", "nope"][random.below(3)].to_owned(),
+            fit: zelazo_ir::MediaFit::Fill,
             tint: Color::white(),
             sampling: zelazo_ir::Sampling::Linear,
         },

@@ -34,6 +34,10 @@ pub struct NodeLayout {
     pub bars: Size<bool>,
     /// The node's layer raised to the highest layer of its ancestors.
     pub layer: Layer,
+    /// How many ancestors of the node (itself too) float in a layer no higher than that of what holds them (a popup
+    /// list in a dialog): within one layer these are painted after what does not float, so the list is not covered by
+    /// the dialog's later rows.
+    pub lift: u8,
     pub visible: bool,
     /// Paints something that hides what is below it (a fill, an image, a video or a canvas).
     pub opaque: bool,

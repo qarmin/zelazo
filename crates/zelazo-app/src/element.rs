@@ -286,6 +286,13 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// Changes the style the element already has (a widget's typography and colors stay), where `style` replaces it.
+    #[must_use]
+    pub fn style_with(mut self, change: impl FnOnce(Style) -> Style) -> Self {
+        self.node.style = change(std::mem::take(&mut self.node.style));
+        self
+    }
+
     /// The pointer's shape over this element and everything in it that does not choose its own.
     #[must_use]
     pub fn cursor(mut self, cursor: Cursor) -> Self {
@@ -461,7 +468,7 @@ impl<Msg: Clone> Element<Msg> {
 fn check<Msg>(root: &Node, handlers: &Handlers<Msg>) -> Diagnostics {
     let mut found = Diagnostics::default();
     root.visit(|node, path| {
-        for kind in node.listens.iter() {
+        for kind in node.listens.iter().filter(|kind| *kind != EventKind::WheelZoom) {
             if !handlers.contains_key(&(node.key.clone(), kind)) {
                 let message = format!("the node listens for {kind:?} but the view gives it no message for it");
                 found.push(

@@ -1,11 +1,9 @@
 //! What the screen shows and how it changes over time: `tree`, `diff`, `wait`, `sample`.
 
-use std::{
-    collections::HashSet,
-    time::{Duration, Instant},
-};
+use std::{collections::HashSet, time::Duration};
 
 use serde_json::json;
+use web_time::Instant;
 use zelazo_app::App;
 use zelazo_test::{HarnessError, Selector, StripRecorder, TapeRecorder, TreeDump, TreeFilter};
 

@@ -1,12 +1,14 @@
 //! Messages applied to the application: from tasks, the inbox and events, and the effects their updates ask for.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use web_time::Instant;
 use zelazo_ir::{Code, Diagnostic};
 use zelazo_theme::ThemeChoice;
 
 use super::{App, Delivered, MAX_SETTLE_ROUNDS, Runtime};
 use crate::{
+    Task,
     inbox::Inbox,
     log::Source,
     task::Effect,
@@ -93,7 +95,7 @@ impl<A: App> Runtime<A> {
         self.show(theme);
     }
 
-    fn show(&mut self, theme: Option<ThemeChoice>) {
+    pub(super) fn show(&mut self, theme: Option<ThemeChoice>) {
         match theme {
             Some(theme) => self.set_theme_choice(theme),
             None => self.rebuild(),
@@ -104,6 +106,11 @@ impl<A: App> Runtime<A> {
     pub(super) fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
         self.log.push(self.clock.now_ms(), source, msg.clone());
         let task = crate::hot::update(&mut self.app, msg);
+        self.run_task(task)
+    }
+
+    /// Runs what a task asks for: its effects at once, its jobs on the executor; returns the theme an effect asked for.
+    pub(super) fn run_task(&mut self, task: Task<A::Msg>) -> Option<ThemeChoice> {
         let (jobs, effects) = task.into_parts();
         let mut theme = None;
         for effect in effects {
@@ -130,6 +137,8 @@ impl<A: App> Runtime<A> {
                 Effect::SetZoom(factor) => self.zoom = Some(factor),
                 Effect::Notify { title, body } => self.platform.notify(&title, &body),
                 Effect::PlaySound(sound) => self.platform.play_sound(sound),
+                Effect::Haptic(haptic) => self.platform.haptic(haptic),
+                Effect::ShareText(text) => self.platform.share_text(&text),
                 Effect::Stream(work) => {
                     let sender = self.inbox.sender();
                     self.executor.spawn(Box::new(move || work(sender)));

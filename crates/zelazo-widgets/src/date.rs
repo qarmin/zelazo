@@ -108,8 +108,8 @@ impl Date {
 
     /// The date of today in UTC, from the system clock.
     pub fn today_utc() -> Self {
-        let seconds = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let seconds = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
         Self::from_days((seconds / 86_400) as i64)
     }

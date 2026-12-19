@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Role, Size, State, Token,
+    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Role, Size, State, Token,
     tokens::{color, radius},
 };
 
@@ -110,8 +110,11 @@ impl Tabs<'_> {
             .named(self.key.to_owned())
             .layout(LayoutStyle {
                 gap: self.cx.space(Space::Xs),
+                // A row wider than its room (a phone in portrait) is a band moved by a drag instead of cut off.
+                overflow_x: Overflow::ScrollHidden,
                 ..LayoutStyle::default()
             })
+            .drag_scrolls(None)
             .with_children(tab_row)
     }
 

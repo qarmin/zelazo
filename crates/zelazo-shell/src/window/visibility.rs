@@ -3,8 +3,9 @@
 //! shows, for nobody. Its minimized state is read from the window manager instead: when the focus changes, when the
 //! window is exposed again, and at most once a second while frames are drawn.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use web_time::Instant;
 use winit::window::Window;
 use zelazo_app::App;
 

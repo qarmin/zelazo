@@ -7,8 +7,10 @@ use std::{
         mpsc,
     },
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
+
+use web_time::Instant;
 
 use crate::task::Job;
 
@@ -46,11 +48,15 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 /// Runs jobs on the caller's thread when `poll` is called, in the order they were spawned: tests and replays are deterministic.
 pub struct InlineExecutor<Msg> {
     queue: VecDeque<Job<Msg>>,
+    waker: Option<Waker>,
 }
 
 impl<Msg> Default for InlineExecutor<Msg> {
     fn default() -> Self {
-        Self { queue: VecDeque::new() }
+        Self {
+            queue: VecDeque::new(),
+            waker: None,
+        }
     }
 }
 
@@ -58,11 +64,23 @@ impl<Msg> InlineExecutor<Msg> {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// An executor that calls `waker` for every spawned job, so a window loop without threads (the browser) comes back
+    /// to `poll` and runs it.
+    pub fn with_waker(waker: Waker) -> Self {
+        Self {
+            queue: VecDeque::new(),
+            waker: Some(waker),
+        }
+    }
 }
 
 impl<Msg> Executor<Msg> for InlineExecutor<Msg> {
     fn spawn(&mut self, job: Job<Msg>) {
         self.queue.push_back(job);
+        if let Some(wake) = &self.waker {
+            wake();
+        }
     }
 
     fn poll(&mut self) -> Vec<Completed<Msg>> {
@@ -185,6 +203,19 @@ mod tests {
 
     fn job<Msg: Send + 'static>(work: impl FnOnce() -> Msg + Send + 'static) -> Job<Msg> {
         Box::new(work)
+    }
+
+    #[test]
+    fn inline_with_a_waker_wakes_for_every_spawned_job_and_still_runs_them_on_poll() {
+        let woken = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&woken);
+        let mut executor = InlineExecutor::with_waker(Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+        executor.spawn(job(|| 1));
+        executor.spawn(job(|| 2));
+        assert_eq!(woken.load(Ordering::SeqCst), 2);
+        assert_eq!(executor.poll(), vec![Ok(1), Ok(2)]);
     }
 
     #[test]

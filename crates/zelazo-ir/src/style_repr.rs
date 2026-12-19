@@ -44,6 +44,9 @@ pub struct Effects {
     /// Hovered and pressed together with the nearest ancestor that hears the pointer: the box of a checkbox, the
     /// track of a slider.
     pub part: bool,
+    /// Never lit by the pointer (no `-hover` or `-pressed` colors) although it listens to it: the frame of a list whose
+    /// rows are lit instead.
+    pub steady: bool,
     /// Drawn moved and scaled against its box, with its subtree.
     pub transform: Option<Transform>,
     /// Where a node with a motion of its own is drawn when it appears, moving from there to its `transform`.
@@ -78,6 +81,7 @@ static NO_EFFECTS: Effects = Effects {
     focus_ring: None,
     shown: None,
     part: false,
+    steady: false,
     transform: None,
     enter: None,
     travels: false,
@@ -171,6 +175,8 @@ pub(crate) struct StyleRepr {
     shown: Option<Shown>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     part: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    steady: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     transform: Option<Transform>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -211,6 +217,7 @@ impl From<StyleRepr> for Style {
                 focus_ring: repr.focus_ring,
                 shown: repr.shown,
                 part: repr.part,
+                steady: repr.steady,
                 transform: repr.transform,
                 enter: repr.enter,
                 travels: repr.travels,
@@ -249,6 +256,7 @@ impl From<Style> for StyleRepr {
             focus_ring: effects.focus_ring,
             shown: effects.shown,
             part: effects.part,
+            steady: effects.steady,
             transform: effects.transform,
             enter: effects.enter,
             travels: effects.travels,

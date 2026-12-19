@@ -1,5 +1,6 @@
-use std::{collections::HashMap, sync::Arc, time::Instant};
+use std::{collections::HashMap, sync::Arc};
 
+use web_time::Instant;
 use zelazo_app::App;
 use zelazo_gpu::PixelRect;
 use zelazo_scene::{Assets, Command, DisplayList, Op, Rgba8Image};
@@ -240,6 +241,7 @@ mod tests {
                 Op::Image {
                     rect,
                     source: "photo".to_owned(),
+                    fit: zelazo_ir::MediaFit::Fill,
                     tint: zelazo_theme::Color::white(),
                     sampling: zelazo_ir::Sampling::Linear,
                 },
@@ -251,6 +253,7 @@ mod tests {
                     source: "missing".to_owned(),
                     fit: zelazo_ir::MediaFit::Fill,
                     tint: Color::white(),
+                    sampling: zelazo_ir::Sampling::Linear,
                 },
             ),
             command(
@@ -264,6 +267,7 @@ mod tests {
                         Op::Image {
                             rect,
                             source: "turned".to_owned(),
+                            fit: zelazo_ir::MediaFit::Fill,
                             tint: Color::white(),
                             sampling: zelazo_ir::Sampling::Linear,
                         },

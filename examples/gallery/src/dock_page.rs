@@ -48,9 +48,16 @@ impl Gallery {
                 "Drag tabs between groups or out of the dock into a window, close them with x, drag the dividers; View, \
                  Reset the layout brings them back",
             ),
-            dock(cx, "dock", &self.dock, (780.0, 400.0), title, content, Msg::Dock),
+            dock(cx, "dock", &self.dock, dock_size(cx), title, content, Msg::Dock),
         ]
     }
+}
+
+const DOCK_WIDTH: f32 = 780.0;
+const DOCK_HEIGHT: f32 = 400.0;
+
+fn dock_size(cx: &ViewCx) -> (f32, f32) {
+    (crate::fit::width(cx, DOCK_WIDTH), DOCK_HEIGHT)
 }
 
 /// The window of an undocked panel: the panel's content, filling it.

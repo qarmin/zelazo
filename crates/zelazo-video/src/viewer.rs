@@ -1,4 +1,6 @@
-use std::{collections::BTreeMap, time::Instant};
+use std::collections::BTreeMap;
+
+use web_time::Instant;
 
 use crate::{
     hub::{Presented, Videos},

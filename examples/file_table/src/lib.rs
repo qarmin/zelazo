@@ -53,6 +53,8 @@ pub struct FileTable {
     /// Where each entry falls among all by path, and by type then path once sorted by type: sorting compares no
     /// strings.
     ranks: Ranks,
+    /// Bytes of the whole listing, summed once per scan: the status line is built in every scrolled frame.
+    total_size: u64,
     pub scanning: bool,
     pub opened: Option<String>,
 }
@@ -77,6 +79,7 @@ impl FileTable {
             tree_rows: Vec::new(),
             order: Vec::new(),
             ranks: Ranks::default(),
+            total_size: 0,
             scanning: false,
             opened: None,
         }
@@ -138,11 +141,10 @@ impl FileTable {
         if self.scanning {
             return format!("Scanning {}...", self.describe_source());
         }
-        let total: u64 = self.listing.entries.iter().map(|entry| entry.size).sum();
         let mut status = format!(
             "{} files, {} in {}",
             self.listing.entries.len(),
-            human_size(total),
+            human_size(self.total_size),
             self.describe_source()
         );
         if self.listing.unreadable > 0 {
@@ -206,6 +208,7 @@ impl App for FileTable {
                 self.scanning = false;
                 self.top = folders(&listing, &self.describe_source());
                 self.ranks = Ranks::of(&listing.entries);
+                self.total_size = listing.entries.iter().map(|entry| entry.size).sum();
                 self.listing = listing;
                 self.tree_rows = folder_rows(&self.top, &self.tree.expanded);
                 if self.tree.selected_row(&self.tree_rows).is_none() {

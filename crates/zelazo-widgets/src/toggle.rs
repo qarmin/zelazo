@@ -6,7 +6,12 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use crate::style::{STOCK_MARK, boxed, colored, px};
+use crate::style::{STOCK_MARK, boxed, colored, mark_ring, px};
+
+/// Room for the focus ring that runs round the mark, which is drawn just outside it.
+const RING_PADDING: (f32, f32) = (0.0, 2.0);
+/// A switch's track is as high as its row, so its ring needs room above and below as well.
+const SWITCH_RING_PADDING: f32 = 1.0;
 
 const CHECK_WIDTH: f32 = 2.0;
 /// The Material 3 check mark in a `STOCK_MARK` box: the center lines of its short and long stroke.
@@ -17,6 +22,7 @@ pub(crate) fn row_layout(cx: &ViewCx) -> LayoutStyle {
     LayoutStyle {
         gap: cx.space(Space::Sm),
         align_items: Align::Center,
+        padding: Edges::symmetric(RING_PADDING.0, RING_PADDING.1),
         ..LayoutStyle::default()
     }
 }
@@ -110,6 +116,7 @@ impl Checkbox<'_> {
                 ..check_state(self.checked)
             })
             .layout(row_layout(self.cx))
+            .style(mark_ring())
             .with_children([mark_box, label])
     }
 
@@ -150,7 +157,9 @@ impl Switch<'_> {
             (true, false) => (color::ACCENT, color::ON_ACCENT),
             (false, false) => (color::SURFACE_VARIANT, color::ON_SURFACE_MUTED),
             (true, true) => (color::BORDER, color::ON_SURFACE_MUTED),
-            (false, true) => (color::SURFACE_VARIANT, color::BORDER),
+            // The theme turns a disabled node's `on_surface` into its muted `-disabled` color; `border` there would
+            // become the track's own color and the thumb would vanish.
+            (false, true) => (color::SURFACE_VARIANT, color::ON_SURFACE),
         };
         let justify = if self.on { Justify::End } else { Justify::Start };
         let sizes = self.cx.controls();
@@ -179,7 +188,11 @@ impl Switch<'_> {
                 disabled: self.disabled,
                 ..check_state(self.on)
             })
-            .layout(row_layout(self.cx))
+            .layout(LayoutStyle {
+                padding: Edges::symmetric(SWITCH_RING_PADDING, RING_PADDING.1),
+                ..row_layout(self.cx)
+            })
+            .style(mark_ring())
             .with_children([track, label])
     }
 

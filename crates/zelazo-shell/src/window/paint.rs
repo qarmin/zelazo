@@ -1,10 +1,8 @@
 //! From the session to the painter: the frame the window owes, and what the painter did with it.
 
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
 
+use web_time::Instant;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use zelazo_app::App;
 
@@ -32,6 +30,10 @@ impl<A: App> Handler<A> {
         let Some(gfx) = &mut self.gfx else {
             return Ok(None);
         };
+        // A browser canvas has no size until the page has laid it out; its first `Resized` event comes soon after.
+        if gfx.size.0 == 0 || gfx.size.1 == 0 {
+            return Ok(None);
+        }
         let frame = frame::build(&mut self.session, gfx.on_gpu, gfx.size, self.stale, &mut self.spare)?;
         if let Some(Frame {
             content: Content::Scene { media, .. },
@@ -55,13 +57,17 @@ impl<A: App> Handler<A> {
                     PhysicalSize::new(caret.width, caret.height),
                 );
             }
+            #[cfg(target_family = "wasm")]
+            if let Some(input) = &self.web_input {
+                input.set_area(ime.map(|caret| (caret, gfx.window.scale_factor())));
+            }
             self.ime = ime;
         }
-        if let Some(factor) = self.session.harness_mut().runtime_mut().take_zoom() {
+        if let Some(factor) = self.session.harness_mut().take_zoom() {
             self.session.set_zoom(factor);
             self.stale = true;
         }
-        if let Some(title) = self.session.harness_mut().runtime_mut().take_title() {
+        if let Some(title) = self.session.harness_mut().take_title() {
             gfx.window.set_title(&title);
         }
         if frame.is_some() {

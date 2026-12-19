@@ -11,6 +11,7 @@ use zelazo_app::Sound;
 const SOUND_THEME_DIRECTORY: &str = "/usr/share/sounds/freedesktop/stereo";
 const SOUND_EXTENSION: &str = "oga";
 
+#[cfg(not(target_os = "android"))]
 pub(crate) fn notify(title: &str, body: &str) {
     if cfg!(target_os = "linux") {
         run_detached(Command::new("notify-send").args(["--app-name=zelazo", "--", title, body]));
@@ -39,6 +40,7 @@ pub(crate) fn play_sound(sound: Sound) {
     });
 }
 
+#[cfg(not(target_os = "android"))]
 fn run_detached(command: &mut Command) {
     let Ok(mut child) = command
         .stdin(Stdio::null())

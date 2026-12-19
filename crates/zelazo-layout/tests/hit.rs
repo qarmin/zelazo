@@ -56,3 +56,17 @@ fn a_popup_hides_its_own_ancestors_and_a_tooltip_hides_nothing() {
     assert_eq!(chain(&layout, 10.0, 55.0), ["tip", "item", "popup"]);
     assert_eq!(chain(&layout, 10.0, 10.0), ["tip", "field", "root"]);
 }
+
+#[test]
+fn a_popup_in_a_dialog_is_above_the_rows_of_the_dialog_that_come_after_it() {
+    let list = absolute("list", 0.0, 40.0, 100.0, 100.0)
+        .layer(Layer::Popup)
+        .child(absolute("item", 0.0, 0.0, 100.0, 20.0));
+    let combo = absolute("combo", 0.0, 0.0, 100.0, 40.0).child(list);
+    let later = absolute("later", 0.0, 50.0, 100.0, 40.0);
+    let dialog = absolute("dialog", 0.0, 0.0, 400.0, 300.0)
+        .layer(Layer::Modal)
+        .with_children([combo, later]);
+    let layout = lay(&Node::container("root").with_children([dialog]));
+    assert_eq!(chain(&layout, 10.0, 50.0).first(), Some(&"item"));
+}

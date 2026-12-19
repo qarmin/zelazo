@@ -3,8 +3,7 @@
 //! another window trades that window's state in, makes it the harness's active window, is handled as the main
 //! window's would be, and trades back.
 
-use std::time::Instant;
-
+use web_time::Instant;
 use winit::{event::WindowEvent, event_loop::ActiveEventLoop};
 use zelazo_app::App;
 use zelazo_ir::{Cursor, WindowId};
@@ -147,6 +146,14 @@ impl<A: App> Handler<A> {
             proxy: Reporter {
                 proxy: self.proxy.clone(),
                 window: id,
+            },
+            identity: crate::identity::Identity {
+                icon: self.options.icon.as_ref(),
+                app_id: self.options.app_id.as_deref(),
+                min_size: None,
+                position: None,
+                monitor: None,
+                unscaled: self.options.unscaled,
             },
         };
         let mut gfx = match Gfx::new(event_loop, opening) {

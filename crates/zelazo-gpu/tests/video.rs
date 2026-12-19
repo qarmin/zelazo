@@ -74,6 +74,7 @@ fn video(rect: Rect, source: &str) -> Command {
             source: source.to_owned(),
             fit: zelazo_ir::MediaFit::Fill,
             tint: Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         },
     )
 }
@@ -159,6 +160,7 @@ fn a_fitted_frame_is_placed_as_the_cpu_places_it() {
                 source: "camera".to_owned(),
                 fit,
                 tint: Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
             },
         )
     };

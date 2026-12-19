@@ -320,14 +320,18 @@ impl CpuRenderer {
             Op::Image {
                 rect,
                 source,
+                fit,
                 tint,
                 sampling,
             } => {
-                let drawn = (rect.width, rect.height);
-                let image = (pass.assets.image(source)).map(|image| self.levels.drawn(source, image, drawn, *sampling));
+                let image = pass.assets.image(source).map(|image| {
+                    let [_, _, width, height] =
+                        fit.place([rect.x, rect.y, rect.width, rect.height], (image.width, image.height));
+                    self.levels.drawn(source, image, (width, height), *sampling)
+                });
                 draw_media(
                     surface,
-                    (*rect, *tint, MediaFit::Fill, *sampling),
+                    (*rect, *tint, *fit, *sampling),
                     image.as_deref().map(Pixels::of_image).as_ref(),
                     (command, Some(&mut self.pictures)),
                     pass,
@@ -338,20 +342,22 @@ impl CpuRenderer {
                 source,
                 fit,
                 tint,
+                sampling,
             } => {
                 let frame = pass.assets.video_frame(source);
                 if frame.is_none() && pass.assets.video_waiting(source) {
                     return;
                 }
-                if let (VideoScaling::Nearest, Some(frame), true) =
-                    (self.video_scaling, frame.as_deref(), tint.is_white())
+                let nearest = self.video_scaling == VideoScaling::Nearest || *sampling == Sampling::Nearest;
+                if let (true, Some(frame), true) = (nearest, frame.as_deref(), tint.is_white())
                     && draw_nearest(surface, (*rect, *fit), frame, &mut self.scaled_video)
                 {
                     return;
                 }
-                let level = frame
-                    .as_deref()
-                    .map_or(0, |frame| video_level(frame, (rect.width, rect.height)));
+                let level = match (*sampling, frame.as_deref()) {
+                    (Sampling::Linear, Some(frame)) => video_level(frame, (rect.width, rect.height)),
+                    _ => 0,
+                };
                 let leveled = frame.as_deref().and_then(|frame| frame.level_rgba8(level));
                 let pixels = match (frame.as_deref(), leveled.as_deref()) {
                     (Some(frame), Some(data)) => Some(Pixels::of_video_level(frame, level, data)),
@@ -359,7 +365,7 @@ impl CpuRenderer {
                 };
                 draw_media(
                     surface,
-                    (*rect, *tint, *fit, Sampling::Linear),
+                    (*rect, *tint, *fit, *sampling),
                     pixels.as_ref(),
                     (command, None),
                     pass,

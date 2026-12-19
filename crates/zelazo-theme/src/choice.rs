@@ -10,6 +10,9 @@ pub enum ThemeChoice {
         light: Box<Theme>,
         dark: Box<Theme>,
     },
+    /// The choice inside, with the colors that follow the accent derived from the system's accent color while it
+    /// has one (`Theme::with_accent`).
+    FollowAccent(Box<Self>),
 }
 
 impl ThemeChoice {
@@ -20,8 +23,30 @@ impl ThemeChoice {
         }
     }
 
+    /// This choice, painted with the system's accent color whenever the system has one.
+    #[must_use]
+    pub fn following_accent(self) -> Self {
+        match self {
+            Self::FollowAccent(_) => self,
+            other => Self::FollowAccent(Box::new(other)),
+        }
+    }
+
+    pub fn follows_accent(&self) -> bool {
+        matches!(self, Self::FollowAccent(_))
+    }
+
+    pub fn follows_scheme(&self) -> bool {
+        match self {
+            Self::Fixed(_) => false,
+            Self::System { .. } => true,
+            Self::FollowAccent(inner) => inner.follows_scheme(),
+        }
+    }
+
     pub fn pick(&self, scheme: Option<Scheme>) -> &Theme {
         match (self, scheme) {
+            (Self::FollowAccent(inner), _) => inner.pick(scheme),
             (Self::Fixed(theme), _) => theme,
             (Self::System { light, .. }, Some(Scheme::Light)) => light,
             (Self::System { dark, .. }, _) => dark,
