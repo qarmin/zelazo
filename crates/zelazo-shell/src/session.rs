@@ -166,11 +166,12 @@ impl<A: App> Session<A> {
             let result = self.server.harness_mut().scroll_at(x, y, dx, dy);
             self.settle(result);
         }
-        if let Some(((x, y), scale)) = self.fingers.take_pinch() {
-            let result = self
-                .server
-                .harness_mut()
-                .pinch(zelazo_test::Selector::Point(x, y), scale);
+        if let Some(step) = self.fingers.take_pinch() {
+            let result = self.server.harness_mut().pinch_turn(
+                zelazo_test::Selector::Point(step.at.0, step.at.1),
+                step.scale,
+                step.rotation,
+            );
             self.settle(result);
         }
         self.server.harness_mut()

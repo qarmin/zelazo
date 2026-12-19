@@ -66,6 +66,7 @@ impl<A: App> Handler<A> {
                 self.session.wheel(dx, dy);
             }
             WindowEvent::PinchGesture { delta, .. } if delta.is_finite() => self.session.touchpad_pinch(delta as f32),
+            WindowEvent::RotationGesture { delta, .. } if delta.is_finite() => self.session.touchpad_rotation(delta),
             WindowEvent::Touch(touch) => {
                 let at = (touch.location.x as f32, touch.location.y as f32);
                 self.session.touch(touch.id, touch.phase.into(), at, now);

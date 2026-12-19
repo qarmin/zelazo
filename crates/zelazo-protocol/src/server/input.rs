@@ -102,7 +102,11 @@ impl<A: App> Server<A> {
                     .drop_files(Selector::from(target), paths)
                     .map(|_| message(None))?
             }
-            InputDto::Pinch { target, scale } => message(self.harness.pinch(Selector::from(target), scale)?),
+            InputDto::Pinch {
+                target,
+                scale,
+                rotation,
+            } => message(self.harness.pinch_turn(Selector::from(target), scale, rotation)?),
             InputDto::Hover { target } => self.harness.hover(Selector::from(target)).map(|()| message(None))?,
             InputDto::PressDown { target } => self
                 .harness

@@ -200,6 +200,21 @@ impl<A: App> Harness<A> {
         typed_option::<A>(self.core.double_click(selector))
     }
 
+    /// See [`crate::HarnessCore::rotate`].
+    pub fn rotate(&mut self, selector: impl Into<Selector>, rotation: f32) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.rotate(selector, rotation))
+    }
+
+    /// See [`crate::HarnessCore::pinch_turn`].
+    pub fn pinch_turn(
+        &mut self,
+        selector: impl Into<Selector>,
+        scale: f32,
+        rotation: f32,
+    ) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.pinch_turn(selector, scale, rotation))
+    }
+
     /// See [`crate::HarnessCore::pinch`].
     pub fn pinch(&mut self, selector: impl Into<Selector>, scale: f32) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.pinch(selector, scale))

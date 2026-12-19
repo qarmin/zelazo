@@ -122,12 +122,14 @@ pub struct PointerPress {
 
 /// A step of a zoom gesture: two fingers spread (`scale` above 1) or pinched since the last step, a touchpad pinch, or
 /// the wheel turned with Ctrl. `x` and `y` are the point it zooms around, relative to the node's top-left corner, as
-/// in [`PointerPress`].
+/// in [`PointerPress`]. `rotation` is how far the two fingers or a touchpad turned since the last step, in radians,
+/// positive clockwise on the screen (0 for the wheel and for a step that only zoomed).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pinch {
     pub x: f32,
     pub y: f32,
     pub scale: f32,
+    pub rotation: f32,
     pub width: f32,
     pub height: f32,
 }

@@ -140,3 +140,60 @@ fn a_zoom_view_that_asked_for_it_zooms_with_the_plain_wheel_and_scrolls_with_ctr
     );
     assert!((session.harness().app().zoom.zoom() - 2.0).abs() < 1e-4);
 }
+
+#[derive(Default)]
+struct Dial {
+    turned: f32,
+    zoomed: f32,
+}
+
+impl App for Dial {
+    type Msg = zelazo_app::Pinch;
+
+    fn update(&mut self, step: zelazo_app::Pinch) -> Task<zelazo_app::Pinch> {
+        self.turned += step.rotation;
+        self.zoomed += step.scale.log2();
+        Task::none()
+    }
+
+    fn view(&self, _cx: &ViewCx) -> Element<zelazo_app::Pinch> {
+        Element::container("root").child(Element::container("dial").on_pinch(|step| step).layout(LayoutStyle {
+            size: Size {
+                width: Dimension::Px(200.0),
+                height: Dimension::Px(100.0),
+            },
+            ..LayoutStyle::default()
+        }))
+    }
+}
+
+#[test]
+fn two_fingers_and_a_touchpad_turn_a_node_clockwise() {
+    let mut session = Session::new(Server::new(Harness::new(Dial::default()).size(300, 200)));
+    session.paint().expect("a frame");
+    let rect = session.harness_mut().rect("dial").expect("laid out");
+    let (x, y) = (rect.x, rect.y);
+    session.touch(1, Finger::Down, (x + 60.0, y + 50.0), 100);
+    session.touch(2, Finger::Down, (x + 140.0, y + 50.0), 110);
+    // The second finger swings from the right of the first to below it: a quarter turn clockwise on the screen.
+    session.touch(2, Finger::Moved, (x + 60.0, y + 90.0), 120);
+    session.paint().expect("a frame");
+    let app = session.harness().app();
+    assert!(
+        (app.turned - std::f32::consts::FRAC_PI_2).abs() < 1e-4,
+        "turned {}",
+        app.turned
+    );
+    assert!(
+        (app.zoomed + 1.0).abs() < 1e-4,
+        "the distance went from 80 to 40: a halving too"
+    );
+    session.touch(2, Finger::Up, (x + 60.0, y + 90.0), 130);
+    session.touch(1, Finger::Up, (x + 60.0, y + 50.0), 140);
+
+    session.pointer_moved(x + 100.0, y + 50.0);
+    session.touchpad_rotation(-90.0);
+    session.paint().expect("a frame");
+    let turned = session.harness().app().turned;
+    assert!(turned.abs() < 1e-4, "a quarter back the other way: {turned}");
+}

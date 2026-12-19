@@ -99,7 +99,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `PopupWindow` with `close-policy` | A node on `Layer::Popup` with `on_press_outside(Msg::Close)`; `context_menu(cx, key, items)` and `MenuItem` for menus, `dropdown` for combo lists |
 | `ContextMenuArea`, `MenuBar` | `on_context_menu(\|press\| Msg::Menu(press))` plus `context_menu`; `menu_bar` is drawn by the application, not the system's |
 | `DragArea`, `DropArea` | `on_drag`, `on_drop`, `on_files` (files dropped in from outside); `selection_band` for a rubber band; outgoing files are missing |
-| `SwipeGestureHandler`, `ScaleRotateGestureHandler` | `drag_pages`, `on_slide`, `on_pinch`; rotation gesture is missing |
+| `SwipeGestureHandler`, `ScaleRotateGestureHandler` | `drag_pages`, `on_slide`, `on_pinch` (`Pinch::rotation` is the turn of two fingers or a touchpad in radians, clockwise) |
 | Long press with dead zone (Cedinia) | `on_hold(\|hold\| ..)` (`Hold::Started` after 500 ms, `Repeat`, `Released`; a release after the hold is no click) |
 
 ### Look, translations, animation
