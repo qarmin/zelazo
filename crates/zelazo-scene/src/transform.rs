@@ -327,6 +327,7 @@ impl Op {
                 color: *color,
                 turning: turning.map(|turning| Turning {
                     center: point(turning.center),
+                    width: turning.width * factor,
                     ..turning
                 }),
             },

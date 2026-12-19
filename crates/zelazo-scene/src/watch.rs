@@ -112,6 +112,7 @@ mod tests {
                 color: Color::rgb(0, 0, 0),
                 turning: Some(Turning {
                     center: [2.0, 2.0],
+                    width: 4.0,
                     spin: Spin::new(1000, 8),
                 }),
             }

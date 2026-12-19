@@ -158,6 +158,8 @@ pub enum Op {
 #[serde(deny_unknown_fields)]
 pub struct Turning {
     pub center: [f32; 2],
+    /// Width of the node's box, the way a sliding line travels.
+    pub width: f32,
     pub spin: Spin,
 }
 
@@ -427,10 +429,17 @@ impl Op {
                     hasher.float(*length);
                 }
                 hasher.tag(u8::from(turning.is_some()));
-                if let Some(Turning { center: [x, y], spin }) = turning {
+                if let Some(Turning {
+                    center: [x, y],
+                    width,
+                    spin,
+                }) = turning
+                {
                     hasher
                         .float(*x)
                         .float(*y)
+                        .float(*width)
+                        .tag(u8::from(spin.slide))
                         .number(spin.turn_ms.get())
                         .number(u32::from(spin.steps.get()));
                 }

@@ -68,7 +68,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `ComboBox` | `dropdown(cx, key, name, &options, DropdownState, width, on_input)`; Krokiet draws its own `widgets/src/combo.rs` to match Slint |
 | `LineEdit`, `TextEdit` | `text_input(cx, key, name, value).placeholder(..).build().on_input(f)` (at least `width_chars(20)` wide), `text_area` |
 | `SpinBox`, `Slider` | `spin_box`, `slider(key, name, value, range)` |
-| `ProgressIndicator`, `Spinner` | `progress_bar(key, name, 0.0..=1.0)`, `spinner`; an indeterminate bar is missing (`TODO.md`) |
+| `ProgressIndicator`, `Spinner` | `progress_bar(key, name, 0.0..=1.0)`, `spinner`, `indeterminate_bar(key, name)` (a segment sliding along the bar on the window's clock) |
 | `TabWidget` | `tabs(..)` (`.bar(map)` for a bar only, `.closable_bar`), `pager` |
 | `GroupBox`, `Dialog` | `group_box`, `dialog(cx, key, title, body)`, `dialog_with_width`, `dialog_buttons` with `ButtonOrder` |
 | `ScrollView`, `Flickable` | A container with `LayoutStyle::overflow_y: Overflow::Scroll`; `.drag_scrolls(None)` makes the mouse and touch drag it with kinetic glide; `ViewCx::scroll(key)` reads the offset, `scroll_to(request, y)` sets it |
@@ -159,7 +159,6 @@ A port judged by what the user sees (Krokiet) treats the theme as a file of the 
 | `.slint` DSL, designer, live preview of the DSL | No DSL (a DSL as another IR source is possible later, decision 3) | `just dev` hot reload, `--screen ID --png`, theme live reload |
 | Native menu bar, system palette as values | `menu_bar` is drawn by the app; `ViewCx` has the scheme only | `Os::current()`, `Task::follow_system_theme` |
 | `StyledText` (selectable rich text) | `rich_text` flows words as nodes: no selection across words | none yet (`TODO.md`) |
-| Indeterminate `ProgressIndicator` | Missing | `spinner`, or a bar stepped by a timer (Krokiet steps a sliding segment every 33 ms by a message) |
 | `Image.image-fit` | `Style::fit` on `Element::image` and `Element::video` (`Fill`, `Contain`, `Cover`) | - |
 | Window icon, application id (desktop file), minimum window size, start position | `WindowOptions::{icon (WindowIcon::new(rgba, w, h)), app_id, min_size, position}` (Wayland `app_id`, X11 class; Wayland ignores `position`) | a tray icon is missing; the window size is saved by `on_close` and restored through the first `window_resized` (`krokiet_zelazo/src/host.rs`) |
 | Dragging files out of the window | `on_files` only receives | file clipboard (`Task::copy_files_to_clipboard`), no cut flag |

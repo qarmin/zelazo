@@ -504,6 +504,7 @@ fn content_op(
                 color,
                 turning: line.spin.map(|spin| Turning {
                     center: [rect.x + rect.width / 2.0, rect.y + rect.height / 2.0],
+                    width: rect.width,
                     spin,
                 }),
             })

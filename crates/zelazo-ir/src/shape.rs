@@ -97,6 +97,10 @@ pub fn strokes<'a, T>(points: &'a [T], breaks: &'a [u32]) -> impl Iterator<Item 
 pub struct Spin {
     pub turn_ms: NonZeroU32,
     pub steps: NonZeroU16,
+    /// Not a turn but a pass: the line moves from outside the left edge of the node's box to outside its right edge
+    /// in `turn_ms` (the sliding segment of an indeterminate bar), the angle of a step being its fraction of 360.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub slide: bool,
 }
 
 impl Spin {
@@ -111,7 +115,14 @@ impl Spin {
                 Some(steps) => steps,
                 None => NonZeroU16::MIN,
             },
+            slide: false,
         }
+    }
+
+    /// A pass along the node's box every `turn_ms` in `steps` jumps; see [`Spin::slide`].
+    pub const fn sliding(turn_ms: u32, steps: u16) -> Self {
+        let spin = Self::new(turn_ms, steps);
+        Self { slide: true, ..spin }
     }
 
     /// The angle in degrees at `now_ms`, and when the next step starts.
@@ -198,7 +209,7 @@ impl Polyline {
             .collect()
     }
 
-    /// Turning about the center of the node's box, see [`Spin`].
+    /// Turning about the center of the node's box, or sliding across it, see [`Spin`].
     #[must_use]
     pub fn spinning(mut self, spin: Spin) -> Self {
         self.spin = Some(spin);

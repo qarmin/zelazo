@@ -72,7 +72,7 @@ pub use menu::{MenuItem, context_menu};
 pub use menu_bar::{Menu, MenuBarInput, MenuBarState, menu_bar};
 pub use pager::{Pager, pager, pager_pages_key};
 pub use picture::picture_box;
-pub use progress::{progress_bar, spinner};
+pub use progress::{indeterminate_bar, progress_bar, spinner};
 pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
 pub use rich_text::{Span, rich_text};
 pub use row_heights::RowHeights;
