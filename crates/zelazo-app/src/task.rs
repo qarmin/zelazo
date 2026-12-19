@@ -44,6 +44,10 @@ pub enum Effect<Msg> {
     },
     /// A short sound of the desktop's sound theme.
     PlaySound(crate::Sound),
+    /// Touch feedback of the device.
+    Haptic(crate::Haptic),
+    /// The text goes to the share sheet.
+    ShareText(String),
     /// Work on the executor that sends messages while it runs and ends in one more (see `Task::stream`).
     Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
 }
@@ -129,6 +133,16 @@ impl<Msg: Send + 'static> Task<Msg> {
         }
     }
 
+    /// Switches to a [`ThemeChoice`](crate::ThemeChoice), for example `ThemeChoice::system(light, dark).following_accent()`:
+    /// the theme follows the system's dark mode and accent color, now and whenever they change, until another
+    /// `set_theme`.
+    pub fn set_theme_choice(choice: crate::ThemeChoice) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::SetTheme(Box::new(choice))],
+        }
+    }
+
     /// Work for the executor that sends many messages while it runs (progress, batches of results) through the
     /// sender, and returns the last one when it ends. The runtime delivers what was sent before that final message,
     /// in order.
@@ -190,6 +204,22 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::PlaySound(sound)],
+        }
+    }
+
+    /// Touch feedback: a tick or a buzz of the device's vibration motor. Best effort: silent on a desktop.
+    pub fn haptic(haptic: crate::Haptic) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Haptic(haptic)],
+        }
+    }
+
+    /// Offers `text` to other apps through the system's share sheet. Best effort: nothing on a desktop.
+    pub fn share_text(text: impl Into<String>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::ShareText(text.into())],
         }
     }
 
@@ -327,6 +357,8 @@ impl<Msg: Send + 'static> Task<Msg> {
                 Effect::SetZoom(factor) => Effect::SetZoom(factor),
                 Effect::Notify { title, body } => Effect::Notify { title, body },
                 Effect::PlaySound(sound) => Effect::PlaySound(sound),
+                Effect::Haptic(haptic) => Effect::Haptic(haptic),
+                Effect::ShareText(text) => Effect::ShareText(text),
                 Effect::Stream(work) => {
                     let change = Arc::clone(&change);
                     let back = Arc::clone(&change);
@@ -428,6 +460,8 @@ mod tests {
                 Effect::SetZoom(factor) => format!("zoom {factor}"),
                 Effect::Notify { title, .. } => format!("notify {title}"),
                 Effect::PlaySound(sound) => format!("sound {sound:?}"),
+                Effect::Haptic(haptic) => format!("haptic {haptic:?}"),
+                Effect::ShareText(text) => format!("share {text}"),
             })
             .collect();
         assert_eq!(

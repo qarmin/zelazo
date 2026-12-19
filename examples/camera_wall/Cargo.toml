@@ -13,7 +13,7 @@ name = "camera_wall"
 path = "src/main.rs"
 
 [dependencies]
-imagia = { version = "0.2.0", default-features = false, features = ["jpeg"] }
+imagia = { version = "0.3.0", default-features = false, features = ["jpeg"] }
 thiserror = "2.0.21"
 zelazo-app = { path = "../../crates/zelazo-app", version = "0.1.0" }
 zelazo-ir = { path = "../../crates/zelazo-ir", version = "0.1.0" }

@@ -266,6 +266,7 @@ impl Digest {
             direction,
             backdrop_blur,
             theme,
+            steady,
         } = &**effects;
         for token in [variant, elevation, motion] {
             self.token(token.as_ref());
@@ -280,6 +281,7 @@ impl Digest {
             shown.map_or(u8::MAX, Shown::bits),
         ]);
         self.tag(sampling.map_or(u8::MAX, crate::Sampling::bits) ^ u8::from(*travels) << 7);
+        self.tag(u8::from(*steady));
         self.tag(direction.map_or(u8::MAX, |direction| direction as u8));
         self.word(text.map_or(u64::MAX, |placement| u64::from(placement.bits())));
         for corner in corners.iter().flat_map(crate::Corners::each) {

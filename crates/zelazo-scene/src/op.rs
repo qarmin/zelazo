@@ -79,6 +79,8 @@ pub enum Op {
     Image {
         rect: Rect,
         source: String,
+        #[serde(default, skip_serializing_if = "is_fill")]
+        fit: MediaFit,
         #[serde(default = "Color::white", skip_serializing_if = "Color::is_white")]
         tint: Color,
         /// How the picture is sampled when it is drawn at another size than its own.
@@ -94,6 +96,9 @@ pub enum Op {
         fit: MediaFit,
         #[serde(default = "Color::white", skip_serializing_if = "Color::is_white")]
         tint: Color,
+        /// How a frame is sampled when it is drawn at another size than its own.
+        #[serde(default, skip_serializing_if = "Sampling::is_linear")]
+        sampling: Sampling,
     },
     Canvas {
         rect: Rect,
@@ -153,6 +158,8 @@ pub enum Op {
 #[serde(deny_unknown_fields)]
 pub struct Turning {
     pub center: [f32; 2],
+    /// Width of the node's box, the way a sliding line travels.
+    pub width: f32,
     pub spin: Spin,
 }
 
@@ -341,15 +348,29 @@ impl Op {
             Self::Image {
                 rect,
                 source,
+                fit,
                 tint,
                 sampling,
-            } => hasher.tag(4).rect(*rect).text(source).color(*tint).tag(sampling.bits()),
+            } => hasher
+                .tag(4)
+                .rect(*rect)
+                .text(source)
+                .tag(fit.bits())
+                .color(*tint)
+                .tag(sampling.bits()),
             Self::Video {
                 rect,
                 source,
                 fit,
                 tint,
-            } => hasher.tag(5).rect(*rect).text(source).tag(fit.bits()).color(*tint),
+                sampling,
+            } => hasher
+                .tag(5)
+                .rect(*rect)
+                .text(source)
+                .tag(fit.bits())
+                .color(*tint)
+                .tag(sampling.bits()),
             Self::Canvas { rect, source, tint } => hasher.tag(6).rect(*rect).text(source).color(*tint),
             Self::Gradient {
                 rect,
@@ -408,10 +429,17 @@ impl Op {
                     hasher.float(*length);
                 }
                 hasher.tag(u8::from(turning.is_some()));
-                if let Some(Turning { center: [x, y], spin }) = turning {
+                if let Some(Turning {
+                    center: [x, y],
+                    width,
+                    spin,
+                }) = turning
+                {
                     hasher
                         .float(*x)
                         .float(*y)
+                        .float(*width)
+                        .tag(u8::from(spin.slide))
                         .number(spin.turn_ms.get())
                         .number(u32::from(spin.steps.get()));
                 }

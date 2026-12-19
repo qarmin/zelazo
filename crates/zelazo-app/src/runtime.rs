@@ -39,6 +39,13 @@ pub trait App: 'static {
 
     fn view(&self, cx: &ViewCx) -> Element<Self::Msg>;
 
+    /// The task to run once when the application starts (open the file given on the command line, read the settings),
+    /// before the first frame; its answers arrive as messages like those of any other task. Not run when a recorded
+    /// log is replayed, which holds the answers already.
+    fn init(&mut self) -> Task<Self::Msg> {
+        Task::none()
+    }
+
     /// The windows to keep open besides the main one, each built by `window_view`; asked after every update. A window
     /// the list drops is closed, one it adds is opened.
     fn windows(&self) -> Vec<WindowSpec> {
@@ -56,6 +63,14 @@ pub trait App: 'static {
     /// way.
     fn window_resized(&self, width: f32, height: f32) -> Option<Self::Msg> {
         let _ = (width, height);
+        None
+    }
+
+    /// The main window gained or lost the keyboard focus: the message that tells the application, or `None`. After a
+    /// system dialog (the permission question of Android) the window gets its focus back, so this is where an
+    /// application asks again what the dialog may have changed.
+    fn window_focused(&self, focused: bool) -> Option<Self::Msg> {
+        let _ = focused;
         None
     }
 
@@ -206,7 +221,13 @@ impl<A: App> Runtime<A> {
             zoom: None,
             replaying,
         };
-        runtime.rebuild();
+        if replaying {
+            runtime.rebuild();
+        } else {
+            let task = runtime.app.init();
+            let theme = runtime.run_task(task);
+            runtime.show(theme);
+        }
         runtime
     }
 
@@ -434,6 +455,33 @@ impl<A: App> Runtime<A> {
                 self.rebuild();
             }
             None => {}
+        }
+        true
+    }
+
+    /// Tells the runtime that the main window gained or lost the focus (see [`App::window_focused`]). Returns whether a
+    /// message was sent.
+    pub fn set_window_focused(&mut self, focused: bool) -> bool {
+        let Some(msg) = self.app.window_focused(focused) else {
+            return false;
+        };
+        self.send(msg);
+        true
+    }
+
+    /// Tells the runtime what the system covers at the edges of the main window, in units of layout (see
+    /// [`ViewCx::safe_area`]). A view that read it is built again. Returns whether anything changed.
+    pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
+        if !self.cx.set_safe_area(area) {
+            return false;
+        }
+        // An on-screen keyboard that came up after the focus did covers the focused field: reveal it again.
+        if self.ui.focus.is_some() {
+            self.ui.focus_moves += 1;
+        }
+        if self.cx.reads_window_size() {
+            self.cx.forget_memos();
+            self.rebuild();
         }
         true
     }

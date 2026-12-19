@@ -155,7 +155,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
     let theme = match common.theme {
         None => Builtin::Dark,
         Some(cli::ThemeArg::Builtin(which)) => which,
-        Some(cli::ThemeArg::System | cli::ThemeArg::File(_)) => {
+        Some(cli::ThemeArg::System | cli::ThemeArg::SystemAccent | cli::ThemeArg::File(_)) => {
             return Err(CliError::Usage(
                 "a screen state is pictured in a built-in theme; --theme takes dark, light or neon here".to_owned(),
             ));

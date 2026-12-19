@@ -192,3 +192,24 @@ fn a_tab_reaches_the_tree_once_not_every_row() {
         Some("files-row-0")
     );
 }
+
+#[test]
+fn the_pointer_over_the_tree_lights_the_row_and_not_the_frame() {
+    use zelazo_scene::{Op, Part};
+
+    let frame_fill = |h: &mut Harness<Browser>| {
+        let (list, _) = h.display_list().expect("a display list");
+        list.commands
+            .iter()
+            .find_map(|command| match command.op {
+                Op::Fill { color, .. } if command.key.as_str() == "files" && command.part == Part::Fill => Some(color),
+                _ => None,
+            })
+            .expect("the frame has a fill")
+    };
+    let mut h = harness();
+    let before = frame_fill(&mut h);
+    let row = node(&h.tree().unwrap(), "files-row-1").rect;
+    h.hover(Selector::Point(row.x + 40.0, row.y + 4.0)).unwrap();
+    assert_eq!(frame_fill(&mut h), before);
+}

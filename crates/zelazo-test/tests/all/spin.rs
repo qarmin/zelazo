@@ -10,6 +10,7 @@ use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Polyline, Size, Spin, Style};
 use zelazo_scene::Op;
 use zelazo_test::{Channel, Harness, Tape, TapeChange, Tolerance};
+use zelazo_widgets::indeterminate_bar;
 
 struct Spinner {
     views: Arc<AtomicUsize>,
@@ -183,5 +184,59 @@ fn a_view_reads_whether_the_screen_is_still_and_is_built_again_when_that_changes
     h.set_still(true);
     assert_eq!(h.text("state").as_deref(), Some("still"));
     assert!(h.runtime().is_still());
+    h.assert_clean();
+}
+
+struct Scanning;
+
+impl App for Scanning {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        Element::container("root").child(indeterminate_bar("scan", "Scanning").layout(LayoutStyle {
+            size: Size {
+                width: Dimension::Px(100.0),
+                height: Dimension::Px(8.0),
+            },
+            ..LayoutStyle::default()
+        }))
+    }
+}
+
+fn segment_span(h: &mut Harness<Scanning>) -> (f32, f32) {
+    let (list, _) = h.display_list().expect("a display list");
+    list.commands
+        .iter()
+        .find_map(|command| match &command.op {
+            Op::Polyline { .. } if command.key.as_str() == "scan-segment" => {
+                let rect = command.op.rect();
+                Some((rect.x, rect.x + rect.width))
+            }
+            _ => None,
+        })
+        .expect("the segment")
+}
+
+#[test]
+fn an_indeterminate_bar_slides_its_segment_through_the_bar_on_the_clock() {
+    let mut h = Harness::new(Scanning).size(100, 8);
+    let start = h.clock().now_ms();
+    let pass_start = start - start % 1400;
+    h.clock().set(pass_start + 1400);
+    let (_, right) = segment_span(&mut h);
+    assert!(right <= 0.5, "the pass starts outside the left edge: {right}");
+    h.clock().set(pass_start + 2100 + 20);
+    let (left, right) = segment_span(&mut h);
+    assert!(
+        left > 0.0 && right < 100.0,
+        "halfway it is inside the bar: {left}..{right}"
+    );
+    h.clock().set(pass_start + 2800 - 20);
+    let (left, _) = segment_span(&mut h);
+    assert!(left > 90.0, "the pass ends at the right edge: {left}");
     h.assert_clean();
 }

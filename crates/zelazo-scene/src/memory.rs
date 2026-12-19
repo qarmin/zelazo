@@ -388,7 +388,9 @@ impl Frame<'_> {
             kept.order
                 .get(position)
                 .and_then(|&index| nodes.get(index))
-                .is_some_and(|other| other.layer == node.layer && is_under(nodes, node.index, other.index))
+                .is_some_and(|other| {
+                    (other.layer, other.lift) == (node.layer, node.lift) && is_under(nodes, node.index, other.index)
+                })
         };
         let (mut low, mut high) = (node.z, kept.order.len());
         while low < high {

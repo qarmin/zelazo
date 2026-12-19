@@ -1,7 +1,7 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Display, Edges, FlexDirection, Grid, LayoutStyle, Role, Track,
-    tokens::{color, elevation, radius},
+    Align, Dimension, Display, Edges, FlexDirection, Grid, LayoutStyle, NodeKey, Role, Style, Track,
+    tokens::{color, elevation, radius, typography},
 };
 
 use crate::style::{boxed, token};
@@ -71,6 +71,37 @@ pub fn card<Msg>(cx: &ViewCx, key: &str, children: impl IntoIterator<Item = Elem
         .with_children(children)
 }
 
+/// A titled frame around related controls, flat (no fill or shadow) so it can sit inside a card: the title is the
+/// group's accessible name, and the children are stacked under it.
+pub fn group_box<Msg>(
+    cx: &ViewCx,
+    key: &str,
+    title: &str,
+    children: impl IntoIterator<Item = Element<Msg>>,
+) -> Element<Msg> {
+    let heading = Element::text(NodeKey::joined(key, "-title"), title.to_owned()).style(Style {
+        foreground: Some(token(color::ON_SURFACE_MUTED)),
+        typography: Some(token(typography::CAPTION)),
+        ..Style::default()
+    });
+    let layout = LayoutStyle {
+        direction: FlexDirection::Column,
+        gap: cx.space(Space::Sm),
+        padding: Edges::all(cx.space(Space::Md)),
+        ..LayoutStyle::default()
+    };
+    Element::container(key)
+        .named(title.to_owned())
+        .layout(layout)
+        .style(Style {
+            border: Some(token(color::BORDER)),
+            radius: Some(token(radius::MD)),
+            ..Style::default()
+        })
+        .child(heading)
+        .with_children(children)
+}
+
 /// Takes all the space the siblings leave, pushing them apart (for example a button to the right edge of a row).
 pub fn spacer<Msg>(key: &str) -> Element<Msg> {
     Element::container(key).layout(LayoutStyle {
@@ -96,6 +127,15 @@ pub fn separator<Msg>(key: &str) -> Element<Msg> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_group_box_is_named_by_its_title_and_holds_the_title_first() {
+        let cx = ViewCx::default();
+        let built = group_box::<u8>(&cx, "g", "Options", [Element::text("a", "x")]).build();
+        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+        assert_eq!(built.node.name, Some("Options".into()));
+        assert_eq!(built.node.children.len(), 2);
+    }
+
     use zelazo_ir::{Node, NodeKey};
 
     use super::*;

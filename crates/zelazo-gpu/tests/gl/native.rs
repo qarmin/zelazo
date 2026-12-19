@@ -181,6 +181,7 @@ fn an_rgba_texture_is_copied_and_textures_that_do_not_fit_are_dropped_for_a_down
             source: source.to_owned(),
             fit: MediaFit::Fill,
             tint: Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         };
         Command::new(NodeKey::new(source), Part::Fill, None, op)
     };
@@ -302,6 +303,7 @@ fn the_application_draws_into_its_texture_and_what_it_leaves_bound_does_not_reac
             source: source.to_owned(),
             fit: MediaFit::Fill,
             tint: Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         };
         Command::new(NodeKey::new(source), Part::Fill, None, op)
     };
@@ -403,6 +405,7 @@ fn a_frame_drawn_from_the_applications_textures_is_let_go_once_the_stream_moves_
         source: "stream".to_owned(),
         fit: MediaFit::Fill,
         tint: Color::white(),
+        sampling: zelazo_ir::Sampling::Linear,
     };
     let list = DisplayList::from_iter(vec![Command::new(NodeKey::new("stream"), Part::Fill, None, op)]);
     for mut bench in benches() {

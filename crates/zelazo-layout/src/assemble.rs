@@ -257,21 +257,21 @@ fn index_keys(nodes: &[NodeLayout]) -> FxHashMap<NodeKey, usize> {
     by_key
 }
 
-/// Visible nodes sorted by layer, then document order; the rank is stored as `z`, zero for the hidden ones.
+/// Visible nodes sorted by layer, then by how much they float within it, then document order; the rank is stored as `z`, zero for the hidden ones.
 fn rank_paint_order(nodes: &mut [NodeLayout]) -> Vec<usize> {
-    let mut order: Vec<(Layer, usize)> = nodes
+    let mut order: Vec<(Layer, u8, usize)> = nodes
         .iter()
         .filter(|node| node.visible)
-        .map(|node| (node.layer, node.index))
+        .map(|node| (node.layer, node.lift, node.index))
         .collect();
     order.sort();
     for node in nodes.iter_mut() {
         node.z = 0;
     }
-    for (rank, &(_, index)) in order.iter().enumerate() {
+    for (rank, &(_, _, index)) in order.iter().enumerate() {
         if let Some(node) = nodes.get_mut(index) {
             node.z = rank + 1;
         }
     }
-    order.into_iter().map(|(_, index)| index).collect()
+    order.into_iter().map(|(_, _, index)| index).collect()
 }

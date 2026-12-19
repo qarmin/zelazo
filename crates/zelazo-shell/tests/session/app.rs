@@ -1,7 +1,9 @@
 //! The page every session test drives: buttons, a field and a list that scrolls.
 
-use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Role, Size, Style};
+use std::sync::Arc;
+
+use zelazo_app::{App, Element, Handler, Task, ViewCx};
+use zelazo_ir::{Dimension, Edges, EventKind, FlexDirection, LayoutStyle, Overflow, Role, Size, Style};
 use zelazo_protocol::Server;
 use zelazo_shell::Session;
 use zelazo_test::Harness;
@@ -14,6 +16,7 @@ pub(crate) enum Msg {
     Name(String),
     Slow,
     Done(u32),
+    Picked(usize),
 }
 
 #[derive(Default)]
@@ -22,6 +25,7 @@ pub(crate) struct Page {
     pub(crate) opened: u32,
     pub(crate) name: String,
     pub(crate) done: Option<u32>,
+    pub(crate) picked: Option<usize>,
 }
 
 impl App for Page {
@@ -34,6 +38,7 @@ impl App for Page {
             Msg::Name(name) => self.name = name,
             Msg::Slow => return Task::run(|| Msg::Done(7)),
             Msg::Done(value) => self.done = Some(value),
+            Msg::Picked(row) => self.picked = Some(row),
         }
         Task::none()
     }
@@ -51,10 +56,16 @@ impl App for Page {
                 ..LayoutStyle::default()
             })
             .with_children((0..8).map(|i| {
-                Element::text(format!("row{i}"), format!("Row {i}")).layout(LayoutStyle {
-                    shrink: 0.0,
-                    ..LayoutStyle::default()
-                })
+                Element::new(format!("row{i}"), Role::Group)
+                    .child(Element::text(format!("row{i}-label"), format!("Row {i}")))
+                    .layout(LayoutStyle {
+                        shrink: 0.0,
+                        ..LayoutStyle::default()
+                    })
+                    .on_event(
+                        Handler::Map(Arc::new(move |_| Some(Msg::Picked(i)))),
+                        EventKind::PointerDown,
+                    )
             }));
         Element::container("root")
             .layout(LayoutStyle {

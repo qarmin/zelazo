@@ -12,6 +12,21 @@ impl HarnessCore {
     /// point. Returns the message of the node that heard it, `None` when no node there listens for pinches. Each step
     /// looks for its node in a frame laid out after the step before, so a scroll that step asked for is in place.
     pub fn pinch(&mut self, selector: impl Into<Selector>, scale: f32) -> Result<Option<AnyMsg>, HarnessError> {
+        self.pinch_turn(selector, scale, 0.0)
+    }
+
+    /// One step of a rotate gesture by `rotation` radians (positive clockwise): [`Self::pinch`] with a turn and no zoom.
+    pub fn rotate(&mut self, selector: impl Into<Selector>, rotation: f32) -> Result<Option<AnyMsg>, HarnessError> {
+        self.pinch_turn(selector, 1.0, rotation)
+    }
+
+    /// One step of a gesture that zooms by `scale` and turns by `rotation` radians at once, as two fingers do.
+    pub fn pinch_turn(
+        &mut self,
+        selector: impl Into<Selector>,
+        scale: f32,
+        rotation: f32,
+    ) -> Result<Option<AnyMsg>, HarnessError> {
         let (x, y) = self.window_point(selector.into())?;
         let point = Point { x, y };
         let Some(key) = self.pinch_listener(point)? else {
@@ -22,6 +37,7 @@ impl HarnessCore {
             x,
             y,
             scale,
+            rotation,
             width,
             height,
         };
@@ -33,6 +49,18 @@ impl HarnessCore {
     /// Whether a node at this window point listens for pinches: where Ctrl and the wheel zoom instead of scrolling.
     pub fn pinches_at(&mut self, x: f32, y: f32) -> bool {
         self.pinch_listener(Point { x, y }).ok().flatten().is_some()
+    }
+
+    /// Whether the node under this window point asks for the plain wheel to zoom (`Element::wheel_zooms`) and for
+    /// Ctrl + wheel to scroll.
+    pub fn wheel_zooms_at(&mut self, x: f32, y: f32) -> bool {
+        let Ok(Some(key)) = self.pinch_listener(Point { x, y }) else {
+            return false;
+        };
+        self.runtime
+            .node()
+            .find(&key)
+            .is_some_and(|node| node.listens.contains(EventKind::WheelZoom))
     }
 
     fn pinch_listener(&mut self, point: Point) -> Result<Option<NodeKey>, HarnessError> {

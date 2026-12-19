@@ -84,14 +84,16 @@ lint-noformat: fix-noformat
 [group('fix')]
 check: fix
     tools/timed.sh clippy cargo clippy --all-features --all-targets -- -D warnings
-    tools/timed.sh test cargo test --all-features --all-targets --no-fail-fast
+    tools/timed.sh test cargo nextest run --all-features --all-targets --no-fail-fast
+    tools/timed.sh test-doc cargo test --all-features --doc
     for manifest in examples/*/Cargo.toml; do just examples/smoke "$(basename "$(dirname "$manifest")")"; done
 
 ## test
 
 [group('test')]
 test:
-    tools/timed.sh test cargo test --all-features --all-targets
+    tools/timed.sh test cargo nextest run --all-features --all-targets --no-fail-fast
+    tools/timed.sh test-doc cargo test --all-features --doc
 
 # the API documentation, private items included, without a warning (broken or ambiguous links)
 [group('test')]
@@ -163,6 +165,38 @@ cross:
     tools/timed.sh cross-aarch64 cargo zigbuild --target aarch64-unknown-linux-gnu.2.28 --workspace
     tools/timed.sh cross-windows cargo check --target x86_64-pc-windows-gnu --workspace --all-targets
     tools/timed.sh cross-macos cargo check --target aarch64-apple-darwin --workspace --all-targets
+
+# the core and the shell's CPU renderer for the browser (`wasm32-unknown-unknown`); the shell needs `--no-default-features` there
+[group('cross')]
+cross-wasm:
+    tools/timed.sh cross-wasm cargo check --target wasm32-unknown-unknown -p zelazo-widgets -p zelazo-gpu
+    tools/timed.sh cross-wasm-shell cargo check --target wasm32-unknown-unknown -p zelazo-shell --no-default-features --features cpu,wgpu
+
+# the gallery as an APK on the connected Android device, or in the headless emulator when none is connected (`just android --emulator`); screenshot in tmp/screens/android.png
+[group('cross')]
+android *args:
+    tools/timed.sh android tools/android_run.sh {{args}}
+
+# the same, but starts the app and returns (screenshot in tmp/screens/android.png)
+[group('cross')]
+androidd *args:
+    tools/timed.sh androidd tools/android_run.sh --detach {{args}}
+
+# the gallery for the browser into tmp/web (index.html, wasm module and script); `web-build --release` for the optimised module
+[group('cross')]
+web-build *args:
+    tools/timed.sh web-build tools/web_build.sh {{args}}
+
+# serves tmp/web on http://localhost:8000 (build it first with `just web-build`)
+[group('cross')]
+web-serve:
+    python3 -m http.server 8000 --bind 127.0.0.1 --directory tmp/web
+
+# builds the gallery for the browser, loads it in headless Chromium (the CPU renderer, then wgpu on WebGL 2 and WebGPU), takes screenshots into tmp/screens/web_*.png and checks them
+[group('test')]
+web-test: web-build
+    tools/timed.sh web-test node tools/web_test.mjs tmp/web tmp/screens
+    tools/timed.sh web-test-gpu node tools/web_test_gpu.mjs tmp/web tmp/screens
 
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]

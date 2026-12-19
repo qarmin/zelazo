@@ -32,7 +32,9 @@ pub enum SimdLevel {
 impl SimdLevel {
     /// Every concrete level this machine can run, for tests that compare them.
     pub fn supported() -> Vec<Self> {
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
         let best = Level::new();
+        #[cfg_attr(not(any(target_arch = "x86_64", target_arch = "aarch64")), expect(unused_mut))]
         let mut levels = vec![Self::Scalar];
         #[cfg(target_arch = "x86_64")]
         {

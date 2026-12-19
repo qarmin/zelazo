@@ -83,6 +83,7 @@ fn media_with_pixels_is_a_textured_quad_and_media_without_the_placeholder() {
             Op::Image {
                 rect,
                 source: source.to_owned(),
+                fit: zelazo_ir::MediaFit::Fill,
                 tint: Color::white(),
                 sampling: zelazo_ir::Sampling::Linear,
             },
@@ -95,6 +96,7 @@ fn media_with_pixels_is_a_textured_quad_and_media_without_the_placeholder() {
             source: "b".to_owned(),
             fit: zelazo_ir::MediaFit::Fill,
             tint: zelazo_theme::Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         },
     );
     let (quads, stats) = built_quads(vec![image("nope"), image("a"), video]);
@@ -282,6 +284,7 @@ fn a_video_waiting_for_its_first_frame_is_no_quad_and_not_missing() {
                 source: source.to_owned(),
                 fit: zelazo_ir::MediaFit::Fill,
                 tint: zelazo_theme::Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
             },
         )
     };
@@ -301,6 +304,7 @@ fn a_covering_video_is_a_larger_picture_within_the_bounds_of_its_box() {
             source: "a".to_owned(),
             fit: zelazo_ir::MediaFit::Cover,
             tint: zelazo_theme::Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         },
     )]);
     let [quad] = quads.instances[..] else {
@@ -312,4 +316,62 @@ fn a_covering_video_is_a_larger_picture_within_the_bounds_of_its_box() {
         "the 4:3 picture is cut at the top and bottom"
     );
     assert_eq!(quad.bounds, [0.0, 0.0, 80.0, 40.0]);
+}
+
+struct Recording {
+    inner: Fake,
+    drawn: Vec<(f32, f32)>,
+}
+
+impl Resources for Recording {
+    fn glyph(&mut self, key: GlyphKey, face: &FontFace, size: f32) -> Result<Glyph, AtlasFull> {
+        self.inner.glyph(key, face, size)
+    }
+
+    fn triangles(&mut self, hash: u64, points: &[[f32; 2]]) -> std::sync::Arc<[Triangle]> {
+        self.inner.triangles(hash, points)
+    }
+
+    fn media(
+        &mut self,
+        kind: MediaKind,
+        source: &str,
+        sampling: zelazo_ir::Sampling,
+        drawn: (f32, f32),
+    ) -> Option<u32> {
+        self.drawn.push(drawn);
+        self.inner.media(kind, source, sampling, drawn)
+    }
+
+    fn media_size(&self, kind: MediaKind, source: &str, drawn: (f32, f32)) -> Option<(u32, u32)> {
+        self.inner.media_size(kind, source, drawn)
+    }
+}
+
+#[test]
+fn an_image_picks_its_level_from_the_picture_placed_by_its_fit() {
+    let image = |fit| {
+        command(
+            None,
+            Op::Image {
+                rect: Rect::new(0.0, 0.0, 40.0, 60.0),
+                source: "a".to_owned(),
+                fit,
+                tint: Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
+            },
+        )
+    };
+    let mut resources = Recording {
+        inner: Fake { full: false },
+        drawn: Vec::new(),
+    };
+    let list = DisplayList::from_iter(vec![
+        image(zelazo_ir::MediaFit::Fill),
+        image(zelazo_ir::MediaFit::Contain),
+        image(zelazo_ir::MediaFit::Cover),
+    ]);
+    build(&list, WINDOW, &SharedText::new(), &mut resources, &mut Quads::default()).unwrap();
+    // The fake picture is 8x6 in a 40x60 box: contained 40x30, covered 80x60.
+    assert_eq!(resources.drawn, [(40.0, 60.0), (40.0, 30.0), (80.0, 60.0)]);
 }

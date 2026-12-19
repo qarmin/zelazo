@@ -101,6 +101,25 @@ family = "sans"
 size = 14
 line_height = 20
 
+[type.strong]
+family = "sans"
+size = 14
+line_height = 20
+weight = 700
+
+[type.emphasis]
+family = "sans"
+size = 14
+line_height = 20
+italic = true
+
+[type.strong_emphasis]
+family = "sans"
+size = 14
+line_height = 20
+weight = 700
+italic = true
+
 [type.caption]
 family = "sans"
 size = 12

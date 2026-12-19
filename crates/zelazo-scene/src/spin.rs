@@ -17,7 +17,7 @@ pub(crate) fn turn_lines(list: &mut DisplayList, now_ms: u64) -> Option<u64> {
     let mut due: Option<u64> = None;
     for command in &mut list.commands {
         let Op::Polyline {
-            turning: Some(Turning { center, spin }),
+            turning: Some(Turning { center, width, spin }),
             ..
         } = command.op
         else {
@@ -25,11 +25,36 @@ pub(crate) fn turn_lines(list: &mut DisplayList, now_ms: u64) -> Option<u64> {
         };
         let (angle, next) = spin.at(now_ms);
         due = Some(due.map_or(next, |due| due.min(next)));
-        if angle != 0.0 {
-            *command = Arc::new(turned(command, center, angle));
-        }
+        let moved = if spin.slide {
+            slid(command, center[0] - width / 2.0, width, angle / 360.0)
+        } else if angle != 0.0 {
+            turned(command, center, angle)
+        } else {
+            continue;
+        };
+        *command = Arc::new(moved);
     }
     due
+}
+
+/// Moves the line by `fraction` of its pass: at 0 it is just outside the left edge of the box at `left`, at 1 just
+/// outside the right one.
+fn slid(command: &Command, left: f32, width: f32, fraction: f32) -> Command {
+    let mut op = command.op.clone();
+    if let Op::Polyline {
+        rect,
+        points,
+        width: stroke,
+        ..
+    } = &mut op
+    {
+        let shift = (left - (rect.x + rect.width)) + fraction * (width + rect.width);
+        for point in points.iter_mut() {
+            point[0] += shift;
+        }
+        *rect = polyline_bounds(points, *stroke);
+    }
+    rebuilt(command, op)
 }
 
 fn turned(command: &Command, [cx, cy]: [f32; 2], degrees: f32) -> Command {
@@ -45,9 +70,14 @@ fn turned(command: &Command, [cx, cy]: [f32; 2], degrees: f32) -> Command {
         }
         *rect = polyline_bounds(points, *width);
     }
-    let mut turned = Command::new(command.key.clone(), command.part, command.clip, op).rounded_clip(command.clip_radii);
-    turned.moved.clone_from(&command.moved);
-    turned
+    rebuilt(command, op)
+}
+
+fn rebuilt(command: &Command, op: Op) -> Command {
+    let mut rebuilt =
+        Command::new(command.key.clone(), command.part, command.clip, op).rounded_clip(command.clip_radii);
+    rebuilt.moved.clone_from(&command.moved);
+    rebuilt
 }
 
 #[cfg(test)]
@@ -102,6 +132,7 @@ mod tests {
     fn a_turning_line_is_turned_clockwise_about_its_center_and_another_is_left_as_it_is() {
         let center = Turning {
             center: [50.0, 50.0],
+            width: 100.0,
             spin: spin(1000, 4),
         };
         let mut still = line(None);
@@ -124,5 +155,32 @@ mod tests {
         let rect = quarter.commands[0].op.rect();
         assert!(rect.x > 85.0 && rect.y > 45.0, "{rect:?}");
         assert_ne!(quarter.commands[0].hash, kept.hash);
+    }
+
+    #[test]
+    fn a_sliding_line_passes_the_box_from_outside_its_left_edge_to_outside_its_right_one() {
+        let sliding = Turning {
+            center: [50.0, 50.0],
+            width: 100.0,
+            spin: Spin::sliding(1000, 4),
+        };
+        let mut start = line(Some(sliding));
+        assert_eq!(turn_lines(&mut start, 10), Some(250));
+        let first = start.commands[0].op.rect();
+        assert_eq!(
+            (first.x + first.width).round(),
+            0.0,
+            "at the start it is just outside the left edge"
+        );
+
+        let mut half = line(Some(sliding));
+        assert_eq!(turn_lines(&mut half, 510), Some(750));
+        let rect = half.commands[0].op.rect();
+        assert_eq!(
+            (rect.x + rect.width / 2.0).round(),
+            50.0,
+            "halfway it is in the middle of the box"
+        );
+        assert_eq!(points(&half), vec![[45.0, 10.0], [55.0, 10.0]]);
     }
 }

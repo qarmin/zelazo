@@ -1,8 +1,7 @@
 //! What reaches the window the handler works on: its winit events, the wake before the loop sleeps, and the events
 //! of the shell (finished tasks, control requests, reports of frames, accessibility).
 
-use std::time::Instant;
-
+use web_time::Instant;
 use winit::{
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow},
@@ -19,6 +18,8 @@ impl<A: App> Handler<A> {
         if let (Some(access), Some(gfx)) = (self.access.as_mut(), self.gfx.as_ref()) {
             access.process_event(&gfx.window, &event);
         }
+        self.cursor_deferred = cfg!(target_family = "wasm")
+            && matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. });
         match event {
             WindowEvent::CloseRequested => {
                 self.session.harness_mut().runtime_mut().close();
@@ -58,6 +59,7 @@ impl<A: App> Handler<A> {
             // Another monitor may refresh at another rate.
             WindowEvent::Moved(_) => self.follow_monitor(),
             WindowEvent::RedrawRequested => {
+                self.apply_cursor();
                 if self.window_hidden() {
                     self.check_minimized();
                 }
@@ -80,6 +82,8 @@ impl<A: App> Handler<A> {
     }
 
     pub(super) fn wait_for_what_comes(&mut self, event_loop: &ActiveEventLoop) {
+        self.update_safe_area();
+        self.update_system_bars();
         self.session.set_time(self.now_ms());
         // A turn of the wheel that moved nothing built a frame with nothing to show: no report releases its waiters.
         self.release_parked(!self.frame_coming());
@@ -116,6 +120,7 @@ impl<A: App> Handler<A> {
                 self.stale = true;
             }
             ShellEvent::Preference(Preference::Scheme(scheme)) => self.session.harness_mut().set_system_scheme(scheme),
+            ShellEvent::Preference(Preference::Accent(accent)) => self.session.harness_mut().set_system_accent(accent),
             ShellEvent::Preference(Preference::ReducedMotion(reduced)) => {
                 if crate::preferences::forced_reduced_motion().is_none() {
                     self.session.harness_mut().set_reduced_motion(reduced);
@@ -144,6 +149,14 @@ impl<A: App> Handler<A> {
                     access.handle(event.window_event, &mut self.session);
                 }
             }
+            #[cfg(all(target_family = "wasm", feature = "wgpu"))]
+            ShellEvent::PainterMade(_) => self.painter_made(event_loop),
+            #[cfg(target_family = "wasm")]
+            ShellEvent::WebText(super::web_input::WebText::Preedit(text, cursor)) => {
+                self.session.ime_preedit(&text, cursor)
+            }
+            #[cfg(target_family = "wasm")]
+            ShellEvent::WebText(super::web_input::WebText::Commit(text)) => self.session.ime_commit(&text),
             ShellEvent::Request(line, answer) => {
                 if self.gfx.as_ref().is_some_and(|gfx| gfx.link.busy()) {
                     self.waiting.push_back((line, answer));

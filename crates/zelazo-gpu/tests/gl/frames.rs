@@ -21,6 +21,7 @@ fn yuv_frames_converted_by_opengl_match_the_cpu_conversion() {
                 source: source.to_owned(),
                 fit,
                 tint: Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
             };
             at(source, None, op)
         };

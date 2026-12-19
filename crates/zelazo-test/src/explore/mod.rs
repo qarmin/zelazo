@@ -14,7 +14,7 @@ mod tour;
 use std::{
     collections::{HashMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use action::Done;
@@ -24,6 +24,7 @@ pub use plan::Explore;
 pub use report::{Evidence, ExploreReport, Step};
 pub use rules::{Problem, Rule};
 pub use shrink::{Shrunk, shrink, shrink_checked};
+use web_time::Instant;
 use zelazo_app::App;
 use zelazo_ir::{Code, NodeKey};
 

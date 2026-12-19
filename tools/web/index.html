@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zelazo gallery</title>
+<style>
+html, body { margin: 0; height: 100%; background: #202020; overflow: hidden; }
+#loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #f0f0f0; font: 16px sans-serif; }
+#loading::after { content: ""; width: 24px; height: 24px; margin-left: 12px; border-radius: 50%; border: 3px solid #f0f0f0; border-color: #f0f0f0 transparent; animation: turn 1.2s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+/* !important beats the size winit sets on the canvas, so the page's size is the window's size and a resize reaches the app. */
+canvas { display: block; width: 100vw !important; height: 100vh !important; }
+</style>
+</head>
+<body>
+<div id="loading">Loading</div>
+<script type="module">
+import init from "./zelazo_example_web_gallery.js";
+const loaded = () => document.getElementById("loading")?.remove();
+init().then(() => { loaded(); window.zelazoReady = true; }).catch((error) => {
+  // winit's event loop ends the start function with an exception on purpose; that is not a failure.
+  if (!String(error).includes("Using exceptions for control flow")) { console.error(error); window.zelazoError = String(error); }
+  else { loaded(); window.zelazoReady = true; }
+});
+</script>
+</body>
+</html>

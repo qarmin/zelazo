@@ -49,7 +49,7 @@ impl ZoomState {
 
 /// A box that shows its content larger, for a closer look at a camera picture or an image: the content is laid out at
 /// the box's size times the zoom and scrolled inside it (wheel, drag). Two fingers, a touchpad pinch or the wheel with
-/// Ctrl zoom around their point; a double press zooms in around the point pressed, and back out to the whole once
+/// Ctrl zoom around their point (`wheel_zooms` turns that round: the plain wheel zooms, Ctrl scrolls); a double press zooms in around the point pressed, and back out to the whole once
 /// zoomed in as far as allowed. With the focus on it, `+` and `-` zoom around the middle and `0` shows the whole. A
 /// video inside is drawn, and so decoded, at its zoomed size.
 pub struct ZoomView<'a> {
@@ -57,6 +57,7 @@ pub struct ZoomView<'a> {
     key: String,
     state: ZoomState,
     max: f32,
+    wheel_zooms: bool,
 }
 
 /// The view fills its parent; `content` fills the zoomed box.
@@ -66,6 +67,7 @@ pub fn zoom_view<'a>(cx: &'a ViewCx, key: impl Into<String>, state: &ZoomState) 
         key: key.into(),
         state: *state,
         max: MAX,
+        wheel_zooms: false,
     }
 }
 
@@ -93,6 +95,14 @@ impl ZoomView<'_> {
     #[must_use]
     pub fn max(mut self, max: f32) -> Self {
         self.max = max.max(1.0);
+        self
+    }
+
+    /// The plain wheel zooms around the pointer and the wheel with Ctrl scrolls, instead of the other way round: for
+    /// an image viewer.
+    #[must_use]
+    pub fn wheel_zooms(mut self) -> Self {
+        self.wheel_zooms = true;
         self
     }
 
@@ -177,6 +187,7 @@ impl ZoomView<'_> {
             .child(zoomed)
             .drag_scrolls(None)
             .on_pinch(move |pinch| map(to((from * pinch.scale).clamp(1.0, max), (pinch.x, pinch.y))));
+        let view = if self.wheel_zooms { view.wheel_zooms() } else { view };
         if self.state.request == 0 {
             return view;
         }

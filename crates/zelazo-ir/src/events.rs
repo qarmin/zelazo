@@ -50,10 +50,13 @@ pub enum EventKind {
     Visible,
     /// The middle button went down on the node or inside it, with the position.
     MiddlePress,
+    /// Not an event but a switch next to `Pinch`: the plain wheel zooms the node's pinch listener and the wheel with
+    /// Ctrl scrolls it, the other way round than by default. Needs no handler.
+    WheelZoom,
 }
 
 impl EventKind {
-    const ALL: [Self; 24] = [
+    const ALL: [Self; 25] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -78,6 +81,7 @@ impl EventKind {
         Self::Pinch,
         Self::Visible,
         Self::MiddlePress,
+        Self::WheelZoom,
     ];
 
     const fn bit(self) -> u32 {
@@ -108,6 +112,7 @@ impl EventKinds {
                 | EventKind::KeyUp.bit()
                 | EventKind::Files.bit()
                 | EventKind::Pinch.bit()
+                | EventKind::WheelZoom.bit()
                 | EventKind::Visible.bit())
             != 0
     }
@@ -120,6 +125,7 @@ impl EventKinds {
                 | EventKind::KeyUp.bit()
                 | EventKind::Files.bit()
                 | EventKind::Pinch.bit()
+                | EventKind::WheelZoom.bit()
                 | EventKind::Scroll.bit()
                 | EventKind::Visible.bit()
                 | EventKind::PressOutside.bit()

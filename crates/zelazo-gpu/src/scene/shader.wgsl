@@ -317,7 +317,8 @@ fn fs(in: Varyings) -> @location(0) vec4<f32> {
     // A clip with round corners (a menu's) cuts along them too.
     var rounded = 1.0;
     if any(in.clip_radii > vec4<f32>(0.0)) {
-        rounded = box_coverage(point, in.clip.xy, in.clip.zw - in.clip.xy, in.clip_radii);
+        // Not box_coverage: Vivante miscompiles its loop called a second time (EXTERNAL_DEPS.md EN-25).
+        rounded = clamp(0.5 - box_distance(point, in.clip.xy, in.clip.zw - in.clip.xy, in.clip_radii), 0.0, 1.0);
     }
     return color * (coverage * edges.x * edges.y * rounded);
 }

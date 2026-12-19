@@ -1,8 +1,14 @@
 use std::path::PathBuf;
 
-use zelazo_app::{MemoryPlatform, Platform, Sound};
+use zelazo_app::{Haptic, MemoryPlatform, Platform, Sound};
 
 use crate::control::Control;
+
+/// How long a `Haptic::Buzz` runs.
+#[cfg(target_os = "android")]
+const BUZZ_MS: u64 = 120;
+#[cfg(target_os = "android")]
+const CLIPBOARD_LABEL: &str = "zelazo";
 
 /// Which platform a window gives its application; `ZELAZO_PLATFORM=memory|system` wins over it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,9 +32,9 @@ pub struct SystemPlatform {
 }
 
 enum Desktop {
-    #[cfg(feature = "clipboard")]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
     Untried,
-    #[cfg(feature = "clipboard")]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
     Connected(arboard::Clipboard),
     Absent,
 }
@@ -36,9 +42,9 @@ enum Desktop {
 impl SystemPlatform {
     pub fn new() -> Self {
         Self {
-            #[cfg(feature = "clipboard")]
+            #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
             desktop: Desktop::Untried,
-            #[cfg(not(feature = "clipboard"))]
+            #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             desktop: Desktop::Absent,
             fallback: MemoryPlatform::default(),
         }
@@ -49,7 +55,7 @@ impl SystemPlatform {
         self.connected().is_some()
     }
 
-    #[cfg(feature = "clipboard")]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
     fn connected(&mut self) -> Option<&mut arboard::Clipboard> {
         if matches!(self.desktop, Desktop::Untried) {
             self.desktop = arboard::Clipboard::new().map_or(Desktop::Absent, Desktop::Connected);
@@ -60,8 +66,12 @@ impl SystemPlatform {
         }
     }
 
-    #[cfg(not(feature = "clipboard"))]
-    #[expect(clippy::unused_self, reason = "the same signature as with the clipboard")]
+    #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
+    #[expect(
+        clippy::unused_self,
+        clippy::needless_pass_by_ref_mut,
+        reason = "the same signature as with the clipboard"
+    )]
     fn connected(&mut self) -> Option<&mut ()> {
         None
     }
@@ -75,11 +85,20 @@ impl Default for SystemPlatform {
 
 impl Platform for SystemPlatform {
     fn clipboard_text(&mut self) -> Option<String> {
+        #[cfg(target_os = "android")]
+        match jni_high::android::clipboard::get_text() {
+            Ok(text) => return text.filter(|text| !text.is_empty()),
+            Err(error) => log::warn!("clipboard: {error}"),
+        }
+        #[cfg(target_family = "wasm")]
+        if let Some(text) = crate::web_clipboard::text() {
+            return Some(text).filter(|text| !text.is_empty());
+        }
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
-            #[cfg(feature = "clipboard")]
+            #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
             Some(system) => system.get_text().ok().filter(|text| !text.is_empty()),
-            #[cfg(not(feature = "clipboard"))]
+            #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             Some(()) => None,
             None => self.fallback.clipboard_text(),
         }
@@ -87,20 +106,20 @@ impl Platform for SystemPlatform {
 
     fn clipboard_files(&mut self) -> Vec<PathBuf> {
         match self.connected() {
-            #[cfg(feature = "clipboard")]
+            #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
             Some(system) => system.get().file_list().unwrap_or_default(),
-            #[cfg(not(feature = "clipboard"))]
+            #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             Some(()) => Vec::new(),
             None => self.fallback.clipboard_files(),
         }
     }
 
     fn set_clipboard_files(&mut self, files: &[PathBuf]) {
-        #[cfg(feature = "clipboard")]
+        #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
         let stored = self
             .connected()
             .is_some_and(|system| system.set().file_list(files).is_ok());
-        #[cfg(not(feature = "clipboard"))]
+        #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
         let stored = false;
         if !stored {
             self.fallback.set_clipboard_files(files);
@@ -108,6 +127,9 @@ impl Platform for SystemPlatform {
     }
 
     fn notify(&mut self, title: &str, body: &str) {
+        #[cfg(target_os = "android")]
+        crate::android_services::notify(title, body);
+        #[cfg(not(target_os = "android"))]
         crate::desktop_services::notify(title, body);
     }
 
@@ -115,10 +137,41 @@ impl Platform for SystemPlatform {
         crate::desktop_services::play_sound(sound);
     }
 
+    fn haptic(&mut self, haptic: Haptic) {
+        #[cfg(target_os = "android")]
+        {
+            let done = match haptic {
+                Haptic::Tick => jni_high::android::vibration::haptic_tick(),
+                Haptic::Buzz => jni_high::android::vibration::vibrate(BUZZ_MS),
+            };
+            if let Err(error) = done {
+                log::warn!("haptic: {error}");
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = haptic;
+    }
+
+    fn share_text(&mut self, text: &str) {
+        #[cfg(target_os = "android")]
+        if let Some(Err(error)) = Some(jni_high::android::share::text(None, text)) {
+            log::warn!("share: {error}");
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = text;
+    }
+
     fn set_clipboard_text(&mut self, text: &str) {
-        #[cfg(feature = "clipboard")]
+        #[cfg(target_family = "wasm")]
+        crate::web_clipboard::set_text(text);
+        #[cfg(target_os = "android")]
+        match jni_high::android::clipboard::set_text(CLIPBOARD_LABEL, text) {
+            Ok(()) => return,
+            Err(error) => log::warn!("clipboard: {error}"),
+        }
+        #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
-        #[cfg(not(feature = "clipboard"))]
+        #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
         let stored = false;
         if !stored {
             // The desktop refused, so from now on this process is the only place the text is.

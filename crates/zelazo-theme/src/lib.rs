@@ -1,3 +1,4 @@
+mod accent;
 mod assemble;
 mod choice;
 mod color;

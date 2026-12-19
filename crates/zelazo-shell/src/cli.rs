@@ -45,12 +45,16 @@ zelazo_ir::named_enum! {
     }
 }
 
-/// What `--theme` names: a built-in theme, `system` for the light or the dark one as the desktop prefers, or a theme
-/// file (a path ending in `.toml`), which a window loads again when it changes.
+const SYSTEM_THEME: &str = "system";
+const SYSTEM_ACCENT_THEME: &str = "system-accent";
+
+/// What `--theme` names: a built-in theme, `system` for the light or the dark one as the desktop prefers
+/// (`system-accent` also takes the desktop's accent color), or a theme file (a path ending in `.toml`), which a window loads again when it changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ThemeArg {
     Builtin(Builtin),
     System,
+    SystemAccent,
     File(PathBuf),
 }
 
@@ -58,14 +62,16 @@ impl FromStr for ThemeArg {
     type Err = UnknownName;
 
     fn from_str(text: &str) -> Result<Self, UnknownName> {
-        if text == "system" {
-            return Ok(Self::System);
+        match text {
+            SYSTEM_THEME => return Ok(Self::System),
+            SYSTEM_ACCENT_THEME => return Ok(Self::SystemAccent),
+            _ => {}
         }
         if text.ends_with(".toml") {
             return Ok(Self::File(PathBuf::from(text)));
         }
         text.parse().map(Self::Builtin).map_err(|mut unknown: UnknownName| {
-            unknown.known.push_str(", system or a .toml file");
+            unknown.known.push_str(", system, system-accent or a .toml file");
             unknown
         })
     }
@@ -76,6 +82,7 @@ impl ThemeArg {
         match self {
             Self::Builtin(which) => Ok(Theme::builtin(*which).into()),
             Self::System => Ok(ThemeChoice::system(Theme::light(), Theme::dark())),
+            Self::SystemAccent => Ok(ThemeChoice::system(Theme::light(), Theme::dark()).following_accent()),
             Self::File(path) => zelazo_theme::load_file(path)
                 .map(|loaded| loaded.choice)
                 .map_err(|problems| {

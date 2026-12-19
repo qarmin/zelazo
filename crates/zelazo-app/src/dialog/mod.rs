@@ -8,9 +8,13 @@ use std::path::PathBuf;
 
 use crate::Task;
 
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(windows)]
+mod job;
 #[cfg(all(feature = "file-portal", unix))]
 mod portal;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "android")))]
 mod tools;
 #[cfg(windows)]
 mod windows;
@@ -23,6 +27,8 @@ pub struct FileDialog {
     pub multiple: bool,
     pub save: bool,
     pub pick_directory: bool,
+    /// The name a save chooser suggests (`dicom_tags.txt`); ignored when picking.
+    pub file_name: Option<String>,
     /// Pattern groups such as `("Images", ["png", "jpg"])`.
     pub filters: Vec<(String, Vec<String>)>,
 }
@@ -65,6 +71,11 @@ impl FileDialog {
         self
     }
 
+    pub fn file_name(mut self, name: impl Into<String>) -> Self {
+        self.file_name = Some(name.into());
+        self
+    }
+
     pub fn filter(mut self, name: impl Into<String>, extensions: &[&str]) -> Self {
         self.filters.push((
             name.into(),
@@ -77,11 +88,14 @@ impl FileDialog {
     pub fn show(&self) -> Result<Vec<PathBuf>, DialogError> {
         #[cfg(windows)]
         return self.show_windows();
-        #[cfg(not(windows))]
+        #[cfg(target_os = "android")]
+        return self.show_android();
+        #[cfg(not(any(windows, target_os = "android")))]
         self.show_with_tools()
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn parse_output(stdout: &[u8], success: bool) -> Vec<PathBuf> {
     if !success {
         return Vec::new();

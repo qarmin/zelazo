@@ -24,6 +24,7 @@ fn an_image_drawn_shrunk_is_sampled_from_its_level_as_the_reference_does() {
         let op = Op::Image {
             rect,
             source: "stripes".to_owned(),
+            fit: zelazo_ir::MediaFit::Fill,
             tint: Color::white(),
             sampling: zelazo_ir::Sampling::Linear,
         };

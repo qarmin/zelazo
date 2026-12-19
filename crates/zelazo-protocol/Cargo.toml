@@ -18,6 +18,7 @@ base64 = "0.23.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror = "2.0.21"
+web-time = "1.1.0"
 zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0", default-features = false }

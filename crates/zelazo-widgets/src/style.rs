@@ -32,6 +32,19 @@ pub fn boxed(fill: &'static str, border: Option<&'static str>, radius: &'static 
     }
 }
 
+/// What a control without a box of its own paints nothing with, except that its focus ring takes this corner radius.
+pub fn focus_frame(radius: &'static str) -> Style {
+    Style {
+        radius: Some(token(radius)),
+        ..Style::default()
+    }
+}
+
+/// A control whose focus ring runs round its first child, the mark, and not round the label beside it.
+pub fn mark_ring() -> Style {
+    Style::default().focus_ring(zelazo_ir::FocusRing::Mark)
+}
+
 /// The bordered box of a table or a tree.
 pub fn list_frame() -> Style {
     boxed(
@@ -39,4 +52,5 @@ pub fn list_frame() -> Style {
         Some(zelazo_ir::tokens::color::BORDER),
         zelazo_ir::tokens::radius::SM,
     )
+    .steady()
 }

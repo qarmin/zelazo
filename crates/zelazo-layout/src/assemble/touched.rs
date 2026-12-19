@@ -187,7 +187,7 @@ fn touch(
     if !Arc::ptr_eq(&node.path, &old.path) {
         flag |= REPATHED;
     }
-    let reordered = node.layer != old.layer || node.visible != old.visible;
+    let reordered = node.layer != old.layer || node.lift != old.lift || node.visible != old.visible;
     flag |= handed_down(
         reordered || node.clip.map(rect_bits) != old.clip.map(rect_bits),
         &context,
@@ -236,7 +236,7 @@ fn place_in_place(
     };
     let parent = entry.parent.and_then(|p| done.get(p).zip(done_contexts.get(p)));
     let (layer, visible, clip, scrolls, bars) = (
-        slot.layer,
+        (slot.layer, slot.lift),
         slot.visible,
         slot.clip.map(rect_bits),
         slot.scrolls,
@@ -244,7 +244,7 @@ fn place_in_place(
     );
     let reported = may_report(slot);
     let context = place_again(slot, traits, raw, parent, scroll);
-    let reordered = slot.layer != layer || slot.visible != visible;
+    let reordered = (slot.layer, slot.lift) != layer || slot.visible != visible;
     let flag = handed_down(reordered || slot.clip.map(rect_bits) != clip, &context, kept_context);
     touched.count += 1;
     touched.recheck.push(index);

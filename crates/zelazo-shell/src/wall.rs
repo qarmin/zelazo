@@ -1,5 +1,7 @@
 //! The application's time in a window: the wall time since the window opened, or a time that stands still.
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 pub(crate) struct WallClock {
     started: Instant,

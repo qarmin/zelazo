@@ -1,5 +1,6 @@
-use std::{path::Path, sync::Arc, time::Instant};
+use std::{path::Path, sync::Arc};
 
+use web_time::Instant;
 use winit::window::Window;
 use zelazo_gpu::{
     Attempt, GpuError, PixelRect,

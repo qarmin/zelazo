@@ -356,6 +356,7 @@ fn a_pixelated_image_shows_its_nearest_pixels_as_the_reference_does() {
             let op = Op::Image {
                 rect,
                 source: "small".to_owned(),
+                fit: zelazo_ir::MediaFit::Fill,
                 tint: Color::white(),
                 sampling: zelazo_ir::Sampling::Nearest,
             };

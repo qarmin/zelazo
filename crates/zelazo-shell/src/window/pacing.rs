@@ -4,7 +4,9 @@
 //! renderer's pixel buffer, DirectX 12 when a frame changes nothing on screen) let an animation draw 800 frames a
 //! second on Windows. `ZELAZO_MAX_FPS=0` lifts both, for measurements.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use web_time::Instant;
 
 /// The share of the refresh interval a frame waits at least: less than all of it, so a present that does wait for
 /// the display (and returns a little before its interval ends) is never held past the next refresh.

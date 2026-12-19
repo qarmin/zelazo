@@ -32,6 +32,12 @@ pub fn window_plan() -> Vec<(String, wgpu::Backends, bool)> {
 }
 
 fn full_plan() -> Vec<(String, wgpu::Backends, bool)> {
+    if cfg!(target_family = "wasm") {
+        return vec![
+            ("WebGPU".to_owned(), wgpu::Backends::BROWSER_WEBGPU, false),
+            ("WebGL 2".to_owned(), wgpu::Backends::GL, false),
+        ];
+    }
     if let Some(chosen) = wgpu::Backends::from_env() {
         let named = std::env::var("WGPU_BACKEND").unwrap_or_default();
         return vec![(format!("WGPU_BACKEND={named}"), chosen, false)];
@@ -83,13 +89,15 @@ impl Gpu {
     }
 
     /// A device without a window, for offscreen rendering and tests.
+    #[cfg(not(target_family = "wasm"))]
     pub fn headless() -> Result<Self, GpuError> {
-        Self::with_adapter(Self::instance(), None, software_only())
+        pollster::block_on(Self::with_adapter(Self::instance(), None, software_only()))
     }
 
     /// One headless device for the whole process, for tests that run in parallel. Creating devices on several
     /// threads at once crashed now and then inside the Vulkan loader and its validation layer (seen with lavapipe:
     /// 1 run in 40 under load); a device is safe to share between threads.
+    #[cfg(not(target_family = "wasm"))]
     pub fn shared_headless() -> Result<&'static Self, GpuError> {
         static SHARED: std::sync::OnceLock<Result<Gpu, String>> = std::sync::OnceLock::new();
         SHARED
@@ -99,14 +107,26 @@ impl Gpu {
     }
 
     /// A device that can present to `surface`.
+    #[cfg(not(target_family = "wasm"))]
     pub fn new(instance: Instance, surface: Option<&Surface<'_>>) -> Result<Self, GpuError> {
-        Self::with_adapter(instance, surface, false)
+        pollster::block_on(Self::with_adapter(instance, surface, false))
     }
 
     /// The first backend of `plan` that gives a surface, an adapter that presents to it and a device; every try is
     /// reported, the failed ones with their error. `instance` makes an instance for some backends, `surface` the
     /// window's surface on it.
+    #[cfg(not(target_family = "wasm"))]
     pub fn for_window<'window>(
+        plan: &[(String, wgpu::Backends, bool)],
+        instance: impl Fn(wgpu::Backends) -> Instance,
+        surface: impl Fn(&Instance) -> Result<Surface<'window>, String>,
+    ) -> (Option<(Self, Surface<'window>)>, Vec<Attempt>) {
+        pollster::block_on(Self::for_window_async(plan, instance, surface))
+    }
+
+    /// `for_window` for a browser, where the adapter and the device come from promises that only the page's own
+    /// event loop can settle, so nothing may block on them.
+    pub async fn for_window_async<'window>(
         plan: &[(String, wgpu::Backends, bool)],
         instance: impl Fn(wgpu::Backends) -> Instance,
         surface: impl Fn(&Instance) -> Result<Surface<'window>, String>,
@@ -114,11 +134,22 @@ impl Gpu {
         let mut attempts = Vec::new();
         for (name, backends, software) in plan {
             let instance = instance(*backends);
-            let found = surface(&instance).and_then(|surface| {
-                Self::with_adapter(instance, Some(&surface), *software)
-                    .map(|gpu| (gpu, surface))
-                    .map_err(|error| error.to_string())
-            });
+            // A canvas keeps the kind of context it first gave: a WebGPU surface made before the adapter is known to
+            // exist would leave nothing for WebGL 2 to draw on, so WebGPU finds its adapter first.
+            let found = if cfg!(target_family = "wasm") && !backends.contains(wgpu::Backends::GL) {
+                match Self::with_adapter(instance, None, *software).await {
+                    Ok(gpu) => surface(&gpu.instance).map(|surface| (gpu, surface)),
+                    Err(error) => Err(error.to_string()),
+                }
+            } else {
+                match surface(&instance) {
+                    Ok(surface) => Self::with_adapter(instance, Some(&surface), *software)
+                        .await
+                        .map(|gpu| (gpu, surface))
+                        .map_err(|error| error.to_string()),
+                    Err(error) => Err(error),
+                }
+            };
             match found {
                 Ok((gpu, surface)) => {
                     attempts.push(Attempt {
@@ -136,15 +167,17 @@ impl Gpu {
         (None, attempts)
     }
 
-    fn with_adapter(instance: Instance, surface: Option<&Surface<'_>>, software: bool) -> Result<Self, GpuError> {
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            // Desktop-first: with an integrated and a discrete GPU the discrete one draws; WGPU_POWER_PREF=low overrides.
-            power_preference: wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::HighPerformance),
-            force_fallback_adapter: software,
-            compatible_surface: surface,
-            ..Default::default()
-        }))
-        .map_err(|error| GpuError::NoAdapter(error.to_string()))?;
+    async fn with_adapter(instance: Instance, surface: Option<&Surface<'_>>, software: bool) -> Result<Self, GpuError> {
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                // Desktop-first: with an integrated and a discrete GPU the discrete one draws; WGPU_POWER_PREF=low overrides.
+                power_preference: wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::HighPerformance),
+                force_fallback_adapter: software,
+                compatible_surface: surface,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| GpuError::NoAdapter(error.to_string()))?;
         let descriptor = wgpu::DeviceDescriptor {
             label: Some("zelazo"),
             required_features: adapter.features() & crate::timer::TIMER_FEATURES,
@@ -152,7 +185,9 @@ impl Gpu {
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         };
-        let (device, queue) = pollster::block_on(adapter.request_device(&descriptor))
+        let (device, queue) = adapter
+            .request_device(&descriptor)
+            .await
             .map_err(|error| GpuError::NoDevice(error.to_string()))?;
         Ok(Self {
             instance,

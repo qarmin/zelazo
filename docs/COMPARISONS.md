@@ -108,7 +108,7 @@ A common pattern that works regardless of framework (from large device and libra
 | tree | ✓ `tree_view` | a third-party project | none | no std | gpui-component | none |
 | tabs, dialog, context menu, menu bar, tooltips | ✓ | partly (Window, Modal, Menu) | no tabs or dialog | ✓ | gpui-component | none |
 | dock (tabs movable between groups) | ✓ `dock` | `egui_dock`, `egui_tiles` | `pane_grid` | none | gpui-component | none |
-| date_picker, color_picker | ✓ | ✓ colour, no date in the core | none | ✓ DatePicker, TimePicker | gpui-component | none |
+| date_picker, time_picker, color_picker | ✓ (`time_picker`: boards of hour and minute buttons) | ✓ colour, no date in the core | none | ✓ DatePicker, TimePicker | gpui-component | none |
 | charts | ✓ `line_chart`, `bar_chart` | `egui_plot` | `canvas` | none | none | none |
 | video (many streams, YUV on GPU) | ✓ `zelazo-video` (RGBA, NV12, I420) | RGBA image | `image::Handle` (drops frames) or own `shader` | `Image` | `img` | Linux: byte upload only |
 | split view | ✓ | yes | `pane_grid` | none | gpui-component | none |
@@ -306,7 +306,7 @@ Read in sources (2026-11-25): `crates/zelazo-theme`, `crates/zelazo-ir/src/token
 | derived palettes | `color.x/NN` opacity; in a theme file `lighter(c, n)`, `darker(c, n)`, `mix(a, b, n)`, `hover(c)`, `pressed(c)`, `weaker(c)`, `stronger(c)` in OKLCH, and `shades = ["accent"]` derives a seed's `-hover`, `-pressed`, `_weak` and `_strong`; the bundled themes keep hand-made values | none | `Extended::generate` in OKLCH (darken, lighten, mix, `readable`) | `accentify` (OKLCH), `with-alpha`, `brighter/darker` | `apply_semantic_config` derives tokens | OKLCH, 12-step scales per hue |
 | scale and text size | display scale per window (`Harness::set_scale`, `--unscaled`) times an app zoom (Ctrl +, Ctrl -, Ctrl 0 in a window, 0.5 to 3 in browser steps, `window {zoom}`); no text-only scale | `set_zoom_factor`, Ctrl +/- (`zoom_with_keyboard`) | `scale_factor()` of the app | system font size via the portal, `rem` | `font_size` in the theme | `Cx::zoom` |
 | per-subtree theme | yes, colors only: `cx.themed(&theme, |cx| ...)` paints a subtree (or a window's whole view) in another theme's colors, shadows, scheme and focus ring, the window's sizes, type and motion kept | yes, per `Ui` | yes, `Themer` widget | no (globals) | no (global) | kit passed as a value |
-| RTL | base direction per subtree (`ViewCx::directed`): text bidi by it, `Start` at the right, `row` reversed; no RTL caret in fields | no [K] | no [K] | text bidi only [K] | no [K] | partial [K] |
+| RTL | base direction per subtree (`ViewCx::directed`): text bidi by it, `Start` at the right, `row` reversed; caret hit-testing and marks accept falling offsets of right-to-left runs (never seen with a real RTL font, `TODO.md` Verify); no bidi cursor movement | no [K] | no [K] | text bidi only [K] | no [K] | partial [K] |
 | icon theming | SVG as a mask tinted by `foreground` (`SvgSource::new`, `.colors()` keeps file colors) | `Image::tint` | svg `Style` color [K] | `colorize` on `Image` | icon color via text color [K] | `Glyphs` icon set in the kit |
 | custom widgets with the theme | yes: same tokens; app tokens as constants (with a test that both themes define them) | read `ui.visuals()` | implement `Catalog` for the theme | read `Palette` | read `cx.theme()` | read the kit |
 | tests and screenshots per theme [M] | theme is an axis of screen keys (`screen__state__theme`), `tools/visual/screens.json`, gallery swept in every theme, `monkey` and the explorer switch themes, `dark_tokens.json` snapshot | manual (kittest per theme) | manual | manual | manual | manual |
@@ -318,7 +318,7 @@ What zelazo's theming is missing, by usefulness for a desktop app and a device t
 2. The OS dark/light setting on Linux needs the `system-preferences` feature of `zelazo-shell` (zbus, off by default like `accessibility`); winit does not report it there, and without the feature `--theme system` stays on the dark theme. Following it is there: `Task::follow_system_theme(light, dark)`, `--theme system`, winit `ThemeChanged` on Windows and macOS, the portal's `color-scheme` on Linux.
 3. Container colors (a weaker fill of each role for a banner or a chip, as Material's `*_container`); `secondary`, `info`, the `on_` text color of every role and `ButtonKind::Danger` are there.
 4. A `-focused` color variant (focus is only the ring), and the disabled marks of the checkbox and switch, still picked in widget code; `-disabled` and `-selected` variants are there.
-5. The OS accent color as a seed (Slint, egui); colors derived from a seed in OKLCH are there (`shades`, `lighter`, `mix`, ...).
+5. The OS accent color as a seed (Slint, egui): `ViewCx::system_accent` gives the portal's `accent-color` (Linux, `system-preferences`), the DWM accent of Windows (`reg query`) or the `AppleAccentColor` of macOS (`defaults`), the last two read once at start, `Theme::with_accent(color)` derives the hover, pressed, `on_accent`, focus ring and selection colors from a seed (an application applies the OS accent with it); `Task::set_theme_choice(ThemeChoice::system(light, dark).following_accent())` makes the theme follow the OS accent (and its changes) by itself. Colors derived from a seed in OKLCH are there (`shades`, `lighter`, `mix`, ...).
 6. A subtree theme with its own sizes and type: `ViewCx::themed` takes only colors and the look of the theme, because layout, text measuring and carets read the window's theme.
 7. Smaller: a border width token, more than one shadow layer per elevation.
 
@@ -356,6 +356,7 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 
 | feature | zelazo | egui 0.37 | iced 0.14 | Slint 1.18 |
 | --- | --- | --- | --- | --- |
+| rich text (bold, italic, code, links in one paragraph) | partial (`rich_text`: words as nodes in a wrapping row; no selection across words) | partial (`RichText`) | partial (`rich_text`) | yes (`StyledText`) |
 | shaping, wrapping, bidi, right-to-left areas | yes (parley, harfrust) | partial (no bidi) | yes (cosmic-text) | yes |
 | ellipsis, line limit, clipping, ink drawn past the box | yes | partial (truncate) | partial (no ellipsis) | yes (`elide`) |
 | variable fonts, italic, system font fallback (CJK, symbols), own fonts | yes | partial | partial (bold needs a static Bold file) | ? |
@@ -393,8 +394,10 @@ What zelazo has, next to the toolkits of section 1 that have the same thing, gro
 | --- | --- | --- | --- | --- |
 | Linux x86_64 and aarch64 (X11, Wayland) | yes (real window tests under Xvfb and Weston, qemu aarch64) | yes | yes | yes |
 | Windows 10 and 11 (MSVC) | yes (CI with tests on WARP; a real window test on the desktop with DirectX 12, Vulkan, GL, WARP and the CPU: Unicode, AltGr and dead keys, the clipboard, wheel, a dragged border, minimize, maximize, monitors at 100% and 150% with the window moved and dragged between them, the file chooser; glow has no WGL context, so it is refused there) | yes | yes | yes |
+| Linux console without a compositor (DRM/KMS, framebuffer) | partial (`zelazo-kms`: the CPU renderer on `/dev/fb0` of an i.MX6, turned as weston's `transform`, libinput; one buffer, no control protocol, its DRM/KMS output not run on hardware yet) | no | no | yes (LinuxKMS backend) |
 | macOS | no (unverified; no OpenGL context there, only wgpu and the CPU renderer) | yes | yes | yes |
-| web, mobile, microcontrollers | no (desktop first) | partial (web, mobile) | partial (web) | yes |
+| web (wasm32 in a browser page) | partial (wgpu on WebGPU, else WebGL 2, or the CPU renderer into a canvas (`?renderer=cpu`) through winit and softbuffer: mouse, touch, wheel, keyboard, composition and soft keyboard text, clipboard, resize, scale; no file dialogs, the control protocol only as `window.zelazoRequest`; `just web-test` in headless Chromium) | partial (web) | partial (web) | yes |
+| mobile, microcontrollers | partial (Android through the gallery APK on an emulator, no iOS, no microcontrollers) | partial (mobile) | no | yes |
 
 ## 14. How each toolkit draws a frame
 
@@ -859,7 +862,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **Weaknesses / pitfalls** One texture per image and per SVG size: every distinct icon breaks the batch (one draw call + texture bind per icon run); a texture of an image scrolled off screen for one frame is deleted and re-uploaded when it comes back (scrolling lists with icons); whole-texture reupload for any change (no sub-rect updates for video); premultiply scan per upload; decoded PNGs and SVG rasters never freed.
 
-**Knobs** `SharedAssets::replace_png`, `SvgAssets::add_lazily`, `Element::video` with `MediaFit`; no knob for filtering, atlas packing or texture eviction policy.
+**Knobs** `SharedAssets::replace_png`, `SvgAssets::add_lazily`, `Element::image` and `Element::video` with `MediaFit`; no knob for filtering, atlas packing or texture eviction policy.
 
 ### G8 GPU submission
 

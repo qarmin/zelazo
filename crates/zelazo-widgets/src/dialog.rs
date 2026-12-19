@@ -1,10 +1,11 @@
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{Element, Os, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style,
     tokens::{color, elevation, radius},
 };
 
 use crate::{
+    button::{ButtonKind, button},
     style::{boxed, token},
     text::heading,
 };
@@ -69,12 +70,165 @@ pub fn dialog_with_width<Msg>(
         .child(card)
 }
 
+/// The standard buttons of a dialog, with their usual labels and looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogButton {
+    Ok,
+    Cancel,
+    Yes,
+    No,
+    Save,
+    Apply,
+    Close,
+    /// Throws the changes away: danger colored.
+    Discard,
+}
+
+impl DialogButton {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Ok => "OK",
+            Self::Cancel => "Cancel",
+            Self::Yes => "Yes",
+            Self::No => "No",
+            Self::Save => "Save",
+            Self::Apply => "Apply",
+            Self::Close => "Close",
+            Self::Discard => "Discard",
+        }
+    }
+
+    pub const fn kind(self) -> ButtonKind {
+        match self {
+            Self::Ok | Self::Yes | Self::Save | Self::Apply => ButtonKind::Primary,
+            Self::Discard => ButtonKind::Danger,
+            Self::Cancel | Self::No | Self::Close => ButtonKind::Secondary,
+        }
+    }
+
+    const fn affirmative(self) -> bool {
+        matches!(self, Self::Ok | Self::Yes | Self::Save | Self::Apply)
+    }
+
+    /// The key suffix of the button: `{key}-ok`, `{key}-cancel`.
+    const fn id(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Cancel => "cancel",
+            Self::Yes => "yes",
+            Self::No => "no",
+            Self::Save => "save",
+            Self::Apply => "apply",
+            Self::Close => "close",
+            Self::Discard => "discard",
+        }
+    }
+}
+
+/// Whether the buttons that accept come before the ones that refuse (Windows, Android) or after them (macOS, GNOME).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonOrder {
+    AffirmativeFirst,
+    AffirmativeLast,
+}
+
+impl ButtonOrder {
+    /// The order of the system the program runs on.
+    pub const fn of_this_system() -> Self {
+        match Os::current() {
+            Os::Windows | Os::Android => Self::AffirmativeFirst,
+            Os::Linux | Os::MacOs | Os::Web | Os::Other => Self::AffirmativeLast,
+        }
+    }
+}
+
+/// The row of buttons at the foot of a dialog: `buttons` in the order of [`ButtonOrder::of_this_system`] (`order`
+/// overrides it), at the right edge, each keyed `{key}-ok`, `{key}-cancel` and so on and sending its message.
+pub fn dialog_buttons<Msg: Clone>(
+    cx: &ViewCx,
+    key: &str,
+    order: Option<ButtonOrder>,
+    buttons: impl IntoIterator<Item = (DialogButton, Msg)>,
+) -> Element<Msg> {
+    dialog_buttons_labeled(cx, key, order, buttons, |which| which.label().to_owned())
+}
+
+/// [`dialog_buttons`] with the labels from `label` (a translation catalog) instead of the English ones.
+pub fn dialog_buttons_labeled<Msg: Clone>(
+    cx: &ViewCx,
+    key: &str,
+    order: Option<ButtonOrder>,
+    buttons: impl IntoIterator<Item = (DialogButton, Msg)>,
+    label: impl Fn(DialogButton) -> String,
+) -> Element<Msg> {
+    let order = order.unwrap_or_else(ButtonOrder::of_this_system);
+    let mut buttons: Vec<_> = buttons.into_iter().collect();
+    let first = order == ButtonOrder::AffirmativeFirst;
+    buttons.sort_by_key(|(which, _)| which.affirmative() != first);
+    Element::container(NodeKey::joined(key, "-buttons"))
+        .layout(LayoutStyle {
+            direction: cx.row_direction(),
+            gap: cx.space(Space::Sm),
+            justify: Justify::End,
+            ..LayoutStyle::default()
+        })
+        .with_children(buttons.into_iter().map(|(which, msg)| {
+            button(
+                cx,
+                NodeKey::joined(key, &format!("-{}", which.id())).as_str(),
+                label(which),
+            )
+            .kind(which.kind())
+            .on_press(msg)
+        }))
+}
+
 #[cfg(test)]
 mod tests {
     use zelazo_ir::Layer;
 
     use super::*;
     use crate::text::muted;
+
+    #[test]
+    fn buttons_sort_by_the_order_of_the_system_and_keep_their_own_order_otherwise() {
+        let cx = ViewCx::default();
+        let keys = |order| {
+            dialog_buttons(
+                &cx,
+                "d",
+                Some(order),
+                [
+                    (DialogButton::Cancel, 0u8),
+                    (DialogButton::Ok, 1),
+                    (DialogButton::Discard, 2),
+                ],
+            )
+            .build()
+            .node
+            .children
+            .iter()
+            .map(|child| child.key.as_str().to_owned())
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(ButtonOrder::AffirmativeFirst), ["d-ok", "d-cancel", "d-discard"]);
+        assert_eq!(keys(ButtonOrder::AffirmativeLast), ["d-cancel", "d-discard", "d-ok"]);
+    }
+
+    #[test]
+    fn labeled_buttons_take_their_text_from_the_given_function() {
+        let cx = ViewCx::default();
+        let built = dialog_buttons_labeled(
+            &cx,
+            "d",
+            Some(ButtonOrder::AffirmativeLast),
+            [(DialogButton::Cancel, 0u8), (DialogButton::Ok, 1)],
+            |which| format!("t-{}", which.id()),
+        )
+        .build();
+        let names: Vec<_> = built.node.children.iter().map(|c| c.name.clone()).collect();
+        assert_eq!(names, [Some("t-cancel".into()), Some("t-ok".into())]);
+    }
 
     #[test]
     fn a_dialog_is_a_modal_backdrop_holding_a_named_card_with_its_title_and_body() {

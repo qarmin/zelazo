@@ -13,8 +13,11 @@ compile_error!("zelazo-shell needs at least one renderer feature: `wgpu`, `glow`
 ))]
 compile_error!("zelazo-shell needs a display server feature on Linux and the BSDs: `x11` or `wayland`");
 
+mod accent_native;
 #[cfg(feature = "accessibility")]
 pub mod access;
+#[cfg(target_os = "android")]
+mod android_services;
 mod blink;
 #[cfg(any(feature = "cpu", feature = "glow"))]
 mod buffer_age;
@@ -27,6 +30,7 @@ mod frame_log;
 mod gfx;
 #[cfg(feature = "glow")]
 mod glow;
+mod identity;
 mod keys;
 mod options;
 mod overlay;
@@ -41,6 +45,12 @@ mod startup;
 mod theme_watch;
 mod touch;
 mod wall;
+#[cfg(target_family = "wasm")]
+mod web_clipboard;
+#[cfg(all(target_family = "wasm", feature = "wgpu"))]
+mod web_gpu;
+#[cfg(all(not(target_family = "wasm"), feature = "wgpu"))]
+mod wgpu_native;
 #[cfg(feature = "wgpu")]
 mod wgpu_painter;
 mod window;
@@ -49,11 +59,18 @@ pub use blink::BLINK_MS;
 pub use clicks::ClickCounter;
 pub use control::Control;
 pub use frame_log::{FramePacing, FrameRecord};
+pub use identity::WindowIcon;
 pub use options::{CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrame, WheelStep, WindowMode, WindowOptions};
 pub use overlay::{Made, lines as overlay_lines, overlay};
 pub use platform::{PlatformKind, SystemPlatform, platform_for};
 pub use session::{Paint, Scene, Session};
 pub use touch::Finger;
-pub use window::{Shell, run_app};
+#[cfg(target_family = "wasm")]
+pub use window::run_app_web;
+pub use window::{Shell, run_app, run_app_in};
+#[cfg(target_os = "android")]
+pub mod android;
+#[cfg(target_os = "android")]
+pub use winit::platform::android::activity::AndroidApp;
 pub use zelazo_ir::Cursor;
 pub use zelazo_test::WindowStats;

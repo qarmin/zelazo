@@ -42,6 +42,7 @@ impl HarnessCore {
     /// stops where it is without gliding on, and nothing stays pressed or hovered.
     pub fn cancel_press(&mut self) {
         self.pan = None;
+        self.late_down = None;
         self.pointer_leave();
     }
 

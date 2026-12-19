@@ -283,7 +283,8 @@ void main() {
     // A clip with round corners (a menu's) cuts along them too.
     float rounded = 1.0;
     if (max(max(v_clip_radii.x, v_clip_radii.y), max(v_clip_radii.z, v_clip_radii.w)) > 0.0) {
-        rounded = box_coverage(point, v_clip.xy, v_clip.zw - v_clip.xy, v_clip_radii);
+        // Not box_coverage: Vivante miscompiles its loop called a second time (EXTERNAL_DEPS.md EN-25).
+        rounded = clamp(0.5 - box_distance(point, v_clip.xy, v_clip.zw - v_clip.xy, v_clip_radii), 0.0, 1.0);
     }
     o_color = color * (coverage * edges.x * edges.y * rounded);
 }

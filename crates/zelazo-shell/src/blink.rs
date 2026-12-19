@@ -48,6 +48,7 @@ impl<A: App> Session<A> {
     /// Carets blink only in the window that has the keyboard.
     pub fn set_window_focused(&mut self, focused: bool) {
         self.blink.window_focused = focused;
+        self.harness_mut().set_window_focused(focused);
         self.restart_blink();
     }
 

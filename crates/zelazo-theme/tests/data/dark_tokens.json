@@ -114,6 +114,14 @@
       "line_height": 16.0,
       "letter_spacing": 0.0
     },
+    "emphasis": {
+      "family": "sans",
+      "size": 14.0,
+      "weight": 400,
+      "line_height": 20.0,
+      "letter_spacing": 0.0,
+      "italic": true
+    },
     "heading": {
       "family": "sans",
       "size": 20.0,
@@ -127,6 +135,21 @@
       "weight": 400,
       "line_height": 18.0,
       "letter_spacing": 0.0
+    },
+    "strong": {
+      "family": "sans",
+      "size": 14.0,
+      "weight": 700,
+      "line_height": 20.0,
+      "letter_spacing": 0.0
+    },
+    "strong_emphasis": {
+      "family": "sans",
+      "size": 14.0,
+      "weight": 700,
+      "line_height": 20.0,
+      "letter_spacing": 0.0,
+      "italic": true
     },
     "title": {
       "family": "sans",

@@ -18,6 +18,7 @@ fn images_are_scaled_into_their_rect_and_missing_ones_leave_a_placeholder_and_a_
     let op = |source: &str| Op::Image {
         rect: Rect::new(10.0, 10.0, 20.0, 20.0),
         source: source.into(),
+        fit: zelazo_ir::MediaFit::Fill,
         tint: zelazo_theme::Color::white(),
         sampling: zelazo_ir::Sampling::Linear,
     };
@@ -155,15 +156,52 @@ fn a_video_frame_at_its_own_size_on_whole_pixels_is_the_same_as_sampled() {
             source: "live".into(),
             fit: zelazo_ir::MediaFit::Cover,
             tint: Color::white(),
+            sampling: zelazo_ir::Sampling::Linear,
         });
         let sampled = draw(Op::Image {
             rect,
             source: "still".into(),
+            fit: zelazo_ir::MediaFit::Fill,
             tint: Color::white(),
             sampling: zelazo_ir::Sampling::Linear,
         });
         assert_eq!(copied.data(), sampled.data(), "at {x},{y}");
     }
+}
+
+#[test]
+fn a_video_frame_with_nearest_sampling_is_enlarged_in_blocks_and_a_linear_one_is_blended() {
+    let planes = vec![20, 220, 120, 70, 128, 128];
+    let frame = zelazo_video::VideoFrame::i420(2, 2, planes).unwrap();
+    let assets = MemoryAssets::default().with_video("live", frame);
+    let draw = |sampling| {
+        CpuRenderer::new(SharedText::new())
+            .render(
+                &DisplayList::from_iter([command(
+                    Part::Content,
+                    None,
+                    Op::Video {
+                        rect: Rect::new(0.0, 0.0, 8.0, 8.0),
+                        source: "live".into(),
+                        fit: zelazo_ir::MediaFit::Fill,
+                        tint: Color::white(),
+                        sampling,
+                    },
+                )]),
+                8,
+                8,
+                BACKGROUND,
+                &assets,
+            )
+            .unwrap()
+            .frame
+    };
+    let nearest = draw(zelazo_ir::Sampling::Nearest);
+    assert_eq!(px(&nearest, 0, 0), px(&nearest, 3, 3));
+    assert_eq!(px(&nearest, 4, 0), px(&nearest, 7, 3));
+    assert_ne!(px(&nearest, 3, 3), px(&nearest, 4, 3));
+    let linear = draw(zelazo_ir::Sampling::Linear);
+    assert_ne!(px(&linear, 0, 0), px(&linear, 3, 3), "a blend, not a block");
 }
 
 #[test]
@@ -181,6 +219,7 @@ fn an_opaque_image_drawn_larger_keeps_the_pixels_of_sampling_it_in_full_renders_
         Op::Image {
             rect,
             source: "page".into(),
+            fit: zelazo_ir::MediaFit::Fill,
             tint: Color::white(),
             sampling: zelazo_ir::Sampling::Linear,
         },
@@ -255,4 +294,41 @@ fn a_repaint_under_an_opaque_fill_that_holds_the_region_skips_what_it_covers_and
         assert!(stats.skipped >= skipped, "{region:?}: {stats:?}");
         assert_eq!(again, full.frame, "{region:?}");
     }
+}
+
+#[test]
+fn an_image_is_placed_by_its_fit() {
+    let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+    let image = Rgba8Image {
+        width: 2,
+        height: 1,
+        data: [red, blue].concat(),
+    };
+    let assets = MemoryAssets::default().with("wide", image);
+    let draw = |fit: zelazo_ir::MediaFit| {
+        let op = Op::Image {
+            rect: Rect::new(0.0, 0.0, 20.0, 20.0),
+            source: "wide".into(),
+            fit,
+            tint: zelazo_theme::Color::white(),
+            sampling: zelazo_ir::Sampling::Nearest,
+        };
+        CpuRenderer::new(SharedText::new())
+            .render(
+                &DisplayList::from_iter([command(Part::Content, None, op)]),
+                20,
+                20,
+                BACKGROUND,
+                &assets,
+            )
+            .expect("valid")
+            .frame
+    };
+    let contain = draw(zelazo_ir::MediaFit::Contain);
+    assert_eq!(px(&contain, 2, 2), BG, "bars above and below a whole picture");
+    assert_eq!(px(&contain, 5, 10)[..3], red[..3]);
+    assert_eq!(px(&contain, 15, 10)[..3], blue[..3]);
+    let cover = draw(zelazo_ir::MediaFit::Cover);
+    assert_eq!(px(&cover, 2, 2)[..3], red[..3], "the box is covered");
+    assert_eq!(px(&cover, 17, 17)[..3], blue[..3]);
 }

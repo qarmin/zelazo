@@ -4,7 +4,7 @@
 use std::{any::Any, sync::Arc, time::Duration};
 
 use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
-use zelazo_theme::{Scheme, TextScale, Theme, ThemeChoice};
+use zelazo_theme::{Color, Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, DispatchError, Runtime, WindowSpec};
 use crate::{
@@ -43,6 +43,8 @@ pub trait Driven {
     fn select_window(&mut self, id: WindowId) -> bool;
     fn close_window(&mut self, id: WindowId) -> bool;
     fn set_window_size(&mut self, width: f32, height: f32) -> bool;
+    fn set_window_focused(&mut self, focused: bool) -> bool;
+    fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool;
     fn viewports_ask_for_a_view(&self, viewports: &LaidSizes) -> bool;
     fn set_viewports(&mut self, viewports: LaidSizes) -> bool;
     fn measured(&self) -> Vec<NodeKey>;
@@ -63,6 +65,7 @@ pub trait Driven {
     fn shared_theme(&self) -> Arc<Theme>;
     fn set_theme_choice(&mut self, choice: ThemeChoice);
     fn set_system_scheme(&mut self, scheme: Option<Scheme>);
+    fn set_system_accent(&mut self, accent: Option<Color>);
     fn set_reduced_motion(&mut self, reduced: bool);
     fn set_text_scale(&mut self, scale: TextScale);
     fn take_typed(&mut self) -> Option<Typed>;
@@ -169,6 +172,14 @@ impl<A: App> Driven for Runtime<A> {
         Self::set_window_size(self, width, height)
     }
 
+    fn set_window_focused(&mut self, focused: bool) -> bool {
+        Self::set_window_focused(self, focused)
+    }
+
+    fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
+        Self::set_safe_area(self, area)
+    }
+
     fn close_window(&mut self, id: WindowId) -> bool {
         Self::close_window(self, id)
     }
@@ -251,6 +262,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_system_scheme(&mut self, scheme: Option<Scheme>) {
         Self::set_system_scheme(self, scheme);
+    }
+
+    fn set_system_accent(&mut self, accent: Option<Color>) {
+        Self::set_system_accent(self, accent);
     }
 
     fn set_reduced_motion(&mut self, reduced: bool) {
