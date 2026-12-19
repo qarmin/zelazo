@@ -439,12 +439,14 @@ impl TextInput<'_> {
             marks.push((false, mark(Mark::Selection, from, to - from, whole, &look.selection)));
         }
         if let Some(composed) = &shown.composed {
-            let (from, to) = (x_of(composed.start), x_of(composed.end));
+            let (a, b) = (x_of(composed.start), x_of(composed.end));
+            let (from, to) = (a.min(b), a.max(b));
             let under = (line_height - COMPOSITION_LINE, COMPOSITION_LINE);
             marks.push((false, mark(Mark::Composition, from, to - from, under, &look.text)));
         }
         if let Some(segment) = &shown.segment {
-            let (from, to) = (x_of(segment.start), x_of(segment.end));
+            let (a, b) = (x_of(segment.start), x_of(segment.end));
+            let (from, to) = (a.min(b), a.max(b));
             let under = (line_height - ACTIVE_SEGMENT_LINE, ACTIVE_SEGMENT_LINE);
             marks.push((false, mark(Mark::ActiveSegment, from, to - from, under, &look.text)));
         }

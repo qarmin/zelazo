@@ -1,14 +1,15 @@
-/// The index of the caret offset nearest to `x`, for offsets that grow from left to right (see
-/// `TextEngine::caret_offsets`); 0 when there are none. On a tie the left one wins.
+/// The index of the caret offset nearest to `x` (see `TextEngine::caret_offsets`); 0 when there are none. Offsets
+/// grow from left to right in left-to-right text and fall in right-to-left runs, so none is assumed sorted. On a tie
+/// the lower index wins.
 pub fn nearest_boundary(offsets: &[f32], x: f32) -> usize {
-    let Some(last) = offsets.len().checked_sub(1) else {
-        return 0;
-    };
-    let after = offsets.partition_point(|&edge| edge < x).min(last);
-    match after.checked_sub(1).and_then(|before| offsets.get(before)) {
-        Some(&left) if offsets.get(after).is_some_and(|&right| x - left <= right - x) => after - 1,
-        _ => after,
+    let mut best = (0, f32::INFINITY);
+    for (index, &offset) in offsets.iter().enumerate() {
+        let distance = (offset - x).abs();
+        if distance < best.1 {
+            best = (index, distance);
+        }
     }
+    best.0
 }
 
 /// The byte offset of the `index`-th char of `text`, or its length when there are fewer chars.
@@ -66,6 +67,15 @@ mod tests {
         );
         assert_eq!(nearest_boundary(&[], 5.0), 0);
         assert_eq!(nearest_boundary(&[0.0], 5.0), 0);
+    }
+
+    #[test]
+    fn the_nearest_boundary_of_right_to_left_offsets_counts_from_the_right() {
+        let offsets = [30.0, 20.0, 10.0, 0.0];
+        let at = |x: f32| nearest_boundary(&offsets, x);
+        assert_eq!((at(99.0), at(21.0), at(14.0), at(-3.0)), (0, 1, 2, 3));
+        let mixed = [0.0, 10.0, 30.0, 20.0, 40.0];
+        assert_eq!((nearest_boundary(&mixed, 29.0), nearest_boundary(&mixed, 21.0)), (2, 3));
     }
 
     #[test]
