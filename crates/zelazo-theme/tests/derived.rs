@@ -108,3 +108,28 @@ fn bad_derivations_are_reported() {
         "{problem:?}"
     );
 }
+
+#[test]
+fn with_accent_derives_the_colors_that_follow_the_accent() {
+    for base in [Theme::dark(), Theme::light(), Theme::neon(), Theme::high_contrast()] {
+        for seed in ["#e5484d", "#30a46c", "#ffd60a", "#101040", "#ffffff"] {
+            let accent = Color::parse(seed).unwrap();
+            let themed = base.clone().with_accent(accent);
+            assert_eq!(themed.color["accent"], accent);
+            assert!(
+                accent.contrast(themed.color["on_accent"]) >= 4.5,
+                "{seed} on {}: {}",
+                base.name,
+                themed.color["on_accent"]
+            );
+            assert_ne!(themed.color["accent-hover"], accent, "{seed}");
+            assert_ne!(themed.color["accent-pressed"], accent, "{seed}");
+            assert!(
+                themed.color["text_selected"].contrast(themed.color["selection"]) >= 3.0,
+                "{seed} {}",
+                base.name
+            );
+            assert_eq!(themed.space, base.space);
+        }
+    }
+}
