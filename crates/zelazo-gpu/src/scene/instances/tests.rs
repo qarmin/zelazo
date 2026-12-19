@@ -317,3 +317,61 @@ fn a_covering_video_is_a_larger_picture_within_the_bounds_of_its_box() {
     );
     assert_eq!(quad.bounds, [0.0, 0.0, 80.0, 40.0]);
 }
+
+struct Recording {
+    inner: Fake,
+    drawn: Vec<(f32, f32)>,
+}
+
+impl Resources for Recording {
+    fn glyph(&mut self, key: GlyphKey, face: &FontFace, size: f32) -> Result<Glyph, AtlasFull> {
+        self.inner.glyph(key, face, size)
+    }
+
+    fn triangles(&mut self, hash: u64, points: &[[f32; 2]]) -> std::sync::Arc<[Triangle]> {
+        self.inner.triangles(hash, points)
+    }
+
+    fn media(
+        &mut self,
+        kind: MediaKind,
+        source: &str,
+        sampling: zelazo_ir::Sampling,
+        drawn: (f32, f32),
+    ) -> Option<u32> {
+        self.drawn.push(drawn);
+        self.inner.media(kind, source, sampling, drawn)
+    }
+
+    fn media_size(&self, kind: MediaKind, source: &str, drawn: (f32, f32)) -> Option<(u32, u32)> {
+        self.inner.media_size(kind, source, drawn)
+    }
+}
+
+#[test]
+fn an_image_picks_its_level_from_the_picture_placed_by_its_fit() {
+    let image = |fit| {
+        command(
+            None,
+            Op::Image {
+                rect: Rect::new(0.0, 0.0, 40.0, 60.0),
+                source: "a".to_owned(),
+                fit,
+                tint: Color::white(),
+                sampling: zelazo_ir::Sampling::Linear,
+            },
+        )
+    };
+    let mut resources = Recording {
+        inner: Fake { full: false },
+        drawn: Vec::new(),
+    };
+    let list = DisplayList::from_iter(vec![
+        image(zelazo_ir::MediaFit::Fill),
+        image(zelazo_ir::MediaFit::Contain),
+        image(zelazo_ir::MediaFit::Cover),
+    ]);
+    build(&list, WINDOW, &SharedText::new(), &mut resources, &mut Quads::default()).unwrap();
+    // The fake picture is 8x6 in a 40x60 box: contained 40x30, covered 80x60.
+    assert_eq!(resources.drawn, [(40.0, 60.0), (40.0, 30.0), (80.0, 60.0)]);
+}

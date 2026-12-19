@@ -416,7 +416,16 @@ pub(crate) fn build_one(
                     _ => (MediaKind::Image, Color::white(), MediaFit::Fill, Sampling::Linear),
                 };
                 built.volatile = true;
-                built.texture = resources.media(kind, source, sampling, (rect.width, rect.height));
+                let boxed_size = (rect.width, rect.height);
+                // An image's size does not depend on the level, so the level can follow the placed picture like the CPU's.
+                let drawn = match resources.media_size(kind, source, boxed_size) {
+                    Some(size) if kind == MediaKind::Image && fit != MediaFit::Fill => {
+                        let [_, _, width, height] = fit.place(rect_array(*rect), size);
+                        (width, height)
+                    }
+                    _ => boxed_size,
+                };
+                built.texture = resources.media(kind, source, sampling, drawn);
                 if built.texture.is_some() {
                     // The quad stays within the box (its bounds), the picture placed by `fit` may stick out of it.
                     let size = resources.media_size(kind, source, (rect.width, rect.height));
