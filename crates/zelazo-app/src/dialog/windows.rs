@@ -4,7 +4,7 @@
 
 use std::{os::windows::process::CommandExt, path::PathBuf, process::Command};
 
-use super::{DialogError, FileDialog, parse_output};
+use super::{DialogError, FileDialog, job::KillOnClose, parse_output};
 
 /// A console program started from a window would flash a console window of its own.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -88,15 +88,22 @@ impl FileDialog {
             ])
             .args(["-EncodedCommand", &encoded(SCRIPT)])
             .creation_flags(CREATE_NO_WINDOW)
-            .stdin(std::process::Stdio::null());
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
         for (name, value) in self.windows_environment() {
             command.env(name, value);
         }
-        let output = match command.output() {
-            Ok(output) => output,
+        let child = match command.spawn() {
+            Ok(child) => child,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(DialogError::NoBackend),
             Err(error) => return Err(DialogError::Spawn(error.to_string())),
         };
+        // Without the job the chooser still works, it only stays open when the application is killed.
+        let _job = KillOnClose::holding(&child).ok();
+        let output = child
+            .wait_with_output()
+            .map_err(|error| DialogError::Spawn(error.to_string()))?;
         if !output.status.success() {
             let reason = String::from_utf8_lossy(&output.stderr);
             return Err(DialogError::Spawn(format!("powershell.exe failed: {}", reason.trim())));

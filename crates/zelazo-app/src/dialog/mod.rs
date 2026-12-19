@@ -10,6 +10,8 @@ use crate::Task;
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(windows)]
+mod job;
 #[cfg(all(feature = "file-portal", unix))]
 mod portal;
 #[cfg(not(any(windows, target_os = "android")))]

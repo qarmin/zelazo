@@ -5105,6 +5105,7 @@ dependencies = [
  "subsecond",
  "thiserror 2.0.21",
  "web-time",
+ "windows-sys 0.101.0",
  "zbus 6.6.0",
  "zelazo-ir",
  "zelazo-theme",
