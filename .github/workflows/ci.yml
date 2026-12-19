@@ -80,3 +80,14 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - run: cargo check --target ${{ matrix.target }} --workspace --all-targets
+
+  wasm-check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: cargo check --target wasm32-unknown-unknown -p zelazo-widgets -p zelazo-gpu
+      - run: cargo check --target wasm32-unknown-unknown -p zelazo-shell --no-default-features --features cpu
