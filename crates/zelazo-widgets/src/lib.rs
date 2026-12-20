@@ -80,7 +80,7 @@ pub use rich_text::{Span, rich_text};
 pub use row_heights::RowHeights;
 pub use rows::RowBlock;
 pub use selection_band::{Band, selection_band};
-pub use slider::{SLIDER_HEIGHT, Slider, Steps, slider};
+pub use slider::{SLIDER_HEIGHT, Slider, SliderLook, Steps, slider};
 pub use snackbar::{
     SNACKBAR_MAX_WIDTH, Snack, SnackEnd, SnackId, SnackbarInput, SnackbarOutcome, SnackbarTime, Snackbars, snackbar,
 };

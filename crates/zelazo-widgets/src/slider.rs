@@ -12,6 +12,18 @@ pub const SLIDER_HEIGHT: f32 = 24.0;
 const THUMB: f32 = 16.0;
 const TRACK: f32 = 4.0;
 
+/// How a slider is drawn when the theme's accent and border colors and the default sizes are not what the design asks for.
+/// Colors are tokens (`color.slider_fill`); the thumb size also moves where the track starts and ends: the track runs
+/// from the middle of the thumb at the start to its middle at the end, as in the Slint and Material sliders.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SliderLook {
+    pub fill: &'static str,
+    pub track: &'static str,
+    pub thumb: &'static str,
+    pub thumb_size: f32,
+    pub track_height: f32,
+}
+
 /// A value picked along a track: a press or a drag puts it under the pointer, the keys step it. One focus target.
 pub struct Slider {
     key: String,
@@ -21,6 +33,7 @@ pub struct Slider {
     step: f64,
     width: f32,
     disabled: bool,
+    look: Option<SliderLook>,
 }
 
 pub fn slider(key: impl Into<String>, name: impl Into<String>, value: f64, range: RangeInclusive<f64>) -> Slider {
@@ -32,6 +45,7 @@ pub fn slider(key: impl Into<String>, name: impl Into<String>, value: f64, range
         step: 1.0,
         width: 200.0,
         disabled: false,
+        look: None,
     }
 }
 
@@ -95,6 +109,13 @@ impl Slider {
         self
     }
 
+    /// Draws the slider as `look` says; a disabled slider keeps the disabled colors.
+    #[must_use]
+    pub fn look(mut self, look: SliderLook) -> Self {
+        self.look = Some(look);
+        self
+    }
+
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -112,9 +133,12 @@ impl Slider {
     pub fn on_change<Msg: 'static>(self, map: impl Fn(f64) -> Msg + Send + Sync + 'static) -> Element<Msg> {
         let steps = self.steps();
         let value = steps.snap(self.value);
-        let travel = (self.width - THUMB).max(1.0);
+        let thumb_size = self.look.map_or(THUMB, |look| look.thumb_size);
+        let track_height = self.look.map_or(TRACK, |look| look.track_height);
+        let travel = (self.width - thumb_size).max(1.0);
         let left = steps.fraction(value) as f32 * travel;
-        let at = move |x: f32| steps.snap(steps.min + f64::from((x - THUMB / 2.0) / travel) * (steps.max - steps.min));
+        let at =
+            move |x: f32| steps.snap(steps.min + f64::from((x - thumb_size / 2.0) / travel) * (steps.max - steps.min));
         // One closure for the three events, so a slider costs one allocation for its messages and not one each.
         let handler: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> =
             Arc::new(move |data: &EventData| match data {
@@ -123,10 +147,15 @@ impl Slider {
                 EventData::Key { key, .. } => steps.key(*key, value).map(&map),
                 _ => None,
             });
-        let (fill, thumb) = if self.disabled {
-            (color::BORDER, color::ON_SURFACE_MUTED)
+        let (track, fill, thumb) = match (self.disabled, self.look) {
+            (true, _) => (color::BORDER, color::BORDER, color::ON_SURFACE_MUTED),
+            (false, Some(look)) => (look.track, look.fill, look.thumb),
+            (false, None) => (color::BORDER, color::ACCENT, color::ACCENT),
+        };
+        let (track_start, track_width) = if self.look.is_some() {
+            (thumb_size / 2.0, travel)
         } else {
-            (color::ACCENT, color::ACCENT)
+            (0.0, self.width)
         };
         Element::new(self.key.as_str(), Role::Slider)
             .named(self.name)
@@ -148,14 +177,21 @@ impl Slider {
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Drag)
             .on_event(Handler::Map(handler), EventKind::Key)
             .with_children([
-                part(NodeKey::joined(&self.key, "-track"), 0.0, self.width, TRACK).style(boxed(
-                    color::BORDER,
-                    None,
-                    radius::FULL,
-                )),
-                part(NodeKey::joined(&self.key, "-fill"), 0.0, left + THUMB / 2.0, TRACK)
-                    .style(boxed(fill, None, radius::FULL).part()),
-                part(NodeKey::joined(&self.key, "-thumb"), left, THUMB, THUMB)
+                part(
+                    NodeKey::joined(&self.key, "-track"),
+                    track_start,
+                    track_width,
+                    track_height,
+                )
+                .style(boxed(track, None, radius::FULL)),
+                part(
+                    NodeKey::joined(&self.key, "-fill"),
+                    track_start,
+                    left + thumb_size / 2.0 - track_start,
+                    track_height,
+                )
+                .style(boxed(fill, None, radius::FULL).part()),
+                part(NodeKey::joined(&self.key, "-thumb"), left, thumb_size, thumb_size)
                     .style(boxed(thumb, None, radius::FULL).part()),
             ])
     }
