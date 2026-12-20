@@ -203,6 +203,9 @@ pub struct WindowOptions {
     pub startup_report: Option<fn(&[String], bool)>,
     /// Reports every frame slower than the threshold, with the time it took in all.
     pub slow_frame: Option<SlowFrame>,
+    /// Logs (at info level) one line about the frames shown since the last one, this often: their count, the late
+    /// ones and the cost of each stage; for a device whose frames cannot be watched from outside.
+    pub frame_summary: Option<Duration>,
     /// A theme file the window loads again whenever it changes on disk (`--theme brand.toml`): a theme is tried out
     /// in the running application. A file that fails to load leaves the theme as it was and logs the problems.
     pub theme_file: Option<PathBuf>,

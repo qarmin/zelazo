@@ -137,6 +137,11 @@ impl<A: App> Handler<A> {
                 }
             }
             self.session.frames.push(record);
+            if let Some(every) = self.options.frame_summary
+                && let Some(line) = self.session.frames.summary_due(every, now)
+            {
+                log::info!("frames: {line}");
+            }
             let counters = &mut self.session.counters;
             counters.stages = stages;
             if let Some(interval_us) = interval_us {
