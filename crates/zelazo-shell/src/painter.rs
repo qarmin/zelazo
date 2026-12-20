@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use web_time::Instant;
+use winit::window::Window;
 use zelazo_gpu::{GpuError, SceneFrameStats};
 use zelazo_raster_cpu::Frame as Picture;
 
@@ -42,6 +45,29 @@ impl Painter {
             Self::Soft(painter) => painter.resize(width, height),
             #[cfg(all(target_family = "wasm", feature = "wgpu"))]
             Self::Pending => {}
+        }
+    }
+
+    /// Lets go of the window's surface and keeps the rest; false when this painter cannot, and has to be dropped.
+    pub fn suspend(&mut self) -> bool {
+        match self {
+            #[cfg(feature = "wgpu")]
+            Self::Gpu(painter) => {
+                painter.suspend();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn resume(&mut self, window: &Arc<Window>) -> Result<(), GpuError> {
+        match self {
+            #[cfg(feature = "wgpu")]
+            Self::Gpu(painter) => painter.resume(window),
+            _ => {
+                let _ = window;
+                Ok(())
+            }
         }
     }
 

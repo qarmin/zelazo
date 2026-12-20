@@ -88,6 +88,8 @@ struct Handler<A: App> {
     session: Session<A>,
     options: WindowOptions,
     gfx: Option<Gfx>,
+    /// Android took the window's surface, `gfx` keeps the painter for the next `resumed`.
+    surface_released: bool,
     #[cfg(feature = "accessibility")]
     access: Option<crate::access::Accessibility>,
     clock: WallClock,
@@ -250,7 +252,16 @@ impl<A: App> Handler<A> {
 
 impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gfx.is_some() {
+        if let Some(gfx) = &mut self.gfx {
+            if std::mem::take(&mut self.surface_released) {
+                match gfx.link.resume(&gfx.window) {
+                    Ok(()) => {
+                        self.stale = true;
+                        self.request_frame_if_needed();
+                    }
+                    Err(error) => self.fail(event_loop, error),
+                }
+            }
             return;
         }
         let asked = self.session.harness().window();
@@ -332,8 +343,15 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         if cfg!(target_os = "android") {
             self.release_timers();
-            self.gfx = None;
             self.stale = true;
+            // The window's surface must be gone before the system takes the window; a painter that can keep its
+            // device across that does, and the first frame after the return is not behind a new GPU context.
+            let kept = self.gfx.as_mut().is_some_and(|gfx| gfx.link.suspend().unwrap_or(false));
+            if kept {
+                self.surface_released = true;
+            } else {
+                self.gfx = None;
+            }
         }
     }
 
@@ -545,6 +563,7 @@ impl Shell {
             visibility: visibility::Visibility::default(),
             memory_check,
             gfx: None,
+            surface_released: false,
             #[cfg(feature = "accessibility")]
             access: None,
             clock,
