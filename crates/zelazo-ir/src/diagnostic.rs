@@ -88,6 +88,7 @@ codes! {
     ThemeFileUnreadable => ("E-THEME-012", Theme, Error, "a theme file, or a file it extends, cannot be read"),
     ThemeExtendsCycle => ("E-THEME-013", Theme, Error, "theme files extend each other in a cycle"),
     UnknownSubtreeTheme => ("W-THEME-014", Theme, Warning, "a subtree names a theme no view registered"),
+    StaleStateColor => ("W-THEME-015", Theme, Warning, "a theme overrides a color but keeps the base theme's hover, pressed, selected or disabled color of it"),
     LayoutFailed => ("E-LAYOUT-001", Layout, Error, "the layout engine could not lay out the tree"),
     InvalidViewport => ("E-LAYOUT-002", Layout, Error, "the viewport is empty, negative or not finite"),
     ContentOverflows => ("W-LAYOUT-003", Layout, Warning, "children extend beyond a box that neither clips nor scrolls"),

@@ -9,6 +9,7 @@ const NEON: &str = r##"
 format = 1
 name = "neon"
 extends = "dark"
+shades = ["accent"]
 
 [color]
 background = "#05010f"

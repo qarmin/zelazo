@@ -163,6 +163,7 @@ fn variant(
         focus_ring_width: None,
         focus_ring_offset: None,
         shades: Vec::new(),
+        stale_states: Vec::new(),
         color: own.color,
         space: own.space,
         radius: own.radius,

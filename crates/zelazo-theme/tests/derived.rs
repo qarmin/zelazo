@@ -133,3 +133,49 @@ fn with_accent_derives_the_colors_that_follow_the_accent() {
         }
     }
 }
+
+fn stale(extra: &str) -> Vec<String> {
+    load(&format!("format = 1\nname = \"t\"\nextends = \"dark\"\n{extra}"))
+        .unwrap_or_else(|problems| panic!("{problems:?}"))
+        .warnings
+        .iter()
+        .filter(|warning| warning.code == Code::StaleStateColor)
+        .map(|warning| warning.message.clone())
+        .collect()
+}
+
+#[test]
+fn a_changed_seed_keeping_the_base_state_colors_is_warned_about() {
+    let warnings = stale("[color]\naccent = \"#c8960c\"\n");
+    assert!(
+        warnings.iter().any(|message| message.contains("accent-pressed")),
+        "{warnings:?}"
+    );
+    assert!(
+        warnings.iter().any(|message| message.contains("accent-hover")),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn a_seed_in_shades_or_with_its_own_state_colors_is_not_warned_about() {
+    let color = "[color]\naccent = \"#c8960c\"\n";
+    let shaded = stale(&format!("shades = [\"accent\"]\n{color}"));
+    assert!(shaded.is_empty(), "{shaded:?}");
+    let own = format!("{color}accent-hover = \"#d8a61c\"\naccent-pressed = \"#b8860b\"\n");
+    assert!(stale(&own).is_empty());
+}
+
+#[test]
+fn the_built_in_themes_do_not_warn() {
+    for base in ["dark", "light", "neon", "high_contrast"] {
+        let loaded = load(&format!("format = 1\nname = \"t\"\nextends = \"{base}\"\n")).unwrap();
+        assert!(
+            loaded
+                .warnings
+                .iter()
+                .all(|warning| warning.code != Code::StaleStateColor),
+            "{base}"
+        );
+    }
+}

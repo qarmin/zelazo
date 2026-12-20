@@ -131,6 +131,10 @@ pub struct ThemeFile {
     /// ones a base theme wrote by hand, so a theme that changes `accent` gets hover and pressed colors to match.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shades: Vec<String>,
+    /// State colors (`accent-pressed`) that an overlay left as the base theme had them although it changed their seed
+    /// (`accent`); found by `merge`, reported by `assemble`.
+    #[serde(skip)]
+    pub stale_states: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub color: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -154,6 +158,8 @@ pub struct ThemeFile {
 struct Header {
     format: Option<u32>,
 }
+
+const STATE_SUFFIXES: [&str; 4] = ["-hover", "-pressed", "-selected", "-disabled"];
 
 impl ThemeFile {
     /// The version is read before the full schema so that a newer file reports its version, not an unknown key; the
@@ -187,6 +193,7 @@ impl ThemeFile {
 
     /// Tokens of `overlay` replace the ones of `base`; scalar settings of `overlay` win when present.
     pub fn merge(mut base: Self, overlay: Self) -> Self {
+        let newly_stale = stale_states(&base, &overlay);
         base.name = overlay.name;
         base.extends = None;
         base.scheme = overlay.scheme.or(base.scheme);
@@ -197,11 +204,13 @@ impl ThemeFile {
         base.text_position = overlay.text_position.or(base.text_position);
         base.focus_ring_width = overlay.focus_ring_width.or(base.focus_ring_width);
         base.focus_ring_offset = overlay.focus_ring_offset.or(base.focus_ring_offset);
-        for seed in overlay.shades {
-            if !base.shades.contains(&seed) {
-                base.shades.push(seed);
+        for seed in &overlay.shades {
+            if !base.shades.contains(seed) {
+                base.shades.push(seed.clone());
             }
         }
+        base.stale_states.extend(newly_stale);
+        base.stale_states.extend(overlay.stale_states.iter().cloned());
         base.color.extend(overlay.color);
         base.space.extend(overlay.space);
         base.radius.extend(overlay.radius);
@@ -210,6 +219,26 @@ impl ThemeFile {
         base.motion.extend(overlay.motion);
         base
     }
+}
+
+/// The state colors of seeds that `overlay` changes without deriving or overriding them; one that is an alias of
+/// another color (`@color.surface_variant`) follows that color, so it is not stale.
+fn stale_states(base: &ThemeFile, overlay: &ThemeFile) -> Vec<String> {
+    let derived = |seed: &str| base.shades.iter().chain(&overlay.shades).any(|shaded| shaded == seed);
+    let mut stale = Vec::new();
+    for (seed, value) in &overlay.color {
+        if base.color.get(seed).is_none_or(|old| old == value) || derived(seed) {
+            continue;
+        }
+        for suffix in STATE_SUFFIXES {
+            let variant = format!("{seed}{suffix}");
+            let literal = base.color.get(&variant).is_some_and(|value| !value.starts_with('@'));
+            if literal && !overlay.color.contains_key(&variant) {
+                stale.push(variant);
+            }
+        }
+    }
+    stale
 }
 
 fn malformed(text: &str, error: &toml::de::Error) -> Diagnostic {
