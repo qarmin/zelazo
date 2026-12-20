@@ -3,6 +3,7 @@ mod capture;
 mod clicks;
 mod clipboard;
 mod clock;
+mod design_lint;
 mod error;
 mod explore;
 mod files;
@@ -58,6 +59,7 @@ pub use capture::{
     Capture, Captured, MANIFEST_FORMAT, Manifest, Registry, ScreenCase, ShotEntry, SweepProblem, SweepReport,
     scale_suffix, sweep,
 };
+pub use design_lint::{DesignLint, DesignRules, MIN_TOUCH_TARGET};
 pub use error::HarnessError;
 pub use explore::{
     Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,

@@ -43,7 +43,11 @@ pub struct Profile {
 
 impl fmt::Display for Profile {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(out, "{} frames, {} drawing commands in the last", self.frames, self.commands)?;
+        writeln!(
+            out,
+            "{} frames, {} drawing commands in the last",
+            self.frames, self.commands
+        )?;
         writeln!(out, "stage    median      p95      max   (microseconds)")?;
         for (name, cost) in [
             ("view", self.view),
@@ -52,7 +56,11 @@ impl fmt::Display for Profile {
             ("raster", self.raster),
             ("total", self.total),
         ] {
-            writeln!(out, "{name:<7}{:>7}{:>9}{:>9}", cost.median_us, cost.p95_us, cost.max_us)?;
+            writeln!(
+                out,
+                "{name:<7}{:>7}{:>9}{:>9}",
+                cost.median_us, cost.p95_us, cost.max_us
+            )?;
         }
         Ok(())
     }
@@ -62,11 +70,7 @@ impl<A: App> Harness<A> {
     /// Runs `step` `steps` times, rendering after each, and sums up the stages of the frames that were rendered. The
     /// CPU renderer's `raster` stage is in the numbers; a GPU's work is not measured here (see the frame log of a
     /// real window).
-    pub fn profile(
-        &mut self,
-        steps: usize,
-        mut step: impl FnMut(&mut Self, usize),
-    ) -> Result<Profile, HarnessError> {
+    pub fn profile(&mut self, steps: usize, mut step: impl FnMut(&mut Self, usize)) -> Result<Profile, HarnessError> {
         self.frame()?;
         let mut samples: Vec<Stages> = Vec::with_capacity(steps);
         for index in 0..steps {
