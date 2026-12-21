@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use zelazo_ir::{Interaction, Node, NodeKey, Shown, Style, Token};
+use zelazo_ir::{Interaction, Node, NodeKey, Role, Shown, Style, Token};
 use zelazo_layout::NodeLayout;
 use zelazo_theme::Theme;
 
@@ -35,12 +35,19 @@ pub(super) fn with_interaction<'s>(
 ) -> Cow<'s, Style> {
     let selected = inherited.selected.then_some("selected");
     if inherited.disabled {
-        return with_variants(style, theme, selected, Some("disabled"));
+        return with_variants(style, theme, selected, Some("disabled"), false);
     }
     let shown = source.style.effects.shown;
     let lit = source.listens.highlights() && !source.style.effects.steady;
     let interactive = !source.state.disabled && (lit || shown.is_some());
-    let pointer = if !interactive {
+    // Fields change only their border under the pointer, as in egui, iced and Material, and a text area or an
+    // editor does not change at all: lighting a whole page of text for a pointer that merely crosses it is noise.
+    let (pointer_lights, border_only) = match source.role {
+        Role::TextArea => (false, false),
+        Role::TextInput | Role::ComboBox => (true, true),
+        _ => (true, false),
+    };
+    let pointer = if !interactive || !pointer_lights {
         None
     } else if shown == Some(Shown::Pressed) || interaction.pressed.as_ref() == Some(key) {
         Some("pressed")
@@ -49,10 +56,16 @@ pub(super) fn with_interaction<'s>(
     } else {
         None
     };
-    with_variants(style, theme, selected, pointer)
+    with_variants(style, theme, selected, pointer, border_only)
 }
 
-fn with_variants<'s>(style: Cow<'s, Style>, theme: &Theme, first: Option<&str>, then: Option<&str>) -> Cow<'s, Style> {
+fn with_variants<'s>(
+    style: Cow<'s, Style>,
+    theme: &Theme,
+    first: Option<&str>,
+    then: Option<&str>,
+    border_only: bool,
+) -> Cow<'s, Style> {
     if first.is_none() && then.is_none() {
         return style;
     }
@@ -60,18 +73,19 @@ fn with_variants<'s>(style: Cow<'s, Style>, theme: &Theme, first: Option<&str>, 
         let candidate = Token::new(name);
         theme.optional_color(&candidate).is_some().then_some(candidate)
     };
-    let variant = |token: Option<Token>| {
+    let variant = |token: Option<Token>, pointer: bool| {
         token.map(|base| {
             let base = first
                 .and_then(|suffix| defined(format!("{}-{suffix}", base.as_str())))
                 .unwrap_or(base);
-            then.and_then(|suffix| defined(format!("{}-{suffix}", base.as_str())))
+            then.filter(|_| pointer)
+                .and_then(|suffix| defined(format!("{}-{suffix}", base.as_str())))
                 .unwrap_or(base)
         })
     };
     let mut style = style.into_owned();
-    style.fill = variant(style.fill.take());
-    style.border = variant(style.border.take());
-    style.foreground = variant(style.foreground.take());
+    style.fill = variant(style.fill.take(), !border_only);
+    style.border = variant(style.border.take(), true);
+    style.foreground = variant(style.foreground.take(), !border_only);
     Cow::Owned(style)
 }

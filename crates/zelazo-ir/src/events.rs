@@ -131,14 +131,11 @@ impl EventKinds {
         control
             || self.0
                 & (EventKind::Press.bit()
-                    | EventKind::DoublePress.bit()
-                    | EventKind::ContextMenu.bit()
                     | EventKind::Change.bit()
                     | EventKind::Submit.bit()
                     | EventKind::Hold.bit()
                     | EventKind::PointerUp.bit()
-                    | EventKind::Slide.bit()
-                    | EventKind::MiddlePress.bit())
+                    | EventKind::Slide.bit())
                 != 0
     }
 

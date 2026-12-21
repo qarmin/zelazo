@@ -406,3 +406,40 @@ fn the_misc_boxes_follow_their_sliders_and_the_repaint_ticks_count() {
     h.click("misc-inner-header").unwrap();
     h.rect("misc-inner-text").unwrap();
 }
+
+fn fills_and_borders(h: &mut Harness<EguiRs>, key: &str) -> Vec<String> {
+    let (list, _) = h.display_list().expect("a display list");
+    list.commands
+        .iter()
+        .filter(|command| command.key.as_str() == key)
+        .map(|command| format!("{:?}", command.op))
+        .collect()
+}
+
+#[test]
+fn hovering_a_text_area_or_an_editor_changes_nothing_and_a_field_changes_only_its_border() {
+    let mut h = open_demo(Demo::CodeExample);
+    let editor = h.rect("ce-editor").unwrap();
+    let before = fills_and_borders(&mut h, "ce-editor");
+    assert!(!before.is_empty());
+    h.hover(Selector::Point(editor.x + 40.0, editor.y + 40.0)).unwrap();
+    assert_eq!(
+        before,
+        fills_and_borders(&mut h, "ce-editor"),
+        "the editor must look the same under the pointer"
+    );
+
+    let mut h = open_demo(Demo::Password);
+    let field = h.rect("pw-field").unwrap();
+    let before = fills_and_borders(&mut h, "pw-field");
+    h.hover(Selector::Point(field.x + 10.0, field.y + 10.0)).unwrap();
+    let after = fills_and_borders(&mut h, "pw-field");
+    assert_ne!(before, after, "the border of a field lights under the pointer");
+    let fill = |ops: &[String]| {
+        ops.iter()
+            .filter(|op| op.starts_with("Fill"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(fill(&before), fill(&after), "but not its fill");
+}
