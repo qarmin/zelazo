@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_widgets::{button, checkbox, column, label, muted, row, with_tooltip};
-
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     Pressed,
