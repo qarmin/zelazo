@@ -125,7 +125,8 @@ impl Demo {
     pub const fn width(self) -> f32 {
         match self {
             Self::About => 380.0,
-            Self::Band | Self::PaintBezier | Self::Painting => 520.0,
+            Self::Band | Self::PaintBezier => 520.0,
+            Self::Painting => 620.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
             Self::Frame | Self::UndoRedo | Self::InteractiveContainer | Self::Sliders => 420.0,
             Self::CodeExample => 460.0,

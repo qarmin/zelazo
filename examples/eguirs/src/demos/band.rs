@@ -1,7 +1,7 @@
 use std::f32::consts::TAU;
 
 use zelazo_app::{Element, Space, Task, ViewCx};
-use zelazo_ir::Polyline;
+use zelazo_ir::{Polyline, tokens::color};
 use zelazo_widgets::{checkbox, column, label, muted, radio_group, row, slider};
 
 use super::canvas::{STROKE, stage, stroke};
@@ -134,7 +134,7 @@ impl State {
                 Polyline::new(top, self.stroke_width),
                 WIDTH,
                 HEIGHT,
-                "#ffffff",
+                color::ON_SURFACE,
                 percent(self.stroke_opacity),
             ),
             stroke(
@@ -142,7 +142,7 @@ impl State {
                 Polyline::new(bottom, self.stroke_width),
                 WIDTH,
                 HEIGHT,
-                "#ffffff",
+                color::ON_SURFACE,
                 percent(self.stroke_opacity),
             ),
         ]

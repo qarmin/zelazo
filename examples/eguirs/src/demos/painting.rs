@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::Polyline;
+use zelazo_ir::{Polyline, tokens::color};
 use zelazo_widgets::{button, column, label, row, slider};
 
 use super::canvas::{BACKGROUND, sized, stroke};
@@ -7,10 +7,10 @@ use super::canvas::{BACKGROUND, sized, stroke};
 const WIDTH: f32 = 440.0;
 const HEIGHT: f32 = 320.0;
 const COLORS: [(&str, &str); 4] = [
-    ("Green", "#19c864"),
-    ("Blue", "#50beff"),
-    ("Orange", "#ff9040"),
-    ("White", "#ffffff"),
+    ("Green", color::SUCCESS),
+    ("Blue", color::ACCENT),
+    ("Orange", color::WARNING),
+    ("White", color::ON_SURFACE),
 ];
 const DEFAULT_WIDTH: f32 = 2.0;
 
@@ -56,7 +56,7 @@ impl State {
     }
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let color = COLORS.get(self.color).map_or("#19c864", |(_, value)| *value);
+        let color = COLORS.get(self.color).map_or(color::SUCCESS, |(_, value)| *value);
         let lines = self
             .lines
             .iter()

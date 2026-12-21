@@ -2,10 +2,16 @@ use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Edges, LayoutStyle, Style, tokens::color};
 use zelazo_widgets::{ButtonKind, button, column, label, row, slider};
 
-use super::canvas::BACKGROUND;
-
-const FILLS: [(&str, &str); 3] = [("Dark", BACKGROUND), ("Blue", "#1e3a5f"), ("Green", "#1f4d32")];
-const STROKES: [(&str, &str); 3] = [("Gray", "#808080"), ("Blue", "#50beff"), ("Orange", "#ff9040")];
+const FILLS: [(&str, &str); 3] = [
+    ("Surface", color::SURFACE),
+    ("Variant", color::SURFACE_VARIANT),
+    ("Accent", color::ACCENT),
+];
+const STROKES: [(&str, &str); 3] = [
+    ("Border", color::BORDER),
+    ("Accent", color::ACCENT),
+    ("Warning", color::WARNING),
+];
 const RADIUS_RANGE: std::ops::RangeInclusive<f64> = 0.0..=32.0;
 const MARGIN_RANGE: std::ops::RangeInclusive<f64> = 0.0..=40.0;
 const DEFAULT_RADIUS: f32 = 8.0;
@@ -68,8 +74,8 @@ impl State {
                 }),
             )
         };
-        let fill = FILLS.get(self.fill).map_or(BACKGROUND, |(_, value)| *value);
-        let stroke = STROKES.get(self.stroke).map_or("#808080", |(_, value)| *value);
+        let fill = FILLS.get(self.fill).map_or(color::SURFACE, |(_, value)| *value);
+        let stroke = STROKES.get(self.stroke).map_or(color::BORDER, |(_, value)| *value);
         let preview = Element::container("frame-preview")
             .layout(LayoutStyle {
                 padding: Edges::all(self.margin),

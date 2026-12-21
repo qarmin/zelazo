@@ -6,8 +6,8 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-pub const BACKGROUND: &str = "#1b1b1b";
-pub const STROKE: &str = "#50beff";
+pub const BACKGROUND: &str = color::BACKGROUND;
+pub const STROKE: &str = color::ACCENT;
 
 fn px(width: f32, height: f32) -> Size<Dimension> {
     Size {
@@ -50,7 +50,7 @@ fn absolute(width: f32, height: f32) -> LayoutStyle {
     }
 }
 
-/// A line through `points` (in the stage's coordinates) in `color` (a literal such as `#50beff`) at `opacity` percent.
+/// A line through `points` (in the stage's coordinates) in `color` (a theme token or a literal such as `#50beff`) at `opacity` percent.
 pub fn stroke<Msg>(key: &str, line: Polyline, width: f32, height: f32, color: &str, opacity: u8) -> Element<Msg> {
     Element::line(key.to_owned(), line)
         .layout(absolute(width, height))

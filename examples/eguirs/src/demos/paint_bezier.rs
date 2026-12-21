@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::{Cursor, Polyline};
+use zelazo_ir::{Cursor, Polyline, tokens::color};
 use zelazo_widgets::{button, checkbox, column, label, radio_group, row};
 
 use super::canvas::{STROKE, dot, stage, stroke};
@@ -107,7 +107,7 @@ impl State {
                 Polyline::new(controls.to_vec(), AUX_WIDTH).dashed(4.0, 4.0),
                 WIDTH,
                 HEIGHT,
-                "#a0a0a0",
+                color::ON_SURFACE_MUTED,
                 100,
             ));
         }
@@ -121,7 +121,7 @@ impl State {
         ));
         for (index, point) in controls.iter().enumerate() {
             layers.push(
-                dot(&format!("pb-handle-{index}"), point[0], point[1], HANDLE, "#ff6050")
+                dot(&format!("pb-handle-{index}"), point[0], point[1], HANDLE, color::DANGER)
                     .named(format!("Control point {index}"))
                     .cursor(Cursor::Move)
                     .on_drag(move |drag| Msg::Move {

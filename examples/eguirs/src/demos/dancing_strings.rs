@@ -1,7 +1,7 @@
 use std::f32::consts::TAU;
 
 use zelazo_app::{Element, Space, Task, ViewCx};
-use zelazo_ir::Polyline;
+use zelazo_ir::{Polyline, tokens::color};
 use zelazo_widgets::{checkbox, column};
 
 use super::canvas::{stage, stroke};
@@ -16,7 +16,7 @@ const TICK_MS: u64 = 33;
 const COLORED_PIECES: usize = 24;
 const CENTER: [u8; 3] = [0x5B, 0xCE, 0xFA];
 const OUTER: [u8; 3] = [0xF5, 0xA9, 0xB8];
-const PLAIN: &str = "#c4c4c4";
+const PLAIN: &str = color::ON_SURFACE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Msg {
