@@ -13,7 +13,9 @@ use zelazo_widgets::{
     ButtonKind, DockInput, DockNode, DockState, button, column, dock, heading, muted, row, separator,
 };
 
-use demos::{Demo, about, modals, panels, password, sliders, table_demo, text_edit, widget_gallery};
+use demos::{
+    Demo, about, code_example, modals, panels, password, scrolling, sliders, table_demo, text_edit, tooltips, widget_gallery,
+};
 
 const SIDE_WIDTH: f32 = 210.0;
 const TOP_BAR_HEIGHT: f32 = 56.0;
@@ -33,6 +35,9 @@ pub enum Msg {
     Modals(modals::Msg),
     Panels(panels::Msg),
     Password(password::Msg),
+    Scrolling(scrolling::Msg),
+    Tooltips(tooltips::Msg),
+    CodeExample(code_example::Msg),
 }
 
 pub struct EguiRs {
@@ -44,6 +49,9 @@ pub struct EguiRs {
     modals: modals::State,
     panels: panels::State,
     password: password::State,
+    scrolling: scrolling::State,
+    tooltips: tooltips::State,
+    code_example: code_example::State,
 }
 
 impl Default for EguiRs {
@@ -63,7 +71,17 @@ impl EguiRs {
             modals: modals::State::default(),
             panels: panels::State::default(),
             password: password::State::default(),
+            scrolling: scrolling::State::default(),
+            tooltips: tooltips::State::default(),
+            code_example: code_example::State::default(),
         }
+    }
+
+    /// The app with only `demo` open.
+    pub fn showing(demo: Demo) -> Self {
+        let mut app = Self::new();
+        app.dock = DockState::new(DockNode::tabs([demo.key()]));
+        app
     }
 
     pub fn is_open(&self, demo: Demo) -> bool {
@@ -84,6 +102,9 @@ impl EguiRs {
             Some(Demo::Modals) => self.modals.view(cx).map(Msg::Modals),
             Some(Demo::Panels) => self.panels.view(cx).map(Msg::Panels),
             Some(Demo::Password) => self.password.view(cx).map(Msg::Password),
+            Some(Demo::Scrolling) => self.scrolling.view(cx).map(Msg::Scrolling),
+            Some(Demo::Tooltips) => self.tooltips.view(cx).map(Msg::Tooltips),
+            Some(Demo::CodeExample) => self.code_example.view(cx).map(Msg::CodeExample),
             None => muted("missing", format!("no demo {panel}")),
         }
         .layout(LayoutStyle {
@@ -152,6 +173,9 @@ impl App for EguiRs {
             Msg::Modals(msg) => self.modals.update(msg),
             Msg::Panels(msg) => self.panels.update(msg),
             Msg::Password(msg) => self.password.update(msg),
+            Msg::Scrolling(msg) => self.scrolling.update(msg),
+            Msg::Tooltips(msg) => self.tooltips.update(msg),
+            Msg::CodeExample(msg) => return self.code_example.update(msg).map(Msg::CodeExample),
         }
         Task::none()
     }

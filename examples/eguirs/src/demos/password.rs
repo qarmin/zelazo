@@ -1,7 +1,7 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_widgets::{ElementExt, checkbox, column, label, muted, row, text_input};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     Password(String),
     Show(bool),

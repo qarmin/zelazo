@@ -19,7 +19,7 @@ canvas { display: block; width: 100vw !important; height: 100vh !important; }
 import init from "./zelazo_example_web_gallery.js";
 const loaded = () => document.getElementById("loading")?.remove();
 const ready = () => { loaded(); window.zelazoReady = true; if (new URLSearchParams(location.search).has("control")) relay(); };
-// `?control` hands the page to tools/web_bridge.mjs: it long-polls for requests and posts the answers, so an agent can drive a page in any browser.
+// `?control` hands the page to tools/web_bridge.py: it long-polls for requests and posts the answers, so an agent can drive a page in any browser.
 async function relay() {
   for (;;) {
     try {

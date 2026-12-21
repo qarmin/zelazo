@@ -6,10 +6,12 @@ use zelazo_shell::{
 };
 use zelazo_test::Harness;
 
-use crate::EguiRs;
+use crate::{EguiRs, demos::Demo};
+
+const DEMO_FLAG: &str = "--demo";
 
 pub const USAGE: &str = "usage:
-  eguirs [--gui] [--theme dark|light|neon|high_contrast|system|FILE.toml] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
+  eguirs [--gui] [--demo KEY] [--theme dark|light|neon|high_contrast|system|FILE.toml] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     the demo of egui.rs rebuilt with zelazo widgets, to compare the two
   eguirs --png FILE [--theme NAME] [--window WxH]    one picture
   eguirs --stdio | --mcp [--theme NAME] [--window WxH]    control protocol on stdin and stdout
@@ -25,8 +27,12 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<String, CliError> {
 fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError> {
     let mut args = args.into_iter();
     let mut common = Common::default();
+    let mut demo = None;
     while let Some(arg) = args.next() {
-        if !common.take(&arg, &mut args)? {
+        if arg == DEMO_FLAG {
+            let key: String = cli::parsed(&arg, &mut args)?;
+            demo = Some(Demo::from_key(&key).ok_or_else(|| CliError::Usage(format!("no demo {key}")))?);
+        } else if !common.take(&arg, &mut args)? {
             return Err(CliError::Usage(format!("unknown option {arg}")));
         }
     }
@@ -35,7 +41,8 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
     }
     let size = common.size.unwrap_or(DEFAULT_SIZE);
     let theme = common.theme()?;
-    let harness = || Harness::new(EguiRs::new()).size(size.0, size.1).theme_choice(theme.clone());
+    let app = move || demo.map_or_else(EguiRs::new, EguiRs::showing);
+    let harness = || Harness::new(app()).size(size.0, size.1).theme_choice(theme.clone());
     match common.mode()? {
         Mode::Window { control, debug_overlay } => {
             let window = WindowOptions {
@@ -44,7 +51,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
                 debug_overlay,
                 ..common.window_options()
             };
-            run_app(EguiRs::new(), window, move |harness| {
+            run_app(app(), window, move |harness| {
                 Server::new(harness.size(size.0, size.1).theme_choice(theme))
             })?;
             Ok(String::new())

@@ -3,7 +3,7 @@ use zelazo_widgets::{DialogButton, ElementExt, button, column, dialog, dialog_bu
 
 const DEFAULT_NAME: &str = "Ferris";
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     OpenUser,
     Name(String),

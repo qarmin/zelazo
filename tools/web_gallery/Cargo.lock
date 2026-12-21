@@ -2968,6 +2968,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "zelazo-example-eguirs"
+version = "0.1.0"
+dependencies = [
+ "zelazo-app",
+ "zelazo-ir",
+ "zelazo-protocol",
+ "zelazo-shell",
+ "zelazo-test",
+ "zelazo-theme",
+ "zelazo-widgets",
+]
+
+[[package]]
 name = "zelazo-example-gallery"
 version = "0.1.0"
 dependencies = [
@@ -2989,6 +3002,7 @@ dependencies = [
  "console_log",
  "log",
  "wasm-bindgen",
+ "zelazo-example-eguirs",
  "zelazo-example-gallery",
  "zelazo-protocol",
  "zelazo-shell",

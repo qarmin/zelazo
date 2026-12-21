@@ -43,6 +43,18 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 - A bundled fallback for CJK and emoji (a Noto subset behind a cargo feature) for a machine that has no such system fonts: with the `system-fonts` feature of `zelazo-shell` the system's fonts are loaded when a frame lacks glyphs (`Harness::system_fonts_when_missing`), and `MissingGlyph` is reported when even they lack one.
 - The minimum size of a `split_view` pane from its content (its min-content size) instead of a number: `limits` and `keep_second` take pixels. `ViewCx::content` knows only scrolling nodes and a clipped pane's children stretch to its width, so the layout would have to report the min-content size of a node for the view to read.
 
+## The egui demo port (`examples/eguirs`)
+
+`examples/eguirs` rebuilds the demo of egui.rs (`egui_demo_lib` 0.38) to compare the two; run it with `just examples/run eguirs` or in a page with `WEB_APP=eguirs just web-build`. Missing, from the demos not yet ported: Misc Demos (the many small widget sections), Popups, Drag and Drop, Frame, Highlighting, Interactive Container, Multi Touch, Painting, Paint Bezier, Scene, Strip, Text Layout, Undo Redo, Window Options, Font Book, Dancing Strings, Band, Completion, Screenshot, Extra Viewport and the group of tests (clipboard, cursor, grid, id, input events, layout, svg, tessellation, window resize). Gaps in zelazo that the ported ones showed:
+
+- The demo windows of egui float inside the page and overlap; here they are tabs of a `dock` of a fixed size. A floating in-page window (move, resize, close, raise on press) is missing.
+- `slider` has no logarithmic scale, no vertical orientation, no trailing fill and no handle shapes; a `DragValue` (drag on a number to change it) does not exist, `spin_box` takes whole numbers only.
+- A color button that opens a small picker (`color_edit_button`): `color_picker` is always open and large.
+- A `text_area` has no horizontal or vertical alignment of its text, no prefix or suffix inside the field, and the application cannot read the selected text of a field.
+- A hyperlink to a URL (`hyperlink_to`): `link` takes a message, there is no widget that opens the system browser.
+- A collapsing header (`CollapsingHeader`) is a checkbox in the port; an animated one is missing.
+- A `Grid` that aligns the cells of its rows in columns by the widest cell: `grid` puts the children in a row one after the other, so the port lays out a fixed-width name column by hand.
+
 ## Performance
 
 Numbers from the laptop run of 2026-11-19 (`results/PERFORMANCE_ANALYSIS.md`) and the i.MX6.

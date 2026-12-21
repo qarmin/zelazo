@@ -195,8 +195,8 @@ web-serve:
 # builds the gallery for the browser, loads it in headless Chromium (the CPU renderer, then wgpu on WebGL 2 and WebGPU), takes screenshots into tmp/screens/web_*.png and checks them
 [group('test')]
 web-test: web-build
-    tools/timed.sh web-test node tools/web_test.mjs tmp/web tmp/screens
-    tools/timed.sh web-test-gpu node tools/web_test_gpu.mjs tmp/web tmp/screens
+    tools/timed.sh web-test python3 -I tools/web_test.py tmp/web tmp/screens
+    tools/timed.sh web-test-gpu python3 -I tools/web_test_gpu.py tmp/web tmp/screens
 
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]

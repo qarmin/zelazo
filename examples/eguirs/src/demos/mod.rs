@@ -1,12 +1,15 @@
 //! The windows of the egui demo, one module each: its state, its messages and its view.
 
 pub mod about;
+pub mod code_example;
 pub mod modals;
 pub mod panels;
 pub mod password;
+pub mod scrolling;
 pub mod sliders;
 pub mod table_demo;
 pub mod text_edit;
+pub mod tooltips;
 pub mod widget_gallery;
 
 /// A demo of the list on the side; its key is the dock panel and the prefix of the keys inside it.
@@ -20,17 +23,23 @@ pub enum Demo {
     Modals,
     Panels,
     Password,
+    Scrolling,
+    Tooltips,
+    CodeExample,
 }
 
 impl Demo {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::About,
+        Self::CodeExample,
         Self::Modals,
         Self::Panels,
         Self::Password,
+        Self::Scrolling,
         Self::Sliders,
         Self::Table,
         Self::TextEdit,
+        Self::Tooltips,
         Self::WidgetGallery,
     ];
 
@@ -44,6 +53,9 @@ impl Demo {
             Self::Modals => "modals",
             Self::Panels => "panels",
             Self::Password => "password",
+            Self::Scrolling => "scrolling",
+            Self::Tooltips => "tooltips",
+            Self::CodeExample => "code-example",
         }
     }
 
@@ -57,6 +69,9 @@ impl Demo {
             Self::Modals => "Modals",
             Self::Panels => "Panels",
             Self::Password => "Password",
+            Self::Scrolling => "Scrolling",
+            Self::Tooltips => "Tooltips",
+            Self::CodeExample => "Code Example",
         }
     }
 

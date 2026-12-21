@@ -38,9 +38,9 @@ fn a_modal_blocks_the_window_until_it_is_answered() {
     let mut h = harness(Builtin::Dark);
     h.send(Msg::Open(Demo::Modals));
     h.click("md-open-confirm").unwrap();
-    assert!(h.rect("md-confirm").is_ok());
+    h.rect("md-confirm").unwrap();
     h.click("md-confirm-yes").unwrap();
-    assert!(h.rect("md-confirm").is_err());
+    h.rect("md-confirm").unwrap_err();
     assert_eq!(h.text("md-answer").as_deref(), Some("You said yes"));
     h.assert_clean();
 }

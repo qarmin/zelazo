@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: tools/web_build.sh [--release | --deploy]
+# Usage: [WEB_APP=eguirs] tools/web_build.sh [--release | --deploy]
 # Builds the gallery for wasm32-unknown-unknown and lays out a page in tmp/web: index.html, the wasm module and its script.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,7 +12,9 @@ esac
 out="$root/tmp/web"
 mkdir -p "$out"
 cd "$root/tools/web_gallery"
-cargo build --target wasm32-unknown-unknown --profile "$profile" >&2
+features=()
+if [[ "${WEB_APP:-gallery}" == eguirs ]]; then features=(--no-default-features --features eguirs); fi
+cargo build --target wasm32-unknown-unknown --profile "$profile" "${features[@]}" >&2
 wasm="target/wasm32-unknown-unknown/$dir/zelazo_example_web_gallery.wasm"
 wasm-bindgen --target web --no-typescript --out-dir "$out" "$wasm" >&2
 if [[ "$profile" != dev ]] && command -v wasm-opt >/dev/null; then
