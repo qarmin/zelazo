@@ -41,3 +41,23 @@ fn a_menu_taller_than_the_window_fits_it_and_scrolls_to_its_last_item() {
     h.press_key(Key::Escape, Modifiers::NONE).unwrap();
     h.assert_clean();
 }
+
+#[test]
+fn up_and_down_scroll_the_focused_item_into_view() {
+    let mut h = Harness::new(Long).size(320, 240);
+    h.focus("menu-item-0").unwrap();
+    for _ in 1..ITEMS {
+        h.press_key(Key::Down, Modifiers::NONE).unwrap();
+    }
+    let last = format!("menu-item-{}", ITEMS - 1);
+    let item = h.rect(last.as_str()).unwrap();
+    assert!(
+        item.y >= 0.0 && item.y + item.height <= 240.0,
+        "the focused item is in the window: {item:?}"
+    );
+    for _ in 1..ITEMS {
+        h.press_key(Key::Up, Modifiers::NONE).unwrap();
+    }
+    let first = h.rect("menu-item-0").unwrap();
+    assert!(first.y >= 0.0, "back up to the first item: {first:?}");
+}

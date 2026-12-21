@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Key, Space, ViewCx};
+use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
     Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Position, Role,
     Size, State, Style,
@@ -85,6 +86,8 @@ impl From<&String> for MenuItem {
     }
 }
 const PADDING: f32 = 4.0;
+/// A divider line with its margins above and below.
+const DIVIDER_SPAN: f32 = 1.0 + 2.0 * PADDING;
 
 /// A menu at `at` (in the coordinates of the node it is a child of: where `on_context_menu` said the click was), in
 /// the popup layer. Pressing an item, or Enter or Space on a focused one, sends `on_pick(index)`; Up and Down move the
@@ -168,7 +171,7 @@ pub(crate) fn menu_list<Msg: 'static>(
     let mut style = boxed(color::SURFACE, Some(color::BORDER), radius::SM);
     style.effects.elevation = Some(token(elevation::HIGH));
     style.effects.motion = Some(token(motion::QUICK));
-    Element::new(key, Role::Menu)
+    let menu = Element::new(key, Role::Menu)
         .layer(Layer::Popup)
         .layout(LayoutStyle {
             position: Position::Absolute,
@@ -194,7 +197,30 @@ pub(crate) fn menu_list<Msg: 'static>(
         .keeps_focus()
         // Opened near an edge of the window, it moves in rather than out of sight.
         .kept_in_window()
-        .with_children(rows)
+        .with_children(rows);
+    match reveal_focused(cx, key, items) {
+        Some((request, y)) => menu.scroll_to(request, y),
+        None => menu,
+    }
+}
+
+/// The scroll offset at which the focused item shows whole, asked for again whenever the focus moves to another item,
+/// so Up and Down reach items the window cut off; `None` while no item has focus or before the first layout.
+fn reveal_focused(cx: &ViewCx, key: &str, items: &[MenuItem]) -> Option<(u64, f64)> {
+    let focus = cx.focused()?.key;
+    let index =
+        (0..items.len()).find(|index| NodeKey::formatted(format_args!("{key}-item-{index}")).as_str() == focus)?;
+    let (shown, content) = (cx.viewport(key)?, cx.content(key)?);
+    let dividers = items.iter().take(index + 1).skip(1).filter(|item| item.divided).count();
+    let start = DIVIDER_SPAN * dividers as f32 + ITEM_HEIGHT * index as f32;
+    let y = ensure_visible(
+        cx.scroll(key).y,
+        f64::from(start),
+        f64::from(ITEM_HEIGHT),
+        f64::from(content.height - 2.0 * PADDING),
+        f64::from(shown.height - 2.0 * PADDING),
+    );
+    Some((index as u64, y))
 }
 
 #[cfg(test)]
