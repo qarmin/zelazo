@@ -1,0 +1,57 @@
+use zelazo_protocol::Server;
+use zelazo_shell::{
+    WindowOptions,
+    cli::{self, CliError, Common, Mode},
+    run_app,
+};
+use zelazo_test::Harness;
+
+use crate::EguiRs;
+
+pub const USAGE: &str = "usage:
+  eguirs [--gui] [--theme dark|light|neon|high_contrast|system|FILE.toml] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
+    the demo of egui.rs rebuilt with zelazo widgets, to compare the two
+  eguirs --png FILE [--theme NAME] [--window WxH]    one picture
+  eguirs --stdio | --mcp [--theme NAME] [--window WxH]    control protocol on stdin and stdout
+  eguirs --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window";
+
+const DEFAULT_SIZE: (u32, u32) = (1100, 760);
+
+/// Runs the command line; the result is what to print, empty when stdout carried the protocol.
+pub fn run(args: impl IntoIterator<Item = String>) -> Result<String, CliError> {
+    run_parsed(args).map_err(|error| error.with_usage(USAGE))
+}
+
+fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError> {
+    let mut args = args.into_iter();
+    let mut common = Common::default();
+    while let Some(arg) = args.next() {
+        if !common.take(&arg, &mut args)? {
+            return Err(CliError::Usage(format!("unknown option {arg}")));
+        }
+    }
+    if common.help {
+        return Ok(USAGE.to_owned());
+    }
+    let size = common.size.unwrap_or(DEFAULT_SIZE);
+    let theme = common.theme()?;
+    let harness = || Harness::new(EguiRs::new()).size(size.0, size.1).theme_choice(theme.clone());
+    match common.mode()? {
+        Mode::Window { control, debug_overlay } => {
+            let window = WindowOptions {
+                title: "eguirs: the egui demo on zelazo".to_owned(),
+                control,
+                debug_overlay,
+                ..common.window_options()
+            };
+            run_app(EguiRs::new(), window, move |harness| {
+                Server::new(harness.size(size.0, size.1).theme_choice(theme))
+            })?;
+            Ok(String::new())
+        }
+        Mode::Serve(how) => cli::serve(Server::new(harness()), how).map(|()| String::new()),
+        Mode::Picture(path) => cli::picture(harness(), &path),
+        Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
+        Mode::Film(request) => cli::film_plain(harness, &request),
+    }
+}
