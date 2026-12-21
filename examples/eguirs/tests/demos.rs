@@ -360,3 +360,17 @@ fn a_window_is_resized_by_its_corner_and_folded_by_its_chevron() {
     assert!(h.rect("windows-sliders").unwrap().height < 60.0);
     h.rect("windows-sliders-body").unwrap_err();
 }
+
+#[test]
+fn the_text_of_the_resize_demo_reflows_with_the_window() {
+    let mut h = open_demo(Demo::WindowResize);
+    let before = h.rect("wr-wrapped").unwrap();
+    let corner = h.rect("windows-window-resize-resize-corner").unwrap();
+    let (x, y) = (corner.x + 4.0, corner.y + 4.0);
+    h.drag(Selector::Point(x, y), Selector::Point(x + 120.0, y)).unwrap();
+    let after = h.rect("wr-wrapped").unwrap();
+    assert!(
+        after.width > before.width && after.height < before.height,
+        "{before:?} {after:?}"
+    );
+}

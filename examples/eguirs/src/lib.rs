@@ -10,7 +10,7 @@ use demos::{
     Demo, about, band, clipboard_test, code_example, cursor_test, dancing_strings, drag_and_drop, font_book,
     frame_demo, grid_test, highlighting, input_history, interactive_container, layout_test, misc, modals, multi_touch,
     paint_bezier, painting, panels, password, popups, scene, scrolling, sliders, strip, table_demo, text_edit,
-    text_layout, tooltips, undo_redo, widget_gallery, window_options,
+    text_layout, tooltips, undo_redo, widget_gallery, window_options, window_resize,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -70,6 +70,7 @@ pub enum Msg {
     InputHistory(input_history::Msg),
     Misc(misc::Msg),
     WindowOptions(window_options::Msg),
+    WindowResize(window_resize::Msg),
     Scene(scene::Msg),
     MultiTouch(multi_touch::Msg),
     FontBook(font_book::Msg),
@@ -107,6 +108,7 @@ pub struct EguiRs {
     input_history: input_history::State,
     misc: misc::State,
     window_options: window_options::State,
+    window_resize: window_resize::State,
     scene: scene::State,
     multi_touch: multi_touch::State,
     font_book: font_book::State,
@@ -166,6 +168,7 @@ impl EguiRs {
             input_history: input_history::State::default(),
             misc: misc::State::default(),
             window_options: window_options::State::default(),
+            window_resize: window_resize::State::default(),
             scene: scene::State::default(),
             multi_touch: multi_touch::State::default(),
             font_book: font_book::State::default(),
@@ -214,6 +217,7 @@ impl EguiRs {
             Some(Demo::InputHistory) => self.input_history.view(cx).map(Msg::InputHistory),
             Some(Demo::Misc) => self.misc.view(cx).map(Msg::Misc),
             Some(Demo::WindowOptions) => self.window_options.view(cx).map(Msg::WindowOptions),
+            Some(Demo::WindowResize) => self.window_resize.view(cx).map(Msg::WindowResize),
             Some(Demo::Scene) => self.scene.view(cx).map(Msg::Scene),
             Some(Demo::MultiTouch) => self.multi_touch.view(cx).map(Msg::MultiTouch),
             Some(Demo::FontBook) => self.font_book.view(cx).map(Msg::FontBook),
@@ -469,6 +473,7 @@ impl App for EguiRs {
             Msg::Layout(msg) => self.layout.update(msg),
             Msg::InputHistory(msg) => self.input_history.update(msg),
             Msg::Misc(msg) => self.misc.update(msg),
+            Msg::WindowResize(msg) => self.window_resize.update(msg),
             Msg::WindowOptions(msg) => {
                 self.window_options.update(msg);
                 self.windows
