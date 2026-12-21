@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Position, Role, Size,
-    Style, TextOverflow,
+    Align, Dimension, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Position, Role, Size, Style,
+    TextOverflow,
     tokens::{color, elevation, radius, typography},
 };
 
@@ -233,7 +233,6 @@ fn window_view<Msg: 'static>(
             ..LayoutStyle::default()
         })
         .style(boxed(color::SURFACE_VARIANT, None, radius::SM))
-        .cursor(Cursor::Move)
         .child(label)
         .child(close)
         .on_pointer_down(move |_| on_raise(WindowInput::Raise(raised.clone())))

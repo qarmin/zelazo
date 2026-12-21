@@ -11,11 +11,13 @@ pub mod frame_demo;
 pub mod highlighting;
 pub mod interactive_container;
 pub mod modals;
+pub mod multi_touch;
 pub mod paint_bezier;
 pub mod painting;
 pub mod panels;
 pub mod password;
 pub mod popups;
+pub mod scene;
 pub mod scrolling;
 pub mod sliders;
 pub mod strip;
@@ -53,10 +55,12 @@ pub enum Demo {
     TextLayout,
     FontBook,
     Strip,
+    Scene,
+    MultiTouch,
 }
 
 impl Demo {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 26] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
@@ -67,11 +71,13 @@ impl Demo {
         Self::Highlighting,
         Self::InteractiveContainer,
         Self::Modals,
+        Self::MultiTouch,
         Self::PaintBezier,
         Self::Painting,
         Self::Panels,
         Self::Password,
         Self::Popups,
+        Self::Scene,
         Self::Scrolling,
         Self::Sliders,
         Self::Strip,
@@ -105,6 +111,8 @@ impl Demo {
             Self::Frame => "frame",
             Self::FontBook => "font-book",
             Self::Strip => "strip",
+            Self::Scene => "scene",
+            Self::MultiTouch => "multi-touch",
             Self::Highlighting => "highlighting",
             Self::TextLayout => "text-layout",
             Self::UndoRedo => "undo-redo",
@@ -134,6 +142,8 @@ impl Demo {
             Self::Frame => "Frame",
             Self::FontBook => "Font Book",
             Self::Strip => "Strip",
+            Self::Scene => "Scene",
+            Self::MultiTouch => "Multi Touch",
             Self::Highlighting => "Highlighting",
             Self::TextLayout => "Text Layout",
             Self::UndoRedo => "Undo Redo",
@@ -148,7 +158,9 @@ impl Demo {
             Self::Band | Self::PaintBezier => 520.0,
             Self::Painting => 620.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
-            Self::FontBook
+            Self::Scene
+            | Self::MultiTouch
+            | Self::FontBook
             | Self::Strip
             | Self::Highlighting
             | Self::TextLayout

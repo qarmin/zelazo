@@ -234,3 +234,22 @@ fn the_strip_cells_take_their_sizes() {
     let blue = h.rect("strip-blue").unwrap();
     assert_eq!(blue.height, 50.0);
 }
+
+#[test]
+fn the_scene_zooms_and_resets() {
+    let mut h = open_demo(Demo::Scene);
+    h.click("scene-in").unwrap();
+    assert_eq!(h.text("scene-value").unwrap(), "x2.00");
+    h.click("scene-reset").unwrap();
+    assert_eq!(h.text("scene-value").unwrap(), "x1.00");
+}
+
+#[test]
+fn a_pinch_turns_and_scales_the_arrow() {
+    let mut h = open_demo(Demo::MultiTouch);
+    h.pinch_turn("mt-stage", 1.5, 0.5).unwrap();
+    let values = h.text("mt-values").unwrap();
+    assert!(values.starts_with("zoom 1.50"), "{values}");
+    h.click("mt-reset").unwrap();
+    assert!(h.text("mt-values").unwrap().starts_with("zoom 1.00"));
+}
