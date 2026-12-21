@@ -163,3 +163,34 @@ fn a_window_background_hides_what_lies_below_it() {
         "{hit:?}"
     );
 }
+
+#[test]
+fn undo_and_redo_walk_through_the_changes() {
+    let mut h = open_demo(Demo::UndoRedo);
+    h.click("ur-flag").unwrap();
+    h.click("ur-undo").unwrap();
+    h.click("ur-redo").unwrap();
+    h.click("ur-redo").unwrap_err();
+}
+
+#[test]
+fn a_click_inside_the_container_counts_but_its_buttons_keep_their_action() {
+    let mut h = open_demo(Demo::InteractiveContainer);
+    h.click("ic-add").unwrap();
+    assert_eq!(h.text("ic-count").unwrap(), "Count: 100");
+    h.click("ic-reset").unwrap();
+    assert_eq!(h.text("ic-count").unwrap(), "Count: 0");
+    h.click("ic-note").unwrap();
+    h.click("ic-container").unwrap();
+    assert_eq!(h.text("ic-count").unwrap(), "Count: 1");
+}
+
+#[test]
+fn the_frame_follows_its_options() {
+    let mut h = open_demo(Demo::Frame);
+    let before = h.rect("frame-preview").unwrap();
+    h.click("frame-fill-1").unwrap();
+    h.click("frame-reset").unwrap();
+    let after = h.rect("frame-preview").unwrap();
+    assert_eq!((before.width, before.height), (after.width, after.height));
+}

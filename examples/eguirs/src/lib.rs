@@ -7,8 +7,9 @@ pub mod demos;
 
 pub use cli::{USAGE, run};
 use demos::{
-    Demo, about, band, code_example, dancing_strings, drag_and_drop, modals, paint_bezier, painting, panels, password,
-    popups, scrolling, sliders, table_demo, text_edit, tooltips, widget_gallery,
+    Demo, about, band, code_example, dancing_strings, drag_and_drop, frame_demo, interactive_container, modals,
+    paint_bezier, painting, panels, password, popups, scrolling, sliders, table_demo, text_edit, tooltips, undo_redo,
+    widget_gallery,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -60,6 +61,9 @@ pub enum Msg {
     Popups(popups::Msg),
     Dancing(dancing_strings::Msg),
     DragAndDrop(drag_and_drop::Msg),
+    Frame(frame_demo::Msg),
+    UndoRedo(undo_redo::Msg),
+    Container(interactive_container::Msg),
 }
 
 pub struct EguiRs {
@@ -83,6 +87,9 @@ pub struct EguiRs {
     popups: popups::State,
     dancing: dancing_strings::State,
     drag_and_drop: drag_and_drop::State,
+    frame: frame_demo::State,
+    undo_redo: undo_redo::State,
+    container: interactive_container::State,
 }
 
 impl Default for EguiRs {
@@ -128,6 +135,9 @@ impl EguiRs {
             popups: popups::State::default(),
             dancing: dancing_strings::State::new(),
             drag_and_drop: drag_and_drop::State::default(),
+            frame: frame_demo::State::default(),
+            undo_redo: undo_redo::State::default(),
+            container: interactive_container::State::default(),
         };
         if !band_open {
             app.band.stop();
@@ -161,6 +171,9 @@ impl EguiRs {
             Some(Demo::Popups) => self.popups.view(cx).map(Msg::Popups),
             Some(Demo::DancingStrings) => self.dancing.view(cx).map(Msg::Dancing),
             Some(Demo::DragAndDrop) => self.drag_and_drop.view(cx).map(Msg::DragAndDrop),
+            Some(Demo::Frame) => self.frame.view(cx).map(Msg::Frame),
+            Some(Demo::UndoRedo) => self.undo_redo.view(cx).map(Msg::UndoRedo),
+            Some(Demo::InteractiveContainer) => self.container.view(cx).map(Msg::Container),
             None => muted("missing", format!("no demo {panel}")),
         }
     }
@@ -393,6 +406,9 @@ impl App for EguiRs {
             Msg::Popups(msg) => self.popups.update(msg),
             Msg::Dancing(msg) => return self.dancing.update(msg).map(Msg::Dancing),
             Msg::DragAndDrop(msg) => self.drag_and_drop.update(msg),
+            Msg::Frame(msg) => self.frame.update(msg),
+            Msg::UndoRedo(msg) => self.undo_redo.update(msg),
+            Msg::Container(msg) => self.container.update(msg),
         }
         Task::none()
     }

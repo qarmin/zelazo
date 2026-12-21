@@ -6,6 +6,8 @@ mod canvas;
 pub mod code_example;
 pub mod dancing_strings;
 pub mod drag_and_drop;
+pub mod frame_demo;
+pub mod interactive_container;
 pub mod modals;
 pub mod paint_bezier;
 pub mod painting;
@@ -17,6 +19,7 @@ pub mod sliders;
 pub mod table_demo;
 pub mod text_edit;
 pub mod tooltips;
+pub mod undo_redo;
 pub mod widget_gallery;
 
 /// A demo of the list on the side; its key is the dock panel and the prefix of the keys inside it.
@@ -39,15 +42,20 @@ pub enum Demo {
     Popups,
     DancingStrings,
     DragAndDrop,
+    Frame,
+    UndoRedo,
+    InteractiveContainer,
 }
 
 impl Demo {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 20] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
         Self::DancingStrings,
         Self::DragAndDrop,
+        Self::Frame,
+        Self::InteractiveContainer,
         Self::Modals,
         Self::PaintBezier,
         Self::Painting,
@@ -59,6 +67,7 @@ impl Demo {
         Self::Table,
         Self::TextEdit,
         Self::Tooltips,
+        Self::UndoRedo,
         Self::WidgetGallery,
     ];
 
@@ -81,6 +90,9 @@ impl Demo {
             Self::Popups => "popups",
             Self::DancingStrings => "dancing-strings",
             Self::DragAndDrop => "drag-and-drop",
+            Self::Frame => "frame",
+            Self::UndoRedo => "undo-redo",
+            Self::InteractiveContainer => "interactive-container",
         }
     }
 
@@ -103,6 +115,9 @@ impl Demo {
             Self::Popups => "Popups",
             Self::DancingStrings => "Dancing Strings",
             Self::DragAndDrop => "Drag and Drop",
+            Self::Frame => "Frame",
+            Self::UndoRedo => "Undo Redo",
+            Self::InteractiveContainer => "Interactive Container",
         }
     }
 
@@ -112,10 +127,10 @@ impl Demo {
             Self::About => 380.0,
             Self::Band | Self::PaintBezier | Self::Painting => 520.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
+            Self::Frame | Self::UndoRedo | Self::InteractiveContainer | Self::Sliders => 420.0,
             Self::CodeExample => 460.0,
             Self::Modals | Self::Password | Self::Tooltips | Self::Scrolling => 360.0,
             Self::Panels | Self::TextEdit => 440.0,
-            Self::Sliders => 420.0,
             Self::Table => 640.0,
             Self::WidgetGallery => 580.0,
         }
