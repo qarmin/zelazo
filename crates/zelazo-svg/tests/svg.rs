@@ -144,6 +144,17 @@ fn a_file_added_lazily_draws_like_one_parsed_at_once_and_a_broken_one_draws_noth
     assert!(lazy.image("broken@10x10").is_none());
 }
 
+#[test]
+fn a_file_added_only_if_missing_keeps_the_one_there_and_its_drawn_pictures() {
+    let assets = SvgAssets::new();
+    let files = assets.files();
+    assert!(files.add_lazily_if_missing("bar", BAR));
+    let drawn = assets.image("bar@40x20").unwrap();
+    assert!(!files.add_lazily_if_missing("bar", DISC));
+    assert!(Arc::ptr_eq(&drawn, &assets.image("bar@40x20").unwrap()));
+    assert_eq!(assets.size("bar"), Some((20.0, 10.0)));
+}
+
 struct Icon;
 
 impl App for Icon {

@@ -318,6 +318,19 @@ impl SvgFiles {
         self.insert(name.into(), File::Lazy(data.into(), OnceLock::new()));
     }
 
+    /// Like `add_lazily`, but a file already under `name` stays and keeps its drawn pictures: several threads that
+    /// find the same file at once add it once. Tells whether it was added.
+    pub fn add_lazily_if_missing(&self, name: impl Into<String>, data: impl Into<Cow<'static, [u8]>>) -> bool {
+        let mut files = self.0.files.write().unwrap_or_else(PoisonError::into_inner);
+        match files.entry(name.into()) {
+            std::collections::hash_map::Entry::Occupied(_) => false,
+            std::collections::hash_map::Entry::Vacant(place) => {
+                place.insert(Arc::new(File::Lazy(data.into(), OnceLock::new())));
+                true
+            }
+        }
+    }
+
     pub fn contains(&self, name: &str) -> bool {
         self.0
             .files
