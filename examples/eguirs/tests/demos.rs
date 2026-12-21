@@ -253,3 +253,32 @@ fn a_pinch_turns_and_scales_the_arrow() {
     h.click("mt-reset").unwrap();
     assert!(h.text("mt-values").unwrap().starts_with("zoom 1.00"));
 }
+
+#[test]
+fn the_misc_sections_open_and_their_widgets_work() {
+    let mut h = open_demo(Demo::Misc);
+    h.rect("misc-colored").unwrap();
+    h.click("misc-sec-checkboxes-header").unwrap();
+    h.click("misc-all").unwrap();
+    h.rect("misc-item-2").unwrap();
+    h.assert_clean();
+}
+
+#[test]
+fn the_misc_tree_grows_and_shrinks() {
+    let mut h = open_demo(Demo::Misc);
+    h.click("misc-sec-tree-header").unwrap();
+    h.click("misc-tree-add").unwrap();
+    h.rect("misc-tree-2-header").unwrap();
+    h.click("misc-tree-2-header").unwrap();
+    h.click("misc-tree-2-delete").unwrap();
+    h.rect("misc-tree-2-header").unwrap_err();
+}
+
+#[test]
+fn the_last_column_deletes_itself() {
+    let mut h = open_demo(Demo::Misc);
+    h.click("misc-sec-columns-header").unwrap();
+    h.click("misc-col-delete").unwrap();
+    h.rect("misc-col-2-text").unwrap_err();
+}

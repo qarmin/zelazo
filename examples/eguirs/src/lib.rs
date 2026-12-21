@@ -8,8 +8,8 @@ pub mod demos;
 pub use cli::{USAGE, run};
 use demos::{
     Demo, about, band, code_example, dancing_strings, drag_and_drop, font_book, frame_demo, highlighting,
-    interactive_container, modals, multi_touch, paint_bezier, painting, panels, password, popups, scene, scrolling,
-    sliders, strip, table_demo, text_edit, text_layout, tooltips, undo_redo, widget_gallery,
+    interactive_container, misc, modals, multi_touch, paint_bezier, painting, panels, password, popups, scene,
+    scrolling, sliders, strip, table_demo, text_edit, text_layout, tooltips, undo_redo, widget_gallery,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -62,6 +62,7 @@ pub enum Msg {
     Dancing(dancing_strings::Msg),
     DragAndDrop(drag_and_drop::Msg),
     Frame(frame_demo::Msg),
+    Misc(misc::Msg),
     Scene(scene::Msg),
     MultiTouch(multi_touch::Msg),
     FontBook(font_book::Msg),
@@ -93,6 +94,7 @@ pub struct EguiRs {
     dancing: dancing_strings::State,
     drag_and_drop: drag_and_drop::State,
     frame: frame_demo::State,
+    misc: misc::State,
     scene: scene::State,
     multi_touch: multi_touch::State,
     font_book: font_book::State,
@@ -146,6 +148,7 @@ impl EguiRs {
             dancing: dancing_strings::State::new(),
             drag_and_drop: drag_and_drop::State::default(),
             frame: frame_demo::State::default(),
+            misc: misc::State::default(),
             scene: scene::State::default(),
             multi_touch: multi_touch::State::default(),
             font_book: font_book::State::default(),
@@ -187,6 +190,7 @@ impl EguiRs {
             Some(Demo::DancingStrings) => self.dancing.view(cx).map(Msg::Dancing),
             Some(Demo::DragAndDrop) => self.drag_and_drop.view(cx).map(Msg::DragAndDrop),
             Some(Demo::Frame) => self.frame.view(cx).map(Msg::Frame),
+            Some(Demo::Misc) => self.misc.view(cx).map(Msg::Misc),
             Some(Demo::Scene) => self.scene.view(cx).map(Msg::Scene),
             Some(Demo::MultiTouch) => self.multi_touch.view(cx).map(Msg::MultiTouch),
             Some(Demo::FontBook) => self.font_book.view(cx).map(Msg::FontBook),
@@ -428,6 +432,7 @@ impl App for EguiRs {
             Msg::Dancing(msg) => return self.dancing.update(msg).map(Msg::Dancing),
             Msg::DragAndDrop(msg) => self.drag_and_drop.update(msg),
             Msg::Frame(msg) => self.frame.update(msg),
+            Msg::Misc(msg) => self.misc.update(msg),
             Msg::Scene(msg) => self.scene.update(msg),
             Msg::MultiTouch(msg) => self.multi_touch.update(msg),
             Msg::FontBook(msg) => return self.font_book.update(msg).map(Msg::FontBook),

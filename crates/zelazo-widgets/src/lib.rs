@@ -1,6 +1,7 @@
 mod button;
 mod chart;
 mod code_editor;
+mod collapsing;
 mod color_picker;
 mod color_square;
 mod date;
@@ -54,6 +55,7 @@ pub use chart::{Bar, Series, bar_chart, line_chart, nice_ticks, tick_label};
 pub use code_editor::{
     CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, CodeEditor, DEFAULT_TAB_WIDTH, Indent, code_editor,
 };
+pub use collapsing::collapsing;
 pub use color_picker::{ColorInput, ColorPickerState, PALETTE, color_picker};
 pub use color_square::{HUE_HEIGHT, SQUARE_HEIGHT, SQUARE_WIDTH, from_hsv, to_hsv};
 pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month, is_leap};

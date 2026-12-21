@@ -10,6 +10,7 @@ pub mod font_book;
 pub mod frame_demo;
 pub mod highlighting;
 pub mod interactive_container;
+pub mod misc;
 pub mod modals;
 pub mod multi_touch;
 pub mod paint_bezier;
@@ -57,10 +58,11 @@ pub enum Demo {
     Strip,
     Scene,
     MultiTouch,
+    Misc,
 }
 
 impl Demo {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
@@ -70,6 +72,7 @@ impl Demo {
         Self::Frame,
         Self::Highlighting,
         Self::InteractiveContainer,
+        Self::Misc,
         Self::Modals,
         Self::MultiTouch,
         Self::PaintBezier,
@@ -112,6 +115,7 @@ impl Demo {
             Self::FontBook => "font-book",
             Self::Strip => "strip",
             Self::Scene => "scene",
+            Self::Misc => "misc",
             Self::MultiTouch => "multi-touch",
             Self::Highlighting => "highlighting",
             Self::TextLayout => "text-layout",
@@ -143,6 +147,7 @@ impl Demo {
             Self::FontBook => "Font Book",
             Self::Strip => "Strip",
             Self::Scene => "Scene",
+            Self::Misc => "Misc Demos",
             Self::MultiTouch => "Multi Touch",
             Self::Highlighting => "Highlighting",
             Self::TextLayout => "Text Layout",
@@ -158,7 +163,8 @@ impl Demo {
             Self::Band | Self::PaintBezier => 520.0,
             Self::Painting => 620.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
-            Self::Scene
+            Self::Misc
+            | Self::Scene
             | Self::MultiTouch
             | Self::FontBook
             | Self::Strip
