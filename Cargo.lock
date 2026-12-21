@@ -5283,6 +5283,7 @@ dependencies = [
 name = "zelazo-scene"
 version = "0.1.0"
 dependencies = [
+ "imagia",
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
