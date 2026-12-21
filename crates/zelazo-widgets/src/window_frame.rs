@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use zelazo_app::{Element, ResizeEdge, ViewCx, WindowRequest};
+use zelazo_app::{Element, FRAME_BODY_KEY, ResizeEdge, ViewCx, WindowRequest};
 use zelazo_ir::{
     Align, Cursor, Dimension, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Position, Role, Size,
     Style, TextAlign, TextOverflow,
@@ -48,7 +48,7 @@ pub fn window_frame<Msg: 'static>(
         return content;
     }
     let on_input: OnInput<Msg> = Arc::new(on_input);
-    let body = Element::container(format!("{KEY}-body"))
+    let body = Element::container(FRAME_BODY_KEY)
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             grow: 1.0,

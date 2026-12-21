@@ -41,5 +41,5 @@ pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};
 pub use task::{Effect, Job, Task, Typed, WindowPicture};
 pub use timer::{TimerControl, TimerName};
 pub use ui::{Composition, ScrollOffset, TextCursor, UI_FORMAT, UiStore};
-pub use window_request::{ResizeEdge, WindowFrame, WindowRequest};
+pub use window_request::{FRAME_BODY_KEY, ResizeEdge, WindowFrame, WindowRequest};
 pub use zelazo_theme::ThemeChoice;

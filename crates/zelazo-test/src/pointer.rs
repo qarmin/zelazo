@@ -287,12 +287,13 @@ impl HarnessCore {
             return Ok(None);
         };
         let (x, y, (width, height)) = self.local_and_size(&key, point)?;
+        let (window_x, window_y) = self.in_view(point);
         let press = PointerPress {
             button,
             x,
             y,
-            window_x: point.x,
-            window_y: point.y,
+            window_x,
+            window_y,
             modifiers: Modifiers::NONE,
             clicks: 1,
             width,
@@ -387,12 +388,13 @@ impl HarnessCore {
             return Ok(());
         };
         let (x, y, (width, height)) = self.local_and_size(key, point)?;
+        let (window_x, window_y) = self.in_view(point);
         let press = PointerPress {
             button: PointerButton::Primary,
             x,
             y,
-            window_x: point.x,
-            window_y: point.y,
+            window_x,
+            window_y,
             modifiers,
             clicks,
             width,
@@ -584,4 +586,16 @@ fn drawn_centre(layout: &zelazo_layout::Layout, placed: &zelazo_layout::NodeLayo
         y: placed.rect.y + placed.rect.height / 2.0,
     };
     layout.drawn(placed.index).map_or(centre, |drawn| drawn.point(centre))
+}
+
+impl HarnessCore {
+    /// A point of the window measured from the application's view: below and right of a `window_frame`'s title bar
+    /// and border, where the view's own nodes start.
+    fn in_view(&self, point: Point) -> (f32, f32) {
+        let origin = self
+            .hit_layout()
+            .and_then(|layout| layout.get(&NodeKey::from(zelazo_app::FRAME_BODY_KEY)))
+            .map_or((0.0, 0.0), |placed| (placed.rect.x, placed.rect.y));
+        (point.x - origin.0, point.y - origin.1)
+    }
 }

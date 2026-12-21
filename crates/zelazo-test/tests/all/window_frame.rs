@@ -33,7 +33,13 @@ impl App for Framed {
                 },
                 ..LayoutStyle::default()
             })
-            .child(Element::text("hello", "Hello"));
+            .child(Element::text("hello", "Hello"))
+            .on_context_menu(|press| {
+                FrameInput::Window(WindowRequest::Menu {
+                    x: press.window_x,
+                    y: press.window_y,
+                })
+            });
         window_frame(cx, "Files", page, |input| input)
     }
 }
@@ -147,4 +153,18 @@ fn a_maximized_window_has_no_resize_edges_and_a_restore_button() {
         h.save_png(&std::path::Path::new(&dir).join("window_frame.png"))
             .unwrap();
     }
+}
+
+#[test]
+fn a_press_in_the_view_is_measured_from_the_view_not_from_the_title_bar() {
+    let mut h = framed(OWN);
+    let page = h.rect("page").unwrap();
+    h.context_click("page").unwrap();
+    let [WindowRequest::Menu { x, y }] = h.take_window_requests()[..] else {
+        panic!("no press reached the page");
+    };
+    assert!(
+        (x - page.width / 2.0).abs() < 1.0 && (y - page.height / 2.0).abs() < 1.0,
+        "({x}, {y}) in {page:?}"
+    );
 }

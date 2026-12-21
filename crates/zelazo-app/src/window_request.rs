@@ -58,6 +58,10 @@ impl ResizeEdge {
     }
 }
 
+/// The key of the box `zelazo_widgets::window_frame` puts the application's view in: the window coordinates of a press
+/// (`PointerPress::window_x`) are measured from it, so a menu that opens at the press stays where it was asked.
+pub const FRAME_BODY_KEY: &str = "window-frame-body";
+
 /// How the main window is framed, as the shell tells the view (`ViewCx::window_frame`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WindowFrame {

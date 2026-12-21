@@ -111,7 +111,8 @@ pub struct PointerPress {
     pub x: f32,
     pub y: f32,
     /// Where the pointer is in the window, for what is not placed relative to the node (a menu that opens at the
-    /// click and is a child of the root).
+    /// click and is a child of the root); measured from the application's view, below the title bar a
+    /// `window_frame` draws.
     pub window_x: f32,
     pub window_y: f32,
     pub modifiers: Modifiers,
