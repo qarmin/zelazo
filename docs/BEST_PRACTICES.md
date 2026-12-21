@@ -19,6 +19,10 @@ One dependency, `zelazo`, which re-exports the crates and forwards the cargo fea
 ```toml
 [dependencies]
 zelazo = { path = "../zelazo/crates/zelazo", version = "0.1.0", default-features = false, features = ["wgpu", "cpu", "x11", "wayland", "protocol", "svg"] }
+
+# while zelazo takes imagia from the checkout next to it (`DECISIONS.md` 45), the application's workspace needs the same patch, or it builds against imagia 0.3.0 from crates.io, which lacks `SvgTree`
+[patch.crates-io]
+imagia = { path = "../imagia" }
 ```
 
 - Without `default-features = false` you get `desktop`: every renderer, the clipboard, both display servers, the Adwaita title bar, system fonts, JPEG and TIFF, SVG and `live`.

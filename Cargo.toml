@@ -131,3 +131,7 @@ unused_result_ok = "warn"
 unwrap_used = "warn"
 verbose_file_reads = "warn"
 
+
+# imagia is the user's own crate developed alongside: the checkout next to this one, until its next release has the API zelazo uses (EXTERNAL_DEPS.md, IM-1 to IM-4)
+[patch.crates-io]
+imagia = { path = "../imagia" }
