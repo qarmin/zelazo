@@ -67,3 +67,63 @@ fn a_window_follows_its_title_bar_when_dragged() {
     );
     h.assert_clean();
 }
+
+fn open_demo(demo: Demo) -> Harness<EguiRs> {
+    let mut h = Harness::new(EguiRs::showing(demo)).size(SIZE.0, SIZE.1);
+    h.assert_clean();
+    h
+}
+
+#[test]
+fn a_popup_opens_next_to_its_anchor_and_closes_on_a_click_inside() {
+    let mut h = open_demo(Demo::Popups);
+    h.click("pop-open").unwrap();
+    let anchor = h.rect("pop-anchor").unwrap();
+    let popup = h.rect("pop-popup").unwrap();
+    assert!(
+        popup.y > anchor.y + anchor.height,
+        "below the anchor: {anchor:?} {popup:?}"
+    );
+    h.click("pop-popup-open").unwrap();
+    h.rect("pop-popup").unwrap_err();
+    h.assert_clean();
+}
+
+#[test]
+fn a_right_click_opens_the_context_menu_and_a_pick_closes_it() {
+    let mut h = open_demo(Demo::Popups);
+    let area = h.rect("pop-area").unwrap();
+    h.context_click(Selector::Point(area.x + 20.0, area.y + 20.0)).unwrap();
+    h.rect("pop-menu").unwrap();
+    h.click("pop-menu-item-1").unwrap();
+    assert_eq!(h.text("pop-picked").as_deref(), Some("Picked: Rename"));
+    h.rect("pop-menu").unwrap_err();
+}
+
+#[test]
+fn painting_with_a_drag_adds_a_line() {
+    let mut h = open_demo(Demo::Painting);
+    let canvas = h.rect("paint-canvas").unwrap();
+    h.drag(
+        Selector::Point(canvas.x + 30.0, canvas.y + 30.0),
+        Selector::Point(canvas.x + 120.0, canvas.y + 90.0),
+    )
+    .unwrap();
+    h.rect("paint-line-0").unwrap();
+    h.click("paint-clear").unwrap();
+    h.rect("paint-line-0").unwrap_err();
+}
+
+#[test]
+fn dragging_a_control_point_bends_the_curve() {
+    let mut h = open_demo(Demo::PaintBezier);
+    let handle = h.rect("pb-handle-1").unwrap();
+    let (x, y) = (handle.x + handle.width / 2.0, handle.y + handle.height / 2.0);
+    h.drag(Selector::Point(x, y), Selector::Point(x + 40.0, y + 30.0))
+        .unwrap();
+    let moved = h.rect("pb-handle-1").unwrap();
+    assert!(
+        (moved.x - handle.x - 40.0).abs() < 2.0 && (moved.y - handle.y - 30.0).abs() < 2.0,
+        "{handle:?} -> {moved:?}"
+    );
+}

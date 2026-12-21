@@ -7,8 +7,8 @@ pub mod demos;
 
 pub use cli::{USAGE, run};
 use demos::{
-    Demo, about, code_example, modals, panels, password, scrolling, sliders, table_demo, text_edit, tooltips,
-    widget_gallery,
+    Demo, about, band, code_example, modals, paint_bezier, painting, panels, password, popups, scrolling, sliders,
+    table_demo, text_edit, tooltips, widget_gallery,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -54,6 +54,10 @@ pub enum Msg {
     Scrolling(scrolling::Msg),
     Tooltips(tooltips::Msg),
     CodeExample(code_example::Msg),
+    Band(band::Msg),
+    PaintBezier(paint_bezier::Msg),
+    Painting(painting::Msg),
+    Popups(popups::Msg),
 }
 
 pub struct EguiRs {
@@ -71,6 +75,10 @@ pub struct EguiRs {
     scrolling: scrolling::State,
     tooltips: tooltips::State,
     code_example: code_example::State,
+    band: band::State,
+    paint_bezier: paint_bezier::State,
+    painting: painting::State,
+    popups: popups::State,
 }
 
 impl Default for EguiRs {
@@ -90,11 +98,12 @@ impl EguiRs {
     }
 
     fn with_open(open: &[Demo]) -> Self {
+        let band_open = open.contains(&Demo::Band);
         let mut windows = FloatingWindows::default();
         for demo in open {
             windows.open(demo.key(), demo.width());
         }
-        Self {
+        let mut app = Self {
             windows,
             theme: Builtin::Dark,
             backend_open: false,
@@ -109,7 +118,15 @@ impl EguiRs {
             scrolling: scrolling::State::default(),
             tooltips: tooltips::State::default(),
             code_example: code_example::State::default(),
+            band: band::State::default(),
+            paint_bezier: paint_bezier::State::default(),
+            painting: painting::State::default(),
+            popups: popups::State::default(),
+        };
+        if !band_open {
+            app.band.stop();
         }
+        app
     }
 
     pub fn is_open(&self, demo: Demo) -> bool {
@@ -129,6 +146,10 @@ impl EguiRs {
             Some(Demo::Scrolling) => self.scrolling.view(cx).map(Msg::Scrolling),
             Some(Demo::Tooltips) => self.tooltips.view(cx).map(Msg::Tooltips),
             Some(Demo::CodeExample) => self.code_example.view(cx).map(Msg::CodeExample),
+            Some(Demo::Band) => self.band.view(cx).map(Msg::Band),
+            Some(Demo::PaintBezier) => self.paint_bezier.view(cx).map(Msg::PaintBezier),
+            Some(Demo::Painting) => self.painting.view(cx).map(Msg::Painting),
+            Some(Demo::Popups) => self.popups.view(cx).map(Msg::Popups),
             None => muted("missing", format!("no demo {panel}")),
         }
     }
@@ -295,11 +316,33 @@ impl EguiRs {
 impl App for EguiRs {
     type Msg = Msg;
 
+    fn init(&mut self) -> Task<Msg> {
+        if self.is_open(Demo::Band) {
+            return self.band.start().map(Msg::Band);
+        }
+        Task::none()
+    }
+
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Toggle(demo) if self.is_open(demo) => self.windows.close(demo.key()),
-            Msg::Toggle(demo) => self.windows.open(demo.key(), demo.width()),
-            Msg::Windows(input) => self.windows.apply(input),
+            Msg::Toggle(demo) if self.is_open(demo) => {
+                self.windows.close(demo.key());
+                if demo == Demo::Band {
+                    self.band.stop();
+                }
+            }
+            Msg::Toggle(demo) => {
+                self.windows.open(demo.key(), demo.width());
+                if demo == Demo::Band {
+                    return self.band.update(band::Msg::Run(true)).map(Msg::Band);
+                }
+            }
+            Msg::Windows(input) => {
+                self.windows.apply(input);
+                if !self.is_open(Demo::Band) {
+                    self.band.stop();
+                }
+            }
             Msg::Theme(theme) => {
                 self.theme = theme;
                 return Task::set_theme(Theme::builtin(theme));
@@ -322,6 +365,10 @@ impl App for EguiRs {
             Msg::Scrolling(msg) => self.scrolling.update(msg),
             Msg::Tooltips(msg) => self.tooltips.update(msg),
             Msg::CodeExample(msg) => return self.code_example.update(msg).map(Msg::CodeExample),
+            Msg::Band(msg) => return self.band.update(msg).map(Msg::Band),
+            Msg::PaintBezier(msg) => self.paint_bezier.update(msg),
+            Msg::Painting(msg) => self.painting.update(msg),
+            Msg::Popups(msg) => self.popups.update(msg),
         }
         Task::none()
     }

@@ -1,10 +1,15 @@
 //! The windows of the demo, one module each: its state, its messages and its view.
 
 pub mod about;
+pub mod band;
+mod canvas;
 pub mod code_example;
 pub mod modals;
+pub mod paint_bezier;
+pub mod painting;
 pub mod panels;
 pub mod password;
+pub mod popups;
 pub mod scrolling;
 pub mod sliders;
 pub mod table_demo;
@@ -26,15 +31,23 @@ pub enum Demo {
     Scrolling,
     Tooltips,
     CodeExample,
+    Band,
+    PaintBezier,
+    Painting,
+    Popups,
 }
 
 impl Demo {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 15] = [
         Self::About,
+        Self::Band,
         Self::CodeExample,
         Self::Modals,
+        Self::PaintBezier,
+        Self::Painting,
         Self::Panels,
         Self::Password,
+        Self::Popups,
         Self::Scrolling,
         Self::Sliders,
         Self::Table,
@@ -56,6 +69,10 @@ impl Demo {
             Self::Scrolling => "scrolling",
             Self::Tooltips => "tooltips",
             Self::CodeExample => "code-example",
+            Self::Band => "band",
+            Self::PaintBezier => "paint-bezier",
+            Self::Painting => "painting",
+            Self::Popups => "popups",
         }
     }
 
@@ -72,6 +89,10 @@ impl Demo {
             Self::Scrolling => "Scrolling",
             Self::Tooltips => "Tooltips",
             Self::CodeExample => "Code Example",
+            Self::Band => "Band",
+            Self::PaintBezier => "Paint Bezier",
+            Self::Painting => "Painting",
+            Self::Popups => "Popups",
         }
     }
 
@@ -79,6 +100,8 @@ impl Demo {
     pub const fn width(self) -> f32 {
         match self {
             Self::About => 380.0,
+            Self::Band | Self::PaintBezier | Self::Painting => 520.0,
+            Self::Popups => 480.0,
             Self::CodeExample => 460.0,
             Self::Modals | Self::Password | Self::Tooltips | Self::Scrolling => 360.0,
             Self::Panels | Self::TextEdit => 440.0,
