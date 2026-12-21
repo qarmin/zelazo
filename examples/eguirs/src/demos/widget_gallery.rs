@@ -97,7 +97,10 @@ impl State {
         let choices = CHOICES.map(String::from);
         let rows: Vec<(&str, Element<Msg>)> = vec![
             ("Label", label("wg-label-text", "Welcome to the widget gallery!")),
-            ("Hyperlink", rich_text(cx, "wg-hyper", &[Span::code("egui on GitHub")])),
+            (
+                "Hyperlink",
+                rich_text(cx, "wg-hyper", &[Span::code("zelazo on GitHub")]),
+            ),
             (
                 "TextEdit",
                 text_input(cx, "wg-text", "Write something here", self.text.clone())

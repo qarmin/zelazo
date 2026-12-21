@@ -8,6 +8,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -19,7 +20,24 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-BROWSERS = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/opt/ms-playwright"))
+PLAYWRIGHT_FOLDERS = [
+    Path(folder)
+    for folder in (
+        os.environ.get("PLAYWRIGHT_BROWSERS_PATH"),
+        "/opt/ms-playwright",
+        str(Path.home() / ".cache" / "ms-playwright"),
+    )
+    if folder
+]
+PATH_BROWSERS = (
+    "chrome-headless-shell",
+    "chromium",
+    "chromium-browser",
+    "google-chrome",
+    "google-chrome-stable",
+    "chrome",
+)
+HEADLESS = "--headless=new"
 MIME = {".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm"}
 READY_TIMEOUT = 60.0
 POLL = 0.1
@@ -47,12 +65,24 @@ def configure(shots: str) -> None:
     shot_dir = Path(shots)
 
 
-def chrome_path() -> Path:
-    for folder in sorted(BROWSERS.glob("chromium_headless_shell-*")):
-        path = folder / "chrome-headless-shell-linux64" / "chrome-headless-shell"
-        if path.exists():
-            return path
-    message = f"no headless Chromium shell in {BROWSERS}"
+def chrome_command() -> tuple[str, list[str]]:
+    """The browser to drive and the flags it needs to run without a window: `ZELAZO_CHROME`, else a headless shell of
+    Playwright (in `PLAYWRIGHT_BROWSERS_PATH`, `/opt/ms-playwright` or `~/.cache/ms-playwright`), else a Chromium or Chrome of the PATH."""
+    override = os.environ.get("ZELAZO_CHROME")
+    if override:
+        return override, [] if "headless-shell" in override else [HEADLESS]
+    for folder in PLAYWRIGHT_FOLDERS:
+        for shell in sorted(
+            folder.glob("chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell")
+        ):
+            return str(shell), []
+        for full in sorted(folder.glob("chromium-*/chrome-linux*/chrome")):
+            return str(full), [HEADLESS]
+    for name in PATH_BROWSERS:
+        found = shutil.which(name)
+        if found:
+            return found, [] if "headless-shell" in name else [HEADLESS]
+    message = f"no Chromium found: install one, or set ZELAZO_CHROME (looked in {', '.join(map(str, PLAYWRIGHT_FOLDERS))} and for {', '.join(PATH_BROWSERS)} on the PATH)"
     raise CheckError(message)
 
 
@@ -206,8 +236,10 @@ class Browser:
 
     def __init__(self, extra_args: list[str]) -> None:
         self.profile = tempfile.mkdtemp(prefix="zelazo-chrome-")
+        program, headless = chrome_command()
         args = [
-            str(chrome_path()),
+            program,
+            *headless,
             "--no-sandbox",
             "--remote-debugging-port=0",
             f"--user-data-dir={self.profile}",

@@ -45,9 +45,9 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 
 ## The egui demo port (`examples/eguirs`)
 
-`examples/eguirs` rebuilds the demo of egui.rs (`egui_demo_lib` 0.38) to compare the two; run it with `just examples/run eguirs` or in a page with `WEB_APP=eguirs just web-build`. Missing, from the demos not yet ported: Misc Demos (the many small widget sections), Popups, Drag and Drop, Frame, Highlighting, Interactive Container, Multi Touch, Painting, Paint Bezier, Scene, Strip, Text Layout, Undo Redo, Window Options, Font Book, Dancing Strings, Band, Completion, Screenshot, Extra Viewport and the group of tests (clipboard, cursor, grid, id, input events, layout, svg, tessellation, window resize). Gaps in zelazo that the ported ones showed:
+`examples/eguirs` rebuilds the demo of egui.rs (`egui_demo_lib` 0.38) to compare the two; run it with `just examples/run eguirs` or in a browser with `just web eguirs`. Missing, from the demos not yet ported: Misc Demos (the many small widget sections), Popups, Drag and Drop, Frame, Highlighting, Interactive Container, Multi Touch, Painting, Paint Bezier, Scene, Strip, Text Layout, Undo Redo, Window Options, Font Book, Dancing Strings, Band, Completion, Screenshot, Extra Viewport and the group of tests (clipboard, cursor, grid, id, input events, layout, svg, tessellation, window resize). Gaps in zelazo that the ported ones showed:
 
-- The demo windows of egui float inside the page and overlap; here they are tabs of a `dock` of a fixed size. A floating in-page window (move, resize, close, raise on press) is missing.
+- `floating_windows` (move by the title bar, close, raise, cascade, organize) has no resizing by the edges, no collapsing to the title bar, and no keeping of the window's content scroll when it is raised; egui's windows have all three.
 - `slider` has no logarithmic scale, no vertical orientation, no trailing fill and no handle shapes; a `DragValue` (drag on a number to change it) does not exist, `spin_box` takes whole numbers only.
 - A color button that opens a small picker (`color_edit_button`): `color_picker` is always open and large.
 - A `text_area` has no horizontal or vertical alignment of its text, no prefix or suffix inside the field, and the application cannot read the selected text of a field.

@@ -1,4 +1,4 @@
-//! The windows of the egui demo, one module each: its state, its messages and its view.
+//! The windows of the demo, one module each: its state, its messages and its view.
 
 pub mod about;
 pub mod code_example;
@@ -61,7 +61,7 @@ impl Demo {
 
     pub const fn name(self) -> &'static str {
         match self {
-            Self::About => "About egui",
+            Self::About => "About zelazo",
             Self::WidgetGallery => "Widget Gallery",
             Self::Sliders => "Sliders",
             Self::TextEdit => "TextEdit",
@@ -72,6 +72,19 @@ impl Demo {
             Self::Scrolling => "Scrolling",
             Self::Tooltips => "Tooltips",
             Self::CodeExample => "Code Example",
+        }
+    }
+
+    /// How wide the demo's window opens.
+    pub const fn width(self) -> f32 {
+        match self {
+            Self::About => 380.0,
+            Self::CodeExample => 460.0,
+            Self::Modals | Self::Password | Self::Tooltips | Self::Scrolling => 360.0,
+            Self::Panels | Self::TextEdit => 440.0,
+            Self::Sliders => 420.0,
+            Self::Table => 640.0,
+            Self::WidgetGallery => 580.0,
         }
     }
 

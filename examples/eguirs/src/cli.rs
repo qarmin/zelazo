@@ -12,7 +12,7 @@ const DEMO_FLAG: &str = "--demo";
 
 pub const USAGE: &str = "usage:
   eguirs [--gui] [--demo KEY] [--theme dark|light|neon|high_contrast|system|FILE.toml] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
-    the demo of egui.rs rebuilt with zelazo widgets, to compare the two
+    the demo of egui.rs rebuilt with zelazo widgets (zelazors), to compare the two
   eguirs --png FILE [--theme NAME] [--window WxH]    one picture
   eguirs --stdio | --mcp [--theme NAME] [--window WxH]    control protocol on stdin and stdout
   eguirs --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window";
@@ -46,7 +46,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
     match common.mode()? {
         Mode::Window { control, debug_overlay } => {
             let window = WindowOptions {
-                title: "eguirs: the egui demo on zelazo".to_owned(),
+                title: "zelazors".to_owned(),
                 control,
                 debug_overlay,
                 ..common.window_options()

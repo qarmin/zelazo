@@ -187,10 +187,16 @@ androidd *args:
 web-build *args:
     tools/timed.sh web-build tools/web_build.sh {{args}}
 
-# serves tmp/web on http://localhost:8000 (build it first with `just web-build`)
+# serves tmp/web on http://localhost:8000 and opens it in the browser (build it first with `just web-build`; `--no-open` keeps the browser closed)
 [group('cross')]
-web-serve:
-    python3 -m http.server 8000 --bind 127.0.0.1 --directory tmp/web
+web-serve *args:
+    python3 -I tools/web_serve.py {{args}}
+
+# builds an application for the browser (gallery or eguirs) and opens it: `just web eguirs`
+[group('cross')]
+web app="gallery" *args:
+    WEB_APP={{app}} tools/timed.sh web-build tools/web_build.sh {{args}}
+    python3 -I tools/web_serve.py
 
 # builds the gallery for the browser, loads it in headless Chromium (the CPU renderer, then wgpu on WebGL 2 and WebGPU), takes screenshots into tmp/screens/web_*.png and checks them
 [group('test')]

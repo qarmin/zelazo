@@ -1,5 +1,6 @@
-//! The demo of egui.rs rebuilt with zelazo widgets: the list of demos on the right, the open ones as tabs of a dock on
-//! the left. Every demo is a module of `demos`, ported from `egui_demo_lib` so that the two can be compared side by side.
+//! The demo of egui.rs rebuilt with zelazo widgets, laid out as the original: a bar on top, a list of the demos on the
+//! right, a menu bar, and every open demo a window floating over the rest of the page. Every demo is a module of
+//! `demos`, ported from `egui_demo_lib` so that the two can be compared side by side.
 
 mod cli;
 pub mod demos;
@@ -10,24 +11,39 @@ use demos::{
     widget_gallery,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Size};
+use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
 pub use zelazo_shell::cli::CliError;
 use zelazo_theme::{Builtin, Theme};
 use zelazo_widgets::{
-    ButtonKind, DockInput, DockNode, DockState, button, column, dock, heading, muted, row, separator,
+    ButtonKind, FloatingWindows, Menu, MenuBarInput, MenuBarState, MenuItem, WindowInput, button, column,
+    floating_windows, heading, label, menu_bar, muted, row, separator,
 };
 
-const SIDE_WIDTH: f32 = 210.0;
-const TOP_BAR_HEIGHT: f32 = 56.0;
-const MIN_DOCK: (f32, f32) = (320.0, 240.0);
-const DEFAULT_OPEN: [Demo; 2] = [Demo::WidgetGallery, Demo::About];
+const SIDE_WIDTH: f32 = 180.0;
+const TOP_BAR_HEIGHT: f32 = 44.0;
+const MENU_BAR_HEIGHT: f32 = 36.0;
+const BACKEND_WIDTH: f32 = 260.0;
+const WINDOWS_KEY: &str = "windows";
+const DEFAULT_OPEN: [Demo; 3] = [Demo::About, Demo::CodeExample, Demo::WidgetGallery];
+const THEMES: [(Builtin, &str); 2] = [(Builtin::Dark, "Dark"), (Builtin::Light, "Light")];
+const MENUS: [(&str, [(&str, &str); 3]); 1] = [(
+    "File",
+    [
+        ("Organize Windows", "Ctrl+Shift+O"),
+        ("Reset zelazors", "Ctrl+Shift+R"),
+        ("Close all windows", ""),
+    ],
+)];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
-    Open(Demo),
-    Dock(DockInput),
+    Toggle(Demo),
+    Windows(WindowInput),
     Theme(Builtin),
+    Backend,
+    Organize,
     Reset,
+    Menu(MenuBarInput),
     Gallery(widget_gallery::Msg),
     Sliders(sliders::Msg),
     TextEdit(text_edit::Msg),
@@ -41,7 +57,10 @@ pub enum Msg {
 }
 
 pub struct EguiRs {
-    dock: DockState,
+    windows: FloatingWindows,
+    theme: Builtin,
+    backend_open: bool,
+    menu: MenuBarState,
     gallery: widget_gallery::State,
     sliders: sliders::State,
     text_edit: text_edit::State,
@@ -62,8 +81,24 @@ impl Default for EguiRs {
 
 impl EguiRs {
     pub fn new() -> Self {
+        Self::with_open(&DEFAULT_OPEN)
+    }
+
+    /// The app with only `demo` open.
+    pub fn showing(demo: Demo) -> Self {
+        Self::with_open(&[demo])
+    }
+
+    fn with_open(open: &[Demo]) -> Self {
+        let mut windows = FloatingWindows::default();
+        for demo in open {
+            windows.open(demo.key(), demo.width());
+        }
         Self {
-            dock: Self::first_dock(),
+            windows,
+            theme: Builtin::Dark,
+            backend_open: false,
+            menu: MenuBarState::default(),
             gallery: widget_gallery::State::default(),
             sliders: sliders::State::default(),
             text_edit: text_edit::State::default(),
@@ -77,19 +112,8 @@ impl EguiRs {
         }
     }
 
-    /// The app with only `demo` open.
-    pub fn showing(demo: Demo) -> Self {
-        let mut app = Self::new();
-        app.dock = DockState::new(DockNode::tabs([demo.key()]));
-        app
-    }
-
     pub fn is_open(&self, demo: Demo) -> bool {
-        self.dock.contains(demo.key())
-    }
-
-    fn first_dock() -> DockState {
-        DockState::new(DockNode::tabs(DEFAULT_OPEN.map(Demo::key)))
+        self.windows.contains(demo.key())
     }
 
     fn content(&self, cx: &ViewCx, panel: &str) -> Element<Msg> {
@@ -107,44 +131,140 @@ impl EguiRs {
             Some(Demo::CodeExample) => self.code_example.view(cx).map(Msg::CodeExample),
             None => muted("missing", format!("no demo {panel}")),
         }
-        .layout(LayoutStyle {
-            direction: FlexDirection::Column,
-            padding: Edges::all(cx.space(Space::Md)),
+    }
+
+    fn top_bar(&self, cx: &ViewCx) -> Element<Msg> {
+        let themes = THEMES.map(|(theme, name)| {
+            let kind = if self.theme == theme {
+                ButtonKind::Primary
+            } else {
+                ButtonKind::Ghost
+            };
+            button(cx, format!("theme-{name}"), name)
+                .kind(kind)
+                .on_press(Msg::Theme(theme))
+        });
+        let backend = button(cx, "backend", "Backend")
+            .kind(if self.backend_open {
+                ButtonKind::Primary
+            } else {
+                ButtonKind::Ghost
+            })
+            .on_press(Msg::Backend);
+        let demo = button(cx, "app-demo", "Demo")
+            .kind(ButtonKind::Primary)
+            .on_press(Msg::Organize);
+        row(cx, "top", Space::Sm, themes.into_iter().chain([backend, demo])).layout(LayoutStyle {
+            gap: cx.space(Space::Sm),
+            padding: Edges::symmetric(cx.space(Space::Xs), cx.space(Space::Md)),
             size: Size {
                 width: Dimension::Auto,
-                height: Dimension::Percent(100.0),
+                height: Dimension::Px(TOP_BAR_HEIGHT),
             },
-            overflow_y: Overflow::ScrollHidden,
+            shrink: 0.0,
+            align_items: zelazo_ir::Align::Center,
             ..LayoutStyle::default()
         })
-        .drag_scrolls(None)
+    }
+
+    fn menu_bar(&self, cx: &ViewCx) -> Element<Msg> {
+        let menus = Self::menus();
+        menu_bar(cx, "menu", &menus, self.menu, Msg::Menu).layout(LayoutStyle {
+            size: Size {
+                width: Dimension::Auto,
+                height: Dimension::Px(MENU_BAR_HEIGHT),
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        })
+    }
+
+    fn menus() -> Vec<Menu> {
+        MENUS
+            .iter()
+            .map(|(title, items)| {
+                Menu::new(
+                    *title,
+                    items.iter().map(|(name, shortcut)| {
+                        let item = MenuItem::new(*name);
+                        if shortcut.is_empty() {
+                            item
+                        } else {
+                            item.shortcut(*shortcut)
+                        }
+                    }),
+                )
+            })
+            .collect()
     }
 
     fn side(&self, cx: &ViewCx) -> Element<Msg> {
-        let demos = Demo::ALL.map(|demo| {
-            let kind = if self.dock.contains(demo.key()) {
+        let toggle = |demo: Demo| {
+            let kind = if self.is_open(demo) {
                 ButtonKind::Primary
             } else {
                 ButtonKind::Secondary
             };
             button(cx, format!("open-{}", demo.key()), demo.name())
                 .kind(kind)
-                .on_press(Msg::Open(demo))
-        });
+                .on_press(Msg::Toggle(demo))
+        };
+        let others = Demo::ALL.into_iter().filter(|&demo| demo != Demo::About).map(toggle);
         column(
             cx,
             "side",
             Space::Sm,
-            [heading("side-title", "egui demos")].into_iter().chain(demos).chain([
-                separator("side-rule"),
-                button(cx, "reset", "Reset egui").on_press(Msg::Reset),
+            [
+                heading("side-logo", "zelazors"),
+                toggle(Demo::About),
+                separator("side-rule-1"),
+            ]
+            .into_iter()
+            .chain(others)
+            .chain([
+                separator("side-rule-2"),
+                button(cx, "organize", "Organize windows").on_press(Msg::Organize),
             ]),
         )
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             gap: cx.space(Space::Sm),
+            padding: Edges::all(cx.space(Space::Md)),
             size: Size {
                 width: Dimension::Px(SIDE_WIDTH),
+                height: Dimension::Auto,
+            },
+            shrink: 0.0,
+            overflow_y: zelazo_ir::Overflow::ScrollHidden,
+            ..LayoutStyle::default()
+        })
+    }
+
+    fn backend_panel(&self, cx: &ViewCx) -> Element<Msg> {
+        let (width, height) = cx.window_size();
+        column(
+            cx,
+            "backend-panel",
+            Space::Sm,
+            [
+                heading("backend-title", "Backend"),
+                separator("backend-rule"),
+                label("backend-window", format!("Window: {width:.0} x {height:.0}")),
+                label("backend-theme", format!("Theme: {:?}", self.theme)),
+                muted(
+                    "backend-note",
+                    "Drawn by zelazo: the CPU renderer or wgpu, into one canvas.",
+                ),
+                separator("backend-rule-2"),
+                button(cx, "backend-reset", "Reset zelazors").on_press(Msg::Reset),
+            ],
+        )
+        .layout(LayoutStyle {
+            direction: FlexDirection::Column,
+            gap: cx.space(Space::Sm),
+            padding: Edges::all(cx.space(Space::Md)),
+            size: Size {
+                width: Dimension::Px(BACKEND_WIDTH),
                 height: Dimension::Auto,
             },
             shrink: 0.0,
@@ -152,13 +272,23 @@ impl EguiRs {
         })
     }
 
-    fn dock_size(cx: &ViewCx) -> (f32, f32) {
+    /// What the floating windows may use: the window less the bars and the panels around them.
+    fn windows_area(&self, cx: &ViewCx) -> (f32, f32) {
         let (width, height) = cx.window_size();
-        let padding = 4.0 * cx.space(Space::Md);
+        let backend = if self.backend_open { BACKEND_WIDTH } else { 0.0 };
         (
-            (width - SIDE_WIDTH - padding).max(MIN_DOCK.0),
-            (height - TOP_BAR_HEIGHT - padding).max(MIN_DOCK.1),
+            (width - SIDE_WIDTH - backend).max(0.0),
+            (height - TOP_BAR_HEIGHT - MENU_BAR_HEIGHT).max(0.0),
         )
+    }
+
+    fn run_menu(&mut self, input: MenuBarInput) {
+        match self.menu.apply(input, MENUS.len()) {
+            Some((0, 0)) => self.windows.organize(),
+            Some((0, 1)) => *self = Self::with_open(&DEFAULT_OPEN),
+            Some((0, 2)) => self.windows = FloatingWindows::default(),
+            _ => {}
+        }
     }
 }
 
@@ -167,13 +297,21 @@ impl App for EguiRs {
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Open(demo) if self.dock.contains(demo.key()) => {
-                self.dock.apply(DockInput::Close(demo.key().to_owned()));
+            Msg::Toggle(demo) if self.is_open(demo) => self.windows.close(demo.key()),
+            Msg::Toggle(demo) => self.windows.open(demo.key(), demo.width()),
+            Msg::Windows(input) => self.windows.apply(input),
+            Msg::Theme(theme) => {
+                self.theme = theme;
+                return Task::set_theme(Theme::builtin(theme));
             }
-            Msg::Open(demo) => self.dock.open(demo.key()),
-            Msg::Dock(input) => self.dock.apply(input),
-            Msg::Theme(theme) => return Task::set_theme(Theme::builtin(theme)),
-            Msg::Reset => *self = Self::new(),
+            Msg::Backend => self.backend_open = !self.backend_open,
+            Msg::Organize => self.windows.organize(),
+            Msg::Reset => {
+                let theme = self.theme;
+                *self = Self::with_open(&DEFAULT_OPEN);
+                self.theme = theme;
+            }
+            Msg::Menu(input) => self.run_menu(input),
             Msg::Gallery(msg) => self.gallery.update(msg),
             Msg::Sliders(msg) => self.sliders.update(msg),
             Msg::TextEdit(msg) => return self.text_edit.update(msg).map(Msg::TextEdit),
@@ -189,44 +327,47 @@ impl App for EguiRs {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let themes = [Builtin::Dark, Builtin::Light].map(|theme| {
-            button(cx, format!("theme-{theme:?}"), format!("{theme:?}"))
-                .secondary()
-                .on_press(Msg::Theme(theme))
-        });
-        let top = row(
+        let windows = floating_windows(
             cx,
-            "top",
-            Space::Sm,
-            [heading("title", "egui demo")].into_iter().chain(themes),
+            WINDOWS_KEY,
+            &self.windows,
+            self.windows_area(cx),
+            |key| Demo::from_key(key).map_or_else(|| key.to_owned(), |demo| demo.name().to_owned()),
+            |key| self.content(cx, key),
+            Msg::Windows,
         );
-        let area = dock(
-            cx,
-            "dock",
-            &self.dock,
-            Self::dock_size(cx),
-            |panel| Demo::from_key(panel).map_or_else(|| panel.to_owned(), |demo| demo.name().to_owned()),
-            |panel| self.content(cx, panel),
-            Msg::Dock,
-        );
+        let center = Element::container("center")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            })
+            .child(self.menu_bar(cx))
+            .child(windows);
+        let mut body = vec![];
+        if self.backend_open {
+            body.push(self.backend_panel(cx));
+        }
+        body.extend([center, self.side(cx)]);
         Element::container("eguirs")
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
-                gap: cx.space(Space::Md),
-                padding: Edges::all(cx.space(Space::Md)),
                 ..LayoutStyle::default()
             })
-            .child(top)
+            .child(self.top_bar(cx))
+            .child(
+                Element::container("body")
+                    .layout(LayoutStyle {
+                        align_items: zelazo_ir::Align::Start,
+                        ..LayoutStyle::default()
+                    })
+                    .with_children(body),
+            )
             .with_children(
                 self.modals
                     .overlay(cx)
                     .into_iter()
                     .map(|dialog| dialog.map(Msg::Modals)),
             )
-            .child(row(cx, "body", Space::Md, [area, self.side(cx)]).layout(LayoutStyle {
-                gap: cx.space(Space::Md),
-                align_items: zelazo_ir::Align::Start,
-                ..LayoutStyle::default()
-            }))
     }
 }

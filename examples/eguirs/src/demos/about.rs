@@ -1,16 +1,9 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_widgets::{Span, column, heading, label, muted, rich_text};
 
-const LINKS: [(&str, &str); 3] = [
-    ("github.com/emilk/egui", "https://github.com/emilk/egui"),
-    (
-        "@ernerfeldt.bsky.social",
-        "https://bsky.app/profile/ernerfeldt.bsky.social",
-    ),
-    ("egui documentation", "https://docs.rs/egui/"),
-];
+const LINKS: [&str; 3] = ["README.md", "docs/DECISIONS.md", "docs/ARCHITECTURE.md"];
 
-const BUTTON_EXAMPLE: &str = "if ui.button(\"Save\").clicked() {\n    my_state.save();\n}";
+const BUTTON_EXAMPLE: &str = "button(cx, \"save\", \"Save\").on_press(Msg::Save)";
 
 pub fn view<Msg: Clone + 'static>(cx: &ViewCx) -> Element<Msg> {
     let mut links = vec![heading("about-links", "Links")];
@@ -18,30 +11,30 @@ pub fn view<Msg: Clone + 'static>(cx: &ViewCx) -> Element<Msg> {
         LINKS
             .iter()
             .enumerate()
-            .map(|(index, (text, _))| rich_text(cx, &format!("about-link-{index}"), &[Span::code(*text)])),
+            .map(|(index, text)| rich_text(cx, &format!("about-link-{index}"), &[Span::code(*text)])),
     );
     column(
         cx,
         "about",
         Space::Md,
         [
-            heading("about-title", "egui"),
+            heading("about-title", "zelazo"),
             label(
                 "about-intro",
-                "egui is an immediate mode GUI library written in Rust. egui runs natively on Linux, macOS and Windows, and on the web it is compiled to WebAssembly and rendered with WebGL or WebGPU.",
+                "zelazo is a GUI framework written in Rust. It runs natively on Linux, macOS, Windows and Android, and in a browser page it is compiled to WebAssembly and drawn into one canvas by the CPU renderer or by wgpu on WebGL 2 or WebGPU. There is no DOM, HTML, JS or CSS: just Rust.",
             ),
-            label("about-easy", "egui is easy to use, portable, and fast."),
-            label("about-button", "This is how you create a button in egui:"),
+            label("about-easy", "zelazo is made to be tested and driven by a program: every node has a key, and a running app speaks JSON-RPC."),
+            label("about-button", "This is how you create a button in zelazo:"),
             rich_text(cx, "about-code", &[Span::code(BUTTON_EXAMPLE)]),
             label(
                 "about-immediate",
-                "There are no callbacks or messages, and no button state to store. Read more about immediate mode at github.com/emilk/egui#why-immediate-mode.",
+                "The view is a function of the state; a press becomes a message, and update changes the state. Read more in docs/DECISIONS.md.",
             ),
         ],
     )
     .with_children(links)
     .child(muted(
         "about-sponsor",
-        "egui development is sponsored by Rerun.io, a startup building a data platform for robotics.",
+        "This demo rebuilds the one of egui.rs on zelazo widgets, to compare the two.",
     ))
 }
