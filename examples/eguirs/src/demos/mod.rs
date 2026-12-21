@@ -6,6 +6,7 @@ mod canvas;
 pub mod code_example;
 pub mod dancing_strings;
 pub mod drag_and_drop;
+pub mod font_book;
 pub mod frame_demo;
 pub mod highlighting;
 pub mod interactive_container;
@@ -17,6 +18,7 @@ pub mod password;
 pub mod popups;
 pub mod scrolling;
 pub mod sliders;
+pub mod strip;
 pub mod table_demo;
 pub mod text_edit;
 pub mod text_layout;
@@ -49,15 +51,18 @@ pub enum Demo {
     InteractiveContainer,
     Highlighting,
     TextLayout,
+    FontBook,
+    Strip,
 }
 
 impl Demo {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 24] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
         Self::DancingStrings,
         Self::DragAndDrop,
+        Self::FontBook,
         Self::Frame,
         Self::Highlighting,
         Self::InteractiveContainer,
@@ -69,6 +74,7 @@ impl Demo {
         Self::Popups,
         Self::Scrolling,
         Self::Sliders,
+        Self::Strip,
         Self::Table,
         Self::TextEdit,
         Self::TextLayout,
@@ -97,6 +103,8 @@ impl Demo {
             Self::DancingStrings => "dancing-strings",
             Self::DragAndDrop => "drag-and-drop",
             Self::Frame => "frame",
+            Self::FontBook => "font-book",
+            Self::Strip => "strip",
             Self::Highlighting => "highlighting",
             Self::TextLayout => "text-layout",
             Self::UndoRedo => "undo-redo",
@@ -124,6 +132,8 @@ impl Demo {
             Self::DancingStrings => "Dancing Strings",
             Self::DragAndDrop => "Drag and Drop",
             Self::Frame => "Frame",
+            Self::FontBook => "Font Book",
+            Self::Strip => "Strip",
             Self::Highlighting => "Highlighting",
             Self::TextLayout => "Text Layout",
             Self::UndoRedo => "Undo Redo",
@@ -138,7 +148,9 @@ impl Demo {
             Self::Band | Self::PaintBezier => 520.0,
             Self::Painting => 620.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
-            Self::Highlighting
+            Self::FontBook
+            | Self::Strip
+            | Self::Highlighting
             | Self::TextLayout
             | Self::Frame
             | Self::UndoRedo

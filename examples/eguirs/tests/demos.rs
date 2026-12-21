@@ -213,3 +213,24 @@ fn the_text_layout_follows_its_alignment() {
     h.click("tl-text-1").unwrap();
     h.assert_clean();
 }
+
+#[test]
+fn the_font_book_filters_and_picks_a_character() {
+    let mut h = open_demo(Demo::FontBook);
+    h.rect("fb-41").unwrap();
+    h.type_text("fb-filter", "3b1").unwrap();
+    h.rect("fb-3b1").unwrap();
+    h.rect("fb-41").unwrap_err();
+    h.click("fb-3b1").unwrap();
+}
+
+#[test]
+fn the_strip_cells_take_their_sizes() {
+    let mut h = open_demo(Demo::Strip);
+    let gold = h.rect("strip-gold").unwrap();
+    assert_eq!((gold.width, gold.height), (120.0, 60.0));
+    let green = h.rect("strip-green").unwrap();
+    assert_eq!(green.width, 70.0);
+    let blue = h.rect("strip-blue").unwrap();
+    assert_eq!(blue.height, 50.0);
+}
