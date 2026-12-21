@@ -10,7 +10,7 @@ use demos::{
     Demo, about, band, clipboard_test, code_example, cursor_test, dancing_strings, drag_and_drop, font_book,
     frame_demo, grid_test, highlighting, input_history, interactive_container, layout_test, misc, modals, multi_touch,
     paint_bezier, painting, panels, password, popups, scene, scrolling, sliders, strip, table_demo, text_edit,
-    text_layout, tooltips, undo_redo, widget_gallery,
+    text_layout, tooltips, undo_redo, widget_gallery, window_options,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -69,6 +69,7 @@ pub enum Msg {
     Layout(layout_test::Msg),
     InputHistory(input_history::Msg),
     Misc(misc::Msg),
+    WindowOptions(window_options::Msg),
     Scene(scene::Msg),
     MultiTouch(multi_touch::Msg),
     FontBook(font_book::Msg),
@@ -105,6 +106,7 @@ pub struct EguiRs {
     layout: layout_test::State,
     input_history: input_history::State,
     misc: misc::State,
+    window_options: window_options::State,
     scene: scene::State,
     multi_touch: multi_touch::State,
     font_book: font_book::State,
@@ -163,6 +165,7 @@ impl EguiRs {
             layout: layout_test::State::default(),
             input_history: input_history::State::default(),
             misc: misc::State::default(),
+            window_options: window_options::State::default(),
             scene: scene::State::default(),
             multi_touch: multi_touch::State::default(),
             font_book: font_book::State::default(),
@@ -210,6 +213,7 @@ impl EguiRs {
             Some(Demo::LayoutTest) => self.layout.view(cx).map(Msg::Layout),
             Some(Demo::InputHistory) => self.input_history.view(cx).map(Msg::InputHistory),
             Some(Demo::Misc) => self.misc.view(cx).map(Msg::Misc),
+            Some(Demo::WindowOptions) => self.window_options.view(cx).map(Msg::WindowOptions),
             Some(Demo::Scene) => self.scene.view(cx).map(Msg::Scene),
             Some(Demo::MultiTouch) => self.multi_touch.view(cx).map(Msg::MultiTouch),
             Some(Demo::FontBook) => self.font_book.view(cx).map(Msg::FontBook),
@@ -413,6 +417,8 @@ impl App for EguiRs {
             }
             Msg::Toggle(demo) => {
                 self.windows.open(demo.key(), demo.width());
+                self.windows
+                    .set_options(Demo::WindowOptions.key(), self.window_options.options());
                 match demo {
                     Demo::Band => return self.band.update(band::Msg::Run(true)).map(Msg::Band),
                     Demo::DancingStrings => return self.dancing.open().map(Msg::Dancing),
@@ -463,6 +469,11 @@ impl App for EguiRs {
             Msg::Layout(msg) => self.layout.update(msg),
             Msg::InputHistory(msg) => self.input_history.update(msg),
             Msg::Misc(msg) => self.misc.update(msg),
+            Msg::WindowOptions(msg) => {
+                self.window_options.update(msg);
+                self.windows
+                    .set_options(Demo::WindowOptions.key(), self.window_options.options());
+            }
             Msg::Scene(msg) => self.scene.update(msg),
             Msg::MultiTouch(msg) => self.multi_touch.update(msg),
             Msg::FontBook(msg) => return self.font_book.update(msg).map(Msg::FontBook),
@@ -480,7 +491,11 @@ impl App for EguiRs {
             WINDOWS_KEY,
             &self.windows,
             self.windows_area(cx),
-            |key| Demo::from_key(key).map_or_else(|| key.to_owned(), |demo| demo.name().to_owned()),
+            |key| match Demo::from_key(key) {
+                Some(Demo::WindowOptions) => self.window_options.title().to_owned(),
+                Some(demo) => demo.name().to_owned(),
+                None => key.to_owned(),
+            },
             |key| self.content(cx, key),
             Msg::Windows,
         );

@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Position, Role, Size, Style,
-    TextOverflow,
+    Align, Cursor, Dimension, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Position, Role, Size,
+    Style, TextOverflow,
     tokens::{color, elevation, radius, typography},
 };
 
@@ -28,6 +28,31 @@ const CLOSE_GLYPH: f32 = 14.0;
 const KEPT: f32 = 48.0;
 /// The room a window leaves below its title for the part of the area it does not reach.
 const MIN_BODY: f32 = 60.0;
+const MIN_WIDTH: f32 = 120.0;
+const EDGE: f32 = 5.0;
+const CORNER: f32 = 14.0;
+
+/// What a window lets the user do; all of it by default, as in egui.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowOptions {
+    pub title_bar: bool,
+    pub closable: bool,
+    pub collapsible: bool,
+    pub movable: bool,
+    pub resizable: bool,
+}
+
+impl Default for WindowOptions {
+    fn default() -> Self {
+        Self {
+            title_bar: true,
+            closable: true,
+            collapsible: true,
+            movable: true,
+            resizable: true,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FloatingWindow {
@@ -35,6 +60,10 @@ pub struct FloatingWindow {
     pub x: f32,
     pub y: f32,
     pub width: f32,
+    /// Set once the user resized the window; until then it is as tall as its content.
+    pub height: Option<f32>,
+    pub collapsed: bool,
+    pub options: WindowOptions,
 }
 
 /// What a window's title bar and close button ask for; `area` is the size of the place the windows float in.
@@ -48,6 +77,17 @@ pub enum WindowInput {
     },
     Raise(String),
     Close(String),
+    /// Shows or hides the body under the title.
+    Collapse(String),
+    /// A drag of an edge or the corner; `height` is the window's height now, which a window of content height does
+    /// not otherwise know.
+    Resize {
+        key: String,
+        dx: f32,
+        dy: f32,
+        height: f32,
+        area: (f32, f32),
+    },
 }
 
 /// The open windows, the one on top last.
@@ -86,7 +126,16 @@ impl FloatingWindows {
             x,
             y,
             width,
+            height: None,
+            collapsed: false,
+            options: WindowOptions::default(),
         });
+    }
+
+    pub fn set_options(&mut self, key: &str, options: WindowOptions) {
+        if let Some(window) = self.windows.iter_mut().find(|window| window.key == key) {
+            window.options = options;
+        }
     }
 
     pub fn close(&mut self, key: &str) {
@@ -111,6 +160,24 @@ impl FloatingWindows {
         match input {
             WindowInput::Raise(key) => self.raise(&key),
             WindowInput::Close(key) => self.close(&key),
+            WindowInput::Collapse(key) => {
+                if let Some(window) = self.windows.iter_mut().find(|window| window.key == key) {
+                    window.collapsed = !window.collapsed;
+                }
+            }
+            WindowInput::Resize {
+                key,
+                dx,
+                dy,
+                height,
+                area,
+            } => {
+                if let Some(window) = self.windows.iter_mut().find(|window| window.key == key) {
+                    window.width = (window.width + dx).clamp(MIN_WIDTH, (area.0 - window.x).max(MIN_WIDTH));
+                    let most = (area.1 - window.y).max(TITLE_HEIGHT + MIN_BODY);
+                    window.height = Some((window.height.unwrap_or(height) + dy).clamp(TITLE_HEIGHT + MIN_BODY, most));
+                }
+            }
             WindowInput::Move { key, dx, dy, area } => {
                 if let Some(window) = self.windows.iter_mut().find(|window| window.key == key) {
                     let (x, y) = clamped(window.x + dx, window.y + dy, window.width, area);
@@ -179,13 +246,25 @@ fn window_view<Msg: 'static>(
     on_input: &OnInput<Msg>,
 ) -> Element<Msg> {
     let id = &window.key;
-    let (raised, dragged, closed, card_raised) = (id.clone(), id.clone(), id.clone(), id.clone());
-    let (on_raise, on_drag, on_close, on_card) = (
+    let options = window.options;
+    let card_key = NodeKey::formatted(format_args!("{key}-{id}"));
+    let (raised, dragged, closed, card_raised, collapsed) =
+        (id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
+    let (on_raise, on_drag, on_close, on_card, on_collapse) = (
+        Arc::clone(on_input),
         Arc::clone(on_input),
         Arc::clone(on_input),
         Arc::clone(on_input),
         Arc::clone(on_input),
     );
+    let drag_by = move |drag: zelazo_app::DragMove| {
+        on_drag(WindowInput::Move {
+            key: dragged.clone(),
+            dx: drag.dx,
+            dy: drag.dy,
+            area,
+        })
+    };
     let close = Element::new(NodeKey::formatted(format_args!("{key}-{id}-close")), Role::Button)
         .named(format!("Close {title}"))
         .layout(LayoutStyle {
@@ -200,6 +279,28 @@ fn window_view<Msg: 'static>(
         })
         .child(glyph(&format!("{key}-{id}-close-mark"), Glyph::Close, CLOSE_GLYPH))
         .on_press(on_close(WindowInput::Close(closed)));
+    let fold = Element::new(NodeKey::formatted(format_args!("{key}-{id}-collapse")), Role::Button)
+        .named(format!("Collapse {title}"))
+        .layout(LayoutStyle {
+            size: Size {
+                width: Dimension::Px(CLOSE),
+                height: Dimension::Px(CLOSE),
+            },
+            shrink: 0.0,
+            justify: Justify::Center,
+            align_items: Align::Center,
+            ..LayoutStyle::default()
+        })
+        .child(glyph(
+            &format!("{key}-{id}-collapse-mark"),
+            if window.collapsed {
+                Glyph::ChevronRight
+            } else {
+                Glyph::ChevronDown
+            },
+            CLOSE_GLYPH,
+        ))
+        .on_press(on_collapse(WindowInput::Collapse(collapsed)));
     let label = Element::text(
         NodeKey::formatted(format_args!("{key}-{id}-title-text")),
         title.to_owned(),
@@ -233,17 +334,15 @@ fn window_view<Msg: 'static>(
             ..LayoutStyle::default()
         })
         .style(boxed(color::SURFACE_VARIANT, None, radius::SM))
+        .with_children(options.collapsible.then_some(fold))
         .child(label)
-        .child(close)
-        .on_pointer_down(move |_| on_raise(WindowInput::Raise(raised.clone())))
-        .on_drag(move |drag| {
-            on_drag(WindowInput::Move {
-                key: dragged.clone(),
-                dx: drag.dx,
-                dy: drag.dy,
-                area,
-            })
-        });
+        .with_children(options.closable.then_some(close))
+        .on_pointer_down(move |_| on_raise(WindowInput::Raise(raised.clone())));
+    let bar = if options.movable {
+        bar.on_drag(drag_by.clone())
+    } else {
+        bar
+    };
     let body = Element::container(NodeKey::formatted(format_args!("{key}-{id}-body")))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
@@ -258,7 +357,84 @@ fn window_view<Msg: 'static>(
         .child(body);
     let mut style = boxed(color::SURFACE, Some(color::BORDER), radius::MD);
     style.effects.elevation = Some(token(elevation::HIGH));
-    Element::new(NodeKey::formatted(format_args!("{key}-{id}")), Role::Group)
+    let resize = |suffix: &str, cursor: Cursor, edges: Edges<Option<f32>>, size: Size<Dimension>, along: (f32, f32)| {
+        let (resized, on_resize) = (id.clone(), Arc::clone(on_input));
+        let height = cx
+            .size(card_key.as_str())
+            .map_or(TITLE_HEIGHT + MIN_BODY, |laid| laid.height);
+        Element::container(NodeKey::formatted(format_args!("{key}-{id}-{suffix}")))
+            .layout(LayoutStyle {
+                position: Position::Absolute,
+                inset: edges,
+                size,
+                ..LayoutStyle::default()
+            })
+            .cursor(cursor)
+            .on_drag(move |drag| {
+                on_resize(WindowInput::Resize {
+                    key: resized.clone(),
+                    dx: drag.dx * along.0,
+                    dy: drag.dy * along.1,
+                    height,
+                    area,
+                })
+            })
+    };
+    let handles = (options.resizable && !window.collapsed).then(|| {
+        let top = if options.title_bar { TITLE_HEIGHT } else { 0.0 };
+        [
+            resize(
+                "resize-right",
+                Cursor::ColResize,
+                Edges {
+                    top: Some(top),
+                    right: Some(0.0),
+                    bottom: Some(CORNER),
+                    left: None,
+                },
+                Size {
+                    width: Dimension::Px(EDGE),
+                    height: Dimension::Auto,
+                },
+                (1.0, 0.0),
+            ),
+            resize(
+                "resize-bottom",
+                Cursor::RowResize,
+                Edges {
+                    top: None,
+                    right: Some(CORNER),
+                    bottom: Some(0.0),
+                    left: Some(0.0),
+                },
+                Size {
+                    width: Dimension::Auto,
+                    height: Dimension::Px(EDGE),
+                },
+                (0.0, 1.0),
+            ),
+            resize(
+                "resize-corner",
+                Cursor::Arrow,
+                Edges {
+                    top: None,
+                    right: Some(0.0),
+                    bottom: Some(0.0),
+                    left: None,
+                },
+                Size {
+                    width: Dimension::Px(CORNER),
+                    height: Dimension::Px(CORNER),
+                },
+                (1.0, 1.0),
+            ),
+        ]
+    });
+    let height = match window.height {
+        Some(height) if !window.collapsed => Dimension::Px(height),
+        _ => Dimension::Auto,
+    };
+    let card = Element::new(card_key.clone(), Role::Group)
         .named(title.to_owned())
         .layout(LayoutStyle {
             position: Position::Absolute,
@@ -271,7 +447,7 @@ fn window_view<Msg: 'static>(
             direction: FlexDirection::Column,
             size: Size {
                 width: Dimension::Px(window.width),
-                height: Dimension::Auto,
+                height,
             },
             max_size: Size {
                 width: Dimension::Auto,
@@ -280,9 +456,15 @@ fn window_view<Msg: 'static>(
             ..LayoutStyle::default()
         })
         .style(style)
-        .child(bar)
-        .child(body)
-        .on_pointer_down(move |_| on_card(WindowInput::Raise(card_raised.clone())))
+        .with_children(options.title_bar.then_some(bar))
+        .with_children((!window.collapsed).then_some(body))
+        .with_children(handles.into_iter().flatten())
+        .on_pointer_down(move |_| on_card(WindowInput::Raise(card_raised.clone())));
+    if options.title_bar || !options.movable {
+        card
+    } else {
+        card.on_drag(drag_by)
+    }
 }
 
 #[cfg(test)]
@@ -346,5 +528,30 @@ mod tests {
         let mut windows = two();
         windows.apply(WindowInput::Close("a".to_owned()));
         assert!(!windows.contains("a") && windows.contains("b"));
+    }
+
+    #[test]
+    fn collapsing_toggles_and_resizing_stays_inside_the_area_and_above_the_minimum() {
+        let mut windows = two();
+        windows.apply(WindowInput::Collapse("a".to_owned()));
+        assert!(windows.get("a").unwrap().collapsed);
+        windows.apply(WindowInput::Collapse("a".to_owned()));
+        assert!(!windows.get("a").unwrap().collapsed);
+        let resize = |dx: f32, dy: f32| WindowInput::Resize {
+            key: "a".to_owned(),
+            dx,
+            dy,
+            height: 200.0,
+            area: AREA,
+        };
+        windows.apply(resize(50.0, 50.0));
+        let a = windows.get("a").unwrap();
+        assert_eq!((a.width, a.height), (350.0, Some(250.0)));
+        windows.apply(resize(-5000.0, -5000.0));
+        let a = windows.get("a").unwrap();
+        assert_eq!((a.width, a.height), (MIN_WIDTH, Some(TITLE_HEIGHT + MIN_BODY)));
+        windows.apply(resize(5000.0, 5000.0));
+        let a = windows.get("a").unwrap();
+        assert_eq!((a.width, a.height), (AREA.0 - a.x, Some(AREA.1 - a.y)));
     }
 }

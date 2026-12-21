@@ -329,3 +329,34 @@ fn the_input_history_records_the_events_of_its_box() {
     h.click("ih-clear").unwrap();
     assert!(!format!("{:?}", h.tree().unwrap()).contains("PointerDown Primary"));
 }
+
+#[test]
+fn the_window_options_change_their_own_window() {
+    let mut h = open_demo(Demo::WindowOptions);
+    h.rect("windows-window-options-collapse").unwrap();
+    h.click("wo-collapsible").unwrap();
+    h.rect("windows-window-options-collapse").unwrap_err();
+    h.click("wo-closable").unwrap();
+    h.rect("windows-window-options-close").unwrap_err();
+    h.click("wo-resizable").unwrap();
+    h.rect("windows-window-options-resize-corner").unwrap_err();
+    h.click("wo-title-bar").unwrap();
+    h.rect("windows-window-options-title").unwrap_err();
+    h.assert_clean();
+}
+
+#[test]
+fn a_window_is_resized_by_its_corner_and_folded_by_its_chevron() {
+    let mut h = open_demo(Demo::Sliders);
+    let before = h.rect("windows-sliders").unwrap();
+    let corner = h.rect("windows-sliders-resize-corner").unwrap();
+    let (x, y) = (corner.x + 4.0, corner.y + 4.0);
+    h.drag(Selector::Point(x, y), Selector::Point(x + 60.0, y - 40.0))
+        .unwrap();
+    let after = h.rect("windows-sliders").unwrap();
+    assert!((after.width - before.width - 60.0).abs() < 2.0, "{before:?} {after:?}");
+    assert!(after.height < before.height, "{before:?} {after:?}");
+    h.click("windows-sliders-collapse").unwrap();
+    assert!(h.rect("windows-sliders").unwrap().height < 60.0);
+    h.rect("windows-sliders-body").unwrap_err();
+}

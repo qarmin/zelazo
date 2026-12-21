@@ -33,6 +33,7 @@ pub mod text_layout;
 pub mod tooltips;
 pub mod undo_redo;
 pub mod widget_gallery;
+pub mod window_options;
 
 /// A demo of the list on the side; its key is the dock panel and the prefix of the keys inside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +65,7 @@ pub enum Demo {
     Scene,
     MultiTouch,
     Misc,
+    WindowOptions,
     ClipboardTest,
     CursorTest,
     GridTest,
@@ -72,7 +74,7 @@ pub enum Demo {
 }
 
 impl Demo {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
@@ -100,6 +102,7 @@ impl Demo {
         Self::Tooltips,
         Self::UndoRedo,
         Self::WidgetGallery,
+        Self::WindowOptions,
         Self::ClipboardTest,
         Self::CursorTest,
         Self::GridTest,
@@ -131,6 +134,7 @@ impl Demo {
             Self::Strip => "strip",
             Self::Scene => "scene",
             Self::Misc => "misc",
+            Self::WindowOptions => "window-options",
             Self::ClipboardTest => "clipboard-test",
             Self::CursorTest => "cursor-test",
             Self::GridTest => "grid-test",
@@ -168,6 +172,7 @@ impl Demo {
             Self::Strip => "Strip",
             Self::Scene => "Scene",
             Self::Misc => "Misc Demos",
+            Self::WindowOptions => "Window Options",
             Self::ClipboardTest => "Clipboard Test",
             Self::CursorTest => "Cursor Test",
             Self::GridTest => "Grid Test",
@@ -188,7 +193,8 @@ impl Demo {
             Self::Band | Self::PaintBezier => 520.0,
             Self::Painting | Self::LayoutTest => 620.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
-            Self::InputHistory
+            Self::WindowOptions
+            | Self::InputHistory
             | Self::GridTest
             | Self::ClipboardTest
             | Self::CursorTest
