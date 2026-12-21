@@ -1,7 +1,11 @@
 //! The windows of the egui demo, one module each: its state, its messages and its view.
 
 pub mod about;
+pub mod modals;
+pub mod panels;
+pub mod password;
 pub mod sliders;
+pub mod table_demo;
 pub mod text_edit;
 pub mod widget_gallery;
 
@@ -12,10 +16,23 @@ pub enum Demo {
     WidgetGallery,
     Sliders,
     TextEdit,
+    Table,
+    Modals,
+    Panels,
+    Password,
 }
 
 impl Demo {
-    pub const ALL: [Self; 4] = [Self::About, Self::WidgetGallery, Self::Sliders, Self::TextEdit];
+    pub const ALL: [Self; 8] = [
+        Self::About,
+        Self::Modals,
+        Self::Panels,
+        Self::Password,
+        Self::Sliders,
+        Self::Table,
+        Self::TextEdit,
+        Self::WidgetGallery,
+    ];
 
     pub const fn key(self) -> &'static str {
         match self {
@@ -23,6 +40,10 @@ impl Demo {
             Self::WidgetGallery => "widget-gallery",
             Self::Sliders => "sliders",
             Self::TextEdit => "text-edit",
+            Self::Table => "table",
+            Self::Modals => "modals",
+            Self::Panels => "panels",
+            Self::Password => "password",
         }
     }
 
@@ -32,6 +53,10 @@ impl Demo {
             Self::WidgetGallery => "Widget Gallery",
             Self::Sliders => "Sliders",
             Self::TextEdit => "TextEdit",
+            Self::Table => "Table",
+            Self::Modals => "Modals",
+            Self::Panels => "Panels",
+            Self::Password => "Password",
         }
     }
 

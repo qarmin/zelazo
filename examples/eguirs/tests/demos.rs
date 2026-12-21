@@ -1,0 +1,46 @@
+use zelazo_example_eguirs::{EguiRs, Msg, demos::Demo};
+use zelazo_test::Harness;
+use zelazo_theme::{Builtin, Theme};
+
+const SIZE: (u32, u32) = (1100, 760);
+
+fn harness(theme: Builtin) -> Harness<EguiRs> {
+    Harness::new(EguiRs::new()).size(SIZE.0, SIZE.1).theme(Theme::builtin(theme))
+}
+
+#[test]
+fn every_demo_is_clean_in_every_built_in_theme() {
+    for &theme in Builtin::ALL {
+        for demo in Demo::ALL {
+            let mut h = harness(theme);
+            if !h.app().is_open(demo) {
+                h.send(Msg::Open(demo));
+            }
+            let tree = h.tree().unwrap();
+            assert!(tree.diagnostics.is_empty(), "{theme:?} {demo:?}: {:?}", tree.diagnostics);
+        }
+    }
+}
+
+#[test]
+fn the_list_opens_and_closes_a_demo() {
+    let mut h = harness(Builtin::Dark);
+    assert!(!h.app().is_open(Demo::Sliders));
+    h.click("open-sliders").unwrap();
+    assert!(h.app().is_open(Demo::Sliders));
+    h.click("open-sliders").unwrap();
+    assert!(!h.app().is_open(Demo::Sliders));
+    h.assert_clean();
+}
+
+#[test]
+fn a_modal_blocks_the_window_until_it_is_answered() {
+    let mut h = harness(Builtin::Dark);
+    h.send(Msg::Open(Demo::Modals));
+    h.click("md-open-confirm").unwrap();
+    assert!(h.rect("md-confirm").is_ok());
+    h.click("md-confirm-yes").unwrap();
+    assert!(h.rect("md-confirm").is_err());
+    assert_eq!(h.text("md-answer").as_deref(), Some("You said yes"));
+    h.assert_clean();
+}

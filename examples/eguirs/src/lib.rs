@@ -13,7 +13,7 @@ use zelazo_widgets::{
     ButtonKind, DockInput, DockNode, DockState, button, column, dock, heading, muted, row, separator,
 };
 
-use demos::{Demo, about, sliders, text_edit, widget_gallery};
+use demos::{Demo, about, modals, panels, password, sliders, table_demo, text_edit, widget_gallery};
 
 const SIDE_WIDTH: f32 = 210.0;
 const TOP_BAR_HEIGHT: f32 = 56.0;
@@ -29,6 +29,10 @@ pub enum Msg {
     Gallery(widget_gallery::Msg),
     Sliders(sliders::Msg),
     TextEdit(text_edit::Msg),
+    Table(table_demo::Msg),
+    Modals(modals::Msg),
+    Panels(panels::Msg),
+    Password(password::Msg),
 }
 
 pub struct EguiRs {
@@ -36,6 +40,10 @@ pub struct EguiRs {
     gallery: widget_gallery::State,
     sliders: sliders::State,
     text_edit: text_edit::State,
+    table: table_demo::State,
+    modals: modals::State,
+    panels: panels::State,
+    password: password::State,
 }
 
 impl Default for EguiRs {
@@ -51,7 +59,15 @@ impl EguiRs {
             gallery: widget_gallery::State::default(),
             sliders: sliders::State::default(),
             text_edit: text_edit::State::default(),
+            table: table_demo::State::default(),
+            modals: modals::State::default(),
+            panels: panels::State::default(),
+            password: password::State::default(),
         }
+    }
+
+    pub fn is_open(&self, demo: Demo) -> bool {
+        self.dock.contains(demo.key())
     }
 
     fn first_dock() -> DockState {
@@ -64,6 +80,10 @@ impl EguiRs {
             Some(Demo::WidgetGallery) => self.gallery.view(cx).map(Msg::Gallery),
             Some(Demo::Sliders) => self.sliders.view(cx).map(Msg::Sliders),
             Some(Demo::TextEdit) => self.text_edit.view(cx).map(Msg::TextEdit),
+            Some(Demo::Table) => self.table.view(cx).map(Msg::Table),
+            Some(Demo::Modals) => self.modals.view(cx).map(Msg::Modals),
+            Some(Demo::Panels) => self.panels.view(cx).map(Msg::Panels),
+            Some(Demo::Password) => self.password.view(cx).map(Msg::Password),
             None => muted("missing", format!("no demo {panel}")),
         }
         .layout(LayoutStyle {
@@ -128,6 +148,10 @@ impl App for EguiRs {
             Msg::Gallery(msg) => self.gallery.update(msg),
             Msg::Sliders(msg) => self.sliders.update(msg),
             Msg::TextEdit(msg) => return self.text_edit.update(msg).map(Msg::TextEdit),
+            Msg::Table(msg) => self.table.update(msg),
+            Msg::Modals(msg) => self.modals.update(msg),
+            Msg::Panels(msg) => self.panels.update(msg),
+            Msg::Password(msg) => self.password.update(msg),
         }
         Task::none()
     }
@@ -154,6 +178,7 @@ impl App for EguiRs {
                 ..LayoutStyle::default()
             })
             .child(top)
+            .with_children(self.modals.overlay(cx).into_iter().map(|dialog| dialog.map(Msg::Modals)))
             .child(row(cx, "body", Space::Md, [area, self.side(cx)]).layout(LayoutStyle {
                 gap: cx.space(Space::Md),
                 align_items: zelazo_ir::Align::Start,
