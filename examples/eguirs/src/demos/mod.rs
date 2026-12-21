@@ -12,6 +12,7 @@ pub mod font_book;
 pub mod frame_demo;
 pub mod grid_test;
 pub mod highlighting;
+pub mod input_history;
 pub mod interactive_container;
 pub mod layout_test;
 pub mod misc;
@@ -67,10 +68,11 @@ pub enum Demo {
     CursorTest,
     GridTest,
     LayoutTest,
+    InputHistory,
 }
 
 impl Demo {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
@@ -102,6 +104,7 @@ impl Demo {
         Self::CursorTest,
         Self::GridTest,
         Self::LayoutTest,
+        Self::InputHistory,
     ];
 
     pub const fn key(self) -> &'static str {
@@ -132,6 +135,7 @@ impl Demo {
             Self::CursorTest => "cursor-test",
             Self::GridTest => "grid-test",
             Self::LayoutTest => "layout-test",
+            Self::InputHistory => "input-history",
             Self::MultiTouch => "multi-touch",
             Self::Highlighting => "highlighting",
             Self::TextLayout => "text-layout",
@@ -168,6 +172,7 @@ impl Demo {
             Self::CursorTest => "Cursor Test",
             Self::GridTest => "Grid Test",
             Self::LayoutTest => "Layout Test",
+            Self::InputHistory => "Input Event History",
             Self::MultiTouch => "Multi Touch",
             Self::Highlighting => "Highlighting",
             Self::TextLayout => "Text Layout",
@@ -183,7 +188,8 @@ impl Demo {
             Self::Band | Self::PaintBezier => 520.0,
             Self::Painting | Self::LayoutTest => 620.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
-            Self::GridTest
+            Self::InputHistory
+            | Self::GridTest
             | Self::ClipboardTest
             | Self::CursorTest
             | Self::Misc

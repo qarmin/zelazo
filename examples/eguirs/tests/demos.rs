@@ -315,3 +315,17 @@ fn the_layout_test_follows_its_direction_and_wrap() {
     let (text, button) = (h.rect("lt-text").unwrap(), h.rect("lt-button").unwrap());
     assert!(button.y < text.y || button.x < text.x, "{text:?} {button:?}");
 }
+
+#[test]
+fn the_input_history_records_the_events_of_its_box() {
+    let mut h = open_demo(Demo::InputHistory);
+    h.click("ih-capture").unwrap();
+    h.assert_clean();
+    let tree = h.tree().unwrap();
+    assert!(
+        format!("{tree:?}").contains("PointerDown"),
+        "no pointer-down in the history"
+    );
+    h.click("ih-clear").unwrap();
+    assert!(!format!("{:?}", h.tree().unwrap()).contains("PointerDown Primary"));
+}
