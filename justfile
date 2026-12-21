@@ -204,6 +204,12 @@ web-test: web-build
     tools/timed.sh web-test python3 -I tools/web_test.py tmp/web tmp/screens
     tools/timed.sh web-test-gpu python3 -I tools/web_test_gpu.py tmp/web tmp/screens
 
+# builds eguirs for the browser and checks that the page starts, draws, answers the protocol and does not panic
+[group('test')]
+web-test-eguirs:
+    WEB_APP=eguirs tools/timed.sh web-build tools/web_build.sh
+    tools/timed.sh web-test-eguirs python3 -I tools/web_test_eguirs.py tmp/web tmp/screens
+
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]
 test-aarch64:
