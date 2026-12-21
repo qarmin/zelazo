@@ -92,6 +92,11 @@ impl<A: App> Runtime<A> {
             });
     }
 
+    /// True while a press has been told to its node as a hold.
+    pub fn hold_started(&self) -> bool {
+        self.held.as_ref().is_some_and(|held| held.told > 0)
+    }
+
     /// The button went up, or the press stopped being one (a pan, the pointer gone). True when a hold had started:
     /// the node is told that it ended (unless `cancelled`) and the release is not a click.
     /// A node listening for `PointerUp` hears of it either way, after the end of its hold.

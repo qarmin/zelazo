@@ -46,6 +46,7 @@ mod focus_on_show;
 mod fonts;
 mod harness;
 mod hold;
+mod hold_text;
 mod hover_bridge;
 mod kept_in_window;
 mod key_after_focus;

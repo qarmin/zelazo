@@ -286,6 +286,11 @@ impl HarnessCore {
         Ok(Some((key, value)))
     }
 
+    /// A pan is under way: the finger moved far enough to scroll or slide something.
+    pub(crate) fn pan_moving(&self) -> bool {
+        self.pan.as_ref().is_some_and(|pan| pan.moving)
+    }
+
     /// A finger is down in a box that scrolls and has not moved far enough to tell a pan from a tap.
     pub(crate) fn pan_undecided(&self) -> bool {
         self.drag_scroll

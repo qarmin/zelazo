@@ -47,7 +47,9 @@ impl SoftText {
         };
         let state = state_of(field);
         // Another field, or another kind of text, starts the keyboard over: its layout and suggestions follow the field.
-        let restart = self.shown && (self.field.as_ref() != Some(&field.field) || self.told.as_ref().is_some_and(|told| told.kind != state.kind));
+        let restart = self.shown
+            && (self.field.as_ref() != Some(&field.field)
+                || self.told.as_ref().is_some_and(|told| told.kind != state.kind));
         if !self.shown || restart {
             if !self.shown {
                 let proxy = proxy.clone();
@@ -131,7 +133,10 @@ fn state_of(field: &ImeField) -> State {
     State {
         text: field.text.clone(),
         selection: (units(field.selection.start), units(field.selection.end)),
-        composing: field.composing.as_ref().map(|range| (units(range.start), units(range.end))),
+        composing: field
+            .composing
+            .as_ref()
+            .map(|range| (units(range.start), units(range.end))),
         multiline: field.multiline,
         kind: kind_of(field.mode),
         capitalize: field.capitalize == Capitalize::Sentences,

@@ -116,6 +116,22 @@ impl HarnessCore {
         Ok(true)
     }
 
+    /// A hold ended on a plain text field, as the long press of a finger does on Android: the word under it gets
+    /// selected, unless it lies in the selection already, which stays as it is. False when the node is not such a field.
+    pub(crate) fn hold_on_text(&mut self, key: &NodeKey, point: Point) -> Result<bool, HarnessError> {
+        let Some((_, caret)) = self.text_caret_at(key, point)? else {
+            return Ok(false);
+        };
+        let inside = self.runtime.ui().text.get(key).is_some_and(|cursor| {
+            cursor.caret != cursor.anchor
+                && (cursor.caret.min(cursor.anchor)..=cursor.caret.max(cursor.anchor)).contains(&caret)
+        });
+        if !inside {
+            self.place_text_caret(key, point, false, 2)?;
+        }
+        Ok(true)
+    }
+
     /// The pointer moved with the button down from a press in a text field: the selection reaches to the point, by
     /// whole words or lines after a double or triple click.
     pub(crate) fn drag_text_caret(&mut self, key: &NodeKey, point: Point) -> Result<bool, HarnessError> {

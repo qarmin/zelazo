@@ -1,0 +1,112 @@
+//! A finger held on a text field, as the long press that opens the edit menu on a phone: it takes the word under it
+//! and leaves a selection it was held on as it is.
+use zelazo_app::{App, Element, Hold, Task, ViewCx};
+use zelazo_ir::NodeKey;
+use zelazo_test::{Harness, Selector};
+use zelazo_widgets::{ElementExt, text_input};
+
+const WIDTH: u32 = 320;
+const HEIGHT: u32 = 120;
+const MIDDLE: f32 = 40.0;
+const HOLD_PAUSE: u64 = 700;
+const TEXT: &str = "hello world";
+
+#[derive(Clone, Debug, PartialEq)]
+enum Msg {
+    Typed(String),
+    Held,
+}
+
+struct Page {
+    text: String,
+    holds: u32,
+}
+
+impl App for Page {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Typed(text) => self.text = text,
+            Msg::Held => self.holds += 1,
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        text_input(cx, "field", "Field", self.text.clone())
+            .build()
+            .on_input(Msg::Typed)
+            .on_hold(|hold| (hold == Hold::Started).then_some(Msg::Held))
+    }
+}
+
+fn harness() -> Harness<Page> {
+    Harness::new(Page {
+        text: TEXT.into(),
+        holds: 0,
+    })
+    .size(WIDTH, HEIGHT)
+    .drag_scrolls(true)
+}
+
+fn selection(ui: &Harness<Page>) -> Option<(usize, usize)> {
+    let cursor = ui.runtime().ui().text.get(&NodeKey::new("field"))?;
+    Some((cursor.anchor.min(cursor.caret), cursor.anchor.max(cursor.caret)))
+}
+
+fn hold_at(ui: &mut Harness<Page>, x: f32) -> Result<(), zelazo_test::HarnessError> {
+    let point = Selector::Point(x, MIDDLE);
+    ui.press_down(point.clone())?;
+    ui.advance(HOLD_PAUSE);
+    ui.release_at(point, 1)?;
+    Ok(())
+}
+
+#[test]
+fn a_hold_selects_the_word_under_the_finger() {
+    let mut ui = harness();
+    hold_at(&mut ui, 20.0).unwrap();
+    assert_eq!(ui.app().holds, 1);
+    assert_eq!(selection(&ui), Some((0, 5)));
+}
+
+#[test]
+fn a_hold_on_a_selection_keeps_it() {
+    let mut ui = harness();
+    ui.click("field").unwrap();
+    ui.press_key(
+        zelazo_app::Key::Char('a'),
+        zelazo_app::Modifiers {
+            ctrl: true,
+            ..zelazo_app::Modifiers::NONE
+        },
+    )
+    .unwrap();
+    assert_eq!(selection(&ui), Some((0, TEXT.len())));
+    hold_at(&mut ui, 20.0).unwrap();
+    assert_eq!(ui.app().holds, 1);
+    assert_eq!(selection(&ui), Some((0, TEXT.len())), "the selection survived the hold");
+}
+
+#[test]
+fn the_jitter_of_a_finger_held_on_a_field_changes_no_selection() {
+    let mut ui = harness();
+    hold_at(&mut ui, 20.0).unwrap();
+    ui.press_key(
+        zelazo_app::Key::Char('a'),
+        zelazo_app::Modifiers {
+            ctrl: true,
+            ..zelazo_app::Modifiers::NONE
+        },
+    )
+    .unwrap();
+    assert_eq!(selection(&ui), Some((0, TEXT.len())));
+    let point = Selector::Point(20.0, MIDDLE);
+    ui.press_down(point.clone()).unwrap();
+    ui.drag_to(21.0, MIDDLE).unwrap();
+    ui.advance(HOLD_PAUSE);
+    ui.drag_to(20.0, MIDDLE).unwrap();
+    ui.release_at(point, 1).unwrap();
+    assert_eq!(selection(&ui), Some((0, TEXT.len())));
+}

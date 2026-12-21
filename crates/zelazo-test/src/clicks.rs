@@ -104,22 +104,9 @@ impl HarnessCore {
         if self.release_scroll_bar() {
             return Ok(None);
         }
-        if self.pan_end()? {
-            if aim.point.is_some() {
-                self.pointer = aim.point;
-            }
-            return Ok(None);
-        }
-        if self.runtime.release_held(false) {
-            // A hold was told to the node: its end is not a click.
-            self.tracker.pointer_leave();
-            self.sync_pointer();
-            if aim.point.is_some() {
-                self.pointer = aim.point;
-            }
-            self.apply_typed()?;
-            self.dirty = true;
-            return Ok(None);
+        // A pan or a hold ends in `pointer_up`, which also gives a finger's text field its caret or selection.
+        if self.pan_moving() || self.runtime.hold_started() {
+            return self.pointer_up(aim);
         }
         let double = aim
             .target
@@ -172,6 +159,10 @@ impl HarnessCore {
             return Ok(None);
         };
         if !self.handles(&pressed, EventKind::Drag) {
+            // A finger on a text field has not touched its caret yet: its jitter selects nothing.
+            if self.late_focus.as_ref().is_some_and(|late| late.key == pressed) {
+                return Ok(None);
+            }
             self.drag_text_caret(&pressed, Point { x, y })?;
             return Ok(None);
         }

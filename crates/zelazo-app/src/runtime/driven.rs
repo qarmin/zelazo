@@ -28,6 +28,7 @@ pub trait Driven {
     fn clock(&self) -> &Clock;
     fn theme(&self) -> &Theme;
     fn sync_view(&mut self) -> bool;
+    fn hold_started(&self) -> bool;
     fn release_held(&mut self, cancelled: bool) -> bool;
     fn platform(&mut self) -> &mut dyn Platform;
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
@@ -114,6 +115,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn sync_view(&mut self) -> bool {
         Self::sync_view(self)
+    }
+
+    fn hold_started(&self) -> bool {
+        Self::hold_started(self)
     }
 
     fn release_held(&mut self, cancelled: bool) -> bool {

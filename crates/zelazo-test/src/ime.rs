@@ -1,7 +1,6 @@
 use std::ops::Range;
 
 use zelazo_app::Composition;
-
 use zelazo_ir::{Capitalize, InputMode, NodeKey, Role, Value};
 use zelazo_layout::Rect;
 
@@ -130,7 +129,13 @@ impl HarnessCore {
         let (start, end) = (cursor.caret.min(cursor.anchor), cursor.caret.max(cursor.anchor));
         let (start, end) = (start.min(value.len()), end.min(value.len()));
         let (head, tail) = (value.get(..start)?, value.get(end..)?);
-        match self.runtime.ui().composition.as_ref().filter(|composition| composition.key == key) {
+        match self
+            .runtime
+            .ui()
+            .composition
+            .as_ref()
+            .filter(|composition| composition.key == key)
+        {
             Some(composition) => {
                 let mut text = String::with_capacity(value.len() + composition.text.len());
                 text.push_str(head);
@@ -166,7 +171,9 @@ impl HarnessCore {
             return Ok(());
         };
         let length = self.ime_field().map_or(0, |field| field.text.len());
-        self.runtime.ui_mut().set_caret(&key, end.min(length), start.min(length));
+        self.runtime
+            .ui_mut()
+            .set_caret(&key, end.min(length), start.min(length));
         self.dirty = true;
         Ok(())
     }
@@ -182,7 +189,12 @@ impl HarnessCore {
             return Ok(());
         };
         let (start, end) = (start.min(end), start.max(end));
-        let Some(word) = field.text.get(start..end).filter(|word| !word.is_empty()).map(str::to_owned) else {
+        let Some(word) = field
+            .text
+            .get(start..end)
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+        else {
             return Ok(());
         };
         self.runtime.ui_mut().set_caret(&key, end, start);
@@ -198,7 +210,13 @@ impl HarnessCore {
 
     /// The composition, if any, becomes part of the text as it stands.
     fn end_composition(&mut self) -> Result<(), HarnessError> {
-        let Some(text) = self.runtime.ui().composition.as_ref().map(|composition| composition.text.clone()) else {
+        let Some(text) = self
+            .runtime
+            .ui()
+            .composition
+            .as_ref()
+            .map(|composition| composition.text.clone())
+        else {
             return Ok(());
         };
         self.ime_commit(&text)

@@ -161,8 +161,15 @@ fn a_soft_keyboard_sees_the_text_with_the_composition_and_can_move_the_selection
 
     session.harness_mut().ime_select(0, 0).unwrap();
     let field = session.harness_mut().ime_field().unwrap();
-    assert_eq!((field.text.as_str(), field.composing, field.selection), ("zażół", None, 0..0));
-    assert_eq!(session.harness().app().name, "zażół", "selecting commits the composition");
+    assert_eq!(
+        (field.text.as_str(), field.composing, field.selection),
+        ("zażół", None, 0..0)
+    );
+    assert_eq!(
+        session.harness().app().name,
+        "zażół",
+        "selecting commits the composition"
+    );
 
     session.harness_mut().ime_recompose(0, 8).unwrap();
     let field = session.harness_mut().ime_field().unwrap();
@@ -187,7 +194,11 @@ impl App for Kinds {
                 direction: FlexDirection::Column,
                 ..LayoutStyle::default()
             })
-            .child(text_input(cx, "pin", "Pin", String::new()).build().input_mode(InputMode::Digits))
+            .child(
+                text_input(cx, "pin", "Pin", String::new())
+                    .build()
+                    .input_mode(InputMode::Digits),
+            )
             .child(text_input(cx, "secret", "Secret", String::new()).masked(true).build())
     }
 }

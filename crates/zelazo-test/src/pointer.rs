@@ -313,6 +313,7 @@ impl HarnessCore {
             return Ok(());
         }
         self.dragged = false;
+        self.text_drag = None;
         self.late_down = None;
         self.late_focus = None;
         self.press_modifiers = modifiers;
@@ -344,6 +345,21 @@ impl HarnessCore {
                 return Ok(());
             }
         } else {
+            // A finger on a text field waits for its release: a hold must find the selection it was held on.
+            if self.drag_scroll
+                && !self.handles(key, EventKind::PointerDown)
+                && aim
+                    .point
+                    .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some())
+            {
+                self.late_focus = Some(LateFocus {
+                    key: key.clone(),
+                    point: aim.point,
+                    extend: modifiers.shift,
+                    clicks,
+                });
+                return Ok(());
+            }
             if let (Some(point), false) = (aim.point, self.handles(key, EventKind::PointerDown))
                 && self.place_text_caret(key, point, modifiers.shift, clicks)?
             {
@@ -399,7 +415,11 @@ impl HarnessCore {
             return Ok(None);
         }
         if let Some(late) = self.late_focus.take() {
-            self.apply_late_focus(&late)?;
+            if self.runtime.hold_started() {
+                self.apply_hold_focus(&late)?;
+            } else {
+                self.apply_late_focus(&late)?;
+            }
         }
         if let Some((key, down)) = late_down {
             self.dispatch(&key, &down)?;
@@ -459,6 +479,19 @@ impl HarnessCore {
             self.runtime.focus_by_pointer(&target)?;
         }
         Ok(())
+    }
+
+    /// What the press of a finger that turned out to be a hold does to a text field: it takes the focus and the word
+    /// under it, and keeps a selection it was held on.
+    fn apply_hold_focus(&mut self, late: &LateFocus) -> Result<(), HarnessError> {
+        if let Some(point) = late.point
+            && !self.handles(&late.key, EventKind::PointerDown)
+            && self.hold_on_text(&late.key, point)?
+        {
+            self.runtime.focus_by_pointer(&late.key)?;
+            return Ok(());
+        }
+        self.apply_late_focus(late)
     }
 
     /// The node a click on `key` focuses: its forwarding target, or itself, when focusable.
