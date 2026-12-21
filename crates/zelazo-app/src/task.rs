@@ -78,6 +78,12 @@ pub enum Typed {
     Blur,
     /// The focus goes to this node, in the view built after the update that asked for it.
     Focus(NodeKey),
+    /// The selection of the text field with this key, in chars: where it is anchored and where its caret is.
+    Select {
+        key: NodeKey,
+        anchor: usize,
+        caret: usize,
+    },
 }
 
 /// Work for the executor that ends in a message, and effects on the framework's services; an update returns one
@@ -265,6 +271,20 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::Typed(Typed::Focus(key.into()))],
+        }
+    }
+
+    /// Selects chars of the text field `key` (the anchor stays at `anchor`, the caret goes to `caret`; the same
+    /// number twice is a caret and no selection): what the handles of a touch selection do. Counts past the end of
+    /// the text stop at it; a node that is no text field is left alone.
+    pub fn select_text(key: impl Into<NodeKey>, anchor: usize, caret: usize) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Typed(Typed::Select {
+                key: key.into(),
+                anchor,
+                caret,
+            })],
         }
     }
 

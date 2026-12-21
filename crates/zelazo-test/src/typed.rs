@@ -61,6 +61,20 @@ impl HarnessCore {
                     self.runtime.blur();
                     self.dirty = true;
                 }
+                Typed::Select { key, anchor, caret } => {
+                    let value = self.runtime.node().find(&key).and_then(|node| match &node.state.value {
+                        Some(zelazo_ir::Value::Text(value)) => Some(value.clone()),
+                        _ => None,
+                    });
+                    if let Some(value) = value {
+                        let (anchor, caret) = (
+                            zelazo_behavior::char_to_byte(&value, anchor),
+                            zelazo_behavior::char_to_byte(&value, caret),
+                        );
+                        self.runtime.ui_mut().set_caret(&key, caret, anchor);
+                        self.dirty = true;
+                    }
+                }
                 Typed::Focus(key) => match self.focus(&key) {
                     Err(HarnessError::NoSuchNode(_) | HarnessError::Dispatch(DispatchError::UnknownNode(_))) => {
                         let message = format!("Task::focus asked for {key}, which no node of the view has");
