@@ -33,6 +33,7 @@ mod profile;
 mod query;
 mod random;
 mod render;
+mod repaint_suspects;
 mod report;
 mod reveal;
 mod scaled_list;

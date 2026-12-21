@@ -125,9 +125,16 @@ impl HarnessCore {
         if result.is_identical() {
             return Ok((Diagnostics::default(), Some(repaint_stats)));
         }
-        let within = result
-            .bounds
-            .map_or_default(|at| format!(", within {}x{} at {},{}", at.width, at.height, at.x, at.y));
+        let within = result.bounds.map_or_default(|at| {
+            let area = Rect {
+                x: at.x as f32,
+                y: at.y as f32,
+                width: at.width as f32,
+                height: at.height as f32,
+            };
+            let blamed = crate::repaint_suspects::describe(&previous.list, list, area, regions);
+            format!(", within {}x{} at {},{}{blamed}", at.width, at.height, at.x, at.y)
+        });
         let message = format!(
             "repainting {} regions gave {} different pixels than a full render{within}",
             regions.len(),
