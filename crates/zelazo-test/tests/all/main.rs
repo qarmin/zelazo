@@ -125,6 +125,7 @@ mod virtual_grid;
 mod virtual_list;
 mod visible_rows;
 mod waiting;
+mod window_frame;
 mod window_input;
 mod window_picture;
 mod window_size;

@@ -34,6 +34,7 @@ impl<A: App> Handler<A> {
                 if let (Some(report), Some(gfx)) = (&self.options.maximized_report, self.gfx.as_ref()) {
                     report.store(gfx.window.is_maximized(), std::sync::atomic::Ordering::Relaxed);
                 }
+                self.follow_maximized();
                 self.stale = true;
                 #[cfg(target_family = "wasm")]
                 if let Err(error) = self.redraw_in_resize() {

@@ -136,6 +136,7 @@ impl<A: App> Runtime<A> {
                 Effect::SetTitle(title) => self.title = Some(title),
                 Effect::Quit => self.quit = true,
                 Effect::SetZoom(factor) => self.zoom = Some(factor),
+                Effect::Window(request) => self.window_requests.push(request),
                 Effect::Notify { title, body } => self.platform.notify(&title, &body),
                 Effect::PlaySound(sound) => self.platform.play_sound(sound),
                 Effect::Haptic(haptic) => self.platform.haptic(haptic),

@@ -195,6 +195,7 @@ pub struct ViewCx {
     window: (f32, f32),
     safe_area: zelazo_ir::Edges<f32>,
     system_accent: Option<Color>,
+    window_frame: crate::WindowFrame,
     /// Set once a view asks for the window size or the safe area: only then does a change build it again.
     window_read: Arc<AtomicBool>,
 }
@@ -242,6 +243,7 @@ impl ViewCx {
             window: (0.0, 0.0),
             safe_area: zelazo_ir::Edges::all(0.0),
             system_accent: None,
+            window_frame: crate::WindowFrame::default(),
             window_read: Arc::default(),
         }
     }

@@ -25,6 +25,10 @@ impl<A: App> Handler<A> {
             Cursor::NotAllowed => CursorIcon::NotAllowed,
             Cursor::Crosshair => CursorIcon::Crosshair,
             Cursor::Wait => CursorIcon::Wait,
+            Cursor::NsResize => CursorIcon::NsResize,
+            Cursor::EwResize => CursorIcon::EwResize,
+            Cursor::NwseResize => CursorIcon::NwseResize,
+            Cursor::NeswResize => CursorIcon::NeswResize,
             // `Cursor` may grow; a shape this window does not know is the arrow.
             _ => CursorIcon::Default,
         });

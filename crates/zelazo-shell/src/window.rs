@@ -131,6 +131,8 @@ struct Handler<A: App> {
     /// The pixel buffer of the last CPU frame, to be filled again.
     spare: Option<Vec<u8>>,
     last_shown: Option<Instant>,
+    /// What the view is told of the main window's frame (`ViewCx::window_frame`).
+    frame: zelazo_app::WindowFrame,
     /// The size a window that is not resizable asked for, and the last size it was warned about.
     asked: Option<(u32, u32)>,
     warned: Option<(u32, u32)>,
@@ -279,10 +281,12 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             return;
         }
         let asked = self.session.harness().window();
+        self.frame.own_decorations = crate::decorations::own(event_loop, &self.options);
         let opening = Opening {
             title: &self.options.title,
             size: asked,
             mode: self.options.mode,
+            own_decorations: self.frame.own_decorations,
             unscaled: self.options.unscaled,
             renderer: self.options.renderer,
             text: self.session.harness().text_engine(),
@@ -314,6 +318,9 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                 if self.options.maximized {
                     gfx.window.set_maximized(true);
                 }
+                self.frame.maximized = self.options.maximized;
+                let frame = self.frame;
+                self.session.harness_mut().set_window_frame(frame);
                 let ready = gfx.ready;
                 self.session.counters.renderer = if gfx.on_gpu { RenderPath::Gpu } else { RenderPath::Cpu };
                 self.take_on(&gfx);
@@ -577,6 +584,7 @@ impl Shell {
             parked: Vec::new(),
             spare: None,
             last_shown: None,
+            frame: zelazo_app::WindowFrame::default(),
             asked: None,
             warned: None,
             report: None,

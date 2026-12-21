@@ -1,0 +1,150 @@
+//! The title bar and borders an application draws where the system draws none (`window_frame`).
+
+use zelazo_app::{App, Element, ResizeEdge, Task, ViewCx, WindowFrame, WindowRequest};
+use zelazo_ir::{Cursor, Dimension, LayoutStyle, Size};
+use zelazo_test::Harness;
+use zelazo_widgets::{FRAME_TITLE_HEIGHT, FrameInput, window_frame};
+
+const WIDTH: u32 = 400;
+const HEIGHT: u32 = 300;
+const OWN: WindowFrame = WindowFrame {
+    own_decorations: true,
+    maximized: false,
+};
+
+struct Framed;
+
+impl App for Framed {
+    type Msg = FrameInput;
+
+    fn update(&mut self, input: FrameInput) -> Task<FrameInput> {
+        match input {
+            FrameInput::Window(request) => Task::window(request),
+            FrameInput::Close => Task::quit(),
+        }
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<FrameInput> {
+        let page = Element::container("page")
+            .layout(LayoutStyle {
+                size: Size {
+                    width: Dimension::Percent(100.0),
+                    height: Dimension::Percent(100.0),
+                },
+                ..LayoutStyle::default()
+            })
+            .child(Element::text("hello", "Hello"));
+        window_frame(cx, "Files", page, |input| input)
+    }
+}
+
+fn framed(frame: WindowFrame) -> Harness<Framed> {
+    let mut h = Harness::new(Framed).size(WIDTH, HEIGHT);
+    h.set_window_frame(frame);
+    h
+}
+
+#[test]
+fn a_window_the_system_decorates_shows_only_the_content() {
+    let mut h = framed(WindowFrame::default());
+    let page = h.rect("page").unwrap();
+    assert_eq!(
+        (page.x, page.y, page.width, page.height),
+        (0.0, 0.0, WIDTH as f32, HEIGHT as f32)
+    );
+    h.rect("window-frame").unwrap_err();
+    h.assert_clean();
+}
+
+#[test]
+fn the_title_bar_sits_above_the_content_and_its_buttons_ask_the_window_manager() {
+    let mut h = framed(OWN);
+    let bar = h.rect("window-frame-title").unwrap();
+    let page = h.rect("page").unwrap();
+    assert!(
+        page.y >= FRAME_TITLE_HEIGHT,
+        "the content starts below the title bar: {page:?}"
+    );
+    assert!(page.y + page.height <= HEIGHT as f32);
+    assert!(bar.width > WIDTH as f32 - 4.0);
+    let title = h.rect("window-frame-title-text").unwrap();
+    let middle = title.x + title.width / 2.0;
+    assert!(
+        (middle - WIDTH as f32 / 2.0).abs() < 2.0,
+        "the title is in the middle: {title:?}"
+    );
+
+    h.click("window-frame-minimize").unwrap();
+    assert_eq!(h.take_window_requests(), [WindowRequest::Minimize]);
+    h.click("window-frame-maximize").unwrap();
+    assert_eq!(h.take_window_requests(), [WindowRequest::ToggleMaximize]);
+    h.double_click("window-frame-title").unwrap();
+    assert_eq!(h.take_window_requests(), [WindowRequest::ToggleMaximize]);
+    h.context_click("window-frame-title").unwrap();
+    assert!(matches!(h.take_window_requests()[..], [WindowRequest::Menu { .. }]));
+    assert!(!h.take_quit());
+    h.click("window-frame-close").unwrap();
+    assert!(h.take_quit());
+    h.assert_clean();
+}
+
+#[test]
+fn dragging_the_title_bar_moves_the_window() {
+    let mut h = framed(OWN);
+    let bar = h.rect("window-frame-title").unwrap();
+    h.press_down("window-frame-title-text").unwrap();
+    h.drag_to(bar.x + 60.0, bar.y + 40.0).unwrap();
+    let requests = h.take_window_requests();
+    assert!(!requests.is_empty());
+    assert!(
+        requests.iter().all(|request| *request == WindowRequest::Drag),
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn every_edge_and_corner_resizes_with_its_own_pointer() {
+    let mut h = framed(OWN);
+    let cursors = [
+        (ResizeEdge::North, Cursor::NsResize),
+        (ResizeEdge::South, Cursor::NsResize),
+        (ResizeEdge::East, Cursor::EwResize),
+        (ResizeEdge::West, Cursor::EwResize),
+        (ResizeEdge::NorthWest, Cursor::NwseResize),
+        (ResizeEdge::SouthEast, Cursor::NwseResize),
+        (ResizeEdge::NorthEast, Cursor::NeswResize),
+        (ResizeEdge::SouthWest, Cursor::NeswResize),
+    ];
+    for (edge, cursor) in cursors {
+        let key = format!("window-frame-resize-{}", edge.name());
+        let rect = h.rect(key.as_str()).unwrap();
+        assert_eq!(
+            h.cursor_at(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0),
+            cursor,
+            "{edge:?}"
+        );
+        h.press_down(key.as_str()).unwrap();
+        h.release(key.as_str()).unwrap();
+        assert_eq!(h.take_window_requests(), [WindowRequest::Resize(edge)]);
+    }
+    h.assert_clean();
+}
+
+#[test]
+fn a_maximized_window_has_no_resize_edges_and_a_restore_button() {
+    let mut h = framed(WindowFrame { maximized: true, ..OWN });
+    h.rect("window-frame-resize-n").unwrap_err();
+    let tree = h.tree().unwrap();
+    let maximize = tree
+        .nodes
+        .iter()
+        .find(|node| node.key.as_str() == "window-frame-maximize")
+        .unwrap();
+    assert_eq!(maximize.name.as_deref(), Some("Restore"));
+    h.assert_clean();
+    if let Some(dir) = std::env::var_os("ZELAZO_WINDOW_FRAME_PNG") {
+        h.set_window_frame(OWN);
+        h.save_png(&std::path::Path::new(&dir).join("window_frame.png"))
+            .unwrap();
+    }
+}

@@ -209,6 +209,11 @@ pub struct WindowOptions {
     /// A theme file the window loads again whenever it changes on disk (`--theme brand.toml`): a theme is tried out
     /// in the running application. A file that fails to load leaves the theme as it was and logs the problems.
     pub theme_file: Option<PathBuf>,
+    /// The application draws the title bar and borders of its main window itself (`zelazo_widgets::window_frame`
+    /// where `ViewCx::window_frame` says so) when the system draws none: on a Wayland compositor without server-side
+    /// decorations (GNOME, weston) the window then opens without the frame winit would draw. `ZELAZO_OWN_DECORATIONS=1`
+    /// makes it draw them everywhere, `0` never.
+    pub own_decorations: bool,
     /// Opens the window maximized (a resizable window; the size asked for is what it returns to).
     pub maximized: bool,
     /// Kept up to date with whether the window is maximized, so an application can save it for the next start.

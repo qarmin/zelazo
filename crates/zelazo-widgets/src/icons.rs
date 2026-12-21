@@ -9,6 +9,10 @@ pub(crate) enum Glyph {
     Close,
     ChevronRight,
     ChevronDown,
+    Minimize,
+    Maximize,
+    /// Two overlapping windows: restores a maximized window.
+    Restore,
 }
 
 const STROKE_RATIO: f32 = 0.12;
@@ -20,6 +24,12 @@ impl Glyph {
             Self::Close => &[&[[0.25, 0.25], [0.75, 0.75]], &[[0.75, 0.25], [0.25, 0.75]]],
             Self::ChevronRight => &[&[[0.38, 0.22], [0.66, 0.5], [0.38, 0.78]]],
             Self::ChevronDown => &[&[[0.22, 0.38], [0.5, 0.66], [0.78, 0.38]]],
+            Self::Minimize => &[&[[0.25, 0.7], [0.75, 0.7]]],
+            Self::Maximize => &[&[[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75], [0.25, 0.25]]],
+            Self::Restore => &[
+                &[[0.22, 0.38], [0.62, 0.38], [0.62, 0.78], [0.22, 0.78], [0.22, 0.38]],
+                &[[0.38, 0.38], [0.38, 0.22], [0.78, 0.22], [0.78, 0.62], [0.62, 0.62]],
+            ],
         }
     }
 }

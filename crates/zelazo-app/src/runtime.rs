@@ -1,4 +1,5 @@
 mod driven;
+mod frame;
 mod input;
 mod pump;
 mod theme;
@@ -147,6 +148,8 @@ pub struct Runtime<A: App> {
     quit: bool,
     /// The zoom an update asked for, until the window took it (see [`Task::set_zoom`]).
     zoom: Option<f32>,
+    /// What updates asked of the window manager, until the window took them (see [`Task::window`]).
+    window_requests: Vec<crate::WindowRequest>,
     /// A replay feeds the logged messages itself, so the rows in view are not reported again.
     replaying: bool,
 }
@@ -222,6 +225,7 @@ impl<A: App> Runtime<A> {
             title: None,
             quit: false,
             zoom: None,
+            window_requests: Vec::new(),
             replaying,
         };
         if replaying {

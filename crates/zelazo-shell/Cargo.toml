@@ -17,7 +17,7 @@ accessibility = ["dep:accesskit", "dep:accesskit_winit"]
 clipboard = ["dep:arboard"]
 # The display servers a Linux build can talk to; each also pulls its softbuffer and winit support.
 x11 = ["winit/x11", "softbuffer?/x11", "softbuffer?/x11-dlopen"]
-wayland = ["winit/wayland", "winit/wayland-dlopen", "softbuffer?/wayland", "softbuffer?/wayland-dlopen"]
+wayland = ["winit/wayland", "winit/wayland-dlopen", "dep:wayland-client", "dep:wayland-backend", "softbuffer?/wayland", "softbuffer?/wayland-dlopen"]
 # The system's fonts as a fallback for glyphs the built-in fonts lack (CJK, emoji); fontconfig is loaded at run time.
 system-fonts = ["zelazo-text/system-fonts"]
 # Decoders of JPEG and TIFF files for `SharedAssets::replace_file` (PNG is always there).
@@ -71,6 +71,8 @@ zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 # The desktop's settings portal is D-Bus, read only on Linux (`preferences.rs`).
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-lite = { version = "2.7.0", default-features = false, optional = true }
+wayland-backend = { version = "0.3.17", features = ["client_system"], optional = true }
+wayland-client = { version = "0.31.15", optional = true }
 zbus = { version = "6.8.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]

@@ -259,6 +259,12 @@ impl HarnessCore {
         self.dirty |= self.runtime.set_window_focused(focused);
     }
 
+    /// Tells the view how the window is framed (`ViewCx::window_frame`), as the shell does when the application has to
+    /// draw its own title bar and borders.
+    pub fn set_window_frame(&mut self, frame: zelazo_app::WindowFrame) {
+        self.dirty |= self.runtime.set_window_frame(frame);
+    }
+
     /// Tells the application what the system covers at the edges of the window, in physical pixels (`ViewCx::safe_area`
     /// gets it in units of layout).
     pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) {

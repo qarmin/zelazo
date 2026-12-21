@@ -76,6 +76,10 @@ impl<A: App> Handler<A> {
         if let Some(title) = self.session.harness_mut().take_title() {
             gfx.window.set_title(&title);
         }
+        let requests = self.session.harness_mut().take_window_requests();
+        if !requests.is_empty() {
+            crate::decorations::apply(&gfx.window, requests, self.session.harness().scale_factor());
+        }
         if frame.is_some() {
             self.stale = false;
         } else {

@@ -96,6 +96,12 @@ impl<A: App> Harness<A> {
         self.runtime_unmarked().take_zoom()
     }
 
+    /// What updates asked of the window manager since the last call (see [`Runtime::take_window_requests`]); leaves
+    /// the frame clean like [`Harness::take_title`].
+    pub fn take_window_requests(&mut self) -> Vec<zelazo_app::WindowRequest> {
+        self.runtime_unmarked().take_window_requests()
+    }
+
     fn runtime_unmarked(&mut self) -> &mut Runtime<A> {
         self.core
             .runtime

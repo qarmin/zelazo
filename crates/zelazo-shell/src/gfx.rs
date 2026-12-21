@@ -70,6 +70,8 @@ pub(crate) struct Opening<'a> {
     pub threaded: bool,
     pub proxy: Reporter,
     pub identity: Identity<'a>,
+    /// The view draws the title bar and borders, so the system draws none.
+    pub own_decorations: bool,
 }
 
 impl Gfx {
@@ -84,13 +86,14 @@ impl Gfx {
             threaded,
             proxy,
             identity,
+            own_decorations,
         } = opening;
         let inner: Size = if unscaled {
             PhysicalSize::new(size.0, size.1).into()
         } else {
             LogicalSize::new(size.0, size.1).into()
         };
-        let decorated = matches!(mode, WindowMode::Resizable | WindowMode::Fixed);
+        let decorated = matches!(mode, WindowMode::Resizable | WindowMode::Fixed) && !own_decorations;
         let attributes = Window::default_attributes()
             .with_title(title)
             .with_inner_size(inner)

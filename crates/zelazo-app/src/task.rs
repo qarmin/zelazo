@@ -39,6 +39,8 @@ pub enum Effect<Msg> {
     Quit,
     /// The zoom of the whole application over the display's scale (1.0 is none); the window clamps it to its range.
     SetZoom(f32),
+    /// An operation of the window manager for a title bar or border the application draws itself.
+    Window(crate::WindowRequest),
     /// A message of the desktop (a notification bubble).
     Notify {
         title: String,
@@ -193,6 +195,16 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::SetTitle(title.into())],
+        }
+    }
+
+    /// Asks the window manager to move, resize, minimize or maximize the window, as a title bar or border the
+    /// application draws itself does (see `ViewCx::window_frame`). A move or resize has to start while the pointer
+    /// that pressed the title bar or border is still down.
+    pub fn window(request: crate::WindowRequest) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Window(request)],
         }
     }
 
@@ -387,6 +399,7 @@ impl<Msg: Send + 'static> Task<Msg> {
                 Effect::SetTitle(title) => Effect::SetTitle(title),
                 Effect::Quit => Effect::Quit,
                 Effect::SetZoom(factor) => Effect::SetZoom(factor),
+                Effect::Window(request) => Effect::Window(request),
                 Effect::Notify { title, body } => Effect::Notify { title, body },
                 Effect::PlaySound(sound) => Effect::PlaySound(sound),
                 Effect::Haptic(haptic) => Effect::Haptic(haptic),
@@ -470,6 +483,7 @@ mod tests {
             Task::set_title("Home"),
             Task::copy_files_to_clipboard(["/a", "/b"]),
             Task::read_clipboard_files(|files| files.len()),
+            Task::window(crate::WindowRequest::ToggleMaximize),
         ])
         .map(|length| length * 2);
         assert!(!task.is_none());
@@ -491,6 +505,7 @@ mod tests {
                 Effect::ReadClipboardFiles(answer) => answer(vec!["/x".into()]).to_string(),
                 Effect::Stream(_) => "stream".to_owned(),
                 Effect::SetZoom(factor) => format!("zoom {factor}"),
+                Effect::Window(request) => format!("window {request:?}"),
                 Effect::Notify { title, .. } => format!("notify {title}"),
                 Effect::PlaySound(sound) => format!("sound {sound:?}"),
                 Effect::Haptic(haptic) => format!("haptic {haptic:?}"),
@@ -508,7 +523,8 @@ mod tests {
                 "Pause snack",
                 "title Home",
                 "files 2",
-                "2"
+                "2",
+                "window ToggleMaximize"
             ]
         );
     }
