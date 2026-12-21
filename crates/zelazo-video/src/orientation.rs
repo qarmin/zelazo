@@ -1,7 +1,10 @@
 //! How a frame's picture is turned to be shown, so a camera mounted on its side or a front camera's mirror image is
 //! shown upright without a decoder turning its pixels: the renderers read each shown pixel from where it lies.
 
+use imagia::ops::{Orientation as ExifOrientation, orient_u8};
 use serde::{Deserialize, Serialize};
+
+const RGBA_CHANNELS: usize = 4;
 
 /// Clockwise, in quarter turns.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -95,19 +98,23 @@ impl Orientation {
         }
     }
 
-    /// `rgba` (stored, `size`) as it is shown.
-    pub fn apply(self, rgba: &[u8], size: (u32, u32)) -> Vec<u8> {
-        let (shown_width, shown_height) = self.displayed(size);
-        let map = self.source_map(size);
-        let mut out = vec![0_u8; rgba.len()];
-        let pixels = (0..shown_height as i32).flat_map(|y| (0..shown_width as i32).map(move |x| (x, y)));
-        for (pixel, at) in out.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
-            let (x, y) = map.source(at);
-            let from = (y as usize * size.0 as usize + x as usize) * 4;
-            if let Some(source) = rgba.get(from..from + 4).and_then(|bytes| bytes.try_into().ok()) {
-                *pixel = source;
-            }
+    /// The same orientation in EXIF terms: mirrored left to right, then turned clockwise.
+    pub const fn exif(self) -> ExifOrientation {
+        match (self.rotation, self.mirrored) {
+            (Rotation::Upright, false) => ExifOrientation::Normal,
+            (Rotation::Clockwise90, false) => ExifOrientation::Rotate90,
+            (Rotation::Clockwise180, false) => ExifOrientation::Rotate180,
+            (Rotation::Clockwise270, false) => ExifOrientation::Rotate270,
+            (Rotation::Upright, true) => ExifOrientation::FlipHorizontal,
+            (Rotation::Clockwise90, true) => ExifOrientation::Transverse,
+            (Rotation::Clockwise180, true) => ExifOrientation::FlipVertical,
+            (Rotation::Clockwise270, true) => ExifOrientation::Transpose,
         }
-        out
+    }
+
+    /// `rgba` (stored, `size`) as it is shown; all transparent black when `rgba` is not `size` RGBA.
+    pub fn apply(self, rgba: &[u8], (width, height): (u32, u32)) -> Vec<u8> {
+        orient_u8(width, height, RGBA_CHANNELS, rgba, self.exif())
+            .map_or_else(|_| vec![0; rgba.len()], |(.., shown)| shown)
     }
 }

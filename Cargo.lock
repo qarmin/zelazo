@@ -5410,6 +5410,7 @@ dependencies = [
 name = "zelazo-video"
 version = "0.1.0"
 dependencies = [
+ "imagia",
  "serde",
  "thiserror 2.0.21",
  "web-time",
