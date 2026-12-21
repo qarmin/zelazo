@@ -15,11 +15,13 @@ const TEXT: &str = "hello world";
 enum Msg {
     Typed(String),
     Held,
+    Menu,
 }
 
 struct Page {
     text: String,
     holds: u32,
+    menus: u32,
 }
 
 impl App for Page {
@@ -29,6 +31,7 @@ impl App for Page {
         match msg {
             Msg::Typed(text) => self.text = text,
             Msg::Held => self.holds += 1,
+            Msg::Menu => self.menus += 1,
         }
         Task::none()
     }
@@ -38,6 +41,7 @@ impl App for Page {
             .build()
             .on_input(Msg::Typed)
             .on_hold(|hold| (hold == Hold::Started).then_some(Msg::Held))
+            .on_text_menu(Msg::Menu)
     }
 }
 
@@ -45,6 +49,7 @@ fn harness() -> Harness<Page> {
     Harness::new(Page {
         text: TEXT.into(),
         holds: 0,
+        menus: 0,
     })
     .size(WIDTH, HEIGHT)
     .drag_scrolls(true)
@@ -126,4 +131,22 @@ fn a_hold_past_the_end_of_the_text_only_places_the_caret() {
     hold_at(&mut ui, 300.0).unwrap();
     assert_eq!(ui.app().holds, 1);
     assert_eq!(selection(&ui), Some((TEXT.len(), TEXT.len())));
+}
+
+fn tap_at(ui: &mut Harness<Page>, x: f32) {
+    let point = Selector::Point(x, MIDDLE);
+    ui.press_down(point.clone()).unwrap();
+    ui.advance(50);
+    ui.release_at(point, 1).unwrap();
+}
+
+#[test]
+fn a_second_tap_on_the_caret_asks_for_the_touch_menu_and_a_tap_elsewhere_does_not() {
+    let mut ui = harness();
+    tap_at(&mut ui, 20.0);
+    assert_eq!(ui.app().menus, 0, "the first tap only places the caret");
+    tap_at(&mut ui, 60.0);
+    assert_eq!(ui.app().menus, 0, "another place");
+    tap_at(&mut ui, 60.0);
+    assert_eq!(ui.app().menus, 1, "the caret stood there already");
 }

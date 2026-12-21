@@ -50,13 +50,16 @@ pub enum EventKind {
     Visible,
     /// The middle button went down on the node or inside it, with the position.
     MiddlePress,
+    /// The touch menu of a text field is asked for without a hold: a finger tapped the caret of the focused field
+    /// where it already stood, or tapped twice and took a word.
+    TextMenu,
     /// Not an event but a switch next to `Pinch`: the plain wheel zooms the node's pinch listener and the wheel with
     /// Ctrl scrolls it, the other way round than by default. Needs no handler.
     WheelZoom,
 }
 
 impl EventKind {
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 26] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -81,6 +84,7 @@ impl EventKind {
         Self::Pinch,
         Self::Visible,
         Self::MiddlePress,
+        Self::TextMenu,
         Self::WheelZoom,
     ];
 

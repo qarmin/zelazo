@@ -472,10 +472,18 @@ impl HarnessCore {
     fn apply_late_focus(&mut self, late: &LateFocus) -> Result<(), HarnessError> {
         if let Some(point) = late.point
             && !self.handles(&late.key, EventKind::PointerDown)
-            && self.place_text_caret(&late.key, point, late.extend, late.clicks)?
         {
-            self.runtime.focus_by_pointer(&late.key)?;
-            return Ok(());
+            let stood = self.collapsed_caret(&late.key);
+            if self.place_text_caret(&late.key, point, late.extend, late.clicks)? {
+                self.runtime.focus_by_pointer(&late.key)?;
+                // The menu of Android's insertion point: a second tap on the caret, or a double tap on a word.
+                let again = stood.is_some() && stood == self.collapsed_caret(&late.key);
+                if (again || late.clicks >= 2) && self.handles(&late.key, EventKind::TextMenu) {
+                    self.dispatch(&late.key, &EventData::TextMenu)?;
+                    self.dirty = true;
+                }
+                return Ok(());
+            }
         }
         self.focus_pressed(&late.key)
     }
@@ -489,6 +497,15 @@ impl HarnessCore {
             self.runtime.blur();
         }
         Ok(())
+    }
+
+    /// Where the caret of the focused field `key` stands when nothing is selected.
+    fn collapsed_caret(&self, key: &NodeKey) -> Option<usize> {
+        (self.runtime.ui().focus.as_ref() == Some(key))
+            .then(|| self.runtime.ui().text.get(key).copied())
+            .flatten()
+            .filter(|cursor| cursor.caret == cursor.anchor)
+            .map(|cursor| cursor.caret)
     }
 
     /// What the press of a finger that turned out to be a hold does to a text field: it takes the focus and the word

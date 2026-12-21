@@ -203,6 +203,8 @@ pub enum EventData {
     },
     /// The middle button (`Element::on_middle_press`).
     MiddlePress(PointerPress),
+    /// A finger asked for the touch menu of a text field without a hold (`Element::on_text_menu`).
+    TextMenu,
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -243,6 +245,7 @@ impl EventData {
             Self::Pinch(_) => EventKind::Pinch,
             Self::Visible { .. } => EventKind::Visible,
             Self::MiddlePress(_) => EventKind::MiddlePress,
+            Self::TextMenu => EventKind::TextMenu,
         }
     }
 }
@@ -338,6 +341,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
             Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas | Role::TabList
         ),
         EventKind::Visible => matches!(role, Role::List | Role::Table),
+        EventKind::TextMenu => matches!(role, Role::TextInput | Role::TextArea),
         _ => true,
     }
 }
