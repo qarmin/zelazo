@@ -305,9 +305,14 @@ mod tests {
 
         store.replace_png("text", b"not a png".to_vec()).unwrap_err();
         let mut cut = frame.to_png().unwrap();
-        cut.truncate(40);
+        let image_data = cut.windows(4).position(|kind| kind == b"IDAT").unwrap();
+        cut.truncate(image_data + 6);
         store.replace_png("cut", cut).unwrap();
-        assert_eq!(store.size("cut"), Some((3, 2)), "the header alone is read at first");
+        assert_eq!(
+            store.size("cut"),
+            Some((3, 2)),
+            "the chunks before the pixels alone are read at first"
+        );
         assert!(store.image("cut").is_none(), "unreadable once drawn: a missing asset");
     }
 
