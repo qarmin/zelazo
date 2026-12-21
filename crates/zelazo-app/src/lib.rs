@@ -1,3 +1,4 @@
+mod chord;
 mod clock;
 mod cx;
 mod dialog;
@@ -18,6 +19,7 @@ mod task;
 mod timer;
 mod ui;
 
+pub use chord::{ChordError, KeyChord};
 pub use clock::Clock;
 pub use cx::{Focused, LaidReads, LaidSizes, Radius, Space, TextMetrics, ViewCx};
 pub use dialog::{DialogError, FileDialog};

@@ -2,7 +2,7 @@ use std::{fmt, sync::Arc};
 
 use zelazo_ir::{EventKind, Role, Value};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     Tab,
     Enter,
@@ -25,7 +25,7 @@ pub enum Key {
     Char(char),
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Modifiers {
     pub shift: bool,
     pub ctrl: bool,
