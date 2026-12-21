@@ -1,28 +1,10 @@
+pub use imagia::proc::Comparison;
+/// A box of whole pixels, the bounds of the differences in a [`Comparison`].
+pub use imagia::proc::Rect as PixelRect;
+
 use crate::frame::{Frame, RenderError};
 
-/// How two frames of the same size differ; a pixel differs when any channel differs by more than the tolerance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Comparison {
-    pub total: usize,
-    pub differing: usize,
-    pub max_delta: u8,
-    /// Smallest box holding every differing pixel as (x, y, width, height).
-    pub bounds: Option<(u32, u32, u32, u32)>,
-}
-
-impl Comparison {
-    pub fn is_identical(&self) -> bool {
-        self.differing == 0
-    }
-
-    pub fn percent(&self) -> f64 {
-        if self.total == 0 {
-            0.0
-        } else {
-            self.differing as f64 * 100.0 / self.total as f64
-        }
-    }
-}
+const RGBA: usize = 4;
 
 fn check_sizes(a: &Frame, b: &Frame) -> Result<(), RenderError> {
     if (a.width(), a.height()) == (b.width(), b.height()) {
@@ -36,63 +18,23 @@ fn check_sizes(a: &Frame, b: &Frame) -> Result<(), RenderError> {
     })
 }
 
-fn pixel_delta(a: &[u8], b: &[u8]) -> u8 {
-    a.iter()
-        .zip(b)
-        .map(|(left, right)| left.abs_diff(*right))
-        .max()
-        .unwrap_or(0)
+fn compare_error(error: &imagia::Error) -> RenderError {
+    RenderError::Compare(error.to_string())
 }
 
+/// How two frames of the same size differ; a pixel differs when any channel differs by more than the tolerance.
 pub fn compare(a: &Frame, b: &Frame, tolerance: u8) -> Result<Comparison, RenderError> {
     check_sizes(a, b)?;
-    let width = a.width() as usize;
-    let mut result = Comparison {
-        total: width * a.height() as usize,
-        differing: 0,
-        max_delta: 0,
-        bounds: None,
-    };
-    let mut extent: Option<(u32, u32, u32, u32)> = None;
-    for (index, (left, right)) in a
-        .data()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(b.data().as_chunks::<4>().0)
-        .enumerate()
-    {
-        let delta = pixel_delta(left, right);
-        result.max_delta = result.max_delta.max(delta);
-        if delta > tolerance {
-            result.differing += 1;
-            let (x, y) = ((index % width) as u32, (index / width) as u32);
-            extent = Some(extent.map_or((x, y, x, y), |(x0, y0, x1, y1)| {
-                (x0.min(x), y0.min(y), x1.max(x), y1.max(y))
-            }));
-        }
-    }
-    result.bounds = extent.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0 + 1, y1 - y0 + 1));
-    Ok(result)
+    imagia::proc::compare_u8(a.width(), RGBA, a.data(), b.data(), tolerance).map_err(|error| compare_error(&error))
 }
 
 /// The first frame washed out to a quarter strength with every differing pixel in solid red.
 pub fn diff_frame(a: &Frame, b: &Frame, tolerance: u8) -> Result<Frame, RenderError> {
     check_sizes(a, b)?;
     let mut out = Frame::new(a.width(), a.height())?;
-    let (targets, _) = out.pixmap_mut().data_as_u8_slice_mut().as_chunks_mut::<4>();
-    for ((target, left), right) in targets
-        .iter_mut()
-        .zip(a.data().as_chunks::<4>().0)
-        .zip(b.data().as_chunks::<4>().0)
-    {
-        if pixel_delta(left, right) > tolerance {
-            *target = [255, 0, 0, 255];
-        } else {
-            let washed = |channel: u8| (u16::from(channel) / 4 + 191) as u8;
-            *target = [washed(left[0]), washed(left[1]), washed(left[2]), 255];
-        }
-    }
+    let target = out.pixmap_mut().data_as_u8_slice_mut();
+    imagia::proc::write_diff_u8(a.width(), RGBA, a.data(), b.data(), tolerance, target)
+        .map_err(|error| compare_error(&error))?;
     Ok(out)
 }
 
@@ -127,7 +69,7 @@ mod tests {
         let strict = compare(&base, &changed, 0).unwrap();
         assert_eq!(
             (strict.differing, strict.max_delta, strict.bounds),
-            (2, 30, Some((2, 3, 5, 3)))
+            (2, 30, Some(PixelRect::new(2, 3, 5, 3)))
         );
         assert_eq!(compare(&base, &changed, 10).unwrap().differing, 1);
         assert_eq!(compare(&base, &changed, 30).unwrap().differing, 0);

@@ -99,13 +99,11 @@ fn lines_on_the_gpu_are_close_to_the_reference_and_cost_one_quad_per_segment() {
     let result = compare(&reference.frame, &drawn, 24).expect("equal sizes");
     // A segment is topped up over the one before it to the larger of their coverages, as the reference covers a
     // line; only the joint that closes the triangle, where the last segment also overlaps the first, blends twice.
-    let closing_joint = |(x, y, width, height)| {
-        (195..=205).contains(&x) && (95..=105).contains(&y) && x + width <= 206 && y + height <= 106
-    };
-    assert!(
-        result.differing <= 4 && result.bounds.is_none_or(closing_joint),
-        "{result:?}"
-    );
+    let closing_joint = result.bounds.is_none_or(|joint| {
+        let (right, bottom) = (joint.x + joint.width as i32, joint.y + joint.height as i32);
+        (195..=205).contains(&joint.x) && (95..=105).contains(&joint.y) && right <= 206 && bottom <= 106
+    });
+    assert!(result.differing <= 4 && closing_joint, "{result:?}");
     let outside = drawn.pixel(30, 150);
     assert_eq!(outside, reference.frame.pixel(30, 150), "the clip keeps the line out");
 }

@@ -4,7 +4,7 @@ use zelazo_app::{App, DispatchError, Element, EventData, Runtime, Space, Task, V
 use zelazo_behavior::focus_order;
 use zelazo_ir::{Interaction, Node, NodeKey, Size, Value};
 use zelazo_layout::{Layout, Rect, layout_window};
-use zelazo_raster_cpu::{CpuRenderer, Frame, compare};
+use zelazo_raster_cpu::{CpuRenderer, Frame, PixelRect, compare};
 use zelazo_scene::{NoAssets, Scene, build_scene_with};
 use zelazo_text::{SharedText, TextMeasure};
 use zelazo_theme::Theme;
@@ -156,8 +156,13 @@ fn rect_of(shot: &Shot, name: &str) -> Rect {
         .rect
 }
 
-fn inside(bounds: (u32, u32, u32, u32), rect: Rect, margin: f32) -> bool {
-    let (x, y, w, h) = (bounds.0 as f32, bounds.1 as f32, bounds.2 as f32, bounds.3 as f32);
+fn inside(bounds: PixelRect, rect: Rect, margin: f32) -> bool {
+    let (x, y, w, h) = (
+        bounds.x as f32,
+        bounds.y as f32,
+        bounds.width as f32,
+        bounds.height as f32,
+    );
     x >= rect.x - margin && y >= rect.y - margin && x + w <= rect.right() + margin && y + h <= rect.bottom() + margin
 }
 

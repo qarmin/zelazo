@@ -4,7 +4,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use zelazo_app::App;
 use zelazo_ir::Severity;
-use zelazo_raster_cpu::{CpuRenderer, Frame};
+use zelazo_raster_cpu::{CpuRenderer, Frame, RenderError, compare};
 use zelazo_scene::NoAssets;
 use zelazo_test::Selector;
 use zelazo_theme::{Theme, ThemeChoice};
@@ -63,7 +63,7 @@ impl<A: App> Server<A> {
                 };
                 let window = self.window_frame()?;
                 let drawn = cut(&window.picture)?;
-                let reference = difference(&drawn, &expected);
+                let reference = difference(&drawn, &expected).map_err(zelazo_test::HarnessError::from)?;
                 if params.overlay {
                     let mut shown = window.picture.clone();
                     CpuRenderer::new(self.harness.text_engine()).draw_over(&mut shown, &window.overlay, &NoAssets);
@@ -208,20 +208,14 @@ impl<A: App> Server<A> {
 /// A channel further than this from the reference is a difference a person sees.
 const VISIBLE_DELTA: u8 = 24;
 
-fn difference(drawn: &Frame, expected: &Frame) -> ReferenceDiffDto {
-    let mut diff = ReferenceDiffDto {
-        differing_pixels: 0,
-        visible_pixels: 0,
-        max_delta: 0,
-    };
-    let (drawn, expected) = (drawn.data().as_chunks::<4>().0, expected.data().as_chunks::<4>().0);
-    for (ours, theirs) in drawn.iter().zip(expected) {
-        let delta = ours.iter().zip(theirs).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
-        diff.differing_pixels += u64::from(delta > 0);
-        diff.visible_pixels += u64::from(delta > VISIBLE_DELTA);
-        diff.max_delta = diff.max_delta.max(delta);
-    }
-    diff
+fn difference(drawn: &Frame, expected: &Frame) -> Result<ReferenceDiffDto, RenderError> {
+    let any = compare(drawn, expected, 0)?;
+    let visible = compare(drawn, expected, VISIBLE_DELTA)?;
+    Ok(ReferenceDiffDto {
+        differing_pixels: any.differing as u64,
+        visible_pixels: visible.differing as u64,
+        max_delta: u8::try_from(any.max_delta).unwrap_or(u8::MAX),
+    })
 }
 
 const SYSTEM_THEME: &str = "system";

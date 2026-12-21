@@ -127,7 +127,7 @@ impl HarnessCore {
         }
         let within = result
             .bounds
-            .map_or_default(|(x, y, width, height)| format!(", within {width}x{height} at {x},{y}"));
+            .map_or_default(|at| format!(", within {}x{} at {},{}", at.width, at.height, at.x, at.y));
         let message = format!(
             "repainting {} regions gave {} different pixels than a full render{within}",
             regions.len(),

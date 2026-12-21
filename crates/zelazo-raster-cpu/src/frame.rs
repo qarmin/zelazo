@@ -33,6 +33,8 @@ pub enum RenderError {
         right_width: u32,
         right_height: u32,
     },
+    #[error("the frames cannot be compared: {0}")]
+    Compare(String),
 }
 
 /// Pixels of one rendered window: 8-bit RGBA, alpha premultiplied, row by row from the top-left.
