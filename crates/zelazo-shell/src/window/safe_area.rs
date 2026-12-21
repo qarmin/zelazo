@@ -44,7 +44,7 @@ impl<A: App> Handler<A> {
             return;
         }
         self.system_bars_light = Some(light);
-        if let Err(error) = jni_high::android::system_bars::set_light(light) {
+        if let Err(error) = jni_high::android::system_bars::set_light_async(light) {
             log::warn!("system bars: {error}");
         }
     }
