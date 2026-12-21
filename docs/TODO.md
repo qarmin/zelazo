@@ -27,6 +27,7 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 
 ## Needs of applications (found porting a file manager)
 
+- Own client-side decorations for Wayland desktops without server-side ones (GNOME): a title bar element with window buttons, `Task`s for moving (`drag_window`), resizing by the edges (`drag_resize_window`), minimize and maximize toggle, plus knowing whether the compositor offers xdg-decoration server mode. Then the `wayland-csd` feature (winit's `sctk-adwaita`, which pulls tiny-skia 0.11 and runs `gsettings`, `fc-match` and `dbus-send` before the first frame, EXTERNAL_DEPS WI-5) can go; mykrut would drop its last tiny-skia.
 - Verify: `WindowOptions::{icon, app_id, min_size, position, monitor}` (`crates/zelazo-shell/src/identity.rs`) are only unit tested on the winit attributes; never seen on a real X11, Wayland, Windows or macOS desktop (the icon in the title bar, `WM_CLASS`, the Wayland `app_id` matching a desktop file, the start position). A system tray icon is still missing.
 
 - Verify: the `file-portal` chooser (`crates/zelazo-app/src/dialog/portal.rs`) was written against the portal specification and compiled, but never ran against a real `xdg-desktop-portal` (its request path, the `Response` signal and the filter format are untested); a Wayland-only system without zenity and kdialog is where to try it.
