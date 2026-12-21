@@ -247,6 +247,24 @@ fn a_press_on_a_gliding_list_stops_it_and_clicks_nothing() {
 }
 
 #[test]
+fn a_drag_that_catches_a_glide_moves_the_list_by_the_travel_of_the_finger_only() {
+    let mut ui = harness(Some(None));
+    ui.flick(Selector::Point(100.0, 110.0), Selector::Point(100.0, 10.0), 50)
+        .unwrap();
+    ui.advance(100);
+    ui.press_down(Selector::Point(100.0, 120.0)).unwrap();
+    let caught = offset(&ui);
+    ui.drag_to(100.0, 105.0).unwrap();
+    ui.drag_to(100.0, 100.0).unwrap();
+    let moved = offset(&ui) - caught;
+    assert!(
+        (0.0..=20.5).contains(&moved),
+        "the finger travelled 20 px, not the gap to where the last one lifted: {moved}"
+    );
+    ui.release(Selector::Point(100.0, 100.0)).unwrap();
+}
+
+#[test]
 fn a_box_of_rows_comes_to_rest_on_a_row() {
     for (ms, to) in [(40, 30.0), (90, 22.0), (300, 70.0), (16, 95.0)] {
         let mut ui = harness(Some(Some(ROW)));
