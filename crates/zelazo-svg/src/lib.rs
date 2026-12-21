@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
-use imagia::SvgTree;
+use imagia::{SvgFit, SvgTree};
 use zelazo_scene::{Assets, Rgba8Image};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -84,11 +84,13 @@ impl Svg {
         ink: Ink,
         degrees: u16,
     ) -> Result<Rgba8Image, SvgError> {
-        self.render_on((width, height), (width, height), fit, ink, degrees)
+        let drawn = self.tree.render_turned(width, height, fit.into(), f32::from(degrees));
+        Self::picture(drawn, (width, height), ink)
     }
 
     /// [`Self::render_turned`] on a picture grown evenly on every side to hold the whole turned box
-    /// ([`turned_size`]), so nothing of the drawing is cut off; the drawing keeps the size it has in `width` by `height`.
+    /// ([`SvgSource::picture_size`]), so nothing of the drawing is cut off; the drawing keeps the size it has in
+    /// `width` by `height`.
     pub fn render_turned_whole(
         &self,
         width: u32,
@@ -97,81 +99,34 @@ impl Svg {
         ink: Ink,
         degrees: u16,
     ) -> Result<Rgba8Image, SvgError> {
-        self.render_on((width, height), turned_size(width, height, degrees), fit, ink, degrees)
-    }
-
-    fn render_on(
-        &self,
-        (width, height): (u32, u32),
-        (picture_width, picture_height): (u32, u32),
-        fit: Fit,
-        ink: Ink,
-        degrees: u16,
-    ) -> Result<Rgba8Image, SvgError> {
-        if picture_width == 0 || picture_height == 0 {
-            return Err(SvgError::Size(picture_width, picture_height));
-        }
-        let (own_width, own_height) = self.size();
-        let (across, down) = (width as f32 / own_width, height as f32 / own_height);
-        let (across, down) = match fit {
-            Fit::Contain => (across.min(down), across.min(down)),
-            Fit::Stretch => (across, down),
-        };
-        let left = (picture_width as f32 - own_width * across) / 2.0;
-        let top = (picture_height as f32 - own_height * down) / 2.0;
-        let transform = turned_about(
-            [across, 0.0, 0.0, down, left, top],
-            degrees,
-            (picture_width as f32 / 2.0, picture_height as f32 / 2.0),
-        );
         let drawn = self
             .tree
-            .render_with(picture_width, picture_height, transform)
-            .map_err(|_| SvgError::Size(picture_width, picture_height))?;
-        let mut data = drawn.into_rgba8();
+            .render_turned_whole(width, height, fit.into(), f32::from(degrees));
+        Self::picture(drawn, SvgTree::turned_size(width, height, f32::from(degrees)), ink)
+    }
+
+    fn picture(
+        drawn: imagia::Result<imagia::Image>,
+        (width, height): (u32, u32),
+        ink: Ink,
+    ) -> Result<Rgba8Image, SvgError> {
+        let mut data = drawn.map_err(|_| SvgError::Size(width, height))?.into_rgba8();
         if ink == Ink::Mask {
             for pixel in data.as_chunks_mut::<4>().0 {
                 pixel[..3].fill(u8::MAX);
             }
         }
-        Ok(Rgba8Image {
-            width: picture_width,
-            height: picture_height,
-            data,
-        })
+        Ok(Rgba8Image { width, height, data })
     }
 }
 
-/// `transform` (SVG `matrix(a b c d e f)`) followed by a clockwise turn by `degrees` about `middle`.
-fn turned_about(transform: [f32; 6], degrees: u16, (x, y): (f32, f32)) -> [f32; 6] {
-    if degrees.is_multiple_of(360) {
-        return transform;
+impl From<Fit> for SvgFit {
+    fn from(fit: Fit) -> Self {
+        match fit {
+            Fit::Contain => Self::Contain,
+            Fit::Stretch => Self::Stretch,
+        }
     }
-    let (sin, cos) = f32::from(degrees % 360).to_radians().sin_cos();
-    let [a, b, c, d, e, f] = transform;
-    let (e, f) = (e - x, f - y);
-    [
-        cos * a - sin * b,
-        sin * a + cos * b,
-        cos * c - sin * d,
-        sin * c + cos * d,
-        cos * e - sin * f + x,
-        sin * e + cos * f + y,
-    ]
-}
-
-/// The size of a picture that holds a `width` by `height` box turned by `degrees` about its middle: at least the box,
-/// grown by the same whole number of pixels on both sides of each axis, so the box stays in the middle.
-pub fn turned_size(width: u32, height: u32, degrees: u16) -> (u32, u32) {
-    let angle = f64::from(degrees % 360).to_radians();
-    let (sin, cos) = (angle.sin().abs(), angle.cos().abs());
-    let (w, h) = (f64::from(width), f64::from(height));
-    // A quarter turn computes its sine and cosine a hair off zero; that must not add a pixel.
-    let grown = |length: u32, needed: f64| {
-        let extra = ((needed - f64::from(length)) / 2.0 - 1e-6).ceil().max(0.0) as u32;
-        length + 2 * extra
-    };
-    (grown(width, w * cos + h * sin), grown(height, w * sin + h * cos))
 }
 
 /// The name of one picture of an SVG as an image source: `gear@24x24`, `logo@120x40#colors`, `bar@8x40#stretch`,
@@ -235,7 +190,7 @@ impl SvgSource {
     /// The size of the picture in pixels.
     pub fn picture_size(&self) -> (u32, u32) {
         if self.whole {
-            turned_size(self.width, self.height, self.turn)
+            SvgTree::turned_size(self.width, self.height, f32::from(self.turn))
         } else {
             (self.width, self.height)
         }

@@ -84,7 +84,7 @@ Report at: https://github.com/qarmin/imagia/issues (the project is the user's ow
 |---|---|---|---|
 | IM-1 | imagia 0.3.0 on crates.io has no public parsed SVG tree: every size is a new `Decode::new(bytes).render_size(w, h)`, which parses the file again. | fixed in the imagia checkout (`Decode::svg_tree`, `SvgTree::render_with`); `Svg` in `crates/zelazo-svg/src/lib.rs` keeps one `SvgTree`; the workspace `[patch.crates-io]` takes imagia from `../imagia` | fixed upstream, waiting for a release; then drop the patch (also in applications that copied it) |
 | IM-2 | imagia 0.3.0: `render_size` only fits the box keeping the aspect ratio, no stretch to a box of another shape. | fixed in the checkout (`SvgTree::render_fit` with `SvgFit::Stretch`, or a transform); `#stretch` is back | fixed upstream, waiting for a release |
-| IM-3 | imagia 0.3.0: no render with an affine transform (a turn about the middle of the box, a flip) at the final size. | fixed in the checkout (`SvgTree::render_with(width, height, matrix)`); `#turn=N` and `#whole` are back (`turned_about` composes the turn) | fixed upstream, waiting for a release |
+| IM-3 | imagia 0.3.0: no render with an affine transform (a turn about the middle of the box, a flip) at the final size. | fixed in the checkout (`SvgTree::render_with(width, height, matrix)`); `#turn=N` and `#whole` are back (`SvgTree::render_turned` and `render_turned_whole` place and turn the drawing) | fixed upstream, waiting for a release |
 | IM-4 | imagia 0.3.0: `info` gives the size rounded up to whole pixels. | fixed in the checkout (`SvgTree::size` in `f64`, not rounded); `Svg::size` is exact | fixed upstream, waiting for a release |
 
 ### wgpu 31.0.1

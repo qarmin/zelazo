@@ -229,9 +229,15 @@ fn a_whole_turn_grows_the_picture_so_no_corner_of_the_box_is_cut() {
 <rect x="0" y="0" width="10" height="10" fill="#ff0000"/></svg>"##,
     )
     .unwrap();
-    assert_eq!(zelazo_svg::turned_size(20, 20, 90), (20, 20));
-    assert_eq!(zelazo_svg::turned_size(20, 10, 90), (20, 20));
-    assert_eq!(zelazo_svg::turned_size(20, 20, 45), (30, 30));
+    let picture = |width, height, degrees| {
+        SvgSource::new("square", width, height)
+            .turned(degrees)
+            .whole()
+            .picture_size()
+    };
+    assert_eq!(picture(20, 20, 90), (20, 20));
+    assert_eq!(picture(20, 10, 90), (20, 20));
+    assert_eq!(picture(20, 20, 45), (30, 30));
     let cut = square.render_turned(20, 20, Fit::Contain, Ink::Mask, 45).unwrap();
     let whole = square.render_turned_whole(20, 20, Fit::Contain, Ink::Mask, 45).unwrap();
     assert_eq!((whole.width, whole.height), (30, 30));
