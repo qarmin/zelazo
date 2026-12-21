@@ -302,3 +302,16 @@ fn the_grid_aligns_its_columns_under_each_other() {
     let (a, b) = (h.rect("gt-0-1").unwrap(), h.rect("gt-3-1").unwrap());
     assert_eq!(a.x, b.x);
 }
+
+#[test]
+fn the_layout_test_follows_its_direction_and_wrap() {
+    let mut h = open_demo(Demo::LayoutTest);
+    let (text, button) = (h.rect("lt-text").unwrap(), h.rect("lt-button").unwrap());
+    assert!(button.y > text.y, "top-down puts the button below the text");
+    h.click("lt-preset-2").unwrap();
+    let (text, button) = (h.rect("lt-text").unwrap(), h.rect("lt-button").unwrap());
+    assert!(button.x > text.x || button.y > text.y);
+    h.click("lt-direction-3").unwrap();
+    let (text, button) = (h.rect("lt-text").unwrap(), h.rect("lt-button").unwrap());
+    assert!(button.y < text.y || button.x < text.x, "{text:?} {button:?}");
+}
