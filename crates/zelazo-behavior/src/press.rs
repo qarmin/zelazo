@@ -29,6 +29,13 @@ impl PressTracker {
         self.pressed = target.cloned();
     }
 
+    /// The pressed node left the tree (a virtual list scrolled it away): `heir`, an ancestor, holds the press now.
+    pub fn hand_over(&mut self, heir: NodeKey) {
+        if self.pressed.is_some() {
+            self.pressed = Some(heir);
+        }
+    }
+
     /// The node that was pressed and released on the same node: a click. Releasing anywhere else cancels it.
     pub fn pointer_up(&mut self, target: Option<&NodeKey>) -> Option<NodeKey> {
         self.hover = target.cloned();
@@ -73,6 +80,17 @@ mod tests {
         assert_eq!(tracker.pressed(), Some(&k("save")));
         assert_eq!(tracker.pointer_up(Some(&k("save"))), Some(k("save")));
         assert_eq!((tracker.pressed(), tracker.hover()), (None, Some(&k("save"))));
+    }
+
+    #[test]
+    fn a_handed_over_press_ends_on_the_heir() {
+        let mut tracker = PressTracker::default();
+        tracker.hand_over(k("list"));
+        assert_eq!(tracker.pressed(), None, "nothing pressed, nothing to hand over");
+        tracker.pointer_down(Some(&k("row-7")));
+        tracker.hand_over(k("list"));
+        assert_eq!(tracker.pressed(), Some(&k("list")));
+        assert_eq!(tracker.pointer_up(Some(&k("list"))), Some(k("list")));
     }
 
     #[test]

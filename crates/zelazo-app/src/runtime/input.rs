@@ -92,6 +92,22 @@ impl<A: App> Runtime<A> {
             });
     }
 
+    /// The pressed node left the tree and `heir`, an ancestor, holds the press now: it hears the `PointerUp` when it
+    /// listens and the gone node did not take it.
+    pub fn hand_over_press(&mut self, heir: &NodeKey) {
+        let taken = self
+            .released_on_up
+            .as_ref()
+            .is_some_and(|key| self.built.node.find(key).is_some());
+        if !taken {
+            self.released_on_up = self
+                .built
+                .handlers
+                .contains_key(&(heir.clone(), EventKind::PointerUp))
+                .then(|| heir.clone());
+        }
+    }
+
     /// True while a press has been told to its node as a hold.
     pub fn hold_started(&self) -> bool {
         self.held.as_ref().is_some_and(|held| held.told > 0)

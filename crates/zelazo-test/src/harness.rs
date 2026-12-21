@@ -118,6 +118,9 @@ pub struct HarnessCore {
     pub(crate) files_over: Option<NodeKey>,
     /// The pressed node got a `Drag` since the button went down, so the release is a drop.
     pub(crate) dragged: bool,
+    /// The ancestors of the pressed node, nearest first: one of them takes the press over when the node leaves the
+    /// tree before the button goes up.
+    pub(crate) press_chain: Vec<NodeKey>,
     /// The modifiers held when the button went down, which every step of its drag carries.
     pub(crate) press_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
@@ -197,6 +200,7 @@ impl HarnessCore {
             under: None,
             hovering: Vec::new(),
             dragged: false,
+            press_chain: Vec::new(),
             press_modifiers: Modifiers::NONE,
             text_drag: None,
             bar_grab: None,

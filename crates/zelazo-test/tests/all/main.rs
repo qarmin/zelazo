@@ -116,6 +116,7 @@ mod tree;
 mod tree_diff;
 mod turned;
 mod undo;
+mod vanished_press;
 mod video;
 mod video_windows;
 mod virtual_grid;

@@ -28,7 +28,7 @@ fn is_text_field(node: &Node) -> bool {
 }
 
 /// The keys from `key` up to the root, nearest first; empty when `key` is not in the tree.
-fn ancestors_and_self(root: &Node, key: &NodeKey) -> Vec<NodeKey> {
+pub(crate) fn ancestors_and_self(root: &Node, key: &NodeKey) -> Vec<NodeKey> {
     fn walk(node: &Node, key: &NodeKey, path: &mut Vec<NodeKey>) -> bool {
         path.push(node.key.clone());
         if node.key == *key || node.children.iter().any(|child| walk(child, key, path)) {

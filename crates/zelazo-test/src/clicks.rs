@@ -152,6 +152,7 @@ impl HarnessCore {
         }
         let over = self.interactive_at(x, y)?;
         self.tracker.pointer_move(over.as_ref());
+        self.keep_press_alive();
         // The new point first: what is told about the pointer coming and going is decided from where it is.
         let previous = self.pointer.replace(Point { x, y });
         self.sync_pointer();

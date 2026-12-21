@@ -74,6 +74,7 @@ pub trait Driven {
     fn settle(&mut self, timeout: Duration) -> usize;
     fn pump(&mut self) -> usize;
     fn press_held(&mut self, key: Option<&NodeKey>);
+    fn hand_over_press(&mut self, heir: &NodeKey);
     fn override_node(&mut self, key: &NodeKey, patch: serde_json::Value) -> Result<(), OverrideError>;
     fn reset_overrides(&mut self, key: Option<&NodeKey>) -> bool;
     fn next_timer_ms(&self) -> Option<u64>;
@@ -299,6 +300,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn press_held(&mut self, key: Option<&NodeKey>) {
         Self::press_held(self, key);
+    }
+
+    fn hand_over_press(&mut self, heir: &NodeKey) {
+        Self::hand_over_press(self, heir);
     }
 
     fn override_node(&mut self, key: &NodeKey, patch: serde_json::Value) -> Result<(), OverrideError> {

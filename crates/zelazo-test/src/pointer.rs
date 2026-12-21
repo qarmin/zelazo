@@ -324,6 +324,11 @@ impl HarnessCore {
             return Ok(());
         }
         self.tracker.pointer_down(aim.target.as_ref());
+        self.press_chain = aim.target.as_ref().map_or_else(Vec::new, |key| {
+            let mut chain = crate::input::ancestors_and_self(self.runtime.node(), key);
+            chain.retain(|ancestor| ancestor != key);
+            chain
+        });
         self.runtime.press_held(aim.target.as_ref());
         self.sync_pointer();
         self.pointer = aim.point;
@@ -408,6 +413,7 @@ impl HarnessCore {
         if self.release_scroll_bar() {
             return Ok(None);
         }
+        self.keep_press_alive();
         let late_down = self.late_down.take();
         if self.pan_end()? {
             self.late_focus = None;
@@ -530,6 +536,32 @@ impl HarnessCore {
             .as_ref()
             .map_or(Some(node), |target| root.find(target))?;
         is_focusable(target).then(|| target.key.clone())
+    }
+
+    /// A pressed node that left the tree (a row a virtual list scrolled away under a drag) hands the press to its
+    /// nearest ancestor still there that listens for a drag, a drop or the release, so the drag goes on and ends.
+    pub(crate) fn keep_press_alive(&mut self) {
+        let Some(pressed) = self.tracker.pressed() else {
+            return;
+        };
+        let root = self.runtime.node();
+        if root.find(pressed).is_some() {
+            return;
+        }
+        let listens = |key: &NodeKey| {
+            [EventKind::Drag, EventKind::Drop, EventKind::PointerUp]
+                .into_iter()
+                .any(|event| self.runtime.handles(key, event))
+        };
+        let heir = self
+            .press_chain
+            .iter()
+            .find(|key| root.find(key).is_some() && listens(key))
+            .cloned();
+        if let Some(heir) = heir {
+            self.tracker.hand_over(heir.clone());
+            self.runtime.hand_over_press(&heir);
+        }
     }
 
     fn activate(&mut self, key: &NodeKey) -> Result<Option<AnyMsg>, HarnessError> {
