@@ -35,6 +35,10 @@ impl<A: App> Handler<A> {
                     report.store(gfx.window.is_maximized(), std::sync::atomic::Ordering::Relaxed);
                 }
                 self.stale = true;
+                #[cfg(target_family = "wasm")]
+                if let Err(error) = self.redraw_in_resize() {
+                    self.fail(event_loop, error);
+                }
             }
             WindowEvent::Focused(focused) => {
                 self.session.set_window_focused(focused);
@@ -73,6 +77,14 @@ impl<A: App> Handler<A> {
             other => self.input(other),
         }
         self.request_frame_if_needed();
+    }
+
+    /// Setting a canvas's size clears it, and the browser paints the page after the resize observer's callbacks: a frame
+    /// drawn only on the next animation frame would leave a blank canvas for one paint of the page per step of a drag.
+    #[cfg(target_family = "wasm")]
+    fn redraw_in_resize(&mut self) -> Result<(), crate::options::ShellError> {
+        self.pacing.release();
+        self.redraw()
     }
 
     pub(super) fn follow_monitor(&mut self) {

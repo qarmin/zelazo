@@ -24,3 +24,10 @@ zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", default-
 [profile.dev]
 debug = 0
 opt-level = 1
+
+# Only for a deploy (`just web-build --deploy`): slow to link, and it gains only a few percent of the module's size.
+[profile.deploy]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

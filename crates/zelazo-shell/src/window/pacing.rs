@@ -49,6 +49,13 @@ impl Pacing {
         self.due.is_some()
     }
 
+    /// The next frame may come at once, whatever the ceiling says.
+    #[cfg(target_family = "wasm")]
+    pub fn release(&mut self) {
+        self.last = None;
+        self.due = None;
+    }
+
     /// A frame was built at `now`.
     pub fn built(&mut self, now: Instant) {
         self.last = Some(now);

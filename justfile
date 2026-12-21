@@ -182,7 +182,7 @@ android *args:
 androidd *args:
     tools/timed.sh androidd tools/android_run.sh --detach {{args}}
 
-# the gallery for the browser into tmp/web (index.html, wasm module and script); `web-build --release` for the optimised module
+# the gallery for the browser into tmp/web (index.html, wasm module and script); `web-build --release` for the optimised module, `web-build --deploy` adds fat LTO (slow, for a deploy only)
 [group('cross')]
 web-build *args:
     tools/timed.sh web-build tools/web_build.sh {{args}}

@@ -154,9 +154,19 @@ try {
   await screenshot(cdp, "web_snackbar.png");
   const hidden = await until("the snackbar's timer to hide it", async () => ((await cdp.evaluate(bottom)) === quiet ? true : false), 15000).catch(() => false);
   expect("a task timer hides the snackbar again", hidden);
+  // Observers are called in the order they were made, so this one runs right after the page's own: a canvas cleared by its new size and not yet painted shows here as one colour.
+  await cdp.evaluate(`(() => {
+    const canvas = document.querySelector("canvas");
+    window.__colorsAtResize = [];
+    new ResizeObserver(() => window.__colorsAtResize.push([canvas.width, canvas.height, ${canvasColors}])).observe(canvas);
+  })()`);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 600, deviceScaleFactor: 1, mobile: false });
+  await settle();
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 700, height: 500, deviceScaleFactor: 1, mobile: false });
   const resized = await until("the canvas to follow the new size", async () => ((await canvasSize(cdp)) === "700x500" ? true : false), 5000).catch(() => false);
   expect("a resize of the page resizes the canvas", resized, await canvasSize(cdp));
+  const colors = await cdp.evaluate("window.__colorsAtResize");
+  expect("a resize paints the new canvas at once, it is never shown stale or blank", colors.length >= 2 && colors.slice(1).every(([width, height, count], index) => width === [900, 700][index] && height === [600, 500][index] && count > 10), JSON.stringify(colors));
   await settle();
   await screenshot(cdp, "web_resized.png");
 
