@@ -5181,6 +5181,7 @@ dependencies = [
  "etagere",
  "glow",
  "glutin",
+ "imagia",
  "libc",
  "pollster",
  "raw-window-handle",

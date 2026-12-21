@@ -145,32 +145,12 @@ pub(crate) struct MediaStats {
 
 /// Straight alpha becomes premultiplied before filtering, as in the CPU renderer; opaque pixels go as they are.
 pub(crate) fn premultiplied(data: &[u8]) -> Cow<'_, [u8]> {
-    let pixels = data.as_chunks::<4>().0;
-    if opaque(data) {
+    if imagia::ops::is_opaque_rgba8(data) {
         return Cow::Borrowed(data);
     }
-    let scale = |channel: u8, alpha: u8| ((u32::from(channel) * u32::from(alpha) + 127) / 255) as u8;
-    Cow::Owned(
-        pixels
-            .iter()
-            .flat_map(|&[r, g, b, a]| [scale(r, a), scale(g, a), scale(b, a), a])
-            .collect(),
-    )
-}
-
-/// Every alpha is 255. Blocks of 16 pixels without an early exit inside are read twice as fast as pixel by pixel (a
-/// 4K frame 4.2 -> 2.0 ms), which counts for video sent as RGBA.
-fn opaque(data: &[u8]) -> bool {
-    let (blocks, rest) = data.as_chunks::<64>();
-    let block_opaque = |block: &[u8; 64]| {
-        let alphas = block
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .fold(u32::MAX, |all, &pixel| all & (u32::from_le_bytes(pixel) | 0x00ff_ffff));
-        alphas == u32::MAX
-    };
-    blocks.iter().all(block_opaque) && rest.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255)
+    let mut pixels = data.to_vec();
+    imagia::ops::premultiply_rgba8(&mut pixels);
+    Cow::Owned(pixels)
 }
 
 #[cfg(test)]
