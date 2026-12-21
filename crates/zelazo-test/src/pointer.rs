@@ -35,6 +35,15 @@ pub(crate) fn first_text(node: &Node) -> Option<(NodeKey, Token, &str)> {
     None
 }
 
+/// A press of a finger whose caret and focus wait for the lift (`Harness::late_focus`).
+#[derive(Clone, Debug)]
+pub(crate) struct LateFocus {
+    pub key: NodeKey,
+    pub point: Option<Point>,
+    pub extend: bool,
+    pub clicks: u8,
+}
+
 impl HarnessCore {
     /// The pointer's shape where the harness last put it; see `cursor_at`.
     pub fn cursor(&self) -> Cursor {
@@ -305,6 +314,7 @@ impl HarnessCore {
         }
         self.dragged = false;
         self.late_down = None;
+        self.late_focus = None;
         self.press_modifiers = modifiers;
         if self.pan_start(aim.point, aim.target.as_ref())? {
             self.pointer = aim.point;
@@ -317,15 +327,33 @@ impl HarnessCore {
         let Some(key) = &aim.target else {
             return Ok(());
         };
-        if let (Some(point), false) = (aim.point, self.handles(key, EventKind::PointerDown))
-            && self.place_text_caret(key, point, modifiers.shift, clicks)?
-        {
-            self.runtime.focus_by_pointer(key)?;
-            return Ok(());
-        }
-        // Focus moves on press, as in browsers, Qt and Slint: a press dragged off the node still moved it.
-        if let Some(target) = self.pointer_focus(key) {
-            self.runtime.focus_by_pointer(&target)?;
+        let late = self.pan_undecided();
+        if late {
+            let late_focus = LateFocus {
+                key: key.clone(),
+                point: aim.point,
+                extend: modifiers.shift,
+                clicks,
+            };
+            let text = !self.handles(key, EventKind::PointerDown)
+                && aim
+                    .point
+                    .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some());
+            self.late_focus = Some(late_focus);
+            if text {
+                return Ok(());
+            }
+        } else {
+            if let (Some(point), false) = (aim.point, self.handles(key, EventKind::PointerDown))
+                && self.place_text_caret(key, point, modifiers.shift, clicks)?
+            {
+                self.runtime.focus_by_pointer(key)?;
+                return Ok(());
+            }
+            // Focus moves on press, as in browsers, Qt and Slint: a press dragged off the node still moved it.
+            if let Some(target) = self.pointer_focus(key) {
+                self.runtime.focus_by_pointer(&target)?;
+            }
         }
         let wants_down = self.handles(key, EventKind::PointerDown);
         if !wants_down && !self.handles(key, EventKind::Drag) {
@@ -364,10 +392,14 @@ impl HarnessCore {
         }
         let late_down = self.late_down.take();
         if self.pan_end()? {
+            self.late_focus = None;
             if aim.point.is_some() {
                 self.pointer = aim.point;
             }
             return Ok(None);
+        }
+        if let Some(late) = self.late_focus.take() {
+            self.apply_late_focus(&late)?;
         }
         if let Some((key, down)) = late_down {
             self.dispatch(&key, &down)?;
@@ -412,6 +444,21 @@ impl HarnessCore {
             Some(key) => self.activate(&key),
             None => Ok(None),
         }
+    }
+
+    /// What the press of a finger that turned out to be a tap does to a text field and to the focus.
+    fn apply_late_focus(&mut self, late: &LateFocus) -> Result<(), HarnessError> {
+        if let Some(point) = late.point
+            && !self.handles(&late.key, EventKind::PointerDown)
+            && self.place_text_caret(&late.key, point, late.extend, late.clicks)?
+        {
+            self.runtime.focus_by_pointer(&late.key)?;
+            return Ok(());
+        }
+        if let Some(target) = self.pointer_focus(&late.key) {
+            self.runtime.focus_by_pointer(&target)?;
+        }
+        Ok(())
     }
 
     /// The node a click on `key` focuses: its forwarding target, or itself, when focusable.

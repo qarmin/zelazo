@@ -129,6 +129,9 @@ pub struct HarnessCore {
     pub(crate) pan: Option<crate::pan::Panning>,
     /// The `PointerDown` of a finger that may still pan: told to its node only when the finger lifts as a tap.
     pub(crate) late_down: Option<(NodeKey, EventData)>,
+    /// The caret and the focus a finger's press would give: they wait until the finger lifts as a tap, so that a swipe
+    /// that starts on a text field scrolls the page instead of focusing the field and raising the keyboard.
+    pub(crate) late_focus: Option<crate::pointer::LateFocus>,
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
     /// A box that just stopped moving under the pointer, and until when a tap on it only lands on it.
@@ -200,6 +203,7 @@ impl HarnessCore {
             drag_scroll: false,
             pan: None,
             late_down: None,
+            late_focus: None,
             flight: None,
             calm: None,
             overshoot: None,

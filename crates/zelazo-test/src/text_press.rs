@@ -45,7 +45,11 @@ fn line_range(value: &str, byte: usize) -> Range<usize> {
 impl HarnessCore {
     /// The value of a plain text field and the byte of the char boundary nearest to `point` in its shaped text;
     /// `None` when the node is not such a field.
-    fn text_caret_at(&mut self, key: &NodeKey, point: Point) -> Result<Option<(String, usize)>, HarnessError> {
+    pub(crate) fn text_caret_at(
+        &mut self,
+        key: &NodeKey,
+        point: Point,
+    ) -> Result<Option<(String, usize)>, HarnessError> {
         let Some(field) = self.runtime.node().find(key) else {
             return Ok(None);
         };

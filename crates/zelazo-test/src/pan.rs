@@ -352,6 +352,7 @@ impl HarnessCore {
                 });
             }
             self.late_down = None;
+            self.late_focus = None;
             if let Panned::Value { anchor, .. } = &mut pan.what {
                 *anchor = Some(point);
             }

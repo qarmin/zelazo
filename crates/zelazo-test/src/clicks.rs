@@ -43,6 +43,7 @@ impl HarnessCore {
     pub fn cancel_press(&mut self) {
         self.pan = None;
         self.late_down = None;
+        self.late_focus = None;
         self.pointer_leave();
     }
 

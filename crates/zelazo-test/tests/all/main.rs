@@ -108,6 +108,7 @@ mod text_ink;
 mod text_overflow;
 mod text_placement;
 mod tooltip;
+mod touch_focus;
 mod transform;
 mod travel;
 mod tree;
