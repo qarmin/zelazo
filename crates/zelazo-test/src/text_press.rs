@@ -131,9 +131,9 @@ impl HarnessCore {
         // Held on blank space or past the end, a finger has no word: the caret goes there, as the insertion
         // point of Android's text fields does.
         let on_word = !beyond
-            && value[caret.min(value.len())..]
-                .chars()
-                .next()
+            && value
+                .get(caret..)
+                .and_then(|rest| rest.chars().next())
                 .is_some_and(|c| !c.is_whitespace());
         let inside = self.runtime.ui().text.get(key).is_some_and(|cursor| {
             cursor.caret != cursor.anchor
