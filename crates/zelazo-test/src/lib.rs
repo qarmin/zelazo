@@ -60,6 +60,7 @@ pub use capture::{
     Capture, Captured, MANIFEST_FORMAT, Manifest, Registry, ScreenCase, ShotEntry, SweepProblem, SweepReport,
     scale_suffix, sweep,
 };
+pub use clock::{FRAME_MS, Stillness};
 pub use design_lint::{DesignLint, DesignRules, MIN_TOUCH_TARGET};
 pub use error::HarnessError;
 pub use explore::{

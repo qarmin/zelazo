@@ -128,30 +128,22 @@ impl<A: App> Server<A> {
 
     /// Steps the application clock a frame at a time until no glide and no transition wants another frame.
     fn wait_still(&mut self, advance_ms: Option<u64>, timeout_ms: Option<u64>) -> Result<WaitResult, RpcError> {
-        const FRAME_MS: u64 = 16;
-        let step = advance_ms.unwrap_or(FRAME_MS).max(1);
         let limit = timeout_ms.unwrap_or(5000);
-        let started = self.harness.clock().now_ms();
-        let mut applied = self.harness.pump_tasks();
-        loop {
-            self.harness.frame()?;
-            let elapsed_ms = self.harness.clock().now_ms().saturating_sub(started);
-            if self.harness.next_animation_ms().is_none() {
-                return Ok(WaitResult {
-                    key: None,
-                    elapsed_ms,
-                    applied_messages: applied,
-                });
-            }
-            if elapsed_ms >= limit {
-                return Err(RpcError::new(
-                    TIMEOUT,
-                    format!("still moving after {limit} ms of the application clock"),
-                )
-                .with_data(json!({"kind": "timeout", "applied_messages": applied})));
-            }
-            applied += self.harness.advance(step);
+        let seen = self
+            .harness
+            .wait_still(advance_ms.unwrap_or(zelazo_test::FRAME_MS), limit)?;
+        if !seen.still {
+            return Err(RpcError::new(
+                TIMEOUT,
+                format!("still moving after {limit} ms of the application clock"),
+            )
+            .with_data(json!({"kind": "timeout", "applied_messages": seen.applied_messages})));
         }
+        Ok(WaitResult {
+            key: None,
+            elapsed_ms: seen.elapsed_ms,
+            applied_messages: seen.applied_messages,
+        })
     }
 
     pub(super) fn sample(&mut self, params: SampleParams) -> Result<SampleResult, RpcError> {

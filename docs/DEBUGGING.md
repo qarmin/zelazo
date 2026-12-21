@@ -165,7 +165,7 @@ Everything that depends on time, on the machine or on the outside world has to s
 |---|---|---|
 | the application clock (timers, `Task::after`, holds, tooltips, style transitions, glides after a flick) | zelazo | headless (`--png`, `--stdio`, tests) the clock stands at 0 and moves only by `advance` / `clock` / `wait`; in a window `window {"clock_frozen": true}` stops it following the wall, and `false` lets it run on from where it stood |
 | the text caret | zelazo | headless it is always drawn; in a window `ZELAZO_CARET_BLINK=0` or `window {"caret_blink": false}`, and every protocol request restarts the blink so a `screenshot` never catches the off half |
-| a transition in progress (hover color fading in) | zelazo | `wait {"still": true}` advances the clock until no transition and no glide runs; a screenshot right after an `input` is the first frame of the transition, not its end |
+| a transition in progress (hover color fading in) | zelazo | `wait {"still": true}` advances the clock until no transition and no glide runs (`Harness::wait_still` in a test); a screenshot right after an `input` is the first frame of the transition, not its end, and a popup opened after a frame was shown starts invisible |
 | fonts | zelazo | headless only the bundled fonts are used; in a window `ZELAZO_SYSTEM_FONTS=0` (`system_fonts` in `window` says whether the system's are in use) |
 | the renderer | zelazo | `--png` and `screenshot` are always the CPU reference renderer, bit for bit the same on every machine and architecture; a GPU frame is never a reference |
 | the debug overlay | zelazo | never part of a screenshot |
