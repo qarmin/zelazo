@@ -1,7 +1,7 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, Size, Style, tokens::color};
 use zelazo_widgets::{
-    ElementExt, ZoomInput, ZoomState, button, checkbox, column, label, muted, row, slider, text_input, zoom_view,
+    ElementExt, ZoomInput, ZoomState, button, checkbox, column, label, muted, row_wrap, slider, text_input, zoom_view,
 };
 
 const VIEW_HEIGHT: f32 = 300.0;
@@ -37,7 +37,7 @@ impl State {
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let view = zoom_view(cx, "scene-zoom", &self.zoom).max(MAX_ZOOM);
-        let controls = row(
+        let controls = row_wrap(
             cx,
             "scene-controls",
             Space::Xs,

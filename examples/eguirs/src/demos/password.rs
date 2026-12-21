@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_widgets::{ElementExt, checkbox, column, label, muted, row, text_input};
+use zelazo_widgets::{ElementExt, checkbox, column, label, muted, row_wrap, text_input};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
@@ -31,7 +31,7 @@ impl State {
                     "pw-note",
                     "Type a password below; the field hides it unless asked to show it.",
                 ),
-                row(
+                row_wrap(
                     cx,
                     "pw-row",
                     Space::Sm,

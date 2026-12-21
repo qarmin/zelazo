@@ -21,7 +21,7 @@ use zelazo_widgets::{
     floating_windows, heading, label, menu_bar, muted, row, separator,
 };
 
-const SIDE_WIDTH: f32 = 180.0;
+const SIDE_WIDTH: f32 = 212.0;
 const TOP_BAR_HEIGHT: f32 = 44.0;
 const MENU_BAR_HEIGHT: f32 = 36.0;
 const BACKEND_WIDTH: f32 = 260.0;

@@ -343,10 +343,22 @@ fn window_view<Msg: 'static>(
     } else {
         bar
     };
-    let body = Element::container(NodeKey::formatted(format_args!("{key}-{id}-body")))
+    // The content is a flex item of the scrolling body, so it never gets narrower than what it must show (a field's
+    // least width, the longest word) and the body scrolls sideways instead of the content spilling out of the window.
+    let content = Element::container(NodeKey::formatted(format_args!("{key}-{id}-content")))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
+            grow: 1.0,
+            shrink: 1.0,
+            ..LayoutStyle::default()
+        })
+        .child(body);
+    let body = Element::container(NodeKey::formatted(format_args!("{key}-{id}-body")))
+        .layout(LayoutStyle {
+            direction: FlexDirection::Row,
+            align_items: Align::Start,
             padding: Edges::all(cx.space(Space::Md)),
+            overflow_x: Overflow::Scroll,
             overflow_y: Overflow::ScrollHidden,
             min_size: Size {
                 width: Dimension::Auto,
@@ -354,7 +366,7 @@ fn window_view<Msg: 'static>(
             },
             ..LayoutStyle::default()
         })
-        .child(body);
+        .child(content);
     let mut style = boxed(color::SURFACE, Some(color::BORDER), radius::MD);
     style.effects.elevation = Some(token(elevation::HIGH));
     let resize = |suffix: &str, cursor: Cursor, edges: Edges<Option<f32>>, size: Size<Dimension>, along: (f32, f32)| {

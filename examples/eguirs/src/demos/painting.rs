@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Polyline, tokens::color};
-use zelazo_widgets::{button, column, label, row, slider};
+use zelazo_widgets::{button, column, label, row_wrap, slider};
 
 use super::canvas::{BACKGROUND, sized, stroke};
 
@@ -102,7 +102,7 @@ impl State {
             "painting",
             Space::Sm,
             [
-                row(
+                row_wrap(
                     cx,
                     "paint-controls",
                     Space::Sm,

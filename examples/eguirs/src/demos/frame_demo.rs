@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Edges, LayoutStyle, Style, tokens::color};
-use zelazo_widgets::{ButtonKind, button, column, label, row, slider};
+use zelazo_widgets::{ButtonKind, button, column, label, row_wrap, slider};
 
 const FILLS: [(&str, &str); 3] = [
     ("Surface", color::SURFACE),
@@ -58,7 +58,7 @@ impl State {
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let choices = |key: &'static str, options: &[(&str, &str)], current: usize, pick: fn(usize) -> Msg| {
-            row(
+            row_wrap(
                 cx,
                 key,
                 Space::Xs,
@@ -98,7 +98,7 @@ impl State {
                     "frame-note",
                     "Frames are boxes with a margin, a fill and a stroke around other widgets.",
                 ),
-                row(
+                row_wrap(
                     cx,
                     "frame-sliders",
                     Space::Sm,

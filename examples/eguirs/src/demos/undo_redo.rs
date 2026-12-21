@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_widgets::{ElementExt, button, checkbox, column, label, row, text_input};
+use zelazo_widgets::{ElementExt, button, checkbox, column, label, row_wrap, text_input};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
@@ -69,7 +69,7 @@ impl State {
                 text_input(cx, "ur-text", "Text", self.value.text.clone())
                     .build()
                     .on_input(Msg::Text),
-                row(
+                row_wrap(
                     cx,
                     "ur-buttons",
                     Space::Sm,

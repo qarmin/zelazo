@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Cursor, Polyline, tokens::color};
-use zelazo_widgets::{button, checkbox, column, label, radio_group, row};
+use zelazo_widgets::{button, checkbox, column, label, radio_group, row_wrap};
 
 use super::canvas::{STROKE, dot, stage, stroke};
 
@@ -137,7 +137,7 @@ impl State {
             Space::Sm,
             [
                 label("pb-note", "Drag the red points to change the curve."),
-                row(
+                row_wrap(
                     cx,
                     "pb-options",
                     Space::Md,

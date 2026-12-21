@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, Task, ViewCx};
-use zelazo_widgets::{ElementExt, button, column, label, muted, row, text_input, virtual_list};
+use zelazo_widgets::{ElementExt, button, column, label, muted, row_wrap, text_input, virtual_list};
 
 const RANGES: [std::ops::RangeInclusive<u32>; 6] = [
     0x21..=0x7e,
@@ -58,7 +58,7 @@ impl State {
             .height(LIST_HEIGHT)
             .of_items(PER_ROW, glyphs.len())
             .build(|index| {
-                row(
+                row_wrap(
                     cx,
                     &format!("fb-row-{index}"),
                     Space::Xs,
@@ -78,7 +78,7 @@ impl State {
             "font-book",
             Space::Sm,
             [
-                row(
+                row_wrap(
                     cx,
                     "fb-filter-row",
                     Space::Sm,

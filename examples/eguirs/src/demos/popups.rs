@@ -4,7 +4,7 @@ use zelazo_ir::{
     tokens::{color, elevation, radius},
 };
 use zelazo_widgets::{
-    ButtonKind, MenuItem, button, checkbox, column, context_menu, label, muted, radio_group, row, slider,
+    ButtonKind, MenuItem, button, checkbox, column, context_menu, label, muted, radio_group, row_wrap, slider,
 };
 
 const ANCHOR: (f32, f32) = (130.0, 32.0);
@@ -232,7 +232,7 @@ impl State {
                     "pop-note",
                     "A popup opens next to its anchor; the options say where and when it closes.",
                 ),
-                row(
+                row_wrap(
                     cx,
                     "pop-side-row",
                     Space::Md,
@@ -243,7 +243,7 @@ impl State {
                             .on_select(Msg::Side),
                     ],
                 ),
-                row(
+                row_wrap(
                     cx,
                     "pop-align-row",
                     Space::Md,
@@ -254,7 +254,7 @@ impl State {
                             .on_select(Msg::Align),
                     ],
                 ),
-                row(
+                row_wrap(
                     cx,
                     "pop-gap-row",
                     Space::Md,
@@ -269,7 +269,7 @@ impl State {
                 radio_group(cx, "pop-close", "Close behavior", CLOSES, Some(self.close as usize))
                     .horizontal()
                     .on_select(Msg::Close),
-                row(
+                row_wrap(
                     cx,
                     "pop-anchor-row",
                     Space::Lg,

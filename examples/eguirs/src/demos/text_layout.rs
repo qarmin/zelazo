@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Style, TextAlign, TextOverflow};
-use zelazo_widgets::{ButtonKind, button, column, label, radio_group, row};
+use zelazo_widgets::{ButtonKind, button, column, label, radio_group, row_wrap};
 
 const LOREM: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.";
 const SPEECH: &str = "Mothers! Women! When the years pass by and the wounds of war are stanched; when the memory of the sad and bloody days dissipates in a present of liberty, of peace and of wellbeing, speak to your children. Tell them of these men of the International Brigades. - Dolores Ibarruri, 1938";
@@ -69,7 +69,7 @@ impl State {
                 )
                 .horizontal()
                 .on_select(Msg::Overflow),
-                row(cx, "tl-aligns", Space::Xs, aligns),
+                row_wrap(cx, "tl-aligns", Space::Xs, aligns),
                 radio_group(cx, "tl-text", "Text", TEXTS, Some(self.text))
                     .horizontal()
                     .on_select(Msg::Text),

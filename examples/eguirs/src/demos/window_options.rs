@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_widgets::{ElementExt, WindowOptions, checkbox, column, label, muted, row, text_input};
+use zelazo_widgets::{ElementExt, WindowOptions, checkbox, column, label, muted, row_wrap, text_input};
 
 pub const DEFAULT_TITLE: &str = "Window Options";
 
@@ -54,7 +54,7 @@ impl State {
             "window-options",
             Space::Sm,
             [
-                row(
+                row_wrap(
                     cx,
                     "wo-title-row",
                     Space::Sm,

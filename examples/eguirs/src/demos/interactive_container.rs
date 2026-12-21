@@ -3,7 +3,7 @@ use zelazo_ir::{
     Cursor, Edges, LayoutStyle, Style,
     tokens::{color, radius},
 };
-use zelazo_widgets::{button, column, label, row};
+use zelazo_widgets::{button, column, label, row_wrap};
 
 const BIG_STEP: u32 = 100;
 
@@ -47,7 +47,7 @@ impl State {
                 Space::Sm,
                 [
                     label("ic-count", format!("Count: {}", self.count)),
-                    row(
+                    row_wrap(
                         cx,
                         "ic-buttons",
                         Space::Sm,

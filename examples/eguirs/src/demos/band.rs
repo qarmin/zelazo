@@ -2,7 +2,7 @@ use std::f32::consts::TAU;
 
 use zelazo_app::{Element, Space, Task, ViewCx};
 use zelazo_ir::{Polyline, tokens::color};
-use zelazo_widgets::{checkbox, column, label, muted, radio_group, row, slider};
+use zelazo_widgets::{checkbox, column, label, muted, radio_group, row_wrap, slider};
 
 use super::canvas::{STROKE, stage, stroke};
 
@@ -155,7 +155,7 @@ impl State {
                        range: std::ops::RangeInclusive<f64>,
                        step: f64,
                        map: fn(f64) -> Msg| {
-            row(
+            row_wrap(
                 cx,
                 &format!("{key}-row"),
                 Space::Sm,

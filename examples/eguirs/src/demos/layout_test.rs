@@ -3,7 +3,7 @@ use zelazo_ir::{
     Align, Dimension, FlexDirection, LayoutStyle, Overflow, Size, Style,
     tokens::{color, radius},
 };
-use zelazo_widgets::{button, checkbox, column, label, radio_group, row};
+use zelazo_widgets::{button, checkbox, column, label, radio_group, row_wrap};
 
 const DIRECTIONS: [(&str, FlexDirection); 4] = [
     ("LeftToRight", FlexDirection::Row),
@@ -122,7 +122,7 @@ impl State {
             Space::Sm,
             [
                 label("lt-note", "Tests and demonstrates the limits of the zelazo layouts"),
-                row(cx, "lt-presets", Space::Xs, presets),
+                row_wrap(cx, "lt-presets", Space::Xs, presets),
                 radio_group(
                     cx,
                     "lt-direction",

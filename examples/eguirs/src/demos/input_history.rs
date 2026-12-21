@@ -5,7 +5,7 @@ use zelazo_ir::{
     Cursor, Edges, LayoutStyle, Role, Style,
     tokens::{color, radius},
 };
-use zelazo_widgets::{button, checkbox, column, label, muted, row};
+use zelazo_widgets::{button, checkbox, column, label, muted, row_wrap};
 
 use super::canvas::sized;
 
@@ -95,7 +95,7 @@ impl State {
                     "ih-note",
                     "Shows the history of the input events the box below receives.",
                 ),
-                row(
+                row_wrap(
                     cx,
                     "ih-controls",
                     Space::Sm,

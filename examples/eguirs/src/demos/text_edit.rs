@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, Task, ViewCx};
-use zelazo_widgets::{ElementExt, button, column, label, muted, row, text_area};
+use zelazo_widgets::{ElementExt, button, column, label, muted, row_wrap, text_area};
 
 pub const FIELD_KEY: &str = "te-field";
 
@@ -48,7 +48,7 @@ impl State {
                     .placeholder("Type something!")
                     .build()
                     .on_input(Msg::Text),
-                row(
+                row_wrap(
                     cx,
                     "te-move",
                     Space::Sm,

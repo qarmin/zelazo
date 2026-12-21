@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_widgets::{SpinBoxState, SpinInput, button, column, label, muted, row, spin_box, virtual_list};
+use zelazo_widgets::{SpinBoxState, SpinInput, button, column, label, muted, row_wrap, spin_box, virtual_list};
 
 const ROWS: usize = 1_000_000;
 const ROW_HEIGHT: f32 = 24.0;
@@ -54,7 +54,7 @@ impl State {
                     "sc-note",
                     "A list of a million rows: only the rows in view exist as nodes.",
                 ),
-                row(
+                row_wrap(
                     cx,
                     "sc-controls",
                     Space::Sm,

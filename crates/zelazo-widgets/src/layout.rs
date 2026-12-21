@@ -33,6 +33,23 @@ pub fn row<Msg>(cx: &ViewCx, key: &str, gap: Space, children: impl IntoIterator<
     Element::container(key).layout(layout).with_children(children)
 }
 
+/// A [`row`] that starts a new line when its children do not fit the width, instead of pushing them out of its box.
+pub fn row_wrap<Msg>(
+    cx: &ViewCx,
+    key: &str,
+    gap: Space,
+    children: impl IntoIterator<Item = Element<Msg>>,
+) -> Element<Msg> {
+    let layout = LayoutStyle {
+        direction: cx.row_direction(),
+        wrap: true,
+        gap: cx.space(gap),
+        align_items: Align::Center,
+        ..LayoutStyle::default()
+    };
+    Element::container(key).layout(layout).with_children(children)
+}
+
 /// Children in the tracks of `columns`, row after row, `gap` apart both ways; a child picks its own cells with
 /// `grid_column` and `grid_row` in its layout.
 pub fn grid<Msg>(

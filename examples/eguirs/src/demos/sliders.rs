@@ -2,7 +2,7 @@ use std::ops::RangeInclusive;
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_widgets::{
-    SpinBoxState, SpinInput, button, checkbox, column, label, muted, radio_group, row, separator, slider, spin_box,
+    SpinBoxState, SpinInput, button, checkbox, column, label, muted, radio_group, row_wrap, separator, slider, spin_box,
 };
 
 const TYPES: [&str; 2] = ["i32", "f64"];
@@ -82,7 +82,7 @@ impl State {
         } else {
             "f64 demo slider"
         };
-        let mut shown = vec![row(
+        let mut shown = vec![row_wrap(
             cx,
             "sl-main",
             Space::Sm,
@@ -111,7 +111,7 @@ impl State {
         shown.extend([
             separator("sl-rule-1"),
             label("sl-range", "Slider range:"),
-            row(
+            row_wrap(
                 cx,
                 "sl-left-row",
                 Space::Sm,
@@ -122,7 +122,7 @@ impl State {
                     muted("sl-left-text", "left"),
                 ],
             ),
-            row(
+            row_wrap(
                 cx,
                 "sl-right-row",
                 Space::Sm,
@@ -151,7 +151,7 @@ impl State {
         }
         shown.extend([
             separator("sl-rule-4"),
-            row(
+            row_wrap(
                 cx,
                 "sl-type",
                 Space::Md,

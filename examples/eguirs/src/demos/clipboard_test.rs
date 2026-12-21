@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, Task, ViewCx};
-use zelazo_widgets::{ElementExt, button, column, label, muted, row, text_input};
+use zelazo_widgets::{ElementExt, button, column, label, muted, row_wrap, text_input};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
@@ -46,7 +46,7 @@ impl State {
             [
                 label("cb-note", "zelazo integrates with the system clipboard."),
                 label("cb-note-2", "Try copy-cut-pasting text in the text edit below."),
-                row(
+                row_wrap(
                     cx,
                     "cb-row",
                     Space::Sm,

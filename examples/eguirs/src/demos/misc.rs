@@ -3,7 +3,7 @@ use zelazo_ir::{
     Edges, LayoutStyle, Style, TextOverflow,
     tokens::{color, radius},
 };
-use zelazo_widgets::{ElementExt, button, checkbox, collapsing, column, label, muted, row, slider, text_input};
+use zelazo_widgets::{ElementExt, button, checkbox, collapsing, column, label, muted, row_wrap, slider, text_input};
 
 const SECTIONS: [Section; 6] = [
     Section::Label,
@@ -223,7 +223,7 @@ impl State {
                 "misc-widgets",
                 Space::Sm,
                 [
-                    row(
+                    row_wrap(
                         cx,
                         "misc-angle-row",
                         Space::Sm,
@@ -235,7 +235,7 @@ impl State {
                             muted("misc-angle-tau", format!("= {:.3} tau", self.angle / 360.0)),
                         ],
                     ),
-                    row(
+                    row_wrap(
                         cx,
                         "misc-password-row",
                         Space::Sm,
@@ -294,7 +294,7 @@ impl State {
                         .step(1.0)
                         .width(200.0)
                         .on_change(Msg::Columns),
-                        row(cx, "misc-columns-row", Space::Md, cells),
+                        row_wrap(cx, "misc-columns-row", Space::Md, cells),
                     ],
                 )
             }

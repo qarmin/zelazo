@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Size};
-use zelazo_widgets::{Split, column, heading, label, muted, row, split_view};
+use zelazo_widgets::{Split, column, heading, label, muted, row_wrap, split_view};
 
 const DEFAULT_LEFT: f32 = 160.0;
 const DEFAULT_TOP: f32 = 90.0;
@@ -60,7 +60,7 @@ impl State {
         let outer = split_view("pn-outer", Split::Horizontal, self.left, side, inner)
             .limits(80.0, 320.0)
             .on_resize(Msg::Left);
-        row(cx, "panels", Space::Sm, [outer]).layout(LayoutStyle {
+        row_wrap(cx, "panels", Space::Sm, [outer]).layout(LayoutStyle {
             size: Size {
                 width: Dimension::Auto,
                 height: Dimension::Px(AREA_HEIGHT),

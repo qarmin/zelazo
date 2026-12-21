@@ -3,7 +3,7 @@ use zelazo_ir::{Dimension, Effects, LayoutStyle, Size, Style};
 use zelazo_theme::Color;
 use zelazo_widgets::{
     ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, Span, button, checkbox, color_picker,
-    column, dropdown, label, link, muted, progress_bar, radio_group, rich_text, row, separator, slider, spinner,
+    column, dropdown, label, link, muted, progress_bar, radio_group, rich_text, row_wrap, separator, slider, spinner,
     text_input, with_tooltip,
 };
 
@@ -143,7 +143,7 @@ impl State {
             ),
             (
                 "Slider",
-                row(
+                row_wrap(
                     cx,
                     "wg-slider-row",
                     Space::Sm,
@@ -157,7 +157,7 @@ impl State {
             ),
             (
                 "RangeSlider",
-                row(
+                row_wrap(
                     cx,
                     "wg-range-row",
                     Space::Sm,
@@ -200,7 +200,7 @@ impl State {
                     ]
                     .into_iter()
                     .chain(self.expanded.then(|| {
-                        row(
+                        row_wrap(
                             cx,
                             "wg-collapse-body",
                             Space::Sm,
@@ -222,7 +222,7 @@ impl State {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             });
-            row(cx, &format!("wg-line-{index}"), Space::Md, [name, widget])
+            row_wrap(cx, &format!("wg-line-{index}"), Space::Md, [name, widget])
         });
         let table = column(cx, "wg-grid", Space::Sm, lines);
         let opacity = if self.visible {
@@ -245,7 +245,7 @@ impl State {
             [
                 table,
                 separator("wg-rule"),
-                row(
+                row_wrap(
                     cx,
                     "wg-options",
                     Space::Md,

@@ -72,7 +72,7 @@ pub use dropdown::{DropdownInput, DropdownState, dropdown};
 pub use editor_input::{EditorInput, EditorOutcome, apply_input, apply_key, apply_read_only_input, handles_key};
 pub use ext::ElementExt;
 pub use floating::{FloatingWindow, FloatingWindows, TITLE_HEIGHT, WindowInput, WindowOptions, floating_windows};
-pub use layout::{card, column, grid, group_box, row, separator, spacer};
+pub use layout::{card, column, grid, group_box, row, row_wrap, separator, spacer};
 pub use list::{SelectList, select_list};
 pub use menu::{MenuItem, context_menu};
 pub use menu_bar::{Menu, MenuBarInput, MenuBarState, menu_bar};

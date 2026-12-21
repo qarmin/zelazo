@@ -374,3 +374,22 @@ fn the_text_of_the_resize_demo_reflows_with_the_window() {
         "{before:?} {after:?}"
     );
 }
+
+#[test]
+fn a_narrow_window_wraps_its_buttons_instead_of_pushing_them_out() {
+    let mut h = open_demo(Demo::ClipboardTest);
+    let corner = h.rect("windows-clipboard-test-resize-corner").unwrap();
+    let (x, y) = (corner.x + 4.0, corner.y + 4.0);
+    h.drag(Selector::Point(x, y), Selector::Point(x - 230.0, y)).unwrap();
+    h.assert_clean();
+    let window = h.rect("windows-clipboard-test").unwrap();
+    for key in ["cb-copy", "cb-paste"] {
+        let button = h.rect(key).unwrap();
+        assert!(
+            button.x + button.width <= window.x + window.width + 1.0,
+            "{key} {button:?} outside {window:?}"
+        );
+        let label = h.rect(format!("{key}-label").as_str()).unwrap();
+        assert!(label.width >= 30.0, "{key} label squeezed to {label:?}");
+    }
+}

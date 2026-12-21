@@ -68,13 +68,34 @@ impl App for Narrow {
             cx,
             "root",
             Space::Md,
-            [button(cx, "long", "A label much too long for the width of this button").on_press(1)],
+            [button(cx, "long", "A label much too long for the width of this button")
+                .ellipsis()
+                .on_press(1)],
+        )
+    }
+}
+
+struct Whole;
+
+impl App for Whole {
+    type Msg = u8;
+
+    fn update(&mut self, _: u8) -> Task<u8> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<u8> {
+        column(
+            cx,
+            "root",
+            Space::Md,
+            [button(cx, "whole", "A label much too long for the width of this button").on_press(2)],
         )
     }
 }
 
 #[test]
-fn a_label_that_does_not_fit_is_cut_with_an_ellipsis_inside_its_button() {
+fn an_ellipsis_button_cuts_a_label_that_does_not_fit_inside_itself() {
     let mut ui = Harness::new(Narrow).size(120, 100);
     let button = ui.rect("long").unwrap();
     let label = ui.rect("long-label").unwrap();
@@ -84,4 +105,20 @@ fn a_label_that_does_not_fit_is_cut_with_an_ellipsis_inside_its_button() {
     );
     assert!(label.height < 40.0, "one line, not wrapped: {label:?}");
     ui.assert_clean();
+}
+
+#[test]
+fn a_button_keeps_its_whole_label_by_default_and_never_shrinks_below_it() {
+    let mut ui = Harness::new(Whole).size(120, 100);
+    let button = ui.rect("whole").unwrap();
+    let label = ui.rect("whole-label").unwrap();
+    assert!(label.width > 120.0, "the label is drawn whole: {label:?}");
+    assert!(
+        label.x >= button.x - 0.5,
+        "it does not spill to the left: {label:?} in {button:?}"
+    );
+    assert!(
+        label.x + label.width <= button.x + button.width + 0.5,
+        "the button is as wide as its label: {label:?} in {button:?}"
+    );
 }

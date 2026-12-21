@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_widgets::{button, checkbox, column, label, muted, row, with_tooltip};
+use zelazo_widgets::{button, checkbox, column, label, muted, row_wrap, with_tooltip};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Msg {
@@ -28,7 +28,7 @@ impl State {
             Space::Md,
             [
                 muted("tt-note", "Hover a widget for a moment to see its tooltip."),
-                row(
+                row_wrap(
                     cx,
                     "tt-row",
                     Space::Md,
