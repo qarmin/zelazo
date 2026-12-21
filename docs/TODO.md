@@ -45,7 +45,7 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 
 ## The egui demo port (`examples/eguirs`)
 
-`examples/eguirs` rebuilds the demo of egui.rs (`egui_demo_lib` 0.38) to compare the two; run it with `just examples/run eguirs` or in a browser with `just web eguirs`. Missing, from the demos not yet ported: Misc Demos (the sections Text layout, System font fallback, Text rotation, Colors, Custom Collapsing Header, Repaint, Test box rendering, Resize, Ui Stack and Misc), Window Options (a floating window has no editable title, hidden title bar, anchoring or collapse), Completion (needs a suggestion popup under a text field), Screenshot (needs a task that captures the window into an image), Extra Viewport (needs a second system window) and the rest of the group of tests (grid, id, input events, layout, svg, tessellation, window resize). Gaps in zelazo that the ported ones showed: Text Layout lacks max rows, break anywhere, an overflow character, extra letter spacing, a line height and justify on a text node;
+`examples/eguirs` rebuilds the demo of egui.rs (`egui_demo_lib` 0.38) to compare the two; run it with `just examples/run eguirs` or in a browser with `just web eguirs`. Missing, from the demos not yet ported: Misc Demos (the sections Text layout, System font fallback, Text rotation, Colors, Custom Collapsing Header, Repaint, Test box rendering, Resize, Ui Stack and Misc), Window Options (a floating window has no editable title, hidden title bar, anchoring or collapse), Completion (needs a suggestion popup under a text field), Screenshot (needs a task that captures the window into an image), Extra Viewport (needs a second system window) and the rest of the group of tests (id, input events, layout, svg, tessellation, window resize). Gaps in zelazo that the ported ones showed: Text Layout lacks max rows, break anywhere, an overflow character, extra letter spacing, a line height and justify on a text node;
 
 - `floating_windows` (move by the title bar, close, raise, cascade, organize) has no resizing by the edges, no collapsing to the title bar, and no keeping of the window's content scroll when it is raised; egui's windows have all three.
 - `slider` has no logarithmic scale, no vertical orientation, no trailing fill and no handle shapes; a `DragValue` (drag on a number to change it) does not exist, `spin_box` takes whole numbers only.
@@ -53,7 +53,7 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 - A `text_area` has no horizontal or vertical alignment of its text, no prefix or suffix inside the field, and the application cannot read the selected text of a field.
 - A hyperlink to a URL (`hyperlink_to`): `link` takes a message, there is no widget that opens the system browser.
 - `collapsing` (a header with a chevron that shows or hides its body) has no animation, no default-open memory of its own and no indeterminate checkbox state (`CheckState::Mixed` has no `Checkbox` builder method), which egui's Misc Demos use for Check/uncheck all.
-- A `Grid` that aligns the cells of its rows in columns by the widest cell: `grid` puts the children in a row one after the other, so the port lays out a fixed-width name column by hand.
+- The Widget Gallery port lays out its name column by hand with a fixed width; `grid` with `Track::Auto` columns aligns by the widest cell (the Grid Test shows it), so the port should use it.
 
 ## Performance
 

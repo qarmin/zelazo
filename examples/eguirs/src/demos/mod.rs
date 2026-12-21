@@ -10,6 +10,7 @@ pub mod dancing_strings;
 pub mod drag_and_drop;
 pub mod font_book;
 pub mod frame_demo;
+pub mod grid_test;
 pub mod highlighting;
 pub mod interactive_container;
 pub mod misc;
@@ -63,10 +64,11 @@ pub enum Demo {
     Misc,
     ClipboardTest,
     CursorTest,
+    GridTest,
 }
 
 impl Demo {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
@@ -96,6 +98,7 @@ impl Demo {
         Self::WidgetGallery,
         Self::ClipboardTest,
         Self::CursorTest,
+        Self::GridTest,
     ];
 
     pub const fn key(self) -> &'static str {
@@ -124,6 +127,7 @@ impl Demo {
             Self::Misc => "misc",
             Self::ClipboardTest => "clipboard-test",
             Self::CursorTest => "cursor-test",
+            Self::GridTest => "grid-test",
             Self::MultiTouch => "multi-touch",
             Self::Highlighting => "highlighting",
             Self::TextLayout => "text-layout",
@@ -158,6 +162,7 @@ impl Demo {
             Self::Misc => "Misc Demos",
             Self::ClipboardTest => "Clipboard Test",
             Self::CursorTest => "Cursor Test",
+            Self::GridTest => "Grid Test",
             Self::MultiTouch => "Multi Touch",
             Self::Highlighting => "Highlighting",
             Self::TextLayout => "Text Layout",
@@ -173,7 +178,8 @@ impl Demo {
             Self::Band | Self::PaintBezier => 520.0,
             Self::Painting => 620.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
-            Self::ClipboardTest
+            Self::GridTest
+            | Self::ClipboardTest
             | Self::CursorTest
             | Self::Misc
             | Self::Scene
@@ -196,7 +202,7 @@ impl Demo {
 
     /// The demos of the "Tests" group at the end of the list, which check the framework rather than show it.
     pub const fn is_test(self) -> bool {
-        matches!(self, Self::ClipboardTest | Self::CursorTest)
+        matches!(self, Self::ClipboardTest | Self::CursorTest | Self::GridTest)
     }
 
     pub fn from_key(key: &str) -> Option<Self> {

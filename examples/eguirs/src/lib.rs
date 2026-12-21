@@ -8,9 +8,9 @@ pub mod demos;
 pub use cli::{USAGE, run};
 use demos::{
     Demo, about, band, clipboard_test, code_example, cursor_test, dancing_strings, drag_and_drop, font_book,
-    frame_demo, highlighting, interactive_container, misc, modals, multi_touch, paint_bezier, painting, panels,
-    password, popups, scene, scrolling, sliders, strip, table_demo, text_edit, text_layout, tooltips, undo_redo,
-    widget_gallery,
+    frame_demo, grid_test, highlighting, interactive_container, misc, modals, multi_touch, paint_bezier, painting,
+    panels, password, popups, scene, scrolling, sliders, strip, table_demo, text_edit, text_layout, tooltips,
+    undo_redo, widget_gallery,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -65,6 +65,7 @@ pub enum Msg {
     Frame(frame_demo::Msg),
     Clipboard(clipboard_test::Msg),
     Cursor(cursor_test::Msg),
+    Grid(grid_test::Msg),
     Misc(misc::Msg),
     Scene(scene::Msg),
     MultiTouch(multi_touch::Msg),
@@ -98,6 +99,7 @@ pub struct EguiRs {
     drag_and_drop: drag_and_drop::State,
     frame: frame_demo::State,
     clipboard: clipboard_test::State,
+    grid: grid_test::State,
     misc: misc::State,
     scene: scene::State,
     multi_touch: multi_touch::State,
@@ -153,6 +155,7 @@ impl EguiRs {
             drag_and_drop: drag_and_drop::State::default(),
             frame: frame_demo::State::default(),
             clipboard: clipboard_test::State::default(),
+            grid: grid_test::State::default(),
             misc: misc::State::default(),
             scene: scene::State::default(),
             multi_touch: multi_touch::State::default(),
@@ -197,6 +200,7 @@ impl EguiRs {
             Some(Demo::Frame) => self.frame.view(cx).map(Msg::Frame),
             Some(Demo::ClipboardTest) => self.clipboard.view(cx).map(Msg::Clipboard),
             Some(Demo::CursorTest) => cursor_test::view(cx).map(Msg::Cursor),
+            Some(Demo::GridTest) => self.grid.view(cx).map(Msg::Grid),
             Some(Demo::Misc) => self.misc.view(cx).map(Msg::Misc),
             Some(Demo::Scene) => self.scene.view(cx).map(Msg::Scene),
             Some(Demo::MultiTouch) => self.multi_touch.view(cx).map(Msg::MultiTouch),
@@ -447,6 +451,7 @@ impl App for EguiRs {
             Msg::Frame(msg) => self.frame.update(msg),
             Msg::Clipboard(msg) => return self.clipboard.update(msg).map(Msg::Clipboard),
             Msg::Cursor(cursor_test::Msg::Pressed) => {}
+            Msg::Grid(msg) => self.grid.update(msg),
             Msg::Misc(msg) => self.misc.update(msg),
             Msg::Scene(msg) => self.scene.update(msg),
             Msg::MultiTouch(msg) => self.multi_touch.update(msg),
