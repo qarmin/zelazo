@@ -367,9 +367,7 @@ impl HarnessCore {
                 return Ok(());
             }
             // Focus moves on press, as in browsers, Qt and Slint: a press dragged off the node still moved it.
-            if let Some(target) = self.pointer_focus(key) {
-                self.runtime.focus_by_pointer(&target)?;
-            }
+            self.focus_pressed(key)?;
         }
         let wants_down = self.handles(key, EventKind::PointerDown);
         if !wants_down && !self.handles(key, EventKind::Drag) {
@@ -475,8 +473,16 @@ impl HarnessCore {
             self.runtime.focus_by_pointer(&late.key)?;
             return Ok(());
         }
-        if let Some(target) = self.pointer_focus(&late.key) {
+        self.focus_pressed(&late.key)
+    }
+
+    /// A press takes the focus to what it lands on; a node that cannot hold it takes it from the field that has it,
+    /// as clicking the page does in a browser (the soft keyboard goes with it), unless the node `keeps_focus`.
+    fn focus_pressed(&mut self, key: &NodeKey) -> Result<(), HarnessError> {
+        if let Some(target) = self.pointer_focus(key) {
             self.runtime.focus_by_pointer(&target)?;
+        } else if !self.runtime.node().find(key).is_some_and(|node| node.keeps_focus) {
+            self.runtime.blur();
         }
         Ok(())
     }

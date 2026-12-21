@@ -393,6 +393,8 @@ fn spot(
         y = f64::from(above.window.y) + f64::from(raw.location.y) + above.scroll_y;
     }
     let mut size = raw.size;
+    // A box floating against an anchor that scrolled out of its clip goes with it, as a popup of a list row does.
+    let mut anchor_out_of_view = false;
     match (traits.placement, parent) {
         (Placement::KeptInWindow, Some(_)) => {
             let window = above.window;
@@ -402,6 +404,7 @@ fn spot(
         (Placement::Anchored(anchor), Some(around)) => {
             let ((screen_x, screen_y), fitted) = anchored(anchor, around.rect, raw.size, above.window);
             size = fitted;
+            anchor_out_of_view = around.clip.is_some_and(|clip| around.rect.intersect(clip).is_none());
             x = screen_x + above.scroll_x;
             y = screen_y + above.scroll_y;
         }
@@ -482,7 +485,7 @@ fn spot(
             p.lift
                 .saturating_add(u8::from(traits.layer != Layer::Base && traits.layer <= p.layer))
         }),
-        visible: parent.is_none_or(|p| p.visible) && !traits.hidden,
+        visible: parent.is_none_or(|p| p.visible) && !traits.hidden && !anchor_out_of_view,
         opaque: !faded && traits.paints,
     };
     (spot, context)
