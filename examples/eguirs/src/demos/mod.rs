@@ -3,7 +3,9 @@
 pub mod about;
 pub mod band;
 mod canvas;
+pub mod clipboard_test;
 pub mod code_example;
+pub mod cursor_test;
 pub mod dancing_strings;
 pub mod drag_and_drop;
 pub mod font_book;
@@ -59,10 +61,12 @@ pub enum Demo {
     Scene,
     MultiTouch,
     Misc,
+    ClipboardTest,
+    CursorTest,
 }
 
 impl Demo {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 29] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
@@ -90,6 +94,8 @@ impl Demo {
         Self::Tooltips,
         Self::UndoRedo,
         Self::WidgetGallery,
+        Self::ClipboardTest,
+        Self::CursorTest,
     ];
 
     pub const fn key(self) -> &'static str {
@@ -116,6 +122,8 @@ impl Demo {
             Self::Strip => "strip",
             Self::Scene => "scene",
             Self::Misc => "misc",
+            Self::ClipboardTest => "clipboard-test",
+            Self::CursorTest => "cursor-test",
             Self::MultiTouch => "multi-touch",
             Self::Highlighting => "highlighting",
             Self::TextLayout => "text-layout",
@@ -148,6 +156,8 @@ impl Demo {
             Self::Strip => "Strip",
             Self::Scene => "Scene",
             Self::Misc => "Misc Demos",
+            Self::ClipboardTest => "Clipboard Test",
+            Self::CursorTest => "Cursor Test",
             Self::MultiTouch => "Multi Touch",
             Self::Highlighting => "Highlighting",
             Self::TextLayout => "Text Layout",
@@ -163,7 +173,9 @@ impl Demo {
             Self::Band | Self::PaintBezier => 520.0,
             Self::Painting => 620.0,
             Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
-            Self::Misc
+            Self::ClipboardTest
+            | Self::CursorTest
+            | Self::Misc
             | Self::Scene
             | Self::MultiTouch
             | Self::FontBook
@@ -180,6 +192,11 @@ impl Demo {
             Self::Table => 640.0,
             Self::WidgetGallery => 580.0,
         }
+    }
+
+    /// The demos of the "Tests" group at the end of the list, which check the framework rather than show it.
+    pub const fn is_test(self) -> bool {
+        matches!(self, Self::ClipboardTest | Self::CursorTest)
     }
 
     pub fn from_key(key: &str) -> Option<Self> {

@@ -282,3 +282,16 @@ fn the_last_column_deletes_itself() {
     h.click("misc-col-delete").unwrap();
     h.rect("misc-col-2-text").unwrap_err();
 }
+
+#[test]
+fn the_cursor_test_lists_every_cursor_and_the_clipboard_test_is_clean() {
+    let mut h = open_demo(Demo::CursorTest);
+    for index in 0..zelazo_example_eguirs::demos::cursor_test::CURSORS.len() {
+        h.rect(format!("cursor-{index}").as_str()).unwrap();
+    }
+    let rect = h.rect("cursor-3").unwrap();
+    assert_eq!(h.cursor_at(rect.x + 5.0, rect.y + 5.0), zelazo_ir::Cursor::Move);
+    let mut h = open_demo(Demo::ClipboardTest);
+    h.click("cb-copy").unwrap();
+    h.assert_clean();
+}
