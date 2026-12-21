@@ -27,7 +27,10 @@ impl State {
             "password",
             Space::Sm,
             [
-                muted("pw-note", "Type a password below; the field hides it unless asked to show it."),
+                muted(
+                    "pw-note",
+                    "Type a password below; the field hides it unless asked to show it.",
+                ),
                 row(
                     cx,
                     "pw-row",

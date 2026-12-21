@@ -53,7 +53,10 @@ impl State {
     }
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let saved = self.saved.as_deref().map_or_else(|| "Nobody saved yet".to_owned(), |name| format!("Saved user: {name}"));
+        let saved = self
+            .saved
+            .as_deref()
+            .map_or_else(|| "Nobody saved yet".to_owned(), |name| format!("Saved user: {name}"));
         let answer = match self.answer {
             Some(true) => "You said yes",
             Some(false) => "You said no",
@@ -83,8 +86,15 @@ impl State {
                     "User",
                     [
                         label("md-user-label", "Name"),
-                        text_input(cx, "md-user-name", "Name", self.name.clone()).build().on_input(Msg::Name),
-                        dialog_buttons(cx, "md-user", None, [(DialogButton::Save, Msg::Save), (DialogButton::Cancel, Msg::Cancel)]),
+                        text_input(cx, "md-user-name", "Name", self.name.clone())
+                            .build()
+                            .on_input(Msg::Name),
+                        dialog_buttons(
+                            cx,
+                            "md-user",
+                            None,
+                            [(DialogButton::Save, Msg::Save), (DialogButton::Cancel, Msg::Cancel)],
+                        ),
                     ],
                 )
                 .on_key(|key, _| (key == Key::Escape).then_some(Msg::Cancel)),
@@ -96,8 +106,16 @@ impl State {
                 "md-confirm",
                 "Are you sure?",
                 [
-                    label("md-confirm-text", "This is a modal question: nothing below it can be used until you answer."),
-                    dialog_buttons(cx, "md-confirm", None, [(DialogButton::Yes, Msg::Yes), (DialogButton::No, Msg::No)]),
+                    label(
+                        "md-confirm-text",
+                        "This is a modal question: nothing below it can be used until you answer.",
+                    ),
+                    dialog_buttons(
+                        cx,
+                        "md-confirm",
+                        None,
+                        [(DialogButton::Yes, Msg::Yes), (DialogButton::No, Msg::No)],
+                    ),
                 ],
             ));
         }

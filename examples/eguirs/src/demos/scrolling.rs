@@ -50,7 +50,10 @@ impl State {
             "scrolling",
             Space::Sm,
             [
-                muted("sc-note", "A list of a million rows: only the rows in view exist as nodes."),
+                muted(
+                    "sc-note",
+                    "A list of a million rows: only the rows in view exist as nodes.",
+                ),
                 row(
                     cx,
                     "sc-controls",

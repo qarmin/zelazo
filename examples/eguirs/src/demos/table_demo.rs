@@ -3,9 +3,14 @@ use zelazo_widgets::{SortOrder, TableColumn, TableInput, TableOutcome, TableStat
 
 const ROWS: usize = 10_000;
 const HEIGHT: f32 = 360.0;
-const COLUMNS: [(&str, &str, f32); 4] = [("row", "Row", 70.0), ("clicks", "Clicks", 90.0), ("text", "Text", 220.0), ("long", "Content", 260.0)];
+const COLUMNS: [(&str, &str, f32); 4] = [
+    ("row", "Row", 70.0),
+    ("clicks", "Clicks", 90.0),
+    ("text", "Text", 220.0),
+    ("long", "Content", 260.0),
+];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Msg {
     Table(TableInput),
 }
@@ -18,7 +23,12 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            table: TableState::new(COLUMNS.iter().map(|(key, title, width)| TableColumn::new(*key, *title, *width)).collect()),
+            table: TableState::new(
+                COLUMNS
+                    .iter()
+                    .map(|(key, title, width)| TableColumn::new(*key, *title, *width))
+                    .collect(),
+            ),
             order: (0..ROWS).collect(),
         }
     }
@@ -53,11 +63,17 @@ impl State {
             "table-demo",
             Space::Sm,
             [
-                muted("td-note", "Click a header to sort, drag a separator to resize a column, use the arrow keys on a row."),
+                muted(
+                    "td-note",
+                    "Click a header to sort, drag a separator to resize a column, use the arrow keys on a row.",
+                ),
                 table(cx, "td-table", "Table demo", &self.table.columns, ROWS, HEIGHT)
                     .selected(self.table.selected)
                     .sorted(self.table.sort)
-                    .build(|row, column| cell(self.order[row], column), Msg::Table),
+                    .build(
+                        |row, column| cell(self.order.get(row).copied().unwrap_or(row), column),
+                        Msg::Table,
+                    ),
             ],
         )
     }

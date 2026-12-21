@@ -34,8 +34,13 @@ impl State {
             "code-example",
             Space::Sm,
             [
-                muted("ce-note", "An editor of code: line numbers, undo, selection, the clipboard."),
-                code_editor(cx, "ce-editor", "Code", &self.editor).height(HEIGHT).build(Msg::Editor),
+                muted(
+                    "ce-note",
+                    "An editor of code: line numbers, undo, selection, the clipboard.",
+                ),
+                code_editor(cx, "ce-editor", "Code", &self.editor)
+                    .height(HEIGHT)
+                    .build(Msg::Editor),
             ],
         )
     }

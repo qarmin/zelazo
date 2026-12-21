@@ -33,7 +33,12 @@ impl State {
                     "tt-row",
                     Space::Md,
                     [
-                        with_tooltip(cx, "tt-button", button(cx, "tt-press", "Press").on_press(Msg::Pressed), "Counts the presses"),
+                        with_tooltip(
+                            cx,
+                            "tt-button",
+                            button(cx, "tt-press", "Press").on_press(Msg::Pressed),
+                            "Counts the presses",
+                        ),
                         label("tt-count", format!("pressed {} times", self.presses)),
                     ],
                 ),

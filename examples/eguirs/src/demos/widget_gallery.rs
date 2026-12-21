@@ -1,9 +1,9 @@
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_theme::Color;
 use zelazo_ir::{Dimension, Effects, LayoutStyle, Size, Style};
+use zelazo_theme::Color;
 use zelazo_widgets::{
-    ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, Span, button, checkbox, color_picker, column,
-    dropdown, label, link, muted, progress_bar, radio_group, rich_text, row, separator, slider, spinner,
+    ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, Span, button, checkbox, color_picker,
+    column, dropdown, label, link, muted, progress_bar, radio_group, rich_text, row, separator, slider, spinner,
     text_input, with_tooltip,
 };
 
@@ -106,9 +106,19 @@ impl State {
                     .build()
                     .on_input(Msg::Text),
             ),
-            ("Button", button(cx, "wg-button", "Click me!").disabled(!enabled).on_press(Msg::Toggle)),
+            (
+                "Button",
+                button(cx, "wg-button", "Click me!")
+                    .disabled(!enabled)
+                    .on_press(Msg::Toggle),
+            ),
             ("Link", link("wg-link", "Click me!", Msg::Toggle)),
-            ("Checkbox", checkbox(cx, "wg-check", "Checkbox", self.boolean).disabled(!enabled).on_toggle(Msg::Boolean)),
+            (
+                "Checkbox",
+                checkbox(cx, "wg-check", "Checkbox", self.boolean)
+                    .disabled(!enabled)
+                    .on_toggle(Msg::Boolean),
+            ),
             (
                 "RadioButton",
                 radio_group(cx, "wg-radio", "RadioButton", CHOICES, Some(self.radio))
@@ -118,7 +128,15 @@ impl State {
             ),
             (
                 "ComboBox",
-                dropdown(cx, "wg-combo", "Take your pick", &choices, self.choice, 160.0, Msg::Choice),
+                dropdown(
+                    cx,
+                    "wg-combo",
+                    "Take your pick",
+                    &choices,
+                    self.choice,
+                    160.0,
+                    Msg::Choice,
+                ),
             ),
             (
                 "Slider",
@@ -162,7 +180,10 @@ impl State {
                     ..LayoutStyle::default()
                 }),
             ),
-            ("Color picker", color_picker(cx, "wg-color", "Color", &self.color, Msg::Color)),
+            (
+                "Color picker",
+                color_picker(cx, "wg-color", "Color", &self.color, Msg::Color),
+            ),
             ("Separator", separator("wg-separator")),
             (
                 "CollapsingHeader",
@@ -170,15 +191,20 @@ impl State {
                     cx,
                     "wg-collapse",
                     Space::Sm,
-                    [checkbox(cx, "wg-collapse-toggle", "Click to see what is hidden!", self.expanded)
-                        .on_toggle(Msg::Collapsed)]
+                    [
+                        checkbox(cx, "wg-collapse-toggle", "Click to see what is hidden!", self.expanded)
+                            .on_toggle(Msg::Collapsed),
+                    ]
                     .into_iter()
                     .chain(self.expanded.then(|| {
                         row(
                             cx,
                             "wg-collapse-body",
                             Space::Sm,
-                            [muted("wg-collapse-text", "It's a Spinner"), spinner("wg-spinner", "Spinner", 18.0)],
+                            [
+                                muted("wg-collapse-text", "It's a Spinner"),
+                                spinner("wg-spinner", "Spinner", 18.0),
+                            ],
                         )
                     })),
                 ),

@@ -3,7 +3,10 @@ use zelazo_widgets::{Span, column, heading, label, muted, rich_text};
 
 const LINKS: [(&str, &str); 3] = [
     ("github.com/emilk/egui", "https://github.com/emilk/egui"),
-    ("@ernerfeldt.bsky.social", "https://bsky.app/profile/ernerfeldt.bsky.social"),
+    (
+        "@ernerfeldt.bsky.social",
+        "https://bsky.app/profile/ernerfeldt.bsky.social",
+    ),
     ("egui documentation", "https://docs.rs/egui/"),
 ];
 
@@ -11,9 +14,12 @@ const BUTTON_EXAMPLE: &str = "if ui.button(\"Save\").clicked() {\n    my_state.s
 
 pub fn view<Msg: Clone + 'static>(cx: &ViewCx) -> Element<Msg> {
     let mut links = vec![heading("about-links", "Links")];
-    links.extend(LINKS.iter().enumerate().map(|(index, (text, _))| {
-        rich_text(cx, &format!("about-link-{index}"), &[Span::code(*text)])
-    }));
+    links.extend(
+        LINKS
+            .iter()
+            .enumerate()
+            .map(|(index, (text, _))| rich_text(cx, &format!("about-link-{index}"), &[Span::code(*text)])),
+    );
     column(
         cx,
         "about",

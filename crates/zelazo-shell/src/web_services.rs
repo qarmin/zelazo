@@ -30,7 +30,10 @@ fn request_then_show(title: &str, body: &str) {
         return;
     };
     wasm_bindgen_futures::spawn_local(async move {
-        let granted = wasm_bindgen_futures::JsFuture::from(promise).await.ok().and_then(|value| value.as_string());
+        let granted = wasm_bindgen_futures::JsFuture::from(promise)
+            .await
+            .ok()
+            .and_then(|value| value.as_string());
         if granted.as_deref() == Some("granted") {
             show(&title, &body);
         }

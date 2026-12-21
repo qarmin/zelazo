@@ -5,7 +5,9 @@ use zelazo_theme::{Builtin, Theme};
 const SIZE: (u32, u32) = (1100, 760);
 
 fn harness(theme: Builtin) -> Harness<EguiRs> {
-    Harness::new(EguiRs::new()).size(SIZE.0, SIZE.1).theme(Theme::builtin(theme))
+    Harness::new(EguiRs::new())
+        .size(SIZE.0, SIZE.1)
+        .theme(Theme::builtin(theme))
 }
 
 #[test]
@@ -17,7 +19,11 @@ fn every_demo_is_clean_in_every_built_in_theme() {
                 h.send(Msg::Open(demo));
             }
             let tree = h.tree().unwrap();
-            assert!(tree.diagnostics.is_empty(), "{theme:?} {demo:?}: {:?}", tree.diagnostics);
+            assert!(
+                tree.diagnostics.is_empty(),
+                "{theme:?} {demo:?}: {:?}",
+                tree.diagnostics
+            );
         }
     }
 }

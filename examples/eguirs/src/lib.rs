@@ -5,16 +5,16 @@ mod cli;
 pub mod demos;
 
 pub use cli::{USAGE, run};
-pub use zelazo_shell::cli::CliError;
+use demos::{
+    Demo, about, code_example, modals, panels, password, scrolling, sliders, table_demo, text_edit, tooltips,
+    widget_gallery,
+};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Size};
+pub use zelazo_shell::cli::CliError;
 use zelazo_theme::{Builtin, Theme};
 use zelazo_widgets::{
     ButtonKind, DockInput, DockNode, DockState, button, column, dock, heading, muted, row, separator,
-};
-
-use demos::{
-    Demo, about, code_example, modals, panels, password, scrolling, sliders, table_demo, text_edit, tooltips, widget_gallery,
 };
 
 const SIDE_WIDTH: f32 = 210.0;
@@ -122,8 +122,14 @@ impl EguiRs {
 
     fn side(&self, cx: &ViewCx) -> Element<Msg> {
         let demos = Demo::ALL.map(|demo| {
-            let kind = if self.dock.contains(demo.key()) { ButtonKind::Primary } else { ButtonKind::Secondary };
-            button(cx, format!("open-{}", demo.key()), demo.name()).kind(kind).on_press(Msg::Open(demo))
+            let kind = if self.dock.contains(demo.key()) {
+                ButtonKind::Primary
+            } else {
+                ButtonKind::Secondary
+            };
+            button(cx, format!("open-{}", demo.key()), demo.name())
+                .kind(kind)
+                .on_press(Msg::Open(demo))
         });
         column(
             cx,
@@ -161,7 +167,9 @@ impl App for EguiRs {
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Open(demo) if self.dock.contains(demo.key()) => self.dock.apply(DockInput::Close(demo.key().to_owned())),
+            Msg::Open(demo) if self.dock.contains(demo.key()) => {
+                self.dock.apply(DockInput::Close(demo.key().to_owned()));
+            }
             Msg::Open(demo) => self.dock.open(demo.key()),
             Msg::Dock(input) => self.dock.apply(input),
             Msg::Theme(theme) => return Task::set_theme(Theme::builtin(theme)),
@@ -182,9 +190,16 @@ impl App for EguiRs {
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let themes = [Builtin::Dark, Builtin::Light].map(|theme| {
-            button(cx, format!("theme-{theme:?}"), format!("{theme:?}")).secondary().on_press(Msg::Theme(theme))
+            button(cx, format!("theme-{theme:?}"), format!("{theme:?}"))
+                .secondary()
+                .on_press(Msg::Theme(theme))
         });
-        let top = row(cx, "top", Space::Sm, [heading("title", "egui demo")].into_iter().chain(themes));
+        let top = row(
+            cx,
+            "top",
+            Space::Sm,
+            [heading("title", "egui demo")].into_iter().chain(themes),
+        );
         let area = dock(
             cx,
             "dock",
@@ -202,7 +217,12 @@ impl App for EguiRs {
                 ..LayoutStyle::default()
             })
             .child(top)
-            .with_children(self.modals.overlay(cx).into_iter().map(|dialog| dialog.map(Msg::Modals)))
+            .with_children(
+                self.modals
+                    .overlay(cx)
+                    .into_iter()
+                    .map(|dialog| dialog.map(Msg::Modals)),
+            )
             .child(row(cx, "body", Space::Md, [area, self.side(cx)]).layout(LayoutStyle {
                 gap: cx.space(Space::Md),
                 align_items: zelazo_ir::Align::Start,

@@ -5082,6 +5082,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zelazo-example-eguirs"
+version = "0.1.0"
+dependencies = [
+ "zelazo-app",
+ "zelazo-ir",
+ "zelazo-protocol",
+ "zelazo-shell",
+ "zelazo-test",
+ "zelazo-text-core",
+ "zelazo-theme",
+ "zelazo-widgets",
+]
+
+[[package]]
 name = "zelazo-example-file_table"
 version = "0.1.0"
 dependencies = [
