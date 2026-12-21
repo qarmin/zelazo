@@ -2,10 +2,11 @@
 //! for, never stretched from a bitmap. Rendering is imagia's SVG codec (system fonts only for `text`).
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fmt,
     str::FromStr,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError, RwLock},
 };
 
 use imagia::{SvgFit, SvgTree};
@@ -264,15 +265,25 @@ impl FromStr for SvgSource {
 /// SVG files by name, drawn when a size of one is first asked for and kept from then on. `or` hands every other
 /// source (photos, canvases, video) on to the assets of the application.
 pub struct SvgAssets<A = zelazo_scene::NoAssets> {
-    files: HashMap<String, File>,
-    drawn: Mutex<HashMap<String, Option<Arc<Rgba8Image>>>>,
+    files: SvgFiles,
     other: A,
+}
+
+/// The files of an [`SvgAssets`], shared with it: a clone stays with the application, which adds files while it
+/// runs (icons of a system theme found when a view first asks for them), on any thread.
+#[derive(Clone, Default)]
+pub struct SvgFiles(Arc<Shared>);
+
+#[derive(Default)]
+struct Shared {
+    files: RwLock<HashMap<String, Arc<File>>>,
+    drawn: Mutex<HashMap<String, Option<Arc<Rgba8Image>>>>,
 }
 
 enum File {
     Parsed(Svg),
     /// Parsed when first drawn or measured; one that does not parse draws nothing (the frame reports it missing).
-    Lazy(&'static [u8], OnceLock<Option<Svg>>),
+    Lazy(Cow<'static, [u8]>, OnceLock<Option<Svg>>),
 }
 
 impl File {
@@ -281,6 +292,83 @@ impl File {
             Self::Parsed(svg) => Some(svg),
             Self::Lazy(data, parsed) => parsed.get_or_init(|| Svg::parse(data).ok()).as_ref(),
         }
+    }
+}
+
+impl SvgFiles {
+    fn insert(&self, name: String, file: File) {
+        let replaced = {
+            let mut files = self.0.files.write().unwrap_or_else(PoisonError::into_inner);
+            files.insert(name, Arc::new(file)).is_some()
+        };
+        // A new name has no drawn pictures yet: only a replaced file has to be drawn again.
+        if replaced {
+            self.0.drawn.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        }
+    }
+
+    pub fn add(&self, name: impl Into<String>, data: &[u8]) -> Result<(), SvgError> {
+        self.insert(name.into(), File::Parsed(Svg::parse(data)?));
+        Ok(())
+    }
+
+    /// Like `add`, but the file is parsed only when it is first drawn or measured: an application with many icons
+    /// starts without parsing the ones its first screens do not show. Check the files in a test with `add`.
+    pub fn add_lazily(&self, name: impl Into<String>, data: impl Into<Cow<'static, [u8]>>) {
+        self.insert(name.into(), File::Lazy(data.into(), OnceLock::new()));
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.0
+            .files
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(name)
+    }
+
+    fn file(&self, name: &str) -> Option<Arc<File>> {
+        self.0
+            .files
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .cloned()
+    }
+
+    /// The size the file gives itself, for a view that sizes a box by the shape of its icon.
+    pub fn size(&self, name: &str) -> Option<(f32, f32)> {
+        self.file(name)?.svg().map(Svg::size)
+    }
+
+    /// Names of the files, sorted.
+    pub fn names(&self) -> Vec<String> {
+        let files = self.0.files.read().unwrap_or_else(PoisonError::into_inner);
+        let mut names: Vec<String> = files.keys().cloned().collect();
+        names.sort_unstable();
+        names
+    }
+
+    fn drawn(&self, source: &str) -> Option<Option<Arc<Rgba8Image>>> {
+        if let Some(found) = self.0.drawn.lock().unwrap_or_else(PoisonError::into_inner).get(source) {
+            return Some(found.clone());
+        }
+        let wanted: SvgSource = source.parse().ok()?;
+        let file = self.file(&wanted.name)?;
+        let render = if wanted.whole {
+            Svg::render_turned_whole
+        } else {
+            Svg::render_turned
+        };
+        let image = file
+            .svg()
+            .and_then(|svg| render(svg, wanted.width, wanted.height, wanted.fit, wanted.ink, wanted.turn).ok())
+            .map(Arc::new);
+        self.0
+            .drawn
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(source.to_owned(), image.clone());
+        Some(image)
     }
 }
 
@@ -293,28 +381,33 @@ impl Default for SvgAssets {
 impl SvgAssets {
     pub fn new() -> Self {
         Self {
-            files: HashMap::new(),
-            drawn: Mutex::default(),
+            files: SvgFiles::default(),
+            other: zelazo_scene::NoAssets,
+        }
+    }
+}
+
+/// Assets over files that already exist elsewhere: several windows or harnesses of one process draw the same files.
+impl From<SvgFiles> for SvgAssets {
+    fn from(files: SvgFiles) -> Self {
+        Self {
+            files,
             other: zelazo_scene::NoAssets,
         }
     }
 }
 
 impl<A> SvgAssets<A> {
-    pub fn add(&mut self, name: impl Into<String>, data: &[u8]) -> Result<(), SvgError> {
-        self.files.insert(name.into(), File::Parsed(Svg::parse(data)?));
-        self.drawn.get_mut().unwrap_or_else(PoisonError::into_inner).clear();
-        Ok(())
+    pub fn add(&self, name: impl Into<String>, data: &[u8]) -> Result<(), SvgError> {
+        self.files.add(name, data)
     }
 
-    /// Like `add`, but the file is parsed only when it is first drawn or measured: an application with many icons
-    /// starts without parsing the ones its first screens do not show. Check the files in a test with `add`.
-    pub fn add_lazily(&mut self, name: impl Into<String>, data: &'static [u8]) {
-        self.files.insert(name.into(), File::Lazy(data, OnceLock::new()));
-        self.drawn.get_mut().unwrap_or_else(PoisonError::into_inner).clear();
+    /// See [`SvgFiles::add_lazily`].
+    pub fn add_lazily(&self, name: impl Into<String>, data: impl Into<Cow<'static, [u8]>>) {
+        self.files.add_lazily(name, data);
     }
 
-    pub fn with(mut self, name: impl Into<String>, data: &[u8]) -> Result<Self, SvgError> {
+    pub fn with(self, name: impl Into<String>, data: &[u8]) -> Result<Self, SvgError> {
         self.add(name, data)?;
         Ok(self)
     }
@@ -323,44 +416,29 @@ impl<A> SvgAssets<A> {
     pub fn or<B: Assets>(self, other: B) -> SvgAssets<B> {
         SvgAssets {
             files: self.files,
-            drawn: self.drawn,
             other,
         }
     }
 
+    /// The files, to add more of them while the application runs.
+    pub fn files(&self) -> SvgFiles {
+        self.files.clone()
+    }
+
     /// The size the file gives itself, for a view that sizes a box by the shape of its icon.
     pub fn size(&self, name: &str) -> Option<(f32, f32)> {
-        self.files.get(name).and_then(File::svg).map(Svg::size)
+        self.files.size(name)
     }
 
-    pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.files.keys().map(String::as_str)
-    }
-
-    fn drawn(&self, source: &str) -> Option<Option<Arc<Rgba8Image>>> {
-        let mut drawn = self.drawn.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = drawn.get(source) {
-            return Some(found.clone());
-        }
-        let wanted: SvgSource = source.parse().ok()?;
-        let file = self.files.get(&wanted.name)?;
-        let render = if wanted.whole {
-            Svg::render_turned_whole
-        } else {
-            Svg::render_turned
-        };
-        let image = file
-            .svg()
-            .and_then(|svg| render(svg, wanted.width, wanted.height, wanted.fit, wanted.ink, wanted.turn).ok())
-            .map(Arc::new);
-        drawn.insert(source.to_owned(), image.clone());
-        Some(image)
+    /// Names of the files, sorted.
+    pub fn names(&self) -> Vec<String> {
+        self.files.names()
     }
 }
 
 impl<A: Assets> Assets for SvgAssets<A> {
     fn image(&self, source: &str) -> Option<Arc<Rgba8Image>> {
-        match self.drawn(source) {
+        match self.files.drawn(source) {
             Some(image) => image,
             None => self.other.image(source),
         }
@@ -383,7 +461,7 @@ impl<A: Assets> Assets for SvgAssets<A> {
         let Ok(wanted) = source.parse::<SvgSource>() else {
             return self.other.scaled_source(source, factor);
         };
-        if !self.files.contains_key(&wanted.name) {
+        if !self.files.contains(&wanted.name) {
             return self.other.scaled_source(source, factor);
         }
         let pixels = |length: u32| ((length as f32 * factor).round() as u32).max(1);

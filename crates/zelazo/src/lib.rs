@@ -40,5 +40,5 @@ pub mod assets {
     pub use zelazo_raster_cpu::SharedAssets;
     pub use zelazo_scene::Rgba8Image;
     #[cfg(feature = "svg")]
-    pub use zelazo_svg::SvgAssets;
+    pub use zelazo_svg::{SvgAssets, SvgFiles};
 }

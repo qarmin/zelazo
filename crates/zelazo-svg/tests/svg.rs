@@ -134,7 +134,7 @@ fn assets_draw_each_size_once_and_hand_other_sources_on() {
 
 #[test]
 fn a_file_added_lazily_draws_like_one_parsed_at_once_and_a_broken_one_draws_nothing() {
-    let mut lazy = SvgAssets::new();
+    let lazy = SvgAssets::new();
     lazy.add_lazily("bar", BAR);
     lazy.add_lazily("broken", b"<svg");
     let eager = SvgAssets::new().with("bar", BAR).unwrap();
@@ -268,4 +268,19 @@ fn a_fractional_size_is_kept_and_a_file_of_another_format_is_not_an_svg() {
     let half = Svg::parse(br#"<svg xmlns="http://www.w3.org/2000/svg" width="20.5" height="7.25"/>"#).unwrap();
     assert_eq!(half.size(), (20.5, 7.25));
     assert!(matches!(Svg::parse(b"\x89PNG\r\n\x1a\n"), Err(SvgError::Parse(_))));
+}
+
+#[test]
+fn a_file_added_through_the_shared_files_after_the_assets_went_to_the_window_is_drawn() {
+    let assets = SvgAssets::new();
+    let files = assets.files();
+    assert!(assets.image("bar@40x20").is_none());
+    std::thread::spawn(move || files.add_lazily("bar", BAR.to_vec()))
+        .join()
+        .unwrap();
+    assert_eq!(assets.size("bar"), Some((20.0, 10.0)));
+    assert_eq!(assets.image("bar@40x20").unwrap().width, 40);
+    assert_eq!(assets.names(), ["bar"]);
+    let second = SvgAssets::from(assets.files());
+    assert_eq!(second.image("bar@40x20"), assets.image("bar@40x20"));
 }
