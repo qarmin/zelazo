@@ -2,12 +2,10 @@
 //! time went, so a transition that stutters in a real window is found by numbers, as a tape finds one that moves
 //! otherwise in the harness.
 
-use std::{
-    collections::VecDeque,
-    time::{Duration, Instant},
-};
+use std::{collections::VecDeque, time::Duration};
 
 use serde::{Deserialize, Serialize};
+use web_time::Instant;
 use zelazo_test::Stages;
 
 /// Frames kept at most: ten seconds at 60 a second; older ones are dropped and counted.
