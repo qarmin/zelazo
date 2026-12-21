@@ -369,15 +369,30 @@ impl Layout {
         self.paint_order.iter().filter_map(|&index| self.nodes.get(index))
     }
 
-    /// Every node under the point that the pointer reaches, topmost first. A popup, a modal (a dialog's backdrop) or
+    /// Every node under the point that the pointer reaches, topmost first. An opaque node (a fill, an image) hides every
+    /// node below it except its own ancestors. A popup, a modal (a dialog's backdrop) or
     /// an on-screen keyboard hides every node of a lower layer under it, its own ancestors too: a press or hover on
     /// its background lands on nothing rather than on what lies below.
     pub fn hit_chain(&self, point: Point) -> Vec<&NodeLayout> {
         let mut floor = Layer::Base;
+        let mut cover: Option<usize> = None;
         self.hits_under(point)
             .filter(|hit| {
                 if hit.layer < floor {
                     return false;
+                }
+                // What an opaque node paints over is not under the pointer, whatever its layer; only the node's own
+                // ancestors stay, so a card with a fill never lets a hover or press through to what lies below it.
+                match cover {
+                    Some(top) if !self.is_ancestor(hit.index, top) => return false,
+                    Some(_) => {}
+                    None => {
+                        cover = self
+                            .nodes
+                            .get(hit.index)
+                            .filter(|node| node.opaque)
+                            .map(|node| node.index);
+                    }
                 }
                 if matches!(hit.layer, Layer::Popup | Layer::Modal | Layer::Keyboard) {
                     floor = floor.max(hit.layer);

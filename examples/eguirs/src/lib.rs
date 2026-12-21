@@ -7,8 +7,8 @@ pub mod demos;
 
 pub use cli::{USAGE, run};
 use demos::{
-    Demo, about, band, code_example, modals, paint_bezier, painting, panels, password, popups, scrolling, sliders,
-    table_demo, text_edit, tooltips, widget_gallery,
+    Demo, about, band, code_example, dancing_strings, drag_and_drop, modals, paint_bezier, painting, panels, password,
+    popups, scrolling, sliders, table_demo, text_edit, tooltips, widget_gallery,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -58,6 +58,8 @@ pub enum Msg {
     PaintBezier(paint_bezier::Msg),
     Painting(painting::Msg),
     Popups(popups::Msg),
+    Dancing(dancing_strings::Msg),
+    DragAndDrop(drag_and_drop::Msg),
 }
 
 pub struct EguiRs {
@@ -79,6 +81,8 @@ pub struct EguiRs {
     paint_bezier: paint_bezier::State,
     painting: painting::State,
     popups: popups::State,
+    dancing: dancing_strings::State,
+    drag_and_drop: drag_and_drop::State,
 }
 
 impl Default for EguiRs {
@@ -122,9 +126,14 @@ impl EguiRs {
             paint_bezier: paint_bezier::State::default(),
             painting: painting::State::default(),
             popups: popups::State::default(),
+            dancing: dancing_strings::State::new(),
+            drag_and_drop: drag_and_drop::State::default(),
         };
         if !band_open {
             app.band.stop();
+        }
+        if !open.contains(&Demo::DancingStrings) {
+            app.dancing.stop();
         }
         app
     }
@@ -150,6 +159,8 @@ impl EguiRs {
             Some(Demo::PaintBezier) => self.paint_bezier.view(cx).map(Msg::PaintBezier),
             Some(Demo::Painting) => self.painting.view(cx).map(Msg::Painting),
             Some(Demo::Popups) => self.popups.view(cx).map(Msg::Popups),
+            Some(Demo::DancingStrings) => self.dancing.view(cx).map(Msg::Dancing),
+            Some(Demo::DragAndDrop) => self.drag_and_drop.view(cx).map(Msg::DragAndDrop),
             None => muted("missing", format!("no demo {panel}")),
         }
     }
@@ -253,10 +264,10 @@ impl EguiRs {
             padding: Edges::all(cx.space(Space::Md)),
             size: Size {
                 width: Dimension::Px(SIDE_WIDTH),
-                height: Dimension::Auto,
+                height: Dimension::Percent(100.0),
             },
             shrink: 0.0,
-            overflow_y: zelazo_ir::Overflow::ScrollHidden,
+            overflow_y: zelazo_ir::Overflow::Scroll,
             ..LayoutStyle::default()
         })
     }
@@ -317,30 +328,41 @@ impl App for EguiRs {
     type Msg = Msg;
 
     fn init(&mut self) -> Task<Msg> {
+        let mut tasks = vec![];
         if self.is_open(Demo::Band) {
-            return self.band.start().map(Msg::Band);
+            tasks.push(self.band.start().map(Msg::Band));
         }
-        Task::none()
+        if self.is_open(Demo::DancingStrings) {
+            tasks.push(self.dancing.open().map(Msg::Dancing));
+        }
+        Task::batch(tasks)
     }
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Toggle(demo) if self.is_open(demo) => {
                 self.windows.close(demo.key());
-                if demo == Demo::Band {
-                    self.band.stop();
+                match demo {
+                    Demo::Band => self.band.stop(),
+                    Demo::DancingStrings => self.dancing.stop(),
+                    _ => {}
                 }
             }
             Msg::Toggle(demo) => {
                 self.windows.open(demo.key(), demo.width());
-                if demo == Demo::Band {
-                    return self.band.update(band::Msg::Run(true)).map(Msg::Band);
+                match demo {
+                    Demo::Band => return self.band.update(band::Msg::Run(true)).map(Msg::Band),
+                    Demo::DancingStrings => return self.dancing.open().map(Msg::Dancing),
+                    _ => {}
                 }
             }
             Msg::Windows(input) => {
                 self.windows.apply(input);
                 if !self.is_open(Demo::Band) {
                     self.band.stop();
+                }
+                if !self.is_open(Demo::DancingStrings) {
+                    self.dancing.stop();
                 }
             }
             Msg::Theme(theme) => {
@@ -369,6 +391,8 @@ impl App for EguiRs {
             Msg::PaintBezier(msg) => self.paint_bezier.update(msg),
             Msg::Painting(msg) => self.painting.update(msg),
             Msg::Popups(msg) => self.popups.update(msg),
+            Msg::Dancing(msg) => return self.dancing.update(msg).map(Msg::Dancing),
+            Msg::DragAndDrop(msg) => self.drag_and_drop.update(msg),
         }
         Task::none()
     }
@@ -406,6 +430,11 @@ impl App for EguiRs {
                 Element::container("body")
                     .layout(LayoutStyle {
                         align_items: zelazo_ir::Align::Start,
+                        grow: 1.0,
+                        min_size: Size {
+                            width: Dimension::Auto,
+                            height: Dimension::Px(0.0),
+                        },
                         ..LayoutStyle::default()
                     })
                     .with_children(body),

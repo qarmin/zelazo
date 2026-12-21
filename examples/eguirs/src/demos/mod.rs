@@ -4,6 +4,8 @@ pub mod about;
 pub mod band;
 mod canvas;
 pub mod code_example;
+pub mod dancing_strings;
+pub mod drag_and_drop;
 pub mod modals;
 pub mod paint_bezier;
 pub mod painting;
@@ -35,13 +37,17 @@ pub enum Demo {
     PaintBezier,
     Painting,
     Popups,
+    DancingStrings,
+    DragAndDrop,
 }
 
 impl Demo {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
+        Self::DancingStrings,
+        Self::DragAndDrop,
         Self::Modals,
         Self::PaintBezier,
         Self::Painting,
@@ -73,6 +79,8 @@ impl Demo {
             Self::PaintBezier => "paint-bezier",
             Self::Painting => "painting",
             Self::Popups => "popups",
+            Self::DancingStrings => "dancing-strings",
+            Self::DragAndDrop => "drag-and-drop",
         }
     }
 
@@ -93,6 +101,8 @@ impl Demo {
             Self::PaintBezier => "Paint Bezier",
             Self::Painting => "Painting",
             Self::Popups => "Popups",
+            Self::DancingStrings => "Dancing Strings",
+            Self::DragAndDrop => "Drag and Drop",
         }
     }
 
@@ -101,7 +111,7 @@ impl Demo {
         match self {
             Self::About => 380.0,
             Self::Band | Self::PaintBezier | Self::Painting => 520.0,
-            Self::Popups => 480.0,
+            Self::Popups | Self::DancingStrings | Self::DragAndDrop => 480.0,
             Self::CodeExample => 460.0,
             Self::Modals | Self::Password | Self::Tooltips | Self::Scrolling => 360.0,
             Self::Panels | Self::TextEdit => 440.0,

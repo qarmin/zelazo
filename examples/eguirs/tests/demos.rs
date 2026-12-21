@@ -127,3 +127,39 @@ fn dragging_a_control_point_bends_the_curve() {
         "{handle:?} -> {moved:?}"
     );
 }
+
+#[test]
+fn dragging_an_item_moves_it_to_another_column() {
+    let mut h = open_demo(Demo::DragAndDrop);
+    let item = h.rect("dd-item-0-0").unwrap();
+    let target = h.rect("dd-item-1-0").unwrap();
+    h.drag(
+        Selector::Point(item.x + 10.0, item.y + 10.0),
+        Selector::Point(target.x + 10.0, target.y + 10.0),
+    )
+    .unwrap();
+    assert_eq!(h.text("dd-text-1-0").unwrap(), "Item A");
+    h.rect("dd-item-1-3").unwrap();
+    h.rect("dd-item-0-3").unwrap_err();
+}
+
+#[test]
+fn dancing_strings_draw_and_color_on_request() {
+    let mut h = open_demo(Demo::DancingStrings);
+    h.rect("ds-0").unwrap();
+    h.click("ds-colored").unwrap();
+    h.rect("ds-0-0").unwrap();
+    h.rect("ds-0").unwrap_err();
+}
+
+#[test]
+fn a_window_background_hides_what_lies_below_it() {
+    let mut h = open_demo(Demo::Sliders);
+    let body = h.rect("windows-sliders").unwrap();
+    let hit = h.hovered_at(body.x + 2.0, body.y + 2.0).unwrap();
+    assert!(
+        hit.as_ref()
+            .is_none_or(|key| key.as_str().starts_with("windows-sliders")),
+        "{hit:?}"
+    );
+}
