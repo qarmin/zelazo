@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use zelazo_app::Composition;
 
-use zelazo_ir::{NodeKey, Role, Value};
+use zelazo_ir::{Capitalize, InputMode, NodeKey, Role, Value};
 use zelazo_layout::Rect;
 
 use crate::{HarnessError, harness::HarnessCore, undo::EditKind};
@@ -15,6 +15,10 @@ pub struct ImeField {
     pub selection: Range<usize>,
     pub composing: Option<Range<usize>>,
     pub multiline: bool,
+    pub mode: InputMode,
+    pub capitalize: Capitalize,
+    /// The focused field: a keyboard starts over when this changes.
+    pub field: NodeKey,
 }
 
 impl HarnessCore {
@@ -121,6 +125,7 @@ impl HarnessCore {
             return None;
         };
         let multiline = node.role == Role::TextArea;
+        let (mode, capitalize) = (node.input_mode, node.capitalize);
         let cursor = self.runtime.ui().text.get(&key).copied().unwrap_or_default();
         let (start, end) = (cursor.caret.min(cursor.anchor), cursor.caret.max(cursor.anchor));
         let (start, end) = (start.min(value.len()), end.min(value.len()));
@@ -136,6 +141,9 @@ impl HarnessCore {
                     selection: start + composition.cursor.start..start + composition.cursor.end,
                     composing: Some(start..start + composition.text.len()),
                     multiline,
+                    mode,
+                    capitalize,
+                    field: key,
                 })
             }
             None => Some(ImeField {
@@ -143,6 +151,9 @@ impl HarnessCore {
                 selection: start..end,
                 composing: None,
                 multiline,
+                mode,
+                capitalize,
+                field: key,
             }),
         }
     }

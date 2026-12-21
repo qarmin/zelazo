@@ -3,9 +3,10 @@
 //! become the same operations as a native input method's (`Session::ime_*`), and the focused field's text and selection
 //! go back to the keyboard after each frame, so that it sees the text it types into.
 
-use jni_high::android::text_input::{self, Event, State};
+use jni_high::android::text_input::{self, Event, Kind, State};
 use winit::event_loop::EventLoopProxy;
 use zelazo_app::{App, Key};
+use zelazo_ir::{Capitalize, InputMode, NodeKey};
 use zelazo_test::ImeField;
 
 use super::{Handler, ShellEvent};
@@ -27,6 +28,7 @@ const KEYCODE_MOVE_END: i32 = 123;
 pub(super) struct SoftText {
     shown: bool,
     told: Option<State>,
+    field: Option<NodeKey>,
 }
 
 impl SoftText {
@@ -36,6 +38,7 @@ impl SoftText {
             if self.shown {
                 self.shown = false;
                 self.told = None;
+                self.field = None;
                 if let Err(error) = text_input::hide() {
                     log::warn!("the soft keyboard could not be hidden: {error}");
                 }
@@ -43,10 +46,15 @@ impl SoftText {
             return;
         };
         let state = state_of(field);
-        if !self.shown {
-            let proxy = proxy.clone();
-            text_input::set_handler(move |event| drop(proxy.send_event(ShellEvent::SoftText(event))));
+        // Another field, or another kind of text, starts the keyboard over: its layout and suggestions follow the field.
+        let restart = self.shown && (self.field.as_ref() != Some(&field.field) || self.told.as_ref().is_some_and(|told| told.kind != state.kind));
+        if !self.shown || restart {
+            if !self.shown {
+                let proxy = proxy.clone();
+                text_input::set_handler(move |event| drop(proxy.send_event(ShellEvent::SoftText(event))));
+            }
             self.shown = true;
+            self.field = Some(field.field.clone());
             if let Err(error) = text_input::show(&state) {
                 log::warn!("the soft keyboard could not be shown: {error}");
             }
@@ -125,6 +133,19 @@ fn state_of(field: &ImeField) -> State {
         selection: (units(field.selection.start), units(field.selection.end)),
         composing: field.composing.as_ref().map(|range| (units(range.start), units(range.end))),
         multiline: field.multiline,
+        kind: kind_of(field.mode),
+        capitalize: field.capitalize == Capitalize::Sentences,
+    }
+}
+
+fn kind_of(mode: InputMode) -> Kind {
+    match mode {
+        InputMode::Digits => Kind::Decimal,
+        InputMode::Email => Kind::Email,
+        InputMode::Url => Kind::Url,
+        InputMode::Phone => Kind::Phone,
+        InputMode::Password => Kind::Password,
+        _ => Kind::Text,
     }
 }
 
@@ -213,6 +234,9 @@ mod tests {
             selection: 6..6,
             composing: None,
             multiline: false,
+            mode: InputMode::Text,
+            capitalize: Capitalize::None,
+            field: NodeKey::from("f"),
         };
         assert_eq!(chars_around(&field, 3, 1), (2, 1));
         assert_eq!(chars_around(&field, 1, 0), (1, 0));

@@ -327,6 +327,11 @@ impl TextInput<'_> {
             .layout(layout)
             .style(style)
             .with_children(children);
+        let field = if self.masked {
+            field.input_mode(zelazo_ir::InputMode::Password)
+        } else {
+            field
+        };
         match reveal {
             Some((request, x)) => field.scroll_to_point(request, f64::from(x), 0.0),
             None => field,
