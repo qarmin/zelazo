@@ -129,7 +129,9 @@ impl Platform for SystemPlatform {
     fn notify(&mut self, title: &str, body: &str) {
         #[cfg(target_os = "android")]
         crate::android_services::notify(title, body);
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_family = "wasm")]
+        crate::web_services::notify(title, body);
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         crate::desktop_services::notify(title, body);
     }
 
@@ -157,7 +159,9 @@ impl Platform for SystemPlatform {
         if let Some(Err(error)) = Some(jni_high::android::share::text(None, text)) {
             log::warn!("share: {error}");
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_family = "wasm")]
+        crate::web_services::share_text(text);
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         let _ = text;
     }
 

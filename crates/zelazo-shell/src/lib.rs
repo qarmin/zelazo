@@ -49,6 +49,8 @@ mod wall;
 mod web_clipboard;
 #[cfg(all(target_family = "wasm", feature = "wgpu"))]
 mod web_gpu;
+#[cfg(target_family = "wasm")]
+mod web_services;
 #[cfg(all(not(target_family = "wasm"), feature = "wgpu"))]
 mod wgpu_native;
 #[cfg(feature = "wgpu")]
