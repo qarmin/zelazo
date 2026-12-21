@@ -301,5 +301,4 @@ fn the_grid_aligns_its_columns_under_each_other() {
     let mut h = open_demo(Demo::GridTest);
     let (a, b) = (h.rect("gt-0-1").unwrap(), h.rect("gt-3-1").unwrap());
     assert_eq!(a.x, b.x);
-    h.click("gt-cols").ok();
 }
