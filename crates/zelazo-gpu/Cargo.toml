@@ -17,7 +17,7 @@ glow = ["dep:glow", "dep:glutin", "dep:raw-window-handle"]
 bytemuck = { version = "1.25.2", features = ["derive"] }
 etagere = "0.3.1"
 glow = { version = "0.18.0", optional = true }
-rustc-hash = "2.1.4"
+rustc-hash = "2.1.5"
 thiserror = "2.0.21"
 wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["std", "vulkan", "gles", "dx12", "metal", "wgsl"] }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
@@ -40,7 +40,7 @@ glutin = { version = "0.32.3", optional = true, default-features = false, featur
 raw-window-handle = { version = "0.6.2", optional = true }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-libc = "0.2.191"
+libc = "0.2.192"
 
 [[test]]
 name = "lines"

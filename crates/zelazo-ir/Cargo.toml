@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-rustc-hash = "2.1.4"
+rustc-hash = "2.1.5"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.157"
 thiserror = "2.0.21"

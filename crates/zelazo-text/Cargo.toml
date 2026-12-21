@@ -20,7 +20,7 @@ icu_provider = { version = "2.4.0", features = ["logging"] }
 # The version parley finds line breaks with, so both paths break a label alike (not the newest, 2.4).
 icu_segmenter = { version = "~2.4.0", default-features = false, features = ["compiled_data"] }
 parley = { version = "0.14.0", default-features = false, features = ["std"] }
-rustc-hash = "2.1.4"
+rustc-hash = "2.1.5"
 serde = { version = "1.0.230", features = ["derive"] }
 skrifa = "0.50.0"
 thiserror = "2.0.21"
