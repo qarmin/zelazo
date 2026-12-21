@@ -42,6 +42,8 @@ pub(crate) struct LateFocus {
     pub point: Option<Point>,
     pub extend: bool,
     pub clicks: u8,
+    /// The hold's own take of the focus and the word has been done; the lift of the finger leaves them be.
+    pub done: bool,
 }
 
 impl HarnessCore {
@@ -335,6 +337,7 @@ impl HarnessCore {
                 point: aim.point,
                 extend: modifiers.shift,
                 clicks,
+                done: false,
             };
             let text = !self.handles(key, EventKind::PointerDown)
                 && aim
@@ -357,6 +360,7 @@ impl HarnessCore {
                     point: aim.point,
                     extend: modifiers.shift,
                     clicks,
+                    done: false,
                 });
                 return Ok(());
             }
@@ -412,7 +416,7 @@ impl HarnessCore {
             }
             return Ok(None);
         }
-        if let Some(late) = self.late_focus.take() {
+        if let Some(late) = self.late_focus.take().filter(|late| !late.done) {
             if self.runtime.hold_started() {
                 self.apply_hold_focus(&late)?;
             } else {
@@ -489,7 +493,7 @@ impl HarnessCore {
 
     /// What the press of a finger that turned out to be a hold does to a text field: it takes the focus and the word
     /// under it, and keeps a selection it was held on.
-    fn apply_hold_focus(&mut self, late: &LateFocus) -> Result<(), HarnessError> {
+    pub(crate) fn apply_hold_focus(&mut self, late: &LateFocus) -> Result<(), HarnessError> {
         if let Some(point) = late.point
             && !self.handles(&late.key, EventKind::PointerDown)
             && self.hold_on_text(&late.key, point)?

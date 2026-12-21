@@ -57,6 +57,7 @@ impl HarnessCore {
     pub fn pump_tasks(&mut self) -> usize {
         let applied = self.runtime.pump();
         self.typed_after_messages();
+        self.apply_started_hold();
         self.dirty |= applied > 0;
         applied
     }
@@ -65,7 +66,22 @@ impl HarnessCore {
         self.dirty = true;
         let applied = self.runtime.settle(Duration::from_secs(10));
         self.typed_after_messages();
+        self.apply_started_hold();
         applied
+    }
+
+    /// A finger held on a text field gets its word as the hold starts, as on Android, so what the hold opens shows it.
+    fn apply_started_hold(&mut self) {
+        if !self.runtime.hold_started() {
+            return;
+        }
+        if let Some(late) = self.late_focus.clone().filter(|late| !late.done) {
+            drop(self.apply_hold_focus(&late));
+            if let Some(late) = self.late_focus.as_mut() {
+                late.done = true;
+            }
+            self.dirty = true;
+        }
     }
 
     /// A message that came without an event (a timer, a task, a thread) may ask for typing too; what cannot be typed

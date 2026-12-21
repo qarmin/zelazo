@@ -50,6 +50,11 @@ impl HarnessCore {
         key: &NodeKey,
         point: Point,
     ) -> Result<Option<(String, usize)>, HarnessError> {
+        Ok(self.text_probe(key, point)?.map(|(value, caret, _)| (value, caret)))
+    }
+
+    /// `text_caret_at` and whether the point lies right of the whole text, where no word is.
+    fn text_probe(&mut self, key: &NodeKey, point: Point) -> Result<Option<(String, usize, bool)>, HarnessError> {
         let Some(field) = self.runtime.node().find(key) else {
             return Ok(None);
         };
@@ -74,13 +79,14 @@ impl HarnessCore {
         let Some(left) = self.layout()?.get(&text_key).map(|placed| placed.rect.x) else {
             return Ok(None);
         };
-        let caret = if let Some(wrapped) = self.wrapped(key)? {
-            wrapped.caret_at(point)
+        let (caret, beyond) = if let Some(wrapped) = self.wrapped(key)? {
+            (wrapped.caret_at(point), false)
         } else {
             let offsets = self.text.with(|engine| engine.caret_offsets(&shown, &typography));
-            char_to_byte(&value, nearest_boundary(&offsets, point.x - left))
+            let beyond = offsets.last().is_some_and(|end| point.x - left > *end);
+            (char_to_byte(&value, nearest_boundary(&offsets, point.x - left)), beyond)
         };
-        Ok(Some((value, caret)))
+        Ok(Some((value, caret, beyond)))
     }
 
     /// A press at a point inside a plain text field puts its caret there; with `extend` the anchor stays, which
@@ -119,15 +125,22 @@ impl HarnessCore {
     /// A hold ended on a plain text field, as the long press of a finger does on Android: the word under it gets
     /// selected, unless it lies in the selection already, which stays as it is. False when the node is not such a field.
     pub(crate) fn hold_on_text(&mut self, key: &NodeKey, point: Point) -> Result<bool, HarnessError> {
-        let Some((_, caret)) = self.text_caret_at(key, point)? else {
+        let Some((value, caret, beyond)) = self.text_probe(key, point)? else {
             return Ok(false);
         };
+        // Held on blank space or past the end, a finger has no word: the caret goes there, as the insertion
+        // point of Android's text fields does.
+        let on_word = !beyond
+            && value[caret.min(value.len())..]
+                .chars()
+                .next()
+                .is_some_and(|c| !c.is_whitespace());
         let inside = self.runtime.ui().text.get(key).is_some_and(|cursor| {
             cursor.caret != cursor.anchor
                 && (cursor.caret.min(cursor.anchor)..=cursor.caret.max(cursor.anchor)).contains(&caret)
         });
         if !inside {
-            self.place_text_caret(key, point, false, 2)?;
+            self.place_text_caret(key, point, false, if on_word { 2 } else { 1 })?;
         }
         Ok(true)
     }

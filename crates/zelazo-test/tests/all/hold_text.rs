@@ -110,3 +110,20 @@ fn the_jitter_of_a_finger_held_on_a_field_changes_no_selection() {
     ui.release_at(point, 1).unwrap();
     assert_eq!(selection(&ui), Some((0, TEXT.len())));
 }
+
+#[test]
+fn the_word_is_taken_as_the_hold_starts_not_when_the_finger_lifts() {
+    let mut ui = harness();
+    let point = Selector::Point(20.0, MIDDLE);
+    ui.press_down(point).unwrap();
+    ui.advance(HOLD_PAUSE);
+    assert_eq!(selection(&ui), Some((0, 5)));
+}
+
+#[test]
+fn a_hold_past_the_end_of_the_text_only_places_the_caret() {
+    let mut ui = harness();
+    hold_at(&mut ui, 300.0).unwrap();
+    assert_eq!(ui.app().holds, 1);
+    assert_eq!(selection(&ui), Some((TEXT.len(), TEXT.len())));
+}
