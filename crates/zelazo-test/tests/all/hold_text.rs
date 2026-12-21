@@ -133,20 +133,21 @@ fn a_hold_past_the_end_of_the_text_only_places_the_caret() {
     assert_eq!(selection(&ui), Some((TEXT.len(), TEXT.len())));
 }
 
-fn tap_at(ui: &mut Harness<Page>, x: f32) {
+fn tap_at(ui: &mut Harness<Page>, x: f32) -> Result<(), zelazo_test::HarnessError> {
     let point = Selector::Point(x, MIDDLE);
-    ui.press_down(point.clone()).unwrap();
+    ui.press_down(point.clone())?;
     ui.advance(50);
-    ui.release_at(point, 1).unwrap();
+    ui.release_at(point, 1)?;
+    Ok(())
 }
 
 #[test]
 fn a_second_tap_on_the_caret_asks_for_the_touch_menu_and_a_tap_elsewhere_does_not() {
     let mut ui = harness();
-    tap_at(&mut ui, 20.0);
+    tap_at(&mut ui, 20.0).unwrap();
     assert_eq!(ui.app().menus, 0, "the first tap only places the caret");
-    tap_at(&mut ui, 60.0);
+    tap_at(&mut ui, 60.0).unwrap();
     assert_eq!(ui.app().menus, 0, "another place");
-    tap_at(&mut ui, 60.0);
+    tap_at(&mut ui, 60.0).unwrap();
     assert_eq!(ui.app().menus, 1, "the caret stood there already");
 }
