@@ -64,6 +64,9 @@ pub struct ColorPickerState {
     pub color: Color,
     pub hex: String,
     pub hue: u16,
+    /// The saturation in thousandths kept for a black color, which has none of its own: dragging the marker to the
+    /// bottom edge must not throw it to the left one.
+    pub saturation: u16,
     pub disabled: bool,
 }
 
@@ -73,6 +76,7 @@ impl ColorPickerState {
             color,
             hex: color.to_hex(),
             hue: to_hsv(color).0.round() as u16 % 360,
+            saturation: (to_hsv(color).1 * SHADE_SCALE).round() as u16,
             disabled: false,
         }
     }
@@ -80,7 +84,9 @@ impl ColorPickerState {
     /// Hue (degrees), saturation and value of the color, with the kept hue for a color that has none.
     pub fn hsv(&self) -> (f32, f32, f32) {
         let (hue, saturation, value) = to_hsv(self.color);
-        if saturation == 0.0 || value == 0.0 {
+        if value == 0.0 {
+            (f32::from(self.hue), f32::from(self.saturation) / SHADE_SCALE, value)
+        } else if saturation == 0.0 {
             (f32::from(self.hue), saturation, value)
         } else {
             (hue, saturation, value)
@@ -111,6 +117,7 @@ impl ColorPickerState {
                 self.hex = color.to_hex();
             }
             ColorInput::Shade { saturation, value } => {
+                self.saturation = saturation;
                 let fraction = |part: u16| f32::from(part) / SHADE_SCALE;
                 self.color = Color {
                     a: self.color.a,
@@ -133,6 +140,9 @@ impl ColorPickerState {
         let (hue, saturation, value) = to_hsv(self.color);
         if saturation > 0.0 && value > 0.0 {
             self.hue = hue.round() as u16 % 360;
+        }
+        if value > 0.0 {
+            self.saturation = (saturation * SHADE_SCALE).round() as u16;
         }
         self.color != before
     }
