@@ -151,3 +151,19 @@ fn a_second_tap_on_the_caret_asks_for_the_touch_menu_and_a_tap_elsewhere_does_no
     tap_at(&mut ui, 60.0).unwrap();
     assert_eq!(ui.app().menus, 1, "the caret stood there already");
 }
+
+#[test]
+fn a_double_tap_past_the_end_of_the_text_asks_for_the_touch_menu_too() {
+    let mut ui = harness();
+    let point = Selector::Point(300.0, MIDDLE);
+    ui.press_down(point.clone()).unwrap();
+    ui.advance(50);
+    ui.release_at(point.clone(), 1).unwrap();
+    ui.press_down(point.clone()).unwrap();
+    ui.advance(50);
+    ui.release_at(point, 2).unwrap();
+    assert!(
+        ui.app().menus >= 1,
+        "no word under the finger, yet a double tap asks for the menu"
+    );
+}
