@@ -84,6 +84,12 @@ impl<A: App> Harness<A> {
         self.runtime_unmarked().take_title()
     }
 
+    /// Whether an update asked to close the application (see [`Runtime::take_quit`]); leaves the frame clean like
+    /// [`Harness::take_title`].
+    pub fn take_quit(&mut self) -> bool {
+        self.runtime_unmarked().take_quit()
+    }
+
     /// The zoom an update asked for since the last call (see [`Runtime::take_zoom`]); leaves the frame clean like
     /// [`Harness::take_title`].
     pub fn take_zoom(&mut self) -> Option<f32> {

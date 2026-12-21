@@ -367,6 +367,12 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
 
     /// The only reason to wake without an event is the caret's next blink.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // A quit changes nothing on screen, so no frame would come to see it after the event that asked.
+        if self.session.harness_mut().take_quit() {
+            self.session.harness_mut().runtime_mut().close();
+            event_loop.exit();
+            return;
+        }
         self.sync_windows(event_loop);
         self.wait_for_what_comes(event_loop);
         self.request_frames_of_other_windows();

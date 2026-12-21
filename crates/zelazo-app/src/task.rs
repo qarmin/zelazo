@@ -35,6 +35,8 @@ pub enum Effect<Msg> {
     WindowPicture(Box<dyn FnOnce(WindowPicture) -> Msg + Send>),
     /// The title of the main window, such as the folder an explorer shows.
     SetTitle(String),
+    /// Closes the application: the window closes and the event loop ends.
+    Quit,
     /// The zoom of the whole application over the display's scale (1.0 is none); the window clamps it to its range.
     SetZoom(f32),
     /// A message of the desktop (a notification bubble).
@@ -168,6 +170,15 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::ReadClipboardFiles(Box::new(answer))],
+        }
+    }
+
+    /// Closes the application as the close button of its window does. On Android the process outlives the activity,
+    /// so an activity that is finished while the event loop still runs blocks its own destruction: quit first.
+    pub fn quit() -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Quit],
         }
     }
 
@@ -354,6 +365,7 @@ impl<Msg: Send + 'static> Task<Msg> {
                 Effect::SetTheme(theme) => Effect::SetTheme(theme),
                 Effect::Typed(typed) => Effect::Typed(typed),
                 Effect::SetTitle(title) => Effect::SetTitle(title),
+                Effect::Quit => Effect::Quit,
                 Effect::SetZoom(factor) => Effect::SetZoom(factor),
                 Effect::Notify { title, body } => Effect::Notify { title, body },
                 Effect::PlaySound(sound) => Effect::PlaySound(sound),
@@ -454,6 +466,7 @@ mod tests {
                 Effect::Typed(typed) => format!("{typed:?}"),
                 Effect::WindowPicture(_) => "picture".to_owned(),
                 Effect::SetTitle(title) => format!("title {title}"),
+                Effect::Quit => "quit".to_owned(),
                 Effect::CopyFilesToClipboard(files) => format!("files {}", files.len()),
                 Effect::ReadClipboardFiles(answer) => answer(vec!["/x".into()]).to_string(),
                 Effect::Stream(_) => "stream".to_owned(),

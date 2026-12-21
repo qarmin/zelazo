@@ -143,6 +143,8 @@ pub struct Runtime<A: App> {
     visible_told: std::collections::BTreeMap<NodeKey, std::ops::Range<usize>>,
     /// The title an update asked the main window to show, until the window took it.
     title: Option<String>,
+    /// An update asked to close the application, until the window did.
+    quit: bool,
     /// The zoom an update asked for, until the window took it (see [`Task::set_zoom`]).
     zoom: Option<f32>,
     /// A replay feeds the logged messages itself, so the rows in view are not reported again.
@@ -218,6 +220,7 @@ impl<A: App> Runtime<A> {
             windows: windows::Windows::default(),
             visible_told: std::collections::BTreeMap::new(),
             title: None,
+            quit: false,
             zoom: None,
             replaying,
         };
@@ -429,6 +432,11 @@ impl<A: App> Runtime<A> {
     /// Sends a message that did not come from a node event (a timer, a test, a command from the control protocol).
     pub fn send(&mut self, msg: A::Msg) {
         self.apply(msg, Source::Direct);
+    }
+
+    /// Whether an update asked to close the application (see [`Task::quit`]) since the last call; the window closes.
+    pub fn take_quit(&mut self) -> bool {
+        std::mem::take(&mut self.quit)
     }
 
     /// The title an update asked for since the last call (see [`Task::set_title`]); the window sets it.

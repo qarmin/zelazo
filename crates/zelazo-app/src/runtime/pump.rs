@@ -134,6 +134,7 @@ impl<A: App> Runtime<A> {
                 Effect::Typed(typed) => self.typed.push_back(typed),
                 Effect::WindowPicture(answer) => self.pictures.push(answer),
                 Effect::SetTitle(title) => self.title = Some(title),
+                Effect::Quit => self.quit = true,
                 Effect::SetZoom(factor) => self.zoom = Some(factor),
                 Effect::Notify { title, body } => self.platform.notify(&title, &body),
                 Effect::PlaySound(sound) => self.platform.play_sound(sound),
