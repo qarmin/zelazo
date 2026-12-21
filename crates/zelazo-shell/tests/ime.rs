@@ -144,3 +144,30 @@ fn a_press_in_the_field_commits_the_composition_and_an_empty_commit_cancels_it()
         "an empty commit without a field is no error"
     );
 }
+
+#[test]
+fn a_soft_keyboard_sees_the_text_with_the_composition_and_can_move_the_selection_and_edit_a_word_again() {
+    let mut session = session();
+    session.harness_mut().type_text("name", "zaż").unwrap();
+    let field = session.harness_mut().ime_field().unwrap();
+    assert_eq!((field.text.as_str(), field.composing.clone()), ("zaż", None));
+    assert_eq!(field.selection, 4..4);
+
+    session.ime_preedit("ół", None);
+    let field = session.harness_mut().ime_field().unwrap();
+    assert_eq!(field.text, "zażół");
+    assert_eq!(field.composing, Some(4..8));
+    assert_eq!(field.selection, 8..8);
+
+    session.harness_mut().ime_select(0, 0).unwrap();
+    let field = session.harness_mut().ime_field().unwrap();
+    assert_eq!((field.text.as_str(), field.composing, field.selection), ("zażół", None, 0..0));
+    assert_eq!(session.harness().app().name, "zażół", "selecting commits the composition");
+
+    session.harness_mut().ime_recompose(0, 8).unwrap();
+    let field = session.harness_mut().ime_field().unwrap();
+    assert_eq!((field.text.as_str(), field.composing), ("zażół", Some(0..8)));
+    assert_eq!(session.harness().app().name, "", "the recomposed word left the value");
+    session.ime_commit("gęślą");
+    assert_eq!(session.harness().app().name, "gęślą");
+}

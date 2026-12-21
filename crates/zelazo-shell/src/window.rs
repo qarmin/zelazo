@@ -38,6 +38,8 @@ mod pacing;
 mod paint;
 mod resize;
 mod safe_area;
+#[cfg(target_os = "android")]
+mod soft_text;
 mod visibility;
 #[cfg(target_family = "wasm")]
 mod web;
@@ -69,6 +71,9 @@ pub(crate) enum ShellEvent {
     Patched,
     #[cfg(feature = "accessibility")]
     Access(accesskit_winit::Event),
+    /// The soft keyboard did something to the text of the focused field.
+    #[cfg(target_os = "android")]
+    SoftText(jni_high::android::text_input::Event),
     /// The page's input element heard an input method or a soft keyboard.
     #[cfg(target_family = "wasm")]
     WebText(web_input::WebText),
@@ -104,6 +109,8 @@ struct Handler<A: App> {
     cursor_deferred: bool,
     #[cfg(target_family = "wasm")]
     web_input: Option<web_input::WebInput>,
+    #[cfg(target_os = "android")]
+    soft_text: soft_text::SoftText,
     #[cfg_attr(
         not(target_os = "android"),
         expect(dead_code, reason = "only Android covers part of the window")
@@ -387,6 +394,8 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             ShellEvent::Access(access) => self.window_of(access.window_id),
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(_) => None,
+            #[cfg(target_os = "android")]
+            ShellEvent::SoftText(_) => None,
             ShellEvent::TasksFinished
             | ShellEvent::Request(..)
             | ShellEvent::Preference(_)
@@ -579,6 +588,8 @@ impl Shell {
             cursor_deferred: false,
             #[cfg(target_family = "wasm")]
             web_input: None,
+            #[cfg(target_os = "android")]
+            soft_text: soft_text::SoftText::default(),
             safe_area: zelazo_ir::Edges::all(0.0),
             system_bars_light: None,
             failure: None,

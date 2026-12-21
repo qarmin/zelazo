@@ -12,6 +12,7 @@ mod fonts;
 mod harness;
 mod hover;
 mod ime;
+pub use ime::ImeField;
 mod input;
 mod key_up;
 mod keyboard_pan;

@@ -151,6 +151,8 @@ impl<A: App> Handler<A> {
             }
             #[cfg(all(target_family = "wasm", feature = "wgpu"))]
             ShellEvent::PainterMade(_) => self.painter_made(event_loop),
+            #[cfg(target_os = "android")]
+            ShellEvent::SoftText(event) => self.soft_text_event(event),
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Preedit(text, cursor)) => {
                 self.session.ime_preedit(&text, cursor)

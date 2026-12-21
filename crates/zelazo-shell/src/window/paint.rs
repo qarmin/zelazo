@@ -47,8 +47,14 @@ impl<A: App> Handler<A> {
         }
         // Right after the frame, when the layout it reads is already there.
         let ime = self.session.ime_area();
+        #[cfg(target_os = "android")]
+        {
+            let field = ime.and(self.session.harness_mut().ime_field());
+            self.soft_text.sync(&self.proxy, field.as_ref());
+        }
         if ime != self.ime {
-            if ime.is_some() != self.ime.is_some() {
+            // Android has its own connection to the keyboard (`soft_text`); winit's would show one that hears nothing.
+            if !cfg!(target_os = "android") && ime.is_some() != self.ime.is_some() {
                 gfx.window.set_ime_allowed(ime.is_some());
             }
             if let Some(caret) = ime {
