@@ -398,8 +398,11 @@ fn spot(
     match (traits.placement, parent) {
         (Placement::KeptInWindow, Some(_)) => {
             let window = above.window;
-            x += into_window(x - above.scroll_x, raw.size.width, window.x, window.width);
-            y += into_window(y - above.scroll_y, raw.size.height, window.y, window.height);
+            // Bigger than the window, it is cut to it and its content scrolls (with `Overflow::Scroll`): a long menu.
+            size.width = raw.size.width.min(window.width.max(0.0));
+            size.height = raw.size.height.min(window.height.max(0.0));
+            x += into_window(x - above.scroll_x, size.width, window.x, window.width);
+            y += into_window(y - above.scroll_y, size.height, window.y, window.height);
         }
         (Placement::Anchored(anchor), Some(around)) => {
             let ((screen_x, screen_y), fitted) = anchored(anchor, around.rect, raw.size, above.window);
@@ -429,7 +432,7 @@ fn spot(
         height: round_f32(raw.max_scroll.height),
     };
     if size != raw.size {
-        // A box `Anchor::fit` cut scrolls by what it lost.
+        // A box `Anchor::fit` or the window cut scrolls by what it lost.
         max_scroll.width += (round(x + f64::from(raw.size.width)) - right) as f32;
         max_scroll.height += (round(y + f64::from(raw.size.height)) - bottom) as f32;
     }

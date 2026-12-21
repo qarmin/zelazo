@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Key, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size,
-    State, Style,
+    Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Position, Role,
+    Size, State, Style,
     tokens::{color, elevation, motion, radius},
 };
 
@@ -185,6 +185,8 @@ pub(crate) fn menu_list<Msg: 'static>(
             },
             direction: FlexDirection::Column,
             padding: Edges::all(PADDING),
+            // taller than the window, `kept_in_window` cuts it to the window and the items scroll
+            overflow_y: Overflow::Scroll,
             ..LayoutStyle::default()
         })
         .style(style)

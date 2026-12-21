@@ -18,6 +18,7 @@ mod code_editor_tabs;
 mod color_picker;
 mod content;
 mod context_menu;
+mod context_menu_long;
 mod control_parts;
 mod control_sizes;
 mod covered;
