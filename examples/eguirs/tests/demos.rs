@@ -393,3 +393,16 @@ fn a_narrow_window_wraps_its_buttons_instead_of_pushing_them_out() {
         assert!(label.width >= 30.0, "{key} label squeezed to {label:?}");
     }
 }
+
+#[test]
+fn the_misc_boxes_follow_their_sliders_and_the_repaint_ticks_count() {
+    let mut h = open_demo(Demo::Misc);
+    h.click("misc-sec-boxes-header").unwrap();
+    h.rect("misc-box-0").unwrap();
+    h.click("misc-sec-repaint-header").unwrap();
+    h.click("misc-continuous").unwrap();
+    h.assert_clean();
+    h.click("misc-sec-header-header").unwrap();
+    h.click("misc-inner-header").unwrap();
+    h.rect("misc-inner-text").unwrap();
+}

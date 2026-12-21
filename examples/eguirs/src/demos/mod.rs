@@ -16,6 +16,7 @@ pub mod input_history;
 pub mod interactive_container;
 pub mod layout_test;
 pub mod misc;
+mod misc_parts;
 pub mod modals;
 pub mod multi_touch;
 pub mod paint_bezier;
