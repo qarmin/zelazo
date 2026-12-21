@@ -259,6 +259,13 @@ impl<A: App> Handler<A> {
 
 impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if crate::preferences::forced_text_scale().is_none()
+            && let Some(scale) = crate::preferences::android_text_scale()
+            && scale != self.session.harness().runtime().text_scale()
+        {
+            self.session.harness_mut().set_text_scale(scale);
+            self.stale = true;
+        }
         if let Some(gfx) = &mut self.gfx {
             if std::mem::take(&mut self.surface_released) {
                 match gfx.link.resume(&gfx.window) {
