@@ -194,3 +194,22 @@ fn the_frame_follows_its_options() {
     let after = h.rect("frame-preview").unwrap();
     assert_eq!((before.width, before.height), (after.width, after.height));
 }
+
+#[test]
+fn hovering_the_label_marks_the_button_and_back() {
+    let mut h = open_demo(Demo::Highlighting);
+    let before = h.rect("hl-button-frame").unwrap();
+    h.hover("hl-label").unwrap();
+    h.assert_clean();
+    h.hover("hl-button").unwrap();
+    h.assert_clean();
+    assert_eq!(before, h.rect("hl-button-frame").unwrap());
+}
+
+#[test]
+fn the_text_layout_follows_its_alignment() {
+    let mut h = open_demo(Demo::TextLayout);
+    h.click("tl-align-2").unwrap();
+    h.click("tl-text-1").unwrap();
+    h.assert_clean();
+}

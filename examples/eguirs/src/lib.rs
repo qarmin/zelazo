@@ -7,9 +7,9 @@ pub mod demos;
 
 pub use cli::{USAGE, run};
 use demos::{
-    Demo, about, band, code_example, dancing_strings, drag_and_drop, frame_demo, interactive_container, modals,
-    paint_bezier, painting, panels, password, popups, scrolling, sliders, table_demo, text_edit, tooltips, undo_redo,
-    widget_gallery,
+    Demo, about, band, code_example, dancing_strings, drag_and_drop, frame_demo, highlighting, interactive_container,
+    modals, paint_bezier, painting, panels, password, popups, scrolling, sliders, table_demo, text_edit, text_layout,
+    tooltips, undo_redo, widget_gallery,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -62,6 +62,8 @@ pub enum Msg {
     Dancing(dancing_strings::Msg),
     DragAndDrop(drag_and_drop::Msg),
     Frame(frame_demo::Msg),
+    Highlighting(highlighting::Msg),
+    TextLayout(text_layout::Msg),
     UndoRedo(undo_redo::Msg),
     Container(interactive_container::Msg),
 }
@@ -88,6 +90,8 @@ pub struct EguiRs {
     dancing: dancing_strings::State,
     drag_and_drop: drag_and_drop::State,
     frame: frame_demo::State,
+    highlighting: highlighting::State,
+    text_layout: text_layout::State,
     undo_redo: undo_redo::State,
     container: interactive_container::State,
 }
@@ -136,6 +140,8 @@ impl EguiRs {
             dancing: dancing_strings::State::new(),
             drag_and_drop: drag_and_drop::State::default(),
             frame: frame_demo::State::default(),
+            highlighting: highlighting::State::default(),
+            text_layout: text_layout::State::default(),
             undo_redo: undo_redo::State::default(),
             container: interactive_container::State::default(),
         };
@@ -172,6 +178,8 @@ impl EguiRs {
             Some(Demo::DancingStrings) => self.dancing.view(cx).map(Msg::Dancing),
             Some(Demo::DragAndDrop) => self.drag_and_drop.view(cx).map(Msg::DragAndDrop),
             Some(Demo::Frame) => self.frame.view(cx).map(Msg::Frame),
+            Some(Demo::Highlighting) => self.highlighting.view(cx).map(Msg::Highlighting),
+            Some(Demo::TextLayout) => self.text_layout.view(cx).map(Msg::TextLayout),
             Some(Demo::UndoRedo) => self.undo_redo.view(cx).map(Msg::UndoRedo),
             Some(Demo::InteractiveContainer) => self.container.view(cx).map(Msg::Container),
             None => muted("missing", format!("no demo {panel}")),
@@ -407,6 +415,8 @@ impl App for EguiRs {
             Msg::Dancing(msg) => return self.dancing.update(msg).map(Msg::Dancing),
             Msg::DragAndDrop(msg) => self.drag_and_drop.update(msg),
             Msg::Frame(msg) => self.frame.update(msg),
+            Msg::Highlighting(msg) => self.highlighting.update(msg),
+            Msg::TextLayout(msg) => self.text_layout.update(msg),
             Msg::UndoRedo(msg) => self.undo_redo.update(msg),
             Msg::Container(msg) => self.container.update(msg),
         }
