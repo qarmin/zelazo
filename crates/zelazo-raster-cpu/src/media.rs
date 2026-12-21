@@ -66,7 +66,8 @@ impl<'a> Pixels<'a> {
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct PictureKey {
-    /// Where the pixels live and how many, so an image replaced under the same name is converted again.
+    /// Where the pixels live and how many, so an image replaced under the same name is converted again. The entry
+    /// holds the image, so no other image can be allocated at this address while it is kept.
     data: (usize, usize),
     size: (u32, u32),
     tint: [u8; 4],
@@ -74,9 +75,15 @@ struct PictureKey {
 
 /// The premultiplied pixmaps of images (not of video frames, whose buffers change under one address), made once and
 /// kept while they are drawn: converting a page of a million pixels for every frame of a swipe is not free.
+struct Kept {
+    pixmap: Arc<Pixmap>,
+    used: u64,
+    _image: Arc<Rgba8Image>,
+}
+
 #[derive(Default)]
 pub(crate) struct Pictures {
-    kept: HashMap<PictureKey, (Arc<Pixmap>, u64)>,
+    kept: HashMap<PictureKey, Kept>,
     bytes: usize,
     pass: u64,
 }
@@ -85,28 +92,33 @@ impl Pictures {
     pub(crate) fn next_pass(&mut self) {
         self.pass += 1;
         let oldest = self.pass.saturating_sub(KEEP_PASSES);
-        self.kept.retain(|_, (_, used)| *used >= oldest);
-        self.bytes = self.kept.values().map(|(pixmap, _)| pixmap_bytes(pixmap)).sum();
+        self.kept.retain(|_, kept| kept.used >= oldest);
+        self.bytes = self.kept.values().map(|kept| pixmap_bytes(&kept.pixmap)).sum();
     }
 
-    fn get(&mut self, image: &Pixels<'_>, tint: ThemeColor) -> Option<Arc<Pixmap>> {
+    pub(crate) fn get(&mut self, image: &Arc<Rgba8Image>, tint: ThemeColor) -> Option<Arc<Pixmap>> {
         let key = PictureKey {
             data: (image.data.as_ptr() as usize, image.data.len()),
             size: (image.width, image.height),
             tint: [tint.r, tint.g, tint.b, tint.a],
         };
-        if let Some((pixmap, used)) = self.kept.get_mut(&key) {
-            *used = self.pass;
-            return Some(Arc::clone(pixmap));
+        if let Some(kept) = self.kept.get_mut(&key) {
+            kept.used = self.pass;
+            return Some(Arc::clone(&kept.pixmap));
         }
-        let pixmap = Arc::new(picture(image, tint)?);
+        let pixmap = Arc::new(picture(&Pixels::of_image(image), tint)?);
         let bytes = pixmap_bytes(&pixmap);
         if self.bytes + bytes > MAX_KEPT_BYTES {
             self.kept.clear();
             self.bytes = 0;
         }
         self.bytes += bytes;
-        self.kept.insert(key, (Arc::clone(&pixmap), self.pass));
+        let kept = Kept {
+            pixmap: Arc::clone(&pixmap),
+            used: self.pass,
+            _image: Arc::clone(image),
+        };
+        self.kept.insert(key, kept);
         Some(pixmap)
     }
 }
@@ -119,25 +131,32 @@ fn picture(image: &Pixels<'_>, tint: ThemeColor) -> Option<Pixmap> {
     pixmap_from_bytes(image.width, image.height, &premultiplied(image, tint, image.opaque)?)
 }
 
-/// `tint` multiplies every pixel of the image, as the GPU renderer's instance color does. `pictures` keeps an image
-/// drawn again, when the caller has one (an image of the display list, not a video frame).
+/// `tint` multiplies every pixel of the image, as the GPU renderer's instance color does.
 pub(crate) fn draw_media(
     surface: &mut Surface<'_>,
     (rect, tint, fit, sampling): (Rect, ThemeColor, MediaFit, Sampling),
     image: Option<&Pixels<'_>>,
-    (command, pictures): (&Command, Option<&mut Pictures>),
+    command: &Command,
     pass: &mut Pass<'_>,
 ) {
-    let pixmap = image.and_then(|image| match pictures {
-        Some(pictures) => pictures.get(image, tint),
-        None => picture(image, tint).map(Arc::new),
-    });
+    let pixmap = image.and_then(|image| picture(image, tint).map(Arc::new));
+    draw_or_missing(surface, (rect, fit, sampling), pixmap.as_ref(), command, pass);
+}
+
+/// `pixmap` placed in `rect`, or the missing picture's mark where there is none.
+pub(crate) fn draw_or_missing(
+    surface: &mut Surface<'_>,
+    (rect, fit, sampling): (Rect, MediaFit, Sampling),
+    pixmap: Option<&Arc<Pixmap>>,
+    command: &Command,
+    pass: &mut Pass<'_>,
+) {
     let Some(pixmap) = pixmap else {
         pass.found.push(missing_asset(command));
         fill(surface, rect, Radii::ZERO, ThemeColor::rgba(255, 0, 255, 90));
         return;
     };
-    draw_pixmap(surface, (rect, fit), sampling, &pixmap);
+    draw_pixmap(surface, (rect, fit), sampling, pixmap);
 }
 
 /// `pixmap` placed in `rect` as `fit` says, sampled as `sampling` says.
@@ -209,4 +228,33 @@ fn premultiplied<'a>(image: &Pixels<'a>, tint: ThemeColor, opaque: bool) -> Opti
         data.push(alpha as u8);
     }
     Some(Cow::Owned(data))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solid(rgba: [u8; 4]) -> Arc<Rgba8Image> {
+        const SIDE: u32 = 18;
+        let data = rgba.repeat((SIDE * SIDE) as usize);
+        Arc::new(Rgba8Image {
+            width: SIDE,
+            height: SIDE,
+            data,
+        })
+    }
+
+    #[test]
+    fn an_image_allocated_where_a_dropped_one_was_is_not_taken_for_it() {
+        let mut pictures = Pictures::default();
+        let tint = ThemeColor::white();
+        for _ in 0..32 {
+            let red = solid([255, 0, 0, 255]);
+            pictures.get(&red, tint).unwrap();
+            drop(red);
+            let green = solid([0, 255, 0, 255]);
+            let drawn = pictures.get(&green, tint).unwrap();
+            assert_eq!(&drawn.data_as_u8_slice()[..4], &[0, 255, 0, 255]);
+        }
+    }
 }
