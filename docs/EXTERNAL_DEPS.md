@@ -253,6 +253,12 @@ Obsolete as a dependency: zelazo no longer uses tiny-skia (`docs/DECISIONS.md` r
 |---|---|---|---|
 | SJ-1 | A nesting limit of 128 levels on deserialization (every IR node is several JSON levels). Can be disabled only with the `unbounded_depth` feature and a manual `disable_recursion_limit`. | IR depth limit 48 | not a bug (a pitfall) |
 
+### glibc malloc (2.39)
+
+| # | What | Where in zelazo (workaround) | Status |
+|---|---|---|---|
+| GL-1 | Memory freed on another thread than the one that allocated it goes back to the allocating thread's arena (up to eight arenas per core), and an arena returns pages to the system only from its top, so a big structure built on a task thread and dropped on the window's thread stays resident. Minimal example: build a `Vec` of 100k `PathBuf`s on a rayon thread, drop it on the main thread, repeat: RSS grows by its size each time until all arenas are full (mykrut: 705 MB after 10 refreshes of a 100k-file folder; `MALLOC_ARENA_MAX=1`: 89 MB). | `window/idle_trim.rs`: `malloc_trim(0)` when a window goes idle after an update (0.1-0.5 ms, about 4 ms after a big free) | pitfall, not a bug |
+
 ### rune (spike)
 
 | # | What | Where in zelazo (workaround) | Status |
