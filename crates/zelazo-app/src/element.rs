@@ -353,7 +353,9 @@ impl<Msg> Element<Msg> {
     #[must_use]
     pub fn anchored(mut self, anchor: zelazo_ir::Anchor) -> Self {
         self.node.placement = zelazo_ir::Placement::Anchored(anchor);
-        self.node.layout.position = zelazo_ir::Position::Absolute;
+        // Fixed, not absolute: an absolute box would count in what the scrolling boxes around it scroll (a submenu
+        // under a menu's item made the menu scroll), and the window is the room it is sized in anyway.
+        self.node.layout.position = zelazo_ir::Position::Fixed;
         self
     }
 

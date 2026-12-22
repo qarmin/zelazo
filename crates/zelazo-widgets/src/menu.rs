@@ -27,6 +27,8 @@ pub struct MenuItem {
     pub shortcut: Option<String>,
     /// Picking it deletes or discards something; the explorer and agents treat it as needing care.
     pub destructive: bool,
+    /// The items of the submenu it opens instead of being picked; shown by [`crate::nested_menu`] only.
+    pub children: Vec<Self>,
 }
 
 impl MenuItem {
@@ -37,7 +39,15 @@ impl MenuItem {
             divided: false,
             shortcut: None,
             destructive: false,
+            children: Vec::new(),
         }
+    }
+
+    /// Makes the item open a submenu of `children` (in a [`crate::nested_menu`]).
+    #[must_use]
+    pub fn submenu(mut self, children: impl IntoIterator<Item = impl Into<Self>>) -> Self {
+        self.children = children.into_iter().map(Into::into).collect();
+        self
     }
 
     #[must_use]
@@ -85,7 +95,7 @@ impl From<&String> for MenuItem {
         Self::new(label.clone())
     }
 }
-const PADDING: f32 = 4.0;
+pub(crate) const PADDING: f32 = 4.0;
 /// A divider line with its margins above and below.
 const DIVIDER_SPAN: f32 = 1.0 + 2.0 * PADDING;
 
@@ -117,15 +127,62 @@ pub(crate) fn menu_list<Msg: 'static>(
     items: &[MenuItem],
     on_pick: &Arc<dyn Fn(usize) -> Msg + Send + Sync>,
 ) -> Element<Msg> {
+    let keys = PanelKeys::top(key);
+    let place = |layout: &mut LayoutStyle| {
+        layout.position = Position::Absolute;
+        layout.inset = Edges {
+            top: Some(at.1),
+            left: Some(at.0),
+            right: None,
+            bottom: None,
+        };
+    };
+    panel(cx, &keys, items, place, &mut |index, _, row| {
+        let pick = Arc::clone(on_pick);
+        row.on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press)
+    })
+    // Opened near an edge of the window, it moves in rather than out of sight.
+    .kept_in_window()
+}
+
+/// The keys of one panel of a menu: the panel, its items and the lines between them.
+pub(crate) struct PanelKeys {
+    pub panel: String,
+    pub item: String,
+    pub divider: String,
+}
+
+impl PanelKeys {
+    pub(crate) fn top(key: &str) -> Self {
+        Self {
+            panel: key.to_owned(),
+            item: format!("{key}-item"),
+            divider: format!("{key}-divider"),
+        }
+    }
+
+    pub(crate) fn item(&self, index: usize) -> NodeKey {
+        NodeKey::formatted(format_args!("{}-{index}", self.item))
+    }
+}
+
+/// The box of a menu's items, in the popup layer, where `place` puts it; `decorate` gives each item what it does (the
+/// state of a disabled one blocks its handlers).
+pub(crate) fn panel<Msg: 'static>(
+    cx: &ViewCx,
+    keys: &PanelKeys,
+    items: &[MenuItem],
+    place: impl FnOnce(&mut LayoutStyle),
+    decorate: &mut dyn FnMut(usize, &MenuItem, Element<Msg>) -> Element<Msg>,
+) -> Element<Msg> {
     let veil = cx.theme().optional_color(&token(color::GHOST)).is_some();
     let rows = items.iter().enumerate().flat_map(|(index, item)| {
         let line = (item.divided && index > 0).then(|| {
-            separator(NodeKey::formatted(format_args!("{key}-divider-{index}")).as_str()).map_node(|mut node| {
+            separator(NodeKey::formatted(format_args!("{}-{index}", keys.divider)).as_str()).map_node(|mut node| {
                 node.layout.margin = Edges::symmetric(PADDING, 0.0);
                 node
             })
         });
-        let pick = Arc::clone(on_pick);
         let style = Style {
             radius: Some(token(radius::SM)),
             ..match (veil, item.disabled) {
@@ -134,7 +191,8 @@ pub(crate) fn menu_list<Msg: 'static>(
                 (false, false) => Style::default(),
             }
         };
-        let row = Element::new(NodeKey::formatted(format_args!("{key}-item-{index}")), Role::MenuItem)
+        let item_key = keys.item(index);
+        let row = Element::new(item_key.clone(), Role::MenuItem)
             .named(item.label.clone())
             .state(State {
                 disabled: item.disabled,
@@ -154,51 +212,42 @@ pub(crate) fn menu_list<Msg: 'static>(
             })
             .style(style)
             .child(Element::text(
-                NodeKey::formatted(format_args!("{key}-item-{index}-label")),
+                NodeKey::joined(item_key.as_str(), "-label"),
                 item.label.clone(),
             ))
-            .with_children(item.shortcut.as_ref().map(|keys| {
-                Element::text(
-                    NodeKey::formatted(format_args!("{key}-item-{index}-shortcut")),
-                    keys.clone(),
-                )
-                .style(colored(None, Some(color::ON_SURFACE_MUTED)))
-            }))
-            .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press);
+            .with_children(item.shortcut.as_ref().map(|shortcut| {
+                Element::text(NodeKey::joined(item_key.as_str(), "-shortcut"), shortcut.clone())
+                    .style(colored(None, Some(color::ON_SURFACE_MUTED)))
+            }));
         let row = if item.destructive { row.destructive() } else { row };
+        let row = decorate(index, item, row);
         line.into_iter().chain([row])
     });
+    let rows: Vec<Element<Msg>> = rows.collect();
     let mut style = boxed(color::SURFACE, Some(color::BORDER), radius::SM);
     style.effects.elevation = Some(token(elevation::HIGH));
     style.effects.motion = Some(token(motion::QUICK));
-    let menu = Element::new(key, Role::Menu)
+    let mut layout = LayoutStyle {
+        // As wide as its longest item, and no narrower than a usual menu.
+        min_size: Size {
+            width: Dimension::Px(MIN_WIDTH),
+            height: Dimension::Auto,
+        },
+        direction: FlexDirection::Column,
+        padding: Edges::all(PADDING),
+        // taller than the window, it is cut to the window and the items scroll
+        overflow_y: Overflow::Scroll,
+        ..LayoutStyle::default()
+    };
+    place(&mut layout);
+    let menu = Element::new(keys.panel.as_str(), Role::Menu)
         .layer(Layer::Popup)
-        .layout(LayoutStyle {
-            position: Position::Absolute,
-            inset: Edges {
-                top: Some(at.1),
-                left: Some(at.0),
-                right: None,
-                bottom: None,
-            },
-            // As wide as its longest item, and no narrower than a usual menu.
-            min_size: Size {
-                width: Dimension::Px(MIN_WIDTH),
-                height: Dimension::Auto,
-            },
-            direction: FlexDirection::Column,
-            padding: Edges::all(PADDING),
-            // taller than the window, `kept_in_window` cuts it to the window and the items scroll
-            overflow_y: Overflow::Scroll,
-            ..LayoutStyle::default()
-        })
+        .layout(layout)
         .style(style)
         // The items are the focus targets; the menu only hears what closes it.
         .keeps_focus()
-        // Opened near an edge of the window, it moves in rather than out of sight.
-        .kept_in_window()
         .with_children(rows);
-    match reveal_focused(cx, key, items) {
+    match reveal_focused(cx, keys, items) {
         Some((request, y)) => menu.scroll_to(request, y),
         None => menu,
     }
@@ -206,10 +255,10 @@ pub(crate) fn menu_list<Msg: 'static>(
 
 /// The scroll offset at which the focused item shows whole, asked for again whenever the focus moves to another item,
 /// so Up and Down reach items the window cut off; `None` while no item has focus or before the first layout.
-fn reveal_focused(cx: &ViewCx, key: &str, items: &[MenuItem]) -> Option<(u64, f64)> {
+fn reveal_focused(cx: &ViewCx, keys: &PanelKeys, items: &[MenuItem]) -> Option<(u64, f64)> {
     let focus = cx.focused()?.key;
-    let index =
-        (0..items.len()).find(|index| NodeKey::formatted(format_args!("{key}-item-{index}")).as_str() == focus)?;
+    let index = (0..items.len()).find(|&index| keys.item(index).as_str() == focus)?;
+    let key = keys.panel.as_str();
     let (shown, content) = (cx.viewport(key)?, cx.content(key)?);
     let dividers = items.iter().take(index + 1).skip(1).filter(|item| item.divided).count();
     let start = DIVIDER_SPAN * dividers as f32 + ITEM_HEIGHT * index as f32;

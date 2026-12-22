@@ -22,6 +22,7 @@ mod layout;
 mod list;
 mod menu;
 mod menu_bar;
+mod menu_nested;
 mod pager;
 mod picture;
 mod progress;
@@ -77,6 +78,7 @@ pub use layout::{card, column, grid, group_box, row, row_wrap, separator, spacer
 pub use list::{SelectList, select_list};
 pub use menu::{MenuItem, context_menu};
 pub use menu_bar::{Menu, MenuBarInput, MenuBarState, menu_bar};
+pub use menu_nested::{MenuInput, nested_menu};
 pub use pager::{Pager, pager, pager_pages_key};
 pub use picture::picture_box;
 pub use progress::{indeterminate_bar, progress_bar, spinner};

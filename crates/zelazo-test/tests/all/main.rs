@@ -19,6 +19,7 @@ mod color_picker;
 mod content;
 mod context_menu;
 mod context_menu_long;
+mod context_menu_nested;
 mod control_parts;
 mod control_sizes;
 mod covered;
