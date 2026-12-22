@@ -171,6 +171,8 @@ impl HarnessCore {
         if !self.viewer.as_ref().is_some_and(Viewer::has_changes) {
             return Ok(0);
         }
+        // The frame is made first, with the new pictures in it, so the check of its partial repaint knows they are pending.
+        self.ensure_frame()?;
         // A decoder woken by the take decodes its next frame at the size the frames it gets now are drawn at.
         self.tell_showing();
         let changed = self.viewer.as_ref().map_or_default(Viewer::take_changed);

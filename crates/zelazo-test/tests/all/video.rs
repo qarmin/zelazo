@@ -379,3 +379,18 @@ fn a_frame_drawn_from_other_media_shows_their_video_frames_and_leaves_the_harnes
         "the harness shows the newer frame"
     );
 }
+
+#[test]
+fn a_frame_published_while_the_view_is_rebuilt_is_not_a_repaint_mismatch() {
+    let (mut harness, videos) = wall(Raster::Checked);
+    harness.frame().unwrap();
+    harness.take_video_frames().unwrap();
+    harness.take_damage().unwrap();
+
+    videos.publish("left", grey(90));
+    harness.advance(16);
+    harness.assert_clean();
+    videos.publish("right", grey(10));
+    assert_eq!(harness.take_video_frames().unwrap(), 1);
+    harness.assert_clean();
+}

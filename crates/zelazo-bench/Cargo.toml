@@ -13,7 +13,7 @@ name = "zelazo-bench"
 path = "src/main.rs"
 
 [dependencies]
-imagia = { version = "0.3.0", default-features = false, features = ["jpeg"] }
+imagia = { version = "0.3.0", default-features = false, features = ["std", "jpeg"] }
 serde_json = "1.0.157"
 zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
 zelazo-example-benchmarks = { path = "../../examples/benchmarks" }

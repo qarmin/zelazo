@@ -105,6 +105,10 @@ impl HarnessCore {
         let (Some(previous), Some(changes)) = (previous, changes) else {
             return Ok((Diagnostics::default(), None));
         };
+        // A frame published and not taken yet is in the full render and not in the old pixels, by design.
+        if self.viewer.as_ref().is_some_and(zelazo_video::Viewer::has_changes) {
+            return Ok((Diagnostics::default(), None));
+        }
         let Some(previous_frame) = previous.frame.as_ref() else {
             return Ok((Diagnostics::default(), None));
         };

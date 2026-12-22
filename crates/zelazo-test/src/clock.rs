@@ -59,13 +59,21 @@ impl HarnessCore {
             }
             let delivered = self.settle();
             applied += delivered;
+            self.show_published_video();
             if delivered == 0 && due <= now {
                 break;
             }
         }
         self.runtime.clock().set(target);
         drop(self.fly());
-        applied + self.settle()
+        let applied = applied + self.settle();
+        self.show_published_video();
+        applied
+    }
+
+    /// A window shows the frames the decoders published at every frame; the advancing clock does the same.
+    fn show_published_video(&mut self) {
+        drop(self.take_video_frames());
     }
 
     /// Steps the clock `step_ms` at a time until no glide and no transition wants another frame, at most `limit_ms` of

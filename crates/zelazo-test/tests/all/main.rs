@@ -100,6 +100,7 @@ mod snackbar;
 mod spin;
 mod spin_box;
 mod split;
+mod steps;
 mod subtree_theme;
 mod system_theme;
 mod table;

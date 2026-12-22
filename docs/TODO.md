@@ -99,6 +99,15 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 
 `valgrind --tool=callgrind` works in the container (perf does not): `ZELAZO_RENDERER=cpu xvfb-run -a valgrind --tool=callgrind target/rdebug/benchmarks --seconds 30 --only buttons_spot --csv` in the background, `callgrind_control -z` after about 14 s zeroes the counters so the dump has only the steady state, then `callgrind_annotate --inclusive=yes`. The `rdebug` profile keeps the symbols.
 
+## Perf scenarios
+
+- The control protocol has no right click and no long press: the context menu and a touch hold are only in the harness run of a scenario, the window run cannot reach them. A `button` field for `input` click and a `hold` action (a press, a wait, a release) would close the gap.
+- `capture/frames.jsonl` and `capture/messages.tsv` of a window run are joined to the steps of a script only by the time. A marker (`input` with a label, or a protocol method `mark`) written into both files would let a summary attribute every frame to its step and name the slowest frames by step.
+- `Harness::scenario` or a `Scenario` trait: the groups, phases and the table of phase descriptions are written by hand in each application; a declarative scenario (a list of steps as data) could run both in the harness and through the control socket from one definition, so the window script is not written a second time in Python.
+- Load patterns that every application writes again (a wheel sweep, a pointer walk over rows, a flick with its glide frames, a burst of clicks) could be methods of the harness and actions of the protocol.
+- `perf.sh` takes the profile of samply and the steps separately; a command that names the slowest frame of a window run with its samply stack (`frames.jsonl` plus the profile) would replace reading two files.
+- The window run of a scenario was only checked under Xvfb in one application and on one GPU in another; a phone run (`just android` with a scenario started through the control socket over adb) is not done.
+
 ## Devices
 
 - i.MX8 (GC7000L): not run yet (the test device is not usable); to check wgpu with the Vivante `libEGL` or Vulkan, and whether the full-screen copy of the persistent texture every frame (zelazo-gpu does not use wgpu 31 `present_with_damage` yet, `docs/EXTERNAL_DEPS.md` WG-1) costs more than drawing on a fill-bound GPU.

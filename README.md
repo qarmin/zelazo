@@ -4,14 +4,25 @@ A desktop-first GUI framework in pure Rust, built so that both people and AI age
 
 Licensed under MIT OR Apache-2.0.
 
+## Principles
+
+- **Built for AI debugging as much as for people:** every frame is a typed tree with stable keys that can be read, driven and screenshotted without a human.
+- **Tests are a first-class citizen:** the framework supports and encourages many kinds of tests and full-application scenarios that also measure performance.
+- **Deterministic:** the CPU renderer is the reference; the same input gives the same pixels and the GPU is verified against it.
+- **Strongly typed:** enums, constants and typed keys instead of magic strings and integers; problems are diagnostics, not panics.
+- **Cheap to run and to build:** idle draws nothing, frames are incremental, pure Rust with small crates.
+
+`docs/BEST_PRACTICES.md` section 1 lists these as short points an application can copy and track.
+
 ## What it is good at
 
-- **AI-drivable and testable UI.** Every frame is a typed tree of nodes with stable keys. A running application can be inspected and driven over a JSON-RPC / MCP control protocol (`tree`, `find`, `click`, `type`, `diff`, `wait`, screenshots), and the same operations are available to tests through a headless harness. `docs/DEBUGGING.md` describes the loop.
-- **Deterministic rendering.** The CPU renderer is the reference: screenshots are identical on x86_64 and aarch64, and the GPU renderer is verified against it. Golden screenshots, structural tree diffs and a screen comparison server (`tools/data_storer`) catch regressions.
+- **AI debuggable UI.** A running application can be inspected and driven over a JSON-RPC / MCP control protocol (`tree`, `find`, `click`, `type`, `diff`, `wait`, screenshots) and every frame reports its stage times, so an agent finds a bug or a slow step from data instead of guessing. The same operations are available to tests through a headless harness. `docs/DEBUGGING.md` describes the loop.
+- **Many kinds of tests and scenarios.** Harness tests of interactions, golden screenshots, structural tree diffs, an explorer and a monkey that click through the application, a mock version of an application with generated data, and full-application scenarios that walk through every screen like a user and record the time and frame stages of each step (`zelazo::test::StepRecorder`, `tools/perf`). A screen comparison server (`tools/data_storer`) keeps the baselines. See `docs/WORKFLOW.md`.
+- **Deterministic rendering.** The CPU renderer is the reference: screenshots are identical on x86_64 and aarch64, and the GPU renderer is verified against it.
 - **Diagnostics instead of panics.** Layout overflow, missing glyphs, wrong theme tokens, unnamed clickable nodes and similar problems are reported as coded diagnostics; a warning in a test is an error.
 - **Fast iteration.** Small crates with a strict edit-rebuild budget, hot reload of the view, a mock mode for screens without services.
-- **Low resource use.** An idle window draws nothing: 0 frames and about 0% CPU (no polling, no repaint timers), and a static screen of a real application stays at 0%. Frames are incremental, so a small change costs a small repaint instead of a whole page. A real touch application takes 35-40 MiB of RAM and a `cpu` (software) path takes 25-40 MiB on a Cortex-A9 class device, with no GPU needed; it runs on a weak GPU through glow (OpenGL ES 2 or 3) as well as wgpu. A frame limit and a render thread keep the UI thread free. Numbers and their conditions are in `docs/results/PERFORMANCE_ANALYSIS.md`.
-- **Heavy content.** Virtualized lists and tables with huge row counts, a code editor for large files, multiple video streams with YUV conversion on the GPU, incremental frames (only changed nodes are laid out, painted and uploaded), idle windows draw nothing.
+- **Low resource use.** An idle window draws nothing (0 frames) and frames are incremental, so a small change costs a small repaint. It runs without a GPU, and on a weak one through glow (OpenGL ES 2 or 3). Numbers and their conditions are in `docs/results/PERFORMANCE_ANALYSIS.md`.
+- **Heavy content.** Virtualized lists and tables with huge row counts, a code editor for large files, multiple video streams with YUV conversion on the GPU.
 - **Pixel-exact styling** when porting an existing design: literal borders, corners, dashes, text boxes with alignment and ellipsis, SVG assets.
 - **Simple cross-builds.** Pure Rust, no C++ toolchain; aarch64 Linux and Windows are checked from Linux.
 
@@ -33,7 +44,6 @@ A rough summary; measurements, code size, ecosystem, licensing and AI work are c
 | iced | Elm (state, update, view) | larger community, COSMIC desktop behind it | same Elm model plus a richer widget set (tables, dock, charts, editors), AccessKit, AI control protocol, pixel-exact styling |
 | Slint | declarative `.slint` DSL with Rust glue | most widgets out of the box, compiler for the DSL, live preview, embedded targets, commercial support | everything is plain Rust (no second language), huge lists and editors, video, deterministic testing harness |
 | gpui (Zed) | entities plus elements styled like Tailwind | proven in a large editor, fast GPU renderer | headless tests and screenshots, a CPU reference renderer, IME and text input that work, AccessKit |
-| Qt / Svelte + Tauri | QML + C++, or HTML/CSS in a WebView | huge ecosystems, designers, documentation | single pure Rust binary, no WebView or C++ toolchain, predictable memory and frame times |
 
 ## Quick start
 

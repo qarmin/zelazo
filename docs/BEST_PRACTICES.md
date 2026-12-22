@@ -1,16 +1,82 @@
 # Best practices: how to build an application on zelazo
 
-The recommended way of building an application, for people and for agents writing code in it. It does not repeat the details of the neighbours: `DEBUGGING.md` has the switches, `DEBUGGING.md` the comparison tooling. Sections 9 and 10 hold the application structure and the day to day practice. This file says what to choose and in which order, so that every application ends up looking the same and an agent that has never seen it knows where things are. Copy the "Rules for agents" section into the `CLAUDE.md` of the application.
+The recommended way of building an application, for people and for agents writing code in it. It does not repeat the details of the neighbours: `DEBUGGING.md` has the switches and the comparison tooling. Sections 9 and 10 hold the application structure and the day to day practice. This file says what to choose and in which order, so that every application ends up looking the same and an agent that has never seen it knows where things are. Copy the "Rules for agents" section into the `CLAUDE.md` of the application.
 
 ## 1. Principles
 
-1. **The view is a function of the state.** A click is a message, only `update` changes anything. No state is hidden in widgets or in statics.
-2. **Everything is addressable.** Every node has a stable key (a constant, see section 5), a role and a name. What an agent can find, a test can find.
-3. **A screen is data.** Every state worth looking at has an id in a registry (`--screen <id>`) and runs on placeholder data, so one id is one screenshot, one tree and one row of the comparison.
-4. **The real world is behind a trait.** The GUI never calls a service, the disk, the network or the system. It reads a snapshot and sends intents (`BEST_PRACTICES.md`), so a mock can take the place of the machine.
-5. **Safe by default for the one who experiments.** The mock build cannot change anything outside its own process, so a person or an agent may click everything, including delete (section 4).
-6. **Problems are `Diagnostic`s, not panics.** Tests treat a warning as an error; fix the cause, and use `allow(Code::...)` only with a reason.
-7. **Cheap to build.** Take only the features the application uses (section 2) and keep `just lint` as the only check after a change.
+A list of short points; an application that wants to track them copies it into its own `CLAUDE.md` or `docs/` and marks what is done. One line each; the link after it says how, and where to look at a working implementation.
+
+### The reference application
+
+Every point below that says "see" points at real code in one place, so that a person or an agent can open it and copy the shape: **[`examples/settings`](../examples/settings)**, a small application that has every layer of the list (a service trait with a mock profile, a typed `Msg` and `update`, a screen registry, translations, a `justfile`, and tests of every kind). Run it with `just examples/run settings`, a screen of it with `just examples/run settings --screen <id> --png tmp/out.png`.
+
+| What | Where in `examples/settings` |
+| --- | --- |
+| state, `Msg`, `update`, `view` | [`src/app.rs`](../examples/settings/src/app.rs) |
+| the service behind a type, with latency and failures | [`src/service.rs`](../examples/settings/src/service.rs) (`--latency`, `--fail-rate`) |
+| screen registry, every state with an id | [`src/screens.rs`](../examples/settings/src/screens.rs) |
+| command line through `cli::Common` | [`src/cli.rs`](../examples/settings/src/cli.rs) |
+| translations, ids as generated constants | [`src/tr.rs`](../examples/settings/src/tr.rs), [`locales/`](../examples/settings/locales), [`build.rs`](../examples/settings/build.rs) |
+| interaction, golden, locale and mock-profile tests | [`tests/settings.rs`](../examples/settings/tests/settings.rs) |
+| explorer and monkey runs | [`tests/explore.rs`](../examples/settings/tests/explore.rs), [`tests/monkey.rs`](../examples/settings/tests/monkey.rs) |
+| real-window and GPU checks | [`tests/gpu.rs`](../examples/settings/tests/gpu.rs), [`tests/gl.rs`](../examples/settings/tests/gl.rs) |
+| the control protocol server | [`tests/serve.rs`](../examples/settings/tests/serve.rs) |
+| `justfile` | [`justfile`](../examples/settings/justfile) |
+
+What `settings` does not show has a second reference: `examples/dashboard` (a mock backend with a scenario file), `examples/log_viewer` and `examples/file_table` (virtualized lists over many rows), `examples/benchmarks` (`ViewCx::memo`), `examples/decoder_pool` and `examples/camera_wall` (many video streams). The full list is `just examples/list`.
+
+### Architecture
+
+- The view is a function of the state: a click is a message, only `update` changes anything, no state hides in widgets or statics. See `Msg` and `update` in [`app.rs`](../examples/settings/src/app.rs); [section 10](#10-day-to-day-state-messages-view-input), "The model: state, message, view".
+- The real world (services, disk, network, system) is behind a trait; the GUI reads a snapshot and sends intents. See [`service.rs`](../examples/settings/src/service.rs) and [section 9](#9-application-structure-many-crates-logic-separate-from-the-gui), "The seam: snapshot and intents".
+- Logic lives in crates without the GUI; the GUI crate only maps snapshots to views and events to intents. See [section 9](#9-application-structure-many-crates-logic-separate-from-the-gui), "Layers".
+- Strong types instead of magic values: enums for every state, mode, tool, column and choice; no strings or integers that stand for a variant, no `match` on a string literal. See `Page` and `Msg` in [`app.rs`](../examples/settings/src/app.rs) and the `Flag` enum in [`cli.rs`](../examples/settings/src/cli.rs); [section 6](#6-code-style).
+- Keys, ids, names and settings keys are constants, not repeated literals; numbers with a meaning have a named constant. See [section 6](#6-code-style), "Typed, not stringly", and [`DECISIONS.md`](DECISIONS.md).
+- Errors are values shown to the user (a message, a diagnostic), not `unwrap` or a panic; `unwrap` only in tests. See `CliError` in [`cli.rs`](../examples/settings/src/cli.rs) and the failing save in [`tests/settings.rs`](../examples/settings/tests/settings.rs) (`a_failing_save_shows_the_error_and_a_retry_may_succeed`).
+- Every text the user sees goes through the translation layer; no hard-coded UI strings. See [`tr.rs`](../examples/settings/src/tr.rs) and [`locales/`](../examples/settings/locales), where the ids become Rust constants so that a misspelled id does not compile ([`build.rs`](../examples/settings/build.rs)).
+
+### Addressability and debugging
+
+- Every node has a stable key, a role and a name; what an agent can find, a test can find. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and the stable-names test `every_screen_state_renders_cleanly_in_every_built_in_theme_under_stable_names` in [`tests/settings.rs`](../examples/settings/tests/settings.rs).
+- A screen is data: every state worth looking at has an id in a registry (`--screen <id>`) and runs on placeholder data. See [`screens.rs`](../examples/settings/src/screens.rs) and [section 9](#9-application-structure-many-crates-logic-separate-from-the-gui), "The screen registry".
+- The application starts with `--control`, `--screen`, `--png` and `--stdio` through `cli::Common`, and `just shot` works. See [`cli.rs`](../examples/settings/src/cli.rs), [`tests/serve.rs`](../examples/settings/tests/serve.rs) and [`PROTOCOL.md`](PROTOCOL.md).
+- Problems are `Diagnostic`s, not panics; tests treat a warning as an error, `allow(Code::...)` only with a reason. See [`DEBUGGING.md`](DEBUGGING.md), section 1.
+- The application can be debugged without a human: an agent can start it, read the tree and the frame numbers, click, and take a screenshot. See [`DEBUGGING.md`](DEBUGGING.md), [section 2](#2-dependencies-and-features) and the agent path in it.
+
+### Mock and safety
+
+- A mock version of the application exists (`--mock`): the same screens over a fake backend with a delay profile, no access to anything outside its process. See [section 4](#4-two-applications-from-one-code-real-and-mock); the request-style profile is [`service.rs`](../examples/settings/src/service.rs), the scenario-driven one is `examples/dashboard` (`src/mock.rs`, `scenarios/overload.json`).
+- In the mock every button works, including delete, so a person or an agent may click everything. See [section 4](#4-two-applications-from-one-code-real-and-mock).
+- The mock can produce many results (hundreds of thousands, millions) so the performance scenarios have something to scroll and sort. See `examples/file_table/src/scan.rs` and `examples/log_viewer/src/feed.rs`.
+
+### Tests and scenarios
+
+- Tests of different kinds exist: unit tests of the logic, harness tests of interactions, golden screenshots, tree diffs, an explorer or monkey run, a real-backend test. Each kind has a file in [`examples/settings/tests/`](../examples/settings/tests) (table above); [section 7](#7-tests-and-screens-how-to-verify-a-gui) explains how to choose.
+- Scenario tests walk through the whole application like a user (every screen, tool, popup, a long list scroll, sort, select, delete) and fail on a diagnostic or a wrong result. See `exploring_from_every_registered_screen_state_finds_no_problem` in [`tests/explore.rs`](../examples/settings/tests/explore.rs) and `examples/dashboard/tests`.
+- The same scenarios measure performance: every step is timed with its frame stages (`zelazo::test::StepRecorder`, `tools/perf`), the slowest steps are listed and a run can be compared with an earlier one. See [`WORKFLOW.md`](WORKFLOW.md), "Perf scenarios", and [`crates/zelazo-test/src/steps.rs`](../crates/zelazo-test/src/steps.rs).
+- A new slow interaction found by a person becomes a new step of the scenario, so it stays measured. See [`WORKFLOW.md`](WORKFLOW.md), "Perf scenarios".
+- Every screen is run in every theme and in the languages that matter (also the widest and the one with a different script) and its screenshot is compared. See `every_state_is_clean_in_english_and_in_the_longer_pseudo_locale` in [`tests/settings.rs`](../examples/settings/tests/settings.rs) and [`DEBUGGING.md`](DEBUGGING.md), "Two versions of the same code (`just screens`)".
+- Real-window checks exist for what the harness cannot show (the window, the GPU renderer, input from the system). See [`tests/gpu.rs`](../examples/settings/tests/gpu.rs), `just test-window` and [section 7](#7-tests-and-screens-how-to-verify-a-gui).
+
+### Presentations, films and other things an agent can produce
+
+- A film (MP4) of the application is made from a TOML script by `--film`, which every application on `cli::Common` takes; a user asks the agent "make a film of how X works" and the agent writes the script, checks it with `--film-check` (seconds, no frame drawn), looks at chosen moments with `--film-frames` and makes the film last. The working example is [`examples/editor/films/typing.toml`](../examples/editor/films/typing.toml): `just examples/run editor --film examples/editor/films/typing.toml` writes `tmp/films/typing/typing.mp4` (needs `ffmpeg` on `PATH`). The generic actions (`caption`, `press`, `type`, `scroll`) need no code, because they drive the application by node key; an application only adds a `Production` for what a user cannot do (events of a fake service, several designs side by side). The wiring is one line in the application's `cli.rs`: `Mode::Film(request) => cli::film_plain(build, &request)` ([`examples/editor/src/cli.rs`](../examples/editor/src/cli.rs)), or `cli::film(&Films, &request)` with a `Production`. The script format, variants, `crop`, `grid` layout and the limits are in [`FILMS.md`](FILMS.md); `just films_upload` sends the films to data_storer to be played in the browser.
+- Because the script addresses nodes by key, the keys of section "Addressability" are what makes a film possible: an application with stable keys needs no extra work for a presentation.
+- Pictures for documentation and for a presentation come from `--screen <id> --png FILE` (any theme, locale and scale) and `--film-frames`; never a hand-made screenshot of a window.
+- Motion can be inspected without a video: `--poses` and `--tape` (`TapeRequest`, see the usage text of [`examples/settings/src/cli.rs`](../examples/settings/src/cli.rs)) write the frames of an animation or a scripted session.
+- End-to-end scenarios as data: a JSON file of protocol calls with expected answers, run in parallel with `just e2e` ([`tools/e2e/scenarios`](../tools/e2e/scenarios), for example `settings_screens.json`); this is the cheapest way to give an agent a regression check that is not Rust.
+- Screens compared between two versions of the code and shown side by side in the browser: `just screens` ([`DEBUGGING.md`](DEBUGGING.md), "Two versions of the same code").
+- Hot reload while an agent edits: `just examples/dev <name>` rebuilds and restarts the window in the state it had.
+- A new application gets all of the above by taking `cli::Common` and writing a `justfile` with `run`, `shot` and a film recipe (section 5); an agent should be told about them in the application's `CLAUDE.md` (section 8, "Rules for agents").
+
+### Resources and build
+
+- Idle draws nothing: no timers or polling that repaint a static screen (0 frames when nothing changes). See [`DEBUGGING.md`](DEBUGGING.md) (frame numbers) and [`DECISIONS.md`](DECISIONS.md).
+- Long lists and tables are virtualized and subtrees that do not change are memoized (`ViewCx::memo`). See `examples/log_viewer/src/lib.rs`, `examples/file_table`, `examples/benchmarks/src/cases.rs` and [section 10](#10-day-to-day-state-messages-view-input).
+- Heavy work (scans, decoding, I/O) runs off the UI thread and reports progress as messages. See `Task::run` and `Task::after` in [`app.rs`](../examples/settings/src/app.rs), `examples/file_table/src/scan.rs` and `examples/decoder_pool/src/decoder.rs`.
+- Only the features the application uses are enabled and `just lint` is the single check after a change. See [section 2](#2-dependencies-and-features) and [`Cargo.toml`](../examples/settings/Cargo.toml).
+- The `justfile` has the common vocabulary (`lint`, `test`, `fix`, `run`, `shot`) and long recipes write their duration to a log. See [section 5](#5-the-justfile-one-vocabulary-for-every-project) and [`justfile`](../examples/settings/justfile).
+- The application runs and is tested on the weakest target it promises. See [section 10](#10-day-to-day-state-messages-view-input), "On a weak device".
 
 ## 2. Dependencies and features
 
@@ -116,6 +182,8 @@ Order of work for a change in a screen, cheapest first:
 5. **Compare with the previous version with data_storer**: `just screens`. It renders the screens of the base branch and of the working tree, uploads both and gets back a pixel comparison, a tree comparison (a node moved, a text changed), the frame numbers and the animation tapes. Run it before a merge and attach the link to the merge request. A difference with no intention behind it is a regression; an intended one is described in the commit. `data_storer` is found through `DATA_STORER` (host and port), otherwise `127.0.0.1:8787` and the docker gateway; the address is never written into the repository. When there is no server, `just compare_screens REF` leaves the same report locally in `tmp/visual/compare/`.
 6. **The window on a device or under Xvfb** only when asked: `just test-window`, `just test-aarch64`.
 
+7. **A full scenario with the numbers** (`StepRecorder`, `tools/perf`, `docs/WORKFLOW.md` "Perf scenarios"): every application has an automatic walk through all its screens on the mock with large data (`just perf`, and `just perf-window` for the real window), which writes the time of every step with the stages of its frame. It needs nothing from the user, so it runs in a loop of an agent or in the night, and it finds what a small list never shows (a blocking sort, a per-frame scan of a long list, a layout of a huge tree). Add a step whenever a slow interaction is found.
+
 A test that waits for real time is a test that is wrong: use the application clock. A test that touches the user's files, configuration or clipboard is wrong too: set `XDG_CONFIG_HOME` to a temporary directory and `ZELAZO_PLATFORM=memory`. Explorer and monkey runs press Delete on focused nodes, so an application that works on real files needs a guard (a path outside the test directory is refused in `cfg(test)`).
 
 A bug is fixed with a test that fails first: reproduce it as a scenario, a screen id or a harness test, then fix.
@@ -135,7 +203,9 @@ An agent drives the application through the protocol (`--stdio` or `--mcp`, `AGE
 - After every change run `just lint` and nothing more. Run a single crate's tests when behavior changed; the full suite, `just check`, cross builds and window tests only when the user asks.
 - Run and try the application with `just run-mock`, never the real one, unless the task is about the real service.
 - A new screen state gets a registry id, a test over the fake backend, and a pass of the explorer. A new widget state gets a screen for it.
+- Keep a full perf scenario (`just perf`, `examples/perf_scenarios.rs`: every screen on the mock with large data, wheel, pointer walk, clicks, menus, popups, select, sort, delete) and read its summary after a change that could touch a long list, the layout or the update loop; a slow interaction found by hand becomes a step of it.
 - Keys, ids and options are constants and enums; no `match` on a string literal.
+- When the user asks for a film, a presentation or pictures of a behavior, read `docs/FILMS.md`, copy `examples/editor/films/typing.toml`, write the script in `films/`, check it with `--film-check`, look at it with `--film-frames`, then make it with `--film`; output goes to `tmp/films/`.
 - A problem in an external dependency or tool goes into `EXTERNAL_DEPS.md` immediately (project and version, where to report, what is wrong, a minimal example or the place of the workaround); never report upstream without being asked.
 - Commit locally after each finished unit of work with a green `just lint`; never push or open merge requests without being asked.
 - Do not hard-wrap prose, do not add comments that restate the code, use only the plain hyphen.

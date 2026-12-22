@@ -351,7 +351,14 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         EventKind::Submit => matches!(role, Role::TextInput | Role::TextArea | Role::ComboBox),
         EventKind::Scroll => matches!(
             role,
-            Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas | Role::TabList
+            Role::ScrollView
+                | Role::List
+                | Role::Table
+                | Role::Tree
+                | Role::TextArea
+                | Role::Canvas
+                | Role::TabList
+                | Role::Slider
         ),
         EventKind::Visible => matches!(role, Role::List | Role::Table),
         EventKind::TextMenu => matches!(role, Role::TextInput | Role::TextArea),
@@ -415,6 +422,10 @@ mod tests {
         assert!(role_accepts(Role::TextInput, EventKind::Submit));
         assert!(!role_accepts(Role::Checkbox, EventKind::Submit));
         assert!(role_accepts(Role::ScrollView, EventKind::Scroll));
+        assert!(
+            role_accepts(Role::Slider, EventKind::Scroll),
+            "a scrub bar takes the wheel"
+        );
         assert!(!role_accepts(Role::Button, EventKind::Scroll));
     }
 }
