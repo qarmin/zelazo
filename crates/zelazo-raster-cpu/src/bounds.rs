@@ -31,7 +31,7 @@ fn may_reach(reach: [f32; 4], [left, top, right, bottom]: [f32; 4]) -> bool {
 
 struct Kept {
     bounds: Option<Rect>,
-    /// Where it paints every pixel with one opaque colour (a fill without rounded corners, cut by its clip), as the
+    /// Where it paints every pixel with one opaque colour (a fill without rounded corners, cut by its clip and the corners of a rounded one), as the
     /// left, top, right and bottom edges, each taken from the rect or the clip as they are.
     covers: Option<[f32; 4]>,
 }
@@ -41,11 +41,13 @@ impl Kept {
         let covers = match command.op {
             Op::Fill { rect, radii, color } if color.a == u8::MAX && radii.is_square() => {
                 let clip = command.clip.unwrap_or(rect);
+                // A rounded clip leaves its corners out; what is that far inside the clip's edges is never in one.
+                let inset = command.clip_radii.array().into_iter().fold(0.0, f32::max);
                 Some([
-                    rect.x.max(clip.x),
-                    rect.y.max(clip.y),
-                    rect.right().min(clip.right()),
-                    rect.bottom().min(clip.bottom()),
+                    rect.x.max(clip.x) + inset,
+                    rect.y.max(clip.y) + inset,
+                    rect.right().min(clip.right()) - inset,
+                    rect.bottom().min(clip.bottom()) - inset,
                 ])
             }
             _ => None,
