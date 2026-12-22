@@ -30,6 +30,7 @@ mod capture;
 mod cursor;
 mod events;
 mod extra;
+mod idle_trim;
 mod input;
 mod made;
 mod memory_check;
@@ -143,6 +144,7 @@ struct Handler<A: App> {
     pacing: pacing::Pacing,
     visibility: visibility::Visibility,
     memory_check: Option<memory_check::MemoryCheck>,
+    idle_trim: idle_trim::IdleTrim,
     /// The window the fields above belong to, and the other open windows.
     place_id: zelazo_ir::WindowId,
     places: Vec<extra::Place>,
@@ -593,6 +595,7 @@ impl Shell {
             pacing,
             visibility: visibility::Visibility::default(),
             memory_check,
+            idle_trim: idle_trim::IdleTrim::default(),
             gfx: None,
             surface_released: false,
             #[cfg(feature = "accessibility")]
@@ -655,6 +658,7 @@ where
     shell.warm_up(options.renderer);
     let executor = ThreadPool::with_default_threads(Some(&shell.waker()));
     let mut runtime = Runtime::new(app, Box::new(executor), Clock::default());
+    runtime.keep_log(zelazo_app::message_log_wanted(options.control.is_some()));
     // Built once more when the window runs, not after each step of setting it up (see `Runtime::defer_views`).
     runtime.defer_views();
     shell.run(prepare(Harness::with_runtime(runtime)), options)

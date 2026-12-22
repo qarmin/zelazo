@@ -3,6 +3,19 @@ use zelazo_ir::{EventKind, NodeKey};
 
 pub const LOG_FORMAT: u32 = 1;
 
+/// `1` keeps the message log of a window, `0` drops it even with a control socket.
+pub const MESSAGE_LOG_ENV: &str = "ZELAZO_MESSAGE_LOG";
+
+/// Whether a window keeps its message log: when something can ask for it (`debugged`, a control socket) unless
+/// [`MESSAGE_LOG_ENV`] says otherwise. A test harness always keeps it.
+pub fn message_log_wanted(debugged: bool) -> bool {
+    match std::env::var(MESSAGE_LOG_ENV).as_deref() {
+        Ok("1") => true,
+        Ok("0") => false,
+        _ => debugged,
+    }
+}
+
 /// Why a message entered `update`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

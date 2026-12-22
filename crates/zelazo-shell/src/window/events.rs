@@ -121,6 +121,10 @@ impl<A: App> Handler<A> {
         };
         event_loop.set_control_flow(flow);
         self.request_frame_if_needed();
+        if self.place_id == zelazo_ir::WindowId::MAIN && !self.frame_coming() {
+            let updates = self.session.harness().runtime().updates();
+            self.idle_trim.idle(updates);
+        }
     }
 
     pub(super) fn shell_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {

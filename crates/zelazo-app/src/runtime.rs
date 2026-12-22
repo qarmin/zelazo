@@ -109,6 +109,10 @@ pub struct Runtime<A: App> {
     executor: Box<dyn Executor<A::Msg>>,
     ui: UiStore,
     log: MessageLog<A::Msg>,
+    /// Off in a window nobody debugs: the log holds every message for good, a listing of 100k files with each
+    /// refresh, and its clones keep the application from taking a message's `Arc` back without a copy.
+    keep_log: bool,
+    updates: u64,
     clock: Clock,
     cx: ViewCx,
     platform: Box<dyn Platform>,
@@ -202,6 +206,8 @@ impl<A: App> Runtime<A> {
             executor,
             ui: UiStore::default(),
             log: MessageLog::default(),
+            keep_log: true,
+            updates: 0,
             clock,
             cx: ViewCx::default(),
             platform: Box::new(MemoryPlatform::default()),
@@ -405,6 +411,23 @@ impl<A: App> Runtime<A> {
 
     pub fn log(&self) -> &MessageLog<A::Msg> {
         &self.log
+    }
+
+    /// Whether messages go to the replayable log (on unless turned off); turning it off forgets the messages kept.
+    pub fn keep_log(&mut self, keep: bool) {
+        self.keep_log = keep;
+        if !keep {
+            self.log = MessageLog::default();
+        }
+    }
+
+    pub fn keeps_log(&self) -> bool {
+        self.keep_log
+    }
+
+    /// Messages the application took in `update` since it started, kept or not in the log.
+    pub fn updates(&self) -> u64 {
+        self.updates
     }
 
     pub fn clock(&self) -> &Clock {

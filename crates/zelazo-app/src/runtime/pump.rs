@@ -104,7 +104,10 @@ impl<A: App> Runtime<A> {
 
     /// Updates the application without building its view; returns the theme an effect asked for.
     pub(super) fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
-        self.log.push(self.clock.now_ms(), source, msg.clone());
+        self.updates += 1;
+        if self.keep_log {
+            self.log.push(self.clock.now_ms(), source, msg.clone());
+        }
         let task = crate::hot::update(&mut self.app, msg);
         self.run_task(task)
     }

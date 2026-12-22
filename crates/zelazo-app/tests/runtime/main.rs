@@ -425,3 +425,16 @@ mod timers {
         assert_eq!(runtime.app().searched, [7]);
     }
 }
+
+#[test]
+fn a_runtime_without_a_log_keeps_no_messages() {
+    let mut runtime = Runtime::with_inline_executor(Demo::default());
+    assert!(runtime.keeps_log());
+    runtime.dispatch(&key("inc"), &EventData::Press).unwrap();
+    assert_eq!(runtime.log().len(), 1);
+    runtime.keep_log(false);
+    assert!(runtime.log().is_empty(), "turning it off forgets what was kept");
+    runtime.dispatch(&key("inc"), &EventData::Press).unwrap();
+    assert_eq!(runtime.app().count, 2);
+    assert!(runtime.log().is_empty());
+}

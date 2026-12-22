@@ -5306,6 +5306,7 @@ dependencies = [
  "futures-lite",
  "jni-high",
  "js-sys",
+ "libc",
  "log",
  "serde",
  "serde_json",

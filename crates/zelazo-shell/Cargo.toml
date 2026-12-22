@@ -71,6 +71,7 @@ zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 # The desktop's settings portal is D-Bus, read only on Linux (`preferences.rs`).
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-lite = { version = "2.7.0", default-features = false, optional = true }
+libc = "0.2.192"
 wayland-backend = { version = "0.3.17", features = ["client_system"], optional = true }
 wayland-client = { version = "0.31.15", optional = true }
 zbus = { version = "6.8.0", default-features = false, features = ["default-rt", "proxy"], optional = true }

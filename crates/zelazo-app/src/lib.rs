@@ -36,7 +36,9 @@ pub use event::{
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
 pub use handlers::Handlers;
 pub use inbox::{Inbox, Sender};
-pub use log::{LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MessageLog, Source};
+pub use log::{
+    LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,
+};
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
 pub use platform::{Haptic, MemoryPlatform, Os, Platform, Sound};
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
