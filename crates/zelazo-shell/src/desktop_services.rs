@@ -11,6 +11,7 @@ use zelazo_app::Sound;
 const SOUND_THEME_DIRECTORY: &str = "/usr/share/sounds/freedesktop/stereo";
 const SOUND_EXTENSION: &str = "oga";
 
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
 const DEFAULT_APP_NAME: &str = "zelazo";
 
 /// Who a notification comes from.
@@ -23,6 +24,7 @@ pub struct NotifySender {
 }
 
 impl NotifySender {
+    #[cfg(not(any(target_os = "android", target_family = "wasm")))]
     fn notify_send_args(&self, title: &str, body: &str) -> Vec<String> {
         let name = self.name.as_deref().unwrap_or(DEFAULT_APP_NAME);
         let mut args = vec![format!("--app-name={name}")];

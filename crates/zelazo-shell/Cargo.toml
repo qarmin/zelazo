@@ -78,7 +78,7 @@ zbus = { version = "6.8.0", default-features = false, features = ["default-rt", 
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = "0.15.1"
-jni-high = { version = "0.2.0", features = ["native-activity"] }
+jni-high = { version = "0.3.0", features = ["native-activity"] }
 
 # Android has no arboard backend; the clipboard feature is a no-op there and copy and paste stay inside the process.
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]

@@ -69,7 +69,7 @@ zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 zelazo-widgets = { path = "../zelazo-widgets", version = "0.1.0" }
 
 [target.'cfg(target_os = "android")'.dependencies]
-jni-high = { version = "0.2.0", features = ["native-activity"], optional = true }
+jni-high = { version = "0.3.0", features = ["native-activity"], optional = true }
 
 [lints]
 workspace = true

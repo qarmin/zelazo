@@ -4,35 +4,17 @@ A desktop-first GUI framework in pure Rust, built so that both people and AI age
 
 Licensed under MIT OR Apache-2.0.
 
-## Principles
+## Strengths
 
-- **Built for AI debugging as much as for people:** every frame is a typed tree with stable keys that can be read, driven and screenshotted without a human.
-- **Tests are a first-class citizen:** the framework supports and encourages many kinds of tests and full-application scenarios that also measure performance.
-- **Deterministic:** the CPU renderer is the reference; the same input gives the same pixels and the GPU is verified against it.
-- **Strongly typed:** enums, constants and typed keys instead of magic strings and integers; problems are diagnostics, not panics.
-- **Cheap to run and to build:** idle draws nothing, frames are incremental, pure Rust with small crates.
+- **Built for AI debugging as much as for people:** every frame is a typed tree with stable keys; a running app is read, driven and screenshotted over JSON-RPC / MCP (`tree`, `find`, `click`, `diff`, `wait`) and reports stage times (`docs/DEBUGGING.md`).
+- **Tests are first-class:** harness, golden screenshots, tree diffs, explorer, monkey, mock mode and full-application scenarios that also measure performance (`docs/WORKFLOW.md`).
+- **Deterministic:** the CPU renderer is the reference, identical on x86_64 and aarch64; the GPU is verified against it.
+- **Strongly typed:** enums, constants and typed keys instead of magic strings; problems are coded diagnostics, not panics, and a warning in a test is an error.
+- **Cheap to run and to build:** idle draws nothing, frames are incremental, small pure Rust crates, hot reload, no GPU required (glow for weak ones); numbers in `docs/results/PERFORMANCE_ANALYSIS.md`.
+- **Heavy content:** virtualized lists and tables, a code editor for large files, many video streams with YUV conversion on the GPU.
+- **Pixel-exact styling** for ported designs and **simple cross-builds** (aarch64 Linux and Windows checked from Linux).
 
-`docs/BEST_PRACTICES.md` section 1 lists these as short points an application can copy and track.
-
-## What it is good at
-
-- **AI debuggable UI.** A running application can be inspected and driven over a JSON-RPC / MCP control protocol (`tree`, `find`, `click`, `type`, `diff`, `wait`, screenshots) and every frame reports its stage times, so an agent finds a bug or a slow step from data instead of guessing. The same operations are available to tests through a headless harness. `docs/DEBUGGING.md` describes the loop.
-- **Many kinds of tests and scenarios.** Harness tests of interactions, golden screenshots, structural tree diffs, an explorer and a monkey that click through the application, a mock version of an application with generated data, and full-application scenarios that walk through every screen like a user and record the time and frame stages of each step (`zelazo::test::StepRecorder`, `tools/perf`). A screen comparison server (`tools/data_storer`) keeps the baselines. See `docs/WORKFLOW.md`.
-- **Deterministic rendering.** The CPU renderer is the reference: screenshots are identical on x86_64 and aarch64, and the GPU renderer is verified against it.
-- **Diagnostics instead of panics.** Layout overflow, missing glyphs, wrong theme tokens, unnamed clickable nodes and similar problems are reported as coded diagnostics; a warning in a test is an error.
-- **Fast iteration.** Small crates with a strict edit-rebuild budget, hot reload of the view, a mock mode for screens without services.
-- **Low resource use.** An idle window draws nothing (0 frames) and frames are incremental, so a small change costs a small repaint. It runs without a GPU, and on a weak one through glow (OpenGL ES 2 or 3). Numbers and their conditions are in `docs/results/PERFORMANCE_ANALYSIS.md`.
-- **Heavy content.** Virtualized lists and tables with huge row counts, a code editor for large files, multiple video streams with YUV conversion on the GPU.
-- **Pixel-exact styling** when porting an existing design: literal borders, corners, dashes, text boxes with alignment and ellipsis, SVG assets.
-- **Simple cross-builds.** Pure Rust, no C++ toolchain; aarch64 Linux and Windows are checked from Linux.
-
-## Limitations
-
-- Young and maintained by one person; APIs change, there is no external user base yet.
-- A smaller widget set than Slint or Qt, no visual designer, no ecosystem of third-party components.
-- Linux is the tested platform; Windows is only cross-checked and macOS is untested. A browser page (wasm32, wgpu on WebGPU or WebGL 2 or the CPU renderer on a canvas, `just web-test`) and Android work as a base.
-- Input methods (IME) are tested only with synthetic input, not yet with ibus or fcitx.
-- Building the view for thousands of widgets is costly without `ViewCx::memo`.
+`docs/BEST_PRACTICES.md` section 1 lists the principles as short points an application can copy and track.
 
 ## Compared with other toolkits
 

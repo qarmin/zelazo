@@ -46,7 +46,8 @@ class Window:
         try:
             answer = json.loads(self.reader.readline())
         except TimeoutError as error:
-            raise StuckError(f"no answer to {method} {params} for {STEP_TIMEOUT_SECONDS} s") from error
+            message = f"no answer to {method} {params} for {STEP_TIMEOUT_SECONDS} s"
+            raise StuckError(message) from error
         return "error" not in answer, answer.get("result", answer.get("error"))
 
 
@@ -87,7 +88,7 @@ class Recorder:
         if seconds > SLOW_STEP_SECONDS:
             log(f"{self.group}:   SLOW {self.phase}: one step took {seconds * 1000:.0f} ms ({self.last})")
 
-    def row(self, phase: str, seconds: float, ok: bool) -> None:
+    def row(self, phase: str, seconds: float, *, ok: bool) -> None:
         self.file.write(f"{self.group}\t{phase}\t{int(seconds * 1e6)}\t1\t0\t0\t0\t0\t{int(ok)}\n")
         self.file.flush()
 
@@ -100,7 +101,7 @@ class Recorder:
         self.took(seconds)
         if not ok:
             log(f"{self.group} / {phase}: {method} {params} -> {result}")
-        self.row(phase, seconds, ok)
+        self.row(phase, seconds, ok=ok)
         return result
 
     def act(self, phase: str, action: str, **params: Json) -> Json:
@@ -140,7 +141,7 @@ class Recorder:
             time.sleep(poll_seconds)
         seconds = time.perf_counter() - started
         self.took(seconds)
-        self.row(phase, seconds, finished)
+        self.row(phase, seconds, ok=finished)
         return finished
 
 

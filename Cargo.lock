@@ -1781,7 +1781,9 @@ dependencies = [
 
 [[package]]
 name = "jni-high"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c5d693abf2bd071d9eb45e7adf41658b577ae634081bccf49f0f8df09e1331d"
 dependencies = [
  "android-activity",
  "jni",
@@ -1792,7 +1794,9 @@ dependencies = [
 
 [[package]]
 name = "jni-high-macros"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7ff84a28608a04533b096550dff6ce87f04a012b3cfffd6acdfcde74c644e5cb"
 dependencies = [
  "heck",
  "proc-macro2",

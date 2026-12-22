@@ -184,3 +184,30 @@ fn a_film_is_an_mp4_file() {
         assert!(bytes.len() > 100 && &bytes[4..8] == b"ftyp", "{}", path.display());
     }
 }
+
+#[test]
+fn a_cursor_glides_to_the_target_and_rings_after_the_press_only_when_asked() {
+    let with_cursor = SCRIPT.replace("format = 1", "format = 1\ncursor = true");
+    let differing = |name: &str, moment: u64| {
+        let plain_dir = out(&format!("{name}-plain"));
+        let cursor_dir = out(&format!("{name}-cursor"));
+        zelazo_film::frames(&Lamps, &script(SCRIPT), &plain_dir, &[moment]).unwrap();
+        zelazo_film::frames(&Lamps, &script(&with_cursor), &cursor_dir, &[moment]).unwrap();
+        let read = |dir: &PathBuf| {
+            zelazo_raster_cpu::Frame::from_png(
+                &std::fs::read(dir.join(format!("whole-red-{moment:06}ms.png"))).unwrap(),
+            )
+            .unwrap()
+        };
+        let (plain, cursor) = (read(&plain_dir), read(&cursor_dir));
+        plain
+            .data()
+            .chunks(4)
+            .zip(cursor.data().chunks(4))
+            .filter(|(a, b)| a != b)
+            .count()
+    };
+    assert_eq!(differing("early", 100), 0);
+    assert!(differing("gliding", 900) > 0);
+    assert!(differing("ringing", 1200) > 0);
+}
