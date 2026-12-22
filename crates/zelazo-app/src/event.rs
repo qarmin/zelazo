@@ -20,6 +20,8 @@ pub enum Key {
     Delete,
     Insert,
     PrintScreen,
+    /// The Menu key (between the right Alt and Ctrl), which opens the context menu of the focused item like Shift+F10.
+    ContextMenu,
     /// A function key, `F(1)` to `F(24)`.
     F(u8),
     Char(char),

@@ -22,7 +22,7 @@ pub enum ChordError {
 }
 
 /// Named keys and the words they are written with; `Char` and `F` are spelled out separately.
-const NAMED: [(Key, &str); 16] = [
+const NAMED: [(Key, &str); 17] = [
     (Key::Tab, "Tab"),
     (Key::Enter, "Enter"),
     (Key::Space, "Space"),
@@ -39,6 +39,7 @@ const NAMED: [(Key, &str); 16] = [
     (Key::Delete, "Delete"),
     (Key::Insert, "Insert"),
     (Key::PrintScreen, "PrintScreen"),
+    (Key::ContextMenu, "ContextMenu"),
 ];
 /// Other spellings accepted when reading.
 const ALIASES: [(Key, &str); 4] = [
@@ -157,6 +158,7 @@ mod tests {
             "Ctrl++",
             "Super+Delete",
             "PageDown",
+            "ContextMenu",
         ] {
             assert_eq!(chord(text).to_string(), text);
         }

@@ -28,6 +28,7 @@ impl From<KeyDto> for Key {
             KeyDto::Delete => Self::Delete,
             KeyDto::Insert => Self::Insert,
             KeyDto::PrintScreen => Self::PrintScreen,
+            KeyDto::ContextMenu => Self::ContextMenu,
             KeyDto::F(number) => Self::F(number),
             KeyDto::Char(character) => Self::Char(character),
         }

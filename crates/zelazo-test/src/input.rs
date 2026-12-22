@@ -132,7 +132,9 @@ impl HarnessCore {
                 self.move_line(key == Key::Down, modifiers)
             }
             _ if let Some(listed) = listed => self.move_in_list(listed),
-            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) => Ok(KeyOutcome::Ignored),
+            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::F(_) => {
+                Ok(KeyOutcome::Ignored)
+            }
             Key::Left
             | Key::Right
             | Key::Home

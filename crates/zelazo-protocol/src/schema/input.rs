@@ -26,6 +26,7 @@ pub enum KeyDto {
     Delete,
     Insert,
     PrintScreen,
+    ContextMenu,
     F(u8),
     Char(char),
 }
