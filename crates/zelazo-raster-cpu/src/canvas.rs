@@ -148,6 +148,14 @@ impl Canvas {
         self.dirty = true;
     }
 
+    /// `vello_cpu`'s rectangle path: coverage straight from the edges, no strips of a path to build and sort.
+    pub(crate) fn fill_rect(&mut self, rect: Rect, paint: impl Into<vello_cpu::PaintType>) {
+        self.ctx.set_transform(Affine::IDENTITY);
+        self.ctx.set_paint(paint);
+        self.ctx.fill_rect(&krect(rect));
+        self.dirty = true;
+    }
+
     /// `pixmap` (premultiplied) copied with its top left corner on the whole pixel `at`.
     pub(crate) fn draw_pixels(&mut self, pixmap: &Arc<Pixmap>, at: (i32, i32)) {
         let place = Affine::translate((f64::from(at.0), f64::from(at.1)));
