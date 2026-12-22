@@ -144,25 +144,30 @@ impl<A: App> Runtime<A> {
     /// The view stays after updates that returned `Task::keep_view`; when kept views are checked it is built anyway
     /// and a difference is reported.
     pub(super) fn keep_view(&mut self) {
-        if !self.check_kept_views || self.views.deferred {
+        if self.views.deferred {
             return;
         }
+        let Some(kept) = self.kept_check.as_mut().map(std::mem::take) else {
+            return;
+        };
         let before = self.built.node.clone();
         self.rebuild();
         if TreeChanges::between(&before, &self.built.node) != TreeChanges::None {
-            self.task_diagnostics.push(
-                Diagnostic::new(
-                    Code::KeptViewChanged,
-                    "an update returned Task::keep_view, but the view built after it differs from the one before",
-                )
-                .hint("return Task::keep_view only when the update changed nothing the view reads (nor the view the clock)"),
+            let message = format!(
+                "an update returned Task::keep_view, but the view built after it differs from the one before; the \
+                 updates that kept it: {}",
+                kept.join(", ")
             );
+            self.task_diagnostics
+                .push(Diagnostic::new(Code::KeptViewChanged, message).hint(
+                "return Task::keep_view only when the update changed nothing the view reads (nor the view the clock)",
+            ));
         }
     }
 
     /// Whether the harness builds the view after updates that keep it too, and reports `W-APP-007` when it changed.
     pub fn check_kept_views(&mut self, check: bool) {
-        self.check_kept_views = check;
+        self.kept_check = check.then(Vec::new);
     }
 
     /// Hands the rows of each virtual list that changed since the application was told to its `on_visible` handler.
@@ -208,6 +213,9 @@ impl<A: App> Runtime<A> {
         if self.views.deferred {
             self.views.stale = true;
             return;
+        }
+        if let Some(kept) = &mut self.kept_check {
+            kept.clear();
         }
         let started = web_time::Instant::now();
         let building = crate::memo::Building::start();

@@ -99,7 +99,9 @@ fn the_harness_reports_an_update_that_keeps_a_view_it_changed() {
     h.tree().unwrap();
     let failures = h.failures().unwrap();
     assert!(
-        failures.iter().any(|found| found.code == Code::KeptViewChanged),
+        failures
+            .iter()
+            .any(|found| found.code == Code::KeptViewChanged && found.message.contains("Visible(100..")),
         "{failures:?}"
     );
     let tree = h.tree().unwrap();

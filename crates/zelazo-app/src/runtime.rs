@@ -158,8 +158,9 @@ pub struct Runtime<A: App> {
     replaying: bool,
     /// The last update returned `Task::keep_view`.
     kept_view: bool,
-    /// The view is built after an update that keeps it too, and compared with the one it had (the harness).
-    check_kept_views: bool,
+    /// When the view is built after updates that keep it too and compared with the one it had (the harness): the
+    /// messages of those updates since the last build, for the report.
+    kept_check: Option<Vec<String>>,
 }
 
 /// Task results applied in one pump: how many, and the last theme they asked for.
@@ -242,7 +243,7 @@ impl<A: App> Runtime<A> {
             window_requests: Vec::new(),
             replaying,
             kept_view: false,
-            check_kept_views: false,
+            kept_check: None,
         };
         if replaying {
             runtime.rebuild();
