@@ -1,7 +1,7 @@
 //! The motion curves of a screen as small inline SVG plots: both sides on one time axis, before dashed grey, after
 //! blue, so another easing, length or end shows at a glance next to the sentences.
 
-use maud::{Markup, html};
+use maud::{Html, html};
 
 use crate::tapes::MotionCurve;
 
@@ -28,7 +28,7 @@ fn points(curve: &MotionCurve, values: &[Option<f32>], (low, high): (f32, f32)) 
         .join(" ")
 }
 
-fn plot(curve: &MotionCurve) -> Markup {
+fn plot(curve: &MotionCurve) -> Html {
     let values = curve.before.iter().chain(&curve.after).filter_map(|value| *value);
     let (low, high) = values.fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), value| {
         (low.min(value), high.max(value))
@@ -57,7 +57,7 @@ fn plot(curve: &MotionCurve) -> Markup {
     }
 }
 
-pub fn curves(curves: &[MotionCurve]) -> Markup {
+pub fn curves(curves: &[MotionCurve]) -> Html {
     html! {
         @if !curves.is_empty() {
             div class="motion-curves" {

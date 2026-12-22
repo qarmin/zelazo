@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use maud::{Markup, PreEscaped, html};
+use maud::{Html, html};
 use serde::{Deserialize, Serialize};
 
 use super::Prepared;
@@ -123,9 +123,9 @@ fn groups(spec: &SpecV1) -> Vec<(&str, Vec<&FilmV1>)> {
     groups
 }
 
-pub fn render(spec: &SpecV1) -> Markup {
+pub fn render(spec: &SpecV1) -> Html {
     html! {
-        style { (PreEscaped(STYLE)) }
+        style { (Html::from_already_escaped_const(STYLE)) }
         div class="films" {
             @for (script, films) in groups(spec) {
                 h2 { (script) }
@@ -143,7 +143,7 @@ pub fn render(spec: &SpecV1) -> Markup {
             }
             p class="links" { a href="?files" { "Browse the uploaded files" } }
         }
-        script { (PreEscaped(SCRIPT)) }
+        script { (Html::from_already_escaped_const(SCRIPT)) }
     }
 }
 

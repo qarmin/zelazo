@@ -7,7 +7,7 @@ use std::{
     thread,
 };
 
-use maud::{Markup, PreEscaped, html};
+use maud::{Html, html};
 use percent_encoding::utf8_percent_encode;
 use serde::{Deserialize, Serialize};
 

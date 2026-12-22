@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    AppError, Counts, DiffView, INFO_ICON, ItemV1, MIN_CLUSTER_PIXELS, Markup, Outcome, PreEscaped, Results, SCRIPT,
+    AppError, Counts, DiffView, INFO_ICON, ItemV1, MIN_CLUSTER_PIXELS, Html, Outcome, Results, SCRIPT,
     STYLE, SpecV1, Stats, VIEW_ICON, Words, bad, changed_card, failed_card, html, pager, percent, resized_card,
     tag_style, tile,
 };
 
-pub fn render(spec: &SpecV1, results: &[u8]) -> Result<Markup, AppError> {
+pub fn render(spec: &SpecV1, results: &[u8]) -> Result<Html, AppError> {
     let results: Results =
         serde_json::from_slice(results).map_err(|error| bad(format!("stored comparison results: {error}")))?;
     if results.outcomes.len() != spec.items.len() {
@@ -33,7 +33,7 @@ pub fn render(spec: &SpecV1, results: &[u8]) -> Result<Markup, AppError> {
             .collect()
     };
     Ok(html! {
-        style { (PreEscaped(STYLE)) }
+        style { (Html::from_already_escaped_const(STYLE)) }
         div class="cmp-root" data-view=(spec.default_view.name()) {
         div class="cmp-head" {
             h1 {
@@ -88,11 +88,11 @@ pub fn render(spec: &SpecV1, results: &[u8]) -> Result<Markup, AppError> {
         p class="empty-page hidden" { "Nothing matches the filters." }
         div class="bottom-pager" { (pager()) }
         }
-        script { (PreEscaped(SCRIPT)) }
+        script { (Html::from_already_escaped_const(SCRIPT)) }
     })
 }
 
-pub(super) fn summary_line(stats: &Stats<'_>, words: &Words<'_>) -> Markup {
+pub(super) fn summary_line(stats: &Stats<'_>, words: &Words<'_>) -> Html {
     let counts = &stats.counts;
     let changed = if words.peers() {
         counts.changed + counts.resized
@@ -127,10 +127,10 @@ pub(super) fn summary_line(stats: &Stats<'_>, words: &Words<'_>) -> Markup {
     }
 }
 
-pub(super) fn details(spec: &SpecV1, raw: &Stats<'_>, compensated: &Stats<'_>, words: &Words<'_>) -> Markup {
+pub(super) fn details(spec: &SpecV1, raw: &Stats<'_>, compensated: &Stats<'_>, words: &Words<'_>) -> Html {
     html! {
         details class="menu details-menu" {
-            summary class="menu-button" title="what was compared, totals, links" { (PreEscaped(INFO_ICON)) "Details" }
+            summary class="menu-button" title="what was compared, totals, links" { (Html::from_already_escaped_const(INFO_ICON)) "Details" }
             div class="menu-panel details-panel" {
             dl {
                 @for property in &spec.properties {
@@ -177,7 +177,7 @@ pub(super) fn group_tint(counts: &Counts) -> &'static str {
     }
 }
 
-pub(super) fn group_menu(stats: &Stats<'_>, words: &Words<'_>) -> Markup {
+pub(super) fn group_menu(stats: &Stats<'_>, words: &Words<'_>) -> Html {
     html! {
         details class="menu" id="groups" {
             summary class="chip" { "Groups: " span id="groups-label" { "all" } }
@@ -220,7 +220,7 @@ pub(super) fn toolbar(
     raw: &Stats<'_>,
     compensated: &Stats<'_>,
     words: &Words<'_>,
-) -> Markup {
+) -> Html {
     let counts = &stats.counts;
     let resized = if words.peers() { 0 } else { counts.resized };
     let statuses = [
@@ -314,7 +314,7 @@ pub(super) fn toolbar(
             div class="toolbar-end" {
                 (pager())
                 details class="menu" {
-                    summary class="menu-button" title="image size, images per page, order, more modes, advanced stats" { (PreEscaped(VIEW_ICON)) "View" }
+                    summary class="menu-button" title="image size, images per page, order, more modes, advanced stats" { (Html::from_already_escaped_const(VIEW_ICON)) "View" }
                     div class="menu-panel view-panel" {
                         div class="option" {
                             span { "More modes" }
