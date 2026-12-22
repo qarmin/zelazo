@@ -44,7 +44,7 @@ pub(super) fn with_interaction<'s>(
     // editor does not change at all: lighting a whole page of text for a pointer that merely crosses it is noise.
     let (pointer_lights, border_only) = match source.role {
         Role::TextArea => (false, false),
-        Role::TextInput | Role::ComboBox => (true, true),
+        Role::TextInput | Role::ComboBox | Role::SpinButton => (true, true),
         _ => (true, false),
     };
     let pointer = if !interactive || !pointer_lights {

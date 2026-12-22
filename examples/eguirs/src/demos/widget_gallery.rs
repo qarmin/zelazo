@@ -2,9 +2,9 @@ use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Dimension, Effects, LayoutStyle, Size, Style};
 use zelazo_theme::Color;
 use zelazo_widgets::{
-    ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, Span, button, checkbox, color_picker,
-    column, dropdown, label, link, muted, progress_bar, radio_group, rich_text, row_wrap, separator, slider, spinner,
-    text_input, with_tooltip,
+    ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState, Span,
+    button, checkbox, color_picker, column, drag_value, dropdown, label, link, muted, progress_bar, radio_group,
+    rich_text, row_wrap, separator, slider, spinner, text_input, with_tooltip,
 };
 
 const CHOICES: [&str; 3] = ["First", "Second", "Third"];
@@ -22,6 +22,7 @@ pub enum Msg {
     Radio(usize),
     Choice(DropdownInput),
     Scalar(f64),
+    Number(NumberInput),
     RangeLow(f64),
     RangeHigh(f64),
     Color(ColorInput),
@@ -38,7 +39,7 @@ pub struct State {
     opacity: f64,
     radio: usize,
     choice: DropdownState,
-    scalar: f64,
+    scalar: NumberState,
     range: (f64, f64),
     text: String,
     color: ColorPickerState,
@@ -57,13 +58,17 @@ impl Default for State {
                 selected: Some(0),
                 ..DropdownState::default()
             },
-            scalar: 42.0,
+            scalar: NumberState::new(42.0),
             range: (90.0, 250.0),
             text: String::new(),
             color: ColorPickerState::new(Color::rgb(173, 216, 230)),
             expanded: false,
         }
     }
+}
+
+fn degrees() -> NumberSpec {
+    NumberSpec::new(DEGREES).speed(1.0)
 }
 
 impl State {
@@ -81,7 +86,8 @@ impl State {
                     self.radio = index;
                 }
             }
-            Msg::Scalar(value) => self.scalar = value,
+            Msg::Scalar(value) => self.scalar.value = value,
+            Msg::Number(input) => drop(self.scalar.apply(input, &degrees())),
             Msg::RangeLow(value) => self.range.0 = value.min(self.range.1),
             Msg::RangeHigh(value) => self.range.1 = value.max(self.range.0),
             Msg::Color(input) => drop(self.color.apply(input)),
@@ -148,12 +154,18 @@ impl State {
                     "wg-slider-row",
                     Space::Sm,
                     [
-                        slider("wg-slider", "Slider", self.scalar, DEGREES)
+                        slider("wg-slider", "Slider", self.scalar.value, DEGREES)
                             .disabled(!enabled)
                             .on_change(Msg::Scalar),
-                        muted("wg-slider-value", format!("{:.0}\u{b0}", self.scalar)),
+                        muted("wg-slider-value", format!("{:.0}\u{b0}", self.scalar.value)),
                     ],
                 ),
+            ),
+            (
+                "DragValue",
+                drag_value(cx, "wg-number", "DragValue", &self.scalar, &degrees())
+                    .disabled(!enabled)
+                    .build(Msg::Number),
             ),
             (
                 "RangeSlider",
@@ -175,7 +187,7 @@ impl State {
             ),
             (
                 "ProgressBar",
-                progress_bar("wg-progress", "Progress", (self.scalar / 360.0) as f32).layout(LayoutStyle {
+                progress_bar("wg-progress", "Progress", (self.scalar.value / 360.0) as f32).layout(LayoutStyle {
                     size: Size {
                         width: Dimension::Px(PROGRESS_WIDTH),
                         height: Dimension::Px(PROGRESS_HEIGHT),

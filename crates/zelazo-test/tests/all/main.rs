@@ -34,6 +34,7 @@ mod disabled;
 mod disabled_controls;
 mod dock;
 mod drag_hover;
+mod drag_value;
 mod drawer;
 mod dropdown;
 mod elastic;

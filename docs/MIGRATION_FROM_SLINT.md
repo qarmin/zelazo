@@ -67,7 +67,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `CheckBox`, `Switch` | `checkbox(cx, key, label, checked).on_toggle(f)`, `switch(..)` |
 | `ComboBox` | `dropdown(cx, key, name, &options, DropdownState, width, on_input)`; Krokiet draws its own `widgets/src/combo.rs` to match Slint |
 | `LineEdit`, `TextEdit` | `text_input(cx, key, name, value).placeholder(..).build().on_input(f)` (at least `width_chars(20)` wide), `text_area` |
-| `SpinBox`, `Slider` | `spin_box`, `slider(key, name, value, range)` |
+| `SpinBox`, `Slider` | `spin_box` (whole numbers), `drag_value` (fractional ones too), `slider(key, name, value, range)` |
 | `ProgressIndicator`, `Spinner` | `progress_bar(key, name, 0.0..=1.0)`, `spinner`, `indeterminate_bar(key, name)` (a segment sliding along the bar on the window's clock) |
 | `TabWidget` | `tabs(..)` (`.bar(map)` for a bar only, `.closable_bar`), `pager` |
 | `GroupBox`, `Dialog` | `group_box`, `dialog(cx, key, title, body)`, `dialog_with_width`, `dialog_buttons` with `ButtonOrder` |
@@ -98,7 +98,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `FocusScope { key-pressed }`, `forward-focus`, `focus()` | `on_key`, `on_shortcut` (heard before the focused node, stops at a modal), `on_key_up`, `forward_focus`, `Task::focus(key)`, `keeps_focus` |
 | `PopupWindow` with `close-policy` | A node on `Layer::Popup` with `on_press_outside(Msg::Close)`; `context_menu(cx, key, items)` and `MenuItem` for menus, `dropdown` for combo lists |
 | `ContextMenuArea`, `MenuBar` | `on_context_menu(\|press\| Msg::Menu(press))` plus `context_menu`; `menu_bar` is drawn by the application, not the system's |
-| `DragArea`, `DropArea` | `on_drag`, `on_drop`, `on_files` (files dropped in from outside); `selection_band` for a rubber band; outgoing files are missing |
+| `DragArea`, `DropArea` | `on_drag`, `on_drop`, `on_files` (files dropped in from outside); `selection_band` for a rubber band; files out of the window on X11 with `Task::start_file_drag` |
 | `SwipeGestureHandler`, `ScaleRotateGestureHandler` | `drag_pages`, `on_slide`, `on_pinch` (`Pinch::rotation` is the turn of two fingers or a touchpad in radians, clockwise) |
 | Long press with dead zone (Cedinia) | `on_hold(\|hold\| ..)` (`Hold::Started` after 500 ms, `Repeat`, `Released`; a release after the hold is no click) |
 
@@ -161,7 +161,7 @@ A port judged by what the user sees (Krokiet) treats the theme as a file of the 
 | `StyledText` (selectable rich text) | `rich_text` flows words as nodes: no selection across words | none yet (`TODO.md`) |
 | `Image.image-fit` | `Style::fit` on `Element::image` and `Element::video` (`Fill`, `Contain`, `Cover`) | - |
 | Window icon, application id (desktop file), minimum window size, start position | `WindowOptions::{icon (WindowIcon::new(rgba, w, h)), app_id, min_size, position, monitor (index)}` (Wayland `app_id`, X11 class; Wayland ignores `position`) | a tray icon is missing; the window size is saved by `on_close` and restored through the first `window_resized` (`krokiet_zelazo/src/host.rs`) |
-| Dragging files out of the window | `on_files` only receives | file clipboard (`Task::copy_files_to_clipboard`), no cut flag |
+| Dragging files out of the window | `Task::start_file_drag` on X11; `DragOutcome::Unsupported` elsewhere (`EXTERNAL_DEPS.md` WI-12) | file clipboard (`Task::copy_files_to_clipboard`, `Task::cut_files_to_clipboard`) |
 | `Flickable` overshoot | `drag_scrolls_elastic` and kinetic glide exist | |
 | Platform file chooser | `FileDialog` (zenity, kdialog, `file-portal` feature, `powershell.exe` on Windows, a directory chooser on Android through `jni-high`) | the portal path was written without a real portal to test against (`TODO.md`, "Verify") |
 | `@tr` plural forms | Fluent plural selectors work through `text_with` numbers | |

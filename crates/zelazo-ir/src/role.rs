@@ -42,6 +42,7 @@ roles! {
     TextInput => "text_input",
     TextArea => "text_area",
     Slider => "slider",
+    SpinButton => "spin_button",
     ComboBox => "combo_box",
     ProgressBar => "progress_bar",
     List => "list",
@@ -79,9 +80,13 @@ impl Role {
             | Self::Switch
             | Self::MenuItem
             | Self::Tab => NamePolicy::FromContentOrExplicit,
-            Self::TextInput | Self::TextArea | Self::Slider | Self::ComboBox | Self::Dialog | Self::RadioGroup => {
-                NamePolicy::Explicit
-            }
+            Self::TextInput
+            | Self::TextArea
+            | Self::Slider
+            | Self::SpinButton
+            | Self::ComboBox
+            | Self::Dialog
+            | Self::RadioGroup => NamePolicy::Explicit,
             _ => NamePolicy::NotNeeded,
         }
     }
@@ -91,7 +96,7 @@ impl Role {
     }
 
     pub const fn needs_value(self) -> bool {
-        matches!(self, Self::Slider | Self::ProgressBar)
+        matches!(self, Self::Slider | Self::SpinButton | Self::ProgressBar)
     }
 }
 

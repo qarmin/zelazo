@@ -87,7 +87,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | button, checkbox, radio, switch | `button`, `checkbox`, `radio`, `switch` | stock | stock (`toggler`); button has no focus ring | stock | stock |
 | slider | `slider` | stock | stock | stock | must write |
 | range slider | no | stock (0.37) | must write | stock | must write |
-| spin / number input | `spin_box` | `DragValue` | must write | stock | must write |
+| spin / number input | `spin_box` (whole numbers), `drag_value` (dragged, stepped or typed, with decimals, a unit and a range) | `DragValue` | must write | stock | must write |
 | text input, password | `text_input` (undo, selection, clipboard, IME only tested with synthetic input) | stock | stock; no focus events | stock (rope based) | stock |
 | text area, large text | `text_area`, `code_editor` (virtualized; `editor_typing` and `editor_5mb` in the benchmarks) | `TextEdit`: slow at 5 MB, 1.2 GiB | `text_editor`: 1.7 GB, 20 s to the first frame, no undo | `Editor` (line numbers, folding, search) | `TextArea`: String, 4.7 s per key at 5 MB |
 | combo / dropdown | `dropdown` | `ComboBox` | `pick_list`, `combo_box` | `Select`, `Combobox` | `Select`, `Combobox` |
@@ -107,10 +107,10 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | image, SVG, canvas | `picture_box`, SVG assets, `Polyline` and shapes | stock | stock | stock | stock |
 | video (many streams) | `zelazo-video`: RGBA, NV12, I420, DMA-BUF planes | one texture per stream; `TextureHandle::set` allocates per update | `shader` widget works; `image::Handle` leaks | `RenderImage` BGRA copy per frame | NV12 modelled, no Linux import |
 | on-screen keyboard | yes (application-drawn, with a page that pans) | must write | must write | missing | missing |
-| drag and drop | rubber band, internal, files in; files out missing (`TODO.md`) | stock | pane grid only | wiring by hand | stock (files out on macOS and Windows) |
+| drag and drop | rubber band, internal, files in; files out on X11 (`Task::start_file_drag`) | stock | pane grid only | wiring by hand | stock (files out on macOS and Windows) |
 | accessibility | AccessKit (`accessibility` feature, off by default) | AccessKit | none stock | AccessKit | AccessKit |
 
-Where zelazo is weaker: macOS is untested, there is no ecosystem (egui has `egui_plot`, `egui_tiles` and `egui_kittest`), gpui-component has about 75 components against zelazo's 28 widget functions (`crates/zelazo-widgets`). Slint is not in the table: it has no `WIDGETS.md` because its spike only builds the `ui` and `idle` scenarios.
+Where zelazo is weaker: macOS is untested, there is no ecosystem (egui has `egui_plot`, `egui_tiles` and `egui_kittest`), gpui-component has about 75 components against zelazo's about 60 functions that return an element, layout and text among them (`crates/zelazo-widgets/src/lib.rs`). Slint is not in the table: it has no `WIDGETS.md` because its spike only builds the `ui` and `idle` scenarios.
 
 ## 6. Writing your own widget
 
@@ -193,7 +193,7 @@ Cases where toolkits are known to differ and which zelazo decided on purpose; ea
 | large lists and editors | a million rows and a 5 MB editor | `list_1m`, `editor_5mb` in `docs/results/DIFFERENCES_PERFORMANCE.md` | gpui (cheap virtualization); every toolkit needs its own editor for 5 MB (spikes) |
 | video of many streams | YUV on the GPU | `video_4x1080p60`, `video_4x2160p30` in the same tables | egui with a native texture path (`REPORT.md`) |
 | pure Rust, simple cross-build | no system library at link time apart from libc | `ldd` of the `benchmarks` binary (section 10) | egui, iced |
-| widgets and ecosystem | **weak**: 28 widget functions, no third-party | section 5 | gpui-component (about 75), Slint std-widgets (not checked here) |
+| widgets and ecosystem | **weak**: about 60 element functions, no third-party | section 5 | gpui-component (about 75), Slint std-widgets (not checked here) |
 | community and bus factor | **the weakest**: one author | | everyone |
 | accessibility | AccessKit, off by default | section 5 | egui, gpui, Rune |
 
@@ -305,7 +305,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | shaping, wrapping, bidi, right-to-left areas | yes (parley, harfrust) |
 | ellipsis, line limit, clipping, ink drawn past the box | yes |
 | variable fonts, italic, system font fallback (CJK, symbols), own fonts | yes |
-| text field and text area: selection, undo and redo, password, invalid state, read only | yes (IME only tested with synthetic input) |
+| text field and text area: selection (Tab into a field selects its text), undo and redo, password, invalid state, read only | yes (IME only tested with synthetic input) |
 | hinted glyphs and advances on whole pixels per theme, to match another toolkit | yes |
 
 #### Input and interaction
@@ -316,7 +316,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | shortcuts, key releases, hold, press outside, pointer up wherever it ends | yes |
 | touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press | yes |
 | on-screen keyboard of the application, page that pans for the keyboard | yes |
-| files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out missing) |
+| files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out only on X11, `Task::start_file_drag`) |
 | clipboard: text, files; native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) |
 | multiple windows, undocking a panel into its own window | yes |
 | accessibility (AccessKit): roles, names, states, actions, per window; off at run time | yes (`accessibility` feature, off by default) |

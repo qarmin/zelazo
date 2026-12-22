@@ -5,9 +5,9 @@ use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Align, Dimension, LayoutStyle, Shown, Size};
 use zelazo_theme::Color;
 use zelazo_widgets::{
-    ButtonKind, ColorPickerState, Date, DropdownState, ElementExt, SpinBoxState, TableColumn, TreeRow, button,
-    checkbox, color_picker, column, date_picker, dropdown, muted, radio, row, slider, spin_box, switch, table, tabs,
-    text_area, text_input, tree_view,
+    ButtonKind, ColorPickerState, Date, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState, SpinBoxState,
+    TableColumn, TreeRow, button, checkbox, color_picker, column, date_picker, drag_value, dropdown, muted, radio, row,
+    slider, spin_box, switch, table, tabs, text_area, text_input, tree_view,
 };
 
 use crate::Msg;
@@ -55,6 +55,7 @@ enum Control {
     Switch(bool),
     Radio(bool),
     Spin,
+    Number,
     Slider,
     Field(&'static str),
     Area(&'static str),
@@ -68,13 +69,13 @@ enum Control {
 impl Control {
     /// Whether the widget can show a value as not accepted.
     const fn has_invalid(self) -> bool {
-        matches!(self, Self::Field(_) | Self::Area(_) | Self::Spin)
+        matches!(self, Self::Field(_) | Self::Area(_) | Self::Spin | Self::Number)
     }
 }
 
 type Row = (&'static str, &'static str, Control);
 
-const ROWS: [Row; 14] = [
+const ROWS: [Row; 15] = [
     ("primary", "Primary button", Control::Button(ButtonKind::Primary)),
     ("secondary", "Secondary button", Control::Button(ButtonKind::Secondary)),
     ("ghost", "Ghost button", Control::Button(ButtonKind::Ghost)),
@@ -86,6 +87,7 @@ const ROWS: [Row; 14] = [
     ("radio", "Radio button", Control::Radio(false)),
     ("radio-on", "Radio button, on", Control::Radio(true)),
     ("spin", "Spin box", Control::Spin),
+    ("number", "Drag value", Control::Number),
     ("slider", "Slider", Control::Slider),
     ("filled", "Text field", Control::Field("Ada")),
     ("empty", "Text field, empty", Control::Field("")),
@@ -141,6 +143,17 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
             };
             spin_box(cx, key, "Count", &state, 0..=10)
                 .field_width(CELL_WIDTH - 2.0 * (cx.controls().height + cx.space(Space::Xs)))
+                .disabled(disabled)
+                .build(|_| Msg::Shown)
+        }
+        Control::Number => {
+            let spec = NumberSpec::new(0.0..=10.0).step(0.5).suffix(" mm");
+            let mut state = NumberState::new(2.5);
+            if invalid {
+                state.apply(NumberInput::Edit, &spec);
+                state.apply(NumberInput::Text("2.5.".to_owned()), &spec);
+            }
+            drag_value(cx, key, "Width", &state, &spec)
                 .disabled(disabled)
                 .build(|_| Msg::Shown)
         }

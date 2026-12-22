@@ -21,12 +21,12 @@ pub use zelazo_shell::cli::CliError;
 use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorInput, ColorPickerState, Date, DateInput, DatePickerState, DockInput, DockState, DropdownInput,
-    DropdownState, ElementExt, MenuBarInput, MenuBarState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, Span,
-    SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput,
-    TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, card, checkbox, color_picker, column, date_picker,
-    dropdown, flatten_tree, group_box, line_chart, link, muted, pager, progress_bar, radio_group, rich_text, row,
-    slider, snackbar, spin_box, spinner, split_view, switch, table, tabs, text_input, time_picker, tree_view,
-    with_tooltip,
+    DropdownState, ElementExt, MenuBarInput, MenuBarState, NumberInput, NumberSpec, NumberState, Series, Snack,
+    SnackEnd, SnackbarInput, Snackbars, Span, SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState,
+    TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, card, checkbox,
+    color_picker, column, date_picker, drag_value, dropdown, flatten_tree, group_box, line_chart, link, muted, pager,
+    progress_bar, radio_group, rich_text, row, slider, snackbar, spin_box, spinner, split_view, switch, table, tabs,
+    text_input, time_picker, tree_view, with_tooltip,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -46,6 +46,7 @@ pub enum Msg {
     Toggle(bool),
     Speed(usize),
     Copies(SpinInput),
+    Zoomed(NumberInput),
     Name(String),
     Volume(f64),
     Date(DateInput),
@@ -76,6 +77,8 @@ pub struct Gallery {
     pub on: bool,
     pub speed: usize,
     pub copies: SpinBoxState,
+    pub zoomed: NumberState,
+    zoomed_spec: NumberSpec,
     pub name: String,
     pub volume: f64,
     pub date: DatePickerState,
@@ -139,6 +142,8 @@ impl Gallery {
             on: false,
             speed: 1,
             copies: SpinBoxState::new(1),
+            zoomed: NumberState::new(1.25),
+            zoomed_spec: NumberSpec::new(0.25..=8.0).step(0.05).suffix(" x"),
             name: String::new(),
             volume: 40.0,
             date: DatePickerState::new(today),
@@ -256,6 +261,8 @@ impl Gallery {
                 [
                     muted("copies-label", "Copies"),
                     spin_box(cx, "copies", "Copies", &self.copies, COPIES).build(Msg::Copies),
+                    muted("zoomed-label", "Zoom (drag or click)"),
+                    drag_value(cx, "zoomed", "Zoom", &self.zoomed, &self.zoomed_spec).build(Msg::Zoomed),
                 ],
             ),
             text_input(cx, "name", "Name", self.name.clone())
@@ -528,6 +535,7 @@ impl App for Gallery {
                 return Task::haptic(Haptic::Tick);
             }
             Msg::Copies(input) => drop(self.copies.apply(input, &COPIES, 1)),
+            Msg::Zoomed(input) => drop(self.zoomed.apply(input, &self.zoomed_spec)),
             Msg::Name(name) => self.name = name,
             Msg::Volume(volume) => self.volume = volume,
             Msg::Date(input) => drop(self.date.apply(input)),
