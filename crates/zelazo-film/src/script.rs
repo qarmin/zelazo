@@ -25,6 +25,8 @@ struct RawScript {
     size: Option<[u32; 2]>,
     #[serde(default = "default_hold")]
     hold_ms: u64,
+    #[serde(default)]
+    cursor: bool,
     #[serde(default, rename = "variant")]
     variants: Vec<RawVariant>,
     #[serde(rename = "film")]
@@ -139,6 +141,7 @@ pub struct Script<V, A> {
     pub fps: u32,
     pub size: Option<(u32, u32)>,
     pub duration_ms: u64,
+    pub cursor: bool,
     pub variants: Vec<Variant<V>>,
     pub films: Vec<Film>,
     pub steps: Vec<Step<A>>,
@@ -172,6 +175,7 @@ impl<V: DeserializeOwned, A: DeserializeOwned> Script<V, A> {
             fps: raw.fps,
             size: raw.size.map(Into::into),
             duration_ms: last + raw.hold_ms,
+            cursor: raw.cursor,
             variants,
             films: raw.films,
             steps,

@@ -7,6 +7,7 @@ use zelazo_test::Harness;
 
 use crate::{
     FilmError, Production,
+    pointer::Pointer,
     script::{Action, Crop, Generic, Script, Step},
 };
 
@@ -78,14 +79,25 @@ fn drive<P: Production>(
     if out.send(Shot::Ready { crops }).is_err() {
         return Ok(());
     }
-    let mut clock = Clock { now: 0, next: 0 };
+    let mut clock = Clock {
+        now: 0,
+        next: 0,
+        pointer: script.cursor.then(Pointer::default),
+    };
     for &moment in moments {
         clock.run_until(production, &mut harness, &mut stage, &script.steps, moment)?;
         let frame = harness.frame().map_err(|error| FilmError::Render(error.to_string()))?;
-        let frame = Frame {
-            width: frame.width(),
-            data: frame.data().to_vec(),
-        };
+        let (width, mut data) = (frame.width(), frame.data().to_vec());
+        if let Some(pointer) = &clock.pointer {
+            pointer.draw(
+                &mut harness,
+                script.steps.get(clock.next..).unwrap_or_default(),
+                clock.now,
+                &mut data,
+                width,
+            );
+        }
+        let frame = Frame { width, data };
         if out.send(Shot::Frame(Arc::new(frame))).is_err() {
             return Ok(());
         }
@@ -96,6 +108,7 @@ fn drive<P: Production>(
 struct Clock {
     now: u64,
     next: usize,
+    pointer: Option<Pointer>,
 }
 
 impl Clock {
@@ -111,6 +124,9 @@ impl Clock {
         while let Some(step) = steps.get(self.next).filter(|step| step.at_ms <= until) {
             harness.advance(step.at_ms - self.now);
             self.now = step.at_ms;
+            if let Some(pointer) = &mut self.pointer {
+                pointer.arrive(harness, step);
+            }
             act(production, harness, stage, &step.action).map_err(|message| FilmError::Step {
                 index: self.next,
                 message,

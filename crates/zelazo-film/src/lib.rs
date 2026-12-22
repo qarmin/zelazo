@@ -5,6 +5,7 @@
 
 mod compose;
 mod encode;
+mod pointer;
 mod request;
 mod run;
 mod script;
