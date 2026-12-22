@@ -171,7 +171,11 @@ impl Measure for TextMeasure {
                     height: height.ceil(),
                 }
             }
-            (Primitive::Text(_), TextOverflow::Clip | TextOverflow::Ellipsis, Some(typography)) => Size {
+            (
+                Primitive::Text(_),
+                TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle,
+                Some(typography),
+            ) => Size {
                 width: room.width,
                 height: self
                     .text

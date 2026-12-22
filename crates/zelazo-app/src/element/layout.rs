@@ -77,6 +77,15 @@ impl<Msg> Element<Msg> {
         self.node.layout.min_size.width = Dimension::Px(0.0);
         self
     }
+
+    /// Like [`Self::ellipsis`], but the line keeps its start and its end and loses its middle (a file name keeps its
+    /// extension).
+    #[must_use]
+    pub fn ellipsis_middle(mut self) -> Self {
+        self.node.style = std::mem::take(&mut self.node.style).text_overflow(TextOverflow::EllipsisMiddle);
+        self.node.layout.min_size.width = Dimension::Px(0.0);
+        self
+    }
 }
 
 #[cfg(test)]

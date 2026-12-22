@@ -1,5 +1,5 @@
-//! Text cut short with an ellipsis: one line (`TextOverflow::Ellipsis`) or after a number of wrapped lines
-//! (`TextOverflow::EllipsisAfter`).
+//! Text cut short with an ellipsis: one line at its end (`TextOverflow::Ellipsis`) or in its middle
+//! (`TextOverflow::EllipsisMiddle`), or after a number of wrapped lines (`TextOverflow::EllipsisAfter`).
 
 use std::{num::NonZeroU8, sync::Arc};
 
@@ -7,6 +7,9 @@ use zelazo_theme::Typography;
 
 use super::{ELLIPSIS, TextEngine, first_line};
 use crate::style::StyleKey;
+
+/// The cache slot of a line elided in the middle; the other slots are the number of lines (0 for one line).
+const MIDDLE_SLOT: u16 = u16::MAX;
 
 impl TextEngine {
     /// The first line of `text`, shortened until it and an ellipsis fit in `width`; the line itself when it fits.
@@ -32,6 +35,39 @@ impl TextEngine {
         shown
     }
 
+    /// The first line of `text` with chars dropped from its middle until its start, an ellipsis and its end fit in
+    /// `width`, the start getting half of the room; the line itself when it fits.
+    pub fn elide_middle(&mut self, text: &str, typography: &Typography, width: f32) -> Arc<str> {
+        let key = (StyleKey::of(typography), width.to_bits(), MIDDLE_SLOT);
+        if let Some(found) = self.elided.get(&key, text) {
+            return found;
+        }
+        let line = first_line(text);
+        let offsets = self.caret_offsets(line, typography);
+        let whole_width = offsets.last().copied().unwrap_or(0.0);
+        let shown: Arc<str> = if line.len() == text.len() && whole_width <= width {
+            line.into()
+        } else {
+            let room = width - self.shape(ELLIPSIS, typography, None).width;
+            // Offset `n` is where the line ends after `n` chars, so the chars from `n` on are `whole - offset` wide.
+            let head = offsets
+                .partition_point(|offset| *offset <= room / 2.0)
+                .saturating_sub(1);
+            let head_width = offsets.get(head).copied().unwrap_or(0.0);
+            let tail = head
+                + offsets
+                    .get(head..)
+                    .unwrap_or_default()
+                    .partition_point(|offset| whole_width - *offset > room - head_width);
+            let byte = |chars: usize| line.char_indices().nth(chars).map_or(line.len(), |(index, _)| index);
+            let start = line.get(..byte(head)).unwrap_or_default().trim_end();
+            let end = line.get(byte(tail)..).unwrap_or_default().trim_start();
+            format!("{start}{ELLIPSIS}{end}").into()
+        };
+        self.elided.insert(key, text, Arc::clone(&shown));
+        shown
+    }
+
     /// `text` cut after `lines` lines broken at `width` (or at its own line breaks without one), the last line kept
     /// shortened until it and an ellipsis fit; the text itself when it has no more lines than that.
     pub fn elide_lines(
@@ -44,7 +80,7 @@ impl TextEngine {
         let key = (
             StyleKey::of(typography),
             width.map_or(u32::MAX, f32::to_bits),
-            lines.get(),
+            u16::from(lines.get()),
         );
         if let Some(found) = self.elided.get(&key, text) {
             return found;

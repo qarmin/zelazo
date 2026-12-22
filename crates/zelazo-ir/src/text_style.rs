@@ -41,6 +41,9 @@ pub enum TextOverflow {
     /// It breaks into lines, at most this many; the last one ends in an ellipsis when the text goes on (egui's
     /// `max_rows`, CSS `line-clamp`).
     EllipsisAfter(NonZeroU8),
+    /// One line that keeps its start and its end and drops the middle for an ellipsis where it would leave the box
+    /// (Pango's `ELLIPSIZE_MIDDLE`): a long file name keeps its number and extension in sight.
+    EllipsisMiddle,
 }
 
 impl TextOverflow {
@@ -52,6 +55,7 @@ impl TextOverflow {
             Self::Ellipsis => 2,
             Self::Visible => 3,
             Self::EllipsisAfter(_) => 4,
+            Self::EllipsisMiddle => 5,
         }
     }
 
@@ -64,7 +68,7 @@ impl TextOverflow {
     pub const fn max_lines(self) -> u8 {
         match self {
             Self::EllipsisAfter(lines) => lines.get(),
-            Self::Wrap | Self::Clip | Self::Ellipsis | Self::Visible => 0,
+            Self::Wrap | Self::Clip | Self::Ellipsis | Self::Visible | Self::EllipsisMiddle => 0,
         }
     }
 }
