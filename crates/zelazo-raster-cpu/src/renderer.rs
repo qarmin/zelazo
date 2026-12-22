@@ -20,6 +20,7 @@ use crate::{
     paths::{gradient, polyline_path, rounded_corners, srgb},
     pixel::{fill_pixmap, premultiply},
     text::Sprites,
+    text_runs::TextRuns,
     turned::TurnedPictures,
     video::{VideoScaling, draw_nearest},
 };
@@ -45,6 +46,7 @@ pub struct CpuRenderer {
     pub(crate) text: SharedText,
     pub(crate) outlines: Outlines,
     pub(crate) sprites: Sprites,
+    pub(crate) runs: TextRuns,
     pictures: Pictures,
     levels: ImageLevels,
     pub(crate) level: Level,
@@ -107,6 +109,7 @@ impl CpuRenderer {
             text: text.clone(),
             outlines: Outlines::default(),
             sprites: Sprites::default(),
+            runs: TextRuns::default(),
             pictures: Pictures::default(),
             levels: ImageLevels::default(),
             level: SimdLevel::default().level(),
@@ -236,6 +239,7 @@ impl CpuRenderer {
 
     fn begin_pass(&mut self) {
         self.sprites.next_pass();
+        self.runs.next_pass();
         self.pictures.next_pass();
         self.levels.next_pass();
     }

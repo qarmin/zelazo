@@ -20,6 +20,7 @@ mod pixel;
 mod renderer;
 mod shadow;
 mod text;
+mod text_runs;
 mod turned;
 mod video;
 

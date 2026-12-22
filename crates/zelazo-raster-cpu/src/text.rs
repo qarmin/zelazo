@@ -2,14 +2,17 @@
 //! cannot be a plain fill, because the curve applies to the coverage before blending: its glyphs are drawn from small
 //! premultiplied pictures made from the outline's coverage, one per outline, fraction of a pixel and color.
 
-use std::sync::Arc;
+use std::{
+    hash::{Hash, Hasher},
+    sync::Arc,
+};
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHasher};
 use vello_cpu::{Pixmap, peniko::Fill};
 use zelazo_ir::{TextDecoration, TextPlacement};
 use zelazo_layout::Rect;
 use zelazo_scene::{Radii, SpanColor, glyph_color};
-use zelazo_text::{decoration_bars, glyph_origin};
+use zelazo_text::{ShapedText, decoration_bars, glyph_origin};
 use zelazo_theme::{Color as ThemeColor, TextCoverage, TextRaster, Typography};
 
 use crate::{
@@ -18,6 +21,7 @@ use crate::{
     paths::srgb,
     pixel::{new_pixmap, premultiply_channel},
     renderer::{CpuRenderer, Pass, Surface},
+    text_runs::Placed,
 };
 
 /// Passes an unused picture survives, and the bytes above which all are dropped.
@@ -116,6 +120,77 @@ fn bytes(pixmap: &Pixmap) -> usize {
 }
 
 impl CpuRenderer {
+    /// Draws a text of glyph pictures as one composed picture (`text_runs.rs`); false when it has to go glyph by glyph.
+    fn draw_text_picture(
+        &mut self,
+        surface: &mut Surface<'_>,
+        (rect, shaped): (Rect, &ShapedText),
+        raster: TextRaster,
+        (color, spans): (ThemeColor, &[SpanColor]),
+        pass: &mut Pass<'_>,
+    ) -> bool {
+        let (whole_x, whole_y) = (rect.x.floor(), rect.y.floor());
+        let key = run_key(shaped, (rect.x - whole_x, rect.y - whole_y), raster, (color, spans));
+        let drawn = if let Some(known) = self.runs.get(key) {
+            known.map(|run| (Arc::clone(&run.pixmap), run.left, run.top, run.glyphs))
+        } else {
+            let glyphs = self.placed_glyphs(shaped, (rect, (whole_x, whole_y)), raster, (color, spans), pass);
+            self.runs
+                .insert(key, glyphs)
+                .map(|run| (Arc::clone(&run.pixmap), run.left, run.top, run.glyphs))
+        };
+        let Some((pixmap, left, top, glyphs)) = drawn else {
+            return false;
+        };
+        pass.stats.glyphs += glyphs;
+        surface
+            .canvas
+            .draw_pixels(&pixmap, (whole_x as i32 + left, whole_y as i32 + top));
+        true
+    }
+
+    /// The glyph pictures of a text at their offsets from `whole`; `None` when one has no picture (too big).
+    fn placed_glyphs(
+        &mut self,
+        shaped: &ShapedText,
+        (rect, whole): (Rect, (f32, f32)),
+        raster: TextRaster,
+        (color, spans): (ThemeColor, &[SpanColor]),
+        pass: &mut Pass<'_>,
+    ) -> Option<Vec<Placed>> {
+        let mut placed = Vec::new();
+        for run in &shaped.runs {
+            for glyph in &run.glyphs {
+                let color = glyph_color(color, spans, glyph.text);
+                let Some(outline) =
+                    self.outlines
+                        .get(&run.face, (glyph.id, run.font_size, raster.hinting), &mut pass.found)
+                else {
+                    continue;
+                };
+                let (x, y) = glyph_origin(rect.x + glyph.x, rect.y + glyph.y, raster.position);
+                let (whole_x, whole_y) = (x.floor(), y.floor());
+                let key = (
+                    run.face.id,
+                    run.face.index,
+                    glyph.id,
+                    run.font_size.to_bits(),
+                    (x - whole_x).to_bits(),
+                    (y - whole_y).to_bits(),
+                    raster,
+                    [color.r, color.g, color.b, color.a],
+                );
+                let (pixmap, left, top) = self.sprites.get(key, &outline, (x - whole_x, y - whole_y))?;
+                placed.push(Placed {
+                    pixmap,
+                    left: (whole_x - whole.0) as i32 + left,
+                    top: (whole_y - whole.1) as i32 + top,
+                });
+            }
+        }
+        Some(placed)
+    }
+
     pub(crate) fn draw_text(
         &mut self,
         surface: &mut Surface<'_>,
@@ -139,6 +214,12 @@ impl CpuRenderer {
             }
         };
         decorate(surface, true);
+        if !raster.coverage.is_linear()
+            && self.draw_text_picture(surface, (rect, &shaped), raster, (color, spans), pass)
+        {
+            decorate(surface, false);
+            return;
+        }
         for run in &shaped.runs {
             for glyph in &run.glyphs {
                 let color = glyph_color(color, spans, glyph.text);
@@ -184,6 +265,34 @@ impl CpuRenderer {
         }
         decorate(surface, false);
     }
+}
+
+/// What a composed text picture shows: the glyphs with their places, the fraction of a pixel the text starts at,
+/// how glyphs are rasterised and their colors.
+fn run_key(
+    shaped: &ShapedText,
+    fraction: (f32, f32),
+    raster: TextRaster,
+    (color, spans): (ThemeColor, &[SpanColor]),
+) -> u64 {
+    let mut hasher = FxHasher::default();
+    (fraction.0.to_bits(), fraction.1.to_bits(), raster).hash(&mut hasher);
+    [color.r, color.g, color.b, color.a].hash(&mut hasher);
+    for span in spans {
+        (
+            span.start,
+            span.end,
+            [span.color.r, span.color.g, span.color.b, span.color.a],
+        )
+            .hash(&mut hasher);
+    }
+    for run in &shaped.runs {
+        (run.face.id, run.face.index, run.font_size.to_bits(), run.glyphs.len()).hash(&mut hasher);
+        for glyph in &run.glyphs {
+            (glyph.id, glyph.x.to_bits(), glyph.y.to_bits(), glyph.text).hash(&mut hasher);
+        }
+    }
+    hasher.finish()
 }
 
 /// Whether ink within `inked` can reach a pixel of the surface inside `clip`: anti-aliasing reaches at most the pixel
