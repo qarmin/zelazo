@@ -159,6 +159,8 @@ impl<A: App> Runtime<A> {
         let Some(kept) = self.kept_check.as_mut().map(std::mem::take) else {
             return;
         };
+        // a frame builds a view whose focus went stale again first (`sync_view`), so the kept view is that one
+        self.sync_view();
         let before = self.built.node.clone();
         self.rebuild();
         // a view that reads the clock may differ from one built earlier without any update (a timer that kept it)
