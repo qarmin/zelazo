@@ -79,6 +79,8 @@ pub struct DragMove {
     pub height: f32,
     /// The modifiers held when the button went down (Ctrl at the start of a rubber band adds to the selection).
     pub modifiers: Modifiers,
+    /// The modifiers held at this step or at the release (Ctrl pressed during a drag of files copies on the drop).
+    pub held: Modifiers,
     /// The first step of this drag: where the pointer went down is a step back by `dx` and `dy`.
     pub started: bool,
 }

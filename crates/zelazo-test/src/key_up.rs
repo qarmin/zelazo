@@ -30,9 +30,16 @@ impl KeyPresses {
 }
 
 impl HarnessCore {
+    /// The keys held now, as a window reports each change: the next step of a drag and its drop carry them in
+    /// `DragMove::held`, so Ctrl pressed or let go while dragging decides what the drop does.
+    pub fn set_modifiers(&mut self, modifiers: Modifiers) {
+        self.held_modifiers = modifiers;
+    }
+
     /// Lets go of a key: the node that got its press hears it through `Element::on_key_up`, and nothing else does.
     /// `None` when that node does not listen, wants no message for this key or is gone, or the key was not down.
     pub fn release_key(&mut self, key: Key, modifiers: Modifiers) -> Result<Option<AnyMsg>, HarnessError> {
+        self.held_modifiers = modifiers;
         let Some(target) = self.key_presses.release(key) else {
             return Ok(None);
         };

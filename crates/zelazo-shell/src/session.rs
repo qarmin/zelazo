@@ -264,6 +264,7 @@ impl<A: App> Session<A> {
 
     pub fn set_modifiers(&mut self, modifiers: Modifiers) {
         self.modifiers = modifiers;
+        self.harness_mut().set_modifiers(modifiers);
     }
 
     pub fn modifiers(&self) -> Modifiers {

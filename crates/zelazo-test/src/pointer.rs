@@ -320,6 +320,7 @@ impl HarnessCore {
         self.late_down = None;
         self.late_focus = None;
         self.press_modifiers = modifiers;
+        self.held_modifiers = modifiers;
         if self.pan_start(aim.point, aim.target.as_ref())? {
             self.pointer = aim.point;
             return Ok(());
@@ -465,6 +466,7 @@ impl HarnessCore {
                 width,
                 height,
                 modifiers: self.press_modifiers,
+                held: self.held_modifiers,
                 ..DragMove::default()
             };
             self.dirty = true;

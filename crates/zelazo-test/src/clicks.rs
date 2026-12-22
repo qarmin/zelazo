@@ -177,6 +177,7 @@ impl HarnessCore {
             width,
             height,
             modifiers: self.press_modifiers,
+            held: self.held_modifiers,
             started: !self.dragged,
         };
         self.dragged = true;

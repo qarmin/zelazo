@@ -106,6 +106,7 @@ impl HarnessCore {
     }
 
     pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        self.held_modifiers = modifiers;
         // The key meets the handlers of the view built for the focus as it is now, not before it moved.
         self.runtime.sync_view();
         self.keep_focus_in_modal(Some(key));

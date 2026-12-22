@@ -233,6 +233,11 @@ impl<A: App> Harness<A> {
         typed_option::<A>(self.core.pinch(selector, scale))
     }
 
+    /// See [`crate::HarnessCore::set_modifiers`].
+    pub fn set_modifiers(&mut self, modifiers: Modifiers) {
+        self.core.set_modifiers(modifiers);
+    }
+
     /// See [`crate::HarnessCore::drag_to`].
     pub fn drag_to(&mut self, x: f32, y: f32) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.drag_to(x, y))

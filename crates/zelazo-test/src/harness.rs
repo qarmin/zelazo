@@ -123,6 +123,8 @@ pub struct HarnessCore {
     pub(crate) press_chain: Vec<NodeKey>,
     /// The modifiers held when the button went down, which every step of its drag carries.
     pub(crate) press_modifiers: Modifiers,
+    /// The modifiers held now, as the last press, key or `set_modifiers` reported them.
+    pub(crate) held_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
     pub(crate) text_drag: Option<crate::text_press::TextDrag>,
     /// A scroll bar held down with the pointer.
@@ -202,6 +204,7 @@ impl HarnessCore {
             dragged: false,
             press_chain: Vec::new(),
             press_modifiers: Modifiers::NONE,
+            held_modifiers: Modifiers::NONE,
             text_drag: None,
             bar_grab: None,
             drag_scroll: false,
