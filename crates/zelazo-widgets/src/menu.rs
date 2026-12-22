@@ -29,6 +29,8 @@ pub struct MenuItem {
     pub destructive: bool,
     /// The items of the submenu it opens instead of being picked; shown by [`crate::nested_menu`] only.
     pub children: Vec<Self>,
+    /// The image source drawn before the label (an application's icon in an "Open with" menu).
+    pub icon: Option<String>,
 }
 
 impl MenuItem {
@@ -40,6 +42,7 @@ impl MenuItem {
             shortcut: None,
             destructive: false,
             children: Vec::new(),
+            icon: None,
         }
     }
 
@@ -70,6 +73,14 @@ impl MenuItem {
         self
     }
 
+    /// An image before the label, 16 px square; menus where some items have one keep the labels aligned only if
+    /// the others have one too.
+    #[must_use]
+    pub fn icon(mut self, source: impl Into<String>) -> Self {
+        self.icon = Some(source.into());
+        self
+    }
+
     /// The keys shown at the right end of the item, such as `Ctrl+S`; listening for them is the application's.
     #[must_use]
     pub fn shortcut(mut self, keys: impl Into<String>) -> Self {
@@ -96,6 +107,8 @@ impl From<&String> for MenuItem {
     }
 }
 pub(crate) const PADDING: f32 = 4.0;
+/// The side of an item's icon.
+pub(crate) const ICON_SIZE: f32 = 16.0;
 /// A divider line with its margins above and below.
 const DIVIDER_SPAN: f32 = 1.0 + 2.0 * PADDING;
 
@@ -211,10 +224,7 @@ pub(crate) fn panel<Msg: 'static>(
                 ..LayoutStyle::default()
             })
             .style(style)
-            .child(Element::text(
-                NodeKey::joined(item_key.as_str(), "-label"),
-                item.label.clone(),
-            ))
+            .child(label_with_icon(cx, item_key.as_str(), item))
             .with_children(item.shortcut.as_ref().map(|shortcut| {
                 Element::text(NodeKey::joined(item_key.as_str(), "-shortcut"), shortcut.clone())
                     .style(colored(None, Some(color::ON_SURFACE_MUTED)))
@@ -251,6 +261,30 @@ pub(crate) fn panel<Msg: 'static>(
         Some((request, y)) => menu.scroll_to(request, y),
         None => menu,
     }
+}
+
+/// The label of an item, after its icon when it has one; the pair stays together at the left end of the row.
+fn label_with_icon<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem) -> Element<Msg> {
+    let label = Element::text(NodeKey::joined(item_key, "-label"), item.label.clone());
+    let Some(source) = &item.icon else {
+        return label;
+    };
+    let icon = Element::image(NodeKey::joined(item_key, "-icon"), source.clone()).layout(LayoutStyle {
+        size: Size {
+            width: Dimension::Px(ICON_SIZE),
+            height: Dimension::Px(ICON_SIZE),
+        },
+        shrink: 0.0,
+        ..LayoutStyle::default()
+    });
+    Element::new(NodeKey::joined(item_key, "-lead"), Role::Group)
+        .layout(LayoutStyle {
+            align_items: Align::Center,
+            gap: cx.space(Space::Sm),
+            ..LayoutStyle::default()
+        })
+        .child(icon)
+        .child(label)
 }
 
 /// The scroll offset at which the focused item shows whole, asked for again whenever the focus moves to another item,
@@ -294,6 +328,23 @@ mod tests {
             Some(color::ON_SURFACE_MUTED)
         );
         assert!(node("m-item-1-shortcut").is_none());
+    }
+
+    #[test]
+    fn an_item_with_an_icon_draws_it_before_its_label() {
+        let cx = ViewCx::default();
+        let items = [MenuItem::new("Firefox").icon("app:firefox"), MenuItem::new("Other")];
+        let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
+        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+        let lead = built.node.find(&NodeKey::new("m-item-0-lead")).unwrap();
+        let keys: Vec<&str> = lead.children.iter().map(|child| child.key.as_str()).collect();
+        assert_eq!(keys, ["m-item-0-icon", "m-item-0-label"]);
+        assert_eq!(
+            built.node.find(&NodeKey::new("m-item-0")).unwrap().name,
+            Some("Firefox".into())
+        );
+        assert!(built.node.find(&NodeKey::new("m-item-1-icon")).is_none());
+        assert!(built.node.find(&NodeKey::new("m-item-1-label")).is_some());
     }
 
     #[test]
