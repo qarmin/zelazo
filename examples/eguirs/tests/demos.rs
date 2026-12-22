@@ -351,6 +351,7 @@ fn a_window_is_resized_by_its_corner_and_folded_by_its_chevron() {
     let before = h.rect("windows-sliders").unwrap();
     let corner = h.rect("windows-sliders-resize-corner").unwrap();
     let (x, y) = (corner.x + 4.0, corner.y + 4.0);
+    assert_eq!(h.cursor_at(x, y), zelazo_ir::Cursor::NwseResize);
     h.drag(Selector::Point(x, y), Selector::Point(x + 60.0, y - 40.0))
         .unwrap();
     let after = h.rect("windows-sliders").unwrap();

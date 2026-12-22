@@ -427,7 +427,7 @@ fn window_view<Msg: 'static>(
             ),
             resize(
                 "resize-corner",
-                Cursor::Arrow,
+                Cursor::NwseResize,
                 Edges {
                     top: None,
                     right: Some(0.0),
