@@ -239,7 +239,7 @@ Obsolete as a dependency: zelazo no longer uses tiny-skia (`docs/DECISIONS.md` r
 
 | # | What | Where in zelazo (workaround) | Status |
 |---|---|---|---|
-| AB-1 | `Set::file_list` offers only `text/uri-list` (X11 and Wayland); there is no way to add another MIME type next to it, so Nautilus (which pastes and cuts only from `x-special/gnome-copied-files`) does not see the files zelazo copies. Minimal example: `Clipboard::new()?.set().file_list(&[path])`, then paste in Nautilus. | `SystemPlatform::set_clipboard_files` in `crates/zelazo-shell/src/platform.rs` (none yet) | to report (arboard issues) |
+| AB-1 | `Set::file_list` offers only `text/uri-list` (X11 and Wayland); there is no way to add another MIME type next to it, so Nautilus (which pastes and cuts only from `x-special/gnome-copied-files`) does not see the files zelazo copies. Minimal example: `Clipboard::new()?.set().file_list(&[path])`, then paste in Nautilus. | `crates/zelazo-shell/src/file_clipboard/` offers and reads the files itself on Linux and the BSDs (wl-clipboard-rs `copy_multi` on Wayland with data control, an x11rb selection owner thread and reader elsewhere, `INCR` read but not served); arboard's `file_list` stays for Windows and macOS (no cut mark there) | to report (arboard issues: a way to offer and read custom MIME types) |
 
 ### arboard 3.7.0 (Android)
 

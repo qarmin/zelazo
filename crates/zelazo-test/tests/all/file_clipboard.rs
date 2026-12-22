@@ -1,18 +1,19 @@
 use std::path::PathBuf;
 
-use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_app::{App, ClipboardAction, ClipboardFiles, Element, Task, ViewCx};
 use zelazo_test::Harness;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
     Copy,
+    Cut,
     Paste,
-    Pasted(Vec<PathBuf>),
+    Pasted(ClipboardFiles),
 }
 
 #[derive(Default)]
 struct Manager {
-    pasted: Vec<PathBuf>,
+    pasted: ClipboardFiles,
 }
 
 impl App for Manager {
@@ -21,6 +22,7 @@ impl App for Manager {
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Copy => Task::copy_files_to_clipboard(["/home/a.txt", "/home/b.txt"]),
+            Msg::Cut => Task::cut_files_to_clipboard(["/home/c"]),
             Msg::Paste => Task::read_clipboard_files(Msg::Pasted),
             Msg::Pasted(files) => {
                 self.pasted = files;
@@ -44,7 +46,15 @@ fn copied_files_come_back_from_the_clipboard_and_leave_the_text_alone() {
     h.runtime_mut().send(Msg::Paste);
     h.settle();
     assert_eq!(
-        h.app().pasted,
+        h.app().pasted.files,
         [PathBuf::from("/home/a.txt"), PathBuf::from("/home/b.txt")]
+    );
+    assert_eq!(h.app().pasted.action, ClipboardAction::Copy);
+    h.runtime_mut().send(Msg::Cut);
+    h.runtime_mut().send(Msg::Paste);
+    h.settle();
+    assert_eq!(
+        h.app().pasted,
+        ClipboardFiles::new(vec![PathBuf::from("/home/c")], ClipboardAction::Cut)
     );
 }

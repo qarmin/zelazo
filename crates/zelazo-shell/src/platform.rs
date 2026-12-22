@@ -1,6 +1,4 @@
-use std::path::PathBuf;
-
-use zelazo_app::{Haptic, MemoryPlatform, Platform, Sound};
+use zelazo_app::{ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound};
 
 use crate::control::Control;
 
@@ -28,6 +26,12 @@ pub enum PlatformKind {
 /// inside the application.
 pub struct SystemPlatform {
     desktop: Desktop,
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    files: crate::file_clipboard::FileClipboard,
     fallback: MemoryPlatform,
 }
 
@@ -46,6 +50,12 @@ impl SystemPlatform {
             desktop: Desktop::Untried,
             #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             desktop: Desktop::Absent,
+            #[cfg(all(
+                feature = "clipboard",
+                unix,
+                not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+            ))]
+            files: crate::file_clipboard::FileClipboard::default(),
             fallback: MemoryPlatform::default(),
         }
     }
@@ -104,21 +114,38 @@ impl Platform for SystemPlatform {
         }
     }
 
-    fn clipboard_files(&mut self) -> Vec<PathBuf> {
+    fn clipboard_files(&mut self) -> ClipboardFiles {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if let Some(files) = self.files.get() {
+            return files;
+        }
         match self.connected() {
             #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
-            Some(system) => system.get().file_list().unwrap_or_default(),
+            Some(system) => ClipboardFiles::new(system.get().file_list().unwrap_or_default(), Default::default()),
             #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
-            Some(()) => Vec::new(),
+            Some(()) => ClipboardFiles::default(),
             None => self.fallback.clipboard_files(),
         }
     }
 
-    fn set_clipboard_files(&mut self, files: &[PathBuf]) {
+    fn set_clipboard_files(&mut self, files: &ClipboardFiles) {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if self.files.set(files) {
+            return;
+        }
+        // Elsewhere (Windows, macOS) arboard puts the list there as a copy: the cut mark is lost.
         #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
         let stored = self
             .connected()
-            .is_some_and(|system| system.set().file_list(files).is_ok());
+            .is_some_and(|system| system.set().file_list(&files.files).is_ok());
         #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
         let stored = false;
         if !stored {
@@ -210,6 +237,8 @@ fn uses_memory(kind: PlatformKind, env: Option<&str>, control: Option<&Control>)
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]

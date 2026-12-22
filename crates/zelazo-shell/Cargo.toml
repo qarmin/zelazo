@@ -14,7 +14,7 @@ live = ["zelazo-protocol/live"]
 # default: on Linux it adds about 2.5 MB of D-Bus code to the binary; `tree.json`, roles and names exist without it.
 accessibility = ["dep:accesskit", "dep:accesskit_winit"]
 # The system clipboard through arboard; without it copy and paste stay inside the process (`MemoryPlatform`).
-clipboard = ["dep:arboard"]
+clipboard = ["dep:arboard", "dep:wl-clipboard-rs", "dep:x11rb"]
 # The display servers a Linux build can talk to; each also pulls its softbuffer and winit support.
 x11 = ["winit/x11", "softbuffer?/x11", "softbuffer?/x11-dlopen"]
 wayland = ["winit/wayland", "winit/wayland-dlopen", "dep:wayland-client", "dep:wayland-backend", "softbuffer?/wayland", "softbuffer?/wayland-dlopen"]
@@ -82,6 +82,12 @@ jni-high = { version = "0.2.0", features = ["native-activity"] }
 # Android has no arboard backend; the clipboard feature is a no-op there and copy and paste stay inside the process.
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
+
+# Files with the copy or cut mark on the clipboard (`file_clipboard.rs`), which arboard cannot offer; both already come
+# with arboard there.
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))'.dependencies]
+wl-clipboard-rs = { version = "0.9.5", optional = true }
+x11rb = { version = "0.13.2", optional = true }
 
 # The browser: the page's size, the clipboard and the input fields (`window/web.rs`).
 [target.'cfg(target_family = "wasm")'.dependencies]

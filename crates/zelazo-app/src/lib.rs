@@ -1,4 +1,5 @@
 mod chord;
+mod clipboard_files;
 mod clock;
 mod cx;
 mod dialog;
@@ -21,6 +22,9 @@ mod ui;
 mod window_request;
 
 pub use chord::{ChordError, KeyChord};
+pub use clipboard_files::{
+    ClipboardAction, ClipboardFiles, GNOME_FILES_MIME, KDE_CUT_MIME, URI_LIST_MIME, path_of_uri, uri_of_path,
+};
 pub use clock::Clock;
 pub use cx::{Focused, LaidReads, LaidSizes, Radius, Space, TextMetrics, ViewCx};
 pub use dialog::{DialogError, FileDialog};

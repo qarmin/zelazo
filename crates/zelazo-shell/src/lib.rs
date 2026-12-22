@@ -26,6 +26,12 @@ mod clicks;
 mod control;
 mod decorations;
 mod desktop_services;
+#[cfg(all(
+    feature = "clipboard",
+    unix,
+    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+))]
+mod file_clipboard;
 mod frame;
 mod frame_log;
 mod gfx;

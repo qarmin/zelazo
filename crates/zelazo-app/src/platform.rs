@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use crate::ClipboardFiles;
 
 /// The way to the machine the application runs on (decision 21): what the framework asks of the system, today the
 /// clipboard, goes through it. The window backend brings the system's; headless runs and tests use
@@ -8,10 +8,10 @@ pub trait Platform {
 
     fn set_clipboard_text(&mut self, text: &str);
 
-    /// The files the clipboard holds (a copy in a file manager); empty when it holds none.
-    fn clipboard_files(&mut self) -> Vec<PathBuf>;
+    /// The files the clipboard holds (a copy or a cut in a file manager); empty when it holds none.
+    fn clipboard_files(&mut self) -> ClipboardFiles;
 
-    fn set_clipboard_files(&mut self, files: &[PathBuf]);
+    fn set_clipboard_files(&mut self, files: &ClipboardFiles);
 
     /// Shows a notification; best effort, nothing when the system has no service for it.
     fn notify(&mut self, title: &str, body: &str);
@@ -89,7 +89,7 @@ impl Sound {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MemoryPlatform {
     clipboard: Option<String>,
-    files: Vec<PathBuf>,
+    files: ClipboardFiles,
     /// Every notification asked for, as (title, body): what a test checks instead of a bubble.
     pub notifications: Vec<(String, String)>,
     /// Every sound asked for.
@@ -109,12 +109,12 @@ impl Platform for MemoryPlatform {
         self.clipboard = Some(text.to_owned());
     }
 
-    fn clipboard_files(&mut self) -> Vec<PathBuf> {
+    fn clipboard_files(&mut self) -> ClipboardFiles {
         self.files.clone()
     }
 
-    fn set_clipboard_files(&mut self, files: &[PathBuf]) {
-        self.files = files.to_vec();
+    fn set_clipboard_files(&mut self, files: &ClipboardFiles) {
+        self.files = files.clone();
     }
 
     fn notify(&mut self, title: &str, body: &str) {
@@ -136,6 +136,8 @@ impl Platform for MemoryPlatform {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]
@@ -151,8 +153,10 @@ mod tests {
     fn the_memory_clipboard_keeps_a_list_of_files_apart_from_its_text() {
         let mut platform = MemoryPlatform::default();
         assert!(platform.clipboard_files().is_empty());
-        platform.set_clipboard_files(&[PathBuf::from("/a/b.txt"), PathBuf::from("/a/c")]);
-        assert_eq!(platform.clipboard_files().len(), 2);
+        let files = vec![PathBuf::from("/a/b.txt"), PathBuf::from("/a/c")];
+        platform.set_clipboard_files(&ClipboardFiles::new(files, crate::ClipboardAction::Cut));
+        assert_eq!(platform.clipboard_files().files.len(), 2);
+        assert_eq!(platform.clipboard_files().action, crate::ClipboardAction::Cut);
         assert_eq!(platform.clipboard_text(), None);
     }
 }

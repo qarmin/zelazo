@@ -13,10 +13,10 @@ pub type Job<Msg> = Box<dyn FnOnce() -> Msg + Send>;
 /// Something the framework does for an update with a service it owns.
 pub enum Effect<Msg> {
     CopyToClipboard(String),
-    /// Puts files on the clipboard as a file manager's copy does (`text/uri-list`).
-    CopyFilesToClipboard(Vec<std::path::PathBuf>),
+    /// Puts files on the clipboard as a file manager's copy or cut does.
+    CopyFilesToClipboard(crate::ClipboardFiles),
     /// Reads the files the clipboard holds (empty when none) and turns them into a message.
-    ReadClipboardFiles(Box<dyn FnOnce(Vec<std::path::PathBuf>) -> Msg + Send>),
+    ReadClipboardFiles(Box<dyn FnOnce(crate::ClipboardFiles) -> Msg + Send>),
     /// Reads the clipboard and turns the text (`None` when it holds none) into a message.
     ReadClipboard(Box<dyn FnOnce(Option<String>) -> Msg + Send>),
     /// `msg` once the runtime's clock has moved `delay_ms` on; a named one replaces a waiting timer of its name.
@@ -163,18 +163,33 @@ impl<Msg: Send + 'static> Task<Msg> {
         }
     }
 
-    /// Puts `files` on the system clipboard as a file list, which a file manager pastes; the text on it is left alone.
+    /// Puts `files` on the system clipboard as a file list, which a file manager pastes as a copy; the paths are its
+    /// text.
     pub fn copy_files_to_clipboard(files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) -> Self {
+        Self::files_to_clipboard(files, crate::ClipboardAction::Copy)
+    }
+
+    /// Like [`Self::copy_files_to_clipboard`], marked as cut: Nautilus, Nemo, Dolphin and the like move them on paste.
+    pub fn cut_files_to_clipboard(files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) -> Self {
+        Self::files_to_clipboard(files, crate::ClipboardAction::Cut)
+    }
+
+    fn files_to_clipboard(
+        files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>,
+        action: crate::ClipboardAction,
+    ) -> Self {
         Self {
             jobs: Vec::new(),
-            effects: vec![Effect::CopyFilesToClipboard(
+            effects: vec![Effect::CopyFilesToClipboard(crate::ClipboardFiles::new(
                 files.into_iter().map(Into::into).collect(),
-            )],
+                action,
+            ))],
         }
     }
 
-    /// Reads the files on the clipboard (a copy in a file manager) and turns them, empty for none, into a message.
-    pub fn read_clipboard_files(answer: impl FnOnce(Vec<std::path::PathBuf>) -> Msg + Send + 'static) -> Self {
+    /// Reads the files on the clipboard (a copy or a cut in a file manager) and turns them, empty for none, into a
+    /// message.
+    pub fn read_clipboard_files(answer: impl FnOnce(crate::ClipboardFiles) -> Msg + Send + 'static) -> Self {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::ReadClipboardFiles(Box::new(answer))],
@@ -482,7 +497,7 @@ mod tests {
             Task::pause_timer("snack"),
             Task::set_title("Home"),
             Task::copy_files_to_clipboard(["/a", "/b"]),
-            Task::read_clipboard_files(|files| files.len()),
+            Task::read_clipboard_files(|clipboard| clipboard.files.len()),
             Task::window(crate::WindowRequest::ToggleMaximize),
         ])
         .map(|length| length * 2);
@@ -501,8 +516,12 @@ mod tests {
                 Effect::WindowPicture(_) => "picture".to_owned(),
                 Effect::SetTitle(title) => format!("title {title}"),
                 Effect::Quit => "quit".to_owned(),
-                Effect::CopyFilesToClipboard(files) => format!("files {}", files.len()),
-                Effect::ReadClipboardFiles(answer) => answer(vec!["/x".into()]).to_string(),
+                Effect::CopyFilesToClipboard(clipboard) => format!("files {}", clipboard.files.len()),
+                Effect::ReadClipboardFiles(answer) => answer(crate::ClipboardFiles::new(
+                    vec!["/x".into()],
+                    crate::ClipboardAction::Copy,
+                ))
+                .to_string(),
                 Effect::Stream(_) => "stream".to_owned(),
                 Effect::SetZoom(factor) => format!("zoom {factor}"),
                 Effect::Window(request) => format!("window {request:?}"),
