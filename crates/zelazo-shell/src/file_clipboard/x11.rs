@@ -36,7 +36,7 @@ x11rb::atom_manager! {
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
 const POLL_STEP: Duration = Duration::from_millis(2);
 /// Room left in a request for the header of a property change.
-const REQUEST_HEADER: usize = 64;
+pub(super) const REQUEST_HEADER: usize = 64;
 
 pub(super) fn available() -> bool {
     RustConnection::connect(None)
@@ -44,14 +44,14 @@ pub(super) fn available() -> bool {
         .is_ok()
 }
 
-struct Hidden {
-    connection: RustConnection,
-    window: Window,
+pub(super) struct Hidden {
+    pub(super) connection: RustConnection,
+    pub(super) window: Window,
     atoms: Atoms,
 }
 
 impl Hidden {
-    fn open() -> Result<Self, Error> {
+    pub(super) fn open() -> Result<Self, Error> {
         let (connection, screen) = RustConnection::connect(None)?;
         let root = connection.setup().roots.get(screen).ok_or("no X11 screen")?.root;
         let window = connection.generate_id()?;
@@ -77,7 +77,7 @@ impl Hidden {
         })
     }
 
-    fn atom(&self, name: &str) -> Result<Atom, Error> {
+    pub(super) fn atom(&self, name: &str) -> Result<Atom, Error> {
         Ok(self.connection.intern_atom(false, name.as_bytes())?.reply()?.atom)
     }
 
@@ -87,7 +87,7 @@ impl Hidden {
     }
 
     /// The next event, or `None` once `deadline` passed.
-    fn event_until(&self, deadline: Instant) -> Result<Option<Event>, Error> {
+    pub(super) fn event_until(&self, deadline: Instant) -> Result<Option<Event>, Error> {
         loop {
             if let Some(event) = self.connection.poll_for_event()? {
                 return Ok(Some(event));
@@ -138,7 +138,7 @@ fn serve(hidden: &Hidden, served: &[(Atom, Vec<u8>)]) -> Result<(), Error> {
     }
 }
 
-fn answer(
+pub(super) fn answer(
     hidden: &Hidden,
     served: &[(Atom, Vec<u8>)],
     limit: usize,

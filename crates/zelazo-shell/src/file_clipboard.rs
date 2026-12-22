@@ -6,6 +6,9 @@ use zelazo_app::{ClipboardData, ClipboardFiles};
 
 mod wayland;
 mod x11;
+mod x11_drag;
+
+pub(crate) use x11_drag::start as start_x11_drag;
 
 const WAYLAND_DISPLAY: &str = "WAYLAND_DISPLAY";
 const X11_DISPLAY: &str = "DISPLAY";

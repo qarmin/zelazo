@@ -58,6 +58,8 @@ pub enum Effect<Msg> {
     Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
     /// The update changed nothing the view reads (see `Task::keep_view`).
     KeepView,
+    /// Drags files out of the window and turns how that ended into a message.
+    StartFileDrag(crate::FileDrag, Box<dyn FnOnce(crate::DragOutcome) -> Msg + Send>),
 }
 
 /// What the window shows, from the reference renderer: `width * height` pixels of four bytes, red first, opaque.
@@ -213,6 +215,26 @@ impl<Msg: Send + 'static> Task<Msg> {
                 wanted.into_iter().map(Into::into).collect(),
                 Box::new(answer),
             )],
+        }
+    }
+
+    /// Drags `files` out of the window to another application, offering `actions` (the preferred one first), and
+    /// turns how it ended into a message. Ask for it while the pointer that started the drag is still down, when it
+    /// leaves the window; the drag follows the pointer until it is released. On X11 (also a window under `XWayland`);
+    /// elsewhere `DragOutcome::Unsupported` at once. A drop back on the application's own window arrives as a file
+    /// drop there. In the harness the drag waits for `Harness::finish_file_drag`.
+    pub fn start_file_drag(
+        files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>,
+        actions: impl IntoIterator<Item = crate::DragAction>,
+        answer: impl FnOnce(crate::DragOutcome) -> Msg + Send + 'static,
+    ) -> Self {
+        let drag = crate::FileDrag {
+            files: files.into_iter().map(Into::into).collect(),
+            actions: actions.into_iter().collect(),
+        };
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::StartFileDrag(drag, Box::new(answer))],
         }
     }
 
@@ -473,6 +495,10 @@ impl<Msg: Send + 'static> Task<Msg> {
                 },
                 Effect::Timer(name, control) => Effect::Timer(name, control),
                 Effect::KeepView => Effect::KeepView,
+                Effect::StartFileDrag(drag, answer) => {
+                    let change = Arc::clone(&change);
+                    Effect::StartFileDrag(drag, Box::new(move |outcome| change(answer(outcome))))
+                }
             })
             .collect();
         Task { jobs, effects }
@@ -537,6 +563,9 @@ mod tests {
             Task::read_clipboard_data(["image/png"], |data| data.map_or(0, |data| data.bytes.len())),
             Task::window(crate::WindowRequest::ToggleMaximize),
             Task::keep_view(),
+            Task::start_file_drag(["/a"], [crate::DragAction::Move], |outcome| {
+                usize::from(outcome == crate::DragOutcome::Dropped(crate::DragAction::Move))
+            }),
         ])
         .map(|length| length * 2);
         assert!(!task.is_none());
@@ -575,6 +604,11 @@ mod tests {
                 Effect::Haptic(haptic) => format!("haptic {haptic:?}"),
                 Effect::ShareText(text) => format!("share {text}"),
                 Effect::KeepView => "keep view".to_owned(),
+                Effect::StartFileDrag(drag, answer) => format!(
+                    "drag {} {}",
+                    drag.files.len(),
+                    answer(crate::DragOutcome::Dropped(crate::DragAction::Move))
+                ),
             })
             .collect();
         assert_eq!(
@@ -591,7 +625,8 @@ mod tests {
                 "2",
                 "[\"image/png\"] 6",
                 "window ToggleMaximize",
-                "keep view"
+                "keep view",
+                "drag 1 2"
             ]
         );
     }

@@ -6,6 +6,7 @@ mod clock;
 mod design_lint;
 mod error;
 mod explore;
+mod file_drag;
 mod files;
 mod find;
 mod fonts;

@@ -6,6 +6,7 @@ mod dialog;
 mod element;
 mod event;
 mod executor;
+mod file_drag;
 mod handlers;
 mod hot;
 mod inbox;
@@ -34,6 +35,7 @@ pub use event::{
     Pinch, PointerButton, PointerPress, Slide, role_accepts,
 };
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
+pub use file_drag::{DragAction, DragFinish, DragOutcome, FileDrag};
 pub use handlers::Handlers;
 pub use inbox::{Inbox, Sender};
 pub use log::{

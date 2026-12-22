@@ -41,6 +41,7 @@ mod enter;
 mod explore;
 mod field_width;
 mod file_clipboard;
+mod file_drag;
 mod files;
 mod flick;
 mod focus_fixup;

@@ -24,6 +24,9 @@ pub enum PlatformKind {
 /// connection and a roundtrip) costs every start of an application that may never copy anything. Where there is none
 /// (no display, a compositor without the protocol) the text stays in this process, so copy and paste still work
 /// inside the application.
+/// The main window was opened on X11 (also under `XWayland`), where files can be dragged out of it.
+pub(crate) static WINDOW_ON_X11: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub struct SystemPlatform {
     desktop: Desktop,
     #[cfg(all(
@@ -112,6 +115,20 @@ impl Platform for SystemPlatform {
             Some(()) => None,
             None => self.fallback.clipboard_text(),
         }
+    }
+
+    fn start_file_drag(&mut self, drag: zelazo_app::FileDrag, finish: zelazo_app::DragFinish) {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if WINDOW_ON_X11.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::file_clipboard::start_x11_drag(drag, finish);
+            return;
+        }
+        let _ = drag;
+        finish(zelazo_app::DragOutcome::Unsupported);
     }
 
     fn clipboard_files(&mut self) -> ClipboardFiles {

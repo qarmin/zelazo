@@ -200,6 +200,11 @@ impl<A: App> Runtime<A> {
                     self.executor.spawn(Box::new(move || work(sender)));
                 }
                 Effect::KeepView => self.kept_view = true,
+                Effect::StartFileDrag(drag, answer) => {
+                    let sender = self.inbox.sender();
+                    self.platform
+                        .start_file_drag(drag, Box::new(move |outcome| sender.send(answer(outcome))));
+                }
             }
         }
         for job in jobs {
