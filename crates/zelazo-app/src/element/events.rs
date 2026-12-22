@@ -84,6 +84,18 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::MiddlePress)
     }
 
+    /// The back or forward side button of a mouse on this node or inside it (`PointerPress::button` is
+    /// `PointerButton::Back` or `Forward`), with the position as for `on_context_menu`: a file manager or a browser
+    /// goes back or forward in the pane under the pointer.
+    #[must_use]
+    pub fn on_nav_press(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::NavPress(press) => Some(map(*press)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::NavPress)
+    }
+
     #[must_use]
     pub fn on_focus(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::Focus)

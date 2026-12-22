@@ -3,7 +3,7 @@
 
 use std::marker::PhantomData;
 
-use zelazo_app::{AnyMsg, App, Key, Modifiers, Runtime};
+use zelazo_app::{AnyMsg, App, Key, Modifiers, PointerButton, Runtime};
 use zelazo_ir::{Code, Severity};
 use zelazo_scene::Assets;
 use zelazo_theme::{Theme, ThemeChoice};
@@ -246,6 +246,15 @@ impl<A: App> Harness<A> {
     /// See [`crate::HarnessCore::middle_click`].
     pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.middle_click(selector))
+    }
+
+    /// See [`crate::HarnessCore::nav_click`].
+    pub fn nav_click(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+    ) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.nav_click(selector, button))
     }
 
     /// See [`crate::HarnessCore::context_click`].

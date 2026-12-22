@@ -117,6 +117,14 @@ pub enum InputDto {
     MiddleClick {
         target: SelectorDto,
     },
+    /// The back side button of a mouse: the nearest node at or above the target with `Element::on_nav_press`.
+    BackClick {
+        target: SelectorDto,
+    },
+    /// The forward side button of a mouse, as `BackClick`.
+    ForwardClick {
+        target: SelectorDto,
+    },
     Release {
         target: SelectorDto,
     },

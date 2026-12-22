@@ -94,7 +94,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 
 | Slint | zelazo |
 |---|---|
-| `TouchArea { clicked, pointer-event, has-hover, pressed }` | `on_press`, `on_pointer_down`, `on_pointer_up`, `on_double_press`, `on_middle_press`, `on_context_menu`, `on_hover`, `on_hold`; hover and pressed colors come from the theme's `-hover` and `-pressed` token variants without any property |
+| `TouchArea { clicked, pointer-event, has-hover, pressed }` | `on_press`, `on_pointer_down`, `on_pointer_up`, `on_double_press`, `on_middle_press`, `on_nav_press`, `on_context_menu`, `on_hover`, `on_hold`; hover and pressed colors come from the theme's `-hover` and `-pressed` token variants without any property |
 | `FocusScope { key-pressed }`, `forward-focus`, `focus()` | `on_key`, `on_shortcut` (heard before the focused node, stops at a modal), `on_key_up`, `forward_focus`, `Task::focus(key)`, `keeps_focus` |
 | `PopupWindow` with `close-policy` | A node on `Layer::Popup` with `on_press_outside(Msg::Close)`; `context_menu(cx, key, items)` and `MenuItem` for menus, `dropdown` for combo lists |
 | `ContextMenuArea`, `MenuBar` | `on_context_menu(\|press\| Msg::Menu(press))` plus `context_menu`; `menu_bar` is drawn by the application, not the system's |

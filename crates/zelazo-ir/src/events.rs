@@ -50,6 +50,8 @@ pub enum EventKind {
     Visible,
     /// The middle button went down on the node or inside it, with the position.
     MiddlePress,
+    /// The back or forward side button of a mouse went down on the node or inside it, with the position.
+    NavPress,
     /// The touch menu of a text field is asked for without a hold: a finger tapped the caret of the focused field
     /// where it already stood, or tapped twice and took a word.
     TextMenu,
@@ -59,7 +61,7 @@ pub enum EventKind {
 }
 
 impl EventKind {
-    const ALL: [Self; 26] = [
+    const ALL: [Self; 27] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -84,6 +86,7 @@ impl EventKind {
         Self::Pinch,
         Self::Visible,
         Self::MiddlePress,
+        Self::NavPress,
         Self::TextMenu,
         Self::WheelZoom,
     ];

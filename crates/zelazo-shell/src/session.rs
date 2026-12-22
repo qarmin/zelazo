@@ -362,6 +362,18 @@ impl<A: App> Session<A> {
         self.settle(result);
     }
 
+    /// The back or forward side button went down where the pointer is.
+    pub fn nav_click(&mut self, button: zelazo_app::PointerButton) {
+        let Some((x, y)) = self.pointer else {
+            return;
+        };
+        let result = self
+            .harness_mut()
+            .nav_click(zelazo_test::Selector::Point(x, y), button)
+            .map(drop);
+        self.settle(result);
+    }
+
     /// A wheel or touchpad delta in units of layout of content movement.
     pub fn wheel(&mut self, dx: f32, dy: f32) {
         let Some((x, y)) = self.pointer else {

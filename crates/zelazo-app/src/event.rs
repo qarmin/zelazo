@@ -102,6 +102,10 @@ pub enum PointerButton {
     Primary,
     Secondary,
     Middle,
+    /// The side button that goes back (button 8, the thumb button nearer the wrist).
+    Back,
+    /// The side button that goes forward (button 9).
+    Forward,
 }
 
 /// The pointer button going down on a node. `x` and `y` are relative to the node's top-left corner; `clicks` is 1
@@ -110,7 +114,7 @@ pub enum PointerButton {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerPress {
     /// The button that went down: `Primary` for `on_pointer_down`, `Secondary` for `on_context_menu`, `Middle` for
-    /// `on_middle_press`.
+    /// `on_middle_press`, `Back` or `Forward` for `on_nav_press`.
     pub button: PointerButton,
     pub x: f32,
     pub y: f32,
@@ -208,6 +212,8 @@ pub enum EventData {
     },
     /// The middle button (`Element::on_middle_press`).
     MiddlePress(PointerPress),
+    /// The back or forward side button (`Element::on_nav_press`).
+    NavPress(PointerPress),
     /// A finger asked for the touch menu of a text field without a hold (`Element::on_text_menu`).
     TextMenu,
 }
@@ -250,6 +256,7 @@ impl EventData {
             Self::Pinch(_) => EventKind::Pinch,
             Self::Visible { .. } => EventKind::Visible,
             Self::MiddlePress(_) => EventKind::MiddlePress,
+            Self::NavPress(_) => EventKind::NavPress,
             Self::TextMenu => EventKind::TextMenu,
         }
     }
@@ -313,6 +320,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         | EventKind::DoublePress
         | EventKind::ContextMenu
         | EventKind::MiddlePress
+        | EventKind::NavPress
         | EventKind::Focus
         | EventKind::Blur
         | EventKind::Drag

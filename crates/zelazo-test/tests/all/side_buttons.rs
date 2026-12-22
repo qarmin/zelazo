@@ -1,4 +1,4 @@
-//! The middle button and the hover over a scroll bar through the harness.
+//! The middle and side buttons and the hover over a scroll bar through the harness.
 
 use zelazo_app::{App, Element, PointerButton, PointerPress, Task, ViewCx};
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, Role, Size};
@@ -9,6 +9,7 @@ use zelazo_test::{Harness, Selector};
 enum Msg {
     Middle(PointerPress),
     Context(PointerPress),
+    Nav(PointerPress),
     Row,
 }
 
@@ -16,6 +17,7 @@ enum Msg {
 struct Board {
     middles: Vec<PointerPress>,
     contexts: Vec<PointerPress>,
+    navs: Vec<PointerPress>,
 }
 
 impl App for Board {
@@ -25,6 +27,7 @@ impl App for Board {
         match msg {
             Msg::Middle(press) => self.middles.push(press),
             Msg::Context(press) => self.contexts.push(press),
+            Msg::Nav(press) => self.navs.push(press),
             Msg::Row => {}
         }
         Task::none()
@@ -48,6 +51,7 @@ impl App for Board {
             .named("List")
             .on_middle_press(Msg::Middle)
             .on_context_menu(Msg::Context)
+            .on_nav_press(Msg::Nav)
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
                 size: Size {
@@ -82,6 +86,31 @@ fn a_middle_click_where_nothing_listens_is_ignored() {
     let outside = h.middle_click(Selector::Point(list.x + 250.0, list.y + 5.0)).unwrap();
     assert!(outside.is_none());
     assert!(h.app().middles.is_empty());
+}
+
+#[test]
+fn the_side_buttons_reach_the_nearest_listener_as_back_and_forward() {
+    let mut h = Harness::new(Board::default()).size(300, 300);
+    let list = h.rect("list").unwrap();
+    h.nav_click(Selector::Point(list.x + 10.0, list.y + 25.0), PointerButton::Back)
+        .unwrap();
+    h.nav_click(Selector::Point(list.x + 11.0, list.y + 26.0), PointerButton::Forward)
+        .unwrap();
+    let outside = h
+        .nav_click(Selector::Point(list.x + 250.0, list.y + 5.0), PointerButton::Back)
+        .unwrap();
+    assert!(outside.is_none());
+    let buttons: Vec<_> = h
+        .app()
+        .navs
+        .iter()
+        .map(|press| (press.button, press.x, press.y))
+        .collect();
+    assert_eq!(
+        buttons,
+        [(PointerButton::Back, 10.0, 25.0), (PointerButton::Forward, 11.0, 26.0)]
+    );
+    assert!(h.app().middles.is_empty() && h.app().contexts.is_empty());
 }
 
 #[test]

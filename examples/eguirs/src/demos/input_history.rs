@@ -67,6 +67,7 @@ impl State {
             })
             .on_context_menu(|_| Msg::Event("ContextMenu".to_owned()))
             .on_middle_press(|_| Msg::Event("MiddlePress".to_owned()))
+            .on_nav_press(|press| Msg::Event(format!("NavPress {:?}", press.button)))
             .on_pinch(|pinch| Msg::Event(format!("Pinch x{:.2} turn {:.2}", pinch.scale, pinch.rotation)))
             .on_scroll(|x, y| Msg::Event(format!("Scroll {x:.0} {y:.0}")))
             .on_key(|key, modifiers| Some(Msg::Event(format!("Key {key:?} {modifiers:?}"))))

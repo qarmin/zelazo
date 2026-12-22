@@ -1,6 +1,6 @@
 //! `input` and `clipboard`: what a user does with the pointer, the keys and the clipboard.
 
-use zelazo_app::App;
+use zelazo_app::{App, PointerButton};
 use zelazo_test::{HarnessError, Key, KeyOutcome, Modifiers, Selector};
 
 use super::Server;
@@ -91,6 +91,12 @@ impl<A: App> Server<A> {
             InputDto::Release { target } => message(self.harness.release(Selector::from(target))?),
             InputDto::ContextClick { target } => message(self.harness.context_click(Selector::from(target))?),
             InputDto::MiddleClick { target } => message(self.harness.middle_click(Selector::from(target))?),
+            InputDto::BackClick { target } => {
+                message(self.harness.nav_click(Selector::from(target), PointerButton::Back)?)
+            }
+            InputDto::ForwardClick { target } => {
+                message(self.harness.nav_click(Selector::from(target), PointerButton::Forward)?)
+            }
             InputDto::HoverFiles { target, paths } => {
                 let paths = paths.into_iter().map(std::path::PathBuf::from).collect();
                 self.harness

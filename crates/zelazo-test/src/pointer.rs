@@ -264,10 +264,26 @@ impl HarnessCore {
         self.side_click(selector.into(), PointerButton::Middle)
     }
 
+    /// The back or forward side button of a mouse (`PointerButton::Back` or `Forward`; any other button is taken as
+    /// `Back`): the nearest node at or above the point with `on_nav_press` gets the position inside it.
+    pub fn nav_click(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+    ) -> Result<Option<AnyMsg>, HarnessError> {
+        let button = if button == PointerButton::Forward {
+            PointerButton::Forward
+        } else {
+            PointerButton::Back
+        };
+        self.side_click(selector.into(), button)
+    }
+
     fn side_click(&mut self, selector: Selector, button: PointerButton) -> Result<Option<AnyMsg>, HarnessError> {
         let (kind, wrap): (EventKind, fn(PointerPress) -> EventData) = match button {
             PointerButton::Middle => (EventKind::MiddlePress, EventData::MiddlePress),
-            _ => (EventKind::ContextMenu, EventData::ContextMenu),
+            PointerButton::Back | PointerButton::Forward => (EventKind::NavPress, EventData::NavPress),
+            PointerButton::Primary | PointerButton::Secondary => (EventKind::ContextMenu, EventData::ContextMenu),
         };
         let aim = self.aim(selector)?;
         let point = self
