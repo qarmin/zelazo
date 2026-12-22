@@ -1,5 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
+use zelazo_ir::TextOverflow;
 use zelazo_layout::Rect;
 use zelazo_scene::{Command, DisplayList, Op, next_unshared};
 
@@ -143,8 +144,15 @@ impl KeptBounds {
 /// of it is left in the region.
 /// A text is also cut to its bounds: its lines may reach past its box (a label squeezed narrower than it was
 /// measured wraps into one line more), and what a command paints outside its bounds no repaint of a region knows of.
+/// Not a text whose bounds come from its measured ink: it cannot paint past them, and texts side by side under one
+/// clip then share it instead of each pushing a clip layer of its own.
 pub(crate) fn effective_clip(command: &Command, region: Option<Rect>) -> Option<Option<Rect>> {
     let clip = match command.op {
+        Op::Text {
+            ink: Some(_),
+            placement,
+            ..
+        } if placement.overflow != TextOverflow::Clip => command.clip,
         Op::Text { .. } => Some(command.bounds()?),
         _ => command.clip,
     };
