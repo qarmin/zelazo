@@ -17,7 +17,7 @@ bridge-probe = ["dep:jni-high", "dep:log"]
 
 [dependencies]
 log = { version = "0.4.35", optional = true }
-jni-high = { version = "0.2.0", features = ["native-activity"], optional = true }
+jni-high = { version = "0.3.0", features = ["native-activity"], optional = true }
 zelazo-example-gallery = { path = "../../examples/gallery", version = "0.1.0" }
 zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", features = ["android"] }
 
