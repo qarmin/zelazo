@@ -64,6 +64,7 @@ impl<A: App> Runtime<A> {
         if let Some(previous) = previous {
             self.fire_if_handled(&previous, &EventData::Blur);
         }
+        self.caret_to_end(key);
         self.fire_if_handled(key, &EventData::Focus);
         Ok(())
     }

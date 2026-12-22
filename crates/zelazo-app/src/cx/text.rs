@@ -42,7 +42,7 @@ impl ViewCx {
     }
 
     /// The caret and selection anchor of the text field with this key while it has focus: what it needs to draw
-    /// them. A field that was never edited has its caret at offset 0.
+    /// them. A field that was never edited has its caret after its text.
     pub fn caret(&self, key: &str) -> Option<TextCursor> {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);

@@ -108,6 +108,10 @@ impl<A: App> Runtime<A> {
         let stale = self.cx.focus_is_stale(&self.ui);
         if stale {
             self.rebuild();
+            // A field that came up in this build got its caret or selection after it.
+            if self.cx.focus_is_stale(&self.ui) {
+                self.rebuild();
+            }
         }
         stale
     }
@@ -283,6 +287,23 @@ impl<A: App> Runtime<A> {
         if let Some(key) = self.cx.end_focus_on_show() {
             drop(self.focus(&key));
         }
+        for key in self.cx.end_select_on_show() {
+            if let Some(length) = text_length(&self.built.node, &key) {
+                self.ui.set_caret(&key, length, 0);
+            }
+        }
+        if let Some(key) = self.ui.focus.clone() {
+            self.caret_to_end(&key);
+        }
+    }
+
+    /// A focused field that has no caret yet gets it after its text, where typing goes.
+    pub(super) fn caret_to_end(&mut self, key: &NodeKey) {
+        if !self.ui.text.contains_key(key)
+            && let Some(length) = text_length(&self.built.node, key)
+        {
+            self.ui.set_caret(key, length, length);
+        }
     }
 
     fn focus_field(&self) -> Option<FocusField> {
@@ -291,6 +312,14 @@ impl<A: App> Runtime<A> {
 
     fn apply_scroll_requests(&mut self) -> bool {
         apply_scroll_requests(&mut self.ui, &self.built.scroll_requests)
+    }
+}
+
+/// The bytes of text the field of `key` holds; `None` for a node that holds none.
+fn text_length(root: &zelazo_ir::Node, key: &NodeKey) -> Option<usize> {
+    match &root.find(key)?.state.value {
+        Some(Value::Text(text)) => Some(text.len()),
+        _ => None,
     }
 }
 

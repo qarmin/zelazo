@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, ops::Range};
 
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
-use zelazo_ir::{Interaction, Node, NodeKey};
+use zelazo_ir::{Interaction, Node, NodeKey, Value};
 
 pub const UI_FORMAT: u32 = 1;
 
@@ -106,7 +106,8 @@ impl UiStore {
         self.text.insert(key.clone(), TextCursor { caret, anchor });
     }
 
-    /// Forgets everything about nodes that are no longer in the tree and returns how many entries went.
+    /// Forgets everything about nodes that are no longer in the tree, and the carets of nodes that hold no text any more
+    /// (a number that was typed over and shows as a value again), and returns how many entries went.
     pub fn retain_existing(&mut self, root: &Node) -> usize {
         let tracked: Vec<&NodeKey> = self
             .scroll
@@ -124,12 +125,16 @@ impl UiStore {
         distinct.sort_unstable();
         distinct.dedup();
         let mut alive: FxHashSet<NodeKey> = FxHashSet::default();
+        let mut with_text: FxHashSet<NodeKey> = FxHashSet::default();
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             // Few keys against every node of every view: lengths first, which mostly settles it.
             let length = node.key.len();
             if tracked.iter().any(|key| key.len() == length && **key == node.key) {
                 alive.insert(node.key.clone());
+                if matches!(node.state.value, Some(Value::Text(_))) {
+                    with_text.insert(node.key.clone());
+                }
                 // All of them are there: the rest of the tree has nothing to say.
                 if alive.len() == distinct.len() {
                     break;
@@ -140,7 +145,7 @@ impl UiStore {
         }
         let before = self.entry_count();
         self.scroll.retain(|key, _| alive.contains(key));
-        self.text.retain(|key, _| alive.contains(key));
+        self.text.retain(|key, _| with_text.contains(key));
         self.focus = self.focus.take().filter(|key| alive.contains(key));
         self.hover = self.hover.take().filter(|key| alive.contains(key));
         self.pressed = self.pressed.take().filter(|key| alive.contains(key));
@@ -173,7 +178,9 @@ mod tests {
     use super::*;
 
     fn tree() -> Node {
-        Node::container("root").with_children([Node::container("list"), Node::container("input")])
+        let mut input = Node::container("input");
+        input.state.value = Some(Value::Text("text".to_owned()));
+        Node::container("root").with_children([Node::container("list"), input])
     }
 
     #[test]
@@ -192,9 +199,14 @@ mod tests {
         store.scroll_by(&NodeKey::new("gone"), 0.0, 1.0);
         store.set_caret(&NodeKey::new("input"), 3, 1);
         store.set_caret(&NodeKey::new("also_gone"), 0, 0);
+        store.set_caret(&NodeKey::new("list"), 2, 2);
         store.focus = Some(NodeKey::new("gone"));
         store.hover = Some(NodeKey::new("list"));
-        assert_eq!(store.retain_existing(&tree()), 3);
+        assert_eq!(
+            store.retain_existing(&tree()),
+            4,
+            "a list holds no text, so no caret either"
+        );
         assert_eq!(store.scroll.keys().map(NodeKey::as_str).collect::<Vec<_>>(), ["list"]);
         assert_eq!(store.text[&NodeKey::new("input")], TextCursor { caret: 3, anchor: 1 });
         assert_eq!((store.focus.is_none(), store.hover.is_some()), (true, true));

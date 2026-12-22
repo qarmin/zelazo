@@ -43,6 +43,7 @@ mod field_width;
 mod file_clipboard;
 mod file_drag;
 mod files;
+mod first_caret;
 mod flick;
 mod focus_fixup;
 mod focus_on_press;

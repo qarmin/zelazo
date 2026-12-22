@@ -12,6 +12,7 @@ use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
 mod direction;
 mod laid;
+mod on_show;
 mod palettes;
 mod pictures;
 mod pointer;
@@ -21,6 +22,7 @@ mod window;
 
 use laid::Laid;
 pub use laid::{LaidReads, LaidSizes};
+use on_show::OnShow;
 use pictures::Pictures;
 
 use crate::{
@@ -126,14 +128,6 @@ struct Measured {
     asked: BTreeSet<NodeKey>,
 }
 
-#[derive(Default)]
-struct FocusOnShow {
-    /// What the last finished build asked.
-    last: BTreeSet<NodeKey>,
-    /// What the build under way asked so far, in order.
-    asked: Vec<NodeKey>,
-}
-
 #[derive(Clone)]
 pub struct ViewCx {
     theme: Arc<Theme>,
@@ -153,7 +147,9 @@ pub struct ViewCx {
     /// The themes subtrees are built in (`themed`); shared by every clone and every window.
     palettes: Arc<Mutex<palettes::Palettes>>,
     /// The nodes a view asks to have the focus when they show, in the order asked; shared by every clone.
-    focus_on_show: Arc<Mutex<FocusOnShow>>,
+    focus_on_show: Arc<Mutex<OnShow>>,
+    /// The text fields a view asks to have selected when they show; shared by every clone.
+    select_on_show: Arc<Mutex<OnShow>>,
     text_metrics: Option<Arc<dyn TextMetrics>>,
     focus: Option<NodeKey>,
     /// The focus ring shows: the keyboard moved the focus (see `UiStore::focus_visible`).
@@ -216,6 +212,7 @@ impl ViewCx {
             measured: Arc::default(),
             palettes: Arc::default(),
             focus_on_show: Arc::default(),
+            select_on_show: Arc::default(),
             text_metrics: None,
             focus: None,
             focus_visible: false,
@@ -303,34 +300,6 @@ impl ViewCx {
     /// Whether a view asked for the keyboard pan, so it is worth working out after a layout.
     pub fn reads_keyboard_pan(&self) -> bool {
         self.pan_read.load(Ordering::Relaxed)
-    }
-
-    /// Moves the keyboard focus to the node with this key on the first build that asks for it, as an HTML
-    /// `autofocus` or a dialog that focuses its first field: the field of a dialog that opens, the selected date of a
-    /// calendar. A build that stops asking forgets the key, so the next one that asks moves the focus again.
-    pub fn focus_on_show(&self, key: &str) {
-        self.reads.fetch_add(1, Ordering::Relaxed);
-        let mut focus = self
-            .focus_on_show
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let key = NodeKey::new(key);
-        if !focus.asked.contains(&key) {
-            focus.asked.push(key);
-        }
-    }
-
-    /// The first node the build just done asked to focus that the build before did not ask; the next builds compare
-    /// with this one.
-    pub(crate) fn end_focus_on_show(&self) -> Option<NodeKey> {
-        let mut focus = self
-            .focus_on_show
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let asked = std::mem::take(&mut focus.asked);
-        let shown = asked.iter().find(|key| !focus.last.contains(*key)).cloned();
-        focus.last = asked.into_iter().collect();
-        shown
     }
 
     /// The nodes the build just done asked `size` of are the ones measured after the next layouts.

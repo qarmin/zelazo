@@ -245,10 +245,24 @@ impl HarnessCore {
         match target {
             Some(target) => {
                 self.runtime.focus(&target)?;
+                self.select_line_field(&target);
                 Ok(KeyOutcome::FocusMoved(target))
             }
             None => Ok(KeyOutcome::Ignored),
         }
+    }
+
+    /// Tab into a field of one line selects its text, so typing replaces it, as in Qt, Slint, GTK and browsers; a text
+    /// area keeps its caret, because typing over a whole page of text is no use.
+    fn select_line_field(&mut self, key: &NodeKey) {
+        let length = match self.runtime.node().find(key) {
+            Some(node) if node.role == Role::TextInput => match &node.state.value {
+                Some(Value::Text(text)) => text.len(),
+                _ => return,
+            },
+            _ => return,
+        };
+        self.runtime.ui_mut().set_caret(key, length, 0);
     }
 
     fn focused_role(&self) -> Option<Role> {
