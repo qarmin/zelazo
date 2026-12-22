@@ -110,7 +110,7 @@ pub fn path_of_uri(uri: &str) -> Option<PathBuf> {
     let rest = uri.strip_prefix(FILE_URI_PREFIX)?;
     // `file://host/path`: the path starts at the first slash after the host (usually empty or localhost).
     let encoded = rest.get(rest.find('/')?..)?;
-    Some(path_from_bytes(percent_decode(encoded)))
+    Some(path_from_bytes(&percent_decode(encoded)))
 }
 
 /// A `file://` URI of an absolute path, every byte other than unreserved ones and `/` escaped.
@@ -141,14 +141,14 @@ fn path_bytes(path: &Path) -> std::borrow::Cow<'_, [u8]> {
 }
 
 #[cfg(unix)]
-fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
+fn path_from_bytes(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStringExt;
-    PathBuf::from(std::ffi::OsString::from_vec(bytes))
+    PathBuf::from(std::ffi::OsString::from_vec(bytes.to_vec()))
 }
 
 #[cfg(not(unix))]
-fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(&bytes).into_owned())
+fn path_from_bytes(bytes: &[u8]) -> PathBuf {
+    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
 }
 
 pub(crate) fn percent_decode(text: &str) -> Vec<u8> {
