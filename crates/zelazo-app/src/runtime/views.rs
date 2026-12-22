@@ -24,6 +24,15 @@ enum Told {
     Changed,
 }
 
+/// What a check of `Task::keep_view` compares with.
+#[derive(Default)]
+pub(super) struct KeptCheck {
+    /// The updates that kept the view since it was built, for the report.
+    pub(super) messages: Vec<String>,
+    /// The clock when the view was built.
+    built_ms: u64,
+}
+
 /// Whether builds of the view wait for `resume_views`, and whether one was asked for meanwhile.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Views {
@@ -152,11 +161,13 @@ impl<A: App> Runtime<A> {
         };
         let before = self.built.node.clone();
         self.rebuild();
-        if TreeChanges::between(&before, &self.built.node) != TreeChanges::None {
+        // a view that reads the clock may differ from one built earlier without any update (a timer that kept it)
+        let same_time = kept.built_ms == self.clock.now_ms();
+        if same_time && let Some(first) = first_difference(&before, &self.built.node) {
             let message = format!(
-                "an update returned Task::keep_view, but the view built after it differs from the one before; the \
-                 updates that kept it: {}",
-                kept.join(", ")
+                "an update returned Task::keep_view, but the view built after it differs from the one before, first \
+                 at `{first}`; the updates that kept it: {}",
+                kept.messages.join(", ")
             );
             self.task_diagnostics
                 .push(Diagnostic::new(Code::KeptViewChanged, message).hint(
@@ -167,7 +178,7 @@ impl<A: App> Runtime<A> {
 
     /// Whether the harness builds the view after updates that keep it too, and reports `W-APP-007` when it changed.
     pub fn check_kept_views(&mut self, check: bool) {
-        self.kept_check = check.then(Vec::new);
+        self.kept_check = check.then(KeptCheck::default);
     }
 
     /// Hands the rows of each virtual list that changed since the application was told to its `on_visible` handler.
@@ -215,7 +226,8 @@ impl<A: App> Runtime<A> {
             return;
         }
         if let Some(kept) = &mut self.kept_check {
-            kept.clear();
+            kept.messages.clear();
+            kept.built_ms = self.clock.now_ms();
         }
         let started = web_time::Instant::now();
         let building = crate::memo::Building::start();
@@ -338,4 +350,16 @@ fn apply_scroll_requests(ui: &mut UiStore, requests: &std::collections::BTreeMap
         }
     }
     moved
+}
+
+/// The key of the first node in pre-order whose content or number of children differs between the two views.
+fn first_difference(old: &zelazo_ir::Node, new: &zelazo_ir::Node) -> Option<NodeKey> {
+    let mut stack = vec![(old, new)];
+    while let Some((before, after)) = stack.pop() {
+        if before.children.len() != after.children.len() || !before.same_content(after) {
+            return Some(after.key.clone());
+        }
+        stack.extend(before.children.iter().zip(&after.children).rev());
+    }
+    None
 }

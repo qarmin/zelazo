@@ -154,7 +154,7 @@ impl<A: App> Runtime<A> {
         if self.kept_view
             && let (Some(kept), Some(shown)) = (&mut self.kept_check, shown)
         {
-            kept.push(shown);
+            kept.messages.push(shown);
         }
         theme
     }
