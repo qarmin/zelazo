@@ -73,8 +73,8 @@ impl MenuItem {
         self
     }
 
-    /// An image before the label, 16 px square; menus where some items have one keep the labels aligned only if
-    /// the others have one too.
+    /// An image before the label, 16 px square; the items of the same menu without one keep an empty space of
+    /// that size, so the labels line up.
     #[must_use]
     pub fn icon(mut self, source: impl Into<String>) -> Self {
         self.icon = Some(source.into());
@@ -189,6 +189,7 @@ pub(crate) fn panel<Msg: 'static>(
     decorate: &mut dyn FnMut(usize, &MenuItem, Element<Msg>) -> Element<Msg>,
 ) -> Element<Msg> {
     let veil = cx.theme().optional_color(&token(color::GHOST)).is_some();
+    let icon_column = items.iter().any(|item| item.icon.is_some());
     let rows = items.iter().enumerate().flat_map(|(index, item)| {
         let line = (item.divided && index > 0).then(|| {
             separator(NodeKey::formatted(format_args!("{}-{index}", keys.divider)).as_str()).map_node(|mut node| {
@@ -224,7 +225,7 @@ pub(crate) fn panel<Msg: 'static>(
                 ..LayoutStyle::default()
             })
             .style(style)
-            .child(label_with_icon(cx, item_key.as_str(), item))
+            .child(label_with_icon(cx, item_key.as_str(), item, icon_column))
             .with_children(item.shortcut.as_ref().map(|shortcut| {
                 Element::text(NodeKey::joined(item_key.as_str(), "-shortcut"), shortcut.clone())
                     .style(colored(None, Some(color::ON_SURFACE_MUTED)))
@@ -263,27 +264,30 @@ pub(crate) fn panel<Msg: 'static>(
     }
 }
 
-/// The label of an item, after its icon when it has one; the pair stays together at the left end of the row.
-fn label_with_icon<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem) -> Element<Msg> {
+/// The label of an item, after its icon (or, when another item of the menu has one, after an empty space as large);
+/// the pair stays together at the left end of the row.
+fn label_with_icon<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem, icon_column: bool) -> Element<Msg> {
     let label = Element::text(NodeKey::joined(item_key, "-label"), item.label.clone());
-    let Some(source) = &item.icon else {
-        return label;
-    };
-    let icon = Element::image(NodeKey::joined(item_key, "-icon"), source.clone()).layout(LayoutStyle {
+    let icon_layout = LayoutStyle {
         size: Size {
             width: Dimension::Px(ICON_SIZE),
             height: Dimension::Px(ICON_SIZE),
         },
         shrink: 0.0,
         ..LayoutStyle::default()
-    });
+    };
+    let icon = match &item.icon {
+        Some(source) => Element::image(NodeKey::joined(item_key, "-icon"), source.clone()),
+        None if icon_column => Element::container(NodeKey::joined(item_key, "-icon-space")),
+        None => return label,
+    };
     Element::new(NodeKey::joined(item_key, "-lead"), Role::Group)
         .layout(LayoutStyle {
             align_items: Align::Center,
             gap: cx.space(Space::Sm),
             ..LayoutStyle::default()
         })
-        .child(icon)
+        .child(icon.layout(icon_layout))
         .child(label)
 }
 
@@ -344,7 +348,20 @@ mod tests {
             Some("Firefox".into())
         );
         assert!(built.node.find(&NodeKey::new("m-item-1-icon")).is_none());
-        assert!(built.node.find(&NodeKey::new("m-item-1-label")).is_some());
+        let other = built.node.find(&NodeKey::new("m-item-1-lead")).unwrap();
+        let keys: Vec<&str> = other.children.iter().map(|child| child.key.as_str()).collect();
+        assert_eq!(keys, ["m-item-1-icon-space", "m-item-1-label"]);
+        assert_eq!(other.children[0].layout.size, lead.children[0].layout.size);
+    }
+
+    #[test]
+    fn a_menu_without_icons_has_no_icon_column() {
+        let cx = ViewCx::default();
+        let items = [MenuItem::new("Cut"), MenuItem::new("Copy")];
+        let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
+        assert!(built.node.find(&NodeKey::new("m-item-0-lead")).is_none());
+        assert!(built.node.find(&NodeKey::new("m-item-0-icon-space")).is_none());
+        assert!(built.node.find(&NodeKey::new("m-item-0-label")).is_some());
     }
 
     #[test]
