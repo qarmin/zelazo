@@ -13,6 +13,7 @@ mod button_align;
 mod caret_color;
 mod chart;
 mod click_target;
+mod clipboard_data;
 mod code_editor;
 mod code_editor_tabs;
 mod color_picker;

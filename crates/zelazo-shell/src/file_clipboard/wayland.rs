@@ -3,9 +3,9 @@
 use std::io::Read;
 
 use wl_clipboard_rs::{copy, paste};
-use zelazo_app::ClipboardFiles;
+use zelazo_app::{ClipboardData, ClipboardFiles};
 
-use super::{Error, offers, read};
+use super::{Error, offers, read, read_data};
 
 /// Whether the compositor has the data control protocol; an empty clipboard still counts.
 pub(super) fn available() -> bool {
@@ -33,19 +33,35 @@ pub(super) fn set(files: &ClipboardFiles) -> Result<(), Error> {
 }
 
 pub(super) fn get() -> Result<ClipboardFiles, Error> {
-    let offered = match paste::get_mime_types_ordered(paste::ClipboardType::Regular, paste::Seat::Unspecified) {
-        Ok(offered) => offered,
-        Err(paste::Error::ClipboardEmpty | paste::Error::NoSeats) => return Ok(ClipboardFiles::default()),
-        Err(error) => return Err(error.into()),
+    let Some(offered) = offered()? else {
+        return Ok(ClipboardFiles::default());
     };
-    read(&offered, |mime| {
-        let (mut pipe, _) = paste::get_contents(
-            paste::ClipboardType::Regular,
-            paste::Seat::Unspecified,
-            paste::MimeType::Specific(mime),
-        )?;
-        let mut bytes = Vec::new();
-        pipe.read_to_end(&mut bytes)?;
-        Ok(bytes)
-    })
+    read(&offered, fetch)
+}
+
+pub(super) fn data(wanted: &[String]) -> Result<Option<ClipboardData>, Error> {
+    let Some(offered) = offered()? else {
+        return Ok(None);
+    };
+    read_data(&offered, wanted, fetch)
+}
+
+/// The types the owner offers, `None` for an empty clipboard.
+fn offered() -> Result<Option<Vec<String>>, Error> {
+    match paste::get_mime_types_ordered(paste::ClipboardType::Regular, paste::Seat::Unspecified) {
+        Ok(offered) => Ok(Some(offered)),
+        Err(paste::Error::ClipboardEmpty | paste::Error::NoSeats) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn fetch(mime: &str) -> Result<Vec<u8>, Error> {
+    let (mut pipe, _) = paste::get_contents(
+        paste::ClipboardType::Regular,
+        paste::Seat::Unspecified,
+        paste::MimeType::Specific(mime),
+    )?;
+    let mut bytes = Vec::new();
+    pipe.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }

@@ -40,7 +40,7 @@ pub use log::{
     LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,
 };
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
-pub use platform::{Haptic, MemoryPlatform, Os, Platform, Sound};
+pub use platform::{ClipboardData, Haptic, MemoryPlatform, Os, Platform, Sound};
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};

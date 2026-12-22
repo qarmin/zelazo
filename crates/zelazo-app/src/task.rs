@@ -19,6 +19,8 @@ pub enum Effect<Msg> {
     ReadClipboardFiles(Box<dyn FnOnce(crate::ClipboardFiles) -> Msg + Send>),
     /// Reads the clipboard and turns the text (`None` when it holds none) into a message.
     ReadClipboard(Box<dyn FnOnce(Option<String>) -> Msg + Send>),
+    /// Reads the clipboard in the first of these MIME types it is offered in and turns that into a message.
+    ReadClipboardData(Vec<String>, Box<dyn FnOnce(Option<crate::ClipboardData>) -> Msg + Send>),
     /// `msg` once the runtime's clock has moved `delay_ms` on; a named one replaces a waiting timer of its name.
     After {
         delay_ms: u64,
@@ -195,6 +197,22 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::ReadClipboardFiles(Box::new(answer))],
+        }
+    }
+
+    /// Reads the clipboard in the first of the `wanted` MIME types its owner offers (`["image/png", "image/jpeg"]`
+    /// for a copied picture) and turns it, `None` when none is offered, into a message. On Linux desktops (Wayland
+    /// with the data control protocol, X11); elsewhere, and in the harness until `set_clipboard_data`, `None`.
+    pub fn read_clipboard_data(
+        wanted: impl IntoIterator<Item = impl Into<String>>,
+        answer: impl FnOnce(Option<crate::ClipboardData>) -> Msg + Send + 'static,
+    ) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::ReadClipboardData(
+                wanted.into_iter().map(Into::into).collect(),
+                Box::new(answer),
+            )],
         }
     }
 
@@ -418,6 +436,10 @@ impl<Msg: Send + 'static> Task<Msg> {
                     Effect::ReadClipboard(Box::new(move |text| change(answer(text))))
                 }
                 Effect::CopyFilesToClipboard(files) => Effect::CopyFilesToClipboard(files),
+                Effect::ReadClipboardData(wanted, answer) => {
+                    let change = Arc::clone(&change);
+                    Effect::ReadClipboardData(wanted, Box::new(move |data| change(answer(data))))
+                }
                 Effect::ReadClipboardFiles(answer) => {
                     let change = Arc::clone(&change);
                     Effect::ReadClipboardFiles(Box::new(move |files| change(answer(files))))
@@ -512,6 +534,7 @@ mod tests {
             Task::set_title("Home"),
             Task::copy_files_to_clipboard(["/a", "/b"]),
             Task::read_clipboard_files(|clipboard| clipboard.files.len()),
+            Task::read_clipboard_data(["image/png"], |data| data.map_or(0, |data| data.bytes.len())),
             Task::window(crate::WindowRequest::ToggleMaximize),
             Task::keep_view(),
         ])
@@ -537,6 +560,13 @@ mod tests {
                     crate::ClipboardAction::Copy,
                 ))
                 .to_string(),
+                Effect::ReadClipboardData(wanted, answer) => format!(
+                    "{wanted:?} {}",
+                    answer(Some(crate::ClipboardData {
+                        mime: "image/png".to_owned(),
+                        bytes: vec![1, 2, 3],
+                    }))
+                ),
                 Effect::Stream(_) => "stream".to_owned(),
                 Effect::SetZoom(factor) => format!("zoom {factor}"),
                 Effect::Window(request) => format!("window {request:?}"),
@@ -559,6 +589,7 @@ mod tests {
                 "title Home",
                 "files 2",
                 "2",
+                "[\"image/png\"] 6",
                 "window ToggleMaximize",
                 "keep view"
             ]

@@ -18,9 +18,9 @@ use x11rb::{
     rust_connection::RustConnection,
     wrapper::ConnectionExt as _,
 };
-use zelazo_app::ClipboardFiles;
+use zelazo_app::{ClipboardData, ClipboardFiles};
 
-use super::{Error, offers, read};
+use super::{Error, offers, read, read_data};
 
 x11rb::atom_manager! {
     Atoms: AtomsCookie {
@@ -193,6 +193,22 @@ fn answer(
 
 pub(super) fn get() -> Result<ClipboardFiles, Error> {
     let hidden = Hidden::open()?;
+    let Some(offered) = offered(&hidden)? else {
+        return Ok(ClipboardFiles::default());
+    };
+    read(&offered, |mime| convert(&hidden, hidden.atom(mime)?))
+}
+
+pub(super) fn data(wanted: &[String]) -> Result<Option<ClipboardData>, Error> {
+    let hidden = Hidden::open()?;
+    let Some(offered) = offered(&hidden)? else {
+        return Ok(None);
+    };
+    read_data(&offered, wanted, |mime| convert(&hidden, hidden.atom(mime)?))
+}
+
+/// The types the owner offers (its `TARGETS`), `None` when the clipboard has no owner.
+fn offered(hidden: &Hidden) -> Result<Option<Vec<String>>, Error> {
     if hidden
         .connection
         .get_selection_owner(hidden.atoms.CLIPBOARD)?
@@ -200,16 +216,17 @@ pub(super) fn get() -> Result<ClipboardFiles, Error> {
         .owner
         == NONE
     {
-        return Ok(ClipboardFiles::default());
+        return Ok(None);
     }
-    let targets = convert(&hidden, hidden.atoms.TARGETS)?;
-    let offered: Vec<String> = targets
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .filter_map(|word| hidden.name(u32::from_ne_bytes(*word)))
-        .collect();
-    read(&offered, |mime| convert(&hidden, hidden.atom(mime)?))
+    let targets = convert(hidden, hidden.atoms.TARGETS)?;
+    Ok(Some(
+        targets
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter_map(|word| hidden.name(u32::from_ne_bytes(*word)))
+            .collect(),
+    ))
 }
 
 /// Asks the owner of the clipboard for `target` and returns what it put into the property.
@@ -293,5 +310,14 @@ mod tests {
         let many = ClipboardFiles::new(many, ClipboardAction::Copy);
         set(&many).unwrap();
         assert_eq!(get().unwrap(), many, "about a megabyte in one property");
+        let wanted = ["image/png".to_owned(), zelazo_app::URI_LIST_MIME.to_owned()];
+        let list = data(&wanted).unwrap().unwrap();
+        assert_eq!(
+            list.mime,
+            zelazo_app::URI_LIST_MIME,
+            "the first wanted type that is offered"
+        );
+        assert_eq!(list.bytes, many.uri_list().into_bytes());
+        assert_eq!(data(&wanted[..1]).unwrap(), None);
     }
 }

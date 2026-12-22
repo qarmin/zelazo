@@ -56,4 +56,15 @@ impl HarnessCore {
     pub fn set_clipboard(&mut self, text: &str) {
         self.runtime.platform().set_clipboard_text(text);
     }
+
+    /// Puts `bytes` of the MIME type `mime` on this run's clipboard, as an application that copied a picture: what
+    /// `Task::read_clipboard_data` reads.
+    pub fn set_clipboard_data(&mut self, mime: &str, bytes: Vec<u8>) {
+        self.runtime
+            .platform()
+            .set_clipboard_data(Some(zelazo_app::ClipboardData {
+                mime: mime.to_owned(),
+                bytes,
+            }));
+    }
 }

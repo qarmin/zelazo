@@ -171,6 +171,10 @@ impl<A: App> Runtime<A> {
                     self.executor.spawn(Box::new(move || answer(text)));
                 }
                 Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
+                Effect::ReadClipboardData(wanted, answer) => {
+                    let data = self.platform.clipboard_data(&wanted);
+                    self.executor.spawn(Box::new(move || answer(data)));
+                }
                 Effect::ReadClipboardFiles(answer) => {
                     let files = self.platform.clipboard_files();
                     self.executor.spawn(Box::new(move || answer(files)));

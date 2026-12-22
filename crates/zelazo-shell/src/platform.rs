@@ -1,4 +1,4 @@
-use zelazo_app::{ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound};
+use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound};
 
 use crate::control::Control;
 
@@ -130,6 +130,22 @@ impl Platform for SystemPlatform {
             Some(()) => ClipboardFiles::default(),
             None => self.fallback.clipboard_files(),
         }
+    }
+
+    fn clipboard_data(&mut self, wanted: &[String]) -> Option<ClipboardData> {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if let Some(data) = self.files.data(wanted) {
+            return Some(data);
+        }
+        self.fallback.clipboard_data(wanted)
+    }
+
+    fn set_clipboard_data(&mut self, data: Option<ClipboardData>) {
+        self.fallback.set_clipboard_data(data);
     }
 
     fn set_clipboard_files(&mut self, files: &ClipboardFiles) {

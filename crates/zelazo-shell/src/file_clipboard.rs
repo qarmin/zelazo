@@ -2,7 +2,7 @@
 //! `application/x-kde-cutselection`), which arboard cannot offer: on Wayland through the data control protocol, else
 //! through X11 (also `XWayland` under GNOME, whose compositor has no data control).
 
-use zelazo_app::ClipboardFiles;
+use zelazo_app::{ClipboardData, ClipboardFiles};
 
 mod wayland;
 mod x11;
@@ -59,6 +59,35 @@ impl FileClipboard {
             ClipboardFiles::default()
         }))
     }
+}
+
+impl FileClipboard {
+    /// `None` when there is no desktop clipboard or it offers none of the `wanted` types.
+    pub(crate) fn data(&mut self, wanted: &[String]) -> Option<ClipboardData> {
+        let got = match self.connected() {
+            Self::Wayland => wayland::data(wanted),
+            Self::X11 => x11::data(wanted),
+            Self::Untried | Self::Absent => return None,
+        };
+        got.inspect_err(|error| log::debug!("clipboard data: {error}"))
+            .ok()
+            .flatten()
+    }
+}
+
+/// The first of the `wanted` types the owner offers, fetched.
+pub(crate) fn read_data(
+    offered: &[String],
+    wanted: &[String],
+    fetch: impl FnOnce(&str) -> Result<Vec<u8>, Error>,
+) -> Result<Option<ClipboardData>, Error> {
+    let Some(mime) = wanted.iter().find(|mime| offered.contains(mime)) else {
+        return Ok(None);
+    };
+    Ok(Some(ClipboardData {
+        mime: mime.clone(),
+        bytes: fetch(mime)?,
+    }))
 }
 
 /// What is offered for `files`: (MIME type, content), the richest first.
@@ -123,5 +152,18 @@ mod tests {
         let copied = read(&only_list[..1], fetch).unwrap();
         assert_eq!(copied.action, ClipboardAction::Copy);
         assert!(read(&[TEXT_MIME.to_owned()], fetch).unwrap().is_empty());
+    }
+
+    #[test]
+    fn data_comes_in_the_first_wanted_type_that_is_offered() {
+        let offered = ["text/html".to_owned(), "image/jpeg".to_owned(), "image/png".to_owned()];
+        let wanted = ["image/png".to_owned(), "image/jpeg".to_owned()];
+        let fetch = |mime: &str| Ok(mime.as_bytes().to_vec());
+        let got = read_data(&offered, &wanted, fetch).unwrap().unwrap();
+        assert_eq!(
+            (got.mime.as_str(), got.bytes.as_slice()),
+            ("image/png", b"image/png".as_slice())
+        );
+        assert_eq!(read_data(&offered[..1], &wanted, fetch).unwrap(), None);
     }
 }
