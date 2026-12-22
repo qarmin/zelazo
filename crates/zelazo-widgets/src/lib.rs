@@ -102,7 +102,7 @@ pub use table_state::{
     CellAt, MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, TableOutcome, TableState, table_key,
 };
 pub use tabs::{Tabs, tabs};
-pub use text::{caption, error_text, heading, label, link, muted, title};
+pub use text::{caption, error_text, heading, hyperlink, label, link, muted, title};
 pub use text_area::{TextArea, text_area};
 pub use text_input::{FieldLook, TextInput, text_input};
 pub use time_picker::{Time, TimeInput, TimePicker, TimePickerState, time_picker};

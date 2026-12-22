@@ -8,7 +8,7 @@ use zelazo_theme::ThemeChoice;
 
 use super::{App, Delivered, MAX_SETTLE_ROUNDS, Runtime};
 use crate::{
-    Task,
+    Task, WebUrl,
     inbox::Inbox,
     log::Source,
     task::Effect,
@@ -195,6 +195,10 @@ impl<A: App> Runtime<A> {
                 Effect::PlaySound(sound) => self.platform.play_sound(sound),
                 Effect::Haptic(haptic) => self.platform.haptic(haptic),
                 Effect::ShareText(text) => self.platform.share_text(&text),
+                Effect::OpenUrl(url) => match WebUrl::parse(&url) {
+                    Ok(url) => self.platform.open_url(&url),
+                    Err(error) => self.report(Diagnostic::new(Code::UnsafeUrl, error.to_string())),
+                },
                 Effect::Stream(work) => {
                     let sender = self.inbox.sender();
                     self.executor.spawn(Box::new(move || work(sender)));

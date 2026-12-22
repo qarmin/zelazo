@@ -1,4 +1,4 @@
-use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound};
+use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound, WebUrl};
 
 use crate::{control::Control, desktop_services::NotifySender, options::WindowOptions};
 
@@ -232,6 +232,17 @@ impl Platform for SystemPlatform {
         crate::web_services::share_text(text);
         #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         let _ = text;
+    }
+
+    fn open_url(&mut self, url: &WebUrl) {
+        #[cfg(target_os = "android")]
+        if let Err(error) = jni_high::android::browser::open_url(url.as_str()) {
+            log::warn!("cannot open {}: {error}", url.as_str());
+        }
+        #[cfg(target_family = "wasm")]
+        crate::web_services::open_url(url);
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
+        crate::desktop_services::open_url(url);
     }
 
     fn set_clipboard_text(&mut self, text: &str) {

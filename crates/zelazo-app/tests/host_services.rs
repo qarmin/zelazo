@@ -2,13 +2,15 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use zelazo_app::{App, Element, Platform, Runtime, Sound, Task, ViewCx};
+use zelazo_app::{App, Element, Platform, Runtime, Sound, Task, ViewCx, WebUrl};
+use zelazo_ir::Code;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
     Resized(u32, u32),
     Zoom(f32),
     Done,
+    Open(&'static str),
 }
 
 #[derive(Default)]
@@ -27,6 +29,7 @@ impl App for Probe {
                 Task::none()
             }
             Msg::Zoom(factor) => Task::set_zoom(factor),
+            Msg::Open(url) => Task::open_url(url),
             Msg::Done => Task::batch([Task::notify("Finished", "All done"), Task::play_sound(Sound::Complete)]),
         }
     }
@@ -48,6 +51,7 @@ impl App for Probe {
 struct Recorder {
     notes: Arc<Mutex<Vec<(String, String)>>>,
     sounds: Arc<Mutex<Vec<Sound>>>,
+    opened: Arc<Mutex<Vec<WebUrl>>>,
 }
 
 impl Platform for Recorder {
@@ -72,6 +76,13 @@ impl Platform for Recorder {
 
     fn play_sound(&mut self, sound: Sound) {
         self.sounds.lock().unwrap_or_else(PoisonError::into_inner).push(sound);
+    }
+
+    fn open_url(&mut self, url: &WebUrl) {
+        self.opened
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(url.clone());
     }
 }
 
@@ -113,4 +124,20 @@ fn a_notification_and_a_sound_reach_the_platform() {
         [("Finished".to_owned(), "All done".to_owned())]
     );
     assert_eq!(*recorder.sounds.lock().unwrap(), [Sound::Complete]);
+}
+
+#[test]
+fn only_a_web_or_mail_address_reaches_the_platform_and_another_one_is_reported() {
+    let recorder = Recorder::default();
+    let mut runtime = Runtime::with_inline_executor(Probe::default());
+    runtime.set_platform(Box::new(recorder.clone()));
+    runtime.send(Msg::Open("https://example.org"));
+    assert_eq!(runtime.task_diagnostics().iter().count(), 0);
+    runtime.send(Msg::Open("file:///etc/passwd"));
+    let reported: Vec<Code> = runtime.task_diagnostics().iter().map(|report| report.code).collect();
+    assert_eq!(reported, [Code::UnsafeUrl]);
+    assert_eq!(
+        *recorder.opened.lock().unwrap(),
+        [WebUrl::parse("https://example.org").unwrap()]
+    );
 }

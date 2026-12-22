@@ -306,7 +306,7 @@ impl App for EguiRs {
                 self.theme = theme;
             }
             Msg::Menu(input) => self.run_menu(input),
-            Msg::Gallery(msg) => self.gallery.update(msg),
+            Msg::Gallery(msg) => return self.gallery.update(msg).map(Msg::Gallery),
             Msg::Sliders(msg) => self.sliders.update(msg),
             Msg::TextEdit(msg) => return self.text_edit.update(msg).map(Msg::TextEdit),
             Msg::Table(msg) => self.table.update(msg),

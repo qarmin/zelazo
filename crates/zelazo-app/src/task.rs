@@ -54,6 +54,8 @@ pub enum Effect<Msg> {
     Haptic(crate::Haptic),
     /// The text goes to the share sheet.
     ShareText(String),
+    /// An address for the system's browser, checked when the effect runs (see `Task::open_url`).
+    OpenUrl(String),
     /// Work on the executor that sends messages while it runs and ends in one more (see `Task::stream`).
     Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
     /// The update changed nothing the view reads (see `Task::keep_view`).
@@ -309,6 +311,15 @@ impl<Msg: Send + 'static> Task<Msg> {
         }
     }
 
+    /// Opens `url` in the system's browser, or a `mailto:` address in its mail program. Only what [`crate::WebUrl`]
+    /// accepts is opened; anything else is reported as `W-APP-008` and nothing happens.
+    pub fn open_url(url: impl Into<String>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::OpenUrl(url.into())],
+        }
+    }
+
     /// Types `text` into the node that has the focus; nothing happens when none has, or it takes no text.
     pub fn type_text(text: impl Into<String>) -> Self {
         Self {
@@ -476,6 +487,7 @@ impl<Msg: Send + 'static> Task<Msg> {
                 Effect::PlaySound(sound) => Effect::PlaySound(sound),
                 Effect::Haptic(haptic) => Effect::Haptic(haptic),
                 Effect::ShareText(text) => Effect::ShareText(text),
+                Effect::OpenUrl(url) => Effect::OpenUrl(url),
                 Effect::Stream(work) => {
                     let change = Arc::clone(&change);
                     let back = Arc::clone(&change);
@@ -603,6 +615,7 @@ mod tests {
                 Effect::PlaySound(sound) => format!("sound {sound:?}"),
                 Effect::Haptic(haptic) => format!("haptic {haptic:?}"),
                 Effect::ShareText(text) => format!("share {text}"),
+                Effect::OpenUrl(url) => format!("open {url}"),
                 Effect::KeepView => "keep view".to_owned(),
                 Effect::StartFileDrag(drag, answer) => format!(
                     "drag {} {}",

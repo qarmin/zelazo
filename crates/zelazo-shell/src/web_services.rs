@@ -1,12 +1,15 @@
-//! Notifications and sharing through the browser's own APIs. Both are best effort: a page may ask for them only from a
+//! Notifications, sharing and links through the browser's own APIs. Both are best effort: a page may ask for them only from a
 //! user gesture or after a permission, so a refusal is logged and the application goes on.
 
 use js_sys::{Function, Object, Promise, Reflect};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Notification, NotificationOptions, NotificationPermission};
+use zelazo_app::WebUrl;
 
 const SHARE_METHOD: &str = "share";
 const SHARE_TEXT_FIELD: &str = "text";
+const NEW_TAB: &str = "_blank";
+const ISOLATED_TAB: &str = "noopener,noreferrer";
 
 pub(crate) fn notify(title: &str, body: &str) {
     match Notification::permission() {
@@ -38,6 +41,16 @@ fn request_then_show(title: &str, body: &str) {
             show(&title, &body);
         }
     });
+}
+
+/// Opens a new tab that cannot reach back into this page.
+pub(crate) fn open_url(url: &WebUrl) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    if let Err(error) = window.open_with_url_and_target_and_features(url.as_str(), NEW_TAB, ISOLATED_TAB) {
+        log::info!("the browser did not open {}: {error:?}", url.as_str());
+    }
 }
 
 pub(crate) fn share_text(text: &str) {

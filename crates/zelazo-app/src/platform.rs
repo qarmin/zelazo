@@ -1,4 +1,4 @@
-use crate::{ClipboardFiles, DragFinish, DragOutcome, FileDrag, file_drag::PendingDrag};
+use crate::{ClipboardFiles, DragFinish, DragOutcome, FileDrag, WebUrl, file_drag::PendingDrag};
 
 /// Content of the clipboard in one format: a picture copied in a browser or an image editor as `image/png`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +41,9 @@ pub trait Platform {
 
     /// Offers `text` to other apps (the share sheet of a phone); best effort, nothing on a desktop.
     fn share_text(&mut self, _text: &str) {}
+
+    /// Opens the address in the system's browser or mail program; best effort, nothing where there is none.
+    fn open_url(&mut self, _url: &WebUrl) {}
 
     /// Starts dragging files out of the window while the pointer that pressed is still down; `finish` hears how it
     /// ended, possibly from another thread. `Unsupported` at once by default.
@@ -128,6 +131,8 @@ pub struct MemoryPlatform {
     pub haptics: Vec<Haptic>,
     /// Every text offered to the share sheet.
     pub shared: Vec<String>,
+    /// Every address the browser was asked to open.
+    pub opened: Vec<WebUrl>,
     /// The drag of files out of the window that has not ended yet.
     drag: PendingDrag,
 }
@@ -171,6 +176,10 @@ impl Platform for MemoryPlatform {
 
     fn share_text(&mut self, text: &str) {
         self.shared.push(text.to_owned());
+    }
+
+    fn open_url(&mut self, url: &WebUrl) {
+        self.opened.push(url.clone());
     }
 
     fn start_file_drag(&mut self, drag: FileDrag, finish: DragFinish) {

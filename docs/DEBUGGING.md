@@ -18,6 +18,7 @@ Every frame collects diagnostics (`Diagnostic` with a code, a node path and a hi
 | `MissingGlyph` | the fonts lack a character | a CJK keyboard layout without a fallback font |
 | `W-APP-006` | `Task::focus` names a key the view built after the update does not have | a typo in the key, or the field is built only in a later state |
 | `W-APP-007` | an update returned `Task::keep_view` but the view built after it differs from the one before | the update changed something the view reads after all (a loading mark, a count), or the view reads state another thread changes (an icon index finished in the background); the message names the first node that differs. Not checked after a timer whose clock moved since the build: a view may read the clock |
+| `W-APP-008` | `Task::open_url` got an address that is not `http`, `https` or `mailto`, so nothing was opened | a bare `example.org` without its scheme, a local file (open it with the application's own code), a space that is not percent-encoded |
 | `E-APP-005` | the incremental frame differs from the one computed from scratch | a framework bug, not an application one: report it with the message log (`record`) |
 
 When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed from scratch): if the symptom disappears, it is a frame memory bug in the framework. `ZELAZO_CHECK_MEMORY=1` keeps the memory and compares every window frame with one from scratch, so the first stale frame is reported as `E-APP-005` (in the log and in `diagnostics`) while you click through.

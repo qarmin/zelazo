@@ -318,6 +318,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | on-screen keyboard of the application, page that pans for the keyboard | yes |
 | files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out only on X11, `Task::start_file_drag`) |
 | clipboard: text, files; native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) |
+| a link that opens the system's browser or mail program (`hyperlink`, `Task::open_url`: only `http`, `https`, `mailto`) | yes |
 | multiple windows, undocking a panel into its own window | yes |
 | accessibility (AccessKit): roles, names, states, actions, per window; off at run time | yes (`accessibility` feature, off by default) |
 

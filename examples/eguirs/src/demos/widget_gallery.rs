@@ -1,12 +1,13 @@
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Effects, LayoutStyle, Size, Style};
 use zelazo_theme::Color;
 use zelazo_widgets::{
-    ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState, Span,
-    button, checkbox, color_picker, column, drag_value, dropdown, label, link, muted, progress_bar, radio_group,
-    rich_text, row_wrap, separator, slider, spinner, text_input, with_tooltip,
+    ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState,
+    button, checkbox, color_picker, column, drag_value, dropdown, hyperlink, label, link, muted, progress_bar,
+    radio_group, row_wrap, separator, slider, spinner, text_input, with_tooltip,
 };
 
+const EGUI_URL: &str = "https://github.com/emilk/egui";
 const CHOICES: [&str; 3] = ["First", "Second", "Third"];
 const DEGREES: std::ops::RangeInclusive<f64> = 0.0..=360.0;
 const NAME_WIDTH: f32 = 130.0;
@@ -17,6 +18,7 @@ const OPACITY_PERCENT: u8 = 100;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     Text(String),
+    OpenUrl(String),
     Boolean(bool),
     Toggle,
     Radio(usize),
@@ -72,8 +74,9 @@ fn degrees() -> NumberSpec {
 }
 
 impl State {
-    pub fn update(&mut self, msg: Msg) {
+    pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::OpenUrl(url) => return Task::open_url(url),
             Msg::Text(text) => self.text = text,
             Msg::Boolean(on) => self.boolean = on,
             Msg::Toggle => self.boolean = !self.boolean,
@@ -96,6 +99,7 @@ impl State {
             Msg::Opacity(opacity) => self.opacity = opacity.clamp(0.0, 1.0),
             Msg::Collapsed(expanded) => self.expanded = expanded,
         }
+        Task::none()
     }
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
@@ -105,7 +109,7 @@ impl State {
             ("Label", label("wg-label-text", "Welcome to the widget gallery!")),
             (
                 "Hyperlink",
-                rich_text(cx, "wg-hyper", &[Span::code("zelazo on GitHub")]),
+                hyperlink(cx, "wg-hyper", "egui on GitHub", EGUI_URL, Msg::OpenUrl),
             ),
             (
                 "TextEdit",
