@@ -253,7 +253,7 @@ Obsolete as a dependency: zelazo no longer uses tiny-skia (`docs/DECISIONS.md` r
 |---|---|---|---|
 | SJ-1 | A nesting limit of 128 levels on deserialization (every IR node is several JSON levels). Can be disabled only with the `unbounded_depth` feature and a manual `disable_recursion_limit`. | IR depth limit 48 | not a bug (a pitfall) |
 
-### glibc malloc (2.39)
+### glibc malloc (2.43)
 
 | # | What | Where in zelazo (workaround) | Status |
 |---|---|---|---|
