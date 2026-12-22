@@ -50,8 +50,12 @@ impl TextEngine {
             return found;
         }
         let shaped = self.shape(text, typography, width);
-        let start = match shaped.lines.get(usize::from(lines.get()) - 1) {
-            Some(last) if shaped.lines.len() > usize::from(lines.get()) => last.text.start,
+        let allowed = usize::from(lines.get());
+        // A word wider than the box stays whole on its line: that line is the last one shown, cut to fit.
+        let too_wide = width.and_then(|width| shaped.lines.iter().take(allowed).find(|line| line.width > width));
+        let start = match (too_wide, shaped.lines.get(allowed - 1)) {
+            (Some(wide), _) => wide.text.start,
+            (None, Some(last)) if shaped.lines.len() > allowed => last.text.start,
             _ => return text.into(),
         };
         let kept = text.get(..start).unwrap_or_default();
