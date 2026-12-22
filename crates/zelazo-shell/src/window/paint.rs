@@ -69,10 +69,26 @@ impl<A: App> Handler<A> {
             }
             self.ime = ime;
         }
+        let size = gfx.size;
+        self.apply_window_asks();
+        if frame.is_some() {
+            self.stale = false;
+        } else {
+            self.stale |= self.session.harness().window() != size;
+        }
+        Ok(frame)
+    }
+
+    /// Zoom, title and window manager requests updates asked for. Also called when the loop goes idle: an update
+    /// that changes nothing on screen (a press on the maximize button) brings no frame that would apply them.
+    pub(super) fn apply_window_asks(&mut self) {
         if let Some(factor) = self.session.harness_mut().take_zoom() {
             self.session.set_zoom(factor);
             self.stale = true;
         }
+        let Some(gfx) = &self.gfx else {
+            return;
+        };
         if let Some(title) = self.session.harness_mut().take_title() {
             gfx.window.set_title(&title);
         }
@@ -80,12 +96,6 @@ impl<A: App> Handler<A> {
         if !requests.is_empty() {
             crate::decorations::apply(&gfx.window, requests, self.session.harness().scale_factor());
         }
-        if frame.is_some() {
-            self.stale = false;
-        } else {
-            self.stale |= self.session.harness().window() != gfx.size;
-        }
-        Ok(frame)
     }
 
     pub(super) fn draw(&mut self) -> Result<(), ShellError> {

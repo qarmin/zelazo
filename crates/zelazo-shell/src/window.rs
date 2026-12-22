@@ -394,6 +394,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             event_loop.exit();
             return;
         }
+        self.apply_window_asks();
         self.sync_windows(event_loop);
         self.wait_for_what_comes(event_loop);
         self.request_frames_of_other_windows();
