@@ -16,14 +16,6 @@ Licensed under MIT OR Apache-2.0.
 
 `docs/BEST_PRACTICES.md` section 1 lists the principles as short points an application can copy and track.
 
-## Limitations
-
-- Young and maintained by one person; APIs change, no external user base yet.
-- A smaller widget set than Slint or Qt, no visual designer, no third-party components.
-- Linux is the tested platform; Windows is only cross-checked, macOS is untested; browser (wasm32) and Android work as a base.
-- IME is tested only with synthetic input, not yet with ibus or fcitx.
-- Building the view for thousands of widgets is costly without `ViewCx::memo`.
-
 ## Compared with other toolkits
 
 A rough summary; measurements, code size, ecosystem, licensing and AI work are compared in depth in `docs/COMPARISONS.md`, `docs/results/DIFFERENCES_PERFORMANCE.md`.
