@@ -1677,18 +1677,21 @@ checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 
 [[package]]
 name = "imagia"
-version = "0.4.0"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46e749f81f6c04d6d51bf6996d8ff84bc8a680416a7ef2af73b5d76c5e3dd007"
+checksum = "e7d2a7edf72c3e47fb3f52bbd188cde4a479e2882f64ff6fcc25016761b2c492"
 dependencies = [
  "brotli-decompressor",
  "fontdb",
  "harfrust",
+ "hashbrown 0.16.1",
  "kurbo",
+ "libm",
  "miniz_oxide",
  "roxmltree",
  "simd-adler32",
  "skrifa",
+ "spin",
  "thiserror 2.0.21",
  "unicode-bidi",
  "unicode-script",
@@ -3338,6 +3341,12 @@ dependencies = [
  "windows-sys 0.61.2",
  "x11rb",
 ]
+
+[[package]]
+name = "spin"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
 
 [[package]]
 name = "spirv"
