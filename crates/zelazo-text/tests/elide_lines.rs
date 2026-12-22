@@ -52,7 +52,30 @@ fn a_word_wider_than_the_box_is_cut_with_an_ellipsis_on_its_line() {
     assert!(shaped.lines.iter().all(|line| line.width <= width), "{shown}");
     let first = format!("{}.txt", "y".repeat(150));
     let shown = engine.elide_lines(&first, &body(), Some(width), lines(2));
-    assert_eq!(engine.shape(&shown, &body(), Some(width)).lines.len(), 1, "{shown}");
+    let shaped = engine.shape(&shown, &body(), Some(width));
+    assert_eq!(
+        shaped.lines.len(),
+        2,
+        "broken between characters onto the second line: {shown}"
+    );
+    assert!(shaped.lines.iter().all(|line| line.width <= width), "{shown}");
+    assert!(shown.ends_with('\u{2026}'), "{shown}");
+    let (head, tail) = shown.split_once('\n').expect("a forced break");
+    assert!(head.len() > 1 && first.starts_with(head), "{shown}");
+    assert!(
+        first
+            .get(head.len()..)
+            .unwrap_or_default()
+            .starts_with(tail.trim_end_matches('\u{2026}')),
+        "{shown}"
+    );
+    let short = format!("{}.txt", "z".repeat(20));
+    let shown = engine.elide_lines(&short, &body(), Some(width), lines(3));
+    assert_eq!(
+        shown.replace('\n', ""),
+        short,
+        "nothing cut when the pieces fit: {shown}"
+    );
 }
 
 #[test]

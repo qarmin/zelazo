@@ -51,10 +51,24 @@ impl TextEngine {
         }
         let shaped = self.shape(text, typography, width);
         let allowed = usize::from(lines.get());
-        // A word wider than the box stays whole on its line: that line is the last one shown, cut to fit.
-        let too_wide = width.and_then(|width| shaped.lines.iter().take(allowed).find(|line| line.width > width));
+        let too_wide = width.and_then(|width| {
+            shaped
+                .lines
+                .iter()
+                .take(allowed)
+                .enumerate()
+                .find(|(_, line)| line.width > width)
+                .map(|(index, line)| (index, line.text.clone(), width))
+        });
         let start = match (too_wide, shaped.lines.get(allowed - 1)) {
-            (Some(wide), _) => wide.text.start,
+            // A word wider than the box is broken between characters, like Pango's WRAP_WORD_CHAR, unless its line
+            // is the last one shown, which is cut with an ellipsis below.
+            (Some((index, wide, width)), _) if index + 1 < allowed => {
+                let shown = self.break_wide_word(text, wide, typography, width, allowed - index - 1);
+                self.elided.insert(key, text, Arc::clone(&shown));
+                return shown;
+            }
+            (Some((_, wide, _)), _) => wide.start,
             (None, Some(last)) if shaped.lines.len() > allowed => last.text.start,
             _ => return text.into(),
         };
@@ -70,5 +84,34 @@ impl TextEngine {
         let shown: Arc<str> = format!("{kept}{tail}").into();
         self.elided.insert(key, text, Arc::clone(&shown));
         shown
+    }
+
+    /// `text` with a forced line break inside the word at `wide` after as many characters as fit in `width`, the rest
+    /// laid out again in the `lines_left` lines below it.
+    fn break_wide_word(
+        &mut self,
+        text: &str,
+        wide: std::ops::Range<usize>,
+        typography: &Typography,
+        width: f32,
+        lines_left: usize,
+    ) -> Arc<str> {
+        let word = text.get(wide.clone()).unwrap_or_default();
+        let offsets = self.caret_offsets(word, typography);
+        // Offset `n` is where the word ends after `n` chars; at least one char goes on the line so the rest gets shorter.
+        let fits = offsets
+            .partition_point(|offset| *offset <= width)
+            .saturating_sub(1)
+            .max(1);
+        let cut = wide.start + word.char_indices().nth(fits).map_or(word.len(), |(index, _)| index);
+        let (head, rest) = text.split_at(cut);
+        let Some(lines_left) = u8::try_from(lines_left).ok().and_then(NonZeroU8::new) else {
+            return text.into();
+        };
+        if rest.is_empty() {
+            return text.into();
+        }
+        let tail = self.elide_lines(rest, typography, Some(width), lines_left);
+        format!("{head}\n{tail}").into()
     }
 }
