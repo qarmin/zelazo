@@ -67,6 +67,7 @@ mod window;
 pub use blink::BLINK_MS;
 pub use clicks::ClickCounter;
 pub use control::Control;
+pub use desktop_services::NotifySender;
 pub use frame_log::{FramePacing, FrameRecord};
 pub use identity::WindowIcon;
 pub use options::{CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrame, WheelStep, WindowMode, WindowOptions};

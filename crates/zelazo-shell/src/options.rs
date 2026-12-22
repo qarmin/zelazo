@@ -225,6 +225,8 @@ pub struct WindowOptions {
     pub icon: Option<crate::WindowIcon>,
     /// The Wayland `app_id` and the X11 class and instance a desktop file and the taskbar match the window on.
     pub app_id: Option<String>,
+    /// The name notifications (`Task::notify`) carry; without it `app_id`, else `zelazo`.
+    pub app_name: Option<String>,
     /// The smallest size a user can resize the window to, in units of layout (pixels with `unscaled`); a `Fixed`
     /// window is held at its size whatever this says.
     pub min_size: Option<(u32, u32)>,

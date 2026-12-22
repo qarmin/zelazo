@@ -1,6 +1,6 @@
 use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound};
 
-use crate::control::Control;
+use crate::{control::Control, desktop_services::NotifySender, options::WindowOptions};
 
 /// How long a `Haptic::Buzz` runs.
 #[cfg(target_os = "android")]
@@ -36,6 +36,7 @@ pub struct SystemPlatform {
     ))]
     files: crate::file_clipboard::FileClipboard,
     fallback: MemoryPlatform,
+    sender: NotifySender,
 }
 
 enum Desktop {
@@ -60,7 +61,15 @@ impl SystemPlatform {
             ))]
             files: crate::file_clipboard::FileClipboard::default(),
             fallback: MemoryPlatform::default(),
+            sender: NotifySender::default(),
         }
+    }
+
+    /// Notifications name this application instead of `zelazo`.
+    #[must_use]
+    pub fn with_sender(mut self, sender: NotifySender) -> Self {
+        self.sender = sender;
+        self
     }
 
     /// False when texts stay in this process.
@@ -192,7 +201,7 @@ impl Platform for SystemPlatform {
         #[cfg(target_family = "wasm")]
         crate::web_services::notify(title, body);
         #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-        crate::desktop_services::notify(title, body);
+        crate::desktop_services::notify(&self.sender, title, body);
     }
 
     fn play_sound(&mut self, sound: Sound) {
@@ -245,13 +254,17 @@ impl Platform for SystemPlatform {
     }
 }
 
-/// The platform for a window served over `control`: `kind`, with `ZELAZO_PLATFORM` overriding it.
-pub fn platform_for(kind: PlatformKind, control: Option<&Control>) -> Box<dyn Platform> {
+/// The platform for a window with these options served over `control`: `options.platform`, with `ZELAZO_PLATFORM`
+/// overriding it.
+pub fn platform_for(options: &WindowOptions, control: Option<&Control>) -> Box<dyn Platform> {
     let env = std::env::var("ZELAZO_PLATFORM").ok();
-    if uses_memory(kind, env.as_deref(), control) {
+    if uses_memory(options.platform, env.as_deref(), control) {
         Box::new(MemoryPlatform::default())
     } else {
-        Box::new(SystemPlatform::new())
+        Box::new(SystemPlatform::new().with_sender(NotifySender {
+            name: options.app_name.clone().or_else(|| options.app_id.clone()),
+            desktop_entry: options.app_id.clone(),
+        }))
     }
 }
 
