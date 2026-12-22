@@ -45,7 +45,7 @@ pub fn dialog_with_width<Msg>(
             ..LayoutStyle::default()
         })
         .style(card_style)
-        .child(heading(NodeKey::joined(key, "-title").as_str(), title.to_owned()))
+        .child(heading(NodeKey::joined(key, "-title").as_str(), title.to_owned()).ellipsis())
         .with_children(body);
     Element::container(NodeKey::joined(key, "-backdrop"))
         .layer(Layer::Modal)
