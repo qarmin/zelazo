@@ -17,6 +17,7 @@ Every frame collects diagnostics (`Diagnostic` with a code, a node path and a hi
 | missing token | a style points at a token the theme does not have | a typo in the name, a `-hover`/`-pressed` variant not generated for a new color |
 | `MissingGlyph` | the fonts lack a character | a CJK keyboard layout without a fallback font |
 | `W-APP-006` | `Task::focus` names a key the view built after the update does not have | a typo in the key, or the field is built only in a later state |
+| `W-APP-007` | an update returned `Task::keep_view` but the view built after it differs from the one before | the update changed something the view reads after all (a loading mark, a count), or the view reads the clock |
 | `E-APP-005` | the incremental frame differs from the one computed from scratch | a framework bug, not an application one: report it with the message log (`record`) |
 
 When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed from scratch): if the symptom disappears, it is a frame memory bug in the framework. `ZELAZO_CHECK_MEMORY=1` keeps the memory and compares every window frame with one from scratch, so the first stale frame is reported as `E-APP-005` (in the log and in `diagnostics`) while you click through.

@@ -50,6 +50,7 @@ mod harness;
 mod hold;
 mod hold_text;
 mod hover_bridge;
+mod keep_view;
 mod kept_in_window;
 mod key_after_focus;
 mod key_events;

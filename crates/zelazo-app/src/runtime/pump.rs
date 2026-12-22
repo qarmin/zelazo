@@ -42,11 +42,15 @@ impl<A: App> Runtime<A> {
         // Taken after the poll, so what a finished stream sent comes before its last message.
         let finished = self.executor.poll();
         for msg in self.inbox.take() {
-            delivered.add(self.update_only(msg, Source::Inbox));
+            let theme = self.update_only(msg, Source::Inbox);
+            delivered.add(theme, self.kept_view);
         }
         for completed in finished {
             match completed {
-                Ok(msg) => delivered.add(self.update_only(msg, Source::Task)),
+                Ok(msg) => {
+                    let theme = self.update_only(msg, Source::Task);
+                    delivered.add(theme, self.kept_view);
+                }
                 Err(panic) => {
                     let message = format!(
                         "a background task panicked and its result was dropped: {}",
@@ -59,8 +63,10 @@ impl<A: App> Runtime<A> {
                 }
             }
         }
-        if delivered.count > 0 {
+        if delivered.count > delivered.kept {
             self.show(delivered.theme);
+        } else if delivered.count > 0 {
+            self.keep_view();
         }
         applied += delivered.count;
         applied
@@ -95,6 +101,16 @@ impl<A: App> Runtime<A> {
         self.show(theme);
     }
 
+    /// Like `apply`, but an update that returned `Task::keep_view` leaves the view as it is.
+    pub(super) fn apply_keeping(&mut self, msg: A::Msg, source: Source) {
+        let theme = self.update_only(msg, source);
+        if self.kept_view && theme.is_none() {
+            self.keep_view();
+        } else {
+            self.show(theme);
+        }
+    }
+
     pub(super) fn show(&mut self, theme: Option<ThemeChoice>) {
         match theme {
             Some(theme) => self.set_theme_choice(theme),
@@ -105,6 +121,7 @@ impl<A: App> Runtime<A> {
     /// Updates the application without building its view; returns the theme an effect asked for.
     pub(super) fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
         self.updates += 1;
+        self.kept_view = false;
         if self.keep_log {
             self.log.push(self.clock.now_ms(), source, msg.clone());
         }
@@ -148,6 +165,7 @@ impl<A: App> Runtime<A> {
                     let sender = self.inbox.sender();
                     self.executor.spawn(Box::new(move || work(sender)));
                 }
+                Effect::KeepView => self.kept_view = true,
             }
         }
         for job in jobs {

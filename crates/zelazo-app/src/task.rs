@@ -54,6 +54,8 @@ pub enum Effect<Msg> {
     ShareText(String),
     /// Work on the executor that sends messages while it runs and ends in one more (see `Task::stream`).
     Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
+    /// The update changed nothing the view reads (see `Task::keep_view`).
+    KeepView,
 }
 
 /// What the window shows, from the reference renderer: `width * height` pixels of four bytes, red first, opaque.
@@ -283,6 +285,17 @@ impl<Msg: Send + 'static> Task<Msg> {
         }
     }
 
+    /// The update changed nothing the view reads, so the view is not built again for it when the message came from a
+    /// task, the inbox, a timer or rows coming into view (`Element::on_visible`); after input the view is built as
+    /// always. A view that reads the rows in view to load what they show would otherwise be built twice for every
+    /// scroll step. The harness builds the view anyway and reports the warning `W-APP-007` when it came out different.
+    pub fn keep_view() -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::KeepView],
+        }
+    }
+
     /// Takes the keyboard focus from the node that has it, once what was typed before has arrived there.
     pub fn blur() -> Self {
         Self {
@@ -437,6 +450,7 @@ impl<Msg: Send + 'static> Task<Msg> {
                     name,
                 },
                 Effect::Timer(name, control) => Effect::Timer(name, control),
+                Effect::KeepView => Effect::KeepView,
             })
             .collect();
         Task { jobs, effects }
@@ -499,6 +513,7 @@ mod tests {
             Task::copy_files_to_clipboard(["/a", "/b"]),
             Task::read_clipboard_files(|clipboard| clipboard.files.len()),
             Task::window(crate::WindowRequest::ToggleMaximize),
+            Task::keep_view(),
         ])
         .map(|length| length * 2);
         assert!(!task.is_none());
@@ -529,6 +544,7 @@ mod tests {
                 Effect::PlaySound(sound) => format!("sound {sound:?}"),
                 Effect::Haptic(haptic) => format!("haptic {haptic:?}"),
                 Effect::ShareText(text) => format!("share {text}"),
+                Effect::KeepView => "keep view".to_owned(),
             })
             .collect();
         assert_eq!(
@@ -543,7 +559,8 @@ mod tests {
                 "title Home",
                 "files 2",
                 "2",
-                "window ToggleMaximize"
+                "window ToggleMaximize",
+                "keep view"
             ]
         );
     }

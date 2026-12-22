@@ -1,7 +1,7 @@
 //! Building the view: from the state, again for scroll requests and sizes the layout reports, and less often while a
 //! window is set up.
 
-use zelazo_ir::{Capitalize, EventKind, NodeKey, TreeChanges, Value};
+use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, NodeKey, TreeChanges, Value};
 
 use super::{App, Runtime};
 use crate::{
@@ -14,6 +14,15 @@ use crate::{
 
 /// How often telling the application the rows in view may change them again within one rebuild.
 const MAX_VISIBLE_ROUNDS: usize = 8;
+
+/// What telling the application the rows in view did.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Told {
+    Nobody,
+    /// Every update it caused returned `Task::keep_view`.
+    KeptView,
+    Changed,
+}
 
 /// Whether builds of the view wait for `resume_views`, and whether one was asked for meanwhile.
 #[derive(Clone, Copy, Default)]
@@ -118,16 +127,47 @@ impl<A: App> Runtime<A> {
         for round in 1..=MAX_VISIBLE_ROUNDS {
             self.rebuild_once();
             // The last round tells nobody: what an update changed would be left unbuilt.
-            if self.views.deferred || round == MAX_VISIBLE_ROUNDS || !self.tell_visible() {
+            if self.views.deferred || round == MAX_VISIBLE_ROUNDS {
                 break;
+            }
+            match self.tell_visible() {
+                Told::Nobody => break,
+                Told::KeptView => {
+                    self.keep_view();
+                    break;
+                }
+                Told::Changed => {}
             }
         }
     }
 
-    /// Hands the rows of each virtual list that changed since the application was told to its `on_visible` handler;
-    /// whether it told anyone.
-    fn tell_visible(&mut self) -> bool {
-        let mut told = false;
+    /// The view stays after updates that returned `Task::keep_view`; when kept views are checked it is built anyway
+    /// and a difference is reported.
+    pub(super) fn keep_view(&mut self) {
+        if !self.check_kept_views || self.views.deferred {
+            return;
+        }
+        let before = self.built.node.clone();
+        self.rebuild();
+        if TreeChanges::between(&before, &self.built.node) != TreeChanges::None {
+            self.task_diagnostics.push(
+                Diagnostic::new(
+                    Code::KeptViewChanged,
+                    "an update returned Task::keep_view, but the view built after it differs from the one before",
+                )
+                .hint("return Task::keep_view only when the update changed nothing the view reads (nor the view the clock)"),
+            );
+        }
+    }
+
+    /// Whether the harness builds the view after updates that keep it too, and reports `W-APP-007` when it changed.
+    pub fn check_kept_views(&mut self, check: bool) {
+        self.check_kept_views = check;
+    }
+
+    /// Hands the rows of each virtual list that changed since the application was told to its `on_visible` handler.
+    fn tell_visible(&mut self) -> Told {
+        let mut told = Told::Nobody;
         // A list that left the view is told its rows again when it comes back.
         let handlers = &self.built.handlers;
         self.visible_told
@@ -153,8 +193,12 @@ impl<A: App> Runtime<A> {
                 };
                 if let Some(theme) = self.update_only(msg, source) {
                     self.set_theme_choice(theme);
+                    told = Told::Changed;
+                } else if !self.kept_view {
+                    told = Told::Changed;
+                } else if told == Told::Nobody {
+                    told = Told::KeptView;
                 }
-                told = true;
             }
         }
         told

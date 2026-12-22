@@ -100,6 +100,7 @@ Keep recipes thin: a recipe that grows beyond a few lines becomes a script in `t
 - Widgets are functions returning `Element<Msg>`; the application's own widgets live in one crate and use tokens (`color::SURFACE`, a spacing token), never a literal color or size in a screen.
 - Text that may be longer than its box has an explicit `text_overflow` (`Ellipsis`); a one-line cell is marked so, because text wraps by default.
 - `view` builds only what is visible and has no side effects; a long list is a `virtual_list` (rows of different heights: `.row_heights(&RowHeights::new(..))`, built once and kept in the state); a subtree that rarely changes is in `ViewCx::memo`.
+- An update that changes nothing the view reads returns `Task::keep_view()`: a list's `on_visible` handler that only queues thumbnails for the rows in view, a timer that found nothing to do. The view is then not built again for it (once per scroll step instead of twice); after input it is built as always. The harness builds it anyway and fails the test with `W-APP-007` when it came out different.
 - Time is a message (`Task::after`, `Task::timer`), not `Instant::now()` in `update`; animations that run by themselves read `cx.still()`.
 - Comments only for a non-obvious reason, one line. No commented-out code. Only the plain hyphen `-`, never an em or en dash, in code, comments, commit messages and docs. Documentation is one paragraph per line, not wrapped.
 - Everything in the repository (code, docs, commits) is in one language agreed in its `CLAUDE.md`.

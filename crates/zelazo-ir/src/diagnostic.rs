@@ -102,6 +102,7 @@ codes! {
     TaskPanicked => ("E-APP-003", State, Error, "a background task panicked, its result was dropped"),
     StaleMemory => ("E-APP-005", State, Error, "an answer kept from the last frame differs from the one computed from scratch"),
     UnknownFocusKey => ("W-APP-006", State, Warning, "Task::focus names a key no node of the view has"),
+    KeptViewChanged => ("W-APP-007", State, Warning, "an update said the view stays (Task::keep_view) but the view built after it differs"),
     RepaintMismatch => ("E-RENDER-003", Render, Error, "repainting only the damaged regions gave different pixels than a full render"),
     MissingGlyph => ("W-RENDER-004", Render, Warning, "the fonts have no glyph for a character of the text, a box is drawn instead"),
     MissingName => ("W-A11Y-001", Validate, Warning, "an interactive node has no accessible name"),

@@ -156,20 +156,28 @@ pub struct Runtime<A: App> {
     window_requests: Vec<crate::WindowRequest>,
     /// A replay feeds the logged messages itself, so the rows in view are not reported again.
     replaying: bool,
+    /// The last update returned `Task::keep_view`.
+    kept_view: bool,
+    /// The view is built after an update that keeps it too, and compared with the one it had (the harness).
+    check_kept_views: bool,
 }
 
 /// Task results applied in one pump: how many, and the last theme they asked for.
 #[derive(Default)]
 struct Delivered {
     count: usize,
+    /// Of them, updates that returned `Task::keep_view` and asked for no theme.
+    kept: usize,
     theme: Option<ThemeChoice>,
 }
 
 impl Delivered {
-    fn add(&mut self, theme: Option<ThemeChoice>) {
+    fn add(&mut self, theme: Option<ThemeChoice>, kept_view: bool) {
         self.count += 1;
         if theme.is_some() {
             self.theme = theme;
+        } else if kept_view {
+            self.kept += 1;
         }
     }
 }
@@ -233,6 +241,8 @@ impl<A: App> Runtime<A> {
             zoom: None,
             window_requests: Vec::new(),
             replaying,
+            kept_view: false,
+            check_kept_views: false,
         };
         if replaying {
             runtime.rebuild();
