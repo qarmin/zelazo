@@ -98,3 +98,29 @@ fn the_source_map_names_the_stored_pixel_of_every_shown_one() {
         }
     }
 }
+
+#[test]
+fn apply_reads_every_shown_pixel_where_the_source_map_says() {
+    let size = (5, 3);
+    let stored: Vec<u8> = (0..5 * 3 * 4).map(|at| at as u8).collect();
+    for rotation in ROTATIONS {
+        for mirrored in [false, true] {
+            let orientation = Orientation { rotation, mirrored };
+            let map = orientation.source_map(size);
+            let (shown_width, shown_height) = orientation.displayed(size);
+            let expected: Vec<u8> = (0..shown_height as i32)
+                .flat_map(|y| (0..shown_width as i32).map(move |x| (x, y)))
+                .flat_map(|at| {
+                    let (sx, sy) = map.source(at);
+                    let from = (sy * 5 + sx) as usize * 4;
+                    stored[from..from + 4].to_vec()
+                })
+                .collect();
+            assert_eq!(orientation.apply(&stored, size), expected, "{orientation:?}");
+        }
+    }
+    assert_eq!(
+        Orientation::turned(Rotation::Clockwise90).apply(&[1; 7], (1, 2)),
+        vec![0; 7]
+    );
+}

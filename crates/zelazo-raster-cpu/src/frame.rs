@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use vello_cpu::Pixmap;
 
-use crate::pixel::{demultiply, new_pixmap, pixmap_from_bytes, premultiply};
+use crate::pixel::{demultiply, new_pixmap, pixmap_from_bytes};
 
 /// Largest side of a surface; keeps a typo like 1e9 from asking for terabytes.
 pub const MAX_SIDE: u32 = 16_384;
@@ -33,6 +33,8 @@ pub enum RenderError {
         right_width: u32,
         right_height: u32,
     },
+    #[error("the frames cannot be compared: {0}")]
+    Compare(String),
 }
 
 /// Pixels of one rendered window: 8-bit RGBA, alpha premultiplied, row by row from the top-left.
@@ -118,9 +120,7 @@ impl Frame {
             .map_err(|error| png_error(error.to_string()))?;
         let (width, height) = (image.width(), image.height());
         let mut data = image.into_rgba8();
-        for pixel in data.as_chunks_mut::<4>().0 {
-            *pixel = premultiply(*pixel);
-        }
+        imagia::ops::premultiply_rgba8(&mut data);
         let pixmap =
             pixmap_from_bytes(width, height, &data).ok_or_else(|| png_error("inconsistent pixel data".to_owned()))?;
         Ok(Self { pixmap })

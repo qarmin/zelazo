@@ -1,0 +1,215 @@
+//! A context menu whose items can open submenus beside them.
+
+use std::sync::Arc;
+
+use zelazo_app::{Element, Handler, Key, ViewCx};
+use zelazo_ir::{Anchor, AnchorAlign, AnchorSide, Edges, EventKind, LayoutStyle, NodeKey, Position, State};
+
+use crate::{
+    icons::{Glyph, glyph},
+    menu::{MenuItem, PADDING, PanelKeys, panel},
+};
+
+const CHEVRON: f32 = 14.0;
+
+/// What a [`nested_menu`] asks of its application, which keeps the path of the open submenus.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MenuInput {
+    /// An item without a submenu was picked: its index in each menu on the way, from the top.
+    Pick(Vec<usize>),
+    /// The submenus open now: the item that opened each, from the top; empty for none.
+    Open(Vec<usize>),
+    /// A press outside, or Escape in the top menu.
+    Close,
+}
+
+/// A menu at `at` like [`crate::context_menu`], where an item with [`MenuItem::submenu`] opens its submenu beside
+/// it instead of being picked: when the pointer comes onto it, when it is pressed, or with Right, Enter or Space
+/// while it has focus (the focus then moves into the submenu). `open` is the path the last [`MenuInput::Open`]
+/// gave. Left or Escape in a submenu closes it and gives the focus back to its item; the pointer on an item of a
+/// menu closes the submenus deeper than that menu.
+pub fn nested_menu<Msg: Clone + Send + Sync + 'static>(
+    cx: &ViewCx,
+    key: &str,
+    at: (f32, f32),
+    items: &[MenuItem],
+    open: &[usize],
+    on: impl Fn(MenuInput) -> Msg + Send + Sync + 'static,
+) -> Element<Msg> {
+    let on: Arc<dyn Fn(MenuInput) -> Msg + Send + Sync> = Arc::new(on);
+    if let Some(back) = focus_lost_with_submenu(cx, key, items, open) {
+        cx.focus_on_show(back.as_str());
+    }
+    let tree = Tree { key, open, on: &on };
+    let place = |layout: &mut LayoutStyle| {
+        layout.position = Position::Absolute;
+        layout.inset = Edges {
+            top: Some(at.1),
+            left: Some(at.0),
+            right: None,
+            bottom: None,
+        };
+    };
+    let close = on(MenuInput::Close);
+    tree.level(cx, &[], items, place)
+        .kept_in_window()
+        .on_press_outside(close.clone())
+        .on_key(move |key, _| (key == Key::Escape).then(|| close.clone()))
+}
+
+struct Tree<'a, Msg> {
+    key: &'a str,
+    open: &'a [usize],
+    on: &'a Arc<dyn Fn(MenuInput) -> Msg + Send + Sync>,
+}
+
+impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
+    /// The panel of the menu reached through `path` (empty for the top one) and the open submenu inside it.
+    fn level(
+        &self,
+        cx: &ViewCx,
+        path: &[usize],
+        items: &[MenuItem],
+        place: impl FnOnce(&mut LayoutStyle),
+    ) -> Element<Msg> {
+        let keys = panel_keys(self.key, path);
+        let open_here = self.open.get(..path.len()) == Some(path);
+        let opened = open_here.then(|| self.open.get(path.len()).copied()).flatten();
+        panel(cx, &keys, items, place, &mut |index, item, row| {
+            if item.children.is_empty() || item.disabled {
+                return self.leaf(row, path, index);
+            }
+            let row = self.parent(row, &keys, path, index);
+            if opened == Some(index) {
+                let submenu = self.submenu(cx, path, index, &item.children, &keys.item(index));
+                row.child(submenu)
+            } else {
+                row
+            }
+        })
+    }
+
+    fn leaf(&self, row: Element<Msg>, menu_path: &[usize], index: usize) -> Element<Msg> {
+        let shows_deeper = self.open.len() > menu_path.len() && self.open.starts_with(menu_path);
+        let close_deeper = shows_deeper.then(|| (self.on)(MenuInput::Open(menu_path.to_vec())));
+        let pick = (self.on)(MenuInput::Pick(joined(menu_path, index)));
+        row.on_event(Handler::Map(Arc::new(move |_| Some(pick.clone()))), EventKind::Press)
+            .on_event(
+                Handler::Map(Arc::new(move |data| match data {
+                    zelazo_app::EventData::Hover(true) => close_deeper.clone(),
+                    _ => None,
+                })),
+                EventKind::Hover,
+            )
+    }
+
+    fn parent(&self, row: Element<Msg>, keys: &PanelKeys, menu_path: &[usize], index: usize) -> Element<Msg> {
+        let path = joined(menu_path, index);
+        let is_open = self.open.starts_with(&path);
+        let opens = (self.on)(MenuInput::Open(path));
+        let (pressed, by_key) = (opens.clone(), opens.clone());
+        let hovered = (!is_open).then_some(opens);
+        let chevron = glyph(
+            NodeKey::joined(keys.item(index).as_str(), "-chevron").as_str(),
+            Glyph::ChevronRight,
+            CHEVRON,
+        );
+        row.child(chevron)
+            .map_node(|mut node| {
+                node.state = State {
+                    expanded: Some(is_open),
+                    ..node.state
+                };
+                node
+            })
+            .on_event(Handler::Map(Arc::new(move |_| Some(pressed.clone()))), EventKind::Press)
+            .on_event(
+                Handler::Map(Arc::new(move |data| match data {
+                    zelazo_app::EventData::Hover(true) => hovered.clone(),
+                    _ => None,
+                })),
+                EventKind::Hover,
+            )
+            .on_key(move |key, _| (key == Key::Right).then(|| by_key.clone()))
+    }
+
+    fn submenu(
+        &self,
+        cx: &ViewCx,
+        menu_path: &[usize],
+        index: usize,
+        items: &[MenuItem],
+        item_key: &NodeKey,
+    ) -> Element<Msg> {
+        let path = joined(menu_path, index);
+        // The focus was on the item when its submenu opened from the keyboard (or a press): it goes in.
+        if cx.focused().is_some_and(|focus| focus.key == item_key.as_str())
+            && let Some(first) = items.iter().position(|item| !item.disabled)
+        {
+            cx.focus_on_show(panel_keys(self.key, &path).item(first).as_str());
+        }
+        let back = (self.on)(MenuInput::Open(menu_path.to_vec()));
+        let anchor = Anchor::new(AnchorSide::Right)
+            .align(AnchorAlign::Start)
+            .gap(PADDING)
+            .bridge()
+            .fit();
+        self.level(cx, &path, items, |_| {})
+            .anchored(anchor)
+            .on_key(move |key, _| matches!(key, Key::Left | Key::Escape).then(|| back.clone()))
+    }
+}
+
+fn joined(path: &[usize], index: usize) -> Vec<usize> {
+    let mut joined = Vec::with_capacity(path.len() + 1);
+    joined.extend_from_slice(path);
+    joined.push(index);
+    joined
+}
+
+fn panel_keys(key: &str, path: &[usize]) -> PanelKeys {
+    if path.is_empty() {
+        return PanelKeys::top(key);
+    }
+    let joined = path.iter().map(usize::to_string).collect::<Vec<_>>().join("-");
+    PanelKeys {
+        panel: format!("{key}-menu-{joined}"),
+        item: format!("{key}-item-{joined}"),
+        divider: format!("{key}-divider-{joined}"),
+    }
+}
+
+/// The item to give the focus back to when the focused item is in a submenu that is no longer open: the deepest
+/// item on its way that still shows.
+fn focus_lost_with_submenu(cx: &ViewCx, key: &str, items: &[MenuItem], open: &[usize]) -> Option<NodeKey> {
+    let focus = cx.focused()?.key;
+    let path = find_item(key, items, &mut Vec::new(), focus)?;
+    // The item `depth` deep shows when the submenus on its way are open.
+    let shown = |depth: usize| path.get(..depth - 1).is_some_and(|way| open.starts_with(way));
+    if shown(path.len()) {
+        return None;
+    }
+    let depth = (1..path.len()).rev().find(|&depth| shown(depth))?;
+    let (index, way) = path.get(..depth)?.split_last()?;
+    Some(panel_keys(key, way).item(*index))
+}
+
+fn find_item(key: &str, items: &[MenuItem], path: &mut Vec<usize>, focus: &str) -> Option<Vec<usize>> {
+    let keys = panel_keys(key, path);
+    for (index, item) in items.iter().enumerate() {
+        if keys.item(index).as_str() == focus {
+            let mut found = path.clone();
+            found.push(index);
+            return Some(found);
+        }
+        if !item.children.is_empty() {
+            path.push(index);
+            let found = find_item(key, &item.children, path, focus);
+            path.pop();
+            if found.is_some() {
+                return found;
+            }
+        }
+    }
+    None
+}

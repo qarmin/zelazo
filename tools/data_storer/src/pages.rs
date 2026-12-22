@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
 use axum::extract::{Path, Query, RawQuery, State};
-use maud::{DOCTYPE, Markup, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -56,7 +56,7 @@ pub struct ListingLocation<'a> {
     pub path: &'a str,
 }
 
-pub async fn index(State(state): State<AppState>) -> Result<Markup, AppError> {
+pub async fn index(State(state): State<AppState>) -> Result<Html, AppError> {
     let projects = state.storage.list_projects().await?;
     Ok(layout(
         "data_storer",
@@ -82,12 +82,12 @@ pub async fn project(
     Path(project): Path<String>,
     RawQuery(raw): RawQuery,
     Query(mut query): Query<PageQuery>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     query.props = props_of_query(raw.as_deref());
     project_page(&state, &project, &query).await
 }
 
-pub async fn project_page(state: &AppState, project: &str, query: &PageQuery) -> Result<Markup, AppError> {
+pub async fn project_page(state: &AppState, project: &str, query: &PageQuery) -> Result<Html, AppError> {
     let page = query.page;
     let uploads = state.storage.list_uploads(project).await?;
     let snapshots = state.storage.list_snapshots(project).await?;
@@ -152,7 +152,7 @@ pub async fn project_page(state: &AppState, project: &str, query: &PageQuery) ->
     ))
 }
 
-pub fn directory_listing(location: &ListingLocation<'_>, entries: &[ListingEntry]) -> Markup {
+pub fn directory_listing(location: &ListingLocation<'_>, entries: &[ListingEntry]) -> Html {
     let ListingLocation { project, id, path } = *location;
     let is_upload_root = path.trim_matches('/').is_empty();
     layout(
@@ -190,7 +190,7 @@ pub fn directory_listing(location: &ListingLocation<'_>, entries: &[ListingEntry
     )
 }
 
-pub fn template_page(project: &str, id: &str, content: &Markup) -> Markup {
+pub fn template_page(project: &str, id: &str, content: &Html) -> Html {
     layout(
         id,
         &html! {
@@ -201,7 +201,7 @@ pub fn template_page(project: &str, id: &str, content: &Markup) -> Markup {
     )
 }
 
-fn project_card(project: &ProjectInfo) -> Markup {
+fn project_card(project: &ProjectInfo) -> Html {
     let name = &project.name;
     html! {
         div class="card" data-tags=(project.tags.join(" ")) {
@@ -209,7 +209,7 @@ fn project_card(project: &ProjectInfo) -> Markup {
             button class="card-delete" title=(format!("Delete project {name}")) aria-label=(format!("Delete project {name}"))
                 data-delete=(format!("/api/projects/{name}")) data-after="/"
                 data-confirm=(format!("Delete project {name} with all its {}?", count(project.upload_count, "upload", "uploads"))) {
-                (PreEscaped(TRASH_ICON))
+                (Html::from_already_escaped_const(TRASH_ICON))
             }
             div class="cover" {
                 @match &project.cover_upload_id {
@@ -248,7 +248,7 @@ fn project_card(project: &ProjectInfo) -> Markup {
     }
 }
 
-fn upload_row(project: &str, upload: &UploadInfo, is_newest: bool, has_covers: bool) -> Markup {
+fn upload_row(project: &str, upload: &UploadInfo, is_newest: bool, has_covers: bool) -> Html {
     let url = format!("/p/{project}/{}/", upload.id);
     let description = &upload.meta.description;
     html! {
@@ -284,7 +284,7 @@ fn upload_row(project: &str, upload: &UploadInfo, is_newest: bool, has_covers: b
     }
 }
 
-fn upload_help(project: &str) -> Markup {
+fn upload_help(project: &str) -> Html {
     html! {
         details class="help" {
             summary { "How to upload" }
@@ -317,7 +317,7 @@ fn upload_help(project: &str) -> Markup {
     }
 }
 
-fn layout(title: &str, crumbs: &Markup, body: &Markup) -> Markup {
+fn layout(title: &str, crumbs: &Html, body: &Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -325,18 +325,18 @@ fn layout(title: &str, crumbs: &Markup, body: &Markup) -> Markup {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { (title) }
-                style { (PreEscaped(STYLE)) }
+                style { (Html::from_already_escaped_const(STYLE)) }
             }
             body {
                 header class="top" { nav { a class="brand" href="/" { "data_storer" } (crumbs) } }
                 main { (body) }
-                script { (PreEscaped(SCRIPT)) }
+                script { (Html::from_already_escaped_const(SCRIPT)) }
             }
         }
     }
 }
 
-fn pager(page: usize, page_count: usize) -> Markup {
+fn pager(page: usize, page_count: usize) -> Html {
     html! {
         nav class="pager" {
             @if page > 1 { a class="button" href=(format!("?page={}", page - 1)) { "Newer" } }
@@ -347,14 +347,14 @@ fn pager(page: usize, page_count: usize) -> Markup {
 }
 
 // The blurred copy fills the frame, so screenshots of any aspect ratio are shown whole.
-fn cover_image(src: &str) -> Markup {
+fn cover_image(src: &str) -> Html {
     html! {
         img class="backdrop" loading="lazy" alt="" src=(src);
         img class="picture" loading="lazy" alt="" src=(src);
     }
 }
 
-fn tag_filter(projects: &[ProjectInfo]) -> Markup {
+fn tag_filter(projects: &[ProjectInfo]) -> Html {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for tag in projects.iter().flat_map(|project| &project.tags) {
         *counts.entry(tag).or_default() += 1;
@@ -371,7 +371,7 @@ fn tag_filter(projects: &[ProjectInfo]) -> Markup {
     }
 }
 
-fn tag_list(tags: &[String]) -> Markup {
+fn tag_list(tags: &[String]) -> Html {
     html! {
         @if !tags.is_empty() {
             div class="tags" { @for tag in tags { span class="upload-tag tinted" style=(tag_style(tag)) { (tag) } } }
@@ -391,7 +391,7 @@ pub fn tag_style(tag: &str) -> String {
     format!("--hue: {}", hue_of(tag))
 }
 
-fn placeholder(name: &str) -> Markup {
+fn placeholder(name: &str) -> Html {
     let hue = hue_of(name);
     let initial = name.chars().next().unwrap_or('?').to_ascii_uppercase();
     html! { div class="placeholder" style=(format!("--hue: {hue}")) { (initial) } }
@@ -405,7 +405,7 @@ pub fn count(value: usize, singular: &str, plural: &str) -> String {
     format!("{value} {}", if value == 1 { singular } else { plural })
 }
 
-pub fn time_tag(moment: OffsetDateTime, relative: bool) -> Markup {
+pub fn time_tag(moment: OffsetDateTime, relative: bool) -> Html {
     let rfc3339 = moment.format(&Rfc3339).unwrap_or_default();
     html! { time datetime=(rfc3339) data-relative[relative] { (rfc3339) } }
 }

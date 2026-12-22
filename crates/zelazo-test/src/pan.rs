@@ -20,6 +20,9 @@ pub(crate) struct Panning {
     last: Point,
     /// The pointer left the slop: the press scrolls and its release clicks nothing.
     moving: bool,
+    /// The axis a scroll keeps once it left the slop, when boxes that scroll along different axes are under the finger
+    /// (a row of pictures in a list): the other axis of the finger is let go, as Qt `Flickable` and Android do.
+    lock: Option<PanAxis>,
     velocity: Velocity,
     what: Panned,
 }
@@ -243,6 +246,7 @@ impl HarnessCore {
             from: point,
             last: point,
             moving: caught.is_some(),
+            lock: None,
             velocity,
             what,
         });
@@ -282,6 +286,11 @@ impl HarnessCore {
         Ok(Some((key, value)))
     }
 
+    /// A pan is under way: the finger moved far enough to scroll or slide something.
+    pub(crate) fn pan_moving(&self) -> bool {
+        self.pan.as_ref().is_some_and(|pan| pan.moving)
+    }
+
     /// A finger is down in a box that scrolls and has not moved far enough to tell a pan from a tap.
     pub(crate) fn pan_undecided(&self) -> bool {
         self.drag_scroll
@@ -297,6 +306,19 @@ impl HarnessCore {
                 let range = placed.scroll_range();
                 range.width > 0.0 || range.height > 0.0
             })
+        })
+    }
+
+    /// Boxes under `point` scroll along one axis only, and not the same one: a horizontal row inside a vertical list.
+    fn scroll_axes_differ(&self, point: Point) -> bool {
+        self.hit_layout().is_some_and(|layout| {
+            let (mut across, mut down) = (false, false);
+            for placed in layout.hit_chain(point) {
+                let range = placed.scroll_range();
+                across |= range.width > 0.0 && range.height <= 0.0;
+                down |= range.height > 0.0 && range.width <= 0.0;
+            }
+            across && down
         })
     }
 
@@ -327,7 +349,15 @@ impl HarnessCore {
                 return Ok(false);
             }
             pan.moving = true;
+            if matches!(pan.what, Panned::Scroll { .. }) && self.scroll_axes_differ(pan.from) {
+                pan.lock = Some(if dx.abs() > dy.abs() {
+                    PanAxis::Horizontal
+                } else {
+                    PanAxis::Vertical
+                });
+            }
             self.late_down = None;
+            self.late_focus = None;
             if let Panned::Value { anchor, .. } = &mut pan.what {
                 *anchor = Some(point);
             }
@@ -338,7 +368,12 @@ impl HarnessCore {
         }
         let now = self.runtime.clock().now_ms();
         pan.velocity.push(now, f64::from(point.x), f64::from(point.y));
-        let (dx, dy) = (pan.last.x - point.x, pan.last.y - point.y);
+        let (mut dx, mut dy) = (pan.last.x - point.x, pan.last.y - point.y);
+        match pan.lock {
+            Some(PanAxis::Horizontal) => dy = 0.0,
+            Some(PanAxis::Vertical) => dx = 0.0,
+            None => {}
+        }
         pan.last = point;
         self.pointer = Some(point);
         let from = pan.from;

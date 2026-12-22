@@ -71,7 +71,7 @@ impl GpuPainter {
         let timer = GpuTimer::new(&gpu.device, &gpu.queue);
         let painter = Self {
             window: Arc::clone(window),
-            surface,
+            surface: Some(surface),
             gpu,
             config,
             frame,
@@ -100,7 +100,8 @@ pub(crate) fn instance(display: &OwnedDisplayHandle, backends: wgpu::Backends) -
 
 pub(crate) struct GpuPainter {
     pub window: Arc<Window>,
-    pub surface: wgpu::Surface<'static>,
+    /// `None` while the app is off the screen on Android: the window's surface dies then, the device and the renderers do not.
+    pub surface: Option<wgpu::Surface<'static>>,
     pub gpu: Gpu,
     pub config: wgpu::SurfaceConfiguration,
     /// The last frame as a texture of the window's size, copied to the surface on every present. The CPU
@@ -124,7 +125,28 @@ impl GpuPainter {
             return;
         }
         (self.config.width, self.config.height) = (width, height);
-        self.surface.configure(&self.gpu.device, &self.config);
+        if let Some(surface) = &self.surface {
+            surface.configure(&self.gpu.device, &self.config);
+        }
+    }
+
+    pub fn suspend(&mut self) {
+        self.surface = None;
+    }
+
+    /// Makes the surface again on the window the system gave back, keeping the device and everything drawn on it.
+    pub fn resume(&mut self, window: &Arc<Window>) -> Result<(), GpuError> {
+        let surface = self
+            .gpu
+            .instance
+            .create_surface(Arc::clone(window))
+            .map_err(|error| GpuError::Surface(error.to_string()))?;
+        let actual = window.inner_size();
+        (self.config.width, self.config.height) = (actual.width.max(1), actual.height.max(1));
+        surface.configure(&self.gpu.device, &self.config);
+        self.window = Arc::clone(window);
+        self.surface = Some(surface);
+        Ok(())
     }
 
     /// Brings the frame texture up to date and presents it. The texture is updated also when the surface turns
@@ -137,6 +159,9 @@ impl GpuPainter {
             overlay,
             started,
         } = frame;
+        let Some(surface) = &self.surface else {
+            return Ok(Report::lost(content.into_pixels(), false));
+        };
         let window = (self.config.width, self.config.height);
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
         let unchanged = damage.as_ref().is_some_and(Vec::is_empty);
@@ -195,11 +220,11 @@ impl GpuPainter {
                 .instance_bytes;
         }
         let painted = Instant::now();
-        let texture = match self.surface.get_current_texture() {
+        let texture = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 submit(&mut self.timer, queue, encoder, timing);
-                self.surface.configure(device, &self.config);
+                surface.configure(device, &self.config);
                 return Ok(Report::lost(pixels, true));
             }
             // Nothing to draw on right now (hidden window, busy compositor); the next event tries again.

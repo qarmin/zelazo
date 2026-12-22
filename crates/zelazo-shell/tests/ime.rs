@@ -1,7 +1,7 @@
 //! Input method events of a window, driven through a `Session` the way winit drives it.
 
 use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::{Edges, FlexDirection, LayoutStyle};
+use zelazo_ir::{Edges, FlexDirection, InputMode, LayoutStyle};
 use zelazo_protocol::Server;
 use zelazo_shell::Session;
 use zelazo_test::Harness;
@@ -143,4 +143,73 @@ fn a_press_in_the_field_commits_the_composition_and_an_empty_commit_cancels_it()
         session.counters.last_refusal, None,
         "an empty commit without a field is no error"
     );
+}
+
+#[test]
+fn a_soft_keyboard_sees_the_text_with_the_composition_and_can_move_the_selection_and_edit_a_word_again() {
+    let mut session = session();
+    session.harness_mut().type_text("name", "zaż").unwrap();
+    let field = session.harness_mut().ime_field().unwrap();
+    assert_eq!((field.text.as_str(), field.composing.clone()), ("zaż", None));
+    assert_eq!(field.selection, 4..4);
+
+    session.ime_preedit("ół", None);
+    let field = session.harness_mut().ime_field().unwrap();
+    assert_eq!(field.text, "zażół");
+    assert_eq!(field.composing, Some(4..8));
+    assert_eq!(field.selection, 8..8);
+
+    session.harness_mut().ime_select(0, 0).unwrap();
+    let field = session.harness_mut().ime_field().unwrap();
+    assert_eq!(
+        (field.text.as_str(), field.composing, field.selection),
+        ("zażół", None, 0..0)
+    );
+    assert_eq!(
+        session.harness().app().name,
+        "zażół",
+        "selecting commits the composition"
+    );
+
+    session.harness_mut().ime_recompose(0, 8).unwrap();
+    let field = session.harness_mut().ime_field().unwrap();
+    assert_eq!((field.text.as_str(), field.composing), ("zażół", Some(0..8)));
+    assert_eq!(session.harness().app().name, "", "the recomposed word left the value");
+    session.ime_commit("gęślą");
+    assert_eq!(session.harness().app().name, "gęślą");
+}
+
+struct Kinds;
+
+impl App for Kinds {
+    type Msg = String;
+
+    fn update(&mut self, _: String) -> Task<String> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<String> {
+        Element::container("root")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                ..LayoutStyle::default()
+            })
+            .child(
+                text_input(cx, "pin", "Pin", String::new())
+                    .build()
+                    .input_mode(InputMode::Digits),
+            )
+            .child(text_input(cx, "secret", "Secret", String::new()).masked(true).build())
+    }
+}
+
+#[test]
+fn the_keyboard_is_told_what_a_field_is_for() {
+    let mut session = Session::new(Server::new(Harness::new(Kinds).size(320, 200).incremental()));
+    session.harness_mut().focus("pin").unwrap();
+    let pin = session.harness_mut().ime_field().unwrap();
+    assert_eq!((pin.mode, pin.field.as_str()), (InputMode::Digits, "pin"));
+    session.harness_mut().focus("secret").unwrap();
+    let secret = session.harness_mut().ime_field().unwrap();
+    assert_eq!((secret.mode, secret.field.as_str()), (InputMode::Password, "secret"));
 }

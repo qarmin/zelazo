@@ -7,6 +7,7 @@ use zelazo_theme::{Color, Shadow, Theme};
 
 mod images;
 mod levels;
+mod overlaps;
 mod regions;
 
 const BACKGROUND: Color = Color::rgb(20, 22, 26);

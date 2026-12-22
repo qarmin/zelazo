@@ -33,6 +33,7 @@ pub fn assemble(file: ThemeFile) -> Result<Loaded, Diagnostics> {
     let color = resolve_colors(&file.color, &file.shades, scheme, &mut found);
     let elevation = resolve_elevations(&file.elevation, &color, &mut found);
     check_numbers(&file, &mut found);
+    let stale_states = file.stale_states;
     let mut typography = file.typography;
     if let Some(advances) = file.text_advances {
         for style in typography.values_mut() {
@@ -64,6 +65,15 @@ pub fn assemble(file: ThemeFile) -> Result<Loaded, Diagnostics> {
     check_required(&theme, &mut found);
     check_default_motion(&theme, &mut found);
     check_contrast(&theme, &mut found);
+    for variant in &stale_states {
+        let message =
+            format!("color.{variant} is the base theme's: its seed is overridden, so the state shows a foreign color");
+        found.push(
+            Diagnostic::new(Code::StaleStateColor, message)
+                .hint("list the seed in `shades`, or override the state color")
+                .with("token", DataValue::Text(format!("color.{variant}"))),
+        );
+    }
     if found.worst() == Some(Severity::Error) {
         Err(found)
     } else {

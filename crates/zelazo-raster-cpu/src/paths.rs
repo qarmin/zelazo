@@ -42,6 +42,16 @@ fn arc_to(path: &mut BezPath, (cx, cy): (f64, f64), radius: f64, from: f64) {
     }
 }
 
+/// The quarter disc of `radius` around `center` starting at the angle `from`, with the arc `rounded_corners` draws.
+pub(crate) fn corner_pie((cx, cy): (f32, f32), radius: f32, from: f64) -> BezPath {
+    let center = point(cx, cy);
+    let mut path = BezPath::new();
+    path.move_to(center);
+    arc_to(&mut path, center, f64::from(radius), from);
+    path.close_path();
+    path
+}
+
 /// A rectangle with each corner rounded by its radius, none beyond half the shorter side.
 pub(crate) fn rounded_corners(rect: Rect, radii: Radii) -> Option<BezPath> {
     if rect.is_empty() {

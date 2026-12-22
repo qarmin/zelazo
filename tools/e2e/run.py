@@ -9,6 +9,8 @@ usage: python3 -I tools/e2e/run.py [-j N] [--out DIR] [SCENARIO.json ...]
 
 A scenario: {"format": 1, "name": "...", "package": "zelazo-example-gallery", "app": ["target/debug/gallery", "--stdio"],
  "steps": [{"call": "input", "params": {...}, "expect": {"/result/message": "Pressed"}}, ...]}
+`cargo_args` (optional) are more arguments of the build, e.g. ["--features", "mock"]; E2E_ROOT names the project root
+of another repository, whose scenarios are in its `scenarios/` folder.
 `expect` maps JSON pointers into the answer to the values they must hold; a step with "error": true must fail.
 """
 
@@ -21,7 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-ROOT = str(Path(__file__).resolve().parents[2])
+# Another project runs its own scenarios with this tool by naming its root: E2E_ROOT=/path/to/project
+ROOT = os.environ.get("E2E_ROOT") or str(Path(__file__).resolve().parents[2])
 FORMAT = 1
 ANSWER_WITHIN = 60.0
 TIMES_KEPT = 9
@@ -115,14 +118,17 @@ def main(arguments: list[str]) -> int:
         else:
             paths.append(argument)
     if not paths:
-        folder = str(Path(ROOT, "tools", "e2e", "scenarios"))
+        own = Path(ROOT, "tools", "e2e", "scenarios")
+        folder = str(own if own.is_dir() else Path(ROOT, "scenarios"))
         paths = sorted(
             str(Path(folder, name))
             for name in [entry.name for entry in Path(folder).iterdir()]
             if name.endswith(".json")
         )
-    packages = sorted({json.loads(Path(path).read_text()).get("package") for path in paths} - {None})
-    build = ["cargo", "build", "-q"] + [flag for package in packages for flag in ("-p", package)]
+    scenarios = [json.loads(Path(path).read_text()) for path in paths]
+    packages = sorted({scenario.get("package") for scenario in scenarios} - {None})
+    extra = sorted({arg for scenario in scenarios for arg in scenario.get("cargo_args", [])})
+    build = ["cargo", "build", "-q"] + [flag for package in packages for flag in ("-p", package)] + extra
     if subprocess.run(build, cwd=ROOT, check=False).returncode != 0:
         print("FAILED: the applications do not build")
         return 2

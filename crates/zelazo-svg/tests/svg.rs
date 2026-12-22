@@ -134,7 +134,7 @@ fn assets_draw_each_size_once_and_hand_other_sources_on() {
 
 #[test]
 fn a_file_added_lazily_draws_like_one_parsed_at_once_and_a_broken_one_draws_nothing() {
-    let mut lazy = SvgAssets::new();
+    let lazy = SvgAssets::new();
     lazy.add_lazily("bar", BAR);
     lazy.add_lazily("broken", b"<svg");
     let eager = SvgAssets::new().with("bar", BAR).unwrap();
@@ -142,6 +142,17 @@ fn a_file_added_lazily_draws_like_one_parsed_at_once_and_a_broken_one_draws_noth
     assert_eq!(lazy.image("bar@40x20"), eager.image("bar@40x20"));
     assert_eq!(lazy.size("broken"), None);
     assert!(lazy.image("broken@10x10").is_none());
+}
+
+#[test]
+fn a_file_added_only_if_missing_keeps_the_one_there_and_its_drawn_pictures() {
+    let assets = SvgAssets::new();
+    let files = assets.files();
+    assert!(files.add_lazily_if_missing("bar", BAR));
+    let drawn = assets.image("bar@40x20").unwrap();
+    assert!(!files.add_lazily_if_missing("bar", DISC));
+    assert!(Arc::ptr_eq(&drawn, &assets.image("bar@40x20").unwrap()));
+    assert_eq!(assets.size("bar"), Some((20.0, 10.0)));
 }
 
 struct Icon;
@@ -229,9 +240,15 @@ fn a_whole_turn_grows_the_picture_so_no_corner_of_the_box_is_cut() {
 <rect x="0" y="0" width="10" height="10" fill="#ff0000"/></svg>"##,
     )
     .unwrap();
-    assert_eq!(zelazo_svg::turned_size(20, 20, 90), (20, 20));
-    assert_eq!(zelazo_svg::turned_size(20, 10, 90), (20, 20));
-    assert_eq!(zelazo_svg::turned_size(20, 20, 45), (30, 30));
+    let picture = |width, height, degrees| {
+        SvgSource::new("square", width, height)
+            .turned(degrees)
+            .whole()
+            .picture_size()
+    };
+    assert_eq!(picture(20, 20, 90), (20, 20));
+    assert_eq!(picture(20, 10, 90), (20, 20));
+    assert_eq!(picture(20, 20, 45), (30, 30));
     let cut = square.render_turned(20, 20, Fit::Contain, Ink::Mask, 45).unwrap();
     let whole = square.render_turned_whole(20, 20, Fit::Contain, Ink::Mask, 45).unwrap();
     assert_eq!((whole.width, whole.height), (30, 30));
@@ -255,4 +272,26 @@ fn a_whole_turn_grows_the_picture_so_no_corner_of_the_box_is_cut() {
         square.render_turned_whole(20, 20, Fit::Contain, Ink::Mask, 0),
         square.render(20, 20, Fit::Contain, Ink::Mask)
     );
+}
+
+#[test]
+fn a_fractional_size_is_kept_and_a_file_of_another_format_is_not_an_svg() {
+    let half = Svg::parse(br#"<svg xmlns="http://www.w3.org/2000/svg" width="20.5" height="7.25"/>"#).unwrap();
+    assert_eq!(half.size(), (20.5, 7.25));
+    assert!(matches!(Svg::parse(b"\x89PNG\r\n\x1a\n"), Err(SvgError::Parse(_))));
+}
+
+#[test]
+fn a_file_added_through_the_shared_files_after_the_assets_went_to_the_window_is_drawn() {
+    let assets = SvgAssets::new();
+    let files = assets.files();
+    assert!(assets.image("bar@40x20").is_none());
+    std::thread::spawn(move || files.add_lazily("bar", BAR.to_vec()))
+        .join()
+        .unwrap();
+    assert_eq!(assets.size("bar"), Some((20.0, 10.0)));
+    assert_eq!(assets.image("bar@40x20").unwrap().width, 40);
+    assert_eq!(assets.names(), ["bar"]);
+    let second = SvgAssets::from(assets.files());
+    assert_eq!(second.image("bar@40x20"), assets.image("bar@40x20"));
 }

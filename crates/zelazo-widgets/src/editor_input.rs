@@ -138,7 +138,7 @@ pub fn apply_key(editor: &mut Editor, key: Key, modifiers: Modifiers) -> EditorO
             editor.redo();
         }
         Key::Char(character) if !ctrl => editor.insert(&character.to_string()),
-        Key::Tab | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) | Key::Char(_) => {}
+        Key::Tab | Key::Escape | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::F(_) | Key::Char(_) => {}
     }
     EditorOutcome {
         changed: editor.revision() != before,

@@ -4,7 +4,22 @@ use std::time::Duration;
 
 use zelazo_app::{AnyMsg, Clock};
 
-use crate::harness::{HarnessCore, MAX_STOPS};
+use crate::{
+    error::HarnessError,
+    harness::{HarnessCore, MAX_STOPS},
+};
+
+/// How far `wait_still` moves the clock per look: about one frame.
+pub const FRAME_MS: u64 = 16;
+
+/// What `HarnessCore::wait_still` saw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stillness {
+    /// Nothing wants another frame any more; `false` when the limit came first.
+    pub still: bool,
+    pub elapsed_ms: u64,
+    pub applied_messages: usize,
+}
 
 impl HarnessCore {
     pub fn send(&mut self, msg: AnyMsg) {
@@ -44,19 +59,49 @@ impl HarnessCore {
             }
             let delivered = self.settle();
             applied += delivered;
+            self.show_published_video();
             if delivered == 0 && due <= now {
                 break;
             }
         }
         self.runtime.clock().set(target);
         drop(self.fly());
-        applied + self.settle()
+        let applied = applied + self.settle();
+        self.show_published_video();
+        applied
+    }
+
+    /// A window shows the frames the decoders published at every frame; the advancing clock does the same.
+    fn show_published_video(&mut self) {
+        drop(self.take_video_frames());
+    }
+
+    /// Steps the clock `step_ms` at a time until no glide and no transition wants another frame, at most `limit_ms` of
+    /// the application's clock. A popup fades in from invisible once a frame was shown before it, so a picture taken
+    /// right after opening one shows it only after this.
+    pub fn wait_still(&mut self, step_ms: u64, limit_ms: u64) -> Result<Stillness, HarnessError> {
+        let started = self.runtime.clock().now_ms();
+        let mut applied_messages = self.pump_tasks();
+        loop {
+            self.ensure_frame()?;
+            let elapsed_ms = self.runtime.clock().now_ms().saturating_sub(started);
+            let still = self.next_animation_ms().is_none();
+            if still || elapsed_ms >= limit_ms {
+                return Ok(Stillness {
+                    still,
+                    elapsed_ms,
+                    applied_messages,
+                });
+            }
+            applied_messages += self.advance(step_ms.max(1));
+        }
     }
 
     /// Applies results of tasks that already finished, without waiting; the frame is stale only when one arrived.
     pub fn pump_tasks(&mut self) -> usize {
         let applied = self.runtime.pump();
         self.typed_after_messages();
+        self.apply_started_hold();
         self.dirty |= applied > 0;
         applied
     }
@@ -65,7 +110,22 @@ impl HarnessCore {
         self.dirty = true;
         let applied = self.runtime.settle(Duration::from_secs(10));
         self.typed_after_messages();
+        self.apply_started_hold();
         applied
+    }
+
+    /// A finger held on a text field gets its word as the hold starts, as on Android, so what the hold opens shows it.
+    fn apply_started_hold(&mut self) {
+        if !self.runtime.hold_started() {
+            return;
+        }
+        if let Some(late) = self.late_focus.clone().filter(|late| !late.done) {
+            drop(self.apply_hold_focus(&late));
+            if let Some(late) = self.late_focus.as_mut() {
+                late.done = true;
+            }
+            self.dirty = true;
+        }
     }
 
     /// A message that came without an event (a timer, a task, a thread) may ask for typing too; what cannot be typed

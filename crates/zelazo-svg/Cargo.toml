@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-resvg = { version = "0.51.0", default-features = false }
+imagia = { version = "0.4.1", default-features = false, features = ["std", "svg"] }
 thiserror = "2.0.21"
 zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }
 zelazo-video = { path = "../zelazo-video", version = "0.1.0" }

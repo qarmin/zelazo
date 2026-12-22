@@ -28,66 +28,51 @@ pub enum Encoding {
 impl Encoding {
     /// What the first bytes of a file say it is.
     pub fn sniff(bytes: &[u8]) -> Option<Self> {
-        match bytes {
-            [137, 80, 78, 71, 13, 10, 26, 10, ..] => Some(Self::Png),
-            [0xFF, 0xD8, 0xFF, ..] => Some(Self::Jpeg),
-            [b'I', b'I', 42, 0, ..] | [b'M', b'M', 0, 42, ..] => Some(Self::Tiff),
+        match imagia::Format::detect(bytes)? {
+            imagia::Format::Png => Some(Self::Png),
+            imagia::Format::Jpeg => Some(Self::Jpeg),
+            imagia::Format::Tiff => Some(Self::Tiff),
             _ => None,
         }
     }
 
-    /// Width and height from the file's header, without decoding its pixels.
+    /// Width and height from the file's header, without decoding its pixels; `None` when the file is of another format.
     pub fn size(self, bytes: &[u8]) -> Option<(u32, u32)> {
-        let size = match self {
-            Self::Png => png_size(bytes),
-            Self::Jpeg | Self::Tiff => imagia_size(bytes),
-        }?;
-        (size.0 > 0 && size.1 > 0).then_some(size)
+        let info = imagia::info(bytes).ok()?;
+        (info.format == self.format() && info.width > 0 && info.height > 0).then_some((info.width, info.height))
     }
 
+    /// The pixels as straight-alpha RGBA, 8 bits a sample; a JPEG is opaque, 16 bits a sample are scaled to 8.
     pub fn decode(self, bytes: &[u8]) -> Result<Rgba8Image, RenderError> {
-        match self {
-            Self::Png => pixels(bytes, imagia::Format::Png, "PNG"),
-            Self::Jpeg => pixels(bytes, imagia::Format::Jpeg, "JPEG"),
-            Self::Tiff => pixels(bytes, imagia::Format::Tiff, "TIFF"),
+        let failed = |error: String| RenderError::Decode(format!("{self:?}: {error}"));
+        let mut data = Vec::new();
+        let info = imagia::Decode::new(bytes)
+            .format(self.format())
+            .run_rgba_into(&mut data)
+            .map_err(|error| failed(error.to_string()))?;
+        let image = Rgba8Image {
+            width: info.width,
+            height: info.height,
+            data,
+        };
+        if image.is_consistent() {
+            Ok(image)
+        } else {
+            Err(failed(format!(
+                "{} bytes for {}x{}",
+                image.data.len(),
+                image.width,
+                image.height
+            )))
         }
     }
-}
 
-fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    let word = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
-    if bytes.get(12..16)? != b"IHDR" {
-        return None;
-    }
-    Some((word(16)?, word(20)?))
-}
-
-fn imagia_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    let info = imagia::info(bytes).ok()?;
-    Some((info.width, info.height))
-}
-
-/// The pixels of a file of the given format, straight alpha; a JPEG is opaque, 16 bits a sample are scaled to 8.
-fn pixels(bytes: &[u8], format: imagia::Format, what: &str) -> Result<Rgba8Image, RenderError> {
-    let decoded = imagia::Decode::new(bytes)
-        .format(format)
-        .run()
-        .map_err(|error| RenderError::Decode(format!("{what}: {error}")))?;
-    let (width, height) = (decoded.width(), decoded.height());
-    let image = Rgba8Image {
-        width,
-        height,
-        data: decoded.into_rgba8(),
-    };
-    if image.is_consistent() {
-        Ok(image)
-    } else {
-        Err(RenderError::Decode(format!(
-            "{what}: {} bytes for {}x{}",
-            image.data.len(),
-            image.width,
-            image.height
-        )))
+    fn format(self) -> imagia::Format {
+        match self {
+            Self::Png => imagia::Format::Png,
+            Self::Jpeg => imagia::Format::Jpeg,
+            Self::Tiff => imagia::Format::Tiff,
+        }
     }
 }
 

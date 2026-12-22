@@ -9,9 +9,9 @@ publish = false
 workspace = true
 
 [dependencies]
-rustc-hash = "2.1.4"
+rustc-hash = "2.1.5"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
-taffy = { version = "0.16.1", default-features = false, features = ["std", "flexbox", "block_layout", "grid", "content_size"] }
+taffy = { version = "0.17.0", default-features = false, features = ["std", "flexbox", "block_layout", "grid", "content_size"] }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 
 [dev-dependencies]

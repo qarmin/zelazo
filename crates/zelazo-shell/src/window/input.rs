@@ -4,7 +4,7 @@ use winit::{
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     keyboard::{Key as WinitKey, NamedKey},
 };
-use zelazo_app::{App, Modifiers};
+use zelazo_app::{App, Modifiers, PointerButton};
 
 use super::Handler;
 use crate::keys;
@@ -52,6 +52,16 @@ impl<A: App> Handler<A> {
                 button: MouseButton::Middle,
                 ..
             } => self.session.middle_click(),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Back,
+                ..
+            } => self.session.nav_click(PointerButton::Back),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Forward,
+                ..
+            } => self.session.nav_click(PointerButton::Forward),
             WindowEvent::MouseWheel { delta, .. } => {
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => {

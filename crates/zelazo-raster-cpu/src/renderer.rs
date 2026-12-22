@@ -15,11 +15,12 @@ use crate::{
     frame::{Frame, RenderError},
     level::SimdLevel,
     lines::draw_line,
-    media::{Pictures, Pixels, draw_media},
+    media::{Pictures, Pixels, draw_media, draw_or_missing},
     outlines::Outlines,
     paths::{gradient, polyline_path, rounded_corners, srgb},
     pixel::{fill_pixmap, premultiply},
     text::Sprites,
+    text_runs::TextRuns,
     turned::TurnedPictures,
     video::{VideoScaling, draw_nearest},
 };
@@ -45,6 +46,7 @@ pub struct CpuRenderer {
     pub(crate) text: SharedText,
     pub(crate) outlines: Outlines,
     pub(crate) sprites: Sprites,
+    pub(crate) runs: TextRuns,
     pictures: Pictures,
     levels: ImageLevels,
     pub(crate) level: Level,
@@ -107,6 +109,7 @@ impl CpuRenderer {
             text: text.clone(),
             outlines: Outlines::default(),
             sprites: Sprites::default(),
+            runs: TextRuns::default(),
             pictures: Pictures::default(),
             levels: ImageLevels::default(),
             level: SimdLevel::default().level(),
@@ -236,6 +239,7 @@ impl CpuRenderer {
 
     fn begin_pass(&mut self) {
         self.sprites.next_pass();
+        self.runs.next_pass();
         self.pictures.next_pass();
         self.levels.next_pass();
     }
@@ -329,13 +333,8 @@ impl CpuRenderer {
                         fit.place([rect.x, rect.y, rect.width, rect.height], (image.width, image.height));
                     self.levels.drawn(source, image, (width, height), *sampling)
                 });
-                draw_media(
-                    surface,
-                    (*rect, *tint, *fit, *sampling),
-                    image.as_deref().map(Pixels::of_image).as_ref(),
-                    (command, Some(&mut self.pictures)),
-                    pass,
-                );
+                let pixmap = image.and_then(|image| self.pictures.get(&image, *tint));
+                draw_or_missing(surface, (*rect, *fit, *sampling), pixmap.as_ref(), command, pass);
             }
             Op::Video {
                 rect,
@@ -363,13 +362,7 @@ impl CpuRenderer {
                     (Some(frame), Some(data)) => Some(Pixels::of_video_level(frame, level, data)),
                     (frame, _) => frame.map(Pixels::of_video),
                 };
-                draw_media(
-                    surface,
-                    (*rect, *tint, *fit, *sampling),
-                    pixels.as_ref(),
-                    (command, None),
-                    pass,
-                );
+                draw_media(surface, (*rect, *tint, *fit, *sampling), pixels.as_ref(), command, pass);
             }
             Op::Polyline {
                 points,
@@ -407,7 +400,7 @@ impl CpuRenderer {
                         surface,
                         (*rect, ThemeColor::white(), MediaFit::Fill, Sampling::Nearest),
                         Some(&Pixels::of_image(&image)),
-                        (command, None),
+                        command,
                         pass,
                     );
                 }
@@ -418,7 +411,7 @@ impl CpuRenderer {
                     surface,
                     (*rect, *tint, MediaFit::Fill, Sampling::Linear),
                     image.as_deref().map(Pixels::of_image).as_ref(),
-                    (command, None),
+                    command,
                     pass,
                 );
             }

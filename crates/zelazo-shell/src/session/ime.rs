@@ -19,6 +19,18 @@ impl<A: App> Session<A> {
         self.settle(result);
     }
 
+    /// The input method moved the selection to these byte offsets of the field's text (a composition is committed first).
+    pub fn ime_select(&mut self, start: usize, end: usize) {
+        let result = self.harness_mut().ime_select(start, end);
+        self.settle(result);
+    }
+
+    /// The input method wants the text between these byte offsets composed again.
+    pub fn ime_recompose(&mut self, start: usize, end: usize) {
+        let result = self.harness_mut().ime_recompose(start, end);
+        self.settle(result);
+    }
+
     /// Where an input method should put its candidates, in pixels of the window: the caret of the focused text
     /// field. `None` when no text field has focus, and the window then needs no input method.
     pub fn ime_area(&mut self) -> Option<Rect> {

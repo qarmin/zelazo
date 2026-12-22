@@ -30,6 +30,7 @@ mod capture;
 mod cursor;
 mod events;
 mod extra;
+mod idle_trim;
 mod input;
 mod made;
 mod memory_check;
@@ -38,6 +39,8 @@ mod pacing;
 mod paint;
 mod resize;
 mod safe_area;
+#[cfg(target_os = "android")]
+mod soft_text;
 mod visibility;
 #[cfg(target_family = "wasm")]
 mod web;
@@ -69,6 +72,9 @@ pub(crate) enum ShellEvent {
     Patched,
     #[cfg(feature = "accessibility")]
     Access(accesskit_winit::Event),
+    /// The soft keyboard did something to the text of the focused field.
+    #[cfg(target_os = "android")]
+    SoftText(jni_high::android::text_input::Event),
     /// The page's input element heard an input method or a soft keyboard.
     #[cfg(target_family = "wasm")]
     WebText(web_input::WebText),
@@ -88,6 +94,8 @@ struct Handler<A: App> {
     session: Session<A>,
     options: WindowOptions,
     gfx: Option<Gfx>,
+    /// Android took the window's surface, `gfx` keeps the painter for the next `resumed`.
+    surface_released: bool,
     #[cfg(feature = "accessibility")]
     access: Option<crate::access::Accessibility>,
     clock: WallClock,
@@ -102,6 +110,8 @@ struct Handler<A: App> {
     cursor_deferred: bool,
     #[cfg(target_family = "wasm")]
     web_input: Option<web_input::WebInput>,
+    #[cfg(target_os = "android")]
+    soft_text: soft_text::SoftText,
     #[cfg_attr(
         not(target_os = "android"),
         expect(dead_code, reason = "only Android covers part of the window")
@@ -122,6 +132,8 @@ struct Handler<A: App> {
     /// The pixel buffer of the last CPU frame, to be filled again.
     spare: Option<Vec<u8>>,
     last_shown: Option<Instant>,
+    /// What the view is told of the main window's frame (`ViewCx::window_frame`).
+    frame: zelazo_app::WindowFrame,
     /// The size a window that is not resizable asked for, and the last size it was warned about.
     asked: Option<(u32, u32)>,
     warned: Option<(u32, u32)>,
@@ -132,6 +144,7 @@ struct Handler<A: App> {
     pacing: pacing::Pacing,
     visibility: visibility::Visibility,
     memory_check: Option<memory_check::MemoryCheck>,
+    idle_trim: idle_trim::IdleTrim,
     /// The window the fields above belong to, and the other open windows.
     place_id: zelazo_ir::WindowId,
     places: Vec<extra::Place>,
@@ -250,14 +263,32 @@ impl<A: App> Handler<A> {
 
 impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gfx.is_some() {
+        if crate::preferences::forced_text_scale().is_none()
+            && let Some(scale) = crate::preferences::android_text_scale()
+            && scale != self.session.harness().runtime().text_scale()
+        {
+            self.session.harness_mut().set_text_scale(scale);
+            self.stale = true;
+        }
+        if let Some(gfx) = &mut self.gfx {
+            if std::mem::take(&mut self.surface_released) {
+                match gfx.link.resume(&gfx.window) {
+                    Ok(()) => {
+                        self.stale = true;
+                        self.request_frame_if_needed();
+                    }
+                    Err(error) => self.fail(event_loop, error),
+                }
+            }
             return;
         }
         let asked = self.session.harness().window();
+        self.frame.own_decorations = crate::decorations::own(event_loop, &self.options);
         let opening = Opening {
             title: &self.options.title,
             size: asked,
             mode: self.options.mode,
+            own_decorations: self.frame.own_decorations,
             unscaled: self.options.unscaled,
             renderer: self.options.renderer,
             text: self.session.harness().text_engine(),
@@ -289,6 +320,9 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                 if self.options.maximized {
                     gfx.window.set_maximized(true);
                 }
+                self.frame.maximized = self.options.maximized;
+                let frame = self.frame;
+                self.session.harness_mut().set_window_frame(frame);
                 let ready = gfx.ready;
                 self.session.counters.renderer = if gfx.on_gpu { RenderPath::Gpu } else { RenderPath::Cpu };
                 self.take_on(&gfx);
@@ -332,8 +366,15 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         if cfg!(target_os = "android") {
             self.release_timers();
-            self.gfx = None;
             self.stale = true;
+            // The window's surface must be gone before the system takes the window; a painter that can keep its
+            // device across that does, and the first frame after the return is not behind a new GPU context.
+            let kept = self.gfx.as_mut().is_some_and(|gfx| gfx.link.suspend().unwrap_or(false));
+            if kept {
+                self.surface_released = true;
+            } else {
+                self.gfx = None;
+            }
         }
     }
 
@@ -349,6 +390,13 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
 
     /// The only reason to wake without an event is the caret's next blink.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // A quit changes nothing on screen, so no frame would come to see it after the event that asked.
+        if self.session.harness_mut().take_quit() {
+            self.session.harness_mut().runtime_mut().close();
+            event_loop.exit();
+            return;
+        }
+        self.apply_window_asks();
         self.sync_windows(event_loop);
         self.wait_for_what_comes(event_loop);
         self.request_frames_of_other_windows();
@@ -363,6 +411,8 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             ShellEvent::Access(access) => self.window_of(access.window_id),
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(_) => None,
+            #[cfg(target_os = "android")]
+            ShellEvent::SoftText(_) => None,
             ShellEvent::TasksFinished
             | ShellEvent::Request(..)
             | ShellEvent::Preference(_)
@@ -512,7 +562,7 @@ impl Shell {
         session
             .harness_mut()
             .runtime_mut()
-            .set_platform(platform_for(options.platform, control.as_ref()));
+            .set_platform(platform_for(&options, control.as_ref()));
         let blink = options.caret_blink().half_period_ms();
         if let Some(half_period_ms) = blink {
             session.set_caret_blink_ms(half_period_ms);
@@ -537,6 +587,7 @@ impl Shell {
             parked: Vec::new(),
             spare: None,
             last_shown: None,
+            frame: zelazo_app::WindowFrame::default(),
             asked: None,
             warned: None,
             report: None,
@@ -544,7 +595,9 @@ impl Shell {
             pacing,
             visibility: visibility::Visibility::default(),
             memory_check,
+            idle_trim: idle_trim::IdleTrim::default(),
             gfx: None,
+            surface_released: false,
             #[cfg(feature = "accessibility")]
             access: None,
             clock,
@@ -554,6 +607,8 @@ impl Shell {
             cursor_deferred: false,
             #[cfg(target_family = "wasm")]
             web_input: None,
+            #[cfg(target_os = "android")]
+            soft_text: soft_text::SoftText::default(),
             safe_area: zelazo_ir::Edges::all(0.0),
             system_bars_light: None,
             failure: None,
@@ -603,6 +658,7 @@ where
     shell.warm_up(options.renderer);
     let executor = ThreadPool::with_default_threads(Some(&shell.waker()));
     let mut runtime = Runtime::new(app, Box::new(executor), Clock::default());
+    runtime.keep_log(zelazo_app::message_log_wanted(options.control.is_some()));
     // Built once more when the window runs, not after each step of setting it up (see `Runtime::defer_views`).
     runtime.defer_views();
     shell.run(prepare(Harness::with_runtime(runtime)), options)

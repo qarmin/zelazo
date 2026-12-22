@@ -1,9 +1,9 @@
 use super::{
-    Area, DiffView, Difference, ItemV1, Markup, Outcome, SpecV1, Words, delta_percent, href, html, percent, size_text,
+    Area, DiffView, Difference, ItemV1, Html, Outcome, SpecV1, Words, delta_percent, href, html, percent, size_text,
     tag_style,
 };
 
-pub(super) fn pager() -> Markup {
+pub(super) fn pager() -> Html {
     html! {
         span class="pager" {
             button class="chip" data-page-step="-1" title="previous page" { "<" }
@@ -13,7 +13,7 @@ pub(super) fn pager() -> Markup {
     }
 }
 
-pub(super) fn item_heading(item: &ItemV1, status: &str, words: &Words<'_>) -> Markup {
+pub(super) fn item_heading(item: &ItemV1, status: &str, words: &Words<'_>) -> Html {
     html! {
         h3 {
             span class="item-name" { (item.name) }
@@ -83,7 +83,7 @@ pub(super) fn item_attributes(item: &ItemV1, status: &'static str, share: f64) -
     }
 }
 
-pub(super) fn card(item: &ItemV1, attributes: &ItemAttributes, class: &str, content: &Markup) -> Markup {
+pub(super) fn card(item: &ItemV1, attributes: &ItemAttributes, class: &str, content: &Html) -> Html {
     html! {
         article class=(class) data-name=(attributes.search) data-status=(attributes.status) data-tags=(attributes.tags)
             data-group=(attributes.group) data-share=(attributes.share) data-label=(item.name)
@@ -97,7 +97,7 @@ pub(super) fn card(item: &ItemV1, attributes: &ItemAttributes, class: &str, cont
 }
 
 #[expect(clippy::cast_precision_loss, reason = "image sizes far below 2^52")]
-pub(super) fn changed_card(spec: &SpecV1, item: &ItemV1, difference: &Difference) -> Markup {
+pub(super) fn changed_card(spec: &SpecV1, item: &ItemV1, difference: &Difference) -> Html {
     let (before, after) = (item.before.as_deref().map(href), item.after.as_deref().map(href));
     let size = difference.size;
     let image_pixels = (u64::from(size.width) * u64::from(size.height)) as f64;
@@ -160,7 +160,7 @@ pub(super) fn changed_card(spec: &SpecV1, item: &ItemV1, difference: &Difference
     )
 }
 
-pub(super) fn resized_card(spec: &SpecV1, item: &ItemV1, outcome: &Outcome, words: &Words<'_>) -> Markup {
+pub(super) fn resized_card(spec: &SpecV1, item: &ItemV1, outcome: &Outcome, words: &Words<'_>) -> Html {
     let (before, after) = (item.before.as_deref().map(href), item.after.as_deref().map(href));
     let attributes = item_attributes(item, words.resized_status(), 1.0);
     card(
@@ -187,12 +187,12 @@ pub(super) fn resized_card(spec: &SpecV1, item: &ItemV1, outcome: &Outcome, word
     )
 }
 
-pub(super) fn failed_card(item: &ItemV1, words: &Words<'_>) -> Markup {
+pub(super) fn failed_card(item: &ItemV1, words: &Words<'_>) -> Html {
     let attributes = item_attributes(item, "failed", 0.0);
     card(item, &attributes, "item", &item_heading(item, "failed", words))
 }
 
-pub(super) fn tile(item: &ItemV1, outcome: &Outcome, words: &Words<'_>) -> Markup {
+pub(super) fn tile(item: &ItemV1, outcome: &Outcome, words: &Words<'_>) -> Html {
     let path = item.after.as_deref().or(item.before.as_deref()).map(href);
     let size = match outcome {
         Outcome::Identical(size) | Outcome::Added(size) | Outcome::Removed(size) => Some(*size),

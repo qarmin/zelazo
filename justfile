@@ -182,21 +182,33 @@ android *args:
 androidd *args:
     tools/timed.sh androidd tools/android_run.sh --detach {{args}}
 
-# the gallery for the browser into tmp/web (index.html, wasm module and script); `web-build --release` for the optimised module
+# the gallery for the browser into tmp/web (index.html, wasm module and script); `web-build --release` for the optimised module, `web-build --deploy` adds fat LTO (slow, for a deploy only)
 [group('cross')]
 web-build *args:
     tools/timed.sh web-build tools/web_build.sh {{args}}
 
-# serves tmp/web on http://localhost:8000 (build it first with `just web-build`)
+# serves tmp/web on http://localhost:8000 and opens it in the browser (build it first with `just web-build`; `--no-open` keeps the browser closed)
 [group('cross')]
-web-serve:
-    python3 -m http.server 8000 --bind 127.0.0.1 --directory tmp/web
+web-serve *args:
+    python3 -I tools/web_serve.py {{args}}
+
+# builds an application for the browser (gallery or eguirs) and opens it: `just web eguirs`
+[group('cross')]
+web app="gallery" *args:
+    WEB_APP={{app}} tools/timed.sh web-build tools/web_build.sh {{args}}
+    python3 -I tools/web_serve.py
 
 # builds the gallery for the browser, loads it in headless Chromium (the CPU renderer, then wgpu on WebGL 2 and WebGPU), takes screenshots into tmp/screens/web_*.png and checks them
 [group('test')]
 web-test: web-build
-    tools/timed.sh web-test node tools/web_test.mjs tmp/web tmp/screens
-    tools/timed.sh web-test-gpu node tools/web_test_gpu.mjs tmp/web tmp/screens
+    tools/timed.sh web-test python3 -I tools/web_test.py tmp/web tmp/screens
+    tools/timed.sh web-test-gpu python3 -I tools/web_test_gpu.py tmp/web tmp/screens
+
+# builds eguirs for the browser and checks that the page starts, draws, answers the protocol and does not panic
+[group('test')]
+web-test-eguirs:
+    WEB_APP=eguirs tools/timed.sh web-build tools/web_build.sh
+    tools/timed.sh web-test-eguirs python3 -I tools/web_test_eguirs.py tmp/web tmp/screens
 
 # every test on aarch64 under qemu-user: golden screenshots and pinned values must be identical on both architectures
 [group('cross')]

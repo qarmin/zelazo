@@ -43,6 +43,7 @@ impl HarnessCore {
     pub fn cancel_press(&mut self) {
         self.pan = None;
         self.late_down = None;
+        self.late_focus = None;
         self.pointer_leave();
     }
 
@@ -103,22 +104,9 @@ impl HarnessCore {
         if self.release_scroll_bar() {
             return Ok(None);
         }
-        if self.pan_end()? {
-            if aim.point.is_some() {
-                self.pointer = aim.point;
-            }
-            return Ok(None);
-        }
-        if self.runtime.release_held(false) {
-            // A hold was told to the node: its end is not a click.
-            self.tracker.pointer_leave();
-            self.sync_pointer();
-            if aim.point.is_some() {
-                self.pointer = aim.point;
-            }
-            self.apply_typed()?;
-            self.dirty = true;
-            return Ok(None);
+        // A pan or a hold ends in `pointer_up`, which also gives a finger's text field its caret or selection.
+        if self.pan_moving() || self.runtime.hold_started() {
+            return self.pointer_up(aim);
         }
         let double = aim
             .target
@@ -164,6 +152,7 @@ impl HarnessCore {
         }
         let over = self.interactive_at(x, y)?;
         self.tracker.pointer_move(over.as_ref());
+        self.keep_press_alive();
         // The new point first: what is told about the pointer coming and going is decided from where it is.
         let previous = self.pointer.replace(Point { x, y });
         self.sync_pointer();
@@ -171,6 +160,10 @@ impl HarnessCore {
             return Ok(None);
         };
         if !self.handles(&pressed, EventKind::Drag) {
+            // A finger on a text field has not touched its caret yet: its jitter selects nothing.
+            if self.late_focus.as_ref().is_some_and(|late| late.key == pressed) {
+                return Ok(None);
+            }
             self.drag_text_caret(&pressed, Point { x, y })?;
             return Ok(None);
         }
@@ -184,6 +177,7 @@ impl HarnessCore {
             width,
             height,
             modifiers: self.press_modifiers,
+            held: self.held_modifiers,
             started: !self.dragged,
         };
         self.dragged = true;

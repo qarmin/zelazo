@@ -3,7 +3,7 @@
 
 use std::marker::PhantomData;
 
-use zelazo_app::{AnyMsg, App, Key, Modifiers, Runtime};
+use zelazo_app::{AnyMsg, App, Key, Modifiers, PointerButton, Runtime};
 use zelazo_ir::{Code, Severity};
 use zelazo_scene::Assets;
 use zelazo_theme::{Theme, ThemeChoice};
@@ -44,7 +44,8 @@ impl<A: App> Harness<A> {
         Self::with_runtime(Runtime::with_inline_executor(app))
     }
 
-    pub fn with_runtime(runtime: Runtime<A>) -> Self {
+    pub fn with_runtime(mut runtime: Runtime<A>) -> Self {
+        runtime.check_kept_views(true);
         Self {
             core: HarnessCore::with_driven(Box::new(runtime)),
             typed: PhantomData,
@@ -84,10 +85,22 @@ impl<A: App> Harness<A> {
         self.runtime_unmarked().take_title()
     }
 
+    /// Whether an update asked to close the application (see [`Runtime::take_quit`]); leaves the frame clean like
+    /// [`Harness::take_title`].
+    pub fn take_quit(&mut self) -> bool {
+        self.runtime_unmarked().take_quit()
+    }
+
     /// The zoom an update asked for since the last call (see [`Runtime::take_zoom`]); leaves the frame clean like
     /// [`Harness::take_title`].
     pub fn take_zoom(&mut self) -> Option<f32> {
         self.runtime_unmarked().take_zoom()
+    }
+
+    /// What updates asked of the window manager since the last call (see [`Runtime::take_window_requests`]); leaves
+    /// the frame clean like [`Harness::take_title`].
+    pub fn take_window_requests(&mut self) -> Vec<zelazo_app::WindowRequest> {
+        self.runtime_unmarked().take_window_requests()
     }
 
     fn runtime_unmarked(&mut self) -> &mut Runtime<A> {
@@ -220,6 +233,11 @@ impl<A: App> Harness<A> {
         typed_option::<A>(self.core.pinch(selector, scale))
     }
 
+    /// See [`crate::HarnessCore::set_modifiers`].
+    pub fn set_modifiers(&mut self, modifiers: Modifiers) {
+        self.core.set_modifiers(modifiers);
+    }
+
     /// See [`crate::HarnessCore::drag_to`].
     pub fn drag_to(&mut self, x: f32, y: f32) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.drag_to(x, y))
@@ -228,6 +246,15 @@ impl<A: App> Harness<A> {
     /// See [`crate::HarnessCore::middle_click`].
     pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.middle_click(selector))
+    }
+
+    /// See [`crate::HarnessCore::nav_click`].
+    pub fn nav_click(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+    ) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.nav_click(selector, button))
     }
 
     /// See [`crate::HarnessCore::context_click`].

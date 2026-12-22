@@ -139,6 +139,7 @@ impl<A: App> Handler<A> {
             title: &spec.title,
             size: (spec.width, spec.height),
             mode: WindowMode::Resizable,
+            own_decorations: false,
             unscaled: self.options.unscaled,
             renderer: self.options.renderer,
             text: self.session.harness().text_engine(),

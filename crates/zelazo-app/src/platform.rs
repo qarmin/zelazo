@@ -1,4 +1,11 @@
-use std::path::PathBuf;
+use crate::{ClipboardFiles, DragFinish, DragOutcome, FileDrag, file_drag::PendingDrag};
+
+/// Content of the clipboard in one format: a picture copied in a browser or an image editor as `image/png`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClipboardData {
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
 
 /// The way to the machine the application runs on (decision 21): what the framework asks of the system, today the
 /// clipboard, goes through it. The window backend brings the system's; headless runs and tests use
@@ -8,10 +15,20 @@ pub trait Platform {
 
     fn set_clipboard_text(&mut self, text: &str);
 
-    /// The files the clipboard holds (a copy in a file manager); empty when it holds none.
-    fn clipboard_files(&mut self) -> Vec<PathBuf>;
+    /// The files the clipboard holds (a copy or a cut in a file manager); empty when it holds none.
+    fn clipboard_files(&mut self) -> ClipboardFiles;
 
-    fn set_clipboard_files(&mut self, files: &[PathBuf]);
+    fn set_clipboard_files(&mut self, files: &ClipboardFiles);
+
+    /// The clipboard's content in the first of the `wanted` MIME types its owner offers; `None` when it offers none
+    /// of them or the platform cannot read formats (the default).
+    fn clipboard_data(&mut self, _wanted: &[String]) -> Option<ClipboardData> {
+        None
+    }
+
+    /// Puts content in one format on the clipboard, as another application copying a picture would: what a test
+    /// pastes. Nothing on the system's clipboard (the default).
+    fn set_clipboard_data(&mut self, _data: Option<ClipboardData>) {}
 
     /// Shows a notification; best effort, nothing when the system has no service for it.
     fn notify(&mut self, title: &str, body: &str);
@@ -24,6 +41,17 @@ pub trait Platform {
 
     /// Offers `text` to other apps (the share sheet of a phone); best effort, nothing on a desktop.
     fn share_text(&mut self, _text: &str) {}
+
+    /// Starts dragging files out of the window while the pointer that pressed is still down; `finish` hears how it
+    /// ended, possibly from another thread. `Unsupported` at once by default.
+    fn start_file_drag(&mut self, _drag: FileDrag, finish: DragFinish) {
+        finish(DragOutcome::Unsupported);
+    }
+
+    /// The drag a test platform holds, taken out so the test can end it; `None` on a real one.
+    fn take_file_drag(&mut self) -> Option<(FileDrag, DragFinish)> {
+        None
+    }
 }
 
 /// The operating system the program was built for.
@@ -89,7 +117,9 @@ impl Sound {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MemoryPlatform {
     clipboard: Option<String>,
-    files: Vec<PathBuf>,
+    files: ClipboardFiles,
+    /// What a test put on the clipboard in another format (`set_clipboard_data`).
+    data: Option<ClipboardData>,
     /// Every notification asked for, as (title, body): what a test checks instead of a bubble.
     pub notifications: Vec<(String, String)>,
     /// Every sound asked for.
@@ -98,6 +128,8 @@ pub struct MemoryPlatform {
     pub haptics: Vec<Haptic>,
     /// Every text offered to the share sheet.
     pub shared: Vec<String>,
+    /// The drag of files out of the window that has not ended yet.
+    drag: PendingDrag,
 }
 
 impl Platform for MemoryPlatform {
@@ -109,12 +141,20 @@ impl Platform for MemoryPlatform {
         self.clipboard = Some(text.to_owned());
     }
 
-    fn clipboard_files(&mut self) -> Vec<PathBuf> {
+    fn clipboard_files(&mut self) -> ClipboardFiles {
         self.files.clone()
     }
 
-    fn set_clipboard_files(&mut self, files: &[PathBuf]) {
-        self.files = files.to_vec();
+    fn set_clipboard_files(&mut self, files: &ClipboardFiles) {
+        self.files = files.clone();
+    }
+
+    fn clipboard_data(&mut self, wanted: &[String]) -> Option<ClipboardData> {
+        self.data.clone().filter(|data| wanted.contains(&data.mime))
+    }
+
+    fn set_clipboard_data(&mut self, data: Option<ClipboardData>) {
+        self.data = data;
     }
 
     fn notify(&mut self, title: &str, body: &str) {
@@ -132,10 +172,20 @@ impl Platform for MemoryPlatform {
     fn share_text(&mut self, text: &str) {
         self.shared.push(text.to_owned());
     }
+
+    fn start_file_drag(&mut self, drag: FileDrag, finish: DragFinish) {
+        self.drag.start(drag, finish);
+    }
+
+    fn take_file_drag(&mut self) -> Option<(FileDrag, DragFinish)> {
+        self.drag.take()
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]
@@ -151,8 +201,10 @@ mod tests {
     fn the_memory_clipboard_keeps_a_list_of_files_apart_from_its_text() {
         let mut platform = MemoryPlatform::default();
         assert!(platform.clipboard_files().is_empty());
-        platform.set_clipboard_files(&[PathBuf::from("/a/b.txt"), PathBuf::from("/a/c")]);
-        assert_eq!(platform.clipboard_files().len(), 2);
+        let files = vec![PathBuf::from("/a/b.txt"), PathBuf::from("/a/c")];
+        platform.set_clipboard_files(&ClipboardFiles::new(files, crate::ClipboardAction::Cut));
+        assert_eq!(platform.clipboard_files().files.len(), 2);
+        assert_eq!(platform.clipboard_files().action, crate::ClipboardAction::Cut);
         assert_eq!(platform.clipboard_text(), None);
     }
 }

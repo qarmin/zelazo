@@ -95,3 +95,14 @@ fn a_menu_fades_in_and_out_and_its_ghost_lets_presses_through() {
     assert_eq!(h.next_animation_ms(), None);
     h.assert_clean();
 }
+
+#[test]
+fn waiting_until_still_shows_a_menu_opened_after_a_frame_whole() {
+    let mut h = Harness::new(Page::default()).size(300, 200);
+    h.display_list().unwrap();
+    h.send(Msg::Open);
+    let seen = h.wait_still(zelazo_test::FRAME_MS, 1000).unwrap();
+    assert!(seen.still && seen.elapsed_ms > 0, "{seen:?}");
+    assert_eq!(menu_alpha(&mut h), Some(255));
+    assert_eq!(h.next_animation_ms(), None);
+}

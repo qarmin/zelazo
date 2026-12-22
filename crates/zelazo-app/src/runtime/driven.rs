@@ -28,6 +28,7 @@ pub trait Driven {
     fn clock(&self) -> &Clock;
     fn theme(&self) -> &Theme;
     fn sync_view(&mut self) -> bool;
+    fn hold_started(&self) -> bool;
     fn release_held(&mut self, cancelled: bool) -> bool;
     fn platform(&mut self) -> &mut dyn Platform;
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
@@ -45,6 +46,7 @@ pub trait Driven {
     fn set_window_size(&mut self, width: f32, height: f32) -> bool;
     fn set_window_focused(&mut self, focused: bool) -> bool;
     fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool;
+    fn set_window_frame(&mut self, frame: crate::WindowFrame) -> bool;
     fn viewports_ask_for_a_view(&self, viewports: &LaidSizes) -> bool;
     fn set_viewports(&mut self, viewports: LaidSizes) -> bool;
     fn measured(&self) -> Vec<NodeKey>;
@@ -73,6 +75,7 @@ pub trait Driven {
     fn settle(&mut self, timeout: Duration) -> usize;
     fn pump(&mut self) -> usize;
     fn press_held(&mut self, key: Option<&NodeKey>);
+    fn hand_over_press(&mut self, heir: &NodeKey);
     fn override_node(&mut self, key: &NodeKey, patch: serde_json::Value) -> Result<(), OverrideError>;
     fn reset_overrides(&mut self, key: Option<&NodeKey>) -> bool;
     fn next_timer_ms(&self) -> Option<u64>;
@@ -114,6 +117,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn sync_view(&mut self) -> bool {
         Self::sync_view(self)
+    }
+
+    fn hold_started(&self) -> bool {
+        Self::hold_started(self)
     }
 
     fn release_held(&mut self, cancelled: bool) -> bool {
@@ -178,6 +185,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
         Self::set_safe_area(self, area)
+    }
+
+    fn set_window_frame(&mut self, frame: crate::WindowFrame) -> bool {
+        Self::set_window_frame(self, frame)
     }
 
     fn close_window(&mut self, id: WindowId) -> bool {
@@ -294,6 +305,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn press_held(&mut self, key: Option<&NodeKey>) {
         Self::press_held(self, key);
+    }
+
+    fn hand_over_press(&mut self, heir: &NodeKey) {
+        Self::hand_over_press(self, heir);
     }
 
     fn override_node(&mut self, key: &NodeKey, patch: serde_json::Value) -> Result<(), OverrideError> {

@@ -9,6 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
+imagia = { version = "0.4.1", default-features = false, features = ["std"] }
 serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.21"
 web-time = "1.1.0"

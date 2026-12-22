@@ -4,7 +4,7 @@ pub mod image_comparison;
 
 use std::{io::ErrorKind, path::Path};
 
-use maud::Markup;
+use maud::Html;
 use serde::{Deserialize, Deserializer, de::Error as _};
 use tokio::fs;
 
@@ -60,7 +60,7 @@ impl Template {
         }
     }
 
-    pub fn render(&self, results: &[u8]) -> Result<Markup, AppError> {
+    pub fn render(&self, results: &[u8]) -> Result<Html, AppError> {
         match self {
             Self::ImageComparisonV1(spec) => image_comparison::render(spec, results),
             Self::FilmsV1(spec) => Ok(films::render(spec)),
@@ -93,7 +93,7 @@ impl<'de> Deserialize<'de> for Template {
     }
 }
 
-pub async fn render_upload(storage: &Storage, project: &str, id: &str) -> Result<Option<Markup>, AppError> {
+pub async fn render_upload(storage: &Storage, project: &str, id: &str) -> Result<Option<Html>, AppError> {
     render_in(
         &storage.files_dir(project, id),
         &storage.upload_dir(project, id),
@@ -104,7 +104,7 @@ pub async fn render_upload(storage: &Storage, project: &str, id: &str) -> Result
 }
 
 /// The page of the template of the content in `files_dir`, whose computed results are kept in `base_dir`.
-pub async fn render_in(files_dir: &Path, base_dir: &Path, project: &str, id: &str) -> Result<Option<Markup>, AppError> {
+pub async fn render_in(files_dir: &Path, base_dir: &Path, project: &str, id: &str) -> Result<Option<Html>, AppError> {
     let files_dir = files_dir.to_path_buf();
     let Some(template) = read_manifest(&files_dir).await?.and_then(|manifest| manifest.template) else {
         return Ok(None);

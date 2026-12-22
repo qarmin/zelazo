@@ -1,8 +1,24 @@
+use std::ops::Range;
+
 use zelazo_app::Composition;
-use zelazo_ir::{NodeKey, Role};
+use zelazo_ir::{Capitalize, InputMode, NodeKey, Role, Value};
 use zelazo_layout::Rect;
 
-use crate::{HarnessError, harness::HarnessCore};
+use crate::{HarnessError, harness::HarnessCore, undo::EditKind};
+
+/// The text field an input method types into, as it needs to see it (byte offsets).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImeField {
+    /// The value with the text being composed put in at the caret (in place of the selection).
+    pub text: String,
+    pub selection: Range<usize>,
+    pub composing: Option<Range<usize>>,
+    pub multiline: bool,
+    pub mode: InputMode,
+    pub capitalize: Capitalize,
+    /// The focused field: a keyboard starts over when this changes.
+    pub field: NodeKey,
+}
 
 impl HarnessCore {
     /// The focused node when text can be composed in it: a text field that is not disabled.
@@ -97,5 +113,112 @@ impl HarnessCore {
             Some(caret) => self.rect(caret).map(Some),
             None => self.rect(key).map(Some),
         }
+    }
+
+    /// The focused text field with its selection and what an input method composes in it, for a soft keyboard that
+    /// keeps its own copy of the text (Android's `InputConnection`). `None` when no text field has the focus.
+    pub fn ime_field(&self) -> Option<ImeField> {
+        let key = self.composing_in()?;
+        let node = self.runtime.node().find(&key)?;
+        let Some(Value::Text(value)) = node.state.value.clone() else {
+            return None;
+        };
+        let multiline = node.role == Role::TextArea;
+        let (mode, capitalize) = (node.input_mode, node.capitalize);
+        let cursor = self.runtime.ui().text.get(&key).copied().unwrap_or_default();
+        let (start, end) = (cursor.caret.min(cursor.anchor), cursor.caret.max(cursor.anchor));
+        let (start, end) = (start.min(value.len()), end.min(value.len()));
+        let (head, tail) = (value.get(..start)?, value.get(end..)?);
+        match self
+            .runtime
+            .ui()
+            .composition
+            .as_ref()
+            .filter(|composition| composition.key == key)
+        {
+            Some(composition) => {
+                let mut text = String::with_capacity(value.len() + composition.text.len());
+                text.push_str(head);
+                text.push_str(&composition.text);
+                text.push_str(tail);
+                Some(ImeField {
+                    text,
+                    selection: start + composition.cursor.start..start + composition.cursor.end,
+                    composing: Some(start..start + composition.text.len()),
+                    multiline,
+                    mode,
+                    capitalize,
+                    field: key,
+                })
+            }
+            None => Some(ImeField {
+                text: value,
+                selection: start..end,
+                composing: None,
+                multiline,
+                mode,
+                capitalize,
+                field: key,
+            }),
+        }
+    }
+
+    /// The input method moved the selection of the field (byte offsets of its text without a composition: any
+    /// composition is committed first, which leaves the text as the method saw it).
+    pub fn ime_select(&mut self, start: usize, end: usize) -> Result<(), HarnessError> {
+        self.end_composition()?;
+        let Some(key) = self.composing_in() else {
+            return Ok(());
+        };
+        let length = self.ime_field().map_or(0, |field| field.text.len());
+        self.runtime
+            .ui_mut()
+            .set_caret(&key, end.min(length), start.min(length));
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// The input method wants the text in `start..end` composed again (a word it edits after a backspace): the text
+    /// leaves the field and becomes the composition, so what the method types next replaces it.
+    pub fn ime_recompose(&mut self, start: usize, end: usize) -> Result<(), HarnessError> {
+        self.end_composition()?;
+        let Some(key) = self.composing_in() else {
+            return Ok(());
+        };
+        let Some(field) = self.ime_field() else {
+            return Ok(());
+        };
+        let (start, end) = (start.min(end), start.max(end));
+        let Some(word) = field
+            .text
+            .get(start..end)
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+        else {
+            return Ok(());
+        };
+        self.runtime.ui_mut().set_caret(&key, end, start);
+        self.edit_text(&key, EditKind::Other, |field| field.insert(""))?;
+        self.runtime.ui_mut().composition = Some(Composition {
+            key,
+            cursor: word.len()..word.len(),
+            text: word,
+        });
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// The composition, if any, becomes part of the text as it stands.
+    fn end_composition(&mut self) -> Result<(), HarnessError> {
+        let Some(text) = self
+            .runtime
+            .ui()
+            .composition
+            .as_ref()
+            .map(|composition| composition.text.clone())
+        else {
+            return Ok(());
+        };
+        self.ime_commit(&text)
     }
 }

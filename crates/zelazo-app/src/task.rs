@@ -13,12 +13,14 @@ pub type Job<Msg> = Box<dyn FnOnce() -> Msg + Send>;
 /// Something the framework does for an update with a service it owns.
 pub enum Effect<Msg> {
     CopyToClipboard(String),
-    /// Puts files on the clipboard as a file manager's copy does (`text/uri-list`).
-    CopyFilesToClipboard(Vec<std::path::PathBuf>),
+    /// Puts files on the clipboard as a file manager's copy or cut does.
+    CopyFilesToClipboard(crate::ClipboardFiles),
     /// Reads the files the clipboard holds (empty when none) and turns them into a message.
-    ReadClipboardFiles(Box<dyn FnOnce(Vec<std::path::PathBuf>) -> Msg + Send>),
+    ReadClipboardFiles(Box<dyn FnOnce(crate::ClipboardFiles) -> Msg + Send>),
     /// Reads the clipboard and turns the text (`None` when it holds none) into a message.
     ReadClipboard(Box<dyn FnOnce(Option<String>) -> Msg + Send>),
+    /// Reads the clipboard in the first of these MIME types it is offered in and turns that into a message.
+    ReadClipboardData(Vec<String>, Box<dyn FnOnce(Option<crate::ClipboardData>) -> Msg + Send>),
     /// `msg` once the runtime's clock has moved `delay_ms` on; a named one replaces a waiting timer of its name.
     After {
         delay_ms: u64,
@@ -35,8 +37,12 @@ pub enum Effect<Msg> {
     WindowPicture(Box<dyn FnOnce(WindowPicture) -> Msg + Send>),
     /// The title of the main window, such as the folder an explorer shows.
     SetTitle(String),
+    /// Closes the application: the window closes and the event loop ends.
+    Quit,
     /// The zoom of the whole application over the display's scale (1.0 is none); the window clamps it to its range.
     SetZoom(f32),
+    /// An operation of the window manager for a title bar or border the application draws itself.
+    Window(crate::WindowRequest),
     /// A message of the desktop (a notification bubble).
     Notify {
         title: String,
@@ -50,6 +56,10 @@ pub enum Effect<Msg> {
     ShareText(String),
     /// Work on the executor that sends messages while it runs and ends in one more (see `Task::stream`).
     Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
+    /// The update changed nothing the view reads (see `Task::keep_view`).
+    KeepView,
+    /// Drags files out of the window and turns how that ended into a message.
+    StartFileDrag(crate::FileDrag, Box<dyn FnOnce(crate::DragOutcome) -> Msg + Send>),
 }
 
 /// What the window shows, from the reference renderer: `width * height` pixels of four bytes, red first, opaque.
@@ -76,6 +86,12 @@ pub enum Typed {
     Blur,
     /// The focus goes to this node, in the view built after the update that asked for it.
     Focus(NodeKey),
+    /// The selection of the text field with this key, in chars: where it is anchored and where its caret is.
+    Select {
+        key: NodeKey,
+        anchor: usize,
+        caret: usize,
+    },
 }
 
 /// Work for the executor that ends in a message, and effects on the framework's services; an update returns one
@@ -153,21 +169,81 @@ impl<Msg: Send + 'static> Task<Msg> {
         }
     }
 
-    /// Puts `files` on the system clipboard as a file list, which a file manager pastes; the text on it is left alone.
+    /// Puts `files` on the system clipboard as a file list, which a file manager pastes as a copy; the paths are its
+    /// text.
     pub fn copy_files_to_clipboard(files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) -> Self {
+        Self::files_to_clipboard(files, crate::ClipboardAction::Copy)
+    }
+
+    /// Like [`Self::copy_files_to_clipboard`], marked as cut: Nautilus, Nemo, Dolphin and the like move them on paste.
+    pub fn cut_files_to_clipboard(files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) -> Self {
+        Self::files_to_clipboard(files, crate::ClipboardAction::Cut)
+    }
+
+    fn files_to_clipboard(
+        files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>,
+        action: crate::ClipboardAction,
+    ) -> Self {
         Self {
             jobs: Vec::new(),
-            effects: vec![Effect::CopyFilesToClipboard(
+            effects: vec![Effect::CopyFilesToClipboard(crate::ClipboardFiles::new(
                 files.into_iter().map(Into::into).collect(),
+                action,
+            ))],
+        }
+    }
+
+    /// Reads the files on the clipboard (a copy or a cut in a file manager) and turns them, empty for none, into a
+    /// message.
+    pub fn read_clipboard_files(answer: impl FnOnce(crate::ClipboardFiles) -> Msg + Send + 'static) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::ReadClipboardFiles(Box::new(answer))],
+        }
+    }
+
+    /// Reads the clipboard in the first of the `wanted` MIME types its owner offers (`["image/png", "image/jpeg"]`
+    /// for a copied picture) and turns it, `None` when none is offered, into a message. On Linux desktops (Wayland
+    /// with the data control protocol, X11); elsewhere, and in the harness until `set_clipboard_data`, `None`.
+    pub fn read_clipboard_data(
+        wanted: impl IntoIterator<Item = impl Into<String>>,
+        answer: impl FnOnce(Option<crate::ClipboardData>) -> Msg + Send + 'static,
+    ) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::ReadClipboardData(
+                wanted.into_iter().map(Into::into).collect(),
+                Box::new(answer),
             )],
         }
     }
 
-    /// Reads the files on the clipboard (a copy in a file manager) and turns them, empty for none, into a message.
-    pub fn read_clipboard_files(answer: impl FnOnce(Vec<std::path::PathBuf>) -> Msg + Send + 'static) -> Self {
+    /// Drags `files` out of the window to another application, offering `actions` (the preferred one first), and
+    /// turns how it ended into a message. Ask for it while the pointer that started the drag is still down, when it
+    /// leaves the window; the drag follows the pointer until it is released. On X11 (also a window under `XWayland`);
+    /// elsewhere `DragOutcome::Unsupported` at once. A drop back on the application's own window arrives as a file
+    /// drop there. In the harness the drag waits for `Harness::finish_file_drag`.
+    pub fn start_file_drag(
+        files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>,
+        actions: impl IntoIterator<Item = crate::DragAction>,
+        answer: impl FnOnce(crate::DragOutcome) -> Msg + Send + 'static,
+    ) -> Self {
+        let drag = crate::FileDrag {
+            files: files.into_iter().map(Into::into).collect(),
+            actions: actions.into_iter().collect(),
+        };
         Self {
             jobs: Vec::new(),
-            effects: vec![Effect::ReadClipboardFiles(Box::new(answer))],
+            effects: vec![Effect::StartFileDrag(drag, Box::new(answer))],
+        }
+    }
+
+    /// Closes the application as the close button of its window does. On Android the process outlives the activity,
+    /// so an activity that is finished while the event loop still runs blocks its own destruction: quit first.
+    pub fn quit() -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Quit],
         }
     }
 
@@ -176,6 +252,16 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::SetTitle(title.into())],
+        }
+    }
+
+    /// Asks the window manager to move, resize, minimize or maximize the window, as a title bar or border the
+    /// application draws itself does (see `ViewCx::window_frame`). A move or resize has to start while the pointer
+    /// that pressed the title bar or border is still down.
+    pub fn window(request: crate::WindowRequest) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Window(request)],
         }
     }
 
@@ -239,6 +325,17 @@ impl<Msg: Send + 'static> Task<Msg> {
         }
     }
 
+    /// The update changed nothing the view reads, so the view is not built again for it when the message came from a
+    /// task, the inbox, a timer or rows coming into view (`Element::on_visible`); after input the view is built as
+    /// always. A view that reads the rows in view to load what they show would otherwise be built twice for every
+    /// scroll step. The harness builds the view anyway and reports the warning `W-APP-007` when it came out different.
+    pub fn keep_view() -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::KeepView],
+        }
+    }
+
     /// Takes the keyboard focus from the node that has it, once what was typed before has arrived there.
     pub fn blur() -> Self {
         Self {
@@ -254,6 +351,20 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::Typed(Typed::Focus(key.into()))],
+        }
+    }
+
+    /// Selects chars of the text field `key` (the anchor stays at `anchor`, the caret goes to `caret`; the same
+    /// number twice is a caret and no selection): what the handles of a touch selection do. Counts past the end of
+    /// the text stop at it; a node that is no text field is left alone.
+    pub fn select_text(key: impl Into<NodeKey>, anchor: usize, caret: usize) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::Typed(Typed::Select {
+                key: key.into(),
+                anchor,
+                caret,
+            })],
         }
     }
 
@@ -347,6 +458,10 @@ impl<Msg: Send + 'static> Task<Msg> {
                     Effect::ReadClipboard(Box::new(move |text| change(answer(text))))
                 }
                 Effect::CopyFilesToClipboard(files) => Effect::CopyFilesToClipboard(files),
+                Effect::ReadClipboardData(wanted, answer) => {
+                    let change = Arc::clone(&change);
+                    Effect::ReadClipboardData(wanted, Box::new(move |data| change(answer(data))))
+                }
                 Effect::ReadClipboardFiles(answer) => {
                     let change = Arc::clone(&change);
                     Effect::ReadClipboardFiles(Box::new(move |files| change(answer(files))))
@@ -354,7 +469,9 @@ impl<Msg: Send + 'static> Task<Msg> {
                 Effect::SetTheme(theme) => Effect::SetTheme(theme),
                 Effect::Typed(typed) => Effect::Typed(typed),
                 Effect::SetTitle(title) => Effect::SetTitle(title),
+                Effect::Quit => Effect::Quit,
                 Effect::SetZoom(factor) => Effect::SetZoom(factor),
+                Effect::Window(request) => Effect::Window(request),
                 Effect::Notify { title, body } => Effect::Notify { title, body },
                 Effect::PlaySound(sound) => Effect::PlaySound(sound),
                 Effect::Haptic(haptic) => Effect::Haptic(haptic),
@@ -377,6 +494,11 @@ impl<Msg: Send + 'static> Task<Msg> {
                     name,
                 },
                 Effect::Timer(name, control) => Effect::Timer(name, control),
+                Effect::KeepView => Effect::KeepView,
+                Effect::StartFileDrag(drag, answer) => {
+                    let change = Arc::clone(&change);
+                    Effect::StartFileDrag(drag, Box::new(move |outcome| change(answer(outcome))))
+                }
             })
             .collect();
         Task { jobs, effects }
@@ -437,7 +559,13 @@ mod tests {
             Task::pause_timer("snack"),
             Task::set_title("Home"),
             Task::copy_files_to_clipboard(["/a", "/b"]),
-            Task::read_clipboard_files(|files| files.len()),
+            Task::read_clipboard_files(|clipboard| clipboard.files.len()),
+            Task::read_clipboard_data(["image/png"], |data| data.map_or(0, |data| data.bytes.len())),
+            Task::window(crate::WindowRequest::ToggleMaximize),
+            Task::keep_view(),
+            Task::start_file_drag(["/a"], [crate::DragAction::Move], |outcome| {
+                usize::from(outcome == crate::DragOutcome::Dropped(crate::DragAction::Move))
+            }),
         ])
         .map(|length| length * 2);
         assert!(!task.is_none());
@@ -454,14 +582,33 @@ mod tests {
                 Effect::Typed(typed) => format!("{typed:?}"),
                 Effect::WindowPicture(_) => "picture".to_owned(),
                 Effect::SetTitle(title) => format!("title {title}"),
-                Effect::CopyFilesToClipboard(files) => format!("files {}", files.len()),
-                Effect::ReadClipboardFiles(answer) => answer(vec!["/x".into()]).to_string(),
+                Effect::Quit => "quit".to_owned(),
+                Effect::CopyFilesToClipboard(clipboard) => format!("files {}", clipboard.files.len()),
+                Effect::ReadClipboardFiles(answer) => answer(crate::ClipboardFiles::new(
+                    vec!["/x".into()],
+                    crate::ClipboardAction::Copy,
+                ))
+                .to_string(),
+                Effect::ReadClipboardData(wanted, answer) => format!(
+                    "{wanted:?} {}",
+                    answer(Some(crate::ClipboardData {
+                        mime: "image/png".to_owned(),
+                        bytes: vec![1, 2, 3],
+                    }))
+                ),
                 Effect::Stream(_) => "stream".to_owned(),
                 Effect::SetZoom(factor) => format!("zoom {factor}"),
+                Effect::Window(request) => format!("window {request:?}"),
                 Effect::Notify { title, .. } => format!("notify {title}"),
                 Effect::PlaySound(sound) => format!("sound {sound:?}"),
                 Effect::Haptic(haptic) => format!("haptic {haptic:?}"),
                 Effect::ShareText(text) => format!("share {text}"),
+                Effect::KeepView => "keep view".to_owned(),
+                Effect::StartFileDrag(drag, answer) => format!(
+                    "drag {} {}",
+                    drag.files.len(),
+                    answer(crate::DragOutcome::Dropped(crate::DragAction::Move))
+                ),
             })
             .collect();
         assert_eq!(
@@ -475,7 +622,11 @@ mod tests {
                 "Pause snack",
                 "title Home",
                 "files 2",
-                "2"
+                "2",
+                "[\"image/png\"] 6",
+                "window ToggleMaximize",
+                "keep view",
+                "drag 1 2"
             ]
         );
     }

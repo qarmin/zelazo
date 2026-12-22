@@ -62,7 +62,7 @@ pub struct TextEngine {
     /// Texts moved to their place in a box: by the style, the box and the placement.
     placed: TextCache<(StyleKey, [u32; 3], u16), Arc<ShapedText>>,
     /// What is left of a text that ends in an ellipsis at a width.
-    elided: TextCache<(StyleKey, u32, u8), Arc<str>>,
+    elided: TextCache<(StyleKey, u32, u16), Arc<str>>,
     /// Texts set right to left, by style and width.
     rtl: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
     /// The last text built: its widths, its lines without a limit and its lines at a width come from one shaping.
@@ -314,6 +314,10 @@ impl TextEngine {
                 let shown = self.elide_lines(text, typography, Some(room), lines);
                 self.shape(&shown, typography, Some(room))
             }
+            TextOverflow::EllipsisMiddle => {
+                let shown = self.elide_middle(text, typography, room);
+                self.shape(&shown, typography, None)
+            }
         };
         if !aligned {
             return shaped;
@@ -363,7 +367,7 @@ impl TextEngine {
                 let shown = self.elide_lines(text, typography, width_limit, lines);
                 self.shape(&shown, typography, width_limit)
             }
-            TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::Visible => {
+            TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle | TextOverflow::Visible => {
                 self.shape(first_line(text), typography, None)
             }
         };

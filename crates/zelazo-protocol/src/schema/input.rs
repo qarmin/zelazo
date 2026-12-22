@@ -26,6 +26,7 @@ pub enum KeyDto {
     Delete,
     Insert,
     PrintScreen,
+    ContextMenu,
     F(u8),
     Char(char),
 }
@@ -114,6 +115,14 @@ pub enum InputDto {
     },
     /// A middle click: the nearest node at or above the target that listens for it (`Element::on_middle_press`).
     MiddleClick {
+        target: SelectorDto,
+    },
+    /// The back side button of a mouse: the nearest node at or above the target with `Element::on_nav_press`.
+    BackClick {
+        target: SelectorDto,
+    },
+    /// The forward side button of a mouse, as `BackClick`.
+    ForwardClick {
         target: SelectorDto,
     },
     Release {

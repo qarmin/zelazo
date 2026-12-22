@@ -51,7 +51,7 @@ impl<A: App> Runtime<A> {
             .map(|(index, _)| index)
         {
             let msg = self.timers.remove(index).msg;
-            self.apply(msg, Source::Timer);
+            self.apply_keeping(msg, Source::Timer);
             fired += 1;
         }
         fired

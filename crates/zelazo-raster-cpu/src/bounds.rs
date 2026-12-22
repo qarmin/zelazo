@@ -1,5 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
+use zelazo_ir::TextOverflow;
 use zelazo_layout::Rect;
 use zelazo_scene::{Command, DisplayList, Op, next_unshared};
 
@@ -30,7 +31,7 @@ fn may_reach(reach: [f32; 4], [left, top, right, bottom]: [f32; 4]) -> bool {
 
 struct Kept {
     bounds: Option<Rect>,
-    /// Where it paints every pixel with one opaque colour (a fill without rounded corners, cut by its clip), as the
+    /// Where it paints every pixel with one opaque colour (a fill without rounded corners, cut by its clip and the corners of a rounded one), as the
     /// left, top, right and bottom edges, each taken from the rect or the clip as they are.
     covers: Option<[f32; 4]>,
 }
@@ -40,11 +41,13 @@ impl Kept {
         let covers = match command.op {
             Op::Fill { rect, radii, color } if color.a == u8::MAX && radii.is_square() => {
                 let clip = command.clip.unwrap_or(rect);
+                // A rounded clip leaves its corners out; what is that far inside the clip's edges is never in one.
+                let inset = command.clip_radii.array().into_iter().fold(0.0, f32::max);
                 Some([
-                    rect.x.max(clip.x),
-                    rect.y.max(clip.y),
-                    rect.right().min(clip.right()),
-                    rect.bottom().min(clip.bottom()),
+                    rect.x.max(clip.x) + inset,
+                    rect.y.max(clip.y) + inset,
+                    rect.right().min(clip.right()) - inset,
+                    rect.bottom().min(clip.bottom()) - inset,
                 ])
             }
             _ => None,
@@ -143,8 +146,15 @@ impl KeptBounds {
 /// of it is left in the region.
 /// A text is also cut to its bounds: its lines may reach past its box (a label squeezed narrower than it was
 /// measured wraps into one line more), and what a command paints outside its bounds no repaint of a region knows of.
+/// Not a text whose bounds come from its measured ink: it cannot paint past them, and texts side by side under one
+/// clip then share it instead of each pushing a clip layer of its own.
 pub(crate) fn effective_clip(command: &Command, region: Option<Rect>) -> Option<Option<Rect>> {
     let clip = match command.op {
+        Op::Text {
+            ink: Some(_),
+            placement,
+            ..
+        } if placement.overflow != TextOverflow::Clip => command.clip,
         Op::Text { .. } => Some(command.bounds()?),
         _ => command.clip,
     };

@@ -264,6 +264,7 @@ impl<A: App> Session<A> {
 
     pub fn set_modifiers(&mut self, modifiers: Modifiers) {
         self.modifiers = modifiers;
+        self.harness_mut().set_modifiers(modifiers);
     }
 
     pub fn modifiers(&self) -> Modifiers {
@@ -357,6 +358,18 @@ impl<A: App> Session<A> {
         let result = self
             .harness_mut()
             .middle_click(zelazo_test::Selector::Point(x, y))
+            .map(drop);
+        self.settle(result);
+    }
+
+    /// The back or forward side button went down where the pointer is.
+    pub fn nav_click(&mut self, button: zelazo_app::PointerButton) {
+        let Some((x, y)) = self.pointer else {
+            return;
+        };
+        let result = self
+            .harness_mut()
+            .nav_click(zelazo_test::Selector::Point(x, y), button)
             .map(drop);
         self.settle(result);
     }

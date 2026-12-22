@@ -1,7 +1,7 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, State, TextAlign, TextOverflow,
-    tokens::{color, radius},
+    tokens::{color, radius, typography},
 };
 
 use crate::style::{boxed, colored};
@@ -28,6 +28,7 @@ pub struct Button<'a> {
     kind: ButtonKind,
     disabled: bool,
     align: TextAlign,
+    ellipsis: bool,
 }
 
 pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) -> Button<'_> {
@@ -38,10 +39,20 @@ pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) ->
         kind: ButtonKind::Primary,
         disabled: false,
         align: TextAlign::Center,
+        ellipsis: false,
     }
 }
 
 impl Button<'_> {
+    /// Lets the button shrink below its label, which then ends in an ellipsis. By default a button never gets smaller
+    /// than its whole label (its container clips, scrolls or wraps instead), because a button that shows only "..."
+    /// tells the user nothing about what it does.
+    #[must_use]
+    pub fn ellipsis(mut self) -> Self {
+        self.ellipsis = true;
+        self
+    }
+
     #[must_use]
     pub fn kind(mut self, kind: ButtonKind) -> Self {
         self.kind = kind;
@@ -149,17 +160,33 @@ impl Button<'_> {
             grow = 1.0;
             style = style.text_align(self.align);
         }
-        // A label that does not fit ends in an ellipsis instead of wrapping or spilling out of the button.
+        let (label_min, label_overflow, shrink) = if self.ellipsis {
+            (Dimension::Px(0.0), TextOverflow::Ellipsis, 1.0)
+        } else {
+            (Dimension::Auto, TextOverflow::Visible, 0.0)
+        };
         let label = Element::text(NodeKey::joined(self.key.as_str(), "-label"), self.label.clone())
             .layout(LayoutStyle {
                 grow,
+                shrink,
                 min_size: zelazo_ir::Size {
-                    width: Dimension::Px(0.0),
+                    width: label_min,
                     height: Dimension::Auto,
                 },
                 ..LayoutStyle::default()
             })
-            .style(zelazo_ir::Style::default().text_overflow(TextOverflow::Ellipsis));
+            .style(zelazo_ir::Style::default().text_overflow(label_overflow));
+        let mut layout = LayoutStyle { shrink, ..layout };
+        if !self.ellipsis && !icon_only && icon.is_none() {
+            // Also in a column, which stretches the button: its box is never narrower than the whole label.
+            let whole = self
+                .cx
+                .caret_offsets(&self.label, typography::BODY)
+                .and_then(|offsets| offsets.last().copied());
+            if let Some(text) = whole {
+                layout.min_size.width = Dimension::Px(text + 2.0 * self.cx.space(Space::Md));
+            }
+        }
         if self.disabled {
             style.effects.opacity = Some(DISABLED_OPACITY_PERCENT);
         }

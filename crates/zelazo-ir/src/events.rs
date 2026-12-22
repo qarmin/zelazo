@@ -50,13 +50,18 @@ pub enum EventKind {
     Visible,
     /// The middle button went down on the node or inside it, with the position.
     MiddlePress,
+    /// The back or forward side button of a mouse went down on the node or inside it, with the position.
+    NavPress,
+    /// The touch menu of a text field is asked for without a hold: a finger tapped the caret of the focused field
+    /// where it already stood, or tapped twice and took a word.
+    TextMenu,
     /// Not an event but a switch next to `Pinch`: the plain wheel zooms the node's pinch listener and the wheel with
     /// Ctrl scrolls it, the other way round than by default. Needs no handler.
     WheelZoom,
 }
 
 impl EventKind {
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 27] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -81,6 +86,8 @@ impl EventKind {
         Self::Pinch,
         Self::Visible,
         Self::MiddlePress,
+        Self::NavPress,
+        Self::TextMenu,
         Self::WheelZoom,
     ];
 
@@ -117,20 +124,22 @@ impl EventKinds {
             != 0
     }
 
-    /// Whether the pointer over the node or on it lights it (the `-hover` and `-pressed` colors): it is interactive
-    /// and listens for more than the wheel, keys or a press elsewhere, which is no reason to highlight a list the pointer merely crosses.
+    /// Whether the pointer over the node lights it (the `-hover` and `-pressed` colors): only a node that a click or a
+    /// value change answers does. A background that merely takes a drag, a pointer-down, a drop or a hover (a window's
+    /// title bar, a canvas, a panel) stays as it is, and so does a list the pointer merely crosses.
     pub const fn highlights(self) -> bool {
-        self.0
-            & !(EventKind::Shortcut.bit()
-                | EventKind::KeyUp.bit()
-                | EventKind::Files.bit()
-                | EventKind::Pinch.bit()
-                | EventKind::WheelZoom.bit()
-                | EventKind::Scroll.bit()
-                | EventKind::Visible.bit()
-                | EventKind::PressOutside.bit()
-                | EventKind::Key.bit())
-            != 0
+        // A node that takes the keys and the pointer is a control (a slider), not a background.
+        let control =
+            self.contains(EventKind::Key) && (self.contains(EventKind::Drag) || self.contains(EventKind::PointerDown));
+        control
+            || self.0
+                & (EventKind::Press.bit()
+                    | EventKind::Change.bit()
+                    | EventKind::Submit.bit()
+                    | EventKind::Hold.bit()
+                    | EventKind::PointerUp.bit()
+                    | EventKind::Slide.bit())
+                != 0
     }
 
     pub const fn contains(self, kind: EventKind) -> bool {
@@ -220,5 +229,27 @@ mod tests {
         assert!(!popup.highlights());
         let item: EventKinds = [EventKind::Press].into_iter().collect();
         assert!(item.highlights());
+    }
+}
+
+#[cfg(test)]
+mod highlight_tests {
+    use super::{EventKind, EventKinds};
+
+    #[test]
+    fn only_a_click_or_a_change_lights_a_node() {
+        let kinds = |list: &[EventKind]| list.iter().copied().collect::<EventKinds>();
+        assert!(kinds(&[EventKind::Press]).highlights());
+        assert!(kinds(&[EventKind::PointerDown, EventKind::Drag, EventKind::Key]).highlights());
+        assert!(kinds(&[EventKind::Change, EventKind::Drag]).highlights());
+        for background in [
+            EventKind::Drag,
+            EventKind::PointerDown,
+            EventKind::Drop,
+            EventKind::Hover,
+            EventKind::Scroll,
+        ] {
+            assert!(!kinds(&[background]).highlights(), "{background:?}");
+        }
     }
 }

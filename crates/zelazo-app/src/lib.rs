@@ -1,9 +1,12 @@
+mod chord;
+mod clipboard_files;
 mod clock;
 mod cx;
 mod dialog;
 mod element;
 mod event;
 mod executor;
+mod file_drag;
 mod handlers;
 mod hot;
 mod inbox;
@@ -17,7 +20,12 @@ mod scenario;
 mod task;
 mod timer;
 mod ui;
+mod window_request;
 
+pub use chord::{ChordError, KeyChord};
+pub use clipboard_files::{
+    ClipboardAction, ClipboardFiles, GNOME_FILES_MIME, KDE_CUT_MIME, URI_LIST_MIME, path_of_uri, uri_of_path,
+};
 pub use clock::Clock;
 pub use cx::{Focused, LaidReads, LaidSizes, Radius, Space, TextMetrics, ViewCx};
 pub use dialog::{DialogError, FileDialog};
@@ -27,15 +35,19 @@ pub use event::{
     Pinch, PointerButton, PointerPress, Slide, role_accepts,
 };
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
+pub use file_drag::{DragAction, DragFinish, DragOutcome, FileDrag};
 pub use handlers::Handlers;
 pub use inbox::{Inbox, Sender};
-pub use log::{LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MessageLog, Source};
+pub use log::{
+    LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,
+};
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
-pub use platform::{Haptic, MemoryPlatform, Os, Platform, Sound};
+pub use platform::{ClipboardData, Haptic, MemoryPlatform, Os, Platform, Sound};
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};
 pub use task::{Effect, Job, Task, Typed, WindowPicture};
 pub use timer::{TimerControl, TimerName};
 pub use ui::{Composition, ScrollOffset, TextCursor, UI_FORMAT, UiStore};
+pub use window_request::{FRAME_BODY_KEY, ResizeEdge, WindowFrame, WindowRequest};
 pub use zelazo_theme::ThemeChoice;

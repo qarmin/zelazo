@@ -104,3 +104,72 @@ fn a_list_that_scrolls_up_and_down_does_not_scroll_sideways() {
         "a drag up and down still scrolls"
     );
 }
+
+struct Nested;
+
+impl App for Nested {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _cx: &ViewCx) -> Element<()> {
+        let row = Element::container("row")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Row,
+                size: px(300.0, 80.0),
+                overflow_x: Overflow::ScrollHidden,
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            })
+            .with_children((0..6).map(|tile| {
+                Element::container(format!("tile_{tile}")).layout(LayoutStyle {
+                    size: px(120.0, 80.0),
+                    shrink: 0.0,
+                    ..LayoutStyle::default()
+                })
+            }));
+        let filler = Element::container("filler").layout(LayoutStyle {
+            size: px(300.0, 600.0),
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        });
+        Element::container("list")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                size: px(300.0, 300.0),
+                overflow_y: Overflow::ScrollHidden,
+                ..LayoutStyle::default()
+            })
+            .drag_scrolls(None)
+            .with_children([row, filler])
+    }
+}
+
+#[test]
+fn a_drag_that_goes_mostly_down_scrolls_the_list_and_not_the_row_inside_it() {
+    let mut ui = Harness::new(Nested).size(300, 300).drag_scrolls(true);
+    let row_before = ui.layout().unwrap().get(&"tile_1".into()).unwrap().rect;
+    ui.drag(Selector::Point(150.0, 60.0), Selector::Point(120.0, 10.0))
+        .unwrap();
+    let rect = ui.layout().unwrap().get(&"tile_1".into()).unwrap().rect;
+    assert!(rect.y < row_before.y, "the list scrolled");
+    assert!(
+        (rect.x - row_before.x).abs() < f32::EPSILON,
+        "the row stayed: {} -> {}",
+        row_before.x,
+        rect.x
+    );
+}
+
+#[test]
+fn a_drag_that_goes_mostly_sideways_scrolls_the_row_and_not_the_list() {
+    let mut ui = Harness::new(Nested).size(300, 300).drag_scrolls(true);
+    let before = ui.layout().unwrap().get(&"tile_1".into()).unwrap().rect;
+    ui.drag(Selector::Point(250.0, 40.0), Selector::Point(100.0, 25.0))
+        .unwrap();
+    let rect = ui.layout().unwrap().get(&"tile_1".into()).unwrap().rect;
+    assert!(rect.x < before.x, "the row scrolled");
+    assert!((rect.y - before.y).abs() < f32::EPSILON, "the list stayed");
+}

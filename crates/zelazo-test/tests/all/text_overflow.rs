@@ -1,5 +1,6 @@
 //! `TextOverflow::Visible`: one line drawn whole past a box too small for it, above and below a box shorter than the
-//! line and past its right edge, with no `W-LAYOUT-003` for it; other overflows keep the line to the box.
+//! line and past its right edge, with no `W-LAYOUT-003` for it; other overflows keep the line to the box, also one
+//! elided in its middle.
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::{Code, Dimension, LayoutStyle, Position, Size, Style, TextAlign, TextOverflow};
@@ -99,6 +100,27 @@ fn a_visible_line_longer_than_its_box_goes_on_past_its_right_edge() {
     assert!(inked(frame, 80..190, 30..60), "past the 60 px box");
     assert_eq!(h.rect("label").unwrap().width, 60.0, "the box keeps its size");
     h.assert_clean();
+}
+
+#[test]
+fn a_line_elided_in_the_middle_stays_in_its_box_and_ends_unlike_one_elided_at_its_end() {
+    let text = "A label much longer than its box.txt";
+    let mut middle = label(TextOverflow::EllipsisMiddle, TextAlign::Start, text);
+    let mut end = label(TextOverflow::Ellipsis, TextAlign::Start, text);
+    let middle_frame = middle.frame().unwrap().clone();
+    let end_frame = end.frame().unwrap();
+    assert!(inked(&middle_frame, 10..70, 20..60), "drawn in the box");
+    assert!(!inked(&middle_frame, 72..200, 0..80), "nothing past the 60 px box");
+    let right_half = |frame: &Frame| {
+        (40..70)
+            .flat_map(|x| (20..60).map(move |y| frame.pixel(x, y)))
+            .collect::<Vec<_>>()
+    };
+    assert_ne!(
+        right_half(&middle_frame),
+        right_half(end_frame),
+        "the end of the name shows instead of its middle"
+    );
 }
 
 struct Clamped;

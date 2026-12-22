@@ -455,6 +455,14 @@ pub enum Cursor {
     NotAllowed,
     Crosshair,
     Wait,
+    /// The top or bottom edge of a window resizes it.
+    NsResize,
+    /// The left or right edge of a window resizes it.
+    EwResize,
+    /// The top left or bottom right corner of a window resizes it.
+    NwseResize,
+    /// The top right or bottom left corner of a window resizes it.
+    NeswResize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

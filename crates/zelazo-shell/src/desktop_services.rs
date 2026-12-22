@@ -11,10 +11,33 @@ use zelazo_app::Sound;
 const SOUND_THEME_DIRECTORY: &str = "/usr/share/sounds/freedesktop/stereo";
 const SOUND_EXTENSION: &str = "oga";
 
-#[cfg(not(target_os = "android"))]
-pub(crate) fn notify(title: &str, body: &str) {
+const DEFAULT_APP_NAME: &str = "zelazo";
+
+/// Who a notification comes from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NotifySender {
+    /// The name shown with it; `zelazo` when empty.
+    pub name: Option<String>,
+    /// The desktop file (without `.desktop`) whose icon and name a notification server can show.
+    pub desktop_entry: Option<String>,
+}
+
+impl NotifySender {
+    fn notify_send_args(&self, title: &str, body: &str) -> Vec<String> {
+        let name = self.name.as_deref().unwrap_or(DEFAULT_APP_NAME);
+        let mut args = vec![format!("--app-name={name}")];
+        if let Some(entry) = &self.desktop_entry {
+            args.push(format!("--hint=string:desktop-entry:{entry}"));
+        }
+        args.extend(["--".to_owned(), title.to_owned(), body.to_owned()]);
+        args
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
+pub(crate) fn notify(sender: &NotifySender, title: &str, body: &str) {
     if cfg!(target_os = "linux") {
-        run_detached(Command::new("notify-send").args(["--app-name=zelazo", "--", title, body]));
+        run_detached(Command::new("notify-send").args(sender.notify_send_args(title, body)));
     }
 }
 
@@ -40,7 +63,7 @@ pub(crate) fn play_sound(sound: Sound) {
     });
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
 fn run_detached(command: &mut Command) {
     let Ok(mut child) = command
         .stdin(Stdio::null())
@@ -81,5 +104,27 @@ mod tests {
     #[test]
     fn sounds_have_theme_names() {
         assert_eq!(Sound::Complete.theme_name(), "complete");
+    }
+
+    #[test]
+    fn a_notification_carries_the_application_name_and_desktop_entry() {
+        let named = NotifySender {
+            name: Some("mykrut".to_owned()),
+            desktop_entry: Some("io.example.mykrut".to_owned()),
+        };
+        assert_eq!(
+            named.notify_send_args("Copied", "-x"),
+            [
+                "--app-name=mykrut",
+                "--hint=string:desktop-entry:io.example.mykrut",
+                "--",
+                "Copied",
+                "-x"
+            ]
+        );
+        assert_eq!(
+            NotifySender::default().notify_send_args("t", "b"),
+            ["--app-name=zelazo", "--", "t", "b"]
+        );
     }
 }

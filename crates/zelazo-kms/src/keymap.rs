@@ -28,6 +28,8 @@ const KEY_INSERT: u32 = 110;
 const KEY_DELETE: u32 = 111;
 const KEY_LEFT_META: u32 = 125;
 const KEY_RIGHT_META: u32 = 126;
+/// `KEY_COMPOSE`, what the Menu key of a PC keyboard sends.
+const KEY_MENU: u32 = 127;
 
 /// Runs of consecutive evdev codes that type a character on a US layout: first code, plain and shifted characters.
 const TYPING_ROWS: [(u32, &str, &str); 4] = [
@@ -60,6 +62,7 @@ fn named(code: u32) -> Option<Key> {
         KEY_F11 => Key::F(11),
         KEY_F12 => Key::F(12),
         KEY_PRINT => Key::PrintScreen,
+        KEY_MENU => Key::ContextMenu,
         KEY_HOME => Key::Home,
         KEY_UP => Key::Up,
         KEY_PAGE_UP => Key::PageUp,
@@ -128,6 +131,7 @@ mod tests {
         assert_eq!(translate(KEY_ENTER, Modifiers::NONE), Some(Key::Enter));
         assert_eq!(translate(KEY_F1 + 2, Modifiers::NONE), Some(Key::F(3)));
         assert_eq!(translate(KEY_F12, Modifiers::NONE), Some(Key::F(12)));
+        assert_eq!(translate(KEY_MENU, Modifiers::NONE), Some(Key::ContextMenu));
         assert_eq!(translate(0, Modifiers::NONE), None);
     }
 

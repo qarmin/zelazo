@@ -1,7 +1,7 @@
 //! The part of a project page that lists snapshots (releases and commits, with filters) and comparisons.
 use std::collections::{BTreeMap, BTreeSet};
 
-use maud::{Markup, PreEscaped, html};
+use maud::{Html, html};
 use percent_encoding::utf8_percent_encode;
 
 use crate::{
@@ -115,7 +115,7 @@ pub fn sections(
     snapshots: &[SnapshotMeta],
     comparisons: &[ComparisonMeta],
     query: &PageQuery,
-) -> Markup {
+) -> Html {
     let tab = match query.tab.as_deref() {
         Some("releases") => Tab::Releases,
         Some("commits") => Tab::Commits,
@@ -209,7 +209,7 @@ fn distinct<'a>(
     snapshots.iter().filter_map(pick).collect()
 }
 
-fn select(name: &str, label: &str, options: &BTreeSet<&str>, chosen: Option<&str>) -> Markup {
+fn select(name: &str, label: &str, options: &BTreeSet<&str>, chosen: Option<&str>) -> Html {
     html! {
         @if !options.is_empty() {
             label { (label) " "
@@ -222,7 +222,7 @@ fn select(name: &str, label: &str, options: &BTreeSet<&str>, chosen: Option<&str
     }
 }
 
-fn filters(project: &str, snapshots: &[SnapshotMeta], query: &PageQuery, tab: Tab) -> Markup {
+fn filters(project: &str, snapshots: &[SnapshotMeta], query: &PageQuery, tab: Tab) -> Html {
     let authors = distinct(snapshots, |snapshot| snapshot.author.as_deref());
     let branches = distinct(snapshots, |snapshot| snapshot.branch.as_deref());
     let implementations: BTreeSet<&str> = snapshots
@@ -261,7 +261,7 @@ fn filters(project: &str, snapshots: &[SnapshotMeta], query: &PageQuery, tab: Ta
     }
 }
 
-fn snapshot_row(project: &str, snapshot: &SnapshotMeta, comparisons: &[ComparisonMeta]) -> Markup {
+fn snapshot_row(project: &str, snapshot: &SnapshotMeta, comparisons: &[ComparisonMeta]) -> Html {
     let involved: Vec<&ComparisonMeta> = comparisons
         .iter()
         .filter(|comparison| comparison.before == snapshot.id || comparison.after == snapshot.id)
@@ -323,7 +323,7 @@ fn source_text(source: Source) -> &'static str {
     }
 }
 
-fn comparison_tile(project: &str, comparison: &ComparisonMeta) -> Markup {
+fn comparison_tile(project: &str, comparison: &ComparisonMeta) -> Html {
     let url = format!("/p/{project}/compare/{}/", comparison.id);
     let favourite_url = format!("/api/projects/{project}/comparisons/{}/favourite", comparison.id);
     let kind = match comparison.kind {
@@ -347,11 +347,11 @@ fn comparison_tile(project: &str, comparison: &ComparisonMeta) -> Markup {
                 span class="kind" { (kind) }
                 (time_tag(comparison.created_at, false))
                 button class=(if comparison.favourite { "star on" } else { "star" }) data-star=(favourite_url) data-on=(comparison.favourite)
-                    title=(if comparison.favourite { "remove from favourites" } else { "add to favourites" }) aria-label="favourite" { (PreEscaped(STAR_ICON)) }
+                    title=(if comparison.favourite { "remove from favourites" } else { "add to favourites" }) aria-label="favourite" { (Html::from_already_escaped_const(STAR_ICON)) }
             }
             div class="sides" {
                 span class="side" { (comparison.before_label) }
-                span class="arrow" { (PreEscaped(ARROW_ICON)) }
+                span class="arrow" { (Html::from_already_escaped_const(ARROW_ICON)) }
                 span class="side" { (comparison.after_label) }
             }
             @match &comparison.headline {
@@ -367,7 +367,7 @@ fn comparison_tile(project: &str, comparison: &ComparisonMeta) -> Markup {
     }
 }
 
-fn headline_chips(headline: &Headline) -> Markup {
+fn headline_chips(headline: &Headline) -> Html {
     let counts = [
         (headline.changed, "changed", "changed"),
         (headline.resized, "resized", "resized"),

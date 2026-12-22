@@ -29,6 +29,7 @@ pub fn run_app_web<A: App + 'static>(
     shell.warm_up(options.renderer);
     let executor = InlineExecutor::with_waker(shell.waker());
     let mut runtime = Runtime::new(app, Box::new(executor), Clock::default());
+    runtime.keep_log(zelazo_app::message_log_wanted(options.control.is_some()));
     runtime.defer_views();
     let mut harness = Harness::with_runtime(runtime);
     let (width, height) = viewport();

@@ -43,7 +43,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | Generation counter against stale results (Cedinia) | The same idea, in the message: a number or ticket in the `Msg` and a check in `update`; see "Day to day" in `BEST_PRACTICES.md` |
 | Stop flag in an `Arc<AtomicBool>` | Unchanged: it belongs to the worker (`czkawka_core` tools in both ports), the message only sets it |
 | `spawn_local`, async | The core has no async runtime; `Task::run` takes a blocking closure, an application may start its own runtime inside it |
-| Notification, sound, clipboard (Rust crates in Krokiet) | `Task::notify`, `Task::play_sound`, `Task::copy_to_clipboard`, `Task::read_clipboard`, `Task::copy_files_to_clipboard`, `FileDialog` / `Task::pick_files`, `Task::share_text`, `Task::haptic` |
+| Notification, sound, clipboard (Rust crates in Krokiet) | `Task::notify`, `Task::play_sound`, `Task::copy_to_clipboard`, `Task::read_clipboard`, `Task::read_clipboard_data` (a copied picture as `image/png`), `Task::copy_files_to_clipboard`, `Task::start_file_drag` (files dragged out of the window, X11), `FileDialog` / `Task::pick_files`, `Task::share_text`, `Task::haptic` |
 
 ### Lists and tables
 
@@ -87,14 +87,14 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `horizontal-stretch`, `preferred-width`, `min-width` | `.grow()`, `.width(px)`, `.fill()`, `LayoutStyle::{size, min_size, grow, shrink}`; `.margin`, `.padding`, `.gap`, `.align_self` |
 | `x`, `y`, `width`, `height` of a `Rectangle` outside layouts (pixel-exact design) | `Position::Absolute` in a container: a small `at(rect)` helper that builds the `LayoutStyle`; mix absolute and flex freely (`BEST_PRACTICES.md`, "Pixel-exact layout") |
 | `Rectangle` fills its parent when alone; an element without size is 0x0 | Flexbox rules: a container sizes to its content unless it grows; `Element::fill()` and `grow()` do what the Slint stretch did |
-| `Text { overflow: elide; wrap: no-wrap }` | `Element::ellipsis()` or `Style::text_overflow(TextOverflow::Ellipsis)`; `EllipsisAfter(n)` for n lines; `Clip`, `Visible` |
+| `Text { overflow: elide; wrap: no-wrap }` | `Element::ellipsis()` or `Style::text_overflow(TextOverflow::Ellipsis)`; `EllipsisAfter(n)` for n lines; `Element::ellipsis_middle()` (`EllipsisMiddle`) keeps the start and the end; `Clip`, `Visible` |
 | Absolute `z`, `PopupWindow`, `visible` overlays | `Layer` (`Base`, `Popup`, `Modal`, `Keyboard`, `Tooltip`, `Drag`) set with `.layer(..)`; `.kept_in_window()`, `.anchored(..)`, `.over_window()` |
 
 ### Input
 
 | Slint | zelazo |
 |---|---|
-| `TouchArea { clicked, pointer-event, has-hover, pressed }` | `on_press`, `on_pointer_down`, `on_pointer_up`, `on_double_press`, `on_middle_press`, `on_context_menu`, `on_hover`, `on_hold`; hover and pressed colors come from the theme's `-hover` and `-pressed` token variants without any property |
+| `TouchArea { clicked, pointer-event, has-hover, pressed }` | `on_press`, `on_pointer_down`, `on_pointer_up`, `on_double_press`, `on_middle_press`, `on_nav_press`, `on_context_menu`, `on_hover`, `on_hold`; hover and pressed colors come from the theme's `-hover` and `-pressed` token variants without any property |
 | `FocusScope { key-pressed }`, `forward-focus`, `focus()` | `on_key`, `on_shortcut` (heard before the focused node, stops at a modal), `on_key_up`, `forward_focus`, `Task::focus(key)`, `keeps_focus` |
 | `PopupWindow` with `close-policy` | A node on `Layer::Popup` with `on_press_outside(Msg::Close)`; `context_menu(cx, key, items)` and `MenuItem` for menus, `dropdown` for combo lists |
 | `ContextMenuArea`, `MenuBar` | `on_context_menu(\|press\| Msg::Menu(press))` plus `context_menu`; `menu_bar` is drawn by the application, not the system's |
@@ -209,10 +209,55 @@ The general method is in `BEST_PRACTICES.md` section 7 and `DEBUGGING.md`; what 
 - **Widgets in all states:** a gallery that draws the same cells in the original (the pointer moved over each cell, then the cell cropped out of the photo) and in zelazo (`shown_as`), compared cell by cell, finds state colors that no screen shows.
 - **Slint-side quirks of the reference:** one pointer and one focus per window; hover is posed with a moved pointer, focus with Tab; the caret and selection are removed from both sides so the pictures are repeatable.
 
+## Worked example: vcutter (Slint + libmpv to zelazo + imagia)
+
+A small application (video cutter: a queue, a player with a timeline, segments, thumbnail grids, ffmpeg in the background) ported in one pass, with everything of `BEST_PRACTICES.md` (mock, screen registry, explorer, protocol, films, e2e). What came out of it and applies to the next port:
+
+### Order that worked
+
+1. **Move the logic out of the GUI first** into a crate with no GUI dependency: model, an editing type with every rule (`Project`), a `Backend` trait for the outside world (ffmpeg) with the real and a mock implementation. Slint code that held state in `Rc<RefCell<...>>`, `Weak` handles and `upgrade_in_event_loop` becomes one `Vcutter` struct, `Msg` and `update`; nothing is shared, so nothing is cloned into callbacks.
+2. **Add the other outside seams as traits** (`Dialogs`, `Preview`), bundle them in `Services`, and choose real or mock once, at start. The mock of the player is a simulated clock publishing flat frames; the application clock moves it.
+3. **A contract test** runs the same expectations against the mock and the real backend (a video that ffmpeg generates, `--ignored`). It found a mock that answered a thumbnail of a missing file.
+4. Views as functions of the state, **keys as constants** in one module, then the registry of screen states, then the tests, then films and e2e. Run `--screen ID --png` from the first view on; the pictures find more than reading.
+
+### Slint idiom to zelazo
+
+| Slint | zelazo |
+|---|---|
+| `slint::Timer` repeating | `Task::timer(...)` that returns itself from `update` while it is needed (arm again in the handler, do not let it run for an unloaded video) |
+| `upgrade_in_event_loop(move |ui| ...)` from a worker | `Task::run` for one result, `Task::stream(|sender| ...)` for progress (`sender.send(Msg)`, the closure's value is the last message) |
+| a worker thread plus `Arc<AtomicBool>` to cancel | the same flag, kept in the state and cloned into the task; the worker checks it between items and still ends with a normal final message |
+| `LineEdit` bound two-way to a property | a controlled `text_input`: an edit buffer in the state, `on_change` stores it, `on_submit` parses it; the project only ever sees a parsed value. Tests replace a value with `focus`, Ctrl+A, `type_text` (typing appends) |
+| a `Slider` for a position | a `Role::Slider` container with `State.value`; the pointer handlers give `x` and the node's width. A scrub bar that also shows ranges is flex "parts" with `grow` fractions (no percent insets), the markers are fixed-width children between parts |
+| `ListView` with a model | `virtual_list` over a count and a builder; item keys `queue-item-N` and children `queue-item-N-remove`: avoid `-row-` in a key, it is read as a table row |
+| `Image` from a `SharedPixelBuffer` | `SharedAssets::replace(...)`; it returns a source name that changes on every replace, so give that name to the `image` node and the picture is rebuilt, not cached |
+| icons as `@image-url` SVG | `SvgAssets` over embedded files, a name constant per icon (`assets::icon::*`); a button with an icon is `.secondary()` and its accessible name is the tooltip text |
+| `ComboBox`, `Dialog` | a modal `dialog(...)` built when the state asks for it; every modal needs a control that is enabled (the explorer reports `ModalWithoutExit` otherwise: a progress dialog needs a Cancel) |
+| texts with `@tr` | Fluent files, `rust_constants` in `build.rs` for the ids, a pseudo locale in tests |
+
+### The player: libmpv without a shared GL context
+
+Slint's `RenderingNotifier` plus an OpenGL render API ties the player to the toolkit's GL context. Here mpv uses its **software render API** (`vo=libmpv`, `mpv_render_context_render` into a pooled RGBA buffer, alpha set to 255 afterwards because mpv writes `rgb0`) and the buffer is published as a `VideoFrame` to a `FrameSource` of the `Videos` hub. The view has `Element::video(key, source)`. Benefits: the same code on wgpu, CPU and in headless tests; no context to share. The safe `libmpv2` crate has no software API: use `libmpv2-sys` directly, keep every `unsafe` small with a SAFETY comment, and run the render on its own thread woken by the update callback. The preview trait calls never wait for the player; the position is the last value its status thread saw.
+
+### Headless harness traps found
+
+- **The inline executor runs tasks only on `settle()`** (or `pump`, `advance`). A click that starts a task shows nothing until then; give the tests one helper (`press`: click, `settle`, `take_video_frames`) and use it everywhere.
+- **Published video frames and `take_video_frames()`**: a frame the decoder published is shown only when the harness takes it; helpers that move on without it could show a repaint mismatch (E-RENDER-003, "no command there changed") over the video node. The harness now makes the pending frame first and `advance` takes frames, as a window does every frame; still publish one frame when the preview is created, so a stream has a frame before its node is drawn.
+- **Scroll on a custom control** needs a role that accepts it (W-APP-002): `Role::Slider` accepts `Scroll` now; a generic container does not.
+- **A slider-like node needs `State.value`** (W-A11Y-003), and empty text with padding is W-LAYOUT-003: put the padding on a wrapper box.
+- **Destructive controls** (`remove`, `delete`, `clear`) get `.destructive()` or the explorer warns.
+- **Overlapping thin fills**: a new 2 px marker under an unchanged one at the same place gave a repaint mismatch; draw the one that changes last.
+- **Protocol scenarios**: after an input that starts a task use `wait` with a `target`; the tree right after the click does not have the result yet.
+
+### Things that got simpler
+
+- The diagnostic trace, the stall detector and the `Rc<RefCell>` plumbing are not needed: the harness reports layout, accessibility and render problems, and the tests run the whole application without a window.
+- One code path serves the window, a PNG of any screen state, a film, an e2e scenario and an agent over `--stdio`; the registry of states is the only list to keep.
+
 ## Further reading
 
 - `BEST_PRACTICES.md` application structure, mock and real, screen registry, rules for agents.
 - `DEBUGGING.md` driving and comparing screens, data_storer, external reference recipe.
-- `COMPARISONS.md` feature matrix against Slint 1.18 and others.
+- `COMPARISONS.md` feature matrix against egui, iced, gpui and Rune; the Slint compile times are in section 3.
 - `TODO.md` what is still missing, including the Slint gaps above.
 - `EXTERNAL_DEPS.md` pitfalls in dependencies.

@@ -28,7 +28,7 @@ fn is_text_field(node: &Node) -> bool {
 }
 
 /// The keys from `key` up to the root, nearest first; empty when `key` is not in the tree.
-fn ancestors_and_self(root: &Node, key: &NodeKey) -> Vec<NodeKey> {
+pub(crate) fn ancestors_and_self(root: &Node, key: &NodeKey) -> Vec<NodeKey> {
     fn walk(node: &Node, key: &NodeKey, path: &mut Vec<NodeKey>) -> bool {
         path.push(node.key.clone());
         if node.key == *key || node.children.iter().any(|child| walk(child, key, path)) {
@@ -106,6 +106,7 @@ impl HarnessCore {
     }
 
     pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        self.held_modifiers = modifiers;
         // The key meets the handlers of the view built for the focus as it is now, not before it moved.
         self.runtime.sync_view();
         self.keep_focus_in_modal(Some(key));
@@ -131,7 +132,9 @@ impl HarnessCore {
                 self.move_line(key == Key::Down, modifiers)
             }
             _ if let Some(listed) = listed => self.move_in_list(listed),
-            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) => Ok(KeyOutcome::Ignored),
+            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::F(_) => {
+                Ok(KeyOutcome::Ignored)
+            }
             Key::Left
             | Key::Right
             | Key::Home

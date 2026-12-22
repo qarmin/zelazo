@@ -34,7 +34,12 @@ impl<A: App> Handler<A> {
                 if let (Some(report), Some(gfx)) = (&self.options.maximized_report, self.gfx.as_ref()) {
                     report.store(gfx.window.is_maximized(), std::sync::atomic::Ordering::Relaxed);
                 }
+                self.follow_maximized();
                 self.stale = true;
+                #[cfg(target_family = "wasm")]
+                if let Err(error) = self.redraw_in_resize() {
+                    self.fail(event_loop, error);
+                }
             }
             WindowEvent::Focused(focused) => {
                 self.session.set_window_focused(focused);
@@ -75,6 +80,14 @@ impl<A: App> Handler<A> {
         self.request_frame_if_needed();
     }
 
+    /// Setting a canvas's size clears it, and the browser paints the page after the resize observer's callbacks: a frame
+    /// drawn only on the next animation frame would leave a blank canvas for one paint of the page per step of a drag.
+    #[cfg(target_family = "wasm")]
+    fn redraw_in_resize(&mut self) -> Result<(), crate::options::ShellError> {
+        self.pacing.release();
+        self.redraw()
+    }
+
     pub(super) fn follow_monitor(&mut self) {
         if let Some(gfx) = &self.gfx {
             self.pacing.follow_display(refresh_rate(&gfx.window));
@@ -108,6 +121,10 @@ impl<A: App> Handler<A> {
         };
         event_loop.set_control_flow(flow);
         self.request_frame_if_needed();
+        if self.place_id == zelazo_ir::WindowId::MAIN && !self.frame_coming() {
+            let updates = self.session.harness().runtime().updates();
+            self.idle_trim.idle(updates);
+        }
     }
 
     pub(super) fn shell_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
@@ -151,6 +168,8 @@ impl<A: App> Handler<A> {
             }
             #[cfg(all(target_family = "wasm", feature = "wgpu"))]
             ShellEvent::PainterMade(_) => self.painter_made(event_loop),
+            #[cfg(target_os = "android")]
+            ShellEvent::SoftText(event) => self.soft_text_event(event),
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Preedit(text, cursor)) => {
                 self.session.ime_preedit(&text, cursor)

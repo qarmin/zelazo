@@ -41,6 +41,44 @@ fn a_wrapped_text_ends_in_an_ellipsis_after_its_last_allowed_line() {
 }
 
 #[test]
+fn a_word_wider_than_the_box_is_cut_with_an_ellipsis_on_its_line() {
+    let mut engine = TextEngine::new();
+    let width = 120.0;
+    let text = format!("very long name {}.txt", "x".repeat(150));
+    let shown = engine.elide_lines(&text, &body(), Some(width), lines(2));
+    assert!(shown.ends_with('\u{2026}'), "{shown}");
+    let shaped = engine.shape(&shown, &body(), Some(width));
+    assert_eq!(shaped.lines.len(), 2, "{shown}");
+    assert!(shaped.lines.iter().all(|line| line.width <= width), "{shown}");
+    let first = format!("{}.txt", "y".repeat(150));
+    let shown = engine.elide_lines(&first, &body(), Some(width), lines(2));
+    let shaped = engine.shape(&shown, &body(), Some(width));
+    assert_eq!(
+        shaped.lines.len(),
+        2,
+        "broken between characters onto the second line: {shown}"
+    );
+    assert!(shaped.lines.iter().all(|line| line.width <= width), "{shown}");
+    assert!(shown.ends_with('\u{2026}'), "{shown}");
+    let (head, tail) = shown.split_once('\n').expect("a forced break");
+    assert!(head.len() > 1 && first.starts_with(head), "{shown}");
+    assert!(
+        first
+            .get(head.len()..)
+            .unwrap_or_default()
+            .starts_with(tail.trim_end_matches('\u{2026}')),
+        "{shown}"
+    );
+    let short = format!("{}.txt", "z".repeat(20));
+    let shown = engine.elide_lines(&short, &body(), Some(width), lines(3));
+    assert_eq!(
+        shown.replace('\n', ""),
+        short,
+        "nothing cut when the pieces fit: {shown}"
+    );
+}
+
+#[test]
 fn a_text_node_with_an_ellipsis_after_two_lines_is_two_lines_tall() {
     let text = SharedText::new();
     let measure = TextMeasure::new(text, Theme::dark());

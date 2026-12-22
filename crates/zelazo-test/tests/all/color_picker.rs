@@ -165,3 +165,30 @@ fn the_swatch_under_the_pointer_is_outlined() {
     assert_eq!(border(&h, "ink-swatch-2").as_deref(), Some("color.border"));
     h.assert_clean();
 }
+
+#[test]
+fn dragging_the_marker_down_past_the_bottom_right_corner_keeps_it_on_the_right() {
+    let mut h = harness();
+    let square = h.rect("ink-shade").unwrap();
+    h.drag(
+        Selector::Point(square.x + 20.0, square.y + 20.0),
+        Selector::Point(square.right() + 60.0, square.bottom() + 60.0),
+    )
+    .unwrap();
+    let state = &h.app().state;
+    let (_, saturation, value) = state.hsv();
+    assert_eq!(
+        (saturation, value),
+        (1.0, 0.0),
+        "the corner is full saturation at no value"
+    );
+    let before = state.color;
+    h.drag(
+        Selector::Point(square.right() - 2.0, square.bottom() - 2.0),
+        Selector::Point(square.right() + 90.0, square.bottom() + 5.0),
+    )
+    .unwrap();
+    let (_, saturation, value) = h.app().state.hsv();
+    assert_eq!((saturation, value), (1.0, 0.0));
+    assert_eq!(h.app().state.color, before);
+}

@@ -1,8 +1,6 @@
-use std::path::PathBuf;
+use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound};
 
-use zelazo_app::{Haptic, MemoryPlatform, Platform, Sound};
-
-use crate::control::Control;
+use crate::{control::Control, desktop_services::NotifySender, options::WindowOptions};
 
 /// How long a `Haptic::Buzz` runs.
 #[cfg(target_os = "android")]
@@ -26,9 +24,19 @@ pub enum PlatformKind {
 /// connection and a roundtrip) costs every start of an application that may never copy anything. Where there is none
 /// (no display, a compositor without the protocol) the text stays in this process, so copy and paste still work
 /// inside the application.
+/// The main window was opened on X11 (also under `XWayland`), where files can be dragged out of it.
+pub(crate) static WINDOW_ON_X11: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub struct SystemPlatform {
     desktop: Desktop,
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    files: crate::file_clipboard::FileClipboard,
     fallback: MemoryPlatform,
+    sender: NotifySender,
 }
 
 enum Desktop {
@@ -46,8 +54,22 @@ impl SystemPlatform {
             desktop: Desktop::Untried,
             #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             desktop: Desktop::Absent,
+            #[cfg(all(
+                feature = "clipboard",
+                unix,
+                not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+            ))]
+            files: crate::file_clipboard::FileClipboard::default(),
             fallback: MemoryPlatform::default(),
+            sender: NotifySender::default(),
         }
+    }
+
+    /// Notifications name this application instead of `zelazo`.
+    #[must_use]
+    pub fn with_sender(mut self, sender: NotifySender) -> Self {
+        self.sender = sender;
+        self
     }
 
     /// False when texts stay in this process.
@@ -104,21 +126,68 @@ impl Platform for SystemPlatform {
         }
     }
 
-    fn clipboard_files(&mut self) -> Vec<PathBuf> {
+    fn start_file_drag(&mut self, drag: zelazo_app::FileDrag, finish: zelazo_app::DragFinish) {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if WINDOW_ON_X11.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::file_clipboard::start_x11_drag(drag, finish);
+            return;
+        }
+        let _ = drag;
+        finish(zelazo_app::DragOutcome::Unsupported);
+    }
+
+    fn clipboard_files(&mut self) -> ClipboardFiles {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if let Some(files) = self.files.get() {
+            return files;
+        }
         match self.connected() {
             #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
-            Some(system) => system.get().file_list().unwrap_or_default(),
+            Some(system) => ClipboardFiles::new(system.get().file_list().unwrap_or_default(), Default::default()),
             #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
-            Some(()) => Vec::new(),
+            Some(()) => ClipboardFiles::default(),
             None => self.fallback.clipboard_files(),
         }
     }
 
-    fn set_clipboard_files(&mut self, files: &[PathBuf]) {
+    fn clipboard_data(&mut self, wanted: &[String]) -> Option<ClipboardData> {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if let Some(data) = self.files.data(wanted) {
+            return Some(data);
+        }
+        self.fallback.clipboard_data(wanted)
+    }
+
+    fn set_clipboard_data(&mut self, data: Option<ClipboardData>) {
+        self.fallback.set_clipboard_data(data);
+    }
+
+    fn set_clipboard_files(&mut self, files: &ClipboardFiles) {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if self.files.set(files) {
+            return;
+        }
+        // Elsewhere (Windows, macOS) arboard puts the list there as a copy: the cut mark is lost.
         #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
         let stored = self
             .connected()
-            .is_some_and(|system| system.set().file_list(files).is_ok());
+            .is_some_and(|system| system.set().file_list(&files.files).is_ok());
         #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
         let stored = false;
         if !stored {
@@ -129,8 +198,10 @@ impl Platform for SystemPlatform {
     fn notify(&mut self, title: &str, body: &str) {
         #[cfg(target_os = "android")]
         crate::android_services::notify(title, body);
-        #[cfg(not(target_os = "android"))]
-        crate::desktop_services::notify(title, body);
+        #[cfg(target_family = "wasm")]
+        crate::web_services::notify(title, body);
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
+        crate::desktop_services::notify(&self.sender, title, body);
     }
 
     fn play_sound(&mut self, sound: Sound) {
@@ -157,7 +228,9 @@ impl Platform for SystemPlatform {
         if let Some(Err(error)) = Some(jni_high::android::share::text(None, text)) {
             log::warn!("share: {error}");
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_family = "wasm")]
+        crate::web_services::share_text(text);
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         let _ = text;
     }
 
@@ -181,13 +254,17 @@ impl Platform for SystemPlatform {
     }
 }
 
-/// The platform for a window served over `control`: `kind`, with `ZELAZO_PLATFORM` overriding it.
-pub fn platform_for(kind: PlatformKind, control: Option<&Control>) -> Box<dyn Platform> {
+/// The platform for a window with these options served over `control`: `options.platform`, with `ZELAZO_PLATFORM`
+/// overriding it.
+pub fn platform_for(options: &WindowOptions, control: Option<&Control>) -> Box<dyn Platform> {
     let env = std::env::var("ZELAZO_PLATFORM").ok();
-    if uses_memory(kind, env.as_deref(), control) {
+    if uses_memory(options.platform, env.as_deref(), control) {
         Box::new(MemoryPlatform::default())
     } else {
-        Box::new(SystemPlatform::new())
+        Box::new(SystemPlatform::new().with_sender(NotifySender {
+            name: options.app_name.clone().or_else(|| options.app_id.clone()),
+            desktop_entry: options.app_id.clone(),
+        }))
     }
 }
 
@@ -206,6 +283,8 @@ fn uses_memory(kind: PlatformKind, env: Option<&str>, control: Option<&Control>)
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]

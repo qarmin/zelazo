@@ -47,8 +47,14 @@ impl<A: App> Handler<A> {
         }
         // Right after the frame, when the layout it reads is already there.
         let ime = self.session.ime_area();
+        #[cfg(target_os = "android")]
+        {
+            let field = ime.and(self.session.harness_mut().ime_field());
+            self.soft_text.sync(&self.proxy, field.as_ref());
+        }
         if ime != self.ime {
-            if ime.is_some() != self.ime.is_some() {
+            // Android has its own connection to the keyboard (`soft_text`); winit's would show one that hears nothing.
+            if !cfg!(target_os = "android") && ime.is_some() != self.ime.is_some() {
                 gfx.window.set_ime_allowed(ime.is_some());
             }
             if let Some(caret) = ime {
@@ -63,19 +69,33 @@ impl<A: App> Handler<A> {
             }
             self.ime = ime;
         }
+        let size = gfx.size;
+        self.apply_window_asks();
+        if frame.is_some() {
+            self.stale = false;
+        } else {
+            self.stale |= self.session.harness().window() != size;
+        }
+        Ok(frame)
+    }
+
+    /// Zoom, title and window manager requests updates asked for. Also called when the loop goes idle: an update
+    /// that changes nothing on screen (a press on the maximize button) brings no frame that would apply them.
+    pub(super) fn apply_window_asks(&mut self) {
         if let Some(factor) = self.session.harness_mut().take_zoom() {
             self.session.set_zoom(factor);
             self.stale = true;
         }
+        let Some(gfx) = &self.gfx else {
+            return;
+        };
         if let Some(title) = self.session.harness_mut().take_title() {
             gfx.window.set_title(&title);
         }
-        if frame.is_some() {
-            self.stale = false;
-        } else {
-            self.stale |= self.session.harness().window() != gfx.size;
+        let requests = self.session.harness_mut().take_window_requests();
+        if !requests.is_empty() {
+            crate::decorations::apply(&gfx.window, requests, self.session.harness().scale_factor());
         }
-        Ok(frame)
     }
 
     pub(super) fn draw(&mut self) -> Result<(), ShellError> {
@@ -137,6 +157,11 @@ impl<A: App> Handler<A> {
                 }
             }
             self.session.frames.push(record);
+            if let Some(every) = self.options.frame_summary
+                && let Some(line) = self.session.frames.summary_due(every, now)
+            {
+                log::info!("frames: {line}");
+            }
             let counters = &mut self.session.counters;
             counters.stages = stages;
             if let Some(interval_us) = interval_us {

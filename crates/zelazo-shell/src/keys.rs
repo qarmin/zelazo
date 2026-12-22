@@ -19,6 +19,7 @@ fn named(key: NamedKey) -> Option<Key> {
         NamedKey::Delete => Key::Delete,
         NamedKey::Insert => Key::Insert,
         NamedKey::PrintScreen => Key::PrintScreen,
+        NamedKey::ContextMenu => Key::ContextMenu,
         NamedKey::F1 => Key::F(1),
         NamedKey::F2 => Key::F(2),
         NamedKey::F3 => Key::F(3),
@@ -105,6 +106,10 @@ mod tests {
         assert_eq!(
             translate(&WinitKey::Named(NamedKey::PrintScreen), None, false),
             [Key::PrintScreen]
+        );
+        assert_eq!(
+            translate(&WinitKey::Named(NamedKey::ContextMenu), None, false),
+            [Key::ContextMenu]
         );
         assert_eq!(translate(&WinitKey::Named(NamedKey::CapsLock), None, false), []);
     }

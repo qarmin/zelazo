@@ -63,6 +63,13 @@ impl DockNode {
         }
     }
 
+    fn first_group_mut(&mut self) -> (&mut Vec<String>, &mut usize) {
+        match self {
+            Self::Tabs { panels, active } => (panels, active),
+            Self::Split { first, .. } => first.first_group_mut(),
+        }
+    }
+
     /// Takes `panel` out; a group left empty disappears and its sibling takes the split's place. Returns whether
     /// this node is now empty.
     pub(crate) fn remove(&mut self, panel: &str) -> bool {
@@ -178,6 +185,21 @@ impl DockState {
             floating: Vec::new(),
             first_window: FIRST_DOCK_WINDOW,
         }
+    }
+
+    /// Whether `panel` is in the dock (a floating one is not).
+    pub fn contains(&self, panel: &str) -> bool {
+        self.root.contains(panel)
+    }
+
+    /// Shows `panel`: where it is already, else as the last tab of the first group.
+    pub fn open(&mut self, panel: &str) {
+        if self.root.contains(panel) {
+            return self.apply(DockInput::Activate(panel.to_owned()));
+        }
+        let (panels, active) = self.root.first_group_mut();
+        panels.push(panel.to_owned());
+        *active = panels.len() - 1;
     }
 
     pub fn apply(&mut self, input: DockInput) {

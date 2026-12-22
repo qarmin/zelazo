@@ -15,6 +15,29 @@ use crate::{
     timer::{self, Timer, TimerClock},
 };
 
+/// How much of a message's `Debug` a report of `W-APP-007` shows: a message may carry a listing of 100k entries.
+const SHOWN_MESSAGE_CHARS: usize = 120;
+
+fn short_debug(msg: &impl std::fmt::Debug) -> String {
+    struct Limited(String);
+    impl std::fmt::Write for Limited {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            let room = SHOWN_MESSAGE_CHARS.saturating_sub(self.0.chars().count());
+            self.0.extend(text.chars().take(room));
+            if text.chars().count() > room {
+                Err(std::fmt::Error)
+            } else {
+                Ok(())
+            }
+        }
+    }
+    let mut shown = Limited(String::new());
+    if std::fmt::Write::write_fmt(&mut shown, format_args!("{msg:?}")).is_err() {
+        shown.0.push_str("...");
+    }
+    shown.0
+}
+
 impl<A: App> Runtime<A> {
     /// Delivers what is sent to `inbox` from now on with every `pump`, before the results of tasks.
     pub fn listen(&mut self, inbox: &Inbox<A::Msg>) {
@@ -42,11 +65,15 @@ impl<A: App> Runtime<A> {
         // Taken after the poll, so what a finished stream sent comes before its last message.
         let finished = self.executor.poll();
         for msg in self.inbox.take() {
-            delivered.add(self.update_only(msg, Source::Inbox));
+            let theme = self.update_only(msg, Source::Inbox);
+            delivered.add(theme, self.kept_view);
         }
         for completed in finished {
             match completed {
-                Ok(msg) => delivered.add(self.update_only(msg, Source::Task)),
+                Ok(msg) => {
+                    let theme = self.update_only(msg, Source::Task);
+                    delivered.add(theme, self.kept_view);
+                }
                 Err(panic) => {
                     let message = format!(
                         "a background task panicked and its result was dropped: {}",
@@ -59,8 +86,10 @@ impl<A: App> Runtime<A> {
                 }
             }
         }
-        if delivered.count > 0 {
+        if delivered.count > delivered.kept {
             self.show(delivered.theme);
+        } else if delivered.count > 0 {
+            self.keep_view();
         }
         applied += delivered.count;
         applied
@@ -95,6 +124,16 @@ impl<A: App> Runtime<A> {
         self.show(theme);
     }
 
+    /// Like `apply`, but an update that returned `Task::keep_view` leaves the view as it is.
+    pub(super) fn apply_keeping(&mut self, msg: A::Msg, source: Source) {
+        let theme = self.update_only(msg, source);
+        if self.kept_view && theme.is_none() {
+            self.keep_view();
+        } else {
+            self.show(theme);
+        }
+    }
+
     pub(super) fn show(&mut self, theme: Option<ThemeChoice>) {
         match theme {
             Some(theme) => self.set_theme_choice(theme),
@@ -104,9 +143,20 @@ impl<A: App> Runtime<A> {
 
     /// Updates the application without building its view; returns the theme an effect asked for.
     pub(super) fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
-        self.log.push(self.clock.now_ms(), source, msg.clone());
+        self.updates += 1;
+        self.kept_view = false;
+        if self.keep_log {
+            self.log.push(self.clock.now_ms(), source, msg.clone());
+        }
+        let shown = self.kept_check.is_some().then(|| short_debug(&msg));
         let task = crate::hot::update(&mut self.app, msg);
-        self.run_task(task)
+        let theme = self.run_task(task);
+        if self.kept_view
+            && let (Some(kept), Some(shown)) = (&mut self.kept_check, shown)
+        {
+            kept.messages.push(shown);
+        }
+        theme
     }
 
     /// Runs what a task asks for: its effects at once, its jobs on the executor; returns the theme an effect asked for.
@@ -121,6 +171,10 @@ impl<A: App> Runtime<A> {
                     self.executor.spawn(Box::new(move || answer(text)));
                 }
                 Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
+                Effect::ReadClipboardData(wanted, answer) => {
+                    let data = self.platform.clipboard_data(&wanted);
+                    self.executor.spawn(Box::new(move || answer(data)));
+                }
                 Effect::ReadClipboardFiles(answer) => {
                     let files = self.platform.clipboard_files();
                     self.executor.spawn(Box::new(move || answer(files)));
@@ -134,7 +188,9 @@ impl<A: App> Runtime<A> {
                 Effect::Typed(typed) => self.typed.push_back(typed),
                 Effect::WindowPicture(answer) => self.pictures.push(answer),
                 Effect::SetTitle(title) => self.title = Some(title),
+                Effect::Quit => self.quit = true,
                 Effect::SetZoom(factor) => self.zoom = Some(factor),
+                Effect::Window(request) => self.window_requests.push(request),
                 Effect::Notify { title, body } => self.platform.notify(&title, &body),
                 Effect::PlaySound(sound) => self.platform.play_sound(sound),
                 Effect::Haptic(haptic) => self.platform.haptic(haptic),
@@ -142,6 +198,12 @@ impl<A: App> Runtime<A> {
                 Effect::Stream(work) => {
                     let sender = self.inbox.sender();
                     self.executor.spawn(Box::new(move || work(sender)));
+                }
+                Effect::KeepView => self.kept_view = true,
+                Effect::StartFileDrag(drag, answer) => {
+                    let sender = self.inbox.sender();
+                    self.platform
+                        .start_file_drag(drag, Box::new(move |outcome| sender.send(answer(outcome))));
                 }
             }
         }

@@ -2954,6 +2954,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "web-time",
+ "windows-sys 0.101.0",
  "zelazo-ir",
  "zelazo-theme",
 ]
@@ -2964,6 +2965,20 @@ version = "0.1.0"
 dependencies = [
  "unicode-segmentation",
  "zelazo-ir",
+]
+
+[[package]]
+name = "zelazo-example-eguirs"
+version = "0.1.0"
+dependencies = [
+ "zelazo-app",
+ "zelazo-ir",
+ "zelazo-protocol",
+ "zelazo-shell",
+ "zelazo-test",
+ "zelazo-text-core",
+ "zelazo-theme",
+ "zelazo-widgets",
 ]
 
 [[package]]
@@ -2988,6 +3003,7 @@ dependencies = [
  "console_log",
  "log",
  "wasm-bindgen",
+ "zelazo-example-eguirs",
  "zelazo-example-gallery",
  "zelazo-protocol",
  "zelazo-shell",

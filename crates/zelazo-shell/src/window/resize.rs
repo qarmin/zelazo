@@ -99,3 +99,18 @@ impl<A: App> Handler<A> {
         }
     }
 }
+
+impl<A: App> Handler<A> {
+    /// Tells the view when the window was maximized or restored, for the button of a title bar it draws itself.
+    pub(super) fn follow_maximized(&mut self) {
+        let Some(gfx) = &self.gfx else {
+            return;
+        };
+        let maximized = gfx.window.is_maximized();
+        if self.frame.maximized != maximized {
+            self.frame.maximized = maximized;
+            let frame = self.frame;
+            self.session.harness_mut().set_window_frame(frame);
+        }
+    }
+}

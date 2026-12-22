@@ -50,6 +50,10 @@ pub enum InputMode {
     Digits,
     /// A telephone number.
     Phone,
+    Email,
+    Url,
+    /// A secret: no suggestions, no learning; the keyboard may hide what is typed.
+    Password,
 }
 
 /// When a keyboard offered for a field starts a letter as a capital, as HTML's `autocapitalize`.

@@ -118,8 +118,13 @@ pub struct HarnessCore {
     pub(crate) files_over: Option<NodeKey>,
     /// The pressed node got a `Drag` since the button went down, so the release is a drop.
     pub(crate) dragged: bool,
+    /// The ancestors of the pressed node, nearest first: one of them takes the press over when the node leaves the
+    /// tree before the button goes up.
+    pub(crate) press_chain: Vec<NodeKey>,
     /// The modifiers held when the button went down, which every step of its drag carries.
     pub(crate) press_modifiers: Modifiers,
+    /// The modifiers held now, as the last press, key or `set_modifiers` reported them.
+    pub(crate) held_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
     pub(crate) text_drag: Option<crate::text_press::TextDrag>,
     /// A scroll bar held down with the pointer.
@@ -129,6 +134,9 @@ pub struct HarnessCore {
     pub(crate) pan: Option<crate::pan::Panning>,
     /// The `PointerDown` of a finger that may still pan: told to its node only when the finger lifts as a tap.
     pub(crate) late_down: Option<(NodeKey, EventData)>,
+    /// The caret and the focus a finger's press would give: they wait until the finger lifts as a tap, so that a swipe
+    /// that starts on a text field scrolls the page instead of focusing the field and raising the keyboard.
+    pub(crate) late_focus: Option<crate::pointer::LateFocus>,
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
     /// A box that just stopped moving under the pointer, and until when a tap on it only lands on it.
@@ -194,12 +202,15 @@ impl HarnessCore {
             under: None,
             hovering: Vec::new(),
             dragged: false,
+            press_chain: Vec::new(),
             press_modifiers: Modifiers::NONE,
+            held_modifiers: Modifiers::NONE,
             text_drag: None,
             bar_grab: None,
             drag_scroll: false,
             pan: None,
             late_down: None,
+            late_focus: None,
             flight: None,
             calm: None,
             overshoot: None,
@@ -249,6 +260,12 @@ impl HarnessCore {
     /// Tells the application that its window gained or lost the keyboard focus (`App::window_focused`).
     pub fn set_window_focused(&mut self, focused: bool) {
         self.dirty |= self.runtime.set_window_focused(focused);
+    }
+
+    /// Tells the view how the window is framed (`ViewCx::window_frame`), as the shell does when the application has to
+    /// draw its own title bar and borders.
+    pub fn set_window_frame(&mut self, frame: zelazo_app::WindowFrame) {
+        self.dirty |= self.runtime.set_window_frame(frame);
     }
 
     /// Tells the application what the system covers at the edges of the window, in physical pixels (`ViewCx::safe_area`

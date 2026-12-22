@@ -206,3 +206,46 @@ fn a_fitted_box_is_cut_to_the_room_the_window_leaves_and_scrolls() {
     assert_eq!(menu(&mut ui), (120.0, 200.0, 0.0), "whole when the window grows");
     ui.assert_clean();
 }
+
+struct Scrolled;
+
+impl App for Scrolled {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let tip = Element::container("tip")
+            .layout(sized(60.0, 30.0))
+            .layer(Layer::Tooltip)
+            .anchored(Anchor::new(AnchorSide::Top));
+        let page = Element::container("page")
+            .layout(LayoutStyle {
+                overflow_y: zelazo_ir::Overflow::ScrollHidden,
+                ..at(0.0, 0.0, 320.0, 100.0)
+            })
+            .child(
+                Element::container("sheet").layout(at(0.0, 0.0, 320.0, 600.0)).child(
+                    Element::container("button")
+                        .layout(at(10.0, 300.0, 40.0, 20.0))
+                        .child(tip),
+                ),
+            );
+        Element::container("root").child(page)
+    }
+}
+
+#[test]
+fn a_box_floating_against_an_anchor_that_scrolled_out_of_its_clip_is_hidden() {
+    let mut ui = Harness::new(Scrolled).size(320, 240);
+    let visible = |ui: &mut Harness<Scrolled>| {
+        ui.layout()
+            .ok()
+            .and_then(|layout| Some(layout.get(&"tip".into())?.visible))
+    };
+    assert_eq!(visible(&mut ui), Some(false), "the button is below the clip");
+    ui.scroll("page", 0.0, 250.0).unwrap();
+    assert_eq!(visible(&mut ui), Some(true), "scrolled into view");
+}

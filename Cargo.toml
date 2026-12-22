@@ -130,4 +130,3 @@ unimplemented = "warn"
 unused_result_ok = "warn"
 unwrap_used = "warn"
 verbose_file_reads = "warn"
-

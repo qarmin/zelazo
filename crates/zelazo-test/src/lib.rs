@@ -3,14 +3,17 @@ mod capture;
 mod clicks;
 mod clipboard;
 mod clock;
+mod design_lint;
 mod error;
 mod explore;
+mod file_drag;
 mod files;
 mod find;
 mod fonts;
 mod harness;
 mod hover;
 mod ime;
+pub use ime::ImeField;
 mod input;
 mod key_up;
 mod keyboard_pan;
@@ -27,14 +30,17 @@ mod pinch;
 mod pointer;
 mod pose;
 mod pose_sweep;
+mod profile;
 mod query;
 mod random;
 mod render;
+mod repaint_suspects;
 mod report;
 mod reveal;
 mod scaled_list;
 mod scroll_bar;
 mod selector;
+mod steps;
 mod strip;
 mod tape;
 mod tape_diff;
@@ -57,6 +63,8 @@ pub use capture::{
     Capture, Captured, MANIFEST_FORMAT, Manifest, Registry, ScreenCase, ShotEntry, SweepProblem, SweepReport,
     scale_suffix, sweep,
 };
+pub use clock::{FRAME_MS, Stillness};
+pub use design_lint::{DesignLint, DesignRules, MIN_TOUCH_TARGET};
 pub use error::HarnessError;
 pub use explore::{
     Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,
@@ -66,7 +74,9 @@ pub use input::KeyOutcome;
 pub use last_look::SHOTS_VAR;
 pub use pose::{Pose, PoseFault, PoseLook};
 pub use pose_sweep::{PoseReport, PoseRow, PoseSweep};
+pub use profile::{Profile, StageCost};
 pub use selector::{Find, Selector};
+pub use steps::{PhaseTexts, SLOW_STEP, STEPS_HEADER, StepRecorder};
 pub use strip::StripRecorder;
 pub use tape::{Look, TAPE_FORMAT, Tape, TapeFrame, TapeRecorder, Track};
 pub use tape_diff::{Channel, TapeChange, TapeDiff, Tolerance};

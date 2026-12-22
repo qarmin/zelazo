@@ -24,7 +24,14 @@ mod buffer_age;
 pub mod cli;
 mod clicks;
 mod control;
+mod decorations;
 mod desktop_services;
+#[cfg(all(
+    feature = "clipboard",
+    unix,
+    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+))]
+mod file_clipboard;
 mod frame;
 mod frame_log;
 mod gfx;
@@ -49,6 +56,8 @@ mod wall;
 mod web_clipboard;
 #[cfg(all(target_family = "wasm", feature = "wgpu"))]
 mod web_gpu;
+#[cfg(target_family = "wasm")]
+mod web_services;
 #[cfg(all(not(target_family = "wasm"), feature = "wgpu"))]
 mod wgpu_native;
 #[cfg(feature = "wgpu")]
@@ -58,6 +67,7 @@ mod window;
 pub use blink::BLINK_MS;
 pub use clicks::ClickCounter;
 pub use control::Control;
+pub use desktop_services::NotifySender;
 pub use frame_log::{FramePacing, FrameRecord};
 pub use identity::WindowIcon;
 pub use options::{CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrame, WheelStep, WindowMode, WindowOptions};

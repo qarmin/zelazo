@@ -203,9 +203,17 @@ pub struct WindowOptions {
     pub startup_report: Option<fn(&[String], bool)>,
     /// Reports every frame slower than the threshold, with the time it took in all.
     pub slow_frame: Option<SlowFrame>,
+    /// Logs (at info level) one line about the frames shown since the last one, this often: their count, the late
+    /// ones and the cost of each stage; for a device whose frames cannot be watched from outside.
+    pub frame_summary: Option<Duration>,
     /// A theme file the window loads again whenever it changes on disk (`--theme brand.toml`): a theme is tried out
     /// in the running application. A file that fails to load leaves the theme as it was and logs the problems.
     pub theme_file: Option<PathBuf>,
+    /// The application draws the title bar and borders of its main window itself (`zelazo_widgets::window_frame`
+    /// where `ViewCx::window_frame` says so) when the system draws none: on a Wayland compositor without server-side
+    /// decorations (GNOME, weston) the window then opens without the frame winit would draw. `ZELAZO_OWN_DECORATIONS=1`
+    /// makes it draw them everywhere, `0` never.
+    pub own_decorations: bool,
     /// Opens the window maximized (a resizable window; the size asked for is what it returns to).
     pub maximized: bool,
     /// Kept up to date with whether the window is maximized, so an application can save it for the next start.
@@ -217,6 +225,8 @@ pub struct WindowOptions {
     pub icon: Option<crate::WindowIcon>,
     /// The Wayland `app_id` and the X11 class and instance a desktop file and the taskbar match the window on.
     pub app_id: Option<String>,
+    /// The name notifications (`Task::notify`) carry; without it `app_id`, else `zelazo`.
+    pub app_name: Option<String>,
     /// The smallest size a user can resize the window to, in units of layout (pixels with `unscaled`); a `Fixed`
     /// window is held at its size whatever this says.
     pub min_size: Option<(u32, u32)>,

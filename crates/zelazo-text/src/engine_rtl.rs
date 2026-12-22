@@ -48,6 +48,10 @@ impl TextEngine {
                 let shown = self.elide_lines(text, typography, Some(room), lines);
                 self.shape_rtl(&shown, typography, Some(room))
             }
+            TextOverflow::EllipsisMiddle => {
+                let shown = self.elide_middle(text, typography, room);
+                self.shape_rtl(&shown, typography, None)
+            }
         }
     }
 }

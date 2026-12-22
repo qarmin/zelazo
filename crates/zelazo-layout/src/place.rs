@@ -393,15 +393,21 @@ fn spot(
         y = f64::from(above.window.y) + f64::from(raw.location.y) + above.scroll_y;
     }
     let mut size = raw.size;
+    // A box floating against an anchor that scrolled out of its clip goes with it, as a popup of a list row does.
+    let mut anchor_out_of_view = false;
     match (traits.placement, parent) {
         (Placement::KeptInWindow, Some(_)) => {
             let window = above.window;
-            x += into_window(x - above.scroll_x, raw.size.width, window.x, window.width);
-            y += into_window(y - above.scroll_y, raw.size.height, window.y, window.height);
+            // Bigger than the window, it is cut to it and its content scrolls (with `Overflow::Scroll`): a long menu.
+            size.width = raw.size.width.min(window.width.max(0.0));
+            size.height = raw.size.height.min(window.height.max(0.0));
+            x += into_window(x - above.scroll_x, size.width, window.x, window.width);
+            y += into_window(y - above.scroll_y, size.height, window.y, window.height);
         }
         (Placement::Anchored(anchor), Some(around)) => {
             let ((screen_x, screen_y), fitted) = anchored(anchor, around.rect, raw.size, above.window);
             size = fitted;
+            anchor_out_of_view = around.clip.is_some_and(|clip| around.rect.intersect(clip).is_none());
             x = screen_x + above.scroll_x;
             y = screen_y + above.scroll_y;
         }
@@ -426,7 +432,7 @@ fn spot(
         height: round_f32(raw.max_scroll.height),
     };
     if size != raw.size {
-        // A box `Anchor::fit` cut scrolls by what it lost.
+        // A box `Anchor::fit` or the window cut scrolls by what it lost.
         max_scroll.width += (round(x + f64::from(raw.size.width)) - right) as f32;
         max_scroll.height += (round(y + f64::from(raw.size.height)) - bottom) as f32;
     }
@@ -482,7 +488,7 @@ fn spot(
             p.lift
                 .saturating_add(u8::from(traits.layer != Layer::Base && traits.layer <= p.layer))
         }),
-        visible: parent.is_none_or(|p| p.visible) && !traits.hidden,
+        visible: parent.is_none_or(|p| p.visible) && !traits.hidden && !anchor_out_of_view,
         opaque: !faded && traits.paints,
     };
     (spot, context)

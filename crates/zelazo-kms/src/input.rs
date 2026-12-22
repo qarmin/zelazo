@@ -22,6 +22,8 @@ const EVENT_PREFIX: &str = "event";
 const BUTTON_LEFT: u32 = 0x110;
 const BUTTON_RIGHT: u32 = 0x111;
 const BUTTON_MIDDLE: u32 = 0x112;
+const BUTTON_SIDE: u32 = 0x113;
+const BUTTON_EXTRA: u32 = 0x114;
 /// Pixels one notch of a mouse wheel scrolls, as a desktop does.
 const WHEEL_NOTCH_PIXELS: f32 = 48.0;
 const WHEEL_NOTCH_DEGREES: f64 = 15.0;
@@ -162,6 +164,8 @@ impl Inputs {
                     BUTTON_LEFT => session.button(down, now_ms),
                     BUTTON_RIGHT if down => session.context_click(),
                     BUTTON_MIDDLE if down => session.middle_click(),
+                    BUTTON_SIDE if down => session.nav_click(zelazo_app::PointerButton::Back),
+                    BUTTON_EXTRA if down => session.nav_click(zelazo_app::PointerButton::Forward),
                     _ => {}
                 }
             }

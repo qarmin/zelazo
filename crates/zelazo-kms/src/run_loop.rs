@@ -55,6 +55,7 @@ where
     let waker: zelazo_app::Waker = Arc::new(move || drop((&*wake_writer).write(&[1])));
     let executor = ThreadPool::with_default_threads(Some(&waker));
     let mut runtime = Runtime::new(app, Box::new(executor), Clock::default());
+    runtime.keep_log(zelazo_app::message_log_wanted(false));
     runtime.defer_views();
     let mut session = Session::new(prepare(Harness::with_runtime(runtime)));
     session.harness().runtime().inbox().set_waker(waker);

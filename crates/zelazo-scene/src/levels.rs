@@ -32,36 +32,10 @@ pub fn video_level(frame: &VideoFrame, drawn: (f32, f32)) -> u32 {
 /// `image` halved in both directions (an odd side rounds up and repeats its last pixel): every pixel the mean of
 /// the four below it, colors weighted by their alpha as premultiplied pixels average.
 pub fn halved(image: &Rgba8Image) -> Rgba8Image {
-    if !image.is_consistent() {
-        return image.clone();
-    }
-    let (width, height) = (image.width.div_ceil(2), image.height.div_ceil(2));
-    let pixel = |x: u32, y: u32| {
-        let at = (y.min(image.height - 1) * image.width + x.min(image.width - 1)) as usize * 4;
-        image
-            .data
-            .get(at..at + 4)
-            .and_then(|pixel| <[u8; 4]>::try_from(pixel).ok())
-            .unwrap_or_default()
-    };
-    let mut data = Vec::with_capacity(width as usize * height as usize * 4);
-    for y in 0..height {
-        for x in 0..width {
-            let mut sums = [0_u32; 4];
-            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                let [r, g, b, a] = pixel(x * 2 + dx, y * 2 + dy).map(u32::from);
-                for (sum, channel) in sums.iter_mut().zip([r * a, g * a, b * a, a]) {
-                    *sum += channel;
-                }
-            }
-            let [r, g, b, alpha] = sums;
-            for sum in [r, g, b] {
-                data.push((sum + alpha / 2).checked_div(alpha).unwrap_or(0) as u8);
-            }
-            data.push(((alpha + 2) / 4) as u8);
-        }
-    }
-    Rgba8Image { width, height, data }
+    imagia::ops::halve_rgba8(image.width, image.height, &image.data).map_or_else(
+        |_| image.clone(),
+        |(width, height, data)| Rgba8Image { width, height, data },
+    )
 }
 
 struct Kept {

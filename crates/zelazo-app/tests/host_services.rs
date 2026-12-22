@@ -57,11 +57,11 @@ impl Platform for Recorder {
 
     fn set_clipboard_text(&mut self, _: &str) {}
 
-    fn clipboard_files(&mut self) -> Vec<std::path::PathBuf> {
-        Vec::new()
+    fn clipboard_files(&mut self) -> zelazo_app::ClipboardFiles {
+        zelazo_app::ClipboardFiles::default()
     }
 
-    fn set_clipboard_files(&mut self, _: &[std::path::PathBuf]) {}
+    fn set_clipboard_files(&mut self, _: &zelazo_app::ClipboardFiles) {}
 
     fn notify(&mut self, title: &str, body: &str) {
         self.notes

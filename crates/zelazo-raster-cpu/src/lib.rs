@@ -20,11 +20,12 @@ mod pixel;
 mod renderer;
 mod shadow;
 mod text;
+mod text_runs;
 mod turned;
 mod video;
 
 pub use assets::SharedAssets;
-pub use compare::{Comparison, compare, diff_frame};
+pub use compare::{Comparison, PixelRect, compare, diff_frame};
 pub use coverage::{CoverageRaster, RasterPath};
 pub use decode::{Encoding, ImageDecoder};
 pub use frame::{Frame, MAX_SIDE, RenderError};

@@ -2,7 +2,7 @@ use std::{fmt, sync::Arc};
 
 use zelazo_ir::{EventKind, Role, Value};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     Tab,
     Enter,
@@ -20,12 +20,14 @@ pub enum Key {
     Delete,
     Insert,
     PrintScreen,
+    /// The Menu key (between the right Alt and Ctrl), which opens the context menu of the focused item like Shift+F10.
+    ContextMenu,
     /// A function key, `F(1)` to `F(24)`.
     F(u8),
     Char(char),
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Modifiers {
     pub shift: bool,
     pub ctrl: bool,
@@ -79,6 +81,8 @@ pub struct DragMove {
     pub height: f32,
     /// The modifiers held when the button went down (Ctrl at the start of a rubber band adds to the selection).
     pub modifiers: Modifiers,
+    /// The modifiers held at this step or at the release (Ctrl pressed during a drag of files copies on the drop).
+    pub held: Modifiers,
     /// The first step of this drag: where the pointer went down is a step back by `dx` and `dy`.
     pub started: bool,
 }
@@ -98,6 +102,10 @@ pub enum PointerButton {
     Primary,
     Secondary,
     Middle,
+    /// The side button that goes back (button 8, the thumb button nearer the wrist).
+    Back,
+    /// The side button that goes forward (button 9).
+    Forward,
 }
 
 /// The pointer button going down on a node. `x` and `y` are relative to the node's top-left corner; `clicks` is 1
@@ -106,12 +114,13 @@ pub enum PointerButton {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerPress {
     /// The button that went down: `Primary` for `on_pointer_down`, `Secondary` for `on_context_menu`, `Middle` for
-    /// `on_middle_press`.
+    /// `on_middle_press`, `Back` or `Forward` for `on_nav_press`.
     pub button: PointerButton,
     pub x: f32,
     pub y: f32,
     /// Where the pointer is in the window, for what is not placed relative to the node (a menu that opens at the
-    /// click and is a child of the root).
+    /// click and is a child of the root); measured from the application's view, below the title bar a
+    /// `window_frame` draws.
     pub window_x: f32,
     pub window_y: f32,
     pub modifiers: Modifiers,
@@ -203,6 +212,10 @@ pub enum EventData {
     },
     /// The middle button (`Element::on_middle_press`).
     MiddlePress(PointerPress),
+    /// The back or forward side button (`Element::on_nav_press`).
+    NavPress(PointerPress),
+    /// A finger asked for the touch menu of a text field without a hold (`Element::on_text_menu`).
+    TextMenu,
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -243,6 +256,8 @@ impl EventData {
             Self::Pinch(_) => EventKind::Pinch,
             Self::Visible { .. } => EventKind::Visible,
             Self::MiddlePress(_) => EventKind::MiddlePress,
+            Self::NavPress(_) => EventKind::NavPress,
+            Self::TextMenu => EventKind::TextMenu,
         }
     }
 }
@@ -305,6 +320,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         | EventKind::DoublePress
         | EventKind::ContextMenu
         | EventKind::MiddlePress
+        | EventKind::NavPress
         | EventKind::Focus
         | EventKind::Blur
         | EventKind::Drag
@@ -335,9 +351,17 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         EventKind::Submit => matches!(role, Role::TextInput | Role::TextArea | Role::ComboBox),
         EventKind::Scroll => matches!(
             role,
-            Role::ScrollView | Role::List | Role::Table | Role::Tree | Role::TextArea | Role::Canvas | Role::TabList
+            Role::ScrollView
+                | Role::List
+                | Role::Table
+                | Role::Tree
+                | Role::TextArea
+                | Role::Canvas
+                | Role::TabList
+                | Role::Slider
         ),
         EventKind::Visible => matches!(role, Role::List | Role::Table),
+        EventKind::TextMenu => matches!(role, Role::TextInput | Role::TextArea),
         _ => true,
     }
 }
@@ -398,6 +422,10 @@ mod tests {
         assert!(role_accepts(Role::TextInput, EventKind::Submit));
         assert!(!role_accepts(Role::Checkbox, EventKind::Submit));
         assert!(role_accepts(Role::ScrollView, EventKind::Scroll));
+        assert!(
+            role_accepts(Role::Slider, EventKind::Scroll),
+            "a scrub bar takes the wheel"
+        );
         assert!(!role_accepts(Role::Button, EventKind::Scroll));
     }
 }

@@ -18,10 +18,25 @@ canvas { display: block; width: 100vw !important; height: 100vh !important; }
 <script type="module">
 import init from "./zelazo_example_web_gallery.js";
 const loaded = () => document.getElementById("loading")?.remove();
-init().then(() => { loaded(); window.zelazoReady = true; }).catch((error) => {
+const ready = () => { loaded(); window.zelazoReady = true; if (new URLSearchParams(location.search).has("control")) relay(); };
+// `?control` hands the page to tools/web_bridge.py: it long-polls for requests and posts the answers, so an agent can drive a page in any browser.
+async function relay() {
+  for (;;) {
+    try {
+      const next = await fetch("/__zelazo/next");
+      if (next.status !== 200) continue;
+      const answer = await window.zelazoRequest(await next.text());
+      await fetch("/__zelazo/answer", { method: "POST", body: answer === null ? "null" : answer });
+    } catch (error) {
+      console.error(error);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+}
+init().then(ready).catch((error) => {
   // winit's event loop ends the start function with an exception on purpose; that is not a failure.
   if (!String(error).includes("Using exceptions for control flow")) { console.error(error); window.zelazoError = String(error); }
-  else { loaded(); window.zelazoReady = true; }
+  else ready();
 });
 </script>
 </body>

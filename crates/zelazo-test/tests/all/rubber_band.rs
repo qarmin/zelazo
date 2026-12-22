@@ -14,6 +14,7 @@ enum Msg {
 struct Board {
     band: Option<Band>,
     firsts: Vec<bool>,
+    held: Vec<Modifiers>,
     chosen: Vec<usize>,
 }
 
@@ -44,11 +45,13 @@ impl App for Board {
             Msg::Down(press) => self.band = Some(Band::begin(press)),
             Msg::Moved(drag) => {
                 self.firsts.push(drag.started);
+                self.held.push(drag.held);
                 if let Some(band) = &mut self.band {
                     band.moved(drag);
                 }
             }
             Msg::Up(drop) => {
+                self.held.push(drop.held);
                 if let Some(mut band) = self.band.take() {
                     band.end(drop);
                     self.chosen = (0..6)
@@ -92,4 +95,24 @@ fn a_drag_over_a_board_makes_a_band_that_touches_the_cells_it_covers() {
     assert_eq!(h.app().firsts, [true, false]);
     assert_eq!(h.app().chosen, [0, 1, 3, 4]);
     assert!(h.rect("band").is_err(), "the band goes away with the button");
+}
+
+#[test]
+fn a_drag_and_its_drop_carry_the_modifiers_held_at_each_step_besides_those_of_the_press() {
+    let mut h = Harness::new(Board::default()).size(200, 120);
+    let ctrl = Modifiers {
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::NONE
+    };
+    h.press_at((5.0, 5.0), Modifiers::NONE, 1).unwrap();
+    h.drag_to(50.0, 20.0).unwrap();
+    h.set_modifiers(ctrl);
+    h.drag_to(60.0, 30.0).unwrap();
+    h.set_modifiers(shift);
+    h.release((60.0, 30.0)).unwrap();
+    assert_eq!(h.app().held, [Modifiers::NONE, ctrl, shift]);
 }

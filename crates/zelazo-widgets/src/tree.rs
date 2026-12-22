@@ -23,6 +23,8 @@ fn row_at(y: f32, scroll_y: f64, count: usize, height: f32) -> Option<usize> {
 /// Width of the disclosure mark in front of a label; a press inside it expands or collapses the row.
 const MARK: f32 = 16.0;
 const OVERSCAN: usize = 2;
+/// What a deep row keeps of its label beside the mark when the indent would push it out of a narrow tree.
+const LABEL_ROOM: f32 = 40.0;
 
 /// An expandable tree over any number of visible rows: the application flattens its hierarchy (see
 /// [`crate::flatten_tree`]) and only the rows on screen become nodes. Like the table it is one focus target: a press
@@ -38,6 +40,8 @@ pub struct TreeView<'a> {
     disabled: bool,
     row_height: f32,
     indent: f32,
+    /// The farthest a mark goes right: the tree's last laid out width less the mark and `LABEL_ROOM`.
+    max_left: f32,
 }
 
 pub fn tree_view<'a>(
@@ -58,6 +62,7 @@ pub fn tree_view<'a>(
         disabled: false,
         row_height: cx.controls().tree_row,
         indent: cx.controls().tree_indent,
+        max_left: f32::INFINITY,
     }
 }
 
@@ -76,7 +81,8 @@ impl TreeView<'_> {
         self
     }
 
-    /// How far each level is moved right instead of the theme's `space.tree_indent`.
+    /// How far each level is moved right instead of the theme's `space.tree_indent`. Rows deeper than the tree's width
+    /// allows line up at the deepest indent that still shows the mark and the start of the label.
     #[must_use]
     pub fn indent(mut self, indent: f32) -> Self {
         self.indent = indent;
@@ -101,10 +107,24 @@ impl TreeView<'_> {
     }
 
     fn mark_left(&self, depth: usize) -> f32 {
-        self.cx.space(Space::Xs) + depth as f32 * self.indent
+        let start = self.cx.space(Space::Xs);
+        (start + depth as f32 * self.indent).min(self.max_left.max(start))
     }
 
     pub fn build<Msg: 'static>(self, on_input: impl Fn(TreeInput) -> Msg + Send + Sync + 'static) -> Element<Msg> {
+        self.build_icons(|_, _| None, on_input)
+    }
+
+    /// Like [`Self::build`], with an element between the mark and the label of the rows `icon` gives one for (a
+    /// folder icon); it gets the row index and the row, and the keys of what it builds must be unique in the window.
+    pub fn build_icons<Msg: 'static>(
+        mut self,
+        icon: impl Fn(usize, &TreeRow) -> Option<Element<Msg>>,
+        on_input: impl Fn(TreeInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        if let Some(laid) = self.cx.viewport(&self.key) {
+            self.max_left = laid.width - 2.0 * BORDER_WIDTH - MARK - LABEL_ROOM;
+        }
         let on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync> = Arc::new(on_input);
         let scroll = self.cx.scroll(&self.key);
         let row = f64::from(self.row_height);
@@ -130,7 +150,7 @@ impl TreeView<'_> {
             .clone()
             .map(|index| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
-                self.row(&block, index, shown)
+                self.row(&block, index, shown, &icon)
             })
             .collect();
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
@@ -226,19 +246,26 @@ impl TreeView<'_> {
         }))
     }
 
-    fn row<Msg: 'static>(&self, block: &RowBlock, index: usize, shown: Option<Shown>) -> Element<Msg> {
+    fn row<Msg: 'static>(
+        &self,
+        block: &RowBlock,
+        index: usize,
+        shown: Option<Shown>,
+        icon: &impl Fn(usize, &TreeRow) -> Option<Element<Msg>>,
+    ) -> Element<Msg> {
         let Some(row) = self.rows.get(index) else {
             return Element::container(NodeKey::formatted(format_args!("{}-row-{index}", self.key)));
         };
         let selected = self.selected == Some(index);
         let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
-        let mut children = Vec::with_capacity(2);
+        let mut children = Vec::with_capacity(3);
         let mark_key = NodeKey::joined(key.as_str(), "-mark");
         children.push(match (row.has_children, row.expanded) {
             (true, true) => glyph(mark_key.as_str(), Glyph::ChevronDown, MARK),
             (true, false) => glyph(mark_key.as_str(), Glyph::ChevronRight, MARK),
             (false, _) => blank(mark_key.as_str(), MARK),
         });
+        children.extend(icon(index, row));
         // One line, cut by the row: a long name wrapping would spill out of the row's fixed height.
         children.push(
             Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).layout(LayoutStyle {

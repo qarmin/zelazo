@@ -1,5 +1,9 @@
-use std::{sync::mpsc, thread::JoinHandle};
+use std::{
+    sync::{Arc, mpsc},
+    thread::JoinHandle,
+};
 
+use winit::window::Window;
 use zelazo_gpu::{Attempt, GpuError};
 use zelazo_raster_cpu::Frame as Picture;
 use zelazo_video::RenderDevice;
@@ -18,6 +22,9 @@ pub(crate) enum Job {
     Resize(u32, u32),
     Frame(Box<Frame>),
     Capture(Option<Box<Frame>>, mpsc::Sender<Captured>),
+    /// Answers whether the painter kept its device and only let go of the surface.
+    Suspend(mpsc::Sender<bool>),
+    Resume(Arc<Window>),
 }
 
 /// What the window learns of a painter its render thread made: every backend tried, and what draws (`None` when
@@ -153,6 +160,28 @@ impl Link {
         Ok((report.transpose()?, drawn))
     }
 
+    /// Lets go of the window's surface while the painter, the device and the render thread stay; false when the painter
+    /// cannot and the whole window has to go.
+    pub fn suspend(&mut self) -> Result<bool, ShellError> {
+        match self {
+            Self::Inline(painter) => Ok(painter.suspend()),
+            Self::Thread { .. } => {
+                let (sender, receiver) = mpsc::channel();
+                self.send(Job::Suspend(sender))?;
+                receiver
+                    .recv()
+                    .map_err(|_| ShellError::RenderThread("it stopped while the window was open".to_owned()))
+            }
+        }
+    }
+
+    pub fn resume(&mut self, window: &Arc<Window>) -> Result<(), ShellError> {
+        match self {
+            Self::Inline(painter) => Ok(painter.resume(window)?),
+            Self::Thread { .. } => self.send(Job::Resume(Arc::clone(window))),
+        }
+    }
+
     pub fn reported(&mut self) {
         if let Self::Thread { in_flight, .. } = self {
             *in_flight = false;
@@ -181,6 +210,18 @@ fn run(mut painter: Painter, queue: &mpsc::Receiver<Job>, proxy: &Reporter) {
                 let failed = report.is_err();
                 // The loop is gone only when the window closed.
                 if proxy.proxy.send_event(ShellEvent::Frame(proxy.window, report)).is_err() || failed {
+                    return;
+                }
+            }
+            Job::Suspend(answer) => {
+                let kept = painter.suspend();
+                if answer.send(kept).is_err() || !kept {
+                    return;
+                }
+            }
+            Job::Resume(window) => {
+                if let Err(error) = painter.resume(&window) {
+                    log::warn!("the render thread could not make the window's surface again: {error}");
                     return;
                 }
             }

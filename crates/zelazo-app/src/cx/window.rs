@@ -45,6 +45,20 @@ impl ViewCx {
         changed
     }
 
+    /// How the main window is framed: whether the view has to draw a title bar and borders itself, and whether the
+    /// window is maximized. A view that asks is built again when it changes.
+    pub fn window_frame(&self) -> crate::WindowFrame {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.window_read.store(true, Ordering::Relaxed);
+        self.window_frame
+    }
+
+    pub(crate) fn set_window_frame(&mut self, frame: crate::WindowFrame) -> bool {
+        let changed = self.window_frame != frame;
+        self.window_frame = frame;
+        changed
+    }
+
     pub(crate) fn reads_window_size(&self) -> bool {
         self.window_read.load(Ordering::Relaxed)
     }

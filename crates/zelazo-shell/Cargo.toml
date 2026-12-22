@@ -14,10 +14,10 @@ live = ["zelazo-protocol/live"]
 # default: on Linux it adds about 2.5 MB of D-Bus code to the binary; `tree.json`, roles and names exist without it.
 accessibility = ["dep:accesskit", "dep:accesskit_winit"]
 # The system clipboard through arboard; without it copy and paste stay inside the process (`MemoryPlatform`).
-clipboard = ["dep:arboard"]
+clipboard = ["dep:arboard", "dep:wl-clipboard-rs", "dep:x11rb"]
 # The display servers a Linux build can talk to; each also pulls its softbuffer and winit support.
 x11 = ["winit/x11", "softbuffer?/x11", "softbuffer?/x11-dlopen"]
-wayland = ["winit/wayland", "winit/wayland-dlopen", "softbuffer?/wayland", "softbuffer?/wayland-dlopen"]
+wayland = ["winit/wayland", "winit/wayland-dlopen", "dep:wayland-client", "dep:wayland-backend", "softbuffer?/wayland", "softbuffer?/wayland-dlopen"]
 # The system's fonts as a fallback for glyphs the built-in fonts lack (CJK, emoji); fontconfig is loaded at run time.
 system-fonts = ["zelazo-text/system-fonts"]
 # Decoders of JPEG and TIFF files for `SharedAssets::replace_file` (PNG is always there).
@@ -71,7 +71,10 @@ zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 # The desktop's settings portal is D-Bus, read only on Linux (`preferences.rs`).
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-lite = { version = "2.7.0", default-features = false, optional = true }
-zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
+libc = "0.2.192"
+wayland-backend = { version = "0.3.17", features = ["client_system"], optional = true }
+wayland-client = { version = "0.31.15", optional = true }
+zbus = { version = "6.8.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = "0.15.1"
@@ -80,6 +83,16 @@ jni-high = { version = "0.2.0", features = ["native-activity"] }
 # Android has no arboard backend; the clipboard feature is a no-op there and copy and paste stay inside the process.
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
+
+# Files with the copy or cut mark on the clipboard (`file_clipboard.rs`), which arboard cannot offer; both already come
+# with arboard there.
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))'.dependencies]
+wl-clipboard-rs = { version = "0.9.5", optional = true }
+x11rb = { version = "0.14.0", optional = true }
+
+# The fake pointer of the X11 drag tests (`file_clipboard/x11_drag.rs`).
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))'.dev-dependencies]
+x11rb = { version = "0.14.0", features = ["xtest"] }
 
 # The browser: the page's size, the clipboard and the input fields (`window/web.rs`).
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -103,7 +116,11 @@ web-sys = { version = "0.3.107", features = [
     "KeyboardEvent",
     "KeyboardEventInit",
     "Location",
+    "Navigator",
     "Node",
+    "Notification",
+    "NotificationOptions",
+    "NotificationPermission",
     "Window",
 ] }
 

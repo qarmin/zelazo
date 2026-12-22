@@ -1,4 +1,5 @@
 mod driven;
+mod frame;
 mod input;
 mod pump;
 mod theme;
@@ -108,6 +109,10 @@ pub struct Runtime<A: App> {
     executor: Box<dyn Executor<A::Msg>>,
     ui: UiStore,
     log: MessageLog<A::Msg>,
+    /// Off in a window nobody debugs: the log holds every message for good, a listing of 100k files with each
+    /// refresh, and its clones keep the application from taking a message's `Arc` back without a copy.
+    keep_log: bool,
+    updates: u64,
     clock: Clock,
     cx: ViewCx,
     platform: Box<dyn Platform>,
@@ -143,24 +148,36 @@ pub struct Runtime<A: App> {
     visible_told: std::collections::BTreeMap<NodeKey, std::ops::Range<usize>>,
     /// The title an update asked the main window to show, until the window took it.
     title: Option<String>,
+    /// An update asked to close the application, until the window did.
+    quit: bool,
     /// The zoom an update asked for, until the window took it (see [`Task::set_zoom`]).
     zoom: Option<f32>,
+    /// What updates asked of the window manager, until the window took them (see [`Task::window`]).
+    window_requests: Vec<crate::WindowRequest>,
     /// A replay feeds the logged messages itself, so the rows in view are not reported again.
     replaying: bool,
+    /// The last update returned `Task::keep_view`.
+    kept_view: bool,
+    /// The view is built after updates that keep it too and compared with the one it had (the harness).
+    kept_check: Option<views::KeptCheck>,
 }
 
 /// Task results applied in one pump: how many, and the last theme they asked for.
 #[derive(Default)]
 struct Delivered {
     count: usize,
+    /// Of them, updates that returned `Task::keep_view` and asked for no theme.
+    kept: usize,
     theme: Option<ThemeChoice>,
 }
 
 impl Delivered {
-    fn add(&mut self, theme: Option<ThemeChoice>) {
+    fn add(&mut self, theme: Option<ThemeChoice>, kept_view: bool) {
         self.count += 1;
         if theme.is_some() {
             self.theme = theme;
+        } else if kept_view {
+            self.kept += 1;
         }
     }
 }
@@ -197,6 +214,8 @@ impl<A: App> Runtime<A> {
             executor,
             ui: UiStore::default(),
             log: MessageLog::default(),
+            keep_log: true,
+            updates: 0,
             clock,
             cx: ViewCx::default(),
             platform: Box::new(MemoryPlatform::default()),
@@ -218,8 +237,12 @@ impl<A: App> Runtime<A> {
             windows: windows::Windows::default(),
             visible_told: std::collections::BTreeMap::new(),
             title: None,
+            quit: false,
             zoom: None,
+            window_requests: Vec::new(),
             replaying,
+            kept_view: false,
+            kept_check: None,
         };
         if replaying {
             runtime.rebuild();
@@ -400,6 +423,23 @@ impl<A: App> Runtime<A> {
         &self.log
     }
 
+    /// Whether messages go to the replayable log (on unless turned off); turning it off forgets the messages kept.
+    pub fn keep_log(&mut self, keep: bool) {
+        self.keep_log = keep;
+        if !keep {
+            self.log = MessageLog::default();
+        }
+    }
+
+    pub fn keeps_log(&self) -> bool {
+        self.keep_log
+    }
+
+    /// Messages the application took in `update` since it started, kept or not in the log.
+    pub fn updates(&self) -> u64 {
+        self.updates
+    }
+
     pub fn clock(&self) -> &Clock {
         &self.clock
     }
@@ -429,6 +469,11 @@ impl<A: App> Runtime<A> {
     /// Sends a message that did not come from a node event (a timer, a test, a command from the control protocol).
     pub fn send(&mut self, msg: A::Msg) {
         self.apply(msg, Source::Direct);
+    }
+
+    /// Whether an update asked to close the application (see [`Task::quit`]) since the last call; the window closes.
+    pub fn take_quit(&mut self) -> bool {
+        std::mem::take(&mut self.quit)
     }
 
     /// The title an update asked for since the last call (see [`Task::set_title`]); the window sets it.

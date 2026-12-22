@@ -69,6 +69,18 @@ pub(crate) fn forced_text_scale() -> Option<TextScale> {
     scale
 }
 
+/// The font size the user chose in the Android settings; read again whenever the app returns, as it can change in the
+/// background (the activity declares `fontScale` among its `configChanges`, so no restart tells the app).
+#[cfg(target_os = "android")]
+pub(crate) fn android_text_scale() -> Option<TextScale> {
+    jni_high::android::device::font_scale().ok().and_then(TextScale::new)
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn android_text_scale() -> Option<TextScale> {
+    None
+}
+
 /// `ZELAZO_REDUCED_MOTION=1` or `0`: the setting forced whatever the system says.
 pub(crate) fn forced_reduced_motion() -> Option<bool> {
     match std::env::var("ZELAZO_REDUCED_MOTION").as_deref() {

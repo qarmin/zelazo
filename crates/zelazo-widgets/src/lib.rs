@@ -1,6 +1,7 @@
 mod button;
 mod chart;
 mod code_editor;
+mod collapsing;
 mod color_picker;
 mod color_square;
 mod date;
@@ -15,11 +16,13 @@ mod dropdown;
 mod editor_input;
 mod ext;
 mod fill;
+mod floating;
 mod icons;
 mod layout;
 mod list;
 mod menu;
 mod menu_bar;
+mod menu_nested;
 mod pager;
 mod picture;
 mod progress;
@@ -46,6 +49,7 @@ mod tree;
 mod tree_state;
 mod virtual_grid;
 mod virtual_list;
+mod window_frame;
 mod zoom;
 
 pub use button::{Button, ButtonKind, button};
@@ -53,6 +57,7 @@ pub use chart::{Bar, Series, bar_chart, line_chart, nice_ticks, tick_label};
 pub use code_editor::{
     CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, CodeEditor, DEFAULT_TAB_WIDTH, Indent, code_editor,
 };
+pub use collapsing::collapsing;
 pub use color_picker::{ColorInput, ColorPickerState, PALETTE, color_picker};
 pub use color_square::{HUE_HEIGHT, SQUARE_HEIGHT, SQUARE_WIDTH, from_hsv, to_hsv};
 pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month, is_leap};
@@ -68,10 +73,12 @@ pub use drawer::{Drawer, DrawerInput, DrawerSide, DrawerState, drawer};
 pub use dropdown::{DropdownInput, DropdownState, dropdown};
 pub use editor_input::{EditorInput, EditorOutcome, apply_input, apply_key, apply_read_only_input, handles_key};
 pub use ext::ElementExt;
-pub use layout::{card, column, grid, group_box, row, separator, spacer};
+pub use floating::{FloatingWindow, FloatingWindows, TITLE_HEIGHT, WindowInput, WindowOptions, floating_windows};
+pub use layout::{card, column, grid, group_box, row, row_wrap, separator, spacer};
 pub use list::{SelectList, select_list};
 pub use menu::{MenuItem, context_menu};
 pub use menu_bar::{Menu, MenuBarInput, MenuBarState, menu_bar};
+pub use menu_nested::{MenuInput, nested_menu};
 pub use pager::{Pager, pager, pager_pages_key};
 pub use picture::picture_box;
 pub use progress::{indeterminate_bar, progress_bar, spinner};
@@ -80,7 +87,7 @@ pub use rich_text::{Span, rich_text};
 pub use row_heights::RowHeights;
 pub use rows::RowBlock;
 pub use selection_band::{Band, selection_band};
-pub use slider::{SLIDER_HEIGHT, Slider, Steps, slider};
+pub use slider::{SLIDER_HEIGHT, Slider, SliderLook, Steps, slider};
 pub use snackbar::{
     SNACKBAR_MAX_WIDTH, Snack, SnackEnd, SnackId, SnackbarInput, SnackbarOutcome, SnackbarTime, Snackbars, snackbar,
 };
@@ -101,4 +108,5 @@ pub use tree::{TreeView, tree_view};
 pub use tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState, flatten_tree, tree_key};
 pub use virtual_grid::{VirtualGrid, virtual_grid};
 pub use virtual_list::{VirtualList, virtual_list};
+pub use window_frame::{FRAME_TITLE_HEIGHT, FrameInput, window_frame};
 pub use zoom::{ZoomInput, ZoomState, ZoomView, zoom_view};

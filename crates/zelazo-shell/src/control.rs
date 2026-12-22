@@ -84,13 +84,13 @@ fn serve_socket(endpoint: &Endpoint, ask: Ask) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    fn a_second_connection_is_answered_while_the_first_stays_open(endpoint: &Endpoint) {
+    fn a_second_connection_is_answered_while_the_first_stays_open(endpoint: &Endpoint) -> std::io::Result<()> {
         let ask: Ask = Arc::new(|line| {
             let (sender, receiver) = mpsc::channel();
             sender.send(Some(format!("echo {line}"))).ok()?;
             Some(receiver)
         });
-        serve(Control::Socket(endpoint.clone()), ask).unwrap();
+        serve(Control::Socket(endpoint.clone()), ask)?;
         let first = endpoint.connect().unwrap();
         let mut second = endpoint.connect().unwrap();
         second.write_all(b"ping\n").unwrap();
@@ -98,21 +98,30 @@ mod tests {
         BufReader::new(&mut second).read_line(&mut answer).unwrap();
         assert_eq!(answer, "echo ping\n");
         drop(first);
+        Ok(())
     }
 
     #[cfg(unix)]
     #[test]
     fn a_second_unix_connection_is_answered_while_the_first_stays_open() {
         let path = std::env::temp_dir().join(format!("zelazo-control-{}.sock", std::process::id()));
-        a_second_connection_is_answered_while_the_first_stays_open(&Endpoint::Unix(path));
+        a_second_connection_is_answered_while_the_first_stays_open(&Endpoint::Unix(path)).unwrap();
     }
 
     #[test]
     fn a_second_tcp_connection_is_answered_while_the_first_stays_open() {
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|probe| probe.local_addr())
-            .unwrap()
-            .port();
-        a_second_connection_is_answered_while_the_first_stays_open(&Endpoint::Tcp(([127, 0, 0, 1], port).into()));
+        // Another process can take the port between probing it and serving on it: try a fresh one.
+        const TRIES: usize = 5;
+        for attempt in 1..=TRIES {
+            let port = std::net::TcpListener::bind("127.0.0.1:0")
+                .and_then(|probe| probe.local_addr())
+                .unwrap()
+                .port();
+            let endpoint = Endpoint::Tcp(([127, 0, 0, 1], port).into());
+            match a_second_connection_is_answered_while_the_first_stays_open(&endpoint) {
+                Err(error) if error.kind() == std::io::ErrorKind::AddrInUse && attempt < TRIES => {}
+                result => return result.unwrap(),
+            }
+        }
     }
 }

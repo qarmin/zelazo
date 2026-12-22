@@ -9,7 +9,8 @@ publish = false
 workspace = true
 
 [dependencies]
-rustc-hash = "2.1.4"
+imagia = { version = "0.4.1", default-features = false, features = ["std"] }
+rustc-hash = "2.1.5"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.157"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
