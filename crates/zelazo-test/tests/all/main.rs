@@ -81,6 +81,7 @@ mod menu_key;
 mod modal_keys;
 mod moved_child;
 mod named_timers;
+mod odd_input;
 mod on_screen_keyboard;
 mod over_window;
 mod overflow_hint;
