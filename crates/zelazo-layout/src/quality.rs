@@ -1,31 +1,43 @@
 //! What is wrong with where a node was placed: content that overflows its box, media with no size.
 
-use std::{collections::BTreeMap, fmt::Write as _};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+};
 
 use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Overflow, Primitive, TextOverflow};
 
-use crate::{engine::Flat, place::Traits, result::NodeLayout};
+use crate::{
+    engine::{Flat, RawBox},
+    place::Traits,
+    result::NodeLayout,
+};
 
 mod reach;
+mod start;
 
 use reach::furthest_out;
 pub(crate) use reach::{Reach, follow_all};
+pub(crate) use start::report_starts;
 
 /// What is wrong with the place of a node, by its index, with what overflowing boxes found under them.
 #[derive(Default)]
 pub(crate) struct Quality {
     pub(crate) found: BTreeMap<usize, Vec<Diagnostic>>,
     pub(crate) reaches: BTreeMap<usize, Reach>,
+    /// The nodes that start before the left or top edge of the box they are in.
+    pub(crate) starting: BTreeSet<usize>,
 }
 
 /// Looks again at the place of the nodes at `indices`; what is wrong with the others stays in `quality`.
 pub(crate) fn check_quality(
     flat: &[Flat<'_>],
-    (nodes, traits): (&[NodeLayout], &[Traits]),
+    (nodes, traits, boxes): (&[NodeLayout], &[Traits], &[RawBox]),
     indices: impl Iterator<Item = usize>,
     quality: &mut Quality,
 ) {
     for index in indices {
+        start::note(&mut quality.starting, index, boxes.get(index));
         let mut found = Vec::new();
         let mut weighed = None;
         if let Some((entry, node)) = flat.get(index).zip(nodes.get(index)).filter(|(_, node)| node.visible) {

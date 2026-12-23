@@ -9,7 +9,7 @@ use zelazo_ir::{Diagnostics, Layer, Marks, NodeKey, NodePath, Splice};
 use crate::{
     engine::{Flat, RawBox},
     place::{Context, Input, Traits, has_range, place},
-    quality::{Quality, check_quality, follow_all},
+    quality::{Quality, check_quality, follow_all, report_starts},
     result::{Layout, LayoutStats, NodeLayout},
 };
 
@@ -85,7 +85,7 @@ pub(crate) fn assemble(
     if let Some((_, quality)) = &recheck {
         check_quality(
             flat,
-            (&placed.nodes, &placed.traits),
+            (&placed.nodes, &placed.traits, boxes),
             quality.iter().copied(),
             &mut placed.quality,
         );
@@ -93,7 +93,7 @@ pub(crate) fn assemble(
         placed.quality = Quality::default();
         check_quality(
             flat,
-            (&placed.nodes, &placed.traits),
+            (&placed.nodes, &placed.traits, boxes),
             0..flat.len(),
             &mut placed.quality,
         );
@@ -101,6 +101,9 @@ pub(crate) fn assemble(
     placed.again = recheck.map(|(moved, _)| moved);
     for found in placed.quality.found.values().flatten() {
         diagnostics.push(found.clone());
+    }
+    for found in report_starts(flat, (&placed.nodes, boxes), &placed.quality) {
+        diagnostics.push(found);
     }
     let layout = Layout::new(
         Arc::clone(&placed.nodes),
