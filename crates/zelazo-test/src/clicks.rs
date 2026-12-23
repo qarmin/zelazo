@@ -164,7 +164,9 @@ impl HarnessCore {
             if self.late_focus.as_ref().is_some_and(|late| late.key == pressed) {
                 return Ok(None);
             }
-            self.drag_text_caret(&pressed, Point { x, y })?;
+            if self.drag_text_caret(&pressed, Point { x, y })? {
+                self.watch_edges(&pressed);
+            }
             return Ok(None);
         }
         let (local_x, local_y, (width, height)) = self.local_and_size(&pressed, Point { x, y })?;
@@ -183,6 +185,7 @@ impl HarnessCore {
         self.dragged = true;
         let sent = self.dispatch(&pressed, &EventData::Drag(drag));
         self.dirty = true;
+        self.watch_edges(&pressed);
         Ok(Some(sent?))
     }
 

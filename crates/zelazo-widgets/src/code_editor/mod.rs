@@ -21,7 +21,7 @@ mod lines;
 mod long;
 mod wrap;
 
-use columns::{Columns, column_x, expand_tabs, place, text_position};
+use columns::{Columns, column_x, expand_tabs, place, shown_whole, text_position};
 use long::LONG_LINE;
 use wrap::{Rows, row_step};
 
@@ -464,9 +464,10 @@ impl<'a> CodeEditor<'a> {
                     scroll,
                     (&drag_map.0, &drag_map.1),
                     left,
-                    (drag.x, drag.y),
+                    shown_whole(&drag),
                 )))
-            });
+            })
+            .drag_scrolls_at_edges();
         match self.reveal {
             Some(request) => editor.scroll_to_point(request, self.scroll.x, self.scroll.y),
             None => editor,

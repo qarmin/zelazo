@@ -264,6 +264,7 @@ impl HarnessCore {
         }
         self.dragged = false;
         self.text_drag = None;
+        self.edge_scroll = None;
         self.late_down = None;
         self.late_focus = None;
         self.press_modifiers = modifiers;
@@ -360,6 +361,7 @@ impl HarnessCore {
     }
 
     pub(crate) fn pointer_up(&mut self, aim: &Aim) -> Result<Option<AnyMsg>, HarnessError> {
+        self.edge_scroll = None;
         if self.release_scroll_bar() {
             return Ok(None);
         }

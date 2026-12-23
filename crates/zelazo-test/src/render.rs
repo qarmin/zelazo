@@ -79,6 +79,7 @@ impl HarnessCore {
             .1
             .into_iter()
             .chain(self.next_flight_ms())
+            .chain(self.next_edge_ms())
             .chain(self.next_overshoot_ms())
             .min()
     }

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use zelazo_app::ScrollOffset;
+use zelazo_app::{DragMove, ScrollOffset};
 use zelazo_behavior::nearest_boundary;
 use zelazo_text_core::Position as TextPosition;
 
@@ -12,6 +12,9 @@ use super::{
     long::LongLine,
     wrap::{Rows, WrappedLine},
 };
+
+/// Enough to be in a row and not at the start of the next one.
+const ROW_INSIDE: f32 = 0.5;
 
 /// Where the columns of a built line are.
 #[derive(Debug)]
@@ -103,6 +106,21 @@ pub(super) fn column_at(columns: Option<&Columns>, row: usize, x: f32) -> usize 
         Some(Columns::Long(line)) => line.column_at(x),
         _ => (x / CODE_CHAR_WIDTH).round().max(0.0) as usize,
     }
+}
+
+/// Where a drag points, moved onto a row and a column that is in view: the caret it leads never makes the editor scroll
+/// by itself, which the drag at the edge does at its own speed.
+pub(super) fn shown_whole(drag: &DragMove) -> (f32, f32) {
+    let (first, last) = (
+        BORDER + CODE_ROW_HEIGHT - ROW_INSIDE,
+        drag.height - BORDER - CODE_ROW_HEIGHT,
+    );
+    let y = if first < last {
+        drag.y.clamp(first, last)
+    } else {
+        drag.y
+    };
+    (drag.x.clamp(0.0, drag.width.max(0.0)), y)
 }
 
 /// The text position under a point given relative to the editor's corner; the nearest column boundary wins, and a

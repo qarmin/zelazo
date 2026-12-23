@@ -58,12 +58,15 @@ pub enum EventKind {
     /// Not an event but a switch next to `Pinch`: the plain wheel zooms the node's pinch listener and the wheel with
     /// Ctrl scrolls it, the other way round than by default. Needs no handler.
     WheelZoom,
+    /// Not an event but a switch next to `Drag`: a drag from the node held near the edge of the box that scrolls it
+    /// scrolls that box. Needs no handler.
+    DragScroll,
     /// The node's number set outright, by an assistive technology or a script and not by the pointer or a key.
     SetValue,
 }
 
 impl EventKind {
-    const ALL: [Self; 28] = [
+    const ALL: [Self; 29] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -91,8 +94,14 @@ impl EventKind {
         Self::NavPress,
         Self::TextMenu,
         Self::WheelZoom,
+        Self::DragScroll,
         Self::SetValue,
     ];
+
+    /// Changes how another event of the node comes about, and is never sent itself.
+    pub const fn is_switch(self) -> bool {
+        matches!(self, Self::WheelZoom | Self::DragScroll)
+    }
 
     const fn bit(self) -> u32 {
         1 << self as u32
@@ -124,6 +133,7 @@ impl EventKinds {
                 | EventKind::Files.bit()
                 | EventKind::Pinch.bit()
                 | EventKind::WheelZoom.bit()
+                | EventKind::DragScroll.bit()
                 | EventKind::Visible.bit()
                 | EventKind::SetValue.bit())
             != 0

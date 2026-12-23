@@ -395,7 +395,11 @@ impl HarnessCore {
     /// cares about, and painting again for each turn of a fast wheel would cost a frame per turn.
     pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
         self.flight = None;
-        self.scroll_chain(Point { x, y }, (dx, dy), false)
+        let moved = self.scroll_chain(Point { x, y }, (dx, dy), false)?;
+        if moved.is_some() {
+            self.repeat_drag()?;
+        }
+        Ok(moved)
     }
 
     /// The innermost box under `point` that can still move by `dx`, `dy` moves; with `panned_only` only a box that

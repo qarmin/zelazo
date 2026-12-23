@@ -153,6 +153,7 @@ impl HarnessCore {
     /// The pointer moved with the button down from a press in a text field: the selection reaches to the point, by
     /// whole words or lines after a double or triple click.
     pub(crate) fn drag_text_caret(&mut self, key: &NodeKey, point: Point) -> Result<bool, HarnessError> {
+        let point = self.on_shown_line(key, point)?;
         let Some(drag) = self.text_drag.clone().filter(|drag| drag.key == *key) else {
             return self.place_text_caret(key, point, true, 1);
         };

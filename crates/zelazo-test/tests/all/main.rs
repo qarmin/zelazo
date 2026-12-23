@@ -40,6 +40,7 @@ mod drag_hover;
 mod drag_value;
 mod drawer;
 mod dropdown;
+mod edge_scroll;
 mod elastic;
 mod enter;
 mod explore;

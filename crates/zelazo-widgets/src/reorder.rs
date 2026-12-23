@@ -175,6 +175,7 @@ pub fn reorder_list<Msg: Clone + Send + Sync + 'static>(
         .named(name.into())
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
+            shrink: 0.0,
             ..LayoutStyle::default()
         })
         .with_children(shown)
@@ -248,6 +249,7 @@ fn grip<Msg: Clone + Send + Sync + 'static>(
                 grabbed: drag.started.then_some(drag.y - drag.dy),
             })
         })
+        .drag_scrolls_at_edges()
         .on_drop({
             let dropped = on_input(ReorderInput::Drop);
             move |_| dropped.clone()

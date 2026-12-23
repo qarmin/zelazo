@@ -462,7 +462,7 @@ impl<Msg: Clone> Element<Msg> {
 fn check<Msg>(root: &Node, handlers: &Handlers<Msg>) -> Diagnostics {
     let mut found = Diagnostics::default();
     root.visit(|node, path| {
-        for kind in node.listens.iter().filter(|kind| *kind != EventKind::WheelZoom) {
+        for kind in node.listens.iter().filter(|kind| !kind.is_switch()) {
             if !handlers.contains_key(&(node.key.clone(), kind)) {
                 let message = format!("the node listens for {kind:?} but the view gives it no message for it");
                 found.push(

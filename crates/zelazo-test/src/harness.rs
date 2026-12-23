@@ -139,6 +139,7 @@ pub struct HarnessCore {
     pub(crate) late_focus: Option<crate::pointer::LateFocus>,
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
+    pub(crate) edge_scroll: Option<crate::edge_scroll::EdgeScroll>,
     /// A box that just stopped moving under the pointer, and until when a tap on it only lands on it.
     pub(crate) calm: Option<crate::pan::Calm>,
     /// Content of an elastic box pulled past its end, or springing back.
@@ -212,6 +213,7 @@ impl HarnessCore {
             late_down: None,
             late_focus: None,
             flight: None,
+            edge_scroll: None,
             calm: None,
             overshoot: None,
             policy: Policy::default(),
@@ -523,6 +525,7 @@ impl HarnessCore {
         if self.flight.is_some() {
             self.fly()?;
         }
+        self.scroll_at_edge()?;
         if self.dirty || self.rendered.is_none() || self.animation_due() {
             self.render_frame()?;
             self.dirty = false;

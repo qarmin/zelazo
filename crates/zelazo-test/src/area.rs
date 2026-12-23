@@ -73,6 +73,36 @@ impl HarnessCore {
         }))
     }
 
+    /// `point` moved onto a line of a scrolled text area that is in view whole: the caret a drag leads there never makes
+    /// the area scroll by itself, which the drag at the edge does at its own speed.
+    pub(crate) fn on_shown_line(&mut self, key: &NodeKey, point: Point) -> Result<Point, HarnessError> {
+        let area = self
+            .runtime
+            .node()
+            .find(key)
+            .filter(|field| field.role == Role::TextArea);
+        let padding = area.map_or_default(|area| area.layout.padding);
+        let line = area
+            .and_then(pointer::first_text)
+            .and_then(|(_, token, _)| self.runtime.theme().typography(&token).ok())
+            .map(|typography| typography.line_height);
+        let layout = self.layout()?;
+        let (Some(line), Some(placed)) = (line, layout.get(key)) else {
+            return Ok(point);
+        };
+        let (first, last) = (
+            placed.rect.y + padding.top + line,
+            placed.rect.bottom() - padding.bottom - line,
+        );
+        if placed.scroll_range().height <= 0.0 || first >= last {
+            return Ok(point);
+        }
+        Ok(Point {
+            y: point.y.clamp(first, last),
+            ..point
+        })
+    }
+
     /// Up or Down in a focused text area: the caret goes to the nearest place of the line above or below, to the
     /// start or the end from the first or the last line; Shift selects.
     pub(crate) fn move_line(&mut self, down: bool, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {

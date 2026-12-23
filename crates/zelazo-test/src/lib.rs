@@ -4,6 +4,7 @@ mod clicks;
 mod clipboard;
 mod clock;
 mod design_lint;
+mod edge_scroll;
 mod error;
 mod explore;
 mod file_drag;
