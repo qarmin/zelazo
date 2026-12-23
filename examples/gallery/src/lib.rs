@@ -23,11 +23,12 @@ use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date, DateInput, DatePickerState,
     DockInput, DockState, DropdownInput, DropdownState, ElementExt, MenuBarInput, MenuBarState, NumberInput,
-    NumberSpec, NumberState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, Span, SpinBoxState, SpinInput, Split,
-    TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput,
-    ZoomState, bar_chart, button, card, checkbox, color_picker, column, combo_box, date_picker, drag_value, dropdown,
-    flatten_tree, group_box, line_chart, link, muted, pager, progress_bar, radio_group, rich_text, row, slider,
-    snackbar, spin_box, spinner, split_view, switch, table, tabs, text_input, time_picker, tree_view, with_tooltip,
+    NumberSpec, NumberState, RangeInput, RangeState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, Span,
+    SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput,
+    TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, card, checkbox, color_picker, column, combo_box,
+    date_picker, drag_value, dropdown, flatten_tree, group_box, line_chart, link, muted, pager, progress_bar,
+    radio_group, range_slider, rich_text, row, slider, snackbar, spin_box, spinner, split_view, switch, table, tabs,
+    text_input, time_picker, tree_view, with_tooltip,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -50,6 +51,7 @@ pub enum Msg {
     Zoomed(NumberInput),
     Name(String),
     Volume(f64),
+    Price(RangeInput),
     Date(DateInput),
     Time(TimeInput),
     Color(ColorInput),
@@ -83,6 +85,7 @@ pub struct Gallery {
     zoomed_spec: NumberSpec,
     pub name: String,
     pub volume: f64,
+    pub price: RangeState,
     pub date: DatePickerState,
     pub time: TimePickerState,
     pub color: ColorPickerState,
@@ -150,6 +153,7 @@ impl Gallery {
             zoomed_spec: NumberSpec::new(0.25..=8.0).step(0.05).suffix(" x"),
             name: String::new(),
             volume: 40.0,
+            price: RangeState::new(20.0, 65.0),
             date: DatePickerState::new(today),
             time: TimePickerState::default(),
             color: ColorPickerState::new(Color::rgb(0, 229, 255)),
@@ -295,6 +299,11 @@ impl Gallery {
                         .width(240.0)
                         .on_change(Msg::Volume),
                     muted("volume-value", format!("{:.0}", self.volume)),
+                    range_slider(cx, "price", "Price", &self.price, 0.0..=100.0)
+                        .thumb_names("Price from", "Price to")
+                        .ticks(10.0)
+                        .build(Msg::Price),
+                    muted("price-value", format!("{:.0} - {:.0}", self.price.low, self.price.high)),
                 ],
             ),
             progress_bar("progress", "Volume", (self.volume / 100.0) as f32),
@@ -555,6 +564,7 @@ impl App for Gallery {
             Msg::Zoomed(input) => drop(self.zoomed.apply(input, &self.zoomed_spec)),
             Msg::Name(name) => self.name = name,
             Msg::Volume(volume) => self.volume = volume,
+            Msg::Price(input) => drop(self.price.apply(input)),
             Msg::Date(input) => drop(self.date.apply(input)),
             Msg::Time(input) => self.time.apply(input),
             Msg::Color(input) => drop(self.color.apply(input)),

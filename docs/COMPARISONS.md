@@ -85,8 +85,8 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | widget | zelazo | egui | iced | gpui-component | Rune kit |
 | --- | --- | --- | --- | --- | --- |
 | button, checkbox, radio, switch | `button`, `checkbox`, `radio`, `switch` | stock | stock (`toggler`); button has no focus ring | stock | stock |
-| slider | `slider` | stock | stock | stock | must write |
-| range slider | no | stock (0.37) | must write | stock | must write |
+| slider | `slider` (upright, logarithmic, ticks, fill from the start, from a value or none, round or bar thumb) | stock (no fill from a value, no ticks) | stock (`slider`, `vertical_slider`; no logarithmic scale) | stock | must write |
+| range slider | `range_slider` (upright, logarithmic, ticks, a least gap; each thumb a Tab stop) | stock (0.37) | must write | stock | must write |
 | spin / number input | `spin_box` (whole numbers), `drag_value` (dragged, stepped or typed, with decimals, a unit and a range) | `DragValue` | must write | stock | must write |
 | text input, password | `text_input` (undo, selection, clipboard, IME only tested with synthetic input) | stock | stock; no focus events | stock (rope based) | stock |
 | text area, large text | `text_area`, `code_editor` (virtualized; `editor_typing` and `editor_5mb` in the benchmarks) | `TextEdit`: slow at 5 MB, 1.2 GiB | `text_editor`: 1.7 GB, 20 s to the first frame, no undo | `Editor` (line numbers, folding, search) | `TextArea`: String, 4.7 s per key at 5 MB |

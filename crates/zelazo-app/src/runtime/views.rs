@@ -285,7 +285,12 @@ impl<A: App> Runtime<A> {
         }
         // A node that cannot take the focus (gone, disabled) leaves it where it is.
         if let Some(key) = self.cx.end_focus_on_show() {
-            drop(self.focus(&key));
+            // Asked while the button is down, it is the press that gives the focus (a thumb of a range slider).
+            drop(if self.ui.pressed.is_some() {
+                self.focus_by_pointer(&key)
+            } else {
+                self.focus(&key)
+            });
         }
         for key in self.cx.end_select_on_show() {
             if let Some(length) = text_length(&self.built.node, &key) {

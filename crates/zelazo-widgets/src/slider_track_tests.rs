@@ -1,0 +1,139 @@
+use super::*;
+
+const STEPS: Steps = Steps {
+    min: 0.0,
+    max: 255.0,
+    step: 5.0,
+    scale: SliderScale::Linear,
+};
+
+fn logarithmic(min: f64, max: f64, step: f64) -> Steps {
+    Steps {
+        min,
+        max,
+        step,
+        scale: SliderScale::Logarithmic { smallest: 1.0 },
+    }
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-9 * b.abs().max(1.0)
+}
+
+#[test]
+fn values_snap_to_steps_inside_the_range() {
+    assert_eq!(STEPS.snap(12.4), 10.0);
+    assert_eq!(STEPS.snap(-3.0), 0.0);
+    assert_eq!(STEPS.snap(300.0), 255.0);
+    assert_eq!(STEPS.snap(f64::NAN), 0.0);
+    assert_eq!(STEPS.fraction(127.5), 0.5);
+    assert_eq!(STEPS.value_at(0.5), 130.0);
+    assert_eq!((STEPS.value_at(-1.0), STEPS.value_at(7.0)), (0.0, 255.0));
+}
+
+#[test]
+fn keys_step_page_and_jump_to_the_ends() {
+    assert_eq!(STEPS.key(Key::Right, 100.0), Some(105.0));
+    assert_eq!(STEPS.key(Key::Down, 0.0), Some(0.0));
+    assert_eq!(STEPS.key(Key::PageUp, 100.0), Some(150.0));
+    assert_eq!(STEPS.key(Key::End, 3.0), Some(255.0));
+    assert_eq!(STEPS.key(Key::Tab, 3.0), None);
+}
+
+#[test]
+fn without_steps_a_key_moves_a_hundredth_of_the_track() {
+    let free = Steps { step: 0.0, ..STEPS };
+    assert_eq!(free.snap(12.4), 12.4);
+    assert!(near(free.key(Key::Right, 0.0).unwrap(), 2.55));
+    assert!(near(free.key(Key::PageDown, 255.0).unwrap(), 229.5));
+}
+
+#[test]
+fn every_decade_of_a_logarithmic_range_is_as_long() {
+    let steps = logarithmic(1.0, 10_000.0, 0.0);
+    for (value, fraction) in [(1.0, 0.0), (10.0, 0.25), (100.0, 0.5), (10_000.0, 1.0)] {
+        assert!(near(steps.fraction(value), fraction), "{value}");
+        assert!(near(steps.value_at(fraction), value), "{value}");
+    }
+    let below_zero = logarithmic(-10_000.0, -1.0, 0.0);
+    assert!(near(below_zero.fraction(-100.0), 0.5));
+    assert!(near(below_zero.value_at(0.25), -1000.0));
+}
+
+#[test]
+fn a_logarithmic_range_around_zero_is_even_there_and_the_same_on_both_sides() {
+    let steps = logarithmic(-1000.0, 1000.0, 0.0);
+    assert!(near(steps.fraction(0.0), 0.5));
+    assert!(near(steps.fraction(10.0) + steps.fraction(-10.0), 1.0));
+    for value in [-1000.0, -31.0, -0.5, 0.0, 0.25, 7.0, 999.0] {
+        assert!(near(steps.value_at(steps.fraction(value)), value), "{value}");
+    }
+    let odd = Steps {
+        scale: SliderScale::Logarithmic { smallest: f64::NAN },
+        ..steps
+    };
+    assert!(odd.fraction(10.0).is_finite());
+}
+
+#[test]
+fn a_key_on_a_logarithmic_scale_grows_with_the_value_and_always_moves() {
+    let steps = logarithmic(1.0, 1_000_000.0, 1.0);
+    assert_eq!(
+        steps.key(Key::Right, 1.0),
+        Some(2.0),
+        "a step where a hundredth of the track is less"
+    );
+    let up = steps.key(Key::Right, 100_000.0).unwrap();
+    assert!((114_000.0..116_000.0).contains(&up), "{up}");
+    assert_eq!(steps.key(Key::Left, 1.0), Some(1.0));
+    assert_eq!(steps.key(Key::PageUp, 900_000.0), Some(1_000_000.0));
+}
+
+#[test]
+fn an_empty_or_turned_range_stays_at_its_start() {
+    for (min, max) in [(5.0, 5.0), (9.0, 2.0)] {
+        for scale in [SliderScale::Linear, SliderScale::Logarithmic { smallest: 1.0 }] {
+            let steps = Steps {
+                min,
+                max,
+                step: 1.0,
+                scale,
+            };
+            assert_eq!((steps.fraction(7.0), steps.value_at(0.5)), (0.0, min));
+            assert_eq!(steps.key(Key::Right, min), Some(min));
+        }
+    }
+}
+
+#[test]
+fn the_start_of_an_upright_track_is_its_bottom() {
+    let flat = Track {
+        length: 116.0,
+        thumb: 16.0,
+        thickness: 4.0,
+        vertical: false,
+        shape: ThumbShape::Circle,
+    };
+    let upright = Track { vertical: true, ..flat };
+    assert_eq!((flat.fraction_at(8.0, 0.0), flat.fraction_at(108.0, 0.0)), (0.0, 1.0));
+    assert_eq!(
+        (upright.fraction_at(0.0, 108.0), upright.fraction_at(0.0, 8.0)),
+        (0.0, 1.0)
+    );
+    assert_eq!(flat.center(0.5), 58.0);
+}
+
+#[test]
+fn ticks_stand_on_multiples_and_not_in_a_gray_bar() {
+    let track = Track {
+        length: 116.0,
+        thumb: 16.0,
+        thickness: 4.0,
+        vertical: false,
+        shape: ThumbShape::Circle,
+    };
+    let count = |every: f64| track.ticks::<()>("s", STEPS, every).len();
+    assert_eq!(count(50.0), 6);
+    assert_eq!(count(1.0), 0, "255 lines on 100 pixels");
+    assert_eq!((count(0.0), count(-5.0), count(f64::NAN)), (0, 0, 0));
+}

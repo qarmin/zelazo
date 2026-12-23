@@ -1,0 +1,348 @@
+//! A stretch of a range picked with two thumbs on one track, as egui's `RangeSlider` and Qt Quick's.
+
+use std::{ops::RangeInclusive, sync::Arc};
+
+use zelazo_app::{Element, ViewCx};
+use zelazo_ir::{LayoutStyle, NodeKey, Role, State, Value, tokens::color};
+
+use crate::{
+    slider::{DEFAULT_LENGTH, as_part},
+    slider_track::{SliderScale, Steps, THUMB, TRACK, ThumbShape, Track},
+};
+
+/// One of the two thumbs of a [`range_slider`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RangeEnd {
+    Low,
+    High,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RangeInput {
+    /// The button went down on the track: the nearer thumb came under the pointer and follows it.
+    Press(RangeEnd, f64),
+    /// A drag or a key moved a thumb there; it is inside the range and does not pass the other one.
+    Move(RangeEnd, f64),
+    Release,
+}
+
+/// The two values of a [`range_slider`] and which thumb the pointer holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RangeState {
+    pub low: f64,
+    pub high: f64,
+    held: Option<RangeEnd>,
+}
+
+impl RangeState {
+    pub fn new(low: f64, high: f64) -> Self {
+        Self {
+            low,
+            high: high.max(low),
+            held: None,
+        }
+    }
+
+    /// Whether the pointer holds a thumb now: work that takes long can wait for the release.
+    pub fn is_dragging(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// Takes an input; returns both values when one of them changed.
+    pub fn apply(&mut self, input: RangeInput) -> Option<(f64, f64)> {
+        let (end, value) = match input {
+            RangeInput::Press(end, value) => {
+                self.held = Some(end);
+                (end, value)
+            }
+            RangeInput::Move(end, value) => (end, value),
+            RangeInput::Release => {
+                self.held = None;
+                return None;
+            }
+        };
+        let place = match end {
+            RangeEnd::Low => &mut self.low,
+            RangeEnd::High => &mut self.high,
+        };
+        let changed = place.to_bits() != value.to_bits();
+        *place = value;
+        changed.then_some((self.low, self.high))
+    }
+}
+
+pub struct RangeSlider<'a> {
+    cx: &'a ViewCx,
+    key: &'a str,
+    name: String,
+    thumb_names: Option<(String, String)>,
+    state: RangeState,
+    steps: Steps,
+    least_gap: f64,
+    length: f32,
+    vertical: bool,
+    ticks: Option<f64>,
+    thumb: ThumbShape,
+    disabled: bool,
+}
+
+/// A track with two thumbs, the stretch between them filled. A press takes the nearer thumb, which stops at the other
+/// one; each thumb is a Tab stop (`<key>-low`, `<key>-high`) and moves by the keys of a [`crate::slider`].
+pub fn range_slider<'a>(
+    cx: &'a ViewCx,
+    key: &'a str,
+    name: impl Into<String>,
+    state: &RangeState,
+    range: RangeInclusive<f64>,
+) -> RangeSlider<'a> {
+    RangeSlider {
+        cx,
+        key,
+        name: name.into(),
+        thumb_names: None,
+        state: *state,
+        steps: Steps {
+            min: *range.start(),
+            max: *range.end(),
+            step: 1.0,
+            scale: SliderScale::Linear,
+        },
+        least_gap: 0.0,
+        length: DEFAULT_LENGTH,
+        vertical: false,
+        ticks: None,
+        thumb: ThumbShape::default(),
+        disabled: false,
+    }
+}
+
+impl RangeSlider<'_> {
+    /// What a screen reader calls each thumb ("Price from", "Price to"); both have the name of the slider otherwise.
+    #[must_use]
+    pub fn thumb_names(mut self, low: impl Into<String>, high: impl Into<String>) -> Self {
+        self.thumb_names = Some((low.into(), high.into()));
+        self
+    }
+
+    /// As [`crate::Slider::step`].
+    #[must_use]
+    pub fn step(mut self, step: f64) -> Self {
+        self.steps.step = step;
+        self
+    }
+
+    /// How near the thumbs come to each other; 0 by default, where they meet.
+    #[must_use]
+    pub fn least_gap(mut self, gap: f64) -> Self {
+        self.least_gap = gap.max(0.0);
+        self
+    }
+
+    #[must_use]
+    pub fn width(mut self, width: f32) -> Self {
+        self.length = width;
+        self.vertical = false;
+        self
+    }
+
+    /// As [`crate::Slider::vertical`].
+    #[must_use]
+    pub fn vertical(mut self, height: f32) -> Self {
+        self.length = height;
+        self.vertical = true;
+        self
+    }
+
+    /// As [`crate::Slider::logarithmic`].
+    #[must_use]
+    pub fn logarithmic(mut self, smallest: f64) -> Self {
+        self.steps.scale = SliderScale::Logarithmic { smallest };
+        self
+    }
+
+    /// As [`crate::Slider::ticks`].
+    #[must_use]
+    pub fn ticks(mut self, every: f64) -> Self {
+        self.ticks = Some(every);
+        self
+    }
+
+    #[must_use]
+    pub fn thumb(mut self, shape: ThumbShape) -> Self {
+        self.thumb = shape;
+        self
+    }
+
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Finishes the widget; every press, drag and key sends `on_input`, which the application gives to
+    /// [`RangeState::apply`].
+    pub fn build<Msg: 'static>(self, on_input: impl Fn(RangeInput) -> Msg + Send + Sync + 'static) -> Element<Msg> {
+        let on_input: Arc<dyn Fn(RangeInput) -> Msg + Send + Sync> = Arc::new(on_input);
+        let track = Track {
+            length: self.length,
+            thumb: THUMB,
+            thickness: TRACK,
+            vertical: self.vertical,
+            shape: self.thumb,
+        };
+        let thumbs = Thumbs {
+            low: self.steps.snap(self.state.low),
+            high: self.steps.snap(self.state.high),
+            least_gap: self.least_gap,
+            steps: self.steps,
+        };
+        if let Some(held) = self.state.held {
+            self.cx.focus_on_show(self.thumb_key(held).as_str());
+        }
+        let held = self.state.held;
+        let focused = self.focused_end();
+        let (pressed, dragged, keyed) = (Arc::clone(&on_input), Arc::clone(&on_input), Arc::clone(&on_input));
+        let (low, high) = (self.steps.fraction(thumbs.low), self.steps.fraction(thumbs.high));
+        let (track_color, fill_color) = if self.disabled {
+            (color::BORDER, color::ON_SURFACE_MUTED)
+        } else {
+            (color::BORDER, color::ACCENT)
+        };
+        let ticks = self
+            .ticks
+            .map_or_else(Vec::new, |every| track.ticks(self.key, self.steps, every));
+        Element::new(self.key, Role::Group)
+            .named(self.name.clone())
+            .state(State {
+                disabled: self.disabled,
+                ..State::default()
+            })
+            .layout(LayoutStyle {
+                size: track.size(),
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            })
+            // The thumbs are the Tab stops.
+            .keeps_focus()
+            .on_pointer_down(move |press| {
+                let at = track.fraction_at(press.x, press.y);
+                let end = thumbs.nearest(at);
+                pressed(RangeInput::Press(end, thumbs.bounded(end, thumbs.steps.value_at(at))))
+            })
+            .on_drag(move |drag| {
+                let at = track.fraction_at(drag.x, drag.y);
+                let end = held.unwrap_or_else(|| thumbs.nearest(at));
+                dragged(RangeInput::Move(end, thumbs.bounded(end, thumbs.steps.value_at(at))))
+            })
+            .on_pointer_up(on_input(RangeInput::Release))
+            // Here and not on the thumbs: a node that hears keys takes the pointer too, and a drag has to start on
+            // the track, which stays in place. A key nobody takes goes up from the thumb.
+            .on_key(move |key, _| {
+                let end = focused?;
+                let value = thumbs.steps.key(key, thumbs.value(end))?;
+                Some(keyed(RangeInput::Move(end, thumbs.bounded(end, value))))
+            })
+            .with_children(ticks)
+            .child(track.line(NodeKey::joined(self.key, "-track"), 0.0, self.length, track_color))
+            .child(
+                track
+                    .line(
+                        NodeKey::joined(self.key, "-fill"),
+                        track.center(low),
+                        track.center(high),
+                        fill_color,
+                    )
+                    .map_node(as_part),
+            )
+            .child(self.thumb_element(RangeEnd::Low, &track, thumbs))
+            .child(self.thumb_element(RangeEnd::High, &track, thumbs))
+    }
+
+    fn thumb_key(&self, end: RangeEnd) -> NodeKey {
+        NodeKey::joined(
+            self.key,
+            match end {
+                RangeEnd::Low => "-low",
+                RangeEnd::High => "-high",
+            },
+        )
+    }
+
+    fn focused_end(&self) -> Option<RangeEnd> {
+        let focused = self.cx.focused()?.key;
+        [RangeEnd::Low, RangeEnd::High]
+            .into_iter()
+            .find(|&end| self.thumb_key(end).as_str() == focused)
+    }
+
+    fn thumb_name(&self, end: RangeEnd) -> String {
+        match (&self.thumb_names, end) {
+            (Some((low, _)), RangeEnd::Low) => low.clone(),
+            (Some((_, high)), RangeEnd::High) => high.clone(),
+            (None, _) => self.name.clone(),
+        }
+    }
+
+    fn thumb_element<Msg: 'static>(&self, end: RangeEnd, track: &Track, thumbs: Thumbs) -> Element<Msg> {
+        let value = thumbs.value(end);
+        let thumb_color = if self.disabled {
+            color::ON_SURFACE_MUTED
+        } else {
+            color::ACCENT
+        };
+        track
+            .thumb(self.thumb_key(end), thumbs.steps.fraction(value), thumb_color)
+            .map_node(|mut node| {
+                node.role = Role::Slider;
+                as_part(node)
+            })
+            .named(self.thumb_name(end))
+            .state(State {
+                value: Some(Value::Number(value)),
+                disabled: self.disabled,
+                ..State::default()
+            })
+    }
+}
+
+/// Both thumbs as they are drawn, and what keeps one from passing the other.
+#[derive(Clone, Copy)]
+struct Thumbs {
+    low: f64,
+    high: f64,
+    least_gap: f64,
+    steps: Steps,
+}
+
+impl Thumbs {
+    fn value(&self, end: RangeEnd) -> f64 {
+        match end {
+            RangeEnd::Low => self.low,
+            RangeEnd::High => self.high,
+        }
+    }
+
+    /// The thumb nearer to `fraction` of the track; of two in one place the one that goes that way.
+    fn nearest(&self, fraction: f64) -> RangeEnd {
+        let (low, high) = (self.steps.fraction(self.low), self.steps.fraction(self.high));
+        let middle = f64::midpoint(low, high);
+        // Two thumbs at the very end are parted only by the low one.
+        if fraction < middle || low >= 1.0 {
+            RangeEnd::Low
+        } else {
+            RangeEnd::High
+        }
+    }
+
+    /// `value` for the thumb `end`, stopped by the other thumb; an end of the range wins over the gap.
+    fn bounded(&self, end: RangeEnd, value: f64) -> f64 {
+        match end {
+            RangeEnd::Low => value.min(self.high - self.least_gap).max(self.steps.min),
+            RangeEnd::High => value.max(self.low + self.least_gap).min(self.steps.max),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "range_slider_tests.rs"]
+mod tests;

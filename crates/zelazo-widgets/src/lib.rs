@@ -31,11 +31,13 @@ mod pager;
 mod picture;
 mod progress;
 mod radio;
+mod range_slider;
 mod rich_text;
 mod row_heights;
 mod rows;
 mod selection_band;
 mod slider;
+mod slider_track;
 mod snackbar;
 mod spin_box;
 mod split;
@@ -91,11 +93,13 @@ pub use pager::{Pager, pager, pager_pages_key};
 pub use picture::picture_box;
 pub use progress::{indeterminate_bar, progress_bar, spinner};
 pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
+pub use range_slider::{RangeEnd, RangeInput, RangeSlider, RangeState, range_slider};
 pub use rich_text::{Span, rich_text};
 pub use row_heights::RowHeights;
 pub use rows::RowBlock;
 pub use selection_band::{Band, selection_band};
-pub use slider::{SLIDER_HEIGHT, Slider, SliderLook, Steps, slider};
+pub use slider::{Slider, SliderFill, SliderLook, slider};
+pub use slider_track::{SLIDER_HEIGHT, SliderScale, Steps, ThumbShape};
 pub use snackbar::{
     SNACKBAR_MAX_WIDTH, Snack, SnackEnd, SnackId, SnackbarInput, SnackbarOutcome, SnackbarTime, Snackbars, snackbar,
 };

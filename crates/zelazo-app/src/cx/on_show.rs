@@ -46,7 +46,7 @@ fn end_on_show(asked: &Mutex<OnShow>) -> Vec<NodeKey> {
 impl ViewCx {
     /// Moves the keyboard focus to the node with this key on the first build that asks for it, as an HTML
     /// `autofocus` or a dialog that focuses its first field: the field of a dialog that opens, the selected date of a
-    /// calendar. A build that stops asking forgets the key, so the next one that asks moves the focus again.
+    /// calendar. The ring shows, unless a button is down just then. A build that stops asking forgets the key, so the next one that asks moves the focus again.
     pub fn focus_on_show(&self, key: &str) {
         self.reads.fetch_add(1, Ordering::Relaxed);
         ask_on_show(&self.focus_on_show, key);

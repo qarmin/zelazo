@@ -99,6 +99,7 @@ mod selected_text;
 mod selector_at;
 mod shortcuts;
 mod side_buttons;
+mod sliders;
 mod snackbar;
 mod spin;
 mod spin_box;

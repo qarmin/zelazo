@@ -3,8 +3,8 @@ use zelazo_ir::{Dimension, Effects, LayoutStyle, Size, Style};
 use zelazo_theme::Color;
 use zelazo_widgets::{
     ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState,
-    button, checkbox, color_picker, column, drag_value, dropdown, hyperlink, label, link, muted, progress_bar,
-    radio_group, row_wrap, separator, slider, spinner, text_input, with_tooltip,
+    RangeInput, RangeState, button, checkbox, color_picker, column, drag_value, dropdown, hyperlink, label, link,
+    muted, progress_bar, radio_group, range_slider, row_wrap, separator, slider, spinner, text_input, with_tooltip,
 };
 
 const EGUI_URL: &str = "https://github.com/emilk/egui";
@@ -25,8 +25,7 @@ pub enum Msg {
     Choice(DropdownInput),
     Scalar(f64),
     Number(NumberInput),
-    RangeLow(f64),
-    RangeHigh(f64),
+    Range(RangeInput),
     Color(ColorInput),
     Visible(bool),
     Enabled(bool),
@@ -42,7 +41,7 @@ pub struct State {
     radio: usize,
     choice: DropdownState,
     scalar: NumberState,
-    range: (f64, f64),
+    range: RangeState,
     text: String,
     color: ColorPickerState,
     expanded: bool,
@@ -61,7 +60,7 @@ impl Default for State {
                 ..DropdownState::default()
             },
             scalar: NumberState::new(42.0),
-            range: (90.0, 250.0),
+            range: RangeState::new(90.0, 250.0),
             text: String::new(),
             color: ColorPickerState::new(Color::rgb(173, 216, 230)),
             expanded: false,
@@ -91,8 +90,7 @@ impl State {
             }
             Msg::Scalar(value) => self.scalar.value = value,
             Msg::Number(input) => drop(self.scalar.apply(input, &degrees())),
-            Msg::RangeLow(value) => self.range.0 = value.min(self.range.1),
-            Msg::RangeHigh(value) => self.range.1 = value.max(self.range.0),
+            Msg::Range(input) => drop(self.range.apply(input)),
             Msg::Color(input) => drop(self.color.apply(input)),
             Msg::Visible(visible) => self.visible = visible,
             Msg::Enabled(enabled) => self.enabled = enabled,
@@ -178,14 +176,13 @@ impl State {
                     "wg-range-row",
                     Space::Sm,
                     [
-                        slider("wg-range-low", "Range start", self.range.0, DEGREES)
-                            .width(120.0)
+                        range_slider(cx, "wg-range", "RangeSlider", &self.range, DEGREES)
                             .disabled(!enabled)
-                            .on_change(Msg::RangeLow),
-                        slider("wg-range-high", "Range end", self.range.1, DEGREES)
-                            .width(120.0)
-                            .disabled(!enabled)
-                            .on_change(Msg::RangeHigh),
+                            .build(Msg::Range),
+                        muted(
+                            "wg-range-value",
+                            format!("{:.0}\u{b0} - {:.0}\u{b0}", self.range.low, self.range.high),
+                        ),
                     ],
                 ),
             ),

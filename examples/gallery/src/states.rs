@@ -6,8 +6,9 @@ use zelazo_ir::{Align, Dimension, LayoutStyle, Shown, Size};
 use zelazo_theme::Color;
 use zelazo_widgets::{
     ButtonKind, ColorPickerState, ComboOptions, ComboState, Date, DropdownState, ElementExt, NumberInput, NumberSpec,
-    NumberState, SpinBoxState, TableColumn, TreeRow, button, checkbox, color_picker, column, combo_box, date_picker,
-    drag_value, dropdown, muted, radio, row, slider, spin_box, switch, table, tabs, text_area, text_input, tree_view,
+    NumberState, RangeState, SpinBoxState, TableColumn, TreeRow, button, checkbox, color_picker, column, combo_box,
+    date_picker, drag_value, dropdown, muted, radio, range_slider, row, slider, spin_box, switch, table, tabs,
+    text_area, text_input, tree_view,
 };
 
 use crate::Msg;
@@ -61,6 +62,7 @@ enum Control {
     Area(&'static str),
     Dropdown,
     Combo,
+    Range,
     Tabs,
     ClosableTabs,
     Table,
@@ -97,11 +99,12 @@ const ROWS: [Row; 15] = [
     ("empty", "Text field, empty", Control::Field("")),
 ];
 
-const MORE_ROWS: [Row; 8] = [
+const MORE_ROWS: [Row; 9] = [
     ("area", "Text area", Control::Area("Two lines\nof text")),
     ("area-empty", "Text area, empty", Control::Area("")),
     ("dropdown", "Dropdown", Control::Dropdown),
     ("combo", "Combo box", Control::Combo),
+    ("range", "Range slider", Control::Range),
     ("tabs", "Tabs", Control::Tabs),
     ("closable-tabs", "Closable tab", Control::ClosableTabs),
     ("table", "Table, row 2 selected", Control::Table),
@@ -199,6 +202,10 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
         .disabled(disabled)
         .invalid(invalid)
         .build(|_| Msg::Shown),
+        Control::Range => range_slider(cx, key, "Range", &RangeState::new(20.0, 60.0), 0.0..=100.0)
+            .width(CELL_WIDTH - 24.0)
+            .disabled(disabled)
+            .build(|_| Msg::Shown),
         Control::Tabs => tabs(cx, key, ["A", "B"], 0)
             .disabled(disabled)
             .on_select(Element::container(format!("{key}-content")), |_| Msg::Shown),
@@ -247,7 +254,7 @@ pub fn page(cx: &ViewCx) -> Vec<Element<Msg>> {
     states_table(cx, &ROWS, Space::Sm)
 }
 
-/// The More states page: the text area, the dropdown, the combo box, tabs (also with a close button), a table and a tree, which do not fit under the rest.
+/// The More states page: the text area, the dropdown, the combo box, the range slider, tabs (also with a close button), a table and a tree, which do not fit under the rest.
 pub fn more(cx: &ViewCx) -> Vec<Element<Msg>> {
     states_table(cx, &MORE_ROWS, Space::Xs)
 }

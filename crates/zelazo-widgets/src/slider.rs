@@ -1,16 +1,17 @@
 use std::{ops::RangeInclusive, sync::Arc};
 
-use zelazo_app::{Element, EventData, Handler, Key};
+use zelazo_app::{Element, EventData, Handler};
 use zelazo_ir::{
-    Dimension, Edges, EventKind, LayoutStyle, NodeKey, Position, Role, Size, State, Value,
+    EventKind, LayoutStyle, NodeKey, Role, State, Value,
     tokens::{color, radius},
 };
 
-use crate::style::{boxed, focus_frame};
+use crate::{
+    slider_track::{SliderScale, Steps, THUMB, TRACK, ThumbShape, Track},
+    style::focus_frame,
+};
 
-pub const SLIDER_HEIGHT: f32 = 24.0;
-const THUMB: f32 = 16.0;
-const TRACK: f32 = 4.0;
+pub(crate) const DEFAULT_LENGTH: f32 = 200.0;
 
 /// How a slider is drawn when the theme's accent and border colors and the default sizes are not what the design asks for.
 /// Colors are tokens (`color.slider_fill`); the thumb size also moves where the track starts and ends: the track runs
@@ -24,14 +25,29 @@ pub struct SliderLook {
     pub track_height: f32,
 }
 
+/// The part of the track in the fill color.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum SliderFill {
+    /// From the start of the range to the thumb.
+    #[default]
+    FromStart,
+    /// From this value to the thumb, on either side of it: a balance or a correction around 0.
+    From(f64),
+    /// None: the slider is a place on a scale, not an amount.
+    None,
+}
+
 /// A value picked along a track: a press or a drag puts it under the pointer, the keys step it. One focus target.
 pub struct Slider {
     key: String,
     name: String,
     value: f64,
-    range: RangeInclusive<f64>,
-    step: f64,
-    width: f32,
+    steps: Steps,
+    length: f32,
+    vertical: bool,
+    fill: SliderFill,
+    ticks: Option<f64>,
+    thumb: ThumbShape,
     disabled: bool,
     look: Option<SliderLook>,
 }
@@ -41,71 +57,71 @@ pub fn slider(key: impl Into<String>, name: impl Into<String>, value: f64, range
         key: key.into(),
         name: name.into(),
         value,
-        range,
-        step: 1.0,
-        width: 200.0,
+        steps: Steps {
+            min: *range.start(),
+            max: *range.end(),
+            step: 1.0,
+            scale: SliderScale::Linear,
+        },
+        length: DEFAULT_LENGTH,
+        vertical: false,
+        fill: SliderFill::default(),
+        ticks: None,
+        thumb: ThumbShape::default(),
         disabled: false,
         look: None,
     }
 }
 
-/// The values a slider moves between: steps of `step` from the start of the range, never outside it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Steps {
-    pub min: f64,
-    pub max: f64,
-    pub step: f64,
-}
-
-impl Steps {
-    pub fn snap(self, value: f64) -> f64 {
-        if !value.is_finite() {
-            return self.min;
-        }
-        let snapped = if self.step > 0.0 {
-            self.min + ((value - self.min) / self.step).round() * self.step
-        } else {
-            value
-        };
-        snapped.clamp(self.min, self.max.max(self.min))
-    }
-
-    /// Where `value` sits along the range, 0 to 1.
-    pub fn fraction(self, value: f64) -> f64 {
-        let span = self.max - self.min;
-        if span > 0.0 {
-            ((value - self.min) / span).clamp(0.0, 1.0)
-        } else {
-            0.0
-        }
-    }
-
-    /// The new value for a key, or `None` for keys a slider leaves alone.
-    pub fn key(self, key: Key, value: f64) -> Option<f64> {
-        let page = self.step * 10.0;
-        Some(self.snap(match key {
-            Key::Left | Key::Down => value - self.step,
-            Key::Right | Key::Up => value + self.step,
-            Key::PageDown => value - page,
-            Key::PageUp => value + page,
-            Key::Home => self.min,
-            Key::End => self.max,
-            _ => return None,
-        }))
-    }
-}
-
 impl Slider {
+    /// The values are multiples of `step` from the start of the range (1 by default); 0 takes every value.
     #[must_use]
     pub fn step(mut self, step: f64) -> Self {
-        self.step = step;
+        self.steps.step = step;
         self
     }
 
     /// The width of the track; the slider maps pointer positions along it.
     #[must_use]
     pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+        self.length = width;
+        self.vertical = false;
+        self
+    }
+
+    /// Stands upright, `height` high, with the start of the range at the bottom.
+    #[must_use]
+    pub fn vertical(mut self, height: f32) -> Self {
+        self.length = height;
+        self.vertical = true;
+        self
+    }
+
+    /// Every decade takes the same room on the track: a frequency, a zoom, a size from bytes to gigabytes. `smallest`
+    /// matters where the range holds 0, which has no logarithm: values below it in size are spread evenly.
+    #[must_use]
+    pub fn logarithmic(mut self, smallest: f64) -> Self {
+        self.steps.scale = SliderScale::Logarithmic { smallest };
+        self
+    }
+
+    #[must_use]
+    pub fn fill(mut self, fill: SliderFill) -> Self {
+        self.fill = fill;
+        self
+    }
+
+    /// A line across the track at every multiple of `every` from the start of the range; none where they would stand
+    /// closer than 4 px.
+    #[must_use]
+    pub fn ticks(mut self, every: f64) -> Self {
+        self.ticks = Some(every);
+        self
+    }
+
+    #[must_use]
+    pub fn thumb(mut self, shape: ThumbShape) -> Self {
+        self.thumb = shape;
         self
     }
 
@@ -122,41 +138,57 @@ impl Slider {
         self
     }
 
-    fn steps(&self) -> Steps {
-        Steps {
-            min: *self.range.start(),
-            max: *self.range.end(),
-            step: self.step,
+    /// The ends of the filled stretch, `None` without a fill.
+    fn filled(&self, track: &Track, track_start: f32, thumb: f64) -> Option<(f32, f32)> {
+        let end = track.center(thumb);
+        match self.fill {
+            SliderFill::FromStart => Some((track_start, end)),
+            SliderFill::From(origin) => {
+                let start = track.center(self.steps.fraction(origin));
+                Some((start.min(end), start.max(end)))
+            }
+            SliderFill::None => None,
         }
     }
 
     pub fn on_change<Msg: 'static>(self, map: impl Fn(f64) -> Msg + Send + Sync + 'static) -> Element<Msg> {
-        let steps = self.steps();
+        let steps = self.steps;
         let value = steps.snap(self.value);
-        let thumb_size = self.look.map_or(THUMB, |look| look.thumb_size);
-        let track_height = self.look.map_or(TRACK, |look| look.track_height);
-        let travel = (self.width - thumb_size).max(1.0);
-        let left = steps.fraction(value) as f32 * travel;
-        let at =
-            move |x: f32| steps.snap(steps.min + f64::from((x - thumb_size / 2.0) / travel) * (steps.max - steps.min));
+        let track = Track {
+            length: self.length,
+            thumb: self.look.map_or(THUMB, |look| look.thumb_size),
+            thickness: self.look.map_or(TRACK, |look| look.track_height),
+            vertical: self.vertical,
+            shape: self.thumb,
+        };
+        let at = move |x: f32, y: f32| steps.value_at(track.fraction_at(x, y));
         // One closure for the three events, so a slider costs one allocation for its messages and not one each.
         let handler: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> =
             Arc::new(move |data: &EventData| match data {
-                EventData::PointerDown(press) => Some(map(at(press.x))),
-                EventData::Drag(drag) => Some(map(at(drag.x))),
+                EventData::PointerDown(press) => Some(map(at(press.x, press.y))),
+                EventData::Drag(drag) => Some(map(at(drag.x, drag.y))),
                 EventData::Key { key, .. } => steps.key(*key, value).map(&map),
                 _ => None,
             });
-        let (track, fill, thumb) = match (self.disabled, self.look) {
+        let (track_color, fill_color, thumb_color) = match (self.disabled, self.look) {
             (true, _) => (color::BORDER, color::BORDER, color::ON_SURFACE_MUTED),
             (false, Some(look)) => (look.track, look.fill, look.thumb),
             (false, None) => (color::BORDER, color::ACCENT, color::ACCENT),
         };
-        let (track_start, track_width) = if self.look.is_some() {
-            (thumb_size / 2.0, travel)
+        let (track_start, track_end) = if self.look.is_some() {
+            (track.center(0.0), track.center(1.0))
         } else {
-            (0.0, self.width)
+            (0.0, self.length)
         };
+        let fraction = steps.fraction(value);
+        let ticks = self
+            .ticks
+            .map_or_else(Vec::new, |every| track.ticks(&self.key, steps, every));
+        let fill = self.filled(&track, track_start, fraction).map(|(start, end)| {
+            track
+                .line(NodeKey::joined(&self.key, "-fill"), start, end, fill_color)
+                .map_node(as_part)
+        });
         Element::new(self.key.as_str(), Role::Slider)
             .named(self.name)
             .state(State {
@@ -165,10 +197,7 @@ impl Slider {
                 ..State::default()
             })
             .layout(LayoutStyle {
-                size: Size {
-                    width: Dimension::Px(self.width),
-                    height: Dimension::Px(SLIDER_HEIGHT),
-                },
+                size: track.size(),
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
@@ -176,70 +205,28 @@ impl Slider {
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::PointerDown)
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Drag)
             .on_event(Handler::Map(handler), EventKind::Key)
-            .with_children([
-                part(
-                    NodeKey::joined(&self.key, "-track"),
-                    track_start,
-                    track_width,
-                    track_height,
-                )
-                .style(boxed(track, None, radius::FULL)),
-                part(
-                    NodeKey::joined(&self.key, "-fill"),
-                    track_start,
-                    left + thumb_size / 2.0 - track_start,
-                    track_height,
-                )
-                .style(boxed(fill, None, radius::FULL).part()),
-                part(NodeKey::joined(&self.key, "-thumb"), left, thumb_size, thumb_size)
-                    .style(boxed(thumb, None, radius::FULL).part()),
-            ])
+            .with_children(ticks)
+            .child(track.line(
+                NodeKey::joined(&self.key, "-track"),
+                track_start,
+                track_end,
+                track_color,
+            ))
+            .with_children(fill)
+            .child(
+                track
+                    .thumb(NodeKey::joined(&self.key, "-thumb"), fraction, thumb_color)
+                    .map_node(as_part),
+            )
     }
 }
 
-/// A piece of the slider, centred vertically.
-fn part<Msg>(key: NodeKey, left: f32, width: f32, height: f32) -> Element<Msg> {
-    Element::container(key).layout(LayoutStyle {
-        position: Position::Absolute,
-        inset: Edges {
-            top: Some((SLIDER_HEIGHT - height) / 2.0),
-            left: Some(left),
-            right: None,
-            bottom: None,
-        },
-        size: Size {
-            width: Dimension::Px(width),
-            height: Dimension::Px(height),
-        },
-        ..LayoutStyle::default()
-    })
+/// Lights up with the slider it is a piece of.
+pub(crate) fn as_part(mut node: zelazo_ir::Node) -> zelazo_ir::Node {
+    node.style = std::mem::take(&mut node.style).part();
+    node
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const STEPS: Steps = Steps {
-        min: 0.0,
-        max: 255.0,
-        step: 5.0,
-    };
-
-    #[test]
-    fn values_snap_to_steps_inside_the_range() {
-        assert_eq!(STEPS.snap(12.4), 10.0);
-        assert_eq!(STEPS.snap(-3.0), 0.0);
-        assert_eq!(STEPS.snap(300.0), 255.0);
-        assert_eq!(STEPS.snap(f64::NAN), 0.0);
-        assert_eq!(STEPS.fraction(127.5), 0.5);
-    }
-
-    #[test]
-    fn keys_step_page_and_jump_to_the_ends() {
-        assert_eq!(STEPS.key(Key::Right, 100.0), Some(105.0));
-        assert_eq!(STEPS.key(Key::Down, 0.0), Some(0.0));
-        assert_eq!(STEPS.key(Key::PageUp, 100.0), Some(150.0));
-        assert_eq!(STEPS.key(Key::End, 3.0), Some(255.0));
-        assert_eq!(STEPS.key(Key::Tab, 3.0), None);
-    }
-}
+#[path = "slider_tests.rs"]
+mod tests;
