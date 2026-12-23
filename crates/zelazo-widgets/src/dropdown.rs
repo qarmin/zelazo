@@ -3,13 +3,13 @@ use std::sync::Arc;
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
     Align, Anchor, AnchorSide, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Role,
-    Shown, Size, State, Style, Value,
+    Shown, Size, State, Value,
     tokens::{color, elevation, motion, radius},
 };
 
 use crate::{
     icons::{Glyph, glyph},
-    style::{boxed, token},
+    style::{boxed, token, veiled},
 };
 
 const OPTION_HEIGHT: f32 = 28.0;
@@ -134,14 +134,12 @@ pub fn dropdown<Msg: 'static>(
         // A list cut to the room the window leaves scrolls; presses and the pointer land on options moved by it.
         let scrolled = cx.scroll(list_key.as_str()).y as f32;
         let touched = touched_option(cx, list_key.as_str(), count, scrolled);
-        // The veil of a ghost button where the theme has one: clear at rest, so the options lie on the list's fill.
-        let veil = cx.theme().optional_color(&token(color::GHOST)).is_some();
         let rows = options.iter().enumerate().map(|(index, option)| {
             let chosen = state.selected == Some(index);
-            let fill = match (chosen, veil) {
-                (true, _) => boxed(color::SURFACE_VARIANT, None, radius::SM),
-                (false, true) => boxed(color::GHOST, None, radius::SM),
-                (false, false) => Style::default(),
+            let fill = if chosen {
+                boxed(color::SURFACE_VARIANT, None, radius::SM)
+            } else {
+                veiled(cx)
             };
             let fill = match touched.filter(|&(row, _)| row == index) {
                 Some((_, shown)) => fill.shown_as(shown),

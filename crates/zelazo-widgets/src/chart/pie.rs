@@ -205,10 +205,10 @@ impl Pie<'_> {
 
     fn legend_row<Msg>(&self, index: usize, hovered: Option<usize>) -> Option<Element<Msg>> {
         let slice = self.slices.get(index)?;
-        let fill = if hovered == Some(index) {
-            color::SURFACE_VARIANT
+        let style = if hovered == Some(index) {
+            boxed(color::SURFACE_VARIANT, None, radius::SM)
         } else {
-            color::GHOST
+            Style::default()
         };
         let mark = Element::container(self.part("legend-mark", index))
             .layout(LayoutStyle {
@@ -234,7 +234,7 @@ impl Pie<'_> {
                     padding: Edges::symmetric(3.0, self.cx.space(Space::Sm)),
                     ..LayoutStyle::default()
                 })
-                .style(boxed(fill, None, radius::SM))
+                .style(style)
                 .child(mark)
                 .child(Element::text(self.part("legend-name", index), slice.label.clone()))
                 .child(Element::container(self.part("legend-space", index)).grow())

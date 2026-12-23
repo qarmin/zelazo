@@ -4,7 +4,7 @@ use zelazo_ir::{
     tokens::{color, radius, typography},
 };
 
-use crate::style::{boxed, colored};
+use crate::style::{boxed, veiled};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -125,12 +125,8 @@ impl Button<'_> {
             ButtonKind::Danger => filled(color::DANGER, color::ON_DANGER),
             ButtonKind::Secondary => boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM),
             ButtonKind::Ghost => {
-                let veil = zelazo_ir::Token::new(color::GHOST);
-                let mut style = colored(None, Some(color::ON_SURFACE));
-                if self.cx.theme().optional_color(&veil).is_some() {
-                    style.fill = Some(veil);
-                    style.radius = Some(zelazo_ir::Token::new(radius::SM));
-                }
+                let mut style = veiled(self.cx);
+                style.foreground = Some(zelazo_ir::Token::new(color::ON_SURFACE));
                 style
             }
         };

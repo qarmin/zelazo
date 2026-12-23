@@ -11,7 +11,7 @@ use zelazo_ir::{
 use crate::{
     icons::{Glyph, glyph},
     key_caps::key_caps,
-    style::{boxed, colored},
+    style::{boxed, colored, veiled},
 };
 
 const HEIGHT: f32 = 32.0;
@@ -173,7 +173,7 @@ pub fn chord_field_labeled<Msg: Clone + Send + Sync + 'static>(
     let clear = Element::new(part("-clear"), Role::Button)
         .named(labels.clear.clone())
         .keeps_focus()
-        .style(boxed(color::GHOST, None, radius::SM))
+        .style(veiled(cx))
         .on_press(on_input(ChordInput::Clear))
         .child(glyph(part("-clear-icon").as_str(), Glyph::Close, CLEAR_ICON));
     field.child(clear)

@@ -8,7 +8,7 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use crate::style::{boxed, colored, px, token};
+use crate::style::{boxed, colored, px, token, veiled};
 
 const DISC: f32 = 24.0;
 const CHECK: [[f32; 2]; 3] = [[7.0, 12.5], [10.5, 16.0], [17.0, 8.5]];
@@ -87,7 +87,7 @@ fn line<Msg>(key: &str, index: usize, passed: bool) -> Element<Msg> {
 
 fn step<Msg>(cx: &ViewCx, key: &str, index: usize, title: String, progress: Progress) -> Element<Msg> {
     let key = NodeKey::formatted(format_args!("{key}-{index}"));
-    let mut style = boxed(color::GHOST, None, radius::SM);
+    let mut style = veiled(cx);
     if progress != Progress::Done {
         style.fill = None;
     }

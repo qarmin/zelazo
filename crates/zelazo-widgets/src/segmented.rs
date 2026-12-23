@@ -9,7 +9,7 @@ use zelazo_ir::{
     tokens::{color, motion, radius},
 };
 
-use crate::style::{boxed, token};
+use crate::style::{boxed, token, veiled};
 
 /// Between the frame and the segments, and between two segments.
 const INSET: f32 = 2.0;
@@ -95,7 +95,7 @@ impl Segmented<'_> {
         let mut style = match (chosen, self.disabled) {
             (true, false) => boxed(color::ACCENT, None, radius::SM),
             (true, true) => boxed(color::BORDER, None, radius::SM),
-            (false, false) => boxed(color::GHOST, None, radius::SM),
+            (false, false) => veiled(self.cx),
             (false, true) => Style::default(),
         };
         style.foreground = Some(token(match (chosen, self.disabled) {

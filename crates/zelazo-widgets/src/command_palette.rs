@@ -14,7 +14,7 @@ use crate::{
     ext::ElementExt,
     key_caps::key_caps,
     palette_state::{Command, Found, PaletteInput, PaletteState},
-    style::{boxed, colored, token},
+    style::{boxed, colored, token, veiled},
     text_input::text_input,
     virtual_list::virtual_list,
 };
@@ -224,7 +224,7 @@ impl<Msg: Clone + Send + Sync + 'static> Palette<'_, Msg> {
         let style = if marked {
             boxed(color::SURFACE_VARIANT, None, radius::SM)
         } else {
-            boxed(color::GHOST, None, radius::SM)
+            veiled(self.cx)
         };
         let label = Element::text(part("-label"), command.label.clone())
             .style(lit(found, 0, command.label.len(), Style::default()))

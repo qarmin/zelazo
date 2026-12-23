@@ -7,7 +7,7 @@ use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
     Align, Anchor, AnchorSide, Dimension, Edges, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size, State,
-    Style, WritingDirection,
+    WritingDirection,
     tokens::{color, elevation, motion, radius},
 };
 
@@ -16,7 +16,7 @@ use crate::{
     ext::ElementExt,
     field_look::FieldLook,
     icons::{Glyph, glyph},
-    style::{boxed, colored, token},
+    style::{boxed, colored, token, veiled},
     text_input::text_input,
     virtual_list::virtual_list,
 };
@@ -25,6 +25,8 @@ const OPTION_HEIGHT: f32 = 28.0;
 const LIST_PADDING: f32 = 4.0;
 const LIST_GAP: f32 = 4.0;
 const ARROW_GLYPH: f32 = 14.0;
+/// Between the arrow button and the border of the field it lies in.
+const ARROW_RIM: f32 = 3.0;
 /// The half shows that the list goes on.
 const MOST_ROWS_SHOWN: f32 = 8.5;
 
@@ -199,8 +201,8 @@ impl ComboBox<'_> {
 
     fn arrow_button<Msg: 'static>(&self, on_input: &OnInput<Msg>) -> Element<Msg> {
         let (left, right) = match self.cx.direction() {
-            WritingDirection::Rtl => (Some(0.0), None),
-            WritingDirection::Ltr => (None, Some(0.0)),
+            WritingDirection::Rtl => (Some(ARROW_RIM), None),
+            WritingDirection::Ltr => (None, Some(ARROW_RIM)),
         };
         let key = NodeKey::joined(self.key, "-arrow");
         Element::new(key.clone(), Role::Button)
@@ -212,19 +214,20 @@ impl ComboBox<'_> {
             .layout(LayoutStyle {
                 position: Position::Absolute,
                 inset: Edges {
-                    top: Some(0.0),
-                    bottom: Some(0.0),
+                    top: Some(ARROW_RIM),
+                    bottom: Some(ARROW_RIM),
                     left,
                     right,
                 },
                 size: Size {
-                    width: Dimension::Px(self.arrow_width()),
+                    width: Dimension::Px(self.arrow_width() - 2.0 * ARROW_RIM),
                     height: Dimension::Auto,
                 },
                 align_items: Align::Center,
                 justify: Justify::Center,
                 ..LayoutStyle::default()
             })
+            .style(veiled(self.cx))
             // The field beside it keeps the focus and the caret.
             .keeps_focus()
             .on_press(on_input(ComboInput::Toggle))
@@ -280,11 +283,10 @@ impl ComboBox<'_> {
 
     fn option<Msg: 'static>(&self, index: usize, marked: bool, on_input: &OnInput<Msg>) -> Element<Msg> {
         let label = self.options.labels().get(index).cloned().unwrap_or_default();
-        let veil = self.cx.theme().optional_color(&token(color::GHOST)).is_some();
-        let style = match (marked, veil) {
-            (true, _) => boxed(color::SURFACE_VARIANT, None, radius::SM),
-            (false, true) => boxed(color::GHOST, None, radius::SM),
-            (false, false) => Style::default(),
+        let style = if marked {
+            boxed(color::SURFACE_VARIANT, None, radius::SM)
+        } else {
+            veiled(self.cx)
         };
         let key = NodeKey::formatted(format_args!("{}-option-{index}", self.key));
         Element::new(key.clone(), Role::ListItem)

@@ -4,13 +4,12 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Role, State, WritingDirection,
-    tokens::{color, radius},
+    Align, Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Role, State, WritingDirection, tokens::color,
 };
 
 use crate::{
     icons::{Glyph, glyph},
-    style::{boxed, token},
+    style::{token, veiled},
 };
 
 const CHEVRON: f32 = 12.0;
@@ -58,7 +57,7 @@ pub fn breadcrumb<Msg: 'static>(
 
 fn crumb<Msg>(cx: &ViewCx, key: &str, index: usize, part: String, here: bool) -> Element<Msg> {
     let key = NodeKey::formatted(format_args!("{key}-{index}"));
-    let mut style = boxed(color::GHOST, None, radius::SM);
+    let mut style = veiled(cx);
     if here {
         style.fill = None;
     }

@@ -11,7 +11,7 @@ use zelazo_ir::{
 
 use crate::{
     icons::{Glyph, glyph},
-    style::{boxed, colored, token},
+    style::{boxed, token, veiled},
 };
 
 const GRIP: f32 = 16.0;
@@ -201,7 +201,7 @@ fn shown_row<Msg: Clone + Send + Sync + 'static>(
         ..LayoutStyle::default()
     };
     layout.size.height = Dimension::Px(height);
-    let grip = grip(key, place, &row, dragged.is_some(), on_input);
+    let grip = grip(cx, key, place, &row, dragged.is_some(), on_input);
     let element = Element::new(format!("{key}-row-{}", row.id), Role::ListItem).named(row.name);
     let element = match dragged {
         Some(dragged) => {
@@ -221,6 +221,7 @@ fn shown_row<Msg: Clone + Send + Sync + 'static>(
 }
 
 fn grip<Msg: Clone + Send + Sync + 'static>(
+    cx: &ViewCx,
     key: &str,
     place: usize,
     row: &ReorderRow<Msg>,
@@ -230,8 +231,8 @@ fn grip<Msg: Clone + Send + Sync + 'static>(
     let key = NodeKey::formatted(format_args!("{key}-grip-{}", row.id));
     let (on_drag, on_key) = (Arc::clone(on_input), Arc::clone(on_input));
     let picture = glyph(NodeKey::joined(key.as_str(), "-icon").as_str(), Glyph::Grip, GRIP);
-    let mut style = colored(Some(color::GHOST), Some(color::ON_SURFACE_MUTED));
-    style.radius = Some(token(radius::SM));
+    let mut style = veiled(cx);
+    style.foreground = Some(token(color::ON_SURFACE_MUTED));
     Element::new(key, Role::Button)
         .named(row.name.clone())
         .layout(LayoutStyle {

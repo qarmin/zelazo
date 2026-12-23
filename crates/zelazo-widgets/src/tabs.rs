@@ -9,7 +9,7 @@ use zelazo_ir::{
 
 use crate::{
     icons::{Glyph, glyph},
-    style::boxed,
+    style::{boxed, veiled},
 };
 
 type Pick<Msg> = Arc<dyn Fn(usize) -> Msg + Send + Sync>;
@@ -153,7 +153,7 @@ impl Tabs<'_> {
             zelazo_ir::Style::default()
         } else {
             // The veil of a ghost button: clear at rest, and the pointer over it shows.
-            boxed(color::GHOST, None, radius::SM)
+            veiled(self.cx)
         };
         style.foreground = Some(Token::new(if selected && !self.disabled {
             color::ON_SURFACE
@@ -182,7 +182,7 @@ impl Tabs<'_> {
             .style(style)
             .with_children(self.icon(key.as_str(), index))
             .child(Element::text(NodeKey::joined(key.as_str(), "-label"), label.to_owned()))
-            .with_children(close.map(|close| Self::close_button(key.as_str(), label, index, close)))
+            .with_children(close.map(|close| Self::close_button(self.cx, key.as_str(), label, index, close)))
             .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press)
     }
 }
@@ -202,7 +202,13 @@ impl Tabs<'_> {
         )
     }
 
-    fn close_button<Msg: 'static>(key: &str, label: &str, index: usize, close: &Pick<Msg>) -> Element<Msg> {
+    fn close_button<Msg: 'static>(
+        cx: &ViewCx,
+        key: &str,
+        label: &str,
+        index: usize,
+        close: &Pick<Msg>,
+    ) -> Element<Msg> {
         let close = Arc::clone(close);
         Element::new(NodeKey::joined(key, "-close"), Role::Button)
             .named(format!("Close {label}"))
@@ -216,7 +222,7 @@ impl Tabs<'_> {
                 align_items: Align::Center,
                 ..LayoutStyle::default()
             })
-            .style(boxed(color::GHOST, None, radius::SM))
+            .style(veiled(cx))
             .child(glyph(&format!("{key}-close-mark"), Glyph::Close, TAB_CLOSE_GLYPH))
             .on_press(close(index))
     }

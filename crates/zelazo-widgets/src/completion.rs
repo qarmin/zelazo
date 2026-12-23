@@ -13,7 +13,7 @@ use zelazo_ir::{
 
 use crate::{
     completion_state::{Completed, CompletionInput, CompletionQuery, CompletionState, Suggestion},
-    style::{boxed, colored, token},
+    style::{boxed, colored, token, veiled},
 };
 
 const ROW_HEIGHT: f32 = 26.0;
@@ -162,7 +162,11 @@ impl<Msg: Clone + 'static> List<'_, Msg> {
             .cloned()
             .unwrap_or_else(|| Suggestion::new(""));
         let marked = row == self.marked;
-        let fill = if marked { color::SURFACE_VARIANT } else { color::GHOST };
+        let style = if marked {
+            boxed(color::SURFACE_VARIANT, None, radius::SM)
+        } else {
+            veiled(self.cx)
+        };
         let accept = CompletionInput::Accept(Completed {
             query: self.query.clone(),
             insert: suggestion.insert.clone(),
@@ -190,7 +194,7 @@ impl<Msg: Clone + 'static> List<'_, Msg> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .style(boxed(fill, None, radius::SM))
+            .style(style)
             .keeps_focus()
             .on_press((self.on_input)(accept))
             .child(Element::text(part("-text"), suggestion.insert).ellipsis())
