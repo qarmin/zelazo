@@ -110,11 +110,13 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | progress, spinner, a box for content still loading | `progress_bar`, `indeterminate_bar`, `spinner`, `skeleton` | stock, the spinner repaints forever; no skeleton | stock bar; the rest must write | stock (`Skeleton`) | bar and spinner stock |
 | pages of a long result | `pagination` (the ends, those around the current one, gaps) | must write | must write | stock (`Pagination`) | ? |
 | a line across the window about its state, a page for an empty list | `banner` (read out by a screen reader), `status_page` | must write | must write | stock (`Alert::banner`, `Empty`) | ? |
+| a person or an account | `avatar` (a picture in a circle, or initials on a color of the name) | must write | must write | stock (`Avatar`, `AvatarGroup`) | ? |
 | steps of a process | `stepper` (a done step goes back) | must write | must write | stock (`Stepper`) | ? |
 | rich text, markdown | `rich_text` (words as nodes, no selection across them) | `RichText`; markdown third-party | `rich_text`, `markdown` | `TextView` | `Markdown` |
 | image, SVG, canvas | `picture_box`, SVG assets, `Polyline` and shapes | stock | stock | stock | stock |
 | video (many streams) | `zelazo-video`: RGBA, NV12, I420, DMA-BUF planes | one texture per stream; `TextureHandle::set` allocates per update | `shader` widget works; `image::Handle` leaks | `RenderImage` BGRA copy per frame | NV12 modelled, no Linux import |
 | on-screen keyboard | yes (application-drawn, with a page that pans) | must write | must write | missing | missing |
+| a list of the shortcuts | `shortcut_list` (from the same table of commands, by group) | must write | must write | must write (`Kbd` draws the keys) | ? |
 | command palette, a field that records a shortcut | `command_palette` (letters in any order of words, `fuzzy_match`; the same table answers the shortcuts, `command_for`), `chord_field` | must write | must write | palette stock (`command`), recorder must write | ? |
 | undo of the whole document | `History` of `zelazo-behavior`: states, a drag as one step, whether it is as saved | `Undoer` | must write | `history` | ? |
 | list the user reorders | `reorder_list`: by a grip or with Up and Down on it, the others making room; held at the edge of its view it scrolls it (`Element::drag_scrolls_at_edges`, for any drag) | must write over its drag and drop | must write | must write over its drag and drop | ? |

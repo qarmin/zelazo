@@ -78,6 +78,8 @@ fn widgets() -> Vec<(&'static str, Build)> {
             "pagination none",
             Box::new(|cx, text| pagination(cx, "w", text, (0, 3), |_| ())),
         ),
+        ("avatar", Box::new(|cx, text| avatar(cx, "w", text, 0.0, None))),
+        ("avatar large", Box::new(|cx, text| avatar(cx, "w", text, 400.0, None))),
         ("banner", Box::new(|cx, text| banner(cx, "w", BadgeKind::Info, text))),
         (
             "status page",
@@ -159,6 +161,14 @@ fn widgets() -> Vec<(&'static str, Build)> {
                 let commands = [Command::new(text).group(text), Command::new("")];
                 let palette = command_palette(cx, "w", &state, &commands, |_| ());
                 Element::container("over").with_children(palette)
+            }),
+        ),
+        (
+            "shortcut list",
+            Box::new(|cx, text| {
+                let chord = KeyChord::new(Key::Escape, Modifiers::NONE);
+                let commands = [Command::new(text).group(text), Command::new("")].map(|command| command.chord(chord));
+                shortcut_list(cx, "w", text, &commands)
             }),
         ),
         (

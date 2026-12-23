@@ -1,4 +1,5 @@
 mod access_key;
+mod avatar;
 mod badge;
 mod breadcrumb;
 mod button;
@@ -56,6 +57,7 @@ mod row_heights;
 mod rows;
 mod segmented;
 mod selection_band;
+mod shortcut_list;
 mod slider;
 mod slider_track;
 mod snackbar;
@@ -80,6 +82,7 @@ mod virtual_list;
 mod window_frame;
 mod zoom;
 
+pub use avatar::avatar;
 pub use badge::{BadgeKind, badge, with_count};
 pub use breadcrumb::breadcrumb;
 pub use button::{Button, ButtonKind, button};
@@ -144,6 +147,7 @@ pub use row_heights::RowHeights;
 pub use rows::RowBlock;
 pub use segmented::{Segmented, segmented};
 pub use selection_band::{Band, scrolled_band, selection_band};
+pub use shortcut_list::shortcut_list;
 pub use slider::{Slider, SliderFill, SliderLook, slider};
 pub use slider_track::{SLIDER_HEIGHT, SliderScale, Steps, ThumbShape};
 pub use snackbar::{

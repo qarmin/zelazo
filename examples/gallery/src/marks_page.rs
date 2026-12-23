@@ -5,9 +5,9 @@ use zelazo_app::{Element, KeyChord, Modifiers, Space, ViewCx};
 use zelazo_ir::Dimension;
 use zelazo_widgets::{
     BadgeKind, ButtonKind, ChordInput, ChordState, MenuButtonInput, MenuButtonState, MenuItem, ReorderInput,
-    ReorderRow, ReorderState, badge, banner, breadcrumb, button, chord_field, column, group_box, key_caps, label,
-    menu_button, muted, pagination, reorder_list, row, row_wrap, segmented, skeleton, status_page, stepper, with_count,
-    with_rich_tooltip,
+    ReorderRow, ReorderState, avatar, badge, banner, breadcrumb, button, chord_field, column, group_box, key_caps,
+    label, menu_button, muted, pagination, reorder_list, row, row_wrap, segmented, skeleton, status_page, stepper,
+    with_count, with_rich_tooltip,
 };
 
 use crate::{Gallery, Msg, palette::MARK_READ};
@@ -26,6 +26,16 @@ const KINDS: [(&str, BadgeKind); 6] = [
 const ARRIVED: u32 = 37;
 const STEPS: [&str; 4] = ["File", "Columns", "Preview", "Import"];
 const EXPORTS: [&str; 3] = ["PNG", "PDF", "SVG"];
+const PEOPLE: [&str; 6] = [
+    "Ada Lovelace",
+    "Alan Turing",
+    "Barbara Liskov",
+    "Edsger Dijkstra",
+    "Grace Hopper",
+    "Łukasz Żak",
+];
+const LARGE_AVATAR: f32 = 64.0;
+const LIST_AVATAR: f32 = 32.0;
 const LAYERS: [&str; 5] = ["Labels", "Roads", "Rivers", "Forests", "Terrain"];
 /// Pages of a search, more than fit in a row.
 const FOUND: usize = 24;
@@ -192,6 +202,7 @@ impl Gallery {
             notices(cx, marks),
             steps(cx, marks),
             badges,
+            people(cx),
             counts,
             loading(cx),
             shortcuts(cx, marks),
@@ -219,6 +230,19 @@ fn menus(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
         "menus-box",
         "Buttons with a menu",
         [row_wrap(cx, "menus-row", Space::Lg, [new, export, count])],
+    )
+}
+
+fn people(cx: &ViewCx) -> Element<Msg> {
+    let circles = PEOPLE.iter().enumerate().map(|(index, name)| {
+        let side = if index == 0 { LARGE_AVATAR } else { LIST_AVATAR };
+        avatar(cx, &format!("person-{index}"), *name, side, None)
+    });
+    group_box(
+        cx,
+        "people",
+        "Avatars",
+        [row_wrap(cx, "people-row", Space::Sm, circles)],
     )
 }
 

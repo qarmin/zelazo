@@ -76,6 +76,8 @@ pub enum Msg {
     Mark(MarkMsg),
     OpenPalette,
     Palette(PaletteInput),
+    /// Shows or closes the list of keyboard shortcuts.
+    Shortcuts(bool),
     /// A control of the States page was used: that page only shows.
     Shown,
 }
@@ -113,6 +115,7 @@ pub struct Gallery {
     pub grid: GridState,
     pub marks: Marks,
     pub palette: PaletteState,
+    pub shortcuts_shown: bool,
     /// The count a reset took away, back on the snack's Undo.
     pub reset_from: u32,
 }
@@ -160,6 +163,7 @@ impl Gallery {
             grid: GridState::default(),
             marks: Marks::default(),
             palette: PaletteState::default(),
+            shortcuts_shown: false,
             reset_from: 0,
         };
         gallery.tree.expanded.insert(OPEN_FOLDER.to_owned());
@@ -364,6 +368,7 @@ impl App for Gallery {
             Msg::Grid(input) => self.grid.apply(input),
             Msg::Mark(msg) => self.marks.update(msg),
             Msg::OpenPalette => self.palette.open(),
+            Msg::Shortcuts(shown) => self.shortcuts_shown = shown,
             Msg::Palette(input) => {
                 if let Some(msg) = self.palette_choice(input) {
                     return self.update(msg);
@@ -436,6 +441,7 @@ impl App for Gallery {
             .with_children(snackbar(cx, &self.snacks, Msg::Snack))
             .with_children(text_menu(cx, "text-menu", &self.text_menu, Msg::TextMenu))
             .with_children(self.palette_view(cx))
+            .with_children(self.shortcuts_view(cx))
             .on_shortcut(Self::shortcut)
     }
 }

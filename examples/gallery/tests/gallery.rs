@@ -308,6 +308,25 @@ fn the_palette_finds_a_page_and_its_shortcut_goes_there_too() {
 }
 
 #[test]
+fn f1_lists_the_shortcuts_that_work_and_escape_closes_the_list() {
+    for (width, height) in [(860, 620)] {
+        let mut h: Harness<Gallery> = Harness::new(still()).size(width, height);
+        h.key(Key::F(1)).unwrap();
+        let rows = h.tree().unwrap().nodes;
+        let named = |name: &str| rows.iter().any(|node| node.name.as_deref() == Some(name));
+        assert!(named("Data, Ctrl+3"));
+        assert!(named("Find a command, Ctrl+Shift+P"));
+        let card = h.rect("shortcuts").unwrap();
+        assert!(card.x >= 0.0 && card.right() <= width as f32, "{card:?}");
+        h.assert_clean();
+        h.key(Key::Escape).unwrap();
+        assert!(!h.app().shortcuts_shown);
+        h.press_key(Key::Char('3'), Modifiers::CTRL).unwrap();
+        assert_eq!(PAGES[h.app().page], "Data");
+    }
+}
+
+#[test]
 fn a_column_of_the_table_moves_and_hides() {
     let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
     h.send(Msg::Page(2));
