@@ -1,16 +1,15 @@
 use zelazo_app::{Element, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, Effects, LayoutStyle, Size, Style};
+use zelazo_ir::{Align, Dimension, Effects, LayoutStyle, Size, Style, Track};
 use zelazo_theme::Color;
 use zelazo_widgets::{
     ColorButtonInput, ColorButtonState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState,
-    RangeInput, RangeState, button, checkbox, color_button, column, drag_value, dropdown, hyperlink, label, link,
+    RangeInput, RangeState, button, checkbox, collapsing, color_button, column, drag_value, dropdown, grid, hyperlink, label, link,
     muted, progress_bar, radio_group, range_slider, row_wrap, separator, slider, spinner, text_input, with_tooltip,
 };
 
 const EGUI_URL: &str = "https://github.com/emilk/egui";
 const CHOICES: [&str; 3] = ["First", "Second", "Third"];
 const DEGREES: std::ops::RangeInclusive<f64> = 0.0..=360.0;
-const NAME_WIDTH: f32 = 130.0;
 const PROGRESS_WIDTH: f32 = 220.0;
 const PROGRESS_HEIGHT: f32 = 8.0;
 const OPACITY_PERCENT: u8 = 100;
@@ -200,19 +199,16 @@ impl State {
                 "Color picker",
                 color_button(cx, "wg-color", "Color", &self.color, Msg::Color),
             ),
-            ("Separator", separator("wg-separator")),
+            ("Separator", separator("wg-separator").grow()),
             (
                 "CollapsingHeader",
-                column(
+                collapsing(
                     cx,
                     "wg-collapse",
-                    Space::Sm,
-                    [
-                        checkbox(cx, "wg-collapse-toggle", "Click to see what is hidden!", self.expanded)
-                            .on_toggle(Msg::Collapsed),
-                    ]
-                    .into_iter()
-                    .chain(self.expanded.then(|| {
+                    "Click to see what is hidden!",
+                    self.expanded,
+                    Msg::Collapsed(!self.expanded),
+                    || {
                         row_wrap(
                             cx,
                             "wg-collapse-body",
@@ -222,22 +218,17 @@ impl State {
                                 spinner("wg-spinner", "Spinner", 18.0),
                             ],
                         )
-                    })),
+                    },
                 ),
             ),
         ];
-        let lines = rows.into_iter().enumerate().map(|(index, (name, widget))| {
-            let name = muted(&format!("wg-name-{index}"), name).layout(LayoutStyle {
-                size: Size {
-                    width: Dimension::Px(NAME_WIDTH),
-                    height: Dimension::Auto,
-                },
-                shrink: 0.0,
-                ..LayoutStyle::default()
-            });
-            row_wrap(cx, &format!("wg-line-{index}"), Space::Md, [name, widget])
+        let cells = rows.into_iter().enumerate().flat_map(|(index, (name, widget))| {
+            [
+                muted(&format!("wg-name-{index}"), name).align_self(Align::Center),
+                row_wrap(cx, &format!("wg-cell-{index}"), Space::Md, [widget]),
+            ]
         });
-        let table = column(cx, "wg-grid", Space::Sm, lines);
+        let table = grid(cx, "wg-grid", [Track::Auto, Track::Fr(1.0)], Space::Sm, cells);
         let opacity = if self.visible {
             (self.opacity * f64::from(OPACITY_PERCENT)).round() as u8
         } else {
