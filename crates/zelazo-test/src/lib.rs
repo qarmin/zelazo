@@ -65,6 +65,7 @@ mod undo;
 mod video;
 mod video_stats;
 mod waiting;
+mod wheel;
 mod window_stats;
 mod windows;
 

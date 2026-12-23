@@ -1,7 +1,6 @@
 use zelazo_app::{AnyMsg, EventData, Key, Modifiers};
 use zelazo_behavior::{Direction, TextField, next_focus};
 use zelazo_ir::{Display, EventKind, Layer, Node, NodeKey, Role, Value};
-use zelazo_layout::Point;
 
 use crate::{
     HarnessError,
@@ -391,100 +390,6 @@ impl HarnessCore {
         } else {
             KeyOutcome::CaretMoved
         })
-    }
-
-    /// Scrolls a node by a wheel delta, never past its content, and tells the application when it listens.
-    pub fn scroll(&mut self, selector: impl Into<Selector>, dx: f32, dy: f32) -> Result<(), HarnessError> {
-        let key = self.resolve(selector)?;
-        let (x, y) = self.scrolled_by(&key, dx, dy)?;
-        self.scroll_to(&key, x, y)
-    }
-
-    /// A wheel turned over a window point: the innermost node under it that can still move that way scrolls, so a
-    /// list at its end hands the wheel to the page around it. Returns the node that moved. The point is matched
-    /// against the last frame, what is on screen: a hovered row or a running transition changes nothing the wheel
-    /// cares about, and painting again for each turn of a fast wheel would cost a frame per turn.
-    pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
-        self.flight = None;
-        let moved = self.scroll_chain(Point { x, y }, (dx, dy), false)?;
-        if moved.is_some() {
-            self.repeat_drag()?;
-        }
-        Ok(moved)
-    }
-
-    /// The innermost box under `point` that can still move by `dx`, `dy` moves; with `panned_only` only a box that
-    /// asked to be dragged (`Pan::Scroll`) does.
-    pub(crate) fn scroll_chain(
-        &mut self,
-        point: Point,
-        (dx, dy): (f32, f32),
-        panned_only: bool,
-    ) -> Result<Option<NodeKey>, HarnessError> {
-        if self.rendered.is_none() {
-            self.ensure_frame()?;
-        }
-        let Some(layout) = self.hit_layout() else {
-            return Ok(None);
-        };
-        let candidates: Vec<(NodeKey, (f32, f32))> = layout
-            .hit_chain(point)
-            .iter()
-            .map(|placed| (placed, placed.scroll_range()))
-            .filter(|(_, range)| range.width > 0.0 || range.height > 0.0)
-            .filter(|(placed, _)| !panned_only || crate::pan::scroll_pan(self.runtime.node(), placed).is_some())
-            .map(|(placed, range)| (placed.key.clone(), (range.width, range.height)))
-            .collect();
-        for (key, max) in candidates {
-            let current = self.runtime.ui().scroll.get(&key).copied().unwrap_or_default();
-            let (new_x, new_y) = self.moved(&key, (dx, dy), max);
-            if (new_x - current.x).abs() > f64::EPSILON || (new_y - current.y).abs() > f64::EPSILON {
-                self.scroll_to(&key, new_x, new_y)?;
-                return Ok(Some(key));
-            }
-        }
-        Ok(None)
-    }
-
-    /// The offset of a node after a wheel delta, kept inside its content.
-    fn scrolled_by(&mut self, key: &NodeKey, dx: f32, dy: f32) -> Result<(f64, f64), HarnessError> {
-        let max = {
-            let layout = self.layout()?;
-            layout.get(key).map_or((0.0, 0.0), |placed| {
-                let range = placed.scroll_range();
-                (range.width, range.height)
-            })
-        };
-        Ok(self.moved(key, (dx, dy), max))
-    }
-
-    /// Where `key` is scrolled after moving by `dx`, `dy`, kept between 0 and `max`.
-    fn moved(&self, key: &NodeKey, (dx, dy): (f32, f32), (max_x, max_y): (f32, f32)) -> (f64, f64) {
-        let clamp = |value: f64, max: f32| {
-            if value.is_finite() {
-                value.clamp(0.0, f64::from(max))
-            } else {
-                0.0
-            }
-        };
-        let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
-        (
-            clamp(current.x + f64::from(dx), max_x),
-            clamp(current.y + f64::from(dy), max_y),
-        )
-    }
-
-    pub(crate) fn scroll_to(&mut self, key: &NodeKey, x: f64, y: f64) -> Result<(), HarnessError> {
-        let ui = self.runtime.ui_mut();
-        ui.scroll.insert(key.clone(), zelazo_app::ScrollOffset { x, y });
-        if self.runtime.view_reads_scroll_of(key) {
-            self.runtime.refresh();
-        }
-        self.dirty = true;
-        if self.runtime.handles(key, EventKind::Scroll) {
-            self.dispatch(key, &EventData::Scroll { x, y })?;
-        }
-        Ok(())
     }
 }
 

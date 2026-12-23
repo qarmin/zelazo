@@ -1,0 +1,121 @@
+//! The wheel over a node and what scrolls by it.
+
+use zelazo_app::{EventData, ScrollOffset};
+use zelazo_ir::{EventKind, NodeKey};
+use zelazo_layout::Point;
+
+use crate::{HarnessError, harness::HarnessCore, selector::Selector};
+
+impl HarnessCore {
+    /// Scrolls a node by a wheel delta, never past its content, and tells the application when it listens.
+    pub fn scroll(&mut self, selector: impl Into<Selector>, dx: f32, dy: f32) -> Result<(), HarnessError> {
+        let key = self.resolve(selector)?;
+        let (x, y) = self.scrolled_by(&key, dx, dy)?;
+        self.scroll_to(&key, x, y)
+    }
+
+    /// A wheel turned over a window point: the innermost node under it that can still move that way scrolls, so a
+    /// list at its end hands the wheel to the page around it. Returns the node that moved. The point is matched
+    /// against the last frame, what is on screen: a hovered row or a running transition changes nothing the wheel
+    /// cares about, and painting again for each turn of a fast wheel would cost a frame per turn. Where nothing under the
+    /// pointer scrolls up and down, a turn of `dy` moves what scrolls sideways along its text.
+    pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
+        self.flight = None;
+        let moved = self.scroll_chain(Point { x, y }, (dx, dy), false)?;
+        if moved.is_some() {
+            self.repeat_drag()?;
+        }
+        Ok(moved)
+    }
+
+    /// The innermost box under `point` that can still move by `dx`, `dy` moves; with `panned_only` only a box that
+    /// asked to be dragged (`Pan::Scroll`) does.
+    pub(crate) fn scroll_chain(
+        &mut self,
+        point: Point,
+        (dx, dy): (f32, f32),
+        panned_only: bool,
+    ) -> Result<Option<NodeKey>, HarnessError> {
+        if self.rendered.is_none() {
+            self.ensure_frame()?;
+        }
+        let Some(layout) = self.hit_layout() else {
+            return Ok(None);
+        };
+        let candidates: Vec<(NodeKey, (f32, f32), bool)> = layout
+            .hit_chain(point)
+            .iter()
+            .map(|placed| (placed, placed.scroll_range()))
+            .filter(|(_, range)| range.width > 0.0 || range.height > 0.0)
+            .filter(|(placed, _)| !panned_only || crate::pan::scroll_pan(self.runtime.node(), placed).is_some())
+            .map(|(placed, range)| (placed.key.clone(), (range.width, range.height), placed.bar_at_left))
+            .collect();
+        for (key, max, _) in &candidates {
+            if self.scroll_if_moves(key, (dx, dy), *max)? {
+                return Ok(Some(key.clone()));
+            }
+        }
+        // A wheel that turns only one way still walks a row that nothing around it scrolls up and down.
+        let only_sideways = dx == 0.0 && candidates.iter().all(|(_, (_, height), _)| *height <= 0.0);
+        if only_sideways && !panned_only {
+            for (key, max, from_right) in &candidates {
+                let along = if *from_right { -dy } else { dy };
+                if self.scroll_if_moves(key, (along, 0.0), *max)? {
+                    return Ok(Some(key.clone()));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn scroll_if_moves(&mut self, key: &NodeKey, by: (f32, f32), max: (f32, f32)) -> Result<bool, HarnessError> {
+        let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
+        let (x, y) = self.moved(key, by, max);
+        let moves = (x - current.x).abs() > f64::EPSILON || (y - current.y).abs() > f64::EPSILON;
+        if moves {
+            self.scroll_to(key, x, y)?;
+        }
+        Ok(moves)
+    }
+
+    /// The offset of a node after a wheel delta, kept inside its content.
+    fn scrolled_by(&mut self, key: &NodeKey, dx: f32, dy: f32) -> Result<(f64, f64), HarnessError> {
+        let max = {
+            let layout = self.layout()?;
+            layout.get(key).map_or((0.0, 0.0), |placed| {
+                let range = placed.scroll_range();
+                (range.width, range.height)
+            })
+        };
+        Ok(self.moved(key, (dx, dy), max))
+    }
+
+    /// Where `key` is scrolled after moving by `dx`, `dy`, kept between 0 and `max`.
+    fn moved(&self, key: &NodeKey, (dx, dy): (f32, f32), (max_x, max_y): (f32, f32)) -> (f64, f64) {
+        let clamp = |value: f64, max: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, f64::from(max))
+            } else {
+                0.0
+            }
+        };
+        let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
+        (
+            clamp(current.x + f64::from(dx), max_x),
+            clamp(current.y + f64::from(dy), max_y),
+        )
+    }
+
+    pub(crate) fn scroll_to(&mut self, key: &NodeKey, x: f64, y: f64) -> Result<(), HarnessError> {
+        let ui = self.runtime.ui_mut();
+        ui.scroll.insert(key.clone(), ScrollOffset { x, y });
+        if self.runtime.view_reads_scroll_of(key) {
+            self.runtime.refresh();
+        }
+        self.dirty = true;
+        if self.runtime.handles(key, EventKind::Scroll) {
+            self.dispatch(key, &EventData::Scroll { x, y })?;
+        }
+        Ok(())
+    }
+}

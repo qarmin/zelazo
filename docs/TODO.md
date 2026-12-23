@@ -57,7 +57,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 Reported by mykrut (its `docs/EXTERNAL_DEPS.md`, where the workarounds are described), each still so in the code of 2026-12-23:
 
 - Drag and drop inside the window has only the side of the source: no enter, leave and drop events with a payload on the node under the pointer, and no picture that follows the pointer. An application finds the target by geometry or by `on_hover`.
-- A list that scrolls only sideways ignores a vertical wheel, and `wheel_zooms`, which would leave the wheel to the application, turns it into a `Pinch`; a view that scrolls sideways by the wheel and zooms by Ctrl and the wheel cannot be made.
 - Keys are global in the window, so the same view shown twice (two panes) needs a prefix in every key by hand; an `Element::scope(prefix)` would put it before the keys of all descendants.
 - `sweep_poses` reports the submenu that an entry of a `nested_menu` opens under the pointer as `paints_outside` of the entry; it should leave out nodes on another layer.
 - Verify: `E-RENDER-003` over an area one pixel wide and up to about 220 high when a context menu with its shadow or the rubber band appears or goes away; seen by mykrut's explorer (its screen `grid`, seeds 4, 5 and 7 with 60 steps, zelazo 80569c43), not reproduced here and without a small example.
