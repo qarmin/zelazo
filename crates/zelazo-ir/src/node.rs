@@ -118,7 +118,8 @@ pub struct Node {
     /// The pointer's shape over this node and everything in it that does not choose its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<Cursor>,
-    /// A click here focuses that node instead, as Slint's `forward-focus`: the rows of a list hand the keyboard to it.
+    /// A click here focuses that node instead, as Slint's `forward-focus`: the rows of a list hand the keyboard to it. Around
+    /// that node, this one is the box of it: its border lights up under the pointer and it shows the focus ring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forward_focus: Option<Box<NodeKey>>,
     /// A press here leaves the keyboard focus where it is, and Tab passes the node by: a key of an on-screen

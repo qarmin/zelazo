@@ -2,7 +2,9 @@
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_ir::{TextAlign, WritingDirection};
+use zelazo_scene::{Op, Part};
 use zelazo_test::{Harness, Selector};
+use zelazo_theme::Color;
 use zelazo_widgets::{ElementExt, column, input_group, row, text_area, text_input};
 
 const MAX: u32 = 8;
@@ -204,4 +206,46 @@ fn text_longer_than_a_field_aligned_to_the_right_scrolls_with_its_caret() {
     let text = h.rect("price-text").unwrap();
     assert_eq!(caret.x, text.x, "at the start of the text");
     assert!(text.x > field.x, "scrolled back: {text:?} in {field:?}");
+}
+
+/// The colors the border and the focus ring of a node are drawn in.
+fn outline(h: &mut Harness<Form>, key: &str) -> (Option<Color>, Option<Color>) {
+    let (list, _) = h.display_list().expect("a frame");
+    let color = |part: Part| {
+        list.commands.iter().find_map(|command| match &command.op {
+            Op::Stroke { color, .. } if command.key.as_str() == key && command.part == part => Some(*color),
+            _ => None,
+        })
+    };
+    (color(Part::Border), color(Part::Focus))
+}
+
+#[test]
+fn the_box_shows_the_pointer_and_the_focus_of_its_field() {
+    let mut h = harness(Form {
+        price: "12".to_owned(),
+        ..Form::default()
+    });
+    let rest = outline(&mut h, "price-group");
+    h.hover("price").unwrap();
+    let hovered = outline(&mut h, "price-group");
+    assert_ne!(rest.0, hovered.0);
+    let unit = centre(&mut h, "price-suffix");
+    h.hover(unit).unwrap();
+    assert_eq!(
+        outline(&mut h, "price-group"),
+        hovered,
+        "a press there goes to the field too"
+    );
+    h.hover("note").unwrap();
+    assert_eq!(outline(&mut h, "price-group"), rest);
+    h.key(Key::Tab).unwrap();
+    assert!(
+        outline(&mut h, "price-group").1.is_some(),
+        "the ring runs round the box"
+    );
+    assert_eq!(outline(&mut h, "price"), (None, None));
+    h.key(Key::Tab).unwrap();
+    assert_eq!(outline(&mut h, "price-group").1, None);
+    h.assert_clean();
 }

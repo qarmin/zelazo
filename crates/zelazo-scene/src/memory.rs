@@ -231,6 +231,7 @@ impl SceneMemory {
             for key in touched.into_iter().flatten() {
                 if let Some(node) = layout.get(key) {
                     frame.repaint_with_parts(node.index);
+                    frame.repaint_boxes_of(node);
                 }
             }
             kept.interaction = interaction.clone();
@@ -339,6 +340,23 @@ impl Frame<'_> {
             {
                 *slot = true;
             }
+        }
+    }
+
+    /// Marks the nodes around `target` that show its states, as they take the focus for it.
+    fn repaint_boxes_of(&mut self, target: &NodeLayout) {
+        let mut above = target.parent;
+        while let Some(index) = above {
+            let forwards = self
+                .sources
+                .get(index)
+                .and_then(|source| source.forward_focus.as_deref());
+            if forwards == Some(&target.key)
+                && let Some(slot) = self.repaint.get_mut(index)
+            {
+                *slot = true;
+            }
+            above = self.layout.nodes().get(index).and_then(|node| node.parent);
         }
     }
 

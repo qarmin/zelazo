@@ -23,12 +23,37 @@ pub(super) fn owner<'t>(
     None
 }
 
+/// The node inside this one that takes the focus for it, when the pointer or the focus is on either: a box around a field
+/// (`input_group`) shows the states of the field.
+pub(super) fn boxed_target<'s>(
+    source: &'s Node,
+    placed: &NodeLayout,
+    nodes: &[NodeLayout],
+    interaction: &Interaction,
+) -> Option<&'s NodeKey> {
+    let target = source.forward_focus.as_deref()?;
+    let touched = [&interaction.hover, &interaction.pressed, &interaction.focus];
+    if !touched
+        .into_iter()
+        .flatten()
+        .any(|key| *key == placed.key || key == target)
+    {
+        return None;
+    }
+    // In tree order a subtree is the run of nodes after its root whose parents are inside it.
+    let mut inside = nodes
+        .iter()
+        .skip(placed.index + 1)
+        .take_while(|node| node.parent.is_some_and(|parent| parent >= placed.index));
+    inside.any(|node| node.key == *target).then_some(target)
+}
+
 /// `style` with the colors of the state the node is in: inside a selected node every color takes its `-selected`
 /// variant, and on top of that inside a disabled one its `-disabled` variant, else the `-hover` or `-pressed` one of the
 /// node itself or the one a part belongs to (`surface-selected-hover`). A variant the theme lacks leaves the color.
 pub(super) fn with_interaction<'s>(
     style: Cow<'s, Style>,
-    (source, key): (&Node, &NodeKey),
+    (source, key, target): (&Node, &NodeKey, Option<&NodeKey>),
     inherited: &TextStyle,
     interaction: &Interaction,
     theme: &Theme,
@@ -38,20 +63,26 @@ pub(super) fn with_interaction<'s>(
         return with_variants(style, theme, selected, Some("disabled"), false);
     }
     let shown = source.style.effects.shown;
-    let lit = source.listens.highlights() && !source.style.effects.steady;
+    let lit = (source.listens.highlights() || target.is_some()) && !source.style.effects.steady;
+    let is_on = |place: &Option<NodeKey>| {
+        place
+            .as_ref()
+            .is_some_and(|place| place == key || Some(place) == target)
+    };
     let interactive = !source.state.disabled && (lit || shown.is_some());
     // Fields change only their border under the pointer, as in egui, iced and Material, and a text area or an
     // editor does not change at all: lighting a whole page of text for a pointer that merely crosses it is noise.
     let (pointer_lights, border_only) = match source.role {
         Role::TextArea => (false, false),
         Role::TextInput | Role::ComboBox | Role::SpinButton => (true, true),
+        _ if target.is_some() => (true, true),
         _ => (true, false),
     };
     let pointer = if !interactive || !pointer_lights {
         None
-    } else if shown == Some(Shown::Pressed) || interaction.pressed.as_ref() == Some(key) {
+    } else if shown == Some(Shown::Pressed) || is_on(&interaction.pressed) {
         Some("pressed")
-    } else if shown == Some(Shown::Hovered) || interaction.hover.as_ref() == Some(key) {
+    } else if shown == Some(Shown::Hovered) || is_on(&interaction.hover) {
         Some("hover")
     } else {
         None

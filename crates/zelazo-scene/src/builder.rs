@@ -26,7 +26,7 @@ pub use bars::{SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROL
 use bars::{add_scroll_bars, note_scroll_bars};
 pub(crate) use bars::{bar_look, hover_chain, scroll_bar_commands};
 use outline::{along_sides, open_at_top, radii_of, rounded_outline};
-use states::{owner, with_interaction};
+use states::{boxed_target, owner, with_interaction};
 
 pub const FOCUS_RING_WIDTH: f32 = 2.0;
 
@@ -260,9 +260,10 @@ fn paint_node(
     if placed.visible_rect().is_none() {
         return Motion::None;
     }
-    let own = (source, &placed.key);
+    let target = boxed_target(source, placed, nodes, interaction);
+    let own = (source, &placed.key, target);
     let state_of = if source.style.effects.part {
-        owner(placed, sources, nodes).unwrap_or(own)
+        owner(placed, sources, nodes).map_or(own, |(source, key)| (source, key, None))
     } else {
         own
     };
@@ -393,7 +394,11 @@ fn paint_node(
     }
     let ring_kind = source.style.effects.focus_ring.unwrap_or_default();
     let ring = ring_kind != FocusRing::Hidden;
-    let focused = interaction.focus_visible && interaction.focus.as_ref() == Some(&placed.key);
+    let focused = interaction.focus_visible
+        && interaction
+            .focus
+            .as_ref()
+            .is_some_and(|focus| *focus == placed.key || Some(focus) == target);
     if ring && theme.focus_ring.width > 0.0 && (focused || source.style.effects.shown == Some(Shown::Focused)) {
         let look = theme.focus_ring;
         let (target, target_radii) = match ring_kind {

@@ -1,15 +1,15 @@
 //! A text field with things in its box beside the text: a unit, an icon, a button that empties it (Qt's
 //! `QLineEdit::addAction` and `setClearButtonEnabled`, the input groups of Bootstrap).
 
-use zelazo_app::{Element, ViewCx};
+use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, FocusRing, Justify, LayoutStyle, Node, NodeKey, Role, Shown, State, Value,
-    WritingDirection, tokens::radius,
+    Align, Cursor, Dimension, Edges, FocusRing, Justify, LayoutStyle, Node, NodeKey, Role, State, Value,
+    WritingDirection,
 };
 
 use crate::{
     icons::{Glyph, blank, glyph},
-    style::{focus_frame, px},
+    style::{px, veiled},
     text::muted,
 };
 
@@ -75,6 +75,7 @@ impl<Msg: 'static> InputGroup<'_, Msg> {
 
     pub fn build(self) -> Element<Msg> {
         let key = self.field.node().key.clone();
+        let disabled = self.field.node().state.disabled;
         let clearable = has_text_to_clear(&self.field.node().state);
         let mut look = zelazo_ir::Style::default();
         let mut padding = Edges::default();
@@ -94,10 +95,20 @@ impl<Msg: 'static> InputGroup<'_, Msg> {
             padding = node.layout.padding;
             fill_group(node)
         });
-        let clear = self.clear.map(|(name, msg)| clear_button(&key, clearable, name, msg));
-        if cx.shows_focus_on(key.as_str()) {
-            look = look.shown_as(Shown::Focused);
-        }
+        let beside_unit = if self.after.is_empty() {
+            0.0
+        } else {
+            cx.space(Space::Xs)
+        };
+        let clear = self.clear.map(|(name, msg)| {
+            clear_button(cx, &key, clearable, name, msg).map_node(|mut node| {
+                match cx.direction() {
+                    WritingDirection::Ltr => node.layout.margin.left = beside_unit,
+                    WritingDirection::Rtl => node.layout.margin.right = beside_unit,
+                }
+                node
+            })
+        });
         Element::container(NodeKey::joined(key.as_str(), "-group"))
             .layout(LayoutStyle {
                 direction: cx.row_direction(),
@@ -110,6 +121,10 @@ impl<Msg: 'static> InputGroup<'_, Msg> {
                 ..LayoutStyle::default()
             })
             .style(look)
+            .state(State {
+                disabled,
+                ..State::default()
+            })
             .forward_focus(key)
             .with_children(self.before)
             .child(field)
@@ -137,7 +152,7 @@ fn fill_group(mut node: Node) -> Node {
     node
 }
 
-fn clear_button<Msg: 'static>(field: &NodeKey, shown: bool, name: String, msg: Msg) -> Element<Msg> {
+fn clear_button<Msg: 'static>(cx: &ViewCx, field: &NodeKey, shown: bool, name: String, msg: Msg) -> Element<Msg> {
     let key = format!("{field}-clear");
     if !shown {
         return blank(&key, CLEAR_GLYPH);
@@ -151,7 +166,7 @@ fn clear_button<Msg: 'static>(field: &NodeKey, shown: bool, name: String, msg: M
             shrink: 0.0,
             ..LayoutStyle::default()
         })
-        .style(focus_frame(radius::SM))
+        .style(veiled(cx))
         .cursor(Cursor::Pointer)
         // The field beside it keeps the focus and the caret.
         .keeps_focus()
