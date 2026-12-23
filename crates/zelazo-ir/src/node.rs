@@ -1,3 +1,5 @@
+use std::num::NonZeroU32;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -125,7 +127,7 @@ pub struct Node {
     pub keeps_focus: bool,
     /// How long the button stays down here before that is a hold, in milliseconds; `HOLD_MS` of `zelazo-app` without.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hold_ms: Option<u32>,
+    pub hold_ms: Option<NonZeroU32>,
     #[serde(default, skip_serializing_if = "crate::Placement::is_flow")]
     pub placement: crate::Placement,
     /// This node is meant to stand out of the box it is in (a badge on the corner of an icon), so it is not content
@@ -138,6 +140,9 @@ pub struct Node {
     /// What is typed here, for whoever offers a keyboard to type it with.
     #[serde(default, skip_serializing_if = "is_default")]
     pub input_mode: InputMode,
+    /// The most characters (as a user counts them) typing and pasting can bring a text field to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chars: Option<NonZeroU32>,
     /// Which letters typed here a keyboard offers as capitals.
     #[serde(default, skip_serializing_if = "is_default")]
     pub capitalize: Capitalize,
@@ -172,6 +177,7 @@ impl Node {
             overhangs: false,
             destructive: false,
             input_mode: InputMode::Text,
+            max_chars: None,
             capitalize: Capitalize::None,
             pan: crate::Pan::Off,
             reveal_focus: crate::RevealFocus::Off,
@@ -344,6 +350,11 @@ impl Node {
     pub fn with_children(mut self, children: impl IntoIterator<Item = Self>) -> Self {
         self.children.extend(children);
         self
+    }
+
+    /// Whether a press or a hover over this node is its own: it listens, or hands a click on it to another node.
+    pub const fn hears_pointer(&self) -> bool {
+        self.listens.interactive() || self.forward_focus.is_some()
     }
 
     /// Pre-order walk that does not recurse, so a hostile or buggy deep tree cannot overflow the stack.

@@ -88,7 +88,7 @@ impl<A: App> Runtime<A> {
                     .node
                     .find(key)
                     .and_then(|node| node.hold_ms)
-                    .map_or(HOLD_MS, u64::from),
+                    .map_or(HOLD_MS, |ms| u64::from(ms.get())),
                 told: 0,
             });
     }

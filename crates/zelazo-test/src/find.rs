@@ -85,7 +85,7 @@ impl HarnessCore {
         lineage
             .iter()
             .rev()
-            .find(|node| node.listens.interactive())
+            .find(|node| node.hears_pointer())
             .map_or(key, |node| node.key.clone())
     }
 }

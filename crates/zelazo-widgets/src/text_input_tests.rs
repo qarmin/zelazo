@@ -1,4 +1,4 @@
-use zelazo_ir::{NodeKey, Primitive, TextContent};
+use zelazo_ir::{NodeKey, Primitive, TextContent, tokens::color};
 
 use super::*;
 

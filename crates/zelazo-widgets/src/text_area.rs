@@ -5,7 +5,10 @@ use zelazo_ir::{
     TextOverflow, Token, Value,
 };
 
-use crate::text_input::{FieldLook, Shown, shown_with_focus, with_selected_letters};
+use crate::{
+    field_look::FieldLook,
+    text_input::{Shown, shown_with_focus, with_selected_letters},
+};
 
 const CARET_WIDTH: f32 = 1.0;
 
@@ -23,6 +26,7 @@ pub struct TextArea<'a> {
     disabled: bool,
     invalid: bool,
     read_only: bool,
+    max_chars: u32,
     look: Option<FieldLook>,
 }
 
@@ -36,6 +40,7 @@ pub fn text_area<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, valu
         disabled: false,
         invalid: false,
         read_only: false,
+        max_chars: 0,
         look: None,
     }
 }
@@ -66,6 +71,14 @@ impl TextArea<'_> {
     #[must_use]
     pub fn invalid(mut self, invalid: bool) -> Self {
         self.invalid = invalid;
+        self
+    }
+
+    /// The most characters a user can type or paste here, line breaks among them; as
+    /// [`TextInput::max_chars`](crate::TextInput::max_chars).
+    #[must_use]
+    pub fn max_chars(mut self, max: u32) -> Self {
+        self.max_chars = max;
         self
     }
 
@@ -217,6 +230,7 @@ impl TextArea<'_> {
                 ..LayoutStyle::default()
             })
             .style(style)
+            .max_chars(self.max_chars)
             .with_children(children);
         match reveal {
             Some((request, y)) => field.scroll_to_point(request, 0.0, y),

@@ -5,13 +5,9 @@
 use std::{ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::{Align, Dimension, Edges, LayoutStyle, Limits, NodeKey, Role, Size, State};
+use zelazo_ir::{Align, Dimension, Edges, LayoutStyle, Limits, NodeKey, Role, Size, State, TextAlign};
 
-use crate::{
-    button::button,
-    ext::ElementExt,
-    text_input::{FieldLook, text_input},
-};
+use crate::{button::button, ext::ElementExt, field_look::FieldLook, text_input::text_input};
 
 const FIELD_WIDTH: f32 = 72.0;
 
@@ -148,7 +144,6 @@ impl SpinBox<'_> {
             padding: Edges::symmetric(FieldLook::of(self.cx).padding.top, self.cx.space(Space::Xs)),
             ..FieldLook::of(self.cx)
         };
-        let inner_width = field_width - look.padding.left - look.padding.right;
         let field = text_input(
             self.cx,
             &format!("{}-field", self.key),
@@ -156,7 +151,7 @@ impl SpinBox<'_> {
             self.state.text.clone(),
         )
         .look(look)
-        .centered_in(inner_width)
+        .align(TextAlign::Center)
         .disabled(self.disabled)
         .invalid(!self.state.is_valid(&self.range))
         .build()

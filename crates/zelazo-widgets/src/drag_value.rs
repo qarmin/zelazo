@@ -5,15 +5,16 @@ use std::sync::Arc;
 
 use zelazo_app::{DragMove, Element, Key, Modifiers, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, Size, State, Value,
+    Align, Cursor, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, Size, State, TextAlign, Value,
     tokens::{color, radius, typography},
 };
 
 use crate::{
     ext::ElementExt,
+    field_look::FieldLook,
     number::{NumberInput, NumberSpec, NumberState},
     style::{boxed, token},
-    text_input::{FieldLook, text_input},
+    text_input::text_input,
 };
 
 const MIN_WIDTH: f32 = 72.0;
@@ -147,14 +148,11 @@ impl DragValue<'_> {
             ..FieldLook::of(self.cx)
         };
         let least = self.least_width();
-        // A column stretches the box, and the number stays in its middle.
-        let width = self.cx.size(self.key).map_or(least, |size| size.width).max(least);
-        let inner = width - look.padding.left - look.padding.right;
         let (typed, left) = (Arc::clone(&on_input), Arc::clone(&on_input));
         let (submitted, given) = (Arc::clone(&on_input), Arc::clone(&on_input));
         text_input(self.cx, self.key, self.name.clone(), draft)
             .look(look)
-            .centered_in(inner)
+            .align(TextAlign::Center)
             .invalid(self.spec.read(draft).is_none())
             .build()
             .map_node(|mut node| {

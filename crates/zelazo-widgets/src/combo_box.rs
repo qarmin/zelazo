@@ -14,9 +14,10 @@ use zelazo_ir::{
 use crate::{
     combo_state::{ComboInput, ComboMove, ComboOptions, ComboState},
     ext::ElementExt,
+    field_look::FieldLook,
     icons::{Glyph, glyph},
     style::{boxed, colored, token},
-    text_input::{FieldLook, text_input},
+    text_input::text_input,
     virtual_list::virtual_list,
 };
 

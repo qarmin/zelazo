@@ -92,12 +92,10 @@ impl HarnessCore {
         kind: EditKind,
         change: impl FnOnce(&mut TextField) -> bool,
     ) -> Result<bool, HarnessError> {
-        let Some((Value::Text(value), read_only, role)) = self
-            .runtime
-            .node()
-            .find(key)
-            .and_then(|node| Some((node.state.value.clone()?, node.state.read_only, node.role)))
-        else {
+        let Some((Value::Text(value), read_only, max_chars, role)) = self.runtime.node().find(key).and_then(|node| {
+            let state = &node.state;
+            Some((state.value.clone()?, state.read_only, node.max_chars, node.role))
+        }) else {
             return Err(HarnessError::NotATextField(key.clone()));
         };
         let mut field = match self.runtime.ui().text.get(key).copied() {
@@ -106,6 +104,9 @@ impl HarnessCore {
         };
         if role == Role::TextArea {
             field = field.multiline();
+        }
+        if let Some(max) = max_chars {
+            field = field.with_max_graphemes(max.get() as usize);
         }
         let before = field.clone();
         let mut changed = change(&mut field);

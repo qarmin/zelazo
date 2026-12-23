@@ -14,7 +14,9 @@ use zelazo_ir::{
     tokens::{color, typography},
 };
 pub use zelazo_shell::cli::CliError;
-use zelazo_widgets::{ElementExt, button, checkbox, column, heading, muted, row, text_input, virtual_list};
+use zelazo_widgets::{
+    ElementExt, button, checkbox, column, heading, input_group, muted, row, text_input, virtual_list,
+};
 
 use crate::feed::{Feed, Level, Line};
 
@@ -170,6 +172,9 @@ impl App for LogViewer {
             .placeholder("text to look for")
             .build()
             .on_input(Msg::Filter);
+        let filter = input_group(cx, filter)
+            .clear_button("Clear the filter", Msg::Filter(String::new()))
+            .build();
         let mut controls = vec![filter];
         for level in Level::ALL {
             let key = format!("level-{}", level.name().to_lowercase());

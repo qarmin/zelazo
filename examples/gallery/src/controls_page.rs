@@ -2,15 +2,18 @@
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Dimension, Effects, FlexDirection, LayoutStyle,
+    Dimension, Effects, FlexDirection, LayoutStyle, TextAlign,
     tokens::{color, motion},
 };
 use zelazo_widgets::{
-    ElementExt, Span, button, checkbox, combo_box, drag_value, dropdown, link, muted, progress_bar, radio_group,
-    range_slider, rich_text, row, slider, spin_box, switch, text_input, with_tooltip,
+    ElementExt, Span, button, checkbox, combo_box, drag_value, dropdown, input_group, link, muted, progress_bar,
+    radio_group, range_slider, rich_text, row, row_wrap, slider, spin_box, switch, text_input, with_tooltip,
 };
 
 use crate::{COPIES, Gallery, Msg, fit};
+
+/// The most characters of the name field.
+const NAME_CHARS: u32 = 40;
 
 impl Gallery {
     pub(crate) fn controls(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
@@ -104,10 +107,7 @@ impl Gallery {
                     drag_value(cx, "zoomed", "Zoom", &self.zoomed, &self.zoomed_spec).build(Msg::Zoomed),
                 ],
             ),
-            text_input(cx, "name", "Name", self.name.clone())
-                .placeholder("type here")
-                .build()
-                .on_input(Msg::Name),
+            row_wrap(cx, "fields", Space::Sm, [self.name_field(cx), self.amount_field(cx)]),
             row(
                 cx,
                 "volume-row",
@@ -126,5 +126,25 @@ impl Gallery {
             ),
             progress_bar("progress", "Volume", (self.volume / 100.0) as f32),
         ]
+    }
+    fn name_field(&self, cx: &ViewCx) -> Element<Msg> {
+        let field = text_input(cx, "name", "Name", self.name.clone())
+            .placeholder("type here")
+            .max_chars(NAME_CHARS)
+            .build()
+            .on_input(Msg::Name);
+        input_group(cx, field)
+            .clear_button("Clear the name", Msg::Name(String::new()))
+            .build()
+            .grow()
+    }
+
+    fn amount_field(&self, cx: &ViewCx) -> Element<Msg> {
+        let field = text_input(cx, "amount", "Amount", self.amount.clone())
+            .align(TextAlign::End)
+            .width_chars(8)
+            .build()
+            .on_input(Msg::Amount);
+        input_group(cx, field).prefix("EUR").suffix("a month").build()
     }
 }

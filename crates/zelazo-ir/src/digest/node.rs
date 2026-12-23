@@ -23,6 +23,7 @@ impl Node {
             overhangs,
             destructive,
             input_mode,
+            max_chars,
             capitalize,
             pan,
             reveal_focus,
@@ -46,7 +47,10 @@ impl Node {
             target.digest_into(&mut digest);
         }
         if let Some(ms) = hold_ms {
-            digest.word(u64::from(*ms) | 1 << 32);
+            digest.word(u64::from(ms.get()) | 1 << 32);
+        }
+        if let Some(max) = max_chars {
+            digest.word(u64::from(max.get()) | 2 << 32);
         }
         if !placement.is_flow() {
             for word in placement.digest_words() {

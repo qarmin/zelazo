@@ -177,10 +177,8 @@ impl HarnessCore {
         }
         let chain = layout.hit_chain(drawn_centre(layout, placed));
         let root = self.runtime.node();
-        let hears = |hit: &&&zelazo_layout::NodeLayout| {
-            root.at_idx(hit.path.idx())
-                .is_some_and(|node| node.listens.interactive())
-        };
+        let hears =
+            |hit: &&&zelazo_layout::NodeLayout| root.at_idx(hit.path.idx()).is_some_and(zelazo_ir::Node::hears_pointer);
         let landed = chain.iter().find(hears).or(chain.first());
         // An ancestor is hit where the target itself is not hit-tested (empty, clipped away): nothing covers it.
         let target = target.path.idx();

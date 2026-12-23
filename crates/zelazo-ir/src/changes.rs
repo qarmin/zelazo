@@ -160,6 +160,7 @@ impl Node {
             overhangs,
             destructive,
             input_mode,
+            max_chars,
             capitalize,
             pan,
             reveal_focus,
@@ -183,6 +184,7 @@ impl Node {
             && *overhangs == other.overhangs
             && *destructive == other.destructive
             && *input_mode == other.input_mode
+            && *max_chars == other.max_chars
             && *capitalize == other.capitalize
             && *pan == other.pan
             && *reveal_focus == other.reveal_focus

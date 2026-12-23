@@ -14,6 +14,7 @@ use crate::{
 
 mod events;
 mod layout;
+mod typing;
 
 /// A scroll position a view asks for; `x` is left alone when `None`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -256,6 +257,11 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// The node as built so far, for a widget that wraps a finished element and needs its key or state.
+    pub fn node(&self) -> &Node {
+        &self.node
+    }
+
     #[must_use]
     pub fn role(mut self, role: Role) -> Self {
         self.node.role = role;
@@ -304,20 +310,6 @@ impl<Msg> Element<Msg> {
     #[must_use]
     pub fn forward_focus(mut self, target: impl Into<NodeKey>) -> Self {
         self.node.forward_focus = Some(Box::new(target.into()));
-        self
-    }
-
-    /// The kind of text typed here; see [`Node::input_mode`].
-    #[must_use]
-    pub fn input_mode(mut self, mode: zelazo_ir::InputMode) -> Self {
-        self.node.input_mode = mode;
-        self
-    }
-
-    /// Which letters typed here a keyboard offers as capitals; see [`crate::Focused::capital`].
-    #[must_use]
-    pub fn capitalize(mut self, capitalize: zelazo_ir::Capitalize) -> Self {
-        self.node.capitalize = capitalize;
         self
     }
 

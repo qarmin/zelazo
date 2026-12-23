@@ -52,7 +52,7 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 
 - `floating_windows` (move by the title bar, close, collapse, resize by the right and bottom edges and the corner, raise, cascade, organize, `WindowOptions`) has no resizing by the top and left edges, no anchoring to a corner of the area (egui's `Window::anchor`), and no keeping of the window's content scroll when it is raised.
 - A color button that opens a small picker (`color_edit_button`): `color_picker` is always open and large.
-- A `text_area` has no horizontal or vertical alignment of its text, no prefix or suffix inside the field, and the application cannot read the selected text of a field.
+- A `text_area` has no horizontal or vertical alignment of its text, and the application cannot read the selected text of a field.
 - `collapsing` (a header with a chevron that shows or hides its body) has no animation and no default-open memory of its own.
 - The Widget Gallery port lays out its name column by hand with a fixed width; `grid` with `Track::Auto` columns aligns by the widest cell (the Grid Test shows it), so the port should use it.
 

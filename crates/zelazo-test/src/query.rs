@@ -50,7 +50,7 @@ impl HarnessCore {
         Ok(chain
             .iter()
             .filter_map(|placed| root.at_idx(placed.path.idx()))
-            .find(|node| node.listens.interactive())
+            .find(|node| node.hears_pointer())
             .map(|node| node.key.clone()))
     }
 

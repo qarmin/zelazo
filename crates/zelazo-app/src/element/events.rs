@@ -1,6 +1,6 @@
 //! What a node answers: its event handlers, the scroll positions it asks for and how a drag moves it.
 
-use std::sync::Arc;
+use std::{num::NonZeroU32, sync::Arc};
 
 use zelazo_ir::{EventKind, Pan, PanValue, Value};
 
@@ -231,7 +231,7 @@ impl<Msg> Element<Msg> {
     /// that is still a click (a tumbler whose wheel opens after 800 ms). The repeats keep their distance from the start.
     #[must_use]
     pub fn on_hold_after(mut self, ms: u32, map: impl Fn(Hold) -> Option<Msg> + Send + Sync + 'static) -> Self {
-        self.node.hold_ms = Some(ms);
+        self.node.hold_ms = NonZeroU32::new(ms).or(Some(NonZeroU32::MIN));
         self.on_hold(map)
     }
 
