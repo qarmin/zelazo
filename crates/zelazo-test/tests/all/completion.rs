@@ -1,0 +1,188 @@
+//! Suggestions under the caret of a line field, a text area and a code editor.
+
+use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
+use zelazo_test::Harness;
+use zelazo_text_core::Editor;
+use zelazo_widgets::{
+    CompletionInput, CompletionQuery, CompletionState, EditorInput, ElementExt, Suggestion, apply_input, code_editor,
+    column, is_word_char, text_area, text_input, with_completion,
+};
+
+const WORDS: [&str; 5] = ["print", "println", "private", "point", "żółty"];
+
+#[derive(Clone, Debug)]
+enum Msg {
+    Line(String),
+    Note(String),
+    Edit(EditorInput),
+    CompleteLine(CompletionInput),
+    CompleteNote(CompletionInput),
+    CompleteCode(CompletionInput),
+}
+
+#[derive(Default)]
+struct Page {
+    line: String,
+    note: String,
+    code: Editor,
+    completion: CompletionState,
+}
+
+impl App for Page {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        let (input, field) = match msg {
+            Msg::Line(text) => {
+                self.line = text;
+                return Task::none();
+            }
+            Msg::Note(text) => {
+                self.note = text;
+                return Task::none();
+            }
+            Msg::Edit(input) => return apply_input(&mut self.code, input).into_task(),
+            Msg::CompleteCode(input) => {
+                if let Some(completed) = self.completion.apply(input) {
+                    completed.into_editor(&mut self.code);
+                }
+                return Task::none();
+            }
+            Msg::CompleteLine(input) => (input, "line"),
+            Msg::CompleteNote(input) => (input, "note"),
+        };
+        match self.completion.apply(input) {
+            Some(completed) => completed.into_field(field),
+            None => Task::none(),
+        }
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let suggest = |query: &CompletionQuery| query.matching(WORDS.map(|word| Suggestion::new(word).note("a word")));
+        let line = with_completion(
+            cx,
+            "line",
+            &self.completion,
+            CompletionQuery::in_text(cx, "line", &self.line, is_word_char),
+            suggest,
+            |list| {
+                text_input(cx, "line", "Line", &self.line)
+                    .build_with_popup(list)
+                    .on_input(Msg::Line)
+            },
+            Msg::CompleteLine,
+        );
+        let note = with_completion(
+            cx,
+            "note",
+            &self.completion,
+            CompletionQuery::in_text(cx, "note", &self.note, is_word_char),
+            suggest,
+            |list| {
+                text_area(cx, "note", "Note", &self.note)
+                    .build_with_popup(list)
+                    .on_input(Msg::Note)
+            },
+            Msg::CompleteNote,
+        );
+        let code = with_completion(
+            cx,
+            "code",
+            &self.completion,
+            CompletionQuery::in_editor(cx, "code", &self.code, is_word_char),
+            suggest,
+            |list| {
+                code_editor(cx, "code", "Code", &self.code)
+                    .height(120.0)
+                    .build_with_popup(list, Msg::Edit)
+            },
+            Msg::CompleteCode,
+        );
+        column(cx, "page", Space::Md, [line, note, code])
+    }
+}
+
+fn harness() -> Harness<Page> {
+    Harness::new(Page::default()).size(480, 520)
+}
+
+fn listed(h: &mut Harness<Page>, field: &str) -> Vec<String> {
+    let start = format!("{field}-suggestion-");
+    let tree = h.tree().unwrap_or_else(|error| panic!("{error:?}"));
+    tree.nodes
+        .iter()
+        .filter(|node| node.key.as_str().starts_with(&start) && node.key.as_str().ends_with("-text"))
+        .filter_map(|node| node.text.clone())
+        .collect()
+}
+
+#[test]
+fn a_line_is_completed_as_if_typed_and_undone_so() {
+    let mut h = harness();
+    h.type_text("line", "a pri").unwrap();
+    assert_eq!(listed(&mut h, "line"), ["print", "println", "private"]);
+    let (list, caret) = (h.rect("line-suggestions").unwrap(), h.rect("line-caret").unwrap());
+    assert!(
+        list.y >= caret.bottom() && (list.x - caret.x).abs() < 1.0,
+        "{list:?} under {caret:?}"
+    );
+    h.assert_clean();
+    h.key(Key::Down).unwrap();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().line, "a println");
+    assert!(listed(&mut h, "line").is_empty(), "nothing more to complete");
+    h.type_text("line", "!").unwrap();
+    assert_eq!(h.app().line, "a println!", "the caret stands after the word");
+    let undo = |h: &mut Harness<Page>| h.press_key(Key::Char('z'), Modifiers::CTRL).map(drop);
+    undo(&mut h).unwrap();
+    undo(&mut h).unwrap();
+    assert_eq!(h.app().line, "a pri");
+}
+
+#[test]
+fn an_area_keeps_its_keys_until_there_is_a_list_and_after_escape() {
+    let mut h = harness();
+    h.type_text("note", "żó").unwrap();
+    assert_eq!(listed(&mut h, "note"), ["żółty"]);
+    h.key(Key::Tab).unwrap();
+    assert_eq!(h.app().note, "żółty");
+    h.key(Key::Enter).unwrap();
+    h.type_text("note", "pri").unwrap();
+    h.key(Key::Escape).unwrap();
+    assert!(listed(&mut h, "note").is_empty());
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().note, "żółty\npri\n");
+    h.press_key(Key::Space, Modifiers::CTRL).unwrap();
+    assert_eq!(listed(&mut h, "note").len(), WORDS.len(), "asked for without a letter");
+    h.type_text("note", "zz").unwrap();
+    assert!(listed(&mut h, "note").is_empty());
+    h.assert_clean();
+}
+
+#[test]
+fn a_code_editor_is_completed_by_a_press_and_keeps_the_focus() {
+    let mut h = harness();
+    h.click("code").unwrap();
+    h.type_text("code", "x = poi").unwrap();
+    h.type_text("code", "(1)").unwrap();
+    for _ in 0..3 {
+        h.key(Key::Left).unwrap();
+    }
+    assert_eq!(listed(&mut h, "code"), ["point"]);
+    h.assert_clean();
+    h.click("code-suggestion-0").unwrap();
+    assert_eq!(h.app().code.text(), "x = point(1)");
+    h.type_text("code", "s").unwrap();
+    assert_eq!(h.app().code.text(), "x = points(1)");
+    h.press_key(Key::Left, Modifiers::SHIFT).unwrap();
+    assert!(listed(&mut h, "code").is_empty(), "text is selected");
+}
+
+#[test]
+fn the_list_goes_with_the_focus() {
+    let mut h = harness();
+    h.type_text("line", "pri").unwrap();
+    assert_eq!(listed(&mut h, "line").len(), 3);
+    h.click("note").unwrap();
+    assert!(listed(&mut h, "line").is_empty());
+}

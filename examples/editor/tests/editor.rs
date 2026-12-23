@@ -221,3 +221,14 @@ fn everything_is_replaced_from_the_bar_in_one_step() {
     assert_eq!(h.app().editor.text(), "tab, Tab, tabs");
     h.assert_clean();
 }
+
+#[test]
+fn a_word_of_the_text_completes_the_one_being_typed() {
+    let mut h = Harness::new(Notes::with_text("let shoulder = 1;\nlet short = ")).size(800, 500);
+    h.click(EDITOR_KEY).unwrap();
+    h.press_key(Key::End, Modifiers::CTRL).unwrap();
+    h.type_text(EDITOR_KEY, "shou").unwrap();
+    h.assert_clean();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().editor.text(), "let shoulder = 1;\nlet short = shoulder");
+}

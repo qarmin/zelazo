@@ -56,9 +56,9 @@ impl CodeEditor<'_> {
         &self,
         block: &RowBlock,
         rows: &Rows,
-        line: usize,
-        text: &str,
+        (line, text): (usize, &str),
         offsets: Option<&Columns>,
+        popup: &mut Option<Element<Msg>>,
     ) -> Element<Msg> {
         let (columns, texts) = self.line_texts(text, offsets);
         let mut children = self.match_boxes(line, columns, offsets);
@@ -118,7 +118,8 @@ impl CodeEditor<'_> {
                         CARET_WIDTH,
                         Some(CODE_ROW_HEIGHT),
                     ))
-                    .style(filled(color::ON_SURFACE)),
+                    .style(filled(color::ON_SURFACE))
+                    .with_children(popup.take()),
             );
         }
         if self.gutter {

@@ -203,7 +203,13 @@ impl TextInput<'_> {
     }
 
     /// Attach `on_input` and `on_submit` from [`ElementExt`](crate::ElementExt) to the result.
-    pub fn build<Msg>(mut self) -> Element<Msg> {
+    pub fn build<Msg>(self) -> Element<Msg> {
+        self.build_with_popup(None)
+    }
+
+    /// [`Self::build`] with an element hung on the caret, such as the list of [`with_completion`](crate::with_completion);
+    /// it is left out while the field shows no caret.
+    pub fn build_with_popup<Msg>(mut self, popup: Option<Element<Msg>>) -> Element<Msg> {
         let mut look = self.look.take().unwrap_or_else(|| FieldLook::of(self.cx));
         let shown = if self.disabled { None } else { self.shown() };
         let composing = shown.as_ref().is_some_and(|shown| shown.composed.is_some());
@@ -260,7 +266,13 @@ impl TextInput<'_> {
             .chain(self.room(TextAlign::Start))
             .chain([text])
             .chain(self.room(TextAlign::End))
-            .chain(caret.into_iter().map(|(_, element)| element));
+            .chain(
+                caret
+                    .into_iter()
+                    .map(|(_, element)| element)
+                    .zip([popup])
+                    .map(|(caret, popup)| caret.with_children(popup)),
+            );
         let reveal = match &shown {
             Some(shown) => self.reveal(shown, &look),
             None => (self.cx.scroll(self.key).x != 0.0).then_some((BACK_TO_START, 0.0)),

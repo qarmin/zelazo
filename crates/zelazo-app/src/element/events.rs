@@ -172,6 +172,27 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::Key)
     }
 
+    /// [`Element::on_key`] asked before the handler for keys the element already has, which gets the keys `map` leaves: how
+    /// a wrapper of a field takes a few of its keys.
+    #[must_use]
+    pub fn on_key_first(mut self, map: impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static) -> Self
+    where
+        Msg: Clone + Send + Sync + 'static,
+    {
+        let place = self.handlers.iter().position(|(kind, _)| *kind == EventKind::Key);
+        let Some(then) = place.map(|place| self.handlers.remove(place).1) else {
+            return self.on_key(map);
+        };
+        let handler = Handler::Map(Arc::new(move |data: &EventData| {
+            let first = match data {
+                EventData::Key { key, modifiers } => map(*key, *modifiers),
+                _ => None,
+            };
+            first.or_else(|| then.call(data))
+        }));
+        self.on_event(handler, EventKind::Key)
+    }
+
     /// A key let go after its press went to this node (its own `on_key`, a key it took as the focused node or a
     /// shortcut it mapped): a momentary action held while the key is down. Shortcuts never hear releases.
     #[must_use]

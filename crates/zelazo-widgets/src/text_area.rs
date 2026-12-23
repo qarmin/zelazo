@@ -96,7 +96,13 @@ impl TextArea<'_> {
     }
 
     /// Attach `on_input` from [`ElementExt`](crate::ElementExt) to the result.
-    pub fn build<Msg>(mut self) -> Element<Msg> {
+    pub fn build<Msg>(self) -> Element<Msg> {
+        self.build_with_popup(None)
+    }
+
+    /// [`Self::build`] with an element hung on the caret, such as the list of [`with_completion`](crate::with_completion);
+    /// it is left out while the field shows no caret.
+    pub fn build_with_popup<Msg>(mut self, popup: Option<Element<Msg>>) -> Element<Msg> {
         let look = self.look.take().unwrap_or_else(|| {
             let pad = self.cx.space(Space::Md);
             FieldLook {
@@ -209,7 +215,9 @@ impl TextArea<'_> {
         };
         let mut children: Vec<Element<Msg>> = selection.into_iter().map(|mark| fill(mark, &look.selection)).collect();
         children.push(text);
-        children.extend(caret.into_iter().map(|mark| fill(mark, look.caret_color())));
+        children.extend(
+            (caret.into_iter().zip([popup])).map(|(mark, popup)| fill(mark, look.caret_color()).with_children(popup)),
+        );
         let field = Element::new(self.key, Role::TextArea)
             .named(self.name)
             .state(State {

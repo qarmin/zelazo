@@ -1,3 +1,4 @@
+use zelazo_app::Key;
 use zelazo_example_eguirs::{EguiRs, Msg, demos::Demo};
 use zelazo_test::{Harness, Selector};
 use zelazo_theme::{Builtin, Theme};
@@ -171,6 +172,17 @@ fn undo_and_redo_walk_through_the_changes() {
     h.click("ur-undo").unwrap();
     h.click("ur-redo").unwrap();
     h.click("ur-redo").unwrap_err();
+}
+
+#[test]
+fn a_prompt_completes_commands_at_its_start_and_people_anywhere() {
+    let mut h = open_demo(Demo::Completion);
+    h.type_text("cp-prompt", "/he").unwrap();
+    h.key(Key::Tab).unwrap();
+    h.type_text("cp-prompt", "/cl @al").unwrap();
+    h.key(Key::Enter).unwrap();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.text("cp-sent").as_deref(), Some("Sent: /help /cl @Alan "));
 }
 
 #[test]

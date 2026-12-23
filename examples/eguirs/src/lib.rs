@@ -8,10 +8,10 @@ pub mod demos;
 
 pub use cli::{USAGE, run};
 use demos::{
-    Demo, about, band, clipboard_test, code_example, cursor_test, dancing_strings, drag_and_drop, font_book,
-    frame_demo, grid_test, highlighting, input_history, interactive_container, layout_test, misc, modals, multi_touch,
-    paint_bezier, painting, panels, password, popups, scene, scrolling, sliders, strip, table_demo, text_edit,
-    text_layout, tooltips, undo_redo, widget_gallery, window_options, window_resize,
+    Demo, about, band, clipboard_test, code_example, completion, cursor_test, dancing_strings, drag_and_drop,
+    font_book, frame_demo, grid_test, highlighting, input_history, interactive_container, layout_test, misc, modals,
+    multi_touch, paint_bezier, painting, panels, password, popups, scene, scrolling, sliders, strip, table_demo,
+    text_edit, text_layout, tooltips, undo_redo, widget_gallery, window_options, window_resize,
 };
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
@@ -57,6 +57,7 @@ pub enum Msg {
     Scrolling(scrolling::Msg),
     Tooltips(tooltips::Msg),
     CodeExample(code_example::Msg),
+    Completion(completion::Msg),
     Band(band::Msg),
     PaintBezier(paint_bezier::Msg),
     Painting(painting::Msg),
@@ -96,6 +97,7 @@ pub struct EguiRs {
     scrolling: scrolling::State,
     tooltips: tooltips::State,
     code_example: code_example::State,
+    completion: completion::State,
     band: band::State,
     paint_bezier: paint_bezier::State,
     painting: painting::State,
@@ -156,6 +158,7 @@ impl EguiRs {
             scrolling: scrolling::State::default(),
             tooltips: tooltips::State::default(),
             code_example: code_example::State::default(),
+            completion: completion::State::default(),
             band: band::State::default(),
             paint_bezier: paint_bezier::State::default(),
             painting: painting::State::default(),
@@ -203,6 +206,7 @@ impl EguiRs {
             Some(Demo::Password) => self.password.view(cx).map(Msg::Password),
             Some(Demo::Scrolling) => self.scrolling.view(cx).map(Msg::Scrolling),
             Some(Demo::Tooltips) => self.tooltips.view(cx).map(Msg::Tooltips),
+            Some(Demo::Completion) => self.completion.view(cx).map(Msg::Completion),
             Some(Demo::CodeExample) => self.code_example.view(cx).map(Msg::CodeExample),
             Some(Demo::Band) => self.band.view(cx).map(Msg::Band),
             Some(Demo::PaintBezier) => self.paint_bezier.view(cx).map(Msg::PaintBezier),
@@ -315,6 +319,7 @@ impl App for EguiRs {
             Msg::Password(msg) => self.password.update(msg),
             Msg::Scrolling(msg) => self.scrolling.update(msg),
             Msg::Tooltips(msg) => self.tooltips.update(msg),
+            Msg::Completion(msg) => return self.completion.update(msg).map(Msg::Completion),
             Msg::CodeExample(msg) => return self.code_example.update(msg).map(Msg::CodeExample),
             Msg::Band(msg) => return self.band.update(msg).map(Msg::Band),
             Msg::PaintBezier(msg) => self.paint_bezier.update(msg),

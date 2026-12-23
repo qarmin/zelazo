@@ -349,7 +349,17 @@ impl<'a> CodeEditor<'a> {
     /// `on_input` turns what the user did into the application's message; keys the editor does not take are not sent
     /// and keep their usual job.
     pub fn build<Msg: Clone + 'static>(
+        self,
+        on_input: impl Fn(EditorInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        self.build_with_popup(None, on_input)
+    }
+
+    /// [`Self::build`] with an element hung on the caret, such as the list of [`with_completion`](crate::with_completion);
+    /// it is left out while the field shows no caret.
+    pub fn build_with_popup<Msg: Clone + 'static>(
         mut self,
+        mut popup: Option<Element<Msg>>,
         on_input: impl Fn(EditorInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
         let rows = self.rows();
@@ -384,7 +394,7 @@ impl<'a> CodeEditor<'a> {
         };
         let built: Vec<Element<Msg>> = shown
             .iter()
-            .map(|(line, text)| self.line(&block, &rows, *line, text, offsets.get(line)))
+            .map(|(line, text)| self.line(&block, &rows, (*line, text), offsets.get(line), &mut popup))
             .collect();
         let content = Element::new(format!("{}-content", self.key), Role::Group)
             .layout(LayoutStyle {

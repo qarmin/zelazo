@@ -22,6 +22,7 @@ mod color_button;
 mod color_picker;
 mod combo_box;
 mod command_palette;
+mod completion;
 mod content;
 mod context_menu;
 mod context_menu_long;
