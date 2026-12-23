@@ -23,6 +23,8 @@ mod editor_input;
 mod ext;
 mod field_look;
 mod fill;
+mod find_bar;
+mod find_state;
 mod floating;
 mod icons;
 mod input_group;
@@ -94,6 +96,8 @@ pub use dropdown::{DropdownInput, DropdownState, dropdown};
 pub use editor_input::{EditorInput, EditorOutcome, apply_input, apply_key, apply_read_only_input, handles_key};
 pub use ext::ElementExt;
 pub use field_look::FieldLook;
+pub use find_bar::{FindLabels, find_bar, find_bar_labeled};
+pub use find_state::{FindInput, FindOutcome, FindState, find_shortcut};
 pub use floating::{
     FloatingWindow, FloatingWindows, TITLE_HEIGHT, WindowAnchor, WindowCorner, WindowDrag, WindowEdge, WindowInput,
     WindowOptions, floating_windows,

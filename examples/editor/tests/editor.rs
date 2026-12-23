@@ -169,3 +169,55 @@ fn the_editor_binary_speaks_the_protocol_on_stdio() {
     drop(child.stdin.take());
     assert!(child.wait().expect("wait").success());
 }
+
+#[test]
+fn ctrl_f_finds_as_it_is_typed_and_escape_gives_the_keyboard_back() {
+    let mut h = Harness::new(Notes::with_text("one two\nTwo three\ntwofold")).size(760, 520);
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('f'), Modifiers::CTRL).unwrap();
+    for letter in ['t', 'w', 'o'] {
+        h.key(Key::Char(letter)).unwrap();
+    }
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("1 of 3"));
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("2 of 3"));
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::NONE
+    };
+    h.press_key(Key::Enter, shift).unwrap();
+    h.press_key(Key::Enter, shift).unwrap();
+    assert_eq!(
+        h.app().editor.selections().primary().range(),
+        18..21,
+        "round to the last"
+    );
+    h.click("find-bar-case").unwrap();
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("2 of 2"));
+    h.click("find-bar-word").unwrap();
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("1 of 1"));
+    h.assert_clean();
+    h.key(Key::Escape).unwrap();
+    h.rect("find-bar").unwrap_err();
+    h.key(Key::Char('2')).unwrap();
+    assert_eq!(
+        h.app().editor.text(),
+        "one 2\nTwo three\ntwofold",
+        "typing replaces the match"
+    );
+}
+
+#[test]
+fn everything_is_replaced_from_the_bar_in_one_step() {
+    let mut h = Harness::new(Notes::with_text("tab, Tab, tabs")).size(760, 520);
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('h'), Modifiers::CTRL).unwrap();
+    h.type_text("find-bar-text", "tab").unwrap();
+    h.type_text("find-bar-replacement", "space").unwrap();
+    h.click("find-bar-replace-all").unwrap();
+    assert_eq!(h.app().editor.text(), "space, space, spaces");
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("No matches"));
+    h.click("undo").unwrap();
+    assert_eq!(h.app().editor.text(), "tab, Tab, tabs");
+    h.assert_clean();
+}

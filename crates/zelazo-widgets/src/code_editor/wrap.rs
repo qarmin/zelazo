@@ -86,7 +86,7 @@ pub(super) fn row_step(
     if matches!(rows, Rows::Lines(_)) {
         return None;
     }
-    if modifiers.ctrl {
+    if modifiers.ctrl || modifiers.alt {
         return None;
     }
     let (row, here_x) = place(Some(offsets.get(&caret.line)?), caret.column);
@@ -106,7 +106,7 @@ pub(super) fn row_step(
 #[derive(Debug)]
 pub(super) struct WrappedRow {
     pub(super) chars: Range<usize>,
-    first_shown: usize,
+    pub(super) first_shown: usize,
     /// The row's text, tabs shown as spaces, and its caret offsets; `None` for a row out of view.
     pub(super) shaped: Option<(String, Arc<[f32]>)>,
 }

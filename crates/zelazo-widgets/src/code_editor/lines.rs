@@ -18,6 +18,8 @@ use crate::{rows::RowBlock, style::token};
 
 /// The line under the segment an input method converts now, thicker than the one under the rest (egui's widths).
 const ACTIVE_SEGMENT_LINE: f32 = 2.0;
+/// Percent: the marks of found places, faint enough for the text on them in every theme.
+const MATCH_OPACITY: u8 = 35;
 
 impl CodeEditor<'_> {
     /// The texts a line shows, `(row, text, left, width)`, and how many chars it has.
@@ -59,7 +61,9 @@ impl CodeEditor<'_> {
         offsets: Option<&Columns>,
     ) -> Element<Msg> {
         let (columns, texts) = self.line_texts(text, offsets);
-        let mut children = self.selection_boxes(line, columns, offsets);
+        let mut children = self.match_boxes(line, columns, offsets);
+        children.extend(self.selection_boxes(line, columns, offsets));
+        let colored = self.colored(line, text, offsets);
         for (row, text, left, width) in texts.into_iter().filter(|text| !text.1.is_empty()) {
             let key = match row {
                 0 => format!("{}-line-{line}", self.key),
@@ -73,10 +77,13 @@ impl CodeEditor<'_> {
                         width.ceil() + 4.0,
                         None,
                     ))
-                    .style(Style {
-                        typography: Some(token(self.typography)),
-                        ..Style::default()
-                    }),
+                    .style(colored.style(
+                        row,
+                        Style {
+                            typography: Some(token(self.typography)),
+                            ..Style::default()
+                        },
+                    )),
             );
         }
         if self.caret.line == line {
@@ -153,6 +160,37 @@ impl CodeEditor<'_> {
                     .layout(absolute(0.0, 0.0, CODE_GUTTER_WIDTH, None))
                     .style(mono(Some(color::ON_SURFACE_MUTED))),
             )
+    }
+
+    /// A faint box behind each match that has a part on this line; the selection is drawn over the one it is on.
+    fn match_boxes<Msg: Clone + 'static>(
+        &self,
+        line: usize,
+        columns: usize,
+        offsets: Option<&Columns>,
+    ) -> Vec<Element<Msg>> {
+        if self.matches.is_empty() {
+            return Vec::new();
+        }
+        let Range { start, end } = self.editor.buffer().line_range(line);
+        let first = self.matches.partition_point(|range| range.end <= start);
+        let here = self.matches.iter().enumerate().skip(first);
+        here.take_while(|(_, range)| range.start < end)
+            .flat_map(|(index, range)| {
+                let part = (range.start.max(start) - start, range.end.min(end) - start);
+                let parts = spans(offsets, part, columns).into_iter().enumerate();
+                parts.map(move |(part, (row, left, right))| {
+                    Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
+                        .layout(absolute(
+                            self.text_left() + left,
+                            row_top(row),
+                            right - left,
+                            Some(CODE_ROW_HEIGHT),
+                        ))
+                        .style(faint(color::WARNING))
+                })
+            })
+            .collect()
     }
 
     /// One filled box per selection part on this line; a selected line break is drawn as one extra column.
@@ -234,6 +272,12 @@ fn filled(color: &'static str) -> Style {
         fill: Some(token(color)),
         ..Style::default()
     }
+}
+
+fn faint(color: &'static str) -> Style {
+    let mut style = filled(color);
+    style.effects.opacity = Some(MATCH_OPACITY);
+    style
 }
 
 fn mono(foreground: Option<&'static str>) -> Style {

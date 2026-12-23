@@ -2,15 +2,21 @@
 //! without hunting for text to paste.
 
 mod cli;
+mod syntax;
 
 pub use cli::{USAGE, run};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::Edges;
 pub use zelazo_shell::cli::CliError;
 use zelazo_text_core::{Editor, sample};
-use zelazo_widgets::{EditorInput, apply_input, button, code_editor, column, heading, muted, row};
+use zelazo_widgets::{
+    EditorInput, FindInput, FindState, apply_input, button, code_editor, column, find_bar, find_shortcut, heading,
+    muted, row_wrap,
+};
 
 pub const EDITOR_KEY: &str = "editor";
+/// What the button that shows the colors of a syntax opens.
+const SAMPLE_CODE: &str = include_str!("syntax.rs");
 pub const SMALL_BATCH: usize = 1_000;
 pub const BIG_BATCH: usize = 100_000;
 
@@ -24,6 +30,8 @@ pub enum Msg {
     Undo,
     Redo,
     ToggleWrap,
+    Find(FindInput),
+    OpenCode,
 }
 
 #[derive(Default)]
@@ -31,6 +39,8 @@ pub struct Notes {
     pub editor: Editor,
     reveal: u64,
     wrap: bool,
+    find: FindState,
+    colored: bool,
 }
 
 impl Notes {
@@ -72,12 +82,17 @@ impl App for Notes {
                 self.editor.redo();
             }
             Msg::ToggleWrap => self.wrap = !self.wrap,
+            Msg::Find(input) => return self.find.apply(&mut self.editor, input).into_task(EDITOR_KEY),
+            Msg::OpenCode => {
+                self.editor.set_text(SAMPLE_CODE);
+                self.colored = true;
+            }
         }
         Task::none()
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let toolbar = row(
+        let toolbar = row_wrap(
             cx,
             "toolbar",
             Space::Sm,
@@ -89,23 +104,35 @@ impl App for Notes {
                 button(cx, "undo", "Undo").on_press(Msg::Undo),
                 button(cx, "redo", "Redo").on_press(Msg::Redo),
                 button(cx, "wrap", if self.wrap { "No wrap" } else { "Wrap" }).on_press(Msg::ToggleWrap),
+                button(cx, "find", "Find").on_press(Msg::Find(FindInput::Open { replacing: false })),
+                button(cx, "code", "Open code").on_press(Msg::OpenCode),
             ],
         );
-        let editor = code_editor(cx, EDITOR_KEY, "Text", &self.editor)
+        let mut editor = code_editor(cx, EDITOR_KEY, "Text", &self.editor)
             .reveal_caret(self.reveal)
             .wrap(self.wrap)
-            .build(Msg::Editor);
+            .comment_mark("//");
+        if self.find.open {
+            editor = editor.matches(self.editor.find(&self.find.query));
+        }
+        if self.colored {
+            editor = editor.colors(|_, line| syntax::rust_colors(line));
+        }
         let page = column(
             cx,
             "page",
             Space::Md,
             [
-                heading("title", "Editor"),
-                toolbar,
-                editor,
-                muted("status", self.status()),
-            ],
-        );
+                Some(heading("title", "Editor")),
+                Some(toolbar),
+                find_bar(cx, "find-bar", &self.find, &self.editor, Msg::Find),
+                Some(editor.build(Msg::Editor)),
+                Some(muted("status", self.status())),
+            ]
+            .into_iter()
+            .flatten(),
+        )
+        .on_shortcut(|key, modifiers| find_shortcut(key, modifiers).map(Msg::Find));
         page.map_node(|mut node| {
             node.layout.padding = Edges::all(cx.space(Space::Lg));
             node

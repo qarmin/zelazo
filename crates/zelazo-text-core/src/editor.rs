@@ -2,6 +2,7 @@ use std::{ops::Range, sync::Arc};
 
 use crate::{
     buffer::{Buffer, Edit, Position},
+    find::{FindCache, Query},
     history::{History, Kind},
     motion::{self, Motion, next_grapheme, previous_grapheme},
     selection::{Selection, Selections},
@@ -28,6 +29,7 @@ pub struct Editor {
     preedit: Option<Preedit>,
     revision: u64,
     wraps: WrapCache,
+    found: FindCache,
     /// What `drag_caret` extends by: the word or line a double or triple click selected; chars without one.
     granular: Option<Granular>,
 }
@@ -71,6 +73,11 @@ impl Editor {
     /// Where the lines wrap on `grid`; counted again only after the text or the grid changed.
     pub fn wraps(&self, grid: WrapGrid) -> Arc<Wraps> {
         self.wraps.get(&self.buffer, grid, self.revision)
+    }
+
+    /// Every match of `query` in the text, from the start; looked for again only after the text or the query changed.
+    pub fn find(&self, query: &Query) -> Arc<[Range<usize>]> {
+        self.found.get(&self.buffer, query, self.revision)
     }
 
     pub fn text(&self) -> String {
@@ -323,6 +330,22 @@ impl Editor {
             inserted,
         });
         edit
+    }
+
+    /// Makes the changes (in order, apart from each other, in places of the text before all of them) one undo step.
+    pub(crate) fn apply_changes(&mut self, kind: Kind, changes: &[(Range<usize>, String)], after: Selections) {
+        let before = std::mem::replace(&mut self.selections, after);
+        self.preedit = None;
+        self.revision += 1;
+        let edits = changes
+            .iter()
+            .rev()
+            .map(|(range, text)| self.replace_text(range.clone(), text))
+            .collect();
+        self.goal_column = None;
+        self.row_goal = None;
+        self.granular = None;
+        self.history.record(kind, edits, before, self.selections.clone());
     }
 
     fn restore(&mut self, edits: &[Edit], selections: Selections) {

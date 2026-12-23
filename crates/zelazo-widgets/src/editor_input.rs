@@ -11,6 +11,9 @@ pub fn handles_key(key: Key, modifiers: Modifiers) -> bool {
     match key {
         Key::Tab => !modifiers.shift,
         Key::Escape => false,
+        // Alt and the logo key make it a shortcut of the window (a menu's letter), not text.
+        Key::Char(_) if modifiers.is_command() => false,
+        Key::Char('k') if modifiers.ctrl && modifiers.shift => true,
         Key::Char(character) => !modifiers.ctrl || matches!(character, 'a' | 'z' | 'y' | 'c' | 'x'),
         _ => true,
     }
@@ -41,6 +44,12 @@ pub enum EditorInput {
     SelectWord(Position),
     /// A triple click: the line of the position.
     SelectLine(Position),
+    /// Tab while the selection reaches over several lines: each of them gets this before it.
+    IndentLines(String),
+    /// Shift+Tab then: a tab, or up to this many spaces, goes from the start of each.
+    UnindentLines(usize),
+    /// Ctrl+/ in an editor with a `CodeEditor::comment_mark`: puts it before the selected lines or takes it away.
+    ToggleComment(String),
 }
 
 /// What an input did to the editor.
@@ -69,6 +78,9 @@ pub fn apply_input(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
         EditorInput::Row { position, extend, x } => editor.place_caret_aiming(position, extend, x),
         EditorInput::SelectWord(position) => editor.select_word_at(position),
         EditorInput::SelectLine(position) => editor.select_line_at(position),
+        EditorInput::IndentLines(unit) => editor.indent_lines(&unit),
+        EditorInput::UnindentLines(width) => editor.unindent_lines(width),
+        EditorInput::ToggleComment(mark) => editor.toggle_comment(&mark),
     }
     EditorOutcome {
         changed: editor.revision() != before,
@@ -80,13 +92,17 @@ pub fn apply_input(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
 /// copies), nothing is typed or deleted.
 pub fn apply_read_only_input(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
     match input {
-        EditorInput::Text(_) => EditorOutcome::default(),
+        EditorInput::Text(_)
+        | EditorInput::IndentLines(_)
+        | EditorInput::UnindentLines(_)
+        | EditorInput::ToggleComment(_) => EditorOutcome::default(),
         EditorInput::Key(Key::Char('x'), modifiers) if modifiers.ctrl => apply_key(editor, Key::Char('c'), modifiers),
         EditorInput::Key(key, modifiers) => {
-            let moves = matches!(
-                key,
-                Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown
-            );
+            let moves = !modifiers.alt
+                && matches!(
+                    key,
+                    Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown
+                );
             let selects_or_copies = modifiers.ctrl && matches!(key, Key::Char('a' | 'c'));
             if moves || selects_or_copies {
                 apply_key(editor, key, modifiers)
@@ -108,6 +124,8 @@ pub fn apply_key(editor: &mut Editor, key: Key, modifiers: Modifiers) -> EditorO
         Key::Right if ctrl => editor.move_caret(Motion::WordRight, extend),
         Key::Left => editor.move_caret(Motion::Left, extend),
         Key::Right => editor.move_caret(Motion::Right, extend),
+        Key::Up | Key::Down if modifiers.alt && extend => editor.duplicate_lines(key == Key::Up),
+        Key::Up | Key::Down if modifiers.alt => editor.move_lines(key == Key::Up),
         Key::Up => editor.move_caret(Motion::Up, extend),
         Key::Down => editor.move_caret(Motion::Down, extend),
         Key::Home if ctrl => editor.move_caret(Motion::DocumentStart, extend),
@@ -119,8 +137,9 @@ pub fn apply_key(editor: &mut Editor, key: Key, modifiers: Modifiers) -> EditorO
         Key::Backspace if ctrl => editor.delete_word_back(),
         Key::Backspace => editor.backspace(),
         Key::Delete => editor.delete_forward(),
-        Key::Enter => editor.insert("\n"),
+        Key::Enter => editor.insert_line_break(),
         Key::Space => editor.insert(" "),
+        Key::Char('k') if ctrl && extend => editor.delete_lines(),
         Key::Char('a') if ctrl => editor.select_all(),
         Key::Char('c' | 'x') if ctrl => {
             copied = Some(editor.selected_text()).filter(|text| !text.is_empty());

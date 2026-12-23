@@ -48,6 +48,10 @@ enum Class {
     Other,
 }
 
+pub(crate) fn is_word(character: char) -> bool {
+    class(character) == Class::Word
+}
+
 fn class(character: char) -> Class {
     if character.is_whitespace() {
         Class::Space

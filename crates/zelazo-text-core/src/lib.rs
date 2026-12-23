@@ -3,7 +3,9 @@
 
 mod buffer;
 mod editor;
+mod find;
 mod history;
+mod line_edits;
 mod motion;
 pub mod sample;
 mod selection;
@@ -11,6 +13,7 @@ mod wrap;
 
 pub use buffer::{Buffer, Edit, Position};
 pub use editor::{Editor, Preedit};
+pub use find::Query;
 pub use history::History;
 pub use motion::Motion;
 pub use selection::{Selection, Selections};
