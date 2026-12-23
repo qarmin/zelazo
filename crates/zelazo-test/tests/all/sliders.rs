@@ -144,3 +144,21 @@ fn a_thumb_dragged_past_the_other_waits_there_and_comes_back() {
     h.release((x - 60.0, y)).unwrap();
     h.assert_clean();
 }
+
+#[test]
+fn a_value_set_outright_lands_on_a_step_inside_what_the_thumb_can_reach() {
+    let mut h = desk();
+    h.set_value("volume", 41.6).unwrap();
+    h.set_value("zoom", 1e9).unwrap();
+    assert_eq!((h.app().volume, h.app().zoom), (42.0, 10_000.0));
+    h.set_value("price-low", 90.0).unwrap();
+    assert_eq!(h.app().changes, [(60.0, 60.0)], "stopped by the other thumb");
+    let limits = h.state("price-high").unwrap().limits.unwrap();
+    assert_eq!(
+        (limits.min, limits.max, limits.step),
+        (Some(60.0), Some(100.0), Some(1.0))
+    );
+    assert!(h.set_value("page", 1.0).is_err());
+    assert!(h.set_value("volume", "loud").is_err());
+    h.assert_clean();
+}

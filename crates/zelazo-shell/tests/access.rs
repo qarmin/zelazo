@@ -1,14 +1,14 @@
 //! The tree assistive technologies get: the harness's tree as an AccessKit update.
 #![cfg(feature = "accessibility")]
 
-use accesskit::{Action, Invalid, Role, Toggled};
+use accesskit::{Action, ActionData, Invalid, Role, Toggled};
 use zelazo_app::{App, Element, Key, Task, ViewCx};
 use zelazo_ir::WindowId;
-use zelazo_shell::access::{NumberStep, node_id, step, tree_update};
+use zelazo_shell::access::{NumberStep, node_id, set_value, step, tree_update};
 use zelazo_test::Harness;
 use zelazo_widgets::{
-    ComboInput, ComboOptions, ComboState, ElementExt, button, checkbox, column, combo_box, slider, text_input,
-    with_tooltip,
+    ComboInput, ComboOptions, ComboState, ElementExt, NumberInput, NumberSpec, NumberState, SpinBoxState, SpinInput,
+    button, checkbox, column, combo_box, drag_value, slider, spin_box, text_input, with_tooltip,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -260,4 +260,91 @@ fn a_combo_box_says_whether_its_list_is_open_and_which_option_the_arrows_marked(
     let open = field(&mut h);
     assert_eq!(open.is_expanded(), Some(true));
     assert_eq!(open.active_descendant(), Some(node_id(&"city-option-1".into())));
+}
+
+struct Numbers {
+    copies: SpinBoxState,
+    angle: NumberState,
+    spec: NumberSpec,
+    note: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum NumbersMsg {
+    Copies(SpinInput),
+    Angle(NumberInput),
+    Note(String),
+}
+
+impl App for Numbers {
+    type Msg = NumbersMsg;
+
+    fn update(&mut self, msg: NumbersMsg) -> Task<NumbersMsg> {
+        match msg {
+            NumbersMsg::Copies(input) => drop(self.copies.apply(input, &(1..=9), 2)),
+            NumbersMsg::Angle(input) => drop(self.angle.apply(input, &self.spec)),
+            NumbersMsg::Note(note) => self.note = note,
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<NumbersMsg> {
+        column(
+            cx,
+            "page",
+            zelazo_app::Space::Md,
+            [
+                spin_box(cx, "copies", "Copies", &self.copies, 1..=9).build(NumbersMsg::Copies),
+                drag_value(cx, "angle", "Angle", &self.angle, &self.spec).build(NumbersMsg::Angle),
+                text_input(cx, "note", "Note", self.note.clone())
+                    .build()
+                    .on_input(NumbersMsg::Note),
+            ],
+        )
+    }
+}
+
+#[test]
+fn a_reader_hears_the_range_of_a_number_and_sets_it_outright() {
+    let mut h = Harness::new(Numbers {
+        copies: SpinBoxState::new(3),
+        angle: NumberState::new(0.5),
+        spec: NumberSpec::new(0.0..=f64::INFINITY).step(0.5),
+        note: "old".to_owned(),
+    })
+    .size(400, 300);
+    let node = |h: &mut Harness<Numbers>, key: &str| {
+        let (update, _) = tree_update(&h.tree().unwrap(), "Numbers");
+        let id = node_id(&key.into());
+        update.nodes.into_iter().find(|(node, _)| *node == id).unwrap().1
+    };
+    let copies = node(&mut h, "copies-field");
+    assert_eq!((copies.role(), copies.numeric_value()), (Role::SpinButton, Some(3.0)));
+    assert_eq!(
+        (copies.min_numeric_value(), copies.max_numeric_value()),
+        (Some(1.0), Some(9.0))
+    );
+    assert!(copies.supports_action(Action::SetValue) && copies.supports_action(Action::Increment));
+    let angle = node(&mut h, "angle");
+    assert_eq!(
+        (
+            angle.min_numeric_value(),
+            angle.max_numeric_value(),
+            angle.numeric_value_step()
+        ),
+        (Some(0.0), None, Some(0.5))
+    );
+    assert!(!node(&mut h, "copies").supports_action(Action::SetValue));
+
+    step(&mut h, &"copies-field".into(), NumberStep::Increment).unwrap();
+    assert_eq!(h.app().copies.value, 5);
+    set_value(&mut h, &"copies-field".into(), ActionData::Value("8".into())).unwrap();
+    assert_eq!(h.app().copies.value, 8);
+    set_value(&mut h, &"angle".into(), ActionData::NumericValue(12.5)).unwrap();
+    assert_eq!(h.app().angle.value, 12.5);
+    set_value(&mut h, &"angle".into(), ActionData::NumericValue(f64::NAN)).unwrap();
+    set_value(&mut h, &"angle".into(), ActionData::Value("many".into())).unwrap();
+    assert_eq!(h.app().angle.value, 12.5, "not a number");
+    set_value(&mut h, &"note".into(), ActionData::Value("new".into())).unwrap();
+    assert_eq!(h.app().note, "new");
 }

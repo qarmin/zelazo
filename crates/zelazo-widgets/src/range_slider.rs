@@ -3,7 +3,7 @@
 use std::{ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, ViewCx};
-use zelazo_ir::{LayoutStyle, NodeKey, Role, State, Value, tokens::color};
+use zelazo_ir::{LayoutStyle, Limits, NodeKey, Role, State, Value, tokens::color};
 
 use crate::{
     slider::{DEFAULT_LENGTH, as_part},
@@ -254,8 +254,8 @@ impl RangeSlider<'_> {
                     )
                     .map_node(as_part),
             )
-            .child(self.thumb_element(RangeEnd::Low, &track, thumbs))
-            .child(self.thumb_element(RangeEnd::High, &track, thumbs))
+            .child(self.thumb_element(RangeEnd::Low, &track, thumbs, Arc::clone(&on_input)))
+            .child(self.thumb_element(RangeEnd::High, &track, thumbs, on_input))
     }
 
     fn thumb_key(&self, end: RangeEnd) -> NodeKey {
@@ -283,7 +283,13 @@ impl RangeSlider<'_> {
         }
     }
 
-    fn thumb_element<Msg: 'static>(&self, end: RangeEnd, track: &Track, thumbs: Thumbs) -> Element<Msg> {
+    fn thumb_element<Msg: 'static>(
+        &self,
+        end: RangeEnd,
+        track: &Track,
+        thumbs: Thumbs,
+        on_input: Arc<dyn Fn(RangeInput) -> Msg + Send + Sync>,
+    ) -> Element<Msg> {
         let value = thumbs.value(end);
         let thumb_color = if self.disabled {
             color::ON_SURFACE_MUTED
@@ -299,9 +305,11 @@ impl RangeSlider<'_> {
             .named(self.thumb_name(end))
             .state(State {
                 value: Some(Value::Number(value)),
+                limits: Some(Box::new(thumbs.limits(end))),
                 disabled: self.disabled,
                 ..State::default()
             })
+            .on_set_value(move |value| on_input(RangeInput::Move(end, thumbs.bounded(end, thumbs.steps.snap(value)))))
     }
 }
 
@@ -320,6 +328,14 @@ impl Thumbs {
             RangeEnd::Low => self.low,
             RangeEnd::High => self.high,
         }
+    }
+
+    /// What a thumb can be moved to while the other stays.
+    fn limits(&self, end: RangeEnd) -> Limits {
+        let mut limits = self.steps.limits();
+        limits.min = Some(self.bounded(end, self.steps.min));
+        limits.max = Some(self.bounded(end, self.steps.max));
+        limits
     }
 
     /// The thumb nearer to `fraction` of the track; of two in one place the one that goes that way.

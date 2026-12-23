@@ -58,13 +58,14 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Input,
-            "Click, drag, swipe (a finger: scrolls what is under it; drag and swipe with ms are a flick that glides on), hold (a long press of ms milliseconds), hover, press_down, release, focus, pose (pose: hovered, pressed or focused - the target held in that state until pointer_leave), type_text, key, key_up (only the node that got the key's press hears it), scroll, pointer_leave, ime_preedit or ime_commit; the result holds the message the input produced",
+            "Click, drag, swipe (a finger: scrolls what is under it; drag and swipe with ms are a flick that glides on), hold (a long press of ms milliseconds), hover, press_down, release, focus, pose (pose: hovered, pressed or focused - the target held in that state until pointer_leave), type_text, set_value (a number for a slider or a number box, a text in place of what a field holds), key, key_up (only the node that got the key's press hears it), scroll, pointer_leave, ime_preedit or ime_commit; the result holds the message the input produced",
             json!({
-                "action": {"type": "string", "enum": ["click", "drag", "swipe", "hold", "hover", "press_down", "release", "focus", "pose", "type_text", "key", "key_up", "scroll", "pointer_leave", "ime_preedit", "ime_commit", "hover_files", "drop_files", "pinch"]},
+                "action": {"type": "string", "enum": ["click", "drag", "swipe", "hold", "hover", "press_down", "release", "focus", "pose", "type_text", "set_value", "key", "key_up", "scroll", "pointer_leave", "ime_preedit", "ime_commit", "hover_files", "drop_files", "pinch"]},
                 "target": selector_schema(),
                 "from": selector_schema(),
                 "to": selector_schema(),
                 "text": {"type": "string"},
+                "value": {"type": ["number", "string"], "description": "set_value: the new value"},
                 "ms": {"type": "integer", "description": "hold: how long the button stays down; drag and swipe: how long the move takes (a flick)"},
                 "cursor": {"type": "integer", "description": "ime_preedit: byte offset of the input method's cursor in the text"},
                 "cursor_end": {"type": "integer", "description": "ime_preedit: byte offset where the active segment starting at cursor ends"},

@@ -5,7 +5,7 @@
 use std::{ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, Key, Space, ViewCx};
-use zelazo_ir::{Align, Dimension, Edges, LayoutStyle, NodeKey, Role, Size, State};
+use zelazo_ir::{Align, Dimension, Edges, LayoutStyle, Limits, NodeKey, Role, Size, State};
 
 use crate::{
     button::button,
@@ -19,6 +19,8 @@ const FIELD_WIDTH: f32 = 72.0;
 pub enum SpinInput {
     Up,
     Down,
+    /// The number given outright, by a screen reader or a script.
+    Set(i64),
     /// The field's text as typed.
     Text(String),
 }
@@ -43,6 +45,7 @@ impl SpinBoxState {
         let next = match input {
             SpinInput::Up => self.value.saturating_add(step),
             SpinInput::Down => self.value.saturating_sub(step),
+            SpinInput::Set(value) => value,
             SpinInput::Text(text) => {
                 let typed = read(&text, range);
                 self.text = text;
@@ -139,7 +142,7 @@ impl SpinBox<'_> {
             .disabled(self.disabled || value >= high)
             .on_press(on_input(SpinInput::Up))
             .map_node(square);
-        let (typed, stepped) = (Arc::clone(&on_input), on_input);
+        let (typed, given, stepped) = (Arc::clone(&on_input), Arc::clone(&on_input), on_input);
         let field_width = self.field_width;
         let look = FieldLook {
             padding: Edges::symmetric(FieldLook::of(self.cx).padding.top, self.cx.space(Space::Xs)),
@@ -158,6 +161,8 @@ impl SpinBox<'_> {
         .invalid(!self.state.is_valid(&self.range))
         .build()
         .map_node(|mut node| {
+            // The step is known only to the application's `SpinBoxState::apply`.
+            node.state.limits = Some(Box::new(Limits::new(low as f64, high as f64, 0.0)));
             node.layout.size = Size {
                 width: Dimension::Px(field_width),
                 height: node.layout.size.height,
@@ -168,6 +173,7 @@ impl SpinBox<'_> {
             node
         })
         .on_input(move |text| typed(SpinInput::Text(text)))
+        .on_set_value(move |value| given(SpinInput::Set(value.round() as i64)))
         .on_key(move |key, _| match key {
             Key::Up => Some(stepped(SpinInput::Up)),
             Key::Down => Some(stepped(SpinInput::Down)),

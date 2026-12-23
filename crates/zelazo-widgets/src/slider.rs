@@ -162,12 +162,13 @@ impl Slider {
             shape: self.thumb,
         };
         let at = move |x: f32, y: f32| steps.value_at(track.fraction_at(x, y));
-        // One closure for the three events, so a slider costs one allocation for its messages and not one each.
+        // One closure for every event, so a slider costs one allocation for its messages and not one each.
         let handler: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> =
             Arc::new(move |data: &EventData| match data {
                 EventData::PointerDown(press) => Some(map(at(press.x, press.y))),
                 EventData::Drag(drag) => Some(map(at(drag.x, drag.y))),
                 EventData::Key { key, .. } => steps.key(*key, value).map(&map),
+                EventData::SetValue(value) => Some(map(steps.snap(*value))),
                 _ => None,
             });
         let (track_color, fill_color, thumb_color) = match (self.disabled, self.look) {
@@ -193,6 +194,7 @@ impl Slider {
             .named(self.name)
             .state(State {
                 value: Some(Value::Number(value)),
+                limits: Some(Box::new(steps.limits())),
                 disabled: self.disabled,
                 ..State::default()
             })
@@ -204,7 +206,8 @@ impl Slider {
             .style(focus_frame(radius::FULL))
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::PointerDown)
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Drag)
-            .on_event(Handler::Map(handler), EventKind::Key)
+            .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Key)
+            .on_event(Handler::Map(handler), EventKind::SetValue)
             .with_children(ticks)
             .child(track.line(
                 NodeKey::joined(&self.key, "-track"),

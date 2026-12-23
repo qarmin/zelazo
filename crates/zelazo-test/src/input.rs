@@ -53,6 +53,26 @@ impl HarnessCore {
         self.type_into(&key, text)
     }
 
+    /// Gives a node its value outright, as a screen reader does: a number to a slider, a number box or a spin box
+    /// (`Element::on_set_value`), a text to a text field in place of the one it holds.
+    pub fn set_value(&mut self, selector: impl Into<Selector>, value: impl Into<Value>) -> Result<(), HarnessError> {
+        let key = self.resolve(selector)?;
+        self.runtime.sync_view();
+        self.dirty = true;
+        match value.into() {
+            Value::Number(number) => self.dispatch(&key, &EventData::SetValue(number)).map(drop),
+            Value::Text(text) => {
+                self.runtime.focus(&key)?;
+                self.edit_text(&key, EditKind::Other, |field| {
+                    field.select_all();
+                    field.insert(&text)
+                })
+                .map(drop)
+            }
+            _ => Err(HarnessError::NotATextField(key)),
+        }
+    }
+
     /// Text for a node as a keyboard gives it: an event for a node with `on_text`, an edit at the caret of a field.
     pub(crate) fn type_into(&mut self, key: &NodeKey, text: &str) -> Result<(), HarnessError> {
         if self.runtime.handles(key, EventKind::Text) {

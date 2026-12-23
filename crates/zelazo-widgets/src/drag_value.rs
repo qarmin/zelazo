@@ -90,6 +90,7 @@ impl DragValue<'_> {
 
     fn shown<Msg: 'static>(&self, on_input: Arc<dyn Fn(NumberInput) -> Msg + Send + Sync>) -> Element<Msg> {
         let (dragged, dropped, clicked) = (Arc::clone(&on_input), Arc::clone(&on_input), Arc::clone(&on_input));
+        let given = Arc::clone(&on_input);
         let text = self.spec.text(self.state.value);
         let mut style = boxed(color::SURFACE, Some(color::BORDER), radius::SM);
         style.foreground = self.disabled.then(|| token(color::ON_SURFACE_MUTED));
@@ -98,6 +99,7 @@ impl DragValue<'_> {
             .state(State {
                 disabled: self.disabled,
                 value: Some(Value::Number(self.state.value)),
+                limits: Some(Box::new(self.spec.limits())),
                 ..State::default()
             })
             .layout(LayoutStyle {
@@ -122,6 +124,7 @@ impl DragValue<'_> {
             })
             .on_drop(move |_| dropped(NumberInput::Drop))
             .on_press(clicked(NumberInput::Edit))
+            .on_set_value(move |value| given(NumberInput::Set(value)))
             .on_key(move |key, modifiers| shown_key(key, modifiers).map(&*on_input))
             .child(
                 Element::text(NodeKey::joined(self.key, "-text"), text).layout(LayoutStyle {
@@ -148,7 +151,7 @@ impl DragValue<'_> {
         let width = self.cx.size(self.key).map_or(least, |size| size.width).max(least);
         let inner = width - look.padding.left - look.padding.right;
         let (typed, left) = (Arc::clone(&on_input), Arc::clone(&on_input));
-        let submitted = Arc::clone(&on_input);
+        let (submitted, given) = (Arc::clone(&on_input), Arc::clone(&on_input));
         text_input(self.cx, self.key, self.name.clone(), draft)
             .look(look)
             .centered_in(inner)
@@ -158,11 +161,13 @@ impl DragValue<'_> {
                 node.layout.min_size.width = Dimension::Px(least);
                 node.layout.shrink = 0.0;
                 node.input_mode = zelazo_ir::InputMode::Digits;
+                node.state.limits = Some(Box::new(self.spec.limits()));
                 node
             })
             .on_input(move |text| typed(NumberInput::Text(text)))
             .on_submit(move |_| submitted(NumberInput::Commit))
             .on_blur(left(NumberInput::Commit))
+            .on_set_value(move |value| given(NumberInput::Set(value)))
             .on_key(move |key, _| field_key(key).map(&*on_input))
     }
 }

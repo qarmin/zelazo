@@ -1,12 +1,13 @@
 //! `input` and `clipboard`: what a user does with the pointer, the keys and the clipboard.
 
 use zelazo_app::{App, PointerButton};
+use zelazo_ir::Value;
 use zelazo_test::{HarnessError, Key, KeyOutcome, Modifiers, Selector};
 
 use super::Server;
 use crate::{
     rpc::RpcError,
-    schema::{ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto},
+    schema::{ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto, ValueDto},
 };
 
 impl From<KeyDto> for Key {
@@ -127,6 +128,16 @@ impl<A: App> Server<A> {
             InputDto::TypeText { target, text } => self
                 .harness
                 .type_text(Selector::from(target), &text)
+                .map(|()| message(None))?,
+            InputDto::SetValue { target, value } => self
+                .harness
+                .set_value(
+                    Selector::from(target),
+                    match value {
+                        ValueDto::Number(number) => Value::Number(number),
+                        ValueDto::Text(text) => Value::Text(text),
+                    },
+                )
                 .map(|()| message(None))?,
             InputDto::Scroll { target, dx, dy } => self
                 .harness

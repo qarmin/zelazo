@@ -118,7 +118,7 @@ pub struct Node {
     pub cursor: Option<Cursor>,
     /// A click here focuses that node instead, as Slint's `forward-focus`: the rows of a list hand the keyboard to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub forward_focus: Option<NodeKey>,
+    pub forward_focus: Option<Box<NodeKey>>,
     /// A press here leaves the keyboard focus where it is, and Tab passes the node by: a key of an on-screen
     /// keyboard, which types into the field that has the focus.
     #[serde(default, skip_serializing_if = "is_false")]

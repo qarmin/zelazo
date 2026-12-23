@@ -40,6 +40,13 @@ pub struct ModifiersDto {
     pub meta: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ValueDto {
+    Number(f64),
+    Text(String),
+}
+
 /// One scripted input, chosen by `action`: `{"action": "click", "target": {"key": "save"}}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -134,6 +141,11 @@ pub enum InputDto {
     TypeText {
         target: SelectorDto,
         text: String,
+    },
+    /// A number for a slider, a number box or a spin box, or a text for a text field in place of the one it holds.
+    SetValue {
+        target: SelectorDto,
+        value: ValueDto,
     },
     Key {
         key: KeyDto,

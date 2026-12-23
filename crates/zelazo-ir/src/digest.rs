@@ -344,6 +344,7 @@ impl Digest {
             invalid,
             busy,
             value,
+            limits,
             read_only,
         } = state;
         self.tags([
@@ -363,6 +364,16 @@ impl Digest {
             None => {}
             Some(Value::Text(text)) => self.text(text),
             Some(Value::Number(number)) => self.word(number.to_bits()),
+        }
+        match limits {
+            None => self.tag(0),
+            Some(limits) => {
+                self.tag(1);
+                for number in limits.numbers() {
+                    self.tag(u8::from(number.is_some()));
+                    self.word(number.unwrap_or_default().to_bits());
+                }
+            }
         }
     }
 

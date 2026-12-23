@@ -58,10 +58,12 @@ pub enum EventKind {
     /// Not an event but a switch next to `Pinch`: the plain wheel zooms the node's pinch listener and the wheel with
     /// Ctrl scrolls it, the other way round than by default. Needs no handler.
     WheelZoom,
+    /// The node's number set outright, by an assistive technology or a script and not by the pointer or a key.
+    SetValue,
 }
 
 impl EventKind {
-    const ALL: [Self; 27] = [
+    const ALL: [Self; 28] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -89,6 +91,7 @@ impl EventKind {
         Self::NavPress,
         Self::TextMenu,
         Self::WheelZoom,
+        Self::SetValue,
     ];
 
     const fn bit(self) -> u32 {
@@ -112,7 +115,8 @@ impl EventKinds {
 
     /// Whether the node itself answers the pointer or the focus: it listens for anything but shortcuts, which are
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
-    /// dropped on it, which come from another application, and pinches, which take two fingers.
+    /// dropped on it, which come from another application, pinches, which take two fingers, and a number set from
+    /// outside.
     pub const fn interactive(self) -> bool {
         self.0
             & !(EventKind::Shortcut.bit()
@@ -120,7 +124,8 @@ impl EventKinds {
                 | EventKind::Files.bit()
                 | EventKind::Pinch.bit()
                 | EventKind::WheelZoom.bit()
-                | EventKind::Visible.bit())
+                | EventKind::Visible.bit()
+                | EventKind::SetValue.bit())
             != 0
     }
 

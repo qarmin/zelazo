@@ -42,3 +42,15 @@ fn buttons_keys_and_typing_change_the_value_within_its_range() {
     assert_eq!((h.app().0.value, h.text("n-field").as_deref()), (2, Some("2")));
     h.assert_clean();
 }
+
+#[test]
+fn a_number_or_a_text_set_outright_replaces_the_value() {
+    let mut h = Harness::new(Copies(SpinBoxState::new(10))).size(300, 100);
+    h.set_value("n-field", 7.4).unwrap();
+    assert_eq!((h.app().0.value, h.text("n-field").as_deref()), (7, Some("7")));
+    h.set_value("n-field", 1e300).unwrap();
+    assert_eq!(h.app().0.value, 20, "the end of the range");
+    h.set_value("n-field", "13").unwrap();
+    assert_eq!((h.app().0.value, h.text("n-field").as_deref()), (13, Some("13")));
+    h.assert_clean();
+}

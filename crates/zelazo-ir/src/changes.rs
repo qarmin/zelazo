@@ -352,7 +352,7 @@ mod tests {
             }),
             base.clone().cursor(crate::Cursor::Pointer),
             Node {
-                forward_focus: Some("other".into()),
+                forward_focus: Some(Box::new("other".into())),
                 ..base.clone()
             },
         ];

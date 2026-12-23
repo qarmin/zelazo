@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_node_stays_small_since_big_trees_are_bound_by_memory_traffic() {
-    assert!(size_of::<Node>() <= 520, "{}", size_of::<Node>());
+    assert!(size_of::<Node>() <= 512, "{}", size_of::<Node>());
 }
 
 fn sample() -> Node {

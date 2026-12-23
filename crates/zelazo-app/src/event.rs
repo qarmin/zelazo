@@ -216,6 +216,8 @@ pub enum EventData {
     NavPress(PointerPress),
     /// A finger asked for the touch menu of a text field without a hold (`Element::on_text_menu`).
     TextMenu,
+    /// The number a screen reader or a script gives the node (`Element::on_set_value`).
+    SetValue(f64),
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -258,6 +260,7 @@ impl EventData {
             Self::MiddlePress(_) => EventKind::MiddlePress,
             Self::NavPress(_) => EventKind::NavPress,
             Self::TextMenu => EventKind::TextMenu,
+            Self::SetValue(_) => EventKind::SetValue,
         }
     }
 }
@@ -333,7 +336,8 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         | EventKind::PointerUp
         | EventKind::Slide
         | EventKind::Shortcut
-        | EventKind::KeyUp => !passive,
+        | EventKind::KeyUp
+        | EventKind::SetValue => !passive,
         EventKind::Change => matches!(
             role,
             Role::Checkbox

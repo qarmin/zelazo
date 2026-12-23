@@ -303,7 +303,7 @@ impl<Msg> Element<Msg> {
     /// A click on this node focuses `target` instead; see [`Node::forward_focus`].
     #[must_use]
     pub fn forward_focus(mut self, target: impl Into<NodeKey>) -> Self {
-        self.node.forward_focus = Some(target.into());
+        self.node.forward_focus = Some(Box::new(target.into()));
         self
     }
 

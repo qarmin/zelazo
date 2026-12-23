@@ -2,6 +2,8 @@
 
 use std::ops::RangeInclusive;
 
+use zelazo_ir::Limits;
+
 /// The most digits after the point a [`NumberSpec`] writes; an `f64` holds no more than about 15 digits in all.
 const MAX_DECIMALS: usize = 12;
 /// How near a whole number `step * 10^decimals` has to be for the step to be written with that many decimals.
@@ -131,6 +133,10 @@ impl NumberSpec {
             .unwrap_or(0.0)
     }
 
+    pub(crate) fn limits(&self) -> Limits {
+        Limits::new(*self.range.start(), *self.range.end(), self.step)
+    }
+
     fn on_nearest_step(&self, value: f64) -> f64 {
         let origin = self.origin();
         self.fit(origin + ((value - origin) / self.step).round() * self.step)
@@ -184,6 +190,8 @@ pub enum NumberInput {
     Commit,
     /// Escape: the value stays what it was.
     Cancel,
+    /// The number given outright, by a screen reader or a script.
+    Set(f64),
     /// So many steps up, or down when negative.
     Step(i32),
     /// The start (`false`) or the end of the range.
@@ -286,6 +294,7 @@ impl NumberState {
                 let from = self.typed(spec);
                 self.jump(spec.fit(from + f64::from(steps) * spec.step), spec)
             }
+            NumberInput::Set(value) => self.jump(spec.fit(value), spec),
             NumberInput::End(high) => {
                 let end = if high { spec.range.end() } else { spec.range.start() };
                 if end.is_finite() { self.jump(*end, spec) } else { None }

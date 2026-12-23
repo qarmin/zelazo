@@ -194,7 +194,7 @@ const KEYBOARD_EVENTS: [EventKind; 8] = [
 
 impl TreeDump {
     /// Nodes Tab stops at that hear nothing a keyboard sends (only the pointer, a drag): the focus lands there and
-    /// no key does anything. A node that listens to nothing at all is a part of the control around it (a thumb of a
+    /// no key does anything. A node that listens to no input at all is a part of the control around it (a thumb of a
     /// range slider), whose keys go up to its parent.
     pub fn deaf_tab_stops(&self) -> Vec<&TreeNode> {
         let hears = |node: &TreeNode| node.listens.iter().any(|kind| KEYBOARD_EVENTS.contains(kind));
@@ -206,7 +206,7 @@ impl TreeDump {
         self.nodes
             .iter()
             .filter(|node| node.focusable && !hears(node))
-            .filter(|node| !(node.listens.is_empty() && parent_hears(node)))
+            .filter(|node| node.interactive || !parent_hears(node))
             .collect()
     }
 

@@ -28,6 +28,46 @@ impl Value {
     }
 }
 
+impl From<f64> for Value {
+    fn from(number: f64) -> Self {
+        Self::Number(number)
+    }
+}
+
+impl From<&str> for Value {
+    fn from(text: &str) -> Self {
+        Self::Text(text.to_owned())
+    }
+}
+
+/// What the number of a node can be, for who sets it without seeing the control: a screen reader, a script. `None`
+/// where there is no end, or no step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Limits {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<f64>,
+}
+
+impl Limits {
+    /// From `min` to `max`, where an infinite end is no end, by `step`, where 0 is no step.
+    pub fn new(min: f64, max: f64, step: f64) -> Self {
+        Self {
+            min: Some(min).filter(|min| min.is_finite()),
+            max: Some(max).filter(|max| max.is_finite()),
+            step: Some(step).filter(|step| step.is_finite() && *step > 0.0),
+        }
+    }
+
+    pub(crate) fn numbers(&self) -> [Option<f64>; 3] {
+        [self.min, self.max, self.step]
+    }
+}
+
 /// State the application declares; hover, focus and scroll live in the framework store and are added by the inspector.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -46,6 +86,9 @@ pub struct State {
     pub busy: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
+    /// On a text field they say that its text is a number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Box<Limits>>,
     /// A text field whose text can be selected and copied but not changed.
     #[serde(skip_serializing_if = "is_false")]
     pub read_only: bool,

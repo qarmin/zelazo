@@ -2,7 +2,7 @@
 
 use zelazo_app::{Element, Key};
 use zelazo_ir::{
-    Dimension, Edges, LayoutStyle, NodeKey, Position, Size,
+    Dimension, Edges, LayoutStyle, Limits, NodeKey, Position, Size,
     tokens::{color, radius},
 };
 
@@ -83,6 +83,10 @@ impl Steps {
             value
         };
         snapped.clamp(self.min, self.max.max(self.min))
+    }
+
+    pub fn limits(self) -> Limits {
+        Limits::new(self.min, self.max.max(self.min), self.step)
     }
 
     /// Where `value` sits along the track, 0 to 1.

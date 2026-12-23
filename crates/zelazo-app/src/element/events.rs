@@ -74,6 +74,17 @@ impl<Msg> Element<Msg> {
         self.on_event(Handler::Fixed(msg), EventKind::TextMenu)
     }
 
+    /// A number given to this node outright, by a screen reader or a script (`Harness::set_value`, `set_value` of the
+    /// control protocol), which know no pointer position for it. It may lie outside `State::limits`.
+    #[must_use]
+    pub fn on_set_value(self, map: impl Fn(f64) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::SetValue(value) => Some(map(*value)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::SetValue)
+    }
+
     /// A click of the middle button on this node or inside it, with the position as for `on_context_menu`.
     #[must_use]
     pub fn on_middle_press(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {

@@ -6,10 +6,11 @@ use std::{
 };
 
 use accesskit::{
-    Action, Invalid, Live, Node, NodeId, Rect as AccessRect, Role as AccessRole, Toggled, TreeId, TreeInfo, TreeUpdate,
+    Action, ActionData, Invalid, Live, Node, NodeId, Rect as AccessRect, Role as AccessRole, Toggled, TreeId, TreeInfo,
+    TreeUpdate,
 };
 use zelazo_app::{App, Key, Modifiers};
-use zelazo_ir::{CheckState, NodeKey, Role, Value};
+use zelazo_ir::{CheckState, EventKind, NodeKey, Role, Value};
 use zelazo_test::{Harness, HarnessError, TreeDump, TreeNode};
 
 /// The window itself: the root every node of the view hangs from.
@@ -73,7 +74,12 @@ pub enum NumberStep {
 
 /// The key that steps the number of a widget. A slider takes the horizontal arrows: Down moves the divider of a dock
 /// forward, while it lowers every other slider.
-fn step_key(role: Role, step: NumberStep) -> Option<Key> {
+fn step_key(node: &TreeNode, step: NumberStep) -> Option<Key> {
+    let role = if is_number_field(node) {
+        Role::SpinButton
+    } else {
+        node.role
+    };
     match (role, step) {
         (Role::Slider, NumberStep::Increment) => Some(Key::Right),
         (Role::Slider, NumberStep::Decrement) => Some(Key::Left),
@@ -81,6 +87,43 @@ fn step_key(role: Role, step: NumberStep) -> Option<Key> {
         (Role::SpinButton, NumberStep::Decrement) => Some(Key::Down),
         _ => None,
     }
+}
+
+/// A text field that holds a number (of a `spin_box`, or an open `drag_value`): to a reader it is a spin button.
+fn is_number_field(node: &TreeNode) -> bool {
+    node.role == Role::TextInput && node.state.limits.is_some()
+}
+
+fn tell_number(node: &mut Node, source: &TreeNode) {
+    let Some(limits) = &source.state.limits else {
+        return;
+    };
+    if let Some(min) = limits.min {
+        node.set_min_numeric_value(min);
+    }
+    if let Some(max) = limits.max {
+        node.set_max_numeric_value(max);
+    }
+    if let Some(step) = limits.step {
+        node.set_numeric_value_step(step);
+    }
+    if let Some(Value::Text(text)) = &source.state.value
+        && let Some(number) = read_number(text)
+    {
+        node.set_numeric_value(number);
+    }
+}
+
+fn read_number(text: &str) -> Option<f64> {
+    let number: f64 = text.trim().replace(',', ".").parse().ok()?;
+    number.is_finite().then_some(number)
+}
+
+fn takes_value(node: &TreeNode) -> bool {
+    let field = matches!(node.role, Role::TextInput | Role::TextArea)
+        && matches!(node.state.value, Some(Value::Text(_)))
+        && !node.state.read_only;
+    !node.state.disabled && (field || node.listens.contains(&EventKind::SetValue))
 }
 
 /// A field that opens a list of options (a `combo_box`): the reader says so, instead of a plain text field.
@@ -132,6 +175,10 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
                 node.set_active_descendant(node_id(option));
             }
         }
+        if is_number_field(source) {
+            node.set_role(AccessRole::SpinButton);
+        }
+        tell_number(&mut node, source);
         if source.role == Role::Status {
             node.set_live(Live::Polite);
         }
@@ -171,7 +218,10 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
         if state.read_only {
             node.set_read_only();
         }
-        if step_key(source.role, NumberStep::Increment).is_some() && source.focusable && !state.disabled {
+        if takes_value(source) {
+            node.add_action(Action::SetValue);
+        }
+        if step_key(source, NumberStep::Increment).is_some() && source.focusable && !state.disabled {
             node.add_action(Action::Increment);
             node.add_action(Action::Decrement);
         }
@@ -258,6 +308,10 @@ impl Accessibility {
                     Action::Focus => session.harness_mut().focus(key),
                     Action::Increment => step(session.harness_mut(), &key, NumberStep::Increment),
                     Action::Decrement => step(session.harness_mut(), &key, NumberStep::Decrement),
+                    Action::SetValue => match request.data {
+                        Some(data) => set_value(session.harness_mut(), &key, data),
+                        None => Ok(()),
+                    },
                     _ => Ok(()),
                 };
                 if let Err(error) = done {
@@ -274,12 +328,37 @@ impl Accessibility {
 /// One step of a number, through the same key a user presses; nothing for a node without a number to step.
 pub fn step<A: App>(harness: &mut Harness<A>, key: &NodeKey, step: NumberStep) -> Result<(), HarnessError> {
     let tree = harness.tree()?;
-    let role = tree.nodes.iter().find(|node| node.key == *key).map(|node| node.role);
-    let Some(arrow) = role.and_then(|role| step_key(role, step)) else {
+    let node = tree.nodes.iter().find(|node| node.key == *key);
+    let Some(arrow) = node.and_then(|node| step_key(node, step)) else {
         return Ok(());
     };
     harness.focus(key.clone())?;
     harness.press_key(arrow, Modifiers::NONE).map(drop)
+}
+
+/// The value a reader gives a node: a number where the node takes one, also when it came as text, else the text of a
+/// field. Nothing for a node that takes neither.
+pub fn set_value<A: App>(harness: &mut Harness<A>, key: &NodeKey, data: ActionData) -> Result<(), HarnessError> {
+    let tree = harness.tree()?;
+    let Some(node) = tree
+        .nodes
+        .iter()
+        .find(|node| node.key == *key)
+        .filter(|node| takes_value(node))
+    else {
+        return Ok(());
+    };
+    let numeric = node.listens.contains(&EventKind::SetValue);
+    let value = match data {
+        ActionData::NumericValue(number) if number.is_finite() && numeric => Value::Number(number),
+        ActionData::Value(text) if numeric => match read_number(&text) {
+            Some(number) => Value::Number(number),
+            None => return Ok(()),
+        },
+        ActionData::Value(text) => Value::Text(text.into()),
+        _ => return Ok(()),
+    };
+    harness.set_value(key.clone(), value)
 }
 
 fn empty_dump() -> TreeDump {

@@ -235,3 +235,19 @@ fn checking_only_what_changed_finds_what_the_whole_check_finds() {
         assert_eq!(changed(&tree, &changes), whole);
     }
 }
+
+#[test]
+fn limits_have_finite_ends_in_order_or_none() {
+    let slider = |min, max| {
+        Node::new("s", Role::Slider).named("S").state(State {
+            value: Some(Value::Number(1.0)),
+            limits: Some(Box::new(crate::Limits { min, max, step: None })),
+            ..State::default()
+        })
+    };
+    assert_eq!(codes(slider(Some(0.0), None)), []);
+    assert_eq!(codes(slider(Some(0.0), Some(f64::INFINITY))), [Code::NonFiniteNumber]);
+    assert_eq!(codes(slider(Some(2.0), Some(0.0))), [Code::OutOfRange]);
+    let open = crate::Limits::new(f64::NEG_INFINITY, 5.0, 0.0);
+    assert_eq!((open.min, open.max, open.step), (None, Some(5.0), None));
+}

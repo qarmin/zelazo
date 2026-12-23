@@ -10,6 +10,7 @@ use crate::{
     key::{MAX_KEY_LEN, NodeKey, NodePath},
     node::{Node, Primitive},
     role::{NamePolicy, Role},
+    state::Limits,
 };
 
 /// `serde_json` refuses to parse documents nested deeper than 128 levels; each node level costs two of them.
@@ -270,6 +271,28 @@ fn check_accessibility(node: &Node, at: &At<'_>, out: &mut Diagnostics) {
     }
 }
 
+fn check_limits(limits: &Limits, at: &At<'_>, out: &mut Diagnostics) {
+    if limits.numbers().into_iter().flatten().any(|number| !number.is_finite()) {
+        out.push(
+            Diagnostic::new(Code::NonFiniteNumber, "a limit of the node value is NaN or infinite")
+                .at(&at.path())
+                .hint("leave the limit out (`None`) where the value has no end; `Limits::new` does"),
+        );
+    }
+    if let (Some(min), Some(max)) = (limits.min, limits.max)
+        && min > max
+    {
+        out.push(
+            Diagnostic::new(
+                Code::OutOfRange,
+                format!("the least value {min} is above the greatest {max}"),
+            )
+            .at(&at.path())
+            .hint("swap the ends of the range"),
+        );
+    }
+}
+
 fn check_numbers(node: &Node, at: &At<'_>, out: &mut Diagnostics) {
     if !node.layout.is_finite() {
         let message = "a layout number is NaN or infinite";
@@ -286,6 +309,9 @@ fn check_numbers(node: &Node, at: &At<'_>, out: &mut Diagnostics) {
                 .at(&at.path())
                 .hint("clamp the value before it reaches the view"),
         );
+    }
+    if let Some(limits) = &node.state.limits {
+        check_limits(limits, at, out);
     }
     if let Some(percent) = node.style.effects.opacity.filter(|percent| *percent > 100) {
         out.push(
