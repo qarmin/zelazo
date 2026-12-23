@@ -134,3 +134,30 @@ fn a_deleted_card_leaves_the_tree_at_once_and_fades_out_on_screen() {
     assert_eq!(h.next_animation_ms(), None);
     h.assert_clean();
 }
+
+#[test]
+fn a_whole_drag_is_one_step_back_and_a_deleted_card_returns_with_its_edges() {
+    let mut h = harness();
+    let sample = Graph::sample();
+    let card = h.rect("node-0").unwrap();
+    let (x, y) = (card.x + 20.0, card.y + 10.0);
+    h.press_down((x, y)).unwrap();
+    for step in 1..=5 {
+        h.drag_to(x + 8.0 * step as f32, y).unwrap();
+    }
+    h.release((x + 40.0, y)).unwrap();
+    let moved = h.app().graph.clone();
+    h.key(Key::Delete).unwrap();
+    assert_eq!(h.app().graph.nodes.len(), sample.nodes.len() - 1);
+
+    h.press_key(Key::Char('z'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().graph, moved);
+    h.click("undo").unwrap();
+    assert_eq!(h.app().graph, sample);
+    assert!(!h.app().history.can_undo(), "selecting the card was no change");
+    h.press_key(Key::Char('y'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().graph, moved);
+    h.click("add").unwrap();
+    assert!(!h.app().history.can_redo());
+    h.assert_clean();
+}

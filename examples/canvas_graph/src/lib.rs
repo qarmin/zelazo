@@ -6,7 +6,8 @@ mod cli;
 pub mod graph;
 
 pub use cli::{USAGE, run};
-use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
+use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
+use zelazo_behavior::History;
 use zelazo_ir::{
     Align, Cursor, Dimension, Edges, Effects, FlexDirection, LayoutStyle, Overflow, Position, Role, Size, Style,
     tokens::{color, elevation, motion, radius},
@@ -33,6 +34,8 @@ pub enum Msg {
     Menu(Option<u32>, f32, f32),
     MenuPick(usize),
     CloseMenu,
+    Undo,
+    Redo,
 }
 
 /// An open context menu: where on the canvas, and for which card (`None`: the canvas itself).
@@ -50,6 +53,8 @@ pub struct Editor {
     pub selected: Option<u32>,
     pub linking: Option<u32>,
     pub menu: Option<Menu>,
+    /// The graphs before each change; the steps of one card's drag are one.
+    pub history: History<Graph, u32>,
 }
 
 impl Editor {
@@ -59,61 +64,19 @@ impl Editor {
             selected: None,
             linking: None,
             menu: None,
+            history: History::default(),
         }
     }
 
-    pub fn status(&self) -> String {
-        let name = |id: u32| self.graph.node(id).map_or_else(String::new, |node| node.title.clone());
-        match (self.linking, self.selected) {
-            (Some(from), _) => format!("Press the node {} should feed (Escape cancels)", name(from)),
-            (None, Some(id)) => format!("{} selected: drag it, Delete removes it", name(id)),
-            (None, None) => format!("{} nodes, {} edges", self.graph.nodes.len(), self.graph.edges.len()),
-        }
+    fn go_in_history(&mut self, step: fn(&mut History<Graph, u32>, &mut Graph) -> bool) {
+        step(&mut self.history, &mut self.graph);
+        let is_there = |id: &u32| self.graph.node(*id).is_some();
+        self.selected = self.selected.filter(is_there);
+        self.linking = self.linking.filter(is_there);
     }
-}
 
-/// A filled triangle at the end of a curve, pointing the way it runs: which node feeds which.
-fn arrow_head(points: &[[f32; 2]]) -> Option<Vec<[f32; 2]>> {
-    const LENGTH: f32 = 11.0;
-    const HALF_WIDTH: f32 = 5.0;
-    let tip = *points.last()?;
-    let back = points
-        .iter()
-        .rev()
-        .find(|p| (p[0] - tip[0]).hypot(p[1] - tip[1]) > 1.0)?;
-    let (dx, dy) = (tip[0] - back[0], tip[1] - back[1]);
-    let length = dx.hypot(dy);
-    let (ux, uy) = (dx / length, dy / length);
-    let base = [tip[0] - ux * LENGTH, tip[1] - uy * LENGTH];
-    Some(vec![
-        tip,
-        [base[0] - uy * HALF_WIDTH, base[1] + ux * HALF_WIDTH],
-        [base[0] + uy * HALF_WIDTH, base[1] - ux * HALF_WIDTH],
-    ])
-}
-
-fn absolute(left: f32, top: f32, width: f32, height: f32) -> LayoutStyle {
-    LayoutStyle {
-        position: Position::Absolute,
-        inset: Edges {
-            top: Some(top),
-            left: Some(left),
-            right: None,
-            bottom: None,
-        },
-        size: Size {
-            width: Dimension::Px(width),
-            height: Dimension::Px(height),
-        },
-        ..LayoutStyle::default()
-    }
-}
-
-impl App for Editor {
-    type Msg = Msg;
-
-    fn update(&mut self, msg: Msg) -> Task<Msg> {
-        match msg {
+    fn edit(&mut self, msg: &Msg) {
+        match *msg {
             Msg::Select(id) => {
                 if let Some(from) = self.linking.take() {
                     self.graph.connect(from, id);
@@ -169,7 +132,86 @@ impl App for Editor {
                 }
                 self.linking = None;
             }
+            Msg::Undo | Msg::Redo => {}
         }
+    }
+
+    pub fn status(&self) -> String {
+        let name = |id: u32| self.graph.node(id).map_or_else(String::new, |node| node.title.clone());
+        match (self.linking, self.selected) {
+            (Some(from), _) => format!("Press the node {} should feed (Escape cancels)", name(from)),
+            (None, Some(id)) => format!("{} selected: drag it, Delete removes it", name(id)),
+            (None, None) => format!("{} nodes, {} edges", self.graph.nodes.len(), self.graph.edges.len()),
+        }
+    }
+}
+
+/// A filled triangle at the end of a curve, pointing the way it runs: which node feeds which.
+fn arrow_head(points: &[[f32; 2]]) -> Option<Vec<[f32; 2]>> {
+    const LENGTH: f32 = 11.0;
+    const HALF_WIDTH: f32 = 5.0;
+    let tip = *points.last()?;
+    let back = points
+        .iter()
+        .rev()
+        .find(|p| (p[0] - tip[0]).hypot(p[1] - tip[1]) > 1.0)?;
+    let (dx, dy) = (tip[0] - back[0], tip[1] - back[1]);
+    let length = dx.hypot(dy);
+    let (ux, uy) = (dx / length, dy / length);
+    let base = [tip[0] - ux * LENGTH, tip[1] - uy * LENGTH];
+    Some(vec![
+        tip,
+        [base[0] - uy * HALF_WIDTH, base[1] + ux * HALF_WIDTH],
+        [base[0] + uy * HALF_WIDTH, base[1] - ux * HALF_WIDTH],
+    ])
+}
+
+/// Ctrl+Z takes a step back, Ctrl+Shift+Z or Ctrl+Y does it again.
+fn history_key(key: Key, modifiers: Modifiers) -> Option<Msg> {
+    match key {
+        _ if !modifiers.ctrl || modifiers.alt || modifiers.meta => None,
+        Key::Char('z') if modifiers.shift => Some(Msg::Redo),
+        Key::Char('z') => Some(Msg::Undo),
+        Key::Char('y') => Some(Msg::Redo),
+        _ => None,
+    }
+}
+
+fn absolute(left: f32, top: f32, width: f32, height: f32) -> LayoutStyle {
+    LayoutStyle {
+        position: Position::Absolute,
+        inset: Edges {
+            top: Some(top),
+            left: Some(left),
+            right: None,
+            bottom: None,
+        },
+        size: Size {
+            width: Dimension::Px(width),
+            height: Dimension::Px(height),
+        },
+        ..LayoutStyle::default()
+    }
+}
+
+impl App for Editor {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        let moved = match msg {
+            Msg::Undo | Msg::Redo => {
+                self.go_in_history(if msg == Msg::Undo { History::undo } else { History::redo });
+                return Task::none();
+            }
+            Msg::Move(id, ..) => Some(id),
+            _ => {
+                self.history.end_step();
+                None
+            }
+        };
+        let before = self.graph.clone();
+        self.edit(&msg);
+        self.history.changed(before, &self.graph, moved);
         Task::none()
     }
 
@@ -184,6 +226,14 @@ impl App for Editor {
                     .kind(ButtonKind::Secondary)
                     .on_press(Msg::DeleteSelected)
                     .destructive(),
+                button(cx, "undo", "Undo")
+                    .kind(ButtonKind::Secondary)
+                    .disabled(!self.history.can_undo())
+                    .on_press(Msg::Undo),
+                button(cx, "redo", "Redo")
+                    .kind(ButtonKind::Secondary)
+                    .disabled(!self.history.can_redo())
+                    .on_press(Msg::Redo),
             ],
         );
         let mut items = Vec::new();
@@ -329,5 +379,6 @@ impl App for Editor {
                 canvas,
                 muted("status", self.status()),
             ])
+            .on_shortcut(history_key)
     }
 }
