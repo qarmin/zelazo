@@ -21,10 +21,10 @@ pub enum GridInput {
     Key(Key, usize),
     Visible(Range<usize>),
     /// The button went down on the cell at this position of the grid's content.
-    Down(PointerPress, ScrollOffset, usize),
+    Down(PointerPress, ScrollOffset, Option<usize>),
     Moved(DragMove, ScrollOffset),
     /// The band ended on the cell at this position of the grid's content.
-    Up(DragMove, ScrollOffset, usize),
+    Up(DragMove, ScrollOffset, Option<usize>),
 }
 
 /// The state of the Grid page.
@@ -68,7 +68,9 @@ impl GridState {
             }
             GridInput::Visible(range) => self.visible = range,
             GridInput::Down(press, scroll, index) => {
-                self.selection.select(index);
+                if let Some(index) = index {
+                    self.selection.select(index);
+                }
                 self.band = Some(Band::begin(press, scroll));
             }
             GridInput::Moved(drag, scroll) => {
@@ -79,7 +81,9 @@ impl GridState {
             GridInput::Up(drop, scroll, index) => {
                 if let Some(mut band) = self.band.take() {
                     band.end(drop, scroll);
-                    self.selection.select(index);
+                    if let Some(index) = index {
+                        self.selection.select(index);
+                    }
                 }
             }
         }
@@ -94,12 +98,11 @@ impl Gallery {
             .scroll_to_item(state.reveal, selected.unwrap_or(0));
         let columns = grid.columns();
         let scroll = cx.scroll("photos");
-        let width = cx
-            .viewport("photos")
-            .map_or(CELL_WIDTH * columns as f32, |size| size.width);
+        let (cells, direction) = (grid.cells(), cx.direction());
         let grid = grid
             .build(|i| {
                 let mut cell = Element::container(format!("photo-{i}")).layout(LayoutStyle {
+                    direction: cx.row_direction(),
                     size: Size {
                         width: Dimension::Percent(100.0),
                         height: Dimension::Percent(100.0),
@@ -115,11 +118,6 @@ impl Gallery {
                 cell.child(label(&format!("photo-{i}-label"), format!("IMG {i}")))
             })
             .on_visible(|rows| Msg::Grid(GridInput::Visible(rows)));
-        let cell_at = move |x: f32, y: f32| {
-            let column = ((x / (width / columns as f32)) as usize).min(columns - 1);
-            let row = ((y + scroll.y as f32).max(0.0) / CELL_HEIGHT) as usize;
-            (row * columns + column).min(CELLS - 1)
-        };
         let boxed = Element::container("photos-box")
             .layout(LayoutStyle {
                 size: Size {
@@ -140,11 +138,11 @@ impl Gallery {
                     key,
                     Key::Left | Key::Right | Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End
                 )
-                .then_some(Msg::Grid(GridInput::Key(key, columns)))
+                .then_some(Msg::Grid(GridInput::Key(key.along_text(direction), columns)))
             })
-            .on_pointer_down(move |press| Msg::Grid(GridInput::Down(press, scroll, cell_at(press.x, press.y))))
+            .on_pointer_down(move |press| Msg::Grid(GridInput::Down(press, scroll, cells.at(press.x, press.y))))
             .on_drag(move |drag| Msg::Grid(GridInput::Moved(drag, scroll)))
-            .on_drop(move |drop| Msg::Grid(GridInput::Up(drop, scroll, cell_at(drop.x, drop.y))))
+            .on_drop(move |drop| Msg::Grid(GridInput::Up(drop, scroll, cells.at(drop.x, drop.y))))
             .drag_scrolls_at_edges();
         let seen = &state.visible;
         vec![

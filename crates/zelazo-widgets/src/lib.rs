@@ -174,7 +174,7 @@ pub use toggle::{Checkbox, Switch, checkbox, switch};
 pub use tooltip::{TOOLTIP_DELAY_MS, with_rich_tooltip, with_tooltip};
 pub use tree::{TreeView, tree_view};
 pub use tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState, flatten_tree, tree_key};
-pub use virtual_grid::{VirtualGrid, virtual_grid};
+pub use virtual_grid::{GridCells, VirtualGrid, virtual_grid};
 pub use virtual_list::{VirtualList, virtual_list};
 pub use window_frame::{FRAME_TITLE_HEIGHT, FrameInput, window_frame};
 pub use zoom::{ZoomInput, ZoomState, ZoomView, zoom_view};

@@ -1,6 +1,6 @@
 use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::{ensure_visible, max_offset};
-use zelazo_ir::{BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, Role, Size};
+use zelazo_ir::{BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, Role, Size, WritingDirection};
 
 use crate::virtual_list::{VirtualList, virtual_list};
 
@@ -8,7 +8,8 @@ use crate::virtual_list::{VirtualList, virtual_list};
 /// a `virtual_list` whose rows hold as many cells as the laid out width fits, at least `min_cell_width` wide, widened
 /// to share the row. The application keeps no scroll state; `scroll_to_item` brings a cell into view and
 /// `Element::on_visible` on the built grid reports the cells in view. The arrow keys are `GridSelection`, with the
-/// `columns` of this grid. A cell is keyed `{key}-cell-{index}` and a row `{key}-row-{index}`.
+/// `columns` of this grid (`Key::along_text` turns them round where the text runs from the right), and `cells` says
+/// which cell is under the pointer. A cell is keyed `{key}-cell-{index}` and a row `{key}-row-{index}`.
 pub struct VirtualGrid {
     key: String,
     count: usize,
@@ -46,7 +47,49 @@ pub fn virtual_grid(
     }
 }
 
+/// Where the cells of a [`VirtualGrid`] are, for what handles the pointer of the box around it.
+#[derive(Clone, Copy, Debug)]
+pub struct GridCells {
+    columns: usize,
+    count: usize,
+    cell: (f32, f32),
+    scroll_y: f64,
+    direction: WritingDirection,
+}
+
+impl GridCells {
+    /// The cell at a point given from the top left corner of the grid; `None` past its cells.
+    pub fn at(self, x: f32, y: f32) -> Option<usize> {
+        let (width, height) = self.cell;
+        let column = ((x - BORDER_WIDTH) / width).floor();
+        let row = ((f64::from(y - BORDER_WIDTH) + self.scroll_y) / f64::from(height)).floor();
+        if !(column >= 0.0 && column < self.columns as f32 && row >= 0.0 && row < self.count as f64) {
+            return None;
+        }
+        let column = match self.direction {
+            WritingDirection::Ltr => column as usize,
+            WritingDirection::Rtl => self.columns - 1 - column as usize,
+        };
+        let index = row as usize * self.columns + column;
+        (index < self.count).then_some(index)
+    }
+}
+
 impl VirtualGrid {
+    pub fn cells(&self) -> GridCells {
+        let inner = self
+            .cx
+            .viewport(&self.key)
+            .map_or(0.0, |size| size.width - 2.0 * BORDER_WIDTH);
+        GridCells {
+            columns: self.columns,
+            count: self.count,
+            cell: (inner / self.columns as f32, self.cell_height),
+            scroll_y: self.cx.scroll(&self.key).y,
+            direction: self.cx.direction(),
+        }
+    }
+
     /// How many cells a row holds with the width of the last layout: what the arrow keys of `GridSelection` need.
     pub fn columns(&self) -> usize {
         self.columns
@@ -90,11 +133,22 @@ impl VirtualGrid {
             columns,
             cell_height,
             list,
-            ..
+            cx,
         } = self;
         list.build(|row| {
             let first = row * columns;
-            let cells = (first..(first + columns).min(count)).map(|index| {
+            let end = (first + columns).min(count);
+            let missing = (first + columns).saturating_sub(end);
+            // The cells of a last row that is not full would share its whole width otherwise.
+            let rest = (missing > 0).then(|| {
+                Element::container(format!("{key}-rest")).layout(LayoutStyle {
+                    grow: missing as f32,
+                    shrink: 0.0,
+                    basis: Dimension::Px(0.0),
+                    ..LayoutStyle::default()
+                })
+            });
+            let cells = (first..end).map(|index| {
                 Element::new(format!("{key}-cell-{index}"), Role::Group)
                     .layout(LayoutStyle {
                         grow: 1.0,
@@ -111,11 +165,12 @@ impl VirtualGrid {
             });
             Element::new(format!("{key}-line-{row}"), Role::Group)
                 .layout(LayoutStyle {
-                    direction: FlexDirection::Row,
+                    direction: cx.row_direction(),
                     padding: Edges::default(),
                     ..LayoutStyle::default()
                 })
                 .with_children(cells)
+                .with_children(rest)
         })
     }
 }

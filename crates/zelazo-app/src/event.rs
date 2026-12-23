@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use zelazo_ir::{EventKind, Role, Value};
+use zelazo_ir::{EventKind, Role, Value, WritingDirection};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
@@ -25,6 +25,19 @@ pub enum Key {
     /// A function key, `F(1)` to `F(24)`.
     F(u8),
     Char(char),
+}
+
+impl Key {
+    /// The key for what counts its places the way the text runs (a calendar, a grid of tiles): where it runs from the
+    /// right, the left arrow goes on to the next one, so Left and Right change places.
+    #[must_use]
+    pub fn along_text(self, direction: WritingDirection) -> Self {
+        match (direction, self) {
+            (WritingDirection::Rtl, Self::Left) => Self::Right,
+            (WritingDirection::Rtl, Self::Right) => Self::Left,
+            _ => self,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
+use zelazo_ir::WritingDirection;
 use zelazo_test::{Harness, TreeDump};
 use zelazo_widgets::{column, label, virtual_grid};
 
@@ -10,6 +11,7 @@ const COUNT: usize = 10_000;
 enum Msg {
     Visible(Range<usize>),
     Reveal(usize),
+    Picked(Option<usize>),
 }
 
 #[derive(Default)]
@@ -17,6 +19,10 @@ struct Wall {
     seen: Vec<Range<usize>>,
     request: u64,
     target: usize,
+    /// How many cells the grid has fewer than `COUNT`.
+    missing: usize,
+    picked: Option<usize>,
+    from_right: bool,
 }
 
 impl App for Wall {
@@ -24,6 +30,7 @@ impl App for Wall {
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Picked(cell) => self.picked = cell,
             Msg::Visible(rows) => self.seen.push(rows),
             Msg::Reveal(index) => {
                 self.request += 1;
@@ -34,11 +41,21 @@ impl App for Wall {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let grid = virtual_grid(cx, "wall", "Wall", COUNT, 100.0, 50.0)
-            .scroll_to_item(self.request, self.target)
-            .build(|i| label(&format!("name{i}"), format!("File {i}")))
-            .on_visible(Msg::Visible);
-        column(cx, "page", Space::Md, [grid])
+        let direction = if self.from_right {
+            WritingDirection::Rtl
+        } else {
+            WritingDirection::Ltr
+        };
+        cx.directed(direction, |cx| {
+            let grid = virtual_grid(cx, "wall", "Wall", COUNT - self.missing, 100.0, 50.0)
+                .scroll_to_item(self.request, self.target);
+            let cells = grid.cells();
+            let grid = grid
+                .build(|i| label(&format!("name{i}"), format!("File {i}")))
+                .on_visible(Msg::Visible);
+            let wall = column(cx, "page", Space::Md, [grid]);
+            wall.on_pointer_down(move |press| Msg::Picked(cells.at(press.x, press.y)))
+        })
     }
 }
 
@@ -84,4 +101,53 @@ fn scroll_to_item_brings_a_far_cell_into_view_and_the_range_follows() {
     assert!(rect.y >= 0.0 && rect.y + rect.height <= 300.0, "{rect:?}");
     let last = h.app().seen.last().cloned().unwrap();
     assert!(last.contains(&5000), "{last:?}");
+}
+
+#[test]
+fn a_last_row_that_is_not_full_keeps_its_cells_in_their_columns() {
+    let mut h = Harness::new(Wall {
+        missing: COUNT - 6,
+        ..Wall::default()
+    })
+    .size(430, 300);
+    for (above, below) in [(0, 4), (1, 5)] {
+        let mut cell = |index: usize| h.rect(format!("wall-cell-{index}").as_str()).unwrap();
+        let (above, below) = (cell(above), cell(below));
+        assert_eq!((below.x, below.width), (above.x, above.width));
+    }
+}
+
+#[test]
+fn the_cell_under_a_press_is_the_one_drawn_there_from_either_side_and_after_scrolling() {
+    for from_right in [false, true] {
+        let mut h = Harness::new(Wall {
+            missing: COUNT - 42,
+            from_right,
+            ..Wall::default()
+        })
+        .size(430, 300);
+        let (first, second) = (h.rect("wall-cell-0").unwrap(), h.rect("wall-cell-1").unwrap());
+        assert_eq!(first.x > second.x, from_right);
+        let mut pressed = 0;
+        for target in [0, 41] {
+            h.send(Msg::Reveal(target));
+            for index in cells(&h.tree().unwrap()) {
+                let cell = h.rect(format!("wall-cell-{index}").as_str()).ok();
+                let Some(cell) = cell.filter(|cell| cell.y >= 1.0 && cell.bottom() <= 299.0) else {
+                    continue;
+                };
+                pressed += 1;
+                // Clear of the scroll bar over the last column.
+                for x in [cell.x + 12.0, cell.right() - 12.0] {
+                    h.click((x, cell.center().y)).unwrap();
+                    assert_eq!(h.app().picked, Some(index), "at {x} in {cell:?}");
+                }
+            }
+        }
+        assert!(pressed >= 38, "{pressed} cells");
+        let last = h.rect("wall-cell-41").unwrap();
+        let after = if from_right { last.x - 20.0 } else { last.right() + 20.0 };
+        h.click((after, last.center().y)).unwrap();
+        assert_eq!(h.app().picked, None, "past the last cell");
+    }
 }
