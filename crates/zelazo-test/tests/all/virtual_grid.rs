@@ -23,6 +23,7 @@ struct Wall {
     missing: usize,
     picked: Option<usize>,
     from_right: bool,
+    fixed: bool,
 }
 
 impl App for Wall {
@@ -49,6 +50,7 @@ impl App for Wall {
         cx.directed(direction, |cx| {
             let grid = virtual_grid(cx, "wall", "Wall", COUNT - self.missing, 100.0, 50.0)
                 .scroll_to_item(self.request, self.target);
+            let grid = if self.fixed { grid.fixed_width() } else { grid };
             let cells = grid.cells();
             let grid = grid
                 .build(|i| label(&format!("name{i}"), format!("File {i}")))
@@ -119,10 +121,11 @@ fn a_last_row_that_is_not_full_keeps_its_cells_in_their_columns() {
 
 #[test]
 fn the_cell_under_a_press_is_the_one_drawn_there_from_either_side_and_after_scrolling() {
-    for from_right in [false, true] {
+    for (from_right, fixed) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut h = Harness::new(Wall {
             missing: COUNT - 42,
             from_right,
+            fixed,
             ..Wall::default()
         })
         .size(430, 300);
@@ -150,4 +153,24 @@ fn the_cell_under_a_press_is_the_one_drawn_there_from_either_side_and_after_scro
         h.click((after, last.center().y)).unwrap();
         assert_eq!(h.app().picked, None, "past the last cell");
     }
+}
+
+#[test]
+fn cells_of_a_fixed_width_keep_it_and_leave_the_rest_of_the_row_empty() {
+    let mut h = Harness::new(Wall {
+        fixed: true,
+        ..Wall::default()
+    });
+    for (width, columns) in [(430, 4), (480, 4), (520, 5)] {
+        h.resize(width, 300);
+        let (first, last) = (
+            h.rect("wall-cell-0").unwrap(),
+            h.rect(format!("wall-cell-{}", columns - 1).as_str()).unwrap(),
+        );
+        assert_eq!((first.width, last.width), (100.0, 100.0));
+        assert_eq!(last.y, first.y, "{columns} columns in {width}");
+        assert_eq!(last.x - first.x, 100.0 * (columns - 1) as f32);
+        assert!(h.rect(format!("wall-cell-{columns}").as_str()).unwrap().y > first.y);
+    }
+    h.assert_clean();
 }
