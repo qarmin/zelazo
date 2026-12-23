@@ -2,10 +2,12 @@
 
 use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
 use zelazo_ir::WritingDirection;
+use zelazo_layout::ScrollBarLook;
 use zelazo_test::Harness;
 use zelazo_widgets::{
     DropdownInput, DropdownState, Menu, MenuBarInput, MenuBarState, MenuInput, MenuItem, SpinBoxState, SpinInput,
-    button, checkbox, collapsing, column, dropdown, label, menu_bar, nested_menu, spin_box, switch, tabs, with_count,
+    TreeInput, TreeRow, TreeState, button, checkbox, collapsing, column, dropdown, flatten_tree, label, menu_bar,
+    nested_menu, spin_box, switch, tabs, tree_view, with_count,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +19,8 @@ enum Msg {
     Nested(MenuInput),
     Tab(usize),
     Fold,
+    Tree(TreeInput),
+    Direction(WritingDirection),
 }
 
 type View = fn(&Mirrored, &ViewCx) -> Element<Msg>;
@@ -28,6 +32,8 @@ struct Mirrored {
     bar: MenuBarState,
     submenus: Vec<usize>,
     tab: usize,
+    tree: TreeState,
+    rows: Vec<TreeRow>,
 }
 
 impl App for Mirrored {
@@ -39,6 +45,11 @@ impl App for Mirrored {
             Msg::Bar(input) => drop(self.bar.apply(input, 2)),
             Msg::Nested(MenuInput::Open(path)) => self.submenus = path,
             Msg::Tab(tab) => self.tab = tab,
+            Msg::Direction(direction) => self.direction = direction,
+            Msg::Tree(input) => {
+                drop(self.tree.apply(input, &self.rows));
+                self.rows = folders(&self.tree);
+            }
             Msg::Dropdown(_) | Msg::Spin(_) | Msg::Nested(_) | Msg::Fold => {}
         }
         Task::none()
@@ -57,6 +68,8 @@ fn open(view: View, direction: WritingDirection) -> Harness<Mirrored> {
         bar: MenuBarState::default(),
         submenus: Vec::new(),
         tab: 0,
+        rows: folders(&TreeState::default()),
+        tree: TreeState::default(),
     };
     Harness::new(app).size(400, 400)
 }
@@ -236,4 +249,82 @@ fn the_arrows_go_to_the_tab_at_their_side() {
             assert_eq!(h.app().tab, tab, "{direction:?} {key:?}");
         }
     }
+}
+
+struct Folder {
+    id: usize,
+    inside: Vec<Self>,
+}
+
+fn folders(state: &TreeState) -> Vec<TreeRow> {
+    let leaf = |id| Folder { id, inside: Vec::new() };
+    let roots: Vec<Folder> = (1..=40)
+        .map(|id| Folder {
+            id,
+            inside: vec![leaf(id * 100), leaf(id * 100 + 1)],
+        })
+        .collect();
+    flatten_tree(
+        &roots,
+        |folder| &folder.inside,
+        |folder| folder.id.to_string(),
+        |folder| format!("Folder {}", folder.id),
+        &state.expanded,
+    )
+}
+
+fn tree(app: &Mirrored, cx: &ViewCx) -> Element<Msg> {
+    let tree = tree_view(cx, "tree", "Folders", &app.rows, 200.0)
+        .selected(app.tree.selected_row(&app.rows))
+        .build(Msg::Tree);
+    column(cx, "page", Space::Md, [tree])
+}
+
+#[test]
+fn a_tree_grows_from_the_right_and_opens_by_its_marks_and_the_left_arrow() {
+    let mut h = open(tree, WritingDirection::Rtl);
+    let mark = h.rect("tree-row-0-mark").unwrap();
+    assert!(mark.x > h.rect("tree-row-0-label").unwrap().x);
+    for (x, rows) in [
+        (mark.x + 0.5, 42),
+        (mark.right() - 0.5, 40),
+        (mark.x - 0.5, 40),
+        (mark.center().x, 42),
+    ] {
+        h.click((x, mark.center().y)).unwrap();
+        assert_eq!(h.app().rows.len(), rows, "after a press at {x}");
+    }
+    let (parent, child) = (h.rect("tree-row-0-label").unwrap(), h.rect("tree-row-1-label").unwrap());
+    assert!(child.right() < parent.right(), "indented to the left");
+    h.click("tree-row-0-label").unwrap();
+    h.key(Key::Right).unwrap();
+    assert_eq!(h.app().rows.len(), 40, "Right closes it");
+    h.key(Key::Left).unwrap();
+    assert_eq!(h.app().rows.len(), 42);
+    h.assert_clean();
+}
+
+#[test]
+fn the_scroll_bar_stands_where_the_lines_end_and_follows_a_change_of_the_direction() {
+    let mut h = open(tree, WritingDirection::Ltr);
+    let bar = |h: &mut Harness<Mirrored>| {
+        let tree = h.layout().unwrap().get(&"tree".into()).unwrap().clone();
+        let bars = tree.scroll_bars(ScrollBarLook::default());
+        (tree.rect, bars.first().expect("a list longer than its box").track)
+    };
+    let (list, track) = bar(&mut h);
+    assert_eq!(track.right(), list.right() - 2.0);
+    h.send(Msg::Direction(WritingDirection::Rtl));
+    h.frame().unwrap();
+    let (list, track) = bar(&mut h);
+    assert_eq!(track.x, list.x + 2.0);
+    h.click((track.x + 3.0, track.bottom() - 2.0)).unwrap();
+    assert!(
+        h.runtime().ui().scroll[&"tree".into()].y > 700.0,
+        "the bar takes the press"
+    );
+    h.send(Msg::Direction(WritingDirection::Ltr));
+    h.frame().unwrap();
+    assert_eq!(bar(&mut h).1.right(), list.right() - 2.0);
+    h.assert_clean();
 }

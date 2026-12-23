@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{
     Anchor, AnchorAlign, AnchorSide, BORDER_WIDTH, Display, Layer, Node, NodeKey, NodePath, Overflow, Placement,
-    Position, Primitive, Size,
+    Position, Primitive, Size, WritingDirection,
 };
 
 use crate::{
@@ -29,6 +29,7 @@ pub(crate) struct Traits {
     fixed: bool,
     overhangs: bool,
     shows_overflow: bool,
+    direction: Option<WritingDirection>,
 }
 
 impl Traits {
@@ -36,6 +37,7 @@ impl Traits {
         Self {
             overhangs: node.overhangs,
             shows_overflow: crate::quality::shows_its_overflow(node),
+            direction: node.style.effects.direction,
             layer: node.layer,
             overflow_x: node.layout.overflow_x,
             overflow_y: node.layout.overflow_y,
@@ -85,6 +87,8 @@ pub(crate) struct Context {
     own_clip: Option<Rect>,
     /// Its own or an ancestor's opacity is under 100, so it hides nothing behind it.
     faded: bool,
+    /// Its text runs from the right, by its own direction or an ancestor's.
+    from_right: bool,
     /// The rectangle of the root: what `Placement::KeptInWindow` keeps a node in.
     window: Rect,
     /// The solved size of the node, which a child anchored to it is placed by.
@@ -108,6 +112,7 @@ impl Context {
             && self.scroll_y.to_bits() == other.scroll_y.to_bits()
             && self.own_clip.map(rect_bits) == other.own_clip.map(rect_bits)
             && self.faded == other.faded
+            && self.from_right == other.from_right
             && rect_bits(self.window) == rect_bits(other.window)
             && self.size.width.to_bits() == other.size.width.to_bits()
             && self.size.height.to_bits() == other.size.height.to_bits()
@@ -281,6 +286,7 @@ struct Spot {
     scroll: Size<f32>,
     scrolls: Size<bool>,
     bars: Size<bool>,
+    bar_at_left: bool,
     layer: Layer,
     lift: u8,
     visible: bool,
@@ -314,6 +320,7 @@ pub(crate) fn place(
         scroll: spot.scroll,
         scrolls: spot.scrolls,
         bars: spot.bars,
+        bar_at_left: spot.bar_at_left,
         layer: spot.layer,
         lift: spot.lift,
         visible: spot.visible,
@@ -341,6 +348,7 @@ pub(crate) fn place_again(
     node.scroll = spot.scroll;
     node.scrolls = spot.scrolls;
     node.bars = spot.bars;
+    node.bar_at_left = spot.bar_at_left;
     node.layer = spot.layer;
     node.lift = spot.lift;
     node.visible = spot.visible;
@@ -453,6 +461,9 @@ fn spot(
     };
     let inset = f32::from_bits(traits.border);
     let faded = above.faded || traits.faded;
+    let from_right = traits
+        .direction
+        .map_or(above.from_right, |direction| direction == WritingDirection::Rtl);
     let context = Context {
         x,
         y,
@@ -460,6 +471,7 @@ fn spot(
         scroll_y: above.scroll_y + own_scroll.1,
         own_clip: own_clip(rect, inset, traits.overflow_x, traits.overflow_y),
         faded,
+        from_right,
         window: if parent.is_some() { above.window } else { rect },
         size,
     };
@@ -483,6 +495,7 @@ fn spot(
             width: traits.overflow_x == Overflow::Scroll,
             height: traits.overflow_y == Overflow::Scroll,
         },
+        bar_at_left: from_right,
         layer: parent.map_or(traits.layer, |p| p.layer.max(traits.layer)),
         lift: parent.map_or(0, |p| {
             p.lift

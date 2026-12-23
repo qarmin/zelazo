@@ -32,6 +32,9 @@ pub struct NodeLayout {
     pub scrolls: Size<bool>,
     /// Which axes get a scroll bar when there is something to scroll (`Overflow::Scroll`).
     pub bars: Size<bool>,
+    /// The vertical one stands at the left, where the lines of a text that runs from the right end.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bar_at_left: bool,
     /// The node's layer raised to the highest layer of its ancestors.
     pub layer: Layer,
     /// How many ancestors of the node (itself too) float in a layer no higher than that of what holds them (a popup
@@ -149,12 +152,12 @@ impl NodeLayout {
         let mut bars = Vec::new();
         if vertical {
             let length = rect.height - 2.0 * margin - if horizontal { corner } else { 0.0 };
-            let track = Rect::new(
-                rect.x + rect.width - margin - thickness,
-                rect.y + margin,
-                thickness,
-                length.max(0.0),
-            );
+            let x = if self.bar_at_left {
+                rect.x + margin
+            } else {
+                rect.x + rect.width - margin - thickness
+            };
+            let track = Rect::new(x, rect.y + margin, thickness, length.max(0.0));
             let thumb = (track.height * rect.height / (rect.height + self.max_scroll.height))
                 .max(MIN_THUMB)
                 .min(track.height);
@@ -170,8 +173,9 @@ impl NodeLayout {
         }
         if horizontal {
             let length = rect.width - 2.0 * margin - if vertical { corner } else { 0.0 };
+            let before = if vertical && self.bar_at_left { corner } else { 0.0 };
             let track = Rect::new(
-                rect.x + margin,
+                rect.x + margin + before,
                 rect.y + rect.height - margin - thickness,
                 length.max(0.0),
                 thickness,
