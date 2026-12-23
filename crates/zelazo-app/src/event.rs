@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use zelazo_ir::{EventKind, Role, Value, WritingDirection};
+use zelazo_ir::{EventKind, NodeKey, Role, Value, WritingDirection};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
@@ -233,6 +233,8 @@ pub enum EventData {
     TextMenu,
     /// The number a screen reader or a script gives the node (`Element::on_set_value`).
     SetValue(f64),
+    /// Something carried from another node over this one (`Element::on_drag_over`).
+    DragOver(DragOver),
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -244,6 +246,43 @@ pub enum FileDrop {
     Dropped(Vec<std::path::PathBuf>),
     /// Taken away again, or over another node now.
     Left,
+}
+
+/// What is dragged from a node that [`crate::Element::carries`], where it is over a node that listens for it. What it stands
+/// for the application knows by the key: a node names its content already.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offered {
+    /// The node it is dragged from, by its key in the window.
+    pub from: NodeKey,
+    /// Where the pointer is on this node.
+    pub x: f32,
+    pub y: f32,
+    /// The size of this node.
+    pub width: f32,
+    pub height: f32,
+    /// The modifiers held now (Ctrl to copy instead of moving).
+    pub held: Modifiers,
+}
+
+/// Another node of the window dragged over this one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DragOver {
+    /// Over the node, not let go yet: told at every step.
+    Over(Offered),
+    /// Let go over the node.
+    Dropped(Offered),
+    /// Taken away again, over another node now, or given up.
+    Left,
+}
+
+/// What is dragged now, for a view that draws it beside the pointer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Carried {
+    /// The node it is dragged from, by its key in the window.
+    pub from: NodeKey,
+    /// Where the pointer is in the window, below the title bar a `window_frame` draws.
+    pub x: f32,
+    pub y: f32,
 }
 
 impl EventData {
@@ -277,6 +316,7 @@ impl EventData {
             Self::NavPress(_) => EventKind::NavPress,
             Self::TextMenu => EventKind::TextMenu,
             Self::SetValue(_) => EventKind::SetValue,
+            Self::DragOver(_) => EventKind::DragOver,
         }
     }
 }

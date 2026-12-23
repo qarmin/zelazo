@@ -12,6 +12,7 @@ use zelazo_widgets::{
 
 use crate::{
     Gallery, Msg,
+    baskets::{BasketMsg, Baskets},
     feed::{Feed, FeedMsg},
     palette::MARK_READ,
 };
@@ -66,6 +67,7 @@ pub enum MarkMsg {
     /// The banner did what it offered.
     Online(bool),
     Feed(FeedMsg),
+    Baskets(BasketMsg),
 }
 
 /// What the page keeps: the chosen view, how deep in the path the user is, the messages not read yet, and the layers
@@ -87,6 +89,7 @@ pub struct Marks {
     pub found: usize,
     pub online: bool,
     pub feed: Feed,
+    pub baskets: Baskets,
 }
 
 impl Default for Marks {
@@ -106,6 +109,7 @@ impl Default for Marks {
             found: 9,
             online: false,
             feed: Feed::default(),
+            baskets: Baskets::default(),
         }
     }
 }
@@ -135,6 +139,7 @@ impl Marks {
                 }
             }
             MarkMsg::Feed(msg) => return self.feed.update(msg),
+            MarkMsg::Baskets(msg) => self.baskets.update(msg),
         }
         Task::none()
     }
@@ -215,6 +220,7 @@ impl Gallery {
             counts,
             loading(cx),
             marks.feed.view(cx),
+            marks.baskets.view(cx),
             shortcuts(cx, marks),
             layers(cx, marks),
         ]

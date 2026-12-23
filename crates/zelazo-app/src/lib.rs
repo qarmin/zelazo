@@ -35,8 +35,8 @@ pub use dialog::{DialogError, FileDialog};
 pub use element::{Built, Element, ScrollRequest};
 pub use ends::SettledEnds;
 pub use event::{
-    DragMove, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS, Handler, Hold, Key, Modifiers,
-    Pinch, PointerButton, PointerPress, Slide, role_accepts,
+    Carried, DragMove, DragOver, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS, Handler,
+    Hold, Key, Modifiers, Offered, Pinch, PointerButton, PointerPress, Slide, role_accepts,
 };
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
 pub use file_drag::{DragAction, DragFinish, DragOutcome, FileDrag};

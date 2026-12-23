@@ -165,6 +165,7 @@ impl HarnessCore {
         // The new point first: what is told about the pointer coming and going is decided from where it is.
         let previous = self.pointer.replace(Point { x, y });
         self.sync_pointer();
+        self.carry_move(Point { x, y })?;
         let Some(pressed) = self.tracker.pressed().cloned() else {
             return Ok(None);
         };
@@ -200,9 +201,10 @@ impl HarnessCore {
         sent.transpose()
     }
 
-    /// Whether a move with the button held on the node is a drag of it: it hears the moves, or only where they end.
+    /// Whether a move with the button held on the node is a drag of it: it hears the moves, or only where they end,
+    /// or it is carried to other nodes.
     pub(crate) fn is_carried(&self, key: &NodeKey) -> bool {
-        self.handles(key, EventKind::Drag) || self.handles(key, EventKind::Drop)
+        self.handles(key, EventKind::Drag) || self.handles(key, EventKind::Drop) || self.carries(key)
     }
 
     /// Puts a finger down on `from`: a node named by key or index, refused when covered, in its centre, so what

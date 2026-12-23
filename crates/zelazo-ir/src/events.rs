@@ -65,10 +65,15 @@ pub enum EventKind {
     DragScroll,
     /// The node's number set outright, by an assistive technology or a script and not by the pointer or a key.
     SetValue,
+    /// Not an event but a switch: a drag from the node carries it over the window, to the nodes that listen for `DragOver`.
+    /// Needs no handler.
+    Carry,
+    /// A node that carries is dragged over this one, let go on it, or taken away again.
+    DragOver,
 }
 
 impl EventKind {
-    const ALL: [Self; 30] = [
+    const ALL: [Self; 32] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -99,11 +104,13 @@ impl EventKind {
         Self::WheelZoom,
         Self::DragScroll,
         Self::SetValue,
+        Self::Carry,
+        Self::DragOver,
     ];
 
     /// Changes how another event of the node comes about, and is never sent itself.
     pub const fn is_switch(self) -> bool {
-        matches!(self, Self::WheelZoom | Self::DragScroll)
+        matches!(self, Self::WheelZoom | Self::DragScroll | Self::Carry)
     }
 
     const fn bit(self) -> u32 {
@@ -127,13 +134,14 @@ impl EventKinds {
 
     /// Whether the node itself answers the pointer or the focus: it listens for anything but shortcuts, which are
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
-    /// dropped on it, which come from another application, pinches, which take two fingers, a number set from
+    /// dropped on it, which come from another application, what is dragged over it from another node, pinches, which take two fingers, a number set from
     /// outside, and what it shows or whether it shows.
     pub const fn interactive(self) -> bool {
         self.0
             & !(EventKind::Shortcut.bit()
                 | EventKind::KeyUp.bit()
                 | EventKind::Files.bit()
+                | EventKind::DragOver.bit()
                 | EventKind::Pinch.bit()
                 | EventKind::WheelZoom.bit()
                 | EventKind::DragScroll.bit()

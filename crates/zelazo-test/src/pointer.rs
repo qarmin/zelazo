@@ -96,6 +96,9 @@ impl HarnessCore {
             self.under.clone_from(&under);
             self.tell_hover(under.as_ref());
         }
+        if self.tracker.pressed().is_none() {
+            self.carry_cancel();
+        }
         // A view that shows something for the hovered node (a tooltip) is built again now, so every question asked
         // after the pointer moved sees it.
         self.runtime.sync_view();
@@ -255,6 +258,7 @@ impl HarnessCore {
         self.edge_scroll = None;
         self.late_down = None;
         self.late_focus = None;
+        self.carry_cancel();
         self.press_modifiers = modifiers;
         self.held_modifiers = modifiers;
         if self.pan_start(aim.point, aim.target.as_ref())? {
@@ -317,6 +321,7 @@ impl HarnessCore {
             self.focus_pressed(key)?;
         }
         let wants_down = self.handles(key, EventKind::PointerDown);
+        self.carry_start(key, aim)?;
         if !wants_down && !self.is_carried(key) {
             return Ok(());
         }
@@ -376,6 +381,7 @@ impl HarnessCore {
             self.dispatch(&key, &down)?;
             self.dirty = true;
         }
+        let carried = self.carry_drop(aim.point.or(self.pointer))?;
         if self.runtime.release_held(false) {
             // A hold was told to the node: its end is not a click.
             self.tracker.pointer_leave();
@@ -398,6 +404,8 @@ impl HarnessCore {
         if aim.point.is_some() {
             self.pointer = aim.point;
         }
+        // What the drop did may have taken the node it came from away.
+        let dropped = dropped.filter(|key| self.runtime.node().find(key).is_some());
         if let (Some(key), Some(point)) = (dropped, self.pointer) {
             let (x, y, (width, height)) = self.local_and_size(&key, point)?;
             let drop = DragMove {
@@ -412,7 +420,7 @@ impl HarnessCore {
             self.dirty = true;
             return Ok(Some(self.dispatch(&key, &EventData::Drop(drop))?));
         }
-        match clicked {
+        match clicked.filter(|_| !carried) {
             Some(key) => self.activate(&key),
             None => Ok(None),
         }

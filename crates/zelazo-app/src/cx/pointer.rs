@@ -53,6 +53,14 @@ impl ViewCx {
             .is_some_and(|pressed| self.is_key_of(pressed, key))
     }
 
+    /// The node that is dragged now ([`crate::Element::carries`]) and where the pointer is; `None` when none is. A view
+    /// that asks is built again at every step of the drag.
+    pub fn carried(&self) -> Option<&crate::Carried> {
+        self.carried_read.store(true, Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.carried.as_ref()
+    }
+
     /// Whether the pointer has rested on this node for `delay_ms`; when it is there but not that long yet, the view
     /// is built again once it has, with no message and no polling.
     pub fn hovered_for(&self, key: &str, delay_ms: u64) -> bool {

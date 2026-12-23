@@ -83,6 +83,9 @@ pub struct UiStore {
     /// Where the pointer is over the hovered node, in that node's coordinates.
     #[serde(skip)]
     pub pointer: Option<(f32, f32)>,
+    /// The node dragged over the window (`Element::carries`).
+    #[serde(skip)]
+    pub carried: Option<crate::Carried>,
     /// How far content that pans for the on-screen keyboard moves up (`ViewCx::keyboard_pan`).
     #[serde(skip)]
     pub keyboard_pan: f32,
@@ -114,6 +117,7 @@ impl Default for UiStore {
             in_view: ToldInView::default(),
             hover_since_ms: 0,
             pointer: None,
+            carried: None,
             keyboard_pan: 0.0,
         }
     }

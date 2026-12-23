@@ -5,7 +5,9 @@ use std::{num::NonZeroU32, sync::Arc};
 use zelazo_ir::{EventKind, Pan, PanValue, Value};
 
 use super::{Element, ScrollRequest};
-use crate::event::{DragMove, EventData, FileDrop, Handler, Hold, Key, Modifiers, Pinch, PointerPress, Slide};
+use crate::event::{
+    DragMove, DragOver, EventData, FileDrop, Handler, Hold, Key, Modifiers, Pinch, PointerPress, Slide,
+};
 
 impl<Msg> Element<Msg> {
     /// Attaches a handler and makes the node listen for the event, so the two can never disagree.
@@ -49,6 +51,27 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::Files)
+    }
+
+    /// Dragging this node carries it over the window: the nodes under the pointer that listen with
+    /// [`Element::on_drag_over`] hear of it, and [`crate::ViewCx::carried`] says where it is, for a picture beside the
+    /// pointer. A press that stays where it was is still a click. Escape gives the drag up. `on_drag` and `on_drop` of
+    /// this node work as without it, the node it was dropped on hears first.
+    #[must_use]
+    pub fn carries(mut self) -> Self {
+        self.node.listens.insert(EventKind::Carry);
+        self
+    }
+
+    /// Another node of the window that [`Element::carries`] dragged over this one or something inside it, let go on it,
+    /// or taken away. Of nested ones the innermost hears it; `None` for what this node does not take.
+    #[must_use]
+    pub fn on_drag_over(self, map: impl Fn(&DragOver) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data| match data {
+            EventData::DragOver(drag) => map(drag),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::DragOver)
     }
 
     #[must_use]

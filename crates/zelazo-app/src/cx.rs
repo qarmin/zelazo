@@ -148,6 +148,9 @@ pub struct ViewCx {
     pressed_read: Arc<AtomicBool>,
     hover_since_ms: u64,
     pointer: Option<(f32, f32)>,
+    carried: Option<crate::Carried>,
+    /// Set once a view asks what is dragged: only then does a step of the drag build it again.
+    carried_read: Arc<AtomicBool>,
     /// The nodes a view asks where the pointer is over: only a move over one of them builds the view again.
     pointer_read: Arc<Mutex<BTreeSet<NodeKey>>>,
     /// The nodes whose scroll offset the build asked: only their scrolling builds the view again. Hashed: every text
@@ -212,6 +215,8 @@ impl ViewCx {
             pressed_read: Arc::default(),
             hover_since_ms: 0,
             pointer: None,
+            carried: None,
+            carried_read: Arc::default(),
             pointer_read: Arc::default(),
             scroll_read: Arc::default(),
             now_ms: 0,
@@ -251,11 +256,13 @@ impl ViewCx {
             hover: ui.hover.clone(),
             pressed: ui.pressed.clone(),
             pointer: ui.pointer,
+            carried: ui.carried.clone(),
             // What the build about to run asks for, not what an earlier one did: a page without a chart, a tooltip
             // or a caret stops being built on every move of the pointer or the focus.
             pointer_read: Arc::default(),
             scroll_read: Arc::default(),
             hover_read: Arc::default(),
+            carried_read: Arc::default(),
             pressed_read: Arc::default(),
             focus_read: Arc::default(),
             pan_read: Arc::default(),
@@ -277,7 +284,13 @@ impl ViewCx {
         let pan = self.pan_read.load(Ordering::Relaxed) && self.keyboard_pan.to_bits() != ui.keyboard_pan.to_bits();
         let pointer = self.reads_pointer() && self.pointer != ui.pointer;
         let pressed = self.pressed_read.load(Ordering::Relaxed) && self.pressed != ui.pressed;
-        pointer || focus || pressed || pan || (self.hover_read.load(Ordering::Relaxed) && self.hover != ui.hover)
+        let carried = self.carried_read.load(Ordering::Relaxed) && self.carried != ui.carried;
+        carried
+            || pointer
+            || focus
+            || pressed
+            || pan
+            || (self.hover_read.load(Ordering::Relaxed) && self.hover != ui.hover)
     }
 
     /// Whether the last build asked where this node is scrolled to, so scrolling it is worth building the view again.

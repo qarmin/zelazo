@@ -126,6 +126,8 @@ pub struct HarnessCore {
     pub(crate) hovering: Vec<NodeKey>,
     /// The node files from another application are dragged over (`Element::on_files`).
     pub(crate) files_over: Option<NodeKey>,
+    /// What the held button drags over other nodes (`Element::carries`).
+    pub(crate) carry: Option<crate::carry::Carry>,
     /// The pressed node got a `Drag` since the button went down, so the release is a drop.
     pub(crate) dragged: bool,
     /// The ancestors of the pressed node, nearest first: one of them takes the press over when the node leaves the
@@ -210,6 +212,7 @@ impl HarnessCore {
             tracker: zelazo_behavior::PressTracker::default(),
             pointer: None,
             files_over: None,
+            carry: None,
             under: None,
             hovering: Vec::new(),
             dragged: false,

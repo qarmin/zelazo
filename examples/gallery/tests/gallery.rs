@@ -456,6 +456,25 @@ fn the_feed_loads_its_next_entries_before_its_end_is_reached() {
 }
 
 #[test]
+fn a_fruit_is_carried_to_the_other_basket_with_its_picture_beside_the_pointer() {
+    let mut h = Harness::new(still()).size(900, 700);
+    h.send(Msg::Page(11));
+    let baskets = h.rect("baskets").unwrap();
+    h.scroll("gallery-scroll", 0.0, baskets.y - 200.0).unwrap();
+    let fruit = h.rect("fruit-1").unwrap();
+    h.press_down(Selector::Point(fruit.x + 5.0, fruit.y + 5.0)).unwrap();
+    let evening = h.rect("basket-1").unwrap();
+    h.drag_to(evening.x + 100.0, evening.y + 40.0).unwrap();
+    assert_eq!(h.app().marks.baskets.over, Some(1));
+    h.rect("carried-fruit").unwrap();
+    h.assert_clean();
+    h.release(Selector::Point(evening.x + 100.0, evening.y + 40.0)).unwrap();
+    assert_eq!(h.app().marks.baskets.places, [0, 1, 0, 0]);
+    assert_eq!(h.app().marks.baskets.over, None);
+    h.rect("carried-fruit").unwrap_err();
+}
+
+#[test]
 fn a_long_note_stays_in_a_pane_made_as_narrow_as_it_goes() {
     for theme in zelazo_theme::Builtin::ALL.iter().map(|which| Theme::builtin(*which)) {
         let mut h = Harness::new(still()).size(860, 620).theme(theme);

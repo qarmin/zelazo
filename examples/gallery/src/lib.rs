@@ -1,6 +1,7 @@
 //! Every widget of the toolkit in one window, a tab per family, all of them live: what a person looks at to see the
 //! toolkit, and what the tests sweep in every built-in theme.
 
+mod baskets;
 mod cli;
 mod controls_page;
 mod countries;
@@ -16,6 +17,7 @@ mod shapes;
 mod states;
 mod zoom_board;
 
+pub use baskets::{BasketMsg, Baskets};
 pub use cli::{USAGE, run, still};
 pub use data_page::Folder;
 use data_page::OPEN_FOLDER;
@@ -457,6 +459,7 @@ impl App for Gallery {
             .with_children(text_menu(cx, "text-menu", &self.text_menu, Msg::TextMenu))
             .with_children(self.palette_view(cx))
             .with_children(self.shortcuts_view(cx))
+            .with_children(Baskets::picture(cx))
             .on_shortcut(Self::shortcut)
     }
 }
