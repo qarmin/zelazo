@@ -173,6 +173,9 @@ pub struct WindowOptions {
     pub trace_input: bool,
     /// Paint and present on the window's thread instead of a render thread; `ZELAZO_RENDER_THREAD=0` does the same.
     pub single_thread: bool,
+    /// The application's own fonts (embedded, files, directories), tried for characters the theme's font lacks: CJK,
+    /// icons, a machine whose system has no such font. `ZELAZO_FONTS` (paths separated like `PATH`) adds more.
+    pub fonts: Vec<crate::FontSource>,
     /// Only the bundled fonts, as in tests and screenshots; `ZELAZO_SYSTEM_FONTS=0` does the same. By default the
     /// system's fonts draw what the bundled ones lack (CJK, symbols), loaded when a frame first has such a text.
     pub bundled_fonts_only: bool,
@@ -289,6 +292,27 @@ impl Default for WheelStep {
 }
 
 impl WindowOptions {
+    /// A font compiled into the binary: `options.font_bytes(include_bytes!("NotoSansCJK.ttc"))`.
+    #[must_use]
+    pub fn font_bytes(mut self, data: &'static [u8]) -> Self {
+        self.fonts.push(crate::FontSource::Bytes(data));
+        self
+    }
+
+    /// A font file read when the window opens.
+    #[must_use]
+    pub fn font_file(mut self, path: impl Into<PathBuf>) -> Self {
+        self.fonts.push(crate::FontSource::File(path.into()));
+        self
+    }
+
+    /// Every font file of a directory.
+    #[must_use]
+    pub fn font_dir(mut self, path: impl Into<PathBuf>) -> Self {
+        self.fonts.push(crate::FontSource::Dir(path.into()));
+        self
+    }
+
     /// The caret blink the window starts with: what the options say unless `ZELAZO_CARET_BLINK=0`.
     pub(crate) fn caret_blink(&self) -> CaretBlink {
         if std::env::var("ZELAZO_CARET_BLINK").as_deref() == Ok("0") {

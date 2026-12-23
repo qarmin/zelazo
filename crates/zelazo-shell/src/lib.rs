@@ -32,6 +32,7 @@ mod desktop_services;
     not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
 ))]
 mod file_clipboard;
+pub mod fonts;
 mod frame;
 mod frame_log;
 mod gfx;
@@ -68,6 +69,7 @@ pub use blink::BLINK_MS;
 pub use clicks::ClickCounter;
 pub use control::Control;
 pub use desktop_services::NotifySender;
+pub use fonts::FontSource;
 pub use frame_log::{FramePacing, FrameRecord};
 pub use identity::WindowIcon;
 pub use options::{CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrame, WheelStep, WindowMode, WindowOptions};
