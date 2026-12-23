@@ -109,6 +109,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | image, SVG, canvas | `picture_box`, SVG assets, `Polyline` and shapes | stock | stock | stock | stock |
 | video (many streams) | `zelazo-video`: RGBA, NV12, I420, DMA-BUF planes | one texture per stream; `TextureHandle::set` allocates per update | `shader` widget works; `image::Handle` leaks | `RenderImage` BGRA copy per frame | NV12 modelled, no Linux import |
 | on-screen keyboard | yes (application-drawn, with a page that pans) | must write | must write | missing | missing |
+| list the user reorders | `reorder_list`: by a grip or with Up and Down on it, the others making room | must write over its drag and drop | must write | must write over its drag and drop | ? |
 | drag and drop | rubber band, internal, files in; files out on X11 (`Task::start_file_drag`) | stock | pane grid only | wiring by hand | stock (files out on macOS and Windows) |
 | accessibility | AccessKit (`accessibility` feature, off by default) | AccessKit | none stock | AccessKit | AccessKit |
 

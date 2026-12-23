@@ -15,6 +15,8 @@ pub(crate) enum Glyph {
     Maximize,
     /// Two overlapping windows: restores a maximized window.
     Restore,
+    /// Three short lines, one under another: takes hold of a row to move it.
+    Grip,
 }
 
 const STROKE_RATIO: f32 = 0.12;
@@ -33,6 +35,11 @@ impl Glyph {
             Self::Restore => &[
                 &[[0.22, 0.38], [0.62, 0.38], [0.62, 0.78], [0.22, 0.78], [0.22, 0.38]],
                 &[[0.38, 0.38], [0.38, 0.22], [0.78, 0.22], [0.78, 0.62], [0.62, 0.62]],
+            ],
+            Self::Grip => &[
+                &[[0.2, 0.28], [0.8, 0.28]],
+                &[[0.2, 0.5], [0.8, 0.5]],
+                &[[0.2, 0.72], [0.8, 0.72]],
             ],
         }
     }

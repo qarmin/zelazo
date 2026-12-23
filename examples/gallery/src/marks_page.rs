@@ -1,8 +1,10 @@
-//! Small pieces around the controls: a segmented choice, badges and counts, keys of shortcuts, a breadcrumb.
+//! Small pieces around the controls: a segmented choice, badges and counts, keys of shortcuts, a breadcrumb, and a
+//! list the user orders.
 
 use zelazo_app::{Element, KeyChord, Modifiers, Space, ViewCx};
 use zelazo_widgets::{
-    BadgeKind, badge, breadcrumb, button, group_box, key_caps, label, muted, row_wrap, segmented, with_count,
+    BadgeKind, ReorderInput, ReorderRow, ReorderState, badge, breadcrumb, button, group_box, key_caps, label, muted,
+    reorder_list, row_wrap, segmented, with_count,
 };
 
 use crate::{Gallery, Msg};
@@ -19,22 +21,28 @@ const KINDS: [(&str, BadgeKind); 6] = [
 ];
 /// What one press adds, so the count soon passes the most it shows.
 const ARRIVED: u32 = 37;
+const LAYERS: [&str; 5] = ["Labels", "Roads", "Rivers", "Forests", "Terrain"];
+const LAYER_HEIGHT: f32 = 32.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MarkMsg {
     View(usize),
     /// Up to this part of the path.
     Up(usize),
     Arrived,
     Read,
+    Layers(ReorderInput),
 }
 
-/// What the page keeps: the chosen view, how deep in the path the user is, and the messages not read yet.
-#[derive(Clone, Copy, Debug)]
+/// What the page keeps: the chosen view, how deep in the path the user is, the messages not read yet, and the layers
+/// of a map in the order the user gave them.
+#[derive(Clone, Debug)]
 pub struct Marks {
     pub view: usize,
     pub depth: usize,
     pub unread: u32,
+    pub layers: [&'static str; LAYERS.len()],
+    pub layer_order: ReorderState,
 }
 
 impl Default for Marks {
@@ -43,6 +51,8 @@ impl Default for Marks {
             view: 0,
             depth: PATH.len() - 1,
             unread: 3,
+            layers: LAYERS,
+            layer_order: ReorderState::default(),
         }
     }
 }
@@ -54,6 +64,11 @@ impl Marks {
             MarkMsg::Up(depth) => self.depth = depth,
             MarkMsg::Arrived => self.unread += ARRIVED,
             MarkMsg::Read => self.unread = 0,
+            MarkMsg::Layers(input) => {
+                if let Some(moved) = self.layer_order.apply(input, LAYER_HEIGHT, self.layers.len()) {
+                    moved.apply(&mut self.layers);
+                }
+            }
         }
     }
 }
@@ -110,8 +125,26 @@ impl Gallery {
                 ],
             )],
         );
-        vec![views, path, badges, counts, shortcuts(cx)]
+        vec![views, path, badges, counts, shortcuts(cx), layers(cx, marks)]
     }
+}
+
+fn layers(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
+    let rows = marks.layers.map(|name| ReorderRow {
+        id: name.to_owned(),
+        name: name.to_owned(),
+        content: label(&format!("layer-{name}"), name),
+    });
+    let list = reorder_list(
+        cx,
+        "layers",
+        "Layers",
+        LAYER_HEIGHT,
+        rows,
+        &marks.layer_order,
+        |input| Msg::Mark(MarkMsg::Layers(input)),
+    );
+    group_box(cx, "layers-box", "Reorderable list", [list])
 }
 
 fn shortcuts(cx: &ViewCx) -> Element<Msg> {
