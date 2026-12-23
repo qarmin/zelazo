@@ -3,10 +3,11 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
-use zelazo_ir::{Align, Dimension, EventKind, LayoutStyle, NodeKey, Role, State, WritingDirection};
+use zelazo_ir::{Align, Dimension, EventKind, LayoutStyle, NodeKey, Role, State};
 
 use crate::{
     button::{Button, ButtonKind, button},
+    direction::{backward, onward},
     icons::{Glyph, glyph},
     text::muted,
 };
@@ -95,10 +96,6 @@ pub fn pagination_labeled<Msg: 'static>(
         element.on_event(Handler::Map(Arc::new(move |_| Some(on_page(page)))), EventKind::Press)
     };
     let current = current.min(count.saturating_sub(1));
-    let (back, on) = match cx.direction() {
-        WritingDirection::Ltr => (Glyph::ChevronLeft, Glyph::ChevronRight),
-        WritingDirection::Rtl => (Glyph::ChevronRight, Glyph::ChevronLeft),
-    };
     let step = |part: &str, label: &str, which: Glyph, page: Option<usize>| {
         let step = NodeKey::joined(key, part);
         let icon = glyph(NodeKey::joined(step.as_str(), "-glyph").as_str(), which, CHEVRON);
@@ -108,11 +105,11 @@ pub fn pagination_labeled<Msg: 'static>(
             None => step,
         }
     };
-    let previous = step("-previous", &labels.previous, back, current.checked_sub(1));
+    let previous = step("-previous", &labels.previous, backward(cx), current.checked_sub(1));
     let next = step(
         "-next",
         &labels.next,
-        on,
+        onward(cx),
         Some(current + 1).filter(|&page| page < count),
     );
     let numbers = places(count, current)

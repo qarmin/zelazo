@@ -143,6 +143,7 @@ impl Button<'_> {
         };
         let sizes = self.cx.controls();
         let layout = LayoutStyle {
+            direction: self.cx.row_direction(),
             padding: if icon_only {
                 Edges::all(sizes.padding_y)
             } else {

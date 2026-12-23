@@ -88,6 +88,7 @@ pub fn dropdown<Msg: 'static>(
             ..State::default()
         })
         .layout(LayoutStyle {
+            direction: cx.row_direction(),
             size: Size {
                 width: Dimension::Px(width),
                 height: Dimension::Px(cx.controls().height),
@@ -152,6 +153,7 @@ pub fn dropdown<Msg: 'static>(
                     ..State::default()
                 })
                 .layout(LayoutStyle {
+                    direction: cx.row_direction(),
                     size: Size {
                         width: Dimension::Auto,
                         height: Dimension::Px(OPTION_HEIGHT),

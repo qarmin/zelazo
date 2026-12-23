@@ -18,6 +18,7 @@ mod completion_state;
 mod date;
 mod date_picker;
 mod dialog;
+mod direction;
 mod dock;
 mod dock_float;
 mod dock_layout;

@@ -22,6 +22,7 @@ const CHECK_MARK_SUFFIX: &str = "-mark";
 
 pub(crate) fn row_layout(cx: &ViewCx) -> LayoutStyle {
     LayoutStyle {
+        direction: cx.row_direction(),
         gap: cx.space(Space::Sm),
         align_items: Align::Center,
         padding: Edges::symmetric(RING_PADDING.0, RING_PADDING.1),
@@ -189,6 +190,7 @@ impl Switch<'_> {
             .style(boxed(thumb_fill, None, radius::FULL));
         let track = Element::container(NodeKey::joined(self.key, "-track"))
             .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
                 size: px(sizes.switch_width, sizes.switch_height),
                 shrink: 0.0,
                 padding: zelazo_ir::Edges::all((sizes.switch_height - sizes.switch_thumb) / 2.0),

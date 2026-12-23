@@ -6,7 +6,10 @@ use zelazo_ir::{
     tokens::{color, radius, typography},
 };
 
-use crate::style::{boxed, token};
+use crate::{
+    direction::sides,
+    style::{boxed, token},
+};
 
 const HEIGHT: f32 = 18.0;
 /// How far a badge on a corner stands out of what it marks.
@@ -91,7 +94,7 @@ pub fn with_count<Msg>(
         .map_node(|mut node| {
             node.layout.position = Position::Absolute;
             node.layout.inset.top = Some(-OVERHANG);
-            node.layout.inset.right = Some(-OVERHANG);
+            (node.layout.inset.left, node.layout.inset.right) = sides(cx, None, Some(-OVERHANG));
             node.layout.padding = Edges::symmetric(0.0, cx.space(Space::Xs));
             node
         });

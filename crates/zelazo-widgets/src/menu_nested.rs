@@ -6,7 +6,8 @@ use zelazo_app::{Element, Handler, Key, Modifiers, ViewCx};
 use zelazo_ir::{Anchor, AnchorAlign, AnchorSide, Edges, EventKind, LayoutStyle, NodeKey, Position, State};
 
 use crate::{
-    icons::{Glyph, glyph},
+    direction::{onward, onward_and_back_keys, sides},
+    icons::glyph,
     menu::{MenuItem, PADDING, PanelKeys, access_keys, panel, picked_by},
 };
 
@@ -83,7 +84,7 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
             if item.children.is_empty() || item.disabled {
                 return self.leaf(row, path, index);
             }
-            let row = self.parent(row, &keys, path, index);
+            let row = self.parent(cx, row, &keys, path, index);
             if opened == Some(index) {
                 let submenu = self.submenu(cx, path, (index, items.len()), &item.children, &keys.item(index));
                 row.child(submenu)
@@ -107,15 +108,23 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
             )
     }
 
-    fn parent(&self, row: Element<Msg>, keys: &PanelKeys, menu_path: &[usize], index: usize) -> Element<Msg> {
+    fn parent(
+        &self,
+        cx: &ViewCx,
+        row: Element<Msg>,
+        keys: &PanelKeys,
+        menu_path: &[usize],
+        index: usize,
+    ) -> Element<Msg> {
         let path = joined(menu_path, index);
         let is_open = self.open.starts_with(&path);
         let opens = (self.on)(MenuInput::Open(path));
         let (pressed, by_key) = (opens.clone(), opens.clone());
         let hovered = (!is_open).then_some(opens);
+        let (onward_key, _) = onward_and_back_keys(cx);
         let chevron = glyph(
             NodeKey::joined(keys.item(index).as_str(), "-chevron").as_str(),
-            Glyph::ChevronRight,
+            onward(cx),
             CHEVRON,
         );
         row.child(chevron)
@@ -134,7 +143,7 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
                 })),
                 EventKind::Hover,
             )
-            .on_key(move |key, _| (key == Key::Right).then(|| by_key.clone()))
+            .on_key(move |key, _| (key == onward_key).then(|| by_key.clone()))
     }
 
     fn submenu(
@@ -158,7 +167,9 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
             cx.focus_on_show(panel_keys(self.key, &path).item(first).as_str());
         }
         let back = (self.on)(MenuInput::Open(menu_path.to_vec()));
-        let anchor = Anchor::new(AnchorSide::Right)
+        let (_, back_key) = onward_and_back_keys(cx);
+        let (_, beside) = sides(cx, AnchorSide::Left, AnchorSide::Right);
+        let anchor = Anchor::new(beside)
             .align(AnchorAlign::Start)
             .gap(PADDING)
             .bridge()
@@ -167,7 +178,8 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
         self.level(cx, &path, items, |_| {})
             .anchored(anchor)
             .on_key(move |key, modifiers| match key {
-                Key::Left | Key::Escape => Some(back.clone()),
+                Key::Escape => Some(back.clone()),
+                _ if key == back_key => Some(back.clone()),
                 _ => by_letter(key, modifiers),
             })
     }

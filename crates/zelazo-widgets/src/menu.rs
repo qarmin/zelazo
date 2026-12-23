@@ -141,6 +141,12 @@ pub fn context_menu<Msg: Clone + Send + Sync + 'static>(
     let items: Vec<MenuItem> = items.into_iter().map(Into::into).collect();
     let access_keys = access_keys(&items);
     let by_letter = Arc::clone(&on_pick);
+    let at = Edges {
+        top: Some(at.1),
+        left: Some(at.0),
+        right: None,
+        bottom: None,
+    };
     menu_list(cx, key, at, &items, &on_pick)
         .on_press_outside(on_close)
         .on_key(move |key, modifiers| {
@@ -168,19 +174,14 @@ pub(crate) fn picked_by(access_keys: &[Option<char>], key: Key, modifiers: Modif
 pub(crate) fn menu_list<Msg: 'static>(
     cx: &ViewCx,
     key: &str,
-    at: (f32, f32),
+    at: Edges<Option<f32>>,
     items: &[MenuItem],
     on_pick: &Arc<dyn Fn(usize) -> Msg + Send + Sync>,
 ) -> Element<Msg> {
     let keys = PanelKeys::top(key);
     let place = |layout: &mut LayoutStyle| {
         layout.position = Position::Absolute;
-        layout.inset = Edges {
-            top: Some(at.1),
-            left: Some(at.0),
-            right: None,
-            bottom: None,
-        };
+        layout.inset = at;
     };
     panel(cx, &keys, items, place, &mut |index, _, row| {
         let pick = Arc::clone(on_pick);
@@ -249,6 +250,7 @@ pub(crate) fn panel<Msg: 'static>(
                     width: Dimension::Auto,
                     height: Dimension::Px(ITEM_HEIGHT),
                 },
+                direction: cx.row_direction(),
                 padding: Edges::symmetric(0.0, cx.space(Space::Md)),
                 align_items: Align::Center,
                 justify: Justify::SpaceBetween,
@@ -297,7 +299,7 @@ pub(crate) fn panel<Msg: 'static>(
 }
 
 /// The label of an item, after its icon (or, when another item of the menu has one, after an empty space as large);
-/// the pair stays together at the left end of the row.
+/// the pair stays together at the start of the row.
 fn label_with_icon<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem, icon_column: bool) -> Element<Msg> {
     let label_key = NodeKey::joined(item_key, "-label");
     let label = Element::text(label_key.clone(), item.label.clone());
@@ -323,6 +325,7 @@ fn label_with_icon<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem, i
     };
     Element::new(NodeKey::joined(item_key, "-lead"), Role::Group)
         .layout(LayoutStyle {
+            direction: cx.row_direction(),
             align_items: Align::Center,
             gap: cx.space(Space::Sm),
             ..LayoutStyle::default()

@@ -7,11 +7,12 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
-use zelazo_ir::{LayoutStyle, NodeKey, Role, Shown};
+use zelazo_ir::{Edges, LayoutStyle, NodeKey, Role, Shown};
 
 use crate::{
     access_key::{alt_letter, position_of},
     button::button,
+    direction::{onward_and_back_keys, sides},
     ext::ElementExt,
     menu::{MenuItem, access_keys, menu_list, picked_by},
 };
@@ -121,6 +122,13 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
     on_input: impl Fn(MenuBarInput) -> Msg + Send + Sync + 'static,
 ) -> Element<Msg> {
     let on_input: Arc<dyn Fn(MenuBarInput) -> Msg + Send + Sync> = Arc::new(on_input);
+    let (left, right) = sides(cx, Some(0.0), None);
+    let below = Edges {
+        top: Some(cx.controls().height),
+        bottom: None,
+        left,
+        right,
+    };
     let titles = menus.iter().enumerate().map(|(index, menu)| {
         let open = state.open == Some(index);
         let title_key = NodeKey::formatted(format_args!("{key}-{index}"));
@@ -161,7 +169,7 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         let list = menu_list(
             cx,
             NodeKey::joined(title_key.as_str(), "-menu").as_str(),
-            (0.0, cx.controls().height),
+            below,
             &menu.items,
             &on_pick,
         );
@@ -177,21 +185,24 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
                 Some(by_letter(MenuBarInput::Pick { menu: index, item }))
             })
     });
-    let (left, right) = (
+    let (back, forward) = (
         on_input(MenuBarInput::Step { forward: false }),
         on_input(MenuBarInput::Step { forward: true }),
     );
+    let (onward_key, back_key) = onward_and_back_keys(cx);
     let any_open = state.open.is_some();
     let titles: Vec<Element<Msg>> = titles.collect();
     let bar = Element::new(key, Role::MenuBar)
         .layout(LayoutStyle {
+            direction: cx.row_direction(),
             gap: cx.space(Space::Xs),
             ..LayoutStyle::default()
         })
         .keeps_focus()
         .on_key(move |key, _| match key {
-            Key::Left if any_open => Some(left.clone()),
-            Key::Right if any_open => Some(right.clone()),
+            _ if !any_open => None,
+            _ if key == back_key => Some(back.clone()),
+            _ if key == onward_key => Some(forward.clone()),
             _ => None,
         })
         .with_children(titles);

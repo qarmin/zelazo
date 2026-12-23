@@ -181,6 +181,7 @@ impl SpinBox<'_> {
                 ..State::default()
             })
             .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
                 gap: self.cx.space(Space::Xs),
                 align_items: Align::Center,
                 ..LayoutStyle::default()

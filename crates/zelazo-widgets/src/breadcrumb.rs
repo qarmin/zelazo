@@ -3,12 +3,11 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
-use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Role, State, WritingDirection, tokens::color,
-};
+use zelazo_ir::{Align, Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Role, State, tokens::color};
 
 use crate::{
-    icons::{Glyph, glyph},
+    direction::onward,
+    icons::glyph,
     style::{token, veiled},
 };
 
@@ -26,14 +25,10 @@ pub fn breadcrumb<Msg: 'static>(
     let parts: Vec<String> = parts.into_iter().map(Into::into).collect();
     let map = Arc::new(map);
     let last = parts.len().saturating_sub(1);
-    let onward = match cx.direction() {
-        WritingDirection::Ltr => Glyph::ChevronRight,
-        WritingDirection::Rtl => Glyph::ChevronLeft,
-    };
     let mut children = Vec::with_capacity(parts.len() * 2);
     for (index, part) in parts.into_iter().enumerate() {
         if index > 0 {
-            children.push(glyph(&format!("{key}-chevron-{index}"), onward, CHEVRON));
+            children.push(glyph(&format!("{key}-chevron-{index}"), onward(cx), CHEVRON));
         }
         let crumb = crumb(cx, key, index, part, index == last);
         let map = Arc::clone(&map);

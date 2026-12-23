@@ -40,6 +40,7 @@ mod deep_stack;
 mod design_lint;
 mod diagnostics;
 mod direction;
+mod direction_widgets;
 mod disabled;
 mod disabled_controls;
 mod dock;

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, RevealFocus, Role, Size, State,
-    Token,
+    Token, WritingDirection,
     tokens::{color, radius},
 };
 
@@ -110,6 +110,10 @@ impl Tabs<'_> {
             .enumerate()
             .map(|(index, label)| self.tab(index, label, pick, close))
             .collect();
+        let tab_row = match self.cx.direction() {
+            WritingDirection::Ltr => tab_row,
+            WritingDirection::Rtl => vec![self.mirrored_row(tab_row)],
+        };
         Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
             .named(self.key.to_owned())
             .layout(LayoutStyle {
@@ -121,6 +125,23 @@ impl Tabs<'_> {
             .drag_scrolls(None)
             .reveals_focus(RevealFocus::Nearest)
             .with_children(tab_row)
+    }
+
+    /// A reversed row that overflows does so to the left, where nothing scrolls to: in a box as wide as all the tabs it
+    /// has no more than it holds.
+    fn mirrored_row<Msg>(&self, tabs: Vec<Element<Msg>>) -> Element<Msg> {
+        Element::container(NodeKey::joined(self.key, "-tabs-row"))
+            .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
+                gap: self.cx.space(Space::Xs),
+                min_size: Size {
+                    width: Dimension::Percent(100.0),
+                    height: Dimension::Auto,
+                },
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            })
+            .with_children(tabs)
     }
 
     fn tab_key(&self, index: usize) -> NodeKey {
@@ -177,6 +198,7 @@ impl Tabs<'_> {
                 ..State::default()
             })
             .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
                 padding: Edges::symmetric(self.cx.controls().padding_y, self.cx.space(Space::Md)),
                 min_size: Size {
                     width: Dimension::Auto,
@@ -184,6 +206,7 @@ impl Tabs<'_> {
                 },
                 align_items: Align::Center,
                 gap: self.cx.space(Space::Sm),
+                shrink: 0.0,
                 ..LayoutStyle::default()
             })
             .style(style)

@@ -5,7 +5,7 @@
 
 use zelazo_app::{AnyMsg, EventData, Key, Modifiers};
 use zelazo_behavior::starts_with;
-use zelazo_ir::{EventKind, Layer, Node, NodeKey, Role, TextContent};
+use zelazo_ir::{EventKind, FlexDirection, Layer, Node, NodeKey, Role, TextContent};
 
 use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome};
 
@@ -21,13 +21,29 @@ pub(crate) enum Step {
     Next,
     First,
     Last,
+    Left,
+    Right,
+}
+
+impl Step {
+    /// In a row that runs from the right what comes next is at the left.
+    fn among_children_of(self, parent: &Node) -> Self {
+        let reversed = parent.layout.direction == FlexDirection::RowReverse;
+        match (self, reversed) {
+            (Self::Left, false) | (Self::Right, true) => Self::Previous,
+            (Self::Left, true) | (Self::Right, false) => Self::Next,
+            (step, _) => step,
+        }
+    }
 }
 
 /// What `key` does on a focused node of `role`: which kind of node it moves among and how.
 pub(crate) fn list_role(role: Role, key: Key) -> Option<(Role, Moving, Step)> {
     let step = match key {
-        Key::Up | Key::Left => Step::Previous,
-        Key::Down | Key::Right => Step::Next,
+        Key::Up => Step::Previous,
+        Key::Down => Step::Next,
+        Key::Left => Step::Left,
+        Key::Right => Step::Right,
         Key::Home => Step::First,
         Key::End => Step::Last,
         _ => return None,
@@ -56,10 +72,14 @@ fn entry(menu: &Node, key: Key) -> Option<NodeKey> {
 
 /// The children of the node that has a child with this key.
 pub(crate) fn siblings_of<'a>(root: &'a Node, key: &NodeKey) -> Option<&'a [Node]> {
+    parent_of(root, key).map(|parent| parent.children.as_slice())
+}
+
+fn parent_of<'a>(root: &'a Node, key: &NodeKey) -> Option<&'a Node> {
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
         if node.children.iter().any(|child| child.key == *key) {
-            return Some(&node.children);
+            return Some(node);
         }
         stack.extend(node.children.iter());
     }
@@ -91,17 +111,17 @@ impl HarnessCore {
         let Some((focus, _)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
-        let root = self.runtime.node();
-        let Some(rows) = siblings_of(root, &focus) else {
+        let Some(parent) = parent_of(self.runtime.node(), &focus) else {
             return Ok(KeyOutcome::Ignored);
         };
+        let (rows, step) = (&parent.children, step.among_children_of(parent));
         let Some(position) = rows.iter().position(|row| row.key == focus) else {
             return Ok(KeyOutcome::Ignored);
         };
         let usable = |row: &&Node| row.role == role && !row.state.disabled;
         let target = match step {
-            Step::Previous => rows.get(..position).and_then(|before| before.iter().rev().find(usable)),
-            Step::Next => rows.get(position + 1..).and_then(|after| after.iter().find(usable)),
+            Step::Previous | Step::Left => rows.get(..position).and_then(|before| before.iter().rev().find(usable)),
+            Step::Next | Step::Right => rows.get(position + 1..).and_then(|after| after.iter().find(usable)),
             Step::First => rows.iter().find(usable),
             Step::Last => rows.iter().rev().find(usable),
         };
