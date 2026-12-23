@@ -92,7 +92,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | text area, large text | `text_area`, `code_editor` (virtualized; find and replace with `find_bar`, the lines of a selection indented, commented, moved and copied by keys, colors of a syntax from the application; `editor_typing` and `editor_5mb` in the benchmarks) | `TextEdit`: slow at 5 MB, 1.2 GiB | `text_editor`: 1.7 GB, 20 s to the first frame, no undo | `Editor` (line numbers, folding, search) | `TextArea`: String, 4.7 s per key at 5 MB |
 | combo / dropdown | `dropdown`, `combo_box` (typed text filters the options, free text or only an option, virtualized) | `ComboBox`, `CompletionPopup` (0.38, for the word at the caret) | `pick_list`, `combo_box` | `Select`, `Combobox` | `Select`, `Combobox` |
 | menu bar, context menu | `menu_bar`, `context_menu`, `nested_menu`; opened by the right button, the menu key or Shift+F10, walked by the arrows, and the focus goes back to where it was | stock | must write | stock | context menu stock; no menu bar row on Linux |
-| tooltip | `with_tooltip` | stock | stock | stock | stock |
+| tooltip | `with_tooltip`, `with_rich_tooltip` (any view, such as the keys of a shortcut) | stock | stock | stock | stock |
 | tabs | `tabs` | pieces; `egui_tiles` for closable tabs | must write | stock | stock (`TabStrip`) |
 | segmented choice, breadcrumb, badge, count on a control, keys of a shortcut | `segmented`, `breadcrumb`, `badge`, `with_count`, `key_caps` | must write | must write | stock (the `Segmented` variant of `TabBar`, `Breadcrumb`, `Tag`, `Badge`, `Kbd`) | ? |
 | tree | `tree_view` | basic; `egui_ltreeview` | must write | stock | stock |
@@ -109,6 +109,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | image, SVG, canvas | `picture_box`, SVG assets, `Polyline` and shapes | stock | stock | stock | stock |
 | video (many streams) | `zelazo-video`: RGBA, NV12, I420, DMA-BUF planes | one texture per stream; `TextureHandle::set` allocates per update | `shader` widget works; `image::Handle` leaks | `RenderImage` BGRA copy per frame | NV12 modelled, no Linux import |
 | on-screen keyboard | yes (application-drawn, with a page that pans) | must write | must write | missing | missing |
+| command palette, a field that records a shortcut | `command_palette` (letters in any order of words, `fuzzy_match`; the same table answers the shortcuts, `command_for`), `chord_field` | must write | must write | palette stock (`command`), recorder must write | ? |
 | list the user reorders | `reorder_list`: by a grip or with Up and Down on it, the others making room; held at the edge of its view it scrolls it (`Element::drag_scrolls_at_edges`, for any drag) | must write over its drag and drop | must write | must write over its drag and drop | ? |
 | drag and drop | rubber band, internal, files in; files out on X11 (`Task::start_file_drag`) | stock | pane grid only | wiring by hand | stock (files out on macOS and Windows) |
 | accessibility | AccessKit (`accessibility` feature, off by default) | AccessKit | none stock | AccessKit | AccessKit |

@@ -289,3 +289,20 @@ fn the_marks_page_counts_messages_and_walks_up_the_path() {
     assert_eq!(h.text("view-chosen").as_deref(), Some("Columns view"));
     h.assert_clean();
 }
+
+#[test]
+fn the_palette_finds_a_page_and_its_shortcut_goes_there_too() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    let ctrl_shift = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..Modifiers::NONE
+    };
+    h.press_key(Key::Char('p'), ctrl_shift).unwrap();
+    h.type_text("palette", "mark").unwrap();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(PAGES[h.app().page], "Marks");
+    h.press_key(Key::Char('3'), Modifiers::CTRL).unwrap();
+    assert_eq!(PAGES[h.app().page], "Data");
+    h.assert_clean();
+}

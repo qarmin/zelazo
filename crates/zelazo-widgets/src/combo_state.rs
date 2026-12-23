@@ -337,7 +337,7 @@ impl ComboState {
 }
 
 /// The place in a list of `count` options after a step from `from`; arrows go round past the ends, pages stop at them.
-fn moved(from: Option<usize>, step: ComboMove, count: usize) -> usize {
+pub(crate) fn moved(from: Option<usize>, step: ComboMove, count: usize) -> usize {
     let last = count.saturating_sub(1);
     match (from, step) {
         (None, ComboMove::Next | ComboMove::PageDown) => 0,

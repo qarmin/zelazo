@@ -2,6 +2,7 @@ mod badge;
 mod breadcrumb;
 mod button;
 mod chart;
+mod chord_field;
 mod code_editor;
 mod collapsing;
 mod color_button;
@@ -9,6 +10,7 @@ mod color_picker;
 mod color_square;
 mod combo_box;
 mod combo_state;
+mod command_palette;
 mod date;
 mod date_picker;
 mod dialog;
@@ -26,6 +28,7 @@ mod fill;
 mod find_bar;
 mod find_state;
 mod floating;
+mod fuzzy;
 mod icons;
 mod input_group;
 mod key_caps;
@@ -36,6 +39,7 @@ mod menu_bar;
 mod menu_nested;
 mod number;
 mod pager;
+mod palette_state;
 mod picture;
 mod progress;
 mod radio;
@@ -73,6 +77,7 @@ pub use badge::{BadgeKind, badge, with_count};
 pub use breadcrumb::breadcrumb;
 pub use button::{Button, ButtonKind, button};
 pub use chart::{Bar, Series, bar_chart, line_chart, nice_ticks, tick_label};
+pub use chord_field::{ChordInput, ChordLabels, ChordState, chord_field, chord_field_labeled};
 pub use code_editor::{
     CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, CodeEditor, DEFAULT_TAB_WIDTH, Indent, code_editor,
 };
@@ -82,6 +87,7 @@ pub use color_picker::{ColorInput, ColorPickerState, PALETTE, color_picker};
 pub use color_square::{HUE_HEIGHT, SQUARE_HEIGHT, SQUARE_WIDTH, from_hsv, to_hsv};
 pub use combo_box::{ComboBox, combo_box};
 pub use combo_state::{ComboFilter, ComboInput, ComboMove, ComboOptions, ComboOutcome, ComboState};
+pub use command_palette::{PaletteLabels, command_palette, command_palette_labeled};
 pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month, is_leap};
 pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key, date_picker};
 pub use dialog::{
@@ -103,6 +109,7 @@ pub use floating::{
     FloatingWindow, FloatingWindows, TITLE_HEIGHT, WindowAnchor, WindowCorner, WindowDrag, WindowEdge, WindowInput,
     WindowOptions, floating_windows,
 };
+pub use fuzzy::{FuzzyMatch, fuzzy_match};
 pub use input_group::{InputGroup, input_group};
 pub use key_caps::key_caps;
 pub use layout::{card, column, grid, group_box, row, row_wrap, separator, spacer};
@@ -112,6 +119,7 @@ pub use menu_bar::{Menu, MenuBarInput, MenuBarState, menu_bar};
 pub use menu_nested::{MenuInput, nested_menu};
 pub use number::{NumberInput, NumberSpec, NumberState};
 pub use pager::{Pager, pager, pager_pages_key};
+pub use palette_state::{Command, PaletteInput, PaletteState, command_for};
 pub use picture::picture_box;
 pub use progress::{indeterminate_bar, progress_bar, spinner};
 pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
@@ -142,7 +150,7 @@ pub use text_menu::{
 };
 pub use time_picker::{Time, TimeInput, TimePicker, TimePickerState, time_picker};
 pub use toggle::{Checkbox, Switch, checkbox, switch};
-pub use tooltip::{TOOLTIP_DELAY_MS, with_tooltip};
+pub use tooltip::{TOOLTIP_DELAY_MS, with_rich_tooltip, with_tooltip};
 pub use tree::{TreeView, tree_view};
 pub use tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState, flatten_tree, tree_key};
 pub use virtual_grid::{VirtualGrid, virtual_grid};

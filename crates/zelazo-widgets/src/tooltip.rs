@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Anchor, AnchorSide, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Role, Size, Style,
+    Align, Anchor, AnchorSide, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Role, Size, Style,
     tokens::{color, elevation, motion, radius, typography},
 };
 
@@ -15,39 +15,71 @@ pub const TOOLTIP_DELAY_MS: u64 = 500;
 /// [`TOOLTIP_DELAY_MS`], or while the keyboard has moved the focus to it, above everything else.
 pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: impl Into<String>) -> Element<Msg> {
     let text = text.into();
-    let mut wrapper = Element::container(NodeKey::joined(key, "-tooltip-anchor"))
+    let hint = |text: &str| {
+        Element::text(NodeKey::joined(key, "-tooltip-text"), text.to_owned()).style(Style {
+            typography: Some(token(typography::CAPTION)),
+            ..Style::default()
+        })
+    };
+    let layout = LayoutStyle {
+        size: Size {
+            width: Dimension::Auto,
+            height: Dimension::Px(TOOLTIP_HEIGHT),
+        },
+        padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
+        align_items: Align::Center,
+        ..LayoutStyle::default()
+    };
+    hinted(cx, key, element, &text, |text| (layout, hint(text)))
+}
+
+/// [`with_tooltip`] with a view of its own in the hint, built only while it shows: a name with the keys of its
+/// shortcut, a picture, a few lines. `description` says it to a screen reader. The pointer cannot go into the hint, so
+/// nothing in it can be pressed.
+pub fn with_rich_tooltip<Msg>(
+    cx: &ViewCx,
+    key: &str,
+    element: Element<Msg>,
+    description: impl Into<String>,
+    content: impl FnOnce() -> Element<Msg>,
+) -> Element<Msg> {
+    let layout = LayoutStyle {
+        padding: Edges::all(cx.space(Space::Sm)),
+        ..LayoutStyle::default()
+    };
+    hinted(cx, key, element, &description.into(), |_| (layout, content()))
+}
+
+fn hinted<Msg>(
+    cx: &ViewCx,
+    key: &str,
+    element: Element<Msg>,
+    description: &str,
+    content: impl FnOnce(&str) -> (LayoutStyle, Element<Msg>),
+) -> Element<Msg> {
+    let anchor = Element::container(NodeKey::joined(key, "-tooltip-anchor"))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             ..LayoutStyle::default()
         })
         .child(element.map_node(|mut node| {
-            node.description = Some(Box::new(text.clone().into()));
+            node.description = Some(Box::new(description.to_owned().into()));
             node
         }));
-    if cx.hovered_for(key, TOOLTIP_DELAY_MS) || cx.shows_focus_on(key) {
-        let mut style = boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM);
-        style.effects.elevation = Some(token(elevation::LOW));
-        style.effects.motion = Some(token(motion::QUICK));
-        wrapper = wrapper.child(
-            Element::new(NodeKey::joined(key, "-tooltip"), Role::Tooltip)
-                .layer(Layer::Tooltip)
-                .layout(LayoutStyle {
-                    size: Size {
-                        width: Dimension::Auto,
-                        height: Dimension::Px(TOOLTIP_HEIGHT),
-                    },
-                    padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
-                    align_items: zelazo_ir::Align::Center,
-                    ..LayoutStyle::default()
-                })
-                .style(style)
-                // Under the element, or over it near the bottom of the window.
-                .anchored(Anchor::new(AnchorSide::Bottom).gap(GAP))
-                .child(Element::text(NodeKey::joined(key, "-tooltip-text"), text).style(Style {
-                    typography: Some(token(typography::CAPTION)),
-                    ..Style::default()
-                })),
-        );
+    if !cx.hovered_for(key, TOOLTIP_DELAY_MS) && !cx.shows_focus_on(key) {
+        return anchor;
     }
-    wrapper
+    let mut style = boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM);
+    style.effects.elevation = Some(token(elevation::LOW));
+    style.effects.motion = Some(token(motion::QUICK));
+    let (layout, content) = content(description);
+    anchor.child(
+        Element::new(NodeKey::joined(key, "-tooltip"), Role::Tooltip)
+            .layer(Layer::Tooltip)
+            .layout(layout)
+            .style(style)
+            // Under the element, or over it near the bottom of the window.
+            .anchored(Anchor::new(AnchorSide::Bottom).gap(GAP))
+            .child(content),
+    )
 }

@@ -10,6 +10,7 @@ mod fit;
 mod grid_page;
 mod layout_page;
 mod marks_page;
+mod palette;
 mod shapes;
 mod states;
 mod zoom_board;
@@ -27,11 +28,11 @@ use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorButtonInput, ColorButtonState, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date,
     DateInput, DatePickerState, DockInput, DockState, DropdownInput, DropdownState, MenuBarInput, MenuBarState,
-    NumberInput, NumberSpec, NumberState, RangeInput, RangeState, Series, Snack, SnackEnd, SnackbarInput, Snackbars,
-    SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TextMenuInput, TextMenuState, TimeInput,
-    TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, color_button,
-    color_picker, column, date_picker, group_box, line_chart, muted, row, snackbar, spinner, tabs, text_menu,
-    time_picker,
+    NumberInput, NumberSpec, NumberState, PaletteInput, PaletteState, RangeInput, RangeState, Series, Snack, SnackEnd,
+    SnackbarInput, Snackbars, SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TextMenuInput,
+    TextMenuState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button,
+    color_button, color_picker, column, date_picker, group_box, line_chart, muted, row, snackbar, spinner, tabs,
+    text_menu, time_picker,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -72,6 +73,8 @@ pub enum Msg {
     Zoom(ZoomInput),
     Grid(GridInput),
     Mark(MarkMsg),
+    OpenPalette,
+    Palette(PaletteInput),
     /// A control of the States page was used: that page only shows.
     Shown,
 }
@@ -108,6 +111,7 @@ pub struct Gallery {
     pub zoom: ZoomState,
     pub grid: GridState,
     pub marks: Marks,
+    pub palette: PaletteState,
     /// The count a reset took away, back on the snack's Undo.
     pub reset_from: u32,
 }
@@ -154,6 +158,7 @@ impl Gallery {
             zoom: ZoomState::default(),
             grid: GridState::default(),
             marks: Marks::default(),
+            palette: PaletteState::default(),
             reset_from: 0,
         };
         gallery.tree.expanded.insert(OPEN_FOLDER.to_owned());
@@ -342,6 +347,12 @@ impl App for Gallery {
             Msg::Zoom(input) => self.zoom.apply(input),
             Msg::Grid(input) => self.grid.apply(input),
             Msg::Mark(msg) => self.marks.update(msg),
+            Msg::OpenPalette => self.palette.open(),
+            Msg::Palette(input) => {
+                if let Some(msg) = self.palette_choice(input) {
+                    return self.update(msg);
+                }
+            }
             Msg::Shown => {}
         }
         Task::none()
@@ -408,6 +419,8 @@ impl App for Gallery {
             )
             .with_children(snackbar(cx, &self.snacks, Msg::Snack))
             .with_children(text_menu(cx, "text-menu", &self.text_menu, Msg::TextMenu))
+            .with_children(self.palette_view(cx))
+            .on_shortcut(Self::shortcut)
     }
 }
 

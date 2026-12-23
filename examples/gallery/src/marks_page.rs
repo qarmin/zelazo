@@ -3,11 +3,11 @@
 
 use zelazo_app::{Element, KeyChord, Modifiers, Space, ViewCx};
 use zelazo_widgets::{
-    BadgeKind, ReorderInput, ReorderRow, ReorderState, badge, breadcrumb, button, group_box, key_caps, label, muted,
-    reorder_list, row_wrap, segmented, with_count,
+    BadgeKind, ChordInput, ChordState, ReorderInput, ReorderRow, ReorderState, badge, breadcrumb, button, chord_field,
+    group_box, key_caps, label, muted, reorder_list, row, row_wrap, segmented, with_count, with_rich_tooltip,
 };
 
-use crate::{Gallery, Msg};
+use crate::{Gallery, Msg, palette::MARK_READ};
 
 const VIEWS: [&str; 3] = ["List", "Grid", "Columns"];
 const PATH: [&str; 4] = ["Home", "Projects", "zelazo", "docs"];
@@ -32,6 +32,7 @@ pub enum MarkMsg {
     Arrived,
     Read,
     Layers(ReorderInput),
+    Chord(ChordInput),
 }
 
 /// What the page keeps: the chosen view, how deep in the path the user is, the messages not read yet, and the layers
@@ -43,6 +44,7 @@ pub struct Marks {
     pub unread: u32,
     pub layers: [&'static str; LAYERS.len()],
     pub layer_order: ReorderState,
+    pub chord: ChordState,
 }
 
 impl Default for Marks {
@@ -53,6 +55,7 @@ impl Default for Marks {
             unread: 3,
             layers: LAYERS,
             layer_order: ReorderState::default(),
+            chord: ChordState::new(Some(KeyChord::new(zelazo_app::Key::F(5), Modifiers::NONE))),
         }
     }
 }
@@ -64,6 +67,7 @@ impl Marks {
             MarkMsg::Up(depth) => self.depth = depth,
             MarkMsg::Arrived => self.unread += ARRIVED,
             MarkMsg::Read => self.unread = 0,
+            MarkMsg::Chord(input) => drop(self.chord.apply(input)),
             MarkMsg::Layers(input) => {
                 if let Some(moved) = self.layer_order.apply(input, LAYER_HEIGHT, self.layers.len()) {
                     moved.apply(&mut self.layers);
@@ -111,6 +115,17 @@ impl Gallery {
         let inbox = button(cx, "inbox", "Mark all read")
             .secondary()
             .on_press(Msg::Mark(MarkMsg::Read));
+        let inbox = with_rich_tooltip(cx, "inbox", inbox, "Every message counts as read", || {
+            row(
+                cx,
+                "inbox-hint",
+                Space::Sm,
+                [
+                    label("inbox-hint-text", "Every message counts as read"),
+                    key_caps(cx, "inbox-hint-keys", MARK_READ),
+                ],
+            )
+        });
         let counts = group_box(
             cx,
             "counts",
@@ -125,7 +140,7 @@ impl Gallery {
                 ],
             )],
         );
-        vec![views, path, badges, counts, shortcuts(cx), layers(cx, marks)]
+        vec![views, path, badges, counts, shortcuts(cx, marks), layers(cx, marks)]
     }
 }
 
@@ -147,7 +162,7 @@ fn layers(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
     group_box(cx, "layers-box", "Reorderable list", [list])
 }
 
-fn shortcuts(cx: &ViewCx) -> Element<Msg> {
+fn shortcuts(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
     use zelazo_app::Key;
 
     let ctrl_shift = Modifiers {
@@ -168,5 +183,15 @@ fn shortcuts(cx: &ViewCx) -> Element<Msg> {
             key_caps(cx, &format!("keys-{key}"), chord),
         ]
     });
-    group_box(cx, "keys", "Shortcuts", [row_wrap(cx, "keys-row", Space::Md, keys)])
+    let own = [
+        label("chord-label", "Your own"),
+        chord_field(cx, "chord", "Your own", &marks.chord, |input| {
+            Msg::Mark(MarkMsg::Chord(input))
+        }),
+    ];
+    let rows = [
+        row_wrap(cx, "keys-row", Space::Md, keys),
+        row_wrap(cx, "chord-row", Space::Md, own),
+    ];
+    group_box(cx, "keys", "Shortcuts", rows)
 }
