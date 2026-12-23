@@ -2,14 +2,16 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Space};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, Role, Size, State, tokens::color,
+    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, Role, Size, State, WritingDirection,
+    tokens::color,
 };
 
-use super::{GRIP, Place, Table, absolute};
+use super::{GRIP, Place, Table, body_key};
 use crate::{
+    direction::sides,
     icons::{Glyph, glyph},
     style::colored,
-    table_state::{MIN_COLUMN_WIDTH, SortOrder, TableInput},
+    table_state::{MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput},
 };
 
 const SORT_GLYPH: f32 = 12.0;
@@ -22,12 +24,12 @@ impl Table<'_> {
     ) -> Element<Msg> {
         let shown = self.shown();
         let mut cells = Vec::with_capacity(shown.len() * 2);
-        for (at, &Place { index, column, left }) in shown.iter().enumerate() {
+        for (at, &Place { index, column, start }) in shown.iter().enumerate() {
             let order = self.sort.and_then(|(sorted, order)| (sorted == index).then_some(order));
             let mut head = self
                 .cell_box(
                     NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key)),
-                    left,
+                    start,
                     column.width,
                     self.rows.header,
                 )
@@ -42,6 +44,8 @@ impl Table<'_> {
                     column.title.clone(),
                 ));
             if let Some(order) = order {
+                let gap = self.cx.space(Space::Xs);
+                let (left, right) = sides(self.cx, gap, 0.0);
                 let (chevron, description) = match order {
                     SortOrder::Ascending => (Glyph::ChevronUp, "Sorted ascending"),
                     SortOrder::Descending => (Glyph::ChevronDown, "Sorted descending"),
@@ -52,7 +56,8 @@ impl Table<'_> {
                         .child(glyph(&format!("{mark_key}-mark"), chevron, SORT_GLYPH))
                         .layout(LayoutStyle {
                             margin: Edges {
-                                left: self.cx.space(Space::Xs),
+                                left,
+                                right,
                                 ..Edges::default()
                             },
                             ..LayoutStyle::default()
@@ -60,33 +65,48 @@ impl Table<'_> {
                 );
             }
             if self.reorderable && !self.disabled {
-                head = movable(head, &shown, at, on_input);
+                head = movable(head, &shown, at, self.cx.direction(), on_input);
             }
             cells.push(head);
         }
         let grips = if self.disabled { 0 } else { shown.len() };
-        for &Place { index, column, left } in shown.iter().take(grips) {
+        for &Place { index, column, start } in shown.iter().take(grips) {
             let (on_input, width) = (Arc::clone(on_input), column.width);
+            let direction = self.cx.direction();
             cells.push(
                 Element::container(NodeKey::formatted(format_args!("{}-resize-{}", self.key, column.key)))
-                    .layout(absolute(left + width - GRIP / 2.0, 0.0, GRIP, self.rows.header))
+                    .layout(self.placed(start + width - GRIP / 2.0, GRIP, self.rows.header))
                     .cursor(Cursor::ColResize)
                     .keeps_focus()
                     .child(
                         Element::container(NodeKey::formatted(format_args!("{}-edge-{}", self.key, column.key)))
-                            .layout(absolute((GRIP - 1.0) / 2.0, 7.0, 1.0, self.rows.header - 14.0))
+                            .layout(LayoutStyle {
+                                margin: Edges {
+                                    top: 7.0,
+                                    ..Edges::default()
+                                },
+                                ..self.placed((GRIP - 1.0) / 2.0, 1.0, self.rows.header - 14.0)
+                            })
                             .style(colored(Some(color::BORDER), None)),
                     )
                     .on_drag(move |drag| {
+                        let wider = match direction {
+                            WritingDirection::Ltr => drag.dx,
+                            WritingDirection::Rtl => -drag.dx,
+                        };
                         on_input(TableInput::Resize {
                             column: index,
-                            width: (width + drag.dx).max(MIN_COLUMN_WIDTH),
+                            width: (width + wider).max(MIN_COLUMN_WIDTH),
                         })
                     }),
             );
         }
+        let scrolled = self.content_width_from_right().map_or(scroll_x, |content| {
+            let body = self.cx.viewport(body_key(&self.key).as_str());
+            content - body.map_or(content, |body| body.width) - scroll_x
+        });
         let strip = Element::container(NodeKey::joined(&self.key, "-header-strip"))
-            .layout(absolute(-scroll_x, 0.0, self.total_width() + GRIP, self.rows.header))
+            .layout(self.placed(-scrolled, self.total_width() + GRIP, self.rows.header))
             .with_children(cells);
         Element::container(NodeKey::joined(&self.key, "-header"))
             .layout(LayoutStyle {
@@ -109,10 +129,13 @@ fn movable<Msg: 'static>(
     head: Element<Msg>,
     shown: &[Place<'_>],
     at: usize,
+    direction: WritingDirection,
     on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
 ) -> Element<Msg> {
     let Some(&Place {
-        index: column, left, ..
+        index: column,
+        column: &TableColumn { width, .. },
+        start,
     }) = shown.get(at)
     else {
         return head;
@@ -123,7 +146,11 @@ fn movable<Msg: 'static>(
         EventData::Press => Some(pressed(TableInput::Sort(column))),
         EventData::Drop(_) => Some(dropped(TableInput::DropColumn(column))),
         EventData::Drag(drag) => {
-            let to = place_for(widths.clone(), at, left + drag.x);
+            let along = match direction {
+                WritingDirection::Ltr => drag.x,
+                WritingDirection::Rtl => width - drag.x,
+            };
+            let to = place_for(widths.clone(), at, start + along);
             Some(moved(TableInput::MoveColumn { column, to }))
         }
         _ => None,

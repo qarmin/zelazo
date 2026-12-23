@@ -8,6 +8,14 @@ use zelazo_layout::{Layout, NodeLayout};
 /// How many times one frame is laid out again for a reveal: one per revealing node around the focused one.
 pub(crate) const REVEAL_ROUNDS: usize = 4;
 
+/// How many times one frame is laid out again for the nodes a view keeps at their end (`ViewCx::keep_at_end`): a view
+/// that shows more or less at the end than away from it could go on forever.
+pub(crate) const END_ROUNDS: usize = 3;
+
+/// How many times one frame is laid out again for the nodes that scroll from the right: once for what grew, once more
+/// for a view that then builds other content.
+pub(crate) const START_ROUNDS: usize = 2;
+
 pub(crate) enum Reveal {
     /// The focus is where it was revealed last, or nowhere: nothing to do until it moves again (`focus_moves`).
     Done(u64),
@@ -50,6 +58,13 @@ pub(crate) fn asked_steps(root: &Node, layout: &Layout, ui: &UiStore) -> Vec<(No
 pub(crate) fn kept_ends(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, f64)> {
     let ends = ui.kept_at_end();
     ends.filter_map(|key| Some((key.clone(), f64::from(layout.get(key)?.scroll_range().height))))
+        .collect()
+}
+
+/// How far the nodes that scroll from the right do so sideways in this layout.
+pub(crate) fn text_starts(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, f64)> {
+    let keys = ui.scrolled_from_right();
+    keys.filter_map(|key| Some((key.clone(), f64::from(layout.get(key)?.scroll_range().width))))
         .collect()
 }
 

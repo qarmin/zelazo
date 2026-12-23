@@ -296,6 +296,7 @@ impl<A: App> Runtime<A> {
             });
         }
         self.ui.ends_asked(self.cx.take_ends_asked());
+        self.ui.text_starts_asked(self.cx.take_text_starts_asked());
         self.ui.reveals.extend(self.cx.end_reveal_on_show());
         for key in self.cx.end_select_on_show() {
             if let Some(length) = text_length(&self.built.node, &key) {

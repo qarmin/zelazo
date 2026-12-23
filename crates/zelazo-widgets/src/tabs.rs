@@ -104,6 +104,7 @@ impl Tabs<'_> {
         if self.selected < self.labels.len() {
             self.cx.reveal_on_show(self.tab_key(self.selected).as_str());
         }
+        self.cx.scrolls_with_text(NodeKey::joined(self.key, "-tabs").as_str());
         let tab_row: Vec<Element<Msg>> = self
             .labels
             .iter()

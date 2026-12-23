@@ -4,10 +4,11 @@ use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
-    Shown, Size, State, tokens::color,
+    Shown, Size, State, WritingDirection, tokens::color,
 };
 
 use crate::{
+    direction::sides,
     rows::RowBlock,
     style::{colored, list_frame},
     table_state::{CellAt, SortOrder, TableColumn, TableInput, table_key},
@@ -46,8 +47,8 @@ struct Place<'a> {
     /// Its place in the columns of the application.
     index: usize,
     column: &'a TableColumn,
-    /// Its left edge inside the scrolled content.
-    left: f32,
+    /// How far it begins from the edge the text runs from, inside the scrolled content.
+    start: f32,
 }
 
 /// The heights of a table's header and of each of its rows.
@@ -181,7 +182,9 @@ impl<'a> Table<'a> {
     }
 
     fn total_width(&self) -> f32 {
-        self.shown().last().map_or(0.0, |place| place.left + place.column.width)
+        self.shown()
+            .last()
+            .map_or(0.0, |place| place.start + place.column.width)
     }
 
     /// The columns from the first shown to the last.
@@ -192,10 +195,10 @@ impl<'a> Table<'a> {
         (0..count)
             .filter_map(index_at)
             .filter_map(|index| Some((index, columns.get(index)?)))
-            .scan(0.0, |right, (index, column)| {
-                let left = *right;
-                *right += column.width;
-                Some(Place { index, column, left })
+            .scan(0.0, |end, (index, column)| {
+                let start = *end;
+                *end += column.width;
+                Some(Place { index, column, start })
             })
             .collect()
     }
@@ -230,7 +233,7 @@ impl<'a> Table<'a> {
                 .map(|place| {
                     let column = place.column;
                     let key = NodeKey::formatted(format_args!("{}-cell-{index}-{}", this.key, column.key));
-                    this.cell_box(key, place.left, column.width, this.rows.row)
+                    this.cell_box(key, place.start, column.width, this.rows.row)
                         .role(Role::Cell)
                         .child(cell(
                             index,
@@ -248,7 +251,8 @@ impl<'a> Table<'a> {
     /// Like [`Self::build_cells`], with the whole content of each row in the application's hands: `row` gets the row
     /// index and gives the element that fills the row (its box, `table_row` high and as wide as the columns' sum,
     /// is the table's: it carries the selection and hover colors and the `Row` role). The header still follows the
-    /// columns' widths; the row's own layout decides where its parts sit, and only the visible rows are built.
+    /// columns' widths; the row's own layout decides where its parts sit (`ViewCx::row_direction` turns it round in a
+    /// right-to-left area with the header), and only the visible rows are built.
     pub fn build_rows<Msg: 'static>(
         self,
         row: impl Fn(usize) -> Element<Msg>,
@@ -263,7 +267,9 @@ impl<'a> Table<'a> {
         on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
         let on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync> = Arc::new(on_input);
-        let scroll = self.cx.scroll(body_key(&self.key).as_str());
+        let body = body_key(&self.key);
+        self.cx.scrolls_with_text(body.as_str());
+        let scroll = self.cx.scroll(body.as_str());
         let header = self.header(scroll.x as f32, &on_input);
         let body = self.body(&cells, self.touched_row(scroll.y));
         let layout = LayoutStyle {
@@ -332,17 +338,19 @@ impl<'a> Table<'a> {
         let shown: Vec<(usize, f32, f32)> = self
             .shown()
             .iter()
-            .map(|place| (place.index, place.left, place.left + place.column.width))
+            .map(|place| (place.index, place.start, place.start + place.column.width))
             .collect();
+        let from_right = self.content_width_from_right();
         let (count, rows) = (self.count, self.rows);
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
                 return None;
             };
             let x = f64::from(press.x - BORDER_WIDTH) + scroll_x;
+            let x = from_right.map_or(x, |width| f64::from(width) - x);
             let y = press.y - BORDER_WIDTH;
             if y < rows.header {
-                let under = |&&(_, left, right): &&(usize, f32, f32)| x >= f64::from(left) && x < f64::from(right);
+                let under = |&&(_, start, end): &&(usize, f32, f32)| x >= f64::from(start) && x < f64::from(end);
                 let (column, ..) = shown.iter().find(under)?;
                 return Some(on_input(TableInput::Sort(*column)));
             }
@@ -414,7 +422,7 @@ impl<'a> Table<'a> {
             })
             .child(content);
         match wanted {
-            Some((request, y)) => body.scroll_to_point(request, scroll.x, y),
+            Some((request, y)) => body.scroll_to(request, y),
             None => body,
         }
     }
@@ -444,6 +452,7 @@ impl<'a> Table<'a> {
                     height: Dimension::Px(self.rows.row),
                 },
                 position: Position::Absolute,
+                direction: self.cx.row_direction(),
                 overflow_x: Overflow::Clip,
                 ..LayoutStyle::default()
             })
@@ -455,30 +464,41 @@ impl<'a> Table<'a> {
     }
 
     /// A clipped box with room on the sides and its text centred vertically.
-    fn cell_box<Msg: 'static>(&self, key: NodeKey, left: f32, width: f32, height: f32) -> Element<Msg> {
+    fn cell_box<Msg: 'static>(&self, key: NodeKey, start: f32, width: f32, height: f32) -> Element<Msg> {
         Element::container(key).layout(LayoutStyle {
             padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
             align_items: Align::Center,
             overflow_x: Overflow::Clip,
             overflow_y: Overflow::Clip,
-            ..absolute(left, 0.0, width, height)
+            direction: self.cx.row_direction(),
+            ..self.placed(start, width, height)
         })
     }
-}
 
-fn absolute(left: f32, top: f32, width: f32, height: f32) -> LayoutStyle {
-    LayoutStyle {
-        position: Position::Absolute,
-        inset: Edges {
-            top: Some(top),
-            left: Some(left),
-            right: None,
-            bottom: None,
-        },
-        size: Size {
-            width: Dimension::Px(width),
-            height: Dimension::Px(height),
-        },
-        ..LayoutStyle::default()
+    /// A box `start` units from the edge the text runs from.
+    fn placed(&self, start: f32, width: f32, height: f32) -> LayoutStyle {
+        let (left, right) = sides(self.cx, Some(start), None);
+        LayoutStyle {
+            position: Position::Absolute,
+            inset: Edges {
+                top: Some(0.0),
+                left,
+                right,
+                bottom: None,
+            },
+            size: Size {
+                width: Dimension::Px(width),
+                height: Dimension::Px(height),
+            },
+            ..LayoutStyle::default()
+        }
+    }
+
+    /// How wide the scrolled content is where the columns run from its right edge; `None` where they run from the left.
+    fn content_width_from_right(&self) -> Option<f32> {
+        (self.cx.direction() == WritingDirection::Rtl).then(|| {
+            let body = self.cx.viewport(body_key(&self.key).as_str());
+            self.total_width().max(body.map_or(0.0, |body| body.width))
+        })
     }
 }

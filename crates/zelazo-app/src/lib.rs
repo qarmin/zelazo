@@ -19,6 +19,7 @@ mod runtime;
 #[cfg(feature = "mock")]
 mod scenario;
 mod task;
+mod text_start;
 mod timer;
 mod ui;
 mod web_url;
