@@ -11,7 +11,8 @@ use zelazo_test::{Harness, Registry, TreeDump};
 use crate::{
     rpc::{INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success},
     schema::{
-        ClockParams, ClockResult, HelloResult, LogEntryDto, Method, PROTOCOL_FORMAT, ReplayParams, WINDOW_METHOD,
+        ClockParams, ClockResult, HelloResult, LogEntryDto, LogParams, Method, PROTOCOL_FORMAT, ReplayParams,
+        WINDOW_METHOD,
     },
 };
 
@@ -182,7 +183,7 @@ impl<A: App> Server<A> {
             }
             Method::Clock => to_value(&self.clock(parse_params(params)?)),
             Method::Set => to_value(&self.set(parse_params(params)?)?),
-            Method::Log => to_value(&self.log()),
+            Method::Log => to_value(&self.log(parse_params(params)?)),
             Method::Record => self.record(),
             Method::Replay => to_value(&self.replay(parse_params::<ReplayParams>(params)?.log)?),
             Method::Screens => to_value(&self.screens(&parse_params(params)?)?),
@@ -251,12 +252,13 @@ impl<A: App> Server<A> {
         }
     }
 
-    fn log(&self) -> Vec<LogEntryDto> {
+    fn log(&self, params: LogParams) -> Vec<LogEntryDto> {
         self.harness
             .runtime()
             .log()
             .entries
             .iter()
+            .filter(|entry| params.after.is_none_or(|seen| entry.seq > seen))
             .map(|entry| LogEntryDto {
                 seq: entry.seq,
                 time_ms: entry.time_ms,

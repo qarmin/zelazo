@@ -122,8 +122,8 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Log,
-            "The messages the application received, in order, with the clock at that moment",
-            json!({}),
+            "The messages the application received, in order, with the clock at that moment; with after only those past that seq",
+            json!({"after": {"type": "integer"}}),
         ),
         tool(
             Method::Screens,

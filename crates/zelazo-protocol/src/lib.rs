@@ -15,8 +15,8 @@ pub use rpc::{
 };
 pub use schema::{
     ClockParams, ClockResult, ExploreParams, ExploreResult, HelloResult, InputDto, InputResult, KeyDto, LogEntryDto,
-    Method, ModifiersDto, PROTOCOL_FORMAT, PosesParams, ReferenceDiffDto, RegionDto, ReplayParams, ReplayResult,
-    SampleParams, SampleResult, ScreenDto, ScreenShotDto, ScreensParams, ScreensResult, ScreenshotParams,
+    LogParams, Method, ModifiersDto, PROTOCOL_FORMAT, PosesParams, ReferenceDiffDto, RegionDto, ReplayParams,
+    ReplayResult, SampleParams, SampleResult, ScreenDto, ScreenShotDto, ScreensParams, ScreensResult, ScreenshotParams,
     ScreenshotResult, ScreenshotSource, SelectorDto, SetParams, ThemeDto, ValueDto, WINDOW_METHOD,
 };
 pub use server::{Server, WindowFrame};

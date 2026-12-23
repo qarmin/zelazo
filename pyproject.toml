@@ -37,7 +37,7 @@ python-version = "3.13"
 python-platform = "linux"
 project-includes = ["."]
 project-excludes = ["**/.venv", "**/target", "**/tmp", "**/vendor", "**/references", "**/targets"]
-search-path = ["tools", "tools/benchmark", "tools/visual"]
+search-path = ["tools", "tools/benchmark", "tools/visual", "tools/perf"]
 
 [dependency-groups]
 dev = [

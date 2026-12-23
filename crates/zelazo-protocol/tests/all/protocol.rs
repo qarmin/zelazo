@@ -219,6 +219,20 @@ fn the_log_lists_every_message_with_its_source_and_time() {
 }
 
 #[test]
+fn the_log_after_a_message_holds_only_what_came_since() {
+    let mut s = server();
+    let save = json!({"action": "click", "target": {"key": "save"}});
+    result(&mut s, "input", save.clone());
+    let first = result(&mut s, "log", Value::Null)[0]["seq"].clone();
+    assert_eq!(result(&mut s, "log", json!({"after": first})), json!([]));
+    result(&mut s, "input", save);
+    let since = result(&mut s, "log", json!({"after": first}));
+    assert_eq!(since.as_array().map(Vec::len), Some(1), "{since}");
+    assert!(since[0]["seq"].as_u64() > first.as_u64());
+    assert_eq!(rpc(&mut s, "log", json!({"since": 1}))["error"]["code"], json!(-32602));
+}
+
+#[test]
 fn errors_carry_json_rpc_codes_and_a_machine_readable_kind() {
     let mut s = server();
     let unknown = rpc(&mut s, "teleport", Value::Null);

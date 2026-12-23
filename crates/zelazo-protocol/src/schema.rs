@@ -272,6 +272,13 @@ pub struct InputResult {
     pub outcome: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LogParams {
+    /// Only the messages after the one with this `seq`: what came since the last look.
+    pub after: Option<u64>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogEntryDto {
     pub seq: u64,

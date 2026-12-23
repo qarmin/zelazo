@@ -6,9 +6,13 @@ import csv
 import json
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 FRAME_BUDGET_US = 16_700
 STAGES = ("view_us", "layout_us", "scene_us", "raster_us")
+SLOWEST_FRAMES = 10
+MESSAGES_SHOWN = 3
+MESSAGE_CHARS = 60
 
 
 def load(directory: Path) -> dict[tuple[str, str], list[dict[str, int | str]]]:
@@ -39,17 +43,41 @@ def stats(rows: list[dict[str, int | str]]) -> dict[str, int | str]:
     }
 
 
+def frame_costs(frame: dict[str, Any]) -> dict[str, int]:
+    """Where the time of a frame of the window went, in microseconds."""
+    return {**frame["stages"], "paint_us": frame["paint_us"], "present_us": frame["present_us"]}
+
+
+def messages_by_step(directory: Path) -> dict[int, list[str]]:
+    messages: dict[int, list[str]] = defaultdict(list)
+    path = directory / "messages.tsv"
+    if path.exists():
+        with path.open() as file:
+            for row in csv.DictReader(file, delimiter="\t", quoting=csv.QUOTE_NONE):
+                messages[int(row["step"])].append(row["message"])
+    return messages
+
+
 def window_frames(directory: Path) -> None:
-    frames = directory / "capture" / "frames.jsonl"
-    if not frames.exists():
+    path = directory / "frames.jsonl"
+    frames = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    if not frames:
         return
-    totals = sorted(json.loads(line)["total_us"] for line in frames.read_text().splitlines() if line)
-    if not totals:
-        return
-    print(f"\nframes of the real window (capture/frames.jsonl): {len(totals)}")
+    costs = [(sum(frame_costs(frame).values()), frame) for frame in frames]
+    totals = [total for total, _ in costs]
+    print(f"\nframes of the real window ({path.name}), from the first stage to the present: {len(frames)}")
     for name, share in (("median", 0.5), ("p95", 0.95), ("p99", 0.99), ("max", 1.0)):
         print(f"  {name:6} {percentile(totals, share) / 1000:8.2f} ms")
-    print("  the slowest with their messages: capture_summary.py " + str(directory / "capture"))
+    messages = messages_by_step(directory)
+    print("the slowest frames, with the messages of their step:")
+    for total, frame in sorted(costs, key=lambda cost: -cost[0])[:SLOWEST_FRAMES]:
+        stage, spent = max(frame_costs(frame).items(), key=lambda cost: cost[1])
+        heard = messages[frame["step"]]
+        more = f" and {len(heard) - MESSAGES_SHOWN} more" if len(heard) > MESSAGES_SHOWN else ""
+        print(
+            f"  {total / 1000:8.2f} ms at {frame['at_ms']} ms, step {frame['step']} {frame['group']} / {frame['phase']}, "
+            f"{stage[:-3]} {spent / 1000:.2f} ms: {'; '.join(message[:MESSAGE_CHARS] for message in heard[:MESSAGES_SHOWN])}{more}"
+        )
 
 
 def main() -> None:
