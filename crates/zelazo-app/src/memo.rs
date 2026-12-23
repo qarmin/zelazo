@@ -336,6 +336,8 @@ impl ViewCx {
         deps: &D,
         build: impl FnOnce() -> Element<Msg>,
     ) -> Element<Msg> {
+        let scoped = self.scope().map(|_| self.key(key));
+        let key = scoped.as_ref().map_or(key, NodeKey::as_str);
         let deps = hash_of(deps);
         {
             let mut store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -350,6 +352,9 @@ impl ViewCx {
         }
         let reads = self.reads.load(Ordering::Relaxed);
         let mut element = build();
+        if let Some(scope) = self.scope() {
+            element.enter_scope(scope);
+        }
         let volatile = self.reads.load(Ordering::Relaxed) != reads;
         let mut store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         store.inside = store.inside.saturating_sub(1);

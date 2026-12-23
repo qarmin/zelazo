@@ -2,7 +2,7 @@
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Size};
-use zelazo_widgets::{Split, card, column, muted, pager, row, split_view};
+use zelazo_widgets::{ElementExt, Split, card, column, muted, pager, row, split_view, text_input};
 
 use crate::{Gallery, Msg, fit};
 
@@ -10,9 +10,35 @@ use crate::{Gallery, Msg, fit};
 const SIDE_BY_SIDE: f32 = 540.0 + 12.0 + 220.0;
 
 impl Gallery {
+    /// One view shown in both panes, each in a scope of its own.
+    fn pane(&self, cx: &ViewCx, side: usize) -> Element<Msg> {
+        let text = self.panes.get(side).cloned().unwrap_or_default();
+        let field = text_input(cx, "note", "Note", text.clone())
+            .placeholder("a note of this pane")
+            .build()
+            .on_input(move |text| Msg::Pane(side, text));
+        let length = format!("{} characters", text.chars().count());
+        column(
+            cx,
+            "pane",
+            Space::Sm,
+            [
+                muted("hint", "Drag the divider or use the arrow keys on it"),
+                field,
+                muted("length", length),
+            ],
+        )
+        .layout(LayoutStyle {
+            direction: FlexDirection::Column,
+            gap: cx.space(Space::Sm),
+            padding: zelazo_ir::Edges::all(cx.space(Space::Md)),
+            ..LayoutStyle::default()
+        })
+    }
+
     pub(crate) fn layout_page(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
-        let first = column_box("left", "Left pane");
-        let second = column_box("right", "Right pane: drag the divider or use the arrow keys on it");
+        let [first, second] =
+            [(0, "left"), (1, "right")].map(|(side, scope)| cx.scoped(scope, |cx| self.pane(cx, side)));
         let panes = column(
             cx,
             "panes",
@@ -63,13 +89,4 @@ impl Gallery {
             }),
         ]
     }
-}
-
-fn column_box(key: &str, text: &str) -> Element<Msg> {
-    Element::container(format!("{key}-pane"))
-        .layout(LayoutStyle {
-            padding: zelazo_ir::Edges::all(12.0),
-            ..LayoutStyle::default()
-        })
-        .child(muted(&format!("{key}-text"), text))
 }

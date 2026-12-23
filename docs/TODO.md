@@ -58,7 +58,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 Reported by mykrut (its `docs/EXTERNAL_DEPS.md`, where the workarounds are described), each still so in the code of 2026-12-23:
 
 - Drag and drop inside the window has only the side of the source: no enter, leave and drop events with a payload on the node under the pointer, and no picture that follows the pointer. An application finds the target by geometry or by `on_hover`.
-- Keys are global in the window, so the same view shown twice (two panes) needs a prefix in every key by hand; an `Element::scope(prefix)` would put it before the keys of all descendants. Prefixing the built tree alone is not enough: widgets read what they need by key while they are built (`ViewCx::scroll`, `viewport`, `caret`, `focused`, `focus_on_show`, `memo`), so the scope has to be a `ViewCx` that adds the prefix to every key it is asked about and to the tree the closure returns (like `ViewCx::directed`), with `Handler`s, scroll requests and `forward_focus` in it.
 - Verify: `E-RENDER-003` over an area one pixel wide and up to about 220 high when a context menu with its shadow or the rubber band appears or goes away; seen by mykrut's explorer (its screen `grid`, seeds 4, 5 and 7 with 60 steps, zelazo 80569c43), not reproduced here and without a small example.
 
 ## The egui demo port (`examples/eguirs`)

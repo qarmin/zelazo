@@ -69,6 +69,8 @@ pub enum Msg {
     ShowColumn(usize, bool),
     Tree(TreeInput),
     Split(f32),
+    /// The note of a pane of the split view.
+    Pane(usize, String),
     Fruit(DropdownInput),
     Country(ComboInput),
     Dock(DockInput),
@@ -108,6 +110,7 @@ pub struct Gallery {
     pub tree: TreeState,
     pub tree_rows: Vec<TreeRow>,
     pub split: f32,
+    pub panes: [String; 2],
     pub fruit: DropdownState,
     pub country: ComboState,
     countries: ComboOptions,
@@ -152,6 +155,7 @@ impl Gallery {
             tree: TreeState::default(),
             tree_rows: Vec::new(),
             split: 260.0,
+            panes: Default::default(),
             fruit: DropdownState {
                 open: false,
                 selected: Some(0),
@@ -360,6 +364,11 @@ impl App for Gallery {
                 self.flatten();
             }
             Msg::Split(size) => self.split = size,
+            Msg::Pane(side, text) => {
+                if let Some(note) = self.panes.get_mut(side) {
+                    *note = text;
+                }
+            }
             Msg::Fruit(input) => drop(self.fruit.apply(input)),
             Msg::Country(input) => drop(self.country.apply(input, &self.countries)),
             Msg::Dock(input) => self.dock.apply(input),

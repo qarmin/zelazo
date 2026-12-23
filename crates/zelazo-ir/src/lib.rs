@@ -34,7 +34,7 @@ pub use events::{EventKind, EventKinds};
 pub use flags::set_indices;
 pub use image_source::ImageSource;
 pub use interaction::Interaction;
-pub use key::{MAX_KEY_LEN, NodeKey, NodePath, WindowId};
+pub use key::{KEY_SCOPE, MAX_KEY_LEN, NodeKey, NodePath, WindowId};
 pub use layout::{
     Align, Dimension, Display, Edges, FlexDirection, GridPlace, Justify, LayoutStyle, Overflow, Position, Size, Track,
 };

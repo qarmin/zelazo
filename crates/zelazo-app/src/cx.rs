@@ -17,6 +17,7 @@ mod palettes;
 mod pictures;
 mod pointer;
 mod scales;
+mod scope;
 mod text;
 mod visible;
 mod window;
@@ -107,6 +108,8 @@ pub struct ViewCx {
     controls: ControlSizes,
     /// The direction of the subtree being built (`directed`).
     direction: zelazo_ir::WritingDirection,
+    /// What stands before the keys of the subtree being built, its separator included (`scoped`).
+    scope: Option<Arc<str>>,
     pub(crate) scroll: Arc<BTreeMap<NodeKey, ScrollOffset>>,
     /// The last scroll request applied per node (see `Element::scroll_to`).
     scroll_requests: Arc<BTreeMap<NodeKey, u64>>,
@@ -178,6 +181,7 @@ impl ViewCx {
         Self {
             controls: ControlSizes::of(&theme),
             direction: zelazo_ir::WritingDirection::Ltr,
+            scope: None,
             theme: Arc::new(theme),
             spaces,
             radii,
@@ -324,7 +328,7 @@ impl ViewCx {
     /// must place its content for the revealed position only then; afterwards the offset (and the user's wheel) rule.
     pub fn is_new_scroll_request(&self, key: &str, request: u64) -> bool {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.scroll_requests.get(&NodeKey::new(key)) != Some(&request)
+        self.scroll_requests.get(&self.key(key)) != Some(&request)
     }
 
     pub(crate) fn set_focus_field(&mut self, field: Option<FocusField>) {
@@ -384,7 +388,7 @@ impl ViewCx {
     /// asks is built again when that node scrolls, one that never asks is not (the offset moves the laid out nodes).
     pub fn scroll(&self, key: &str) -> ScrollOffset {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let key = NodeKey::new(key);
+        let key = self.key(key);
         let offset = self.scroll.get(&key).copied().unwrap_or_default();
         self.scroll_read
             .lock()

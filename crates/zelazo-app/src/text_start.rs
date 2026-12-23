@@ -76,7 +76,7 @@ impl ViewCx {
         }
         self.reads.fetch_add(1, Ordering::Relaxed);
         let mut asked = self.text_starts_asked.lock().unwrap_or_else(PoisonError::into_inner);
-        asked.insert(NodeKey::new(key));
+        asked.insert(self.key(key));
     }
 
     pub(crate) fn take_text_starts_asked(&self) -> BTreeSet<NodeKey> {

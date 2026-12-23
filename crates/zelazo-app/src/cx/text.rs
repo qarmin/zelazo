@@ -12,12 +12,14 @@ use crate::ui::TextCursor;
 
 impl ViewCx {
     /// The node that has the keyboard focus, and whether typed text goes into it (an editable text field, or a node
-    /// with `on_text`): what an on-screen keyboard looks at to know when to show itself.
+    /// with `on_text`): what an on-screen keyboard looks at to know when to show itself. In [`ViewCx::scoped`] only a node
+    /// of that subtree counts, so a keyboard for the whole window is built outside of it.
     pub fn focused(&self) -> Option<Focused<'_>> {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.focus.as_ref().map(|key| Focused {
-            key: key.as_str(),
+        let key = self.name_here(self.focus.as_ref()?)?;
+        Some(Focused {
+            key,
             takes_text: self.focus_field.is_some(),
             input_mode: self.focus_field.map_or_else(InputMode::default, |field| field.mode),
             capital: self.focus_field.is_some_and(|field| field.capital),
@@ -29,7 +31,7 @@ impl ViewCx {
     pub fn shows_focus_on(&self, key: &str) -> bool {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.focus_visible && self.focus.as_ref().is_some_and(|focus| focus.as_str() == key)
+        self.focus_visible && self.focus.as_ref().is_some_and(|focus| self.is_key_of(focus, key))
     }
 
     /// How far up the content holding the focused node has to move so that the node clears the on-screen keyboard
@@ -47,7 +49,7 @@ impl ViewCx {
     pub fn caret(&self, key: &str) -> Option<TextCursor> {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let key = NodeKey::new(key);
+        let key = self.key(key);
         let holds = |holder: &Option<NodeKey>| holder.as_ref() == Some(&key);
         (holds(&self.focus) || holds(&self.menu_opener)).then(|| self.text.get(&key).copied().unwrap_or_default())
     }
@@ -57,7 +59,7 @@ impl ViewCx {
     pub fn is_typing_in(&self, key: &str) -> bool {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.typed_in.as_ref().is_some_and(|typed| typed.as_str() == key)
+        self.typed_in.as_ref().is_some_and(|typed| self.is_key_of(typed, key))
     }
 
     /// The selected part of the text field with this key, as a byte range of its value, whether or not it has the
@@ -65,7 +67,7 @@ impl ViewCx {
     pub fn selection(&self, key: &str) -> Option<Range<usize>> {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let cursor = self.text.get(&NodeKey::new(key))?;
+        let cursor = self.text.get(&self.key(key))?;
         let range = cursor.caret.min(cursor.anchor)..cursor.caret.max(cursor.anchor);
         (!range.is_empty()).then_some(range)
     }
@@ -76,7 +78,7 @@ impl ViewCx {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
         let composition = self.composition.as_ref()?;
-        (composition.key.as_str() == key && self.focus.as_ref() == Some(&composition.key))
+        (self.is_key_of(&composition.key, key) && self.focus.as_ref() == Some(&composition.key))
             .then_some((composition.text.as_str(), composition.cursor.start))
     }
 

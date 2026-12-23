@@ -32,8 +32,8 @@ struct OnShow {
 type Ask = (NodeKey, u64);
 
 impl OnShow {
-    fn ask(&mut self, key: &str, request: u64) {
-        let ask = (NodeKey::new(key), request);
+    fn ask(&mut self, key: NodeKey, request: u64) {
+        let ask = (key, request);
         if !self.asked.contains(&ask) {
             self.asked.push(ask);
         }
@@ -49,7 +49,7 @@ impl OnShow {
     }
 }
 
-fn ask_on_show(asked: &Mutex<OnShow>, key: &str, request: u64) {
+fn ask_on_show(asked: &Mutex<OnShow>, key: NodeKey, request: u64) {
     let mut asked = asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     asked.ask(key, request);
 }
@@ -70,7 +70,7 @@ impl ViewCx {
     /// Ctrl+F with the search bar open already.
     pub fn focus_on_request(&self, key: &str, request: u64) {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        ask_on_show(&self.asked.focus, key, request);
+        ask_on_show(&self.asked.focus, self.key(key), request);
     }
 
     /// Selects the whole text of the field with this key on the first build that asks for it, so typing replaces it:
@@ -82,14 +82,14 @@ impl ViewCx {
     /// [`ViewCx::select_on_show`] that selects the text again whenever `request` is another number.
     pub fn select_on_request(&self, key: &str, request: u64) {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        ask_on_show(&self.asked.select, key, request);
+        ask_on_show(&self.asked.select, self.key(key), request);
     }
 
     /// Puts the caret of the field with this key after its text on the first build that asks for it: the application
     /// replaced the text (a suggestion was taken) and typing goes on behind it.
     pub fn caret_to_end_on_show(&self, key: &str) {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        ask_on_show(&self.asked.caret_end, key, 0);
+        ask_on_show(&self.asked.caret_end, self.key(key), 0);
     }
 
     /// Scrolls the nearest node around the one with this key that has [`crate::Element::reveals_focus`], as far as
@@ -104,7 +104,7 @@ impl ViewCx {
     /// was moved along its row.
     pub fn reveal_on_request(&self, key: &str, request: u64) {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        ask_on_show(&self.asked.reveal, key, request);
+        ask_on_show(&self.asked.reveal, self.key(key), request);
     }
 
     /// The first node the build just done asked to focus that the build before did not ask.

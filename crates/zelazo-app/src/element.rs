@@ -14,6 +14,7 @@ use crate::{
 
 mod events;
 mod layout;
+mod scope;
 mod typing;
 
 /// A scroll position a view asks for; `x` is left alone when `None`.

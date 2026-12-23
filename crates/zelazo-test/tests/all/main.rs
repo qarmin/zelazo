@@ -121,6 +121,7 @@ mod round_clip;
 mod row_hover;
 mod rubber_band;
 mod same_room;
+mod scoped_keys;
 mod scroll_axes;
 mod scroll_bar;
 mod scroll_reads;

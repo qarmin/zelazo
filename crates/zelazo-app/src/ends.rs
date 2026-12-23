@@ -153,7 +153,7 @@ impl ViewCx {
     /// button that says "to the newest", a message of one's own that was just sent.
     pub fn keep_at_end_on_request(&self, key: &str, request: u64) -> bool {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let key = NodeKey::new(key);
+        let key = self.key(key);
         let offset = self.scroll.get(&key).map(|offset| offset.y);
         let kept = is_kept(self.ends.get(&key), request, offset);
         let mut asked = self.ends_asked.lock().unwrap_or_else(PoisonError::into_inner);

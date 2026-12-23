@@ -89,7 +89,7 @@ impl ViewCx {
     pub fn viewport(&self, key: &str) -> Option<Size<f32>> {
         self.laid.box_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.laid.sizes.boxes.get(&NodeKey::new(key)).copied()
+        self.laid.sizes.boxes.get(&self.key(key)).copied()
     }
 
     /// How large the content of the scrolling node with this key was in the last layout: its box and what scrolls
@@ -98,7 +98,7 @@ impl ViewCx {
     pub fn content(&self, key: &str) -> Option<Size<f32>> {
         self.laid.content_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.laid.sizes.contents.get(&NodeKey::new(key)).copied()
+        self.laid.sizes.contents.get(&self.key(key)).copied()
     }
 
     /// How large the node with this key was in the last layout, whatever node it is; `None` before the first layout
@@ -108,7 +108,7 @@ impl ViewCx {
     pub fn size(&self, key: &str) -> Option<Size<f32>> {
         self.laid.box_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let key = NodeKey::new(key);
+        let key = self.key(key);
         let size = self.laid.sizes.boxes.get(&key).copied();
         self.measured
             .lock()

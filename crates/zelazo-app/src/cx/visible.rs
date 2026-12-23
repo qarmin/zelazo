@@ -11,7 +11,7 @@ impl ViewCx {
         self.visible
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(NodeKey::new(key), rows);
+            .insert(self.key(key), rows);
     }
 
     pub(crate) fn take_visible(&self) -> BTreeMap<NodeKey, Range<usize>> {

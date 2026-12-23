@@ -30,7 +30,7 @@ impl ViewCx {
         self.pointer_read
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(NodeKey::new(key));
+            .insert(self.key(key));
         self.reads.fetch_add(1, Ordering::Relaxed);
         if self.is_hovered(key) { self.pointer } else { None }
     }
@@ -39,7 +39,7 @@ impl ViewCx {
     pub fn is_hovered(&self, key: &str) -> bool {
         self.hover_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.hover.as_ref().is_some_and(|hovered| hovered.as_str() == key)
+        self.hover.as_ref().is_some_and(|hovered| self.is_key_of(hovered, key))
     }
 
     /// Whether a press is down on the interactive node with this key: what a look the `-pressed` colors cannot give is
@@ -48,7 +48,9 @@ impl ViewCx {
     pub fn is_pressed(&self, key: &str) -> bool {
         self.pressed_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.pressed.as_ref().is_some_and(|pressed| pressed.as_str() == key)
+        self.pressed
+            .as_ref()
+            .is_some_and(|pressed| self.is_key_of(pressed, key))
     }
 
     /// Whether the pointer has rested on this node for `delay_ms`; when it is there but not that long yet, the view
@@ -76,7 +78,7 @@ impl ViewCx {
                 .appearances
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let key = NodeKey::new(key);
+            let key = self.key(key);
             let since = appearances
                 .asked
                 .get(&key)

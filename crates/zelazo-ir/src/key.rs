@@ -9,6 +9,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub const MAX_KEY_LEN: usize = 128;
 
+/// What stands between the name of a scope and a key in it.
+pub const KEY_SCOPE: char = ':';
+
 /// How long a key can be and still live in the key itself: nearly every key does, and a view of thousands of nodes
 /// makes thousands of keys a frame, which would otherwise each be an allocation.
 const INLINE: usize = 22;
@@ -63,6 +66,11 @@ impl NodeKey {
         buffer.push(base);
         buffer.push(suffix);
         buffer.finish()
+    }
+
+    /// The key a node built as `key` has in the window when its view is in `scope` (`ViewCx::scoped` of `zelazo-app`).
+    pub fn scoped(scope: &str, key: &str) -> Self {
+        Self::formatted(format_args!("{scope}{KEY_SCOPE}{key}"))
     }
 
     /// Like `format!`, without growing a `String` and copying it into the key.
