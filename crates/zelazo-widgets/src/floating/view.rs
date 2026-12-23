@@ -22,7 +22,8 @@ const TITLE_CORNER: f32 = 8.0;
 
 type OnInput<Msg> = Arc<dyn Fn(WindowInput) -> Msg + Send + Sync>;
 
-/// The layer of the windows, `area` big: place it where they float, over what is behind them. `title` and `content`
+/// The layer of the windows, `area` big: place it where they float, over what is behind them; a window moved past its
+/// edge is cut there. `title` and `content`
 /// give each open window's title and body by its key.
 pub fn floating_windows<Msg: 'static>(
     cx: &ViewCx,
@@ -49,6 +50,8 @@ pub fn floating_windows<Msg: 'static>(
         .layout(LayoutStyle {
             size: px(area.0, area.1),
             shrink: 0.0,
+            overflow_x: Overflow::Clip,
+            overflow_y: Overflow::Clip,
             ..LayoutStyle::default()
         })
         .with_children(windows)

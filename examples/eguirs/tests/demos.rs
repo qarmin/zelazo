@@ -69,6 +69,19 @@ fn a_window_follows_its_title_bar_when_dragged() {
     h.assert_clean();
 }
 
+#[test]
+fn a_window_dragged_half_out_of_its_area_is_cut_at_the_edge_without_a_warning() {
+    let mut h = harness(Builtin::Dark);
+    let area = h.rect("windows").unwrap();
+    let title = h.rect("windows-widget-gallery-title").unwrap();
+    let (x, y) = (title.x + 40.0, title.y + title.height / 2.0);
+    h.drag(Selector::Point(x, y), Selector::Point(area.right() - 20.0, y))
+        .unwrap();
+    let window = h.rect("windows-widget-gallery").unwrap();
+    assert!(window.right() > area.right() + 50.0, "{window:?} in {area:?}");
+    h.assert_clean();
+}
+
 fn open_demo(demo: Demo) -> Harness<EguiRs> {
     let mut h = Harness::new(EguiRs::showing(demo)).size(SIZE.0, SIZE.1);
     h.assert_clean();
@@ -337,6 +350,12 @@ fn the_input_history_records_the_events_of_its_box() {
     assert!(
         format!("{tree:?}").contains("PointerDown"),
         "no pointer-down in the history"
+    );
+    h.key(Key::Tab).unwrap();
+    assert_ne!(
+        h.runtime().ui().focus,
+        Some("ih-capture".into()),
+        "the keyboard gets out"
     );
     h.click("ih-clear").unwrap();
     assert!(!format!("{:?}", h.tree().unwrap()).contains("PointerDown Primary"));
