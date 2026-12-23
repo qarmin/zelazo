@@ -47,6 +47,6 @@ size:
 run-scalar:
     VELLO_LEVEL=fallback cargo run --release --no-default-features --target-dir target/scalar -- compare
 
-# the cases behind the tiny-skia workarounds (EXTERNAL_DEPS.md) run against vello_cpu
+# the cases behind the workarounds zelazo had for tiny-skia run against vello_cpu
 workarounds:
     cargo run --release -- workarounds

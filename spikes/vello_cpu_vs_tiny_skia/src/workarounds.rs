@@ -1,4 +1,4 @@
-//! The cases behind the tiny-skia workarounds of docs/EXTERNAL_DEPS.md (TS-1, 2, 3, 8, 10, 11, 12), run against vello_cpu.
+//! The cases behind the workarounds zelazo had for tiny-skia (TS-1, 2, 3, 8, 10, 11, 12), run against vello_cpu.
 use std::sync::Arc;
 
 use tiny_skia::{
