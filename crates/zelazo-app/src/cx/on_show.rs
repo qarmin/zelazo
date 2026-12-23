@@ -1,4 +1,4 @@
-//! What a view asks for once, when a node shows: the keyboard focus, a selected text.
+//! What a view asks for once, when a node shows: the keyboard focus, a selected text, a place in sight.
 
 use std::{
     collections::BTreeSet,
@@ -9,9 +9,19 @@ use zelazo_ir::NodeKey;
 
 use super::ViewCx;
 
-/// Nodes a view asks something for once, when they show.
 #[derive(Default)]
-pub(super) struct OnShow {
+pub(super) struct Asked {
+    focus: Mutex<OnShow>,
+    /// The text fields to select.
+    select: Mutex<OnShow>,
+    /// The text fields to put the caret at the end of.
+    caret_end: Mutex<OnShow>,
+    reveal: Mutex<OnShow>,
+}
+
+/// Nodes a view asks one thing for once, when they show.
+#[derive(Default)]
+struct OnShow {
     /// What the last finished build asked.
     last: BTreeSet<Ask>,
     /// What the build under way asked so far, in order.
@@ -60,7 +70,7 @@ impl ViewCx {
     /// Ctrl+F with the search bar open already.
     pub fn focus_on_request(&self, key: &str, request: u64) {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        ask_on_show(&self.focus_on_show, key, request);
+        ask_on_show(&self.asked.focus, key, request);
     }
 
     /// Selects the whole text of the field with this key on the first build that asks for it, so typing replaces it:
@@ -72,28 +82,42 @@ impl ViewCx {
     /// [`ViewCx::select_on_show`] that selects the text again whenever `request` is another number.
     pub fn select_on_request(&self, key: &str, request: u64) {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        ask_on_show(&self.select_on_show, key, request);
+        ask_on_show(&self.asked.select, key, request);
     }
 
     /// Puts the caret of the field with this key after its text on the first build that asks for it: the application
     /// replaced the text (a suggestion was taken) and typing goes on behind it.
     pub fn caret_to_end_on_show(&self, key: &str) {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        ask_on_show(&self.caret_end_on_show, key, 0);
+        ask_on_show(&self.asked.caret_end, key, 0);
+    }
+
+    /// Scrolls the nearest node around the one with this key that has [`crate::Element::reveals_focus`], as far as
+    /// that says, on the first build that asks for it: the selected tab of a row, whoever selected it. Further
+    /// scrolling nodes around stay where they are, so a widget down a page does not pull the page to itself. Until a
+    /// build stops asking, the place is the user's to scroll.
+    pub fn reveal_on_show(&self, key: &str) {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        ask_on_show(&self.asked.reveal, key, 0);
     }
 
     /// The first node the build just done asked to focus that the build before did not ask.
     pub(crate) fn end_focus_on_show(&self) -> Option<NodeKey> {
-        end_on_show(&self.focus_on_show).into_iter().next()
+        end_on_show(&self.asked.focus).into_iter().next()
     }
 
     /// The fields the build just done asked to select that the build before did not ask.
     pub(crate) fn end_select_on_show(&self) -> Vec<NodeKey> {
-        end_on_show(&self.select_on_show)
+        end_on_show(&self.asked.select)
     }
 
     /// The fields the build just done asked to put the caret at the end of that the build before did not ask.
     pub(crate) fn end_caret_to_end_on_show(&self) -> Vec<NodeKey> {
-        end_on_show(&self.caret_end_on_show)
+        end_on_show(&self.asked.caret_end)
+    }
+
+    /// The nodes the build just done asked to bring into sight that the build before did not ask.
+    pub(crate) fn end_reveal_on_show(&self) -> Vec<NodeKey> {
+        end_on_show(&self.asked.reveal)
     }
 }

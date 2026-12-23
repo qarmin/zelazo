@@ -101,6 +101,9 @@ impl Tabs<'_> {
     }
 
     fn tab_list<Msg: 'static>(&self, pick: &Pick<Msg>, close: Option<&Pick<Msg>>) -> Element<Msg> {
+        if self.selected < self.labels.len() {
+            self.cx.reveal_on_show(self.tab_key(self.selected).as_str());
+        }
         let tab_row: Vec<Element<Msg>> = self
             .labels
             .iter()
@@ -118,6 +121,10 @@ impl Tabs<'_> {
             .drag_scrolls(None)
             .reveals_focus(RevealFocus::Nearest)
             .with_children(tab_row)
+    }
+
+    fn tab_key(&self, index: usize) -> NodeKey {
+        NodeKey::formatted(format_args!("{}-tab-{index}", self.key))
     }
 
     fn with_panel<Msg: 'static>(self, list: Element<Msg>, content: Element<Msg>) -> Element<Msg> {
@@ -160,7 +167,7 @@ impl Tabs<'_> {
         } else {
             color::ON_SURFACE_MUTED
         }));
-        let key = NodeKey::formatted(format_args!("{}-tab-{index}", self.key));
+        let key = self.tab_key(index);
         let pick = Arc::clone(pick);
         Element::new(key.clone(), Role::Tab)
             .named(label.to_owned())

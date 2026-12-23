@@ -13,7 +13,7 @@ use crate::{
     harness::{HarnessCore, Raster},
     keyboard_pan::{PAN_ROUNDS, keyboard_pan},
     memory::{carets_of, stale_layout, update_carets, validate, validation_marks},
-    reveal::{REVEAL_ROUNDS, Reveal, next_step},
+    reveal::{REVEAL_ROUNDS, Reveal, asked_steps, next_step},
     tree::{DamageKind, FrameStats, Kept, damage_kind},
     window_stats::{StageClock, Stages},
 };
@@ -170,6 +170,16 @@ impl HarnessCore {
                 Reveal::Scroll(..) => self.memory.revealed = self.runtime.ui().focus_moves,
                 Reveal::Done(moves) => self.memory.revealed = moves,
                 Reveal::Wait => {}
+            }
+            let steps = asked_steps(root, &layout, self.runtime.ui());
+            if !steps.is_empty() {
+                drop((layout, laid.sources));
+                let ui = self.runtime.ui_mut();
+                ui.reveals.clear();
+                ui.scroll.extend(steps.iter().cloned());
+                self.runtime.refresh();
+                revealed.extend(steps);
+                continue;
             }
             let reads_pan = self.runtime.view_reads_keyboard_pan();
             let pan = if reads_pan {
@@ -362,6 +372,7 @@ impl HarnessCore {
             size: (self.width, self.height),
         });
         self.tell_showing();
+        self.runtime.ui_mut().reveals.clear();
         self.frames += 1;
         self.text.with(zelazo_text::TextEngine::end_frame);
         self.memory.unpainted = TreeChanges::None;

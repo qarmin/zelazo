@@ -22,7 +22,7 @@ mod window;
 
 use laid::Laid;
 pub use laid::{LaidReads, LaidSizes};
-use on_show::OnShow;
+use on_show::Asked;
 use pictures::Pictures;
 
 use crate::{
@@ -152,12 +152,8 @@ pub struct ViewCx {
     measured: Arc<Mutex<Measured>>,
     /// The themes subtrees are built in (`themed`); shared by every clone and every window.
     palettes: Arc<Mutex<palettes::Palettes>>,
-    /// The nodes a view asks to have the focus when they show, in the order asked; shared by every clone.
-    focus_on_show: Arc<Mutex<OnShow>>,
-    /// The text fields a view asks to have selected when they show; shared by every clone.
-    select_on_show: Arc<Mutex<OnShow>>,
-    /// The text fields a view asks to have the caret after their text; shared by every clone.
-    caret_end_on_show: Arc<Mutex<OnShow>>,
+    /// What a view asks for once, when a node shows; shared by every clone.
+    asked: Arc<Asked>,
     text_metrics: Option<Arc<dyn TextMetrics>>,
     focus: Option<NodeKey>,
     /// The focus ring shows: the keyboard moved the focus (see `UiStore::focus_visible`).
@@ -221,9 +217,7 @@ impl ViewCx {
             pictures: Pictures::default(),
             measured: Arc::default(),
             palettes: Arc::default(),
-            focus_on_show: Arc::default(),
-            select_on_show: Arc::default(),
-            caret_end_on_show: Arc::default(),
+            asked: Arc::default(),
             text_metrics: None,
             focus: None,
             focus_visible: false,

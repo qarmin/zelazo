@@ -295,6 +295,7 @@ impl<A: App> Runtime<A> {
                 self.focus(&key)
             });
         }
+        self.ui.reveals.extend(self.cx.end_reveal_on_show());
         for key in self.cx.end_select_on_show() {
             if let Some(length) = text_length(&self.built.node, &key) {
                 self.ui.set_caret(&key, length, 0);
