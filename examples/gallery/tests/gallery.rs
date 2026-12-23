@@ -309,7 +309,7 @@ fn the_palette_finds_a_page_and_its_shortcut_goes_there_too() {
 
 #[test]
 fn f1_lists_the_shortcuts_that_work_and_escape_closes_the_list() {
-    for (width, height) in [(860, 620)] {
+    for (width, height) in [(860, 620), (360, 900)] {
         let mut h: Harness<Gallery> = Harness::new(still()).size(width, height);
         h.key(Key::F(1)).unwrap();
         let rows = h.tree().unwrap().nodes;

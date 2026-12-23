@@ -2,7 +2,7 @@
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Dimension, Effects, FlexDirection, LayoutStyle, TextAlign,
+    Dimension, Effects, TextAlign,
     tokens::{color, motion},
 };
 use zelazo_widgets::{
@@ -11,7 +11,7 @@ use zelazo_widgets::{
     with_tooltip,
 };
 
-use crate::{COPIES, Gallery, Msg, fit};
+use crate::{COPIES, Gallery, Msg};
 
 /// The most characters of the name field.
 const NAME_CHARS: u32 = 40;
@@ -52,16 +52,11 @@ impl Gallery {
                     Span::plain(". It flows over lines as one text."),
                 ],
             )
-            .layout(LayoutStyle {
-                direction: FlexDirection::Row,
-                wrap: true,
-                size: zelazo_ir::Size {
-                    width: Dimension::Px(fit::width(cx, 360.0)),
-                    height: Dimension::Auto,
-                },
-                ..LayoutStyle::default()
+            .map_node(|mut node| {
+                node.layout.max_size.width = Dimension::Px(360.0);
+                node
             }),
-            row(
+            row_wrap(
                 cx,
                 "choices",
                 Space::Sm,
@@ -97,7 +92,7 @@ impl Gallery {
             radio_group(cx, "speed", "Speed", ["Slow", "Normal", "Fast"], Some(self.speed))
                 .horizontal()
                 .on_select(Msg::Speed),
-            row(
+            row_wrap(
                 cx,
                 "copies-row",
                 Space::Sm,
@@ -109,7 +104,7 @@ impl Gallery {
                 ],
             ),
             row_wrap(cx, "fields", Space::Sm, [self.name_field(cx), self.amount_field(cx)]),
-            row(
+            row_wrap(
                 cx,
                 "volume-row",
                 Space::Sm,

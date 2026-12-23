@@ -6,7 +6,8 @@ use zelazo_widgets::{Split, card, column, muted, pager, row, split_view};
 
 use crate::{Gallery, Msg, fit};
 
-const SIDE_BY_SIDE: f32 = 800.0;
+/// The panes, the gap and the zoom board beside them.
+const SIDE_BY_SIDE: f32 = 540.0 + 12.0 + 220.0;
 
 impl Gallery {
     pub(crate) fn layout_page(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
@@ -42,7 +43,6 @@ impl Gallery {
                 }),
             ],
         );
-        // Side by side only where both fit: the split and the zoom board are about 800 units wide together.
         let stacked = fit::width(cx, SIDE_BY_SIDE) < SIDE_BY_SIDE;
         let direction = if stacked {
             FlexDirection::Column
