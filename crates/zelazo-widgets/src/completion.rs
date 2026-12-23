@@ -34,9 +34,9 @@ type OnInput<Msg> = Arc<dyn Fn(CompletionInput) -> Msg + Send + Sync>;
 /// are listed; `field` builds the field with the list it is given (`TextInput::build_with_popup`,
 /// `TextArea::build_with_popup`, `CodeEditor::build_with_popup`).
 ///
-/// The list comes once a letter of the word is there, or with Ctrl+Space. Up and Down mark, Enter and Tab take the marked
-/// one, Escape closes the list until the word changes, all other keys go on typing. The list has the key
-/// `<key>-suggestions` and a row `<key>-suggestion-<place>`.
+/// The list comes once a letter of the word is typed, or with Ctrl+Space; not for a word the caret only came to. Up and
+/// Down mark, Enter and Tab take the marked one, Escape closes the list until the word changes, all other keys go on
+/// typing. The list has the key `<key>-suggestions` and a row `<key>-suggestion-<place>`.
 pub fn with_completion<Msg: Clone + Send + Sync + 'static>(
     cx: &ViewCx,
     key: &str,
@@ -252,6 +252,7 @@ mod tests {
                 word: "pri".to_owned(),
                 line: 0,
                 range: 0..3,
+                typed: true,
             },
             count,
             marked,

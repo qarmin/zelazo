@@ -168,6 +168,8 @@ fn a_code_editor_is_completed_by_a_press_and_keeps_the_focus() {
     for _ in 0..3 {
         h.key(Key::Left).unwrap();
     }
+    assert!(listed(&mut h, "code").is_empty(), "the caret only passes by");
+    h.press_key(Key::Space, Modifiers::CTRL).unwrap();
     assert_eq!(listed(&mut h, "code"), ["point"]);
     h.assert_clean();
     h.click("code-suggestion-0").unwrap();
@@ -185,6 +187,67 @@ fn the_list_goes_with_the_focus() {
     assert_eq!(listed(&mut h, "line").len(), 3);
     h.click("note").unwrap();
     assert!(listed(&mut h, "line").is_empty());
+}
+
+#[test]
+fn the_arrows_walk_past_words_and_the_next_letter_brings_the_list() {
+    let mut h = harness();
+    h.send(Msg::Edit(EditorInput::Text("pri\npri\npri".to_owned())));
+    h.click("code").unwrap();
+    let caret = |h: &Harness<Page>| {
+        let editor = &h.app().code;
+        editor.buffer().position(editor.selections().primary().head)
+    };
+    h.press_key(Key::Home, Modifiers::CTRL).unwrap();
+    h.key(Key::End).unwrap();
+    for line in 1..3 {
+        h.key(Key::Down).unwrap();
+        assert_eq!((caret(&h).line, caret(&h).column), (line, 3));
+        assert!(listed(&mut h, "code").is_empty());
+    }
+    h.type_text("code", "n").unwrap();
+    assert_eq!(listed(&mut h, "code"), ["print", "println"]);
+    h.key(Key::Backspace).unwrap();
+    assert_eq!(listed(&mut h, "code").len(), 3);
+
+    h.type_text("line", "a pri").unwrap();
+    h.key(Key::Home).unwrap();
+    h.key(Key::End).unwrap();
+    assert!(listed(&mut h, "line").is_empty(), "the word was left and come back to");
+    h.type_text("line", "n").unwrap();
+    assert_eq!(listed(&mut h, "line"), ["print", "println"]);
+    h.press_key(Key::Char('z'), Modifiers::CTRL).unwrap();
+    assert!(listed(&mut h, "line").is_empty(), "taken back, not typed");
+}
+
+#[test]
+fn escape_lets_go_of_selected_lines_without_a_list_so_tab_leaves_the_editor() {
+    let mut h = harness();
+    h.send(Msg::Edit(EditorInput::Text("one\npri".to_owned())));
+    h.click("code").unwrap();
+    h.press_key(Key::Home, Modifiers::CTRL).unwrap();
+    h.press_key(
+        Key::End,
+        Modifiers {
+            shift: true,
+            ..Modifiers::CTRL
+        },
+    )
+    .unwrap();
+    assert!(h.app().code.selects_lines());
+    h.key(Key::Escape).unwrap();
+    assert!(listed(&mut h, "code").is_empty());
+    h.key(Key::Tab).unwrap();
+    assert_eq!(h.app().code.text(), "one\npri");
+    assert_ne!(
+        h.runtime()
+            .ui()
+            .focus
+            .as_ref()
+            .map(|key| key.as_str().to_owned())
+            .as_deref(),
+        Some("code")
+    );
 }
 
 struct Long {

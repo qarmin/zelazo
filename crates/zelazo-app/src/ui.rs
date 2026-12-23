@@ -66,6 +66,9 @@ pub struct UiStore {
     /// The nodes a view keeps at their end (`ViewCx::keep_at_end`).
     #[serde(skip)]
     pub(crate) ends: crate::ends::Ends,
+    /// The text field whose caret stands where typing or deleting left it (`ViewCx::is_typing_in`).
+    #[serde(skip)]
+    pub typed_in: Option<NodeKey>,
     /// Gone with the next key press of the input method, so not part of the saved format either.
     #[serde(skip)]
     pub composition: Option<Composition>,
@@ -96,6 +99,7 @@ impl Default for UiStore {
             focus_moves: 0,
             reveals: Vec::new(),
             ends: BTreeMap::new(),
+            typed_in: None,
             composition: None,
             borrowed: Vec::new(),
             hover_since_ms: 0,
@@ -131,7 +135,11 @@ impl UiStore {
     }
 
     pub fn set_caret(&mut self, key: &NodeKey, caret: usize, anchor: usize) {
-        self.text.insert(key.clone(), TextCursor { caret, anchor });
+        let cursor = TextCursor { caret, anchor };
+        let moved = self.text.insert(key.clone(), cursor) != Some(cursor);
+        if moved && self.typed_in.as_ref() == Some(key) {
+            self.typed_in = None;
+        }
     }
 
     /// Forgets everything about nodes that are no longer in the tree, and the carets of nodes that hold no text any more

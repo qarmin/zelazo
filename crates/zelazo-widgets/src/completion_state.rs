@@ -45,6 +45,9 @@ pub struct CompletionQuery {
     pub line: usize,
     /// Its chars in the text, or in that line of a code editor.
     pub range: Range<usize>,
+    /// Whether typing or deleting left the caret here. Where the arrows or the pointer put it the list comes only with
+    /// Ctrl+Space, or it would take the next arrow for itself.
+    pub typed: bool,
 }
 
 /// The letters of a word in most languages and most code: a query over other ones (`/` for commands, `@` for people)
@@ -61,7 +64,7 @@ impl CompletionQuery {
         if cursor.caret != cursor.anchor || cx.composition(key).is_some() {
             return None;
         }
-        Self::before(text.get(..cursor.caret)?, 0, is_word)
+        Self::before(text.get(..cursor.caret)?, 0, cx.is_typing_in(key), is_word)
     }
 
     /// [`CompletionQuery::in_text`] for the `code_editor` with this key.
@@ -73,16 +76,17 @@ impl CompletionQuery {
         }
         let Position { line, column } = editor.buffer().position(selection.head);
         let before: String = editor.buffer().line_text(line).chars().take(column).collect();
-        Self::before(&before, line, is_word)
+        Self::before(&before, line, editor.history().is_typing(), is_word)
     }
 
-    fn before(head: &str, line: usize, is_word: impl Fn(char) -> bool) -> Option<Self> {
+    fn before(head: &str, line: usize, typed: bool, is_word: impl Fn(char) -> bool) -> Option<Self> {
         let word = head.rsplit(|char| !is_word(char)).next()?;
         let end = head.chars().count();
         Some(Self {
             word: word.to_owned(),
             line,
             range: end - word.chars().count()..end,
+            typed,
         })
     }
 
@@ -213,6 +217,7 @@ impl CompletionState {
                         word: completed.insert.clone(),
                         line: completed.query.line,
                         range: start..start + completed.insert.chars().count(),
+                        typed: true,
                     }),
                     ..Self::default()
                 };
@@ -224,7 +229,8 @@ impl CompletionState {
 
     /// Whether suggestions are to be shown for the word at all.
     pub(crate) fn wants(&self, query: &CompletionQuery) -> bool {
-        !query.is_at(self.dismissed.as_ref()) && (!query.word.is_empty() || query.is_at(self.asked.as_ref()))
+        let typing = query.typed && !query.word.is_empty();
+        !query.is_at(self.dismissed.as_ref()) && (typing || query.is_at(self.asked.as_ref()))
     }
 
     /// The marked one of `count`: the first until another is marked for this very word.
@@ -241,7 +247,7 @@ mod tests {
     use super::*;
 
     fn query(head: &str) -> CompletionQuery {
-        CompletionQuery::before(head, 0, is_word_char).unwrap()
+        CompletionQuery::before(head, 0, true, is_word_char).unwrap()
     }
 
     #[test]
@@ -249,7 +255,7 @@ mod tests {
         assert_eq!((query("let żół").word.as_str(), query("let żół").range), ("żół", 4..7));
         assert_eq!(query("a.b_1").word, "b_1");
         assert_eq!(query("done ").range, 5..5);
-        let command = CompletionQuery::before("/he", 0, |char| !char.is_whitespace()).unwrap();
+        let command = CompletionQuery::before("/he", 0, true, |char| !char.is_whitespace()).unwrap();
         assert_eq!(command.word, "/he");
     }
 
@@ -270,6 +276,13 @@ mod tests {
         state.apply(CompletionInput::Dismiss(query("pri")));
         assert!(!state.wants(&query("pri")));
         assert!(state.wants(&query("prin")));
+        let passed_by = CompletionQuery {
+            typed: false,
+            ..query("prin")
+        };
+        assert!(!state.wants(&passed_by));
+        state.apply(CompletionInput::Ask(passed_by.clone()));
+        assert!(state.wants(&passed_by));
     }
 
     #[test]
@@ -291,7 +304,7 @@ mod tests {
     fn the_words_around_leave_out_the_one_being_typed() {
         let editor = Editor::new("far\nlet pri = print;\npri");
         let words = |head: &str, reach| -> Vec<String> {
-            let query = CompletionQuery::before(head, 2, is_word_char).unwrap();
+            let query = CompletionQuery::before(head, 2, true, is_word_char).unwrap();
             let words = words_around(&editor, &query, reach, is_word_char);
             words.into_iter().map(|word| word.insert).collect()
         };
@@ -304,7 +317,7 @@ mod tests {
     #[test]
     fn a_code_editor_takes_it_as_one_step() {
         let mut editor = Editor::new("one\nżó pri(x)");
-        let query = CompletionQuery::before("żó pri", 1, is_word_char).unwrap();
+        let query = CompletionQuery::before("żó pri", 1, true, is_word_char).unwrap();
         let insert = "print".to_owned();
         Completed { query, insert }.into_editor(&mut editor);
         assert_eq!(editor.text(), "one\nżó print(x)");

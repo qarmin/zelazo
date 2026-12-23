@@ -155,6 +155,7 @@ fn widgets() -> Vec<(&'static str, Build)> {
                     word: text.to_owned(),
                     line: 0,
                     range: 0..text.chars().count(),
+                    typed: true,
                 };
                 let suggest = |_: &CompletionQuery| vec![Suggestion::new(text).note(text), Suggestion::new("")];
                 let field = |list| text_input(cx, "w", "n", text).build_with_popup(list).on_input(|_| ());

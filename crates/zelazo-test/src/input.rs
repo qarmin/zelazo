@@ -121,6 +121,7 @@ impl HarnessCore {
         self.runtime.ui_mut().set_caret(key, field.caret(), field.anchor());
         self.dirty = true;
         if changed {
+            self.runtime.ui_mut().typed_in = Some(key.clone());
             self.dispatch(key, &EventData::Change(Value::Text(field.text().to_owned())))?;
         }
         Ok(changed)

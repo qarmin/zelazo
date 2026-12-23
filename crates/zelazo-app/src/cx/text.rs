@@ -52,6 +52,14 @@ impl ViewCx {
         (holds(&self.focus) || holds(&self.menu_opener)).then(|| self.text.get(&key).copied().unwrap_or_default())
     }
 
+    /// Whether the caret of the text field with this key stands where typing or deleting left it, not where a key or
+    /// the pointer put it: when a list of suggestions may come by itself.
+    pub fn is_typing_in(&self, key: &str) -> bool {
+        self.focus_read.store(true, Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.typed_in.as_ref().is_some_and(|typed| typed.as_str() == key)
+    }
+
     /// The selected part of the text field with this key, as a byte range of its value, whether or not it has the
     /// focus; `None` when nothing is selected. What a menu of the field or a counter of selected characters reads.
     pub fn selection(&self, key: &str) -> Option<Range<usize>> {

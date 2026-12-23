@@ -168,6 +168,7 @@ pub struct ViewCx {
     /// Set once a view asks for the keyboard pan: only then is the pan worked out and its change built again.
     pan_read: Arc<AtomicBool>,
     text: Arc<BTreeMap<NodeKey, TextCursor>>,
+    typed_in: Option<NodeKey>,
     composition: Option<Composition>,
     /// Set once a view reads the focus or a caret: only then do their changes build the view again.
     focus_read: Arc<AtomicBool>,
@@ -231,6 +232,7 @@ impl ViewCx {
             keyboard_pan: 0.0,
             pan_read: Arc::default(),
             text: Arc::default(),
+            typed_in: None,
             composition: None,
             focus_read: Arc::default(),
             hover: None,
@@ -271,6 +273,7 @@ impl ViewCx {
             menu_opener: ui.menu_opener().cloned(),
             keyboard_pan: ui.keyboard_pan,
             text: Arc::new(ui.text.clone()),
+            typed_in: ui.typed_in.clone(),
             composition: ui.composition.clone(),
             hover: ui.hover.clone(),
             pressed: ui.pressed.clone(),
@@ -296,6 +299,7 @@ impl ViewCx {
                 || self.focus_visible != ui.focus_visible
                 || self.menu_opener.as_ref() != ui.menu_opener()
                 || *self.text != ui.text
+                || self.typed_in != ui.typed_in
                 || self.composition != ui.composition);
         let pan = self.pan_read.load(Ordering::Relaxed) && self.keyboard_pan.to_bits() != ui.keyboard_pan.to_bits();
         let pointer = self.reads_pointer() && self.pointer != ui.pointer;
