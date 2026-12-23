@@ -128,7 +128,7 @@ impl Dragged {
     /// The pointer is at `y` of the grip as drawn: the row goes along, and takes the place its middle is over.
     fn follow(&mut self, y: f32, row_height: f32, count: usize) {
         let drawn = self.to as f32 * row_height + self.offset;
-        let last = count.saturating_sub(1) as f32 * row_height;
+        let last = (count.saturating_sub(1) as f32 * row_height).max(0.0);
         let top = (drawn + y - self.grabbed).clamp(0.0, last);
         self.to = ((top / row_height).round() as usize).min(count.saturating_sub(1));
         self.offset = top - self.to as f32 * row_height;
@@ -315,6 +315,24 @@ mod tests {
         assert_eq!(state.dragged.unwrap().offset, -5.0);
         drag(&mut state, 3, &[-900.0]);
         assert_eq!(state.order(4), [3, 0, 1, 2]);
+    }
+
+    #[test]
+    fn a_height_that_is_none_does_not_panic() {
+        for row_height in [0.0, -20.0, f32::NAN] {
+            let mut state = ReorderState::default();
+            let (place, grabbed) = (1, Some(5.0));
+            state.apply(
+                ReorderInput::Drag {
+                    place,
+                    y: 40.0,
+                    grabbed,
+                },
+                row_height,
+                4,
+            );
+            assert!(state.is_dragging());
+        }
     }
 
     #[test]
