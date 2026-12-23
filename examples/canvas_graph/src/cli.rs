@@ -26,7 +26,9 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         return Ok(USAGE.to_owned());
     }
     let size = common.size.unwrap_or((780, 600));
+    let theme = common.theme()?;
     let sample = || Editor::new(Graph::sample());
+    let harness = || Harness::new(sample()).size(size.0, size.1).theme_choice(theme.clone());
     match common.mode()? {
         Mode::Window { control, debug_overlay } => {
             let window = WindowOptions {
@@ -36,20 +38,16 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
                 ..common.window_options()
             };
             run_app(sample(), window, move |harness| {
-                Server::new(harness.size(size.0, size.1)).with_replay(sample)
+                Server::new(harness.size(size.0, size.1).theme_choice(theme.clone())).with_replay(sample)
             })?;
             Ok(String::new())
         }
         Mode::Serve(how) => {
-            let server = Server::new(Harness::new(sample()).size(size.0, size.1)).with_replay(sample);
+            let server = Server::new(harness()).with_replay(sample);
             cli::serve(server, how).map(|()| String::new())
         }
-        Mode::Picture(path) => cli::picture(Harness::new(sample()).size(size.0, size.1), &path),
-        Mode::Explore(request) => cli::explore_shrinking(
-            || Harness::new(sample()).size(size.0, size.1),
-            &request,
-            cli::Data::Mock,
-        ),
-        Mode::Film(request) => cli::film_plain(|| Harness::new(sample()).size(size.0, size.1), &request),
+        Mode::Picture(path) => cli::picture(harness(), &path),
+        Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
+        Mode::Film(request) => cli::film_plain(harness, &request),
     }
 }

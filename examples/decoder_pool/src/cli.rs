@@ -183,6 +183,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         return bench(&options, frames);
     }
     let size = options.common.size.unwrap_or((1280, 800));
+    let theme = options.common.theme()?;
     let mut player = Player::new(options.streams, options.size);
     match options.common.mode()? {
         Mode::Window { control, debug_overlay } => {
@@ -201,13 +202,16 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
                 ..options.common.window_options()
             };
             run_app(player, window, |harness| {
-                Server::new(harness.size(size.0, size.1).videos(videos))
+                Server::new(harness.size(size.0, size.1).theme_choice(theme.clone()).videos(videos))
             })?;
             Ok(String::new())
         }
         mode => {
             let videos = still_videos(MAX_STREAMS, options.size)?;
-            let harness = Harness::new(player).size(size.0, size.1).videos(videos);
+            let harness = Harness::new(player)
+                .size(size.0, size.1)
+                .theme_choice(theme)
+                .videos(videos);
             match mode {
                 Mode::Serve(how) => cli::serve(Server::new(harness), how).map(|()| String::new()),
                 Mode::Picture(path) => cli::picture(harness, &path),

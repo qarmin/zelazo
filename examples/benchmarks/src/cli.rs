@@ -68,22 +68,36 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         return Ok(USAGE.to_owned());
     }
     let size = options.common.size.unwrap_or(WINDOW);
+    let theme = options.common.theme()?;
     let videos = Videos::new();
     let bench = Bench::new(&options.only, size.1 as f32);
     match options.common.mode()? {
-        Mode::Picture(path) => cli::picture(Harness::new(bench).size(size.0, size.1).videos(videos), &path),
+        Mode::Picture(path) => cli::picture(
+            Harness::new(bench)
+                .size(size.0, size.1)
+                .theme_choice(theme)
+                .videos(videos),
+            &path,
+        ),
         Mode::Explore(request) => cli::explore(
-            Harness::new(bench).size(size.0, size.1).videos(videos),
+            Harness::new(bench)
+                .size(size.0, size.1)
+                .theme_choice(theme)
+                .videos(videos),
             &request,
             cli::Data::Mock,
         ),
         Mode::Film(_) => Err(CliError::Usage(cli::FILM_NEEDS_REPLAY.to_owned())),
         Mode::Serve(how) => {
             let start = bench.start();
-            let mut harness = Harness::new(bench).size(size.0, size.1);
+            let mut harness = Harness::new(bench).size(size.0, size.1).theme_choice(theme);
             harness.send(start);
             cli::serve(Server::new(harness), how).map(|()| String::new())
         }
+        Mode::Window { .. } if options.common.theme.is_some() => Err(CliError::Usage(
+            "--theme is for pictures and the protocol; the window is measured in the theme of the published numbers"
+                .to_owned(),
+        )),
         Mode::Window { debug_overlay, .. } => {
             let scenarios = if options.only.is_empty() {
                 Scenario::ALL.to_vec()

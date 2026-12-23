@@ -86,6 +86,13 @@ fn the_command_line_writes_a_picture() {
             .unwrap()
             .starts_with("wrote")
     );
+    let light = dir.join("light.png");
+    run(["--png", light.to_str().unwrap(), "--lines", "50", "--theme", "light"].map(String::from)).unwrap();
+    assert_ne!(
+        std::fs::read(&path).unwrap(),
+        std::fs::read(&light).unwrap(),
+        "--theme is not dropped"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
     run(["--bogus".to_owned()]).unwrap_err();
 }

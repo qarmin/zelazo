@@ -77,7 +77,12 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         return Ok(USAGE.to_owned());
     }
     let size = options.common.size.unwrap_or((1000, 600));
-    let pictured = || Harness::new(still(options.lines.unwrap_or(500))).size(size.0, size.1);
+    let theme = options.common.theme()?;
+    let pictured = || {
+        Harness::new(still(options.lines.unwrap_or(500)))
+            .size(size.0, size.1)
+            .theme_choice(theme.clone())
+    };
     match options.common.mode()? {
         Mode::Window { control, debug_overlay } => {
             let feed = match options.file {
@@ -100,7 +105,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
             run_app(LogViewer::new(None), window, move |mut harness| {
                 // An empty arrival starts the chain of reads: each one schedules the next.
                 harness.runtime_mut().send(Msg::Arrived(Vec::new(), feed));
-                Server::new(harness.size(size.0, size.1))
+                Server::new(harness.size(size.0, size.1).theme_choice(theme))
             })?;
             Ok(String::new())
         }
