@@ -1,14 +1,16 @@
 //! The menu of a text field: what it offers, what it does to the field, and the key that opens it.
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
+use zelazo_ir::WritingDirection;
 use zelazo_test::{Harness, HarnessError, Selector};
-use zelazo_widgets::{ElementExt, TextMenuInput, TextMenuState, column, text_input, text_menu, with_text_menu};
+use zelazo_widgets::{ElementExt, TextMenuInput, TextMenuState, column, dialog, text_input, text_menu, with_text_menu};
 
 #[derive(Clone, Debug)]
 enum Msg {
     Name(String),
     Secret(String),
     Menu(TextMenuInput),
+    Cancel,
 }
 
 #[derive(Default)]
@@ -17,6 +19,10 @@ struct Form {
     secret: String,
     locked: bool,
     menu: TextMenuState,
+    /// The name is asked for in a dialog.
+    asked: bool,
+    canceled: bool,
+    direction: WritingDirection,
 }
 
 impl App for Form {
@@ -27,11 +33,18 @@ impl App for Form {
             Msg::Name(text) => self.name = text,
             Msg::Secret(text) => self.secret = text,
             Msg::Menu(input) => return self.menu.apply(input),
+            Msg::Cancel => self.canceled = true,
         }
         Task::none()
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        cx.directed(self.direction, |cx| self.page(cx))
+    }
+}
+
+impl Form {
+    fn page(&self, cx: &ViewCx) -> Element<Msg> {
         let name = text_input(cx, "name", "Name", self.name.clone())
             .read_only(self.locked)
             .build()
@@ -40,6 +53,16 @@ impl App for Form {
             .masked(true)
             .build()
             .on_input(Msg::Secret);
+        if self.asked {
+            let question = dialog(cx, "ask", "Rename", [with_text_menu(name, Msg::Menu)])
+                .on_key(|key, _| (key == Key::Escape).then_some(Msg::Cancel));
+            return column(cx, "root", Space::Md, [question]).with_children(text_menu(
+                cx,
+                "menu",
+                &self.menu,
+                Msg::Menu,
+            ));
+        }
         column(
             cx,
             "root",
@@ -173,5 +196,34 @@ fn the_menu_key_and_shift_f10_open_the_menu_at_the_caret_and_the_keys_pick_from_
         h.key(Key::Enter).unwrap();
         assert_eq!(h.app().name, "");
         assert_eq!(h.clipboard().as_deref(), Some("one two"));
+    }
+}
+
+#[test]
+fn a_field_in_a_dialog_has_its_menu_over_the_dialog_and_escape_closes_the_menu_first() {
+    for direction in [WritingDirection::Ltr, WritingDirection::Rtl] {
+        let mut h = form(Form {
+            name: "one two".to_owned(),
+            asked: true,
+            direction,
+            ..Form::default()
+        });
+        h.context_click("name").unwrap();
+        assert_eq!(offered(&mut h).unwrap(), ["paste", "all"]);
+        h.key(Key::Escape).unwrap();
+        assert!(h.app().menu.open.is_none(), "{direction:?}");
+        assert!(!h.app().canceled, "the dialog heard nothing");
+        h.context_click("name").unwrap();
+        h.click(SELECT_ALL).unwrap();
+        h.context_click("name").unwrap();
+        h.key(Key::Down).unwrap();
+        h.key(Key::Enter).unwrap();
+        assert_eq!(h.app().name, "", "cut");
+        assert_eq!(h.clipboard().as_deref(), Some("one two"));
+        h.type_text("name", "three").unwrap();
+        assert_eq!(h.app().name, "three");
+        h.key(Key::Escape).unwrap();
+        assert!(h.app().canceled);
+        h.assert_clean();
     }
 }

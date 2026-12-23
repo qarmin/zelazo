@@ -136,12 +136,25 @@ pub fn context_menu<Msg: Clone + Send + Sync + 'static>(
     on_pick: impl Fn(usize) -> Msg + Send + Sync + 'static,
     on_close: Msg,
 ) -> Element<Msg> {
+    context_menu_in(cx, key, (at, Layer::Popup), items, on_pick, on_close)
+}
+
+/// [`context_menu`] in the layer it is given.
+pub(crate) fn context_menu_in<Msg: Clone + Send + Sync + 'static>(
+    cx: &ViewCx,
+    key: &str,
+    (at, layer): ((f32, f32), Layer),
+    items: impl IntoIterator<Item = impl Into<MenuItem>>,
+    on_pick: impl Fn(usize) -> Msg + Send + Sync + 'static,
+    on_close: Msg,
+) -> Element<Msg> {
     let escape = on_close.clone();
     let on_pick: Arc<dyn Fn(usize) -> Msg + Send + Sync> = Arc::new(on_pick);
     let items: Vec<MenuItem> = items.into_iter().map(Into::into).collect();
     let access_keys = access_keys(&items);
     let by_letter = Arc::clone(&on_pick);
     let menu = menu_list(cx, key, corner_at(cx, at), &items, &on_pick)
+        .layer(layer)
         .on_press_outside(on_close)
         .on_key(move |key, modifiers| {
             if key == Key::Escape {

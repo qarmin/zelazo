@@ -69,7 +69,7 @@ fn borrowers(root: &Node, key: &NodeKey) -> Vec<(NodeKey, bool)> {
     let lineage = root.lineage(key).into_iter();
     lineage
         .filter_map(|node| {
-            let menu = node.role == Role::Menu && node.layer == Layer::Popup;
+            let menu = node.role == Role::Menu && node.layer != Layer::Base;
             (menu || node.layer == Layer::Modal).then(|| (node.key.clone(), menu))
         })
         .collect()

@@ -59,11 +59,12 @@ pub(crate) fn list_role(role: Role, key: Key) -> Option<(Role, Moving, Step)> {
     }
 }
 
-/// The item `key` enters an open menu at: the first for Down and Home, the last for Up and End.
-fn entry(menu: &Node, key: Key) -> Option<NodeKey> {
+/// The item `key` enters an open menu at: the first for Down, Home and Tab, the last for Up, End and Shift+Tab.
+fn entry(menu: &Node, key: Key, shift: bool) -> Option<NodeKey> {
     let usable = |item: &&Node| item.role == Role::MenuItem && !item.state.disabled;
     let item = match key {
-        Key::Down | Key::Home => menu.children.iter().find(usable),
+        Key::Tab if shift => menu.children.iter().rev().find(usable),
+        Key::Down | Key::Home | Key::Tab => menu.children.iter().find(usable),
         Key::Up | Key::End => menu.children.iter().rev().find(usable),
         _ => None,
     };
@@ -89,7 +90,16 @@ fn parent_of<'a>(root: &'a Node, key: &NodeKey) -> Option<&'a Node> {
 impl HarnessCore {
     /// The item a key goes to in the menu open over everything else, while the focus is still outside it (a menu
     /// opened by the pointer or the menu key): the keys belong to the menu, not to what it covers.
-    pub(crate) fn menu_entry(&self, key: Key) -> Option<NodeKey> {
+    pub(crate) fn menu_entry(&self, key: Key, shift: bool) -> Option<NodeKey> {
+        entry(self.menu_without_focus()?, key, shift)
+    }
+
+    /// The menu open over everything else, while the focus is still outside it.
+    pub(crate) fn open_menu(&self) -> Option<NodeKey> {
+        self.menu_without_focus().map(|menu| menu.key.clone())
+    }
+
+    fn menu_without_focus(&self) -> Option<&Node> {
         let mut top: Option<&Node> = None;
         self.runtime.node().visit_indexed(|node, _| {
             if matches!(node.layer, Layer::Popup | Layer::Modal) {
@@ -101,7 +111,7 @@ impl HarnessCore {
         if focus.is_some_and(|focus| menu.find(focus).is_some()) {
             return None;
         }
-        entry(menu, key)
+        Some(menu)
     }
 
     pub(crate) fn move_in_list(

@@ -4,7 +4,7 @@
 
 use zelazo_app::Key;
 use zelazo_behavior::{focus_order, top_modal};
-use zelazo_ir::NodeKey;
+use zelazo_ir::{NodeKey, Role};
 
 use crate::harness::HarnessCore;
 
@@ -25,10 +25,11 @@ impl HarnessCore {
         self.dirty = true;
     }
 
-    /// The open modal, when the node with the focus is not in it.
+    /// The open modal, when the node with the focus is not in it. A menu over a dialog is none: what it acts on keeps the
+    /// focus until a key goes into the menu, as with every other menu.
     pub(crate) fn covering_modal(&self) -> Option<NodeKey> {
         let focus = self.runtime.ui().focus.as_ref()?;
-        let modal = top_modal(self.runtime.node())?;
+        let modal = top_modal(self.runtime.node()).filter(|modal| modal.role != Role::Menu)?;
         modal.find(focus).is_none().then(|| modal.key.clone())
     }
 }

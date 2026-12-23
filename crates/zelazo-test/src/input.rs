@@ -142,7 +142,7 @@ impl HarnessCore {
             self.key_presses.press(key, Some(target));
             return Ok(outcome);
         }
-        if let Some(item) = self.menu_entry(key) {
+        if let Some(item) = self.menu_entry(key, modifiers.shift) {
             self.key_presses.press(key, focus);
             self.runtime.focus(&item)?;
             return Ok(KeyOutcome::FocusMoved(item));
@@ -217,13 +217,18 @@ impl HarnessCore {
     /// A focused node that handles `Key` events owns the keyboard: its message, when the handler wants this key.
     /// A key it does not want goes up to the nearest ancestor that does, except Enter, Space and Tab, which keep
     /// their own meaning for the focused node. With nothing focused, or focus outside the topmost open popup or
-    /// dialog, that one gets the key: Escape closes a menu that was opened with the mouse.
+    /// dialog, that one gets the key. Escape closes an open menu before the focused node or a dialog around it hears it.
     fn key_handled_by_focused(
         &mut self,
         key: Key,
         modifiers: Modifiers,
     ) -> Result<Option<(NodeKey, AnyMsg)>, HarnessError> {
         let data = EventData::Key { key, modifiers };
+        if key == Key::Escape
+            && let Some(menu) = self.open_menu().filter(|menu| self.wants_key(menu, &data))
+        {
+            return Ok(Some((menu.clone(), self.dispatch(&menu, &data)?)));
+        }
         let layer = self.top_layer_with_keys();
         let target = match self.runtime.ui().focus.clone() {
             Some(focus) => {

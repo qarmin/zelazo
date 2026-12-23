@@ -2,10 +2,10 @@
 //! A window has one, drawn by its root over everything else; each field says that it opens it.
 
 use zelazo_app::{Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::{InputMode, Node, NodeKey};
+use zelazo_ir::{InputMode, Layer, Node, NodeKey};
 use zelazo_text_core::Editor;
 
-use crate::menu::{MenuItem, context_menu};
+use crate::menu::{MenuItem, context_menu_in};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TextAction {
@@ -143,7 +143,8 @@ fn is_empty(field: &Node) -> bool {
     matches!(&field.state.value, Some(zelazo_ir::Value::Text(text)) if text.is_empty())
 }
 
-/// The open menu, `None` while there is none: a child of the window's root, which lies in the window's corner.
+/// The open menu, `None` while there is none: the last child of the window's root, which lies in the window's corner. It
+/// lies over a dialog too, so a field in one opens it as any other does.
 pub fn text_menu<Msg: Clone + Send + Sync + 'static>(
     cx: &ViewCx,
     key: &str,
@@ -183,7 +184,8 @@ pub fn text_menu_labeled<Msg: Clone + Send + Sync + 'static>(
                 .map_or(TextMenuInput::Close, |action| TextMenuInput::Pick(*action)),
         )
     };
-    Some(context_menu(cx, key, target.at, items, pick, close))
+    // The field may stand in a dialog, whose backdrop covers what is on the popup layer.
+    Some(context_menu_in(cx, key, (target.at, Layer::Modal), items, pick, close))
 }
 
 impl TextMenuTarget {

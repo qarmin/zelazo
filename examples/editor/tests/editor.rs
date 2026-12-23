@@ -281,3 +281,23 @@ fn closing_the_window_asks_before_the_text_is_lost() {
     h.click("discard-buttons-discard").unwrap();
     assert!(h.take_quit());
 }
+
+#[test]
+fn with_the_menu_open_tab_goes_into_it_and_escape_closes_it_instead_of_reaching_the_text() {
+    for modifiers in [Modifiers::NONE, Modifiers::SHIFT] {
+        let mut h = harness();
+        h.type_text(EDITOR_KEY, "alpha").unwrap();
+        h.context_click(EDITOR_KEY).unwrap();
+        h.press_key(Key::Tab, modifiers).unwrap();
+        assert_eq!(h.app().editor.text(), "alpha");
+        let focus = h.runtime().ui().focus.clone().unwrap();
+        assert!(focus.as_str().starts_with("text-menu-item-"), "{focus}");
+        h.key(Key::Escape).unwrap();
+        assert!(h.runtime().node().find(&"text-menu".into()).is_none());
+        let focus = h.runtime().ui().focus.clone().unwrap();
+        assert_eq!(focus.as_str(), EDITOR_KEY);
+        h.context_click(EDITOR_KEY).unwrap();
+        h.key(Key::Escape).unwrap();
+        assert!(h.runtime().node().find(&"text-menu".into()).is_none());
+    }
+}
