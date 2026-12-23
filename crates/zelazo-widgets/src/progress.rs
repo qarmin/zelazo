@@ -18,6 +18,9 @@ const SPINNER_STEPS: u16 = 24;
 const SPINNER_SWEEP: f32 = 270.0;
 const SPINNER_START: f32 = -90.0;
 
+const SKELETON_PASS_MS: u32 = 1600;
+const SKELETON_STEPS: u16 = 48;
+
 /// An arc that turns on the clock while something of unknown length is going on, `size` units wide. It is a progress
 /// bar without a value in the tree. The turning is done by the window's animator, so it costs no view, layout or scene.
 pub fn spinner<Msg>(key: &str, name: impl Into<String>, size: f32) -> Element<Msg> {
@@ -100,6 +103,43 @@ pub fn progress_bar<Msg>(key: &str, name: impl Into<String>, value: f32) -> Elem
     .child(fill)
 }
 
+/// A gray box where content will be, `height` units high, with a band passing over it: put a few of them where
+/// the lines and pictures of a page appear once they are loaded, so nothing jumps when they do. It is only drawn; the
+/// box around them should be named for what is loading, for a reader of the tree. Like `spinner` the window's animator
+/// moves the band.
+pub fn skeleton<Msg>(key: &str, width: Dimension, height: f32) -> Element<Msg> {
+    let band = Polyline::new(vec![[0.0, BAR_MID], [BAR_SEGMENT, BAR_MID]], height)
+        .in_box()
+        .butt()
+        .spinning(Spin::sliding(SKELETON_PASS_MS, SKELETON_STEPS));
+    let full = Size {
+        width: Dimension::Percent(100.0),
+        height: Dimension::Percent(100.0),
+    };
+    let band = Element::line(NodeKey::joined(key, "-band"), band)
+        .layout(LayoutStyle {
+            size: full,
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        })
+        .style(Style {
+            foreground: Some(token(color::BORDER)),
+            ..Style::default()
+        });
+    Element::container(key)
+        .layout(LayoutStyle {
+            size: Size {
+                width,
+                height: Dimension::Px(height),
+            },
+            overflow_x: Overflow::Clip,
+            overflow_y: Overflow::Clip,
+            ..LayoutStyle::default()
+        })
+        .style(boxed(color::SURFACE_VARIANT, None, radius::SM))
+        .child(band)
+}
+
 fn track<Msg>(key: &str, name: String, state: State) -> Element<Msg> {
     Element::new(key, Role::ProgressBar)
         .named(name)
@@ -163,6 +203,20 @@ mod tests {
         assert_eq!((built.node.role, built.node.state.value), (Role::ProgressBar, None));
         assert!(built.node.state.busy);
         assert_eq!(built.node.children.len(), 1);
+    }
+
+    #[test]
+    fn a_skeleton_has_the_size_asked_for_and_nothing_to_read() {
+        let built = skeleton::<u8>("s", Dimension::Percent(60.0), 14.0).build();
+        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+        assert_eq!(
+            built.node.layout.size,
+            Size {
+                width: Dimension::Percent(60.0),
+                height: Dimension::Px(14.0)
+            }
+        );
+        assert_eq!((built.node.role, built.node.name), (Role::Group, None));
     }
 
     #[test]

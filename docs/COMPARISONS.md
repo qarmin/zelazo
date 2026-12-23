@@ -105,7 +105,8 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | dialog, popup, toasts | `dialog`, `snackbar`, `drawer`, `floating_windows` (moved, resized by every edge and corner, collapsed, raised, anchored to a corner) | `Modal`, `Window`, `Popup` | must write; overlays | stock | stock |
 | date, time, colour picker | `date_picker`, `time_picker`, `color_picker`, `color_button` (opens the picker) | date (`egui_extras`), colour | third-party | stock | missing |
 | charts | `line_chart` (areas, values under the pointer), `bar_chart`, `pie_chart` (also a ring) | `egui_plot` (third-party) | `canvas` or third-party | stock (line, bar, area, pie, ...) | missing |
-| progress, spinner | `progress_bar`, `indeterminate_bar`, `spinner` | stock; the spinner repaints forever | stock bar; spinner must write | stock | stock |
+| progress, spinner, a box for content still loading | `progress_bar`, `indeterminate_bar`, `spinner`, `skeleton` | stock, the spinner repaints forever; no skeleton | stock bar; the rest must write | stock (`Skeleton`) | bar and spinner stock |
+| steps of a process | `stepper` (a done step goes back) | must write | must write | stock (`Stepper`) | ? |
 | rich text, markdown | `rich_text` (words as nodes, no selection across them) | `RichText`; markdown third-party | `rich_text`, `markdown` | `TextView` | `Markdown` |
 | image, SVG, canvas | `picture_box`, SVG assets, `Polyline` and shapes | stock | stock | stock | stock |
 | video (many streams) | `zelazo-video`: RGBA, NV12, I420, DMA-BUF planes | one texture per stream; `TextureHandle::set` allocates per update | `shader` widget works; `image::Handle` leaks | `RenderImage` BGRA copy per frame | NV12 modelled, no Linux import |

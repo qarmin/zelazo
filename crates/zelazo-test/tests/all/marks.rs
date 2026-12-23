@@ -1,14 +1,15 @@
-//! Small widgets through the harness: a segmented choice, a breadcrumb and a count on a button.
+//! Small widgets through the harness: a segmented choice, a breadcrumb, a count on a button and the steps of a process.
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_ir::{NodeKey, Role};
 use zelazo_test::Harness;
-use zelazo_widgets::{breadcrumb, button, column, segmented, with_count};
+use zelazo_widgets::{breadcrumb, button, column, segmented, stepper, with_count};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
     View(usize),
     Up(usize),
+    Back(usize),
     More,
 }
 
@@ -17,11 +18,14 @@ struct Window {
     view: usize,
     went: Vec<usize>,
     unread: u32,
+    step: usize,
     equal: bool,
     disabled: bool,
 }
 
 const PATH: [&str; 3] = ["Home", "Projects", "A folder with a rather long name"];
+
+const STEPS: [&str; 3] = ["File", "Columns", "Summary of it all"];
 
 impl App for Window {
     type Msg = Msg;
@@ -30,6 +34,7 @@ impl App for Window {
         match msg {
             Msg::View(view) => self.view = view,
             Msg::Up(part) => self.went.push(part),
+            Msg::Back(step) => self.step = step,
             Msg::More => self.unread += 60,
         }
         Task::none()
@@ -49,6 +54,7 @@ impl App for Window {
                 views.on_select(Msg::View),
                 breadcrumb(cx, "path", "Folder", PATH, Msg::Up),
                 with_count(cx, "unread", more, self.unread, format!("{} unread", self.unread)),
+                stepper(cx, "import", "Import", STEPS, self.step, Msg::Back),
             ],
         )
     }
@@ -146,5 +152,57 @@ fn a_count_stands_on_the_corner_and_lets_the_button_be_pressed() {
     assert_eq!(h.text("unread-count-text").as_deref(), Some("60"));
     h.click("more").unwrap();
     assert_eq!(h.text("unread-count-text").as_deref(), Some("99+"));
+    h.assert_clean();
+}
+
+fn at_step(step: usize, width: u32) -> Harness<Window> {
+    Harness::new(Window {
+        step,
+        ..Window::default()
+    })
+    .size(width, 300)
+}
+
+#[test]
+fn a_done_step_goes_back_there_and_the_others_cannot_be_pressed() {
+    let mut h = at_step(1, 500);
+    h.click("import-2").unwrap();
+    h.click("import-1").unwrap();
+    assert_eq!(h.app().step, 1);
+    h.focus("import-0").unwrap();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().step, 0);
+    h.click("import-1").unwrap();
+    assert_eq!(h.app().step, 0);
+    h.assert_clean();
+}
+
+#[test]
+fn a_step_has_a_check_once_done_and_its_number_until_then() {
+    let mut h = at_step(1, 500);
+    h.rect("import-0-check").unwrap();
+    assert_eq!(h.text("import-1-number").as_deref(), Some("2"));
+    let tree = h.tree().unwrap();
+    let here: Vec<&str> = tree
+        .nodes
+        .iter()
+        .filter(|node| node.state.selected)
+        .map(|node| node.key.as_str())
+        .collect();
+    assert_eq!(here.last(), Some(&"import-1"));
+    let mut h = at_step(STEPS.len(), 500);
+    h.rect("import-2-check").unwrap();
+    h.assert_clean();
+}
+
+#[test]
+fn steps_wider_than_their_window_give_up_their_names_and_not_their_numbers() {
+    let mut h = at_step(0, 260);
+    let last = h.rect("import-2").unwrap();
+    assert!(last.right() <= 260.0, "{last:?}");
+    for index in 1..STEPS.len() {
+        let disc = h.rect(format!("import-{index}-disc").as_str()).unwrap();
+        assert!((disc.width - 24.0).abs() < 0.5, "{disc:?}");
+    }
     h.assert_clean();
 }

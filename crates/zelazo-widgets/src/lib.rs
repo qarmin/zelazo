@@ -57,6 +57,7 @@ mod slider_track;
 mod snackbar;
 mod spin_box;
 mod split;
+mod stepper;
 mod style;
 mod table;
 mod table_state;
@@ -127,7 +128,7 @@ pub use number::{NumberInput, NumberSpec, NumberState};
 pub use pager::{Pager, pager, pager_pages_key};
 pub use palette_state::{Command, PaletteInput, PaletteState, command_for};
 pub use picture::picture_box;
-pub use progress::{indeterminate_bar, progress_bar, spinner};
+pub use progress::{indeterminate_bar, progress_bar, skeleton, spinner};
 pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
 pub use range_slider::{RangeEnd, RangeInput, RangeSlider, RangeState, range_slider};
 pub use reorder::{Moved, ReorderInput, ReorderRow, ReorderState, reorder_list};
@@ -143,6 +144,7 @@ pub use snackbar::{
 };
 pub use spin_box::{SpinBox, SpinBoxState, SpinInput, spin_box};
 pub use split::{DIVIDER, Split, SplitView, divider_key, split_view};
+pub use stepper::stepper;
 pub use table::{Table, table};
 pub use table_state::{
     CellAt, MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, TableOutcome, TableState, table_key,

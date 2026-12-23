@@ -1,10 +1,12 @@
-//! Small pieces around the controls: a segmented choice, badges and counts, keys of shortcuts, a breadcrumb, and a
-//! list the user orders.
+//! Small pieces around the controls: a segmented choice, badges and counts, keys of shortcuts, a breadcrumb, the
+//! steps of a process, boxes that stand for content still loading, and a list the user orders.
 
 use zelazo_app::{Element, KeyChord, Modifiers, Space, ViewCx};
+use zelazo_ir::Dimension;
 use zelazo_widgets::{
     BadgeKind, ChordInput, ChordState, ReorderInput, ReorderRow, ReorderState, badge, breadcrumb, button, chord_field,
-    group_box, key_caps, label, muted, reorder_list, row, row_wrap, segmented, with_count, with_rich_tooltip,
+    column, group_box, key_caps, label, muted, reorder_list, row, row_wrap, segmented, skeleton, stepper, with_count,
+    with_rich_tooltip,
 };
 
 use crate::{Gallery, Msg, palette::MARK_READ};
@@ -21,6 +23,7 @@ const KINDS: [(&str, BadgeKind); 6] = [
 ];
 /// What one press adds, so the count soon passes the most it shows.
 const ARRIVED: u32 = 37;
+const STEPS: [&str; 4] = ["File", "Columns", "Preview", "Import"];
 const LAYERS: [&str; 5] = ["Labels", "Roads", "Rivers", "Forests", "Terrain"];
 const LAYER_HEIGHT: f32 = 32.0;
 
@@ -31,6 +34,8 @@ pub enum MarkMsg {
     Up(usize),
     Arrived,
     Read,
+    /// To this step of the import.
+    Step(usize),
     Layers(ReorderInput),
     Chord(ChordInput),
 }
@@ -42,6 +47,7 @@ pub struct Marks {
     pub view: usize,
     pub depth: usize,
     pub unread: u32,
+    pub step: usize,
     pub layers: [&'static str; LAYERS.len()],
     pub layer_order: ReorderState,
     pub chord: ChordState,
@@ -53,6 +59,7 @@ impl Default for Marks {
             view: 0,
             depth: PATH.len() - 1,
             unread: 3,
+            step: 2,
             layers: LAYERS,
             layer_order: ReorderState::default(),
             chord: ChordState::new(Some(KeyChord::new(zelazo_app::Key::F(5), Modifiers::NONE))),
@@ -67,6 +74,7 @@ impl Marks {
             MarkMsg::Up(depth) => self.depth = depth,
             MarkMsg::Arrived => self.unread += ARRIVED,
             MarkMsg::Read => self.unread = 0,
+            MarkMsg::Step(step) => self.step = step,
             MarkMsg::Chord(input) => drop(self.chord.apply(input)),
             MarkMsg::Layers(input) => {
                 if let Some(moved) = self.layer_order.apply(input, LAYER_HEIGHT, self.layers.len()) {
@@ -140,8 +148,47 @@ impl Gallery {
                 ],
             )],
         );
-        vec![views, path, badges, counts, shortcuts(cx, marks), layers(cx, marks)]
+        vec![
+            views,
+            path,
+            steps(cx, marks),
+            badges,
+            counts,
+            loading(cx),
+            shortcuts(cx, marks),
+            layers(cx, marks),
+        ]
     }
+}
+
+fn steps(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
+    let steps = stepper(cx, "import", "Import", STEPS, marks.step, |step| {
+        Msg::Mark(MarkMsg::Step(step))
+    });
+    let next = button(cx, "import-next", "Next")
+        .disabled(marks.step >= STEPS.len())
+        .on_press(Msg::Mark(MarkMsg::Step(marks.step + 1)));
+    let next = row(cx, "import-buttons", Space::Sm, [next]);
+    group_box(cx, "import-box", "Steps", [steps, next])
+}
+
+fn loading(cx: &ViewCx) -> Element<Msg> {
+    let lines = column(
+        cx,
+        "loading-lines",
+        Space::Sm,
+        [
+            skeleton("loading-title", Dimension::Px(180.0), 16.0),
+            skeleton("loading-text", Dimension::Px(320.0), 12.0),
+        ],
+    );
+    let card = row(
+        cx,
+        "loading",
+        Space::Md,
+        [skeleton("loading-picture", Dimension::Px(48.0), 48.0), lines],
+    );
+    group_box(cx, "loading-box", "Loading", [card.named("Loading")])
 }
 
 fn layers(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
