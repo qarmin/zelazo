@@ -4,9 +4,9 @@
 use zelazo_app::{Element, KeyChord, Modifiers, Space, ViewCx};
 use zelazo_ir::Dimension;
 use zelazo_widgets::{
-    BadgeKind, ChordInput, ChordState, ReorderInput, ReorderRow, ReorderState, badge, breadcrumb, button, chord_field,
-    column, group_box, key_caps, label, muted, reorder_list, row, row_wrap, segmented, skeleton, stepper, with_count,
-    with_rich_tooltip,
+    BadgeKind, ButtonKind, ChordInput, ChordState, MenuButtonInput, MenuButtonState, MenuItem, ReorderInput,
+    ReorderRow, ReorderState, badge, breadcrumb, button, chord_field, column, group_box, key_caps, label, menu_button,
+    muted, reorder_list, row, row_wrap, segmented, skeleton, stepper, with_count, with_rich_tooltip,
 };
 
 use crate::{Gallery, Msg, palette::MARK_READ};
@@ -24,6 +24,7 @@ const KINDS: [(&str, BadgeKind); 6] = [
 /// What one press adds, so the count soon passes the most it shows.
 const ARRIVED: u32 = 37;
 const STEPS: [&str; 4] = ["File", "Columns", "Preview", "Import"];
+const EXPORTS: [&str; 3] = ["PNG", "PDF", "SVG"];
 const LAYERS: [&str; 5] = ["Labels", "Roads", "Rivers", "Forests", "Terrain"];
 const LAYER_HEIGHT: f32 = 32.0;
 
@@ -38,6 +39,11 @@ pub enum MarkMsg {
     Step(usize),
     Layers(ReorderInput),
     Chord(ChordInput),
+    /// The menu of the button that only opens one.
+    New(MenuButtonInput),
+    /// The menu beside the action of the split button.
+    Export(MenuButtonInput),
+    ExportAgain,
 }
 
 /// What the page keeps: the chosen view, how deep in the path the user is, the messages not read yet, and the layers
@@ -51,6 +57,11 @@ pub struct Marks {
     pub layers: [&'static str; LAYERS.len()],
     pub layer_order: ReorderState,
     pub chord: ChordState,
+    pub new_menu: MenuButtonState,
+    pub export_menu: MenuButtonState,
+    /// The format the split button exports in.
+    pub export: usize,
+    pub exported: u32,
 }
 
 impl Default for Marks {
@@ -63,6 +74,10 @@ impl Default for Marks {
             layers: LAYERS,
             layer_order: ReorderState::default(),
             chord: ChordState::new(Some(KeyChord::new(zelazo_app::Key::F(5), Modifiers::NONE))),
+            new_menu: MenuButtonState::default(),
+            export_menu: MenuButtonState::default(),
+            export: 0,
+            exported: 0,
         }
     }
 }
@@ -75,6 +90,14 @@ impl Marks {
             MarkMsg::Arrived => self.unread += ARRIVED,
             MarkMsg::Read => self.unread = 0,
             MarkMsg::Step(step) => self.step = step,
+            MarkMsg::New(input) => drop(self.new_menu.apply(input)),
+            MarkMsg::Export(input) => {
+                if let Some(format) = self.export_menu.apply(input) {
+                    self.export = format;
+                    self.exported += 1;
+                }
+            }
+            MarkMsg::ExportAgain => self.exported += 1,
             MarkMsg::Chord(input) => drop(self.chord.apply(input)),
             MarkMsg::Layers(input) => {
                 if let Some(moved) = self.layer_order.apply(input, LAYER_HEIGHT, self.layers.len()) {
@@ -150,6 +173,7 @@ impl Gallery {
         );
         vec![
             views,
+            menus(cx, marks),
             path,
             steps(cx, marks),
             badges,
@@ -159,6 +183,28 @@ impl Gallery {
             layers(cx, marks),
         ]
     }
+}
+
+fn menus(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
+    let kinds = [
+        MenuItem::new("Folder").access_key('f'),
+        MenuItem::new("Text file").access_key('t'),
+        MenuItem::new("Link").access_key('l').divided(),
+    ];
+    let new = menu_button(cx, "new", "New", kinds, marks.new_menu).on_input(|input| Msg::Mark(MarkMsg::New(input)));
+    let format = EXPORTS.get(marks.export).copied().unwrap_or_default();
+    let export = menu_button(cx, "export", format!("Export as {format}"), EXPORTS, marks.export_menu)
+        .kind(ButtonKind::Primary)
+        .split(Msg::Mark(MarkMsg::ExportAgain), "Other formats", |input| {
+            Msg::Mark(MarkMsg::Export(input))
+        });
+    let count = muted("exported", format!("exported {} times", marks.exported));
+    group_box(
+        cx,
+        "menus-box",
+        "Buttons with a menu",
+        [row_wrap(cx, "menus-row", Space::Lg, [new, export, count])],
+    )
 }
 
 fn steps(cx: &ViewCx, marks: &Marks) -> Element<Msg> {

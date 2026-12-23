@@ -39,6 +39,7 @@ mod layout;
 mod list;
 mod menu;
 mod menu_bar;
+mod menu_button;
 mod menu_nested;
 mod number;
 mod pager;
@@ -124,6 +125,7 @@ pub use layout::{card, column, grid, group_box, row, row_wrap, separator, spacer
 pub use list::{SelectList, select_list};
 pub use menu::{MenuItem, context_menu};
 pub use menu_bar::{Menu, MenuBarInput, MenuBarState, menu_bar};
+pub use menu_button::{MenuButton, MenuButtonInput, MenuButtonState, menu_button};
 pub use menu_nested::{MenuInput, nested_menu};
 pub use number::{NumberInput, NumberSpec, NumberState};
 pub use pager::{Pager, pager, pager_pages_key};
