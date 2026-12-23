@@ -135,7 +135,7 @@ fn a_dialog_wider_than_the_window_shrinks_to_it() {
         }
 
         fn view(&self, cx: &ViewCx) -> Element<Msg> {
-            let ok = button(cx, "ok", "OK").on_press(Msg::Ok).into();
+            let ok = button(cx, "ok", "OK").on_press(Msg::Ok);
             column(cx, "page", Space::Md, []).child(dialog_with_width(cx, "wide", "Wide", 600.0, [ok]))
         }
     }
