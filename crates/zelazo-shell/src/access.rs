@@ -6,10 +6,11 @@ use std::{
 };
 
 use accesskit::{
-    Action, Live, Node, NodeId, Rect as AccessRect, Role as AccessRole, Toggled, TreeId, TreeInfo, TreeUpdate,
+    Action, Invalid, Live, Node, NodeId, Rect as AccessRect, Role as AccessRole, Toggled, TreeId, TreeInfo, TreeUpdate,
 };
+use zelazo_app::{App, Key, Modifiers};
 use zelazo_ir::{CheckState, NodeKey, Role, Value};
-use zelazo_test::TreeDump;
+use zelazo_test::{Harness, HarnessError, TreeDump};
 
 /// The window itself: the root every node of the view hangs from.
 const WINDOW: NodeId = NodeId(0);
@@ -64,6 +65,24 @@ fn role(role: Role) -> AccessRole {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumberStep {
+    Increment,
+    Decrement,
+}
+
+/// The key that steps the number of a widget. A slider takes the horizontal arrows: Down moves the divider of a dock
+/// forward, while it lowers every other slider.
+fn step_key(role: Role, step: NumberStep) -> Option<Key> {
+    match (role, step) {
+        (Role::Slider, NumberStep::Increment) => Some(Key::Right),
+        (Role::Slider, NumberStep::Decrement) => Some(Key::Left),
+        (Role::SpinButton, NumberStep::Increment) => Some(Key::Up),
+        (Role::SpinButton, NumberStep::Decrement) => Some(Key::Down),
+        _ => None,
+    }
+}
+
 /// A full tree for the adapter, and which key every id stands for, so an action can find its node.
 pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId, NodeKey>) {
     let scale = f64::from(dump.window.scale);
@@ -95,6 +114,9 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
         if let Some(label) = source.name.as_ref().or(source.text.as_ref()) {
             node.set_label(label.as_str());
         }
+        if let Some(description) = &source.description {
+            node.set_description(description.as_str());
+        }
         let state = &source.state;
         match state.checked {
             Some(CheckState::On) => node.set_toggled(Toggled::True),
@@ -115,6 +137,19 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
         }
         if state.disabled {
             node.set_disabled();
+        }
+        if state.invalid {
+            node.set_invalid(Invalid::True);
+        }
+        if state.busy {
+            node.set_busy();
+        }
+        if state.read_only {
+            node.set_read_only();
+        }
+        if step_key(source.role, NumberStep::Increment).is_some() && source.focusable && !state.disabled {
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
         }
         if source.interactive && !state.disabled {
             node.add_action(Action::Click);
@@ -197,6 +232,8 @@ impl Accessibility {
                 let done = match request.action {
                     Action::Click => session.harness_mut().click(key).map(drop),
                     Action::Focus => session.harness_mut().focus(key),
+                    Action::Increment => step(session.harness_mut(), &key, NumberStep::Increment),
+                    Action::Decrement => step(session.harness_mut(), &key, NumberStep::Decrement),
                     _ => Ok(()),
                 };
                 if let Err(error) = done {
@@ -208,6 +245,17 @@ impl Accessibility {
             accesskit_winit::WindowEvent::AccessibilityDeactivated => self.keys.clear(),
         }
     }
+}
+
+/// One step of a number, through the same key a user presses; nothing for a node without a number to step.
+pub fn step<A: App>(harness: &mut Harness<A>, key: &NodeKey, step: NumberStep) -> Result<(), HarnessError> {
+    let tree = harness.tree()?;
+    let role = tree.nodes.iter().find(|node| node.key == *key).map(|node| node.role);
+    let Some(arrow) = role.and_then(|role| step_key(role, step)) else {
+        return Ok(());
+    };
+    harness.focus(key.clone())?;
+    harness.press_key(arrow, Modifiers::NONE).map(drop)
 }
 
 fn empty_dump() -> TreeDump {

@@ -1,12 +1,12 @@
 //! The tree assistive technologies get: the harness's tree as an AccessKit update.
 #![cfg(feature = "accessibility")]
 
-use accesskit::{Action, Role, Toggled};
+use accesskit::{Action, Invalid, Role, Toggled};
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::WindowId;
-use zelazo_shell::access::{node_id, tree_update};
+use zelazo_shell::access::{NumberStep, node_id, step, tree_update};
 use zelazo_test::Harness;
-use zelazo_widgets::{button, checkbox, column, slider};
+use zelazo_widgets::{ElementExt, button, checkbox, column, slider, text_input, with_tooltip};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -136,4 +136,82 @@ fn a_snack_is_a_status_the_reader_announces_politely() {
         (snack.role(), snack.label(), snack.live()),
         (Role::Status, Some("Saved"), Some(accesskit::Live::Polite))
     );
+}
+
+struct Volume {
+    level: f64,
+    locked: bool,
+}
+
+impl App for Volume {
+    type Msg = f64;
+
+    fn update(&mut self, level: f64) -> Task<f64> {
+        self.level = level;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<f64> {
+        let level = slider("level", "Level", self.level, 0.0..=100.0)
+            .step(5.0)
+            .disabled(self.locked)
+            .on_change(|level| level);
+        column(
+            cx,
+            "page",
+            zelazo_app::Space::Md,
+            [
+                with_tooltip(cx, "level", level, "How loud the music plays"),
+                text_input(cx, "code", "Code", "12")
+                    .invalid(true)
+                    .build()
+                    .on_input(|_| 0.0),
+            ],
+        )
+    }
+}
+
+fn reader_node(h: &mut Harness<Volume>, key: &str) -> accesskit::Node {
+    let (update, _) = tree_update(&h.tree().expect("a tree"), "Volume");
+    let id = node_id(&key.into());
+    let found = update.nodes.into_iter().find(|(node, _)| *node == id);
+    found.expect("the node is in the tree").1
+}
+
+#[test]
+fn a_reader_hears_the_tooltip_and_that_a_field_is_invalid() {
+    let mut h = Harness::new(Volume {
+        level: 30.0,
+        locked: false,
+    })
+    .size(400, 300);
+    assert_eq!(
+        reader_node(&mut h, "level").description(),
+        Some("How loud the music plays")
+    );
+    assert_eq!(reader_node(&mut h, "code").invalid(), Some(Invalid::True));
+    assert_eq!(reader_node(&mut h, "level").invalid(), None);
+}
+
+#[test]
+fn a_reader_steps_a_slider_and_is_not_offered_it_while_disabled() {
+    let mut h = Harness::new(Volume {
+        level: 30.0,
+        locked: false,
+    })
+    .size(400, 300);
+    let level = reader_node(&mut h, "level");
+    assert!(level.supports_action(Action::Increment) && level.supports_action(Action::Decrement));
+    assert!(!reader_node(&mut h, "code").supports_action(Action::Increment));
+    step(&mut h, &"level".into(), NumberStep::Increment).unwrap();
+    assert_eq!(h.app().level, 35.0);
+    step(&mut h, &"level".into(), NumberStep::Decrement).unwrap();
+    step(&mut h, &"level".into(), NumberStep::Decrement).unwrap();
+    assert_eq!(reader_node(&mut h, "level").numeric_value(), Some(25.0));
+    let mut locked = Harness::new(Volume {
+        level: 30.0,
+        locked: true,
+    })
+    .size(400, 300);
+    assert!(!reader_node(&mut locked, "level").supports_action(Action::Increment));
 }

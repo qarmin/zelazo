@@ -38,6 +38,9 @@ pub struct TreeNode {
     pub role: Role,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// What the tooltip of the node says, or what else a screen reader tells about it after its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// The text of a text node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -254,6 +257,7 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                 parent: placed.parent,
                 role: source.role,
                 name: source.name.as_ref().map(text_of),
+                description: source.description.as_deref().map(text_of),
                 text: match &source.kind {
                     Primitive::Text(content) => Some(text_of(content)),
                     _ => None,

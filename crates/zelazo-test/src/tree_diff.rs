@@ -142,7 +142,7 @@ fn json<T: Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
-fn fields(node: &TreeNode) -> [(&'static str, String); 13] {
+fn fields(node: &TreeNode) -> [(&'static str, String); 14] {
     let quoted = |text: &Option<String>| {
         text.as_ref()
             .map_or_else(|| "none".to_owned(), |text| format!("{text:?}"))
@@ -152,6 +152,7 @@ fn fields(node: &TreeNode) -> [(&'static str, String); 13] {
     [
         ("text", quoted(&node.text)),
         ("name", quoted(&node.name)),
+        ("description", quoted(&node.description)),
         ("role", node.role.as_str().to_owned()),
         ("state", json(&node.state)),
         ("visible", node.visible.to_string()),

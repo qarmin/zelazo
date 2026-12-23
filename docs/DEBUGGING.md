@@ -342,7 +342,7 @@ The rule: pixels say **that** a screen changed, the tree says **what** changed. 
 
 ### Structural difference (`TreeDump::diff`)
 
-`zelazo_test::TreeDump::diff(&self, after) -> TreeDiff` pairs nodes by key path (`root/actions/save`) and returns a list of `TreeChange` changes: `added`, `removed`, `moved` (`dx`, `dy`, `inside`), `resized` (`dw`, `dh`), `changed` (`field`: `text`, `name`, `role`, `state`, `visible`, `interactive`, `layer`, `foreground`, `typography`, `points`; `before`, `after`). Each change is printed as a sentence:
+`zelazo_test::TreeDump::diff(&self, after) -> TreeDiff` pairs nodes by key path (`root/actions/save`) and returns a list of `TreeChange` changes: `added`, `removed`, `moved` (`dx`, `dy`, `inside`), `resized` (`dw`, `dh`), `changed` (`field`: `text`, `name`, `description`, `role`, `state`, `visible`, `interactive`, `layer`, `foreground`, `typography`, `points`; `before`, `after`). Each change is printed as a sentence:
 
 ```
 label "Saved" (banner) appeared
