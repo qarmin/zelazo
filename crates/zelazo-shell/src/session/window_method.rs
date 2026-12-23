@@ -87,6 +87,9 @@ impl<A: App> Session<A> {
                 self.button(down, self.now_ms);
             }
         }
+        if let Some(pick) = request.pointer("/params/pick").and_then(Value::as_bool) {
+            self.set_picking(pick);
+        }
         let frames = request.pointer("/params/frames").and_then(Value::as_bool) == Some(true);
         request.get("id").map(|id| self.window_answer(id, frames).to_string())
     }
@@ -94,6 +97,7 @@ impl<A: App> Session<A> {
     /// The window's counters; with `frames` also every frame shown since the last such answer.
     fn window_answer(&mut self, id: &Value, frames: bool) -> Value {
         self.publish_stats();
+        let (picking, picked) = (self.picking(), self.picked().cloned());
         let harness = self.harness();
         let (width, height) = harness.window();
         let mut result = serde_json::to_value(harness.window_stats()).unwrap_or(Value::Null);
@@ -108,6 +112,10 @@ impl<A: App> Session<A> {
             fields.insert("reduced_motion".to_owned(), harness.runtime().reduced_motion().into());
             fields.insert("text_scale".to_owned(), harness.runtime().text_scale().get().into());
             fields.insert("zoom".to_owned(), self.zoom().into());
+            fields.insert("picking".to_owned(), picking.into());
+            if let Some(picked) = picked {
+                fields.insert("picked".to_owned(), picked);
+            }
             if frames {
                 fields.insert(
                     "frames".to_owned(),

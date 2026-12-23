@@ -9,6 +9,9 @@ use zelazo_text::SharedText;
 use zelazo_theme::{Color, Typography};
 
 const DAMAGE: Color = Color::rgba(255, 0, 200, 230);
+/// The frame of the node pointed at (`window` with `pick`).
+const PICK: Color = Color::rgb(255, 140, 0);
+const PICK_WIDTH: f32 = 2.0;
 const PANEL: Color = Color::rgba(0, 0, 0, 200);
 const TEXT: Color = Color::rgb(240, 240, 240);
 const MARGIN: f32 = 8.0;
@@ -106,7 +109,7 @@ pub fn overlay(
     damage: Option<&[Rect]>,
     window: (u32, u32),
     typography: &Typography,
-    text: &SharedText,
+    engine: &SharedText,
 ) -> DisplayList {
     let (width, height) = (window.0 as f32, window.1 as f32);
     let whole = [Rect::new(0.0, 0.0, width, height)];
@@ -125,7 +128,7 @@ pub fn overlay(
         ));
     }
     let lines = lines(counters, made, damage);
-    let widest = text.with(|engine| {
+    let widest = engine.with(|engine| {
         lines
             .iter()
             .map(|line| engine.shape(line, typography, None).width)
@@ -138,16 +141,7 @@ pub fn overlay(
         panel_width,
         lines.len() as f32 * typography.line_height + 2.0 * PADDING,
     );
-    commands.push(Command::new(
-        NodeKey::new("overlay.panel"),
-        Part::Fill,
-        None,
-        Op::Fill {
-            rect: panel,
-            radii: zelazo_scene::Radii::all(4.0),
-            color: PANEL,
-        },
-    ));
+    commands.push(self::panel("overlay.panel", panel));
     for (index, line) in lines.into_iter().enumerate() {
         let rect = Rect::new(
             panel.x + PADDING,
@@ -156,26 +150,79 @@ pub fn overlay(
             widest.ceil() + PADDING,
             typography.line_height,
         );
-        commands.push(Command::new(
-            NodeKey::new(format!("overlay.line.{index}")),
-            Part::Content,
-            Some(panel),
-            Op::Text {
-                ink: None,
-                wrap: None,
-                placement: zelazo_ir::TextPlacement::default(),
-                rect,
-                text: line,
-                typography: typography.clone(),
-                color: TEXT,
-                spans: Vec::new(),
-                decoration: zelazo_ir::TextDecoration::NONE,
-                raster: zelazo_theme::TextRaster {
-                    coverage: zelazo_theme::TextCoverage::Fuller,
-                    ..zelazo_theme::TextRaster::default()
-                },
-            },
-        ));
+        let key = NodeKey::new(format!("overlay.line.{index}"));
+        commands.push(text(key, rect, Some(panel), line, typography));
     }
     DisplayList::from_iter(commands)
+}
+
+fn text(key: NodeKey, rect: Rect, clip: Option<Rect>, line: String, typography: &Typography) -> Command {
+    let op = Op::Text {
+        ink: None,
+        wrap: None,
+        placement: zelazo_ir::TextPlacement::default(),
+        rect,
+        text: line,
+        typography: typography.clone(),
+        color: TEXT,
+        spans: Vec::new(),
+        decoration: zelazo_ir::TextDecoration::NONE,
+        raster: zelazo_theme::TextRaster {
+            coverage: zelazo_theme::TextCoverage::Fuller,
+            ..zelazo_theme::TextRaster::default()
+        },
+    };
+    Command::new(key, Part::Content, clip, op)
+}
+
+fn panel(key: &str, rect: Rect) -> Command {
+    let op = Op::Fill {
+        rect,
+        radii: zelazo_scene::Radii::all(4.0),
+        color: PANEL,
+    };
+    Command::new(NodeKey::new(key), Part::Fill, None, op)
+}
+
+/// A frame around `rect` with `label` above it, below it where there is no room above, or inside a node that leaves
+/// room on neither side.
+pub(crate) fn outline(
+    rect: Rect,
+    label: String,
+    window: (u32, u32),
+    typography: &Typography,
+    engine: &SharedText,
+) -> DisplayList {
+    let (window_width, window_height) = (window.0 as f32, window.1 as f32);
+    let frame = Op::Stroke {
+        rect,
+        radii: zelazo_scene::Radii::ZERO,
+        width: PICK_WIDTH,
+        color: PICK,
+    };
+    let width = engine
+        .with(|engine| engine.shape(&label, typography, None).width)
+        .ceil()
+        + 2.0 * PADDING;
+    let height = typography.line_height + PADDING;
+    let y = if rect.y >= height {
+        rect.y - height
+    } else if rect.bottom() + height <= window_height {
+        rect.bottom()
+    } else {
+        rect.y.max(0.0)
+    };
+    let plate = Rect::new(rect.x.min(window_width - width).max(0.0), y, width, height);
+    // Room to spare, so that rounding never wraps the label.
+    let line = Rect::new(
+        plate.x + PADDING,
+        plate.y + PADDING / 2.0,
+        width,
+        typography.line_height,
+    );
+    DisplayList::from_iter([
+        Command::new(NodeKey::new("pick.frame"), Part::Border, None, frame),
+        panel("pick.plate", plate),
+        text(NodeKey::new("pick.label"), line, Some(plate), label, typography),
+    ])
 }

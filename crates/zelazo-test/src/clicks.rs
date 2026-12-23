@@ -16,6 +16,15 @@ impl HarnessCore {
         self.interactive_at(x, y)
     }
 
+    /// The nodes under a point of the last frame, the topmost first, then what it is inside of; with where each is drawn.
+    pub fn nodes_at(&self, x: f32, y: f32) -> Vec<(zelazo_ir::NodeKey, zelazo_layout::Rect)> {
+        let Some(layout) = self.hit_layout() else {
+            return Vec::new();
+        };
+        let chain = layout.hit_chain(Point { x, y }).into_iter();
+        chain.map(|placed| (placed.key.clone(), placed.rect)).collect()
+    }
+
     pub fn hover(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
         let mut aim = self.aim(selector)?;
         if let Some(point) = aim.point

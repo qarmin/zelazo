@@ -4,13 +4,37 @@ use zelazo_app::App;
 use zelazo_ir::tokens::typography;
 use zelazo_layout::Rect;
 use zelazo_scene::DisplayList;
+use zelazo_theme::Typography;
 
 use super::Session;
 use crate::overlay::{Made, overlay};
 
 impl<A: App> Session<A> {
     pub(super) fn overlay_for(&self, damage: Option<&[Rect]>) -> Option<DisplayList> {
-        self.debug_overlay.then(|| self.overlay_list(damage)).flatten()
+        let shown = self.debug_overlay.then(|| self.overlay_list(damage)).flatten();
+        match (shown, self.pick_list()) {
+            (Some(mut list), Some(outline)) => {
+                list.commands.extend(outline.commands);
+                Some(list)
+            }
+            (list, outline) => list.or(outline),
+        }
+    }
+
+    /// The typography of what is drawn over the application.
+    pub(super) fn overlay_type(&self) -> Option<Typography> {
+        let theme = self.harness().runtime().theme();
+        theme
+            .typography(&typography::MONO.into())
+            .or_else(|_| theme.typography(&typography::BODY.into()))
+            .ok()
+    }
+
+    /// The window in units of layout.
+    pub(super) fn layout_size(&self) -> (u32, u32) {
+        let harness = self.harness();
+        let ((width, height), scale) = (harness.window(), harness.scale_factor());
+        ((width as f32 / scale) as u32, (height as f32 / scale) as u32)
     }
 
     /// The debug overlay over a frame that repainted `damage`, in physical pixels, whether it is shown or not.
@@ -19,13 +43,6 @@ impl<A: App> Session<A> {
         let scale = harness.scale_factor();
         let logical = |r: &Rect| Rect::new(r.x / scale, r.y / scale, r.width / scale, r.height / scale);
         let damage: Option<Vec<Rect>> = damage.map(|regions| regions.iter().map(logical).collect());
-        let (width, height) = harness.window();
-        let window = ((width as f32 / scale) as u32, (height as f32 / scale) as u32);
-        let theme = harness.runtime().theme();
-        let typography = theme
-            .typography(&typography::MONO.into())
-            .or_else(|_| theme.typography(&typography::BODY.into()))
-            .ok()?;
         // Laid out in units of layout like the application, then enlarged with it.
         let made = harness
             .last_kept()
@@ -34,8 +51,8 @@ impl<A: App> Session<A> {
             &self.counters,
             made,
             damage.as_deref(),
-            window,
-            &typography,
+            self.layout_size(),
+            &self.overlay_type()?,
             &harness.text_engine(),
         );
         Some(if scale.to_bits() == 1.0_f32.to_bits() {

@@ -28,9 +28,9 @@ mod idle_trim;
 mod input;
 mod made;
 mod memory_check;
-mod next_frame;
 mod pacing;
 mod paint;
+mod parked;
 mod placement;
 mod requests;
 mod resize;
@@ -127,8 +127,8 @@ struct Handler<A: App> {
     /// Control requests that arrived while a frame was with the render thread. They are answered after its
     /// report, so the counters a controller reads never miss a frame that is about to appear.
     waiting: VecDeque<(String, Answer)>,
-    /// `window` requests answered after the main window's next frame.
-    parked: Vec<next_frame::Parked>,
+    /// `window` requests answered later: after the main window's next frame, or once a node was pointed at.
+    parked: Vec<parked::Parked>,
     /// The pixel buffer of the last CPU frame, to be filled again.
     spare: Option<Vec<u8>>,
     last_shown: Option<Instant>,
@@ -168,6 +168,7 @@ impl<A: App> Handler<A> {
         if !self.cursor_deferred {
             self.apply_cursor();
         }
+        self.stale |= self.session.take_pick_change();
         // While a frame is in flight its report asks for the next one; one held back by the frame rate ceiling
         // is asked for when its time comes (`about_to_wait`).
         let Some(gfx) = &self.gfx else {
@@ -255,7 +256,8 @@ impl<A: App> Handler<A> {
         self.stale |= overlay != self.session.debug_overlay();
         // After `stale`, so a request that only changes the overlay waits for the frame that shows it. The controller
         // may have hung up while its request waited; then nobody reads the answer.
-        if !next_frame::asked(line).is_some_and(|id| self.park(answer, id)) {
+        let parked = parked::asked(line).is_some_and(|asked| self.park(answer, asked));
+        if !parked {
             drop(answer.send(reply));
         }
     }

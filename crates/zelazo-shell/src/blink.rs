@@ -81,6 +81,7 @@ impl<A: App> Session<A> {
     /// The pointer shape for what is under it.
     pub fn cursor(&self) -> Cursor {
         match self.pointer {
+            Some(_) if self.picking() => Cursor::Crosshair,
             Some((x, y)) => self.harness().cursor_at(x, y),
             None => Cursor::Arrow,
         }

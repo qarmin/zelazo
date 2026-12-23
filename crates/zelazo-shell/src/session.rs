@@ -14,6 +14,7 @@ use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog};
 mod files;
 mod ime;
 mod overlay_list;
+mod pick;
 mod window_method;
 mod zoom;
 
@@ -80,6 +81,7 @@ pub struct Session<A: App> {
     pub(crate) fingers: crate::touch::Fingers,
     zoom: zoom::Zoom,
     files: files::DraggedFiles,
+    pick: pick::Pick,
 }
 
 /// The input state of a window that is not the one the session works on now.
@@ -151,6 +153,7 @@ impl<A: App> Session<A> {
             fingers: crate::touch::Fingers::default(),
             zoom: zoom::Zoom::default(),
             files: files::DraggedFiles::default(),
+            pick: pick::Pick::default(),
         }
     }
 
@@ -299,6 +302,7 @@ impl<A: App> Session<A> {
             self.harness_mut().hover((x, y))
         };
         self.settle(result);
+        self.follow_pick();
     }
 
     /// The content moved under a pointer that did not (a wheel turn, a glide, a node that appeared there): what is
@@ -316,6 +320,7 @@ impl<A: App> Session<A> {
 
     pub fn pointer_left(&mut self) {
         self.pointer = None;
+        self.follow_pick();
         if !self.button_down && self.harness().runtime().ui().hover.is_some() {
             self.harness_mut().pointer_leave();
         }
@@ -326,6 +331,9 @@ impl<A: App> Session<A> {
         let Some((x, y)) = self.pointer else {
             return;
         };
+        if down && self.pick_here(x, y) {
+            return;
+        }
         let result = if down {
             self.button_down = true;
             self.press_number = self.clicks.press(at_ms, x, y);
@@ -401,6 +409,10 @@ impl<A: App> Session<A> {
     }
 
     pub fn key(&mut self, key: Key) {
+        if key == Key::Escape && self.picking() {
+            self.set_picking(false);
+            return;
+        }
         let modifiers = self.modifiers;
         let result = self.harness_mut().press_key(key, modifiers);
         self.settle(result);
