@@ -328,7 +328,8 @@ impl HarnessCore {
         }
         self.draw_overshoot(&mut scene.list, &layout);
         let now = self.runtime.clock().now_ms();
-        self.animation.1 = self.animation.0.apply(&mut scene.list, &scene.motions, now);
+        let placed = (&layout, self.scale);
+        self.animation.1 = (self.animation.0).apply_in(&mut scene.list, &scene.motions, now, placed);
         let background = theme.color.get("background").copied().unwrap_or(Color::rgb(0, 0, 0));
         let previous = self.rendered.take();
         self.memory.spare_list = previous.as_ref().map(|previous| Arc::clone(&previous.list));

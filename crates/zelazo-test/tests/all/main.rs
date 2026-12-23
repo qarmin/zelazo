@@ -121,6 +121,7 @@ mod same_room;
 mod scroll_axes;
 mod scroll_bar;
 mod scroll_reads;
+mod scrolled_motion;
 mod select_by_words;
 mod selected_text;
 mod selector_at;

@@ -20,6 +20,7 @@ mod regions;
 mod scale;
 mod scroll;
 mod shared;
+mod sight;
 mod spin;
 mod stroke;
 mod text_op;

@@ -5,12 +5,14 @@
 use std::{collections::HashMap, sync::Arc};
 
 use zelazo_ir::NodeKey;
+use zelazo_layout::Layout;
 use zelazo_theme::{Curve, Motion};
 
 use crate::{
     list::DisplayList,
     op::{Command, Op, Part},
     paint::Paint,
+    sight::{Offsets, Scrolled},
     watch::{Traits, Watch},
 };
 
@@ -74,6 +76,7 @@ pub struct Animator {
     moves: crate::moves::Moves,
     angles: crate::turn_motion::Angles,
     watch: Watch,
+    offsets: Offsets,
     /// Spinning lines stand at the angle they were drawn with (`ViewCx::still`).
     still: bool,
 }
@@ -140,6 +143,31 @@ impl Animator {
     /// subtree of a node whose transform changed on its way to the new one. Returns
     /// when the next frame is due, `None` once every transition has ended and nothing spins.
     pub fn apply(&mut self, list: &mut DisplayList, motions: &HashMap<NodeKey, Motion>, now_ms: u64) -> Option<u64> {
+        self.apply_scrolled(list, motions, now_ms, None)
+    }
+
+    /// `apply` for the list of a `layout`, its places multiplied by the scale: a part that only scrolled into sight or
+    /// out of it is there or gone at once instead of fading.
+    pub fn apply_in(
+        &mut self,
+        list: &mut DisplayList,
+        motions: &HashMap<NodeKey, Motion>,
+        now_ms: u64,
+        (layout, scale): (&Layout, f32),
+    ) -> Option<u64> {
+        // Most windows have no node with a motion on most frames, and then nothing asks where things were.
+        let idle = motions.is_empty() && self.shown.is_empty() && self.offsets.is_empty();
+        let scrolled = (!idle).then(|| self.offsets.follow(layout, scale));
+        self.apply_scrolled(list, motions, now_ms, scrolled.as_ref())
+    }
+
+    fn apply_scrolled(
+        &mut self,
+        list: &mut DisplayList,
+        motions: &HashMap<NodeKey, Motion>,
+        now_ms: u64,
+        scrolled: Option<&Scrolled<'_>>,
+    ) -> Option<u64> {
         let Traits {
             turns, moved, layers, ..
         } = self.watch.note(list);
@@ -148,13 +176,19 @@ impl Animator {
         } else {
             crate::spin::turn_lines(list, now_ms)
         };
-        let fading = self.recolor(list, motions, now_ms);
+        let fading = self.recolor(list, motions, now_ms, scrolled);
         let moving = self.moves.apply(list, now_ms, self.frames == 1, moved);
         let swinging = self.angles.apply(list, motions, now_ms, layers);
         turning.into_iter().chain(fading).chain(moving).chain(swinging).min()
     }
 
-    fn recolor(&mut self, list: &mut DisplayList, motions: &HashMap<NodeKey, Motion>, now_ms: u64) -> Option<u64> {
+    fn recolor(
+        &mut self,
+        list: &mut DisplayList,
+        motions: &HashMap<NodeKey, Motion>,
+        now_ms: u64,
+        scrolled: Option<&Scrolled<'_>>,
+    ) -> Option<u64> {
         let mut running = false;
         let mut seen = HashMap::with_capacity(self.shown.len());
         self.frames += 1;
@@ -162,13 +196,15 @@ impl Animator {
             return None;
         }
         let first_frame = self.frames == 1;
+        let at_once = |key: &NodeKey| first_frame || scrolled.is_some_and(|scrolled| scrolled.brought(key));
         for (index, command) in list.commands.iter_mut().enumerate() {
-            running |= self.track(command, index, (motions, now_ms, first_frame), &mut seen);
+            running |= self.track(command, index, (motions, now_ms, &at_once), &mut seen);
         }
         // What had a motion and is gone fades out where it was, unless it came back.
         for (id, gone) in std::mem::take(&mut self.shown) {
             let still_drawn = || list.commands.iter().any(|command| draws(command, &id));
-            if !first_frame && gone.motion != Motion::None && !still_drawn() {
+            let scrolled_out = || scrolled.is_some_and(|scrolled| scrolled.took(&gone.command));
+            if !first_frame && gone.motion != Motion::None && !still_drawn() && !scrolled_out() {
                 self.ghosts.push(Ghost {
                     from: gone.paint_at(now_ms),
                     id,
@@ -201,14 +237,14 @@ impl Animator {
         &mut self,
         command: &mut Arc<Command>,
         index: usize,
-        (motions, now_ms, first_frame): (&HashMap<NodeKey, Motion>, u64, bool),
+        (motions, now_ms, at_once): (&HashMap<NodeKey, Motion>, u64, &dyn Fn(&NodeKey) -> bool),
         seen: &mut HashMap<(NodeKey, Part), Shown>,
     ) -> bool {
         if let Op::Turned { commands, .. } = &command.op {
             let mut inner = commands.clone();
             let mut running = false;
             for nested in &mut inner {
-                running |= self.track(nested, index, (motions, now_ms, first_frame), seen);
+                running |= self.track(nested, index, (motions, now_ms, at_once), seen);
             }
             let same = inner.iter().zip(commands).all(|(now, before)| Arc::ptr_eq(now, before));
             if !same {
@@ -233,7 +269,7 @@ impl Animator {
                 motion,
             }),
             // Something with a motion that was not there before (a menu, a popup) fades in.
-            None if !first_frame && motion != Motion::None => Some(Track {
+            None if motion != Motion::None && !at_once(&command.key) => Some(Track {
                 from: target.clear(),
                 to: target.clone(),
                 start_ms: now_ms,
