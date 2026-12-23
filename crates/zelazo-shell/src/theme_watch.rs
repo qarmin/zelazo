@@ -109,8 +109,8 @@ mod tests {
         watch(path.clone(), move |reloaded| sender.send(reloaded).is_ok());
         std::thread::sleep(EVERY * 2);
         let text = "format = 1\nname = \"slow\"\nextends = \"light\"\n";
-        for end in (0..=text.len()).step_by(4).chain([text.len()]) {
-            std::fs::write(&path, &text[..end]).unwrap();
+        for end in (0..text.len()).step_by(4).chain([text.len()]) {
+            std::fs::write(&path, text.as_bytes().get(..end).unwrap()).unwrap();
             std::thread::sleep(SETTLED / 10);
         }
         let reloaded = heard.recv_timeout(EVERY * 6).unwrap().unwrap();
