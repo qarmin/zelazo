@@ -1,0 +1,90 @@
+//! The Data page: a large tree beside a large table.
+
+use zelazo_app::{Element, Space, ViewCx};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Size};
+use zelazo_widgets::{flatten_tree, table, tree_view};
+
+use crate::{Gallery, Msg};
+
+pub struct Folder {
+    pub id: String,
+    pub children: Vec<Self>,
+}
+
+/// The tree of the Data page: this many folders with this many files each, to try a large hierarchy.
+const TOP_FOLDERS: usize = 500;
+const FILES_PER_FOLDER: usize = 100;
+/// The folder the Data page opens.
+pub(crate) const OPEN_FOLDER: &str = "folder 0001";
+/// Rows of the table of the Data page.
+const TABLE_ROWS: usize = 100_000;
+
+pub(crate) fn folders() -> Vec<Folder> {
+    (1..=TOP_FOLDERS)
+        .map(|top| {
+            let id = format!("folder {top:04}");
+            Folder {
+                children: (1..=FILES_PER_FOLDER)
+                    .map(|i| Folder {
+                        id: format!("{id}/file {i:03}"),
+                        children: Vec::new(),
+                    })
+                    .collect(),
+                id,
+            }
+        })
+        .collect()
+}
+
+/// A made-up planet for row `row`: the same numbers every time, spread so that columns look like data.
+fn planet(row: usize, column: usize) -> String {
+    match column {
+        0 => format!("Planet {:06}", row + 1),
+        1 => ((row * 7919) % 150).to_string(),
+        _ => format!("{:.1}", 8.0 + ((row * 104_729) % 40_000) as f32 / 10.0),
+    }
+}
+
+impl Gallery {
+    pub(crate) fn flatten(&mut self) {
+        self.tree_rows = flatten_tree(
+            &self.folders,
+            |folder| &folder.children,
+            |folder| folder.id.clone(),
+            |folder| folder.id.rsplit('/').next().unwrap_or_default().to_owned(),
+            &self.tree.expanded,
+        );
+    }
+
+    pub(crate) fn data(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
+        let planets = table(cx, "planets", "Planets", &self.table.columns, TABLE_ROWS, 260.0)
+            .selected(self.table.selected)
+            .sorted(self.table.sort)
+            .build(planet, Msg::Table);
+        let tree = tree_view(cx, "folders", "Folders", &self.tree_rows, 260.0)
+            .selected(self.tree.selected_row(&self.tree_rows))
+            .build(Msg::Tree);
+        vec![
+            Element::container("data")
+                .layout(LayoutStyle {
+                    gap: cx.space(Space::Md),
+                    wrap: true,
+                    ..LayoutStyle::default()
+                })
+                .child(Element::container("folders-box").layout(fixed(220.0)).child(tree))
+                .child(Element::container("planets-box").layout(fixed(320.0)).child(planets)),
+        ]
+    }
+}
+
+fn fixed(width: f32) -> LayoutStyle {
+    LayoutStyle {
+        direction: FlexDirection::Column,
+        size: Size {
+            width: Dimension::Px(width),
+            height: Dimension::Auto,
+        },
+        shrink: 0.0,
+        ..LayoutStyle::default()
+    }
+}

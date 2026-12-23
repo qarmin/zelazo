@@ -2,33 +2,33 @@
 //! toolkit, and what the tests sweep in every built-in theme.
 
 mod cli;
+mod controls_page;
 mod countries;
+mod data_page;
 mod dock_page;
 mod fit;
 mod grid_page;
+mod layout_page;
 mod shapes;
 mod states;
 mod zoom_board;
 
 pub use cli::{USAGE, run, still};
+pub use data_page::Folder;
+use data_page::OPEN_FOLDER;
 use dock_page::{first_dock, menus};
 pub use grid_page::{GridInput, GridState};
 use zelazo_app::{App, Element, Haptic, Space, Task, ViewCx, WindowSpec};
-use zelazo_ir::{
-    Align, Dimension, Effects, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size, WindowId,
-    tokens::{color, motion},
-};
+use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size, WindowId, tokens::color};
 pub use zelazo_shell::cli::CliError;
 use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date, DateInput, DatePickerState,
-    DockInput, DockState, DropdownInput, DropdownState, ElementExt, MenuBarInput, MenuBarState, NumberInput,
-    NumberSpec, NumberState, RangeInput, RangeState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, Span,
-    SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput,
-    TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, card, checkbox, color_picker, column, combo_box,
-    date_picker, drag_value, dropdown, flatten_tree, group_box, line_chart, link, muted, pager, progress_bar,
-    radio_group, range_slider, rich_text, row, slider, snackbar, spin_box, spinner, split_view, switch, table, tabs,
-    text_input, time_picker, tree_view, with_tooltip,
+    DockInput, DockState, DropdownInput, DropdownState, MenuBarInput, MenuBarState, NumberInput, NumberSpec,
+    NumberState, RangeInput, RangeState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, SpinBoxState, SpinInput,
+    TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput,
+    ZoomState, bar_chart, button, color_picker, column, date_picker, group_box, line_chart, muted, row, snackbar,
+    spinner, tabs, time_picker,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -69,11 +69,6 @@ pub enum Msg {
     Shown,
 }
 
-pub struct Folder {
-    pub id: String,
-    pub children: Vec<Self>,
-}
-
 pub struct Gallery {
     pub page: usize,
     pub presses: u32,
@@ -106,40 +101,6 @@ pub struct Gallery {
     pub reset_from: u32,
 }
 
-/// The tree of the Data page: this many folders with this many files each, to try a large hierarchy.
-const TOP_FOLDERS: usize = 500;
-const FILES_PER_FOLDER: usize = 100;
-/// The folder the Data page opens.
-const OPEN_FOLDER: &str = "folder 0001";
-/// Rows of the table of the Data page.
-const TABLE_ROWS: usize = 100_000;
-
-fn folders() -> Vec<Folder> {
-    (1..=TOP_FOLDERS)
-        .map(|top| {
-            let id = format!("folder {top:04}");
-            Folder {
-                children: (1..=FILES_PER_FOLDER)
-                    .map(|i| Folder {
-                        id: format!("{id}/file {i:03}"),
-                        children: Vec::new(),
-                    })
-                    .collect(),
-                id,
-            }
-        })
-        .collect()
-}
-
-/// A made-up planet for row `row`: the same numbers every time, spread so that columns look like data.
-fn planet(row: usize, column: usize) -> String {
-    match column {
-        0 => format!("Planet {:06}", row + 1),
-        1 => ((row * 7919) % 150).to_string(),
-        _ => format!("{:.1}", 8.0 + ((row * 104_729) % 40_000) as f32 / 10.0),
-    }
-}
-
 impl Gallery {
     pub fn new(today: Date) -> Self {
         let mut gallery = Self {
@@ -162,7 +123,7 @@ impl Gallery {
                 TableColumn::new("moons", "Moons", 80.0),
                 TableColumn::new("day", "Day (h)", 90.0),
             ]),
-            folders: folders(),
+            folders: data_page::folders(),
             tree: TreeState::default(),
             tree_rows: Vec::new(),
             split: 260.0,
@@ -183,131 +144,6 @@ impl Gallery {
         gallery.tree.expanded.insert(OPEN_FOLDER.to_owned());
         gallery.flatten();
         gallery
-    }
-
-    fn flatten(&mut self) {
-        self.tree_rows = flatten_tree(
-            &self.folders,
-            |folder| &folder.children,
-            |folder| folder.id.clone(),
-            |folder| folder.id.rsplit('/').next().unwrap_or_default().to_owned(),
-            &self.tree.expanded,
-        );
-    }
-
-    fn controls(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
-        vec![
-            row(
-                cx,
-                "buttons",
-                Space::Sm,
-                [
-                    with_tooltip(
-                        cx,
-                        "primary",
-                        button(cx, "primary", "Primary").on_press(Msg::Pressed),
-                        "Counts the presses",
-                    ),
-                    button(cx, "secondary", "Secondary")
-                        .kind(zelazo_widgets::ButtonKind::Secondary)
-                        .on_press(Msg::Pressed),
-                    muted("presses", format!("pressed {} times", self.presses)),
-                    link("reset", "reset", Msg::ResetPresses),
-                ],
-            ),
-            rich_text(
-                cx,
-                "rich",
-                &[
-                    Span::plain("One paragraph with "),
-                    Span::strong("bold"),
-                    Span::plain(", "),
-                    Span::emphasis("italic"),
-                    Span::plain(" and "),
-                    Span::code("code"),
-                    Span::plain(" words, and a "),
-                    Span::link("link that wraps with the text", Msg::ResetPresses),
-                    Span::plain(". It flows over lines as one text."),
-                ],
-            )
-            .layout(LayoutStyle {
-                direction: FlexDirection::Row,
-                wrap: true,
-                size: zelazo_ir::Size {
-                    width: Dimension::Px(fit::width(cx, 360.0)),
-                    height: Dimension::Auto,
-                },
-                ..LayoutStyle::default()
-            }),
-            row(
-                cx,
-                "choices",
-                Space::Sm,
-                [
-                    dropdown(
-                        cx,
-                        "fruit",
-                        "Fruit",
-                        &["Apple", "Pear", "Plum", "Cherry"].map(String::from),
-                        self.fruit,
-                        200.0,
-                        Msg::Fruit,
-                    ),
-                    combo_box(cx, "country", "Country", &self.countries, &self.country)
-                        .placeholder("a country")
-                        .no_matches("No such country")
-                        .build(Msg::Country),
-                ],
-            ),
-            checkbox(cx, "check", "A checkbox", self.checked).on_toggle(Msg::Check),
-            switch(cx, "toggle", "A switch", self.on).on_toggle(Msg::Toggle),
-            // Opacity with a motion: the switch fades the note in and out instead of flipping it.
-            muted("fading", "The switch fades this note in and out").style(zelazo_ir::Style {
-                foreground: Some(color::ON_SURFACE_MUTED.into()),
-                effects: Effects {
-                    opacity: Some(if self.on { 100 } else { 30 }),
-                    motion: Some(motion::QUICK.into()),
-                    ..Effects::default()
-                }
-                .into(),
-                ..zelazo_ir::Style::default()
-            }),
-            radio_group(cx, "speed", "Speed", ["Slow", "Normal", "Fast"], Some(self.speed))
-                .horizontal()
-                .on_select(Msg::Speed),
-            row(
-                cx,
-                "copies-row",
-                Space::Sm,
-                [
-                    muted("copies-label", "Copies"),
-                    spin_box(cx, "copies", "Copies", &self.copies, COPIES).build(Msg::Copies),
-                    muted("zoomed-label", "Zoom (drag or click)"),
-                    drag_value(cx, "zoomed", "Zoom", &self.zoomed, &self.zoomed_spec).build(Msg::Zoomed),
-                ],
-            ),
-            text_input(cx, "name", "Name", self.name.clone())
-                .placeholder("type here")
-                .build()
-                .on_input(Msg::Name),
-            row(
-                cx,
-                "volume-row",
-                Space::Sm,
-                [
-                    slider("volume", "Volume", self.volume, 0.0..=100.0)
-                        .width(240.0)
-                        .on_change(Msg::Volume),
-                    muted("volume-value", format!("{:.0}", self.volume)),
-                    range_slider(cx, "price", "Price", &self.price, 0.0..=100.0)
-                        .thumb_names("Price from", "Price to")
-                        .ticks(10.0)
-                        .build(Msg::Price),
-                    muted("price-value", format!("{:.0} - {:.0}", self.price.low, self.price.high)),
-                ],
-            ),
-            progress_bar("progress", "Volume", (self.volume / 100.0) as f32),
-        ]
     }
 
     fn pickers(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
@@ -375,26 +211,6 @@ impl Gallery {
         row(cx, "themes", Space::Sm, buttons)
     }
 
-    fn data(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
-        let planets = table(cx, "planets", "Planets", &self.table.columns, TABLE_ROWS, 260.0)
-            .selected(self.table.selected)
-            .sorted(self.table.sort)
-            .build(planet, Msg::Table);
-        let tree = tree_view(cx, "folders", "Folders", &self.tree_rows, 260.0)
-            .selected(self.tree.selected_row(&self.tree_rows))
-            .build(Msg::Tree);
-        vec![
-            Element::container("data")
-                .layout(LayoutStyle {
-                    gap: cx.space(Space::Md),
-                    wrap: true,
-                    ..LayoutStyle::default()
-                })
-                .child(Element::container("folders-box").layout(fixed(220.0)).child(tree))
-                .child(Element::container("planets-box").layout(fixed(320.0)).child(planets)),
-        ]
-    }
-
     fn chart(cx: &ViewCx) -> Vec<Element<Msg>> {
         let wave = |phase: f64| {
             (0..=60)
@@ -425,64 +241,7 @@ impl Gallery {
             ),
         ]
     }
-
-    fn layout_page(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
-        let first = column_box("left", "Left pane");
-        let second = column_box("right", "Right pane: drag the divider or use the arrow keys on it");
-        let panes = column(
-            cx,
-            "panes",
-            Space::Md,
-            [
-                Element::container("split-box")
-                    .layout(LayoutStyle {
-                        size: Size {
-                            width: Dimension::Px(fit::width(cx, 540.0)),
-                            height: Dimension::Px(220.0),
-                        },
-                        ..LayoutStyle::default()
-                    })
-                    .child(
-                        split_view("split", Split::Horizontal, self.split, first, second)
-                            .limits(120.0, (fit::width(cx, 540.0) - 120.0).max(120.0))
-                            .on_resize(Msg::Split),
-                    ),
-                pager(cx, "screens", "Screens", 4, (fit::width(cx, 540.0), 120.0)).build(|index| {
-                    card(
-                        cx,
-                        &format!("screen-{index}"),
-                        vec![muted(
-                            &format!("screen-{index}-text"),
-                            format!("Screen {} of 4: drag sideways", index + 1),
-                        )],
-                    )
-                }),
-            ],
-        );
-        // Side by side only where both fit: the split and the zoom board are about 800 units wide together.
-        let stacked = fit::width(cx, SIDE_BY_SIDE) < SIDE_BY_SIDE;
-        let direction = if stacked {
-            FlexDirection::Column
-        } else {
-            FlexDirection::Row
-        };
-        vec![
-            if stacked {
-                column(cx, "layouts", Space::Md, [panes, self.zoomed(cx)])
-            } else {
-                row(cx, "layouts", Space::Md, [panes, self.zoomed(cx)])
-            }
-            .layout(LayoutStyle {
-                direction,
-                gap: cx.space(Space::Md),
-                align_items: Align::Start,
-                ..LayoutStyle::default()
-            }),
-        ]
-    }
 }
-
-const SIDE_BY_SIDE: f32 = 800.0;
 
 /// A page of fixed-size boards: on a screen narrower than they are, a drag moves them sideways instead of cutting them
 /// off.
@@ -498,27 +257,6 @@ fn sideways(cx: &ViewCx, page: Vec<Element<Msg>>) -> Vec<Element<Msg>> {
             .drag_scrolls(None)
             .with_children(page),
     ]
-}
-
-fn fixed(width: f32) -> LayoutStyle {
-    LayoutStyle {
-        direction: FlexDirection::Column,
-        size: Size {
-            width: Dimension::Px(width),
-            height: Dimension::Auto,
-        },
-        shrink: 0.0,
-        ..LayoutStyle::default()
-    }
-}
-
-fn column_box(key: &str, text: &str) -> Element<Msg> {
-    Element::container(format!("{key}-pane"))
-        .layout(LayoutStyle {
-            padding: zelazo_ir::Edges::all(12.0),
-            ..LayoutStyle::default()
-        })
-        .child(muted(&format!("{key}-text"), text))
 }
 
 impl App for Gallery {
