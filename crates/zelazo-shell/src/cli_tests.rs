@@ -133,6 +133,8 @@ fn explore_takes_its_options_and_runs_alone() {
         "reset",
         "--explore-deny",
         "format",
+        "--explore-design",
+        "desktop",
         "--live",
     ])
     .unwrap()
@@ -144,6 +146,7 @@ fn explore_takes_its_options_and_runs_alone() {
         (request.seed, request.steps, request.deny.len(), request.live),
         (Some(7), Some(40), 2, true)
     );
+    assert_eq!(request.design, Some(zelazo_test::DesignFor::Desktop));
     common(&["--explore", "1", "--png", "a.png"])
         .unwrap()
         .mode()

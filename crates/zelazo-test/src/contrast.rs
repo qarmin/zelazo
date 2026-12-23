@@ -14,6 +14,9 @@ const LARGE_BOLD_SIZE: f32 = 18.66;
 const BOLD: u16 = 700;
 /// The color around the letters takes at least this share of the text's box; less is a picture or a gradient.
 const PLAIN_SHARE: f64 = 0.25;
+/// Less of a line than this in sight (a row at the edge of a list) is not read; what lies over the edge, a scroll bar or
+/// a focus ring, would be taken for its ground.
+const READABLE_SHARE: f32 = 0.75;
 
 impl HarnessCore {
     pub(crate) fn low_contrast(&mut self, least: f64) -> Result<Vec<DesignLint>, HarnessError> {
@@ -69,10 +72,11 @@ fn ink(node: &TreeNode) -> Option<Color> {
 }
 
 fn seen_part(node: &TreeNode) -> Option<Rect> {
-    match node.clip {
-        Some(clip) => node.rect.intersect(clip),
-        None => Some(node.rect),
-    }
+    let seen = match node.clip {
+        Some(clip) => node.rect.intersect(clip)?,
+        None => node.rect,
+    };
+    (seen.height >= node.rect.height * READABLE_SHARE).then_some(seen)
 }
 
 /// The most frequent color in `rect`, when it takes enough of it.

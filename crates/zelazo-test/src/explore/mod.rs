@@ -62,8 +62,23 @@ impl<A: App> Harness<A> {
         self.run_steps(plan, check, Some(steps))
     }
 
-    /// The steps chosen as `plan` says, or the `given` ones in order.
     fn run_steps(
+        &mut self,
+        plan: &Explore,
+        check: impl FnMut(&A) -> Vec<String>,
+        given: Option<&[Action]>,
+    ) -> Result<ExploreReport, HarnessError> {
+        if plan.design.is_none() || self.runtime().reduced_motion() {
+            return self.take_steps(plan, check, given);
+        }
+        self.set_reduced_motion(true);
+        let report = self.take_steps(plan, check, given);
+        self.set_reduced_motion(false);
+        report
+    }
+
+    /// The steps chosen as `plan` says, or the `given` ones in order.
+    fn take_steps(
         &mut self,
         plan: &Explore,
         mut check: impl FnMut(&A) -> Vec<String>,
@@ -85,6 +100,7 @@ impl<A: App> Harness<A> {
         let mut tree = self.tree()?;
         let mut found = self.judge(None, &tree, &mut check)?;
         found.extend(refusal(plan, &tree));
+        found.extend(self.design_problems(None, plan)?);
         run.add(found, || Ok(Evidence::default()))?;
         let started = Instant::now();
         for step in 0..given.map_or(plan.steps, <[Action]>::len) {
@@ -141,6 +157,7 @@ impl<A: App> Harness<A> {
                 let detail = "Tab, Shift+Tab and Escape with Tab all left the focus where it was".to_owned();
                 Problem::new(Some(step), Rule::KeyboardTrap, Some(key), detail)
             }));
+            found.extend(self.design_problems(Some(step), plan)?);
             run.report.steps.push(Step {
                 action,
                 refused: match done {
@@ -223,6 +240,20 @@ impl<A: App> Harness<A> {
             _ => None,
         }));
         paths
+    }
+
+    fn design_problems(&mut self, step: Option<usize>, plan: &Explore) -> Result<Vec<Problem>, HarnessError> {
+        let Some(rules) = &plan.design else {
+            return Ok(Vec::new());
+        };
+        let found = self.design_lints(rules)?;
+        Ok(found
+            .iter()
+            .map(|lint| {
+                let node = Some(NodeKey::new(lint.key()));
+                Problem::new(step, Rule::Design, node, lint.to_string())
+            })
+            .collect())
     }
 
     fn judge(

@@ -23,6 +23,9 @@ pub enum Rule {
     KeyboardTrap,
     /// A control looks destructive (its words, the danger color) and is not marked `Element::destructive`.
     UnmarkedDestructive,
+    /// What `Explore::design` looks for: text hard to read, a control too small for a finger, a screen built under
+    /// another.
+    Design,
     /// On live data the run did not start: controls on the first screen look destructive and are not marked.
     Refused,
 }
@@ -30,7 +33,7 @@ pub enum Rule {
 impl Rule {
     /// A warning is reported but does not end the run.
     pub fn is_warning(self) -> bool {
-        matches!(self, Self::DeadControl | Self::UnmarkedDestructive)
+        matches!(self, Self::DeadControl | Self::UnmarkedDestructive | Self::Design)
     }
 }
 

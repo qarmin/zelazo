@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Role, Size};
-use zelazo_test::{Action, Explore, Harness, Rule};
+use zelazo_test::{Action, DesignFor, Explore, Harness, Rule};
 use zelazo_widgets::{button, column, dialog, error_text, muted, row};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -385,4 +385,45 @@ fn a_failure_shrinks_to_the_steps_it_needs_and_replays_from_json() {
         again.errors().next().map(|found| (found.rule, found.step)),
         Some((Rule::App, Some(2)))
     );
+}
+
+/// A button whose label can be read until the pointer is on it.
+struct Faint;
+
+impl App for Faint {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let hovered = cx.is_hovered("faint");
+        let button = button(cx, "faint", "Faint").on_press(()).map_node(|mut node| {
+            node.style.fill = Some(if hovered { "#ffffff" } else { "#202020" }.into());
+            node.style.foreground = Some("#ffffff".into());
+            node
+        });
+        column(cx, "root", Space::Md, [button])
+    }
+}
+
+#[test]
+fn a_design_check_sees_what_is_hard_to_read_only_after_a_step() {
+    let plan = Explore::new(1).steps(20).blind_percent(0).themes(Vec::new());
+    let mut h = Harness::new(Faint).size(300, 200);
+    let plain = h.explore(&plan).unwrap();
+    assert!(plain.warnings().all(|problem| problem.rule != Rule::Design));
+
+    let mut h = Harness::new(Faint).size(300, 200);
+    assert_eq!(h.design_lints(&DesignFor::Desktop.into()).unwrap(), []);
+    let report = h.explore(&plan.design(DesignFor::Desktop)).unwrap();
+    assert!(report.passed(), "a warning: {}", report.summary());
+    let found: Vec<_> = report
+        .warnings()
+        .filter(|problem| problem.rule == Rule::Design)
+        .collect();
+    assert_eq!(found.len(), 1, "{}", report.summary());
+    assert!(found[0].step.is_some() && found[0].detail.contains("a contrast of 1.00"));
+    assert!(!h.runtime().reduced_motion(), "the motion is back after the run");
 }

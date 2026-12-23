@@ -22,6 +22,16 @@ const COVERED_SHARE: f32 = 0.95;
 pub const TEXT_CONTRAST: f64 = 4.5;
 pub const LARGE_TEXT_CONTRAST: f64 = 3.0;
 
+zelazo_ir::named_enum! {
+    /// The stock [`DesignRules`], by the names `--explore-design` and the protocol take.
+    #[derive(serde::Serialize, serde::Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum DesignFor: "design rules" {
+        Desktop => "desktop",
+        Phone => "phone",
+    }
+}
+
 /// What to look for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DesignRules {
@@ -30,6 +40,15 @@ pub struct DesignRules {
     /// The least WCAG contrast of text against what is painted under it, 1 to look at none; large text may have less
     /// ([`LARGE_TEXT_CONTRAST`]).
     pub min_contrast: f64,
+}
+
+impl From<DesignFor> for DesignRules {
+    fn from(stock: DesignFor) -> Self {
+        match stock {
+            DesignFor::Desktop => Self::desktop(),
+            DesignFor::Phone => Self::phone(),
+        }
+    }
 }
 
 impl DesignRules {
@@ -77,6 +96,17 @@ pub enum DesignLint {
         ratio: f64,
         needed: f64,
     },
+}
+
+impl DesignLint {
+    /// The node it is about: the covering one for `HiddenWork`.
+    pub fn key(&self) -> &str {
+        match self {
+            Self::HiddenWork { cover: key, .. }
+            | Self::SmallTouchTarget { key, .. }
+            | Self::LowContrast { key, .. } => key,
+        }
+    }
 }
 
 impl fmt::Display for DesignLint {

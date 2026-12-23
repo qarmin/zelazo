@@ -71,6 +71,7 @@ fn plan(params: &ExploreParams) -> Result<Explore, RpcError> {
     }
     plan.blind_percent = params.blind_percent.unwrap_or(plan.blind_percent).min(100);
     plan.keep_going = params.keep_going;
+    plan.design = params.design.map(Into::into);
     plan.live = params.live;
     plan.allow_unmarked = params.allow_unmarked;
     plan.step_ms = params.step_ms;

@@ -68,7 +68,7 @@ pub use capture::{
     scale_suffix, sweep,
 };
 pub use clock::{FRAME_MS, Stillness};
-pub use design_lint::{DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, TEXT_CONTRAST};
+pub use design_lint::{DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, TEXT_CONTRAST};
 pub use error::HarnessError;
 pub use explore::{
     Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,

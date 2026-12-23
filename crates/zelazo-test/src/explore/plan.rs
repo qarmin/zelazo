@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use zelazo_ir::NodeKey;
 use zelazo_theme::Theme;
 
-use crate::selector::Selector;
+use crate::{DesignRules, selector::Selector};
 
 /// What to explore with: how many steps from which seed, what to leave alone, what to type where, and how careful to
 /// be with an application that works on live data.
@@ -32,6 +32,9 @@ pub struct Explore {
     pub step_ms: u64,
     /// The run ends after this much real time, whatever steps are left.
     pub max_seconds: Option<u64>,
+    /// Look at the design of every screen the run comes to, with a control under the pointer, pressed or open as the
+    /// steps leave it; what it finds are warnings. Motion is reduced meanwhile: a text fading in has no color yet.
+    pub design: Option<DesignRules>,
 }
 
 impl Explore {
@@ -49,6 +52,7 @@ impl Explore {
             allow_unmarked: false,
             step_ms: 0,
             max_seconds: None,
+            design: None,
         }
     }
 
@@ -118,6 +122,12 @@ impl Explore {
     #[must_use]
     pub fn max_seconds(mut self, seconds: u64) -> Self {
         self.max_seconds = Some(seconds);
+        self
+    }
+
+    #[must_use]
+    pub fn design(mut self, rules: impl Into<DesignRules>) -> Self {
+        self.design = Some(rules.into());
         self
     }
 
