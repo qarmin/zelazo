@@ -146,7 +146,7 @@ pub struct HarnessCore {
     pub(crate) late_down: Option<(NodeKey, EventData)>,
     /// The caret and the focus a finger's press would give: they wait until the finger lifts as a tap, so that a swipe
     /// that starts on a text field scrolls the page instead of focusing the field and raising the keyboard.
-    pub(crate) late_focus: Option<crate::pointer::LateFocus>,
+    pub(crate) late_focus: Option<crate::press_focus::LateFocus>,
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
     pub(crate) edge_scroll: Option<crate::edge_scroll::EdgeScroll>,

@@ -34,6 +34,7 @@ mod pinch;
 mod pointer;
 mod pose;
 mod pose_sweep;
+mod press_focus;
 mod primary;
 mod profile;
 mod query;

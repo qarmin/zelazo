@@ -16,6 +16,7 @@ mod on_show;
 mod palettes;
 mod pictures;
 mod pointer;
+mod scales;
 mod text;
 mod visible;
 mod window;
@@ -24,52 +25,14 @@ use laid::Laid;
 pub use laid::{LaidReads, LaidSizes};
 use on_show::Asked;
 use pictures::Pictures;
+use scales::scales;
+pub use scales::{Radius, Space};
 
 use crate::{
     clock::Clock,
     memo::MemoStore,
     ui::{Composition, ScrollOffset, TextCursor, UiStore},
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Space {
-    Xs,
-    Sm,
-    Md,
-    Lg,
-    Xl,
-}
-
-impl Space {
-    pub const fn token_name(self) -> &'static str {
-        match self {
-            Self::Xs => "xs",
-            Self::Sm => "sm",
-            Self::Md => "md",
-            Self::Lg => "lg",
-            Self::Xl => "xl",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Radius {
-    Sm,
-    Md,
-    Lg,
-    Full,
-}
-
-impl Radius {
-    pub const fn token_name(self) -> &'static str {
-        match self {
-            Self::Sm => "sm",
-            Self::Md => "md",
-            Self::Lg => "lg",
-            Self::Full => "full",
-        }
-    }
-}
 
 /// Text measuring for views that place things inside text (a caret, a selection, a click). The shell brings the
 /// engine that also shapes the text for painting, so a view and the picture always agree.
@@ -90,8 +53,6 @@ pub trait TextMetrics: Send + Sync {
     }
 }
 
-/// What a view may read besides the application state: the active theme, so widgets can use its spacing and radii.
-/// Changing the theme rebuilds the view, which is how a style changes on the fly without touching the state.
 /// The node with the keyboard focus as a view sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Focused<'a> {
@@ -135,6 +96,8 @@ struct Measured {
     asked: BTreeSet<NodeKey>,
 }
 
+/// What a view may read besides the application state: the active theme, so widgets can use its spacing and radii.
+/// Changing the theme rebuilds the view, which is how a style changes on the fly without touching the state.
 #[derive(Clone)]
 pub struct ViewCx {
     theme: Arc<Theme>,
@@ -433,29 +396,6 @@ impl ViewCx {
     pub fn theme(&self) -> &Theme {
         &self.theme
     }
-
-    /// Spacing in pixels; every validated theme defines all five, 0 only appears for a hand-built `Theme`.
-    pub fn space(&self, space: Space) -> f32 {
-        self.spaces.get(space as usize).copied().unwrap_or(0.0)
-    }
-
-    /// How large the stock controls are in this theme.
-    pub fn controls(&self) -> ControlSizes {
-        self.controls
-    }
-
-    pub fn radius(&self, radius: Radius) -> f32 {
-        self.radii.get(radius as usize).copied().unwrap_or(0.0)
-    }
-}
-
-fn scales(theme: &Theme) -> ([f32; 5], [f32; 4]) {
-    let space = |space: Space| theme.space.get(space.token_name()).copied().unwrap_or(0.0);
-    let radius = |radius: Radius| theme.radius.get(radius.token_name()).copied().unwrap_or(0.0);
-    (
-        [Space::Xs, Space::Sm, Space::Md, Space::Lg, Space::Xl].map(space),
-        [Radius::Sm, Radius::Md, Radius::Lg, Radius::Full].map(radius),
-    )
 }
 
 impl Default for ViewCx {
@@ -483,31 +423,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spacing_and_radii_come_from_the_theme() {
-        let cx = ViewCx::default();
-        assert_eq!(
-            (cx.space(Space::Xs), cx.space(Space::Md), cx.space(Space::Xl)),
-            (4.0, 12.0, 24.0)
-        );
-        assert_eq!(
-            (cx.radius(Radius::Sm), cx.radius(Radius::Md), cx.radius(Radius::Full)),
-            (4.0, 6.0, 9999.0)
-        );
-    }
-
-    #[test]
     fn debug_shows_cheap_fields_without_marking_them_read() {
         let cx = ViewCx::default();
         let shown = format!("{cx:?}");
         assert!(shown.starts_with("ViewCx { theme: \"dark\", focus: None"), "{shown}");
         assert!(shown.ends_with(", .. }"), "{shown}");
         assert!(!cx.focus_read.load(Ordering::Relaxed));
-    }
-
-    #[test]
-    fn a_theme_without_a_token_gives_zero_instead_of_failing() {
-        let mut theme = Theme::dark();
-        theme.space.clear();
-        assert_eq!(ViewCx::new(theme).space(Space::Md), 0.0);
     }
 }
