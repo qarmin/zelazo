@@ -263,3 +263,21 @@ fn enter_in_the_field_of_the_new_text_replaces_one_match() {
     h.key(Key::Char('!')).unwrap();
     assert_eq!(h.app().find.replacement, "2!", "the focus stays in the field");
 }
+
+#[test]
+fn closing_the_window_asks_before_the_text_is_lost() {
+    let mut h = harness();
+    assert!(h.runtime_mut().ask_to_close(), "there is nothing to lose");
+    h.type_text(EDITOR_KEY, "alpha").unwrap();
+    assert!(!h.runtime_mut().ask_to_close());
+    assert!(h.tree().unwrap().diagnostics.is_empty());
+    h.press_key(Key::Escape, Modifiers::NONE).unwrap();
+    assert!(!h.app().asks_to_discard);
+    assert!(!h.runtime_mut().ask_to_close());
+    h.press_key(Key::Enter, Modifiers::NONE).unwrap();
+    assert!(!h.app().asks_to_discard, "Enter on the focused Cancel keeps the text");
+    assert!(!h.take_quit());
+    assert!(!h.runtime_mut().ask_to_close());
+    h.click("discard-buttons-discard").unwrap();
+    assert!(h.take_quit());
+}

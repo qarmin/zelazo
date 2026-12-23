@@ -51,5 +51,5 @@ pub use task::{Answer, Effect, Job, Task, TaskName, Typed, WindowPicture};
 pub use timer::TimerControl;
 pub use ui::{Composition, ScrollOffset, TextCursor, UI_FORMAT, UiStore};
 pub use web_url::{WebUrl, WebUrlError};
-pub use window_request::{FRAME_BODY_KEY, ResizeEdge, WindowFrame, WindowRequest};
+pub use window_request::{FRAME_BODY_KEY, ResizeEdge, WindowFrame, WindowPlacement, WindowRequest};
 pub use zelazo_theme::ThemeChoice;

@@ -103,6 +103,12 @@ impl<A: App> Harness<A> {
         self.runtime_unmarked().take_window_requests()
     }
 
+    /// Tells the application where its window is (see [`Runtime::set_window_placement`]); leaves the frame clean like
+    /// [`Harness::take_title`].
+    pub fn set_window_placement(&mut self, placement: zelazo_app::WindowPlacement) {
+        self.runtime_unmarked().set_window_placement(placement);
+    }
+
     fn runtime_unmarked(&mut self) -> &mut Runtime<A> {
         self.core
             .runtime

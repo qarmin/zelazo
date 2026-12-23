@@ -69,6 +69,8 @@ pub struct Session<A: App> {
     client_spoke: bool,
     /// A control client asked the window to close (`window` with `close: true`).
     pub close_requested: bool,
+    /// A control client pressed the close button (`window` with `ask_close: true`): the application may refuse.
+    pub(crate) close_asked: bool,
     /// A control client asked for this size of the window, in layout units (`window` with `resize`).
     pub(crate) resize_requested: Option<(u32, u32)>,
     /// A control client asked the window to minimize or restore (`window` with `minimized`).
@@ -142,6 +144,7 @@ impl<A: App> Session<A> {
             pending_drag: None,
             client_spoke: false,
             close_requested: false,
+            close_asked: false,
             resize_requested: None,
             minimize_requested: None,
             fullscreen_requested: None,

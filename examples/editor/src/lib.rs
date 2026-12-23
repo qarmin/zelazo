@@ -5,14 +5,14 @@ mod cli;
 mod syntax;
 
 pub use cli::{USAGE, run};
-use zelazo_app::{App, Element, Space, Task, ViewCx};
+use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
 use zelazo_ir::{Edges, FlexDirection, LayoutStyle};
 pub use zelazo_shell::cli::CliError;
 use zelazo_text_core::{Editor, sample};
 use zelazo_widgets::{
-    CompletionInput, CompletionQuery, CompletionState, EditorInput, FindInput, FindState, TextMenuInput, TextMenuState,
-    apply_input, button, code_editor, column, find_bar, find_shortcut, heading, is_word_char, muted, row_wrap,
-    text_menu, with_completion, with_editor_menu, words_around,
+    CompletionInput, CompletionQuery, CompletionState, DialogButton, EditorInput, FindInput, FindState, TextMenuInput,
+    TextMenuState, apply_input, button, code_editor, column, dialog, dialog_buttons, find_bar, find_shortcut, heading,
+    is_word_char, muted, row_wrap, text_menu, with_completion, with_editor_menu, words_around,
 };
 
 pub const EDITOR_KEY: &str = "editor";
@@ -37,6 +37,10 @@ pub enum Msg {
     Complete(CompletionInput),
     Menu(TextMenuInput),
     OpenCode,
+    /// The window's close button, while there is text to lose.
+    AskToDiscard,
+    KeepText,
+    Discard,
 }
 
 #[derive(Default)]
@@ -48,6 +52,8 @@ pub struct Notes {
     completion: CompletionState,
     menu: TextMenuState,
     colored: bool,
+    /// The question whether to close and lose the text is shown.
+    pub asks_to_discard: bool,
 }
 
 impl Notes {
@@ -96,12 +102,19 @@ impl App for Notes {
                     completed.into_editor(&mut self.editor);
                 }
             }
+            Msg::AskToDiscard => self.asks_to_discard = true,
+            Msg::KeepText => self.asks_to_discard = false,
+            Msg::Discard => return Task::quit(),
             Msg::OpenCode => {
                 self.editor.set_text(SAMPLE_CODE);
                 self.colored = true;
             }
         }
         Task::none()
+    }
+
+    fn close_requested(&self) -> Option<Msg> {
+        (self.editor.buffer().len_chars() > 0).then_some(Msg::AskToDiscard)
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
@@ -168,5 +181,24 @@ impl App for Notes {
             .fill()
             .child(page.grow())
             .with_children(menu)
+            .with_children(self.asks_to_discard.then(|| discard_question(cx)))
     }
+}
+
+fn discard_question(cx: &ViewCx) -> Element<Msg> {
+    let answers = [
+        (DialogButton::Discard, Msg::Discard),
+        (DialogButton::Cancel, Msg::KeepText),
+    ];
+    cx.focus_on_show("discard-buttons-cancel");
+    dialog(
+        cx,
+        "discard",
+        "Close the editor?",
+        [
+            muted("discard-text", "The text is not saved anywhere and will be lost."),
+            dialog_buttons(cx, "discard-buttons", None, answers),
+        ],
+    )
+    .on_key(|key, _| (key == Key::Escape).then_some(Msg::KeepText))
 }

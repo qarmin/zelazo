@@ -29,6 +29,7 @@ use crate::{
     platform::{MemoryPlatform, Platform},
     task::{Answer, NamedTasks, Task, Ticket, Typed, WindowPicture},
     timer::Timer,
+    window_request::WindowPlacement,
 };
 
 /// An update waiting for the picture of the window.
@@ -81,9 +82,18 @@ pub trait App: 'static {
         None
     }
 
-    /// The main window is about to close, last thing before the process ends: save what has to be saved. Runs
-    /// synchronously; there is no task to wait for.
-    fn on_close(&mut self) {}
+    /// The user asked to close the main window (its close button, Alt+F4): `None` closes it, a message keeps it open
+    /// and says so to `update`, which asks about the changes that are not saved and ends with [`Task::quit`].
+    fn close_requested(&self) -> Option<Self::Msg> {
+        None
+    }
+
+    /// The main window is about to close, last thing before the process ends: save what has to be saved, `window`
+    /// too when the next start should open where this one was. Runs synchronously; there is no task to wait for.
+    /// `window` is `None` without a window (tests, a console).
+    fn on_close(&mut self, window: Option<WindowPlacement>) {
+        let _ = window;
+    }
 
     /// The user asked to close a window besides the main one: the message that says so, or `None` to keep it open.
     fn window_closed(&self, id: WindowId) -> Option<Self::Msg> {
@@ -162,6 +172,8 @@ pub struct Runtime<A: App> {
     zoom: Option<f32>,
     /// What updates asked of the window manager, until the window took them (see [`Task::window`]).
     window_requests: Vec<crate::WindowRequest>,
+    /// Where the main window is, as the shell told last.
+    placement: Option<WindowPlacement>,
     /// A replay feeds the logged messages itself, so the rows in view are not reported again.
     replaying: bool,
     /// The last update returned `Task::keep_view`.
@@ -249,6 +261,7 @@ impl<A: App> Runtime<A> {
             quit: false,
             zoom: None,
             window_requests: Vec::new(),
+            placement: None,
             replaying,
             kept_view: false,
             kept_check: None,

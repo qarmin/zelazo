@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use zelazo_app::{App, Element, Platform, Runtime, Sound, Task, ViewCx, WebUrl};
+use zelazo_app::{App, Element, Platform, Runtime, Sound, Task, ViewCx, WebUrl, WindowPlacement};
 use zelazo_ir::Code;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -10,6 +10,7 @@ enum Msg {
     Resized(u32, u32),
     Zoom(f32),
     Done,
+    AskToSave,
     Open(&'static str),
 }
 
@@ -17,6 +18,8 @@ enum Msg {
 struct Probe {
     sizes: Vec<(u32, u32)>,
     closed: u32,
+    placed: Option<WindowPlacement>,
+    unsaved: bool,
 }
 
 impl App for Probe {
@@ -30,6 +33,10 @@ impl App for Probe {
             }
             Msg::Zoom(factor) => Task::set_zoom(factor),
             Msg::Open(url) => Task::open_url(url),
+            Msg::AskToSave => {
+                self.unsaved = false;
+                Task::quit()
+            }
             Msg::Done => Task::batch([Task::notify("Finished", "All done"), Task::play_sound(Sound::Complete)]),
         }
     }
@@ -42,8 +49,13 @@ impl App for Probe {
         Some(Msg::Resized(width as u32, height as u32))
     }
 
-    fn on_close(&mut self) {
+    fn on_close(&mut self, window: Option<WindowPlacement>) {
         self.closed += 1;
+        self.placed = window;
+    }
+
+    fn close_requested(&self) -> Option<Msg> {
+        self.unsaved.then_some(Msg::AskToSave)
     }
 }
 
@@ -140,4 +152,31 @@ fn only_a_web_or_mail_address_reaches_the_platform_and_another_one_is_reported()
         *recorder.opened.lock().unwrap(),
         [WebUrl::parse("https://example.org").unwrap()]
     );
+}
+
+#[test]
+fn the_application_learns_where_its_window_was_when_it_closes() {
+    let mut runtime = Runtime::with_inline_executor(Probe::default());
+    let placement = WindowPlacement {
+        width: 800,
+        height: 600,
+        position: Some((-20, 40)),
+        maximized: true,
+    };
+    runtime.set_window_placement(placement);
+    assert_eq!(runtime.app().placed, None);
+    runtime.close();
+    assert_eq!(runtime.app().placed, Some(placement));
+}
+
+#[test]
+fn an_application_with_something_unsaved_hears_the_wish_to_close_and_stays_open() {
+    let mut runtime = Runtime::with_inline_executor(Probe {
+        unsaved: true,
+        ..Probe::default()
+    });
+    assert!(!runtime.ask_to_close());
+    assert_eq!(runtime.app().closed, 0);
+    assert!(runtime.take_quit(), "the message settled it and quit");
+    assert!(runtime.ask_to_close(), "nothing is left to ask about");
 }

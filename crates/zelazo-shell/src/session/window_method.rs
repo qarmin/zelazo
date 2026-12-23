@@ -65,6 +65,9 @@ impl<A: App> Session<A> {
         if let Some(fullscreen) = request.pointer("/params/fullscreen").and_then(Value::as_bool) {
             self.fullscreen_requested = Some(fullscreen);
         }
+        if request.pointer("/params/ask_close").and_then(Value::as_bool) == Some(true) {
+            self.close_asked = true;
+        }
         if request.pointer("/params/close").and_then(Value::as_bool) == Some(true) {
             self.close_requested = true;
         }

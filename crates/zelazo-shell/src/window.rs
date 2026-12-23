@@ -31,6 +31,8 @@ mod memory_check;
 mod next_frame;
 mod pacing;
 mod paint;
+mod placement;
+mod requests;
 mod resize;
 mod safe_area;
 mod shell;
@@ -48,6 +50,7 @@ mod web_painter;
 #[cfg(target_family = "wasm")]
 pub use web::run_app_web;
 mod windowing;
+use placement::Screen;
 pub use shell::{Shell, run_app, run_app_in};
 use web_time::Instant;
 use windowing::windowing;
@@ -102,6 +105,7 @@ struct Handler<A: App> {
     /// `Runtime::hold_timers`).
     redraw_pending: bool,
     cursor: Cursor,
+    place: placement::PlaceFollower,
     /// A browser reports a resize from inside a borrow of the canvas, where changing the cursor panics: it waits for the next event.
     cursor_deferred: bool,
     #[cfg(target_family = "wasm")]
@@ -280,6 +284,15 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         }
         let asked = self.session.harness().window();
         self.frame.own_decorations = crate::decorations::own(event_loop, &self.options);
+        let position = if self.options.monitor.is_some() {
+            self.options.position
+        } else {
+            let screens: Vec<_> = event_loop
+                .available_monitors()
+                .map(|monitor| Screen::of(&monitor))
+                .collect();
+            placement::in_sight(self.options.position, asked.0, self.options.unscaled, &screens)
+        };
         let opening = Opening {
             title: &self.options.title,
             size: asked,
@@ -298,7 +311,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                 icon: self.options.icon.as_ref(),
                 app_id: self.options.app_id.as_deref(),
                 min_size: self.options.min_size,
-                position: self.options.position,
+                position,
                 monitor: self
                     .options
                     .monitor
@@ -388,8 +401,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // A quit changes nothing on screen, so no frame would come to see it after the event that asked.
         if self.session.harness_mut().take_quit() {
-            self.session.harness_mut().runtime_mut().close();
-            event_loop.exit();
+            self.close(event_loop);
             return;
         }
         self.apply_window_asks();
@@ -425,9 +437,11 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         self.answer_waiting();
         // A close asked while a frame was painting is answered only now, and nothing may come after it.
         if self.session.close_requested {
-            self.session.harness_mut().runtime_mut().close();
-            event_loop.exit();
+            self.close(event_loop);
             return;
+        }
+        if std::mem::take(&mut self.session.close_asked) {
+            self.close_as_asked(event_loop);
         }
         self.sync_windows(event_loop);
     }

@@ -4,6 +4,7 @@ use super::{App, PictureAnswer, Runtime};
 use crate::{
     log::Source,
     task::{WindowPicture, is_cancelled},
+    window_request::WindowPlacement,
 };
 
 impl<A: App> Runtime<A> {
@@ -53,7 +54,25 @@ impl<A: App> Runtime<A> {
 
     /// The window is closing: gives the application its last word, once (see [`App::on_close`]).
     pub fn close(&mut self) {
-        self.app.on_close();
+        self.app.on_close(self.placement);
+    }
+
+    /// The user asked to close the main window. Returns whether it closes now, which is up to whoever has the window
+    /// (then [`Self::close`]); an application with something to settle first got its message instead (see
+    /// [`App::close_requested`]).
+    pub fn ask_to_close(&mut self) -> bool {
+        match self.app.close_requested() {
+            Some(msg) => {
+                self.send(msg);
+                false
+            }
+            None => true,
+        }
+    }
+
+    /// Where the main window is now, for [`App::on_close`].
+    pub fn set_window_placement(&mut self, placement: WindowPlacement) {
+        self.placement = Some(placement);
     }
 
     /// Whether an update waits for the picture of the current frame (see [`Task::window_picture`]).

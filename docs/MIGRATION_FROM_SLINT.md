@@ -17,7 +17,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | Slint | zelazo |
 |---|---|
 | `.slint` file, `component`, `export component` | A Rust function returning `Element<Msg>`; the application's own widget crate on `zelazo-app` primitives (`krokiet_zelazo/widgets`) |
-| `export component MainWindow inherits Window` and `slint::include_modules!()` | `impl App for Krokiet` (`zelazo_app::App`: `update`, `view`, `init`, `windows`, `window_view`, `window_resized`, `window_focused`, `on_close`) and `zelazo_shell::cli::Common` for the command line |
+| `export component MainWindow inherits Window` and `slint::include_modules!()` | `impl App for Krokiet` (`zelazo_app::App`: `update`, `view`, `init`, `windows`, `window_view`, `window_resized`, `window_focused`, `close_requested`, `on_close`) and `zelazo_shell::cli::Common` for the command line |
 | `in`, `out`, `in-out` property | A field of the application state; there is no property boundary between Rust and the UI |
 | Property binding (`width: parent.width / 2`), two-way binding `<=>`, `pure function` | Computed in `view` or a plain Rust function; a derived value that is expensive is stored by `update`; a subtree that rarely changes goes to `ViewCx::memo` |
 | `callback clicked()` and `ui.on_clicked(...)` | A `Msg` variant; `.on_press(Msg::Clicked)`; with a payload `.on_change(\|value\| Msg::X(value))`, `.on_input`, `.on_toggle`, `.on_select` of the widget builders |
@@ -29,7 +29,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `visible: false` (keeps its space) | There is no `visible`: build nothing and keep a same-size spacer when the layout must not move, or give the node `opacity` 0 (it keeps its space) |
 | `global Foo { in-out property ... }` | Fields of the state, theme tokens (colors, spacing), the `Catalog` (translations); a singleton the whole app reads is `ViewCx` for theme and sizes, the state struct for the rest |
 | `Rc<RefCell<..>>` shared state between callbacks (Krokiet's `Callabler` modules, `Weak<MainWindow>`) | Not needed: `update` owns `&mut self`; shared services are `Arc` handles inside the state |
-| `Window` properties (`title`, `min-width`, `no-frame`, `scale-factor`) | `WindowOptions` (mode resizable, fixed, borderless, fullscreen), `Task::set_title`, `Task::set_zoom(0.5..=3.0)`, `ViewCx::window_size`, `App::window_resized`, `App::on_close` |
+| `Window` properties (`title`, `min-width`, `no-frame`, `scale-factor`) | `WindowOptions` (mode resizable, fixed, borderless, fullscreen), `Task::set_title`, `Task::set_zoom(0.5..=3.0)`, `ViewCx::window_size`, `App::window_resized`, `App::on_close`; `set_minimized`, `set_maximized`, `set_fullscreen`, `set_size`, `set_position` of `slint::Window` are `Task::window(WindowRequest)`, `on_close_requested` is `App::close_requested` |
 | Several windows, `PopupWindow` as a window | `App::windows()` and `window_view(id, cx)`; a popup is a layer, not a window (below) |
 
 ### Background work and time
@@ -160,7 +160,7 @@ A port judged by what the user sees (Krokiet) treats the theme as a file of the 
 | Native menu bar, system palette as values | `menu_bar` is drawn by the app; `ViewCx` has the scheme only | `Os::current()`, `Task::follow_system_theme` |
 | `StyledText` (selectable rich text) | `rich_text` flows words as nodes: no selection across words | none yet (`TODO.md`) |
 | `Image.image-fit` | `Style::fit` on `Element::image` and `Element::video` (`Fill`, `Contain`, `Cover`) | - |
-| Window icon, application id (desktop file), minimum window size, start position | `WindowOptions::{icon (WindowIcon::new(rgba, w, h)), app_id, min_size, position, monitor (index)}` (Wayland `app_id`, X11 class; Wayland ignores `position`) | a tray icon is missing; the window size is saved by `on_close` and restored through the first `window_resized` (`krokiet_zelazo/src/host.rs`) |
+| Window icon, application id (desktop file), minimum window size, start position | `WindowOptions::{icon (WindowIcon::new(rgba, w, h)), app_id, min_size, position, monitor (index)}` (Wayland `app_id`, X11 class; Wayland ignores `position`) | a tray icon is missing; `on_close` gets the size, place and maximized state to save (`WindowPlacement`) |
 | Dragging files out of the window | `Task::start_file_drag` on X11; `DragOutcome::Unsupported` elsewhere (`EXTERNAL_DEPS.md` WI-12) | file clipboard (`Task::copy_files_to_clipboard`, `Task::cut_files_to_clipboard`) |
 | `Flickable` overshoot | `drag_scrolls_elastic` and kinetic glide exist | |
 | Platform file chooser | `FileDialog` (zenity, kdialog, `file-portal` feature, `powershell.exe` on Windows, a directory chooser on Android through `jni-high`) | the portal path was written without a real portal to test against (`TODO.md`, "Verify") |

@@ -113,9 +113,9 @@ impl<Msg: Send + 'static> Task<Msg> {
         }
     }
 
-    /// Asks the window manager to move, resize, minimize or maximize the window, as a title bar or border the
-    /// application draws itself does (see `ViewCx::window_frame`). A move or resize has to start while the pointer
-    /// that pressed the title bar or border is still down.
+    /// Asks something of the main window: its size and place, maximized or full screen, above the others, a mark in the
+    /// taskbar. A move or a resize by the pointer, as a title bar or border the application draws itself starts it (see
+    /// `ViewCx::window_frame`), has to be asked while the pointer that pressed there is still down.
     pub fn window(request: crate::WindowRequest) -> Self {
         Self {
             jobs: Vec::new(),

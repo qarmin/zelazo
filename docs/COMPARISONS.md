@@ -329,6 +329,9 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | clipboard: text, files; the primary selection of X11 and Wayland (selected text pasted by a middle click); native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) |
 | a link that opens the system's browser or mail program (`hyperlink`, `Task::open_url`: only `http`, `https`, `mailto`) | yes |
 | multiple windows, undocking a panel into its own window | yes |
+| the window at run time: size, place, maximized, full screen, above the others, to the front, a mark in the taskbar (`Task::window`) | yes (Wayland allows only size, maximized and full screen) |
+| a question before the window closes (`App::close_requested`) | yes |
+| the size and place of the window for the next start (`WindowPlacement` of `App::on_close`), left out when its monitor is gone | yes (no place on Wayland) |
 | accessibility (AccessKit): roles, names, states, actions, per window; off at run time | yes (`accessibility` feature, off by default) |
 
 #### Themes, translations, tooling

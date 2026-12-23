@@ -11,7 +11,7 @@ use zelazo_test::Harness;
 
 #[cfg(target_os = "android")]
 use super::soft_text;
-use super::{Handler, ShellEvent, idle_trim, memory_check, pacing, visibility};
+use super::{Handler, ShellEvent, idle_trim, memory_check, pacing, placement, visibility};
 use crate::{
     control,
     options::{Renderer, ShellError, WindowOptions},
@@ -196,6 +196,7 @@ impl Shell {
             stale: true,
             redraw_pending: false,
             cursor: Cursor::Arrow,
+            place: placement::PlaceFollower::default(),
             cursor_deferred: false,
             #[cfg(target_family = "wasm")]
             web_input: None,
