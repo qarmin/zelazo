@@ -541,6 +541,11 @@ impl Shell {
         }
         #[cfg(feature = "glow")]
         zelazo_gpu::gl::set_program_cache(options.gl_program_cache.directory());
+        let mut font_sources = options.fonts.clone();
+        font_sources.extend(crate::fonts::sources_from_env(
+            std::env::var_os(crate::fonts::FONTS_ENV).as_deref(),
+        ));
+        crate::fonts::load(session.harness_mut(), &font_sources);
         #[cfg(feature = "system-fonts")]
         {
             let system_fonts = std::env::var("ZELAZO_SYSTEM_FONTS");
