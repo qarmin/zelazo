@@ -212,7 +212,7 @@ impl State {
                     || {
                         row_wrap(
                             cx,
-                            "wg-collapse-body",
+                            "wg-collapse-row",
                             Space::Sm,
                             [
                                 muted("wg-collapse-text", "It's a Spinner"),
