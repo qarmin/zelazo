@@ -206,3 +206,26 @@ fn steps_wider_than_their_window_give_up_their_names_and_not_their_numbers() {
     }
     h.assert_clean();
 }
+
+#[test]
+fn a_stepper_in_a_narrow_row_names_only_the_step_the_user_is_at() {
+    let names = |width: u32| {
+        let window = Window {
+            step: 1,
+            ..Window::default()
+        };
+        let mut h = Harness::new(window).size(width, 300);
+        let tree = h.tree().unwrap();
+        let labels = ["import-0", "import-1", "import-2"];
+        let shown = labels.map(|step| h.text(format!("{step}-label").as_str()));
+        let named = labels.map(|step| {
+            let node = tree.nodes.iter().find(|node| node.key.as_str() == step).unwrap();
+            node.name.clone().unwrap()
+        });
+        assert_eq!(named, STEPS, "the names stay for a screen reader");
+        assert!(h.rect("import").unwrap().right() <= width as f32);
+        shown
+    };
+    assert_eq!(names(420), STEPS.map(|name| Some(name.to_owned())));
+    assert_eq!(names(240), [None, Some("Columns".to_owned()), None]);
+}

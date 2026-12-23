@@ -5,7 +5,7 @@ use std::sync::Arc;
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
     Align, Cursor, Dimension, EventKind, Justify, LayoutStyle, NodeKey, Polyline, Position, Role, State, Style,
-    tokens::{color, radius},
+    tokens::{color, radius, typography},
 };
 
 use crate::style::{boxed, colored, px, token, veiled};
@@ -25,7 +25,8 @@ enum Progress {
 
 /// The `steps` of a process side by side, a line between them that is filled as far as the user came: the ones before
 /// `current` have a check and pressing step `i` of them goes back with `map(i)`; the rest cannot be pressed. A
-/// `current` past the last step shows the whole process as done. In a narrow row the names end in an ellipsis.
+/// `current` past the last step shows the whole process as done. A row too narrow for
+/// every name shows only that of the current step, which ends in an ellipsis when even that has no room.
 pub fn stepper<Msg: 'static>(
     cx: &ViewCx,
     key: &str,
@@ -37,6 +38,7 @@ pub fn stepper<Msg: 'static>(
     let steps: Vec<String> = steps.into_iter().map(Into::into).collect();
     let map = Arc::new(map);
     let count = steps.len();
+    let all_named = fits(cx, key, &steps);
     let mut children = Vec::with_capacity(count * 2);
     for (index, title) in steps.into_iter().enumerate() {
         if index > 0 {
@@ -47,8 +49,9 @@ pub fn stepper<Msg: 'static>(
             std::cmp::Ordering::Equal => Progress::Here,
             std::cmp::Ordering::Greater => Progress::Ahead,
         };
-        let step =
-            step(cx, key, index, title, progress).map_node(|node| node.described(format!("{} / {count}", index + 1)));
+        let named = all_named || progress == Progress::Here;
+        let step = step(cx, key, index, (title, named), progress)
+            .map_node(|node| node.described(format!("{} / {count}", index + 1)));
         let map = Arc::clone(&map);
         children.push(if progress == Progress::Done {
             step.cursor(Cursor::Pointer)
@@ -68,6 +71,24 @@ pub fn stepper<Msg: 'static>(
         .with_children(children)
 }
 
+/// Whether the row has room for the name of every step; yes before the first layout and without a text engine.
+fn fits(cx: &ViewCx, key: &str, steps: &[String]) -> bool {
+    let Some(room) = cx.size(key).map(|size| size.width) else {
+        return true;
+    };
+    let gap = cx.space(Space::Sm);
+    let names = steps.iter().map(|title| {
+        let offsets = cx.caret_offsets(title, typography::BODY);
+        offsets
+            .and_then(|offsets| offsets.last().copied())
+            .unwrap_or(0.0)
+            .ceil()
+    });
+    let step_and_line = DISC + gap + LINE_LEAST + 2.0 * gap;
+    let needed: f32 = names.map(|name| name + step_and_line).sum();
+    needed - LINE_LEAST - 2.0 * gap <= room
+}
+
 fn line<Msg>(key: &str, index: usize, passed: bool) -> Element<Msg> {
     let mut layout = LayoutStyle {
         size: px(LINE_LEAST, LINE_HEIGHT),
@@ -85,7 +106,7 @@ fn line<Msg>(key: &str, index: usize, passed: bool) -> Element<Msg> {
         ))
 }
 
-fn step<Msg>(cx: &ViewCx, key: &str, index: usize, title: String, progress: Progress) -> Element<Msg> {
+fn step<Msg>(cx: &ViewCx, key: &str, index: usize, (title, named): (String, bool), progress: Progress) -> Element<Msg> {
     let key = NodeKey::formatted(format_args!("{key}-{index}"));
     let mut style = veiled(cx);
     if progress != Progress::Done {
@@ -120,7 +141,7 @@ fn step<Msg>(cx: &ViewCx, key: &str, index: usize, title: String, progress: Prog
     .layout(layout)
     .style(style)
     .child(disc(&key, index, progress))
-    .child(Element::text(NodeKey::joined(key.as_str(), "-label"), title).ellipsis())
+    .with_children(named.then(|| Element::text(NodeKey::joined(key.as_str(), "-label"), title).ellipsis()))
 }
 
 /// The number of a step in a circle, or a check once it is done.
@@ -139,7 +160,7 @@ fn disc<Msg>(key: &NodeKey, index: usize, progress: Progress) -> Element<Msg> {
         check(key)
     } else {
         Element::text(NodeKey::joined(key.as_str(), "-number"), (index + 1).to_string()).style(Style {
-            typography: Some(token(zelazo_ir::tokens::typography::CAPTION)),
+            typography: Some(token(typography::CAPTION)),
             ..Style::default()
         })
     };
