@@ -27,6 +27,8 @@ pub struct TextArea<'a> {
     invalid: bool,
     read_only: bool,
     max_chars: u32,
+    align: TextAlign,
+    vertical_align: TextAlign,
     look: Option<FieldLook>,
 }
 
@@ -41,6 +43,8 @@ pub fn text_area<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, valu
         invalid: false,
         read_only: false,
         max_chars: 0,
+        align: TextAlign::Start,
+        vertical_align: TextAlign::Start,
         look: None,
     }
 }
@@ -79,6 +83,20 @@ impl TextArea<'_> {
     #[must_use]
     pub fn max_chars(mut self, max: u32) -> Self {
         self.max_chars = max;
+        self
+    }
+
+    /// Where each line of the text stands in the width of the area.
+    #[must_use]
+    pub fn align(mut self, align: TextAlign) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Where a text lower than the area stands in it; a longer one starts at the top and scrolls as usual.
+    #[must_use]
+    pub fn vertical_align(mut self, align: TextAlign) -> Self {
+        self.vertical_align = align;
         self
     }
 
@@ -128,7 +146,7 @@ impl TextArea<'_> {
                 typography: Some(look.typography.clone()),
                 ..Style::default()
             }
-            .text_align(TextAlign::Start)
+            .text_align(self.align)
             .text_vertical(TextAlign::Start)
             .text_overflow(TextOverflow::Wrap)
         };
@@ -214,7 +232,9 @@ impl TextArea<'_> {
             })
         };
         let mut children: Vec<Element<Msg>> = selection.into_iter().map(|mark| fill(mark, &look.selection)).collect();
+        children.extend(self.room(TextAlign::Start));
         children.push(text);
+        children.extend(self.room(TextAlign::End));
         children.extend(
             (caret.into_iter().zip([popup])).map(|(mark, popup)| fill(mark, look.caret_color()).with_children(popup)),
         );
@@ -246,17 +266,54 @@ impl TextArea<'_> {
         }
     }
 
+    /// What takes the free room over or under a text that does not start at the top.
+    fn room<Msg>(&self, side: TextAlign) -> Option<Element<Msg>> {
+        let align = self.vertical_align;
+        let taken = align == TextAlign::Center || (align == TextAlign::End && side == TextAlign::Start);
+        let name = if side == TextAlign::Start { "-above" } else { "-below" };
+        taken.then(|| Element::container(NodeKey::joined(self.key, name)).grow())
+    }
+
+    /// How far under the top padding a text of this height starts.
+    fn room_above(&self, look: &FieldLook, text: f32) -> f32 {
+        let share = match self.vertical_align {
+            TextAlign::Start => return 0.0,
+            TextAlign::Center => 0.5,
+            TextAlign::End => 1.0,
+        };
+        let height = self.cx.viewport(self.key).map_or(look.height, |size| size.height);
+        ((height - look.padding.top - look.padding.bottom - text) * share).max(0.0)
+    }
+
     /// The caret and the selection of a focused area, one box per line the selection crosses; nothing without a
     /// text engine.
     fn marks(&self, shown: &Shown, look: &FieldLook, (width, line_height): (f32, f32)) -> Vec<Mark> {
-        let Some(places) = self.cx.wrapped_carets(&shown.text, look.typography.as_str(), width) else {
+        // Before anything is typed the caret stands at the placeholder.
+        let text = match &self.placeholder {
+            Some(placeholder) if shown.text.is_empty() => placeholder,
+            _ => &shown.text,
+        };
+        let Some(places) = self
+            .cx
+            .wrapped_carets(text, look.typography.as_str(), width, self.align)
+        else {
             return Vec::new();
         };
         let place = |byte: usize| {
             let index = byte_to_char(&shown.text, byte).min(places.len().saturating_sub(1));
             places.get(index).copied().unwrap_or((0.0, 0))
         };
-        let top = |line: u32| line as f32 * line_height;
+        let above = self.room_above(
+            look,
+            (places.last().map_or(0, |place| place.1) + 1) as f32 * line_height,
+        );
+        let top = |line: u32| above + line as f32 * line_height;
+        // The start of a line, and its end where the line is aligned away from it.
+        let left = |line: u32| places.iter().find(|place| place.1 == line).map_or(0.0, |place| place.0);
+        let right = |line: u32| match self.align {
+            TextAlign::Center => width - left(line),
+            TextAlign::Start | TextAlign::End => width,
+        };
         let (caret, anchor) = (place(shown.caret), place(shown.anchor));
         let mut marks = Vec::new();
         if shown.caret != shown.anchor {
@@ -266,8 +323,8 @@ impl TextArea<'_> {
                 (anchor, caret)
             };
             for line in from.1..=to.1 {
-                let start = if line == from.1 { from.0 } else { 0.0 };
-                let end = if line == to.1 { to.0 } else { width };
+                let start = if line == from.1 { from.0 } else { left(line) };
+                let end = if line == to.1 { to.0 } else { right(line) };
                 marks.push(Mark {
                     name: format!("selection-{line}"),
                     x: start,

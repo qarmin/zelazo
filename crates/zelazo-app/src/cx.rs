@@ -7,7 +7,7 @@ use std::{
 };
 
 use rustc_hash::FxHashSet;
-use zelazo_ir::{InputMode, NodeKey};
+use zelazo_ir::{InputMode, NodeKey, TextAlign};
 use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
 mod direction;
@@ -78,7 +78,13 @@ pub trait TextMetrics: Send + Sync {
 
     /// Where a caret stands in `text` wrapped at `width`: `chars + 1` places, each `(x, line)`. `None` from metrics
     /// that cannot wrap.
-    fn wrapped_carets(&self, _text: &str, _typography: &Typography, _width: f32) -> Option<Arc<[(f32, u32)]>> {
+    fn wrapped_carets(
+        &self,
+        _text: &str,
+        _typography: &Typography,
+        _width: f32,
+        _align: TextAlign,
+    ) -> Option<Arc<[(f32, u32)]>> {
         None
     }
 }

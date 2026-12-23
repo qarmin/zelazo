@@ -13,7 +13,7 @@ use zelazo_theme::{TextAdvances, Typography};
 
 use crate::{
     cache::TextCache,
-    carets::{boundaries, line_steps},
+    carets::{boundaries, line_steps, share},
     fonts::{EMBEDDED, family_css, map_generic_families},
     ink::GlyphBoxes,
     pixel::{break_lines, collect_pixel, content_widths},
@@ -322,11 +322,6 @@ impl TextEngine {
         if !aligned {
             return shaped;
         }
-        let share = |align: TextAlign| match align {
-            TextAlign::Start => 0.0,
-            TextAlign::Center => 0.5,
-            TextAlign::End => 1.0,
-        };
         // Right to left, a line starts at the right edge.
         let across_share = |align: TextAlign| if rtl { 1.0 - share(align) } else { share(align) };
         // Whole pixels, so glyphs stand on the pixel grid they were hinted and measured for.

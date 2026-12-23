@@ -1,6 +1,6 @@
 //! `TextAdvances::Pixel`: glyph advances and kerning rounded to whole pixels on their own, as Chrome on Linux sets text.
 
-use zelazo_ir::Token;
+use zelazo_ir::{TextAlign, Token};
 use zelazo_text::{ShapedText, TextEngine};
 use zelazo_theme::{TextAdvances, Theme, Typography};
 
@@ -166,7 +166,7 @@ fn carets_stand_where_the_glyphs_do() {
     let width = 160.0;
     let wrapped = engine.shape(PARAGRAPH, &typography, Some(width));
     assert!(wrapped.lines.len() > 3);
-    let places = engine.wrapped_carets(PARAGRAPH, &typography, width);
+    let places = engine.wrapped_carets(PARAGRAPH, &typography, width, TextAlign::Start);
     for run in &wrapped.runs {
         for glyph in &run.glyphs {
             let char_index = PARAGRAPH
@@ -203,7 +203,7 @@ fn hard_line_breaks_give_the_same_lines_as_fractional_advances() {
         assert_eq!(ranges(&rounded), ranges(&fractional), "{width:?}");
         assert_eq!(rounded.height, fractional.height);
     }
-    let places = engine.wrapped_carets(text, &body(TextAdvances::Pixel, 0.0), 1000.0);
+    let places = engine.wrapped_carets(text, &body(TextAdvances::Pixel, 0.0), 1000.0, TextAlign::Start);
     assert_eq!(places.last().map(|place| (place.x, place.line)), Some((0.0, 2)));
 }
 

@@ -28,8 +28,16 @@ impl TextMetrics for EngineMetrics {
         self.0.with(|engine| engine.caret_offsets(text, typography))
     }
 
-    fn wrapped_carets(&self, text: &str, typography: &Typography, width: f32) -> Option<Arc<[(f32, u32)]>> {
-        let places = self.0.with(|engine| engine.wrapped_carets(text, typography, width));
+    fn wrapped_carets(
+        &self,
+        text: &str,
+        typography: &Typography,
+        width: f32,
+        align: zelazo_ir::TextAlign,
+    ) -> Option<Arc<[(f32, u32)]>> {
+        let places = self
+            .0
+            .with(|engine| engine.wrapped_carets(text, typography, width, align));
         Some(places.into_iter().map(|place| (place.x, place.line)).collect())
     }
 }

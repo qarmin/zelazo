@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use parley::{Alignment, AlignmentOptions, Layout, Line};
+use zelazo_ir::{TextAlign, TextPlacement};
 use zelazo_theme::{TextAdvances, Typography};
 
 use crate::{
@@ -45,6 +46,15 @@ fn fractional_steps(line: &Line<'_, ()>) -> Vec<Step> {
         .collect()
 }
 
+/// How much of the free room is before the text.
+pub(crate) fn share(align: TextAlign) -> f32 {
+    match align {
+        TextAlign::Start => 0.0,
+        TextAlign::Center => 0.5,
+        TextAlign::End => 1.0,
+    }
+}
+
 /// A place between two chars of wrapped text: across from the left edge of its line, and the line (0 is the first).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CaretPlace {
@@ -54,8 +64,33 @@ pub struct CaretPlace {
 
 impl TextEngine {
     /// `chars + 1` places of `text` wrapped at `width` (hard line breaks start a line too). Chars that shape into
-    /// one cluster share its advance evenly, as in [`TextEngine::caret_offsets`].
-    pub fn wrapped_carets(&mut self, text: &str, typography: &Typography, width: f32) -> Vec<CaretPlace> {
+    /// one cluster share its advance evenly, as in [`TextEngine::caret_offsets`]. The lines are aligned in the width as
+    /// `shape_placed` aligns them.
+    pub fn wrapped_carets(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        width: f32,
+        align: TextAlign,
+    ) -> Vec<CaretPlace> {
+        let mut places = self.unaligned_carets(text, typography, width);
+        if align == TextAlign::Start {
+            return places;
+        }
+        let placement = TextPlacement {
+            align,
+            ..TextPlacement::default()
+        };
+        let shaped = self.shape_placed(text, typography, (width, 0.0, None), placement);
+        // The line after a last line break has a caret, but no text to be shaped.
+        let empty = (width * share(align)).round();
+        for place in &mut places {
+            place.x += shaped.lines.get(place.line as usize).map_or(empty, |line| line.x);
+        }
+        places
+    }
+
+    fn unaligned_carets(&mut self, text: &str, typography: &Typography, width: f32) -> Vec<CaretPlace> {
         let style = StyleKey::of(typography);
         let layout = &mut self.built(text, &style, typography).layout;
         let width = width.max(1.0);
@@ -174,13 +209,13 @@ mod tests {
         let typography = body();
         let one_line = engine.caret_offsets("hello world", &typography);
         let width = one_line[6] + 2.0;
-        let places = engine.wrapped_carets("hello world", &typography, width);
+        let places = engine.wrapped_carets("hello world", &typography, width, TextAlign::Start);
         assert_eq!(places.len(), 12);
         assert_eq!(places[0], CaretPlace { x: 0.0, line: 0 });
         assert_eq!(places[6], CaretPlace { x: 0.0, line: 1 }, "before the w");
         assert!((places[11].x - (one_line[11] - one_line[6])).abs() < 0.5);
         assert_eq!(places[11].line, 1);
-        let wide = engine.wrapped_carets("hello world", &typography, 1000.0);
+        let wide = engine.wrapped_carets("hello world", &typography, 1000.0, TextAlign::Start);
         assert!(wide.iter().all(|place| place.line == 0));
     }
 
@@ -188,11 +223,40 @@ mod tests {
     fn a_line_break_starts_a_line_and_a_final_one_puts_the_caret_below() {
         let mut engine = TextEngine::new();
         let typography = body();
-        let places = engine.wrapped_carets("ab\ncd\n", &typography, 1000.0);
+        let places = engine.wrapped_carets("ab\ncd\n", &typography, 1000.0, TextAlign::Start);
         assert_eq!(places.len(), 7);
         assert_eq!(places[3], CaretPlace { x: 0.0, line: 1 }, "before the c");
         assert_eq!(places[2].line, 0, "before the break");
         assert_eq!(places[6], CaretPlace { x: 0.0, line: 2 });
-        assert_eq!(engine.wrapped_carets("", &typography, 100.0), [CaretPlace::default()]);
+        assert_eq!(
+            engine.wrapped_carets("", &typography, 100.0, TextAlign::Start),
+            [CaretPlace::default()]
+        );
+    }
+
+    #[test]
+    fn carets_of_aligned_lines_stand_where_the_lines_are_painted() {
+        let (mut engine, typography) = (TextEngine::new(), body());
+        let text = "one two\nx\n";
+        let start = engine.wrapped_carets(text, &typography, 200.0, TextAlign::Start);
+        for (align, share) in [(TextAlign::Center, 0.5), (TextAlign::End, 1.0)] {
+            let placement = TextPlacement {
+                align,
+                ..TextPlacement::default()
+            };
+            let painted = engine.shape_placed(text, &typography, (200.0, 0.0, None), placement);
+            let places = engine.wrapped_carets(text, &typography, 200.0, align);
+            for (place, unaligned) in places.iter().zip(&start) {
+                let shift = painted
+                    .lines
+                    .get(place.line as usize)
+                    .map_or(200.0 * share, |line| line.x);
+                assert!((place.x - unaligned.x - shift).abs() < 0.01, "{align:?} {place:?}");
+            }
+            assert_eq!(
+                places.last().map(|place| (place.x, place.line)),
+                Some((200.0 * share, 2))
+            );
+        }
     }
 }

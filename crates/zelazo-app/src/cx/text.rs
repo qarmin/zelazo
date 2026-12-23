@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use zelazo_ir::{InputMode, NodeKey, Token};
+use zelazo_ir::{InputMode, NodeKey, TextAlign, Token};
 
 use super::{Focused, TextMetrics, ViewCx};
 use crate::ui::TextCursor;
@@ -94,11 +94,17 @@ impl ViewCx {
         Some(metrics.caret_offsets(text, &typography))
     }
 
-    /// Where a caret stands in `text` wrapped at `width` as a text node of that width paints it: `chars + 1`
+    /// Where a caret stands in `text` wrapped at `width` as a text node of that width and alignment paints it: `chars + 1`
     /// places `(x, line)`. `None` without a text engine or with no such typography token.
-    pub fn wrapped_carets(&self, text: &str, typography: &str, width: f32) -> Option<Arc<[(f32, u32)]>> {
+    pub fn wrapped_carets(
+        &self,
+        text: &str,
+        typography: &str,
+        width: f32,
+        align: TextAlign,
+    ) -> Option<Arc<[(f32, u32)]>> {
         let metrics = self.text_metrics.as_ref()?;
         let typography = self.theme.typography(&Token::from(typography)).ok()?;
-        metrics.wrapped_carets(text, &typography, width)
+        metrics.wrapped_carets(text, &typography, width, align)
     }
 }

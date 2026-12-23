@@ -52,6 +52,8 @@ impl HarnessCore {
         let Some((text_key, token, _)) = pointer::first_text(field) else {
             return Ok(None);
         };
+        let placement = field.find(&text_key).and_then(|text| text.style.effects.text);
+        let align = placement.unwrap_or_default().align;
         let Ok(typography) = self.runtime.theme().typography(&token) else {
             return Ok(None);
         };
@@ -60,7 +62,7 @@ impl HarnessCore {
         };
         let places = self
             .text
-            .with(|engine| engine.wrapped_carets(&value, &typography, rect.width))
+            .with(|engine| engine.wrapped_carets(&value, &typography, rect.width, align))
             .into_iter()
             .map(|place| (place.x, place.line))
             .collect();

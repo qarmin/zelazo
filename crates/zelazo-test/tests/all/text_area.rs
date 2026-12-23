@@ -2,7 +2,7 @@
 //! lines with Up, Down and a click, and a long note scrolls with the caret.
 
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::{Dimension, Size};
+use zelazo_ir::{Dimension, Size, TextAlign};
 use zelazo_test::{Harness, KeyOutcome, Selector};
 use zelazo_widgets::{ElementExt, text_area};
 
@@ -99,4 +99,71 @@ fn a_long_note_scrolls_with_its_caret() {
     assert!(caret.bottom() <= area.bottom() + 0.5, "{caret:?} in {area:?}");
     assert!(caret.y >= area.y, "{caret:?} in {area:?}");
     h.assert_clean();
+}
+
+struct Verse {
+    text: String,
+    align: TextAlign,
+    vertical: TextAlign,
+}
+
+impl App for Verse {
+    type Msg = String;
+
+    fn update(&mut self, text: String) -> Task<String> {
+        self.text = text;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<String> {
+        let area = text_area(cx, "verse", "Verse", &self.text)
+            .placeholder("Nothing yet")
+            .align(self.align)
+            .vertical_align(self.vertical);
+        Element::container("page").child(area.build().on_input(|text| text).width(240.0).height(160.0))
+    }
+}
+
+#[test]
+fn an_aligned_area_has_its_caret_where_its_lines_are_and_a_press_finds_them() {
+    for (align, vertical) in [
+        (TextAlign::Center, TextAlign::Center),
+        (TextAlign::End, TextAlign::End),
+        (TextAlign::Start, TextAlign::Center),
+    ] {
+        let mut h = Harness::new(Verse {
+            text: String::new(),
+            align,
+            vertical,
+        })
+        .size(300, 200);
+        h.focus("verse").unwrap();
+        h.assert_clean();
+        h.type_text("verse", "one").unwrap();
+        h.key(Key::Enter).unwrap();
+        h.type_text("verse", "a longer line").unwrap();
+        let (area, text) = (h.rect("verse").unwrap(), h.rect("verse-text").unwrap());
+        let over = text.y - area.y;
+        let under = area.bottom() - text.bottom();
+        match vertical {
+            TextAlign::Center => assert!((over - under).abs() < 1.5, "{over} {under}"),
+            _ => assert!(over > under + 50.0, "{over} {under}"),
+        }
+        let caret = h.rect("verse-caret").unwrap();
+        assert!((caret.bottom() - text.bottom()).abs() < 1.0, "{caret:?} in {text:?}");
+        let ends = match align {
+            TextAlign::End => text.x + text.width,
+            _ => caret.x,
+        };
+        assert!((caret.x - ends).abs() < 2.0, "{caret:?} in {text:?}");
+        h.key(Key::Up).unwrap();
+        h.key(Key::Home).unwrap();
+        h.press_key(Key::Home, Modifiers::CTRL).unwrap();
+        let first = h.rect("verse-caret").unwrap();
+        h.click(Selector::Point(first.x + 1.0, first.y + 4.0)).unwrap();
+        h.type_text("verse", ">").unwrap();
+        assert_eq!(h.app().text, ">one\na longer line", "{align:?}");
+        h.press_key(Key::Char('a'), Modifiers::CTRL).unwrap();
+        h.assert_clean();
+    }
 }
