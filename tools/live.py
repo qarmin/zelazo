@@ -41,10 +41,14 @@ def node(call: Call, key: str) -> Node:
     return found
 
 
-def settled(call: Call, quiet: float) -> dict[str, Any]:
-    """The window counters once they have not changed for `quiet` seconds."""
+def settled(call: Call, quiet: float, timeout: float = 15.0) -> dict[str, Any]:
+    """The window counters once they have not changed for `quiet` seconds; a window that never rests (a spinner on
+    screen, unless the application runs with `--still`) fails the check instead of hanging it."""
     last, since = call("window"), time.time()
+    deadline = since + timeout
     while time.time() - since < quiet:
+        if time.time() > deadline:
+            fail(f"the window still drew new frames after {timeout} seconds")
         time.sleep(0.05)
         now = call("window")
         if now != last:

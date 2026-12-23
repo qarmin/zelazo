@@ -165,6 +165,20 @@ class Driver:
             fail(f"window with next_frame answered before the frame of the overlay ({lit} frames, {shown} before)")
         print("ok     window next_frame answers at once when idle and after the frame a request asks for")
 
+    def check_primary_selection(self) -> None:
+        """The amount selected by a double click, put into the name by the middle button."""
+        self.click(self.rect("pages-tab-0"))
+        wait(lambda: live.find_node(self.call, "amount-text") is not None, "the controls page")
+        amount = self.rect("amount-text")
+        aim = ["xdotool", "mousemove", "--window", self.window_id]
+        subprocess.check_call([*aim, *self.at(amount, 3, 5), "click", "--repeat", "2", "--delay", "50", "1"])
+        subprocess.check_call([*aim, *self.at(self.rect("name"), 14, 8), "click", "2"])
+        wait(
+            lambda: live.node(self.call, "name")["state"]["value"]["text"] == "12",
+            "the selected amount in the name field",
+        )
+        print("ok     text selected in one field is pasted into another by the middle button")
+
     def check_dropdown(self) -> None:
         self.click(self.rect("fruit-trigger"))
         wait(lambda: live.find_node(self.call, "fruit-list") is not None, "the dropdown to open")
@@ -173,7 +187,7 @@ class Driver:
 
 
 def main(binary: str, work: str) -> None:
-    process, call = live.launch(binary, work, "gallery", [])
+    process, call = live.launch(binary, work, "gallery", ["--still"])
     try:
         driver = Driver(call, work)
         driver.focus_window()
@@ -181,6 +195,7 @@ def main(binary: str, work: str) -> None:
         driver.check_dock_drag()
         driver.check_fade()
         driver.check_next_frame()
+        driver.check_primary_selection()
         driver.check_dropdown()
     finally:
         live.stop(process)
