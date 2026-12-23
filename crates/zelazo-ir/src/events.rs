@@ -48,6 +48,8 @@ pub enum EventKind {
     Pinch,
     /// The rows a virtual list shows changed (scrolled or resized): the first and one past the last visible row.
     Visible,
+    /// The node came into view, or went out of it again.
+    InView,
     /// The middle button went down on the node or inside it, with the position.
     MiddlePress,
     /// The back or forward side button of a mouse went down on the node or inside it, with the position.
@@ -66,7 +68,7 @@ pub enum EventKind {
 }
 
 impl EventKind {
-    const ALL: [Self; 29] = [
+    const ALL: [Self; 30] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -90,6 +92,7 @@ impl EventKind {
         Self::Files,
         Self::Pinch,
         Self::Visible,
+        Self::InView,
         Self::MiddlePress,
         Self::NavPress,
         Self::TextMenu,
@@ -124,8 +127,8 @@ impl EventKinds {
 
     /// Whether the node itself answers the pointer or the focus: it listens for anything but shortcuts, which are
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
-    /// dropped on it, which come from another application, pinches, which take two fingers, and a number set from
-    /// outside.
+    /// dropped on it, which come from another application, pinches, which take two fingers, a number set from
+    /// outside, and what it shows or whether it shows.
     pub const fn interactive(self) -> bool {
         self.0
             & !(EventKind::Shortcut.bit()
@@ -135,6 +138,7 @@ impl EventKinds {
                 | EventKind::WheelZoom.bit()
                 | EventKind::DragScroll.bit()
                 | EventKind::Visible.bit()
+                | EventKind::InView.bit()
                 | EventKind::SetValue.bit())
             != 0
     }

@@ -409,3 +409,27 @@ fn the_selected_planet_is_copied_as_cells_and_as_text() {
     assert!(html.contains("<td>Planet 000002</td><td>119</td>"), "{html}");
     h.assert_clean();
 }
+
+#[test]
+fn the_feed_loads_its_next_entries_before_its_end_is_reached() {
+    let mut h = Harness::new(still()).size(860, 900);
+    let marks = PAGES.iter().position(|title| *title == "Marks").unwrap();
+    h.send(Msg::Page(marks));
+    h.tree().unwrap();
+    h.advance(1000);
+    let first = h.app().marks.feed.entries;
+    let feed = h.rect("feed-box").unwrap();
+    h.scroll("gallery-scroll", 0.0, feed.y - 200.0).unwrap();
+    h.tree().unwrap();
+    h.advance(1000);
+    assert_eq!(
+        h.app().marks.feed.entries,
+        first,
+        "the box is in view, its end is not near"
+    );
+    h.scroll("feed", 0.0, 30.0).unwrap();
+    h.tree().unwrap();
+    h.advance(1000);
+    assert_eq!(h.app().marks.feed.entries, first * 2);
+    h.assert_clean();
+}

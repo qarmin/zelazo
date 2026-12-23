@@ -2,6 +2,7 @@ mod borrowed_focus;
 mod driven;
 mod frame;
 mod host;
+mod in_view;
 mod input;
 mod pump;
 mod theme;
@@ -12,6 +13,7 @@ mod windows;
 use std::{collections::VecDeque, fmt::Debug, sync::Arc};
 
 pub use driven::{AnyMsg, Driven};
+pub(crate) use in_view::ToldInView;
 pub use windows::WindowSpec;
 use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
 use zelazo_theme::{Theme, ThemeChoice};
@@ -313,6 +315,7 @@ impl<A: App> Runtime<A> {
             self.rebuild();
         }
         self.replaying = false;
+        self.note_replayed_views();
     }
 
     /// Counts the themes this runtime has been given: layout that depends on the theme is only reused while it stays.

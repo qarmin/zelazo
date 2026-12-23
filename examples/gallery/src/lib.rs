@@ -6,6 +6,7 @@ mod controls_page;
 mod countries;
 mod data_page;
 mod dock_page;
+mod feed;
 mod fit;
 mod grid_page;
 mod layout_page;
@@ -19,6 +20,7 @@ pub use cli::{USAGE, run, still};
 pub use data_page::Folder;
 use data_page::OPEN_FOLDER;
 use dock_page::{first_dock, menus};
+pub use feed::{Feed, FeedMsg};
 pub use grid_page::{GridInput, GridState};
 pub use marks_page::{MarkMsg, Marks};
 use zelazo_app::{App, Element, Haptic, Space, Task, ViewCx, WindowSpec};
@@ -368,7 +370,7 @@ impl App for Gallery {
             }
             Msg::Zoom(input) => self.zoom.apply(input),
             Msg::Grid(input) => self.grid.apply(input),
-            Msg::Mark(msg) => self.marks.update(msg),
+            Msg::Mark(msg) => return self.marks.update(msg),
             Msg::OpenPalette => self.palette.open(),
             Msg::Shortcuts(shown) => self.shortcuts_shown = shown,
             Msg::Palette(input) => {

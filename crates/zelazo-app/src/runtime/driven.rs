@@ -51,6 +51,7 @@ pub trait Driven {
     fn viewports_ask_for_a_view(&self, viewports: &LaidSizes) -> bool;
     fn set_viewports(&mut self, viewports: LaidSizes) -> bool;
     fn measured(&self) -> Vec<NodeKey>;
+    fn tell_in_view(&mut self, seen: Vec<(NodeKey, bool)>) -> bool;
     fn laid_reads(&self) -> LaidReads;
     fn pictures_read(&self) -> Vec<String>;
     fn set_picture_sizes(&mut self, sizes: std::collections::BTreeMap<String, (u32, u32)>) -> bool;
@@ -210,6 +211,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn measured(&self) -> Vec<NodeKey> {
         Self::measured(self)
+    }
+
+    fn tell_in_view(&mut self, seen: Vec<(NodeKey, bool)>) -> bool {
+        Self::tell_in_view(self, seen)
     }
 
     fn laid_reads(&self) -> LaidReads {

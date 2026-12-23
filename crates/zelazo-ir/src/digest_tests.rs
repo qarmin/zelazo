@@ -41,6 +41,7 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.forward_focus = Some(Box::new("n".into()))),
         with(&|node| node.keeps_focus = true),
         with(&|node| node.hold_ms = std::num::NonZeroU32::new(800)),
+        with(&|node| node.view_margin = 200),
         with(&|node| node.placement = crate::Placement::KeptInWindow),
         with(&|node| node.placement = crate::Placement::Anchored(crate::Anchor::default())),
         with(&|node| node.placement = crate::Placement::Anchored(crate::Anchor::default().fit())),

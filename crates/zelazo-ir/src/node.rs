@@ -157,6 +157,9 @@ pub struct Node {
     /// How this node scrolls to a node in it that gets the keyboard focus while hidden.
     #[serde(default, skip_serializing_if = "is_default")]
     pub reveal_focus: crate::RevealFocus,
+    /// How far from being in sight this node counts as in view already, in layout units (`EventKind::InView`).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub view_margin: u16,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Self>,
 }
@@ -187,6 +190,7 @@ impl Node {
             capitalize: Capitalize::None,
             pan: crate::Pan::Off,
             reveal_focus: crate::RevealFocus::Off,
+            view_margin: 0,
             children: Vec::new(),
         }
     }

@@ -165,6 +165,7 @@ impl Node {
             capitalize,
             pan,
             reveal_focus,
+            view_margin,
             children,
         } = self;
         *key == other.key
@@ -190,6 +191,7 @@ impl Node {
             && *capitalize == other.capitalize
             && *pan == other.pan
             && *reveal_focus == other.reveal_focus
+            && *view_margin == other.view_margin
             && *description == other.description
     }
 }

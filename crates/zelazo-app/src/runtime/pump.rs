@@ -89,13 +89,20 @@ impl<A: App> Runtime<A> {
                 }
             }
         }
-        if delivered.count > delivered.kept {
+        applied += delivered.count;
+        self.show_delivered(delivered);
+        applied
+    }
+
+    /// Builds the view once for updates applied together; whether any of them may have changed it.
+    pub(super) fn show_delivered(&mut self, delivered: Delivered) -> bool {
+        let changed = delivered.count > delivered.kept;
+        if changed {
             self.show(delivered.theme);
         } else if delivered.count > 0 {
             self.keep_view();
         }
-        applied += delivered.count;
-        applied
+        changed
     }
 
     /// Pumps until no task is left or `timeout` runs out; returns how many task messages were applied.

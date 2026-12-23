@@ -4,6 +4,8 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 use zelazo_ir::{Interaction, Node, NodeKey, Value};
 
+use crate::runtime::ToldInView;
+
 pub const UI_FORMAT: u32 = 1;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -86,6 +88,9 @@ pub struct UiStore {
     pub keyboard_pan: f32,
     #[serde(skip)]
     pub(crate) borrowed: Vec<Borrowed>,
+    /// The nodes that were told they are in view (`Element::on_in_view`).
+    #[serde(skip)]
+    pub(crate) in_view: ToldInView,
 }
 
 impl Default for UiStore {
@@ -106,6 +111,7 @@ impl Default for UiStore {
             typed_in: None,
             composition: None,
             borrowed: Vec::new(),
+            in_view: ToldInView::default(),
             hover_since_ms: 0,
             pointer: None,
             keyboard_pan: 0.0,

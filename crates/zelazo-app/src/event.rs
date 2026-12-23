@@ -223,6 +223,8 @@ pub enum EventData {
         start: usize,
         end: usize,
     },
+    /// Whether the node is in view now (`Element::on_in_view`).
+    InView(bool),
     /// The middle button (`Element::on_middle_press`).
     MiddlePress(PointerPress),
     /// The back or forward side button (`Element::on_nav_press`).
@@ -270,6 +272,7 @@ impl EventData {
             Self::Files(_) => EventKind::Files,
             Self::Pinch(_) => EventKind::Pinch,
             Self::Visible { .. } => EventKind::Visible,
+            Self::InView(_) => EventKind::InView,
             Self::MiddlePress(_) => EventKind::MiddlePress,
             Self::NavPress(_) => EventKind::NavPress,
             Self::TextMenu => EventKind::TextMenu,

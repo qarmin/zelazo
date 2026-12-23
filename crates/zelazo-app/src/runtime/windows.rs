@@ -68,6 +68,10 @@ impl<Msg> Surface<Msg> {
         self.id
     }
 
+    pub(super) fn ui_mut(&mut self) -> &mut UiStore {
+        &mut self.ui
+    }
+
     pub(super) fn hold_due(&self) -> Option<u64> {
         self.held.as_ref().map(Held::due_ms)
     }

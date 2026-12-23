@@ -386,8 +386,7 @@ impl HarnessCore {
         }
         self.scroll_at_edge()?;
         if self.dirty || self.rendered.is_none() || self.animation_due() {
-            self.render_frame()?;
-            self.dirty = false;
+            self.render_and_tell()?;
         }
         if self.runtime.wants_window_picture() {
             self.give_window_picture()?;

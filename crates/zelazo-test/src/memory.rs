@@ -20,6 +20,14 @@ pub(crate) struct FrameMemory {
     pub scene: SceneMemory,
     /// The text carets of the tree, by where they are in it.
     pub carets: Vec<(usize, NodeKey)>,
+    /// The nodes that want to know whether they are in view, kept the same way.
+    pub listening_for_view: Vec<(usize, NodeKey)>,
+    /// Which of them were in view in the last frame, until they are told.
+    pub seen: Vec<(NodeKey, bool)>,
+    /// They are being told now: a frame made meanwhile tells nobody.
+    pub telling_seen: bool,
+    /// An update that heard of a scroll the last frame made may have changed the view that frame shows.
+    pub changed_after: bool,
     /// Whether a node of the tree has a transform, found again only when the tree changed: a scrolled list hit-tests
     /// every frame and need not walk its tree for that.
     pub moves: Option<bool>,
@@ -32,21 +40,31 @@ pub(crate) struct FrameMemory {
     pub scaled: crate::scaled_list::ScaledList,
 }
 
-pub(crate) fn carets_of(sources: &[&Node]) -> Vec<(usize, NodeKey)> {
-    let carets = sources.iter().enumerate().filter(|(_, node)| node.role == Role::Caret);
-    carets.map(|(index, node)| (index, node.key.clone())).collect()
+pub(crate) fn is_caret(node: &Node) -> bool {
+    node.role == Role::Caret
 }
 
-/// Brings the kept carets up to the tree in `sources`, reading only the marked nodes.
-pub(crate) fn update_carets(kept: &mut Vec<(usize, NodeKey)>, sources: &[&Node], marks: Marks<'_>) {
+/// The nodes `wanted` picks, by where they are in the tree.
+pub(crate) fn nodes_of(sources: &[&Node], wanted: impl Fn(&Node) -> bool) -> Vec<(usize, NodeKey)> {
+    let found = sources.iter().enumerate().filter(|(_, node)| wanted(node));
+    found.map(|(index, node)| (index, node.key.clone())).collect()
+}
+
+/// Brings the nodes kept from `nodes_of` up to the tree in `sources`, reading only the marked nodes.
+pub(crate) fn update_nodes(
+    kept: &mut Vec<(usize, NodeKey)>,
+    sources: &[&Node],
+    marks: Marks<'_>,
+    wanted: impl Fn(&Node) -> bool,
+) {
     match marks {
         Marks::None => {}
-        Marks::Every => *kept = carets_of(sources),
+        Marks::Every => *kept = nodes_of(sources, wanted),
         Marks::Some(changed) => {
             kept.retain(|(index, _)| changed.get(*index) == Some(&false));
             let found = set_indices(changed)
                 .filter_map(|index| Some((index, *sources.get(index)?)))
-                .filter(|(_, node)| node.role == Role::Caret);
+                .filter(|(_, node)| wanted(node));
             kept.extend(found.map(|(index, node)| (index, node.key.clone())));
             kept.sort_unstable_by_key(|(index, _)| *index);
         }

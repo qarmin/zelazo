@@ -1,7 +1,7 @@
 //! Small pieces around the controls: a segmented choice, badges and counts, keys of shortcuts, a breadcrumb, the
 //! steps of a process, boxes that stand for content still loading, and a list the user orders.
 
-use zelazo_app::{Element, KeyChord, Modifiers, Space, ViewCx};
+use zelazo_app::{Element, KeyChord, Modifiers, Space, Task, ViewCx};
 use zelazo_ir::Dimension;
 use zelazo_widgets::{
     BadgeKind, ButtonKind, ChordInput, ChordState, MenuButtonInput, MenuButtonState, MenuItem, ReorderInput,
@@ -10,7 +10,11 @@ use zelazo_widgets::{
     with_count, with_rich_tooltip,
 };
 
-use crate::{Gallery, Msg, palette::MARK_READ};
+use crate::{
+    Gallery, Msg,
+    feed::{Feed, FeedMsg},
+    palette::MARK_READ,
+};
 
 const VIEWS: [&str; 3] = ["List", "Grid", "Columns"];
 const PATH: [&str; 4] = ["Home", "Projects", "zelazo", "docs"];
@@ -61,6 +65,7 @@ pub enum MarkMsg {
     Found(usize),
     /// The banner did what it offered.
     Online(bool),
+    Feed(FeedMsg),
 }
 
 /// What the page keeps: the chosen view, how deep in the path the user is, the messages not read yet, and the layers
@@ -81,6 +86,7 @@ pub struct Marks {
     pub exported: u32,
     pub found: usize,
     pub online: bool,
+    pub feed: Feed,
 }
 
 impl Default for Marks {
@@ -99,12 +105,13 @@ impl Default for Marks {
             exported: 0,
             found: 9,
             online: false,
+            feed: Feed::default(),
         }
     }
 }
 
 impl Marks {
-    pub fn update(&mut self, msg: MarkMsg) {
+    pub fn update(&mut self, msg: MarkMsg) -> Task<Msg> {
         match msg {
             MarkMsg::View(view) => self.view = view,
             MarkMsg::Up(depth) => self.depth = depth,
@@ -127,7 +134,9 @@ impl Marks {
                     moved.apply(&mut self.layers);
                 }
             }
+            MarkMsg::Feed(msg) => return self.feed.update(msg),
         }
+        Task::none()
     }
 }
 
@@ -205,6 +214,7 @@ impl Gallery {
             people(cx),
             counts,
             loading(cx),
+            marks.feed.view(cx),
             shortcuts(cx, marks),
             layers(cx, marks),
         ]

@@ -42,7 +42,7 @@ impl HarnessCore {
         Ok(())
     }
 
-    fn type_what_was_asked(&mut self) -> Result<(), HarnessError> {
+    pub(crate) fn type_what_was_asked(&mut self) -> Result<(), HarnessError> {
         while let Some(typed) = self.runtime.take_typed() {
             match typed {
                 Typed::Text(text) => {

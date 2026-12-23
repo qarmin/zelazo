@@ -4,15 +4,17 @@ use zelazo_app::{LaidReads, LaidSizes};
 use zelazo_ir::{Code, Diagnostic, Diagnostics, NodeKey, Size, TreeChanges};
 use zelazo_layout::{Layout, layout_frame, layout_window_scrolled};
 use zelazo_raster_cpu::{Frame, RenderStats, ShapedInk};
-use zelazo_scene::{Assets as _, DisplayList, SceneDiff, SceneStats, build_scene_inked};
+use zelazo_scene::{Assets as _, DisplayList, SceneDiff, build_scene_inked};
 use zelazo_text::TextMeasure;
 use zelazo_theme::Color;
 
 use crate::{
     error::HarnessError,
+    frame_stats::{first_difference, frame_stats},
     harness::{HarnessCore, Raster},
+    in_view::{listens_for_view, seen_nodes},
     keyboard_pan::{PAN_ROUNDS, keyboard_pan},
-    memory::{carets_of, stale_layout, update_carets, validate, validation_marks},
+    memory::{is_caret, nodes_of, stale_layout, update_nodes, validate, validation_marks},
     reveal::{END_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, kept_ends, next_step, text_starts},
     tree::{DamageKind, FrameStats, Kept, damage_kind},
     window_stats::{StageClock, Stages},
@@ -246,11 +248,19 @@ impl HarnessCore {
             &interaction,
             (&self.memory.unpainted, replaced),
         );
-        update_carets(&mut self.memory.carets, &sources, marks);
+        update_nodes(&mut self.memory.carets, &sources, marks, is_caret);
+        let listening = &mut self.memory.listening_for_view;
+        update_nodes(listening, &sources, marks, listens_for_view);
+        let seen = seen_nodes(listening, &sources, &layout);
         let validated = validation_marks(&self.memory.unpainted, &layout);
         let mut validation = validate(&mut self.memory.valid, &sources, &layout, validated, checked);
-        if checked && self.memory.carets != carets_of(&sources) {
-            let message = "the carets kept from the last frame are not the carets of the tree";
+        let stale = || {
+            self.memory.carets != nodes_of(&sources, is_caret)
+                || self.memory.listening_for_view != nodes_of(&sources, listens_for_view)
+        };
+        if checked && stale() {
+            let message = "the carets or the nodes told of coming into view kept from the last frame are not those of \
+                           the tree";
             validation.push(Diagnostic::new(Code::StaleMemory, message).hint("report the view that triggers it"));
         }
         drop(sources);
@@ -287,8 +297,8 @@ impl HarnessCore {
         let carets = &self.memory.carets;
         let has_caret = !carets.is_empty();
         if self.caret_hidden && has_caret {
-            let is_caret = |key: &NodeKey| carets.iter().any(|(_, caret)| caret == key);
-            scene.list.commands.retain(|command| !is_caret(&command.key));
+            let of_caret = |key: &NodeKey| carets.iter().any(|(_, caret)| caret == key);
+            scene.list.commands.retain(|command| !of_caret(&command.key));
         }
         // From here on everything is in physical pixels: the diff, the damage and what the renderers draw.
         if unscaled {
@@ -420,9 +430,10 @@ impl HarnessCore {
                         y: offset.y,
                     },
                 )?;
-                self.dirty = true;
+                self.memory.changed_after = true;
             }
         }
+        self.memory.seen = seen;
         Ok(())
     }
 
@@ -453,59 +464,5 @@ impl HarnessCore {
         for (key, offset) in clamped {
             self.runtime.ui_mut().scroll.insert(key, offset);
         }
-    }
-}
-
-fn frame_stats(layout: &Layout, changes: Option<&SceneDiff>, drawn: &RenderStats, window: (u32, u32)) -> FrameStats {
-    let (kind, regions) = damage_kind(changes);
-    let area = f64::from(window.0) * f64::from(window.1);
-    let repainted: f64 = match kind {
-        crate::tree::DamageKind::Initial | crate::tree::DamageKind::Full => area,
-        crate::tree::DamageKind::None => 0.0,
-        crate::tree::DamageKind::Regions => regions
-            .iter()
-            .map(|r| f64::from(r.width) * f64::from(r.height))
-            .sum::<f64>()
-            .min(area),
-    };
-    FrameStats {
-        format: crate::tree::TREE_FORMAT,
-        nodes: layout.nodes().len(),
-        scene: SceneStats::default(),
-        drawn: drawn.drawn,
-        skipped: drawn.skipped,
-        glyphs: drawn.glyphs,
-        damage: kind,
-        damage_regions: regions.len(),
-        damage_area_percent: if area > 0.0 { repainted * 100.0 / area } else { 0.0 },
-        errors: 0,
-        warnings: 0,
-        window: None,
-        kept: Kept::default(),
-        videos: BTreeMap::new(),
-        video_device: None,
-    }
-}
-
-/// Where a kept list first differs from the one built from scratch, for the message of `StaleMemory`.
-fn first_difference(fresh: &DisplayList, kept: &DisplayList) -> String {
-    let short = |command: &zelazo_scene::Command| format!("{command:?}").chars().take(400).collect::<String>();
-    let at = fresh
-        .commands
-        .iter()
-        .zip(&kept.commands)
-        .position(|(fresh, kept)| fresh != kept);
-    match at.and_then(|index| Some((index, fresh.commands.get(index)?, kept.commands.get(index)?))) {
-        Some((index, fresh, kept)) => format!(
-            ": command {index} kept is {}, from scratch {}",
-            short(kept),
-            short(fresh)
-        ),
-        None if fresh.commands.len() != kept.commands.len() => format!(
-            ": {} commands kept, {} from scratch",
-            kept.commands.len(),
-            fresh.commands.len()
-        ),
-        None => String::new(),
     }
 }

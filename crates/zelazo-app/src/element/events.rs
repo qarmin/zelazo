@@ -371,4 +371,24 @@ impl<Msg> Element<Msg> {
         }));
         self.on_event(handler, EventKind::Visible)
     }
+
+    /// Hears `true` when this node comes into view and `false` when it goes out of it again, after the frame that shows
+    /// it; `map` picks what it wants to know, e.g. only `true` to load what the node is to show. In view is any part of
+    /// its box that the window and the boxes that clip it leave, or that `ahead` units more of each would: with 400
+    /// the next page of a feed can be there before its reader. A box without a size counts by where it is.
+    ///
+    /// A node is told once while it stays in view, by its key: a row at the end of a feed that asks for more needs
+    /// another key per page (`more-3`), or a page too short to push it out of view would be the last. A node taken
+    /// out of the view is not told that it went. The rows of a `virtual_list` are only built when in sight, so
+    /// there [`Self::on_visible`] of the list is what to use.
+    #[must_use]
+    pub fn on_in_view(mut self, ahead: f32, map: impl Fn(bool) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        // The cast takes a negative number and NaN for 0 and stops at the most a `u16` holds.
+        self.node.view_margin = ahead.ceil() as u16;
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::InView(in_view) => map(*in_view),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::InView)
+    }
 }

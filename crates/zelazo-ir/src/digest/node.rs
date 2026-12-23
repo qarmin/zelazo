@@ -28,6 +28,7 @@ impl Node {
             capitalize,
             pan,
             reveal_focus,
+            view_margin,
             children: _,
         } = self;
         let mut digest = Digest::default();
@@ -55,6 +56,9 @@ impl Node {
         }
         if let Some(letter) = access_key {
             digest.word(u64::from(u32::from(*letter)) | 3 << 32);
+        }
+        if *view_margin != 0 {
+            digest.word(u64::from(*view_margin) | 4 << 32);
         }
         if !placement.is_flow() {
             for word in placement.digest_words() {
