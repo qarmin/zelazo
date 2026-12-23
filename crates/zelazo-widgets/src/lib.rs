@@ -51,6 +51,7 @@ mod tabs;
 mod text;
 mod text_area;
 mod text_input;
+mod text_menu;
 mod time_picker;
 mod toggle;
 mod tooltip;
@@ -122,6 +123,9 @@ pub use tabs::{Tabs, tabs};
 pub use text::{caption, error_text, heading, hyperlink, label, link, muted, title};
 pub use text_area::{TextArea, text_area};
 pub use text_input::{TextInput, text_input};
+pub use text_menu::{
+    TextAction, TextMenuInput, TextMenuState, TextMenuTarget, text_menu, text_menu_labeled, with_text_menu,
+};
 pub use time_picker::{Time, TimeInput, TimePicker, TimePickerState, time_picker};
 pub use toggle::{Checkbox, Switch, checkbox, switch};
 pub use tooltip::{TOOLTIP_DELAY_MS, with_tooltip};

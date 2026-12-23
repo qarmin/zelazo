@@ -137,6 +137,11 @@ impl HarnessCore {
             self.key_presses.press(key, Some(target));
             return Ok(KeyOutcome::Message(message));
         }
+        if let Some(item) = self.menu_entry(key) {
+            self.key_presses.press(key, focus);
+            self.runtime.focus(&item)?;
+            return Ok(KeyOutcome::FocusMoved(item));
+        }
         if let Some((target, message)) = self.key_handled_by_focused(key, modifiers)? {
             self.key_presses.press(key, Some(target));
             return Ok(KeyOutcome::Message(message));
@@ -156,15 +161,15 @@ impl HarnessCore {
     fn unhandled_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let listed = self.focused_role().and_then(|role| list_role(role, key));
         match key {
+            Key::ContextMenu => self.menu_key(),
+            Key::F(10) if modifiers.shift => self.menu_key(),
             Key::Tab => self.tab(modifiers.shift),
             Key::Enter | Key::Space => self.activate_focused(key),
             Key::Up | Key::Down if self.focused_role() == Some(Role::TextArea) => {
                 self.move_line(key == Key::Down, modifiers)
             }
             _ if let Some(listed) = listed => self.move_in_list(listed),
-            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::F(_) => {
-                Ok(KeyOutcome::Ignored)
-            }
+            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) => Ok(KeyOutcome::Ignored),
             Key::Left
             | Key::Right
             | Key::Home

@@ -276,12 +276,16 @@ impl<A: App> Runtime<A> {
         self.wake_at = self.cx.take_wake();
         self.cx.end_appearances();
         self.cx.end_measured();
+        let had_focus = self.ui.focus.is_some();
         self.ui.retain_existing(&self.built.node);
         if let Some(key) = &self.ui.focus
             && !can_hold_focus(&self.built.node, key)
         {
             self.ui.focus = None;
             self.ui.focus_moves += 1;
+        }
+        if had_focus && self.ui.focus.is_none() {
+            self.focus_back_from_menu();
         }
         // A node that cannot take the focus (gone, disabled) leaves it where it is.
         if let Some(key) = self.cx.end_focus_on_show() {

@@ -1,4 +1,4 @@
-use zelazo_app::Key;
+use zelazo_app::{Key, Modifiers};
 use zelazo_example_gallery::{Gallery, Msg, PAGES, run, still};
 use zelazo_test::{Harness, Selector};
 use zelazo_theme::Theme;
@@ -255,5 +255,22 @@ fn the_grid_page_moves_its_selection_with_keys_and_picks_a_cell_with_a_click() {
     assert_eq!(h.app().grid.selection.selected(), Some(5));
     h.key(Key::Right).unwrap();
     assert_eq!(h.app().grid.selection.selected(), Some(6));
+    h.assert_clean();
+}
+
+#[test]
+fn the_name_is_cut_and_pasted_from_the_menu_of_its_field() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.click("name").unwrap();
+    h.type_text("name", "Ada").unwrap();
+    h.context_click("name").unwrap();
+    h.click("text-menu-item-3").unwrap();
+    h.context_click("name").unwrap();
+    h.click("text-menu-item-0").unwrap();
+    assert_eq!(h.app().name, "");
+    h.press_key(Key::ContextMenu, Modifiers::NONE).unwrap();
+    h.click("text-menu-item-2").unwrap();
+    h.settle();
+    assert_eq!(h.app().name, "Ada");
     h.assert_clean();
 }

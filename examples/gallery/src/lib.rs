@@ -26,9 +26,10 @@ use zelazo_widgets::{
     Bar, ColorButtonInput, ColorButtonState, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date,
     DateInput, DatePickerState, DockInput, DockState, DropdownInput, DropdownState, MenuBarInput, MenuBarState,
     NumberInput, NumberSpec, NumberState, RangeInput, RangeState, Series, Snack, SnackEnd, SnackbarInput, Snackbars,
-    SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput, TreeRow,
-    TreeState, ZoomInput, ZoomState, bar_chart, button, color_button, color_picker, column, date_picker, group_box,
-    line_chart, muted, row, snackbar, spinner, tabs, time_picker,
+    SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TextMenuInput, TextMenuState, TimeInput,
+    TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, color_button,
+    color_picker, column, date_picker, group_box, line_chart, muted, row, snackbar, spinner, tabs, text_menu,
+    time_picker,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -51,6 +52,7 @@ pub enum Msg {
     Zoomed(NumberInput),
     Name(String),
     Amount(String),
+    TextMenu(TextMenuInput),
     Volume(f64),
     Price(RangeInput),
     Date(DateInput),
@@ -82,6 +84,7 @@ pub struct Gallery {
     zoomed_spec: NumberSpec,
     pub name: String,
     pub amount: String,
+    pub text_menu: TextMenuState,
     pub volume: f64,
     pub price: RangeState,
     pub date: DatePickerState,
@@ -123,6 +126,7 @@ impl Gallery {
             date: DatePickerState::new(today),
             time: TimePickerState::default(),
             color: ColorPickerState::new(Color::rgb(0, 229, 255)),
+            text_menu: TextMenuState::default(),
             accent: ColorButtonState::new(Color::rgb(142, 36, 170)),
             table: TableState::new(vec![
                 TableColumn::new("planet", "Planet", 120.0),
@@ -308,6 +312,7 @@ impl App for Gallery {
             Msg::Copies(input) => drop(self.copies.apply(input, &COPIES, 1)),
             Msg::Zoomed(input) => drop(self.zoomed.apply(input, &self.zoomed_spec)),
             Msg::Name(name) => self.name = name,
+            Msg::TextMenu(input) => return self.text_menu.apply(input),
             Msg::Amount(amount) => self.amount = amount,
             Msg::Volume(volume) => self.volume = volume,
             Msg::Price(input) => drop(self.price.apply(input)),
@@ -395,6 +400,7 @@ impl App for Gallery {
                     ]),
             )
             .with_children(snackbar(cx, &self.snacks, Msg::Snack))
+            .with_children(text_menu(cx, "text-menu", &self.text_menu, Msg::TextMenu))
     }
 }
 

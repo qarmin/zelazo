@@ -7,7 +7,8 @@ use zelazo_ir::{
 };
 use zelazo_widgets::{
     ElementExt, Span, button, checkbox, combo_box, drag_value, dropdown, input_group, link, muted, progress_bar,
-    radio_group, range_slider, rich_text, row, row_wrap, slider, spin_box, switch, text_input, with_tooltip,
+    radio_group, range_slider, rich_text, row, row_wrap, slider, spin_box, switch, text_input, with_text_menu,
+    with_tooltip,
 };
 
 use crate::{COPIES, Gallery, Msg, fit};
@@ -133,7 +134,7 @@ impl Gallery {
             .max_chars(NAME_CHARS)
             .build()
             .on_input(Msg::Name);
-        input_group(cx, field)
+        input_group(cx, with_text_menu(field, Msg::TextMenu))
             .clear_button("Clear the name", Msg::Name(String::new()))
             .build()
             .grow()
@@ -145,6 +146,9 @@ impl Gallery {
             .width_chars(8)
             .build()
             .on_input(Msg::Amount);
-        input_group(cx, field).prefix("EUR").suffix("a month").build()
+        input_group(cx, with_text_menu(field, Msg::TextMenu))
+            .prefix("EUR")
+            .suffix("a month")
+            .build()
     }
 }

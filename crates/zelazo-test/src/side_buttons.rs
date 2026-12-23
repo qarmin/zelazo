@@ -1,0 +1,173 @@
+//! The buttons of a mouse beside the main one, and the keys that ask for a context menu as the right one does.
+
+use zelazo_app::{AnyMsg, EventData, Modifiers, PointerButton, PointerPress};
+use zelazo_ir::{EventKind, NodeKey};
+use zelazo_layout::{Layout, Point, Rect};
+
+use crate::{
+    HarnessError,
+    harness::HarnessCore,
+    input::{KeyOutcome, ancestors_and_self},
+    selector::Selector,
+};
+
+type Wrap = fn(PointerPress) -> EventData;
+
+/// A focused node taller than this is a box of things: the menu of the menu key opens inside it, not under it.
+const TALLEST_CONTROL: f32 = 64.0;
+/// How far into a selected row the menu of the menu key opens, so that a click would hit the row there.
+const INTO_ROW: f32 = 24.0;
+
+impl HarnessCore {
+    /// A right click: menus open elsewhere close first, then the nearest node at or above the point that wants a
+    /// context menu gets one, with the position inside it. Returns the message, `None` when no node wants one.
+    pub fn context_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
+        self.side_click(selector.into(), PointerButton::Secondary)
+    }
+
+    /// A middle click: the nearest node at or above the point that listens for it gets the position inside it; where
+    /// none does, a text field there takes the primary selection.
+    pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
+        self.side_click(selector.into(), PointerButton::Middle)
+    }
+
+    /// The back or forward side button of a mouse (`PointerButton::Back` or `Forward`; any other button is taken as
+    /// `Back`): the nearest node at or above the point with `on_nav_press` gets the position inside it.
+    pub fn nav_click(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+    ) -> Result<Option<AnyMsg>, HarnessError> {
+        let button = if button == PointerButton::Forward {
+            PointerButton::Forward
+        } else {
+            PointerButton::Back
+        };
+        self.side_click(selector.into(), button)
+    }
+
+    fn side_click(&mut self, selector: Selector, button: PointerButton) -> Result<Option<AnyMsg>, HarnessError> {
+        let (kind, wrap): (EventKind, Wrap) = match button {
+            PointerButton::Middle => (EventKind::MiddlePress, EventData::MiddlePress),
+            PointerButton::Back | PointerButton::Forward => (EventKind::NavPress, EventData::NavPress),
+            PointerButton::Primary | PointerButton::Secondary => (EventKind::ContextMenu, EventData::ContextMenu),
+        };
+        let aim = self.aim(selector)?;
+        let point = self
+            .point_of(&aim)?
+            .ok_or_else(|| HarnessError::NoSuchNode("a point to click".to_owned()))?;
+        self.ensure_frame()?;
+        let wanting = match self.hit_layout() {
+            Some(layout) => layout
+                .hit_chain(point)
+                .iter()
+                .map(|placed| placed.key.clone())
+                .find(|key| self.handles(key, kind)),
+            None => None,
+        };
+        self.press_outside(wanting.as_ref().or(aim.target.as_ref()))?;
+        let Some(key) = wanting else {
+            if button == PointerButton::Middle
+                && let Some(field) = &aim.target
+            {
+                self.paste_selection(field, point)?;
+            }
+            return Ok(None);
+        };
+        Ok(Some(self.send_side_press(&key, point, button, wrap)?))
+    }
+
+    fn send_side_press(
+        &mut self,
+        key: &NodeKey,
+        point: Point,
+        button: PointerButton,
+        wrap: Wrap,
+    ) -> Result<AnyMsg, HarnessError> {
+        let (x, y, (width, height)) = self.local_and_size(key, point)?;
+        let (window_x, window_y) = self.in_view(point);
+        let press = PointerPress {
+            button,
+            x,
+            y,
+            window_x,
+            window_y,
+            modifiers: Modifiers::NONE,
+            clicks: 1,
+            width,
+            height,
+        };
+        let sent = self.dispatch(key, &wrap(press));
+        self.dirty = true;
+        sent
+    }
+
+    /// The menu key and Shift+F10: the context menu of the focused node, or of the nearest one around it that has one,
+    /// as a browser's, Qt's and GTK's, where the caret, the selected row or the control is.
+    pub(crate) fn menu_key(&mut self) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        let Some(focus) = self.runtime.ui().focus.clone() else {
+            return Ok(KeyOutcome::Ignored);
+        };
+        let wanting = ancestors_and_self(self.runtime.node(), &focus)
+            .into_iter()
+            .find(|key| self.handles(key, EventKind::ContextMenu));
+        let Some(key) = wanting else {
+            return Ok(KeyOutcome::Ignored);
+        };
+        self.ensure_frame()?;
+        let selected = self.selected_within(&focus);
+        let Some(point) = self
+            .hit_layout()
+            .and_then(|layout| menu_point(layout, &focus, &selected))
+        else {
+            return Ok(KeyOutcome::Ignored);
+        };
+        self.send_side_press(&key, point, PointerButton::Secondary, EventData::ContextMenu)
+            .map(KeyOutcome::Message)
+    }
+
+    fn selected_within(&self, key: &NodeKey) -> Vec<NodeKey> {
+        let mut selected = Vec::new();
+        if let Some(node) = self.runtime.node().find(key) {
+            node.visit_indexed(|inner, _| {
+                if inner.state.selected {
+                    selected.push(inner.key.clone());
+                }
+            });
+        }
+        selected
+    }
+}
+
+fn menu_point(layout: &Layout, focus: &NodeKey, selected: &[NodeKey]) -> Option<Point> {
+    let shown = |key: &NodeKey| -> Option<Rect> {
+        let placed = layout.get(key).filter(|placed| placed.visible)?;
+        placed
+            .clip
+            .map_or(Some(placed.rect), |clip| placed.rect.intersect(clip))
+    };
+    if let Some(caret) = shown(&NodeKey::joined(focus.as_str(), "-caret")) {
+        return Some(Point {
+            x: caret.x,
+            y: caret.bottom(),
+        });
+    }
+    if let Some(row) = selected.iter().filter(|key| *key != focus).find_map(shown) {
+        return Some(Point {
+            x: row.x + INTO_ROW.min(row.width / 2.0),
+            y: row.y + row.height / 2.0,
+        });
+    }
+    let control = shown(focus)?;
+    Some(if control.height > TALLEST_CONTROL {
+        Point {
+            x: control.x + control.width / 2.0,
+            y: control.y + control.height / 2.0,
+        }
+    } else {
+        Point {
+            x: control.x,
+            y: control.bottom(),
+        }
+    })
+}

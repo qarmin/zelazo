@@ -223,7 +223,7 @@ impl HarnessCore {
     }
 
     /// Tells every node that listens for presses outside it and does not hold `target`.
-    fn press_outside(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
+    pub(crate) fn press_outside(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
         let mut outside = Vec::new();
         let root = self.runtime.node();
         // A key of an on-screen keyboard types into the focused field: for the popup that holds the field it is
@@ -249,79 +249,6 @@ impl HarnessCore {
             }
         }
         Ok(())
-    }
-
-    /// A right click: menus open elsewhere close first, then the nearest node at or above the point that wants a
-    /// context menu gets one, with the position inside it. Returns the message, `None` when no node wants one.
-    pub fn context_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
-        self.side_click(selector.into(), PointerButton::Secondary)
-    }
-
-    /// A middle click: the nearest node at or above the point that listens for it gets the position inside it; where
-    /// none does, a text field there takes the primary selection.
-    pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
-        self.side_click(selector.into(), PointerButton::Middle)
-    }
-
-    /// The back or forward side button of a mouse (`PointerButton::Back` or `Forward`; any other button is taken as
-    /// `Back`): the nearest node at or above the point with `on_nav_press` gets the position inside it.
-    pub fn nav_click(
-        &mut self,
-        selector: impl Into<Selector>,
-        button: PointerButton,
-    ) -> Result<Option<AnyMsg>, HarnessError> {
-        let button = if button == PointerButton::Forward {
-            PointerButton::Forward
-        } else {
-            PointerButton::Back
-        };
-        self.side_click(selector.into(), button)
-    }
-
-    fn side_click(&mut self, selector: Selector, button: PointerButton) -> Result<Option<AnyMsg>, HarnessError> {
-        let (kind, wrap): (EventKind, fn(PointerPress) -> EventData) = match button {
-            PointerButton::Middle => (EventKind::MiddlePress, EventData::MiddlePress),
-            PointerButton::Back | PointerButton::Forward => (EventKind::NavPress, EventData::NavPress),
-            PointerButton::Primary | PointerButton::Secondary => (EventKind::ContextMenu, EventData::ContextMenu),
-        };
-        let aim = self.aim(selector)?;
-        let point = self
-            .point_of(&aim)?
-            .ok_or_else(|| HarnessError::NoSuchNode("a point to click".to_owned()))?;
-        self.ensure_frame()?;
-        let wanting = match self.hit_layout() {
-            Some(layout) => layout
-                .hit_chain(point)
-                .iter()
-                .map(|placed| placed.key.clone())
-                .find(|key| self.handles(key, kind)),
-            None => None,
-        };
-        self.press_outside(wanting.as_ref().or(aim.target.as_ref()))?;
-        let Some(key) = wanting else {
-            if button == PointerButton::Middle
-                && let Some(field) = &aim.target
-            {
-                self.paste_selection(field, point)?;
-            }
-            return Ok(None);
-        };
-        let (x, y, (width, height)) = self.local_and_size(&key, point)?;
-        let (window_x, window_y) = self.in_view(point);
-        let press = PointerPress {
-            button,
-            x,
-            y,
-            window_x,
-            window_y,
-            modifiers: Modifiers::NONE,
-            clicks: 1,
-            width,
-            height,
-        };
-        let sent = self.dispatch(&key, &wrap(press));
-        self.dirty = true;
-        Ok(Some(sent?))
     }
 
     pub(crate) fn pointer_down(&mut self, aim: &Aim, modifiers: Modifiers, clicks: u8) -> Result<(), HarnessError> {
@@ -616,7 +543,7 @@ fn drawn_centre(layout: &zelazo_layout::Layout, placed: &zelazo_layout::NodeLayo
 impl HarnessCore {
     /// A point of the window measured from the application's view: below and right of a `window_frame`'s title bar
     /// and border, where the view's own nodes start.
-    fn in_view(&self, point: Point) -> (f32, f32) {
+    pub(crate) fn in_view(&self, point: Point) -> (f32, f32) {
         let origin = self
             .hit_layout()
             .and_then(|layout| layout.get(&NodeKey::from(zelazo_app::FRAME_BODY_KEY)))

@@ -156,6 +156,8 @@ pub struct ViewCx {
     focus: Option<NodeKey>,
     /// The focus ring shows: the keyboard moved the focus (see `UiStore::focus_visible`).
     focus_visible: bool,
+    /// What an open menu took the focus from.
+    menu_opener: Option<NodeKey>,
     focus_field: Option<FocusField>,
     keyboard_pan: f32,
     /// Set once a view asks for the keyboard pan: only then is the pan worked out and its change built again.
@@ -219,6 +221,7 @@ impl ViewCx {
             text_metrics: None,
             focus: None,
             focus_visible: false,
+            menu_opener: None,
             focus_field: None,
             keyboard_pan: 0.0,
             pan_read: Arc::default(),
@@ -259,6 +262,7 @@ impl ViewCx {
             scroll_requests: Arc::new(ui.scroll_requests.clone()),
             focus: ui.focus.clone(),
             focus_visible: ui.focus_visible,
+            menu_opener: ui.menu_opener().cloned(),
             keyboard_pan: ui.keyboard_pan,
             text: Arc::new(ui.text.clone()),
             composition: ui.composition.clone(),
@@ -284,6 +288,7 @@ impl ViewCx {
         let focus = self.focus_read.load(Ordering::Relaxed)
             && (self.focus != ui.focus
                 || self.focus_visible != ui.focus_visible
+                || self.menu_opener.as_ref() != ui.menu_opener()
                 || *self.text != ui.text
                 || self.composition != ui.composition);
         let pan = self.pan_read.load(Ordering::Relaxed) && self.keyboard_pan.to_bits() != ui.keyboard_pan.to_bits();

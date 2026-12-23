@@ -1,6 +1,7 @@
 mod driven;
 mod frame;
 mod input;
+mod menu_focus;
 mod pump;
 mod theme;
 mod timers;

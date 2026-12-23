@@ -1,0 +1,162 @@
+//! The menu of a text field under the right button: cut, copy, paste and select all, as every desktop's fields have.
+//! A window has one, drawn by its root over everything else; each field says that it opens it.
+
+use zelazo_app::{Element, Key, Modifiers, Task, ViewCx};
+use zelazo_ir::{InputMode, Node, NodeKey};
+
+use crate::menu::{MenuItem, context_menu};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TextAction {
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
+impl TextAction {
+    pub const ALL: [Self; 4] = [Self::Cut, Self::Copy, Self::Paste, Self::SelectAll];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Cut => "Cut",
+            Self::Copy => "Copy",
+            Self::Paste => "Paste",
+            Self::SelectAll => "Select all",
+        }
+    }
+
+    /// The letter that does the same with Ctrl.
+    const fn letter(self) -> char {
+        match self {
+            Self::Cut => 'x',
+            Self::Copy => 'c',
+            Self::Paste => 'v',
+            Self::SelectAll => 'a',
+        }
+    }
+}
+
+/// The field a menu is open for, and where in the window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextMenuTarget {
+    pub field: NodeKey,
+    pub at: (f32, f32),
+    pub empty: bool,
+    pub read_only: bool,
+    /// A password is not taken out of its field.
+    pub secret: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TextMenuInput {
+    Open(TextMenuTarget),
+    Pick(TextAction),
+    /// Escape, or a press outside the menu.
+    Close,
+}
+
+/// The open menu of the window's text fields, if any.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextMenuState {
+    pub open: Option<TextMenuTarget>,
+}
+
+impl TextMenuState {
+    /// The task an `update` returns: the field takes the focus when the menu opens and gets the keys of what was
+    /// picked, so the application hears a change of its text the usual way.
+    pub fn apply<Msg: Send + 'static>(&mut self, input: TextMenuInput) -> Task<Msg> {
+        match input {
+            TextMenuInput::Open(target) => {
+                let field = target.field.clone();
+                self.open = Some(target);
+                Task::focus(field)
+            }
+            TextMenuInput::Pick(action) => self.open.take().map_or_else(Task::none, |target| {
+                Task::batch([
+                    Task::focus(target.field),
+                    Task::press_key(Key::Char(action.letter()), Modifiers::CTRL),
+                ])
+            }),
+            TextMenuInput::Close => {
+                self.open = None;
+                Task::none()
+            }
+        }
+    }
+}
+
+/// Makes a text field (`text_input`, `text_area`) open the menu under the right button and by the menu key.
+pub fn with_text_menu<Msg: 'static>(
+    field: Element<Msg>,
+    on_input: impl Fn(TextMenuInput) -> Msg + Send + Sync + 'static,
+) -> Element<Msg> {
+    let node = field.node();
+    let (key, empty, read_only) = (node.key.clone(), is_empty(node), node.state.read_only);
+    let secret = node.input_mode == InputMode::Password;
+    field.on_context_menu(move |press| {
+        on_input(TextMenuInput::Open(TextMenuTarget {
+            field: key.clone(),
+            at: (press.window_x, press.window_y),
+            empty,
+            read_only,
+            secret,
+        }))
+    })
+}
+
+fn is_empty(field: &Node) -> bool {
+    matches!(&field.state.value, Some(zelazo_ir::Value::Text(text)) if text.is_empty())
+}
+
+/// The open menu, `None` while there is none: a child of the window's root, which lies in the window's corner.
+pub fn text_menu<Msg: Clone + Send + Sync + 'static>(
+    cx: &ViewCx,
+    key: &str,
+    state: &TextMenuState,
+    on_input: impl Fn(TextMenuInput) -> Msg + Send + Sync + 'static,
+) -> Option<Element<Msg>> {
+    text_menu_labeled(cx, key, state, |action| action.label().to_owned(), on_input)
+}
+
+/// [`text_menu`] with the labels of another language.
+pub fn text_menu_labeled<Msg: Clone + Send + Sync + 'static>(
+    cx: &ViewCx,
+    key: &str,
+    state: &TextMenuState,
+    label: impl Fn(TextAction) -> String,
+    on_input: impl Fn(TextMenuInput) -> Msg + Send + Sync + 'static,
+) -> Option<Element<Msg>> {
+    let target = state.open.as_ref()?;
+    let selected = cx.selection(target.field.as_str()).is_some();
+    let items = TextAction::ALL.map(|action| {
+        let item = MenuItem::new(label(action))
+            .shortcut(format!("Ctrl+{}", action.letter().to_ascii_uppercase()))
+            .disabled(!target.allows(action, selected));
+        if action == TextAction::SelectAll {
+            item.divided()
+        } else {
+            item
+        }
+    });
+    let close = on_input(TextMenuInput::Close);
+    let pick = move |index: usize| {
+        on_input(
+            TextAction::ALL
+                .get(index)
+                .map_or(TextMenuInput::Close, |action| TextMenuInput::Pick(*action)),
+        )
+    };
+    Some(context_menu(cx, key, target.at, items, pick, close))
+}
+
+impl TextMenuTarget {
+    fn allows(&self, action: TextAction, selected: bool) -> bool {
+        match action {
+            TextAction::Cut => selected && !self.secret && !self.read_only && !self.empty,
+            TextAction::Copy => selected && !self.secret && !self.empty,
+            TextAction::Paste => !self.read_only,
+            TextAction::SelectAll => !self.empty,
+        }
+    }
+}

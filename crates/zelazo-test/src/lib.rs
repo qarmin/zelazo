@@ -41,6 +41,7 @@ mod reveal;
 mod scaled_list;
 mod scroll_bar;
 mod selector;
+mod side_buttons;
 mod steps;
 mod strip;
 mod tape;

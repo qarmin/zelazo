@@ -3,7 +3,7 @@
 //! when Enter or Space presses it. Disabled ones are passed over.
 
 use zelazo_app::{AnyMsg, EventData, Key};
-use zelazo_ir::{EventKind, Node, NodeKey, Role};
+use zelazo_ir::{EventKind, Layer, Node, NodeKey, Role};
 
 use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome};
 
@@ -41,6 +41,17 @@ pub(crate) fn list_role(role: Role, key: Key) -> Option<(Role, Moving, Step)> {
     }
 }
 
+/// The item `key` enters an open menu at: the first for Down and Home, the last for Up and End.
+fn entry(menu: &Node, key: Key) -> Option<NodeKey> {
+    let usable = |item: &&Node| item.role == Role::MenuItem && !item.state.disabled;
+    let item = match key {
+        Key::Down | Key::Home => menu.children.iter().find(usable),
+        Key::Up | Key::End => menu.children.iter().rev().find(usable),
+        _ => None,
+    };
+    item.map(|item| item.key.clone())
+}
+
 /// The children of the node that has a child with this key.
 pub(crate) fn siblings_of<'a>(root: &'a Node, key: &NodeKey) -> Option<&'a [Node]> {
     let mut stack = vec![root];
@@ -54,6 +65,23 @@ pub(crate) fn siblings_of<'a>(root: &'a Node, key: &NodeKey) -> Option<&'a [Node
 }
 
 impl HarnessCore {
+    /// The item a key goes to in the menu open over everything else, while the focus is still outside it (a menu
+    /// opened by the pointer or the menu key): the keys belong to the menu, not to what it covers.
+    pub(crate) fn menu_entry(&self, key: Key) -> Option<NodeKey> {
+        let mut top: Option<&Node> = None;
+        self.runtime.node().visit_indexed(|node, _| {
+            if matches!(node.layer, Layer::Popup | Layer::Modal) {
+                top = Some(node);
+            }
+        });
+        let menu = top.filter(|top| top.role == Role::Menu)?;
+        let focus = self.runtime.ui().focus.as_ref();
+        if focus.is_some_and(|focus| menu.find(focus).is_some()) {
+            return None;
+        }
+        entry(menu, key)
+    }
+
     pub(crate) fn move_in_list(
         &mut self,
         (role, moving, step): (Role, Moving, Step),

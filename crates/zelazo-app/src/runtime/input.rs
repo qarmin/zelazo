@@ -55,11 +55,12 @@ impl<A: App> Runtime<A> {
 
     fn focus_showing(&mut self, key: &NodeKey, visible: bool) -> Result<(), DispatchError> {
         self.require_enabled(key)?;
-        self.ui.focus_visible = visible;
+        let ring = std::mem::replace(&mut self.ui.focus_visible, visible);
         if self.ui.focus.as_ref() == Some(key) {
             return Ok(());
         }
         let previous = self.ui.focus.replace(key.clone());
+        self.note_menu_focus(previous.as_ref(), ring, key);
         self.ui.focus_moves += 1;
         if let Some(previous) = previous {
             self.fire_if_handled(&previous, &EventData::Blur);

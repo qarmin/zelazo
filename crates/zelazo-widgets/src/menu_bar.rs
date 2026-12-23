@@ -1,6 +1,6 @@
 //! A row of menus at the top of a window (File, Edit, ...). Pressing a title opens its menu under it and pressing it
 //! again, anywhere outside or Escape closes it; while one is open, the pointer coming to another title opens that one,
-//! and Left and Right go to the neighbouring menu; Down on a focused title opens its menu and Tab goes into it. The
+//! and Left and Right go to the neighbouring menu; Down on a focused title opens its menu, Down again or Tab goes into it. The
 //! application keeps which menu is open (`MenuBarState`).
 
 use std::sync::Arc;

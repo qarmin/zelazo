@@ -41,13 +41,25 @@ impl ViewCx {
         self.keyboard_pan
     }
 
-    /// The caret and selection anchor of the text field with this key while it has focus: what it needs to draw
-    /// them. A field that was never edited has its caret after its text.
+    /// The caret and selection anchor of the text field with this key while it has focus, or while an open menu
+    /// has it instead (what the menu acts on stays in sight): what it needs to draw them. A field that was never
+    /// edited has its caret after its text.
     pub fn caret(&self, key: &str) -> Option<TextCursor> {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
         let key = NodeKey::new(key);
-        (self.focus.as_ref() == Some(&key)).then(|| self.text.get(&key).copied().unwrap_or_default())
+        let holds = |holder: &Option<NodeKey>| holder.as_ref() == Some(&key);
+        (holds(&self.focus) || holds(&self.menu_opener)).then(|| self.text.get(&key).copied().unwrap_or_default())
+    }
+
+    /// The selected part of the text field with this key, as a byte range of its value, whether or not it has the
+    /// focus; `None` when nothing is selected. What a menu of the field or a counter of selected characters reads.
+    pub fn selection(&self, key: &str) -> Option<Range<usize>> {
+        self.focus_read.store(true, Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        let cursor = self.text.get(&NodeKey::new(key))?;
+        let range = cursor.caret.min(cursor.anchor)..cursor.caret.max(cursor.anchor);
+        (!range.is_empty()).then_some(range)
     }
 
     /// What an input method is composing in the text field with this key, and the byte offset of its cursor in
