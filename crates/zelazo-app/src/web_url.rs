@@ -2,7 +2,8 @@ use thiserror::Error;
 
 /// What a system browser or mail program may be asked to open. Anything else (`file:`, `javascript:`, a scheme some
 /// installed program registered) could run something on the user's machine from a text that came from elsewhere.
-const SCHEMES: [(&str, &str); 3] = [("http", "//"), ("https", "//"), ("mailto", "")];
+const WEB_SCHEMES: [&str; 2] = ["http", "https"];
+const MAIL: &str = "mailto";
 
 /// An address that is safe to hand to the system: `http`, `https` or `mailto`, without spaces and control characters.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -21,11 +22,17 @@ pub enum WebUrlError {
 impl WebUrl {
     pub fn parse(url: &str) -> Result<Self, WebUrlError> {
         let owned = || url.to_owned();
-        let rest = SCHEMES
-            .iter()
-            .find_map(|(scheme, separator)| after_scheme(url, scheme)?.strip_prefix(separator))
-            .ok_or_else(|| WebUrlError::Scheme { url: owned() })?;
-        if rest.is_empty() || rest.starts_with(['/', '?', '#']) {
+        let named = if let Some(rest) = after_scheme(url, MAIL) {
+            // `mailto:?subject=Hi` is a letter whose addressee the user picks.
+            !rest.is_empty()
+        } else {
+            let host = WEB_SCHEMES
+                .iter()
+                .find_map(|scheme| after_scheme(url, scheme)?.strip_prefix("//"))
+                .ok_or_else(|| WebUrlError::Scheme { url: owned() })?;
+            !host.is_empty() && !host.starts_with(['/', '?', '#'])
+        };
+        if !named {
             return Err(WebUrlError::Empty { url: owned() });
         }
         if url.contains(|c: char| c.is_whitespace() || c.is_control()) {
@@ -55,6 +62,7 @@ mod tests {
             "HTTP://example.org/a?b=c&d#e",
             "https://example.org/za%C5%BC%C3%B3%C5%82%C4%87",
             "mailto:someone@example.org?subject=Hi",
+            "mailto:?subject=Hi",
         ] {
             assert_eq!(WebUrl::parse(url).unwrap().as_str(), url);
         }
