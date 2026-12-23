@@ -1,7 +1,8 @@
-//! The checks of a screen for what a picture hides: small touch targets, hidden work, text hard to read.
+//! The checks of a screen for what a picture hides: small touch targets, hidden work, text hard to read, oversized pictures.
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Size, Style};
+use zelazo_scene::{MemoryAssets, Rgba8Image};
 use zelazo_test::{DesignLint, DesignRules, Harness, TEXT_CONTRAST};
 use zelazo_theme::TextScale;
 use zelazo_widgets::{button, column, heading, label};
@@ -147,4 +148,74 @@ fn a_small_button_is_reported_for_a_phone_and_a_disabled_one_never_for_its_faint
     assert_eq!(h.design_lints(&DesignRules::desktop()).unwrap(), []);
     let mut h = Harness::new(Buttons { disabled: true }).size(300, 200);
     assert_eq!(h.design_lints(&DesignRules::desktop()).unwrap(), []);
+}
+
+const SPACER: &str = "spacer";
+
+/// One picture of the source `photo`, drawn as large as each box asks.
+struct Photos(Vec<(&'static str, f32)>);
+
+impl App for Photos {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let boxes = self.0.iter().map(|&(key, side)| {
+            let node = match key {
+                SPACER => Element::container(key),
+                _ => Element::image(key, "photo"),
+            };
+            node.layout(LayoutStyle {
+                shrink: 0.0,
+                ..sized(side, side)
+            })
+        });
+        column(cx, "root", Space::Md, boxes)
+    }
+}
+
+fn oversized(boxes: Vec<(&'static str, f32)>, scale: f32, rules: DesignRules) -> Vec<DesignLint> {
+    let side = 1024_u32;
+    let photo = Rgba8Image {
+        width: side,
+        height: side,
+        data: vec![200; (side * side * 4) as usize],
+    };
+    Harness::new(Photos(boxes))
+        .size(1200, 1200)
+        .scale(scale)
+        .assets(MemoryAssets::default().with("photo", photo))
+        .design_lints(&rules)
+        .expect("the lints")
+}
+
+#[test]
+fn a_picture_far_larger_than_its_largest_box_is_reported_in_physical_pixels() {
+    let desktop = DesignRules::desktop();
+    let lints = oversized(vec![("small", 100.0), ("larger", 200.0)], 1.0, desktop);
+    let expected = DesignLint::OversizedPicture {
+        key: "larger".to_owned(),
+        source: "photo".to_owned(),
+        size: (1024, 1024),
+        drawn: (200, 200),
+        wasted: (1024 * 1024 - 200 * 200) * 4,
+    };
+    assert_eq!(lints, [expected]);
+    assert_eq!(oversized(vec![("larger", 200.0)], 3.0, desktop), []);
+    assert_eq!(oversized(vec![("small", 100.0), ("whole", 600.0)], 1.0, desktop), []);
+    assert_eq!(
+        oversized(vec![("small", 100.0)], 1.0, desktop.with_picture_waste(usize::MAX)),
+        []
+    );
+}
+
+#[test]
+fn a_picture_out_of_sight_or_in_an_empty_box_is_not_judged() {
+    let after = |spacer: f32| oversized(vec![(SPACER, spacer), ("below", 50.0)], 1.0, DesignRules::desktop());
+    assert_eq!(after(1000.0).len(), 1);
+    assert_eq!(after(1300.0), []);
+    assert_eq!(oversized(vec![("empty", 0.0)], 1.0, DesignRules::desktop()), []);
 }

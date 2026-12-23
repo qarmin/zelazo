@@ -26,6 +26,7 @@ mod modal_focus;
 mod monkey;
 mod overrides;
 mod overshoot;
+mod oversized;
 mod paint;
 mod pan;
 mod pinch;
@@ -68,7 +69,9 @@ pub use capture::{
     scale_suffix, sweep,
 };
 pub use clock::{FRAME_MS, Stillness};
-pub use design_lint::{DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, TEXT_CONTRAST};
+pub use design_lint::{
+    DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, PICTURE_ALLOWANCE, TEXT_CONTRAST,
+};
 pub use error::HarnessError;
 pub use explore::{
     Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,
