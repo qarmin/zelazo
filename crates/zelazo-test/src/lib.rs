@@ -30,6 +30,7 @@ mod pinch;
 mod pointer;
 mod pose;
 mod pose_sweep;
+mod primary;
 mod profile;
 mod query;
 mod random;

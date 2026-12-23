@@ -2,11 +2,12 @@ use zelazo_app::{AnyMsg, EventData};
 use zelazo_behavior::TextField;
 use zelazo_ir::EventKind;
 
-use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome, undo::EditKind};
+use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome, primary::is_secret, undo::EditKind};
 
 impl HarnessCore {
     /// Ctrl+C, Ctrl+X and Ctrl+V that the focused node did not take itself. A paste is delivered as typed text, so
-    /// the pasted text is in the message log; copy and cut work on the selection of a plain text field.
+    /// the pasted text is in the message log; copy and cut work on the selection of a plain text
+    /// field that is no secret.
     pub(crate) fn clipboard_key(&mut self, letter: char) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let Some((focus, text_field)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
@@ -28,7 +29,8 @@ impl HarnessCore {
                 KeyOutcome::Ignored
             });
         }
-        if !text_field {
+        let secret = self.runtime.node().find(&focus).is_some_and(is_secret);
+        if !text_field || secret {
             return Ok(KeyOutcome::Ignored);
         }
         let mut selected = String::new();

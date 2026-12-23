@@ -321,6 +321,11 @@ impl<Msg: Send + 'static> Task<Msg> {
                     let change = Arc::clone(&change);
                     Effect::ReadClipboard(Box::new(move |text| change(answer(text))))
                 }
+                Effect::SetPrimarySelection(text) => Effect::SetPrimarySelection(text),
+                Effect::ReadPrimarySelection(answer) => {
+                    let change = Arc::clone(&change);
+                    Effect::ReadPrimarySelection(Box::new(move |text| change(answer(text))))
+                }
                 Effect::CopyFilesToClipboard(files) => Effect::CopyFilesToClipboard(files),
                 Effect::ReadClipboardData(wanted, answer) => {
                     let change = Arc::clone(&change);

@@ -8,7 +8,7 @@ use zelazo_behavior::{char_to_byte, nearest_boundary, word_range};
 use zelazo_ir::{NodeKey, Role, Value};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, pointer::first_text};
+use crate::{HarnessError, harness::HarnessCore, pointer::first_text, primary::is_secret};
 
 /// The unit a drag after a double or triple click selects by, and the one clicked (byte range of the value).
 #[derive(Clone, Debug)]
@@ -102,6 +102,7 @@ impl HarnessCore {
         let Some((value, caret)) = self.text_caret_at(key, point)? else {
             return Ok(false);
         };
+        let secret = self.runtime.node().find(key).is_some_and(is_secret);
         let unit = match clicks {
             0 | 1 => None,
             2 => Some(Unit::Word),
@@ -110,7 +111,11 @@ impl HarnessCore {
         self.text_drag = unit.map(|unit| TextDrag {
             key: key.clone(),
             unit,
-            clicked: unit.around(&value, caret),
+            clicked: if secret {
+                0..value.len()
+            } else {
+                unit.around(&value, caret)
+            },
         });
         let (caret, anchor) = match (&self.text_drag, self.runtime.ui().text.get(key)) {
             (Some(drag), _) => (drag.clicked.end, drag.clicked.start),

@@ -32,7 +32,7 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 | `Visuals`, `Style`, `set_visuals`, `FontDefinitions` | A theme (TOML, `extends = "dark"`, tokens `color.x`, `-hover`, `-pressed`, `-disabled`, `-selected`, `[space]`, `[radius]`, `[type.*]`), `Task::set_theme`, `Task::follow_system_theme`; fonts are bundled Noto Sans and JetBrains Mono plus `TextEngine::add_font` and the `system-fonts` feature for fallback |
 | `ctx.set_pixels_per_point` | `Task::set_zoom(0.5..=3.0)` for the whole application; HiDPI is automatic, units are logical |
 | `TextureHandle`, `ctx.load_texture`, `egui::Image` | `SharedAssets::replace(name, Rgba8Image)` returns the source name to give `Element::image`; `Element::video` and `Videos` for streams with YUV frames and DMA-BUF |
-| `ctx.copy_text`, `ViewportCommand::*`, `rfd` | `Task::copy_to_clipboard`, `Task::set_title`, `FileDialog` / `Task::pick_files`, `Task::notify`, `Task::play_sound`, `App::windows` for several windows |
+| `ctx.copy_text`, `ViewportCommand::*`, `rfd` | `Task::copy_to_clipboard`, `Task::read_primary_selection`, `Task::set_title`, `FileDialog` / `Task::pick_files`, `Task::notify`, `Task::play_sound`, `App::windows` for several windows |
 | `egui_kittest`, `egui::Context::run` in tests | `zelazo::test::Harness` (below); no AccessKit tree needed, the IR tree is the test surface |
 | `egui_mcp`, a driver plugin on a socket | Built in: `--stdio`, `--mcp`, `--control`, `docs/PROTOCOL.md` |
 

@@ -257,7 +257,8 @@ impl HarnessCore {
         self.side_click(selector.into(), PointerButton::Secondary)
     }
 
-    /// A middle click: the nearest node at or above the point that listens for it gets the position inside it.
+    /// A middle click: the nearest node at or above the point that listens for it gets the position inside it; where
+    /// none does, a text field there takes the primary selection.
     pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
         self.side_click(selector.into(), PointerButton::Middle)
     }
@@ -298,6 +299,11 @@ impl HarnessCore {
         };
         self.press_outside(wanting.as_ref().or(aim.target.as_ref()))?;
         let Some(key) = wanting else {
+            if button == PointerButton::Middle
+                && let Some(field) = &aim.target
+            {
+                self.paste_selection(field, point)?;
+            }
             return Ok(None);
         };
         let (x, y, (width, height)) = self.local_and_size(&key, point)?;
@@ -445,6 +451,9 @@ impl HarnessCore {
             } else {
                 self.apply_late_focus(&late)?;
             }
+        }
+        if self.tracker.pressed() == self.runtime.ui().focus.as_ref() {
+            self.offer_selection();
         }
         if let Some((key, down)) = late_down {
             self.dispatch(&key, &down)?;

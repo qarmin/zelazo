@@ -10,11 +10,13 @@ use accesskit::{
     TreeUpdate,
 };
 use zelazo_app::{App, Key, Modifiers};
-use zelazo_ir::{CheckState, EventKind, NodeKey, Role, Value};
+use zelazo_ir::{CheckState, EventKind, InputMode, NodeKey, Role, Value};
 use zelazo_test::{Harness, HarnessError, TreeDump, TreeNode};
 
 /// The window itself: the root every node of the view hangs from.
 const WINDOW: NodeId = NodeId(0);
+/// What a reader is given for every character of a secret.
+const SECRET_MARK: &str = "\u{2022}";
 
 /// The same id for a node in every update, as long as its key stays: a reader keeps its place when the view changes.
 pub fn node_id(key: &NodeKey) -> NodeId {
@@ -197,6 +199,11 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
         }
         match &state.value {
             Some(Value::Number(number)) => node.set_numeric_value(*number),
+            // Any program of the user can read this tree: of a secret it learns the length, as from the dots on screen.
+            Some(Value::Text(text)) if source.input_mode == InputMode::Password => {
+                node.set_role(AccessRole::PasswordInput);
+                node.set_value(SECRET_MARK.repeat(text.chars().count()));
+            }
             Some(Value::Text(text)) => node.set_value(text.as_str()),
             _ => {}
         }

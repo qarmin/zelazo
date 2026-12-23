@@ -15,6 +15,15 @@ pub trait Platform {
 
     fn set_clipboard_text(&mut self, text: &str);
 
+    /// The primary selection of X11 and Wayland: the text selected last in any window, which a middle click pastes.
+    /// `None` when nothing is selected or the platform has no such selection (the default).
+    fn primary_selection(&mut self) -> Option<String> {
+        None
+    }
+
+    /// Offers text just selected in this application as the primary selection; nothing by default.
+    fn set_primary_selection(&mut self, _text: &str) {}
+
     /// The files the clipboard holds (a copy or a cut in a file manager); empty when it holds none.
     fn clipboard_files(&mut self) -> ClipboardFiles;
 
@@ -120,6 +129,7 @@ impl Sound {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MemoryPlatform {
     clipboard: Option<String>,
+    primary: Option<String>,
     files: ClipboardFiles,
     /// What a test put on the clipboard in another format (`set_clipboard_data`).
     data: Option<ClipboardData>,
@@ -144,6 +154,14 @@ impl Platform for MemoryPlatform {
 
     fn set_clipboard_text(&mut self, text: &str) {
         self.clipboard = Some(text.to_owned());
+    }
+
+    fn primary_selection(&mut self) -> Option<String> {
+        self.primary.clone()
+    }
+
+    fn set_primary_selection(&mut self, text: &str) {
+        self.primary = Some(text.to_owned());
     }
 
     fn clipboard_files(&mut self) -> ClipboardFiles {
@@ -204,6 +222,10 @@ mod tests {
         platform.set_clipboard_text("one");
         platform.set_clipboard_text("two");
         assert_eq!(platform.clipboard_text().as_deref(), Some("two"));
+        assert_eq!(platform.primary_selection(), None);
+        platform.set_primary_selection("selected");
+        assert_eq!(platform.primary_selection().as_deref(), Some("selected"));
+        assert_eq!(platform.clipboard_text().as_deref(), Some("two"), "each is its own");
     }
 
     #[test]

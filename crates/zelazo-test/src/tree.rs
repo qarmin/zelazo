@@ -1,10 +1,13 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    num::NonZeroU32,
+};
 
 use serde::{Deserialize, Serialize};
 use zelazo_app::UiStore;
 use zelazo_behavior::is_focusable;
 use zelazo_ir::{
-    Cursor, Diagnostics, EventKind, Interaction, Layer, Node, NodeKey, Primitive, Role, State, TextContent,
+    Cursor, Diagnostics, EventKind, InputMode, Interaction, Layer, Node, NodeKey, Primitive, Role, State, TextContent,
 };
 use zelazo_layout::{Layout, Rect};
 use zelazo_scene::{Damage, DisplayList, Op, Part, SceneDiff, SceneStats, TextStyle};
@@ -48,6 +51,12 @@ pub struct TreeNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<[f32; 2]>>,
     pub state: State,
+    /// The kind of text a field takes; `password` marks a secret, whose value a screen reader is not given.
+    #[serde(default, skip_serializing_if = "is_plain_text")]
+    pub input_mode: InputMode,
+    /// How long a press here has to last to be a hold, when it is not the usual time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold_ms: Option<NonZeroU32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listens: Vec<EventKind>,
     pub rect: Rect,
@@ -109,6 +118,11 @@ fn is_false(value: &bool) -> bool {
 )]
 fn is_true(value: &bool) -> bool {
     *value
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the signature serde calls")]
+fn is_plain_text(mode: &InputMode) -> bool {
+    *mode == InputMode::Text
 }
 
 fn yes() -> bool {
@@ -277,6 +291,8 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                     _ => None,
                 },
                 state: source.state.clone(),
+                input_mode: source.input_mode,
+                hold_ms: source.hold_ms,
                 listens: source.listens.iter().collect(),
                 rect: placed.rect,
                 clip: placed.clip,

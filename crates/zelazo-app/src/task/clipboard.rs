@@ -67,4 +67,23 @@ impl<Msg: Send + 'static> Task<Msg> {
             )],
         }
     }
+
+    /// Offers `text` as the primary selection of X11 and Wayland, which a middle click pastes: what a widget with a
+    /// selection of its own (an editor, a terminal) does when the user finished selecting. Plain text fields do it
+    /// themselves; nothing on other systems.
+    pub fn set_primary_selection(text: impl Into<String>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::SetPrimarySelection(text.into())],
+        }
+    }
+
+    /// Asks for the primary selection, usually from `on_middle_press`; `None` where nothing is selected or the system
+    /// has no such selection.
+    pub fn read_primary_selection(answer: impl FnOnce(Option<String>) -> Msg + Send + 'static) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::ReadPrimarySelection(Box::new(answer))],
+        }
+    }
 }

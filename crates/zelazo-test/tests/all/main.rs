@@ -86,6 +86,7 @@ mod popup_motion;
 mod poses;
 mod press_outside_keyboard;
 mod pressed;
+mod primary_selection;
 mod radio;
 mod read_only;
 mod reveal_focus;

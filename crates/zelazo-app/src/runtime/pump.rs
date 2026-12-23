@@ -170,6 +170,11 @@ impl<A: App> Runtime<A> {
                     let text = self.platform.clipboard_text();
                     self.executor.spawn(Box::new(move || answer(text)));
                 }
+                Effect::SetPrimarySelection(text) => self.platform.set_primary_selection(&text),
+                Effect::ReadPrimarySelection(answer) => {
+                    let text = self.platform.primary_selection();
+                    self.executor.spawn(Box::new(move || answer(text)));
+                }
                 Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
                 Effect::ReadClipboardData(wanted, answer) => {
                     let data = self.platform.clipboard_data(&wanted);

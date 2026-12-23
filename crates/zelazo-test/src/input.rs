@@ -145,6 +145,15 @@ impl HarnessCore {
         if let (Key::Char(letter @ ('c' | 'x' | 'v')), true, false) = (key, modifiers.ctrl, modifiers.shift) {
             return self.clipboard_key(letter);
         }
+        let outcome = self.unhandled_key(key, modifiers)?;
+        if matches!(outcome, KeyOutcome::CaretMoved) {
+            self.offer_selection();
+        }
+        Ok(outcome)
+    }
+
+    /// What a key means for the focused node when the application did not take it.
+    fn unhandled_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let listed = self.focused_role().and_then(|role| list_role(role, key));
         match key {
             Key::Tab => self.tab(modifiers.shift),

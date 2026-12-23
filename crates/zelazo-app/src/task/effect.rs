@@ -19,6 +19,10 @@ pub enum Effect<Msg> {
     ReadClipboardFiles(Box<dyn FnOnce(crate::ClipboardFiles) -> Msg + Send>),
     /// Reads the clipboard and turns the text (`None` when it holds none) into a message.
     ReadClipboard(Box<dyn FnOnce(Option<String>) -> Msg + Send>),
+    /// Offers the text as the primary selection, as text selected in a field is.
+    SetPrimarySelection(String),
+    /// Reads the primary selection and turns its text (`None` when nothing is selected) into a message.
+    ReadPrimarySelection(Box<dyn FnOnce(Option<String>) -> Msg + Send>),
     /// Reads the clipboard in the first of these MIME types it is offered in and turns that into a message.
     ReadClipboardData(Vec<String>, Box<dyn FnOnce(Option<crate::ClipboardData>) -> Msg + Send>),
     /// `msg` once the runtime's clock has moved `delay_ms` on; a named one replaces a waiting timer of its name.

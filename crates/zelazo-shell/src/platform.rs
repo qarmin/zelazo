@@ -20,13 +20,13 @@ pub enum PlatformKind {
     Memory,
 }
 
+/// The main window was opened on X11 (also under `XWayland`), where files can be dragged out of it.
+pub(crate) static WINDOW_ON_X11: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The platform of the desktop. Its clipboard is connected to when first used: the connection (on Wayland a second display
 /// connection and a roundtrip) costs every start of an application that may never copy anything. Where there is none
 /// (no display, a compositor without the protocol) the text stays in this process, so copy and paste still work
 /// inside the application.
-/// The main window was opened on X11 (also under `XWayland`), where files can be dragged out of it.
-pub(crate) static WINDOW_ON_X11: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 pub struct SystemPlatform {
     desktop: Desktop,
     #[cfg(all(
@@ -124,6 +124,50 @@ impl Platform for SystemPlatform {
             Some(()) => None,
             None => self.fallback.clipboard_text(),
         }
+    }
+
+    fn primary_selection(&mut self) -> Option<String> {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if let Some(system) = self.connected() {
+            use arboard::GetExtLinux;
+            let selected = system.get().clipboard(arboard::LinuxClipboardKind::Primary).text();
+            if let Ok(text) = selected {
+                return Some(text).filter(|text| !text.is_empty());
+            }
+        }
+        self.fallback.primary_selection()
+    }
+
+    /// Only where the desktop has such a selection: elsewhere a middle click has never pasted anything.
+    fn set_primary_selection(&mut self, text: &str) {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        {
+            use arboard::SetExtLinux;
+            let stored = self.connected().is_some_and(|system| {
+                system
+                    .set()
+                    .clipboard(arboard::LinuxClipboardKind::Primary)
+                    .text(text)
+                    .is_ok()
+            });
+            if !stored {
+                self.fallback.set_primary_selection(text);
+            }
+        }
+        #[cfg(not(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        )))]
+        let _ = text;
     }
 
     fn start_file_drag(&mut self, drag: zelazo_app::FileDrag, finish: zelazo_app::DragFinish) {
@@ -297,6 +341,21 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    /// Needs an X server: `env -u WAYLAND_DISPLAY xvfb-run -a cargo test -p zelazo-shell x11_primary -- --ignored`.
+    #[cfg(all(feature = "clipboard", target_os = "linux"))]
+    #[test]
+    #[ignore = "needs an X display"]
+    fn x11_primary_selection_goes_between_two_connections_and_leaves_the_clipboard_alone() {
+        let (mut here, mut there) = (SystemPlatform::new(), SystemPlatform::new());
+        assert!(here.is_system() && there.is_system());
+        here.set_clipboard_text("copied");
+        here.set_primary_selection("selected");
+        assert_eq!(there.primary_selection().as_deref(), Some("selected"));
+        assert_eq!(there.clipboard_text().as_deref(), Some("copied"));
+        there.set_primary_selection("newer");
+        assert_eq!(here.primary_selection().as_deref(), Some("newer"));
+    }
 
     #[test]
     fn an_agent_on_stdio_gets_the_memory_platform_unless_asked_otherwise() {

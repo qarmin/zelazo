@@ -348,3 +348,35 @@ fn a_reader_hears_the_range_of_a_number_and_sets_it_outright() {
     set_value(&mut h, &"note".into(), ActionData::Value("new".into())).unwrap();
     assert_eq!(h.app().note, "new");
 }
+
+struct Login;
+
+impl App for Login {
+    type Msg = String;
+
+    fn update(&mut self, _: String) -> Task<String> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<String> {
+        text_input(cx, "secret", "Password", "żółw12")
+            .masked(true)
+            .build()
+            .on_input(|text| text)
+    }
+}
+
+#[test]
+fn a_reader_learns_the_length_of_a_password_and_not_its_text() {
+    let mut h = Harness::new(Login).size(300, 100);
+    let (update, _) = tree_update(&h.tree().unwrap(), "Login");
+    assert!(!format!("{update:?}").contains("żółw12"));
+    let (_, field) = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == node_id(&"secret".into()))
+        .unwrap();
+    assert_eq!(field.role(), Role::PasswordInput);
+    assert_eq!(field.value().map(|value| value.chars().count()), Some(6));
+    assert!(field.supports_action(Action::SetValue), "it can still be filled in");
+}
