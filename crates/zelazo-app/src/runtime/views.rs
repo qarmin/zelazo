@@ -285,7 +285,7 @@ impl<A: App> Runtime<A> {
             self.ui.focus_moves += 1;
         }
         if had_focus && self.ui.focus.is_none() {
-            self.focus_back_from_menu();
+            self.give_focus_back();
         }
         // A node that cannot take the focus (gone, disabled) leaves it where it is.
         if let Some(key) = self.cx.end_focus_on_show() {

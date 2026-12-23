@@ -29,11 +29,14 @@ pub struct Composition {
     pub cursor: Range<usize>,
 }
 
-/// What had the focus before it went into a menu, and whether its ring showed.
+/// What had the focus before it went into a menu or a modal, and whether its ring showed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct BeforeMenu {
+pub(crate) struct Borrowed {
     pub(crate) key: NodeKey,
     pub(crate) visible: bool,
+    /// The menu or modal that has it now.
+    pub(crate) by: NodeKey,
+    pub(crate) menu: bool,
 }
 
 /// State the framework keeps for the UI (focus, hover, scroll, carets) by node key, so it survives every rebuild
@@ -70,7 +73,7 @@ pub struct UiStore {
     #[serde(skip)]
     pub keyboard_pan: f32,
     #[serde(skip)]
-    pub(crate) before_menu: Option<BeforeMenu>,
+    pub(crate) borrowed: Vec<Borrowed>,
 }
 
 impl Default for UiStore {
@@ -86,7 +89,7 @@ impl Default for UiStore {
             scroll_requests: BTreeMap::new(),
             focus_moves: 0,
             composition: None,
-            before_menu: None,
+            borrowed: Vec::new(),
             hover_since_ms: 0,
             pointer: None,
             keyboard_pan: 0.0,
@@ -96,7 +99,10 @@ impl Default for UiStore {
 
 impl UiStore {
     pub(crate) fn menu_opener(&self) -> Option<&NodeKey> {
-        self.before_menu.as_ref().map(|before| &before.key)
+        self.borrowed
+            .last()
+            .filter(|borrowed| borrowed.menu)
+            .map(|borrowed| &borrowed.key)
     }
 
     /// The part of the store that changes how nodes look, in the form the scene builder takes.

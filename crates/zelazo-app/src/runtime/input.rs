@@ -60,7 +60,7 @@ impl<A: App> Runtime<A> {
             return Ok(());
         }
         let previous = self.ui.focus.replace(key.clone());
-        self.note_menu_focus(previous.as_ref(), ring, key);
+        self.note_borrowed_focus(previous.as_ref(), ring, key);
         self.ui.focus_moves += 1;
         if let Some(previous) = previous {
             self.fire_if_handled(&previous, &EventData::Blur);
