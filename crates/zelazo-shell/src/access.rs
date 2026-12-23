@@ -10,7 +10,7 @@ use accesskit::{
 };
 use zelazo_app::{App, Key, Modifiers};
 use zelazo_ir::{CheckState, NodeKey, Role, Value};
-use zelazo_test::{Harness, HarnessError, TreeDump};
+use zelazo_test::{Harness, HarnessError, TreeDump, TreeNode};
 
 /// The window itself: the root every node of the view hangs from.
 const WINDOW: NodeId = NodeId(0);
@@ -83,6 +83,24 @@ fn step_key(role: Role, step: NumberStep) -> Option<Key> {
     }
 }
 
+/// A field that opens a list of options (a `combo_box`): the reader says so, instead of a plain text field.
+fn is_editable_combo(node: &TreeNode) -> bool {
+    node.role == Role::TextInput && node.state.expanded.is_some()
+}
+
+/// The marked option of the list open beside the field at `field`: the focus stays in the field, so a reader has to be
+/// told what the arrows moved to.
+fn marked_option(dump: &TreeDump, field: usize) -> Option<&NodeKey> {
+    let around = dump.nodes.get(field)?.parent?;
+    // The nodes are in tree order: the first one whose parent lies before `around` is out of its subtree.
+    dump.nodes
+        .iter()
+        .skip(field + 1)
+        .take_while(|node| node.parent.is_some_and(|parent| parent >= around))
+        .find(|node| node.role == Role::ListItem && node.state.selected)
+        .map(|node| &node.key)
+}
+
 /// A full tree for the adapter, and which key every id stands for, so an action can find its node.
 pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId, NodeKey>) {
     let scale = f64::from(dump.window.scale);
@@ -103,11 +121,17 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
     window.set_children(top);
     nodes.push((WINDOW, window));
     let mut focus = WINDOW;
-    for ((source, id), kids) in dump.nodes.iter().zip(&ids).zip(children) {
+    for (index, ((source, id), kids)) in dump.nodes.iter().zip(&ids).zip(children).enumerate() {
         if !source.visible {
             continue;
         }
         let mut node = Node::new(role(source.role));
+        if is_editable_combo(source) {
+            node.set_role(AccessRole::EditableComboBox);
+            if let Some(option) = marked_option(dump, index) {
+                node.set_active_descendant(node_id(option));
+            }
+        }
         if source.role == Role::Status {
             node.set_live(Live::Polite);
         }

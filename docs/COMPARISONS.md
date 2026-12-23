@@ -90,7 +90,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | spin / number input | `spin_box` (whole numbers), `drag_value` (dragged, stepped or typed, with decimals, a unit and a range) | `DragValue` | must write | stock | must write |
 | text input, password | `text_input` (undo, selection, clipboard, IME only tested with synthetic input) | stock | stock; no focus events | stock (rope based) | stock |
 | text area, large text | `text_area`, `code_editor` (virtualized; `editor_typing` and `editor_5mb` in the benchmarks) | `TextEdit`: slow at 5 MB, 1.2 GiB | `text_editor`: 1.7 GB, 20 s to the first frame, no undo | `Editor` (line numbers, folding, search) | `TextArea`: String, 4.7 s per key at 5 MB |
-| combo / dropdown | `dropdown` | `ComboBox` | `pick_list`, `combo_box` | `Select`, `Combobox` | `Select`, `Combobox` |
+| combo / dropdown | `dropdown`, `combo_box` (typed text filters the options, free text or only an option, virtualized) | `ComboBox`, `CompletionPopup` (0.38, for the word at the caret) | `pick_list`, `combo_box` | `Select`, `Combobox` | `Select`, `Combobox` |
 | menu bar, context menu | `menu_bar`, `context_menu`, `nested_menu` | stock | must write | stock | context menu stock; no menu bar row on Linux |
 | tooltip | `with_tooltip` | stock | stock | stock | stock |
 | tabs | `tabs` | pieces; `egui_tiles` for closable tabs | must write | stock | stock (`TabStrip`) |

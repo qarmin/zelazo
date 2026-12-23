@@ -5,9 +5,9 @@ use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{Align, Dimension, LayoutStyle, Shown, Size};
 use zelazo_theme::Color;
 use zelazo_widgets::{
-    ButtonKind, ColorPickerState, Date, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState, SpinBoxState,
-    TableColumn, TreeRow, button, checkbox, color_picker, column, date_picker, drag_value, dropdown, muted, radio, row,
-    slider, spin_box, switch, table, tabs, text_area, text_input, tree_view,
+    ButtonKind, ColorPickerState, ComboOptions, ComboState, Date, DropdownState, ElementExt, NumberInput, NumberSpec,
+    NumberState, SpinBoxState, TableColumn, TreeRow, button, checkbox, color_picker, column, combo_box, date_picker,
+    drag_value, dropdown, muted, radio, row, slider, spin_box, switch, table, tabs, text_area, text_input, tree_view,
 };
 
 use crate::Msg;
@@ -60,6 +60,7 @@ enum Control {
     Field(&'static str),
     Area(&'static str),
     Dropdown,
+    Combo,
     Tabs,
     ClosableTabs,
     Table,
@@ -69,7 +70,10 @@ enum Control {
 impl Control {
     /// Whether the widget can show a value as not accepted.
     const fn has_invalid(self) -> bool {
-        matches!(self, Self::Field(_) | Self::Area(_) | Self::Spin | Self::Number)
+        matches!(
+            self,
+            Self::Field(_) | Self::Area(_) | Self::Combo | Self::Spin | Self::Number
+        )
     }
 }
 
@@ -93,10 +97,11 @@ const ROWS: [Row; 15] = [
     ("empty", "Text field, empty", Control::Field("")),
 ];
 
-const MORE_ROWS: [Row; 7] = [
+const MORE_ROWS: [Row; 8] = [
     ("area", "Text area", Control::Area("Two lines\nof text")),
     ("area-empty", "Text area, empty", Control::Area("")),
     ("dropdown", "Dropdown", Control::Dropdown),
+    ("combo", "Combo box", Control::Combo),
     ("tabs", "Tabs", Control::Tabs),
     ("closable-tabs", "Closable tab", Control::ClosableTabs),
     ("table", "Table, row 2 selected", Control::Table),
@@ -183,6 +188,17 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
             };
             dropdown(cx, key, "Size", &options, chosen, CELL_WIDTH - 8.0, |_| Msg::Shown)
         }
+        Control::Combo => combo_box(
+            cx,
+            key,
+            "Size",
+            &ComboOptions::new(["Medium"]),
+            &ComboState::new("Medium"),
+        )
+        .width_chars(FIELD_CHARS - 1)
+        .disabled(disabled)
+        .invalid(invalid)
+        .build(|_| Msg::Shown),
         Control::Tabs => tabs(cx, key, ["A", "B"], 0)
             .disabled(disabled)
             .on_select(Element::container(format!("{key}-content")), |_| Msg::Shown),
@@ -231,7 +247,7 @@ pub fn page(cx: &ViewCx) -> Vec<Element<Msg>> {
     states_table(cx, &ROWS, Space::Sm)
 }
 
-/// The More states page: the text area, the dropdown, tabs (also with a close button), a table and a tree, which do not fit under the rest.
+/// The More states page: the text area, the dropdown, the combo box, tabs (also with a close button), a table and a tree, which do not fit under the rest.
 pub fn more(cx: &ViewCx) -> Vec<Element<Msg>> {
     states_table(cx, &MORE_ROWS, Space::Xs)
 }

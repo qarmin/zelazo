@@ -150,6 +150,8 @@ pub struct ViewCx {
     focus_on_show: Arc<Mutex<OnShow>>,
     /// The text fields a view asks to have selected when they show; shared by every clone.
     select_on_show: Arc<Mutex<OnShow>>,
+    /// The text fields a view asks to have the caret after their text; shared by every clone.
+    caret_end_on_show: Arc<Mutex<OnShow>>,
     text_metrics: Option<Arc<dyn TextMetrics>>,
     focus: Option<NodeKey>,
     /// The focus ring shows: the keyboard moved the focus (see `UiStore::focus_visible`).
@@ -213,6 +215,7 @@ impl ViewCx {
             palettes: Arc::default(),
             focus_on_show: Arc::default(),
             select_on_show: Arc::default(),
+            caret_end_on_show: Arc::default(),
             text_metrics: None,
             focus: None,
             focus_visible: false,

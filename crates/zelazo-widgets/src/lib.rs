@@ -4,6 +4,8 @@ mod code_editor;
 mod collapsing;
 mod color_picker;
 mod color_square;
+mod combo_box;
+mod combo_state;
 mod date;
 mod date_picker;
 mod dialog;
@@ -62,6 +64,8 @@ pub use code_editor::{
 pub use collapsing::collapsing;
 pub use color_picker::{ColorInput, ColorPickerState, PALETTE, color_picker};
 pub use color_square::{HUE_HEIGHT, SQUARE_HEIGHT, SQUARE_WIDTH, from_hsv, to_hsv};
+pub use combo_box::{ComboBox, combo_box};
+pub use combo_state::{ComboFilter, ComboInput, ComboMove, ComboOptions, ComboOutcome, ComboState};
 pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month, is_leap};
 pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key, date_picker};
 pub use dialog::{

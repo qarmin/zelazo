@@ -59,6 +59,13 @@ impl ViewCx {
         ask_on_show(&self.select_on_show, key);
     }
 
+    /// Puts the caret of the field with this key after its text on the first build that asks for it: the application
+    /// replaced the text (a suggestion was taken) and typing goes on behind it.
+    pub fn caret_to_end_on_show(&self, key: &str) {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        ask_on_show(&self.caret_end_on_show, key);
+    }
+
     /// The first node the build just done asked to focus that the build before did not ask.
     pub(crate) fn end_focus_on_show(&self) -> Option<NodeKey> {
         end_on_show(&self.focus_on_show).into_iter().next()
@@ -67,5 +74,10 @@ impl ViewCx {
     /// The fields the build just done asked to select that the build before did not ask.
     pub(crate) fn end_select_on_show(&self) -> Vec<NodeKey> {
         end_on_show(&self.select_on_show)
+    }
+
+    /// The fields the build just done asked to put the caret at the end of that the build before did not ask.
+    pub(crate) fn end_caret_to_end_on_show(&self) -> Vec<NodeKey> {
+        end_on_show(&self.caret_end_on_show)
     }
 }

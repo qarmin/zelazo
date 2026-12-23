@@ -292,6 +292,11 @@ impl<A: App> Runtime<A> {
                 self.ui.set_caret(&key, length, 0);
             }
         }
+        for key in self.cx.end_caret_to_end_on_show() {
+            if let Some(length) = text_length(&self.built.node, &key) {
+                self.ui.set_caret(&key, length, length);
+            }
+        }
         if let Some(key) = self.ui.focus.clone() {
             self.caret_to_end(&key);
         }

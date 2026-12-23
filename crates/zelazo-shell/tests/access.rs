@@ -2,11 +2,14 @@
 #![cfg(feature = "accessibility")]
 
 use accesskit::{Action, Invalid, Role, Toggled};
-use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_app::{App, Element, Key, Task, ViewCx};
 use zelazo_ir::WindowId;
 use zelazo_shell::access::{NumberStep, node_id, step, tree_update};
 use zelazo_test::Harness;
-use zelazo_widgets::{ElementExt, button, checkbox, column, slider, text_input, with_tooltip};
+use zelazo_widgets::{
+    ComboInput, ComboOptions, ComboState, ElementExt, button, checkbox, column, combo_box, slider, text_input,
+    with_tooltip,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -214,4 +217,47 @@ fn a_reader_steps_a_slider_and_is_not_offered_it_while_disabled() {
     })
     .size(400, 300);
     assert!(!reader_node(&mut locked, "level").supports_action(Action::Increment));
+}
+
+struct Cities {
+    options: ComboOptions,
+    city: ComboState,
+}
+
+impl App for Cities {
+    type Msg = ComboInput;
+
+    fn update(&mut self, input: ComboInput) -> Task<ComboInput> {
+        self.city.apply(input, &self.options);
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<ComboInput> {
+        combo_box(cx, "city", "City", &self.options, &self.city).build(|input| input)
+    }
+}
+
+#[test]
+fn a_combo_box_says_whether_its_list_is_open_and_which_option_the_arrows_marked() {
+    let mut h = Harness::new(Cities {
+        options: ComboOptions::new(["Gdynia", "Opole"]),
+        city: ComboState::default(),
+    })
+    .size(300, 200);
+    let field = |h: &mut Harness<Cities>| {
+        let (update, _) = tree_update(&h.tree().unwrap(), "Cities");
+        let id = node_id(&"city".into());
+        update.nodes.into_iter().find(|(node, _)| *node == id).unwrap().1
+    };
+    let closed = field(&mut h);
+    assert_eq!(
+        (closed.role(), closed.is_expanded(), closed.active_descendant()),
+        (Role::EditableComboBox, Some(false), None)
+    );
+    h.focus("city").unwrap();
+    h.key(Key::Down).unwrap();
+    h.key(Key::Up).unwrap();
+    let open = field(&mut h);
+    assert_eq!(open.is_expanded(), Some(true));
+    assert_eq!(open.active_descendant(), Some(node_id(&"city-option-1".into())));
 }

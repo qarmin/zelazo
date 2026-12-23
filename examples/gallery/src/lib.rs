@@ -2,6 +2,7 @@
 //! toolkit, and what the tests sweep in every built-in theme.
 
 mod cli;
+mod countries;
 mod dock_page;
 mod fit;
 mod grid_page;
@@ -20,13 +21,13 @@ use zelazo_ir::{
 pub use zelazo_shell::cli::CliError;
 use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
-    Bar, ColorInput, ColorPickerState, Date, DateInput, DatePickerState, DockInput, DockState, DropdownInput,
-    DropdownState, ElementExt, MenuBarInput, MenuBarState, NumberInput, NumberSpec, NumberState, Series, Snack,
-    SnackEnd, SnackbarInput, Snackbars, Span, SpinBoxState, SpinInput, Split, TableColumn, TableInput, TableState,
-    TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button, card, checkbox,
-    color_picker, column, date_picker, drag_value, dropdown, flatten_tree, group_box, line_chart, link, muted, pager,
-    progress_bar, radio_group, rich_text, row, slider, snackbar, spin_box, spinner, split_view, switch, table, tabs,
-    text_input, time_picker, tree_view, with_tooltip,
+    Bar, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date, DateInput, DatePickerState,
+    DockInput, DockState, DropdownInput, DropdownState, ElementExt, MenuBarInput, MenuBarState, NumberInput,
+    NumberSpec, NumberState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, Span, SpinBoxState, SpinInput, Split,
+    TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput,
+    ZoomState, bar_chart, button, card, checkbox, color_picker, column, combo_box, date_picker, drag_value, dropdown,
+    flatten_tree, group_box, line_chart, link, muted, pager, progress_bar, radio_group, rich_text, row, slider,
+    snackbar, spin_box, spinner, split_view, switch, table, tabs, text_input, time_picker, tree_view, with_tooltip,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -56,6 +57,7 @@ pub enum Msg {
     Tree(TreeInput),
     Split(f32),
     Fruit(DropdownInput),
+    Country(ComboInput),
     Dock(DockInput),
     Menu(MenuBarInput),
     Snack(SnackbarInput),
@@ -90,6 +92,8 @@ pub struct Gallery {
     pub tree_rows: Vec<TreeRow>,
     pub split: f32,
     pub fruit: DropdownState,
+    pub country: ComboState,
+    countries: ComboOptions,
     pub dock: DockState,
     pub menu: MenuBarState,
     pub snacks: Snackbars,
@@ -163,6 +167,8 @@ impl Gallery {
                 selected: Some(0),
                 ..DropdownState::default()
             },
+            country: ComboState::new("Poland"),
+            countries: countries::countries(),
             dock: first_dock(),
             menu: MenuBarState::default(),
             snacks: Snackbars::new("snacks"),
@@ -229,14 +235,25 @@ impl Gallery {
                 },
                 ..LayoutStyle::default()
             }),
-            dropdown(
+            row(
                 cx,
-                "fruit",
-                "Fruit",
-                &["Apple", "Pear", "Plum", "Cherry"].map(String::from),
-                self.fruit,
-                200.0,
-                Msg::Fruit,
+                "choices",
+                Space::Sm,
+                [
+                    dropdown(
+                        cx,
+                        "fruit",
+                        "Fruit",
+                        &["Apple", "Pear", "Plum", "Cherry"].map(String::from),
+                        self.fruit,
+                        200.0,
+                        Msg::Fruit,
+                    ),
+                    combo_box(cx, "country", "Country", &self.countries, &self.country)
+                        .placeholder("a country")
+                        .no_matches("No such country")
+                        .build(Msg::Country),
+                ],
             ),
             checkbox(cx, "check", "A checkbox", self.checked).on_toggle(Msg::Check),
             switch(cx, "toggle", "A switch", self.on).on_toggle(Msg::Toggle),
@@ -548,6 +565,7 @@ impl App for Gallery {
             }
             Msg::Split(size) => self.split = size,
             Msg::Fruit(input) => drop(self.fruit.apply(input)),
+            Msg::Country(input) => drop(self.country.apply(input, &self.countries)),
             Msg::Dock(input) => self.dock.apply(input),
             Msg::Menu(input) => {
                 if self.menu.apply(input, menus(true).len()) == Some((1, 0)) {
