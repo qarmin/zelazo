@@ -1,4 +1,4 @@
-use zelazo_app::{App, DragMove, Element, Modifiers, PointerPress, Task, ViewCx};
+use zelazo_app::{App, DragMove, Element, Modifiers, PointerPress, ScrollOffset, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Position, Size};
 use zelazo_test::Harness;
 use zelazo_widgets::{Band, selection_band};
@@ -42,20 +42,21 @@ impl App for Board {
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Down(press) => self.band = Some(Band::begin(press)),
+            Msg::Down(press) => self.band = Some(Band::begin(press, ScrollOffset::default())),
             Msg::Moved(drag) => {
                 self.firsts.push(drag.started);
                 self.held.push(drag.held);
                 if let Some(band) = &mut self.band {
-                    band.moved(drag);
+                    band.moved(drag, ScrollOffset::default());
                 }
             }
             Msg::Up(drop) => {
                 self.held.push(drop.held);
                 if let Some(mut band) = self.band.take() {
-                    band.end(drop);
+                    band.end(drop, ScrollOffset::default());
+                    let cell = f64::from(CELL);
                     self.chosen = (0..6)
-                        .filter(|i| band.touches((*i % 3) as f32 * CELL, (*i / 3) as f32 * CELL, CELL, CELL))
+                        .filter(|i| band.touches((*i % 3) as f64 * cell, (*i / 3) as f64 * cell, cell, cell))
                         .collect();
                 }
             }

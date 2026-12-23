@@ -1,7 +1,7 @@
 //! A drag held near the edge of the box it started in, or past it, scrolls that box: a row carried to a place that is
 //! not in view (`Element::drag_scrolls_at_edges`), text selected past what is shown.
 
-use zelazo_ir::{EventKind, NodeKey};
+use zelazo_ir::{EventKind, Node, NodeKey};
 use zelazo_layout::{Point, Rect};
 
 use crate::{clock::FRAME_MS, error::HarnessError, harness::HarnessCore};
@@ -80,7 +80,8 @@ impl HarnessCore {
         Ok(())
     }
 
-    /// The innermost box around the pressed node, or that node itself, that can scroll the way the pointer pulls it.
+    /// The innermost box around the pressed node, or that node itself, that can scroll the way the pointer pulls it; for
+    /// a node none of them scrolls, the box inside it: a list wrapped in what hears a rubber band.
     fn edge_target(&self, pressed: &NodeKey, point: Point) -> Option<Target> {
         let root = self.runtime.node();
         let lineage = root.lineage(pressed);
@@ -89,7 +90,7 @@ impl HarnessCore {
             return None;
         }
         let layout = self.hit_layout()?;
-        lineage.iter().rev().find_map(|node| {
+        let pulled = |node: &Node| {
             let placed = layout.get(&node.key)?;
             let range = placed.scroll_range();
             if range.width <= 0.0 && range.height <= 0.0 {
@@ -104,6 +105,16 @@ impl HarnessCore {
                 speed,
                 max: (range.width, range.height),
             })
+        };
+        let around = lineage.iter().rev().find_map(|node| pulled(node));
+        around.or_else(|| {
+            let mut inside = None;
+            node.visit_indexed(|node, _| {
+                if inside.is_none() {
+                    inside = pulled(node);
+                }
+            });
+            inside
         })
     }
 }

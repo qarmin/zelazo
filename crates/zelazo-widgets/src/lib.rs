@@ -135,7 +135,7 @@ pub use rich_text::{Span, rich_text};
 pub use row_heights::RowHeights;
 pub use rows::RowBlock;
 pub use segmented::{Segmented, segmented};
-pub use selection_band::{Band, selection_band};
+pub use selection_band::{Band, scrolled_band, selection_band};
 pub use slider::{Slider, SliderFill, SliderLook, slider};
 pub use slider_track::{SLIDER_HEIGHT, SliderScale, Steps, ThumbShape};
 pub use snackbar::{

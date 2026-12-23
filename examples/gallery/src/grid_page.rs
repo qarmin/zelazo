@@ -3,10 +3,10 @@
 
 use std::ops::Range;
 
-use zelazo_app::{DragMove, Element, Key, PointerPress, ViewCx};
+use zelazo_app::{DragMove, Element, Key, PointerPress, ScrollOffset, ViewCx};
 use zelazo_behavior::GridSelection;
 use zelazo_ir::{Dimension, LayoutStyle, Size, Style, tokens::color};
-use zelazo_widgets::{Band, label, muted, selection_band, virtual_grid};
+use zelazo_widgets::{Band, label, muted, scrolled_band, virtual_grid};
 
 use crate::{Gallery, Msg};
 
@@ -21,10 +21,10 @@ pub enum GridInput {
     Key(Key, usize),
     Visible(Range<usize>),
     /// The button went down on the cell at this position of the grid's content.
-    Down(PointerPress, usize),
-    Moved(DragMove),
+    Down(PointerPress, ScrollOffset, usize),
+    Moved(DragMove, ScrollOffset),
     /// The band ended on the cell at this position of the grid's content.
-    Up(DragMove, usize),
+    Up(DragMove, ScrollOffset, usize),
 }
 
 /// The state of the Grid page.
@@ -67,18 +67,18 @@ impl GridState {
                 }
             }
             GridInput::Visible(range) => self.visible = range,
-            GridInput::Down(press, index) => {
+            GridInput::Down(press, scroll, index) => {
                 self.selection.select(index);
-                self.band = Some(Band::begin(press));
+                self.band = Some(Band::begin(press, scroll));
             }
-            GridInput::Moved(drag) => {
+            GridInput::Moved(drag, scroll) => {
                 if let Some(band) = &mut self.band {
-                    band.moved(drag);
+                    band.moved(drag, scroll);
                 }
             }
-            GridInput::Up(drop, index) => {
+            GridInput::Up(drop, scroll, index) => {
                 if let Some(mut band) = self.band.take() {
-                    band.end(drop);
+                    band.end(drop, scroll);
                     self.selection.select(index);
                 }
             }
@@ -93,7 +93,7 @@ impl Gallery {
         let grid = virtual_grid(cx, "photos", "Photos", CELLS, CELL_WIDTH, CELL_HEIGHT)
             .scroll_to_item(state.reveal, selected.unwrap_or(0));
         let columns = grid.columns();
-        let scroll = cx.scroll("photos").y;
+        let scroll = cx.scroll("photos");
         let width = cx
             .viewport("photos")
             .map_or(CELL_WIDTH * columns as f32, |size| size.width);
@@ -117,7 +117,7 @@ impl Gallery {
             .on_visible(|rows| Msg::Grid(GridInput::Visible(rows)));
         let cell_at = move |x: f32, y: f32| {
             let column = ((x / (width / columns as f32)) as usize).min(columns - 1);
-            let row = ((y + scroll as f32).max(0.0) / CELL_HEIGHT) as usize;
+            let row = ((y + scroll.y as f32).max(0.0) / CELL_HEIGHT) as usize;
             (row * columns + column).min(CELLS - 1)
         };
         let boxed = Element::container("photos-box")
@@ -129,7 +129,12 @@ impl Gallery {
                 ..LayoutStyle::default()
             })
             .child(grid)
-            .with_children(state.band.iter().map(|band| selection_band("photos-band", band)))
+            .with_children(
+                state
+                    .band
+                    .iter()
+                    .map(|band| scrolled_band(cx, "photos-band", band, "photos")),
+            )
             .on_key(move |key, _| {
                 matches!(
                     key,
@@ -137,9 +142,10 @@ impl Gallery {
                 )
                 .then_some(Msg::Grid(GridInput::Key(key, columns)))
             })
-            .on_pointer_down(move |press| Msg::Grid(GridInput::Down(press, cell_at(press.x, press.y))))
-            .on_drag(|drag| Msg::Grid(GridInput::Moved(drag)))
-            .on_drop(move |drop| Msg::Grid(GridInput::Up(drop, cell_at(drop.x, drop.y))));
+            .on_pointer_down(move |press| Msg::Grid(GridInput::Down(press, scroll, cell_at(press.x, press.y))))
+            .on_drag(move |drag| Msg::Grid(GridInput::Moved(drag, scroll)))
+            .on_drop(move |drop| Msg::Grid(GridInput::Up(drop, scroll, cell_at(drop.x, drop.y))))
+            .drag_scrolls_at_edges();
         let seen = &state.visible;
         vec![
             muted(

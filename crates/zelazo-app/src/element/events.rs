@@ -274,8 +274,8 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::Drag)
     }
 
-    /// A drag from this node held near the edge of the box that scrolls it, or past it, scrolls that box, faster the
-    /// further it is, and the node hears `on_drag` as it moves under the pointer: a row carried to a place that is not
+    /// A drag from this node held near the edge of the box that scrolls it (or, without one, of the first scrolling box
+    /// inside it), or past it, scrolls that box, faster the further it is, and the node hears `on_drag` as it moves under the pointer: a row carried to a place that is not
     /// in view. Selecting text does it by itself.
     #[must_use]
     pub fn drag_scrolls_at_edges(mut self) -> Self {
