@@ -148,7 +148,9 @@ fn a_header_sorts_and_shows_the_order() {
         .unwrap();
     assert_eq!(h.app().state.sort, Some((1, SortOrder::Ascending)));
     let tree = h.tree().unwrap();
-    assert_eq!(text(&tree, "files-sort-size").as_deref(), Some("\u{25B2}"));
+    let sorted = tree.nodes.iter().find(|n| n.key.as_str() == "files-head-size").unwrap();
+    assert_eq!(sorted.description.as_deref(), Some("Sorted ascending"));
+    rect(&tree, "files-sort-size-mark");
     assert_eq!(text(&tree, "files-cell-0-size-text").as_deref(), Some("0 KB"));
     h.click(zelazo_test::Selector::Point(header.x + 10.0, header.y + 10.0))
         .unwrap();

@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Space};
-use zelazo_ir::{
-    Cursor, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Role, Size, State, Style,
-    tokens::{color, typography},
-};
+use zelazo_ir::{Cursor, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Role, Size, State, tokens::color};
 
 use super::{GRIP, Table, absolute};
 use crate::{
-    style::{colored, token},
+    icons::{Glyph, glyph},
+    style::colored,
     table_state::{MIN_COLUMN_WIDTH, SortOrder, TableInput},
 };
+
+const SORT_GLYPH: f32 = 12.0;
 
 impl Table<'_> {
     pub(super) fn header<Msg: 'static>(
@@ -20,12 +20,7 @@ impl Table<'_> {
     ) -> Element<Msg> {
         let mut cells = Vec::with_capacity(self.columns.len() * 2);
         for (index, (column, left)) in self.columns.iter().zip(self.lefts()).enumerate() {
-            // Noto Sans has no arrows and there is no font fallback; the mono face has small triangles.
-            let mark = match self.sort {
-                Some((sorted, SortOrder::Ascending)) if sorted == index => Some("\u{25B2}"),
-                Some((sorted, SortOrder::Descending)) if sorted == index => Some("\u{25BC}"),
-                _ => None,
-            };
+            let order = self.sort.and_then(|(sorted, order)| (sorted == index).then_some(order));
             let mut head = self
                 .cell_box(
                     NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key)),
@@ -36,30 +31,29 @@ impl Table<'_> {
                 .role(Role::ColumnHeader)
                 .named(column.title.clone())
                 .state(State {
-                    selected: mark.is_some(),
+                    selected: order.is_some(),
                     ..State::default()
                 })
                 .child(Element::text(
                     NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key)),
                     column.title.clone(),
                 ));
-            if let Some(mark) = mark {
-                head = head.child(
-                    Element::text(
-                        NodeKey::formatted(format_args!("{}-sort-{}", self.key, column.key)),
-                        mark,
-                    )
-                    .layout(LayoutStyle {
-                        margin: Edges {
-                            left: self.cx.space(Space::Xs),
-                            ..Edges::default()
-                        },
-                        ..LayoutStyle::default()
-                    })
-                    .style(Style {
-                        typography: Some(token(typography::MONO)),
-                        ..Style::default()
-                    }),
+            if let Some(order) = order {
+                let (chevron, description) = match order {
+                    SortOrder::Ascending => (Glyph::ChevronUp, "Sorted ascending"),
+                    SortOrder::Descending => (Glyph::ChevronDown, "Sorted descending"),
+                };
+                let mark_key = format!("{}-sort-{}", self.key, column.key);
+                head = head.map_node(|node| node.described(description)).child(
+                    Element::container(mark_key.as_str())
+                        .child(glyph(&format!("{mark_key}-mark"), chevron, SORT_GLYPH))
+                        .layout(LayoutStyle {
+                            margin: Edges {
+                                left: self.cx.space(Space::Xs),
+                                ..Edges::default()
+                            },
+                            ..LayoutStyle::default()
+                        }),
                 );
             }
             cells.push(head);

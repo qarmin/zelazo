@@ -8,10 +8,12 @@ use zelazo_ir::{
 
 use crate::{
     button::button,
+    icons::{Glyph, glyph},
     style::{boxed, token},
 };
 
 pub const SNACKBAR_MAX_WIDTH: f32 = 560.0;
+const CLOSE_GLYPH: f32 = 14.0;
 const SNACKBAR_MIN_HEIGHT: f32 = 48.0;
 /// How far a snack slides in from below as it appears.
 const ENTER_RISE: f32 = 24.0;
@@ -266,8 +268,9 @@ pub fn snackbar<Msg: 'static>(
             .on_press(on_input(SnackbarInput::Action(id)))
     });
     let close = snack.closable.then(|| {
-        button(cx, NodeKey::formatted(format_args!("{key}-close")), "\u{2715}")
+        button(cx, NodeKey::formatted(format_args!("{key}-close")), "Close")
             .ghost()
+            .icon_only(glyph(&format!("{key}-close-mark"), Glyph::Close, CLOSE_GLYPH))
             .on_press(on_input(SnackbarInput::Close(id)))
     });
     let (hover, drag, release) = (Arc::clone(&on_input), Arc::clone(&on_input), Arc::clone(&on_input));

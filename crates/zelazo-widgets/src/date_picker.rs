@@ -10,11 +10,13 @@ use zelazo_ir::{
 use crate::{
     button::{ButtonKind, button},
     date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month},
+    icons::{Glyph, glyph},
     style::{boxed, token},
 };
 
 pub const DAY_CELL: f32 = 32.0;
 const DAY_GAP: f32 = 2.0;
+const MONTH_GLYPH: f32 = 16.0;
 const GRID_WIDTH: f32 = 7.0 * DAY_CELL + 6.0 * DAY_GAP;
 
 /// What the user did to a date picker.
@@ -126,6 +128,14 @@ impl DatePicker<'_> {
         self
     }
 
+    fn month_button<Msg>(&self, id: &str, name: &str, chevron: Glyph) -> Element<Msg> {
+        let key = format!("{}-{id}", self.key);
+        button(self.cx, key.as_str(), name)
+            .kind(ButtonKind::Secondary)
+            .disabled(self.disabled)
+            .icon_only(glyph(&format!("{key}-mark"), chevron, MONTH_GLYPH))
+    }
+
     pub fn build<Msg: Clone + 'static>(
         self,
         on_input: impl Fn(DateInput) -> Msg + Send + Sync + 'static,
@@ -146,17 +156,13 @@ impl DatePicker<'_> {
                 ..LayoutStyle::default()
             })
             .with_children([
-                button(self.cx, NodeKey::joined(&self.key, "-previous").as_str(), "\u{2039}")
-                    .kind(ButtonKind::Secondary)
-                    .disabled(self.disabled)
+                self.month_button("previous", "Previous month", Glyph::ChevronLeft)
                     .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(-1)))),
                 Element::text(
                     NodeKey::joined(&self.key, "-title"),
                     format!("{month} {}", self.shown.year),
                 ),
-                button(self.cx, NodeKey::joined(&self.key, "-next").as_str(), "\u{203A}")
-                    .kind(ButtonKind::Secondary)
-                    .disabled(self.disabled)
+                self.month_button("next", "Next month", Glyph::ChevronRight)
                     .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(1)))),
             ]);
         let weekdays = WEEKDAY_NAMES.iter().enumerate().map(|(index, name)| {

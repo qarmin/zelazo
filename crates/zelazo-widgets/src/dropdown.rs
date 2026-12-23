@@ -4,13 +4,17 @@ use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
     Align, Anchor, AnchorSide, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Role,
     Shown, Size, State, Style, Value,
-    tokens::{color, elevation, motion, radius, typography},
+    tokens::{color, elevation, motion, radius},
 };
 
-use crate::style::{boxed, token};
+use crate::{
+    icons::{Glyph, glyph},
+    style::{boxed, token},
+};
 
 const OPTION_HEIGHT: f32 = 28.0;
 const LIST_PADDING: f32 = 4.0;
+const ARROW_GLYPH: f32 = 14.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropdownInput {
@@ -111,11 +115,7 @@ pub fn dropdown<Msg: 'static>(
         })
         .with_children([
             Element::text(NodeKey::joined(key, "-value"), shown),
-            Element::text(NodeKey::joined(key, "-arrow"), "\u{25BC}").style(Style {
-                typography: Some(token(typography::MONO)),
-                foreground: Some(token(color::ON_SURFACE_MUTED)),
-                ..Style::default()
-            }),
+            glyph(&format!("{key}-arrow"), Glyph::ChevronDown, ARROW_GLYPH),
         ]);
     let mut root = Element::container(key)
         .layout(LayoutStyle {
