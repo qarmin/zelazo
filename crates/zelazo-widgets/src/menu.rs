@@ -9,7 +9,7 @@ use zelazo_ir::{
 };
 
 use crate::{
-    access_key::{plain_letter, position_of, underlined},
+    access_key::{plain_letter, position_of},
     layout::separator,
     style::{boxed, colored, token},
 };
@@ -298,6 +298,7 @@ pub(crate) fn panel<Msg: 'static>(
                     .style(colored(None, Some(color::ON_SURFACE_MUTED)))
             }));
         let row = if item.destructive { row.destructive() } else { row };
+        let row = row.access_key(item.access_key.filter(|_| !item.disabled));
         let row = decorate(index, item, row);
         line.into_iter().chain([row])
     });
@@ -334,15 +335,7 @@ pub(crate) fn panel<Msg: 'static>(
 /// The label of an item, after its icon (or, when another item of the menu has one, after an empty space as large);
 /// the pair stays together at the start of the row.
 fn label_with_icon<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem, icon_column: bool) -> Element<Msg> {
-    let label_key = NodeKey::joined(item_key, "-label");
-    let label = Element::text(label_key.clone(), item.label.clone());
-    let label = underlined(
-        cx,
-        &label_key,
-        label,
-        &item.label,
-        item.access_key.filter(|_| !item.disabled),
-    );
+    let label = Element::text(NodeKey::joined(item_key, "-label"), item.label.clone());
     let icon_layout = LayoutStyle {
         size: Size {
             width: Dimension::Px(ICON_SIZE),

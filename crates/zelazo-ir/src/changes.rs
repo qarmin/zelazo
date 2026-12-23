@@ -161,6 +161,7 @@ impl Node {
             destructive,
             input_mode,
             max_chars,
+            access_key,
             capitalize,
             pan,
             reveal_focus,
@@ -185,6 +186,7 @@ impl Node {
             && *destructive == other.destructive
             && *input_mode == other.input_mode
             && *max_chars == other.max_chars
+            && *access_key == other.access_key
             && *capitalize == other.capitalize
             && *pan == other.pan
             && *reveal_focus == other.reveal_focus

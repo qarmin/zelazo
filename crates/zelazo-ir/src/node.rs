@@ -144,6 +144,10 @@ pub struct Node {
     /// The most characters (as a user counts them) typing and pasting can bring a text field to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_chars: Option<NonZeroU32>,
+    /// The letter that with Alt reaches this node from anywhere in the window: a button, a link, a check box, a tab or a
+    /// menu item is pressed, any other node gets the focus, and one with `forward_focus` (the label of a field) hands it on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_key: Option<char>,
     /// Which letters typed here a keyboard offers as capitals.
     #[serde(default, skip_serializing_if = "is_default")]
     pub capitalize: Capitalize,
@@ -179,6 +183,7 @@ impl Node {
             destructive: false,
             input_mode: InputMode::Text,
             max_chars: None,
+            access_key: None,
             capitalize: Capitalize::None,
             pan: crate::Pan::Off,
             reveal_focus: crate::RevealFocus::Off,

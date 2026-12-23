@@ -1,5 +1,5 @@
 use zelazo_app::{AnyMsg, DispatchError, DragMove, EventData, Modifiers, PointerButton, PointerPress};
-use zelazo_behavior::is_focusable;
+use zelazo_behavior::{entry_point, is_focusable};
 use zelazo_ir::{Cursor, EventKind, Node, NodeKey, Primitive, Role, TextContent, Token};
 use zelazo_layout::Point;
 
@@ -453,7 +453,7 @@ impl HarnessCore {
     /// A press takes the focus to what it lands on; a node that cannot hold it takes it from the field that has it,
     /// as clicking the page does in a browser (the soft keyboard goes with it), unless the node `keeps_focus`.
     fn focus_pressed(&mut self, key: &NodeKey) -> Result<(), HarnessError> {
-        if let Some(target) = self.pointer_focus(key) {
+        if let Some(target) = self.focused_by(key) {
             self.runtime.focus_by_pointer(&target)?;
         } else if !self.runtime.node().find(key).is_some_and(|node| node.keeps_focus) {
             match self.covering_modal() {
@@ -486,15 +486,14 @@ impl HarnessCore {
         self.apply_late_focus(late)
     }
 
-    /// The node a click on `key` focuses: its forwarding target, or itself, when focusable.
-    fn pointer_focus(&self, key: &NodeKey) -> Option<NodeKey> {
+    /// The node a click on `key` or its access key focuses: its forwarding target, or itself, when focusable.
+    pub(crate) fn focused_by(&self, key: &NodeKey) -> Option<NodeKey> {
         let root = self.runtime.node();
         let node = root.find(key)?;
-        let target = node
-            .forward_focus
-            .as_ref()
-            .map_or(Some(node), |target| root.find(target))?;
-        is_focusable(target).then(|| target.key.clone())
+        let Some(target) = &node.forward_focus else {
+            return is_focusable(node).then(|| node.key.clone());
+        };
+        entry_point(root.find(target)?)
     }
 
     /// A pressed node that left the tree (a row a virtual list scrolled away under a drag) hands the press to its
@@ -524,7 +523,7 @@ impl HarnessCore {
     }
 
     fn activate(&mut self, key: &NodeKey) -> Result<Option<AnyMsg>, HarnessError> {
-        if let Some(target) = self.pointer_focus(key) {
+        if let Some(target) = self.focused_by(key) {
             self.runtime.focus_by_pointer(&target)?;
         }
         self.dirty = true;

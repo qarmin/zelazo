@@ -190,6 +190,9 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
         if let Some(description) = &source.description {
             node.set_description(description.as_str());
         }
+        if let Some(letter) = source.access_key {
+            node.set_access_key(letter.to_string());
+        }
         let state = &source.state;
         match state.checked {
             Some(CheckState::On) => node.set_toggled(Toggled::True),

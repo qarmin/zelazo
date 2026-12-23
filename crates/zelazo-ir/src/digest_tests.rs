@@ -27,6 +27,7 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.state.invalid = true),
         with(&|node| node.state.busy = true),
         with(&|node| node.state.read_only = true),
+        with(&|node| node.access_key = Some('n')),
         with(&|node| node.max_chars = std::num::NonZeroU32::new(5)),
         with(&|node| node.state.value = Some(Value::Number(0.0))),
         with(&|node| node.state.value = Some(Value::Text(String::new()))),
@@ -170,6 +171,18 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.style = node.style.clone().text_vertical(crate::TextAlign::End)),
         with(&|node| node.style = node.style.clone().text_decoration(crate::TextDecoration::UNDERLINE)),
         with(&|node| node.style = node.style.clone().text_decoration(crate::TextDecoration::LINE_THROUGH)),
+        with(&|node| {
+            node.style = node
+                .style
+                .clone()
+                .text_decoration(crate::TextDecoration::under_character(0));
+        }),
+        with(&|node| {
+            node.style = node
+                .style
+                .clone()
+                .text_decoration(crate::TextDecoration::under_character(1));
+        }),
         with(&|node| node.style = node.style.clone().border_dash(3.0, 3.0)),
         with(&|node| node.style = node.style.clone().border_dash(3.0, 4.0)),
         with(&|node| node.style = node.style.clone().border_gap(3.0, 4.0)),

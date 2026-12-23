@@ -52,6 +52,21 @@ pub fn focus_order(root: &Node) -> Vec<NodeKey> {
     order
 }
 
+/// What takes the focus when the whole of `widget` is meant: itself, the first field to type in inside it (between the
+/// buttons of a spin box), or the first node inside it that can.
+pub fn entry_point(widget: &Node) -> Option<NodeKey> {
+    if is_focusable(widget) {
+        return Some(widget.key.clone());
+    }
+    let order = focus_order(widget);
+    let typed_in = |key: &&NodeKey| {
+        widget
+            .find(key)
+            .is_some_and(|node| matches!(node.role, Role::TextInput | Role::TextArea))
+    };
+    order.iter().find(typed_in).or(order.first()).cloned()
+}
+
 /// The open modal painted on top (the last in document order), whose subtree alone takes the keyboard focus.
 pub fn top_modal(root: &Node) -> Option<&Node> {
     let mut found = None;
@@ -160,6 +175,20 @@ mod tests {
         let empty = Node::container("root").child(Node::text("t", "x"));
         assert_eq!(next_focus(&empty, None, Direction::Forward), None);
         assert_eq!(next_focus(&empty, None, Direction::Backward), None);
+    }
+
+    #[test]
+    fn a_widget_of_several_parts_is_entered_at_its_field_or_its_first_part() {
+        let entry = |widget: &Node| entry_point(widget).map(|key| key.to_string());
+        let spin =
+            Node::container("spin").with_children([button("down"), Node::new("field", Role::TextInput), button("up")]);
+        assert_eq!(entry(&spin).as_deref(), Some("field"));
+        assert_eq!(entry(&button("alone").child(button("inner"))).as_deref(), Some("alone"));
+        assert_eq!(
+            entry(&Node::container("pair").with_children([button("a"), button("b")])).as_deref(),
+            Some("a")
+        );
+        assert_eq!(entry(&Node::container("empty")), None);
     }
 
     #[test]

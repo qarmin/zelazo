@@ -57,6 +57,9 @@ pub struct TreeNode {
     /// How long a press here has to last to be a hold, when it is not the usual time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold_ms: Option<NonZeroU32>,
+    /// Alt and this letter press the node or give it the focus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_key: Option<char>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listens: Vec<EventKind>,
     pub rect: Rect,
@@ -293,6 +296,7 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                 state: source.state.clone(),
                 input_mode: source.input_mode,
                 hold_ms: source.hold_ms,
+                access_key: source.access_key,
                 listens: source.listens.iter().collect(),
                 rect: placed.rect,
                 clip: placed.clip,

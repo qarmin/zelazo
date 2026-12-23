@@ -24,6 +24,7 @@ impl Node {
             destructive,
             input_mode,
             max_chars,
+            access_key,
             capitalize,
             pan,
             reveal_focus,
@@ -51,6 +52,9 @@ impl Node {
         }
         if let Some(max) = max_chars {
             digest.word(u64::from(max.get()) | 2 << 32);
+        }
+        if let Some(letter) = access_key {
+            digest.word(u64::from(u32::from(*letter)) | 3 << 32);
         }
         if !placement.is_flow() {
             for word in placement.digest_words() {

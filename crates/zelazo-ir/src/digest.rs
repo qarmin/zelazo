@@ -272,7 +272,7 @@ impl Digest {
             self.token(token.as_ref());
         }
         self.tags([
-            u8::from(opacity.is_some()) | u8::from(*part) << 1 | text_decoration.bits() << 2,
+            u8::from(opacity.is_some()) | u8::from(*part) << 1,
             opacity.unwrap_or(0),
             u8::from(border_width.is_some()),
             corners.as_ref().map_or(u8::MAX, crate::Corners::bits),
@@ -282,6 +282,7 @@ impl Digest {
         ]);
         self.tag(sampling.map_or(u8::MAX, crate::Sampling::bits) ^ u8::from(*travels) << 7);
         self.tag(u8::from(*steady));
+        self.word(text_decoration.bits());
         self.tag(direction.map_or(u8::MAX, |direction| direction as u8));
         self.word(text.map_or(u64::MAX, |placement| u64::from(placement.bits())));
         for corner in corners.iter().flat_map(crate::Corners::each) {

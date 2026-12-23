@@ -135,14 +135,14 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         let hover = Arc::clone(&on_input);
         let title = button(cx, title_key.as_str(), menu.title.clone())
             .ghost()
-            .underlined(menu.access_key)
             .build()
             .map_node(|mut node| {
                 node.state.expanded = Some(open);
                 node
             })
             .on_press(on_input(MenuBarInput::Toggle(index)))
-            .on_hover(move |over| hover(MenuBarInput::Hover { menu: index, over }));
+            .on_hover(move |over| hover(MenuBarInput::Hover { menu: index, over }))
+            .access_key(menu.access_key);
         // Down opens a closed menu from the keyboard; Tab then goes on into its items.
         let opens = on_input(MenuBarInput::Toggle(index));
         let title = title.on_key(move |key, _| (key == Key::Down && !open).then(|| opens.clone()));

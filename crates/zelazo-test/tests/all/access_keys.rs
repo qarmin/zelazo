@@ -161,14 +161,22 @@ fn a_bar_without_access_keys_leaves_f10_and_alt_alone() {
 }
 
 #[test]
-fn the_line_under_the_letter_is_under_that_letter() {
+fn the_letter_of_a_title_and_of_an_item_is_underlined() {
     let mut h = typing();
-    let (title, line) = (h.rect("bar-1-label").unwrap(), h.rect("bar-1-label-access").unwrap());
-    assert!((line.x - title.x).abs() < 1.0, "the E of Edit: {title:?} {line:?}");
-    assert!(line.width > 4.0 && line.width < title.width / 2.0);
-    let (title, line) = (h.rect("bar-2-label").unwrap(), h.rect("bar-2-label-access").unwrap());
-    assert!(line.x > title.x + 4.0, "the m of Empty: {title:?} {line:?}");
-    assert!(line.bottom() <= title.bottom());
+    alt(&mut h, 'f');
+    let underlined = |key: &str| {
+        let node = h.runtime().node().find(&key.into()).expect(key);
+        node.style.effects.text_decoration.underline_at
+    };
+    assert_eq!(underlined("bar-1-label"), Some(0), "the E of Edit");
+    assert_eq!(underlined("bar-2-label"), Some(1), "the m of Empty");
+    assert_eq!(underlined("bar-0-menu-item-3-label"), Some(0), "the Q of Quit");
+    assert_eq!(
+        underlined("bar-0-menu-item-0-label"),
+        None,
+        "a disabled item has no key"
+    );
+    assert_eq!(underlined("bar-0-menu-item-2-label"), None);
 }
 
 #[test]

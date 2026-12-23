@@ -34,7 +34,8 @@ pub struct DecorationBar {
 /// The bars `decoration` draws over `shaped` set at `origin`, across the width of each line, from the text's first
 /// font as Chrome draws them: one thickness for both, the font's underline thickness rounded and at least a pixel; the
 /// underline at the font's underline position, the line-through two thirds of the ascent down from the top of the
-/// text (not at the `OS/2` strikeout position, which Chrome leaves alone), each rounded to whole pixels.
+/// text (not at the `OS/2` strikeout position, which Chrome leaves alone), each rounded to whole pixels. A single
+/// underlined character has a bar as wide as its glyph; one that is not shown (cut off by an ellipsis) has none.
 pub fn decoration_bars(shaped: &ShapedText, (x, y): (f32, f32), decoration: TextDecoration) -> Vec<DecorationBar> {
     let Some(run) = shaped.runs.first().filter(|_| !decoration.is_none()) else {
         return Vec::new();
@@ -42,10 +43,10 @@ pub fn decoration_bars(shaped: &ShapedText, (x, y): (f32, f32), decoration: Text
     let font = FontLines::of(run);
     let thickness = font.thickness.round().max(1.0);
     let mut bars = Vec::new();
-    for line in shaped.lines.iter().filter(|line| line.width > 0.0) {
+    for (index, line) in shaped.lines.iter().enumerate().filter(|(_, line)| line.width > 0.0) {
         let baseline = (y + line.baseline).round();
         let (left, right) = ((x + line.x).round(), (x + line.x + line.width).round());
-        let mut push = |kind, top: f32| {
+        let mut push = |kind, (left, right): (f32, f32), top: f32| {
             bars.push(DecorationBar {
                 line: kind,
                 x: left,
@@ -54,15 +55,45 @@ pub fn decoration_bars(shaped: &ShapedText, (x, y): (f32, f32), decoration: Text
                 height: thickness,
             });
         };
+        let under = baseline + font.underline_below.round();
         if decoration.underline {
-            push(DecorationLine::Underline, baseline + font.underline_below.round());
+            push(DecorationLine::Underline, (left, right), under);
+        } else if let Some((from, to)) = decoration.underline_at.and_then(|at| character_span(shaped, index, at)) {
+            push(DecorationLine::Underline, ((x + from).round(), (x + to).round()), under);
         }
         if decoration.line_through {
             let top = baseline - font.ascent.round() + 2.0 * font.ascent / 3.0 - thickness / 2.0;
-            push(DecorationLine::LineThrough, top.round());
+            push(DecorationLine::LineThrough, (left, right), top.round());
         }
     }
     bars
+}
+
+/// The left and right end, on line `index`, of the glyphs of the character at the byte `at`: from their origin to the
+/// next glyph's, or to the end of the line.
+fn character_span(shaped: &ShapedText, index: usize, at: u32) -> Option<(f32, f32)> {
+    let line = shaped.lines.get(index)?;
+    if !line.text.contains(&usize::try_from(at).ok()?) {
+        return None;
+    }
+    let glyphs = || {
+        shaped
+            .runs
+            .iter()
+            .filter(|run| run.line == index)
+            .flat_map(|run| &run.glyphs)
+    };
+    // A ligature stands for all its characters under the byte of the first.
+    let cluster = glyphs().map(|glyph| glyph.text).filter(|text| *text <= at).max()?;
+    let left = glyphs()
+        .filter(|glyph| glyph.text == cluster)
+        .map(|glyph| glyph.x)
+        .reduce(f32::min)?;
+    let right = glyphs()
+        .filter(|glyph| glyph.text != cluster && glyph.x > left)
+        .map(|glyph| glyph.x)
+        .fold(line.x + line.width, f32::min);
+    (right > left).then_some((left, right))
 }
 
 /// What places the lines of a font at a size, in pixels.

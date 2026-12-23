@@ -1,3 +1,4 @@
+mod access_key;
 mod area;
 mod capture;
 mod clicks;

@@ -20,6 +20,7 @@ fn every_line_is_decorated_across_its_width_at_the_fonts_positions_on_whole_pixe
     let both = TextDecoration {
         underline: true,
         line_through: true,
+        ..TextDecoration::NONE
     };
     let placement = TextPlacement {
         align: TextAlign::Center,
@@ -99,6 +100,7 @@ fn roboto_at_16_px_is_decorated_where_chrome_decorates_it() {
     let both = TextDecoration {
         underline: true,
         line_through: true,
+        ..TextDecoration::NONE
     };
     let bars = decoration_bars(&shaped, (0.0, 0.0), both);
     let baseline = shaped.lines[0].baseline.round();
@@ -106,4 +108,49 @@ fn roboto_at_16_px_is_decorated_where_chrome_decorates_it() {
     // 1 px line-through 6 rows over it, where the OS/2 strikeout (512 of 2048 units) would put it 4 rows over.
     let rows: Vec<(f32, f32)> = bars.iter().map(|bar| (bar.y - baseline, bar.height)).collect();
     assert_eq!(rows, [(1.0, 1.0), (-6.0, 1.0)]);
+}
+
+#[test]
+fn one_underlined_character_has_a_bar_under_its_glyph_only() {
+    let mut engine = TextEngine::new();
+    let bar = |engine: &mut TextEngine, text: &str, at: usize, width: f32, overflow: TextOverflow| {
+        let placement = TextPlacement {
+            overflow,
+            ..TextPlacement::default()
+        };
+        let shaped = engine.shape_placed(text, &noto(TextAdvances::Fractional), (width, 200.0, None), placement);
+        let bars = decoration_bars(&shaped, (0.0, 0.0), TextDecoration::under_character(at));
+        assert!(bars.len() <= 1, "{bars:?}");
+        bars.first().map(|bar| (bar.x, bar.x + bar.width, bar.y))
+    };
+    let wide = |engine: &mut TextEngine, text: &str| engine.shape(text, &noto(TextAdvances::Fractional), None).width;
+    let clip = TextOverflow::Clip;
+
+    let (left, right, _) = bar(&mut engine, "Edit", 0, 400.0, clip).unwrap();
+    assert_eq!((left, right), (0.0, wide(&mut engine, "E").round()));
+    let (left, right, _) = bar(&mut engine, "Edit", 3, 400.0, clip).unwrap();
+    assert!((left - wide(&mut engine, "Edi")).abs() <= 1.0, "{left}");
+    assert!(
+        (right - wide(&mut engine, "Edit")).abs() <= 1.0,
+        "the last one ends with the line: {right}"
+    );
+    // The accent is a character of its own in the text, and one cluster with its letter.
+    let combined = "e\u{301}t";
+    let (left, right, _) = bar(&mut engine, combined, 0, 400.0, clip).unwrap();
+    assert!(left == 0.0 && (right - wide(&mut engine, "e")).abs() <= 1.0, "{right}");
+    // From the right: the first letter is the last glyph across.
+    let hebrew = "\u{5e9}\u{5dc}\u{5d5}";
+    let (left, right, _) = bar(&mut engine, hebrew, 0, 400.0, clip).unwrap();
+    assert!(left > 0.0 && right > left, "{left} {right}");
+
+    let first = bar(&mut engine, "Hello wide world", 0, 180.0, TextOverflow::Wrap).unwrap();
+    let second = bar(&mut engine, "Hello wide world", 11, 180.0, TextOverflow::Wrap).unwrap();
+    assert!(second.2 > first.2 && second.0 == 0.0, "on the second line: {second:?}");
+    assert_eq!(
+        bar(&mut engine, "Hello wide world", 15, 120.0, TextOverflow::Ellipsis),
+        None
+    );
+    for (text, at) in [("", 0), ("a", 1), ("a", 9000)] {
+        assert_eq!(bar(&mut engine, text, at, 100.0, clip), None, "{text:?} {at}");
+    }
 }

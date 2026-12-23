@@ -2,6 +2,8 @@
 
 use std::num::NonZeroU32;
 
+use zelazo_ir::{Node, Primitive, TextContent, TextDecoration};
+
 use super::Element;
 
 impl<Msg> Element<Msg> {
@@ -24,5 +26,41 @@ impl<Msg> Element<Msg> {
     pub fn max_chars(mut self, max: u32) -> Self {
         self.node.max_chars = NonZeroU32::new(max);
         self
+    }
+
+    /// The letter that with Alt presses this node or gives it the focus, whatever has the focus now; see
+    /// [`zelazo_ir::Node::access_key`]. The first such letter of a text node, or of the text inside that names this node (a
+    /// button, a check box), is underlined; a label without it (a translation) shows nothing and the key still works.
+    #[must_use]
+    pub fn access_key(mut self, letter: impl Into<Option<char>>) -> Self {
+        self.node.access_key = letter.into();
+        if let Some(letter) = self.node.access_key {
+            underline(&mut self.node, letter);
+        }
+        self
+    }
+}
+
+fn underline(node: &mut Node, letter: char) {
+    let name = node.name.clone();
+    let mut stack = vec![node];
+    while let Some(node) = stack.pop() {
+        if let Primitive::Text(TextContent::Literal(text)) = &node.kind
+            && name
+                .as_ref()
+                .is_none_or(|name| matches!(name, TextContent::Literal(name) if name == text))
+        {
+            let place = text
+                .char_indices()
+                .find(|(_, other)| other.to_lowercase().eq(letter.to_lowercase()));
+            if let Some((at, _)) = place {
+                node.style.effects.text_decoration.underline_at = TextDecoration::under_character(at).underline_at;
+            }
+            return;
+        }
+        // Without a name of its own only the node itself is its label.
+        if name.is_some() {
+            stack.extend(node.children.iter_mut().rev());
+        }
     }
 }

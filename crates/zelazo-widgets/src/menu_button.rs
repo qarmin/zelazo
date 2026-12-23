@@ -68,6 +68,7 @@ pub struct MenuButton<'a> {
     state: MenuButtonState,
     kind: ButtonKind,
     disabled: bool,
+    access_key: Option<char>,
 }
 
 /// A secondary button with an arrow that opens a menu of `items` under it (over it near the bottom of the window). Its
@@ -88,6 +89,7 @@ pub fn menu_button<'a>(
         state,
         kind: ButtonKind::Secondary,
         disabled: false,
+        access_key: None,
     }
 }
 
@@ -104,6 +106,13 @@ impl MenuButton<'_> {
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Alt and `letter`, underlined in the label, open the menu; those of a split button do its action.
+    #[must_use]
+    pub fn access_key(mut self, letter: char) -> Self {
+        self.access_key = Some(letter);
         self
     }
 
@@ -124,6 +133,7 @@ impl MenuButton<'_> {
             node.layout.min_size.width = Dimension::Auto;
             node
         });
+        let trigger = trigger.access_key(self.access_key);
         let trigger = self.opens(trigger, &on_input);
         self.finish([trigger], &on_input)
     }
@@ -144,7 +154,8 @@ impl MenuButton<'_> {
         let action = button(self.cx, NodeKey::joined(self.key, "-action"), self.label.clone())
             .kind(self.kind)
             .disabled(self.disabled)
-            .on_press(action);
+            .on_press(action)
+            .access_key(self.access_key);
         let arrow = button(self.cx, self.trigger_key(), menu_name)
             .kind(self.kind)
             .disabled(self.disabled)

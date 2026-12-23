@@ -47,7 +47,7 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
         bytes.number(span.end);
         bytes.token(Some(&span.color));
     }
-    bytes.tag(effects.text_decoration.bits());
+    bytes.word(effects.text_decoration.bits());
     bytes.tag(u8::from(node.state.disabled));
     bytes.tag(u8::from(node.state.selected));
     bytes.tag(u8::from(node.listens.interactive()));
@@ -166,6 +166,8 @@ mod tests {
             zelazo_ir::Style::default().focus_ring(zelazo_ir::FocusRing::Hidden),
             zelazo_ir::Style::default().text_decoration(zelazo_ir::TextDecoration::UNDERLINE),
             zelazo_ir::Style::default().text_decoration(zelazo_ir::TextDecoration::LINE_THROUGH),
+            zelazo_ir::Style::default().text_decoration(zelazo_ir::TextDecoration::under_character(0)),
+            zelazo_ir::Style::default().text_decoration(zelazo_ir::TextDecoration::under_character(1)),
             zelazo_ir::Style::default().border_dash(3.0, 3.0),
         ]
         .map(|style| digest_of(&text().style(style)));

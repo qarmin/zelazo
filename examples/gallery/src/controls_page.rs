@@ -27,7 +27,7 @@ impl Gallery {
                     with_tooltip(
                         cx,
                         "primary",
-                        button(cx, "primary", "Primary").on_press(Msg::Pressed),
+                        button(cx, "primary", "Primary").on_press(Msg::Pressed).access_key('p'),
                         "Counts the presses",
                     ),
                     button(cx, "secondary", "Secondary")
@@ -76,8 +76,12 @@ impl Gallery {
                         .build(Msg::Country),
                 ],
             ),
-            checkbox(cx, "check", "A checkbox", self.checked).on_toggle(Msg::Check),
-            switch(cx, "toggle", "A switch", self.on).on_toggle(Msg::Toggle),
+            checkbox(cx, "check", "A checkbox", self.checked)
+                .on_toggle(Msg::Check)
+                .access_key('b'),
+            switch(cx, "toggle", "A switch", self.on)
+                .on_toggle(Msg::Toggle)
+                .access_key('w'),
             // Opacity with a motion: the switch fades the note in and out instead of flipping it.
             muted("fading", "The switch fades this note in and out").style(zelazo_ir::Style {
                 foreground: Some(color::ON_SURFACE_MUTED.into()),
@@ -97,9 +101,11 @@ impl Gallery {
                 "copies-row",
                 Space::Sm,
                 [
-                    muted("copies-label", "Copies"),
+                    muted("copies-label", "Copies").forward_focus("copies").access_key('c'),
                     spin_box(cx, "copies", "Copies", &self.copies, COPIES).build(Msg::Copies),
-                    muted("zoomed-label", "Zoom (drag or click)"),
+                    muted("zoomed-label", "Zoom (drag or click)")
+                        .forward_focus("zoomed")
+                        .access_key('z'),
                     drag_value(cx, "zoomed", "Zoom", &self.zoomed, &self.zoomed_spec).build(Msg::Zoomed),
                 ],
             ),

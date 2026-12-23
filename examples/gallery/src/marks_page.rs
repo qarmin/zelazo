@@ -217,10 +217,13 @@ fn menus(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
         MenuItem::new("Text file").access_key('t'),
         MenuItem::new("Link").access_key('l').divided(),
     ];
-    let new = menu_button(cx, "new", "New", kinds, marks.new_menu).on_input(|input| Msg::Mark(MarkMsg::New(input)));
+    let new = menu_button(cx, "new", "New", kinds, marks.new_menu)
+        .access_key('n')
+        .on_input(|input| Msg::Mark(MarkMsg::New(input)));
     let format = EXPORTS.get(marks.export).copied().unwrap_or_default();
     let export = menu_button(cx, "export", format!("Export as {format}"), EXPORTS, marks.export_menu)
         .kind(ButtonKind::Primary)
+        .access_key('e')
         .split(Msg::Mark(MarkMsg::ExportAgain), "Other formats", |input| {
             Msg::Mark(MarkMsg::Export(input))
         });

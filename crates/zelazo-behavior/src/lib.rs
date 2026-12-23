@@ -1,3 +1,4 @@
+mod access_key;
 mod caret;
 mod focus;
 mod glide;
@@ -10,8 +11,9 @@ mod spring;
 mod text_field;
 mod type_ahead;
 
+pub use access_key::{access_targets, is_pressed_by_access_key, same_letter};
 pub use caret::{byte_to_char, char_to_byte, nearest_boundary, word_range};
-pub use focus::{Direction, focus_order, is_focusable, next_focus, top_modal};
+pub use focus::{Direction, entry_point, focus_order, is_focusable, next_focus, top_modal};
 pub use glide::{DECELERATION, Glide, MAX_SPEED, MIN_SPEED, PAGE_MS, SAMPLE_MS, SETTLE_MS, TAP_BLOCK_MS, Velocity};
 pub use grid::GridSelection;
 pub use history::History;

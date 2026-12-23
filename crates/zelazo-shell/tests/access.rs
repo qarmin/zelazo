@@ -33,7 +33,7 @@ impl App for Form {
             "form",
             zelazo_app::Space::Md,
             [
-                button(cx, "save", "Save").on_press(Msg::Save),
+                button(cx, "save", "Save").on_press(Msg::Save).access_key('s'),
                 checkbox(cx, "news", "News", true).on_toggle(Msg::Check),
                 slider("level", "Level", 30.0, 0.0..=100.0).on_change(Msg::Level),
             ],
@@ -74,6 +74,7 @@ fn roles_names_states_actions_focus_and_physical_bounds_reach_the_reader() {
     let save = node("save");
     assert_eq!((save.role(), save.label()), (Role::Button, Some("Save")));
     assert!(save.supports_action(Action::Click) && save.supports_action(Action::Focus));
+    assert_eq!((save.access_key(), node("news").access_key()), (Some("s"), None));
     assert_eq!(update.focus, node_id(&"save".into()));
     let rect = dump.nodes.iter().find(|n| n.key.as_str() == "save").unwrap().rect;
     let bounds = save.bounds().unwrap();

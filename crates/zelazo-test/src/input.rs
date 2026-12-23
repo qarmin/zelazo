@@ -138,6 +138,10 @@ impl HarnessCore {
             self.key_presses.press(key, Some(target));
             return Ok(KeyOutcome::Message(message));
         }
+        if let Some((target, outcome)) = self.access_key(key, modifiers)? {
+            self.key_presses.press(key, Some(target));
+            return Ok(outcome);
+        }
         if let Some(item) = self.menu_entry(key) {
             self.key_presses.press(key, focus);
             self.runtime.focus(&item)?;
@@ -291,7 +295,7 @@ impl HarnessCore {
 
     /// Tab into a field of one line selects its text, so typing replaces it, as in Qt, Slint, GTK and browsers; a text
     /// area keeps its caret, because typing over a whole page of text is no use.
-    fn select_line_field(&mut self, key: &NodeKey) {
+    pub(crate) fn select_line_field(&mut self, key: &NodeKey) {
         let length = match self.runtime.node().find(key) {
             Some(node) if node.role == Role::TextInput => match &node.state.value {
                 Some(Value::Text(text)) => text.len(),
@@ -317,7 +321,7 @@ impl HarnessCore {
         Some((key, text_field))
     }
 
-    fn activate_focused(&mut self, key: Key) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+    pub(crate) fn activate_focused(&mut self, key: Key) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let Some((focus, text_field)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
