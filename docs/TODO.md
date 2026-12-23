@@ -65,7 +65,6 @@ Reported by mykrut (its `docs/EXTERNAL_DEPS.md`, where the workarounds are descr
 - Keys are global in the window, so the same view shown twice (two panes) needs a prefix in every key by hand; an `Element::scope(prefix)` would put it before the keys of all descendants.
 - `sweep_poses` reports the submenu that an entry of a `nested_menu` opens under the pointer as `paints_outside` of the entry; it should leave out nodes on another layer.
 - Verify: `E-RENDER-003` over an area one pixel wide and up to about 220 high when a context menu with its shadow or the rubber band appears or goes away; seen by mykrut's explorer (its screen `grid`, seeds 4, 5 and 7 with 60 steps, zelazo 80569c43), not reproduced here and without a small example.
-- `BEST_PRACTICES.md` does not say: a sandbox directory on the real file system as the mock of an application whose service is the disk; that the delay of a mock on a worker thread is a `thread::sleep`, not `Task::after`; how to show a state that passes (loading, the progress of a copy) without a race, or a way for the harness to hold a `Task::run` until it is released.
 
 ## The egui demo port (`examples/eguirs`)
 
