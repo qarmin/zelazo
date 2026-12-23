@@ -6,6 +6,7 @@ mod digest;
 mod document;
 mod events;
 mod flags;
+mod image_source;
 mod interaction;
 mod key;
 mod layout;
@@ -31,6 +32,7 @@ pub use digest::Digest;
 pub use document::{Document, FORMAT_VERSION, FormatError, Window};
 pub use events::{EventKind, EventKinds};
 pub use flags::set_indices;
+pub use image_source::ImageSource;
 pub use interaction::Interaction;
 pub use key::{MAX_KEY_LEN, NodeKey, NodePath, WindowId};
 pub use layout::{

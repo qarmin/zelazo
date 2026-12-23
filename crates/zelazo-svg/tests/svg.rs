@@ -181,6 +181,12 @@ impl App for Icon {
                     ..Style::default()
                 })
         };
+        let colored = Element::container("colored")
+            .style(Style {
+                foreground: Some(Token::new("#00c000")),
+                ..Style::default()
+            })
+            .child(icon("inherited", SvgSource::new("bar", 40, 20), None));
         Element::container("root")
             .layout(LayoutStyle {
                 align_items: Align::Start,
@@ -188,11 +194,12 @@ impl App for Icon {
             })
             .child(icon("tinted", SvgSource::new("bar", 40, 20), Some("#0080ff")))
             .child(icon("own", SvgSource::new("bar", 40, 20).colors(), None))
+            .child(colored)
     }
 }
 
 #[test]
-fn an_icon_in_a_window_takes_the_foreground_of_its_node_or_keeps_its_own_colors() {
+fn an_icon_in_a_window_takes_the_foreground_of_its_node_or_of_its_place_or_keeps_its_own_colors() {
     let assets = SvgAssets::new().with("bar", BAR).unwrap();
     let mut h = Harness::new(Icon).size(120, 40).assets(assets);
     let frame = h.frame().unwrap();
@@ -202,6 +209,7 @@ fn an_icon_in_a_window_takes_the_foreground_of_its_node_or_keeps_its_own_colors(
         "the mask in the foreground color"
     );
     assert_eq!(frame.pixel(45, 5), Some([255, 0, 0, 255]), "the colors of the file");
+    assert_eq!(frame.pixel(85, 5), Some([0, 192, 0, 255]), "the text color around it");
     assert_eq!(
         frame.pixel(30, 5),
         frame.pixel(110, 30),
@@ -223,7 +231,7 @@ fn at_a_fractional_scale_an_icon_is_drawn_at_the_size_the_display_shows_it() {
             _ => None,
         })
         .collect();
-    assert_eq!(sources, ["bar@60x30", "bar@60x30#colors"]);
+    assert_eq!(sources, ["bar@60x30", "bar@60x30#colors", "bar@60x30"]);
     let frame = h.frame().unwrap();
     assert_eq!(
         (frame.pixel(29, 5), frame.pixel(30, 5)),

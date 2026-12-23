@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
-use zelazo_ir::{Node, Token, WritingDirection};
+use zelazo_ir::{Layer, Node, Token, WritingDirection};
 use zelazo_layout::Layout;
 
 /// What flows from a node down to its descendants: the text color and font, as in CSS `color` and `font`, and being
 /// disabled or selected, which swap colors for their `-disabled` and `-selected` variants.
+/// A node on a layer of its own (a popup of a selected row) is not selected with what it hangs on.
 /// Fill, border, radius and elevation never do: a child of a filled card is not filled itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TextStyle {
@@ -25,7 +26,7 @@ impl TextStyle {
             foreground: source.style.foreground.clone().or_else(|| self.foreground.clone()),
             typography: source.style.typography.clone().or_else(|| self.typography.clone()),
             disabled: self.disabled || source.state.disabled,
-            selected: self.selected || source.state.selected,
+            selected: (self.selected && source.layer == Layer::Base) || source.state.selected,
             theme: match &source.style.effects.theme {
                 Some(name) if self.theme.as_deref() != Some(name.as_str()) => Some(Arc::from(name.as_str())),
                 _ => self.theme.clone(),

@@ -56,8 +56,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 
 Reported by mykrut (its `docs/EXTERNAL_DEPS.md`, where the workarounds are described), each still so in the code of 2026-12-23:
 
-- A mask icon (`Element::image` of an `SvgSource`) does not take the text color it stands in: `effective_style` (`crates/zelazo-scene/src/builder.rs`) gives the inherited `foreground` only to texts, so an icon in a button is white on the light theme unless it names a color.
-- `TextStyle::selected` (`crates/zelazo-scene/src/inherit.rs`) flows to every descendant, a popup on another layer too, so a card anchored to a selected row is filled with `surface-selected`. A node on a layer of its own should start without it, as it leaves the clip of its parent.
 - `MenuItem` has no checked state (a menu of shown columns or of sort keys): the mark, and `checked` for a screen reader.
 - `virtual_grid` always shares the width of the row among its cells; a file manager wants cells of a fixed width with the number of columns from the width.
 - Drag and drop inside the window has only the side of the source: no enter, leave and drop events with a payload on the node under the pointer, and no picture that follows the pointer. An application finds the target by geometry or by `on_hover`.

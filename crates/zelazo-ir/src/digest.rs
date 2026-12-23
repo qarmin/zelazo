@@ -401,7 +401,8 @@ impl Digest {
             }
             Primitive::Image(source) => {
                 self.tag(2);
-                self.text(source);
+                self.tag(u8::from(source.is_mask()));
+                self.text(source.name());
             }
             Primitive::Video(source) => {
                 self.tag(3);

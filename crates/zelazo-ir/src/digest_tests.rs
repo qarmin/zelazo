@@ -1,5 +1,5 @@
 use super::*;
-use crate::{CheckState, Cursor, EventKind, Layer, Node, Polyline, Role, TextPlacement};
+use crate::{CheckState, Cursor, EventKind, ImageSource, Layer, Node, Polyline, Role, TextPlacement};
 
 /// One node per field of a node, each differing from `base` in that field alone.
 fn variants(base: &Node) -> Vec<Node> {
@@ -12,7 +12,8 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.key = "other".into()),
         with(&|node| node.role = Role::Checkbox),
         with(&|node| node.kind = Primitive::Text("text!".into())),
-        with(&|node| node.kind = Primitive::Image("text".to_owned())),
+        with(&|node| node.kind = Primitive::Image("text".into())),
+        with(&|node| node.kind = Primitive::Image(ImageSource::mask("text"))),
         with(&|node| node.kind = Primitive::Video("text".to_owned())),
         with(&|node| node.kind = Primitive::Canvas("text".to_owned())),
         with(&|node| node.kind = Primitive::Container),

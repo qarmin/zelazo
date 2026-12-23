@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, RevealFocus, Role, Size, State,
-    Token,
+    Align, Dimension, Edges, EventKind, FlexDirection, ImageSource, LayoutStyle, NodeKey, Overflow, RevealFocus, Role,
+    Size, State, Token,
     tokens::{color, radius},
 };
 
@@ -24,7 +24,7 @@ pub struct Tabs<'a> {
     labels: Vec<String>,
     selected: usize,
     disabled: bool,
-    icons: Vec<Option<String>>,
+    icons: Vec<Option<ImageSource>>,
     fades_into: Option<&'a str>,
 }
 
@@ -71,7 +71,7 @@ impl<'a> Tabs<'a> {
     /// The image source of the icon before each tab's label, in the order of the tabs; `None` or a missing entry
     /// leaves a tab without one.
     #[must_use]
-    pub fn icons(mut self, sources: impl IntoIterator<Item = Option<impl Into<String>>>) -> Self {
+    pub fn icons(mut self, sources: impl IntoIterator<Item = Option<impl Into<ImageSource>>>) -> Self {
         self.icons = sources.into_iter().map(|source| source.map(Into::into)).collect();
         self
     }

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use zelazo_app::{Element, Handler, Key, Modifiers, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Position, Role,
-    Size, State, Style, WritingDirection,
+    Align, Dimension, Edges, EventKind, FlexDirection, ImageSource, Justify, Layer, LayoutStyle, NodeKey, Overflow, Position,
+    Role, Size, State, Style, WritingDirection,
     tokens::{color, elevation, motion, radius},
 };
 
@@ -31,7 +31,7 @@ pub struct MenuItem {
     /// The items of the submenu it opens instead of being picked; shown by [`crate::nested_menu`] only.
     pub children: Vec<Self>,
     /// The image source drawn before the label (an application's icon in an "Open with" menu).
-    pub icon: Option<String>,
+    pub icon: Option<ImageSource>,
     /// The letter that picks it while its menu is open.
     pub access_key: Option<char>,
 }
@@ -80,7 +80,7 @@ impl MenuItem {
     /// An image before the label, 16 px square; the items of the same menu without one keep an empty space of
     /// that size, so the labels line up.
     #[must_use]
-    pub fn icon(mut self, source: impl Into<String>) -> Self {
+    pub fn icon(mut self, source: impl Into<ImageSource>) -> Self {
         self.icon = Some(source.into());
         self
     }

@@ -80,7 +80,8 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
         }
         Primitive::Image(source) => {
             bytes.tag(3);
-            bytes.text(source);
+            bytes.tag(u8::from(source.is_mask()));
+            bytes.text(source.name());
         }
         Primitive::Video(source) => {
             bytes.tag(4);

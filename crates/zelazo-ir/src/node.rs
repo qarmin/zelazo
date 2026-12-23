@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     events::{EventKind, EventKinds},
+    image_source::ImageSource,
     key::{NodeKey, NodePath},
     layout::LayoutStyle,
     role::Role,
@@ -76,7 +77,7 @@ pub enum Primitive {
     #[default]
     Container,
     Text(TextContent),
-    Image(String),
+    Image(ImageSource),
     Video(String),
     Canvas(String),
     /// A line through points, drawn in the node's foreground color: a series of a chart, an edge of a graph.
@@ -207,7 +208,7 @@ impl Node {
     }
 
     /// Pixels the renderer gets from its assets under `source`, stretched over the node; the node needs a size.
-    pub fn image(key: impl Into<NodeKey>, source: impl Into<String>) -> Self {
+    pub fn image(key: impl Into<NodeKey>, source: impl Into<ImageSource>) -> Self {
         Self {
             kind: Primitive::Image(source.into()),
             ..Self::new(key, Role::Image)

@@ -10,6 +10,7 @@ use std::{
 };
 
 use imagia::{SvgFit, SvgTree};
+use zelazo_ir::ImageSource;
 use zelazo_scene::{Assets, Rgba8Image};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -146,7 +147,7 @@ pub struct SvgSource {
 }
 
 impl SvgSource {
-    /// A mask of the drawing (to be tinted by `foreground`) that fits a box of this size.
+    /// A mask of the drawing, shown in the text color of its place (or the `foreground` of its node), that fits a box of this size.
     pub fn new(name: impl Into<String>, width: u32, height: u32) -> Self {
         Self {
             name: name.into(),
@@ -220,6 +221,15 @@ impl fmt::Display for SvgSource {
 impl From<SvgSource> for String {
     fn from(source: SvgSource) -> Self {
         source.to_string()
+    }
+}
+
+impl From<SvgSource> for ImageSource {
+    fn from(source: SvgSource) -> Self {
+        match source.ink {
+            Ink::Mask => Self::mask(source.to_string()),
+            Ink::Colors => Self::Picture(source.to_string().into()),
+        }
     }
 }
 

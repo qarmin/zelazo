@@ -2,8 +2,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{
-    Code, Cursor, Diagnostic, Diagnostics, EventKind, Layer, LayoutStyle, Node, NodeKey, Polyline, Role, State, Style,
-    TextContent, Token,
+    Code, Cursor, Diagnostic, Diagnostics, EventKind, ImageSource, Layer, LayoutStyle, Node, NodeKey, Polyline, Role,
+    State, Style, TextContent, Token,
 };
 
 use crate::{
@@ -151,8 +151,9 @@ impl<Msg> Element<Msg> {
         Self::from_node(Node::text(key, text))
     }
 
-    /// An image the renderer finds in its assets under `source`; give it a size with `layout`.
-    pub fn image(key: impl Into<NodeKey>, source: impl Into<String>) -> Self {
+    /// An image the renderer finds in its assets under `source`; give it a size with `layout`. A mask (an `SvgSource`
+    /// without `.colors()`, `ImageSource::mask`) takes the text color of its place, unless its style names another.
+    pub fn image(key: impl Into<NodeKey>, source: impl Into<ImageSource>) -> Self {
         Self::from_node(Node::image(key, source))
     }
 

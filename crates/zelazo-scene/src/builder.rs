@@ -140,16 +140,23 @@ impl Resolver<'_> {
     }
 }
 
-/// Only nodes that draw text resolve the inherited tokens, so a bad token of an ancestor is reported where it takes effect.
+/// Only nodes that draw text or a mask resolve the inherited tokens, so a bad token of an ancestor is reported where it takes effect.
 /// A text in a state names the default color, so that it can take that color's state variant.
 fn effective_style<'s>(source: &'s Node, text_style: &TextStyle) -> Cow<'s, Style> {
-    match source.kind {
+    let foreground = || {
+        text_style
+            .foreground
+            .clone()
+            .or_else(|| (text_style.disabled || text_style.selected).then(|| Token::new(color::ON_SURFACE)))
+    };
+    match &source.kind {
         Primitive::Text(_) => Cow::Owned(Style {
-            foreground: text_style
-                .foreground
-                .clone()
-                .or_else(|| (text_style.disabled || text_style.selected).then(|| Token::new(color::ON_SURFACE))),
+            foreground: foreground(),
             typography: text_style.typography.clone(),
+            ..source.style.clone()
+        }),
+        Primitive::Image(picture) if picture.is_mask() => Cow::Owned(Style {
+            foreground: foreground(),
             ..source.style.clone()
         }),
         _ => Cow::Borrowed(&source.style),
@@ -479,9 +486,13 @@ fn content_op(
         }
         Primitive::Image(picture) => Some(Op::Image {
             rect,
-            source: picture.clone(),
+            source: picture.name().to_owned(),
             fit: source.style.effects.fit.unwrap_or_default(),
-            tint: style.foreground.unwrap_or_else(Color::white),
+            tint: match style.foreground {
+                Some(color) => color,
+                None if picture.is_mask() => default_token(defaults.foreground(), placed, found)?,
+                None => Color::white(),
+            },
             sampling: source.style.effects.sampling.unwrap_or_default(),
         }),
         Primitive::Video(stream) => Some(Op::Video {
