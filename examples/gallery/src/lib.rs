@@ -434,7 +434,9 @@ impl App for Gallery {
                     .drag_scrolls(None)
                     .reveals_focus(RevealFocus::Nearest)
                     .with_children([
-                        tabs(cx, "pages", PAGES, self.page).on_select(panel, Msg::Page),
+                        tabs(cx, "pages", PAGES, self.page)
+                            .fading_into(color::BACKGROUND)
+                            .on_select(panel, Msg::Page),
                         Self::theme_bar(cx),
                     ]),
             )

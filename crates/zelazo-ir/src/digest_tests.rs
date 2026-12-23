@@ -50,6 +50,7 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.capitalize = crate::Capitalize::Sentences),
         with(&|node| node.pan = crate::Pan::Scroll),
         with(&|node| node.reveal_focus = crate::RevealFocus::Nearest),
+        with(&|node| node.reveal_focus = crate::RevealFocus::NearestWithRoom),
         with(&|node| node.reveal_focus = crate::RevealFocus::End),
         with(&|node| node.pan = crate::Pan::ScrollRows(1.0)),
         with(&|node| node.pan = crate::Pan::ScrollPages(1.0)),

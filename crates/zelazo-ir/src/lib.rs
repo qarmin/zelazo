@@ -39,7 +39,7 @@ pub use layout::{
 pub use layout_repr::{Grid, GridSlot};
 pub use names::UnknownName;
 pub use node::{Capitalize, InputMode, Node, Primitive, TextContent};
-pub use pan::{Pan, PanAxis, PanValue, RevealFocus};
+pub use pan::{Pan, PanAxis, PanValue, REVEAL_ROOM, RevealFocus};
 pub use placement::{Anchor, AnchorAlign, AnchorSide, Placement};
 pub use role::{NamePolicy, Role};
 pub use shape::{Gradient, GradientShape, LineCap, PointsIn, Polyline, Spin, arc_points, dashes, strokes};

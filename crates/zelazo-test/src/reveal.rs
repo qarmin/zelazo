@@ -2,7 +2,7 @@
 //! hidden: a page above an on-screen keyboard brings the field out from under the keyboard. The nearest such node does
 //! the same for a node the view asks to show (`ViewCx::reveal_on_show`).
 use zelazo_app::{ScrollOffset, UiStore};
-use zelazo_ir::{Node, NodeKey, RevealFocus};
+use zelazo_ir::{Node, NodeKey, REVEAL_ROOM, RevealFocus};
 use zelazo_layout::{Layout, NodeLayout};
 
 /// How many times one frame is laid out again for a reveal: one per revealing node around the focused one.
@@ -15,6 +15,9 @@ pub(crate) const END_ROUNDS: usize = 3;
 /// How many times one frame is laid out again for the nodes that scroll from the right: once for what grew, once more
 /// for a view that then builds other content.
 pub(crate) const START_ROUNDS: usize = 2;
+
+/// The part of a small box that the room of `RevealFocus::NearestWithRoom` takes at most.
+const MOST_ROOM: f32 = 1.0 / 3.0;
 
 pub(crate) enum Reveal {
     /// The focus is where it was revealed last, or nowhere: nothing to do until it moves again (`focus_moves`).
@@ -35,7 +38,13 @@ pub(crate) fn next_step(root: &Node, layout: &Layout, ui: &UiStore, revealed: u6
         return Reveal::Wait;
     };
     revealing_around(root, layout, target)
-        .find_map(|(placed, reveal)| step_towards(target, placed, reveal, ui))
+        .find_map(|(placed, reveal)| {
+            let reveal = match reveal {
+                RevealFocus::NearestWithRoom if !ui.focus_visible => RevealFocus::Nearest,
+                reveal => reveal,
+            };
+            step_towards(target, placed, reveal, ui)
+        })
         .map_or(Reveal::Done(ui.focus_moves), |(key, offset)| {
             Reveal::Scroll(key, offset)
         })
@@ -116,7 +125,11 @@ fn shown_at(reveal: RevealFocus, offset: f64, max: f32, port: (f32, f32), span: 
     if max <= 0.0 {
         return offset;
     }
-    let (low, high) = (f64::from(port.0), f64::from(port.0 + port.1));
+    let room = match reveal {
+        RevealFocus::NearestWithRoom => f64::from(REVEAL_ROOM.min(port.1 * MOST_ROOM)),
+        _ => 0.0,
+    };
+    let (low, high) = (f64::from(port.0) + room, f64::from(port.0 + port.1) - room);
     let (start, end) = (f64::from(span.0), f64::from(span.0 + span.1));
     let wanted = if end > high {
         match reveal {
@@ -152,6 +165,29 @@ mod tests {
             shown_at(RevealFocus::Nearest, 0.0, 30.0, port, (120.0, 20.0)),
             30.0,
             "no further than the end"
+        );
+    }
+
+    #[test]
+    fn a_span_with_room_stands_clear_of_an_edge_that_hides_more() {
+        let (port, room) = ((0.0, 100.0), RevealFocus::NearestWithRoom);
+        assert_eq!(shown_at(room, 0.0, 300.0, port, (120.0, 20.0)), 64.0);
+        assert_eq!(
+            shown_at(room, 50.0, 300.0, port, (75.0, 20.0)),
+            69.0,
+            "it showed, at the edge"
+        );
+        assert_eq!(shown_at(room, 50.0, 300.0, port, (5.0, 20.0)), 31.0);
+        assert_eq!(
+            shown_at(room, 10.0, 300.0, port, (5.0, 20.0)),
+            0.0,
+            "nothing more is hidden there"
+        );
+        assert_eq!(shown_at(room, 50.0, 300.0, port, (40.0, 20.0)), 50.0);
+        assert_eq!(
+            shown_at(room, 0.0, 300.0, (0.0, 30.0), (40.0, 10.0)),
+            30.0,
+            "a small box"
         );
     }
 

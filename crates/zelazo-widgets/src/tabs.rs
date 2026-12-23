@@ -8,6 +8,7 @@ use zelazo_ir::{
 };
 
 use crate::{
+    fading_edges::fading_edges,
     icons::{Glyph, glyph},
     style::{boxed, veiled},
 };
@@ -23,6 +24,7 @@ pub struct Tabs<'a> {
     selected: usize,
     disabled: bool,
     icons: Vec<Option<String>>,
+    fades_into: Option<&'a str>,
 }
 
 /// The size of the icon before a tab's label.
@@ -45,10 +47,19 @@ pub fn tabs<'a>(
         selected,
         disabled: false,
         icons: Vec::new(),
+        fades_into: None,
     }
 }
 
-impl Tabs<'_> {
+impl<'a> Tabs<'a> {
+    /// A row wider than its room fades at the edges that hide more tabs, into the color token of what lies under it; see
+    /// [`fading_edges`].
+    #[must_use]
+    pub fn fading_into(mut self, background: &'a str) -> Self {
+        self.fades_into = Some(background);
+        self
+    }
+
     /// Disabled tabs look muted and ignore events; the panel still shows the selected tab's content.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -115,7 +126,7 @@ impl Tabs<'_> {
             WritingDirection::Ltr => tab_row,
             WritingDirection::Rtl => vec![self.mirrored_row(tab_row)],
         };
-        Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
+        let list = Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
             .named(self.key.to_owned())
             .layout(LayoutStyle {
                 gap: self.cx.space(Space::Xs),
@@ -125,7 +136,11 @@ impl Tabs<'_> {
             })
             .drag_scrolls(None)
             .reveals_focus(RevealFocus::Nearest)
-            .with_children(tab_row)
+            .with_children(tab_row);
+        match self.fades_into {
+            Some(background) => fading_edges(self.cx, list, background),
+            None => list,
+        }
     }
 
     /// A reversed row that overflows does so to the left, where nothing scrolls to: in a box as wide as all the tabs it

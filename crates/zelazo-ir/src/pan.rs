@@ -91,6 +91,9 @@ impl Pan {
     }
 }
 
+/// How far from the edge `RevealFocus::NearestWithRoom` brings a node, in a box large enough for it.
+pub const REVEAL_ROOM: f32 = 24.0;
+
 /// What a scrolling node does when the keyboard focus moves to a node in it that it hides, or partly hides: a page
 /// above an on-screen keyboard brings the field that was just focused out from under it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +103,9 @@ pub enum RevealFocus {
     Off,
     /// Scrolls the least that shows the whole node, or its start when it is larger than the node.
     Nearest,
+    /// As `Nearest`, and up to [`REVEAL_ROOM`] further, so that the node stands clear of an edge that fades or shows a part
+    /// of its neighbour. For a node the pointer focused it is `Nearest`: the press must not lose the node under it.
+    NearestWithRoom,
     /// Scrolls as far as it goes towards the node: to the end when it lies past the visible part, to the start when
     /// it lies before it (Qt's `Flickable` above a virtual keyboard moved by the keyboard's height).
     End,

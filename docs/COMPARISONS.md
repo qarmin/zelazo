@@ -96,6 +96,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | button with a menu, split button | `menu_button`, as a split button (an action and an arrow for the others) with `MenuButton::split` | `Ui::menu_button`; split must write | must write | stock (`DropdownButton`) | ? |
 | tooltip | `with_tooltip`, `with_rich_tooltip` (any view, such as the keys of a shortcut) | stock | stock | stock | stock |
 | tabs | `tabs` | pieces; `egui_tiles` for closable tabs | must write | stock | stock (`TabStrip`) |
+| an edge that fades where a band goes on | `fading_edges` around any scrolling node, `Tabs::fading_into`; all four edges, the color given | stock, top and bottom (`ScrollFadeStyle`, 0.38) | must write | bottom of the `MessageScroller` only (0.11.0) | ? |
 | segmented choice, breadcrumb, badge, count on a control, keys of a shortcut | `segmented`, `breadcrumb`, `badge`, `with_count`, `key_caps` | must write | must write | stock (the `Segmented` variant of `TabBar`, `Breadcrumb`, `Tag`, `Badge`, `Kbd`) | ? |
 | tree | `tree_view` (walked by the arrows and by the first letters of a label) | basic; `egui_ltreeview` | must write | stock | stock |
 | table | `table` (resizable, sortable, columns moved by dragging and hidden; letters go to a row by its name with `Table::hears_letters`) | `egui_extras::TableBuilder`, virtualized | stock, fixed widths, not virtualized | `DataTable`, virtualized | `Table`, not virtual at 1M without a patch |
