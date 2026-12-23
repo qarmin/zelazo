@@ -49,7 +49,7 @@ impl App for Files {
                 }
             }
             TableOutcome::Activated(row) => self.opened = Some(row),
-            TableOutcome::Changed => {}
+            TableOutcome::Changed | TableOutcome::Typed { .. } => {}
         }
         Task::none()
     }

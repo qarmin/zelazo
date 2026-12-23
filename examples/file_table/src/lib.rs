@@ -74,7 +74,7 @@ impl FileTable {
             tree: TreeState {
                 expanded: [ALL.to_owned()].into(),
                 selected: Some(ALL.to_owned()),
-                reveal: 0,
+                ..TreeState::default()
             },
             tree_rows: Vec::new(),
             order: Vec::new(),
@@ -95,6 +95,14 @@ impl FileTable {
             }))
         })
         .named("scan")
+    }
+
+    fn go_to_path(&mut self, letter: char, at_ms: u64) {
+        let (entries, order) = (&self.listing.entries, &self.order);
+        self.table.go_to_name(letter, at_ms, order.len(), |row| {
+            let entry = order.get(row).and_then(|&at| entries.get(at));
+            entry.map_or("", |entry| entry.path.as_str())
+        });
     }
 
     fn entry(&self, row: usize) -> Option<&scan::Entry> {
@@ -238,6 +246,7 @@ impl App for FileTable {
             Msg::Table(input) => match self.table.apply(input) {
                 TableOutcome::Sorted { column, order } => self.sort(column, order),
                 TableOutcome::Activated(row) => self.opened = self.entry(row).map(|entry| entry.path.clone()),
+                TableOutcome::Typed { letter, at_ms } => self.go_to_path(letter, at_ms),
                 TableOutcome::Changed => {}
             },
         }
@@ -262,6 +271,7 @@ impl App for FileTable {
         .selected(self.table.selected)
         .sorted(self.table.sort)
         .reveal_selected(self.table.reveal)
+        .hears_letters(true)
         .build(
             |row, column| {
                 let Some(entry) = self.entry(row) else {

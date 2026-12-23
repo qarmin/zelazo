@@ -257,7 +257,7 @@ impl<A: App> Runtime<A> {
     /// of that second build carry the same numbers, so it settles after one extra build.
     pub(super) fn build_views(&mut self) {
         for _ in 0..3 {
-            self.cx = self.cx.with_ui(&self.ui, self.clock.now_ms());
+            self.cx = self.cx.with_ui(&self.ui, &self.clock);
             let field = self.focus_field();
             self.cx.set_focus_field(field);
             self.cx.begin_view(std::mem::replace(&mut self.built, Built::hollow()));

@@ -11,6 +11,7 @@ use crate::{
     rows::RowBlock,
     style::{colored, list_frame},
     table_state::{CellAt, SortOrder, TableColumn, TableInput, table_key},
+    tree_state::typed_letter,
 };
 
 mod header;
@@ -37,6 +38,7 @@ pub struct Table<'a> {
     rows: Rows,
     order: Option<&'a [usize]>,
     reorderable: bool,
+    hears_letters: bool,
 }
 
 /// A column where it is shown.
@@ -92,6 +94,7 @@ pub fn table<'a>(
         },
         order: None,
         reorderable: false,
+        hears_letters: false,
     }
 }
 
@@ -135,6 +138,14 @@ impl<'a> Table<'a> {
     #[must_use]
     pub fn reorderable(mut self, reorderable: bool) -> Self {
         self.reorderable = reorderable;
+        self
+    }
+
+    /// Letters go to a row by its name, as in a file manager ([`TableInput::Letter`]); without it they go on to
+    /// whatever is around the table.
+    #[must_use]
+    pub fn hears_letters(mut self, hears: bool) -> Self {
+        self.hears_letters = hears;
         self
     }
 
@@ -268,7 +279,8 @@ impl<'a> Table<'a> {
             ..LayoutStyle::default()
         };
         let pointer = self.pointer_handler(scroll.x, scroll.y, Arc::clone(&on_input));
-        let (selected, count) = (self.selected, self.count);
+        let (selected, count, letters) = (self.selected, self.count, self.hears_letters);
+        let clock = self.cx.clock().clone();
         let page = (f64::from(self.rows_viewport()) / f64::from(self.rows.row)).floor() as usize;
         Element::new(self.key, Role::Table)
             .named(self.name)
@@ -281,7 +293,14 @@ impl<'a> Table<'a> {
             .on_event(pointer, EventKind::PointerDown)
             .on_key(move |key, modifiers| match key {
                 zelazo_app::Key::Enter => selected.map(|row| on_input(TableInput::Activate(row))),
-                _ => table_key(key, selected, count, page).map(|row| on_input(TableInput::Select { row, modifiers })),
+                _ => table_key(key, selected, count, page)
+                    .map(|row| TableInput::Select { row, modifiers })
+                    .or_else(|| {
+                        let letter = typed_letter(key, modifiers).filter(|_| letters)?;
+                        let at_ms = clock.now_ms();
+                        Some(TableInput::Letter { letter, at_ms })
+                    })
+                    .map(|input| on_input(input)),
             })
             .child(header)
             .child(body)

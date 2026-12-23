@@ -26,6 +26,7 @@ use on_show::Asked;
 use pictures::Pictures;
 
 use crate::{
+    clock::Clock,
     memo::MemoStore,
     ui::{Composition, ScrollOffset, TextCursor, UiStore},
 };
@@ -186,6 +187,7 @@ pub struct ViewCx {
     /// field asks for its own in every build, and a page has a thousand of them.
     scroll_read: Arc<Mutex<FxHashSet<NodeKey>>>,
     now_ms: u64,
+    clock: Clock,
     /// The earliest time a view asked to be built again (a tooltip that is not due yet); shared by every clone, so
     /// the runtime reads what the build asked for.
     wake_at: Arc<Mutex<Option<u64>>>,
@@ -244,6 +246,7 @@ impl ViewCx {
             pointer_read: Arc::default(),
             scroll_read: Arc::default(),
             now_ms: 0,
+            clock: Clock::default(),
             wake_at: Arc::default(),
             appearances: Arc::default(),
             memo: Arc::default(),
@@ -261,10 +264,11 @@ impl ViewCx {
     /// The same context with the current scroll offsets, focus and carets of the UI store, so a view can build
     /// only what is visible and show where the caret is.
     #[must_use]
-    pub(crate) fn with_ui(&self, ui: &UiStore, now_ms: u64) -> Self {
+    pub(crate) fn with_ui(&self, ui: &UiStore, clock: &Clock) -> Self {
         Self {
             hover_since_ms: ui.hover_since_ms,
-            now_ms,
+            now_ms: clock.now_ms(),
+            clock: clock.clone(),
             scroll: Arc::new(ui.scroll.clone()),
             scroll_requests: Arc::new(ui.scroll_requests.clone()),
             ends: Arc::new(ui.ends.clone()),
@@ -330,6 +334,12 @@ impl ViewCx {
     pub(crate) fn measured(&self) -> Vec<NodeKey> {
         let measured = self.measured.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         measured.last.iter().cloned().collect()
+    }
+
+    /// The application's clock, for a handler that puts the time of an event into its message. A view that shows the
+    /// time needs a timer: nothing builds it again when the clock moves.
+    pub fn clock(&self) -> &Clock {
+        &self.clock
     }
 
     fn wake_at(&self, due: u64) {

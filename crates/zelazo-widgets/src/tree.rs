@@ -11,7 +11,7 @@ use crate::{
     icons::{Glyph, blank, glyph},
     rows::RowBlock,
     style::{colored, list_frame},
-    tree_state::{TreeInput, TreeKeys, TreeRow},
+    tree_state::{TreeInput, TreeKeys, TreeRow, typed_letter},
 };
 
 /// The row at `y` in the tree's coordinates, or `None` below the last row.
@@ -28,7 +28,8 @@ const LABEL_ROOM: f32 = 40.0;
 
 /// An expandable tree over any number of visible rows: the application flattens its hierarchy (see
 /// [`crate::flatten_tree`]) and only the rows on screen become nodes. Like the table it is one focus target: a press
-/// selects a row or, on the mark, expands it; the keys walk and open the hierarchy.
+/// selects a row or, on the mark, expands it; the keys walk and open the hierarchy, and letters go to the row whose
+/// label starts with them.
 pub struct TreeView<'a> {
     cx: &'a ViewCx,
     key: String,
@@ -166,6 +167,7 @@ impl TreeView<'_> {
         let pointer = self.pointer_handler(scroll_y, visible, Arc::clone(&on_input));
         let keys = TreeKeys::new(self.rows, self.selected);
         let page = (viewport / row).floor() as usize;
+        let clock = self.cx.clock().clone();
         let tree = Element::new(self.key.as_str(), Role::Tree)
             .named(self.name)
             .state(State {
@@ -186,7 +188,11 @@ impl TreeView<'_> {
             })
             .style(list_frame())
             .on_event(pointer, EventKind::PointerDown)
-            .on_key(move |key, _| keys.input(key, page).map(|input| on_input(input)))
+            .on_key(move |key, modifiers| {
+                let at_ms = clock.now_ms();
+                let letter = || typed_letter(key, modifiers).map(|letter| TreeInput::Letter { letter, at_ms });
+                keys.input(key, page).or_else(letter).map(|input| on_input(input))
+            })
             .child(content);
         match wanted {
             Some((request, y)) => tree.scroll_to(request, y),

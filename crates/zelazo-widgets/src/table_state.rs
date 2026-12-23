@@ -1,4 +1,5 @@
 use zelazo_app::{Key, Modifiers};
+use zelazo_behavior::{TypeAhead, starts_with};
 
 /// The narrowest a column can be dragged.
 pub const MIN_COLUMN_WIDTH: f32 = 32.0;
@@ -50,14 +51,24 @@ pub enum TableInput {
     MoveColumn { column: usize, to: usize },
     /// That header was let go after the pointer moved, maybe only by a jitter of the hand: a press sorts, a move does not.
     DropColumn(usize),
+    /// A letter typed at this time of the application's clock, of a table with [`crate::Table::hears_letters`].
+    Letter { letter: char, at_ms: u64 },
 }
 
 /// What the application has to do after [`TableState::apply`]: re-sort its rows or open one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TableOutcome {
     Changed,
-    Sorted { column: usize, order: SortOrder },
+    Sorted {
+        column: usize,
+        order: SortOrder,
+    },
     Activated(usize),
+    /// A letter of a row's name: the names are the application's, so it hands both to [`TableState::go_to_name`].
+    Typed {
+        letter: char,
+        at_ms: u64,
+    },
 }
 
 /// The state a table needs from its application, for applications that have nothing better: column widths, sort,
@@ -70,6 +81,7 @@ pub struct TableState {
     pub reveal: u64,
     /// The columns shown, by their places in `columns`, from the first to the last; see [`crate::Table::order`].
     pub order: Vec<usize>,
+    typing: TypeAhead,
     /// The header held now has moved its column.
     moved: bool,
 }
@@ -77,6 +89,7 @@ pub struct TableState {
 impl TableState {
     pub fn new(columns: Vec<TableColumn>) -> Self {
         Self {
+            typing: TypeAhead::default(),
             order: (0..columns.len()).collect(),
             moved: false,
             columns,
@@ -134,6 +147,7 @@ impl TableState {
                 self.selected = Some(row);
                 TableOutcome::Activated(row)
             }
+            TableInput::Letter { letter, at_ms } => TableOutcome::Typed { letter, at_ms },
             TableInput::Sort(column) => self.sort(column),
             TableInput::MoveColumn { column, to } => {
                 self.move_column(column, to);
@@ -152,6 +166,17 @@ impl TableState {
                 }
                 TableOutcome::Changed
             }
+        }
+    }
+}
+
+impl TableState {
+    /// After [`TableOutcome::Typed`]: selects the next of `count` rows whose name starts with the letters typed so far.
+    pub fn go_to_name<'n>(&mut self, letter: char, at_ms: u64, count: usize, name: impl Fn(usize) -> &'n str) {
+        let starts = |row: usize, typed: &str| starts_with(name(row), typed);
+        if let Some(row) = self.typing.letter(letter, at_ms, count, self.selected, starts) {
+            self.selected = Some(row);
+            self.reveal += 1;
         }
     }
 }
@@ -207,6 +232,28 @@ mod tests {
         ));
         state.apply(TableInput::MoveColumn { column: 7, to: 0 });
         assert_eq!(state.order, [1, 2, 0]);
+    }
+
+    #[test]
+    fn letters_select_the_next_row_of_that_name_and_a_pause_starts_a_new_one() {
+        let names = ["Beta", "alpha", "beach", "Żuk"];
+        let mut state = TableState::new(vec![TableColumn::new("a", "A", 50.0)]);
+        let mut letter = |letter, at_ms| {
+            assert_eq!(
+                state.apply(TableInput::Letter { letter, at_ms }),
+                TableOutcome::Typed { letter, at_ms }
+            );
+            state.go_to_name(letter, at_ms, names.len(), |row| names[row]);
+            state.selected
+        };
+        assert_eq!(letter('b', 0), Some(0));
+        assert_eq!(letter('e', 100), Some(0), "still the same row");
+        assert_eq!(letter('a', 200), Some(2));
+        assert_eq!(letter('a', 5000), Some(1));
+        assert_eq!(letter('ż', 9000), Some(3));
+        assert_eq!(letter('x', 12_000), Some(3), "nothing of that name");
+        state.go_to_name('b', 20_000, 0, |_| "");
+        assert_eq!(state.selected, Some(3));
     }
 
     #[test]
