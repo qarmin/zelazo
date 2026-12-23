@@ -3,6 +3,7 @@ mod capture;
 mod clicks;
 mod clipboard;
 mod clock;
+mod contrast;
 mod design_lint;
 mod edge_scroll;
 mod error;
@@ -67,7 +68,7 @@ pub use capture::{
     scale_suffix, sweep,
 };
 pub use clock::{FRAME_MS, Stillness};
-pub use design_lint::{DesignLint, DesignRules, MIN_TOUCH_TARGET};
+pub use design_lint::{DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, TEXT_CONTRAST};
 pub use error::HarnessError;
 pub use explore::{
     Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,

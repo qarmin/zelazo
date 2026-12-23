@@ -37,6 +37,7 @@ mod cursor;
 mod dashed_border;
 mod date_picker;
 mod deep_stack;
+mod design_lint;
 mod diagnostics;
 mod direction;
 mod disabled;

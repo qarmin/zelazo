@@ -1,11 +1,13 @@
 //! Checks of a built screen for what looks fine in a picture but costs something or is hard to use: work spent on
-//! what an opaque node hides, and pressable nodes too small for a finger. A test runs them over the screens of an
-//! application: `assert!(ui.design_lints(&DesignRules::phone())?.is_empty())`.
+//! what an opaque node hides, pressable nodes too small for a finger, and text that hardly differs from what is under
+//! it. A test runs them over the screens of an application:
+//! `assert!(ui.design_lints(&DesignRules::phone())?.is_empty())`.
 
 use std::fmt;
 
 use zelazo_app::App;
 use zelazo_ir::{EventKind, Layer};
+use zelazo_theme::Color;
 
 use crate::{Harness, HarnessError, TreeNode};
 
@@ -16,11 +18,18 @@ const MIN_HIDDEN: usize = 8;
 /// A covering node hides the window when it takes this share of its area.
 const COVERED_SHARE: f32 = 0.95;
 
+/// WCAG 2 AA for text, and for large text: from 24 units, or 18.66 bold.
+pub const TEXT_CONTRAST: f64 = 4.5;
+pub const LARGE_TEXT_CONTRAST: f64 = 3.0;
+
 /// What to look for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DesignRules {
     pub min_touch_target: f32,
     pub min_hidden: usize,
+    /// The least WCAG contrast of text against what is painted under it, 1 to look at none; large text may have less
+    /// ([`LARGE_TEXT_CONTRAST`]).
+    pub min_contrast: f64,
 }
 
 impl DesignRules {
@@ -28,7 +37,23 @@ impl DesignRules {
         Self {
             min_touch_target: MIN_TOUCH_TARGET,
             min_hidden: MIN_HIDDEN,
+            min_contrast: 1.0,
         }
+    }
+
+    /// No least size for the pointer of a desktop, and text that WCAG 2 AA calls readable.
+    pub const fn desktop() -> Self {
+        Self {
+            min_touch_target: 0.0,
+            min_hidden: MIN_HIDDEN,
+            min_contrast: TEXT_CONTRAST,
+        }
+    }
+
+    #[must_use]
+    pub const fn with_contrast(mut self, least: f64) -> Self {
+        self.min_contrast = least;
+        self
     }
 }
 
@@ -43,6 +68,15 @@ pub enum DesignLint {
     },
     /// A pressable node (not inside another pressable one) is smaller than the rule in one direction.
     SmallTouchTarget { key: String, width: f32, height: f32 },
+    /// Text whose color is too close to the one around its letters, in the frame as it is drawn now. Disabled controls
+    /// are left out, as WCAG does, and so is text over a picture, which has no one color under it.
+    LowContrast {
+        key: String,
+        ink: Color,
+        ground: Color,
+        ratio: f64,
+        needed: f64,
+    },
 }
 
 impl fmt::Display for DesignLint {
@@ -51,6 +85,16 @@ impl fmt::Display for DesignLint {
             Self::HiddenWork { cover, hidden, first } => write!(
                 out,
                 "{cover} covers the window and hides {hidden} built nodes (first: {first}); leave them out of the view while it is open"
+            ),
+            Self::LowContrast {
+                key,
+                ink,
+                ground,
+                ratio,
+                needed,
+            } => write!(
+                out,
+                "the text of {key} is {ink} on {ground}: a contrast of {ratio:.2}, needed {needed}"
             ),
             Self::SmallTouchTarget { key, width, height } => {
                 write!(out, "{key} is pressable and only {width:.0} x {height:.0} units")
@@ -119,6 +163,9 @@ impl<A: App> Harness<A> {
                     height,
                 });
             }
+        }
+        if rules.min_contrast > 1.0 {
+            found.extend(self.low_contrast(rules.min_contrast)?);
         }
         Ok(found)
     }

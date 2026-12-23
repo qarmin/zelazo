@@ -1,6 +1,6 @@
 use zelazo_app::{Key, Modifiers};
 use zelazo_example_gallery::{Gallery, Msg, PAGES, run, still};
-use zelazo_test::{Harness, Selector};
+use zelazo_test::{DesignLint, DesignRules, Harness, Selector};
 use zelazo_theme::Theme;
 use zelazo_widgets::{DockNode, PALETTE};
 
@@ -334,4 +334,31 @@ fn the_middle_of_the_ring_names_the_slice_under_the_pointer() {
     assert_eq!(h.text("ring-middle-label").as_deref(), Some("Video"));
     assert_eq!(h.text("ring-middle-value").as_deref(), Some("57.7%"));
     h.assert_clean();
+}
+
+/// A note faded on purpose, and labels under the pointer or pressed that the themes leave a little under the ratio
+/// (`docs/TODO.md`).
+const FAINT: [&str; 5] = [
+    "fading",
+    "primary-hovered-label",
+    "danger-hovered-label",
+    "primary-pressed-label",
+    "tabs-pressed-tab-1-label",
+];
+
+#[test]
+fn every_text_of_the_light_and_dark_theme_can_be_read() {
+    for theme in [Theme::dark(), Theme::light()] {
+        for (page, name) in PAGES.iter().enumerate() {
+            let mut h = Harness::new(still()).size(860, 2400).theme(theme.clone());
+            h.send(Msg::Page(page));
+            let lints = h.design_lints(&DesignRules::desktop()).unwrap();
+            let faint: Vec<String> = lints
+                .iter()
+                .filter(|lint| !matches!(lint, DesignLint::LowContrast { key, .. } if FAINT.contains(&key.as_str())))
+                .map(ToString::to_string)
+                .collect();
+            assert!(faint.is_empty(), "{} {name}: {faint:?}", theme.name);
+        }
+    }
 }

@@ -346,6 +346,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | headless screenshots, tree dump, control by key or index, JSON-RPC and MCP | yes |
 | record and replay of messages, random input, UI explorer, mock services, parallel end-to-end scenarios | yes |
 | screen comparison: reference screenshots, tree diff, frame colors, animation tapes, data_storer | yes |
+| checks of a screen for use: contrast of the text as drawn, size of touch targets, work hidden under a sheet (`Harness::design_lints`) | yes |
 | films from a script: variants side by side, captions, MP4 (`--film`) | yes |
 
 #### Platforms
