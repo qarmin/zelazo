@@ -56,6 +56,7 @@ mod harness;
 mod hold;
 mod hold_text;
 mod hover_bridge;
+mod inherited_type;
 mod input_group;
 mod keep_view;
 mod kept_in_window;

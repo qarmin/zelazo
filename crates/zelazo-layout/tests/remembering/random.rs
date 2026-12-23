@@ -215,6 +215,10 @@ pub(crate) fn random_text(random: &mut Random) -> String {
         .join(" ")
 }
 
+fn random_typography(random: &mut Random) -> Option<&'static str> {
+    pick(random, &[None, Some("type.body"), Some("type.title")]).flatten()
+}
+
 pub(crate) fn random_tree(random: &mut Random, next_key: &mut usize, depth: usize) -> Spec {
     *next_key += 1;
     let key = format!("n{next_key}");
@@ -226,7 +230,7 @@ pub(crate) fn random_tree(random: &mut Random, next_key: &mut usize, depth: usiz
             key,
             text: None,
             layout: random_layout(random),
-            typography: None,
+            typography: random_typography(random),
             look: random_look(random),
             children,
         };
@@ -235,7 +239,7 @@ pub(crate) fn random_tree(random: &mut Random, next_key: &mut usize, depth: usiz
         key,
         text: Some(random_text(random)),
         layout: random_layout(random),
-        typography: pick(random, &[None, Some("type.body"), Some("type.title")]).flatten(),
+        typography: random_typography(random),
         look: random_look(random),
         children: Vec::new(),
     }
@@ -318,8 +322,8 @@ pub(crate) fn mutate(spec: &mut Spec, random: &mut Random, next_key: &mut usize)
             }
         }
         4 => {
-            if let Some(node) = spec.nth(&mut at).filter(|node| node.text.is_some()) {
-                node.typography = pick(random, &[None, Some("type.body"), Some("type.title")]).flatten();
+            if let Some(node) = spec.nth(&mut at) {
+                node.typography = random_typography(random);
             }
         }
         5 => {

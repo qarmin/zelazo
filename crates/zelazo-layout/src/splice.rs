@@ -7,7 +7,8 @@ use zelazo_ir::{Code, Diagnostic, LayoutStyle, PlacedRun, Size, Splice};
 
 use crate::{
     engine::{Flat, RawBox, raw_box},
-    remember::{Remembered, key_of, shape_of, taffy_style},
+    measure_key::{MeasureKey, key_of, remeasure_retyped},
+    remember::{Remembered, shape_of, taffy_style},
 };
 
 fn cannot(why: &str) -> Diagnostic {
@@ -28,6 +29,7 @@ impl Remembered {
             return Err(cannot("the splice is not between the two trees"));
         }
         let regroup = self.regrouped(flat, splice)?;
+        let gave_typography = self.gives_typography();
         for run in &runs {
             for id in self.ids.get(run.run.at..run.old_end()).unwrap_or_default() {
                 self.tree.remove(*id);
@@ -47,9 +49,19 @@ impl Remembered {
         for (index, &id) in self.ids.iter().enumerate().skip(splice.at()) {
             self.tree.set_index(id, index);
         }
+        // A kept text may have come from under a node that gave it its typography, or got under one.
+        if gave_typography || self.gives_typography() {
+            remeasure_retyped(flat, 0..flat.len(), (&mut self.keys, &self.ids), &mut self.tree);
+        }
         self.regroup(flat, &regroup);
         self.unsolve_orphans(flat);
         Ok(())
+    }
+
+    fn gives_typography(&self) -> bool {
+        self.keys
+            .iter()
+            .any(|key| matches!(key, MeasureKey::Container(Some(_))))
     }
 
     /// The nodes of one run give way to new ones, made for the nodes of `flat` the run inserts.
@@ -69,8 +81,14 @@ impl Remembered {
         }
         self.styles.splice(old.clone(), styles);
         self.ids.splice(old.clone(), ids);
-        self.keys
-            .splice(old.clone(), flat.iter().take(new.end).skip(new.start).map(key_of));
+        self.keys.splice(
+            old.clone(),
+            flat.iter()
+                .enumerate()
+                .take(new.end)
+                .skip(new.start)
+                .map(|(index, entry)| key_of(flat, index, entry)),
+        );
         let unsolved: RawBox = raw_box(&taffy::Layout::new());
         self.boxes
             .splice(old.clone(), std::iter::repeat_n(unsolved, run.run.inserted));
