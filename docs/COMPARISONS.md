@@ -415,23 +415,23 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **What it does**
-- winit 0.30 event loop, `ControlFlow::Wait` when idle: zero frames, zero CPU (`crates/zelazo-shell/src/window.rs`). The only wake-ups without input are: the next app timer (`Task::after`), a held press repeating, a `ViewCx::hovered_for` deadline, the next animation step, caret blink; they become `ControlFlow::WaitUntil` (`window.rs:271-279`, `crates/zelazo-shell/src/session.rs`).
-- After every input, task result, protocol request or frame report the handler calls `request_frame_if_needed` (`window.rs:87-117`): `request_redraw()` only if `Session::needs_frame()` (`session.rs:274-278`: pending wheel, `Harness::needs_frame` = dirty / no frame yet / undelivered damage / animation due, `crates/zelazo-test/src/harness.rs`, or new video frames) and no frame is in flight.
-- On `RedrawRequested` (`window.rs:248-255`) `frame::build` (`crates/zelazo-shell/src/frame.rs`) runs the whole pipeline on the window thread (`Session::scene` -> `Harness::take_damage` -> `ensure_frame` -> `render_frame`) and returns `None` when nothing changed and the window is not stale (no frame presented). Otherwise the `Frame` (Arc list, media snapshot, damage, overlay) goes to the painter.
-- Render thread `zelazo-render` (`crates/zelazo-shell/src/render.rs`): at most one frame in flight; its report comes back as `ShellEvent::Frame`, and only then is the next frame requested (`window.rs:301-316`, `crates/zelazo-shell/src/window/paint.rs`). Timers are held while a frame is owed (`Runtime::hold_timers`, `window.rs:110-125`) so a slow view cannot starve drawing.
+- winit 0.30 event loop, `ControlFlow::Wait` when idle: zero frames, zero CPU (`crates/zelazo-shell/src/window.rs`). The only wake-ups without input are: the next app timer (`Task::after`), a held press repeating, a `ViewCx::hovered_for` deadline, the next animation step, caret blink; they become `ControlFlow::WaitUntil` (`window.rs`, `crates/zelazo-shell/src/session.rs`).
+- After every input, task result, protocol request or frame report the handler calls `request_frame_if_needed` (`window.rs`): `request_redraw()` only if `Session::needs_frame()` (`session.rs`: pending wheel, `Harness::needs_frame` = dirty / no frame yet / undelivered damage / animation due, `crates/zelazo-test/src/harness.rs`, or new video frames) and no frame is in flight.
+- On `RedrawRequested` (`window.rs`) `frame::build` (`crates/zelazo-shell/src/frame.rs`) runs the whole pipeline on the window thread (`Session::scene` -> `Harness::take_damage` -> `ensure_frame` -> `render_frame`) and returns `None` when nothing changed and the window is not stale (no frame presented). Otherwise the `Frame` (Arc list, media snapshot, damage, overlay) goes to the painter.
+- Render thread `zelazo-render` (`crates/zelazo-shell/src/render.rs`): at most one frame in flight; its report comes back as `ShellEvent::Frame`, and only then is the next frame requested (`window.rs`, `crates/zelazo-shell/src/window/paint.rs`). Timers are held while a frame is owed (`Runtime::hold_timers`, `window.rs`) so a slow view cannot starve drawing.
 - Vsync: glow never sets a swap interval, so EGL's default (normally 1) applies (`crates/zelazo-gpu/src/gl/context.rs`, no `swap_interval` call anywhere); wgpu uses `surface.get_default_config` (`crates/zelazo-shell/src/wgpu_painter.rs`, FIFO by default). The swap blocks the render thread, not the window thread.
-- Input coalescing: wheel deltas are summed per pointer position and applied once before the next frame or input (`session.rs:62-64, 97-103, 221-236`); pointer moves that stay over the same hovered node do nothing unless the view read the pointer (`session.rs:159-180`).
+- Input coalescing: wheel deltas are summed per pointer position and applied once before the next frame or input (`session.rs`); pointer moves that stay over the same hovered node do nothing unless the view read the pointer (`session.rs`).
 - How many frames a click costs: press -> `update` + view rebuild + frame (pressed look); release -> `update` + rebuild + frame. So 2 frames minimum, plus 16 ms frames of colour transitions for nodes with a `motion` style (`crates/zelazo-scene/src/animate.rs`), plus a hover frame if the pointer entered a node.
 
-**Where** `crates/zelazo-shell/src/window.rs`, `window/paint.rs`, `render.rs`, `frame.rs`, `session.rs`; `crates/zelazo-test/src/harness.rs, 414-428`.
+**Where** `crates/zelazo-shell/src/window.rs`, `window/paint.rs`, `render.rs`, `frame.rs`, `session.rs`; `crates/zelazo-test/src/harness.rs`.
 
 **Cost per frame** Fixed per-frame bookkeeping on the window thread is O(commands) even when little changed (see G10). Event handling itself is cheap; the view rebuild happens at message time, not at frame time.
 
 **Strengths** True idle (no polling, no repaint loop); one frame in flight keeps latency at one frame; frame production overlaps with the previous swap thanks to the render thread; timers cannot starve frames; wheel bursts collapse into one frame.
 
-**Weaknesses / pitfalls on weak GPUs** The pipeline up to the display list runs on the window thread, so view+layout+scene time adds directly to input latency; the render thread only overlaps GPU submission and swap. Eager rebuild per message means N messages between two frames cost N view builds (task results of one pump are batched, `runtime.rs:506-539`, events are not). No frame pacing or "skip if late" logic: zelazo renders as many frames as the swap allows (33 fps vs egui 29 fps on the list scroll), which is why total CPU is higher even at per-frame parity (1.90 vs 1.89 % CPU per frame).
+**Weaknesses / pitfalls on weak GPUs** The pipeline up to the display list runs on the window thread, so view+layout+scene time adds directly to input latency; the render thread only overlaps GPU submission and swap. Eager rebuild per message means N messages between two frames cost N view builds (task results of one pump are batched, `runtime.rs`, events are not). No frame pacing or "skip if late" logic: zelazo renders as many frames as the swap allows (33 fps vs egui 29 fps on the list scroll), which is why total CPU is higher even at per-frame parity (1.90 vs 1.89 % CPU per frame).
 
-**Knobs** `WindowOptions::single_thread` / `ZELAZO_RENDER_THREAD=0` (paint on the window thread, `window.rs:181`); `WindowOptions::frozen_clock` / `ZELAZO_CLOCK=frozen`; `caret_blink: CaretBlink::Steady` / `ZELAZO_CARET_BLINK=0` (no blink wake-ups); no knob for swap interval or a frame-rate cap (none; the spin `steps` and the 16 ms animator step are the only rate limiters).
+**Knobs** `WindowOptions::single_thread` / `ZELAZO_RENDER_THREAD=0` (paint on the window thread, `window.rs`); `WindowOptions::frozen_clock` / `ZELAZO_CLOCK=frozen`; `caret_blink: CaretBlink::Steady` / `ZELAZO_CARET_BLINK=0` (no blink wake-ups); no knob for swap interval or a frame-rate cap (none; the spin `steps` and the 16 ms animator step are the only rate limiters).
 
 ### G2 Building the UI per frame
 
@@ -460,12 +460,12 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **What it does**
-- Retained-tree, Elm-style: `App::update(msg) -> Task`, `App::view(&ViewCx) -> Element<Msg>` (`crates/zelazo-app/src/runtime.rs`). `Runtime::apply` = `update` then `rebuild` immediately (`runtime.rs:596-606`). `build_views` (`runtime.rs:698-724`) loops up to 3 times when a view's scroll request moved an offset.
-- `ViewCx::with_ui` (`crates/zelazo-app/src/cx.rs`) clones the UI store maps (scroll offsets, scroll requests, carets) into fresh `Arc`s for every build and resets the "what did the view read" flags; reads are tracked (`pointer_over`, `is_hovered`, `scroll`, `viewport`, `size`, focus/caret) so only views that read something are rebuilt when it changes (`cx.rs:225-260`, `Runtime::sync_view` `runtime.rs:663-669`).
+- Retained-tree, Elm-style: `App::update(msg) -> Task`, `App::view(&ViewCx) -> Element<Msg>` (`crates/zelazo-app/src/runtime.rs`). `Runtime::apply` = `update` then `rebuild` immediately (`runtime.rs`). `build_views` (`runtime.rs`) loops up to 3 times when a view's scroll request moved an offset.
+- `ViewCx::with_ui` (`crates/zelazo-app/src/cx.rs`) clones the UI store maps (scroll offsets, scroll requests, carets) into fresh `Arc`s for every build and resets the "what did the view read" flags; reads are tracked (`pointer_over`, `is_hovered`, `scroll`, `viewport`, `size`, focus/caret) so only views that read something are rebuilt when it changes (`cx.rs`, `Runtime::sync_view` `runtime.rs`).
 - `Element::build` (`crates/zelazo-app/src/element.rs`) splits into `Node` (IR) and `Handlers` (`FxHashMap<(NodeKey, EventKind), Handler>`, `crates/zelazo-app/src/handlers.rs`).
 - Identity: every node has a `NodeKey` (inline up to 22 bytes, else `Arc<str>`, `crates/zelazo-ir/src/key.rs`); keys identify nodes for layout memory (by pre-order index + key hash), scene memory, diff (key + part), animator, hit tests, protocol and AccessKit.
-- `ViewCx::memo(key, deps, build)` (`crates/zelazo-app/src/memo.rs`): a subtree built from the same `deps` hash (SipHash) is moved out of the previous tree by child-index path, with its handlers (`memo.rs:156-200`); the memo marks produce `TreeChanges::Nodes` (`memo.rs:118-154`). Without memos (or when the node count changed) the runtime reports `TreeChanges::All` and later stages compare digests themselves.
-- The previous tree is dropped on a `zelazo-discard` thread (queue of 2) because freeing thousands of nodes cost ~10% of a frame (`memo.rs:72-87`).
+- `ViewCx::memo(key, deps, build)` (`crates/zelazo-app/src/memo.rs`): a subtree built from the same `deps` hash (SipHash) is moved out of the previous tree by child-index path, with its handlers (`memo.rs`); the memo marks produce `TreeChanges::Nodes` (`memo.rs`). Without memos (or when the node count changed) the runtime reports `TreeChanges::All` and later stages compare digests themselves.
+- The previous tree is dropped on a `zelazo-discard` thread (queue of 2) because freeing thousands of nodes cost ~10% of a frame (`memo.rs`).
 - State storage: app state in the `App`; widget/UI state (`UiStore`: scroll offsets, focus, carets, hover, pressed, IME composition) in the runtime (`crates/zelazo-app/src/ui.rs`).
 
 **Where** `crates/zelazo-app/src/{runtime.rs,cx.rs,element.rs,memo.rs,handlers.rs,ui.rs}`.
@@ -503,25 +503,25 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **What it does**
 - taffy 0.16 (flex, block, grid) run on zelazo's own tree type (`crates/zelazo-layout/src/tree.rs`), f64 edge rounding and scroll offsets applied at placement (`layout_window_scrolled`, `crates/zelazo-layout/src/engine.rs`).
-- `layout_frame` (`engine.rs:75-93`): flatten to pre-order (`memory.flatten`, skipping reads of unchanged childless nodes, `crates/zelazo-layout/src/remember.rs`), `find_changes` (`crates/zelazo-layout/src/changes.rs`: per marked node a `Content {key hash, Node::digest, children}`; equal shape -> `Nodes(marks)`, different count -> `Spliced` run by key prefix/suffix, else `All`), `solve` (`remember.rs:228-307`), `place` -> `assemble` (`crates/zelazo-layout/src/assemble.rs`).
-- `solve`: reuse kept taffy tree when epoch (theme revision, text engine id, fonts revision, `crates/zelazo-test/src/render.rs`) and viewport are the same; `update` (`remember.rs:350-420`) sets styles of changed nodes and marks dirty only leaves whose measured answer can differ: `MeasureKey::Text(hash of text+typography+overflow)`, `MeasureKey::Always` for other measured leaves unless `Measure::answers_from_the_node()` (`crates/zelazo-layout/src/measure.rs`, true for `TextMeasure` and `EstimateMeasure`); a changed leaf is re-asked its previous questions (`tree.answers_as_before`) and stays clean when the answers match ("same room").
-- Settled leaves (box size known from a definite size or px style) are asked `Measure::measure_settled` (`engine.rs:218-226`, `measure.rs:19-31`): text answers box width + line height without shaping (commit 0b57297: list first-frame layout 99 -> 29 ms).
-- `assemble::place_touched` (`assemble.rs:207-302`) places again only nodes that moved, were marked, have a scroll range, or whose parent handed down a change (clip, layer, context, path); paint order / key index / scrolling lists are rebuilt only when needed and shared via `Arc`.
-- Multi-pass: up to `VIEWPORT_ROUNDS = 3` relayouts when the view reads `viewport`/`size` (`crates/zelazo-test/src/render.rs, 121-128`) and up to `REVEAL_ROUNDS` for focus reveal scrolling (`render.rs:129-141`).
+- `layout_frame` (`engine.rs`): flatten to pre-order (`memory.flatten`, skipping reads of unchanged childless nodes, `crates/zelazo-layout/src/remember.rs`), `find_changes` (`crates/zelazo-layout/src/changes.rs`: per marked node a `Content {key hash, Node::digest, children}`; equal shape -> `Nodes(marks)`, different count -> `Spliced` run by key prefix/suffix, else `All`), `solve` (`remember.rs`), `place` -> `assemble` (`crates/zelazo-layout/src/assemble.rs`).
+- `solve`: reuse kept taffy tree when epoch (theme revision, text engine id, fonts revision, `crates/zelazo-test/src/render.rs`) and viewport are the same; `update` (`remember.rs`) sets styles of changed nodes and marks dirty only leaves whose measured answer can differ: `MeasureKey::Text(hash of text+typography+overflow)`, `MeasureKey::Always` for other measured leaves unless `Measure::answers_from_the_node()` (`crates/zelazo-layout/src/measure.rs`, true for `TextMeasure` and `EstimateMeasure`); a changed leaf is re-asked its previous questions (`tree.answers_as_before`) and stays clean when the answers match ("same room").
+- Settled leaves (box size known from a definite size or px style) are asked `Measure::measure_settled` (`engine.rs`, `measure.rs`): text answers box width + line height without shaping (commit 0b57297: list first-frame layout 99 -> 29 ms).
+- `assemble::place_touched` (`assemble.rs`) places again only nodes that moved, were marked, have a scroll range, or whose parent handed down a change (clip, layer, context, path); paint order / key index / scrolling lists are rebuilt only when needed and shared via `Arc`.
+- Multi-pass: up to `VIEWPORT_ROUNDS = 3` relayouts when the view reads `viewport`/`size` (`crates/zelazo-test/src/render.rs`) and up to `REVEAL_ROUNDS` for focus reveal scrolling (`render.rs`).
 
 **Where** `crates/zelazo-layout/src/{engine,remember,changes,assemble,place,answers,tree,measure}.rs`; driven from `crates/zelazo-test/src/render.rs`.
 
-**Cost per frame** No change: flatten O(nodes) + `find_changes` early-out (`changes.rs:37-39`). Changed text: digest of marked nodes, taffy re-solve of the dirty spine. Scroll: no solve, but every descendant of the scrolled node is placed again (O(rows): `place_touched` ~650k Ir/frame for ~400 rows). Spinner after 75a5310: layout 279M -> 143M Ir over 882 frames (host callgrind).
+**Cost per frame** No change: flatten O(nodes) + `find_changes` early-out (`changes.rs`). Changed text: digest of marked nodes, taffy re-solve of the dirty spine. Scroll: no solve, but every descendant of the scrolled node is placed again (O(rows): `place_touched` ~650k Ir/frame for ~400 rows). Spinner after 75a5310: layout 279M -> 143M Ir over 882 frames (host callgrind).
 
 **Strengths** Real incremental layout with exact change detection; answer memoization stops dirty propagation for leaves whose size did not change; settled-leaf shortcut; f64 placement exact for huge scroll ranges.
 
 **Weaknesses / pitfalls** Scrolling a non-virtual container re-places all its descendants every frame (and then repaints all of them in the scene, G10/G11). `Layout` keeps `Arc<NodePath>` per node and an `FxHashMap<NodeKey, usize>`; first frames are allocation heavy (list first frame layout 29 ms on i.MX6 after the fix). Viewport-reading views can cost up to 3 layouts per frame.
 
-**Knobs** `ZELAZO_LAYOUT_MEMORY=0` (layout and scene from scratch each frame, `render.rs:88-92`); `Measure::answers_from_the_node` for custom measures; px sizes on leaves to hit the settled path; `Raster::Checked` (tests) also lays out from scratch and compares (`render.rs:115-120`).
+**Knobs** `ZELAZO_LAYOUT_MEMORY=0` (layout and scene from scratch each frame, `render.rs`); `Measure::answers_from_the_node` for custom measures; px sizes on leaves to hit the settled path; `Raster::Checked` (tests) also lays out from scratch and compares (`render.rs`).
 
 ### G4 Text
 
-**Comparison:** Both shape and rasterize with skrifa-based stacks and cache laid out text. egui caches galleys with ready meshes and drops the whole atlas above 80%; zelazo has an R8 2048 atlas (4x smaller per glyph than egui RGBA) and two-generation caches. zelazo wins on memory; egui is cheaper once text is laid out because its galley already is geometry.
+**Comparison:** Both shape and rasterize with skrifa-based stacks and cache laid out text. egui caches galleys with ready meshes and drops the whole atlas above 80%; zelazo has an R8 atlas that grows from 512 to 4096 pixels a side (4x smaller per glyph than egui RGBA) and two-generation caches. zelazo wins on memory; egui is cheaper once text is laid out because its galley already is geometry.
 
 #### egui
 
@@ -555,13 +555,13 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **What it does**
-- Fonts: bundled fonts (`crates/zelazo-text/src/fonts.rs`, shared `Blob`s, `engine.rs:31-33`), app fonts via `add_font`, system fonts through fontique/fontconfig dlopen only in a window and by default only when a frame first has a missing glyph (`Harness::system_fonts_when_missing`, `crates/zelazo-shell/src/window.rs`; the render frame is redone after loading, `crates/zelazo-test/src/render.rs`).
+- Fonts: bundled fonts (`crates/zelazo-text/src/fonts.rs`, shared `Blob`s, `engine.rs`), app fonts via `add_font`, system fonts through fontique/fontconfig dlopen only in a window and by default only when a frame first has a missing glyph (`Harness::system_fonts_when_missing`, `crates/zelazo-shell/src/window.rs`; the render frame is redone after loading, `crates/zelazo-test/src/render.rs`).
 - Shaping and line breaking: Parley 0.13 (`crates/zelazo-text/src/engine.rs`); whole-pixel advances option (`TextAdvances::Pixel`, `crates/zelazo-text/src/pixel.rs`).
-- Caches (`crates/zelazo-text/src/cache.rs`): two-generation `TextCache` keyed by (style key, text) with borrowed-text lookups; a "turn" (drop the old generation) at `end_frame` after 8192 new entries (`cache.rs:9`), or at `CACHE_LIMIT = 65536` without frames (`engine.rs:29`). Separate caches: `shaped` (StyleKey, width), `widths`, `carets`, `placed` (StyleKey, box w/h bits, placement bits), `elided` (`engine.rs:89-97`). `StyleKey` = family, size bits, weight, line height, letter spacing, italic, advances (`engine.rs:43-70`; a named family clones its `String` per lookup).
+- Caches (`crates/zelazo-text/src/cache.rs`): two-generation `TextCache` keyed by (style key, text) with borrowed-text lookups; a "turn" (drop the old generation) at `end_frame` after 8192 new entries (`cache.rs`), or at `CACHE_LIMIT = 65536` without frames (`engine.rs`). Separate caches: `shaped` (StyleKey, width), `widths`, `carets`, `placed` (StyleKey, box w/h bits, placement bits), `elided` (`engine.rs`). `StyleKey` = family, size bits, weight, line height, letter spacing, italic, advances (`engine.rs`; a named family clones its `String` per lookup).
 - One engine behind a `Mutex` (`SharedText(Arc<Mutex<TextEngine>>)`, `crates/zelazo-text/src/measure.rs`), shared by the view (carets), layout (measure), the missing-glyph check and the GPU renderer on the render thread (`shape_placed` per changed text command, `crates/zelazo-gpu/src/scene/instances/mod.rs`).
 - Glyph rasterization: skrifa outlines (hinting per `TextRaster::hinting`, hinting instances shared per face/size) -> vello_cpu path fill with anti-aliasing -> coverage curve applied (`crates/zelazo-gpu/src/scene/atlas.rs`); the same rasterizer as the CPU renderer so edges match.
-- Subpixel positioning: `GLYPH_STEPS = (4, 1)`: quarter pixels across, whole pixels down (`crates/zelazo-text/src/outline.rs`); the glyph quad itself lands on whole pixels (`instances/mod.rs:166-171, 322-341`), so glyph quads qualify for the fast shader class.
-- Atlas: one 2048x2048 single-channel texture (`ATLAS_SIDE`, `crates/zelazo-gpu/src/scene/mod.rs`; `LUMINANCE` on GLES2, `R8` on GLES3/GL, `crates/zelazo-gpu/src/gl/mod.rs`), 4 MiB, NEAREST sampling (`crates/zelazo-gpu/src/gl/scene.rs`). Shelf packer with 1 px padding (`atlas.rs:10-50`), `FxHashMap<GlyphKey, Option<Slot>>` (key: face id, face index, glyph id, size bits, step_x, step_y, raster). No growth and no per-glyph eviction: when full the atlas is cleared and the frame rebuilt once; on the second failure glyphs are dropped for that frame (`gl/scene.rs:248-286`, `atlas.rs:151-154`). Each new glyph is one `glTexSubImage2D` (`gl/scene.rs:84-101`).
+- Subpixel positioning: `GLYPH_STEPS = (4, 1)`: quarter pixels across, whole pixels down (`crates/zelazo-text/src/outline.rs`); the glyph quad itself lands on whole pixels (`instances/mod.rs`), so glyph quads qualify for the fast shader class.
+- Atlas: one single-channel texture that starts at 512x512, 256 KiB, and doubles while a frame does not fit, up to 4096x4096 or the device's limit (`FIRST_ATLAS_SIDE`, `MAX_ATLAS_SIDE`, `crates/zelazo-gpu/src/scene/mod.rs`; `LUMINANCE` on GLES2, `R8` on GLES3/GL, `crates/zelazo-gpu/src/gl/mod.rs`), NEAREST sampling (`crates/zelazo-gpu/src/gl/scene.rs`). Shelf packer of `etagere` with 1 px padding (`atlas.rs`), `FxHashMap<GlyphKey, Placed>` (key: face id, face index, glyph id, size bits, step_x, step_y, raster). When full, the glyphs the frame does not draw make room; then the atlas grows, and only at its largest it is emptied and the frame rebuilt; on the next failure glyphs are dropped for that frame (`gl/scene.rs`, `atlas.rs`). A glyph wider or taller than 512 px (`BIG_GLYPH`) stays out of it. Each new glyph is one `glTexSubImage2D` (`gl/scene.rs`).
 - Missing glyph check every frame (`crates/zelazo-raster-cpu/src/glyphs.rs`): every text command not shared by `Arc` with the last list and whose hash is not in the "complete" set is shaped again and checked for `.notdef`; diagnostics `W-RENDER-004`.
 
 **Where** `crates/zelazo-text/src/{engine,cache,measure,outline,pixel,shaped}.rs`, `crates/zelazo-gpu/src/scene/atlas.rs`, `crates/zelazo-raster-cpu/src/glyphs.rs`.
@@ -570,9 +570,9 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **Strengths** Pixel-identical text between CPU and GPU; two-generation cache keeps steady-state frames allocation-free; borrowed lookups; lazy system fonts (first frame 483 -> 401 ms with the portal fix).
 
-**Weaknesses / pitfalls** Global text mutex shared by window and render threads (contention possible while the render thread rebuilds many text quads); `placed` cache key includes box size, so a resize reshapes everything; atlas clear-all on overflow (a CJK-heavy screen can thrash); 4x horizontal variants multiply atlas entries; per-glyph upload calls; the missing-glyph check reshapes every moved text command in a scroll (its set is keyed by command hash, which includes the rect) and is pure diagnostics overhead in production.
+**Weaknesses / pitfalls** Global text mutex shared by window and render threads (contention possible while the render thread rebuilds many text quads); `placed` cache key includes box size, so a resize reshapes everything; the atlas is emptied when it overflows at its largest size; 4x horizontal variants multiply atlas entries; per-glyph upload calls; the missing-glyph check reshapes every moved text command in a scroll (its set is keyed by command hash, which includes the rect) and is pure diagnostics overhead in production.
 
-**Knobs** `WindowOptions::bundled_fonts_only` / `ZELAZO_SYSTEM_FONTS=0`; `system_fonts_at_start` / `ZELAZO_SYSTEM_FONTS=1`; theme `text_hinting`, `text_coverage`, `text_advances` (`TextRaster`, `TextAdvances`); no knob for atlas size (512 tried in iteration 2: no RSS change because GPU memory is not counted in VmHWM).
+**Knobs** `WindowOptions::bundled_fonts_only` / `ZELAZO_SYSTEM_FONTS=0`; `system_fonts_at_start` / `ZELAZO_SYSTEM_FONTS=1`; theme `text_hinting`, `text_coverage`, `text_advances` (`TextRaster`, `TextAdvances`); no knob for the size of the atlas.
 
 ### G5 Shapes to GPU geometry
 
@@ -608,12 +608,12 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **What it does**
 - No tessellation for boxes: every command becomes one or more axis-aligned quads (`Instance`), the fragment shader computes analytic coverage (`crates/zelazo-gpu/src/scene/instances/mod.rs`).
-- `Instance` = 5 x vec4 f32 = 80 bytes: `bounds` (pixels covered), `shape` (box of the distance field, or atlas corner), `clip` (l,t,r,b), `color` (premultiplied), `params` (radius / stroke width / blur sigma, kind, square-corner bits, packed extras) (`instances/mod.rs:27-41`). Kinds: FILL 0, STROKE 1, SHADOW 2, GLYPH 3, MEDIA 4, SEGMENT 5, TRIANGLE 6, GRADIENT 7 (`instances/mod.rs:12-19`).
+- `Instance` = 5 x vec4 f32 = 80 bytes: `bounds` (pixels covered), `shape` (box of the distance field, or atlas corner), `clip` (l,t,r,b), `color` (premultiplied), `params` (radius / stroke width / blur sigma, kind, square-corner bits, packed extras) (`instances/mod.rs`). Kinds: FILL 0, STROKE 1, SHADOW 2, GLYPH 3, MEDIA 4, SEGMENT 5, TRIANGLE 6, GRADIENT 7 (`instances/mod.rs`).
 - Fill/stroke: rounded-box SDF, coverage `clamp(0.5 - d)` (analytic AA, a 1 px ramp) on straight edges and the area under the arc in eight columns on a corner pixel, stroke = outer minus inner box (`crates/zelazo-gpu/src/gl/scene.frag:35-62, 225-241`); per-corner square bits.
 - Shadow: one quad over the blurred extent, Gaussian approximated by 8 samples of an erf-based row integral (`scene.frag:64-97`); CPU uses an integer box blur (`crates/zelazo-raster-cpu/src/shadow.rs`).
-- Gradient: one quad per pair of neighbouring stops, colours and angle packed into float params, unpremultiplied interpolation like vello_cpu (`instances/mod.rs:114-152`, `scene.frag:186-215`).
+- Gradient: one quad per pair of neighbouring stops, colours and angle packed into float params, unpremultiplied interpolation like vello_cpu (`instances/mod.rs`, `scene.frag:186-215`).
 - Polyline: one capsule quad per segment (axis-aligned bounding quad of the capsule), coverage from the distance to the segment with egui-like feathering; a line thinner than 1 px is 1 px wide with its width as opacity; a segment adds at a joint only what lifts it to the larger coverage of it and the segment before, as the reference takes the larger (`crates/zelazo-gpu/src/scene/shapes.rs`, `scene.frag:140-169`, `crates/zelazo-scene/src/stroke.rs`).
-- Polygon: ear clipping on the CPU once per command hash, cached in `PolygonCache` (dropped when unused for a frame), one quad per triangle with edge coverage only on outline edges (`shapes.rs:14-143`, `scene.frag:101-136`).
+- Polygon: ear clipping on the CPU once per command hash, cached in `PolygonCache` (dropped when unused for a frame), one quad per triangle with edge coverage only on outline edges (`shapes.rs`, `scene.frag:101-136`).
 - Text: one quad per visible glyph (G4); decoration bars as FILL quads.
 - CPU side computes only quads; all coverage math is per pixel on the GPU.
 
@@ -655,7 +655,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 - Layout computes for each node the intersection of all ancestor clips (`Command::clip`, `crates/zelazo-scene/src/op.rs`); a node with a border clips its children inside the border.
 - GPU, plain classes: per-fragment clip with a 1 px soft edge, `edges = clamp(point+0.5-clip.xy)*clamp(clip.zw-point+0.5)` (`crates/zelazo-gpu/src/gl/scene.frag:243-245`); the quad itself is not shrunk.
 - GPU, fast class: the clip is applied per vertex by clamping the quad corners to the clip (`crates/zelazo-gpu/src/gl/fast.vert:22`), so clipped pixels are never shaded; only allowed when the clip is on whole pixels or contains the whole quad (`crates/zelazo-gpu/src/gl/kinds.rs`).
-- Glyphs are also cut to their text command bounds (`instances/mod.rs:301-302`) and glyph quads fully outside the visible area are dropped at build time (`instances/mod.rs:342-345`); commands whose bounds miss the window are skipped (`instances/mod.rs:229-234`).
+- Glyphs are also cut to their text command bounds (`instances/mod.rs`) and glyph quads fully outside the visible area are dropped at build time (`instances/mod.rs`); commands whose bounds miss the window are skipped (`instances/mod.rs`).
 - Scissor is used only for damage regions (G9), not for clips. No stencil.
 - CPU renderer: clip masks; whole-pixel clips are written by `memset` rows (`crates/zelazo-raster-cpu/src/clip.rs`), clip changes counted in `RenderStats::clip_changes`.
 
@@ -671,7 +671,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 ### G7 Images and textures
 
-**Comparison:** egui: RGBA8 textures, every full update reallocates with glTexImage2D, mipmaps regenerated. zelazo: named lazy assets, one texture per source and size, GPU YUV for video, but textures dropped after one undrawn frame and every image is its own draw call. zelazo wins for video, egui is simpler for many small icons (atlas-free but still per-texture draws).
+**Comparison:** egui: RGBA8 textures, every full update reallocates with glTexImage2D, mipmaps regenerated. zelazo: named lazy assets, one texture per source and size, GPU YUV for video, undrawn textures kept within a budget, but every image is its own draw call. zelazo wins for video, egui is simpler for many small icons (atlas-free but still per-texture draws).
 
 #### egui
 
@@ -701,20 +701,20 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **What it does**
 - Sources: `Op::Image { source, tint }`, `Op::Video`, `Op::Canvas` reference names; pixels come from `Assets` (`crates/zelazo-raster-cpu/src/assets.rs`).
-- `SharedAssets` (`assets.rs:112-265`): `Arc<RwLock<HashMap<name, Stored>>>`; `replace(name, Rgba8Image)` returns a versioned source (`name`, `name#2`, ...) so views redraw; `replace_png(name, bytes)` stores the PNG undecoded with its IHDR size and decodes on first `image()` through a `OnceLock` (`assets.rs:189-200, 143-150`; the decoded image is then kept forever).
-- `SvgAssets` (`crates/zelazo-svg/src/lib.rs`): source strings like `gear@24x24#colors`; each requested size is rendered once by imagia into an RGBA mask (white, tinted by `foreground`) and cached in a `Mutex<HashMap<source, Option<Arc<Rgba8Image>>>>` without eviction (`lib.rs`). `add_lazily(name, &'static [u8])` parses the file only on first draw/measure (`lib.rs:337-340`; spinner first frame 405 -> 393 ms).
+- `SharedAssets` (`assets.rs`): `Arc<RwLock<HashMap<name, Stored>>>`; `replace(name, Rgba8Image)` returns a versioned source (`name`, `name#2`, ...) so views redraw; `replace_png(name, bytes)` stores the PNG undecoded with its IHDR size and decodes on first `image()` through a `OnceLock` (`assets.rs`; the decoded image is then kept forever).
+- `SvgAssets` (`crates/zelazo-svg/src/lib.rs`): source strings like `gear@24x24#colors`; each requested size is rendered once by imagia into an RGBA mask (white, tinted by `foreground`) and cached in a `Mutex<HashMap<source, Option<Arc<Rgba8Image>>>>` without eviction (`lib.rs`). `add_lazily(name, &'static [u8])` parses the file only on first draw/measure (`lib.rs`; spinner first frame 405 -> 393 ms).
 - Per frame the window thread snapshots the pixels the list references (`Media::of`, `crates/zelazo-shell/src/frame.rs`) so the render thread draws a consistent frame.
-- GL upload (`crates/zelazo-gpu/src/gl/media.rs`): one texture per (kind, source), RGBA8, LINEAR filtering; reupload when the `Arc` of the pixels changed (`scene/pixels.rs:25-31`); straight alpha premultiplied on upload by a full scan (`pixels.rs:55-67`, opaque images borrowed as-is); textures of sources not drawn in the previous frame are deleted at `begin_frame` (`media.rs:58-69`). Media quads are `volatile` and rebuilt every frame (`instances/mod.rs:363-388`).
-- Video: `Videos` hub; RGBA frames uploaded directly; NV12/I420 uploaded as R8/RG8 (LUMINANCE/LUMINANCE_ALPHA on GLES2) planes and converted to RGBA by a small GPU pass (`crates/zelazo-gpu/src/gl/yuv.rs`, `gl/yuv.frag`), on the CPU where the driver cannot draw into the texture (`media.rs:123-131`). A new frame damages only its command's rect without a view rebuild (`Harness::take_video_frames`, `crates/zelazo-shell/src/session.rs`).
-- CPU renderer: opaque images on whole pixels copied row by row, scaled ones resampled once and kept (`ScaledImages`, `crates/zelazo-raster-cpu/src/media.rs`).
+- GL upload (`crates/zelazo-gpu/src/gl/media.rs`): one texture per (kind, source), RGBA8, LINEAR filtering; reupload when the `Arc` of the pixels changed (`scene/pixels.rs`); straight alpha premultiplied on upload by a full scan (`pixels.rs`, opaque images borrowed as-is); textures not drawn in the previous frame stay while they fit in 16 MiB (`UNDRAWN_BUDGET`, `scene/pixels.rs`), the least recently drawn deleted first. Media quads are `volatile` and rebuilt every frame (`instances/mod.rs`).
+- Video: `Videos` hub; RGBA frames uploaded directly; NV12/I420 uploaded as R8/RG8 (LUMINANCE/LUMINANCE_ALPHA on GLES2) planes and converted to RGBA by a small GPU pass (`crates/zelazo-gpu/src/gl/yuv.rs`, `gl/yuv.frag`), on the CPU where the driver cannot draw into the texture (`media.rs`). A new frame damages only its command's rect without a view rebuild (`Harness::take_video_frames`, `crates/zelazo-shell/src/session.rs`).
+- CPU renderer: opaque images on whole pixels copied row by row, scaled ones sampled bilinearly from a shrunk level of the image (`draw_placed`, `crates/zelazo-raster-cpu/src/media.rs`; `ImageLevels`).
 
 **Where** `crates/zelazo-raster-cpu/src/assets.rs`, `crates/zelazo-svg/src/lib.rs`, `crates/zelazo-shell/src/frame.rs`, `crates/zelazo-gpu/src/gl/media.rs`, `scene/pixels.rs`, `gl/yuv.rs`, `scene/media.rs` (wgpu).
 
-**Cost per frame** O(media commands) lookups twice per frame (window-thread snapshot with `RwLock`/`Mutex` + `HashMap` + string parsing; render-thread linear scan of `entries` by source string, `media.rs:77-80`), plus a full-texture upload when the `Arc` changed.
+**Cost per frame** O(media commands) lookups twice per frame (window-thread snapshot with `RwLock`/`Mutex` + `HashMap` + string parsing; render-thread linear scan of `entries` by source string, `media.rs`), plus a full-texture upload when the `Arc` changed.
 
 **Strengths** Lazy PNG decode and lazy SVG parse cut startup; versioned sources make image replacement explicit; YUV converted on the GPU; snapshot avoids tearing between threads.
 
-**Weaknesses / pitfalls** One texture per image and per SVG size: every distinct icon breaks the batch (one draw call + texture bind per icon run); a texture of an image scrolled off screen for one frame is deleted and re-uploaded when it comes back (scrolling lists with icons); whole-texture reupload for any change (no sub-rect updates for video); premultiply scan per upload; decoded PNGs and SVG rasters never freed.
+**Weaknesses / pitfalls** One texture per image and per SVG size: every distinct icon breaks the batch (one draw call + texture bind per icon run); whole-texture reupload for any change (no sub-rect updates for video); premultiply scan per upload; decoded PNGs and SVG rasters never freed.
 
 **Knobs** `SharedAssets::replace_png`, `SvgAssets::add_lazily`, `Element::image` and `Element::video` with `MediaFit`; no knob for filtering, atlas packing or texture eviction policy.
 
@@ -753,20 +753,20 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **What it does**
-- glow renderer (`crates/zelazo-gpu/src/gl/scene.rs`): one dynamic VBO (`capacity` doubles to the next power of two, min 1024 quads, `scene.rs:320-326`, `scene/mod.rs:24`). GLES3/GL: instanced, 96 bytes per quad, `glDrawArraysInstanced(TRIANGLES, 0, 6, n)` with 5 divisor-1 attributes re-pointed per draw call because ES 3.0 has no base instance (`scene.rs:469-478`). GLES2: each quad expanded on the CPU to 4 vertices of `corner(8 B) + Instance(96 B)` = 104 B, 416 B per quad (`gl/vertices.rs`), `glDrawElements(TRIANGLES, UNSIGNED_SHORT)` through a static index buffer of 16384 quads (the attributes move per piece past it) or the merged order.
-- Upload: only changed ranges from `KeptQuads` (`scene.rs:139-154, 315-353`); more than `MAX_UPLOADS = 64` ranges become one span (`scene/mod.rs:26`); a background quad sits after the frame's quads for region repaints.
-- Batching: `batches` cut the paint-ordered quads where the media texture changes (`crates/zelazo-gpu/src/scene/batch.rs`); `runs` cut them further where the shader class changes (`crates/zelazo-gpu/src/gl/kinds.rs`). One draw call per run, in paint order, no reordering. `SceneFrameStats::draw_calls` = runs (`gl/scene.rs:293`).
-- Shader classes (`gl/kinds.rs:25-92`): `Fast` (fill without radius whose quad is the box on whole pixels, or glyph, under a whole-pixel or containing clip) uses `fast.vert/frag`: vertex-side clip clamp, 2 varyings (`vec4 v_color`, `vec3 v_texel`), fragment = `color * mix(texture(atlas).r, 1.0, v_texel.z)` (one texture fetch even for boxes) (`gl/fast.vert:1-28`, `gl/fast.frag:1-10`). `Plain` (fills/strokes with SDF, glyphs not fast), `Shadow`, `Media`, `Segment`, `Triangle`, `Gradient` share `scene.vert` (5 vec4 varyings) and `scene.frag` compiled with one `#define CLASS_*` so each program contains only its branch (`kinds.rs:169-187`). Plain still branches glyph vs box vs stroke at run time (`scene.frag:225-241`).
-- Precision: `precision highp float` in every shader on GLES2/GLES3 (`crates/zelazo-gpu/src/gl/program.rs`); GLES2 is refused if fragment highp has < 23 bits or max texture < 2048 (`gl/scene.rs:158-178`). Fast and Plain are built at start, the rest on first use (`kinds.rs:149-167`).
-- State per frame: `plain_state` disables depth, stencil, cull, dither, scissor, blend, sRGB (`gl/mod.rs:204-225`); blending premultiplied `ONE, ONE_MINUS_SRC_ALPHA` (`gl/scene.rs:419-439`); per run: `use_program` + `uniform4f(u_target)` + `bind_texture` (+ 5 attrib pointers on GLES3) (`kinds.rs:189-200`, `scene.rs:454-479`).
-- Colour: no sRGB conversion anywhere, colours are display-encoded (`gl/mod.rs:219-222`); `GL_DITHER` disabled; no dithering in shaders.
+- glow renderer (`crates/zelazo-gpu/src/gl/scene.rs`): one dynamic VBO (`capacity` doubles to the next power of two, min 1024 quads, `scene.rs`, `scene/mod.rs`). GLES3/GL: instanced, 96 bytes per quad, `glDrawArraysInstanced(TRIANGLES, 0, 6, n)` with 5 divisor-1 attributes re-pointed per draw call because ES 3.0 has no base instance (`scene.rs`). GLES2: each quad expanded on the CPU to 4 vertices of `corner(8 B) + Instance(96 B)` = 104 B, 416 B per quad (`gl/vertices.rs`), `glDrawElements(TRIANGLES, UNSIGNED_SHORT)` through a static index buffer of 16384 quads (the attributes move per piece past it) or the merged order.
+- Upload: only changed ranges from `KeptQuads` (`scene.rs`); more than `MAX_UPLOADS = 64` ranges become one span (`scene/mod.rs`); a background quad sits after the frame's quads for region repaints.
+- Batching: `batches` cut the paint-ordered quads where the media texture changes (`crates/zelazo-gpu/src/scene/batch.rs`); `runs` cut them further where the shader class changes (`crates/zelazo-gpu/src/gl/kinds.rs`). One draw call per run, in paint order, no reordering. `SceneFrameStats::draw_calls` = runs (`gl/scene.rs`).
+- Shader classes (`gl/kinds.rs`): `Fast` (fill without radius whose quad is the box on whole pixels, or glyph, under a whole-pixel or containing clip) uses `fast.vert/frag`: vertex-side clip clamp, 2 varyings (`vec4 v_color`, `vec3 v_texel`), fragment = `color * mix(texture(atlas).r, 1.0, v_texel.z)` (one texture fetch even for boxes) (`gl/fast.vert:1-28`, `gl/fast.frag:1-10`). `Plain` (fills/strokes with SDF, glyphs not fast), `Shadow`, `Media`, `Segment`, `Triangle`, `Gradient` share `scene.vert` (5 vec4 varyings) and `scene.frag` compiled with one `#define CLASS_*` so each program contains only its branch (`kinds.rs`). Plain still branches glyph vs box vs stroke at run time (`scene.frag:225-241`).
+- Precision: `precision highp float` in every shader on GLES2/GLES3 (`crates/zelazo-gpu/src/gl/program.rs`); GLES2 is refused if fragment highp has < 23 bits or max texture < 512 (`gl/mod.rs`). Fast and Plain are built at start, the rest on first use (`kinds.rs`).
+- State per frame: `plain_state` disables depth, stencil, cull, dither, scissor, blend, sRGB (`gl/mod.rs`); blending premultiplied `ONE, ONE_MINUS_SRC_ALPHA` (`gl/scene.rs`); per run: `use_program` + `uniform4f(u_target)` + `bind_texture` (+ 5 attrib pointers on GLES3) (`kinds.rs`, `scene.rs`).
+- Colour: no sRGB conversion anywhere, colours are display-encoded (`gl/mod.rs`); `GL_DITHER` disabled; no dithering in shaders.
 - wgpu renderer (`crates/zelazo-gpu/src/scene/renderer.rs`, `scene/shader.wgsl`): one uber-shader with all kinds, flat varyings, one draw call per texture change; same `Instance`, same kept quads.
 
 **Where** `crates/zelazo-gpu/src/gl/{scene.rs,kinds.rs,program.rs,mod.rs,*.vert,*.frag}`, `scene/{batch,instances}`.
 
-**Cost per frame** CPU: `runs()` classifies every quad every frame (O(quads), `scene.rs:287`), GLES2 expansion of changed ranges x6, `bufferSubData` per range. GPU: draw calls = runs x damage regions (G9); per pixel: fast class ~1 texture fetch + 1 mul; plain class SDF + clip + 5 highp varyings.
+**Cost per frame** CPU: `runs()` classifies every quad every frame (O(quads), `scene.rs`), GLES2 expansion of changed ranges x6, `bufferSubData` per range. GPU: draw calls = runs x damage regions (G9); per pixel: fast class ~1 texture fetch + 1 mul; plain class SDF + clip + 5 highp varyings.
 
-**Strengths** Program per class keeps the expensive branches off fast quads ("the same list scrolls at 30" instead of 5 fps, `kinds.rs:1-6`); vertex-side clip for fast quads; partial VBO uploads; program binary cache (G13).
+**Strengths** Program per class keeps the expensive branches off fast quads ("the same list scrolls at 30" instead of 5 fps, `kinds.rs`); vertex-side clip for fast quads; partial VBO uploads; program binary cache (G13).
 
 **Weaknesses / pitfalls (GC2000)** 5 highp `vec4` varyings in all non-fast classes (the outline notes several highp varyings alone cost ~1/3 of frame rate); fast boxes still sample the atlas; class switches in paint order explode draw calls (a row of rounded background + text + border = Plain, Fast, Plain: 3 runs, each with `use_program` and uniform upload); 6x vertex duplication and 528 B per quad on GLES2 (~7x egui's 20 B vertices, (guess) for a typical glyph-heavy frame several times the bytes egui sends); `u_target` uniform re-sent on every run; no instancing or index buffer on GLES2.
 
@@ -798,13 +798,13 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **What it does**
-- glow path (`crates/zelazo-shell/src/glow.rs`): the display list is drawn into a persistent frame texture `canvas` (an FBO, `crates/zelazo-gpu/src/gl/frame.rs`). If the frame is new or damage is unknown: clear + all runs; else the regions, merged down to `MAX_SCISSORED_REGIONS = 16` by the pixels a union adds (`zelazo_gpu::merged_regions`): for each region scissor, the background (a quad, or a scissored clear when it is translucent; wgpu draws the quad without blending), then every run (`gl/scene.rs:375-400`). Damage regions are grown by 1 px (`crates/zelazo-gpu/src/rects.rs`).
-- Then the canvas is copied to the window back buffer with a full-screen textured quad (`frame.frag`, NEAREST), scissored to the regions the back buffer is missing: `stale_regions(buffer_age, damage, last_damage)` = this frame's damage for age 1, union with the previous frame's for age 2, whole frame otherwise (`crates/zelazo-shell/src/soft.rs`, `glow.rs:184-191`, `gl/frame.rs:249-279`).
-- Swap: `eglSwapBuffersWithDamage` with the damage when the partial copy was possible, plain swap otherwise (`crates/zelazo-gpu/src/gl/context.rs`); surface created double-buffered (`context.rs:155-158`, Vivante's single buffer is left unattached).
-- Debug overlay forces whole-frame copies for two frames (`glow.rs:187, 197-199`).
-- CPU path (`soft.rs:58-159`): the window thread copies damaged rows of the harness frame into a spare buffer (`frame.rs:151-171`), the render thread converts damaged RGBA rows to XRGB into the softbuffer buffer and `present_with_damage` (same buffer-age rule).
-- `CpuGl` (`Renderer::CpuGl`): CPU frame regions uploaded with `glTexSubImage2D` into the canvas texture, then the same copy and damaged swap (`gl/frame.rs:191-245`, `glow.rs:168-173`).
-- wgpu: frame texture copied (`copy_to`) or drawn to the surface texture, full present, no damage (`wgpu_painter.rs:203-228`).
+- glow path (`crates/zelazo-shell/src/glow.rs`): the display list is drawn into a persistent frame texture `canvas` (an FBO, `crates/zelazo-gpu/src/gl/frame.rs`). If the frame is new or damage is unknown: clear + all runs; else the regions, merged down to `MAX_SCISSORED_REGIONS = 16` by the pixels a union adds (`zelazo_gpu::merged_regions`): for each region scissor, the background (a quad, or a scissored clear when it is translucent; wgpu draws the quad without blending), then every run (`gl/scene.rs`). Damage regions are grown by 1 px (`crates/zelazo-gpu/src/rects.rs`).
+- Then the canvas is copied to the window back buffer with a full-screen textured quad (`frame.frag`, NEAREST), scissored to the regions the back buffer is missing: `stale_regions(buffer_age, damage, last_damage)` = this frame's damage for age 1, union with the previous frame's for age 2, whole frame otherwise (`crates/zelazo-shell/src/soft.rs`, `glow.rs`, `gl/frame.rs`).
+- Swap: `eglSwapBuffersWithDamage` with the damage when the partial copy was possible, plain swap otherwise (`crates/zelazo-gpu/src/gl/context.rs`); surface created double-buffered (`context.rs`, Vivante's single buffer is left unattached).
+- Debug overlay forces whole-frame copies for two frames (`glow.rs`).
+- CPU path (`soft.rs`): the window thread copies damaged rows of the harness frame into a spare buffer (`frame.rs`), the render thread converts damaged RGBA rows to XRGB into the softbuffer buffer and `present_with_damage` (same buffer-age rule).
+- `CpuGl` (`Renderer::CpuGl`): CPU frame regions uploaded with `glTexSubImage2D` into the canvas texture, then the same copy and damaged swap (`gl/frame.rs`, `glow.rs`).
+- wgpu: frame texture copied (`copy_to`) or drawn to the surface texture, full present, no damage (`wgpu_painter.rs`).
 
 **Where** `crates/zelazo-shell/src/{glow.rs,soft.rs,frame.rs,painter.rs,wgpu_painter.rs}`, `crates/zelazo-gpu/src/gl/{frame.rs,context.rs}`.
 
@@ -814,7 +814,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **Weaknesses / pitfalls** Always two passes (scene into FBO, then FBO to window): an extra texture read+write of the damaged area every frame that egui (drawing straight to the back buffer) does not pay; with 16 scissored regions the whole run list is replayed 16 times; damage beyond 16 regions repaints the full canvas; the 1 px growth defeats some region merges; on Vivante `GPU_VIV_EXT_RESOLVE=0` is needed or the buffer age/damage is not honoured; with weston g2d and wl_shm (CPU path) the compositor copies the whole buffer anyway (spinner cpu 20 fps, weston 68% CPU; cpu-gl 30 fps).
 
-**Knobs** `ZELAZO_PARTIAL_PRESENT=0` (whole-frame copy and plain swap, `glow.rs:88`); `Renderer::Cpu` / `CpuGl` / `ZELAZO_RENDERER=cpu|cpu-gl`; `MAX_SCISSORED_REGIONS` and `MAX_REGIONS = 32` (diff, `crates/zelazo-scene/src/diff.rs`) and `MAX_UNSHOWN_REGIONS = 64` (`crates/zelazo-test/src/harness.rs`) are constants, not options.
+**Knobs** `ZELAZO_PARTIAL_PRESENT=0` (whole-frame copy and plain swap, `glow.rs`); `Renderer::Cpu` / `CpuGl` / `ZELAZO_RENDERER=cpu|cpu-gl`; `MAX_SCISSORED_REGIONS` and `MAX_REGIONS = 32` (diff, `crates/zelazo-scene/src/diff.rs`) and `MAX_UNSHOWN_REGIONS = 64` (`crates/zelazo-test/src/harness.rs`) are constants, not options.
 
 ### G10 Incrementality
 
@@ -847,20 +847,20 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 - View: not rebuilt without a message or a read value changing (G2); `memo` subtrees moved, not rebuilt; scroll without rebuild unless `ViewCx::scroll(key)` was read (`crates/zelazo-test/src/input.rs`).
 - Tree changes: `TreeChanges::{None, Nodes(marks), Spliced, All}` (`crates/zelazo-ir/src/changes.rs`); without marks every node's `Node::digest` (64-bit hash of all own fields, `crates/zelazo-ir/src/digest.rs`) is compared with the last frame's (`crates/zelazo-layout/src/changes.rs`).
 - Layout: kept taffy tree, answers per leaf, only touched nodes placed (G3); `Frame::placed` lists nodes whose place may differ.
-- Scene: `SceneMemory::build_from` (`crates/zelazo-scene/src/memory.rs`) looks only at marked nodes, `placed` nodes, noisy nodes and subtrees under a node whose inherited text style / fade / owner changed (`crates/zelazo-scene/src/memory/look.rs`); a repainted node whose new command has the same hash keeps the old `Arc<Command>` (`look.rs:256-275`); interaction (hover/pressed/focus) changes repaint only the affected nodes and their `part` children (`memory.rs:183-198`). `build_scene_with` from scratch is the reference, checked in tests (`E-APP-005`, `crates/zelazo-test/src/render.rs`).
-- Diff: `diff(previous, next)` (`crates/zelazo-scene/src/diff.rs`) skips the common prefix and suffix by `Arc::ptr_eq` or (key, part), compares hashes there, matches only the middle run by key; damage = union of old and new `Command::bounds` coalesced (`diff.rs:149-170`), reordering -> full damage.
+- Scene: `SceneMemory::build_from` (`crates/zelazo-scene/src/memory.rs`) looks only at marked nodes, `placed` nodes, noisy nodes and subtrees under a node whose inherited text style / fade / owner changed (`crates/zelazo-scene/src/memory/look.rs`); a repainted node whose new command has the same hash keeps the old `Arc<Command>` (`look.rs`); interaction (hover/pressed/focus) changes repaint only the affected nodes and their `part` children (`memory.rs`). `build_scene_with` from scratch is the reference, checked in tests (`E-APP-005`, `crates/zelazo-test/src/render.rs`).
+- Diff: `diff(previous, next)` (`crates/zelazo-scene/src/diff.rs`) skips the common prefix and suffix by `Arc::ptr_eq` or (key, part), compares hashes there, matches only the middle run by key; damage = union of old and new `Command::bounds` coalesced (`diff.rs`), reordering -> full damage.
 - Animator and spin modify only affected commands (`crates/zelazo-scene/src/animate.rs`, `crates/zelazo-scene/src/spin.rs`).
 - GPU quads: `KeptQuads::update` (`crates/zelazo-gpu/src/scene/instances/kept.rs`) keeps the quads of a command whose `Arc` is the same at the same index and not volatile; a changed command with the same quad count is overwritten in place (and only uploaded if its bytes differ); a different count truncates and rebuilds everything after it.
-- GPU buffers: only changed ranges uploaded (G8). Glyphs: atlas persistent. Textures: kept while drawn every frame.
+- GPU buffers: only changed ranges uploaded (G8). Glyphs: atlas persistent. Textures: kept while drawn, and within a budget after that.
 - Pixels: the canvas texture keeps the previous frame; only damage is redrawn and copied (G9). CPU path: `CpuRenderer::repaint` of regions on the kept frame (`crates/zelazo-test/src/render.rs`).
 
-**Cost per frame (fixed O(commands) parts that run even for a 1-node change)**: `with_scroll_bars` copies the whole `Vec<Arc<Command>>` (atomic increments, `memory.rs:290-311`); `DisplayList::scaled` recreates every command when scale != 1 (`crates/zelazo-scene/src/scale.rs`, called at `render.rs:190-192`); `turn_lines` scans all commands (`spin.rs:12-25`); the animator does a `HashMap<NodeKey>` lookup per command whenever any motion exists and builds a new `seen` map per frame (`animate.rs:162-212`); `kept_commands` zip count (`render.rs:217-220`); `GlyphCheck` and `AssetCheck` scans (`render.rs:205-216`); `Media::of` over all commands (`frame.rs:39-54`); `KeptQuads::update` walks all commands; `runs()` classifies all quads (`gl/scene.rs:287`).
+**Cost per frame (fixed O(commands) parts that run even for a 1-node change)**: `with_scroll_bars` copies the whole `Vec<Arc<Command>>` (atomic increments, `memory.rs`); `DisplayList::scaled` recreates every command when scale != 1 (`crates/zelazo-scene/src/scale.rs`, called at `render.rs`); `turn_lines` scans all commands (`spin.rs`); the animator does a `HashMap<NodeKey>` lookup per command whenever any motion exists and builds a new `seen` map per frame (`animate.rs`); `kept_commands` zip count (`render.rs`); `GlyphCheck` and `AssetCheck` scans (`render.rs`); `Media::of` over all commands (`frame.rs`); `KeptQuads::update` walks all commands; `runs()` classifies all quads (`gl/scene.rs`).
 
 **Strengths** Every stage has a memory and a from-scratch reference checked in tests; reuse is exact (bits/hashes), so no stale-frame bugs reach users; `kept` counters in `stats.json` show what was reused.
 
 **Weaknesses / pitfalls** The command hash includes the rect, so a moved node is a "new" command at every stage after layout (scene, diff, glyph check, quads, upload) even if only its position changed; the "rest rebuilt after a count change" rule in `KeptQuads` turns a glyph entering a clip into a rebuild of all later quads; several O(commands) passes per frame remain; scale != 1 defeats sharing entirely (every command new each frame) (guess: a device application runs `unscaled`, so the device did not pay this).
 
-**Knobs** `ZELAZO_LAYOUT_MEMORY=0`; `Raster::{Checked, Incremental, OnDemand}` (`crates/zelazo-test/src/harness.rs`; a window uses `OnDemand` on GPU, `Incremental` on CPU, `window.rs:195-200`); `WindowOptions::unscaled`.
+**Knobs** `ZELAZO_LAYOUT_MEMORY=0`; `Raster::{Checked, Incremental, OnDemand}` (`crates/zelazo-test/src/harness.rs`; a window uses `OnDemand` on GPU, `Incremental` on CPU, `window.rs`); `WindowOptions::unscaled`.
 
 ### G11 Scrolling
 
@@ -887,7 +887,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 #### zelazo
 
-**What it does** Wheel/drag -> `Harness::scroll_at` finds the innermost scrollable box under the point from the last layout's `hit_chain` (`crates/zelazo-test/src/input.rs`) -> `scroll_to` stores the f64 offset in `UiStore`, rebuilds the view only if it read that node's scroll, marks dirty, dispatches `on_scroll` if handled (`input.rs:431-442`). Flicks glide on the app clock (`Harness::fly`, `crates/zelazo-test/src/pan.rs`). Scroll bars are commands added after the subtree (`memory.rs:288-311`). Offsets are clamped after layout (`render.rs:298-325`).
+**What it does** Wheel/drag -> `Harness::scroll_at` finds the innermost scrollable box under the point from the last layout's `hit_chain` (`crates/zelazo-test/src/input.rs`) -> `scroll_to` stores the f64 offset in `UiStore`, rebuilds the view only if it read that node's scroll, marks dirty, dispatches `on_scroll` if handled (`input.rs`). Flicks glide on the app clock (`Harness::fly`, `crates/zelazo-test/src/pan.rs`). Scroll bars are commands added after the subtree (`memory.rs`). Offsets are clamped after layout (`render.rs`).
 
 **Cost per step (non-virtual list of N rows, no view rebuild)**: layout: no solve, but the scrolled node and all N rows placed again (O(N)); scene: every row node repainted (new commands for all N rows, theme resolve cached per frame, `String` clones of texts); diff: all N row commands changed, damage coalesced to about the viewport; glyph check: each row's text shaped-cache lookup + set insert; render thread: every row command rebuilt into quads (off-window ones skipped cheaply), quad count changes as rows cross the edges -> rest rebuilt; upload of the changed span; scissored redraw of the viewport; copy of the viewport to the window. With `virtual_list`/table only visible rows exist (O(visible)).
 
@@ -925,9 +925,9 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **What it does**
-- Colour transitions: nodes with a `motion` style get their fill/stroke/text/line/shadow colours interpolated by the `Animator` between the built list and the renderers, keyed by (node, part), appear/disappear fades with ghosts in the list only (`crates/zelazo-scene/src/animate.rs`); a running transition asks for the next frame at `now + 16 ms` (`animate.rs:15, 244`) via `Harness::next_animation_ms` (`crates/zelazo-test/src/render.rs`).
+- Colour transitions: nodes with a `motion` style get their fill/stroke/text/line/shadow colours interpolated by the `Animator` between the built list and the renderers, keyed by (node, part), appear/disappear fades with ghosts in the list only (`crates/zelazo-scene/src/animate.rs`); a running transition asks for the next frame at `now + 16 ms` (`animate.rs`) via `Harness::next_animation_ms` (`crates/zelazo-test/src/render.rs`).
 - `Polyline::spinning(Spin::new(turn_ms, steps))` (`crates/zelazo-ir/src/shape.rs`): the line is laid out and built once; `turn_lines` rotates its points to the current step's angle each frame and asks for a frame exactly at the next step (`crates/zelazo-scene/src/spin.rs`); steps set the frame rate (30 steps of a 1 s turn = 30 fps).
-- App-driven animation: `Task::after` timers or `ViewCx::appearing` (`cx.rs:290`), which rebuild the view (and everything downstream) per tick.
+- App-driven animation: `Task::after` timers or `ViewCx::appearing` (`cx.rs`), which rebuild the view (and everything downstream) per tick.
 
 **Cost per frame of a spinner** With `Spin`: `render_frame` still runs (layout early-out, scene with nothing marked, animator scan of all commands, new `Command` for each turned line with rehash, diff, damage = arc bounds), then on the GPU only the segment quads of the arc are rebuilt and uploaded, scissored redraw and copy of the arc's box. Device: 30 fps at 12% app CPU (11-12%) vs egui 11%. Without `Spin` (port rebuilds `busy_indicator` with a `turn`): 30 fps at 18-19%; host profile ~1M Ir/frame: view 258k, scene 319k (of it `Theme::resolve` parsing `token/NN` 66M total), drop of old tree 163k, layout 163k.
 
@@ -964,7 +964,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 #### zelazo
 
-**What it does** `run_app` (`crates/zelazo-shell/src/window.rs`): `Shell::new` (winit event loop), thread pool, `Runtime::new` builds the first view once (b939f13), harness (shared text engine, bundled fonts), `Shell::run` sets the program cache dir, font policy, wakers (`window.rs:349-409`). On `resumed`: window created hidden, with a fixed winit theme when undecorated to skip sctk-adwaita's 100 ms portal wait (`crates/zelazo-shell/src/gfx.rs`); renderer chosen (G15); glow: EGL context, frame program, scene programs Fast and Plain (others lazily), atlas texture, YUV converter; the startup report prints timings ("context N ms, frame programs N ms, scene programs N ms", `crates/zelazo-shell/src/glow.rs`); window shown after the AccessKit adapter attaches (`window.rs:206-216`); first frame.
+**What it does** `run_app` (`crates/zelazo-shell/src/window/shell.rs`): `Shell::new` (winit event loop), thread pool, `Runtime::new` builds the first view once (b939f13), harness (shared text engine, bundled fonts), `Shell::run` sets the program cache dir, font policy, wakers (`window/shell.rs`). On `resumed`: window created hidden, with a fixed winit theme when undecorated to skip sctk-adwaita's 100 ms portal wait (`crates/zelazo-shell/src/gfx.rs`); renderer chosen (G15); glow: EGL context, frame program, scene programs Fast and Plain (others lazily), atlas texture, YUV converter; the startup report prints timings ("context N ms, frame programs N ms, scene programs N ms", `crates/zelazo-shell/src/glow.rs`); window shown after the AccessKit adapter attaches (`window.rs`); first frame.
 - Program binary cache (`crates/zelazo-gpu/src/gl/cache.rs`): `glGetProgramBinary` files named by hash of driver strings, level, sources, attributes; GLES2 needs `GL_OES_get_program_binary`.
 - Theme TOML parsed once (4883c7d); SVGs and PNGs lazily (G7).
 
@@ -976,7 +976,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 ### G14 Memory
 
-**Comparison:** egui: a wide RGBA atlas on CPU and GPU, per-frame mesh allocations. zelazo: per-node parallel memories, a 4 MiB R8 atlas and the frame texture. egui is a few MiB lighter (36-37 vs 40-49 MiB).
+**Comparison:** egui: a wide RGBA atlas on CPU and GPU, per-frame mesh allocations. zelazo: per-node parallel memories, an R8 atlas of 256 KiB that grows, and the frame texture. egui is a few MiB lighter (36-37 vs 40-49 MiB).
 
 #### egui
 
@@ -1001,7 +1001,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **Main consumers**
-- GPU: glyph atlas 2048^2 x 1 B = 4 MiB (`scene/mod.rs:22-23`); canvas texture = window size x 4 B (1024x1280: 5 MiB) plus the EGL back buffers; one RGBA texture per image / SVG size / video source (freed when not drawn in the previous frame); instance VBO power-of-two of quads x 80 B (x 528 B per quad on GLES2: 1024 quads = 528 KiB); overlay renderer with its own atlas when F12 is used (`glow.rs:175-183`).
+- GPU: glyph atlas 512^2 x 1 B = 256 KiB, up to 4096^2 = 16 MiB (`scene/mod.rs`); canvas texture = window size x 4 B (1024x1280: 5 MiB) plus the EGL back buffers; one RGBA texture per image / SVG size / video source (16 MiB of those not drawn are kept); instance VBO power-of-two of quads x 80 B (x 528 B per quad on GLES2: 1024 quads = 528 KiB); overlay renderer with its own atlas when F12 is used (`glow.rs`).
 - CPU: previous and current `Node` trees (old one freed on `zelazo-discard`), handler maps, `LayoutMemory` (taffy tree, styles, boxes, contents digests), `Placed` layout (`Arc<NodePath>` per node), `SceneMemory` (`Seen` per node, kept commands), the shared display list, `Animator` maps, `KeptQuads` + `Quads` vectors, text caches (two generations, up to 64k entries each cache, turn after 8192 new), `GlyphCheck` set (up to 65536 hashes, then cleared, `crates/zelazo-raster-cpu/src/glyphs.rs`), `SvgAssets.drawn` and decoded PNGs (never evicted), the CPU frame only when a screenshot was asked (`Raster::OnDemand`) or the CPU path is used (frame + spare buffer).
 - Binary: armv7 48.6 MB with wgpu+glow, 43.9 MB glow only.
 
@@ -1034,10 +1034,10 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 #### zelazo
 
 **What it does**
-- `Renderer` (`crates/zelazo-shell/src/options.rs`): `Auto` (default), `Gpu` (wgpu), `Glow`, `Cpu` (vello_cpu frame into softbuffer), `CpuGl` (vello_cpu frame uploaded to a GL texture by glow); `ZELAZO_RENDERER=cpu|cpu-gl|gpu|wgpu|glow` overrides only `Auto` (`options.rs:50-57`).
-- `Auto` order (`crates/zelazo-shell/src/gfx.rs`, `wgpu_painter.rs:21-93`): wgpu (Vulkan, GL, ...) -> if no adapter, or the adapter is known to leave the window blank (Vivante GL, `gpu.blank_window()`), glow -> CPU. A wgpu surface with only sRGB formats keeps the CPU frame presented through `FramePresenter` (`wgpu_painter.rs:63-69`).
-- glow levels tried in order GLES 3.0, desktop GL 3.3, GLES 2.0 (`GlLevel::ALL`), each must create a context and build the programs (`glow.rs:40-60`); `ZELAZO_GL_API=gles3|gl|gles2` forces one. EGL only (glutin), Linux/BSD.
-- Cargo features: `zelazo-shell` `default = ["wgpu", "glow", "wayland-csd", "live"]` (`accessibility` is opt-in), `wgpu = ["zelazo-gpu/wgpu"]`, `glow = ["zelazo-gpu/glow"]` (`crates/zelazo-shell/Cargo.toml`); `zelazo-gpu` `wgpu = ["dep:wgpu", "dep:pollster"]`, `glow = ["dep:glow", "dep:glutin", "dep:raw-window-handle"]`; the CPU renderer is always built. Asking for a renderer not built fails with an error naming the feature (`gfx.rs:108-111, 149-162, 233-237`). wgpu 30 with vulkan, gles, dx12, metal backends.
+- `Renderer` (`crates/zelazo-shell/src/options.rs`): `Auto` (default), `Gpu` (wgpu), `Glow`, `Cpu` (vello_cpu frame into softbuffer), `CpuGl` (vello_cpu frame uploaded to a GL texture by glow); `ZELAZO_RENDERER=cpu|cpu-gl|gpu|wgpu|glow` overrides only `Auto` (`options.rs`).
+- `Auto` order (`crates/zelazo-shell/src/gfx.rs`, `wgpu_painter.rs`): wgpu (Vulkan, GL, ...) -> if no adapter, or the adapter is known to leave the window blank (Vivante GL, `gpu.blank_window()`), glow -> CPU. A wgpu surface with only sRGB formats keeps the CPU frame presented through `FramePresenter` (`wgpu_painter.rs`).
+- glow levels tried in order GLES 3.0, desktop GL 3.3, GLES 2.0 (`GlLevel::ALL`), each must create a context and build the programs (`glow.rs`); `ZELAZO_GL_API=gles3|gl|gles2` forces one. EGL only (glutin), Linux/BSD.
+- Cargo features: `zelazo-shell` `default = ["wgpu", "glow", "wayland-csd", "live"]` (`accessibility` is opt-in), `wgpu = ["zelazo-gpu/wgpu"]`, `glow = ["zelazo-gpu/glow"]` (`crates/zelazo-shell/Cargo.toml`); `zelazo-gpu` `wgpu = ["dep:wgpu", "dep:pollster"]`, `glow = ["dep:glow", "dep:glutin", "dep:raw-window-handle"]`; the CPU renderer is always built. Asking for a renderer not built fails with an error naming the feature (`gfx.rs`). wgpu 30 with vulkan, gles, dx12, metal backends.
 - CPU renderer: vello_cpu 0.5 at the `Reference` SIMD level (`crates/zelazo-raster-cpu/src/level.rs`, `canvas.rs`); decision 71 in `docs/DECISIONS.md`, numbers in `docs/results/VELLO_CPU_SPIKE.md`.
 
 **Weak GPUs**: wgpu GL on Vivante leaves the window blank, so `Auto` ends on glow (`gpu.blank_window()`).
@@ -1073,13 +1073,13 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 **What exists**
 - Debug overlay (F12, `WindowOptions::debug_overlay`, `ZELAZO_DEBUG_OVERLAY=1`): outlines of repainted regions, paint/present time, per-stage times (view, layout, scene, raster), nodes changed/placed, commands kept, renderer counters; drawn as a separate display list by its own renderer (`crates/zelazo-shell/src/session.rs`, `crates/zelazo-shell/src/overlay.rs`).
 - `WindowStats` via protocol method `window` and `stats.window` (`crates/zelazo-test/src/window_stats.rs`): presented frames, uploaded bytes/regions, last/slowest paint us, present us, frame interval, backend, render thread, instances, glyphs, draw calls, atlas glyphs, textures, missing media, `stages {view_us, layout_us, scene_us, raster_us}`.
-- `stats.json` per frame: nodes, commands, damage kind/regions/area %, `kept {changed_nodes, solved_nodes, placed_nodes, kept_commands}` (`crates/zelazo-test/src/render.rs, 423-450`).
+- `stats.json` per frame: nodes, commands, damage kind/regions/area %, `kept {changed_nodes, solved_nodes, placed_nodes, kept_commands}` (`crates/zelazo-test/src/render.rs`).
 - `SceneFrameStats` (`crates/zelazo-gpu/src/stats.rs`): drawn/skipped commands, instances, glyphs, instance bytes, draw calls, glyphs rasterized, atlas resets, textures, uploads.
 - Startup report: system, environment variables in effect (`crates/zelazo-shell/src/startup.rs`), every backend tried with the error, context/program timings.
 - From-scratch checks in tests: `Raster::Checked` compares repaint vs full render (`E-RENDER-003`), layout and scene memory vs scratch (`E-APP-005`), GPU vs CPU with tolerance.
 - Tools: `zelazo-bench` + `just stable_benchmark`, `perf record`, host callgrind.
 
-**Knobs (all env vars)** `ZELAZO_RENDERER`, `ZELAZO_GL_API`, `ZELAZO_GL_PROGRAM_CACHE`, `ZELAZO_RENDER_THREAD=0`, `ZELAZO_PARTIAL_PRESENT=0`, `ZELAZO_SYSTEM_FONTS=0|1`, `ZELAZO_CARET_BLINK=0`, `ZELAZO_CLOCK=frozen`, `ZELAZO_DEBUG_OVERLAY`, `ZELAZO_QUIET`, `ZELAZO_PLATFORM=memory`, `ZELAZO_LAYOUT_MEMORY=0`, tests: `ZELAZO_TEST_SHOTS`, `ZELAZO_NO_GPU`, `ZELAZO_KEEP_SHOTS`. `WindowOptions` fields: `title`, `mode` (`Resizable|Fixed|Borderless|Fullscreen`), `unscaled`, `control`, `renderer`, `clipboard`, `steady_caret`, `frozen_clock`, `debug_overlay`, `single_thread`, `bundled_fonts_only`, `system_fonts_at_start`, `gl_program_cache`, `startup_report` (`options.rs:119-149`).
+**Knobs** The environment variables are in the table of [`DEBUGGING.md`](DEBUGGING.md), the options of a window in `WindowOptions` (`crates/zelazo-shell/src/options.rs`).
 
 **Weaknesses** `draw_calls` counts runs once, not runs x scissored regions; no GPU timer queries; stages cover only the window thread.
 
@@ -1127,7 +1127,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 | G1 Scheduling | winit Wait; redraw on change; one frame in flight on render thread |
 | G2 UI build | Retained Elm view rebuilt per message; keys; memo moves subtrees |
 | G3 Layout | taffy on own tree; digest changes; answer memo; touched placement |
-| G4 Text | Parley shaping, 2-gen caches, skrifa+vello_cpu glyphs, 2048 R8 atlas, clear-all |
+| G4 Text | Parley shaping, 2-gen caches, skrifa+vello_cpu glyphs, R8 atlas of 512 growing to 4096 |
 | G5 Shapes | One 80 B quad per shape; analytic SDF coverage per pixel |
 | G6 Clipping | Per-fragment soft clip; vertex clamp for fast quads; no scissor |
 | G7 Images | Named assets, lazy PNG/SVG, one texture per source, GPU YUV |
@@ -1137,7 +1137,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 | G11 Scrolling | No view rebuild; O(rows) placement, scene, quads unless virtual |
 | G12 Animation | Animator recolors and Spin turns lines without view/layout |
 | G13 Startup | Program binary cache, lazy fonts/SVG/PNG; 380 ms vs 234 ms |
-| G14 Memory | Per-node parallel memories, 4 MiB atlas, canvas; 40.6 vs 37 MiB |
+| G14 Memory | Per-node parallel memories, a growing atlas, canvas; 40.6 vs 37 MiB |
 | G15 Backends | Auto: wgpu -> glow (GLES3, GL3.3, GLES2) -> CPU; cargo features |
 | G16 Debug | Overlay, window/stats counters, stage times, scratch checks |
 
