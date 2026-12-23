@@ -101,7 +101,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | split pane | `split_view` | partial (panels) | `pane_grid` | stock | `SplitView` (2-3 panes) |
 | dock | `dock` (undock to a window, serializable layout) | `egui_tiles`; `egui_dock` did not build on 0.37 | partial (`pane_grid`) | stock (`DockArea`) | missing |
 | dialog, popup, toasts | `dialog`, `snackbar`, `drawer`, `floating_windows` (moved, resized by every edge and corner, collapsed, raised, anchored to a corner) | `Modal`, `Window`, `Popup` | must write; overlays | stock | stock |
-| date, time, colour picker | `date_picker`, `time_picker`, `color_picker` | date (`egui_extras`), colour | third-party | stock | missing |
+| date, time, colour picker | `date_picker`, `time_picker`, `color_picker`, `color_button` (opens the picker) | date (`egui_extras`), colour | third-party | stock | missing |
 | charts | `line_chart`, `bar_chart` | `egui_plot` (third-party) | `canvas` or third-party | stock (line, bar, area, pie, ...) | missing |
 | progress, spinner | `progress_bar`, `indeterminate_bar`, `spinner` | stock; the spinner repaints forever | stock bar; spinner must write | stock | stock |
 | rich text, markdown | `rich_text` (words as nodes, no selection across them) | `RichText`; markdown third-party | `rich_text`, `markdown` | `TextView` | `Markdown` |

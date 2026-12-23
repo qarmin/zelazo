@@ -24,6 +24,7 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 | `egui_plot` | `line_chart`, `bar_chart`, `Polyline` |
 | `egui_dock`, `egui_tiles` | `dock` with `DockState`, `split_view` |
 | `Window` with `resizable`, `collapsible`, `anchor` | `floating_windows` with `WindowsState` and `WindowOptions` (`anchor: Some(WindowAnchor { corner, margin })`) |
+| `color_edit_button_*` | `color_button` with `ColorButtonState` (no alpha channel); `color_picker` is the same picker always open |
 | `CollapsingHeader` | `collapsing(cx, key, title, open, toggle, body)`; the application keeps `open` |
 | `Modal`, `Area` with `Order`, `popup_below_widget`, `ComboBox` popup | `dialog`, `dialog_with_width`, `context_menu`, `dropdown`; a node on a `Layer` (`Popup`, `Modal`, `Keyboard`, `Tooltip`, `Drag`) with `on_press_outside`; order is layer, then document order, and a click never raises anything |
 | `Response::hovered`, `drag_delta`, `interact(Sense)` | `on_hover`, `on_drag`, `on_drop`, `on_pointer_down`, `on_pointer_up`, `on_hold`, `on_double_press`, `on_context_menu`, `on_middle_press`, `on_nav_press`, `on_slide`, `on_pinch` on any node; hover and pressed colors are the `-hover` and `-pressed` variants of theme tokens |

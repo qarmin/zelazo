@@ -50,7 +50,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 
 `examples/eguirs` rebuilds the demo of egui.rs (`egui_demo_lib` 0.38) to compare the two; run it with `just examples/run eguirs` or in a browser with `just web eguirs`. Missing, from the demos not yet ported: Misc Demos (the sections Text layout, System font fallback, Text rotation, Colors, Resize, Ui Stack and Misc; Custom Collapsing Header has no custom header, only a checkbox beside the body), Completion (needs suggestions for the word at the caret; `combo_box` completes the whole text of a field), Screenshot (`Task::window_picture` gives the pixels; showing them needs an image an application can register), Extra Viewport (needs a second system window) and the rest of the group of tests (id, svg, tessellation); SVG Test needs a way for an application to register an SVG asset, Tessellation Test is specific to egui's tessellator. Gaps in zelazo that the ported ones showed: Text Layout lacks max rows, break anywhere, an overflow character, extra letter spacing, a line height and justify on a text node.
 
-- A color button that opens a small picker (`color_edit_button`): `color_picker` is always open and large.
 - A `text_area` has no horizontal or vertical alignment of its text, and the application cannot read the selected text of a field.
 - The Widget Gallery port lays out its name column by hand with a fixed width; `grid` with `Track::Auto` columns aligns by the widest cell (the Grid Test shows it), so the port should use it.
 

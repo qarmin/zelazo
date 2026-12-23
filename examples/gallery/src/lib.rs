@@ -23,12 +23,12 @@ use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Overflow, RevealFo
 pub use zelazo_shell::cli::CliError;
 use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
-    Bar, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date, DateInput, DatePickerState,
-    DockInput, DockState, DropdownInput, DropdownState, MenuBarInput, MenuBarState, NumberInput, NumberSpec,
-    NumberState, RangeInput, RangeState, Series, Snack, SnackEnd, SnackbarInput, Snackbars, SpinBoxState, SpinInput,
-    TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput,
-    ZoomState, bar_chart, button, color_picker, column, date_picker, group_box, line_chart, muted, row, snackbar,
-    spinner, tabs, time_picker,
+    Bar, ColorButtonInput, ColorButtonState, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date,
+    DateInput, DatePickerState, DockInput, DockState, DropdownInput, DropdownState, MenuBarInput, MenuBarState,
+    NumberInput, NumberSpec, NumberState, RangeInput, RangeState, Series, Snack, SnackEnd, SnackbarInput, Snackbars,
+    SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TimeInput, TimePickerState, TreeInput, TreeRow,
+    TreeState, ZoomInput, ZoomState, bar_chart, button, color_button, color_picker, column, date_picker, group_box,
+    line_chart, muted, row, snackbar, spinner, tabs, time_picker,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -56,6 +56,7 @@ pub enum Msg {
     Date(DateInput),
     Time(TimeInput),
     Color(ColorInput),
+    Accent(ColorButtonInput),
     Table(TableInput),
     Tree(TreeInput),
     Split(f32),
@@ -86,6 +87,7 @@ pub struct Gallery {
     pub date: DatePickerState,
     pub time: TimePickerState,
     pub color: ColorPickerState,
+    pub accent: ColorButtonState,
     pub table: TableState,
     pub folders: Vec<Folder>,
     pub tree: TreeState,
@@ -121,6 +123,7 @@ impl Gallery {
             date: DatePickerState::new(today),
             time: TimePickerState::default(),
             color: ColorPickerState::new(Color::rgb(0, 229, 255)),
+            accent: ColorButtonState::new(Color::rgb(142, 36, 170)),
             table: TableState::new(vec![
                 TableColumn::new("planet", "Planet", 120.0),
                 TableColumn::new("moons", "Moons", 80.0),
@@ -185,6 +188,7 @@ impl Gallery {
                         .build(Msg::Date),
                     color_picker(cx, "color", "Color", &self.color, Msg::Color),
                     time_picker(cx, "time", "Time", self.time.time).build(Msg::Time),
+                    color_button(cx, "accent", "Accent color", &self.accent, Msg::Accent),
                 ],
             )
             .layout(LayoutStyle {
@@ -310,6 +314,7 @@ impl App for Gallery {
             Msg::Date(input) => drop(self.date.apply(input)),
             Msg::Time(input) => self.time.apply(input),
             Msg::Color(input) => drop(self.color.apply(input)),
+            Msg::Accent(input) => drop(self.accent.apply(input)),
             Msg::Table(input) => drop(self.table.apply(input)),
             Msg::Tree(input) => {
                 self.tree.apply(input, &self.tree_rows);

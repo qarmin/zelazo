@@ -2,8 +2,8 @@ use zelazo_app::{Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Effects, LayoutStyle, Size, Style};
 use zelazo_theme::Color;
 use zelazo_widgets::{
-    ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState,
-    RangeInput, RangeState, button, checkbox, color_picker, column, drag_value, dropdown, hyperlink, label, link,
+    ColorButtonInput, ColorButtonState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState,
+    RangeInput, RangeState, button, checkbox, color_button, column, drag_value, dropdown, hyperlink, label, link,
     muted, progress_bar, radio_group, range_slider, row_wrap, separator, slider, spinner, text_input, with_tooltip,
 };
 
@@ -26,7 +26,7 @@ pub enum Msg {
     Scalar(f64),
     Number(NumberInput),
     Range(RangeInput),
-    Color(ColorInput),
+    Color(ColorButtonInput),
     Visible(bool),
     Enabled(bool),
     Opacity(f64),
@@ -43,7 +43,7 @@ pub struct State {
     scalar: NumberState,
     range: RangeState,
     text: String,
-    color: ColorPickerState,
+    color: ColorButtonState,
     expanded: bool,
 }
 
@@ -62,7 +62,7 @@ impl Default for State {
             scalar: NumberState::new(42.0),
             range: RangeState::new(90.0, 250.0),
             text: String::new(),
-            color: ColorPickerState::new(Color::rgb(173, 216, 230)),
+            color: ColorButtonState::new(Color::rgb(173, 216, 230)),
             expanded: false,
         }
     }
@@ -198,7 +198,7 @@ impl State {
             ),
             (
                 "Color picker",
-                color_picker(cx, "wg-color", "Color", &self.color, Msg::Color),
+                color_button(cx, "wg-color", "Color", &self.color, Msg::Color),
             ),
             ("Separator", separator("wg-separator")),
             (

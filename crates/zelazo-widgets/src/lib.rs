@@ -2,6 +2,7 @@ mod button;
 mod chart;
 mod code_editor;
 mod collapsing;
+mod color_button;
 mod color_picker;
 mod color_square;
 mod combo_box;
@@ -66,6 +67,7 @@ pub use code_editor::{
     CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, CodeEditor, DEFAULT_TAB_WIDTH, Indent, code_editor,
 };
 pub use collapsing::collapsing;
+pub use color_button::{ColorButtonInput, ColorButtonState, color_button};
 pub use color_picker::{ColorInput, ColorPickerState, PALETTE, color_picker};
 pub use color_square::{HUE_HEIGHT, SQUARE_HEIGHT, SQUARE_WIDTH, from_hsv, to_hsv};
 pub use combo_box::{ComboBox, combo_box};

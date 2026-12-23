@@ -16,6 +16,7 @@ mod click_target;
 mod clipboard_data;
 mod code_editor;
 mod code_editor_tabs;
+mod color_button;
 mod color_picker;
 mod combo_box;
 mod content;
