@@ -1,5 +1,9 @@
+mod clipboard;
+mod effect;
+
 use std::sync::Arc;
 
+pub use effect::{Effect, Typed, WindowPicture};
 use zelazo_ir::NodeKey;
 
 use crate::{
@@ -9,92 +13,6 @@ use crate::{
 };
 
 pub type Job<Msg> = Box<dyn FnOnce() -> Msg + Send>;
-
-/// Something the framework does for an update with a service it owns.
-pub enum Effect<Msg> {
-    CopyToClipboard(String),
-    /// Puts files on the clipboard as a file manager's copy or cut does.
-    CopyFilesToClipboard(crate::ClipboardFiles),
-    /// Reads the files the clipboard holds (empty when none) and turns them into a message.
-    ReadClipboardFiles(Box<dyn FnOnce(crate::ClipboardFiles) -> Msg + Send>),
-    /// Reads the clipboard and turns the text (`None` when it holds none) into a message.
-    ReadClipboard(Box<dyn FnOnce(Option<String>) -> Msg + Send>),
-    /// Reads the clipboard in the first of these MIME types it is offered in and turns that into a message.
-    ReadClipboardData(Vec<String>, Box<dyn FnOnce(Option<crate::ClipboardData>) -> Msg + Send>),
-    /// `msg` once the runtime's clock has moved `delay_ms` on; a named one replaces a waiting timer of its name.
-    After {
-        delay_ms: u64,
-        msg: Msg,
-        name: Option<TimerName>,
-    },
-    /// Pauses, resumes or cancels the waiting timer of that name.
-    Timer(TimerName, TimerControl),
-    /// Switches the theme the view is built with, as a setting of the application asks.
-    SetTheme(Box<crate::ThemeChoice>),
-    /// Input for the node that has the focus, as if a keyboard made it.
-    Typed(Typed),
-    /// The picture of the window as the view built after this update draws it, turned into a message.
-    WindowPicture(Box<dyn FnOnce(WindowPicture) -> Msg + Send>),
-    /// The title of the main window, such as the folder an explorer shows.
-    SetTitle(String),
-    /// Closes the application: the window closes and the event loop ends.
-    Quit,
-    /// The zoom of the whole application over the display's scale (1.0 is none); the window clamps it to its range.
-    SetZoom(f32),
-    /// An operation of the window manager for a title bar or border the application draws itself.
-    Window(crate::WindowRequest),
-    /// A message of the desktop (a notification bubble).
-    Notify {
-        title: String,
-        body: String,
-    },
-    /// A short sound of the desktop's sound theme.
-    PlaySound(crate::Sound),
-    /// Touch feedback of the device.
-    Haptic(crate::Haptic),
-    /// The text goes to the share sheet.
-    ShareText(String),
-    /// An address for the system's browser, checked when the effect runs (see `Task::open_url`).
-    OpenUrl(String),
-    /// Work on the executor that sends messages while it runs and ends in one more (see `Task::stream`).
-    Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
-    /// The update changed nothing the view reads (see `Task::keep_view`).
-    KeepView,
-    /// Drags files out of the window and turns how that ended into a message.
-    StartFileDrag(crate::FileDrag, Box<dyn FnOnce(crate::DragOutcome) -> Msg + Send>),
-}
-
-/// What the window shows, from the reference renderer: `width * height` pixels of four bytes, red first, opaque.
-#[derive(Clone, PartialEq, Eq)]
-pub struct WindowPicture {
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Arc<[u8]>,
-}
-
-impl std::fmt::Debug for WindowPicture {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "WindowPicture({}x{})", self.width, self.height)
-    }
-}
-
-/// What an on-screen keyboard of the application types: the node with the focus gets it like input of a real
-/// keyboard, so a text field edits at its caret and the application hears the change the usual way.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Typed {
-    Text(String),
-    Key(Key, Modifiers),
-    /// The focus is given up, after what was typed before it: the keyboard was put away.
-    Blur,
-    /// The focus goes to this node, in the view built after the update that asked for it.
-    Focus(NodeKey),
-    /// The selection of the text field with this key, in chars: where it is anchored and where its caret is.
-    Select {
-        key: NodeKey,
-        anchor: usize,
-        caret: usize,
-    },
-}
 
 /// Work for the executor that ends in a message, and effects on the framework's services; an update returns one
 /// instead of doing I/O itself. A replay drops both, because their results are already in the log.
@@ -115,22 +33,6 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: vec![Box::new(work)],
             effects: Vec::new(),
-        }
-    }
-
-    pub fn copy_to_clipboard(text: impl Into<String>) -> Self {
-        Self {
-            jobs: Vec::new(),
-            effects: vec![Effect::CopyToClipboard(text.into())],
-        }
-    }
-
-    /// Asks for the clipboard's text; the answer arrives as a message like the result of any other task, so it is in
-    /// the log and a replay pastes the same text.
-    pub fn read_clipboard(answer: impl FnOnce(Option<String>) -> Msg + Send + 'static) -> Self {
-        Self {
-            jobs: Vec::new(),
-            effects: vec![Effect::ReadClipboard(Box::new(answer))],
         }
     }
 
@@ -168,55 +70,6 @@ impl<Msg: Send + 'static> Task<Msg> {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::Stream(Box::new(work))],
-        }
-    }
-
-    /// Puts `files` on the system clipboard as a file list, which a file manager pastes as a copy; the paths are its
-    /// text.
-    pub fn copy_files_to_clipboard(files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) -> Self {
-        Self::files_to_clipboard(files, crate::ClipboardAction::Copy)
-    }
-
-    /// Like [`Self::copy_files_to_clipboard`], marked as cut: Nautilus, Nemo, Dolphin and the like move them on paste.
-    pub fn cut_files_to_clipboard(files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) -> Self {
-        Self::files_to_clipboard(files, crate::ClipboardAction::Cut)
-    }
-
-    fn files_to_clipboard(
-        files: impl IntoIterator<Item = impl Into<std::path::PathBuf>>,
-        action: crate::ClipboardAction,
-    ) -> Self {
-        Self {
-            jobs: Vec::new(),
-            effects: vec![Effect::CopyFilesToClipboard(crate::ClipboardFiles::new(
-                files.into_iter().map(Into::into).collect(),
-                action,
-            ))],
-        }
-    }
-
-    /// Reads the files on the clipboard (a copy or a cut in a file manager) and turns them, empty for none, into a
-    /// message.
-    pub fn read_clipboard_files(answer: impl FnOnce(crate::ClipboardFiles) -> Msg + Send + 'static) -> Self {
-        Self {
-            jobs: Vec::new(),
-            effects: vec![Effect::ReadClipboardFiles(Box::new(answer))],
-        }
-    }
-
-    /// Reads the clipboard in the first of the `wanted` MIME types its owner offers (`["image/png", "image/jpeg"]`
-    /// for a copied picture) and turns it, `None` when none is offered, into a message. On Linux desktops (Wayland
-    /// with the data control protocol, X11); elsewhere, and in the harness until `set_clipboard_data`, `None`.
-    pub fn read_clipboard_data(
-        wanted: impl IntoIterator<Item = impl Into<String>>,
-        answer: impl FnOnce(Option<crate::ClipboardData>) -> Msg + Send + 'static,
-    ) -> Self {
-        Self {
-            jobs: Vec::new(),
-            effects: vec![Effect::ReadClipboardData(
-                wanted.into_iter().map(Into::into).collect(),
-                Box::new(answer),
-            )],
         }
     }
 
@@ -541,112 +394,4 @@ impl<Msg: Send + 'static> Default for Task<Msg> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn results<Msg: Send + 'static>(task: Task<Msg>) -> Vec<Msg> {
-        task.into_parts().0.into_iter().map(|job| job()).collect()
-    }
-
-    #[test]
-    fn none_run_and_batch_count_their_jobs() {
-        assert!(Task::<u8>::none().is_none());
-        assert_eq!(Task::run(|| 1).len(), 1);
-        let batch = Task::batch([
-            Task::run(|| 1),
-            Task::none(),
-            Task::batch([Task::run(|| 2), Task::run(|| 3)]),
-        ]);
-        assert_eq!(results(batch), [1, 2, 3]);
-    }
-
-    #[test]
-    fn clipboard_effects_survive_batch_and_map() {
-        let task = Task::batch([
-            Task::copy_to_clipboard("copied"),
-            Task::read_clipboard(|text| text.map_or(0, |text| text.len())),
-            Task::after(std::time::Duration::from_millis(5), 21),
-            Task::type_text("ab"),
-            Task::timer("snack", std::time::Duration::from_millis(7), 1),
-            Task::pause_timer("snack"),
-            Task::set_title("Home"),
-            Task::copy_files_to_clipboard(["/a", "/b"]),
-            Task::read_clipboard_files(|clipboard| clipboard.files.len()),
-            Task::read_clipboard_data(["image/png"], |data| data.map_or(0, |data| data.bytes.len())),
-            Task::window(crate::WindowRequest::ToggleMaximize),
-            Task::keep_view(),
-            Task::start_file_drag(["/a"], [crate::DragAction::Move], |outcome| {
-                usize::from(outcome == crate::DragOutcome::Dropped(crate::DragAction::Move))
-            }),
-        ])
-        .map(|length| length * 2);
-        assert!(!task.is_none());
-        assert_eq!(task.len(), 0);
-        let (_, effects) = task.into_parts();
-        let seen: Vec<String> = effects
-            .into_iter()
-            .map(|effect| match effect {
-                Effect::CopyToClipboard(text) => text,
-                Effect::ReadClipboard(answer) => answer(Some("abc".to_owned())).to_string(),
-                Effect::After { delay_ms, msg, name } => format!("{msg} after {delay_ms} {name:?}"),
-                Effect::Timer(name, control) => format!("{control:?} {name}"),
-                Effect::SetTheme(theme) => theme.pick(None).name.clone(),
-                Effect::Typed(typed) => format!("{typed:?}"),
-                Effect::WindowPicture(_) => "picture".to_owned(),
-                Effect::SetTitle(title) => format!("title {title}"),
-                Effect::Quit => "quit".to_owned(),
-                Effect::CopyFilesToClipboard(clipboard) => format!("files {}", clipboard.files.len()),
-                Effect::ReadClipboardFiles(answer) => answer(crate::ClipboardFiles::new(
-                    vec!["/x".into()],
-                    crate::ClipboardAction::Copy,
-                ))
-                .to_string(),
-                Effect::ReadClipboardData(wanted, answer) => format!(
-                    "{wanted:?} {}",
-                    answer(Some(crate::ClipboardData {
-                        mime: "image/png".to_owned(),
-                        bytes: vec![1, 2, 3],
-                    }))
-                ),
-                Effect::Stream(_) => "stream".to_owned(),
-                Effect::SetZoom(factor) => format!("zoom {factor}"),
-                Effect::Window(request) => format!("window {request:?}"),
-                Effect::Notify { title, .. } => format!("notify {title}"),
-                Effect::PlaySound(sound) => format!("sound {sound:?}"),
-                Effect::Haptic(haptic) => format!("haptic {haptic:?}"),
-                Effect::ShareText(text) => format!("share {text}"),
-                Effect::OpenUrl(url) => format!("open {url}"),
-                Effect::KeepView => "keep view".to_owned(),
-                Effect::StartFileDrag(drag, answer) => format!(
-                    "drag {} {}",
-                    drag.files.len(),
-                    answer(crate::DragOutcome::Dropped(crate::DragAction::Move))
-                ),
-            })
-            .collect();
-        assert_eq!(
-            seen,
-            [
-                "copied",
-                "6",
-                "42 after 5 None",
-                "Text(\"ab\")",
-                "2 after 7 Some(TimerName(\"snack\"))",
-                "Pause snack",
-                "title Home",
-                "files 2",
-                "2",
-                "[\"image/png\"] 6",
-                "window ToggleMaximize",
-                "keep view",
-                "drag 1 2"
-            ]
-        );
-    }
-
-    #[test]
-    fn map_changes_the_message_type_of_every_job() {
-        let mapped = Task::batch([Task::run(|| 1), Task::run(|| 2)]).map(|n| format!("n{n}"));
-        assert_eq!(results(mapped), ["n1", "n2"]);
-    }
-}
+mod tests;
