@@ -1,7 +1,7 @@
 //! The pointer as a test moves it: hover, press, release, clicks and drags.
 
 use zelazo_app::{AnyMsg, DragMove, EventData, Modifiers};
-use zelazo_ir::EventKind;
+use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
 use crate::{HarnessError, harness::HarnessCore, pointer::Aim, selector::Selector};
@@ -9,7 +9,7 @@ use crate::{HarnessError, harness::HarnessCore, pointer::Aim, selector::Selector
 impl HarnessCore {
     /// The node the pointer at `(x, y)` hovers: what a press there would land on, except that a scroll bar is
     /// no node's, so nothing behind it lights up.
-    pub fn hovered_at(&mut self, x: f32, y: f32) -> Result<Option<zelazo_ir::NodeKey>, HarnessError> {
+    pub fn hovered_at(&mut self, x: f32, y: f32) -> Result<Option<NodeKey>, HarnessError> {
         if self.on_scroll_bar(Point { x, y })? {
             return Ok(None);
         }
@@ -17,7 +17,7 @@ impl HarnessCore {
     }
 
     /// The nodes under a point of the last frame, the topmost first, then what it is inside of; with where each is drawn.
-    pub fn nodes_at(&self, x: f32, y: f32) -> Vec<(zelazo_ir::NodeKey, zelazo_layout::Rect)> {
+    pub fn nodes_at(&self, x: f32, y: f32) -> Vec<(NodeKey, zelazo_layout::Rect)> {
         let Some(layout) = self.hit_layout() else {
             return Vec::new();
         };
@@ -168,7 +168,7 @@ impl HarnessCore {
         let Some(pressed) = self.tracker.pressed().cloned() else {
             return Ok(None);
         };
-        if !self.handles(&pressed, EventKind::Drag) {
+        if !self.is_carried(&pressed) {
             // A finger on a text field has not touched its caret yet: its jitter selects nothing.
             if self.late_focus.as_ref().is_some_and(|late| late.key == pressed) {
                 return Ok(None);
@@ -192,10 +192,17 @@ impl HarnessCore {
             started: !self.dragged,
         };
         self.dragged = true;
-        let sent = self.dispatch(&pressed, &EventData::Drag(drag));
+        let sent = self
+            .handles(&pressed, EventKind::Drag)
+            .then(|| self.dispatch(&pressed, &EventData::Drag(drag)));
         self.dirty = true;
         self.watch_edges(&pressed);
-        Ok(Some(sent?))
+        sent.transpose()
+    }
+
+    /// Whether a move with the button held on the node is a drag of it: it hears the moves, or only where they end.
+    pub(crate) fn is_carried(&self, key: &NodeKey) -> bool {
+        self.handles(key, EventKind::Drag) || self.handles(key, EventKind::Drop)
     }
 
     /// Puts a finger down on `from`: a node named by key or index, refused when covered, in its centre, so what

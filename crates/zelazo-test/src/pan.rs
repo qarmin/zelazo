@@ -339,10 +339,7 @@ impl HarnessCore {
         };
         if !pan.moving {
             let value = matches!(pan.what, Panned::Value { .. });
-            let pressed_drags = self
-                .tracker
-                .pressed()
-                .is_some_and(|pressed| self.handles(pressed, EventKind::Drag));
+            let pressed_drags = self.tracker.pressed().is_some_and(|pressed| self.is_carried(pressed));
             let (dx, dy) = (point.x - pan.from.x, point.y - pan.from.y);
             if (pressed_drags && !value) || dx.hypot(dy) < SLOP {
                 self.pan = Some(pan);

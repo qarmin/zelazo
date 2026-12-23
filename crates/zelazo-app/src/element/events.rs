@@ -226,7 +226,8 @@ impl<Msg> Element<Msg> {
     }
 
     /// The release that ends a drag started on this node, with where the pointer is (relative to this node, so it
-    /// may lie outside it): a dragged tab, card or file lands there.
+    /// may lie outside it): a dragged tab, card or file lands there. The button has to move while held, else
+    /// the release is a press; a node that wants to follow the moves too listens with [`Self::on_drag`].
     #[must_use]
     pub fn on_drop(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {

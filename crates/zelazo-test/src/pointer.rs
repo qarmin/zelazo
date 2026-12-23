@@ -317,7 +317,7 @@ impl HarnessCore {
             self.focus_pressed(key)?;
         }
         let wants_down = self.handles(key, EventKind::PointerDown);
-        if !wants_down && !self.handles(key, EventKind::Drag) {
+        if !wants_down && !self.is_carried(key) {
             return Ok(());
         }
         self.pointer = self.point_of(aim)?;

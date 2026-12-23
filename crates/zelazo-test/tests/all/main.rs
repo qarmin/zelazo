@@ -52,6 +52,7 @@ mod dock;
 mod drag_hover;
 mod drag_value;
 mod drawer;
+mod drop_alone;
 mod dropdown;
 mod edge_scroll;
 mod elastic;

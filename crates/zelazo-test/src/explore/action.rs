@@ -181,7 +181,7 @@ impl Kind {
         if hears(EventKind::Key) || hears(EventKind::Change) {
             kinds.push(Self::Key);
         }
-        if hears(EventKind::Drag) || hears(EventKind::Slide) {
+        if hears(EventKind::Drag) || hears(EventKind::Drop) || hears(EventKind::Slide) {
             kinds.push(Self::Drag);
         }
         if hears(EventKind::Pinch) {

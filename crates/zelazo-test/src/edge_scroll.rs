@@ -86,7 +86,7 @@ impl HarnessCore {
         let root = self.runtime.node();
         let lineage = root.lineage(pressed);
         let node = lineage.last()?;
-        if self.handles(pressed, EventKind::Drag) && !node.listens.contains(EventKind::DragScroll) {
+        if self.is_carried(pressed) && !node.listens.contains(EventKind::DragScroll) {
             return None;
         }
         let layout = self.hit_layout()?;
