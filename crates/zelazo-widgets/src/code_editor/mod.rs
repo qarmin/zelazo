@@ -217,6 +217,8 @@ impl<'a> CodeEditor<'a> {
         };
         let mark = self.comment_mark.map(str::to_owned);
         move |key, modifiers| match key {
+            // Else no key would lead out of an editor with selected lines. Without them Escape is the dialog's around it.
+            Key::Escape if several => Some(EditorInput::Key(key, modifiers)),
             Key::Tab if several && modifiers.shift => Some(EditorInput::UnindentLines(width)),
             Key::Tab if several => Some(EditorInput::IndentLines(unit.clone())),
             Key::Tab if !modifiers.shift => Some(EditorInput::Text(indent.clone())),
@@ -423,7 +425,8 @@ impl<'a> CodeEditor<'a> {
             ..self.height.layout(CODE_ROW_HEIGHT)
         };
         let on_input = Arc::new(on_input);
-        let (on_key, on_text, on_down, on_drag) = (
+        let (on_key, on_text, on_down, on_drag, on_drop) = (
+            Arc::clone(&on_input),
             Arc::clone(&on_input),
             Arc::clone(&on_input),
             Arc::clone(&on_input),
@@ -435,6 +438,7 @@ impl<'a> CodeEditor<'a> {
         let key_map = Arc::clone(&down_map);
         let (caret, goal) = (self.caret, self.editor.row_goal());
         let line_key = self.line_key();
+        let released = self.editor.is_released();
         let editor = Element::new(self.key, Role::TextArea)
             .named(self.name.clone())
             .state(zelazo_ir::State {
@@ -445,6 +449,9 @@ impl<'a> CodeEditor<'a> {
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
             .child(content)
             .on_key(move |key, modifiers| {
+                if released && key == Key::Tab {
+                    return None;
+                }
                 if let Some(input) = line_key(key, modifiers) {
                     return Some(on_key(input));
                 }
@@ -477,6 +484,7 @@ impl<'a> CodeEditor<'a> {
                     shown_whole(&drag),
                 )))
             })
+            .on_drop(move |_| on_drop(EditorInput::DragDone))
             .drag_scrolls_at_edges();
         match self.reveal {
             Some(request) => editor.scroll_to_point(request, self.scroll.x, self.scroll.y),

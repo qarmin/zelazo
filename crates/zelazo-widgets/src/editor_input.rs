@@ -3,6 +3,8 @@ use zelazo_text_core::{Editor, Motion, Position};
 
 /// Rows a Page Up or Page Down moves; the widget is not asked how tall it is, so this is a fixed, usable step.
 const PAGE_ROWS: usize = 20;
+/// Characters.
+const MOST_SELECTED: usize = 1_000_000;
 
 /// Whether the code editor takes this key. Keys it declines (Shift+Tab, Ctrl chords it has no meaning for) keep their
 /// usual job, such as moving focus. Ctrl+V is declined on purpose: the framework reads the clipboard and sends the
@@ -40,6 +42,8 @@ pub enum EditorInput {
     /// The pointer moved with the button down to a text position: by chars, or after a double or triple click by
     /// whole words or lines.
     Drag(Position),
+    /// The button was let go after such a drag.
+    DragDone,
     /// A double click: the word at the position.
     SelectWord(Position),
     /// A triple click: the line of the position.
@@ -52,29 +56,66 @@ pub enum EditorInput {
     ToggleComment(String),
 }
 
+impl EditorInput {
+    /// Whether it leaves text selected on purpose. A step of a drag does not: its end does.
+    fn selects(&self) -> bool {
+        match self {
+            Self::SelectWord(_) | Self::SelectLine(_) | Self::DragDone => true,
+            Self::Row { extend, .. } | Self::Pointer { extend, .. } => *extend,
+            Self::Key(Key::Char(letter), modifiers) => *letter == 'a' && modifiers.ctrl,
+            Self::Key(key, modifiers) => modifiers.shift && !modifiers.alt && moves_caret(*key),
+            _ => false,
+        }
+    }
+}
+
+fn moves_caret(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown
+    )
+}
+
 /// What an input did to the editor.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EditorOutcome {
     pub changed: bool,
     /// Text that Ctrl+C or Ctrl+X took; hand it to the framework with `into_task`.
     pub copied: Option<String>,
+    /// Text the user selected just now, for the primary selection of X11 and Wayland, which `into_task` hands over. A
+    /// selection of over a million characters is not: it would be copied again for every key that makes it longer.
+    pub selected: Option<String>,
 }
 
 impl EditorOutcome {
-    /// The task an `update` returns so that copied text reaches the clipboard.
+    /// The task an `update` returns so that copied text reaches the clipboard and selected text a middle click.
     pub fn into_task<Msg: Send + 'static>(self) -> Task<Msg> {
-        self.copied.map_or_else(Task::none, Task::copy_to_clipboard)
+        let copied = self.copied.map(Task::copy_to_clipboard);
+        let selected = self.selected.map(Task::set_primary_selection);
+        Task::batch(copied.into_iter().chain(selected))
+    }
+
+    fn with_selected(mut self, editor: &Editor, selects: bool) -> Self {
+        let length = editor.selections().primary().range().len();
+        self.selected = (selects && (1..=MOST_SELECTED).contains(&length)).then(|| editor.selected_text());
+        self
     }
 }
 
 /// Applies an input to the editor.
 pub fn apply_input(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
+    let selects = input.selects();
+    edit(editor, input).with_selected(editor, selects)
+}
+
+fn edit(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
     let before = editor.revision();
     match input {
         EditorInput::Key(key, modifiers) => return apply_key(editor, key, modifiers),
         EditorInput::Text(text) => editor.insert(&text),
         EditorInput::Pointer { position, extend } => editor.place_caret(position, extend),
         EditorInput::Drag(position) => editor.drag_caret(position),
+        EditorInput::DragDone => {}
         EditorInput::Row { position, extend, x } => editor.place_caret_aiming(position, extend, x),
         EditorInput::SelectWord(position) => editor.select_word_at(position),
         EditorInput::SelectLine(position) => editor.select_line_at(position),
@@ -84,13 +125,18 @@ pub fn apply_input(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
     }
     EditorOutcome {
         changed: editor.revision() != before,
-        copied: None,
+        ..EditorOutcome::default()
     }
 }
 
 /// Applies an input to an editor whose text is read-only: the caret moves, text is selected and copied (Ctrl+X only
 /// copies), nothing is typed or deleted.
 pub fn apply_read_only_input(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
+    let selects = input.selects();
+    look(editor, input).with_selected(editor, selects)
+}
+
+fn look(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
     match input {
         EditorInput::Text(_)
         | EditorInput::IndentLines(_)
@@ -98,19 +144,15 @@ pub fn apply_read_only_input(editor: &mut Editor, input: EditorInput) -> EditorO
         | EditorInput::ToggleComment(_) => EditorOutcome::default(),
         EditorInput::Key(Key::Char('x'), modifiers) if modifiers.ctrl => apply_key(editor, Key::Char('c'), modifiers),
         EditorInput::Key(key, modifiers) => {
-            let moves = !modifiers.alt
-                && matches!(
-                    key,
-                    Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown
-                );
+            let moves = !modifiers.alt && moves_caret(key);
             let selects_or_copies = modifiers.ctrl && matches!(key, Key::Char('a' | 'c'));
-            if moves || selects_or_copies {
+            if moves || selects_or_copies || key == Key::Escape {
                 apply_key(editor, key, modifiers)
             } else {
                 EditorOutcome::default()
             }
         }
-        other => apply_input(editor, other),
+        other => edit(editor, other),
     }
 }
 
@@ -157,11 +199,13 @@ pub fn apply_key(editor: &mut Editor, key: Key, modifiers: Modifiers) -> EditorO
             editor.redo();
         }
         Key::Char(character) if !ctrl => editor.insert(&character.to_string()),
-        Key::Tab | Key::Escape | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::F(_) | Key::Char(_) => {}
+        Key::Escape => editor.release(),
+        Key::Tab | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::F(_) | Key::Char(_) => {}
     }
     EditorOutcome {
         changed: editor.revision() != before,
         copied,
+        selected: None,
     }
 }
 
@@ -183,6 +227,35 @@ mod tests {
         let cut = apply_read_only_input(&mut editor, EditorInput::Key(Key::Char('x'), Modifiers::CTRL));
         assert_eq!(cut.copied.as_deref(), Some("line one"));
         assert_eq!(editor.buffer().text(), "line one\nline two");
+    }
+
+    #[test]
+    fn only_what_was_selected_on_purpose_is_handed_over() {
+        let mut editor = Editor::new("one two");
+        let at = |column| Position { line: 0, column };
+        let mut selected = |input| apply_input(&mut editor, input).selected;
+        assert_eq!(selected(EditorInput::SelectWord(at(1))).as_deref(), Some("one"));
+        assert_eq!(selected(EditorInput::Key(Key::Left, Modifiers::NONE)), None);
+        let press = EditorInput::Pointer {
+            position: at(0),
+            extend: false,
+        };
+        assert_eq!(selected(press), None);
+        assert_eq!(selected(EditorInput::Drag(at(2))), None, "not over yet");
+        assert_eq!(selected(EditorInput::DragDone).as_deref(), Some("on"));
+        assert_eq!(
+            selected(EditorInput::Key(Key::Right, Modifiers::SHIFT)).as_deref(),
+            Some("one")
+        );
+        assert_eq!(
+            selected(EditorInput::Key(Key::Char('a'), Modifiers::CTRL)).as_deref(),
+            Some("one two")
+        );
+        assert_eq!(
+            selected(EditorInput::Key(Key::Char('c'), Modifiers::CTRL)),
+            None,
+            "that is the clipboard's"
+        );
     }
 
     fn press(editor: &mut Editor, key: Key) {

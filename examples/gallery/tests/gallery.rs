@@ -322,3 +322,16 @@ fn a_column_of_the_table_moves_and_hides() {
     assert_eq!(h.rect("planets-head-planet").unwrap().x, head.x);
     h.assert_clean();
 }
+
+#[test]
+fn the_middle_of_the_ring_names_the_slice_under_the_pointer() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 760);
+    h.send(Msg::Page(3));
+    assert_eq!(h.text("ring-middle-value").as_deref(), Some("367.5"));
+    let circle = h.rect("ring-circle").unwrap();
+    h.hover((circle.x + circle.width - 10.0, circle.y + circle.height / 2.0))
+        .unwrap();
+    assert_eq!(h.text("ring-middle-label").as_deref(), Some("Video"));
+    assert_eq!(h.text("ring-middle-value").as_deref(), Some("57.7%"));
+    h.assert_clean();
+}

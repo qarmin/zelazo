@@ -3,6 +3,7 @@
 
 use zelazo_app::{Element, Key, Modifiers, Task, ViewCx};
 use zelazo_ir::{InputMode, Node, NodeKey};
+use zelazo_text_core::Editor;
 
 use crate::menu::{MenuItem, context_menu};
 
@@ -46,6 +47,9 @@ pub struct TextMenuTarget {
     pub read_only: bool,
     /// A password is not taken out of its field.
     pub secret: bool,
+    /// Whether text is selected in a field that keeps its own selection (a `code_editor`); `None` for the others,
+    /// which are asked while the menu is open.
+    pub selected: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,13 +98,43 @@ pub fn with_text_menu<Msg: 'static>(
     let node = field.node();
     let (key, empty, read_only) = (node.key.clone(), is_empty(node), node.state.read_only);
     let secret = node.input_mode == InputMode::Password;
+    let target = TextMenuTarget {
+        field: key,
+        at: (0.0, 0.0),
+        empty,
+        read_only,
+        secret,
+        selected: None,
+    };
+    opening(field, target, on_input)
+}
+
+/// [`with_text_menu`] for a `code_editor` that shows `editor`.
+pub fn with_editor_menu<Msg: 'static>(
+    field: Element<Msg>,
+    editor: &Editor,
+    on_input: impl Fn(TextMenuInput) -> Msg + Send + Sync + 'static,
+) -> Element<Msg> {
+    let target = TextMenuTarget {
+        field: field.node().key.clone(),
+        at: (0.0, 0.0),
+        empty: editor.buffer().is_empty(),
+        read_only: field.node().state.read_only,
+        secret: false,
+        selected: Some(!editor.selections().primary().is_caret()),
+    };
+    opening(field, target, on_input)
+}
+
+fn opening<Msg: 'static>(
+    field: Element<Msg>,
+    target: TextMenuTarget,
+    on_input: impl Fn(TextMenuInput) -> Msg + Send + Sync + 'static,
+) -> Element<Msg> {
     field.on_context_menu(move |press| {
         on_input(TextMenuInput::Open(TextMenuTarget {
-            field: key.clone(),
             at: (press.window_x, press.window_y),
-            empty,
-            read_only,
-            secret,
+            ..target.clone()
         }))
     })
 }
@@ -128,7 +162,9 @@ pub fn text_menu_labeled<Msg: Clone + Send + Sync + 'static>(
     on_input: impl Fn(TextMenuInput) -> Msg + Send + Sync + 'static,
 ) -> Option<Element<Msg>> {
     let target = state.open.as_ref()?;
-    let selected = cx.selection(target.field.as_str()).is_some();
+    let selected = target
+        .selected
+        .unwrap_or_else(|| cx.selection(target.field.as_str()).is_some());
     let items = TextAction::ALL.map(|action| {
         let item = MenuItem::new(label(action))
             .shortcut(format!("Ctrl+{}", action.letter().to_ascii_uppercase()))

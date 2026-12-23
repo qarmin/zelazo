@@ -32,6 +32,8 @@ pub struct Editor {
     found: FindCache,
     /// What `drag_caret` extends by: the word or line a double or triple click selected; chars without one.
     granular: Option<Granular>,
+    /// The revision and the carets `release` left; anything typed or moved since makes them differ.
+    released: Option<(u64, Selections)>,
 }
 
 /// The unit a drag after a double or triple click selects by, and the one it started on (kept selected).
@@ -96,6 +98,20 @@ impl Editor {
         self.row_goal = None;
         self.granular = None;
         self.history.seal();
+    }
+
+    /// Leaves only the carets of the selections: what Escape does to selected lines, which Tab and Shift+Tab indent, so
+    /// that the next Tab can leave the editor ([`Editor::is_released`]).
+    pub fn release(&mut self) {
+        let carets = self.selections.iter().map(|selection| Selection::caret(selection.head));
+        self.set_selections(Selections::from_vec(carets.collect()));
+        self.released = Some((self.revision, self.selections.clone()));
+    }
+
+    /// Whether nothing was typed or moved since [`Editor::release`].
+    pub fn is_released(&self) -> bool {
+        let released = self.released.as_ref();
+        released.is_some_and(|(revision, carets)| *revision == self.revision && *carets == self.selections)
     }
 
     /// Replaces the whole text and forgets the undo log; the caret goes to the start.

@@ -78,7 +78,7 @@ mod zoom;
 pub use badge::{BadgeKind, badge, with_count};
 pub use breadcrumb::breadcrumb;
 pub use button::{Button, ButtonKind, button};
-pub use chart::{Bar, Series, bar_chart, line_chart, nice_ticks, tick_label};
+pub use chart::{Bar, Series, Slice, bar_chart, line_chart, nice_ticks, pie_chart, tick_label};
 pub use chord_field::{ChordInput, ChordLabels, ChordState, chord_field, chord_field_labeled};
 pub use code_editor::{
     CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, CodeEditor, DEFAULT_TAB_WIDTH, Indent, code_editor,
@@ -152,7 +152,8 @@ pub use text::{caption, error_text, heading, hyperlink, label, link, muted, titl
 pub use text_area::{TextArea, text_area};
 pub use text_input::{TextInput, text_input};
 pub use text_menu::{
-    TextAction, TextMenuInput, TextMenuState, TextMenuTarget, text_menu, text_menu_labeled, with_text_menu,
+    TextAction, TextMenuInput, TextMenuState, TextMenuTarget, text_menu, text_menu_labeled, with_editor_menu,
+    with_text_menu,
 };
 pub use time_picker::{Time, TimeInput, TimePicker, TimePickerState, time_picker};
 pub use toggle::{Checkbox, Switch, checkbox, switch};

@@ -6,13 +6,13 @@ mod syntax;
 
 pub use cli::{USAGE, run};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::Edges;
+use zelazo_ir::{Edges, FlexDirection, LayoutStyle};
 pub use zelazo_shell::cli::CliError;
 use zelazo_text_core::{Editor, sample};
 use zelazo_widgets::{
-    CompletionInput, CompletionQuery, CompletionState, EditorInput, FindInput, FindState, apply_input, button,
-    code_editor, column, find_bar, find_shortcut, heading, is_word_char, muted, row_wrap, with_completion,
-    words_around,
+    CompletionInput, CompletionQuery, CompletionState, EditorInput, FindInput, FindState, TextMenuInput, TextMenuState,
+    apply_input, button, code_editor, column, find_bar, find_shortcut, heading, is_word_char, muted, row_wrap,
+    text_menu, with_completion, with_editor_menu, words_around,
 };
 
 pub const EDITOR_KEY: &str = "editor";
@@ -35,6 +35,7 @@ pub enum Msg {
     ToggleWrap,
     Find(FindInput),
     Complete(CompletionInput),
+    Menu(TextMenuInput),
     OpenCode,
 }
 
@@ -45,6 +46,7 @@ pub struct Notes {
     wrap: bool,
     find: FindState,
     completion: CompletionState,
+    menu: TextMenuState,
     colored: bool,
 }
 
@@ -88,6 +90,7 @@ impl App for Notes {
             }
             Msg::ToggleWrap => self.wrap = !self.wrap,
             Msg::Find(input) => return self.find.apply(&mut self.editor, input).into_task(EDITOR_KEY),
+            Msg::Menu(input) => return self.menu.apply(input),
             Msg::Complete(input) => {
                 if let Some(completed) = self.completion.apply(input) {
                     completed.into_editor(&mut self.editor);
@@ -134,7 +137,7 @@ impl App for Notes {
             &self.completion,
             CompletionQuery::in_editor(cx, EDITOR_KEY, &self.editor, is_word_char),
             |query| query.matching(words_around(&self.editor, query, WORDS_FROM, is_word_char)),
-            |list| editor.build_with_popup(list, Msg::Editor),
+            |list| with_editor_menu(editor.build_with_popup(list, Msg::Editor), &self.editor, Msg::Menu),
             Msg::Complete,
         );
         let page = column(
@@ -152,9 +155,18 @@ impl App for Notes {
             .flatten(),
         )
         .on_shortcut(|key, modifiers| find_shortcut(key, modifiers).map(Msg::Find));
-        page.map_node(|mut node| {
+        let page = page.map_node(|mut node| {
             node.layout.padding = Edges::all(cx.space(Space::Lg));
             node
-        })
+        });
+        let menu = text_menu(cx, "text-menu", &self.menu, Msg::Menu);
+        Element::container("window")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                ..LayoutStyle::default()
+            })
+            .fill()
+            .child(page.grow())
+            .with_children(menu)
     }
 }

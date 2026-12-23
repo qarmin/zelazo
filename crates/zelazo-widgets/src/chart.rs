@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+pub use pie::{Slice, pie_chart};
 use readout::readout;
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
@@ -423,6 +424,7 @@ pub fn bar_chart<Msg>(
         .with_children(children)
 }
 
+mod pie;
 mod readout;
 #[cfg(test)]
 mod tests;

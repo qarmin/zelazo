@@ -77,7 +77,7 @@ impl HarnessCore {
         Ok(Some(self.send_side_press(&key, point, button, wrap)?))
     }
 
-    fn send_side_press(
+    pub(crate) fn send_side_press(
         &mut self,
         key: &NodeKey,
         point: Point,

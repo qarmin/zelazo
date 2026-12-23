@@ -28,11 +28,11 @@ use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorButtonInput, ColorButtonState, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date,
     DateInput, DatePickerState, DockInput, DockState, DropdownInput, DropdownState, MenuBarInput, MenuBarState,
-    NumberInput, NumberSpec, NumberState, PaletteInput, PaletteState, RangeInput, RangeState, Series, Snack, SnackEnd,
-    SnackbarInput, Snackbars, SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TextMenuInput,
+    NumberInput, NumberSpec, NumberState, PaletteInput, PaletteState, RangeInput, RangeState, Series, Slice, Snack,
+    SnackEnd, SnackbarInput, Snackbars, SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TextMenuInput,
     TextMenuState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button,
-    color_button, color_picker, column, date_picker, group_box, line_chart, muted, row, snackbar, spinner, tabs,
-    text_menu, time_picker,
+    color_button, color_picker, column, date_picker, group_box, line_chart, muted, pie_chart, row, row_wrap, snackbar,
+    spinner, tabs, text_menu, time_picker,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -239,6 +239,13 @@ impl Gallery {
                 .map(|i| (f64::from(i), 50.0 + 40.0 * (f64::from(i) / 8.0 + phase).sin()))
                 .collect()
         };
+        let disk = [
+            ("Video", 212.0, color::ACCENT),
+            ("Pictures", 96.0, color::SUCCESS),
+            ("Music", 41.5, color::WARNING),
+            ("Other", 18.0, color::DANGER),
+        ]
+        .map(|(label, value, color)| Slice::new(label, value, color));
         vec![
             line_chart(
                 cx,
@@ -260,6 +267,13 @@ impl Gallery {
                 color::SUCCESS,
                 fit::width(cx, 560.0),
                 180.0,
+            ),
+            row_wrap(
+                cx,
+                "shares",
+                Space::Xl,
+                [("disk", "Disk", 0.0), ("ring", "Disk as a ring", 0.62)]
+                    .map(|(key, name, hole)| pie_chart(cx, key, name, &disk, 150.0, hole)),
             ),
         ]
     }

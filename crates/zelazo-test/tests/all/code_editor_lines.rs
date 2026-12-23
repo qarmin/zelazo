@@ -242,3 +242,22 @@ fn a_syntax_colors_its_words_behind_tabs_and_in_wrapped_rows() {
         "the word is out of the part that is built"
     );
 }
+
+#[test]
+fn escape_lets_go_of_selected_lines_so_that_tab_leads_out() {
+    let mut h = open("a\nb", 0..3, Code::default());
+    h.key(Key::Tab).unwrap();
+    assert_eq!(h.app().editor.text(), "    a\n    b");
+    h.key(Key::Escape).unwrap();
+    assert_eq!(h.app().editor.selected_text(), "");
+    h.key(Key::Tab).unwrap();
+    assert_eq!(h.app().editor.text(), "    a\n    b", "the focus moves on instead");
+    h.key(Key::Left).unwrap();
+    h.key(Key::Tab).unwrap();
+    assert_eq!(h.app().editor.text(), "    a\n        b", "typed into again");
+    let outcome = h.key(Key::Escape).unwrap();
+    assert!(
+        matches!(outcome, zelazo_test::KeyOutcome::Ignored),
+        "left to a dialog around it"
+    );
+}
