@@ -198,9 +198,12 @@ impl HarnessCore {
                 placed.rect.width * scale + 2.0 * room,
                 placed.rect.height * scale + 2.0 * room,
             );
-            let layer = placed.layer;
+            let layer = (placed.layer, placed.lift);
             for command in changed {
-                let same_layer = layout.get(&command.key).map_or(Layer::Base, |node| node.layer) == layer;
+                let same_layer = layout
+                    .get(&command.key)
+                    .map_or((Layer::Base, 0), |node| (node.layer, node.lift))
+                    == layer;
                 let Some(painted) = command.bounds().filter(|_| same_layer && command.part != Part::Shadow) else {
                     continue;
                 };

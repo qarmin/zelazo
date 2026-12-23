@@ -4,7 +4,7 @@ use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, LayoutStyle, NodeKey, Position, Size, Style};
 use zelazo_scene::Part;
 use zelazo_test::{Harness, Pose, PoseFault, PoseSweep, Selector};
-use zelazo_widgets::{ElementExt, button, text_input};
+use zelazo_widgets::{ElementExt, MenuInput, MenuItem, button, nested_menu, text_input};
 
 #[derive(Default)]
 struct Form {
@@ -219,4 +219,34 @@ fn a_sweep_with_pictures_writes_a_sheet_of_every_node_at_rest_and_in_each_pose()
     report.write(&dir, "form").unwrap();
     assert!(dir.join("form.png").exists() && dir.join("form.json").exists());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The submenu open in it.
+#[derive(Default)]
+struct Menus(Vec<usize>);
+
+impl App for Menus {
+    type Msg = MenuInput;
+
+    fn update(&mut self, input: MenuInput) -> Task<MenuInput> {
+        if let MenuInput::Open(path) = input {
+            self.0 = path;
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<MenuInput> {
+        let items = [MenuItem::new("New").submenu(["Folder", "File"]), MenuItem::new("Close")];
+        Element::container("root").child(nested_menu(cx, "menu", (10.0, 10.0), &items, &self.0, |input| input))
+    }
+}
+
+#[test]
+fn a_submenu_open_beside_its_entry_is_no_paint_of_the_entry_outside_itself() {
+    let mut h = Harness::new(Menus::default()).size(500, 200);
+    let look = h.look_at("menu-item-0", Pose::Hovered).unwrap();
+    assert_eq!(h.app().0, [0], "the pointer opened it");
+    assert_eq!(look.faults, []);
+    let report = h.sweep_poses(&PoseSweep::default()).unwrap();
+    assert_eq!(report.problems(), Vec::<String>::new());
 }
