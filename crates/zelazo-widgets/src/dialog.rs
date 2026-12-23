@@ -21,7 +21,7 @@ pub fn dialog<Msg>(cx: &ViewCx, key: &str, title: &str, body: impl IntoIterator<
 }
 
 /// A [`dialog`] whose card is `width` wide, for a body that does not fit in [`DIALOG_WIDTH`] (a row of radio buttons, a
-/// form with a long label).
+/// form with a long label). In a narrower window the card is as wide as the window.
 pub fn dialog_with_width<Msg>(
     cx: &ViewCx,
     key: &str,
@@ -39,6 +39,10 @@ pub fn dialog_with_width<Msg>(
             padding: Edges::all(cx.space(Space::Lg)),
             size: Size {
                 width: Dimension::Px(width),
+                height: Dimension::Auto,
+            },
+            max_size: Size {
+                width: Dimension::Percent(100.0),
                 height: Dimension::Auto,
             },
             shrink: 0.0,
