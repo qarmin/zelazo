@@ -7,7 +7,8 @@ use zelazo_ir::NodeKey;
 use crate::{
     event::{Key, Modifiers},
     inbox::Sender,
-    timer::{TimerControl, TimerName},
+    task::{Task, TaskName},
+    timer::TimerControl,
 };
 
 /// Something the framework does for an update with a service it owns.
@@ -29,10 +30,10 @@ pub enum Effect<Msg> {
     After {
         delay_ms: u64,
         msg: Msg,
-        name: Option<TimerName>,
+        name: Option<TaskName>,
     },
     /// Pauses, resumes or cancels the waiting timer of that name.
-    Timer(TimerName, TimerControl),
+    Timer(TaskName, TimerControl),
     /// Switches the theme the view is built with, as a setting of the application asks.
     SetTheme(Box<crate::ThemeChoice>),
     /// Input for the node that has the focus, as if a keyboard made it.
@@ -64,6 +65,10 @@ pub enum Effect<Msg> {
     Stream(Box<dyn FnOnce(Sender<Msg>) -> Msg + Send>),
     /// The update changed nothing the view reads (see `Task::keep_view`).
     KeepView,
+    /// A task whose answers a later one of the same name, or `Cancel`, holds back (see `Task::named`).
+    Named(TaskName, Box<Task<Msg>>),
+    /// Cancels the named task.
+    Cancel(TaskName),
     /// Drags files out of the window and turns how that ended into a message.
     StartFileDrag(crate::FileDrag, Box<dyn FnOnce(crate::DragOutcome) -> Msg + Send>),
 }

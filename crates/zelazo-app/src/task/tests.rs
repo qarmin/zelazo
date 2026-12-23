@@ -33,6 +33,7 @@ fn clipboard_effects_survive_batch_and_map() {
         Task::read_clipboard_data(["image/png"], |data| data.map_or(0, |data| data.bytes.len())),
         Task::window(crate::WindowRequest::ToggleMaximize),
         Task::keep_view(),
+        Task::cancel("load"),
         Task::start_file_drag(["/a"], [crate::DragAction::Move], |outcome| {
             usize::from(outcome == crate::DragOutcome::Dropped(crate::DragAction::Move))
         }),
@@ -77,6 +78,8 @@ fn clipboard_effects_survive_batch_and_map() {
             Effect::ShareText(text) => format!("share {text}"),
             Effect::OpenUrl(url) => format!("open {url}"),
             Effect::KeepView => "keep view".to_owned(),
+            Effect::Named(name, task) => format!("{name}: {:?}", results(*task)),
+            Effect::Cancel(name) => format!("cancel {name}"),
             Effect::StartFileDrag(drag, answer) => format!(
                 "drag {} {}",
                 drag.files.len(),
@@ -91,7 +94,7 @@ fn clipboard_effects_survive_batch_and_map() {
             "6",
             "42 after 5 None",
             "Text(\"ab\")",
-            "2 after 7 Some(TimerName(\"snack\"))",
+            "2 after 7 Some(TaskName(\"snack\"))",
             "Pause snack",
             "title Home",
             "primary word",
@@ -101,6 +104,7 @@ fn clipboard_effects_survive_batch_and_map() {
             "[\"image/png\"] 6",
             "window ToggleMaximize",
             "keep view",
+            "cancel load",
             "drag 1 2"
         ]
     );
@@ -110,4 +114,15 @@ fn clipboard_effects_survive_batch_and_map() {
 fn map_changes_the_message_type_of_every_job() {
     let mapped = Task::batch([Task::run(|| 1), Task::run(|| 2)]).map(|n| format!("n{n}"));
     assert_eq!(results(mapped), ["n1", "n2"]);
+}
+
+#[test]
+fn map_reaches_into_a_named_task_and_its_jobs_are_counted() {
+    let mapped = Task::batch([Task::run(|| 1), Task::run(|| 2).named("search")]).map(|n| n * 10);
+    assert_eq!(mapped.len(), 2);
+    let (_, effects) = mapped.into_parts();
+    let Some(Effect::Named(name, task)) = effects.into_iter().next() else {
+        panic!("the name was lost");
+    };
+    assert_eq!((name.as_str(), results(*task)), ("search", vec![20]));
 }

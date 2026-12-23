@@ -1,15 +1,18 @@
 mod clipboard;
 mod effect;
+mod named;
 
 use std::sync::Arc;
 
 pub use effect::{Effect, Typed, WindowPicture};
+pub use named::{Answer, TaskName};
+pub(crate) use named::{NamedTasks, Ticket, is_cancelled};
 use zelazo_ir::NodeKey;
 
 use crate::{
     event::{Key, Modifiers},
     inbox::Sender,
-    timer::{TimerControl, TimerName},
+    timer::TimerControl,
 };
 
 pub type Job<Msg> = Box<dyn FnOnce() -> Msg + Send>;
@@ -259,7 +262,7 @@ impl<Msg: Send + 'static> Task<Msg> {
     /// Like [`Self::after`], with a name by which a later update pauses ([`Self::pause_timer`]), resumes or cancels
     /// it; it replaces a timer of the same name that still waits. A snackbar that hides after 4 s sets one and pauses
     /// it while the pointer is over it.
-    pub fn timer(name: impl Into<TimerName>, delay: std::time::Duration, msg: Msg) -> Self {
+    pub fn timer(name: impl Into<TaskName>, delay: std::time::Duration, msg: Msg) -> Self {
         let delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
         Self {
             jobs: Vec::new(),
@@ -272,21 +275,21 @@ impl<Msg: Send + 'static> Task<Msg> {
     }
 
     /// Stops the clock of the named timer: it keeps the time it had left until [`Self::resume_timer`].
-    pub fn pause_timer(name: impl Into<TimerName>) -> Self {
+    pub fn pause_timer(name: impl Into<TaskName>) -> Self {
         Self::control_timer(name.into(), TimerControl::Pause)
     }
 
     /// Starts the clock of a paused named timer again with the time it had left.
-    pub fn resume_timer(name: impl Into<TimerName>) -> Self {
+    pub fn resume_timer(name: impl Into<TaskName>) -> Self {
         Self::control_timer(name.into(), TimerControl::Resume)
     }
 
     /// Drops the named timer without its message.
-    pub fn cancel_timer(name: impl Into<TimerName>) -> Self {
+    pub fn cancel_timer(name: impl Into<TaskName>) -> Self {
         Self::control_timer(name.into(), TimerControl::Cancel)
     }
 
-    fn control_timer(name: TimerName, control: TimerControl) -> Self {
+    fn control_timer(name: TaskName, control: TimerControl) -> Self {
         Self {
             jobs: Vec::new(),
             effects: vec![Effect::Timer(name, control)],
@@ -303,12 +306,20 @@ impl<Msg: Send + 'static> Task<Msg> {
     }
 
     pub fn map<Other: Send + 'static>(self, change: impl Fn(Msg) -> Other + Send + Sync + 'static) -> Task<Other> {
-        let change = Arc::new(change);
+        self.map_shared(&Arc::new(change))
+    }
+
+    /// `map` for a task inside a task: the same closure, so its type does not grow with the nesting.
+    fn map_shared<Other, Change>(self, change: &Arc<Change>) -> Task<Other>
+    where
+        Other: Send + 'static,
+        Change: Fn(Msg) -> Other + Send + Sync + 'static,
+    {
         let jobs = self
             .jobs
             .into_iter()
             .map(|job| {
-                let change = Arc::clone(&change);
+                let change = Arc::clone(change);
                 Box::new(move || change(job())) as Job<Other>
             })
             .collect();
@@ -318,21 +329,21 @@ impl<Msg: Send + 'static> Task<Msg> {
             .map(|effect| match effect {
                 Effect::CopyToClipboard(text) => Effect::CopyToClipboard(text),
                 Effect::ReadClipboard(answer) => {
-                    let change = Arc::clone(&change);
+                    let change = Arc::clone(change);
                     Effect::ReadClipboard(Box::new(move |text| change(answer(text))))
                 }
                 Effect::SetPrimarySelection(text) => Effect::SetPrimarySelection(text),
                 Effect::ReadPrimarySelection(answer) => {
-                    let change = Arc::clone(&change);
+                    let change = Arc::clone(change);
                     Effect::ReadPrimarySelection(Box::new(move |text| change(answer(text))))
                 }
                 Effect::CopyFilesToClipboard(files) => Effect::CopyFilesToClipboard(files),
                 Effect::ReadClipboardData(wanted, answer) => {
-                    let change = Arc::clone(&change);
+                    let change = Arc::clone(change);
                     Effect::ReadClipboardData(wanted, Box::new(move |data| change(answer(data))))
                 }
                 Effect::ReadClipboardFiles(answer) => {
-                    let change = Arc::clone(&change);
+                    let change = Arc::clone(change);
                     Effect::ReadClipboardFiles(Box::new(move |files| change(answer(files))))
                 }
                 Effect::SetTheme(theme) => Effect::SetTheme(theme),
@@ -347,7 +358,7 @@ impl<Msg: Send + 'static> Task<Msg> {
                 Effect::ShareText(text) => Effect::ShareText(text),
                 Effect::OpenUrl(url) => Effect::OpenUrl(url),
                 Effect::Stream(work) => {
-                    let change = Arc::clone(&change);
+                    let change = Arc::clone(change);
                     let back = Arc::clone(&change);
                     Effect::Stream(Box::new(move |sender: Sender<Other>| {
                         let work_sender = sender.map(move |msg| back(msg));
@@ -355,7 +366,7 @@ impl<Msg: Send + 'static> Task<Msg> {
                     }))
                 }
                 Effect::WindowPicture(answer) => {
-                    let change = Arc::clone(&change);
+                    let change = Arc::clone(change);
                     Effect::WindowPicture(Box::new(move |picture| change(answer(picture))))
                 }
                 Effect::After { delay_ms, msg, name } => Effect::After {
@@ -365,8 +376,10 @@ impl<Msg: Send + 'static> Task<Msg> {
                 },
                 Effect::Timer(name, control) => Effect::Timer(name, control),
                 Effect::KeepView => Effect::KeepView,
+                Effect::Named(name, task) => Effect::Named(name, Box::new(task.map_shared(change))),
+                Effect::Cancel(name) => Effect::Cancel(name),
                 Effect::StartFileDrag(drag, answer) => {
-                    let change = Arc::clone(&change);
+                    let change = Arc::clone(change);
                     Effect::StartFileDrag(drag, Box::new(move |outcome| change(answer(outcome))))
                 }
             })
@@ -378,13 +391,17 @@ impl<Msg: Send + 'static> Task<Msg> {
         self.jobs.is_empty() && self.effects.is_empty()
     }
 
-    /// How many jobs the executor gets; effects are not counted.
+    /// How many jobs the executor gets, those of named tasks included; effects are not counted.
     pub fn len(&self) -> usize {
-        self.jobs.len()
+        let named = self.effects.iter().map(|effect| match effect {
+            Effect::Named(_, task) => task.len(),
+            _ => 0,
+        });
+        self.jobs.len() + named.sum::<usize>()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.jobs.is_empty()
+        self.len() == 0
     }
 
     pub fn into_parts(self) -> (Vec<Job<Msg>>, Vec<Effect<Msg>>) {

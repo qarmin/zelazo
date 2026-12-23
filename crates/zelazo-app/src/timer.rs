@@ -1,32 +1,4 @@
-use std::sync::Arc;
-
-/// The name of a timer an update set with `Task::timer`, by which a later update pauses, resumes or cancels it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct TimerName(Arc<str>);
-
-impl TimerName {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl From<&str> for TimerName {
-    fn from(name: &str) -> Self {
-        Self(name.into())
-    }
-}
-
-impl From<String> for TimerName {
-    fn from(name: String) -> Self {
-        Self(name.into())
-    }
-}
-
-impl std::fmt::Display for TimerName {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+use crate::task::{TaskName, Ticket, is_cancelled};
 
 /// What an update does to a named timer that waits; nothing when none of that name waits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,9 +19,11 @@ pub(crate) enum TimerClock {
 
 /// A message waiting for the runtime's clock.
 pub(crate) struct Timer<Msg> {
-    pub name: Option<TimerName>,
+    pub name: Option<TaskName>,
     pub clock: TimerClock,
     pub msg: Msg,
+    /// The named task that set it, which takes it along when it is cancelled.
+    pub ticket: Option<Ticket>,
 }
 
 impl<Msg> Timer<Msg> {
@@ -79,7 +53,12 @@ pub(crate) fn set<Msg>(timers: &mut Vec<Timer<Msg>>, timer: Timer<Msg>) {
     timers.push(timer);
 }
 
-pub(crate) fn control<Msg>(timers: &mut Vec<Timer<Msg>>, name: &TimerName, control: TimerControl, now: u64) {
+/// Drops the timers of cancelled tasks, so nothing wakes up for them.
+pub(crate) fn forget_cancelled<Msg>(timers: &mut Vec<Timer<Msg>>) {
+    timers.retain(|timer| !is_cancelled(timer.ticket.as_ref()));
+}
+
+pub(crate) fn control<Msg>(timers: &mut Vec<Timer<Msg>>, name: &TaskName, control: TimerControl, now: u64) {
     if control == TimerControl::Cancel {
         timers.retain(|waiting| waiting.name.as_ref() != Some(name));
         return;
@@ -98,6 +77,7 @@ mod tests {
             name: Some(name.into()),
             clock: TimerClock::Due(due),
             msg,
+            ticket: None,
         }
     }
 

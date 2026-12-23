@@ -27,11 +27,15 @@ use crate::{
     log::{MessageLog, Source},
     overrides::{OverrideError, Overrides},
     platform::{MemoryPlatform, Platform},
-    task::{Task, Typed, WindowPicture},
+    task::{Answer, NamedTasks, Task, Ticket, Typed, WindowPicture},
     timer::Timer,
 };
 
-type PictureAnswer<Msg> = Box<dyn FnOnce(WindowPicture) -> Msg + Send>;
+/// An update waiting for the picture of the window.
+struct PictureAnswer<Msg> {
+    answer: Box<dyn FnOnce(WindowPicture) -> Msg + Send>,
+    ticket: Option<Ticket>,
+}
 use crate::ui::UiStore;
 
 /// An application: one state, one message type, and two pure-looking functions. All state changes go through `update`.
@@ -108,7 +112,7 @@ const MAX_SETTLE_ROUNDS: usize = 10_000;
 pub struct Runtime<A: App> {
     app: A,
     built: Built<A::Msg>,
-    executor: Box<dyn Executor<A::Msg>>,
+    executor: Box<dyn Executor<Answer<A::Msg>>>,
     ui: UiStore,
     log: MessageLog<A::Msg>,
     /// Off in a window nobody debugs: the log holds every message for good, a listing of 100k files with each
@@ -122,6 +126,8 @@ pub struct Runtime<A: App> {
     overrides: Overrides,
     /// Messages waiting for the clock, with the time they are due; in the order they were set.
     timers: Vec<Timer<A::Msg>>,
+    /// The tasks a later update can cancel (see [`Task::named`]).
+    named: NamedTasks,
     /// When the last build asked to be built again (`ViewCx::hovered_for` that is not due yet).
     wake_at: Option<u64>,
     /// The windows that owe a frame and hold the timers back (see `hold_timers`).
@@ -205,11 +211,11 @@ impl Held {
 }
 
 impl<A: App> Runtime<A> {
-    pub fn new(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock) -> Self {
+    pub fn new(app: A, executor: Box<dyn Executor<Answer<A::Msg>>>, clock: Clock) -> Self {
         Self::start(app, executor, clock, false)
     }
 
-    fn start(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock, replaying: bool) -> Self {
+    fn start(app: A, executor: Box<dyn Executor<Answer<A::Msg>>>, clock: Clock, replaying: bool) -> Self {
         let mut runtime = Self {
             app,
             built: Built::hollow(),
@@ -224,6 +230,7 @@ impl<A: App> Runtime<A> {
             task_diagnostics: Diagnostics::default(),
             overrides: Overrides::default(),
             timers: Vec::new(),
+            named: NamedTasks::default(),
             wake_at: None,
             timers_held: Vec::new(),
             theme_revision: 0,
@@ -278,6 +285,7 @@ impl<A: App> Runtime<A> {
         self.forget_other_windows();
         self.overrides = Overrides::default();
         self.timers.clear();
+        self.named.cancel_all();
         self.visible_told.clear();
         self.replaying = true;
         self.rebuild();

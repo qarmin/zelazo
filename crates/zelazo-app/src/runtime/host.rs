@@ -1,7 +1,10 @@
 //! What the window tells the runtime and what it gives back: its size, focus, covered edges, picture and end.
 
-use super::{App, Runtime};
-use crate::{log::Source, task::WindowPicture};
+use super::{App, PictureAnswer, Runtime};
+use crate::{
+    log::Source,
+    task::{WindowPicture, is_cancelled},
+};
 
 impl<A: App> Runtime<A> {
     /// Tells the runtime the size of the main window in units of layout. A change goes to [`App::window_resized`];
@@ -60,9 +63,10 @@ impl<A: App> Runtime<A> {
 
     /// Gives the picture of the current frame to every update that asked for one; returns how many messages that was.
     pub fn give_window_picture(&mut self, picture: &WindowPicture) -> usize {
-        let answers = std::mem::take(&mut self.pictures);
+        let mut answers = std::mem::take(&mut self.pictures);
+        answers.retain(|asked| !is_cancelled(asked.ticket.as_ref()));
         let given = answers.len();
-        for answer in answers {
+        for PictureAnswer { answer, .. } in answers {
             self.apply(answer(picture.clone()), Source::Task);
         }
         given

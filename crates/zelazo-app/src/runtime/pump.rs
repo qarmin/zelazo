@@ -6,12 +6,12 @@ use web_time::Instant;
 use zelazo_ir::{Code, Diagnostic};
 use zelazo_theme::ThemeChoice;
 
-use super::{App, Delivered, MAX_SETTLE_ROUNDS, Runtime};
+use super::{App, Delivered, MAX_SETTLE_ROUNDS, PictureAnswer, Runtime};
 use crate::{
     Task, WebUrl,
     inbox::Inbox,
     log::Source,
-    task::Effect,
+    task::{Answer, Effect, Ticket},
     timer::{self, Timer, TimerClock},
 };
 
@@ -64,13 +64,16 @@ impl<A: App> Runtime<A> {
         let mut delivered = Delivered::default();
         // Taken after the poll, so what a finished stream sent comes before its last message.
         let finished = self.executor.poll();
-        for msg in self.inbox.take() {
+        for answer in self.inbox.take() {
+            // Asked only now: a message delivered just before may have cancelled the task.
+            let Some(msg) = answer.wanted() else { continue };
             let theme = self.update_only(msg, Source::Inbox);
             delivered.add(theme, self.kept_view);
         }
         for completed in finished {
             match completed {
-                Ok(msg) => {
+                Ok(answer) => {
+                    let Some(msg) = answer.wanted() else { continue };
                     let theme = self.update_only(msg, Source::Task);
                     delivered.add(theme, self.kept_view);
                 }
@@ -161,6 +164,11 @@ impl<A: App> Runtime<A> {
 
     /// Runs what a task asks for: its effects at once, its jobs on the executor; returns the theme an effect asked for.
     pub(super) fn run_task(&mut self, task: Task<A::Msg>) -> Option<ThemeChoice> {
+        self.run_task_of(None, task)
+    }
+
+    /// `run_task` for the inside of a named task: its answers go with its ticket.
+    fn run_task_of(&mut self, ticket: Option<&Ticket>, task: Task<A::Msg>) -> Option<ThemeChoice> {
         let (jobs, effects) = task.into_parts();
         let mut theme = None;
         for effect in effects {
@@ -168,30 +176,41 @@ impl<A: App> Runtime<A> {
                 Effect::CopyToClipboard(text) => self.platform.set_clipboard_text(&text),
                 Effect::ReadClipboard(answer) => {
                     let text = self.platform.clipboard_text();
-                    self.executor.spawn(Box::new(move || answer(text)));
+                    self.spawn(ticket, move || answer(text));
                 }
                 Effect::SetPrimarySelection(text) => self.platform.set_primary_selection(&text),
                 Effect::ReadPrimarySelection(answer) => {
                     let text = self.platform.primary_selection();
-                    self.executor.spawn(Box::new(move || answer(text)));
+                    self.spawn(ticket, move || answer(text));
                 }
                 Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
                 Effect::ReadClipboardData(wanted, answer) => {
                     let data = self.platform.clipboard_data(&wanted);
-                    self.executor.spawn(Box::new(move || answer(data)));
+                    self.spawn(ticket, move || answer(data));
                 }
                 Effect::ReadClipboardFiles(answer) => {
                     let files = self.platform.clipboard_files();
-                    self.executor.spawn(Box::new(move || answer(files)));
+                    self.spawn(ticket, move || answer(files));
                 }
                 Effect::After { delay_ms, msg, name } => {
                     let clock = TimerClock::Due(self.clock.now_ms().saturating_add(delay_ms));
-                    timer::set(&mut self.timers, Timer { name, clock, msg });
+                    timer::set(
+                        &mut self.timers,
+                        Timer {
+                            name,
+                            clock,
+                            msg,
+                            ticket: ticket.cloned(),
+                        },
+                    );
                 }
                 Effect::Timer(name, control) => timer::control(&mut self.timers, &name, control, self.clock.now_ms()),
                 Effect::SetTheme(next) => theme = Some(*next),
                 Effect::Typed(typed) => self.typed.push_back(typed),
-                Effect::WindowPicture(answer) => self.pictures.push(answer),
+                Effect::WindowPicture(answer) => self.pictures.push(PictureAnswer {
+                    answer,
+                    ticket: ticket.cloned(),
+                }),
                 Effect::SetTitle(title) => self.title = Some(title),
                 Effect::Quit => self.quit = true,
                 Effect::SetZoom(factor) => self.zoom = Some(factor),
@@ -205,20 +224,34 @@ impl<A: App> Runtime<A> {
                     Err(error) => self.report(Diagnostic::new(Code::UnsafeUrl, error.to_string())),
                 },
                 Effect::Stream(work) => {
-                    let sender = self.inbox.sender();
-                    self.executor.spawn(Box::new(move || work(sender)));
+                    let sender = self.inbox.sender_of(ticket.cloned());
+                    self.spawn(ticket, move || work(sender));
                 }
                 Effect::KeepView => self.kept_view = true,
+                Effect::Named(name, task) => {
+                    let ticket = self.named.begin(name, ticket.cloned());
+                    timer::forget_cancelled(&mut self.timers);
+                    theme = self.run_task_of(Some(&ticket), *task).or(theme);
+                }
+                Effect::Cancel(name) => {
+                    self.named.cancel(&name);
+                    timer::forget_cancelled(&mut self.timers);
+                }
                 Effect::StartFileDrag(drag, answer) => {
-                    let sender = self.inbox.sender();
+                    let sender = self.inbox.sender_of(ticket.cloned());
                     self.platform
                         .start_file_drag(drag, Box::new(move |outcome| sender.send(answer(outcome))));
                 }
             }
         }
         for job in jobs {
-            self.executor.spawn(job);
+            self.spawn(ticket, job);
         }
         theme
+    }
+
+    fn spawn(&mut self, ticket: Option<&Ticket>, work: impl FnOnce() -> A::Msg + Send + 'static) {
+        let ticket = ticket.cloned();
+        self.executor.spawn(Box::new(move || Answer::of(work, ticket)));
     }
 }

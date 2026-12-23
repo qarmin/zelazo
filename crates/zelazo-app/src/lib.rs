@@ -47,8 +47,8 @@ pub use platform::{ClipboardData, Haptic, MemoryPlatform, Os, Platform, Sound};
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};
-pub use task::{Effect, Job, Task, Typed, WindowPicture};
-pub use timer::{TimerControl, TimerName};
+pub use task::{Answer, Effect, Job, Task, TaskName, Typed, WindowPicture};
+pub use timer::TimerControl;
 pub use ui::{Composition, ScrollOffset, TextCursor, UI_FORMAT, UiStore};
 pub use web_url::{WebUrl, WebUrlError};
 pub use window_request::{FRAME_BODY_KEY, ResizeEdge, WindowFrame, WindowRequest};

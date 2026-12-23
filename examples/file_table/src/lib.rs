@@ -85,7 +85,7 @@ impl FileTable {
         }
     }
 
-    /// The listing the source gives, read on a background thread.
+    /// The listing the source gives, read on a background thread; a newer scan takes the place of one still running.
     pub fn scan_task(&self) -> Task<Msg> {
         let source = self.source.clone();
         Task::run(move || {
@@ -94,6 +94,7 @@ impl FileTable {
                 Source::Synthetic(count) => scan::synthetic(count),
             }))
         })
+        .named("scan")
     }
 
     fn entry(&self, row: usize) -> Option<&scan::Entry> {
