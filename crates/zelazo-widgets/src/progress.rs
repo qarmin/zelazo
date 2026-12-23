@@ -105,7 +105,8 @@ pub fn progress_bar<Msg>(key: &str, name: impl Into<String>, value: f32) -> Elem
 
 /// A gray box where content will be, `height` units high, with a band passing over it: put a few of them where
 /// the lines and pictures of a page appear once they are loaded, so nothing jumps when they do. It is only drawn; the
-/// box around them should be named for what is loading, for a reader of the tree. Like `spinner` the window's animator
+/// box around them should be named for what is loading, for a reader of the tree. It is never wider than what it is
+/// in; lines beside a picture need a column that may shrink (`min_size.width` 0). Like `spinner` the window's animator
 /// moves the band.
 pub fn skeleton<Msg>(key: &str, width: Dimension, height: f32) -> Element<Msg> {
     let band = Polyline::new(vec![[0.0, BAR_MID], [BAR_SEGMENT, BAR_MID]], height)
@@ -132,6 +133,12 @@ pub fn skeleton<Msg>(key: &str, width: Dimension, height: f32) -> Element<Msg> {
                 width,
                 height: Dimension::Px(height),
             },
+            max_size: Size {
+                width: Dimension::Percent(100.0),
+                height: Dimension::Auto,
+            },
+            // A picture beside wide lines keeps its shape, the lines are what gives way.
+            shrink: 0.0,
             overflow_x: Overflow::Clip,
             overflow_y: Overflow::Clip,
             ..LayoutStyle::default()

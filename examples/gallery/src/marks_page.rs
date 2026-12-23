@@ -227,7 +227,11 @@ fn loading(cx: &ViewCx) -> Element<Msg> {
             skeleton("loading-title", Dimension::Px(180.0), 16.0),
             skeleton("loading-text", Dimension::Px(320.0), 12.0),
         ],
-    );
+    )
+    .map_node(|mut node| {
+        node.layout.min_size.width = Dimension::Px(0.0);
+        node
+    });
     let card = row(
         cx,
         "loading",

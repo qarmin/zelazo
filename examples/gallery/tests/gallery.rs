@@ -362,3 +362,14 @@ fn every_text_of_the_light_and_dark_theme_can_be_read() {
         }
     }
 }
+
+#[test]
+fn boxes_for_content_still_loading_stay_in_a_narrow_window() {
+    let mut h = Harness::new(still()).size(380, 1500);
+    h.send(Msg::Page(11));
+    let room = h.rect("loading-box").unwrap();
+    let picture = h.rect("loading-picture").unwrap();
+    assert_eq!((picture.width, picture.height), (48.0, 48.0));
+    assert!(h.rect("loading-text").unwrap().right() <= room.right());
+    h.assert_clean();
+}
