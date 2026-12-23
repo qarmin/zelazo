@@ -115,3 +115,7 @@ Also open: crate names, editor scope (wrapping, bidi), verifying whether the GPU
 ### Devices
 
 17. **Device window** (`WindowMode::fullscreen`, `borderless`, touch): not yet tried on Weston with a real touch screen.
+
+### Widgets
+
+91. **Stock words of the widgets in a translated application**: some widgets carry English words of their own. Today five of them take the words from the application (`chord_field_labeled`, `command_palette_labeled`, `dialog_buttons_labeled`, `find_bar_labeled`, `text_menu_labeled`), the others are fixed: the months and weekdays of the date picker with "Previous month" and "Next month", "Sorted ascending" and "Sorted descending" of a table header, "Close ..." of a tab and of a docked panel, "Close" of a snackbar, "Minimize", "Restore" and "Close" of a window frame, "Collapse" and "Close" of a floating window, "Suggestions" of a completion list. Most of these only a screen reader hears, the months everybody sees. Others: the widgets of Slint 1.19 write their texts as `@tr("...")`, so the application's catalog translates them; Qt loads a catalog of its own words (`qtbase_<language>`) into the application. Recommendation: one `WidgetWords` table with English defaults that the application gives once (next to its theme, given again when the language changes) and every widget reads through `ViewCx`; the `*_labeled` variants stay as an override for one place. The alternative, a `*_labeled` variant for every widget, makes each call repeat the same words and leaves the forgotten ones in English.
