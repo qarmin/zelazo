@@ -9,7 +9,7 @@ pub trait ElementExt<Msg>: Sized {
 
     /// Every node of the element that hears the pointer painted as `shown`, wherever the pointer and the focus are: a
     /// page of widget states shows a whole widget hovered, pressed or focused beside the same widget at rest. Focused
-    /// poses only the nodes that can take the focus.
+    /// poses only the nodes that can take the focus, and a box round a field that shows the field's focus.
     #[must_use]
     fn shown_as(self, shown: Shown) -> Self;
 }
@@ -25,10 +25,15 @@ impl<Msg: 'static> ElementExt<Msg> for Element<Msg> {
 
     fn shown_as(self, shown: Shown) -> Self {
         fn pose(node: &mut Node, shown: Shown) {
-            let posed = match shown {
-                Shown::Focused => zelazo_behavior::is_focusable(node),
-                Shown::Hovered | Shown::Pressed => node.listens.interactive(),
-            };
+            let boxes = node
+                .forward_focus
+                .as_deref()
+                .is_some_and(|target| node.find(target).is_some());
+            let posed = boxes
+                || match shown {
+                    Shown::Focused => zelazo_behavior::is_focusable(node),
+                    Shown::Hovered | Shown::Pressed => node.listens.interactive(),
+                };
             if posed {
                 node.style = std::mem::take(&mut node.style).shown_as(shown);
             }

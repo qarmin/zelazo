@@ -75,7 +75,7 @@ pub(super) fn with_interaction<'s>(
     let (pointer_lights, border_only) = match source.role {
         Role::TextArea => (false, false),
         Role::TextInput | Role::ComboBox | Role::SpinButton => (true, true),
-        _ if target.is_some() => (true, true),
+        _ if target.is_some() || (shown.is_some() && source.forward_focus.is_some()) => (true, true),
         _ => (true, false),
     };
     let pointer = if !interactive || !pointer_lights {

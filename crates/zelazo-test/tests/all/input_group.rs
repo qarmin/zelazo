@@ -1,7 +1,7 @@
 //! A text field with a unit, a clear button and a limit of characters, its text at either side.
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
-use zelazo_ir::{TextAlign, WritingDirection};
+use zelazo_ir::{Shown, TextAlign, WritingDirection};
 use zelazo_scene::{Op, Part};
 use zelazo_test::{Harness, Selector};
 use zelazo_theme::Color;
@@ -209,7 +209,7 @@ fn text_longer_than_a_field_aligned_to_the_right_scrolls_with_its_caret() {
 }
 
 /// The colors the border and the focus ring of a node are drawn in.
-fn outline(h: &mut Harness<Form>, key: &str) -> (Option<Color>, Option<Color>) {
+fn outline<A: App>(h: &mut Harness<A>, key: &str) -> (Option<Color>, Option<Color>) {
     let (list, _) = h.display_list().expect("a frame");
     let color = |part: Part| {
         list.commands.iter().find_map(|command| match &command.op {
@@ -218,6 +218,49 @@ fn outline(h: &mut Harness<Form>, key: &str) -> (Option<Color>, Option<Color>) {
         })
     };
     (color(Part::Border), color(Part::Focus))
+}
+
+/// The price group at rest and in every state it can be posed in.
+struct Posed;
+
+impl App for Posed {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let group = |key: &str| {
+            input_group(cx, text_input(cx, key, "Price", "12").build().on_input(|_| ()))
+                .suffix("zl")
+                .build()
+        };
+        column(
+            cx,
+            "root",
+            Space::Md,
+            [
+                group("rest"),
+                group("hovered").shown_as(Shown::Hovered),
+                group("focused").shown_as(Shown::Focused),
+            ],
+        )
+    }
+}
+
+#[test]
+fn a_posed_group_looks_as_it_does_under_the_pointer_and_with_the_focus() {
+    let mut h = Harness::new(Posed).size(400, 300);
+    let [rest, hovered, focused] = ["rest-group", "hovered-group", "focused-group"].map(|key| outline(&mut h, key));
+    h.hover("rest").unwrap();
+    assert_ne!(rest, hovered);
+    assert_eq!(outline(&mut h, "rest-group"), hovered);
+    h.hover("root").unwrap();
+    h.key(Key::Tab).unwrap();
+    assert!(focused.1.is_some());
+    assert_eq!(outline(&mut h, "rest-group"), focused);
+    h.assert_clean();
 }
 
 #[test]
