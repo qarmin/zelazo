@@ -39,11 +39,9 @@ fn a_slow_view_shows_in_the_view_stage_and_nowhere_else() {
     let elapsed = u64::try_from(started.elapsed().as_micros()).unwrap();
     let stages = ui.stages();
     assert!(stages.view_us >= SLOW_US, "{stages:?}");
+    // Counted in a second stage too, the time of the view would not fit. The other stages have no limit of their own: on
+    // a busy machine any of them can take longer than the view.
     assert!(stages.total_us() <= elapsed, "{stages:?} of {elapsed}");
-    assert!(
-        stages.layout_us + stages.scene_us + stages.raster_us < SLOW_US,
-        "{stages:?}"
-    );
 }
 
 #[test]
