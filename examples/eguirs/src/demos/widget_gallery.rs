@@ -3,8 +3,9 @@ use zelazo_ir::{Align, Dimension, Effects, LayoutStyle, Size, Style, Track};
 use zelazo_theme::Color;
 use zelazo_widgets::{
     ColorButtonInput, ColorButtonState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState,
-    RangeInput, RangeState, button, checkbox, collapsing, color_button, column, drag_value, dropdown, grid, hyperlink, label, link,
-    muted, progress_bar, radio_group, range_slider, row_wrap, separator, slider, spinner, text_input, with_tooltip,
+    RangeInput, RangeState, button, checkbox, collapsing, color_button, column, drag_value, dropdown, grid, hyperlink,
+    label, link, muted, progress_bar, radio_group, range_slider, row_wrap, separator, slider, spinner, text_input,
+    with_tooltip,
 };
 
 const EGUI_URL: &str = "https://github.com/emilk/egui";
