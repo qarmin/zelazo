@@ -194,6 +194,9 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
             node.set_access_key(letter.to_string());
         }
         let state = &source.state;
+        if source.role == Role::MenuItem && state.checked.is_some() {
+            node.set_role(AccessRole::MenuItemCheckBox);
+        }
         match state.checked {
             Some(CheckState::On) => node.set_toggled(Toggled::True),
             Some(CheckState::Off) => node.set_toggled(Toggled::False),

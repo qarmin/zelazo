@@ -3,13 +3,14 @@ use std::sync::Arc;
 use zelazo_app::{Element, Handler, Key, Modifiers, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, ImageSource, Justify, Layer, LayoutStyle, NodeKey, Overflow, Position,
-    Role, Size, State, Style, WritingDirection,
+    Align, CheckState, Dimension, Edges, EventKind, FlexDirection, ImageSource, Justify, Layer, LayoutStyle, NodeKey,
+    Overflow, Position, Role, Size, State, Style, WritingDirection,
     tokens::{color, elevation, motion, radius},
 };
 
 use crate::{
     access_key::{plain_letter, position_of},
+    icons::{Glyph, blank, glyph},
     layout::separator,
     style::{boxed, colored, token},
 };
@@ -34,6 +35,9 @@ pub struct MenuItem {
     pub icon: Option<ImageSource>,
     /// The letter that picks it while its menu is open.
     pub access_key: Option<char>,
+    /// Whether what it turns on and off is on (a shown column, the key a list is sorted by); `None` for an item that
+    /// only does something.
+    pub checked: Option<bool>,
 }
 
 impl MenuItem {
@@ -47,6 +51,7 @@ impl MenuItem {
             children: Vec::new(),
             icon: None,
             access_key: None,
+            checked: None,
         }
     }
 
@@ -82,6 +87,14 @@ impl MenuItem {
     #[must_use]
     pub fn icon(mut self, source: impl Into<ImageSource>) -> Self {
         self.icon = Some(source.into());
+        self
+    }
+
+    /// Turns something on and off: a mark before the label while it is on, told to a screen reader too. The items of
+    /// the same menu keep an empty space of that size. Picking it only sends its message, the state is the application's.
+    #[must_use]
+    pub fn checked(mut self, on: bool) -> Self {
+        self.checked = Some(on);
         self
     }
 
@@ -268,7 +281,7 @@ pub(crate) fn panel<Msg: 'static>(
     decorate: &mut dyn FnMut(usize, &MenuItem, Element<Msg>) -> Element<Msg>,
 ) -> Element<Msg> {
     let veil = cx.theme().optional_color(&token(color::GHOST)).is_some();
-    let icon_column = items.iter().any(|item| item.icon.is_some());
+    let columns = LeadColumns::of(items);
     let rows = items.iter().enumerate().flat_map(|(index, item)| {
         let line = (item.divided && index > 0).then(|| {
             separator(NodeKey::formatted(format_args!("{}-{index}", keys.divider)).as_str()).map_node(|mut node| {
@@ -289,6 +302,7 @@ pub(crate) fn panel<Msg: 'static>(
             .named(item.label.clone())
             .state(State {
                 disabled: item.disabled,
+                checked: item.checked.map(CheckState::from),
                 ..State::default()
             })
             .layout(LayoutStyle {
@@ -305,7 +319,7 @@ pub(crate) fn panel<Msg: 'static>(
                 ..LayoutStyle::default()
             })
             .style(style)
-            .child(label_with_icon(cx, item_key.as_str(), item, icon_column))
+            .child(label_with_lead(cx, item_key.as_str(), item, columns))
             .with_children(item.shortcut.as_ref().map(|shortcut| {
                 Element::text(NodeKey::joined(item_key.as_str(), "-shortcut"), shortcut.clone())
                     .style(colored(None, Some(color::ON_SURFACE_MUTED)))
@@ -345,31 +359,55 @@ pub(crate) fn panel<Msg: 'static>(
     }
 }
 
-/// The label of an item, after its icon (or, when another item of the menu has one, after an empty space as large);
-/// the pair stays together at the start of the row.
-fn label_with_icon<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem, icon_column: bool) -> Element<Msg> {
+/// What stands before the labels of a menu, in every item when one of them has it.
+#[derive(Clone, Copy)]
+struct LeadColumns {
+    marks: bool,
+    icons: bool,
+}
+
+impl LeadColumns {
+    fn of(items: &[MenuItem]) -> Self {
+        Self {
+            marks: items.iter().any(|item| item.checked.is_some()),
+            icons: items.iter().any(|item| item.icon.is_some()),
+        }
+    }
+}
+
+/// The label of an item, after its mark and its icon (or, when another item of the menu has one, after an empty space as
+/// large); they stay together at the start of the row.
+fn label_with_lead<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem, columns: LeadColumns) -> Element<Msg> {
     let label = Element::text(NodeKey::joined(item_key, "-label"), item.label.clone());
-    let icon_layout = LayoutStyle {
-        size: Size {
-            width: Dimension::Px(ICON_SIZE),
-            height: Dimension::Px(ICON_SIZE),
-        },
-        shrink: 0.0,
-        ..LayoutStyle::default()
-    };
-    let icon = match &item.icon {
-        Some(source) => Element::image(NodeKey::joined(item_key, "-icon"), source.clone()),
-        None if icon_column => Element::container(NodeKey::joined(item_key, "-icon-space")),
-        None => return label,
-    };
-    Element::new(NodeKey::joined(item_key, "-lead"), Role::Group)
+    if !columns.marks && !columns.icons {
+        return label;
+    }
+    let part = |name: &str| NodeKey::joined(item_key, name);
+    let space = |name: &str| blank(part(name).as_str(), ICON_SIZE);
+    let mark = columns.marks.then(|| match item.checked {
+        Some(true) => glyph(part("-mark").as_str(), Glyph::Check, ICON_SIZE),
+        _ => space("-mark-space"),
+    });
+    let icon = columns.icons.then(|| match &item.icon {
+        Some(source) => Element::image(part("-icon"), source.clone()).layout(LayoutStyle {
+            size: Size {
+                width: Dimension::Px(ICON_SIZE),
+                height: Dimension::Px(ICON_SIZE),
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        }),
+        None => space("-icon-space"),
+    });
+    Element::new(part("-lead"), Role::Group)
         .layout(LayoutStyle {
             direction: cx.row_direction(),
             align_items: Align::Center,
             gap: cx.space(Space::Sm),
             ..LayoutStyle::default()
         })
-        .child(icon.layout(icon_layout))
+        .with_children(mark)
+        .with_children(icon)
         .child(label)
 }
 

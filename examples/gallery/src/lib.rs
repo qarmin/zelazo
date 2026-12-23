@@ -19,7 +19,7 @@ mod zoom_board;
 pub use cli::{USAGE, run, still};
 pub use data_page::Folder;
 use data_page::OPEN_FOLDER;
-use dock_page::{first_dock, menus};
+use dock_page::{first_dock, menus, pick_view};
 pub use feed::{Feed, FeedMsg};
 pub use grid_page::{GridInput, GridState};
 pub use marks_page::{MarkMsg, Marks};
@@ -364,8 +364,8 @@ impl App for Gallery {
             Msg::Country(input) => drop(self.country.apply(input, &self.countries)),
             Msg::Dock(input) => self.dock.apply(input),
             Msg::Menu(input) => {
-                if self.menu.apply(input, menus(true).len()) == Some((1, 0)) {
-                    self.dock = first_dock();
+                if let Some((1, item)) = self.menu.apply(input, menus(&self.dock).len()) {
+                    pick_view(&mut self.dock, item);
                 }
             }
             Msg::Zoom(input) => self.zoom.apply(input),

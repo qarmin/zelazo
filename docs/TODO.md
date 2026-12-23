@@ -56,7 +56,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 
 Reported by mykrut (its `docs/EXTERNAL_DEPS.md`, where the workarounds are described), each still so in the code of 2026-12-23:
 
-- `MenuItem` has no checked state (a menu of shown columns or of sort keys): the mark, and `checked` for a screen reader.
 - `virtual_grid` always shares the width of the row among its cells; a file manager wants cells of a fixed width with the number of columns from the width.
 - Drag and drop inside the window has only the side of the source: no enter, leave and drop events with a payload on the node under the pointer, and no picture that follows the pointer. An application finds the target by geometry or by `on_hover`.
 - A list that scrolls only sideways ignores a vertical wheel, and `wheel_zooms`, which would leave the wheel to the application, turns it into a `Pinch`; a view that scrolls sideways by the wheel and zooms by Ctrl and the wheel cannot be made.

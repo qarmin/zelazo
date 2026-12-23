@@ -7,8 +7,9 @@ use zelazo_ir::WindowId;
 use zelazo_shell::access::{NumberStep, node_id, set_value, step, tree_update};
 use zelazo_test::Harness;
 use zelazo_widgets::{
-    ComboInput, ComboOptions, ComboState, ElementExt, NumberInput, NumberSpec, NumberState, SpinBoxState, SpinInput,
-    button, checkbox, column, combo_box, drag_value, slider, spin_box, text_input, with_tooltip,
+    ComboInput, ComboOptions, ComboState, ElementExt, MenuItem, NumberInput, NumberSpec, NumberState, SpinBoxState,
+    SpinInput, button, checkbox, column, combo_box, context_menu, drag_value, slider, spin_box, text_input,
+    with_tooltip,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +53,42 @@ impl App for Form {
             [button(cx, "apply", "Apply").on_press(Msg::Save)],
         )
     }
+}
+
+struct Columns;
+
+impl App for Columns {
+    type Msg = usize;
+
+    fn update(&mut self, _: usize) -> Task<usize> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<usize> {
+        let items = [
+            MenuItem::new("Size").checked(true),
+            MenuItem::new("Date").checked(false),
+            MenuItem::new("Reset"),
+        ];
+        Element::container("root").child(context_menu(cx, "menu", (0.0, 0.0), items, |index| index, 99))
+    }
+}
+
+#[test]
+fn a_menu_item_that_switches_something_says_whether_it_is_on() {
+    let mut h = Harness::new(Columns).size(400, 300);
+    let said = ["menu-item-0", "menu-item-1", "menu-item-2"].map(|key| {
+        let node = reader_node(&mut h, key);
+        (node.role(), node.toggled())
+    });
+    assert_eq!(
+        said,
+        [
+            (Role::MenuItemCheckBox, Some(Toggled::True)),
+            (Role::MenuItemCheckBox, Some(Toggled::False)),
+            (Role::MenuItem, None),
+        ]
+    );
 }
 
 const TOOLS: WindowId = WindowId(1);
@@ -175,7 +212,7 @@ impl App for Volume {
     }
 }
 
-fn reader_node(h: &mut Harness<Volume>, key: &str) -> accesskit::Node {
+fn reader_node<A: App>(h: &mut Harness<A>, key: &str) -> accesskit::Node {
     let (update, _) = tree_update(&h.tree().expect("a tree"), "Volume");
     let id = node_id(&key.into());
     let found = update.nodes.into_iter().find(|(node, _)| *node == id);

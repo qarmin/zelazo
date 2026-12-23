@@ -1,5 +1,6 @@
 use zelazo_app::{HTML_MIME, Key, Modifiers};
 use zelazo_example_gallery::{Gallery, Msg, PAGES, run, still};
+use zelazo_ir::CheckState;
 use zelazo_test::{DesignLint, DesignRules, Harness, Selector};
 use zelazo_theme::Theme;
 use zelazo_widgets::{DockNode, PALETTE};
@@ -106,6 +107,26 @@ fn a_dock_divider_with_the_focus_moves_by_the_arrow_keys() {
     assert!((fraction(&h) - 0.25).abs() < 1e-3, "{}", fraction(&h));
     h.key(Key::End).unwrap();
     assert_eq!(fraction(&h), 0.9, "as far as the dock lets a split go");
+}
+
+#[test]
+fn the_view_menu_shows_which_panels_of_the_dock_are_open_and_switches_them() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.send(Msg::Page(5));
+    let notes = "menu-1-menu-item-3";
+    let checked = |h: &Harness<Gallery>| {
+        h.runtime()
+            .node()
+            .find(&notes.into())
+            .and_then(|item| item.state.checked)
+    };
+    for (before, after) in [(CheckState::On, CheckState::Off), (CheckState::Off, CheckState::On)] {
+        h.click("menu-1").unwrap();
+        assert_eq!(checked(&h), Some(before));
+        h.click(notes).unwrap();
+        assert_eq!(h.app().dock.contains("notes"), after == CheckState::On);
+    }
+    h.assert_clean();
 }
 
 #[test]

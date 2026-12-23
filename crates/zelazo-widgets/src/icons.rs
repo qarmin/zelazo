@@ -17,6 +17,7 @@ pub(crate) enum Glyph {
     Restore,
     /// Three short lines, one under another: takes hold of a row to move it.
     Grip,
+    Check,
 }
 
 const STROKE_RATIO: f32 = 0.12;
@@ -41,6 +42,7 @@ impl Glyph {
                 &[[0.2, 0.5], [0.8, 0.5]],
                 &[[0.2, 0.72], [0.8, 0.72]],
             ],
+            Self::Check => &[&[[0.2, 0.52], [0.42, 0.74], [0.8, 0.28]]],
         }
     }
 }

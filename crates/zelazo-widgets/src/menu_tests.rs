@@ -59,3 +59,33 @@ fn a_destructive_item_marks_its_node() {
     assert!(!node("m-item-0").destructive);
     assert!(node("m-item-1").destructive);
 }
+
+#[test]
+fn a_checked_item_has_a_mark_and_the_labels_of_the_others_stand_under_its_label() {
+    let cx = ViewCx::default();
+    let items = [
+        MenuItem::new("Size").checked(true),
+        MenuItem::new("Date").checked(false),
+        MenuItem::new("Reset").icon("reset"),
+    ];
+    let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
+    assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+    let lead = |index: usize| -> Vec<String> {
+        let lead = built.node.find(&NodeKey::new(format!("m-item-{index}-lead"))).unwrap();
+        lead.children
+            .iter()
+            .map(|part| part.key.as_str().replace(&format!("m-item-{index}"), ""))
+            .collect()
+    };
+    assert_eq!(lead(0), ["-mark", "-icon-space", "-label"]);
+    assert_eq!(lead(1), ["-mark-space", "-icon-space", "-label"]);
+    assert_eq!(lead(2), ["-mark-space", "-icon", "-label"]);
+    let checked = |index: usize| {
+        let item = built.node.find(&NodeKey::new(format!("m-item-{index}"))).unwrap();
+        item.state.checked
+    };
+    assert_eq!(
+        [checked(0), checked(1), checked(2)],
+        [Some(CheckState::On), Some(CheckState::Off), None]
+    );
+}
