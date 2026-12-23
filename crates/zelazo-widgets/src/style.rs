@@ -1,4 +1,4 @@
-use zelazo_ir::{Dimension, Size, Style, Token};
+use zelazo_ir::{Dimension, Size, State, Style, Token};
 
 /// The side of the checkbox and radio mark the drawn check and dot are designed for; another size scales them.
 pub(crate) const STOCK_MARK: f32 = 18.0;
@@ -11,6 +11,14 @@ pub fn px(width: f32, height: f32) -> Size<Dimension> {
     Size {
         width: Dimension::Px(width),
         height: Dimension::Px(height),
+    }
+}
+
+/// What a button that shows and hides something says about it.
+pub fn expanded(open: bool) -> State {
+    State {
+        expanded: Some(open),
+        ..State::default()
     }
 }
 

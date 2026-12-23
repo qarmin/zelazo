@@ -85,7 +85,10 @@ pub use dropdown::{DropdownInput, DropdownState, dropdown};
 pub use editor_input::{EditorInput, EditorOutcome, apply_input, apply_key, apply_read_only_input, handles_key};
 pub use ext::ElementExt;
 pub use field_look::FieldLook;
-pub use floating::{FloatingWindow, FloatingWindows, TITLE_HEIGHT, WindowInput, WindowOptions, floating_windows};
+pub use floating::{
+    FloatingWindow, FloatingWindows, TITLE_HEIGHT, WindowAnchor, WindowCorner, WindowDrag, WindowEdge, WindowInput,
+    WindowOptions, floating_windows,
+};
 pub use input_group::{InputGroup, input_group};
 pub use layout::{card, column, grid, group_box, row, row_wrap, separator, spacer};
 pub use list::{SelectList, select_list};

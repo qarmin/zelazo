@@ -97,9 +97,10 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | tree | `tree_view` | basic; `egui_ltreeview` | must write | stock | stock |
 | table | `table` (resizable, sortable) | `egui_extras::TableBuilder`, virtualized | stock, fixed widths, not virtualized | `DataTable`, virtualized | `Table`, not virtual at 1M without a patch |
 | virtual list | `virtual_list`, `virtual_grid` | `show_rows` | must write (about 200 lines) | `List`, `uniform_list` | `virtual_rows` |
+| collapsible section | `collapsing` (animated; the application keeps which are open) | `CollapsingHeader` (animated, remembers itself) | must write | stock | `Accordion`, `Collapsible` |
 | split pane | `split_view` | partial (panels) | `pane_grid` | stock | `SplitView` (2-3 panes) |
 | dock | `dock` (undock to a window, serializable layout) | `egui_tiles`; `egui_dock` did not build on 0.37 | partial (`pane_grid`) | stock (`DockArea`) | missing |
-| dialog, popup, toasts | `dialog`, `snackbar`, `drawer`, `floating_windows` | `Modal`, `Window`, `Popup` | must write; overlays | stock | stock |
+| dialog, popup, toasts | `dialog`, `snackbar`, `drawer`, `floating_windows` (moved, resized by every edge and corner, collapsed, raised, anchored to a corner) | `Modal`, `Window`, `Popup` | must write; overlays | stock | stock |
 | date, time, colour picker | `date_picker`, `time_picker`, `color_picker` | date (`egui_extras`), colour | third-party | stock | missing |
 | charts | `line_chart`, `bar_chart` | `egui_plot` (third-party) | `canvas` or third-party | stock (line, bar, area, pie, ...) | missing |
 | progress, spinner | `progress_bar`, `indeterminate_bar`, `spinner` | stock; the spinner repaints forever | stock bar; spinner must write | stock | stock |

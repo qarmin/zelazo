@@ -23,7 +23,9 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 | `egui_extras::Table`, `TableBuilder` | `table` with `TableState`, or a hand-made one on `virtual_list` |
 | `egui_plot` | `line_chart`, `bar_chart`, `Polyline` |
 | `egui_dock`, `egui_tiles` | `dock` with `DockState`, `split_view` |
-| `Window`, `Modal`, `Area` with `Order`, `popup_below_widget`, `ComboBox` popup | `dialog`, `dialog_with_width`, `context_menu`, `dropdown`; a node on a `Layer` (`Popup`, `Modal`, `Keyboard`, `Tooltip`, `Drag`) with `on_press_outside`; order is layer, then document order, and a click never raises anything |
+| `Window` with `resizable`, `collapsible`, `anchor` | `floating_windows` with `WindowsState` and `WindowOptions` (`anchor: Some(WindowAnchor { corner, margin })`) |
+| `CollapsingHeader` | `collapsing(cx, key, title, open, toggle, body)`; the application keeps `open` |
+| `Modal`, `Area` with `Order`, `popup_below_widget`, `ComboBox` popup | `dialog`, `dialog_with_width`, `context_menu`, `dropdown`; a node on a `Layer` (`Popup`, `Modal`, `Keyboard`, `Tooltip`, `Drag`) with `on_press_outside`; order is layer, then document order, and a click never raises anything |
 | `Response::hovered`, `drag_delta`, `interact(Sense)` | `on_hover`, `on_drag`, `on_drop`, `on_pointer_down`, `on_pointer_up`, `on_hold`, `on_double_press`, `on_context_menu`, `on_middle_press`, `on_nav_press`, `on_slide`, `on_pinch` on any node; hover and pressed colors are the `-hover` and `-pressed` variants of theme tokens |
 | `ctx.input(\|i\| i.key_pressed(..))`, `consume_shortcut` | `on_key`, `on_shortcut` (heard before the focused node), `on_key_up`, `on_text`; `Task::press_key`, `Task::type_text`, `Task::focus(key)`, `Task::blur` to drive it from `update` |
 | `Visuals`, `Style`, `set_visuals`, `FontDefinitions` | A theme (TOML, `extends = "dark"`, tokens `color.x`, `-hover`, `-pressed`, `-disabled`, `-selected`, `[space]`, `[radius]`, `[type.*]`), `Task::set_theme`, `Task::follow_system_theme`; fonts are bundled Noto Sans and JetBrains Mono plus `TextEngine::add_font` and the `system-fonts` feature for fallback |
