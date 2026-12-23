@@ -177,7 +177,7 @@ impl Animator {
             crate::spin::turn_lines(list, now_ms)
         };
         let fading = self.recolor(list, motions, now_ms, scrolled);
-        let moving = self.moves.apply(list, now_ms, self.frames == 1, moved);
+        let moving = self.moves.apply(list, now_ms, self.frames == 1, moved, scrolled);
         let swinging = self.angles.apply(list, motions, now_ms, layers);
         turning.into_iter().chain(fading).chain(moving).chain(swinging).min()
     }

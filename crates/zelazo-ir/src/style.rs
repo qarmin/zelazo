@@ -166,7 +166,7 @@ impl Style {
 
     /// With a motion of its own, the node goes from where it was laid out to where it is now, growing or shrinking
     /// from its old size, instead of jumping there: a label that moves into another box (a shared element). Its key
-    /// must stay the same.
+    /// must stay the same. Scrolled with the box it is in, it goes along at once.
     #[must_use]
     pub fn travels(mut self) -> Self {
         self.effects.travels = true;

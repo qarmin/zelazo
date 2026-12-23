@@ -2,7 +2,8 @@
 //! once when it is scrolled out, where one that comes or goes fades.
 
 use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Node, Overflow, Role, Size, tokens::motion};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Node, Overflow, Role, Size, Style, tokens::motion};
+use zelazo_scene::Op;
 use zelazo_test::Harness;
 use zelazo_widgets::{label, virtual_list};
 
@@ -134,4 +135,64 @@ fn a_row_pushed_out_of_sight_by_the_layout_does_not_fade_where_it_was() {
         (0..10).collect::<Vec<_>>(),
         "row 10 went below the edge"
     );
+}
+
+/// A box that grows as it appears, far down a page.
+struct Growing;
+
+impl App for Growing {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let sized = |height: f32| LayoutStyle {
+            direction: FlexDirection::Column,
+            size: Size {
+                width: Dimension::Px(100.0),
+                height: Dimension::Px(height),
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        };
+        let style = Style {
+            fill: Some("#ff0000".into()),
+            ..Style::default()
+        }
+        .enter_scale(0.5);
+        Element::container("page")
+            .role(Role::ScrollView)
+            .layout(LayoutStyle {
+                overflow_y: Overflow::Scroll,
+                ..sized(200.0)
+            })
+            .child(Element::container("space").layout(sized(300.0)))
+            .child(
+                Element::container("box")
+                    .layout(sized(100.0))
+                    .style(style)
+                    .map_node(with_motion),
+            )
+    }
+}
+
+#[test]
+fn a_box_scrolled_into_sight_has_appeared_before() {
+    let mut h = Harness::new(Growing).size(200, 200);
+    h.display_list().unwrap();
+    h.scroll("page", 0.0, 200.0).unwrap();
+    let (list, _) = h.display_list().unwrap();
+    let drawn = list
+        .commands
+        .iter()
+        .find(|command| command.key.as_str() == "box")
+        .unwrap();
+    let width = match drawn.op {
+        Op::Fill { rect, .. } => rect.width,
+        _ => panic!("a fill"),
+    };
+    assert_eq!(width, 100.0, "the size it has");
+    assert_eq!(h.next_animation_ms(), None);
 }

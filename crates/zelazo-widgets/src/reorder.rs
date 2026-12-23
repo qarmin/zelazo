@@ -209,7 +209,7 @@ fn shown_row<Msg: Clone + Send + Sync + 'static>(
             style.effects.elevation = Some(token(elevation::HIGH));
             element.layer(Layer::Drag)
         }
-        // Only while the order changes under the pointer: a row must not glide when the list is scrolled.
+        // Only while the order changes under the pointer: a list changed by anything else shows it at once.
         None if state.is_dragging() => {
             style.effects.motion = Some(token(motion::QUICK));
             style = style.travels();

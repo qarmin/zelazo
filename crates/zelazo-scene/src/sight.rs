@@ -26,8 +26,8 @@ impl Offsets {
         let mut scrolled = Vec::new();
         for node in layout.scrolling() {
             let offset = (node.scroll.width, node.scroll.height);
-            if before.get(&node.key).is_some_and(|before| *before != offset) {
-                scrolled.push(node.index);
+            if let Some(before) = before.get(&node.key).filter(|before| **before != offset) {
+                scrolled.push((node.index, (before.0 - offset.0, before.1 - offset.1)));
             }
             self.0.insert(node.key.clone(), offset);
         }
@@ -43,23 +43,33 @@ impl Offsets {
 pub(crate) struct Scrolled<'a> {
     layout: &'a Layout,
     scale: f32,
-    nodes: Vec<usize>,
+    /// By index in the layout, with how far their content moved.
+    nodes: Vec<(usize, (f32, f32))>,
 }
 
 impl Scrolled<'_> {
     /// A part of `key`, not drawn before, is in a box that was scrolled.
     pub(crate) fn brought(&self, key: &NodeKey) -> bool {
-        if self.nodes.is_empty() {
-            return false;
-        }
-        let mut at = self.layout.get(key);
-        while let Some(node) = at {
-            if self.nodes.contains(&node.index) {
-                return true;
-            }
-            at = node.parent.and_then(|parent| self.layout.at(parent));
-        }
-        false
+        self.around(key).next().is_some()
+    }
+
+    /// How far scrolling moved `key` in the list since the last frame.
+    pub(crate) fn moved(&self, key: &NodeKey) -> (f32, f32) {
+        self.around(key).fold((0.0, 0.0), |(x, y), (dx, dy)| {
+            (x + dx * self.scale, y + dy * self.scale)
+        })
+    }
+
+    /// How far the content of each scrolled box around `key` moved.
+    fn around(&self, key: &NodeKey) -> impl Iterator<Item = (f32, f32)> {
+        let first = if self.nodes.is_empty() {
+            None
+        } else {
+            self.layout.get(key)
+        };
+        let up = std::iter::successors(first, |node| node.parent.and_then(|parent| self.layout.at(parent)));
+        up.filter_map(|node| self.nodes.iter().find(|(index, _)| *index == node.index))
+            .map(|(_, moved)| *moved)
     }
 
     /// `gone`, drawn in the last frame and not in this one, is out of sight now or was clipped by a box that was
@@ -68,7 +78,7 @@ impl Scrolled<'_> {
         let hidden = |node: &NodeLayout| node.visible && node.visible_rect().is_none();
         self.layout.get(&gone.key).is_some_and(hidden)
             || gone.clip.is_some_and(|clip| {
-                let mut boxes = self.nodes.iter().filter_map(|index| self.layout.at(*index));
+                let mut boxes = self.nodes.iter().filter_map(|(index, _)| self.layout.at(*index));
                 boxes.any(|node| self.clips_to(node, clip))
             })
     }
