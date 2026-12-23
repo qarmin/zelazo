@@ -9,6 +9,7 @@ mod aspect;
 mod backdrop;
 mod border_gap;
 mod border_sides;
+mod borrowed_focus;
 mod button_align;
 mod caret_color;
 mod chart;

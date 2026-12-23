@@ -456,7 +456,10 @@ impl HarnessCore {
         if let Some(target) = self.pointer_focus(key) {
             self.runtime.focus_by_pointer(&target)?;
         } else if !self.runtime.node().find(key).is_some_and(|node| node.keeps_focus) {
-            self.runtime.blur();
+            match self.covering_modal() {
+                Some(modal) => self.runtime.lend_focus(&modal),
+                None => self.runtime.blur(),
+            }
         }
         Ok(())
     }

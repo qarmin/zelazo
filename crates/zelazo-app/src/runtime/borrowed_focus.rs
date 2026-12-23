@@ -28,9 +28,28 @@ impl<A: App> Runtime<A> {
         });
     }
 
-    /// The node with the focus is gone from the view, maybe with several that borrowed it (a menu over a dialog).
+    /// The open `modal` covers the node with the focus and has none to give it to: nothing has it until the modal closes.
+    pub fn lend_focus(&mut self, modal: &NodeKey) {
+        let (lender, visible) = (self.ui.focus.clone(), self.ui.focus_visible);
+        self.blur();
+        if let Some(key) = lender {
+            self.ui.borrowed.push(Borrowed {
+                key,
+                visible,
+                by: modal.clone(),
+                menu: false,
+            });
+        }
+    }
+
+    /// Nothing has the focus: if the menu or modal that borrowed it closed, maybe with others over it, it goes back. While
+    /// that one is still open (a part of it left or was disabled) the focus never goes behind it.
     pub(super) fn give_focus_back(&mut self) {
-        while let Some(before) = self.ui.borrowed.pop() {
+        while let Some(before) = self
+            .ui
+            .borrowed
+            .pop_if(|borrowed| self.built.node.find(&borrowed.by).is_none())
+        {
             if self.built.node.find(&before.key).is_none() {
                 continue;
             }

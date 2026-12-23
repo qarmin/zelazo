@@ -34,6 +34,7 @@ pub trait Driven {
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn focus_by_pointer(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn blur(&mut self);
+    fn lend_focus(&mut self, modal: &NodeKey);
     fn wants_window_picture(&self) -> bool;
     fn give_window_picture(&mut self, picture: &WindowPicture) -> usize;
     fn refresh(&mut self);
@@ -141,6 +142,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn blur(&mut self) {
         Self::blur(self);
+    }
+
+    fn lend_focus(&mut self, modal: &NodeKey) {
+        Self::lend_focus(self, modal);
     }
 
     fn wants_window_picture(&self) -> bool {

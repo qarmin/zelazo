@@ -186,7 +186,6 @@ pub struct HarnessCore {
     pub(crate) panes: Vec<crate::windows::Pane>,
     pub(crate) key_presses: crate::key_up::KeyPresses,
     pub(crate) text_history: crate::undo::TextHistory,
-    pub(crate) opener: Option<crate::modal_focus::Opener>,
 }
 
 impl HarnessCore {
@@ -249,7 +248,6 @@ impl HarnessCore {
             panes: Vec::new(),
             key_presses: crate::key_up::KeyPresses::default(),
             text_history: crate::undo::TextHistory::default(),
-            opener: None,
         }
     }
 
