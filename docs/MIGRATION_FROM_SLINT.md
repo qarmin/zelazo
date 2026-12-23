@@ -64,7 +64,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | Slint | zelazo (`zelazo-widgets`) |
 |---|---|
 | `Button` (primary, enabled) | `button(cx, key, label).primary().disabled(b).on_press(msg)`; `.icon_only(icon)`, `.with_icon(icon)`; kinds `primary`, `secondary`, `ghost`, `danger` |
-| `CheckBox`, `Switch` | `checkbox(cx, key, label, checked).on_toggle(f)`, `switch(..)` |
+| `CheckBox`, `Switch` | `checkbox(cx, key, label, checked).on_toggle(f)` (`checked` also takes `CheckState::Mixed`), `switch(..)` |
 | `ComboBox` | `dropdown(cx, key, name, &options, DropdownState, width, on_input)`, or `combo_box` where a long list is searched by typing; Krokiet draws its own `widgets/src/combo.rs` to match Slint |
 | `LineEdit`, `TextEdit` | `text_input(cx, key, name, value).placeholder(..).build().on_input(f)` (at least `width_chars(20)` wide), `text_area` |
 | `SpinBox`, `Slider` | `spin_box` (whole numbers), `drag_value` (fractional ones too), `slider(key, name, value, range)` (`.vertical(height)` for `orientation: vertical`), `range_slider` for two values |

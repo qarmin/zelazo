@@ -11,6 +11,27 @@ pub enum CheckState {
     Mixed,
 }
 
+impl CheckState {
+    /// The state of a check box over several others: on when all are, mixed when only some are.
+    pub fn of_all(items: impl IntoIterator<Item = bool>) -> Self {
+        let mut items = items.into_iter();
+        let Some(first) = items.next() else {
+            return Self::Off;
+        };
+        if items.all(|item| item == first) {
+            first.into()
+        } else {
+            Self::Mixed
+        }
+    }
+}
+
+impl From<bool> for CheckState {
+    fn from(on: bool) -> Self {
+        if on { Self::On } else { Self::Off }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]

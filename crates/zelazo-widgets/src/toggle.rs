@@ -16,6 +16,8 @@ const SWITCH_RING_PADDING: f32 = 1.0;
 const CHECK_WIDTH: f32 = 2.0;
 /// The Material 3 check mark in a `STOCK_MARK` box: the center lines of its short and long stroke.
 const CHECK_STROKES: [[[f32; 2]; 2]; 2] = [[[3.707, 9.293], [7.707, 13.293]], [[6.293, 13.293], [14.293, 5.293]]];
+/// The bar of a mixed check box, in the same box.
+const MIXED_STROKE: [[f32; 2]; 2] = [[4.0, 9.0], [14.0, 9.0]];
 const CHECK_MARK_SUFFIX: &str = "-mark";
 
 pub(crate) fn row_layout(cx: &ViewCx) -> LayoutStyle {
@@ -32,9 +34,9 @@ pub(crate) fn label_of<Msg>(key: &str, text: &str) -> Element<Msg> {
     Element::text(NodeKey::joined(key, "-label"), text.to_owned())
 }
 
-fn check_state(on: bool) -> State {
+fn check_state(checked: CheckState) -> State {
     State {
-        checked: Some(if on { CheckState::On } else { CheckState::Off }),
+        checked: Some(checked),
         ..State::default()
     }
 }
@@ -48,16 +50,23 @@ pub struct Checkbox<'a> {
     cx: &'a ViewCx,
     key: &'a str,
     label: String,
-    checked: bool,
+    checked: CheckState,
     disabled: bool,
 }
 
-pub fn checkbox<'a>(cx: &'a ViewCx, key: &'a str, label: impl Into<String>, checked: bool) -> Checkbox<'a> {
+/// A check box: on, off, or [`CheckState::Mixed`] for one over several others of which only some are on
+/// ([`CheckState::of_all`]).
+pub fn checkbox<'a>(
+    cx: &'a ViewCx,
+    key: &'a str,
+    label: impl Into<String>,
+    checked: impl Into<CheckState>,
+) -> Checkbox<'a> {
     Checkbox {
         cx,
         key,
         label: label.into(),
-        checked,
+        checked: checked.into(),
         disabled: false,
     }
 }
@@ -70,7 +79,8 @@ impl Checkbox<'_> {
     }
 
     pub fn build<Msg>(self) -> Element<Msg> {
-        let (fill, border, mark) = match (self.checked, self.disabled) {
+        let marked = self.checked != CheckState::Off;
+        let (fill, border, mark) = match (marked, self.disabled) {
             (true, false) => (color::ACCENT, color::ACCENT, color::ON_ACCENT),
             (false, false) => (color::SURFACE, color::BORDER, color::ON_ACCENT),
             (true, true) => (color::BORDER, color::BORDER, color::ON_SURFACE_MUTED),
@@ -87,8 +97,15 @@ impl Checkbox<'_> {
                 ..LayoutStyle::default()
             })
             .style(boxed(fill, Some(border), radius::SM).part());
-        if self.checked {
-            let strokes = CHECK_STROKES.map(|ends| ends.map(|[x, y]| [x * scale, y * scale]).to_vec());
+        if marked {
+            let strokes: &[[[f32; 2]; 2]] = if self.checked == CheckState::Mixed {
+                &[MIXED_STROKE]
+            } else {
+                &CHECK_STROKES
+            };
+            let strokes = strokes
+                .iter()
+                .map(|ends| ends.map(|[x, y]| [x * scale, y * scale]).to_vec());
             mark_box = mark_box.child(
                 Element::line(
                     NodeKey::joined(self.key, CHECK_MARK_SUFFIX),
@@ -120,9 +137,9 @@ impl Checkbox<'_> {
             .with_children([mark_box, label])
     }
 
-    /// Finishes the checkbox; `map` receives the value it should have after the press.
+    /// Finishes the checkbox; `map` receives the value it should have after the press, which turns a mixed one on.
     pub fn on_toggle<Msg: 'static>(self, map: impl Fn(bool) -> Msg + Send + Sync + 'static) -> Element<Msg> {
-        let current = self.checked;
+        let current = self.checked == CheckState::On;
         self.build().on_event(toggle_handler(current, map), EventKind::Press)
     }
 }
@@ -186,7 +203,7 @@ impl Switch<'_> {
             .named(self.label)
             .state(State {
                 disabled: self.disabled,
-                ..check_state(self.on)
+                ..check_state(self.on.into())
             })
             .layout(LayoutStyle {
                 padding: Edges::symmetric(SWITCH_RING_PADDING, RING_PADDING.1),
@@ -233,6 +250,20 @@ mod tests {
         assert!(
             on.node.find(&NodeKey::new("flag-mark")).is_some() && off.node.find(&NodeKey::new("flag-mark")).is_none()
         );
+    }
+
+    #[test]
+    fn a_check_box_over_others_is_mixed_while_they_differ_and_a_press_turns_all_on() {
+        let cx = ViewCx::default();
+        let over = |items: &[bool]| CheckState::of_all(items.iter().copied());
+        assert_eq!(over(&[]), CheckState::Off);
+        assert_eq!(over(&[false, false]), CheckState::Off);
+        assert_eq!(over(&[true, true]), CheckState::On);
+        assert_eq!(over(&[false, true]), CheckState::Mixed);
+        let mixed = built(checkbox(&cx, "all", "All", over(&[true, false])).on_toggle(|value| value));
+        assert_eq!(mixed.node.state.checked, Some(CheckState::Mixed));
+        assert_eq!(press(&mixed, "all"), Some(true));
+        assert!(mixed.node.find(&NodeKey::new("all-mark")).is_some());
     }
 
     #[test]

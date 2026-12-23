@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use zelazo_app::{Element, Space, Task, ViewCx};
 use zelazo_ir::{
-    Edges, LayoutStyle, Style, TextOverflow,
+    CheckState, Edges, LayoutStyle, Style, TextOverflow,
     tokens::{color, radius},
 };
 use zelazo_widgets::{ElementExt, button, checkbox, collapsing, column, label, muted, row_wrap, slider, text_input};
@@ -298,7 +298,7 @@ impl State {
                 ],
             ),
             Section::Checkboxes => {
-                let all = self.checklist.iter().all(|item| *item);
+                let all = CheckState::of_all(self.checklist);
                 let items = self.checklist.iter().enumerate().map(|(index, &checked)| {
                     checkbox(
                         cx,

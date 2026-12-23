@@ -2,7 +2,7 @@
 //! shows a state nobody would otherwise look at. Nothing here changes: the page is a picture of states.
 
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::{Align, Dimension, LayoutStyle, Shown, Size};
+use zelazo_ir::{Align, CheckState, Dimension, LayoutStyle, Shown, Size};
 use zelazo_theme::Color;
 use zelazo_widgets::{
     ButtonKind, ColorPickerState, ComboOptions, ComboState, Date, DropdownState, ElementExt, NumberInput, NumberSpec,
@@ -52,7 +52,7 @@ impl State {
 #[derive(Clone, Copy)]
 enum Control {
     Button(ButtonKind),
-    Checkbox(bool),
+    Checkbox(CheckState),
     Switch(bool),
     Radio(bool),
     Spin,
@@ -81,13 +81,14 @@ impl Control {
 
 type Row = (&'static str, &'static str, Control);
 
-const ROWS: [Row; 15] = [
+const ROWS: [Row; 16] = [
     ("primary", "Primary button", Control::Button(ButtonKind::Primary)),
     ("secondary", "Secondary button", Control::Button(ButtonKind::Secondary)),
     ("ghost", "Ghost button", Control::Button(ButtonKind::Ghost)),
     ("danger", "Danger button", Control::Button(ButtonKind::Danger)),
-    ("unchecked", "Checkbox", Control::Checkbox(false)),
-    ("checked", "Checkbox, on", Control::Checkbox(true)),
+    ("unchecked", "Checkbox", Control::Checkbox(CheckState::Off)),
+    ("checked", "Checkbox, on", Control::Checkbox(CheckState::On)),
+    ("mixed", "Checkbox, mixed", Control::Checkbox(CheckState::Mixed)),
     ("off", "Switch", Control::Switch(false)),
     ("on", "Switch, on", Control::Switch(true)),
     ("radio", "Radio button", Control::Radio(false)),
