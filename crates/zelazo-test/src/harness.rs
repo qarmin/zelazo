@@ -16,6 +16,8 @@ use crate::{
     error::HarnessError, selector::Selector, tree::DamageKind, video::HarnessAssets, window_stats::WindowStats,
 };
 
+mod settings;
+
 /// One text engine for every harness of the process: the embedded fonts are registered once and shaped text is cached
 /// across tests. Shaping does not depend on what is cached, so sharing cannot change a pixel.
 pub(crate) static SHARED_TEXT: LazyLock<SharedText> = LazyLock::new(SharedText::new);
@@ -251,127 +253,6 @@ impl HarnessCore {
         }
     }
 
-    #[must_use]
-    pub fn size(mut self, width: u32, height: u32) -> Self {
-        (self.width, self.height) = (width, height);
-        self.dirty = true;
-        self
-    }
-
-    /// Changes the window size of a running application; the next frame is painted from scratch.
-    pub fn resize(&mut self, width: u32, height: u32) {
-        if (self.width, self.height) != (width, height) {
-            (self.width, self.height) = (width, height);
-            self.rendered = None;
-            self.dirty = true;
-        }
-    }
-
-    /// Tells the application that its window gained or lost the keyboard focus (`App::window_focused`).
-    pub fn set_window_focused(&mut self, focused: bool) {
-        self.dirty |= self.runtime.set_window_focused(focused);
-    }
-
-    /// Tells the view how the window is framed (`ViewCx::window_frame`), as the shell does when the application has to
-    /// draw its own title bar and borders.
-    pub fn set_window_frame(&mut self, frame: zelazo_app::WindowFrame) {
-        self.dirty |= self.runtime.set_window_frame(frame);
-    }
-
-    /// Tells the application what the system covers at the edges of the window, in physical pixels (`ViewCx::safe_area`
-    /// gets it in units of layout).
-    pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) {
-        self.safe_area = area;
-    }
-
-    /// The window as on a display with `scale` physical pixels per unit of layout: the frame keeps its size in
-    /// pixels and shows less, larger. Rects, the tree and points given to input stay in units of layout.
-    #[must_use]
-    pub fn scale(mut self, scale: f32) -> Self {
-        self.set_scale(scale);
-        self
-    }
-
-    pub fn set_scale(&mut self, scale: f32) {
-        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-        if self.scale.to_bits() != scale.to_bits() {
-            self.scale = scale;
-            self.rendered = None;
-            self.dirty = true;
-        }
-    }
-
-    /// Draws or leaves out the text caret, for a window that blinks it; headless the caret is always drawn.
-    pub fn set_caret_visible(&mut self, visible: bool) {
-        if self.caret_hidden == visible {
-            self.caret_hidden = !visible;
-            self.dirty = true;
-        }
-    }
-
-    /// Makes the screen stand (`ViewCx::still`): views read it, and spinning lines stay at the angle they were drawn
-    /// with. Off by default, so a test sees what animates by itself; a picture (`--png`) turns it on.
-    pub fn set_still(&mut self, still: bool) {
-        self.runtime.set_still(still);
-        self.animation.0.set_still(still);
-        for pane in &mut self.panes {
-            pane.set_still(still);
-        }
-        self.dirty = true;
-    }
-
-    #[must_use]
-    pub fn still(mut self) -> Self {
-        self.set_still(true);
-        self
-    }
-
-    /// Whether the last frame's view had a text caret (drawn or not).
-    pub fn has_caret(&self) -> bool {
-        self.rendered.as_ref().is_some_and(|rendered| rendered.has_caret)
-    }
-
-    pub fn scale_factor(&self) -> f32 {
-        self.scale
-    }
-
-    /// For a window: every frame repaints only the damaged regions of the previous one, instead of rendering the
-    /// whole window and checking the repaint against it as tests do.
-    #[must_use]
-    pub fn incremental(mut self) -> Self {
-        self.set_raster(Raster::Incremental);
-        self
-    }
-
-    /// How the CPU renderer scales video frames: a window on a CPU too slow for bilinear sampling picks nearest.
-    pub fn set_video_scaling(&mut self, scaling: zelazo_raster_cpu::VideoScaling) {
-        self.renderer.set_video_scaling(scaling);
-        self.rendered = None;
-        self.dirty = true;
-    }
-
-    /// The SIMD level the CPU renderer rasterizes with; the reference level unless a window opts into the fastest.
-    pub fn set_simd(&mut self, simd: zelazo_raster_cpu::SimdLevel) {
-        self.renderer.set_simd(simd);
-        self.rendered = None;
-        self.dirty = true;
-    }
-
-    /// Changes when the CPU renderer paints; the window picks the mode that fits how it shows frames.
-    pub fn set_raster(&mut self, raster: Raster) {
-        if self.raster != raster {
-            self.raster = raster;
-            self.rendered = None;
-            self.dirty = true;
-        }
-    }
-
-    /// Compares every frame with one laid out and built from scratch, as `Raster::Checked` does, in any raster mode:
-    /// how a window looks for a stale frame memory (`E-APP-005` in the frame's diagnostics).
-    pub fn check_memory(&mut self, on: bool) {
-        self.memory_checked = on;
-    }
-
     /// Whether something happened since the last frame that may have changed the picture.
     /// The view changed, or something changed in the frame that a window has not shown yet.
     pub fn needs_frame(&self) -> bool {
@@ -397,36 +278,6 @@ impl HarnessCore {
                 }
             }
         }
-    }
-
-    #[must_use]
-    pub fn assets(mut self, assets: impl Assets + 'static) -> Self {
-        self.assets.assets = Box::new(assets);
-        self.dirty = true;
-        self
-    }
-
-    #[must_use]
-    pub fn allow(mut self, code: Code) -> Self {
-        self.policy.allowed.push(code);
-        self
-    }
-
-    #[must_use]
-    pub fn fail_from(mut self, minimum: Severity) -> Self {
-        self.policy.minimum = minimum;
-        self
-    }
-
-    /// Holds timers back or lets them go; unlike `runtime_mut` it leaves the frame as it is, so a window that holds
-    /// timers for the frame it owes does not owe one more because of it.
-    pub fn hold_timers(&mut self, hold: bool) {
-        self.runtime.hold_timers(hold);
-    }
-
-    /// Like `hold_timers` for any open window.
-    pub fn hold_timers_of(&mut self, id: zelazo_ir::WindowId, hold: bool) {
-        self.runtime.hold_timers_of(id, hold);
     }
 
     /// The text engine that measures and shapes for this harness; a GPU renderer must shape with the same one.
