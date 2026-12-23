@@ -13,7 +13,7 @@ use crate::{
     harness::{HarnessCore, Raster},
     keyboard_pan::{PAN_ROUNDS, keyboard_pan},
     memory::{carets_of, stale_layout, update_carets, validate, validation_marks},
-    reveal::{REVEAL_ROUNDS, Reveal, asked_steps, next_step},
+    reveal::{REVEAL_ROUNDS, Reveal, asked_steps, kept_ends, next_step},
     tree::{DamageKind, FrameStats, Kept, damage_kind},
     window_stats::{StageClock, Stages},
 };
@@ -37,6 +37,10 @@ pub(crate) struct Rendered {
 /// A view that reads its laid out size is built again when the size changes; this bounds a view whose size keeps
 /// changing because of what it builds.
 const VIEWPORT_ROUNDS: usize = 3;
+
+/// How many times one frame is laid out again for the nodes a view keeps at their end (`ViewCx::keep_at_end`): a view
+/// that shows more or less at the end than away from it could go on forever.
+const END_ROUNDS: usize = 3;
 
 /// The laid out size of every node that scrolls and of every node the view measures, and how large the content of
 /// every scrolling node is: what `ViewCx::viewport`, `ViewCx::size` and `ViewCx::content` hand to the view. Only the
@@ -128,6 +132,7 @@ impl HarnessCore {
         let mut rounds = 0;
         let mut revealed = Vec::new();
         let mut panned = 0;
+        let mut end_rounds = 0;
         let (layout, sources, viewports) = loop {
             let scroll = self.runtime.ui().scroll.iter();
             let scroll = scroll
@@ -157,6 +162,18 @@ impl HarnessCore {
                 rounds += 1;
                 drop((layout, laid.sources));
                 self.runtime.set_viewports(viewports);
+                continue;
+            }
+            let ends = kept_ends(&layout, self.runtime.ui());
+            let unsettled = self.runtime.ui().unsettled_ends(&ends);
+            if end_rounds < END_ROUNDS && !unsettled.is_settled() {
+                end_rounds += 1;
+                drop((layout, laid.sources));
+                self.runtime.ui_mut().settle_ends(&ends);
+                let reads = |key| self.runtime.view_reads_scroll_of(key);
+                if unsettled.told_otherwise || unsettled.moved.iter().any(reads) {
+                    self.runtime.refresh();
+                }
                 continue;
             }
             match next_step(root, &layout, self.runtime.ui(), self.memory.revealed) {
@@ -234,6 +251,11 @@ impl HarnessCore {
         // what it builds would never settle.
         if !self.runtime.viewports_ask_for_a_view(&viewports) {
             self.runtime.set_viewports(viewports);
+        }
+        // Nodes that did not settle in this frame go on with the next one.
+        if end_rounds < END_ROUNDS {
+            let ends = kept_ends(&layout, self.runtime.ui());
+            self.runtime.ui_mut().settle_ends(&ends);
         }
         self.clamp_scroll_offsets(&layout);
         if let Some(fresh) = fresh {

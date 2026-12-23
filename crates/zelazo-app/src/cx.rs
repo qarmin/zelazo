@@ -143,9 +143,12 @@ pub struct ViewCx {
     controls: ControlSizes,
     /// The direction of the subtree being built (`directed`).
     direction: zelazo_ir::WritingDirection,
-    scroll: Arc<BTreeMap<NodeKey, ScrollOffset>>,
+    pub(crate) scroll: Arc<BTreeMap<NodeKey, ScrollOffset>>,
     /// The last scroll request applied per node (see `Element::scroll_to`).
     scroll_requests: Arc<BTreeMap<NodeKey, u64>>,
+    pub(crate) ends: Arc<crate::ends::Ends>,
+    /// The nodes the build under way keeps at their end; shared by every clone.
+    pub(crate) ends_asked: Arc<Mutex<BTreeMap<NodeKey, crate::ends::Ask>>>,
     laid: Laid,
     pictures: Pictures,
     /// The nodes a view asks `size` of, whose laid out sizes join `LaidSizes::boxes`; shared by every clone.
@@ -213,6 +216,8 @@ impl ViewCx {
             radii,
             scroll: Arc::default(),
             scroll_requests: Arc::default(),
+            ends: Arc::default(),
+            ends_asked: Arc::default(),
             laid: Laid::default(),
             pictures: Pictures::default(),
             measured: Arc::default(),
@@ -260,6 +265,7 @@ impl ViewCx {
             now_ms,
             scroll: Arc::new(ui.scroll.clone()),
             scroll_requests: Arc::new(ui.scroll_requests.clone()),
+            ends: Arc::new(ui.ends.clone()),
             focus: ui.focus.clone(),
             focus_visible: ui.focus_visible,
             menu_opener: ui.menu_opener().cloned(),

@@ -1,5 +1,5 @@
 //! A live log: lines arrive from a background task every tick, the list builds only the lines on screen, a filter
-//! and level switches narrow it, and the view follows the end until the user turns that off. A second window counts the
+//! and level switches narrow it, and the view follows the end until the user scrolls away from it. A second window counts the
 //! lines of each level as they come.
 
 mod cli;
@@ -37,7 +37,8 @@ pub enum Msg {
     /// The filter text a keystroke set, once its delay passed; stale when another keystroke came since.
     ApplyFilter(String),
     ShowLevel(Level, bool),
-    Follow(bool),
+    /// Back to the newest line.
+    Follow,
     /// What a tick read, and the feed to read from next.
     Arrived(Vec<Line>, Feed),
     ShowCounts(bool),
@@ -51,7 +52,8 @@ pub struct LogViewer {
     pub typed: String,
     pub filter: String,
     pub levels: [bool; 4],
-    pub follow: bool,
+    /// How many times the user asked for the newest line.
+    pub follow: u64,
     /// The feed to read next; `None` when nothing is live (pictures, tests).
     pub feed: Option<Feed>,
     pub tick: Duration,
@@ -68,7 +70,7 @@ impl LogViewer {
             typed: String::new(),
             filter: String::new(),
             levels: [true; 4],
-            follow: true,
+            follow: 0,
             feed,
             tick: feed::TICK,
             dropped: 0,
@@ -120,9 +122,6 @@ impl LogViewer {
         if self.dropped > 0 {
             let _ = write!(status, ", {} oldest dropped", self.dropped);
         }
-        if self.follow {
-            status.push_str(", following the end");
-        }
         status
     }
 }
@@ -156,7 +155,7 @@ impl App for LogViewer {
                 }
                 self.refilter();
             }
-            Msg::Follow(follow) => self.follow = follow,
+            Msg::Follow => self.follow += 1,
             Msg::ShowCounts(open) => self.counts_open = open,
             Msg::Arrived(lines, feed) => {
                 self.append(lines);
@@ -181,13 +180,13 @@ impl App for LogViewer {
             let shown = self.levels.get(level as usize).copied().unwrap_or(true);
             controls.push(checkbox(cx, &key, level.name(), shown).on_toggle(move |on| Msg::ShowLevel(level, on)));
         }
-        controls.push(checkbox(cx, "follow", "Follow", self.follow).on_toggle(Msg::Follow));
+        controls.push(button(cx, "follow", "To the newest").on_press(Msg::Follow));
         controls.push(button(cx, "counts", "Counts").on_press(Msg::ShowCounts(true)));
-        let mut list = virtual_list(cx, LIST_KEY, "Log", self.shown.len(), ROW_HEIGHT);
-        if self.follow {
-            // Each new line is a new request, so the list goes to the end whenever something arrives.
-            list = list.scroll_to(self.shown.len() as u64, f64::from(ROW_HEIGHT) * self.shown.len() as f64);
+        let mut status = self.status();
+        if cx.keep_at_end_on_request(LIST_KEY, self.follow) {
+            status.push_str(", following the end");
         }
+        let list = virtual_list(cx, LIST_KEY, "Log", self.shown.len(), ROW_HEIGHT).keep_at_end(self.follow);
         let log = list.build(|row| {
             let line = self.shown.get(row).and_then(|&index| self.lines.get(index));
             let (text, level) = line.map_or((String::new(), Level::Info), |line| (line.text.clone(), line.level));
@@ -213,7 +212,7 @@ impl App for LogViewer {
                 heading("title", "Log"),
                 row(cx, "controls", Space::Md, controls),
                 log,
-                muted("status", self.status()),
+                muted("status", status),
             ])
     }
 

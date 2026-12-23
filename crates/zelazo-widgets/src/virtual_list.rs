@@ -18,7 +18,9 @@ pub struct VirtualList {
     count: usize,
     row_height: f32,
     height: Height,
-    scroll_y: f64,
+    /// Where the rows are built for when not where the list is scrolled to: a request of this build, the kept end.
+    goes_to: Option<f64>,
+    keep_at_end: Option<u64>,
     overscan: usize,
     reveal: Option<(u64, f64)>,
     /// Items per row and in all, when a row holds several items (`virtual_grid`): `on_visible` then counts items.
@@ -37,7 +39,8 @@ pub fn virtual_list(
 ) -> VirtualList {
     let key = key.into();
     VirtualList {
-        scroll_y: cx.scroll(&key).y,
+        goes_to: None,
+        keep_at_end: None,
         key,
         name: name.into(),
         count,
@@ -64,9 +67,18 @@ impl VirtualList {
     pub fn scroll_to(mut self, request: u64, y: f64) -> Self {
         // Once applied, the offset rules: the user may have scrolled away since.
         if self.cx.is_new_scroll_request(&self.key, request) {
-            self.scroll_y = y.max(0.0);
+            self.goes_to = Some(y.max(0.0));
         }
         self.reveal = Some((request, y));
+        self
+    }
+
+    /// Shows the last rows and stays with them as rows are added, until the user scrolls away; back at the end, or when
+    /// `request` is another number than the last time, it follows again (see `ViewCx::keep_at_end_on_request`, which
+    /// answers whether it does under the key of the list).
+    #[must_use]
+    pub fn keep_at_end(mut self, request: u64) -> Self {
+        self.keep_at_end = Some(request);
         self
     }
 
@@ -97,16 +109,32 @@ impl VirtualList {
         self.rows_with(self.overscan)
     }
 
+    fn offset(&self) -> f64 {
+        let kept = |request| self.cx.keep_at_end_on_request(&self.key, request);
+        match self.goes_to {
+            Some(y) => y,
+            // The offset is left unread then: the list moving on with its end builds no view again.
+            None if self.keep_at_end.is_some_and(kept) => self.total(),
+            None => self.cx.scroll(&self.key).y,
+        }
+    }
+
+    fn total(&self) -> f64 {
+        self.heights
+            .as_ref()
+            .map_or(self.count as f64 * f64::from(self.row_height), RowHeights::total)
+    }
+
     fn rows_with(&self, overscan: usize) -> std::ops::Range<usize> {
         if let Some(heights) = &self.heights {
             let viewport = f64::from(self.height.inner(&self.cx, &self.key));
-            return heights.visible(viewport, self.scroll_y, overscan);
+            return heights.visible(viewport, self.offset(), overscan);
         }
         visible_rows(
             self.count,
             f64::from(self.row_height),
             f64::from(self.height.inner(&self.cx, &self.key)),
-            self.scroll_y,
+            self.offset(),
             overscan,
         )
     }

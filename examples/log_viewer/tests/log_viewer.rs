@@ -57,12 +57,21 @@ fn a_live_feed_appends_every_tick_and_following_shows_the_newest_line() {
     let last = shown_lines(&mut h).last().cloned().unwrap();
     assert!(last.contains("#1199"), "{last}");
 
-    h.click("follow").unwrap();
+    h.scroll(LIST_KEY, 0.0, -100.0).unwrap();
+    let above = shown_lines(&mut h).last().cloned().unwrap();
     h.runtime_mut().pump();
     assert_eq!(h.app().lines.len(), 1_600);
+    assert_eq!(
+        shown_lines(&mut h).last(),
+        Some(&above),
+        "scrolled away: the view stays"
+    );
+    h.click("follow").unwrap();
+    assert!(shown_lines(&mut h).last().unwrap().contains("#1599"));
+    h.runtime_mut().pump();
     assert!(
-        shown_lines(&mut h).last().unwrap().contains("#1199"),
-        "not following: the view stays"
+        shown_lines(&mut h).last().unwrap().contains("#1999"),
+        "and follows again"
     );
     h.assert_clean();
 }

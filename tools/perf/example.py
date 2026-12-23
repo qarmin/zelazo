@@ -20,7 +20,7 @@ FILTER_TIMEOUT_SECONDS = 10.0
 POLL_SECONDS = 0.05
 PHASES = {
     "scroll_wheel": "turning the wheel over the lines",
-    "follow": "no longer following the newest line",
+    "follow": "going back to the newest line",
     "filter_type": "typing into the filter",
     "filter_wait": "waiting for the filtered lines",
     "filter_clear": "emptying the filter",
@@ -30,7 +30,7 @@ PHASES = {
 def scenario(rec: Recorder) -> None:
     rec.group = "log"
     for _ in range(WHEEL_TURNS):
-        rec.act("scroll_wheel", "scroll", target={"key": "log"}, dx=0.0, dy=WHEEL_STEP)
+        rec.act("scroll_wheel", "scroll", target={"key": "log"}, dx=0.0, dy=-WHEEL_STEP)
     rec.click("follow", "follow")
     for letter in FILTER:
         rec.act("filter_type", "type_text", target={"key": "filter"}, text=letter)
@@ -39,9 +39,9 @@ def scenario(rec: Recorder) -> None:
 
 
 def is_filtered(rec: Recorder) -> bool:
-    """The status line reads "120 of 4000 lines"."""
+    """The status line starts with "120 of 4000 lines"."""
     _, tree = rec.window.call("tree", {"within": {"key": "status"}})
-    shown, _, every, _ = tree["nodes"][0]["text"].split()
+    shown, _, every, *_ = tree["nodes"][0]["text"].split()
     return int(shown) < int(every)
 
 

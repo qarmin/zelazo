@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-use zelazo_app::App;
 use zelazo_protocol::Server;
 use zelazo_shell::{
     WindowOptions,
@@ -78,11 +77,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         return Ok(USAGE.to_owned());
     }
     let size = options.common.size.unwrap_or((1000, 600));
-    let pictured = || {
-        let mut viewer = still(options.lines.unwrap_or(500));
-        drop(viewer.update(Msg::Follow(false)));
-        Harness::new(viewer).size(size.0, size.1)
-    };
+    let pictured = || Harness::new(still(options.lines.unwrap_or(500))).size(size.0, size.1);
     match options.common.mode()? {
         Mode::Window { control, debug_overlay } => {
             let feed = match options.file {

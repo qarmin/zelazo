@@ -19,7 +19,7 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 | `ctx.request_repaint()`, `request_repaint_after` | Not needed: a message repaints, `Task::after`, `Task::timer` deliver time, animations (`motion`) wake the window only while they run; an animation that runs by itself reads `cx.still()` |
 | `ui.horizontal`, `ui.vertical`, `Grid`, `Layout` | `row`, `column`, `grid` (flexbox and CSS grid through taffy), `.grow()`, `.fill()`, `.width(px)`, `.gap`, `.padding`; absolute rectangles with `Position::Absolute` for a pixel-exact design |
 | `ui.allocate_rect`, `Painter`, `Shape`, `RichText`, `Galley` | There is no painter. Everything is nodes: containers with `Style` (`fill`, `border`, `radius`, `elevation`, gradients), `Element::polyline` / `Polyline` (lines, curves, check marks, with caps and dashes), `Element::image` and `SharedAssets` for bitmaps, `SvgSource` for icons, `rich_text`, `Style::text_*` for text. A custom GPU picture goes in through the video door (`WgpuPlanes`, `BEST_PRACTICES.md`) |
-| `ScrollArea`, `show_rows` | A container with `overflow_y: Overflow::Scroll`; `virtual_list` for rows (1 million tested, rows of different heights with `RowHeights`); kinetic drag with `.drag_scrolls(None)` |
+| `ScrollArea`, `show_rows` | A container with `overflow_y: Overflow::Scroll`; `virtual_list` for rows (1 million tested, rows of different heights with `RowHeights`); kinetic drag with `.drag_scrolls(None)`; `stick_to_bottom` is `ViewCx::keep_at_end(key)` or `VirtualList::keep_at_end` |
 | `egui_extras::Table`, `TableBuilder` | `table` with `TableState`, or a hand-made one on `virtual_list` |
 | `egui_plot` | `line_chart`, `bar_chart`, `Polyline` |
 | `egui_dock`, `egui_tiles` | `dock` with `DockState`, `split_view` |

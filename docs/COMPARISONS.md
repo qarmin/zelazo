@@ -99,6 +99,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | tree | `tree_view` | basic; `egui_ltreeview` | must write | stock | stock |
 | table | `table` (resizable, sortable, columns moved by dragging and hidden) | `egui_extras::TableBuilder`, virtualized | stock, fixed widths, not virtualized | `DataTable`, virtualized | `Table`, not virtual at 1M without a patch |
 | virtual list | `virtual_list`, `virtual_grid` | `show_rows` | must write (about 200 lines) | `List`, `uniform_list` | `virtual_rows` |
+| a log or a chat that stays at its end until the user scrolls away | `ViewCx::keep_at_end` for any scrolling node, `VirtualList::keep_at_end`; both answer a new request with the newest and say whether they are there | `ScrollArea::stick_to_bottom` | `Scrollable::anchor_bottom` | `list` with `ListAlignment::Bottom` | ? |
 | collapsible section | `collapsing` (animated; the application keeps which are open) | `CollapsingHeader` (animated, remembers itself) | must write | stock | `Accordion`, `Collapsible` |
 | split pane | `split_view` | partial (panels) | `pane_grid` | stock | `SplitView` (2-3 panes) |
 | dock | `dock` (undock to a window, serializable layout) | `egui_tiles`; `egui_dock` did not build on 0.37 | partial (`pane_grid`) | stock (`DockArea`) | missing |

@@ -4,6 +4,7 @@ mod clock;
 mod cx;
 mod dialog;
 mod element;
+mod ends;
 mod event;
 mod executor;
 mod file_drag;
@@ -31,6 +32,7 @@ pub use clock::Clock;
 pub use cx::{Focused, LaidReads, LaidSizes, Radius, Space, TextMetrics, ViewCx};
 pub use dialog::{DialogError, FileDialog};
 pub use element::{Built, Element, ScrollRequest};
+pub use ends::SettledEnds;
 pub use event::{
     DragMove, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS, Handler, Hold, Key, Modifiers,
     Pinch, PointerButton, PointerPress, Slide, role_accepts,

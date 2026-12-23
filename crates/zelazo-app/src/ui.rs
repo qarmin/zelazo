@@ -63,6 +63,9 @@ pub struct UiStore {
     /// Nodes a view asked to bring into sight (`ViewCx::reveal_on_show`), until the next frame does.
     #[serde(skip)]
     pub reveals: Vec<NodeKey>,
+    /// The nodes a view keeps at their end (`ViewCx::keep_at_end`).
+    #[serde(skip)]
+    pub(crate) ends: crate::ends::Ends,
     /// Gone with the next key press of the input method, so not part of the saved format either.
     #[serde(skip)]
     pub composition: Option<Composition>,
@@ -92,6 +95,7 @@ impl Default for UiStore {
             scroll_requests: BTreeMap::new(),
             focus_moves: 0,
             reveals: Vec::new(),
+            ends: BTreeMap::new(),
             composition: None,
             borrowed: Vec::new(),
             hover_since_ms: 0,

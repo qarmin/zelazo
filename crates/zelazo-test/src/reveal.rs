@@ -46,6 +46,13 @@ pub(crate) fn asked_steps(root: &Node, layout: &Layout, ui: &UiStore) -> Vec<(No
         .collect()
 }
 
+/// How far the nodes a view keeps at their end scroll in this layout.
+pub(crate) fn kept_ends(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, f64)> {
+    let ends = ui.kept_at_end();
+    ends.filter_map(|key| Some((key.clone(), f64::from(layout.get(key)?.scroll_range().height))))
+        .collect()
+}
+
 /// The nodes around `target` that reveal what is in them, the nearest first.
 fn revealing_around<'a>(
     root: &'a Node,
