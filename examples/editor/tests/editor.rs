@@ -232,3 +232,34 @@ fn a_word_of_the_text_completes_the_one_being_typed() {
     h.key(Key::Enter).unwrap();
     assert_eq!(h.app().editor.text(), "let shoulder = 1;\nlet short = shoulder");
 }
+
+#[test]
+fn ctrl_f_takes_the_focus_back_to_a_bar_that_is_open_already() {
+    let mut h = harness();
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('f'), Modifiers::CTRL).unwrap();
+    h.key(Key::Char('a')).unwrap();
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('f'), Modifiers::CTRL).unwrap();
+    h.key(Key::Char('b')).unwrap();
+    assert_eq!(
+        h.app().find.query.text,
+        "b",
+        "typed over the old text, which is selected"
+    );
+}
+
+#[test]
+fn enter_in_the_field_of_the_new_text_replaces_one_match() {
+    let mut h = Harness::new(Notes::with_text("two two two")).size(760, 520);
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('h'), Modifiers::CTRL).unwrap();
+    h.type_text("find-bar-text", "two").unwrap();
+    h.type_text("find-bar-replacement", "2").unwrap();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().editor.text(), "2 two two");
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().editor.text(), "2 2 two");
+    h.key(Key::Char('!')).unwrap();
+    assert_eq!(h.app().find.replacement, "2!", "the focus stays in the field");
+}

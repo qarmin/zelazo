@@ -1,6 +1,10 @@
 //! The word at the caret of a text field, what it could be completed to, and which suggestion is marked.
 
-use std::{collections::BTreeMap, ops::Range};
+use std::{
+    collections::BTreeMap,
+    hash::{DefaultHasher, Hash, Hasher},
+    ops::Range,
+};
 
 use zelazo_app::{Task, ViewCx};
 use zelazo_ir::NodeKey;
@@ -98,6 +102,13 @@ impl CompletionQuery {
 
     fn is_at(&self, other: Option<&Self>) -> bool {
         other.is_some_and(|other| other.place() == self.place())
+    }
+
+    /// The scroll request that shows the row `marked` of the list: a new one for another row and for another word.
+    pub(crate) fn reveal_of(&self, marked: usize) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        (self.place(), marked).hash(&mut hasher);
+        hasher.finish()
     }
 
     fn place(&self) -> (usize, usize, &str) {

@@ -186,3 +186,54 @@ fn the_list_goes_with_the_focus() {
     h.click("note").unwrap();
     assert!(listed(&mut h, "line").is_empty());
 }
+
+struct Long {
+    text: String,
+    completion: CompletionState,
+}
+
+impl App for Long {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Line(text) => self.text = text,
+            Msg::CompleteLine(input) => drop(self.completion.apply(input)),
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        with_completion(
+            cx,
+            "line",
+            &self.completion,
+            CompletionQuery::in_text(cx, "line", &self.text, is_word_char),
+            |query| query.matching((10..40).map(|number| Suggestion::new(format!("row_{number}")))),
+            |list| {
+                text_input(cx, "line", "Line", &self.text)
+                    .build_with_popup(list)
+                    .on_input(Msg::Line)
+            },
+            Msg::CompleteLine,
+        )
+    }
+}
+
+#[test]
+fn a_list_scrolled_by_the_wheel_starts_from_its_top_for_another_word() {
+    let mut h = Harness::new(Long {
+        text: String::new(),
+        completion: CompletionState::default(),
+    })
+    .size(480, 420);
+    h.type_text("line", "r").unwrap();
+    let list = h.rect("line-suggestions").unwrap();
+    let marked_is_shown = |h: &mut Harness<Long>| h.rect("line-suggestion-0").unwrap().y >= list.y;
+    assert!(marked_is_shown(&mut h));
+    h.scroll_at(list.x + 20.0, list.y + 40.0, 0.0, 200.0).unwrap();
+    assert!(!marked_is_shown(&mut h), "the wheel looks further down");
+    h.type_text("line", "o").unwrap();
+    assert!(marked_is_shown(&mut h), "the one Enter takes is in view again");
+}

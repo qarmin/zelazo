@@ -56,15 +56,22 @@ pub struct FindState {
     pub replacing: bool,
     pub query: Query,
     pub replacement: String,
+    /// How many times the bar was asked for: each takes the focus to its field, also when the bar is there already.
+    asked: u64,
 }
 
 impl FindState {
+    pub(crate) fn asked(&self) -> u64 {
+        self.asked
+    }
+
     pub fn apply(&mut self, editor: &mut Editor, input: FindInput) -> FindOutcome {
         let (revision, selections) = (editor.revision(), editor.selections().clone());
         let mut closed = false;
         match input {
             FindInput::Open { replacing } => {
                 self.open = true;
+                self.asked += 1;
                 self.replacing = replacing;
                 let selected = editor.selected_text();
                 if !selected.is_empty() && !selected.contains('\n') && selected.chars().count() <= LONGEST_TAKEN {

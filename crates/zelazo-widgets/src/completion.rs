@@ -131,7 +131,7 @@ impl<Msg: Clone + 'static> List<'_, Msg> {
                 ..LayoutStyle::default()
             })
             .style(style)
-            .scroll_to(self.marked as u64, y)
+            .scroll_to(self.query.reveal_of(self.marked), y)
             .with_children(self.suggestions.iter().enumerate().map(|(row, _)| self.row(row)))
     }
 

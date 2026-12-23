@@ -59,7 +59,7 @@ impl Default for FindLabels {
 
 /// The bar that looks for text in a [`code_editor`](crate::code_editor()), `None` while it is closed: a field with
 /// how many places were found, case and whole words, the match before and after, and a row for replacing. The field
-/// takes the focus when the bar opens; Enter goes to the next match, Shift+Enter to the one before, Escape closes.
+/// takes the focus when the bar is asked for; Enter goes to the next match, Shift+Enter to the one before, Enter in the field of the new text replaces the match, Escape closes.
 /// The application puts it above its editor or over a corner of it, and gives the editor the matches to mark
 /// (`CodeEditor::matches`).
 pub fn find_bar<Msg: Clone + Send + Sync + 'static>(
@@ -144,8 +144,8 @@ impl<Msg: Clone + Send + Sync + 'static> Bar<'_, Msg> {
 
     fn find_row(&self, current: Option<usize>) -> Element<Msg> {
         let key = self.part("-text");
-        self.cx.focus_on_show(key.as_str());
-        self.cx.select_on_show(key.as_str());
+        self.cx.focus_on_request(key.as_str(), self.find.asked());
+        self.cx.select_on_request(key.as_str(), self.find.asked());
         let on_input = Arc::clone(&self.on_input);
         let (next, previous) = (self.send(FindInput::Next), self.send(FindInput::Previous));
         let field = text_input(
@@ -209,12 +209,14 @@ impl<Msg: Clone + Send + Sync + 'static> Bar<'_, Msg> {
     fn replace_row(&self) -> Element<Msg> {
         let key = self.part("-replacement");
         let on_input = Arc::clone(&self.on_input);
+        let replace = self.send(FindInput::Replace);
         let label = self.labels.replace.clone();
         let field = text_input(self.cx, key.as_str(), label.clone(), self.find.replacement.clone())
             .placeholder(label)
             .width_chars(FIELD_CHARS)
             .build()
             .on_input(move |text| on_input(FindInput::Replacement(text)))
+            .on_key(move |key, modifiers| (key == Key::Enter && modifiers == Modifiers::NONE).then(|| replace.clone()))
             .grow();
         let act = |name: &str, label: &str, input: FindInput| {
             button(self.cx, self.part(name), label)

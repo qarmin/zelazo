@@ -44,7 +44,7 @@ pub struct Notes {
     pub editor: Editor,
     reveal: u64,
     wrap: bool,
-    find: FindState,
+    pub find: FindState,
     completion: CompletionState,
     menu: TextMenuState,
     colored: bool,
