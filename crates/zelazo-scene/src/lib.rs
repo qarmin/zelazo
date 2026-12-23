@@ -14,6 +14,7 @@ mod list;
 mod memory;
 mod moves;
 mod op;
+mod paint;
 mod radii;
 mod regions;
 mod scale;

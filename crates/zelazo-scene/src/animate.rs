@@ -5,21 +5,22 @@
 use std::{collections::HashMap, sync::Arc};
 
 use zelazo_ir::NodeKey;
-use zelazo_theme::{Color, Curve, Motion};
+use zelazo_theme::{Curve, Motion};
 
 use crate::{
     list::DisplayList,
     op::{Command, Op, Part},
+    paint::Paint,
     watch::{Traits, Watch},
 };
 
 /// How often a running transition asks for a frame.
 pub const FRAME_MS: u64 = 16;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Track {
-    from: Color,
-    to: Color,
+    from: Paint,
+    to: Paint,
     start_ms: u64,
     motion: Motion,
 }
@@ -28,7 +29,7 @@ struct Track {
 /// place in paint order, so the part can fade out where it was when it disappears.
 #[derive(Clone, Debug)]
 struct Shown {
-    target: Color,
+    target: Paint,
     track: Option<Track>,
     motion: Motion,
     command: Arc<Command>,
@@ -41,21 +42,26 @@ struct Ghost {
     id: (NodeKey, Part),
     command: Arc<Command>,
     index: usize,
-    from: Color,
+    from: Paint,
     start_ms: u64,
     motion: Motion,
 }
 
+impl Track {
+    fn paint_at(&self, now_ms: u64) -> Paint {
+        self.from.mix(&self.to, self.progress(now_ms).0)
+    }
+
+    fn progress(&self, now_ms: u64) -> (f32, bool) {
+        progress(self.motion, now_ms.saturating_sub(self.start_ms))
+    }
+}
+
 impl Shown {
-    fn color_at(&self, now_ms: u64) -> Color {
-        match self.track {
-            Some(track) => mix(
-                track.from,
-                track.to,
-                progress(track.motion, now_ms.saturating_sub(track.start_ms)).0,
-            ),
-            None => self.target,
-        }
+    fn paint_at(&self, now_ms: u64) -> Paint {
+        self.track
+            .as_ref()
+            .map_or_else(|| self.target.clone(), |track| track.paint_at(now_ms))
     }
 }
 
@@ -70,38 +76,6 @@ pub struct Animator {
     watch: Watch,
     /// Spinning lines stand at the angle they were drawn with (`ViewCx::still`).
     still: bool,
-}
-
-pub(crate) fn color_of(op: &mut Op) -> Option<&mut Color> {
-    match op {
-        Op::Fill { color, .. }
-        | Op::Stroke { color, .. }
-        | Op::Text { color, .. }
-        | Op::Polygon { color, .. }
-        | Op::Polyline { color, .. }
-        | Op::Image { tint: color, .. }
-        | Op::Video { tint: color, .. }
-        | Op::Canvas { tint: color, .. }
-        | Op::Backdrop { tint: color, .. } => Some(color),
-        Op::Shadow { shadow, .. } => Some(&mut shadow.color),
-        Op::Gradient { .. } | Op::Turned { .. } => None,
-    }
-}
-
-fn color_in(op: &Op) -> Option<Color> {
-    match op {
-        Op::Fill { color, .. }
-        | Op::Stroke { color, .. }
-        | Op::Text { color, .. }
-        | Op::Polygon { color, .. }
-        | Op::Polyline { color, .. }
-        | Op::Image { tint: color, .. }
-        | Op::Video { tint: color, .. }
-        | Op::Canvas { tint: color, .. }
-        | Op::Backdrop { tint: color, .. } => Some(*color),
-        Op::Shadow { shadow, .. } => Some(shadow.color),
-        Op::Gradient { .. } | Op::Turned { .. } => None,
-    }
 }
 
 /// Whether `command`, or a command of a turned layer it is, is the part `id`.
@@ -156,20 +130,6 @@ pub(crate) fn progress(motion: Motion, elapsed_ms: u64) -> (f32, bool) {
     }
 }
 
-fn mix(from: Color, to: Color, amount: f32) -> Color {
-    let channel = |a: u8, b: u8| {
-        (f32::from(a) + (f32::from(b) - f32::from(a)) * amount)
-            .round()
-            .clamp(0.0, 255.0) as u8
-    };
-    Color {
-        r: channel(from.r, to.r),
-        g: channel(from.g, to.g),
-        b: channel(from.b, to.b),
-        a: channel(from.a, to.a),
-    }
-}
-
 impl Animator {
     pub fn set_still(&mut self, still: bool) {
         self.still = still;
@@ -210,7 +170,7 @@ impl Animator {
             let still_drawn = || list.commands.iter().any(|command| draws(command, &id));
             if !first_frame && gone.motion != Motion::None && !still_drawn() {
                 self.ghosts.push(Ghost {
-                    from: gone.color_at(now_ms),
+                    from: gone.paint_at(now_ms),
                     id,
                     command: gone.command,
                     index: gone.index,
@@ -226,7 +186,7 @@ impl Animator {
         for (inserted, ghost) in self.ghosts.iter().enumerate() {
             let amount = progress(ghost.motion, now_ms.saturating_sub(ghost.start_ms)).0;
             let mut command = Command::clone(&ghost.command);
-            command.recolor(|_| mix(ghost.from, Color { a: 0, ..ghost.from }, amount));
+            command.repaint(ghost.from.mix(&ghost.from.clear(), amount));
             list.commands
                 .insert((ghost.index + inserted).min(list.commands.len()), Arc::new(command));
             running = true;
@@ -260,33 +220,32 @@ impl Animator {
         let Some(motion) = motions.get(&command.key).copied() else {
             return false;
         };
-        let Some(target) = color_in(&command.op) else {
+        let Some(target) = Paint::of(&command.op) else {
             return false;
         };
         let id = (command.key.clone(), command.part);
         let before = self.shown.remove(&id);
         let track = match &before {
             Some(previous) if previous.target != target && motion != Motion::None => Some(Track {
-                from: previous.color_at(now_ms),
-                to: target,
+                from: previous.paint_at(now_ms),
+                to: target.clone(),
                 start_ms: now_ms,
                 motion,
             }),
             // Something with a motion that was not there before (a menu, a popup) fades in.
             None if !first_frame && motion != Motion::None => Some(Track {
-                from: Color { a: 0, ..target },
-                to: target,
+                from: target.clear(),
+                to: target.clone(),
                 start_ms: now_ms,
                 motion,
             }),
-            _ => before.as_ref().and_then(|shown| shown.track),
+            _ => before.as_ref().and_then(|shown| shown.track.clone()),
         };
-        let track = track
-            .filter(|active| active.to == target && !progress(active.motion, now_ms.saturating_sub(active.start_ms)).1);
-        if let Some(active) = track {
-            let amount = progress(active.motion, now_ms.saturating_sub(active.start_ms)).0;
-            Arc::make_mut(command).recolor(|_| mix(active.from, active.to, amount));
+        let track = track.filter(|active| active.to == target && !active.progress(now_ms).1);
+        if let Some(active) = &track {
+            Arc::make_mut(command).repaint(active.paint_at(now_ms));
         }
+        let running = track.is_some();
         let shown = Shown {
             target,
             track,
@@ -295,13 +254,14 @@ impl Animator {
             index,
         };
         seen.insert(id, shown);
-        track.is_some()
+        running
     }
 }
 
 #[cfg(test)]
 mod tests {
     use zelazo_layout::Rect;
+    use zelazo_theme::Color;
 
     use super::*;
 
@@ -361,6 +321,47 @@ mod tests {
             "no motion: at once"
         );
         assert_eq!(fill(&list), white);
+    }
+
+    #[test]
+    fn a_gradient_with_a_motion_fades_in_and_out_like_a_plain_fill() {
+        let motions = HashMap::from([(
+            NodeKey::new("button"),
+            Motion::Ease {
+                duration_ms: 100,
+                curve: Curve::Linear,
+            },
+        )]);
+        let shaded = || {
+            let mut list = box_of(Color::rgb(0, 0, 0));
+            Arc::make_mut(&mut list.commands[0]).op = Op::Gradient {
+                rect: Rect::new(0.0, 0.0, 10.0, 10.0),
+                radii: crate::Radii::ZERO,
+                stops: vec![Color::rgb(255, 0, 0), Color::rgb(0, 0, 255)],
+                angle: 0.0,
+                shape: zelazo_ir::GradientShape::default(),
+            };
+            list
+        };
+        let alphas = |list: &DisplayList| match &list.commands[0].op {
+            Op::Gradient { stops, .. } => stops.iter().map(|stop| stop.a).collect::<Vec<_>>(),
+            _ => panic!("a gradient"),
+        };
+        let mut animator = Animator::default();
+        animator.apply(&mut DisplayList::default(), &motions, 0);
+        animator.apply(&mut shaded(), &motions, 1000);
+        let mut half = shaded();
+        let before = half.commands[0].hash;
+        assert!(animator.apply(&mut half, &motions, 1050).is_some());
+        assert_eq!(alphas(&half), [128, 128]);
+        assert_ne!(half.commands[0].hash, before, "the diff sees it");
+        let mut whole = shaded();
+        assert_eq!(animator.apply(&mut whole, &motions, 1100), None);
+        assert_eq!(alphas(&whole), [255, 255]);
+        animator.apply(&mut DisplayList::default(), &motions, 2000);
+        let mut gone = DisplayList::default();
+        animator.apply(&mut gone, &motions, 2050);
+        assert_eq!(alphas(&gone), [128, 128]);
     }
 
     #[test]
