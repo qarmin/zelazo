@@ -1,0 +1,92 @@
+//! A dialog in a window lower than its content: its title and buttons stay in reach, the rest scrolls.
+
+use zelazo_app::{App, Element, Key, Task, ViewCx};
+use zelazo_ir::Overflow;
+use zelazo_test::Harness;
+use zelazo_widgets::{DialogButton, checkbox, dialog, dialog_buttons, heading};
+
+struct Form {
+    rows: usize,
+    /// The only part of the dialog is one that scrolls by itself.
+    own_list: bool,
+}
+
+impl App for Form {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let rows = (0..self.rows)
+            .map(|row| checkbox(cx, &format!("row-{row}"), format!("Row {row}"), false).on_toggle(|_| ()));
+        let mut body: Vec<Element<()>> = if self.own_list {
+            let list = Element::container("list").map_node(|mut node| {
+                node.layout.direction = zelazo_ir::FlexDirection::Column;
+                node.layout.overflow_y = Overflow::Scroll;
+                node
+            });
+            vec![list.with_children(rows)]
+        } else {
+            rows.collect()
+        };
+        body.push(dialog_buttons(cx, "form", None, [(DialogButton::Ok, ())]));
+        Element::container("root")
+            .child(heading("page", "Page"))
+            .child(dialog(cx, "form", "Columns", body))
+    }
+}
+
+const WIDTH: u32 = 900;
+
+fn form(rows: usize, own_list: bool, height: u32) -> Harness<Form> {
+    Harness::new(Form { rows, own_list }).size(WIDTH, height)
+}
+
+#[test]
+fn a_dialog_higher_than_its_window_scrolls_between_its_title_and_its_buttons() {
+    for own_list in [false, true] {
+        let mut h = form(20, own_list, 450);
+        let card = h.rect("form").unwrap();
+        assert_eq!((card.y, card.height), (0.0, 450.0));
+        let (title, ok) = (h.rect("form-title").unwrap(), h.rect("form-ok").unwrap());
+        assert!(title.y > 0.0 && ok.bottom() < 450.0, "{title:?} {ok:?}");
+        let scrolled = if own_list { "list" } else { "form-body" };
+        let body = h.rect(scrolled).unwrap();
+        assert!(body.bottom() <= ok.y, "{body:?} {ok:?}");
+        h.scroll(scrolled, 0.0, 10_000.0).unwrap();
+        let last = h.rect("row-19").unwrap();
+        assert!(
+            last.bottom() <= body.bottom(),
+            "the last row can be reached: {last:?} {body:?}"
+        );
+        h.click("row-19").unwrap();
+        h.click("form-ok").unwrap();
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn a_dialog_that_fits_is_as_high_as_its_content_and_does_not_scroll() {
+    let mut h = form(3, false, 450);
+    let card = h.rect("form").unwrap();
+    assert!(
+        (card.center().y - 225.0).abs() <= 1.0 && card.height < 300.0,
+        "{card:?}"
+    );
+    let before = h.rect("row-0").unwrap();
+    h.scroll("form-body", 0.0, 100.0).unwrap();
+    assert_eq!(h.rect("row-0").unwrap(), before);
+    h.assert_clean();
+}
+
+#[test]
+fn the_focus_walks_through_a_scrolled_dialog_and_stays_in_sight() {
+    let mut h = form(20, false, 450);
+    for _ in 0..20 {
+        h.key(Key::Tab).unwrap();
+    }
+    let (row, body) = (h.rect("row-19").unwrap(), h.rect("form-body").unwrap());
+    assert!(row.bottom() <= body.bottom() + 1.0, "{row:?} {body:?}");
+}

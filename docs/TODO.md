@@ -57,7 +57,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 Reported by mykrut (its `docs/EXTERNAL_DEPS.md`, where the workarounds are described), each still so in the code of 2026-12-23:
 
 - Bug: `text_menu` cannot be used for a field in a `dialog`. It is a `Layer::Popup` child of the root, so the backdrop of the dialog covers it (a click on an item answers `Covered`), and Escape goes to the field and closes the dialog while the menu stays open.
-- Bug: a `dialog` higher than its window is cut at both ends (twenty rows of 30 units in a 900x450 window: the card runs from -225 to 675), so the title and the buttons are out of reach; only the width is bounded. The card should end at the window and its body scroll between the title and the buttons.
 - Bug: `ContentOverflows` looks only past the right and bottom edge (`max_scroll`), so content that sticks out at the start is not reported: a row 100 wide with `Justify::End` and three boxes of 50 paints the first one at -50 with no diagnostic.
 - Bug: `Element::on_drop` without `on_drag` on the same node is never told, because `drag_to` marks a drag only on a node that listens for `Drag`. Make it work or report it; the docs of `on_drop` do not say it.
 - A mask icon (`Element::image` of an `SvgSource`) does not take the text color it stands in: `effective_style` (`crates/zelazo-scene/src/builder.rs`) gives the inherited `foreground` only to texts, so an icon in a button is white on the light theme unless it names a color.
