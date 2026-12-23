@@ -8,6 +8,7 @@ mod scroll;
 mod selection;
 mod spring;
 mod text_field;
+mod type_ahead;
 
 pub use caret::{byte_to_char, char_to_byte, nearest_boundary, word_range};
 pub use focus::{Direction, focus_order, is_focusable, next_focus, top_modal};
@@ -19,3 +20,4 @@ pub use scroll::{clamp_offset, ensure_visible, max_offset, scroll_by, visible_ro
 pub use selection::ListSelection;
 pub use spring::{SPRING_RATE, SPRING_REST, Spring, Travel};
 pub use text_field::{Preedit, TextField};
+pub use type_ahead::{TYPE_AHEAD_MS, TypeAhead, starts_with};

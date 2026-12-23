@@ -92,14 +92,19 @@ pub(crate) fn menus(dock_changed: bool) -> [Menu; 2] {
         Menu::new(
             "File",
             [
-                MenuItem::new("New").shortcut("Ctrl+N"),
-                MenuItem::new("Open").shortcut("Ctrl+O"),
-                MenuItem::new("Save").shortcut("Ctrl+S").divided(),
+                MenuItem::new("New").shortcut("Ctrl+N").access_key('n'),
+                MenuItem::new("Open").shortcut("Ctrl+O").access_key('o'),
+                MenuItem::new("Save").shortcut("Ctrl+S").access_key('s').divided(),
             ],
-        ),
+        )
+        .access_key('f'),
         Menu::new(
             "View",
-            [MenuItem::new("Reset the layout").disabled(!dock_changed).destructive()],
-        ),
+            [MenuItem::new("Reset the layout")
+                .access_key('r')
+                .disabled(!dock_changed)
+                .destructive()],
+        )
+        .access_key('v'),
     ]
 }

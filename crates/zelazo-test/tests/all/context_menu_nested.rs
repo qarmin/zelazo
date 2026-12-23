@@ -46,11 +46,11 @@ impl App for Menu {
         let items = [
             MenuItem::new("Open"),
             MenuItem::new("Open with").submenu(["Editor", "Viewer"]),
-            MenuItem::new("Sort by").submenu([
-                MenuItem::new("Name"),
+            MenuItem::new("Sort by").access_key('s').submenu([
+                MenuItem::new("Name").access_key('n'),
                 MenuItem::new("Size").submenu(["Ascending", "Descending"]),
             ]),
-            MenuItem::new("Delete").divided(),
+            MenuItem::new("Delete").access_key('d').divided(),
         ];
         root.child(nested_menu(cx, "menu", self.at, &items, &self.open, |input| input))
     }
@@ -184,5 +184,29 @@ fn a_submenu_with_no_room_on_the_right_opens_on_the_left() {
     let (item, submenu) = (h.rect("menu-item-1").unwrap(), h.rect("menu-menu-1").unwrap());
     assert!(submenu.right() <= item.x, "{item:?} {submenu:?}");
     assert!(submenu.x >= 0.0);
+    h.assert_clean();
+}
+
+#[test]
+fn letters_open_a_submenu_and_pick_in_the_menu_the_focus_is_in() {
+    let mut h = Harness::new(Menu::at(20.0, 20.0)).size(600, 400);
+    key(&mut h, Key::Down);
+    key(&mut h, Key::Char('s'));
+    assert_eq!(h.app().open, vec![2]);
+    assert_eq!(
+        focus(&h).as_deref(),
+        Some("menu-item-2-0"),
+        "from another item of the menu too"
+    );
+    key(&mut h, Key::Char('n'));
+    assert_eq!(h.app().picked, vec![vec![2, 0]]);
+
+    let mut h = Harness::new(Menu::at(20.0, 20.0)).size(600, 400);
+    key(&mut h, Key::Char('d'));
+    assert_eq!(
+        h.app().picked,
+        vec![vec![3]],
+        "also while the focus is outside the menu"
+    );
     h.assert_clean();
 }

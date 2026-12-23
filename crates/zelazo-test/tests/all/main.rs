@@ -1,6 +1,7 @@
 //! The integration tests of the harness as one binary: each file a module, so an edit of the crate relinks one test
 //! program instead of ninety.
 
+mod access_keys;
 mod advance;
 mod anchored;
 mod animation;

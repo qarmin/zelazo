@@ -1,9 +1,11 @@
 //! The arrows, Home and End among the focus targets of one kind side by side: the rows of a list, tabs, radio
 //! buttons, the items of a menu. A tab, a radio button or a row is chosen as the focus reaches it; a menu item only
-//! when Enter or Space presses it. Disabled ones are passed over.
+//! when Enter or Space presses it. Disabled ones are passed over. Letters go to the row or the menu item whose name starts
+//! with them.
 
-use zelazo_app::{AnyMsg, EventData, Key};
-use zelazo_ir::{EventKind, Layer, Node, NodeKey, Role};
+use zelazo_app::{AnyMsg, EventData, Key, Modifiers};
+use zelazo_behavior::starts_with;
+use zelazo_ir::{EventKind, Layer, Node, NodeKey, Role, TextContent};
 
 use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome};
 
@@ -103,9 +105,51 @@ impl HarnessCore {
             Step::First => rows.iter().find(usable),
             Step::Last => rows.iter().rev().find(usable),
         };
-        let Some(target) = target.map(|row| row.key.clone()).filter(|target| *target != focus) else {
+        match target.map(|row| row.key.clone()).filter(|target| *target != focus) {
+            Some(target) => self.go_to_listed(target, moving),
+            None => Ok(KeyOutcome::Ignored),
+        }
+    }
+
+    /// The kind of rows letters look for: the one with the focus, when no modifier makes the letter a shortcut.
+    pub(crate) fn typed_role(&self, modifiers: Modifiers) -> Option<(Role, Moving)> {
+        if modifiers.ctrl || modifiers.alt || modifiers.meta {
+            return None;
+        }
+        match self.focused_role()? {
+            role @ Role::MenuItem => Some((role, Moving::OnlyFocus)),
+            role @ Role::ListItem => Some((role, Moving::Selects)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn type_in_list(
+        &mut self,
+        letter: char,
+        (role, moving): (Role, Moving),
+    ) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        let Some((focus, _)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
+        let now_ms = self.runtime.clock().now_ms();
+        let Some(rows) = siblings_of(self.runtime.node(), &focus) else {
+            return Ok(KeyOutcome::Ignored);
+        };
+        let current = rows.iter().position(|row| row.key == focus);
+        let starts = |row: usize, typed: &str| {
+            rows.get(row).is_some_and(|row| {
+                let named = |name: &TextContent| matches!(name, TextContent::Literal(name) if starts_with(name, typed));
+                row.role == role && !row.state.disabled && row.name.as_ref().is_some_and(named)
+            })
+        };
+        let found = self.type_ahead.letter(letter, now_ms, rows.len(), current, starts);
+        match found.and_then(|row| rows.get(row)).map(|row| row.key.clone()) {
+            Some(target) if target != focus => self.go_to_listed(target, moving),
+            _ => Ok(KeyOutcome::Ignored),
+        }
+    }
+
+    fn go_to_listed(&mut self, target: NodeKey, moving: Moving) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         self.runtime.focus(&target)?;
         if moving == Moving::Selects && self.runtime.handles(&target, EventKind::Press) {
             return Ok(KeyOutcome::Message(self.dispatch(&target, &EventData::Press)?));

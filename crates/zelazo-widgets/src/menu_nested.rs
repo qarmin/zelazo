@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use zelazo_app::{Element, Handler, Key, ViewCx};
+use zelazo_app::{Element, Handler, Key, Modifiers, ViewCx};
 use zelazo_ir::{Anchor, AnchorAlign, AnchorSide, Edges, EventKind, LayoutStyle, NodeKey, Position, State};
 
 use crate::{
     icons::{Glyph, glyph},
-    menu::{MenuItem, PADDING, PanelKeys, panel},
+    menu::{MenuItem, PADDING, PanelKeys, access_keys, panel, picked_by},
 };
 
 const CHEVRON: f32 = 14.0;
@@ -51,10 +51,14 @@ pub fn nested_menu<Msg: Clone + Send + Sync + 'static>(
         };
     };
     let close = on(MenuInput::Close);
+    let by_letter = tree.by_letter(&[], items);
     tree.level(cx, &[], items, place)
         .kept_in_window()
         .on_press_outside(close.clone())
-        .on_key(move |key, _| (key == Key::Escape).then(|| close.clone()))
+        .on_key(move |key, modifiers| match key {
+            Key::Escape => Some(close.clone()),
+            _ => by_letter(key, modifiers),
+        })
 }
 
 struct Tree<'a, Msg> {
@@ -81,7 +85,7 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
             }
             let row = self.parent(row, &keys, path, index);
             if opened == Some(index) {
-                let submenu = self.submenu(cx, path, index, &item.children, &keys.item(index));
+                let submenu = self.submenu(cx, path, (index, items.len()), &item.children, &keys.item(index));
                 row.child(submenu)
             } else {
                 row
@@ -137,15 +141,20 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
         &self,
         cx: &ViewCx,
         menu_path: &[usize],
-        index: usize,
+        (index, count): (usize, usize),
         items: &[MenuItem],
         item_key: &NodeKey,
     ) -> Element<Msg> {
         let path = joined(menu_path, index);
-        // The focus was on the item when its submenu opened from the keyboard (or a press): it goes in.
-        if cx.focused().is_some_and(|focus| focus.key == item_key.as_str())
-            && let Some(first) = items.iter().position(|item| !item.disabled)
-        {
+        // The focus was on the item when its submenu opened from the keyboard (or a press), or on another item of the
+        // same menu when its access key opened it: it goes in.
+        let siblings = panel_keys(self.key, menu_path);
+        let entered = cx.focused().is_some_and(|focus| {
+            focus.key == item_key.as_str()
+                || (!cx.is_hovered(item_key.as_str())
+                    && (0..count).any(|sibling| siblings.item(sibling).as_str() == focus.key))
+        });
+        if entered && let Some(first) = items.iter().position(|item| !item.disabled) {
             cx.focus_on_show(panel_keys(self.key, &path).item(first).as_str());
         }
         let back = (self.on)(MenuInput::Open(menu_path.to_vec()));
@@ -154,9 +163,33 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
             .gap(PADDING)
             .bridge()
             .fit();
+        let by_letter = self.by_letter(&path, items);
         self.level(cx, &path, items, |_| {})
             .anchored(anchor)
-            .on_key(move |key, _| matches!(key, Key::Left | Key::Escape).then(|| back.clone()))
+            .on_key(move |key, modifiers| match key {
+                Key::Left | Key::Escape => Some(back.clone()),
+                _ => by_letter(key, modifiers),
+            })
+    }
+
+    /// What the access key of an item of the menu at `path` does: it picks the item or opens its submenu.
+    fn by_letter(
+        &self,
+        path: &[usize],
+        items: &[MenuItem],
+    ) -> impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static {
+        let access_keys = access_keys(items);
+        let opens: Vec<bool> = items.iter().map(|item| !item.children.is_empty()).collect();
+        let (on, path) = (Arc::clone(self.on), path.to_vec());
+        move |key, modifiers| {
+            let index = picked_by(&access_keys, key, modifiers)?;
+            let path = joined(&path, index);
+            Some(on(if opens.get(index) == Some(&true) {
+                MenuInput::Open(path)
+            } else {
+                MenuInput::Pick(path)
+            }))
+        }
     }
 }
 

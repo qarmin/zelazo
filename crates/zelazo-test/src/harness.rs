@@ -185,6 +185,7 @@ pub struct HarnessCore {
     pub(crate) pane_id: zelazo_ir::WindowId,
     pub(crate) panes: Vec<crate::windows::Pane>,
     pub(crate) key_presses: crate::key_up::KeyPresses,
+    pub(crate) type_ahead: zelazo_behavior::TypeAhead,
     pub(crate) text_history: crate::undo::TextHistory,
 }
 
@@ -247,6 +248,7 @@ impl HarnessCore {
             pane_id: zelazo_ir::WindowId::MAIN,
             panes: Vec::new(),
             key_presses: crate::key_up::KeyPresses::default(),
+            type_ahead: zelazo_behavior::TypeAhead::default(),
             text_history: crate::undo::TextHistory::default(),
         }
     }

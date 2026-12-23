@@ -1,17 +1,19 @@
 //! A row of menus at the top of a window (File, Edit, ...). Pressing a title opens its menu under it and pressing it
 //! again, anywhere outside or Escape closes it; while one is open, the pointer coming to another title opens that one,
-//! and Left and Right go to the neighbouring menu; Down on a focused title opens its menu, Down again or Tab goes into it. The
+//! and Left and Right go to the neighbouring menu. From anywhere in the window Alt with the access key of a menu opens
+//! it and F10 opens the first (once a menu has such a key), with the focus on its first item; Down on a focused title opens its menu, Down again or Tab goes into it. The
 //! application keeps which menu is open (`MenuBarState`).
 
 use std::sync::Arc;
 
-use zelazo_app::{Element, Key, Space, ViewCx};
+use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
 use zelazo_ir::{LayoutStyle, NodeKey, Role, Shown};
 
 use crate::{
+    access_key::{alt_letter, position_of},
     button::button,
     ext::ElementExt,
-    menu::{MenuItem, menu_list},
+    menu::{MenuItem, access_keys, menu_list, picked_by},
 };
 
 /// A title and the items of its menu.
@@ -19,6 +21,8 @@ use crate::{
 pub struct Menu {
     pub title: String,
     pub items: Vec<MenuItem>,
+    /// The letter that opens the menu with Alt.
+    pub access_key: Option<char>,
 }
 
 impl Menu {
@@ -26,7 +30,16 @@ impl Menu {
         Self {
             title: title.into(),
             items: items.into_iter().map(Into::into).collect(),
+            access_key: None,
         }
+    }
+
+    /// The letter, underlined in the title, that opens the menu with Alt from anywhere in the window. A shortcut the
+    /// application listens for on a node after the bar wins over it.
+    #[must_use]
+    pub fn access_key(mut self, letter: char) -> Self {
+        self.access_key = Some(letter);
+        self
     }
 }
 
@@ -34,6 +47,8 @@ impl Menu {
 pub enum MenuBarInput {
     /// A title was pressed.
     Toggle(usize),
+    /// Its access key or F10 was pressed.
+    OpenByKey(usize),
     /// The pointer came to a title (`over`) or left it.
     Hover {
         menu: usize,
@@ -53,6 +68,8 @@ pub enum MenuBarInput {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MenuBarState {
     pub open: Option<usize>,
+    /// The open menu was opened from the keyboard, so the focus goes to its first item.
+    pub by_key: bool,
 }
 
 impl MenuBarState {
@@ -61,10 +78,17 @@ impl MenuBarState {
         match input {
             MenuBarInput::Toggle(menu) => {
                 self.open = (self.open != Some(menu) && menu < count).then_some(menu);
+                self.by_key = false;
             }
+            MenuBarInput::OpenByKey(menu) if menu < count => {
+                self.open = Some(menu);
+                self.by_key = true;
+            }
+            MenuBarInput::OpenByKey(_) => {}
             MenuBarInput::Hover { menu, over } => {
-                if over && self.open.is_some() && menu < count {
+                if over && self.open.is_some_and(|open| open != menu) && menu < count {
                     self.open = Some(menu);
+                    self.by_key = false;
                 }
             }
             MenuBarInput::Step { forward } => {
@@ -74,6 +98,7 @@ impl MenuBarState {
                     } else {
                         (open + count - 1) % count
                     });
+                    self.by_key = true;
                 }
             }
             MenuBarInput::Close => self.open = None,
@@ -102,6 +127,7 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         let hover = Arc::clone(&on_input);
         let title = button(cx, title_key.as_str(), menu.title.clone())
             .ghost()
+            .underlined(menu.access_key)
             .build()
             .map_node(|mut node| {
                 node.state.expanded = Some(open);
@@ -116,9 +142,20 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
             return Element::container(NodeKey::joined(title_key.as_str(), "-slot")).child(title);
         }
         // The open menu's title keeps the look of one under the pointer.
+        if state.by_key {
+            let first = menu.items.iter().position(|item| !item.disabled);
+            cx.focus_on_show(
+                first
+                    .map_or(title_key.as_str().to_owned(), |item| {
+                        format!("{key}-{index}-menu-item-{item}")
+                    })
+                    .as_str(),
+            );
+        }
         let slot =
             Element::container(NodeKey::joined(title_key.as_str(), "-slot")).child(title.shown_as(Shown::Hovered));
-        let pick = Arc::clone(&on_input);
+        let (pick, by_letter) = (Arc::clone(&on_input), Arc::clone(&on_input));
+        let access_keys = access_keys(&menu.items);
         let on_pick: Arc<dyn Fn(usize) -> Msg + Send + Sync> =
             Arc::new(move |item| pick(MenuBarInput::Pick { menu: index, item }));
         let list = menu_list(
@@ -132,14 +169,21 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         // The title is inside what a press outside means here, so pressing it again closes the menu once.
         slot.child(list)
             .on_press_outside(on_input(MenuBarInput::Close))
-            .on_key(move |key, _| (key == Key::Escape).then(|| escape.clone()))
+            .on_key(move |key, modifiers| {
+                if key == Key::Escape {
+                    return Some(escape.clone());
+                }
+                let item = picked_by(&access_keys, key, modifiers)?;
+                Some(by_letter(MenuBarInput::Pick { menu: index, item }))
+            })
     });
     let (left, right) = (
         on_input(MenuBarInput::Step { forward: false }),
         on_input(MenuBarInput::Step { forward: true }),
     );
     let any_open = state.open.is_some();
-    Element::new(key, Role::MenuBar)
+    let titles: Vec<Element<Msg>> = titles.collect();
+    let bar = Element::new(key, Role::MenuBar)
         .layout(LayoutStyle {
             gap: cx.space(Space::Xs),
             ..LayoutStyle::default()
@@ -150,7 +194,22 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
             Key::Right if any_open => Some(right.clone()),
             _ => None,
         })
-        .with_children(titles)
+        .with_children(titles);
+    let menu_keys: Vec<Option<char>> = menus.iter().map(|menu| menu.access_key).collect();
+    if menu_keys.iter().all(Option::is_none) {
+        return bar;
+    }
+    bar.on_shortcut(move |key, modifiers| match key {
+        Key::F(10) if modifiers == Modifiers::NONE => Some(on_input(if any_open {
+            MenuBarInput::Close
+        } else {
+            MenuBarInput::OpenByKey(0)
+        })),
+        _ => {
+            let menu = position_of(&menu_keys, alt_letter(key, modifiers)?)?;
+            Some(on_input(MenuBarInput::OpenByKey(menu)))
+        }
+    })
 }
 
 #[cfg(test)]

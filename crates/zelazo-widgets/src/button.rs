@@ -4,7 +4,10 @@ use zelazo_ir::{
     tokens::{color, radius, typography},
 };
 
-use crate::style::{boxed, veiled};
+use crate::{
+    access_key::underlined,
+    style::{boxed, veiled},
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -29,6 +32,7 @@ pub struct Button<'a> {
     disabled: bool,
     align: TextAlign,
     ellipsis: bool,
+    underlined: Option<char>,
 }
 
 pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) -> Button<'_> {
@@ -40,6 +44,7 @@ pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) ->
         disabled: false,
         align: TextAlign::Center,
         ellipsis: false,
+        underlined: None,
     }
 }
 
@@ -92,6 +97,12 @@ impl Button<'_> {
     #[must_use]
     pub fn align(mut self, align: TextAlign) -> Self {
         self.align = align;
+        self
+    }
+
+    /// Underlines the first such letter of the label: the access key somebody else listens for.
+    pub(crate) fn underlined(mut self, letter: Option<char>) -> Self {
+        self.underlined = letter;
         self
     }
 
@@ -161,7 +172,8 @@ impl Button<'_> {
         } else {
             (Dimension::Auto, TextOverflow::Visible, 0.0)
         };
-        let label = Element::text(NodeKey::joined(self.key.as_str(), "-label"), self.label.clone())
+        let label_key = NodeKey::joined(self.key.as_str(), "-label");
+        let label = Element::text(label_key.clone(), self.label.clone())
             .layout(LayoutStyle {
                 grow,
                 shrink,
@@ -172,6 +184,7 @@ impl Button<'_> {
                 ..LayoutStyle::default()
             })
             .style(zelazo_ir::Style::default().text_overflow(label_overflow));
+        let label = underlined(self.cx, &label_key, label, &self.label, self.underlined);
         let mut layout = LayoutStyle { shrink, ..layout };
         if !self.ellipsis && !icon_only && icon.is_none() {
             // Also in a column, which stretches the button: its box is never narrower than the whole label.

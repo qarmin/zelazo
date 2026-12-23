@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, Handler, Key, Space, ViewCx};
+use zelazo_app::{Element, Handler, Key, Modifiers, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
     Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Position, Role,
@@ -9,6 +9,7 @@ use zelazo_ir::{
 };
 
 use crate::{
+    access_key::{plain_letter, position_of, underlined},
     layout::separator,
     style::{boxed, colored, token},
 };
@@ -31,6 +32,8 @@ pub struct MenuItem {
     pub children: Vec<Self>,
     /// The image source drawn before the label (an application's icon in an "Open with" menu).
     pub icon: Option<String>,
+    /// The letter that picks it while its menu is open.
+    pub access_key: Option<char>,
 }
 
 impl MenuItem {
@@ -43,6 +46,7 @@ impl MenuItem {
             destructive: false,
             children: Vec::new(),
             icon: None,
+            access_key: None,
         }
     }
 
@@ -81,6 +85,13 @@ impl MenuItem {
         self
     }
 
+    /// The letter, underlined in the label, that picks the item (or opens its submenu) while its menu is open.
+    #[must_use]
+    pub fn access_key(mut self, letter: char) -> Self {
+        self.access_key = Some(letter);
+        self
+    }
+
     /// The keys shown at the right end of the item, such as `Ctrl+S`; listening for them is the application's.
     #[must_use]
     pub fn shortcut(mut self, keys: impl Into<String>) -> Self {
@@ -106,6 +117,7 @@ impl From<&String> for MenuItem {
         Self::new(label.clone())
     }
 }
+
 pub(crate) const PADDING: f32 = 4.0;
 /// The side of an item's icon.
 pub(crate) const ICON_SIZE: f32 = 16.0;
@@ -114,7 +126,7 @@ const DIVIDER_SPAN: f32 = 1.0 + 2.0 * PADDING;
 
 /// A menu at `at` (in the coordinates of the node it is a child of: where `on_context_menu` said the click was), in
 /// the popup layer. Pressing an item, or Enter or Space on a focused one, sends `on_pick(index)`; Up and Down move the
-/// focus among the items; a press anywhere outside or Escape sends `on_close`. The items fill with the theme's ghost
+/// focus among the items and a letter picks the item with that access key; a press anywhere outside or Escape sends `on_close`. The items fill with the theme's ghost
 /// veil, clear at rest, so the one under the pointer or pressed shows on the menu's own fill.
 pub fn context_menu<Msg: Clone + Send + Sync + 'static>(
     cx: &ViewCx,
@@ -127,9 +139,29 @@ pub fn context_menu<Msg: Clone + Send + Sync + 'static>(
     let escape = on_close.clone();
     let on_pick: Arc<dyn Fn(usize) -> Msg + Send + Sync> = Arc::new(on_pick);
     let items: Vec<MenuItem> = items.into_iter().map(Into::into).collect();
+    let access_keys = access_keys(&items);
+    let by_letter = Arc::clone(&on_pick);
     menu_list(cx, key, at, &items, &on_pick)
         .on_press_outside(on_close)
-        .on_key(move |key, _| (key == Key::Escape).then(|| escape.clone()))
+        .on_key(move |key, modifiers| {
+            if key == Key::Escape {
+                return Some(escape.clone());
+            }
+            picked_by(&access_keys, key, modifiers).map(|index| by_letter(index))
+        })
+}
+
+/// The access keys of the items that can be picked now.
+pub(crate) fn access_keys(items: &[MenuItem]) -> Vec<Option<char>> {
+    items
+        .iter()
+        .map(|item| item.access_key.filter(|_| !item.disabled))
+        .collect()
+}
+
+/// The item of an open menu a key picks by its letter.
+pub(crate) fn picked_by(access_keys: &[Option<char>], key: Key, modifiers: Modifiers) -> Option<usize> {
+    position_of(access_keys, plain_letter(key, modifiers)?)
 }
 
 /// The menu itself, without what closes it: a press outside means another thing for a menu bar's title.
@@ -267,7 +299,15 @@ pub(crate) fn panel<Msg: 'static>(
 /// The label of an item, after its icon (or, when another item of the menu has one, after an empty space as large);
 /// the pair stays together at the left end of the row.
 fn label_with_icon<Msg: 'static>(cx: &ViewCx, item_key: &str, item: &MenuItem, icon_column: bool) -> Element<Msg> {
-    let label = Element::text(NodeKey::joined(item_key, "-label"), item.label.clone());
+    let label_key = NodeKey::joined(item_key, "-label");
+    let label = Element::text(label_key.clone(), item.label.clone());
+    let label = underlined(
+        cx,
+        &label_key,
+        label,
+        &item.label,
+        item.access_key.filter(|_| !item.disabled),
+    );
     let icon_layout = LayoutStyle {
         size: Size {
             width: Dimension::Px(ICON_SIZE),
@@ -311,66 +351,5 @@ fn reveal_focused(cx: &ViewCx, keys: &PanelKeys, items: &[MenuItem]) -> Option<(
 }
 
 #[cfg(test)]
-mod tests {
-    use zelazo_ir::NodeKey;
-
-    use super::*;
-
-    #[test]
-    fn an_item_shows_its_shortcut_muted_at_its_right_end_and_keeps_its_label_as_name() {
-        let cx = ViewCx::default();
-        let items = [MenuItem::new("Save").shortcut("Ctrl+S"), MenuItem::new("Close")];
-        let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
-        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
-        let node = |key: &str| built.node.find(&NodeKey::new(key));
-        let save = node("m-item-0").unwrap();
-        assert_eq!(save.name, Some("Save".into()));
-        assert_eq!(save.layout.justify, Justify::SpaceBetween);
-        let keys = node("m-item-0-shortcut").unwrap();
-        assert_eq!(
-            keys.style.foreground.as_ref().map(zelazo_ir::Token::as_str),
-            Some(color::ON_SURFACE_MUTED)
-        );
-        assert!(node("m-item-1-shortcut").is_none());
-    }
-
-    #[test]
-    fn an_item_with_an_icon_draws_it_before_its_label() {
-        let cx = ViewCx::default();
-        let items = [MenuItem::new("Firefox").icon("app:firefox"), MenuItem::new("Other")];
-        let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
-        assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
-        let lead = built.node.find(&NodeKey::new("m-item-0-lead")).unwrap();
-        let keys: Vec<&str> = lead.children.iter().map(|child| child.key.as_str()).collect();
-        assert_eq!(keys, ["m-item-0-icon", "m-item-0-label"]);
-        assert_eq!(
-            built.node.find(&NodeKey::new("m-item-0")).unwrap().name,
-            Some("Firefox".into())
-        );
-        assert!(built.node.find(&NodeKey::new("m-item-1-icon")).is_none());
-        let other = built.node.find(&NodeKey::new("m-item-1-lead")).unwrap();
-        let keys: Vec<&str> = other.children.iter().map(|child| child.key.as_str()).collect();
-        assert_eq!(keys, ["m-item-1-icon-space", "m-item-1-label"]);
-        assert_eq!(other.children[0].layout.size, lead.children[0].layout.size);
-    }
-
-    #[test]
-    fn a_menu_without_icons_has_no_icon_column() {
-        let cx = ViewCx::default();
-        let items = [MenuItem::new("Cut"), MenuItem::new("Copy")];
-        let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
-        assert!(built.node.find(&NodeKey::new("m-item-0-lead")).is_none());
-        assert!(built.node.find(&NodeKey::new("m-item-0-icon-space")).is_none());
-        assert!(built.node.find(&NodeKey::new("m-item-0-label")).is_some());
-    }
-
-    #[test]
-    fn a_destructive_item_marks_its_node() {
-        let cx = ViewCx::default();
-        let items = [MenuItem::new("Rename"), MenuItem::new("Delete").destructive()];
-        let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
-        let node = |key: &str| built.node.find(&NodeKey::new(key)).unwrap();
-        assert!(!node("m-item-0").destructive);
-        assert!(node("m-item-1").destructive);
-    }
-}
+#[path = "menu_tests.rs"]
+mod tests;

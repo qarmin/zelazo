@@ -169,6 +169,7 @@ impl HarnessCore {
                 self.move_line(key == Key::Down, modifiers)
             }
             _ if let Some(listed) = listed => self.move_in_list(listed),
+            Key::Char(letter) if let Some(typed) = self.typed_role(modifiers) => self.type_in_list(letter, typed),
             Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) => Ok(KeyOutcome::Ignored),
             Key::Left
             | Key::Right
@@ -300,7 +301,7 @@ impl HarnessCore {
         self.runtime.ui_mut().set_caret(key, length, 0);
     }
 
-    fn focused_role(&self) -> Option<Role> {
+    pub(crate) fn focused_role(&self) -> Option<Role> {
         let focus = self.runtime.ui().focus.as_ref()?;
         self.runtime.node().find(focus).map(|node| node.role)
     }
