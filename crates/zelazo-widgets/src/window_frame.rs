@@ -37,6 +37,7 @@ type OnInput<Msg> = Arc<dyn Fn(FrameInput) -> Msg + Send + Sync>;
 
 /// `content` inside a title bar showing `title` and borders, when the window needs decorations of the application
 /// (`ViewCx::window_frame`); otherwise `content` as it is, so a view calls this whatever the desktop.
+/// Either way `content` fills the window.
 pub fn window_frame<Msg: 'static>(
     cx: &ViewCx,
     title: &str,
@@ -60,7 +61,10 @@ pub fn window_frame<Msg: 'static>(
             overflow_y: Overflow::Clip,
             ..LayoutStyle::default()
         })
-        .child(content);
+        .child(content.map_node(|mut node| {
+            fill_window(&mut node.layout);
+            node
+        }));
     let style = if frame.maximized {
         Style::default()
     } else {
@@ -87,6 +91,16 @@ pub fn window_frame<Msg: 'static>(
                 .into_iter()
                 .flatten(),
         )
+}
+
+/// The root of a window without a frame is as high as the window; in the frame it is as high as what the frame leaves.
+fn fill_window(content: &mut LayoutStyle) {
+    if content.size.height == Dimension::Auto && content.position == Position::Relative {
+        content.grow = content.grow.max(1.0);
+        if content.min_size.height == Dimension::Auto {
+            content.min_size.height = Dimension::Px(0.0);
+        }
+    }
 }
 
 fn title_bar<Msg: 'static>(title: &str, maximized: bool, on_input: &OnInput<Msg>) -> Element<Msg> {

@@ -12,7 +12,11 @@ const OWN: WindowFrame = WindowFrame {
     maximized: false,
 };
 
-struct Framed;
+/// The page fills the window by asking for all of it, or by being its root.
+#[derive(Default)]
+struct Framed {
+    unsized_page: bool,
+}
 
 impl App for Framed {
     type Msg = FrameInput;
@@ -25,12 +29,17 @@ impl App for Framed {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<FrameInput> {
+        let size = if self.unsized_page {
+            Size::default()
+        } else {
+            Size {
+                width: Dimension::Percent(100.0),
+                height: Dimension::Percent(100.0),
+            }
+        };
         let page = Element::container("page")
             .layout(LayoutStyle {
-                size: Size {
-                    width: Dimension::Percent(100.0),
-                    height: Dimension::Percent(100.0),
-                },
+                size,
                 ..LayoutStyle::default()
             })
             .child(Element::text("hello", "Hello"))
@@ -45,7 +54,7 @@ impl App for Framed {
 }
 
 fn framed(frame: WindowFrame) -> Harness<Framed> {
-    let mut h = Harness::new(Framed).size(WIDTH, HEIGHT);
+    let mut h = Harness::new(Framed::default()).size(WIDTH, HEIGHT);
     h.set_window_frame(frame);
     h
 }
@@ -167,4 +176,16 @@ fn a_press_in_the_view_is_measured_from_the_view_not_from_the_title_bar() {
         (x - page.width / 2.0).abs() < 1.0 && (y - page.height / 2.0).abs() < 1.0,
         "({x}, {y}) in {page:?}"
     );
+}
+
+#[test]
+fn a_page_without_a_size_fills_the_window_with_a_frame_as_without_one() {
+    let mut h = Harness::new(Framed { unsized_page: true }).size(WIDTH, HEIGHT);
+    assert_eq!(h.rect("page").unwrap().height, HEIGHT as f32);
+    h.set_window_frame(OWN);
+    let (page, bar) = (h.rect("page").unwrap(), h.rect("window-frame-title").unwrap());
+    assert_eq!(page.y, bar.bottom());
+    assert!(page.bottom() >= HEIGHT as f32 - 1.0, "{page:?}");
+    assert!(page.width >= WIDTH as f32 - 2.0, "{page:?}");
+    h.assert_clean();
 }
