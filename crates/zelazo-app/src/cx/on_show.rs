@@ -97,8 +97,14 @@ impl ViewCx {
     /// scrolling nodes around stay where they are, so a widget down a page does not pull the page to itself. Until a
     /// build stops asking, the place is the user's to scroll.
     pub fn reveal_on_show(&self, key: &str) {
+        self.reveal_on_request(key, 0);
+    }
+
+    /// [`ViewCx::reveal_on_show`] that scrolls to the node again whenever `request` is another number: the selected tab
+    /// was moved along its row.
+    pub fn reveal_on_request(&self, key: &str, request: u64) {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        ask_on_show(&self.asked.reveal, key, 0);
+        ask_on_show(&self.asked.reveal, key, request);
     }
 
     /// The first node the build just done asked to focus that the build before did not ask.
@@ -119,5 +125,15 @@ impl ViewCx {
     /// The nodes the build just done asked to bring into sight that the build before did not ask.
     pub(crate) fn end_reveal_on_show(&self) -> Vec<NodeKey> {
         end_on_show(&self.asked.reveal)
+    }
+
+    /// Whether the last build still asked to bring this node into sight.
+    pub(crate) fn asks_to_reveal(&self, key: &NodeKey) -> bool {
+        let asked = self
+            .asked
+            .reveal
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        asked.last.iter().any(|(asked, _)| asked == key)
     }
 }

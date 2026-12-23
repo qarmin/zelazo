@@ -23,7 +23,7 @@ fn content(panel: &str) -> Element<Msg> {
     let text = match panel {
         "files" => "src/\n  main.rs\n  lib.rs\nCargo.toml",
         "main" => "fn main() {\n    println!(\"zelazo\");\n}",
-        "notes" => "Drag a tab onto another group's tabs\nto join it, or onto its edge to split it.",
+        "notes" => "Drag a tab onto a place among the tabs\nof a group, or onto its edge to split it.",
         "output" => "Compiling zelazo v0.1.0\nFinished in 0.7 s",
         "problems" => "No problems",
         other => other,
@@ -45,8 +45,8 @@ impl Gallery {
             menu_bar(cx, "menu", &menus(self.dock != first_dock()), self.menu, Msg::Menu),
             muted(
                 "dock-hint",
-                "Drag tabs between groups or out of the dock into a window, close them with x, drag the dividers; View, \
-                 Reset the layout brings them back",
+                "Drag tabs along their row, between groups or out of the dock into a window, close them with x, drag the \
+                 dividers; View, Reset the layout brings them back",
             ),
             dock(cx, "dock", &self.dock, dock_size(cx), title, content, Msg::Dock),
         ]

@@ -23,6 +23,7 @@ mod dock;
 mod dock_float;
 mod dock_layout;
 mod dock_state;
+mod dock_tabs;
 mod drag_value;
 mod drawer;
 mod dropdown;
@@ -109,10 +110,11 @@ pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key
 pub use dialog::{
     ButtonOrder, DIALOG_WIDTH, DialogButton, dialog, dialog_buttons, dialog_buttons_labeled, dialog_with_width,
 };
-pub use dock::{DOCK_TAB_HEIGHT, DOCK_TAB_WIDTHS, DockTabs, dock, drop_zone};
+pub use dock::dock;
 pub use dock_float::Floating;
 pub use dock_layout::{DOCK_LAYOUT_FORMAT, DockLayoutError};
 pub use dock_state::{DividerPlace, DockInput, DockNode, DockState, DockZone, FIRST_DOCK_WINDOW, GroupPlace, place};
+pub use dock_tabs::{DOCK_TAB_HEIGHT, DOCK_TAB_WIDTHS, DockTabs, drop_zone};
 pub use drag_value::{DragValue, drag_value};
 pub use drawer::{Drawer, DrawerInput, DrawerSide, DrawerState, drawer};
 pub use dropdown::{DropdownInput, DropdownState, dropdown};

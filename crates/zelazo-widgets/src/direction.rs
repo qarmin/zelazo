@@ -1,7 +1,7 @@
 //! What points onward and back where the text runs from the right (`ViewCx::directed`).
 
-use zelazo_app::{Key, ViewCx};
-use zelazo_ir::{Align, Grid, GridPlace, WritingDirection};
+use zelazo_app::{Element, Key, ViewCx};
+use zelazo_ir::{Align, Dimension, Grid, GridPlace, LayoutStyle, NodeKey, Size, WritingDirection};
 
 use crate::icons::Glyph;
 
@@ -42,6 +42,33 @@ pub(crate) fn start(cx: &ViewCx) -> Align {
         WritingDirection::Ltr => Align::Start,
         WritingDirection::Rtl => Align::End,
     }
+}
+
+/// The children of a row that scrolls sideways (`ViewCx::scrolls_with_text`), `gap` apart. A reversed row that overflows
+/// does so to the left, where nothing scrolls to, so there they stand in a box `row` as wide as all of them, which has
+/// no more than it holds.
+pub(crate) fn row_along_text<Msg>(
+    cx: &ViewCx,
+    row: NodeKey,
+    gap: f32,
+    children: Vec<Element<Msg>>,
+) -> Vec<Element<Msg>> {
+    if cx.direction() == WritingDirection::Ltr {
+        return children;
+    }
+    let all_of_them = Element::container(row)
+        .layout(LayoutStyle {
+            direction: cx.row_direction(),
+            gap,
+            min_size: Size {
+                width: Dimension::Percent(100.0),
+                height: Dimension::Auto,
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        })
+        .with_children(children);
+    vec![all_of_them]
 }
 
 /// The place of the cell `index` of a grid with `columns` columns, filled row by row the way the text runs.

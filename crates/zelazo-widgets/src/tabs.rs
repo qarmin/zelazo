@@ -3,11 +3,12 @@ use std::sync::Arc;
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, RevealFocus, Role, Size, State,
-    Token, WritingDirection,
+    Token,
     tokens::{color, radius},
 };
 
 use crate::{
+    direction::row_along_text,
     fading_edges::fading_edges,
     icons::{Glyph, glyph},
     style::{boxed, veiled},
@@ -122,10 +123,8 @@ impl<'a> Tabs<'a> {
             .enumerate()
             .map(|(index, label)| self.tab(index, label, pick, close))
             .collect();
-        let tab_row = match self.cx.direction() {
-            WritingDirection::Ltr => tab_row,
-            WritingDirection::Rtl => vec![self.mirrored_row(tab_row)],
-        };
+        let row = NodeKey::joined(self.key, "-tabs-row");
+        let tab_row = row_along_text(self.cx, row, self.cx.space(Space::Xs), tab_row);
         let list = Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
             .named(self.key.to_owned())
             .layout(LayoutStyle {
@@ -141,23 +140,6 @@ impl<'a> Tabs<'a> {
             Some(background) => fading_edges(self.cx, list, background),
             None => list,
         }
-    }
-
-    /// A reversed row that overflows does so to the left, where nothing scrolls to: in a box as wide as all the tabs it
-    /// has no more than it holds.
-    fn mirrored_row<Msg>(&self, tabs: Vec<Element<Msg>>) -> Element<Msg> {
-        Element::container(NodeKey::joined(self.key, "-tabs-row"))
-            .layout(LayoutStyle {
-                direction: self.cx.row_direction(),
-                gap: self.cx.space(Space::Xs),
-                min_size: Size {
-                    width: Dimension::Percent(100.0),
-                    height: Dimension::Auto,
-                },
-                shrink: 0.0,
-                ..LayoutStyle::default()
-            })
-            .with_children(tabs)
     }
 
     fn tab_key(&self, index: usize) -> NodeKey {
