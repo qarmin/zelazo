@@ -6,6 +6,11 @@ license = "MIT OR Apache-2.0"
 authors = ["Rafał Mikrut"]
 publish = false
 
+[[example]]
+name = "counter"
+required-features = ["shell", "protocol", "test"]
+test = true
+
 [features]
 default = ["desktop"]
 # Everything a desktop application normally wants; take `default-features = false` and list what is needed to cut the rest.

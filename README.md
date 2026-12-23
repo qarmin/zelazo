@@ -27,6 +27,68 @@ A rough summary; measurements, code size, ecosystem, licensing and AI work are c
 | Slint | declarative `.slint` DSL with Rust glue | most widgets out of the box, compiler for the DSL, live preview, embedded targets, commercial support | everything is plain Rust (no second language), huge lists and editors, video, deterministic testing harness |
 | gpui (Zed) | entities plus elements styled like Tailwind | proven in a large editor, fast GPU renderer | headless tests and screenshots, a CPU reference renderer, IME and text input that work, AccessKit |
 
+## A first application
+
+The state, the messages that change it and the view made from it are plain Rust; the test at the end drives the same view without a window. `cargo run -p zelazo --features test --example counter` runs it.
+
+```rust
+use zelazo::{
+    app::{App, Element, Space, Task, ViewCx},
+    protocol::Server,
+    shell::{ShellError, WindowOptions, run_app},
+    widgets::{button, column, heading},
+};
+
+#[derive(Default)]
+struct Counter {
+    count: u32,
+}
+
+#[derive(Clone, Debug)]
+enum Msg {
+    Add,
+}
+
+impl App for Counter {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Add => self.count += 1,
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let count = heading("count", format!("Pressed {} times", self.count));
+        let add = button(cx, "add", "Add one").on_press(Msg::Add);
+        column(cx, "page", Space::Md, [count, add])
+    }
+}
+
+fn main() -> Result<(), ShellError> {
+    run_app(Counter::default(), WindowOptions::default(), Server::new)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use zelazo::test::Harness;
+
+    use super::*;
+
+    #[test]
+    fn a_press_counts() {
+        let mut h = Harness::new(Counter::default());
+        h.click("add").unwrap();
+        assert_eq!(h.text("count").as_deref(), Some("Pressed 1 times"));
+        h.assert_clean();
+    }
+}
+```
+
+An application depends on the one crate `zelazo` (features in `crates/zelazo/Cargo.toml`) and has its tests turn on its `test` feature. What to do next, from the layout of a repository to mock data, is in `docs/BEST_PRACTICES.md`.
+
 ## Quick start
 
 ```sh
