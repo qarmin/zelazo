@@ -3,7 +3,7 @@
 use std::{ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, ViewCx};
-use zelazo_ir::{LayoutStyle, Limits, NodeKey, Role, State, Value, tokens::color};
+use zelazo_ir::{LayoutStyle, Limits, NodeKey, Role, State, Value, WritingDirection, tokens::color};
 
 use crate::{
     slider::{DEFAULT_LENGTH, as_part},
@@ -183,6 +183,7 @@ impl RangeSlider<'_> {
             thumb: THUMB,
             thickness: TRACK,
             vertical: self.vertical,
+            from_right: self.cx.direction() == WritingDirection::Rtl,
             shape: self.thumb,
         };
         let thumbs = Thumbs {
@@ -196,6 +197,7 @@ impl RangeSlider<'_> {
         }
         let held = self.state.held;
         let focused = self.focused_end();
+        let direction = self.cx.direction();
         let (pressed, dragged, keyed) = (Arc::clone(&on_input), Arc::clone(&on_input), Arc::clone(&on_input));
         let (low, high) = (self.steps.fraction(thumbs.low), self.steps.fraction(thumbs.high));
         let (track_color, fill_color) = if self.disabled {
@@ -234,7 +236,7 @@ impl RangeSlider<'_> {
             // the track, which stays in place. A key nobody takes goes up from the thumb.
             .on_key(move |key, _| {
                 let end = focused?;
-                let value = thumbs.steps.key(key, thumbs.value(end))?;
+                let value = thumbs.steps.key(key.along_text(direction), thumbs.value(end))?;
                 Some(keyed(RangeInput::Move(end, thumbs.bounded(end, value))))
             })
             .with_children(ticks)

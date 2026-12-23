@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
     Align, Cursor, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style,
-    TextOverflow, Token, Value,
+    TextOverflow, Token, Value, WritingDirection,
     tokens::{color, radius, typography},
 };
 use zelazo_layout::Rect;
@@ -68,6 +68,18 @@ impl DockTabs {
             }
         }
         Self(tabs)
+    }
+
+    /// The same tabs side by side from each group's right edge.
+    fn turned_round(mut self, groups: &[GroupPlace]) -> Self {
+        for group in groups {
+            for panel in &group.panels {
+                if let Some(tab) = self.0.get_mut(panel) {
+                    tab.x = group.rect.x + group.rect.right() - tab.right();
+                }
+            }
+        }
+        self
     }
 
     pub fn get(&self, panel: &str) -> Option<Rect> {
@@ -169,6 +181,10 @@ pub fn dock<Msg: 'static>(
         &mut String::new(),
     );
     let tabs = DockTabs::new(&groups, |panel| tab_width(cx, &title(panel)));
+    let tabs = match cx.direction() {
+        WritingDirection::Ltr => tabs,
+        WritingDirection::Rtl => tabs.turned_round(&groups),
+    };
     let places = Arc::new((groups, tabs, Rect::new(0.0, 0.0, width, height)));
     let mut children = Vec::new();
     for group in &places.0 {
@@ -275,6 +291,7 @@ fn group_view<Msg: 'static>(
         Role::TabList,
     )
     .layout(LayoutStyle {
+        direction: cx.row_direction(),
         gap: TAB_GAP,
         size: Size {
             width: Dimension::Auto,
@@ -364,6 +381,7 @@ fn tab<Msg: 'static>(
             ..State::default()
         })
         .layout(LayoutStyle {
+            direction: cx.row_direction(),
             gap: cx.space(Space::Xs),
             padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
             size: Size {

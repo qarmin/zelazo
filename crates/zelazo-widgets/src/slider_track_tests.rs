@@ -112,6 +112,7 @@ fn the_start_of_an_upright_track_is_its_bottom() {
         thumb: 16.0,
         thickness: 4.0,
         vertical: false,
+        from_right: false,
         shape: ThumbShape::Circle,
     };
     let upright = Track { vertical: true, ..flat };
@@ -121,6 +122,24 @@ fn the_start_of_an_upright_track_is_its_bottom() {
         (0.0, 1.0)
     );
     assert_eq!(flat.center(0.5), 58.0);
+    let turned = Track {
+        from_right: true,
+        ..flat
+    };
+    assert_eq!(
+        (turned.fraction_at(108.0, 0.0), turned.fraction_at(8.0, 0.0)),
+        (0.0, 1.0)
+    );
+    let left = |track: Track| {
+        track
+            .line::<()>("line".into(), 0.0, 30.0, color::ACCENT)
+            .build()
+            .node
+            .layout
+            .inset
+            .left
+    };
+    assert_eq!((left(flat), left(turned)), (Some(0.0), Some(86.0)));
 }
 
 #[test]
@@ -130,6 +149,7 @@ fn ticks_stand_on_multiples_and_not_in_a_gray_bar() {
         thumb: 16.0,
         thickness: 4.0,
         vertical: false,
+        from_right: false,
         shape: ThumbShape::Circle,
     };
     let count = |every: f64| track.ticks::<()>("s", STEPS, every).len();

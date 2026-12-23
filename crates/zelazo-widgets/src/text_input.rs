@@ -4,7 +4,7 @@ use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::{byte_to_char, ensure_visible};
 use zelazo_ir::{
     Align, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style, TextAlign, Token,
-    Value,
+    Value, WritingDirection,
 };
 
 use crate::field_look::FieldLook;
@@ -210,6 +210,14 @@ impl TextInput<'_> {
     /// [`Self::build`] with an element hung on the caret, such as the list of [`with_completion`](crate::with_completion);
     /// it is left out while the field shows no caret.
     pub fn build_with_popup<Msg>(mut self, popup: Option<Element<Msg>>) -> Element<Msg> {
+        let from_right = self.cx.direction() == WritingDirection::Rtl;
+        if from_right {
+            self.align = match self.align {
+                TextAlign::Start => TextAlign::End,
+                TextAlign::Center => TextAlign::Center,
+                TextAlign::End => TextAlign::Start,
+            };
+        }
         let mut look = self.look.take().unwrap_or_else(|| FieldLook::of(self.cx));
         let shown = if self.disabled { None } else { self.shown() };
         let composing = shown.as_ref().is_some_and(|shown| shown.composed.is_some());
@@ -275,6 +283,10 @@ impl TextInput<'_> {
             );
         let reveal = match &shown {
             Some(shown) => self.reveal(shown, &look),
+            None if from_right => {
+                self.cx.scrolls_with_text(self.key);
+                Some((BACK_TO_START, f32::MAX))
+            }
             None => (self.cx.scroll(self.key).x != 0.0).then_some((BACK_TO_START, 0.0)),
         };
         let field = Element::new(self.key, Role::TextInput)

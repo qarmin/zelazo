@@ -3,12 +3,12 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Key, Modifiers, ViewCx};
-use zelazo_ir::{Anchor, AnchorAlign, AnchorSide, Edges, EventKind, LayoutStyle, NodeKey, Position, State};
+use zelazo_ir::{Anchor, AnchorAlign, AnchorSide, EventKind, LayoutStyle, NodeKey, Position, State};
 
 use crate::{
     direction::{onward, onward_and_back_keys, sides},
     icons::glyph,
-    menu::{MenuItem, PADDING, PanelKeys, access_keys, panel, picked_by},
+    menu::{MenuItem, PADDING, PanelKeys, access_keys, corner_at, hung_at, panel, picked_by},
 };
 
 const CHEVRON: f32 = 14.0;
@@ -44,22 +44,19 @@ pub fn nested_menu<Msg: Clone + Send + Sync + 'static>(
     let tree = Tree { key, open, on: &on };
     let place = |layout: &mut LayoutStyle| {
         layout.position = Position::Absolute;
-        layout.inset = Edges {
-            top: Some(at.1),
-            left: Some(at.0),
-            right: None,
-            bottom: None,
-        };
+        layout.inset = corner_at(cx, at);
     };
     let close = on(MenuInput::Close);
     let by_letter = tree.by_letter(&[], items);
-    tree.level(cx, &[], items, place)
+    let menu = tree
+        .level(cx, &[], items, place)
         .kept_in_window()
         .on_press_outside(close.clone())
         .on_key(move |key, modifiers| match key {
             Key::Escape => Some(close.clone()),
             _ => by_letter(key, modifiers),
-        })
+        });
+    hung_at(cx, key, at, menu)
 }
 
 struct Tree<'a, Msg> {

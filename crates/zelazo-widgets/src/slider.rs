@@ -154,6 +154,7 @@ impl Slider {
             thumb: self.look.map_or(THUMB, |look| look.thumb_size),
             thickness: self.look.map_or(TRACK, |look| look.track_height),
             vertical: self.vertical,
+            from_right: false,
             shape: self.thumb,
         };
         let at = move |x: f32, y: f32| steps.value_at(track.fraction_at(x, y));

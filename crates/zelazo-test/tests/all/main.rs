@@ -40,6 +40,8 @@ mod deep_stack;
 mod design_lint;
 mod diagnostics;
 mod direction;
+mod direction_pickers;
+mod direction_popups;
 mod direction_table;
 mod direction_widgets;
 mod disabled;

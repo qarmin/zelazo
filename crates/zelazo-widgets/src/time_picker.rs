@@ -2,12 +2,13 @@ use std::{fmt, sync::Arc};
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Display, Edges, FlexDirection, Grid, LayoutStyle, NodeKey, Role, State, Track,
+    Display, Edges, FlexDirection, Grid, LayoutStyle, NodeKey, Role, State, Track,
     tokens::{color, radius},
 };
 
 use crate::{
     button::{ButtonKind, button},
+    direction::{grid_cell, start},
     style::boxed,
 };
 
@@ -126,7 +127,7 @@ impl TimePicker<'_> {
                 direction: FlexDirection::Column,
                 gap: self.cx.space(Space::Sm),
                 padding: Edges::all(self.cx.space(Space::Sm)),
-                align_items: Align::Start,
+                align_items: start(self.cx),
                 ..LayoutStyle::default()
             })
             .state(State {
@@ -151,7 +152,7 @@ impl TimePicker<'_> {
         on_input: &Arc<dyn Fn(TimeInput) -> Msg + Send + Sync>,
         input: fn(u8) -> TimeInput,
     ) -> Element<Msg> {
-        let cells = values.iter().map(|&value| {
+        let cells = values.iter().enumerate().map(|(index, &value)| {
             let kind = if value == chosen {
                 ButtonKind::Primary
             } else {
@@ -165,6 +166,10 @@ impl TimePicker<'_> {
             .kind(kind)
             .disabled(self.disabled)
             .on_press(on_input(input(value)))
+            .map_node(|mut node| {
+                node.layout.grid = grid_cell(self.cx, index, columns).into();
+                node
+            })
         });
         Element::new(NodeKey::formatted(format_args!("{}-{part}s", self.key)), Role::Group)
             .named(format!("{} {part}", self.name))

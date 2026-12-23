@@ -180,13 +180,15 @@ pub enum ThumbShape {
 }
 
 /// The track of a slider: how long it is, which way it goes and how large the thumb on it is. Places are counted from
-/// the start of the range, which is the left end, or the bottom of a vertical track.
+/// the start of the range, which is the left end (the right one with `from_right`), or the bottom of a vertical track.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Track {
     pub length: f32,
     pub thumb: f32,
     pub thickness: f32,
     pub vertical: bool,
+    /// Of a track that lies: it runs from the right, as the text around it does.
+    pub from_right: bool,
     pub shape: ThumbShape,
 }
 
@@ -203,7 +205,11 @@ impl Track {
 
     /// The part of the track under the pointer at `x`, `y` in the slider's box.
     pub fn fraction_at(&self, x: f32, y: f32) -> f64 {
-        let along = if self.vertical { self.length - y } else { x };
+        let along = match (self.vertical, self.from_right) {
+            (true, _) => self.length - y,
+            (false, true) => self.length - x,
+            (false, false) => x,
+        };
         f64::from((along - self.thumb / 2.0) / self.travel())
     }
 
@@ -226,10 +232,11 @@ impl Track {
     /// A piece `length` long from `start`, `thickness` across, in the middle of the box.
     fn piece<Msg>(&self, key: NodeKey, start: f32, length: f32, thickness: f32) -> Element<Msg> {
         let side = (SLIDER_HEIGHT - thickness) / 2.0;
-        let (top, left) = if self.vertical {
-            (self.length - start - length, side)
-        } else {
-            (side, start)
+        let from_end = self.length - start - length;
+        let (top, left) = match (self.vertical, self.from_right) {
+            (true, _) => (from_end, side),
+            (false, true) => (side, from_end),
+            (false, false) => (side, start),
         };
         Element::container(key).layout(LayoutStyle {
             position: Position::Absolute,

@@ -9,6 +9,7 @@ use zelazo_theme::Color;
 
 use crate::{
     color_square::{SHADE_SCALE, from_hsv, hue_strip, shade_square, to_hsv},
+    direction::start,
     ext::ElementExt,
     slider::slider,
     style::{boxed, token},
@@ -216,6 +217,7 @@ pub fn color_picker<Msg: 'static>(
         ));
     let top = Element::container(NodeKey::joined(key, "-top"))
         .layout(LayoutStyle {
+            direction: cx.row_direction(),
             gap: cx.space(Space::Md),
             align_items: Align::Center,
             ..LayoutStyle::default()
@@ -229,6 +231,7 @@ pub fn color_picker<Msg: 'static>(
             let on_channel = Arc::clone(&on_input);
             Element::container(NodeKey::formatted(format_args!("{key}-channel-{channel}")))
                 .layout(LayoutStyle {
+                    direction: cx.row_direction(),
                     gap: cx.space(Space::Sm),
                     align_items: Align::Center,
                     ..LayoutStyle::default()
@@ -314,7 +317,7 @@ pub fn color_picker<Msg: 'static>(
             direction: FlexDirection::Column,
             gap: cx.space(Space::Sm),
             padding: zelazo_ir::Edges::all(cx.space(Space::Md)),
-            align_items: Align::Start,
+            align_items: start(cx),
             ..LayoutStyle::default()
         })
         .state(zelazo_ir::State {

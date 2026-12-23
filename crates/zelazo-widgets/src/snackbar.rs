@@ -2,12 +2,13 @@ use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use zelazo_app::{Element, Space, Task, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size,
+    Align, Dimension, Edges, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size,
     tokens::{color, elevation, motion, radius},
 };
 
 use crate::{
     button::button,
+    direction::sides,
     icons::{Glyph, glyph},
     style::{boxed, token},
 };
@@ -274,17 +275,19 @@ pub fn snackbar<Msg: 'static>(
             .on_press(on_input(SnackbarInput::Close(id)))
     });
     let (hover, drag, release) = (Arc::clone(&on_input), Arc::clone(&on_input), Arc::clone(&on_input));
+    // The button at the end has a padding of its own.
+    let (left, right) = sides(cx, cx.space(Space::Md), cx.space(Space::Sm));
     let card = Element::new(NodeKey::joined(key, "-snack"), Role::Status)
         .named(snack.text.clone())
         .layout(LayoutStyle {
-            direction: FlexDirection::Row,
+            direction: cx.row_direction(),
             align_items: Align::Center,
             gap: cx.space(Space::Sm),
             padding: Edges {
                 top: cx.space(Space::Xs),
-                right: cx.space(Space::Sm),
+                right,
                 bottom: cx.space(Space::Xs),
-                left: cx.space(Space::Md),
+                left,
             },
             min_size: Size {
                 width: Dimension::Auto,

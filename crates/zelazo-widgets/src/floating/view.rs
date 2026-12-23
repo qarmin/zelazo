@@ -9,6 +9,7 @@ use zelazo_ir::{
 
 use super::state::{End, FloatingWindow, FloatingWindows, MIN_BODY, TITLE_HEIGHT, WindowEdge, WindowInput};
 use crate::{
+    direction::onward,
     icons::{Glyph, glyph},
     style::{boxed, expanded, px, token},
 };
@@ -155,7 +156,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
     fn title_bar(&self) -> Element<Msg> {
         let options = self.window.options;
         let chevron = if self.window.collapsed {
-            Glyph::ChevronRight
+            onward(self.cx)
         } else {
             Glyph::ChevronDown
         };
@@ -185,6 +186,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
         let bar = Element::new(self.part("-title"), Role::Group)
             .named(self.title.clone())
             .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
                 gap: self.cx.space(Space::Xs),
                 padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
                 size: Size {

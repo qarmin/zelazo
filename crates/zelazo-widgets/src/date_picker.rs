@@ -2,14 +2,15 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Display, Edges, FlexDirection, Grid, GridPlace, Justify, LayoutStyle, NodeKey, Role, Shown, Size,
-    State, Style, Token, Track,
+    Align, Dimension, Display, Edges, FlexDirection, Grid, Justify, LayoutStyle, NodeKey, Role, Shown, Size, State,
+    Style, Token, Track, WritingDirection,
     tokens::{color, radius},
 };
 
 use crate::{
     button::{ButtonKind, button},
     date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month},
+    direction::{backward, grid_cell, onward, start},
     icons::{Glyph, glyph},
     style::{boxed, token},
 };
@@ -147,6 +148,7 @@ impl DatePicker<'_> {
             .unwrap_or_default();
         let header = Element::container(NodeKey::joined(&self.key, "-header"))
             .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
                 align_items: Align::Center,
                 justify: Justify::SpaceBetween,
                 size: Size {
@@ -156,19 +158,20 @@ impl DatePicker<'_> {
                 ..LayoutStyle::default()
             })
             .with_children([
-                self.month_button("previous", "Previous month", Glyph::ChevronLeft)
+                self.month_button("previous", "Previous month", backward(self.cx))
                     .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(-1)))),
                 Element::text(
                     NodeKey::joined(&self.key, "-title"),
                     format!("{month} {}", self.shown.year),
                 ),
-                self.month_button("next", "Next month", Glyph::ChevronRight)
+                self.month_button("next", "Next month", onward(self.cx))
                     .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(1)))),
             ]);
         let weekdays = WEEKDAY_NAMES.iter().enumerate().map(|(index, name)| {
             Element::container(NodeKey::formatted(format_args!("{}-weekday-{index}", self.key)))
                 .layout(LayoutStyle {
                     justify: Justify::Center,
+                    grid: grid_cell(self.cx, index, WEEKDAY_NAMES.len()).into(),
                     ..LayoutStyle::default()
                 })
                 .child(
@@ -191,7 +194,7 @@ impl DatePicker<'_> {
                 direction: FlexDirection::Column,
                 gap: self.cx.space(Space::Sm),
                 padding: Edges::all(self.cx.space(Space::Sm)),
-                align_items: Align::Start,
+                align_items: start(self.cx),
                 ..LayoutStyle::default()
             })
             .state(State {
@@ -225,7 +228,7 @@ impl DatePicker<'_> {
             if let Some((_, shown)) = touched.filter(|&(touched, _)| touched == day) {
                 style = style.shown_as(shown);
             }
-            let mut cell = Element::container(NodeKey::formatted(format_args!("{}-day-{day}", self.key)))
+            Element::container(NodeKey::formatted(format_args!("{}-day-{day}", self.key)))
                 .role(Role::Cell)
                 .named(date.to_string())
                 .state(State {
@@ -235,6 +238,7 @@ impl DatePicker<'_> {
                 .layout(LayoutStyle {
                     align_items: Align::Center,
                     justify: Justify::Center,
+                    grid: grid_cell(self.cx, usize::from(offset + day - 1), WEEKDAY_NAMES.len()).into(),
                     ..LayoutStyle::default()
                 })
                 .style(style)
@@ -247,20 +251,7 @@ impl DatePicker<'_> {
                         foreground: picked.then(|| Token::new(color::ON_ACCENT)),
                         ..Style::default()
                     }),
-                );
-            if day == 1 {
-                cell = cell.layout(LayoutStyle {
-                    align_items: Align::Center,
-                    justify: Justify::Center,
-                    grid: Grid {
-                        column: GridPlace::at(i16::from(offset) + 1),
-                        ..Grid::default()
-                    }
-                    .into(),
-                    ..LayoutStyle::default()
-                });
-            }
-            cell
+                )
         });
         let (press_input, key_input) = (Arc::clone(&on_input), on_input);
         let days = Element::new(days_key, Role::Group)
@@ -274,8 +265,9 @@ impl DatePicker<'_> {
         if self.disabled {
             return days;
         }
+        let (along, direction) = (self.along(), self.cx.direction());
         days.on_pointer_down(move |press| {
-            let day = day_at(press.x, press.y, step, offset, length);
+            let day = day_at(along(press.x), press.y, step, offset, length);
             let date = day.map_or(selected.unwrap_or(shown), |day| Date { day, ..shown });
             press_input(if press.clicks >= 2 {
                 DateInput::Activate(date)
@@ -287,9 +279,18 @@ impl DatePicker<'_> {
             let from = selected.filter(|date| date.first_of_month() == shown).unwrap_or(shown);
             match key {
                 Key::Enter => selected.map(|date| key_input(DateInput::Activate(date))),
-                _ => date_key(key, from).map(|date| key_input(DateInput::Pick(date))),
+                _ => date_key(key.along_text(direction), from).map(|date| key_input(DateInput::Pick(date))),
             }
         })
+    }
+
+    /// How far a point `x` from the left of the days is from where the week begins.
+    fn along(&self) -> impl Fn(f32) -> f32 + Send + Sync + use<> {
+        let direction = self.cx.direction();
+        move |x| match direction {
+            WritingDirection::Ltr => x,
+            WritingDirection::Rtl => GRID_WIDTH - x,
+        }
     }
 
     /// The day under the pointer and whether a press is down on it; the days do not hear the pointer, their grid does.
@@ -298,7 +299,7 @@ impl DatePicker<'_> {
             return None;
         }
         let (x, y) = self.cx.pointer_over(days_key)?;
-        let day = day_at(x, y, step, offset, length)?;
+        let day = day_at(self.along()(x), y, step, offset, length)?;
         let shown = if self.cx.is_pressed(days_key) {
             Shown::Pressed
         } else {

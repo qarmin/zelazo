@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Role,
+    Align, Dimension, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Role, WritingDirection,
     tokens::{color, radius},
 };
 
@@ -65,11 +65,20 @@ impl<Msg: 'static> Pager<'_, Msg> {
         self
     }
 
+    /// Which place from the left the page `index` has, and which page has the place `index`.
+    fn turned(&self) -> impl Fn(usize) -> usize + Send + Sync + use<Msg> {
+        let (direction, last) = (self.cx.direction(), self.count.saturating_sub(1));
+        move |index| match direction {
+            WritingDirection::Ltr => index.min(last),
+            WritingDirection::Rtl => last - index.min(last),
+        }
+    }
+
     /// The page the pager shows now: the one most of the box sees.
     pub fn current(&self) -> usize {
         let width = f64::from(self.size.0.max(1.0));
         let at = (self.cx.scroll(pager_pages_key(&self.key).as_str()).x / width).round();
-        (at.max(0.0) as usize).min(self.count.saturating_sub(1))
+        self.turned()(at.max(0.0) as usize)
     }
 
     /// `page(index)` builds the page at `index`.
@@ -78,7 +87,9 @@ impl<Msg: 'static> Pager<'_, Msg> {
         let current = self.current();
         let near = current.saturating_sub(NEAR)..=current.saturating_add(NEAR);
         let pages_key = pager_pages_key(&self.key);
-        let pages = (0..self.count).map(|index| {
+        self.cx.scrolls_with_text(pages_key.as_str());
+        let turned = self.turned();
+        let pages = (0..self.count).map(&turned).map(|index| {
             let slot = Element::new(
                 NodeKey::formatted(format_args!("{}-page-{index}", self.key)),
                 Role::Group,
@@ -108,12 +119,11 @@ impl<Msg: 'static> Pager<'_, Msg> {
             .with_children(pages)
             .drag_pages(width);
         if let Some((page, request)) = self.show {
-            let page = page.min(self.count.saturating_sub(1));
-            strip = strip.scroll_to_point(request, page as f64 * f64::from(width), 0.0);
+            strip = strip.scroll_to_point(request, turned(page) as f64 * f64::from(width), 0.0);
         }
         if let Some(map) = self.on_page {
-            let (page_width, last) = (f64::from(width.max(1.0)), self.count.saturating_sub(1));
-            strip = strip.on_scroll(move |x, _| map(((x / page_width).round().max(0.0) as usize).min(last)));
+            let page_width = f64::from(width.max(1.0));
+            strip = strip.on_scroll(move |x, _| map(turned((x / page_width).round().max(0.0) as usize)));
         }
         let dots = (0..self.count).map(|index| {
             let fill = if index == current { color::ACCENT } else { color::BORDER };
@@ -128,7 +138,7 @@ impl<Msg: 'static> Pager<'_, Msg> {
         let indicator = Element::new(NodeKey::joined(&self.key, "-dots"), Role::Group)
             .named(format!("Page {} of {}", current + 1, self.count))
             .layout(LayoutStyle {
-                direction: FlexDirection::Row,
+                direction: self.cx.row_direction(),
                 gap: self.cx.space(Space::Sm),
                 justify: Justify::Center,
                 align_items: Align::Center,

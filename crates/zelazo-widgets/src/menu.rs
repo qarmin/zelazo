@@ -4,7 +4,7 @@ use zelazo_app::{Element, Handler, Key, Modifiers, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
     Align, Dimension, Edges, EventKind, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Position, Role,
-    Size, State, Style,
+    Size, State, Style, WritingDirection,
     tokens::{color, elevation, motion, radius},
 };
 
@@ -141,20 +141,53 @@ pub fn context_menu<Msg: Clone + Send + Sync + 'static>(
     let items: Vec<MenuItem> = items.into_iter().map(Into::into).collect();
     let access_keys = access_keys(&items);
     let by_letter = Arc::clone(&on_pick);
-    let at = Edges {
-        top: Some(at.1),
-        left: Some(at.0),
-        right: None,
-        bottom: None,
-    };
-    menu_list(cx, key, at, &items, &on_pick)
+    let menu = menu_list(cx, key, corner_at(cx, at), &items, &on_pick)
         .on_press_outside(on_close)
         .on_key(move |key, modifiers| {
             if key == Key::Escape {
                 return Some(escape.clone());
             }
             picked_by(&access_keys, key, modifiers).map(|index| by_letter(index))
+        });
+    hung_at(cx, key, at, menu)
+}
+
+/// Where the corner a menu opens from is: at `at`, or in the box of [`hung_at`] where the text runs from the right.
+pub(crate) fn corner_at(cx: &ViewCx, (x, y): (f32, f32)) -> Edges<Option<f32>> {
+    let (top, left, right) = match cx.direction() {
+        WritingDirection::Ltr => (y, Some(x), None),
+        WritingDirection::Rtl => (0.0, None, Some(0.0)),
+    };
+    Edges {
+        top: Some(top),
+        left,
+        right,
+        bottom: None,
+    }
+}
+
+/// Where the text runs from the right a menu opens to the left of `at`: it hangs on the end of a box of no height that
+/// reaches there, because how wide the menu will be is not known here.
+pub(crate) fn hung_at<Msg: 'static>(cx: &ViewCx, key: &str, (x, y): (f32, f32), menu: Element<Msg>) -> Element<Msg> {
+    if cx.direction() == WritingDirection::Ltr {
+        return menu;
+    }
+    Element::container(NodeKey::joined(key, "-hook"))
+        .layout(LayoutStyle {
+            position: Position::Absolute,
+            inset: Edges {
+                top: Some(y),
+                left: Some(0.0),
+                right: None,
+                bottom: None,
+            },
+            size: Size {
+                width: Dimension::Px(x.max(0.0)),
+                height: Dimension::Px(0.0),
+            },
+            ..LayoutStyle::default()
         })
+        .child(menu)
 }
 
 /// The access keys of the items that can be picked now.

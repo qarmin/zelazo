@@ -177,7 +177,7 @@ fn nested(app: &Mirrored, cx: &ViewCx) -> Element<Msg> {
         [nested_menu(
             cx,
             "menu",
-            (200.0, 20.0),
+            (380.0, 20.0),
             &items,
             &app.submenus,
             Msg::Nested,

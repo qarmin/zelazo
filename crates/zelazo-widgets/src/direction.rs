@@ -1,7 +1,7 @@
 //! What points onward and back where the text runs from the right (`ViewCx::directed`).
 
 use zelazo_app::{Key, ViewCx};
-use zelazo_ir::WritingDirection;
+use zelazo_ir::{Align, Grid, GridPlace, WritingDirection};
 
 use crate::icons::Glyph;
 
@@ -33,5 +33,29 @@ pub(crate) fn sides<T>(cx: &ViewCx, start: T, end: T) -> (T, T) {
     match cx.direction() {
         WritingDirection::Ltr => (start, end),
         WritingDirection::Rtl => (end, start),
+    }
+}
+
+/// The side of a column where the text begins.
+pub(crate) fn start(cx: &ViewCx) -> Align {
+    match cx.direction() {
+        WritingDirection::Ltr => Align::Start,
+        WritingDirection::Rtl => Align::End,
+    }
+}
+
+/// The place of the cell `index` of a grid with `columns` columns, filled row by row the way the text runs.
+pub(crate) fn grid_cell(cx: &ViewCx, index: usize, columns: usize) -> Grid {
+    let columns = columns.max(1);
+    let (row, column) = (index / columns, index % columns);
+    let column = match cx.direction() {
+        WritingDirection::Ltr => column,
+        WritingDirection::Rtl => columns - 1 - column,
+    };
+    let at = |track: usize| GridPlace::at(i16::try_from(track + 1).unwrap_or(i16::MAX));
+    Grid {
+        column: at(column),
+        row: at(row),
+        ..Grid::default()
     }
 }

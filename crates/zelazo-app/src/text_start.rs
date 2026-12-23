@@ -30,12 +30,15 @@ impl UiStore {
         self.text_starts.keys()
     }
 
-    /// Where a node whose sideways range is now `range` belongs: a new one shows its right end, one whose content grew
-    /// or shrank stays as far from that end as it was. `None` when it is there already.
+    /// Where a node whose sideways range is now `range` belongs: a new one nobody scrolled shows its right end, one whose
+    /// content grew or shrank stays as far from that end as it was. `None` when it is there already.
     fn text_start_step(&self, key: &NodeKey, range: f64) -> Option<f64> {
-        let last = self.text_starts.get(key)?;
-        let grown = range - last.unwrap_or(0.0);
+        let last = *self.text_starts.get(key)?;
         let offset = self.scroll.get(key).map_or(0.0, |offset| offset.x);
+        if last.is_none() && offset != 0.0 {
+            return None;
+        }
+        let grown = range - last.unwrap_or(0.0);
         let x = (offset + grown).clamp(0.0, range.max(0.0));
         (grown != 0.0 && x.to_bits() != offset.to_bits()).then_some(x)
     }
