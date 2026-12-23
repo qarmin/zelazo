@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Role, Size, State, Token,
+    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, RevealFocus, Role, Size, State,
+    Token,
     tokens::{color, radius},
 };
 
@@ -115,6 +116,7 @@ impl Tabs<'_> {
                 ..LayoutStyle::default()
             })
             .drag_scrolls(None)
+            .reveals_focus(RevealFocus::Nearest)
             .with_children(tab_row)
     }
 

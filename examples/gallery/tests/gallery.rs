@@ -274,3 +274,18 @@ fn the_name_is_cut_and_pasted_from_the_menu_of_its_field() {
     assert_eq!(h.app().name, "Ada");
     h.assert_clean();
 }
+
+#[test]
+fn the_marks_page_counts_messages_and_walks_up_the_path() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.send(Msg::Page(11));
+    h.click("arrive").unwrap();
+    assert_eq!(h.text("unread-count-text").as_deref(), Some("40"));
+    h.click("inbox").unwrap();
+    h.rect("unread-count").unwrap_err();
+    h.click("path-1").unwrap();
+    assert!(h.rect("path-2").is_err(), "the last part is where the user is");
+    h.click("view-2").unwrap();
+    assert_eq!(h.text("view-chosen").as_deref(), Some("Columns view"));
+    h.assert_clean();
+}

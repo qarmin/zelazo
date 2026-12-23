@@ -1,3 +1,5 @@
+mod badge;
+mod breadcrumb;
 mod button;
 mod chart;
 mod code_editor;
@@ -24,6 +26,7 @@ mod fill;
 mod floating;
 mod icons;
 mod input_group;
+mod key_caps;
 mod layout;
 mod list;
 mod menu;
@@ -38,6 +41,7 @@ mod range_slider;
 mod rich_text;
 mod row_heights;
 mod rows;
+mod segmented;
 mod selection_band;
 mod slider;
 mod slider_track;
@@ -62,6 +66,8 @@ mod virtual_list;
 mod window_frame;
 mod zoom;
 
+pub use badge::{BadgeKind, badge, with_count};
+pub use breadcrumb::breadcrumb;
 pub use button::{Button, ButtonKind, button};
 pub use chart::{Bar, Series, bar_chart, line_chart, nice_ticks, tick_label};
 pub use code_editor::{
@@ -93,6 +99,7 @@ pub use floating::{
     WindowOptions, floating_windows,
 };
 pub use input_group::{InputGroup, input_group};
+pub use key_caps::key_caps;
 pub use layout::{card, column, grid, group_box, row, row_wrap, separator, spacer};
 pub use list::{SelectList, select_list};
 pub use menu::{MenuItem, context_menu};
@@ -107,6 +114,7 @@ pub use range_slider::{RangeEnd, RangeInput, RangeSlider, RangeState, range_slid
 pub use rich_text::{Span, rich_text};
 pub use row_heights::RowHeights;
 pub use rows::RowBlock;
+pub use segmented::{Segmented, segmented};
 pub use selection_band::{Band, selection_band};
 pub use slider::{Slider, SliderFill, SliderLook, slider};
 pub use slider_track::{SLIDER_HEIGHT, SliderScale, Steps, ThumbShape};

@@ -9,6 +9,7 @@ mod dock_page;
 mod fit;
 mod grid_page;
 mod layout_page;
+mod marks_page;
 mod shapes;
 mod states;
 mod zoom_board;
@@ -18,6 +19,7 @@ pub use data_page::Folder;
 use data_page::OPEN_FOLDER;
 use dock_page::{first_dock, menus};
 pub use grid_page::{GridInput, GridState};
+pub use marks_page::{MarkMsg, Marks};
 use zelazo_app::{App, Element, Haptic, Space, Task, ViewCx, WindowSpec};
 use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size, WindowId, tokens::color};
 pub use zelazo_shell::cli::CliError;
@@ -35,8 +37,8 @@ use zelazo_widgets::{
 /// How many copies the spin box of the Controls page allows.
 pub const COPIES: std::ops::RangeInclusive<i64> = 1..=99;
 
-pub const PAGES: [&str; 11] = [
-    "Controls", "Pickers", "Data", "Chart", "Layout", "Dock", "Shapes", "States", "More", "Disabled", "Grid",
+pub const PAGES: [&str; 12] = [
+    "Controls", "Pickers", "Data", "Chart", "Layout", "Dock", "Shapes", "States", "More", "Disabled", "Grid", "Marks",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +71,7 @@ pub enum Msg {
     Snack(SnackbarInput),
     Zoom(ZoomInput),
     Grid(GridInput),
+    Mark(MarkMsg),
     /// A control of the States page was used: that page only shows.
     Shown,
 }
@@ -104,6 +107,7 @@ pub struct Gallery {
     pub snacks: Snackbars,
     pub zoom: ZoomState,
     pub grid: GridState,
+    pub marks: Marks,
     /// The count a reset took away, back on the snack's Undo.
     pub reset_from: u32,
 }
@@ -149,6 +153,7 @@ impl Gallery {
             snacks: Snackbars::new("snacks"),
             zoom: ZoomState::default(),
             grid: GridState::default(),
+            marks: Marks::default(),
             reset_from: 0,
         };
         gallery.tree.expanded.insert(OPEN_FOLDER.to_owned());
@@ -336,6 +341,7 @@ impl App for Gallery {
             }
             Msg::Zoom(input) => self.zoom.apply(input),
             Msg::Grid(input) => self.grid.apply(input),
+            Msg::Mark(msg) => self.marks.update(msg),
             Msg::Shown => {}
         }
         Task::none()
@@ -366,6 +372,7 @@ impl App for Gallery {
             7 => sideways(cx, states::page(cx)),
             8 => sideways(cx, states::more(cx)),
             10 => self.grid_page(cx),
+            11 => self.marks_page(cx),
             _ => states::disabled_pickers(cx),
         };
         let panel = column(cx, "page-content", Space::Md, content);

@@ -1,6 +1,6 @@
-use zelazo_app::{App, Element, Space, Task, ViewCx};
+use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
 use zelazo_ir::Code;
-use zelazo_test::Harness;
+use zelazo_test::{Harness, Selector};
 use zelazo_widgets::{column, tabs};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,4 +67,25 @@ fn pressing_close_closes_only_that_tab_and_pressing_the_tab_selects_it() {
     assert_eq!(h.click("files-tab-1-close").unwrap(), Some(Msg::Close(1)));
     assert_eq!(h.app().files, ["main.rs"]);
     assert_eq!(h.click("files-tab-0").unwrap(), Some(Msg::Select(0)));
+}
+
+#[test]
+fn a_tab_cut_by_the_edge_comes_whole_into_sight_when_it_is_picked() {
+    let editor = || Editor {
+        files: vec!["main.rs", "lib.rs", "a_module_of_the_library.rs", "tests.rs"],
+        current: 0,
+    };
+    let mut h = Harness::new(editor()).size(300, 200);
+    let cut = h.rect("files-tab-2").unwrap();
+    assert!(cut.x < 290.0 && cut.right() > 300.0, "{cut:?}");
+    h.click(Selector::Point(cut.x + 10.0, cut.y + cut.height / 2.0))
+        .unwrap();
+    let shown = h.rect("files-tab-2").unwrap();
+    assert_eq!(h.app().current, 2);
+    assert!(shown.x >= 0.0 && shown.right() <= 300.0, "{shown:?}");
+    h.key(Key::End).unwrap();
+    assert_eq!(h.app().current, 3);
+    assert!(h.rect("files-tab-3").unwrap().right() <= 300.0);
+    h.key(Key::Home).unwrap();
+    assert!(h.rect("files-tab-0").unwrap().x >= 0.0);
 }

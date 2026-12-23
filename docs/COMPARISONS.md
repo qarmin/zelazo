@@ -94,6 +94,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | menu bar, context menu | `menu_bar`, `context_menu`, `nested_menu`; opened by the right button, the menu key or Shift+F10, walked by the arrows, and the focus goes back to where it was | stock | must write | stock | context menu stock; no menu bar row on Linux |
 | tooltip | `with_tooltip` | stock | stock | stock | stock |
 | tabs | `tabs` | pieces; `egui_tiles` for closable tabs | must write | stock | stock (`TabStrip`) |
+| segmented choice, breadcrumb, badge, count on a control, keys of a shortcut | `segmented`, `breadcrumb`, `badge`, `with_count`, `key_caps` | must write | must write | stock (the `Segmented` variant of `TabBar`, `Breadcrumb`, `Tag`, `Badge`, `Kbd`) | ? |
 | tree | `tree_view` | basic; `egui_ltreeview` | must write | stock | stock |
 | table | `table` (resizable, sortable) | `egui_extras::TableBuilder`, virtualized | stock, fixed widths, not virtualized | `DataTable`, virtualized | `Table`, not virtual at 1M without a patch |
 | virtual list | `virtual_list`, `virtual_grid` | `show_rows` | must write (about 200 lines) | `List`, `uniform_list` | `virtual_rows` |
