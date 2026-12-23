@@ -1,7 +1,7 @@
 //! The Layout page: a split view, a pager and a board to zoom.
 
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Size};
+use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Overflow, Size};
 use zelazo_widgets::{ElementExt, Split, card, column, muted, pager, row, split_view, text_input};
 
 use crate::{Gallery, Msg, fit};
@@ -15,6 +15,7 @@ impl Gallery {
         let text = self.panes.get(side).cloned().unwrap_or_default();
         let field = text_input(cx, "note", "Note", text.clone())
             .placeholder("a note of this pane")
+            .width_chars(8)
             .build()
             .on_input(move |text| Msg::Pane(side, text));
         let length = format!("{} characters", text.chars().count());
@@ -32,6 +33,8 @@ impl Gallery {
             direction: FlexDirection::Column,
             gap: cx.space(Space::Sm),
             padding: zelazo_ir::Edges::all(cx.space(Space::Md)),
+            // A long note widens its field.
+            overflow_x: Overflow::Clip,
             ..LayoutStyle::default()
         })
     }

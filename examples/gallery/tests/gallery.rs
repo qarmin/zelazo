@@ -454,3 +454,16 @@ fn the_feed_loads_its_next_entries_before_its_end_is_reached() {
     assert_eq!(h.app().marks.feed.entries, first * 2);
     h.assert_clean();
 }
+
+#[test]
+fn a_long_note_stays_in_a_pane_made_as_narrow_as_it_goes() {
+    for theme in zelazo_theme::Builtin::ALL.iter().map(|which| Theme::builtin(*which)) {
+        let mut h = Harness::new(still()).size(860, 620).theme(theme);
+        h.send(Msg::Page(4));
+        h.send(Msg::Split(120.0));
+        h.assert_clean();
+        h.type_text("left:note", "a note much longer than the pane it is in")
+            .unwrap();
+        h.assert_clean();
+    }
+}
