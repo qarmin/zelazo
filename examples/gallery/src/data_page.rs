@@ -1,8 +1,8 @@
 //! The Data page: a large tree beside a large table.
 
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Size};
-use zelazo_widgets::{flatten_tree, table, tree_view};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, NodeKey, Size};
+use zelazo_widgets::{checkbox, column, flatten_tree, row, table, tree_view};
 
 use crate::{Gallery, Msg};
 
@@ -60,7 +60,20 @@ impl Gallery {
         let planets = table(cx, "planets", "Planets", &self.table.columns, TABLE_ROWS, 260.0)
             .selected(self.table.selected)
             .sorted(self.table.sort)
+            .order(&self.table.order)
+            .reorderable(true)
             .build(planet, Msg::Table);
+        let shown = self.table.columns.iter().enumerate().map(|(index, column)| {
+            let key = NodeKey::joined("planets-show-", &column.key);
+            checkbox(cx, key.as_str(), column.title.clone(), self.table.shows(index))
+                .on_toggle(move |shown| Msg::ShowColumn(index, shown))
+        });
+        let planets = column(
+            cx,
+            "planets-and-columns",
+            Space::Sm,
+            [planets, row(cx, "planets-columns", Space::Md, shown)],
+        );
         let tree = tree_view(cx, "folders", "Folders", &self.tree_rows, 260.0)
             .selected(self.tree.selected_row(&self.tree_rows))
             .build(Msg::Tree);

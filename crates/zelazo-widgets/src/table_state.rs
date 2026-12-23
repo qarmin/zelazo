@@ -45,6 +45,11 @@ pub enum TableInput {
     Sort(usize),
     /// A column separator was dragged; `width` is already at least [`MIN_COLUMN_WIDTH`].
     Resize { column: usize, width: f32 },
+    /// The header of a table with [`crate::Table::reorderable`] is dragged and its column belongs at the place `to`
+    /// among those shown, often the one it has.
+    MoveColumn { column: usize, to: usize },
+    /// That header was let go after the pointer moved, maybe only by a jitter of the hand: a press sorts, a move does not.
+    DropColumn(usize),
 }
 
 /// What the application has to do after [`TableState::apply`]: re-sort its rows or open one.
@@ -63,16 +68,58 @@ pub struct TableState {
     pub sort: Option<(usize, SortOrder)>,
     pub selected: Option<usize>,
     pub reveal: u64,
+    /// The columns shown, by their places in `columns`, from the first to the last; see [`crate::Table::order`].
+    pub order: Vec<usize>,
+    /// The header held now has moved its column.
+    moved: bool,
 }
 
 impl TableState {
     pub fn new(columns: Vec<TableColumn>) -> Self {
         Self {
+            order: (0..columns.len()).collect(),
+            moved: false,
             columns,
             sort: None,
             selected: None,
             reveal: 0,
         }
+    }
+
+    pub fn shows(&self, column: usize) -> bool {
+        self.order.contains(&column)
+    }
+
+    /// Hides a column or brings it back, before the shown ones that come after it in `columns`. The last one shown
+    /// stays: a table without columns has no header to bring them back from.
+    pub fn show(&mut self, column: usize, shown: bool) {
+        if shown == self.shows(column) || column >= self.columns.len() {
+            return;
+        }
+        if shown {
+            let place = self.order.iter().position(|&other| other > column);
+            self.order.insert(place.unwrap_or(self.order.len()), column);
+        } else if self.order.len() > 1 {
+            self.order.retain(|&other| other != column);
+        }
+    }
+
+    fn move_column(&mut self, column: usize, to: usize) {
+        if let Some(from) = self.order.iter().position(|&other| other == column) {
+            self.order.remove(from);
+            let to = to.min(self.order.len());
+            self.order.insert(to, column);
+            self.moved |= from != to;
+        }
+    }
+
+    fn sort(&mut self, column: usize) -> TableOutcome {
+        let order = match self.sort {
+            Some((current, SortOrder::Ascending)) if current == column => SortOrder::Descending,
+            _ => SortOrder::Ascending,
+        };
+        self.sort = Some((column, order));
+        TableOutcome::Sorted { column, order }
     }
 
     /// A header pressed again reverses the order; another header sorts ascending by itself.
@@ -87,13 +134,17 @@ impl TableState {
                 self.selected = Some(row);
                 TableOutcome::Activated(row)
             }
-            TableInput::Sort(column) => {
-                let order = match self.sort {
-                    Some((current, SortOrder::Ascending)) if current == column => SortOrder::Descending,
-                    _ => SortOrder::Ascending,
-                };
-                self.sort = Some((column, order));
-                TableOutcome::Sorted { column, order }
+            TableInput::Sort(column) => self.sort(column),
+            TableInput::MoveColumn { column, to } => {
+                self.move_column(column, to);
+                TableOutcome::Changed
+            }
+            TableInput::DropColumn(column) => {
+                if std::mem::take(&mut self.moved) {
+                    TableOutcome::Changed
+                } else {
+                    self.sort(column)
+                }
             }
             TableInput::Resize { column, width } => {
                 if let Some(target) = self.columns.get_mut(column) {
@@ -140,6 +191,38 @@ mod tests {
             None,
             "an empty table has nothing to select"
         );
+    }
+
+    #[test]
+    fn a_moved_column_changes_only_the_order_and_a_drop_without_a_move_sorts() {
+        let column = |key: &str| TableColumn::new(key, key, 50.0);
+        let mut state = TableState::new(vec![column("a"), column("b"), column("c")]);
+        state.apply(TableInput::MoveColumn { column: 0, to: 2 });
+        assert_eq!(state.order, [1, 2, 0]);
+        assert_eq!(state.apply(TableInput::DropColumn(0)), TableOutcome::Changed);
+        assert_eq!(state.sort, None);
+        assert!(matches!(
+            state.apply(TableInput::DropColumn(0)),
+            TableOutcome::Sorted { column: 0, .. }
+        ));
+        state.apply(TableInput::MoveColumn { column: 7, to: 0 });
+        assert_eq!(state.order, [1, 2, 0]);
+    }
+
+    #[test]
+    fn columns_are_hidden_and_come_back_and_one_always_stays() {
+        let column = |key: &str| TableColumn::new(key, key, 50.0);
+        let mut state = TableState::new(vec![column("a"), column("b"), column("c")]);
+        state.show(1, false);
+        assert_eq!(state.order, [0, 2]);
+        state.show(1, true);
+        state.show(1, true);
+        state.show(9, true);
+        assert_eq!(state.order, [0, 1, 2]);
+        for index in 0..3 {
+            state.show(index, false);
+        }
+        assert_eq!(state.order, [2]);
     }
 
     #[test]

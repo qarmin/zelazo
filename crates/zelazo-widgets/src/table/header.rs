@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, Space};
-use zelazo_ir::{Cursor, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Role, Size, State, tokens::color};
+use zelazo_app::{Element, EventData, Handler, Space};
+use zelazo_ir::{
+    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, Role, Size, State, tokens::color,
+};
 
-use super::{GRIP, Table, absolute};
+use super::{GRIP, Place, Table, absolute};
 use crate::{
     icons::{Glyph, glyph},
     style::colored,
@@ -18,8 +20,9 @@ impl Table<'_> {
         scroll_x: f32,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Element<Msg> {
-        let mut cells = Vec::with_capacity(self.columns.len() * 2);
-        for (index, (column, left)) in self.columns.iter().zip(self.lefts()).enumerate() {
+        let shown = self.shown();
+        let mut cells = Vec::with_capacity(shown.len() * 2);
+        for (at, &Place { index, column, left }) in shown.iter().enumerate() {
             let order = self.sort.and_then(|(sorted, order)| (sorted == index).then_some(order));
             let mut head = self
                 .cell_box(
@@ -56,10 +59,13 @@ impl Table<'_> {
                         }),
                 );
             }
+            if self.reorderable && !self.disabled {
+                head = movable(head, &shown, at, on_input);
+            }
             cells.push(head);
         }
-        let grips = if self.disabled { 0 } else { self.columns.len() };
-        for (index, (column, left)) in self.columns.iter().zip(self.lefts()).enumerate().take(grips) {
+        let grips = if self.disabled { 0 } else { shown.len() };
+        for &Place { index, column, left } in shown.iter().take(grips) {
             let (on_input, width) = (Arc::clone(on_input), column.width);
             cells.push(
                 Element::container(NodeKey::formatted(format_args!("{}-resize-{}", self.key, column.key)))
@@ -95,5 +101,90 @@ impl Table<'_> {
             })
             .style(colored(Some(color::SURFACE_VARIANT), None))
             .child(strip)
+    }
+}
+
+/// The header of the column at the place `at` of those shown, which a press sorts by and a drag moves.
+fn movable<Msg: 'static>(
+    head: Element<Msg>,
+    shown: &[Place<'_>],
+    at: usize,
+    on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
+) -> Element<Msg> {
+    let Some(&Place {
+        index: column, left, ..
+    }) = shown.get(at)
+    else {
+        return head;
+    };
+    let widths: Vec<f32> = shown.iter().map(|place| place.column.width).collect();
+    let (moved, dropped, pressed) = (Arc::clone(on_input), Arc::clone(on_input), Arc::clone(on_input));
+    let input = move |data: &EventData| match data {
+        EventData::Press => Some(pressed(TableInput::Sort(column))),
+        EventData::Drop(_) => Some(dropped(TableInput::DropColumn(column))),
+        EventData::Drag(drag) => {
+            let to = place_for(widths.clone(), at, left + drag.x);
+            Some(moved(TableInput::MoveColumn { column, to }))
+        }
+        _ => None,
+    };
+    let input: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(input);
+    [EventKind::Press, EventKind::Drag, EventKind::Drop]
+        .into_iter()
+        .fold(head.keeps_focus(), |head, kind| {
+            head.on_event(Handler::Map(Arc::clone(&input)), kind)
+        })
+}
+
+/// The place the column at `at` takes with the pointer at `x`: it changes with a neighbour only when the pointer is over
+/// it afterwards, or a narrow column would jump back and forth beside a wide one.
+fn place_for(mut widths: Vec<f32>, mut at: usize, x: f32) -> usize {
+    loop {
+        let left: f32 = widths.iter().take(at).sum();
+        let width = widths.get(at).copied().unwrap_or_default();
+        let next = widths.get(at + 1).copied();
+        let before = at
+            .checked_sub(1)
+            .and_then(|before| Some((before, *widths.get(before)?)));
+        let to = match (next, before) {
+            (Some(next), _) if x >= left + width.max(next) => at + 1,
+            (_, Some((to, before))) if x < left && x < left - before + width => to,
+            _ => return at,
+        };
+        widths.swap(at, to);
+        at = to;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_column_moves_past_a_neighbour_when_the_pointer_stays_over_it() {
+        let place = |at, x| place_for(vec![100.0, 40.0, 60.0], at, x);
+        assert_eq!((place(0, 50.0), place(0, 99.0), place(0, 100.0)), (0, 0, 1));
+        assert_eq!((place(0, 170.0), place(0, 900.0)), (2, 2));
+        assert_eq!(
+            place(1, 95.0),
+            1,
+            "over the wide one, but it would not be under the pointer there"
+        );
+        assert_eq!((place(1, 39.0), place(2, -50.0)), (0, 0));
+        assert_eq!(place_for(Vec::new(), 0, 5.0), 0);
+    }
+
+    #[test]
+    fn a_pointer_that_rests_moves_nothing_more() {
+        let widths = [100.0, 40.0, 60.0, 80.0];
+        for from in 0..widths.len() {
+            for x in 0..280 {
+                let to = place_for(widths.to_vec(), from, x as f32);
+                let mut moved = widths.to_vec();
+                let width = moved.remove(from);
+                moved.insert(to, width);
+                assert_eq!(place_for(moved, to, x as f32), to, "from {from} at {x}");
+            }
+        }
     }
 }

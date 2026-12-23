@@ -35,6 +35,17 @@ pub struct Table<'a> {
     in_selection: Option<Box<dyn Fn(usize) -> bool + 'a>>,
     disabled: bool,
     rows: Rows,
+    order: Option<&'a [usize]>,
+    reorderable: bool,
+}
+
+/// A column where it is shown.
+struct Place<'a> {
+    /// Its place in the columns of the application.
+    index: usize,
+    column: &'a TableColumn,
+    /// Its left edge inside the scrolled content.
+    left: f32,
 }
 
 /// The heights of a table's header and of each of its rows.
@@ -79,6 +90,8 @@ pub fn table<'a>(
             header: cx.controls().table_header,
             row: cx.controls().table_row,
         },
+        order: None,
+        reorderable: false,
     }
 }
 
@@ -106,6 +119,22 @@ impl<'a> Table<'a> {
     #[must_use]
     pub fn header_height(mut self, height: f32) -> Self {
         self.rows.header = height;
+        self
+    }
+
+    /// Which columns are shown and in what order, by their places in the columns given (`TableState::order`). The
+    /// indexes in [`TableInput`], `sorted` and the cells stay those of the columns given, whatever the order.
+    #[must_use]
+    pub fn order(mut self, order: &'a [usize]) -> Self {
+        self.order = Some(order);
+        self
+    }
+
+    /// A header dragged sideways takes its column along ([`TableInput::MoveColumn`]). A press on a header then sorts
+    /// when it is let go and not when it goes down.
+    #[must_use]
+    pub fn reorderable(mut self, reorderable: bool) -> Self {
+        self.reorderable = reorderable;
         self
     }
 
@@ -141,17 +170,21 @@ impl<'a> Table<'a> {
     }
 
     fn total_width(&self) -> f32 {
-        self.columns.iter().map(|column| column.width).sum()
+        self.shown().last().map_or(0.0, |place| place.left + place.column.width)
     }
 
-    /// Left edge of every column inside the scrolled content.
-    fn lefts(&self) -> Vec<f32> {
-        self.columns
-            .iter()
-            .scan(0.0, |left, column| {
-                let at = *left;
-                *left += column.width;
-                Some(at)
+    /// The columns from the first shown to the last.
+    fn shown(&self) -> Vec<Place<'a>> {
+        let columns = self.columns;
+        let count = self.order.map_or(columns.len(), <[usize]>::len);
+        let index_at = |place: usize| self.order.map_or(Some(place), |order| order.get(place).copied());
+        (0..count)
+            .filter_map(index_at)
+            .filter_map(|index| Some((index, columns.get(index)?)))
+            .scan(0.0, |right, (index, column)| {
+                let left = *right;
+                *right += column.width;
+                Some(Place { index, column, left })
             })
             .collect()
     }
@@ -179,21 +212,19 @@ impl<'a> Table<'a> {
         cell: impl Fn(usize, CellAt<'_>) -> Element<Msg>,
         on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        let columns = self.columns;
-        let lefts = self.lefts();
+        let shown = self.shown();
         let cells = move |this: &Self, index: usize| {
-            columns
+            shown
                 .iter()
-                .zip(&lefts)
-                .enumerate()
-                .map(|(column_index, (column, &left))| {
+                .map(|place| {
+                    let column = place.column;
                     let key = NodeKey::formatted(format_args!("{}-cell-{index}-{}", this.key, column.key));
-                    this.cell_box(key, left, column.width, this.rows.row)
+                    this.cell_box(key, place.left, column.width, this.rows.row)
                         .role(Role::Cell)
                         .child(cell(
                             index,
                             CellAt {
-                                index: column_index,
+                                index: place.index,
                                 key: &column.key,
                             },
                         ))
@@ -279,8 +310,11 @@ impl<'a> Table<'a> {
         scroll_y: f64,
         on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Handler<Msg> {
-        let lefts = self.lefts();
-        let widths: Vec<f32> = self.columns.iter().map(|column| column.width).collect();
+        let shown: Vec<(usize, f32, f32)> = self
+            .shown()
+            .iter()
+            .map(|place| (place.index, place.left, place.left + place.column.width))
+            .collect();
         let (count, rows) = (self.count, self.rows);
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
@@ -289,11 +323,9 @@ impl<'a> Table<'a> {
             let x = f64::from(press.x - BORDER_WIDTH) + scroll_x;
             let y = press.y - BORDER_WIDTH;
             if y < rows.header {
-                let column = lefts
-                    .iter()
-                    .zip(&widths)
-                    .position(|(&left, &width)| x >= f64::from(left) && x < f64::from(left + width))?;
-                return Some(on_input(TableInput::Sort(column)));
+                let under = |&&(_, left, right): &&(usize, f32, f32)| x >= f64::from(left) && x < f64::from(right);
+                let (column, ..) = shown.iter().find(under)?;
+                return Some(on_input(TableInput::Sort(*column)));
             }
             let row = rows.at(y, scroll_y, count)?;
             Some(on_input(if press.clicks >= 2 {

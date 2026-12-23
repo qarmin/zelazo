@@ -306,3 +306,19 @@ fn the_palette_finds_a_page_and_its_shortcut_goes_there_too() {
     assert_eq!(PAGES[h.app().page], "Data");
     h.assert_clean();
 }
+
+#[test]
+fn a_column_of_the_table_moves_and_hides() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.send(Msg::Page(2));
+    let head = h.rect("planets-head-planet").unwrap();
+    let y = head.y + head.height / 2.0;
+    h.press_down((head.x + 20.0, y)).unwrap();
+    h.drag_to(head.x + 150.0, y).unwrap();
+    h.release((head.x + 150.0, y)).unwrap();
+    assert_eq!(h.app().table.order, [1, 0, 2]);
+    h.click("planets-show-moons").unwrap();
+    assert_eq!(h.app().table.order, [0, 2]);
+    assert_eq!(h.rect("planets-head-planet").unwrap().x, head.x);
+    h.assert_clean();
+}

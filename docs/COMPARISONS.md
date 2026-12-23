@@ -96,7 +96,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | tabs | `tabs` | pieces; `egui_tiles` for closable tabs | must write | stock | stock (`TabStrip`) |
 | segmented choice, breadcrumb, badge, count on a control, keys of a shortcut | `segmented`, `breadcrumb`, `badge`, `with_count`, `key_caps` | must write | must write | stock (the `Segmented` variant of `TabBar`, `Breadcrumb`, `Tag`, `Badge`, `Kbd`) | ? |
 | tree | `tree_view` | basic; `egui_ltreeview` | must write | stock | stock |
-| table | `table` (resizable, sortable) | `egui_extras::TableBuilder`, virtualized | stock, fixed widths, not virtualized | `DataTable`, virtualized | `Table`, not virtual at 1M without a patch |
+| table | `table` (resizable, sortable, columns moved by dragging and hidden) | `egui_extras::TableBuilder`, virtualized | stock, fixed widths, not virtualized | `DataTable`, virtualized | `Table`, not virtual at 1M without a patch |
 | virtual list | `virtual_list`, `virtual_grid` | `show_rows` | must write (about 200 lines) | `List`, `uniform_list` | `virtual_rows` |
 | collapsible section | `collapsing` (animated; the application keeps which are open) | `CollapsingHeader` (animated, remembers itself) | must write | stock | `Accordion`, `Collapsible` |
 | split pane | `split_view` | partial (panels) | `pane_grid` | stock | `SplitView` (2-3 panes) |
