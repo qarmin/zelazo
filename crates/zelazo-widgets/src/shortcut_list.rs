@@ -13,7 +13,7 @@ const ROW_HEIGHT: f32 = 28.0;
 
 /// The commands that have a shortcut, each with its keys, in a section for every [`Command::group`] in the order the
 /// groups first come in; what an application shows in a dialog under F1 or Ctrl+?. The same table feeds
-/// [`command_palette`](crate::command_palette) and [`command_for`](crate::command_for), so the list cannot tell of a
+/// [`command_palette`](fn@crate::command_palette) and [`command_for`](crate::command_for), so the list cannot tell of a
 /// shortcut that does nothing. The keys are `<key>-row-<place>` for a command by its place in `commands`. It is as high
 /// as its rows: for more than a window holds, put it in a box that scrolls.
 pub fn shortcut_list<Msg>(cx: &ViewCx, key: &str, name: impl Into<String>, commands: &[Command]) -> Element<Msg> {

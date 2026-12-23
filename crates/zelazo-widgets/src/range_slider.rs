@@ -87,7 +87,7 @@ pub struct RangeSlider<'a> {
 }
 
 /// A track with two thumbs, the stretch between them filled. A press takes the nearer thumb, which stops at the other
-/// one; each thumb is a Tab stop (`<key>-low`, `<key>-high`) and moves by the keys of a [`crate::slider`].
+/// one; each thumb is a Tab stop (`<key>-low`, `<key>-high`) and moves by the keys of a [`slider`](fn@crate::slider).
 pub fn range_slider<'a>(
     cx: &'a ViewCx,
     key: &'a str,

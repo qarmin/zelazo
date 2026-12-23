@@ -20,7 +20,7 @@ pub enum ComboFilter {
     Given,
 }
 
-/// The options of a [`combo_box`](crate::combo_box) and what may be entered beside them, shared by the widget that
+/// The options of a [`combo_box`](fn@crate::combo_box) and what may be entered beside them, shared by the widget that
 /// shows them and the state that changes. Cheap to clone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ComboOptions {
@@ -162,7 +162,7 @@ pub enum ComboOutcome {
     Cleared,
 }
 
-/// The text of a [`combo_box`](crate::combo_box) and its list: whether it is open and which option is marked.
+/// The text of a [`combo_box`](fn@crate::combo_box) and its list: whether it is open and which option is marked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ComboState {
     text: String,

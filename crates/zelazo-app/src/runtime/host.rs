@@ -36,7 +36,7 @@ impl<A: App> Runtime<A> {
     }
 
     /// Tells the runtime what the system covers at the edges of the main window, in units of layout (see
-    /// [`ViewCx::safe_area`]). A view that read it is built again. Returns whether anything changed.
+    /// [`crate::ViewCx::safe_area`]). A view that read it is built again. Returns whether anything changed.
     pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
         if !self.cx.set_safe_area(area) {
             return false;
@@ -75,7 +75,7 @@ impl<A: App> Runtime<A> {
         self.placement = Some(placement);
     }
 
-    /// Whether an update waits for the picture of the current frame (see [`Task::window_picture`]).
+    /// Whether an update waits for the picture of the current frame (see [`crate::Task::window_picture`]).
     pub fn wants_window_picture(&self) -> bool {
         !self.pictures.is_empty()
     }

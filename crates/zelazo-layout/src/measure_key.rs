@@ -13,7 +13,7 @@ use zelazo_ir::{Node, Primitive, TextContent, Token};
 
 use crate::{engine::Flat, tree::Tree};
 
-/// What the measuring of a leaf depends on, besides the style (see [`Measure`]).
+/// What the measuring of a leaf depends on, besides the style (see [`crate::Measure`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MeasureKey {
     /// A node that is not measured, and the typography it gives the texts in it when it names one.
@@ -21,7 +21,7 @@ pub(crate) enum MeasureKey {
     /// A measured text: its content and typography.
     Text(u64),
     /// Anything else that is measured: only the measuring knows what it reads, so it is asked again every frame
-    /// unless [`Measure::answers_from_the_node`].
+    /// unless [`crate::Measure::answers_from_the_node`].
     Always,
 }
 

@@ -5,7 +5,7 @@ use crate::{
     fuzzy::{FuzzyMatch, fuzzy_match},
 };
 
-/// A command a [`command_palette`](crate::command_palette) offers.
+/// A command a [`command_palette`](fn@crate::command_palette) offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     pub(crate) label: String,
@@ -73,7 +73,7 @@ pub(crate) struct Found {
     pub matched: FuzzyMatch,
 }
 
-/// What a [`command_palette`](crate::command_palette) shows: whether it is open, what was typed and which command is
+/// What a [`command_palette`](fn@crate::command_palette) shows: whether it is open, what was typed and which command is
 /// marked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaletteState {
