@@ -333,7 +333,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press | yes |
 | on-screen keyboard of the application, page that pans for the keyboard | yes |
 | files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out only on X11, `Task::start_file_drag`) |
-| clipboard: text, files; the primary selection of X11 and Wayland (selected text pasted by a middle click); native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) |
+| clipboard: text, files, content in several formats at once (a picture, HTML with its text; every format on Linux only); the primary selection of X11 and Wayland (selected text pasted by a middle click); native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) |
 | a link that opens the system's browser or mail program (`hyperlink`, `Task::open_url`: only `http`, `https`, `mailto`) | yes |
 | multiple windows, undocking a panel into its own window | yes |
 | the window at run time: size, place, maximized, full screen, above the others, to the front, a mark in the taskbar (`Task::window`) | yes (Wayland allows only size, maximized and full screen) |

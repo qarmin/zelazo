@@ -1,4 +1,4 @@
-use zelazo_app::{Key, Modifiers};
+use zelazo_app::{HTML_MIME, Key, Modifiers};
 use zelazo_example_gallery::{Gallery, Msg, PAGES, run, still};
 use zelazo_test::{DesignLint, DesignRules, Harness, Selector};
 use zelazo_theme::Theme;
@@ -390,5 +390,22 @@ fn boxes_for_content_still_loading_stay_in_a_narrow_window() {
     let picture = h.rect("loading-picture").unwrap();
     assert_eq!((picture.width, picture.height), (48.0, 48.0));
     assert!(h.rect("loading-text").unwrap().right() <= room.right());
+    h.assert_clean();
+}
+
+#[test]
+fn the_selected_planet_is_copied_as_cells_and_as_text() {
+    let mut h = Harness::new(still()).size(900, 700);
+    h.send(Msg::Page(2));
+    h.click("planets-copy").unwrap_err();
+    h.click("planets-row-1").unwrap();
+    h.click("planets-copy").unwrap();
+    let text = h.clipboard().unwrap();
+    assert!(
+        text.lines().nth(1).unwrap().starts_with("Planet 000002\t119\t"),
+        "{text}"
+    );
+    let html = String::from_utf8(h.clipboard_data(HTML_MIME).unwrap()).unwrap();
+    assert!(html.contains("<td>Planet 000002</td><td>119</td>"), "{html}");
     h.assert_clean();
 }

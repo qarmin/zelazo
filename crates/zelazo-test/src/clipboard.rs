@@ -1,4 +1,4 @@
-use zelazo_app::{AnyMsg, EventData};
+use zelazo_app::{AnyMsg, ClipboardData, EventData};
 use zelazo_behavior::TextField;
 use zelazo_ir::EventKind;
 
@@ -64,9 +64,12 @@ impl HarnessCore {
     pub fn set_clipboard_data(&mut self, mime: &str, bytes: Vec<u8>) {
         self.runtime
             .platform()
-            .set_clipboard_data(Some(zelazo_app::ClipboardData {
-                mime: mime.to_owned(),
-                bytes,
-            }));
+            .set_clipboard_data(&[ClipboardData::new(mime, bytes)]);
+    }
+
+    /// What is on this run's clipboard in the format `mime`, as `Task::copy_data_to_clipboard` put it there.
+    pub fn clipboard_data(&mut self, mime: &str) -> Option<Vec<u8>> {
+        let data = self.runtime.platform().clipboard_data(&[mime.to_owned()])?;
+        Some(data.bytes)
     }
 }

@@ -214,8 +214,40 @@ impl Platform for SystemPlatform {
         self.fallback.clipboard_data(wanted)
     }
 
-    fn set_clipboard_data(&mut self, data: Option<ClipboardData>) {
-        self.fallback.set_clipboard_data(data);
+    fn set_clipboard_data(&mut self, formats: &[ClipboardData]) {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if self.files.set_data(formats) {
+            return;
+        }
+        let text = formats.iter().find_map(ClipboardData::as_text);
+        // Elsewhere (Windows, macOS) arboard takes HTML with its text and nothing else as bytes.
+        #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
+        if let Some(system) = self.connected() {
+            let html = formats.iter().find(|data| data.mime == zelazo_app::HTML_MIME);
+            let html = html.and_then(|data| std::str::from_utf8(&data.bytes).ok());
+            let stored = match (html, text) {
+                (Some(html), text) => system.set().html(html, text),
+                (None, Some(text)) => system.set_text(text),
+                (None, None) => {
+                    let offered: Vec<&str> = formats.iter().map(|data| data.mime.as_str()).collect();
+                    log::warn!("the clipboard of this system takes only text and HTML, not {offered:?}");
+                    return;
+                }
+            };
+            if let Err(error) = stored {
+                log::warn!("clipboard data: {error}");
+            }
+            return;
+        }
+        // A phone or a page has a clipboard of texts.
+        if let Some(text) = text {
+            self.set_clipboard_text(text);
+        }
+        self.fallback.set_clipboard_data(formats);
     }
 
     fn set_clipboard_files(&mut self, files: &ClipboardFiles) {

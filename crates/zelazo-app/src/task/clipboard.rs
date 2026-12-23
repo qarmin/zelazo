@@ -54,7 +54,8 @@ impl<Msg: Send + 'static> Task<Msg> {
 
     /// Reads the clipboard in the first of the `wanted` MIME types its owner offers (`["image/png", "image/jpeg"]`
     /// for a copied picture) and turns it, `None` when none is offered, into a message. On Linux desktops (Wayland
-    /// with the data control protocol, X11); elsewhere, and in the harness until `set_clipboard_data`, `None`.
+    /// with the data control protocol, X11); elsewhere `None`, and in the harness what the application or the test put
+    /// there.
     pub fn read_clipboard_data(
         wanted: impl IntoIterator<Item = impl Into<String>>,
         answer: impl FnOnce(Option<crate::ClipboardData>) -> Msg + Send + 'static,
@@ -65,6 +66,30 @@ impl<Msg: Send + 'static> Task<Msg> {
                 wanted.into_iter().map(Into::into).collect(),
                 Box::new(answer),
             )],
+        }
+    }
+
+    /// Puts one content on the clipboard in several formats, the richest first, and whoever pastes picks the first it
+    /// knows: a picture as `image/png`, rows of a table as [`ClipboardData::html`] for a spreadsheet with
+    /// [`ClipboardData::text`] for everything else. Every format on Linux desktops (Wayland with the data control protocol,
+    /// X11), only HTML and text on Windows and macOS, only text elsewhere. It is gone when the application ends.
+    ///
+    /// ```
+    /// use zelazo_app::{ClipboardData, Task};
+    ///
+    /// let copy: Task<()> = Task::copy_data_to_clipboard([
+    ///     ClipboardData::html("<table><tr><td>Mars</td><td>4.2</td></tr></table>"),
+    ///     ClipboardData::text("Mars\t4.2"),
+    /// ]);
+    /// # drop(copy);
+    /// ```
+    ///
+    /// [`ClipboardData::html`]: crate::ClipboardData::html
+    /// [`ClipboardData::text`]: crate::ClipboardData::text
+    pub fn copy_data_to_clipboard(formats: impl IntoIterator<Item = crate::ClipboardData>) -> Self {
+        Self {
+            jobs: Vec::new(),
+            effects: vec![Effect::CopyDataToClipboard(formats.into_iter().collect())],
         }
     }
 

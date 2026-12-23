@@ -63,6 +63,7 @@ pub enum Msg {
     Color(ColorInput),
     Accent(ColorButtonInput),
     Table(TableInput),
+    CopyPlanet,
     ShowColumn(usize, bool),
     Tree(TreeInput),
     Split(f32),
@@ -350,6 +351,7 @@ impl App for Gallery {
             Msg::Color(input) => drop(self.color.apply(input)),
             Msg::Accent(input) => drop(self.accent.apply(input)),
             Msg::Table(input) => drop(self.table.apply(input)),
+            Msg::CopyPlanet => return self.copy_planet(),
             Msg::ShowColumn(column, shown) => self.table.show(column, shown),
             Msg::Tree(input) => {
                 self.tree.apply(input, &self.tree_rows);

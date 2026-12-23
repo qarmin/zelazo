@@ -43,7 +43,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | Generation counter against stale results (Cedinia) | The same idea, in the message: a number or ticket in the `Msg` and a check in `update`; see "Day to day" in `BEST_PRACTICES.md` |
 | Stop flag in an `Arc<AtomicBool>` | Unchanged: it belongs to the worker (`czkawka_core` tools in both ports), the message only sets it |
 | `spawn_local`, async | The core has no async runtime; `Task::run` takes a blocking closure, an application may start its own runtime inside it |
-| Notification, sound, clipboard (Rust crates in Krokiet) | `Task::notify`, `Task::play_sound`, `Task::copy_to_clipboard`, `Task::read_clipboard`, `Task::read_clipboard_data` (a copied picture as `image/png`), `Task::copy_files_to_clipboard`, `Task::start_file_drag` (files dragged out of the window, X11), `FileDialog` / `Task::pick_files`, `Task::share_text`, `Task::haptic`, `Task::open_url` (instead of the `open` crate) |
+| Notification, sound, clipboard (Rust crates in Krokiet) | `Task::notify`, `Task::play_sound`, `Task::copy_to_clipboard`, `Task::read_clipboard`, `Task::read_clipboard_data` (a copied picture as `image/png`) and `Task::copy_data_to_clipboard`, `Task::copy_files_to_clipboard`, `Task::start_file_drag` (files dragged out of the window, X11), `FileDialog` / `Task::pick_files`, `Task::share_text`, `Task::haptic`, `Task::open_url` (instead of the `open` crate) |
 
 ### Lists and tables
 

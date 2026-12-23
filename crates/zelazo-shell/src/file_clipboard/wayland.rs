@@ -5,7 +5,7 @@ use std::io::Read;
 use wl_clipboard_rs::{copy, paste};
 use zelazo_app::{ClipboardData, ClipboardFiles};
 
-use super::{Error, offers, read, read_data};
+use super::{Error, read, read_data};
 
 /// Whether the compositor has the data control protocol; an empty clipboard still counts.
 pub(super) fn available() -> bool {
@@ -18,12 +18,12 @@ pub(super) fn available() -> bool {
     }
 }
 
-pub(super) fn set(files: &ClipboardFiles) -> Result<(), Error> {
-    let sources = offers(files)
-        .into_iter()
-        .map(|(mime, bytes)| copy::MimeSource {
-            source: copy::Source::Bytes(bytes.into_boxed_slice()),
-            mime_type: copy::MimeType::Specific(mime.to_owned()),
+pub(super) fn set(formats: &[ClipboardData]) -> Result<(), Error> {
+    let sources = formats
+        .iter()
+        .map(|format| copy::MimeSource {
+            source: copy::Source::Bytes(format.bytes.clone().into_boxed_slice()),
+            mime_type: copy::MimeType::Specific(format.mime.clone()),
         })
         .collect();
     let mut options = copy::Options::new();

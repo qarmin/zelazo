@@ -184,6 +184,7 @@ impl<A: App> Runtime<A> {
                     self.spawn(ticket, move || answer(text));
                 }
                 Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
+                Effect::CopyDataToClipboard(formats) => self.platform.set_clipboard_data(&formats),
                 Effect::ReadClipboardData(wanted, answer) => {
                     let data = self.platform.clipboard_data(&wanted);
                     self.spawn(ticket, move || answer(data));

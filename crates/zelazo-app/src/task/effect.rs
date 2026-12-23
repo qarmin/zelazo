@@ -16,6 +16,8 @@ pub enum Effect<Msg> {
     CopyToClipboard(String),
     /// Puts files on the clipboard as a file manager's copy or cut does.
     CopyFilesToClipboard(crate::ClipboardFiles),
+    /// Puts one content on the clipboard in several formats.
+    CopyDataToClipboard(Vec<crate::ClipboardData>),
     /// Reads the files the clipboard holds (empty when none) and turns them into a message.
     ReadClipboardFiles(Box<dyn FnOnce(crate::ClipboardFiles) -> Msg + Send>),
     /// Reads the clipboard and turns the text (`None` when it holds none) into a message.

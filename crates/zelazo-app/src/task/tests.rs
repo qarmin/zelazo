@@ -29,6 +29,7 @@ fn clipboard_effects_survive_batch_and_map() {
         Task::set_primary_selection("word"),
         Task::read_primary_selection(|text| text.map_or(4, |text| text.len())),
         Task::copy_files_to_clipboard(["/a", "/b"]),
+        Task::copy_data_to_clipboard([crate::ClipboardData::html("<b>a</b>"), crate::ClipboardData::text("a")]),
         Task::read_clipboard_files(|clipboard| clipboard.files.len()),
         Task::read_clipboard_data(["image/png"], |data| data.map_or(0, |data| data.bytes.len())),
         Task::window(crate::WindowRequest::ToggleMaximize),
@@ -57,6 +58,7 @@ fn clipboard_effects_survive_batch_and_map() {
             Effect::SetTitle(title) => format!("title {title}"),
             Effect::Quit => "quit".to_owned(),
             Effect::CopyFilesToClipboard(clipboard) => format!("files {}", clipboard.files.len()),
+            Effect::CopyDataToClipboard(formats) => format!("formats {}", formats.len()),
             Effect::ReadClipboardFiles(answer) => answer(crate::ClipboardFiles::new(
                 vec!["/x".into()],
                 crate::ClipboardAction::Copy,
@@ -100,6 +102,7 @@ fn clipboard_effects_survive_batch_and_map() {
             "primary word",
             "primary 8",
             "files 2",
+            "formats 2",
             "2",
             "[\"image/png\"] 6",
             "window ToggleMaximize",

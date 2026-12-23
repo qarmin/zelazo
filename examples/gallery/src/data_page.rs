@@ -1,8 +1,8 @@
 //! The Data page: a large tree beside a large table.
 
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{ClipboardData, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, NodeKey, Size};
-use zelazo_widgets::{checkbox, column, flatten_tree, row, table, tree_view};
+use zelazo_widgets::{button, checkbox, column, flatten_tree, row, table, tree_view};
 
 use crate::{Gallery, Msg};
 
@@ -56,6 +56,22 @@ impl Gallery {
         );
     }
 
+    /// The selected planet under the titles of the columns: cells for a spreadsheet, tabs for anything else.
+    pub(crate) fn copy_planet(&self) -> Task<Msg> {
+        let Some(planet_row) = self.table.selected else {
+            return Task::none();
+        };
+        let titles: Vec<&str> = self.table.columns.iter().map(|column| column.title.as_str()).collect();
+        let cells: Vec<String> = (0..titles.len()).map(|column| planet(planet_row, column)).collect();
+        let html = format!(
+            "<table><tr><th>{}</th></tr><tr><td>{}</td></tr></table>",
+            titles.join("</th><th>"),
+            cells.join("</td><td>")
+        );
+        let text = format!("{}\n{}", titles.join("\t"), cells.join("\t"));
+        Task::copy_data_to_clipboard([ClipboardData::html(html), ClipboardData::text(text)])
+    }
+
     pub(crate) fn data(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
         let planets = table(cx, "planets", "Planets", &self.table.columns, TABLE_ROWS, 260.0)
             .selected(self.table.selected)
@@ -72,7 +88,14 @@ impl Gallery {
             cx,
             "planets-and-columns",
             Space::Sm,
-            [planets, row(cx, "planets-columns", Space::Md, shown)],
+            [
+                planets,
+                row(cx, "planets-columns", Space::Md, shown),
+                button(cx, "planets-copy", "Copy the planet")
+                    .secondary()
+                    .disabled(self.table.selected.is_none())
+                    .on_press(Msg::CopyPlanet),
+            ],
         );
         let tree = tree_view(cx, "folders", "Folders", &self.tree_rows, 260.0)
             .selected(self.tree.selected_row(&self.tree_rows))
