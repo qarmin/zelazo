@@ -26,7 +26,7 @@ pub enum BadgeKind {
 }
 
 impl BadgeKind {
-    const fn colors(self) -> (&'static str, &'static str) {
+    pub(crate) const fn colors(self) -> (&'static str, &'static str) {
         match self {
             Self::Neutral => (color::SURFACE_VARIANT, color::ON_SURFACE),
             Self::Accent => (color::ACCENT, color::ON_ACCENT),

@@ -71,6 +71,19 @@ fn widgets() -> Vec<(&'static str, Build)> {
             Box::new(move |cx, text| stepper(cx, "w", text, none(), 0, |_| ())),
         ),
         (
+            "pagination",
+            Box::new(|cx, text| pagination(cx, "w", text, (usize::MAX, usize::MAX), |_| ())),
+        ),
+        (
+            "pagination none",
+            Box::new(|cx, text| pagination(cx, "w", text, (0, 3), |_| ())),
+        ),
+        ("banner", Box::new(|cx, text| banner(cx, "w", BadgeKind::Info, text))),
+        (
+            "status page",
+            Box::new(|cx, text| status_page(cx, "w", None, text, text)),
+        ),
+        (
             "tabs",
             Box::new(|cx, text| tabs(cx, "w", [text, "b"], 7).on_select(label("body", "b"), |_| ())),
         ),

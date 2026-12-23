@@ -5,8 +5,9 @@ use zelazo_app::{Element, KeyChord, Modifiers, Space, ViewCx};
 use zelazo_ir::Dimension;
 use zelazo_widgets::{
     BadgeKind, ButtonKind, ChordInput, ChordState, MenuButtonInput, MenuButtonState, MenuItem, ReorderInput,
-    ReorderRow, ReorderState, badge, breadcrumb, button, chord_field, column, group_box, key_caps, label, menu_button,
-    muted, reorder_list, row, row_wrap, segmented, skeleton, stepper, with_count, with_rich_tooltip,
+    ReorderRow, ReorderState, badge, banner, breadcrumb, button, chord_field, column, group_box, key_caps, label,
+    menu_button, muted, pagination, reorder_list, row, row_wrap, segmented, skeleton, status_page, stepper, with_count,
+    with_rich_tooltip,
 };
 
 use crate::{Gallery, Msg, palette::MARK_READ};
@@ -26,6 +27,8 @@ const ARRIVED: u32 = 37;
 const STEPS: [&str; 4] = ["File", "Columns", "Preview", "Import"];
 const EXPORTS: [&str; 3] = ["PNG", "PDF", "SVG"];
 const LAYERS: [&str; 5] = ["Labels", "Roads", "Rivers", "Forests", "Terrain"];
+/// Pages of a search, more than fit in a row.
+const FOUND: usize = 24;
 const LAYER_HEIGHT: f32 = 32.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,6 +47,10 @@ pub enum MarkMsg {
     /// The menu beside the action of the split button.
     Export(MenuButtonInput),
     ExportAgain,
+    /// To this page of what a search found.
+    Found(usize),
+    /// The banner did what it offered.
+    Online(bool),
 }
 
 /// What the page keeps: the chosen view, how deep in the path the user is, the messages not read yet, and the layers
@@ -62,6 +69,8 @@ pub struct Marks {
     /// The format the split button exports in.
     pub export: usize,
     pub exported: u32,
+    pub found: usize,
+    pub online: bool,
 }
 
 impl Default for Marks {
@@ -78,6 +87,8 @@ impl Default for Marks {
             export_menu: MenuButtonState::default(),
             export: 0,
             exported: 0,
+            found: 9,
+            online: false,
         }
     }
 }
@@ -98,6 +109,8 @@ impl Marks {
                 }
             }
             MarkMsg::ExportAgain => self.exported += 1,
+            MarkMsg::Found(page) => self.found = page,
+            MarkMsg::Online(online) => self.online = online,
             MarkMsg::Chord(input) => drop(self.chord.apply(input)),
             MarkMsg::Layers(input) => {
                 if let Some(moved) = self.layer_order.apply(input, LAYER_HEIGHT, self.layers.len()) {
@@ -175,6 +188,8 @@ impl Gallery {
             views,
             menus(cx, marks),
             path,
+            pages(cx, marks),
+            notices(cx, marks),
             steps(cx, marks),
             badges,
             counts,
@@ -205,6 +220,37 @@ fn menus(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
         "Buttons with a menu",
         [row_wrap(cx, "menus-row", Space::Lg, [new, export, count])],
     )
+}
+
+fn pages(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
+    let found = pagination(cx, "found", "Pages found", (FOUND, marks.found), |page| {
+        Msg::Mark(MarkMsg::Found(page))
+    });
+    group_box(cx, "found-box", "Pages", [found])
+}
+
+fn notices(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
+    let offline = (!marks.online).then(|| {
+        let connect = button(cx, "offline-connect", "Connect")
+            .secondary()
+            .on_press(Msg::Mark(MarkMsg::Online(true)));
+        let text = "No connection. Changes are kept here and sent later.";
+        banner(cx, "offline", BadgeKind::Warning, text).child(connect)
+    });
+    let title = "No messages";
+    let text = "Messages you get while connected are listed here.";
+    let nothing = status_page(cx, "no-messages", None, title, text);
+    let nothing = if marks.online {
+        nothing.child(
+            button(cx, "no-messages-leave", "Disconnect")
+                .secondary()
+                .on_press(Msg::Mark(MarkMsg::Online(false))),
+        )
+    } else {
+        nothing
+    };
+    let parts = offline.into_iter().chain([nothing]);
+    group_box(cx, "notices-box", "A banner and an empty list", parts)
 }
 
 fn steps(cx: &ViewCx, marks: &Marks) -> Element<Msg> {

@@ -108,6 +108,8 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | date, time, colour picker | `date_picker`, `time_picker`, `color_picker`, `color_button` (opens the picker) | date (`egui_extras`), colour | third-party | stock | missing |
 | charts | `line_chart` (areas, values under the pointer), `bar_chart`, `pie_chart` (also a ring) | `egui_plot` (third-party) | `canvas` or third-party | stock (line, bar, area, pie, ...) | missing |
 | progress, spinner, a box for content still loading | `progress_bar`, `indeterminate_bar`, `spinner`, `skeleton` | stock, the spinner repaints forever; no skeleton | stock bar; the rest must write | stock (`Skeleton`) | bar and spinner stock |
+| pages of a long result | `pagination` (the ends, those around the current one, gaps) | must write | must write | stock (`Pagination`) | ? |
+| a line across the window about its state, a page for an empty list | `banner` (read out by a screen reader), `status_page` | must write | must write | stock (`Alert::banner`, `Empty`) | ? |
 | steps of a process | `stepper` (a done step goes back) | must write | must write | stock (`Stepper`) | ? |
 | rich text, markdown | `rich_text` (words as nodes, no selection across them) | `RichText`; markdown third-party | `rich_text`, `markdown` | `TextView` | `Markdown` |
 | image, SVG, canvas | `picture_box`, SVG assets, `Polyline` and shapes | stock | stock | stock | stock |
