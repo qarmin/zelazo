@@ -1,5 +1,7 @@
 //! What every slider shares: the values along its track, where they lie on it, and the pieces it is drawn from.
 
+use std::ops::RangeInclusive;
+
 use zelazo_app::{Element, Key};
 use zelazo_ir::{
     Dimension, Edges, LayoutStyle, Limits, NodeKey, Position, Size,
@@ -73,6 +75,32 @@ pub struct Steps {
 }
 
 impl Steps {
+    /// Steps of 1 over `range`. One without a finite end, such as the least and the greatest of no data, holds a single
+    /// value: there is no track to spread it on.
+    pub fn over(range: &RangeInclusive<f64>) -> Self {
+        let (min, max) = (*range.start(), *range.end());
+        let (min, max) = match (min.is_finite(), max.is_finite()) {
+            (true, true) => (min, max),
+            (true, false) => (min, min),
+            (false, true) => (max, max),
+            (false, false) => (0.0, 0.0),
+        };
+        Self {
+            min,
+            max,
+            step: 1.0,
+            scale: SliderScale::Linear,
+        }
+    }
+
+    /// What is no length of a step takes every value, as 0 does.
+    pub fn by(self, step: f64) -> Self {
+        Self {
+            step: if step.is_finite() { step } else { 0.0 },
+            ..self
+        }
+    }
+
     pub fn snap(self, value: f64) -> f64 {
         if !value.is_finite() {
             return self.min;

@@ -101,12 +101,7 @@ pub fn range_slider<'a>(
         name: name.into(),
         thumb_names: None,
         state: *state,
-        steps: Steps {
-            min: *range.start(),
-            max: *range.end(),
-            step: 1.0,
-            scale: SliderScale::Linear,
-        },
+        steps: Steps::over(&range),
         least_gap: 0.0,
         length: DEFAULT_LENGTH,
         vertical: false,
@@ -127,7 +122,7 @@ impl RangeSlider<'_> {
     /// As [`crate::Slider::step`].
     #[must_use]
     pub fn step(mut self, step: f64) -> Self {
-        self.steps.step = step;
+        self.steps = self.steps.by(step);
         self
     }
 

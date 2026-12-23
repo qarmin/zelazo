@@ -137,3 +137,33 @@ fn ticks_stand_on_multiples_and_not_in_a_gray_bar() {
     assert_eq!(count(1.0), 0, "255 lines on 100 pixels");
     assert_eq!((count(0.0), count(-5.0), count(f64::NAN)), (0, 0, 0));
 }
+
+#[test]
+fn a_range_read_from_no_data_draws_and_answers_like_an_empty_one() {
+    let (infinite, nan) = (f64::INFINITY, f64::NAN);
+    for (min, max) in [
+        (infinite, -infinite),
+        (nan, nan),
+        (nan, 1.0),
+        (0.0, infinite),
+        (-infinite, infinite),
+    ] {
+        for scale in [SliderScale::Linear, SliderScale::Logarithmic { smallest: 1.0 }] {
+            for step in [0.0, 1.0, nan] {
+                let steps = Steps {
+                    scale,
+                    ..Steps::over(&(min..=max)).by(step)
+                };
+                for value in [0.5, nan, infinite] {
+                    let (snapped, fraction) = (steps.snap(value), steps.fraction(value));
+                    assert!(
+                        snapped.is_finite() && (0.0..=1.0).contains(&fraction),
+                        "{steps:?} {value}"
+                    );
+                }
+                assert!(steps.value_at(0.5).is_finite(), "{steps:?}");
+                assert!(steps.key(Key::Right, 0.5).is_some_and(f64::is_finite), "{steps:?}");
+            }
+        }
+    }
+}

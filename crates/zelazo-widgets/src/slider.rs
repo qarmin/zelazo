@@ -57,12 +57,7 @@ pub fn slider(key: impl Into<String>, name: impl Into<String>, value: f64, range
         key: key.into(),
         name: name.into(),
         value,
-        steps: Steps {
-            min: *range.start(),
-            max: *range.end(),
-            step: 1.0,
-            scale: SliderScale::Linear,
-        },
+        steps: Steps::over(&range),
         length: DEFAULT_LENGTH,
         vertical: false,
         fill: SliderFill::default(),
@@ -77,7 +72,7 @@ impl Slider {
     /// The values are multiples of `step` from the start of the range (1 by default); 0 takes every value.
     #[must_use]
     pub fn step(mut self, step: f64) -> Self {
-        self.steps.step = step;
+        self.steps = self.steps.by(step);
         self
     }
 
