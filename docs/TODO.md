@@ -128,6 +128,7 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 
 ## Devices
 
+- Verify (i.MX6, GC2000): large boxes drawn in parts (`crates/zelazo-gpu/src/scene/instances/parts.rs`) were measured only on llvmpipe; there each part of another class is a draw call more on OpenGL ES 2.0, so the size from which a box is parted (10 000 pixels) may want another value.
 - i.MX8 (GC7000L): not run yet (the test device is not usable); to check wgpu with the Vivante `libEGL` or Vulkan, and whether the full-screen copy of the persistent texture every frame (zelazo-gpu does not use wgpu 31 `present_with_damage` yet, `docs/EXTERNAL_DEPS.md` WG-1) costs more than drawing on a fill-bound GPU.
 - The CPU renderer on the Cortex-A9 costs about 40 ms of raster for a scrolled table (`results/PERFORMANCE_ANALYSIS.md` section 4): a NEON level for vello_cpu on armv7 (`EXTERNAL_DEPS.md` VC-2) or damage-limited raster of a scroll would be what makes `cpu-gl` usable there.
 - Window modes (`fullscreen`, `borderless`, touch) not tried on Weston with a real touch screen (`docs/DECISIONS.md` 17).

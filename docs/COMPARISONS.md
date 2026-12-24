@@ -595,7 +595,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 ### G5 Shapes to GPU geometry
 
-**Comparison:** egui tessellates on the CPU every frame with 1 px feathering (cheap pixels, CPU work per shape). zelazo sends one quad per shape and computes coverage per pixel (little CPU, more GPU per pixel). On Vivante the fast class closes most of the gap; rounded and stroked shapes stay pixel-heavy in zelazo.
+**Comparison:** egui tessellates on the CPU every frame with 1 px feathering (cheap pixels, CPU work per shape). zelazo sends one quad per shape and computes coverage per pixel (little CPU, more GPU per pixel). On Vivante the fast class closes most of the gap, and a large rounded, stroked or blurred box runs its own program only along its edges.
 
 #### egui
 
@@ -630,6 +630,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 - `Instance` = 5 x vec4 f32 = 80 bytes: `bounds` (pixels covered), `shape` (box of the distance field, or atlas corner), `clip` (l,t,r,b), `color` (premultiplied), `params` (radius / stroke width / blur sigma, kind, square-corner bits, packed extras) (`instances/mod.rs`). Kinds: FILL 0, STROKE 1, SHADOW 2, GLYPH 3, MEDIA 4, SEGMENT 5, TRIANGLE 6, GRADIENT 7 (`instances/mod.rs`).
 - Fill/stroke: rounded-box SDF, coverage `clamp(0.5 - d)` (analytic AA, a 1 px ramp) on straight edges and the area under the arc in eight columns on a corner pixel, stroke = outer minus inner box (`crates/zelazo-gpu/src/gl/scene.frag:35-62, 225-241`); per-corner square bits.
 - Shadow: one quad over the blurred extent, Gaussian approximated by 8 samples of an erf-based row integral (`scene.frag:64-97`); CPU uses an integer box blur (`crates/zelazo-raster-cpu/src/shadow.rs`).
+- A fill with round corners, a border or a shadow with at least 10 000 pixels of one color (or of nothing) inside is drawn in parts: a ring of up to four quads with the program of its kind, and a plain quad within, none for a border (`crates/zelazo-gpu/src/scene/instances/parts.rs`).
 - Gradient: one quad per pair of neighbouring stops, colours and angle packed into float params, unpremultiplied interpolation like vello_cpu (`instances/mod.rs`, `scene.frag:186-215`).
 - Polyline: one capsule quad per segment (axis-aligned bounding quad of the capsule), coverage from the distance to the segment with egui-like feathering; a line thinner than 1 px is 1 px wide with its width as opacity; a segment adds at a joint only what lifts it to the larger coverage of it and the segment before, as the reference takes the larger (`crates/zelazo-gpu/src/scene/shapes.rs`, `scene.frag:140-169`, `crates/zelazo-scene/src/stroke.rs`).
 - Polygon: ear clipping on the CPU once per command hash, cached in `PolygonCache` (dropped when unused for a frame), one quad per triangle with edge coverage only on outline edges (`shapes.rs`, `scene.frag:101-136`).
@@ -638,11 +639,11 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **Where** `crates/zelazo-gpu/src/scene/instances/mod.rs`, `scene/shapes.rs`, `gl/scene.frag`, `gl/fast.*`, `scene/shader.wgsl`.
 
-**Cost per frame** CPU: O(changed commands) to build quads (kept quads reused, G10). GPU: every covered pixel of every quad runs the class's shader; capsules and shadows have large empty areas.
+**Cost per frame** CPU: O(changed commands) to build quads (kept quads reused, G10). GPU: every covered pixel of every quad runs the class's shader; capsules have large empty areas.
 
 **Strengths** Few vertices, exact AA without MSAA, identical math to the CPU reference (verified with tolerance), no tessellation cache to manage for boxes.
 
-**Weaknesses / pitfalls** Per-pixel SDF and erf-loop shadows are expensive on GC2000; diagonal polyline segments draw their whole bounding quad (overdraw); a spinner arc is many segment quads, each running the segment branch math; gradients use trig per pixel (`radians/cos/sin`). Many classes means many draw calls when they interleave (G8).
+**Weaknesses / pitfalls** Per-pixel SDF and erf-loop shadows are expensive on GC2000 (the edges of a large box, all of a small one); diagonal polyline segments draw their whole bounding quad (overdraw); a spinner arc is many segment quads, each running the segment branch math; gradients use trig per pixel (`radians/cos/sin`). Many classes means many draw calls when they interleave (G8).
 
 **Knobs** None at runtime beyond the theme (radius 0, no shadows, no gradients make quads fast); `Polyline::spinning` avoids rebuilding but not the per-pixel cost.
 

@@ -280,11 +280,13 @@ fn bench(asked: &Asked, loaded: &Loaded) -> Result<(), ReplayError> {
         again.sort_unstable();
         let ms = |time: Option<&Duration>| time.map_or(0.0, |time| time.as_secs_f64() * 1000.0);
         println!(
-            "{backend}: first {:.2} ms, again median {:.2} ms, fastest {:.2} ms, slowest {:.2} ms",
+            "{backend}: first {:.2} ms, again median {:.2} ms, fastest {:.2} ms, slowest {:.2} ms, {} quads in {} draw calls",
             ms(Some(&first)),
             ms(again.get(runs / 2)),
             ms(again.first()),
-            ms(again.last())
+            ms(again.last()),
+            offscreen.stats().instances,
+            offscreen.stats().draw_calls
         );
     }
     Ok(())

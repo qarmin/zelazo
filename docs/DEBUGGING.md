@@ -67,7 +67,7 @@ Text: zelazo puts glyph origins on whole pixels vertically and on quarter pixels
 
 - `just replay compare scene.json` draws it with the CPU renderer, wgpu and every level of OpenGL, without a window, and prints a line per check: `reference` (against the CPU frame), `regions` (some parts painted over another frame show what the whole frame shows there and leave the rest alone: a partial repaint) and `moved` (everything some whole pixels away gives the same pixels). For a check that fails the expected and drawn pictures and their difference go to `tmp/replay/`; the exit code is 1.
 - `just replay shrink scene.json small.json` leaves out commands as long as a check still fails; what stays, usually one or two, with the keys of their nodes, is the bug report and the regression test.
-- `just replay info`, `render` and `bench` list the commands, write a picture with one renderer and time a frame (the first and the ones after it, reading back included); `--renderer`, `--check` and `--scale` narrow any of them, `--font FILE` adds a font the application used, since text is saved as text.
+- `just replay info`, `render` and `bench` list the commands, write a picture with one renderer and time a frame (the first and the ones after it, reading back included, with its quads and draw calls); `--renderer`, `--check` and `--scale` narrow any of them, `--font FILE` adds a font the application used, since text is saved as text.
 
 A video frame is saved converted to RGBA, so a fault of the YUV conversion does not survive the saving. The same checks in a test are `zelazo_gpu::verify` (`examples/gallery/tests/renderers.rs` runs them on every page with every renderer).
 
