@@ -1,6 +1,6 @@
 //! `EventKind::Hover`: a node hears the pointer come onto it or anything inside it, and leave them all.
 
-use zelazo_app::EventData;
+use zelazo_app::{EventData, HintPoint};
 use zelazo_ir::{EventKind, Node, NodeKey};
 
 use crate::{cause::Reason, harness::HarnessCore};
@@ -53,7 +53,22 @@ impl HarnessCore {
         }
         let over = top.and_then(|top| self.runtime.hint_in(&self.lineage(top)));
         let busy = self.tracker.pressed().is_some() || self.held_button.is_some();
-        self.runtime.point_at_hint(over, busy)
+        let at = over.as_ref().and_then(|over| self.place_on(over));
+        self.runtime.point_at_hint(over, at, busy)
+    }
+
+    /// Where the pointer is on `key` in the last layout; `None` when it is not over it, as when a selector named it.
+    fn place_on(&self, key: &NodeKey) -> Option<HintPoint> {
+        let layout = &self.rendered.as_ref()?.layout;
+        let placed = layout.get(key)?;
+        let point = self.pointer?;
+        let point = layout.drawn(placed.index).map_or(point, |drawn| drawn.back(point));
+        placed.rect.contains(point).then_some(HintPoint {
+            x: point.x - placed.rect.x,
+            y: point.y - placed.rect.y,
+            width: placed.rect.width,
+            height: placed.rect.height,
+        })
     }
 
     /// The hovered node and its ancestors that listen for hover, from the node outwards.

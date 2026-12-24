@@ -77,6 +77,12 @@ impl ViewCx {
         shows
     }
 
+    /// Where on the node with this key the pointer rested when its hint came; `None` when the hint does not show, or
+    /// shows for the keyboard. On a large node the hint belongs beside the pointer.
+    pub fn hint_point(&self, key: &str) -> Option<crate::HintPoint> {
+        self.hints.point_on(&self.key(key), self.now_ms)
+    }
+
     pub(crate) fn reads_hints(&self) -> bool {
         !self
             .hints_asked

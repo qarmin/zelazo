@@ -3,7 +3,7 @@
 use zelazo_ir::{Node, NodeKey};
 
 use super::{App, Runtime};
-use crate::{UiStore, ViewCx};
+use crate::{HintPoint, UiStore, ViewCx};
 
 impl<A: App> Runtime<A> {
     /// Whether the last build asked whether the hint of any node shows.
@@ -11,10 +11,10 @@ impl<A: App> Runtime<A> {
         self.cx.reads_hints()
     }
 
-    /// The pointer moved and is now over the node with a hint `over` ([`Self::hint_in`]); `busy` while it holds something
+    /// The pointer moved and is now over the node with a hint `over` ([`Self::hint_in`]), `at` it; `busy` while it holds something
     /// down. Returns whether that changes what the view shows.
-    pub fn point_at_hint(&mut self, over: Option<NodeKey>, busy: bool) -> bool {
-        self.ui.hints.pointed(over, busy, self.clock.now_ms())
+    pub fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool {
+        self.ui.hints.pointed(over, at, busy, self.clock.now_ms())
     }
 
     /// Something was done (a press, a key, the wheel): the hint that shows goes. Whether one did.

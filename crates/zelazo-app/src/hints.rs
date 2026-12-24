@@ -10,11 +10,22 @@ pub const NEXT_TOOLTIP_DELAY_MS: u64 = 60;
 /// How long after a hint went the next one still comes sooner.
 const READING_MS: u64 = 500;
 
+/// Where the pointer rests on a node with a hint, from its top left corner, and how large the node is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HintPoint {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
 /// Where hints are due, on the application's clock.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Hints {
     /// The node with a hint the pointer is over.
     over: Option<NodeKey>,
+    /// Where on it the pointer was before the hint showed; `None` when it was named by its key alone.
+    at: Option<HintPoint>,
     /// When the pointer last moved before the hint showed.
     since_ms: u64,
     delay_ms: u64,
@@ -38,17 +49,23 @@ impl Hints {
         [self.over.as_ref().filter(|_| rested), self.focus.as_ref()]
     }
 
+    /// Where the pointer rests on `node` whose hint shows for it.
+    pub(crate) fn point_on(&self, node: &NodeKey, now_ms: u64) -> Option<HintPoint> {
+        self.at.filter(|_| self.shown(now_ms)[0] == Some(node))
+    }
+
     /// When the hint under the pointer shows, unless it does already.
     pub(crate) fn next_ms(&self, now_ms: u64) -> Option<u64> {
         self.due_ms().filter(|due| *due > now_ms)
     }
 
-    /// The pointer moved over `over` or came to it; `busy` while it holds something down. Whether the hint it showed goes.
-    pub(crate) fn pointed(&mut self, over: Option<NodeKey>, busy: bool, now_ms: u64) -> bool {
+    /// The pointer moved over `over`, `at` it, or came to it; `busy` while it holds something down. Whether the hint it showed goes.
+    pub(crate) fn pointed(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool, now_ms: u64) -> bool {
         let shows = self.shown(now_ms)[0].is_some();
         if over == self.over {
             if !shows {
                 self.since_ms = now_ms;
+                self.at = at;
             }
             self.dismissed |= busy;
             return shows && busy;
@@ -65,6 +82,7 @@ impl Hints {
             TOOLTIP_DELAY_MS
         };
         self.over = over;
+        self.at = at;
         self.since_ms = now_ms;
         self.dismissed = busy;
         shows

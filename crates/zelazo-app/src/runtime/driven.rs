@@ -8,7 +8,7 @@ use zelazo_theme::{Color, Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, DispatchError, Runtime, WindowSpec};
 use crate::{
-    EventData,
+    EventData, HintPoint,
     clock::Clock,
     cx::{LaidReads, LaidSizes, TextMetrics},
     overrides::OverrideError,
@@ -63,7 +63,7 @@ pub trait Driven {
     fn view_reads_keyboard_pan(&self) -> bool;
     fn view_reads_hints(&self) -> bool;
     fn hint_in(&self, line: &[&Node]) -> Option<NodeKey>;
-    fn point_at_hint(&mut self, over: Option<NodeKey>, busy: bool) -> bool;
+    fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool;
     fn dismiss_hints(&mut self) -> bool;
     fn view_diagnostics(&self) -> &Diagnostics;
     fn task_diagnostics(&self) -> &Diagnostics;
@@ -259,8 +259,8 @@ impl<A: App> Driven for Runtime<A> {
         Self::hint_in(self, line)
     }
 
-    fn point_at_hint(&mut self, over: Option<NodeKey>, busy: bool) -> bool {
-        Self::point_at_hint(self, over, busy)
+    fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool {
+        Self::point_at_hint(self, over, at, busy)
     }
 
     fn dismiss_hints(&mut self) -> bool {

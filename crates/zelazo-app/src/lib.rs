@@ -48,7 +48,7 @@ pub use far_start::{FarStart, StartAxis};
 pub use file_drag::{DragAction, DragFinish, DragOutcome, FileDrag};
 pub use handlers::Handlers;
 pub use held_rows::HeldRows;
-pub use hints::{NEXT_TOOLTIP_DELAY_MS, TOOLTIP_DELAY_MS};
+pub use hints::{HintPoint, NEXT_TOOLTIP_DELAY_MS, TOOLTIP_DELAY_MS};
 pub use inbox::{Inbox, Sender};
 pub use log::{
     LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,
