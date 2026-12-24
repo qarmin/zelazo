@@ -2,6 +2,7 @@
 //! zoomed picture, keys zoom the focused view, and a video inside is decoded at its zoomed size.
 use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Size};
+use zelazo_scene::{Op, Part};
 use zelazo_test::{Action, Explore, Harness, Selector};
 use zelazo_video::{Showing, VideoFrame, Videos};
 use zelazo_widgets::{ZoomInput, ZoomState, button, column, zoom_view};
@@ -201,6 +202,32 @@ fn the_arrows_move_a_zoomed_picture_as_far_as_it_reaches() {
         "its end"
     );
     assert_eq!(ui.app().zoom.zoom(), 2.0);
+}
+
+#[test]
+fn the_ring_runs_round_the_view_over_its_content_however_far_it_is_zoomed() {
+    let mut ui = Harness::new(Viewer::default()).size(500, 400);
+    ui.key(Key::Tab).expect("the button");
+    ui.key(Key::Tab).expect("the view");
+    for zoom in [1.0, 2.0, 4.0] {
+        assert_eq!(ui.app().zoom.zoom(), zoom);
+        let view = ui.rect("zoom").expect("on screen");
+        let (list, _) = ui.display_list().expect("a frame");
+        let picture = list
+            .commands
+            .iter()
+            .position(|command| command.key.as_str() == "picture");
+        let rings: Vec<usize> = (0..list.commands.len())
+            .filter(|&index| list.commands[index].part == Part::Focus)
+            .collect();
+        assert_eq!(rings.len(), 1, "one ring at {zoom}");
+        assert!(picture < Some(rings[0]), "over the content at {zoom}");
+        let Op::Stroke { rect, .. } = list.commands[rings[0]].op else {
+            panic!("a ring is a stroke")
+        };
+        assert_eq!(rect, view, "at {zoom}");
+        ui.key(Key::Char('+')).expect("a key");
+    }
 }
 
 #[test]

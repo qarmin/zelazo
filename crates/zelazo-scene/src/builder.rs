@@ -3,8 +3,8 @@ use std::{borrow::Cow, collections::HashMap, sync::Arc};
 use rustc_hash::FxHashMap;
 pub use zelazo_ir::BORDER_WIDTH;
 use zelazo_ir::{
-    BorderOpening, Code, Diagnostic, Diagnostics, FocusRing, Interaction, Node, NodeKey, NodePath, Primitive, Shown,
-    Style, Token, tokens::color,
+    BorderOpening, Code, Diagnostic, Diagnostics, FocusRing, Interaction, Node, NodeKey, NodePath, Overflow, Primitive,
+    Shown, Style, Token, tokens::color,
 };
 use zelazo_layout::{Layout, NodeLayout, Rect};
 use zelazo_theme::{Color, Motion, ResolvedStyle, Theme};
@@ -23,9 +23,9 @@ mod content;
 mod outline;
 mod states;
 
+pub(crate) use bars::{OverlayKind, Ring, bar_look, hover_chain, scroll_bar_commands};
 pub use bars::{SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look};
-use bars::{add_scroll_bars, note_scroll_bars};
-pub(crate) use bars::{bar_look, hover_chain, scroll_bar_commands};
+use bars::{add_overlays, note_overlays};
 use content::content_op;
 pub(crate) use content::{default_token, text_of};
 use outline::{along_sides, open_at_top, radii_of, rounded_outline};
@@ -85,7 +85,7 @@ pub fn build_scene_inked(
     let none = Fade::default();
     let mut commands = Vec::with_capacity(sources.len());
     let mut motions = HashMap::new();
-    let mut bars_after: HashMap<usize, usize> = HashMap::new();
+    let mut overlays_after: HashMap<usize, usize> = HashMap::new();
     let mut painter = Painter::new((theme, ink), interaction, &sources, layout.nodes());
     for placed in layout.paint_order() {
         if let (Some(source), Some(text_style)) = (sources.get(placed.index), text_styles.get(placed.index)) {
@@ -95,14 +95,14 @@ pub fn build_scene_inked(
             if motion != Motion::None {
                 motions.insert(placed.key.clone(), motion);
             }
-            note_scroll_bars(layout, placed, commands.len(), &mut bars_after);
+            note_overlays(layout, placed, commands.len(), &painter.rings, &mut overlays_after);
         }
     }
-    add_scroll_bars(
+    add_overlays(
         layout,
         theme,
         interaction.hover.as_ref(),
-        (&bars_after, &inherited),
+        (&overlays_after, &painter.rings, &inherited),
         &mut commands,
     );
     let commands = crate::turn::group_turned(commands, inherited.iter().any(|fade| fade.turn.is_some()));
@@ -176,6 +176,8 @@ pub(crate) struct Painter<'a> {
     /// The whole tree, indexed like the layout: a part of a control looks up to the node it belongs to.
     sources: &'a [&'a Node],
     nodes: &'a [NodeLayout],
+    /// The focus rings of the painted nodes that clip their content: they go over what the subtree paints.
+    pub(crate) rings: Vec<Ring>,
 }
 
 impl<'a> Painter<'a> {
@@ -195,11 +197,12 @@ impl<'a> Painter<'a> {
             interaction,
             sources,
             nodes,
+            rings: Vec::new(),
         }
     }
 
     /// Adds the node's commands, their colors faded and their places moved by what reaches the node from above, and
-    /// returns the node's own motion.
+    /// returns the node's own motion. The focus ring of a node that clips its content goes to `rings` instead.
     pub(crate) fn paint(
         &mut self,
         source: &Node,
@@ -209,8 +212,28 @@ impl<'a> Painter<'a> {
         commands: &mut Vec<Arc<Command>>,
         found: &mut Diagnostics,
     ) -> Motion {
-        paint_node(source, text_style, placed, fade, self, commands, found)
+        let start = commands.len();
+        let motion = paint_node(source, text_style, placed, fade, self, commands, found);
+        if clips(source) {
+            let ring: Vec<Arc<Command>> = commands
+                .extract_if(start.., |command| {
+                    matches!(command.part, Part::Focus | Part::FocusInner)
+                })
+                .collect();
+            if !ring.is_empty() {
+                self.rings.push(Ring {
+                    index: placed.index,
+                    commands: ring,
+                });
+            }
+        }
+        motion
     }
+}
+
+/// Its content may reach to its very edge, so a ring under the content would be half covered.
+fn clips(source: &Node) -> bool {
+    source.layout.overflow_x != Overflow::Visible || source.layout.overflow_y != Overflow::Visible
 }
 
 /// The box and corners of the first child of `placed`: what a `FocusRing::Mark` runs round.
@@ -246,6 +269,7 @@ fn paint_node(
         interaction,
         sources,
         nodes,
+        ..
     } = painter;
     let resolver = match &text_style.theme {
         None => resolver,

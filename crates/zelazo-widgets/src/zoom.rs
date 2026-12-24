@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Key, ViewCx};
-use zelazo_ir::{Dimension, EventKind, FlexDirection, LayoutStyle, Overflow, Role, Size};
+use zelazo_ir::{Dimension, EventKind, FlexDirection, FocusRing, LayoutStyle, NodeKey, Overflow, Role, Size, Style};
 
 /// How much a double press zooms in.
 const STEP: f32 = 2.0;
@@ -176,13 +176,16 @@ impl ZoomView<'_> {
             node.layout.size = percent(1.0);
             node
         });
-        let zoomed = Element::new(format!("{}-content", self.key), Role::Group)
+        let content_key = NodeKey::joined(&self.key, "-content");
+        let zoomed = Element::new(content_key.clone(), Role::Group)
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
                 size: percent(self.state.zoom),
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
+            // The edges of zoomed content are out of sight, so the view shows the ring for it.
+            .style(Style::default().focus_ring(FocusRing::Hidden))
             .child(content)
             .on_event(pressed, EventKind::PointerDown)
             .on_key({
@@ -209,6 +212,7 @@ impl ZoomView<'_> {
                 ..LayoutStyle::default()
             })
             .child(zoomed)
+            .forward_focus(content_key)
             .drag_scrolls(None)
             .on_pinch(move |pinch| map(to((from * pinch.scale).clamp(1.0, max), (pinch.x, pinch.y))));
         let view = if self.wheel_zooms { view.wheel_zooms() } else { view };

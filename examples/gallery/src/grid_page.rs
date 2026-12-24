@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use zelazo_app::{DragMove, Element, Key, PointerPress, ScrollOffset, ViewCx};
 use zelazo_behavior::GridSelection;
-use zelazo_ir::{Dimension, LayoutStyle, Size, Style, tokens::color};
+use zelazo_ir::{Dimension, LayoutStyle, Overflow, Size, Style, tokens::color};
 use zelazo_widgets::{Band, label, muted, scrolled_band, virtual_grid};
 
 use crate::{Gallery, Msg};
@@ -124,6 +124,8 @@ impl Gallery {
                     width: Dimension::Percent(100.0),
                     height: Dimension::Px(320.0),
                 },
+                overflow_x: Overflow::Clip,
+                overflow_y: Overflow::Clip,
                 ..LayoutStyle::default()
             })
             .child(grid)

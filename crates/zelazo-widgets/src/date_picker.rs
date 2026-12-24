@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Display, Edges, FlexDirection, Grid, Justify, LayoutStyle, NodeKey, Role, Shown, Size, State,
-    Style, Token, Track, WritingDirection,
+    Align, Dimension, Display, Edges, FlexDirection, Grid, Justify, LayoutStyle, NodeKey, Overflow, Role, Shown, Size,
+    State, Style, Token, Track, WritingDirection,
     tokens::{color, radius},
 };
 
@@ -260,7 +260,12 @@ impl DatePicker<'_> {
                 disabled: self.disabled,
                 ..State::default()
             })
-            .layout(grid_style(Track::Px(DAY_CELL)))
+            // Clipping puts the focus ring over the days, which reach to the edge.
+            .layout(LayoutStyle {
+                overflow_x: Overflow::Clip,
+                overflow_y: Overflow::Clip,
+                ..grid_style(Track::Px(DAY_CELL))
+            })
             .with_children(cells);
         if self.disabled {
             return days;

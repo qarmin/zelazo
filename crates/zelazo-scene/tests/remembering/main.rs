@@ -9,6 +9,7 @@ use zelazo_theme::Theme;
 
 mod cases;
 mod random;
+mod rings;
 
 use random::*;
 

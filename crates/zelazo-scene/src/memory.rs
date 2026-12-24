@@ -11,7 +11,7 @@ use zelazo_layout::{Layout, NodeLayout};
 use zelazo_theme::{Motion, Theme};
 
 use crate::{
-    builder::{Scene, bar_look, hover_chain, scroll_bar_commands},
+    builder::{OverlayKind, Ring, Scene, bar_look, hover_chain, scroll_bar_commands},
     fade::Fade,
     inherit::TextStyle,
     ink::TextInk,
@@ -67,6 +67,14 @@ struct Seen {
     count: usize,
     /// It has a transform, a motion or round corners that clip: when it moves it hands its subtree something else.
     boxes: bool,
+    /// It has a focus ring in `Kept::rings`, which `count` does not hold.
+    ringed: bool,
+}
+
+impl Seen {
+    fn drew_nothing(&self) -> bool {
+        self.count == 0 && !self.ringed
+    }
 }
 
 struct Kept {
@@ -82,8 +90,10 @@ struct Kept {
     /// The paint order `commands` are in, and the layout's own list it was last found equal to.
     order: Vec<usize>,
     order_of: Option<Arc<Vec<usize>>>,
-    /// Every node's commands, without the scroll bars.
+    /// Every node's commands, without the scroll bars and the `rings`.
     commands: Vec<Arc<Command>>,
+    /// The focus rings of the nodes that clip their content; one of a hidden node may still be here.
+    rings: Vec<Ring>,
     motions: Arc<HashMap<NodeKey, Motion>>,
     /// How many nodes are in a turned subtree: only then are the commands grouped into turned layers.
     turned: usize,
@@ -202,6 +212,7 @@ impl SceneMemory {
             order: Vec::new(),
             order_of: None,
             commands: Vec::new(),
+            rings: Vec::new(),
             motions: Arc::default(),
             turned: 0,
         });
@@ -237,7 +248,7 @@ impl SceneMemory {
             kept.interaction = interaction.clone();
         }
         frame.paint(&mut kept, interaction, &mut diagnostics);
-        let commands = frame.with_scroll_bars(&kept, interaction.hover.as_ref(), self.spare.take().unwrap_or_default());
+        let commands = frame.with_overlays(&kept, interaction.hover.as_ref(), self.spare.take().unwrap_or_default());
         let commands = crate::turn::group_turned(commands, kept.turned > 0);
         let motions = Arc::clone(&kept.motions);
         self.kept = unique.then_some(kept);
@@ -284,6 +295,11 @@ impl Kept {
             // A parent that is gone is no parent the node can have now, so it inherits anew.
             seen.parent = seen.parent.map(|parent| splice.after(parent).unwrap_or(usize::MAX));
         }
+        self.rings.retain_mut(|ring| {
+            let after = splice.after(ring.index);
+            ring.index = after.unwrap_or(ring.index);
+            after.is_some()
+        });
         self.ends = look::subtree_ends(placed);
         dropped
     }
@@ -302,6 +318,7 @@ fn unseen(placed: &NodeLayout) -> Seen {
         start: 0,
         count: 0,
         boxes: false,
+        ringed: false,
     }
 }
 
@@ -360,26 +377,30 @@ impl Frame<'_> {
         }
     }
 
-    /// The frame's list: the kept commands with each scroll bar after everything its node's subtree paints on the
-    /// node's own layer (a popup in the subtree paints later anyway, above the bar).
-    fn with_scroll_bars(
+    /// The frame's list: the kept commands with each scroll bar and ring after everything its node's subtree paints on
+    /// the node's own layer (a popup in the subtree paints later anyway, above them).
+    fn with_overlays(
         &self,
         kept: &Kept,
         hover: Option<&zelazo_ir::NodeKey>,
         mut into: Vec<Arc<Command>>,
     ) -> Vec<Arc<Command>> {
         let nodes = self.layout.nodes();
-        let mut bars: Vec<(usize, usize)> = self
-            .scrollers
-            .iter()
-            .filter_map(|&index| Some((self.end_of_subtree(kept, nodes.get(index)?), index)))
-            .collect();
-        bars.sort_unstable();
+        let rings = kept.rings.iter().enumerate().filter_map(|(at, ring)| {
+            let node = nodes.get(ring.index).filter(|node| node.visible)?;
+            Some((self.end_of_subtree(kept, node), OverlayKind::Ring, ring.index, at))
+        });
+        let bars = self.scrollers.iter().filter_map(|&index| {
+            let end = self.end_of_subtree(kept, nodes.get(index)?);
+            Some((end, OverlayKind::Bars, index, index))
+        });
+        let mut overlays: Vec<(usize, OverlayKind, usize, usize)> = rings.chain(bars).collect();
+        overlays.sort_unstable();
         let look = bar_look(self.theme);
         let chain = hover_chain(self.layout, hover);
         let mut written = 0;
         let mut copied = 0;
-        for (end, index) in bars {
+        for (end, kind, index, at) in overlays {
             let end = end.min(kept.commands.len());
             crate::shared::write_shared(
                 &mut into,
@@ -387,7 +408,10 @@ impl Frame<'_> {
                 kept.commands.get(copied..end).unwrap_or_default(),
             );
             copied = copied.max(end);
-            if let Some(node) = nodes.get(index) {
+            if kind == OverlayKind::Ring {
+                let ring = kept.rings.get(at).map_or(&[][..], |ring| ring.commands.as_slice());
+                crate::shared::write_shared(&mut into, &mut written, ring);
+            } else if let Some(node) = nodes.get(index) {
                 let turn = kept.nodes.get(index).and_then(|seen| seen.fade.turn.as_ref());
                 let bars: Vec<Arc<Command>> = scroll_bar_commands(node, look, turn, chain.contains(&index)).collect();
                 crate::shared::write_shared(&mut into, &mut written, &bars);
