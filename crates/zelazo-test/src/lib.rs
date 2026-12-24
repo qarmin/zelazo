@@ -2,6 +2,7 @@ mod access_key;
 mod area;
 mod capture;
 mod carry;
+mod cause;
 mod clicks;
 mod clipboard;
 mod clock;
@@ -77,6 +78,7 @@ pub use capture::{
     Capture, Captured, MANIFEST_FORMAT, Manifest, Registry, ScreenCase, ShotEntry, SweepProblem, SweepReport,
     scale_suffix, sweep,
 };
+pub use cause::{FrameCauses, MessageCause, Reason};
 pub use clock::{FRAME_MS, Stillness};
 pub use design_lint::{
     DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, PICTURE_ALLOWANCE, TEXT_CONTRAST,

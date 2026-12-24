@@ -17,6 +17,7 @@ mod memo;
 mod overrides;
 mod parcel;
 mod platform;
+mod recent;
 mod runtime;
 #[cfg(feature = "mock")]
 mod scenario;
@@ -51,6 +52,7 @@ pub use log::{
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
 pub use parcel::Parcel;
 pub use platform::{ClipboardData, HTML_MIME, Haptic, MemoryPlatform, Os, Platform, Sound, TEXT_MIME};
+pub use recent::RecentMessage;
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};

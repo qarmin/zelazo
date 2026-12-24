@@ -6,6 +6,7 @@ use zelazo_layout::{Layout, Point, Rect};
 
 use crate::{
     HarnessError,
+    cause::Reason,
     harness::HarnessCore,
     input::{KeyOutcome, ancestors_and_self},
     selector::Selector,
@@ -153,7 +154,7 @@ impl HarnessCore {
             height,
         };
         let sent = self.dispatch(key, &wrap(press));
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         sent
     }
 

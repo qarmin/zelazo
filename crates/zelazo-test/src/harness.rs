@@ -14,7 +14,12 @@ use zelazo_theme::{Color, Theme, Typography};
 use zelazo_video::RenderDevice;
 
 use crate::{
-    error::HarnessError, selector::Selector, tree::DamageKind, video::HarnessAssets, window_stats::WindowStats,
+    cause::{Owed, Reason},
+    error::HarnessError,
+    selector::Selector,
+    tree::DamageKind,
+    video::HarnessAssets,
+    window_stats::WindowStats,
 };
 
 mod settings;
@@ -185,7 +190,8 @@ pub struct HarnessCore {
     pub(crate) overshoot: Option<crate::overshoot::Overshoot>,
     pub(crate) policy: Policy,
     pub(crate) rendered: Option<crate::render::Rendered>,
-    pub(crate) dirty: bool,
+    pub(crate) dirty: Owed,
+    pub(crate) causes: crate::cause::Causes,
     /// Color transitions, and when the next frame of the running ones is due on the clock.
     pub(crate) animation: (zelazo_scene::Animator, Option<u64>),
     pub(crate) frames: usize,
@@ -261,7 +267,8 @@ impl HarnessCore {
             overshoot: None,
             policy: Policy::default(),
             rendered: None,
-            dirty: true,
+            dirty: Owed::new(Reason::Window),
+            causes: crate::cause::Causes::default(),
             animation: Default::default(),
             frames: 0,
             raster: Raster::Checked,
@@ -290,7 +297,7 @@ impl HarnessCore {
     /// Whether something happened since the last frame that may have changed the picture.
     /// The view changed, or something changed in the frame that a window has not shown yet.
     pub fn needs_frame(&self) -> bool {
-        self.dirty || self.rendered.is_none() || self.unshown.0 != DamageKind::None || self.animation_due()
+        self.dirty.any() || self.rendered.is_none() || self.unshown.0 != DamageKind::None || self.animation_due()
     }
 
     /// Everything that changed in the frame since this was last called, however many frames were rendered in
@@ -404,26 +411,30 @@ impl HarnessCore {
         self.follow_runtime();
         if self.pane_id == zelazo_ir::WindowId::MAIN {
             let scale = self.scale;
-            self.dirty |= self.runtime.set_window(self.window_state());
+            let noticed = self.runtime.set_window(self.window_state());
             let area = self.safe_area;
-            self.dirty |= self.runtime.set_safe_area(zelazo_ir::Edges {
+            let covered = self.runtime.set_safe_area(zelazo_ir::Edges {
                 top: area.top / scale,
                 right: area.right / scale,
                 bottom: area.bottom / scale,
                 left: area.left / scale,
             });
+            self.dirty.add_if(noticed || covered, Reason::Window);
         }
         if self.flight.is_some() {
             self.fly()?;
         }
         self.scroll_at_edge()?;
-        if self.dirty || self.rendered.is_none() || self.animation_due() {
+        if self.dirty.any() || self.rendered.is_none() || self.animation_due() {
+            let causes = self.causes_now();
             self.render_and_tell()?;
+            self.note_causes(causes);
         }
         if self.runtime.wants_window_picture() {
             self.give_window_picture()?;
             self.render_frame()?;
-            self.dirty = self.runtime.wants_window_picture();
+            self.dirty = Owed::default();
+            self.dirty.add_if(self.runtime.wants_window_picture(), Reason::View);
         }
         Ok(())
     }
@@ -431,7 +442,7 @@ impl HarnessCore {
     pub fn focus(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
         let key = self.resolve(selector)?;
         self.runtime.focus(&key)?;
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         Ok(())
     }
 }

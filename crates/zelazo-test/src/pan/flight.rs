@@ -67,7 +67,9 @@ impl HarnessCore {
             self.flight = None;
             return Ok(());
         }
-        match flight.motion.clone() {
+        let motion = flight.motion.clone();
+        self.note_slide(&key);
+        match motion {
             Motion::Scroll { x, y } => {
                 if x.iter().chain(&y).all(|glide| glide.done(now)) {
                     let end = x.iter().chain(&y).map(Glide::end_ms).max().unwrap_or(now);

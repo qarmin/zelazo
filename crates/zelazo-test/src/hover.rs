@@ -3,7 +3,7 @@
 use zelazo_app::EventData;
 use zelazo_ir::{EventKind, NodeKey};
 
-use crate::harness::HarnessCore;
+use crate::{cause::Reason, harness::HarnessCore};
 
 impl HarnessCore {
     /// The topmost node at the pointer when it is the hovered node, inside it, or nothing is hovered; else the
@@ -67,7 +67,7 @@ impl HarnessCore {
         for (key, over) in told {
             // A node an earlier message removed hears nothing.
             if self.runtime.node().find(&key).is_some() && self.dispatch(&key, &EventData::Hover(over)).is_ok() {
-                self.dirty = true;
+                self.dirty.add(Reason::Pointer);
             }
         }
     }

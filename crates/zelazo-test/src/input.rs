@@ -4,6 +4,7 @@ use zelazo_ir::{Display, EventKind, Layer, Node, NodeKey, Role, Value};
 
 use crate::{
     HarnessError,
+    cause::Reason,
     harness::HarnessCore,
     list_keys::list_role,
     selector::Selector,
@@ -57,7 +58,7 @@ impl HarnessCore {
     pub fn set_value(&mut self, selector: impl Into<Selector>, value: impl Into<Value>) -> Result<(), HarnessError> {
         let key = self.resolve(selector)?;
         self.runtime.sync_view();
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         match value.into() {
             Value::Number(number) => self.dispatch(&key, &EventData::SetValue(number)).map(drop),
             Value::Text(text) => {
@@ -75,7 +76,7 @@ impl HarnessCore {
     /// Text for a node as a keyboard gives it: an event for a node with `on_text`, an edit at the caret of a field.
     pub(crate) fn type_into(&mut self, key: &NodeKey, text: &str) -> Result<(), HarnessError> {
         if self.runtime.handles(key, EventKind::Text) {
-            self.dirty = true;
+            self.dirty.add(Reason::Keyboard);
             self.dispatch(key, &EventData::Text(text.to_owned()))?;
             return Ok(());
         }
@@ -118,7 +119,7 @@ impl HarnessCore {
             self.text_history.record(key, before, after, kind);
         }
         self.runtime.ui_mut().set_caret(key, field.caret(), field.anchor());
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         if changed {
             self.runtime.ui_mut().typed_in = Some(key.clone());
             self.dispatch(key, &EventData::Change(Value::Text(field.text().to_owned())))?;
@@ -135,7 +136,7 @@ impl HarnessCore {
         // The key meets the handlers of the view built for the focus as it is now, not before it moved.
         self.runtime.sync_view();
         self.keep_focus_in_modal(Some(key));
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         let focus = self.runtime.ui().focus.clone();
         if let Some((target, message)) = self.shortcut(key, modifiers)? {
             self.key_presses.press(key, Some(target));

@@ -6,6 +6,7 @@ use zelazo_app::{AnyMsg, Clock, EventData};
 use zelazo_ir::EventKind;
 
 use crate::{
+    cause::Reason,
     error::HarnessError,
     harness::{HarnessCore, MAX_STOPS},
 };
@@ -26,7 +27,7 @@ impl HarnessCore {
     pub fn send(&mut self, msg: AnyMsg) {
         self.runtime.send_any(msg);
         self.typed_after_messages();
-        self.dirty = true;
+        self.dirty.add(Reason::Message);
     }
 
     /// Moves the application's clock forward and delivers the results of finished tasks. The clock stops at every
@@ -102,15 +103,18 @@ impl HarnessCore {
 
     /// Applies results of tasks that already finished, without waiting; the frame is stale only when one arrived.
     pub fn pump_tasks(&mut self) -> usize {
+        let updates = self.runtime.updates();
         let applied = self.runtime.pump();
+        let took_messages = self.runtime.updates() > updates;
         self.apply_started_hold();
         self.typed_after_messages();
-        self.dirty |= applied > 0;
+        let reason = if took_messages { Reason::Message } else { Reason::View };
+        self.dirty.add_if(applied > 0, reason);
         applied
     }
 
     pub fn settle(&mut self) -> usize {
-        self.dirty = true;
+        self.dirty.add(Reason::Clock);
         let applied = self.runtime.settle(Duration::from_secs(10));
         self.apply_started_hold();
         self.typed_after_messages();
@@ -130,7 +134,7 @@ impl HarnessCore {
             if let Some(late) = self.late_focus.as_mut() {
                 late.done = true;
             }
-            self.dirty = true;
+            self.dirty.add(Reason::Pointer);
         }
     }
 

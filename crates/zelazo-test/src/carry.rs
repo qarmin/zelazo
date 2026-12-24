@@ -5,7 +5,7 @@ use zelazo_app::{Carried, DragOver, EventData, Offered};
 use zelazo_ir::{Cursor, EventKind, NodeKey};
 use zelazo_layout::Point;
 
-use crate::{error::HarnessError, harness::HarnessCore, pointer::Aim};
+use crate::{cause::Reason, error::HarnessError, harness::HarnessCore, pointer::Aim};
 
 /// How far the pointer goes from where it went down before the press is a drag: a hand that shakes still clicks.
 const SLOP: f32 = 4.0;
@@ -84,7 +84,7 @@ impl HarnessCore {
             x,
             y,
         });
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         let mut target = self.carry_target(&from, point);
         if self.carry_leave(target.as_ref())? {
             // What was told may have changed the view.
@@ -130,7 +130,7 @@ impl HarnessCore {
             let offered = self.offered(carry.from, &target, point)?;
             self.offer(&target, &EventData::DragOver(DragOver::Dropped(offered)))?;
         }
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         Ok(true)
     }
 
@@ -142,7 +142,7 @@ impl HarnessCore {
             // The node is there: `carry_leave` looks first.
             drop(self.carry_leave(None));
             self.runtime.ui_mut().carried = None;
-            self.dirty = true;
+            self.dirty.add(Reason::Pointer);
         }
         self.carry = None;
         moving

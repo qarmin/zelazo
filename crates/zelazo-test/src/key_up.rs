@@ -3,7 +3,7 @@
 use zelazo_app::{AnyMsg, EventData, Key, Modifiers};
 use zelazo_ir::{EventKind, NodeKey};
 
-use crate::{HarnessError, harness::HarnessCore};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore};
 
 /// The keys held down and the node each press went to (`None`: nothing had focus and nothing took it).
 #[derive(Debug, Default)]
@@ -48,7 +48,7 @@ impl HarnessCore {
         if !wants {
             return Ok(None);
         }
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         Ok(Some(self.dispatch(&target, &data)?))
     }
 }

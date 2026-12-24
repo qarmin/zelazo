@@ -4,7 +4,7 @@ use zelazo_app::Composition;
 use zelazo_ir::{Capitalize, InputMode, NodeKey, Role, Value};
 use zelazo_layout::Rect;
 
-use crate::{HarnessError, harness::HarnessCore, undo::EditKind};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, undo::EditKind};
 
 /// The text field an input method types into, as it needs to see it (byte offsets).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,7 +37,7 @@ impl HarnessCore {
     /// offsets `(start, end)` of that text, as winit reports it: a caret where they are equal, else the active segment
     /// (at the end when `None`). An empty text ends the composition without typing.
     pub fn ime_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) -> Result<(), HarnessError> {
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         if text.is_empty() {
             self.runtime.ui_mut().composition = None;
             return Ok(());
@@ -65,7 +65,7 @@ impl HarnessCore {
         if text.is_empty() {
             return self.ime_preedit("", None);
         }
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         self.runtime.ui_mut().composition = None;
         self.keep_focus_in_modal(None);
         let Some(key) = self.composing_in() else {
@@ -174,7 +174,7 @@ impl HarnessCore {
         self.runtime
             .ui_mut()
             .set_caret(&key, end.min(length), start.min(length));
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         Ok(())
     }
 
@@ -204,7 +204,7 @@ impl HarnessCore {
             cursor: word.len()..word.len(),
             text: word,
         });
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         Ok(())
     }
 

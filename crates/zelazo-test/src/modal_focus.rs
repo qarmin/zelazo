@@ -6,7 +6,7 @@ use zelazo_app::Key;
 use zelazo_behavior::{focus_order, top_modal};
 use zelazo_ir::{NodeKey, Role};
 
-use crate::harness::HarnessCore;
+use crate::{cause::Reason, harness::HarnessCore};
 
 impl HarnessCore {
     /// Before `key` is handled (`None`: text from the input method): the focus enters the open modal. Tab enters by
@@ -22,7 +22,7 @@ impl HarnessCore {
             Some(first) => drop(self.runtime.focus(&first)),
             None => self.runtime.lend_focus(&modal),
         }
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
     }
 
     /// The open modal, when the node with the focus is not in it. A menu over a dialog is none: what it acts on keeps the

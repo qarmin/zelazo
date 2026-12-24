@@ -6,7 +6,7 @@ use zelazo_behavior::{entry_point, is_focusable};
 use zelazo_ir::{EventKind, FocusPlace, Focusing, NodeKey, Role};
 use zelazo_layout::{Point, Rect};
 
-use crate::{HarnessError, harness::HarnessCore};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore};
 
 /// A press of a finger whose caret and focus wait for the lift (`Harness::late_focus`).
 #[derive(Clone, Debug)]
@@ -32,7 +32,7 @@ impl HarnessCore {
                 let again = stood.is_some() && stood == self.collapsed_caret(&late.key);
                 if (again || late.clicks >= 2) && self.handles(&late.key, EventKind::TextMenu) {
                     self.dispatch(&late.key, &EventData::TextMenu)?;
-                    self.dirty = true;
+                    self.dirty.add(Reason::Pointer);
                 }
                 return Ok(());
             }
@@ -77,7 +77,7 @@ impl HarnessCore {
             if let Some((key, EventData::PointerDown(press))) = self.late_down.take() {
                 let long_press = true;
                 self.dispatch(&key, &EventData::PointerDown(PointerPress { long_press, ..press }))?;
-                self.dirty = true;
+                self.dirty.add(Reason::Pointer);
             }
             return Ok(());
         }
@@ -121,7 +121,7 @@ impl HarnessCore {
         };
         if again || late.clicks >= 2 {
             self.dispatch(&late.key, &EventData::TextMenu)?;
-            self.dirty = true;
+            self.dirty.add(Reason::Pointer);
         }
         Ok(())
     }

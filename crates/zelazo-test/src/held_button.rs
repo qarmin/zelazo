@@ -4,7 +4,9 @@ use zelazo_app::{AnyMsg, DragMove, EventData, Modifiers, PointerButton};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, input::ancestors_and_self, side_buttons::click_of_button};
+use crate::{
+    HarnessError, cause::Reason, harness::HarnessCore, input::ancestors_and_self, side_buttons::click_of_button,
+};
 
 /// How far the pointer goes before a press that may still be a click is a drag: a hand that shakes still clicks.
 const SLOP: f32 = 4.0;
@@ -98,7 +100,7 @@ impl HarnessCore {
             ..self.drag_of_held(&key, point)?
         };
         let sent = self.dispatch(&key, &EventData::Drag(drag));
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         sent.map(Some)
     }
 
@@ -138,7 +140,7 @@ impl HarnessCore {
             return Ok(None);
         }
         let sent = self.dispatch(key, data);
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         sent.map(Some)
     }
 

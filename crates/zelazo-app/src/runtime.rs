@@ -121,6 +121,7 @@ pub struct Runtime<A: App> {
     /// refresh, and its clones keep the application from taking a message's `Arc` back without a copy.
     keep_log: bool,
     updates: u64,
+    recent: crate::recent::RecentMessages,
     clock: Clock,
     cx: ViewCx,
     platform: Box<dyn Platform>,
@@ -188,6 +189,7 @@ impl<A: App> Runtime<A> {
             log: MessageLog::default(),
             keep_log: true,
             updates: 0,
+            recent: crate::recent::RecentMessages::default(),
             clock,
             cx: ViewCx::default(),
             platform: Box::new(MemoryPlatform::default()),
@@ -414,6 +416,12 @@ impl<A: App> Runtime<A> {
     /// Messages the application took in `update` since it started, kept or not in the log.
     pub fn updates(&self) -> u64 {
         self.updates
+    }
+
+    /// The messages taken after the update of that number which may have changed the view, by name; only the last few
+    /// dozen are remembered.
+    pub fn messages_after(&self, update: u64) -> Vec<crate::RecentMessage> {
+        self.recent.after(update)
     }
 
     pub fn clock(&self) -> &Clock {

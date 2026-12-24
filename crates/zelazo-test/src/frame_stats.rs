@@ -6,7 +6,10 @@ use zelazo_layout::Layout;
 use zelazo_raster_cpu::RenderStats;
 use zelazo_scene::{DisplayList, SceneDiff, SceneStats};
 
-use crate::tree::{DamageKind, FrameStats, Kept, damage_kind};
+use crate::{
+    cause::FrameCauses,
+    tree::{DamageKind, FrameStats, Kept, damage_kind},
+};
 
 pub(crate) fn frame_stats(
     layout: &Layout,
@@ -39,6 +42,7 @@ pub(crate) fn frame_stats(
         warnings: 0,
         window: None,
         kept: Kept::default(),
+        causes: FrameCauses::default(),
         videos: BTreeMap::new(),
         video_device: None,
     }

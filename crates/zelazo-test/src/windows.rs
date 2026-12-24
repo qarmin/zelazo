@@ -6,7 +6,12 @@ use zelazo_ir::{NodeKey, WindowId};
 use zelazo_layout::{Point, Rect};
 use zelazo_raster_cpu::CpuRenderer;
 
-use crate::{harness::HarnessCore, tree::DamageKind, window_stats::WindowStats};
+use crate::{
+    cause::{Owed, Reason},
+    harness::HarnessCore,
+    tree::DamageKind,
+    window_stats::WindowStats,
+};
 
 macro_rules! pane {
     ($($field:ident: $type:ty),* $(,)?) => {
@@ -45,7 +50,8 @@ pane! {
     calm: Option<crate::pan::Calm>,
     overshoot: Option<crate::overshoot::Overshoot>,
     rendered: Option<crate::render::Rendered>,
-    dirty: bool,
+    dirty: Owed,
+    causes: crate::cause::Causes,
     animation: (zelazo_scene::Animator, Option<u64>),
     frames: usize,
     caret_hidden: bool,
@@ -68,7 +74,7 @@ fn still_animator(still: bool) -> zelazo_scene::Animator {
 impl Pane {
     pub(crate) fn set_still(&mut self, still: bool) {
         self.animation.0.set_still(still);
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
     }
 
     pub(crate) fn watch(&mut self, videos: &zelazo_video::Videos) {
@@ -98,7 +104,8 @@ impl Pane {
             calm: None,
             overshoot: None,
             rendered: None,
-            dirty: true,
+            dirty: Owed::new(Reason::Window),
+            causes: crate::cause::Causes::default(),
             animation: (still_animator(like.runtime.is_still()), None),
             frames: 0,
             caret_hidden: false,
@@ -170,7 +177,7 @@ impl HarnessCore {
         let mut pane = self.panes.swap_remove(index);
         self.trade_pane(&mut pane);
         // Messages from other windows built this one's view again meanwhile.
-        self.dirty = true;
+        self.dirty.add(Reason::View);
         if open.contains(&pane.id) {
             self.panes.push(pane);
         }

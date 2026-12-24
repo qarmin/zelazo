@@ -10,7 +10,7 @@ use zelazo_ir::{Node, NodeKey, Pan};
 use zelazo_layout::{Drawn, Layout, NodeLayout, Point, Rect};
 use zelazo_scene::DisplayList;
 
-use crate::{error::HarnessError, harness::HarnessCore};
+use crate::{cause::Reason, error::HarnessError, harness::HarnessCore};
 
 /// How often a spring moves, on the application's clock.
 const FRAME_MS: u64 = 16;
@@ -56,6 +56,10 @@ impl Springs {
 }
 
 impl Overshoot {
+    pub(crate) fn key(&self) -> &NodeKey {
+        &self.key
+    }
+
     /// How far the content is drawn past its end at `now_ms`, in units of layout.
     fn shown(&self, now_ms: u64) -> (f32, f32) {
         match self.spring {
@@ -133,7 +137,7 @@ impl HarnessCore {
         };
         if self.overshoot.as_ref() != Some(&overshoot) {
             self.overshoot = (pull != (0.0, 0.0)).then_some(overshoot);
-            self.dirty = true;
+            self.dirty.add(Reason::Scroll);
         }
         Ok((Some(key), (left_x, left_y)))
     }
@@ -146,7 +150,7 @@ impl HarnessCore {
         };
         let pulled = overshoot.shown(now);
         overshoot.spring = Some(Springs::new(now, pulled, (0.0, 0.0)));
-        self.dirty = true;
+        self.dirty.add(Reason::Scroll);
         true
     }
 
@@ -158,7 +162,7 @@ impl HarnessCore {
             pull: (0.0, 0.0),
             spring: Some(Springs::new(start_ms, (0.0, 0.0), speed)),
         });
-        self.dirty = true;
+        self.dirty.add(Reason::Scroll);
     }
 
     /// When the spring wants its next frame, on the application's clock.

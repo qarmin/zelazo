@@ -75,6 +75,8 @@ pub struct Animator {
     frames: u64,
     moves: crate::moves::Moves,
     angles: crate::turn_motion::Angles,
+    /// The clock of the last frame.
+    at_ms: u64,
     watch: Watch,
     offsets: Offsets,
     /// Spinning lines stand at the angle they were drawn with (`ViewCx::still`).
@@ -168,6 +170,7 @@ impl Animator {
         now_ms: u64,
         scrolled: Option<&Scrolled<'_>>,
     ) -> Option<u64> {
+        self.at_ms = now_ms;
         let Traits {
             turns, moved, layers, ..
         } = self.watch.note(list);
@@ -180,6 +183,23 @@ impl Animator {
         let moving = self.moves.apply(list, now_ms, self.frames == 1, moved, scrolled);
         let swinging = self.angles.apply(list, motions, now_ms, layers);
         turning.into_iter().chain(fading).chain(moving).chain(swinging).min()
+    }
+
+    /// The nodes that were on their way in the last frame, which showed `list`: a color, a place, an angle or a spin.
+    /// Sorted.
+    pub fn moving(&self, list: &DisplayList) -> Vec<NodeKey> {
+        let recolored = self.shown.iter().filter(|(_, shown)| shown.track.is_some());
+        let mut keys: Vec<&NodeKey> = recolored.map(|((key, _), _)| key).collect();
+        keys.extend(self.ghosts.iter().map(|ghost| &ghost.id.0));
+        keys.extend(self.moves.moving(self.at_ms));
+        keys.extend(self.angles.moving());
+        if !self.still {
+            let spinning = list.commands.iter().filter(|command| crate::spin::turns(command));
+            keys.extend(spinning.map(|command| &command.key));
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        keys.into_iter().cloned().collect()
     }
 
     fn recolor(

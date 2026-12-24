@@ -42,6 +42,11 @@ pub(crate) struct Angles {
 }
 
 impl Angles {
+    pub(crate) fn moving(&self) -> impl Iterator<Item = &NodeKey> {
+        let turning = self.shown.iter().filter(|(_, shown)| shown.track.is_some());
+        turning.map(|(key, _)| key)
+    }
+
     /// Draws the turned layers in `list` whose angle changed at the angle of `now_ms` on their way; when the next
     /// frame is due, `None` when none turns. `layers`: whether `list` has a turned layer at all.
     pub(crate) fn apply(

@@ -1,7 +1,7 @@
 use zelazo_app::{AnyMsg, DispatchError, EventData, Typed, WindowPicture};
 use zelazo_ir::{Code, Diagnostic, NodeKey};
 
-use crate::{error::HarnessError, harness::HarnessCore};
+use crate::{cause::Reason, error::HarnessError, harness::HarnessCore};
 
 impl HarnessCore {
     /// Delivers an event to a node, then types what the update asked to be typed into the focused node.
@@ -15,7 +15,7 @@ impl HarnessCore {
     /// whether it took it.
     pub(crate) fn offer(&mut self, key: &NodeKey, data: &EventData) -> Result<bool, HarnessError> {
         let sent = self.dispatch(key, data);
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         match sent {
             Ok(_) => Ok(true),
             Err(HarnessError::Dispatch(DispatchError::Rejected { .. })) => Ok(false),
@@ -32,7 +32,7 @@ impl HarnessCore {
         if self.runtime.wants_window_picture() {
             self.render_frame()?;
             self.give_window_picture()?;
-            self.dirty = true;
+            self.dirty.add(Reason::View);
             self.type_what_was_asked()?;
         }
         Ok(())
@@ -71,7 +71,7 @@ impl HarnessCore {
                 }
                 Typed::Blur => {
                     self.runtime.blur();
-                    self.dirty = true;
+                    self.dirty.add(Reason::Keyboard);
                 }
                 Typed::Select { key, anchor, caret } => {
                     let value = self.runtime.node().find(&key).and_then(|node| match &node.state.value {
@@ -84,7 +84,7 @@ impl HarnessCore {
                             zelazo_behavior::char_to_byte(&value, caret),
                         );
                         self.runtime.ui_mut().set_caret(&key, caret, anchor);
-                        self.dirty = true;
+                        self.dirty.add(Reason::Keyboard);
                     }
                 }
                 Typed::Focus(key) => match self.focus(&key) {

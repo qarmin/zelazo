@@ -14,6 +14,8 @@ const PICK: Color = Color::rgb(255, 140, 0);
 const PICK_WIDTH: f32 = 2.0;
 const PANEL: Color = Color::rgba(0, 0, 0, 200);
 const TEXT: Color = Color::rgb(240, 240, 240);
+/// Characters of a line that quotes something.
+const LONGEST_LINE: usize = 60;
 const MARGIN: f32 = 8.0;
 const PADDING: f32 = 6.0;
 /// More outlines than this say nothing a reader can use; the rest is left out.
@@ -29,11 +31,13 @@ fn kilobytes(bytes: u64) -> String {
 
 /// What the frame under the overlay is made of and what of it is the frame before: nodes, the ones whose content
 /// changed, the ones placed again, and commands with how many of them are the last list's own.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Made {
     pub kept: Kept,
     pub nodes: usize,
     pub commands: usize,
+    /// Why it was drawn (`FrameCauses`).
+    pub causes: String,
 }
 
 /// The lines of the panel, top to bottom.
@@ -74,6 +78,9 @@ pub fn lines(counters: &WindowStats, made: Option<Made>, damage: Option<&[Rect]>
             "nodes {}  changed {}  placed {}  commands {}  kept {}",
             made.nodes, made.kept.changed_nodes, made.kept.placed_nodes, made.commands, made.kept.kept_commands
         ));
+        if !made.causes.is_empty() {
+            lines.push(format!("drawn for: {}", shortened(&made.causes, LONGEST_LINE)));
+        }
     }
     if counters.renderer == RenderPath::Gpu {
         lines.push(format!(
@@ -89,7 +96,7 @@ pub fn lines(counters: &WindowStats, made: Option<Made>, damage: Option<&[Rect]>
     ));
     lines.push(format!("{}  {}", counters.renderer, counters.backend));
     if let Some(refused) = &counters.last_refusal {
-        lines.push(format!("refused: {}", shortened(refused, 60)));
+        lines.push(format!("refused: {}", shortened(refused, LONGEST_LINE)));
     }
     lines
 }

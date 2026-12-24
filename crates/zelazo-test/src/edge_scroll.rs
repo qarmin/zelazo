@@ -59,6 +59,7 @@ impl HarnessCore {
             self.edge_scroll = None;
             return Ok(());
         };
+        self.note_slide(&target.key);
         let from = self.runtime.ui().scroll.get(&target.key).copied().unwrap_or_default();
         let (dx, dy) = target.speed;
         let to = |from: f64, speed: f32, max: f32| (from + f64::from(speed * elapsed)).clamp(0.0, f64::from(max));

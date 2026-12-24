@@ -2,20 +2,25 @@
 //! time went, so a transition that stutters in a real window is found by numbers, as a tape finds one that moves
 //! otherwise in the harness.
 
-use std::{collections::VecDeque, time::Duration};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
 use web_time::Instant;
-use zelazo_test::Stages;
+use zelazo_test::{FrameCauses, Stages};
 
 /// Frames kept at most: ten seconds at 60 a second; older ones are dropped and counted.
 const KEPT: usize = 600;
 /// How many times `KEPT` frames the summary holds before it stops counting.
 const SUMMARY_KEPT_TURNS: usize = 10;
+/// Causes named in a summary line.
+const SUMMARY_CAUSES: usize = 4;
 const MICROS_PER_MS: f64 = 1000.0;
 
 /// One presented frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameRecord {
     /// The application clock when it was shown.
@@ -31,6 +36,9 @@ pub struct FrameRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_us: Option<u64>,
     pub uploaded_bytes: u64,
+    /// Why it was drawn: `system` when the window asked for its picture again (new, uncovered, the overlay).
+    #[serde(default)]
+    pub causes: FrameCauses,
 }
 
 /// What `window` with `frames: true` answers.
@@ -45,6 +53,9 @@ pub struct FramePacing {
     /// Frames that came more than one and a half median intervals after the one before: a missed refresh. The
     /// median and the late frames leave out frames after a pause.
     pub late_frames: usize,
+    /// How many of the frames each cause had a part in (`FrameCauses::labels`): what keeps an idle window busy.
+    #[serde(default)]
+    pub causes: BTreeMap<String, usize>,
     pub records: Vec<FrameRecord>,
 }
 
@@ -53,6 +64,8 @@ pub(crate) struct FrameLog {
     records: VecDeque<FrameRecord>,
     dropped: u64,
     asked_again: bool,
+    /// Why the frame with the painter was drawn.
+    drawing: FrameCauses,
     /// The frames since the last summary line, and when it was written.
     pending: Vec<FrameRecord>,
     summary_from: Option<Instant>,
@@ -68,13 +81,22 @@ impl FrameLog {
         !self.asked_again
     }
 
-    pub(crate) fn push(&mut self, record: FrameRecord) {
+    pub(crate) fn drawn_for(&mut self, causes: FrameCauses) {
+        self.drawing = causes;
+    }
+
+    pub(crate) fn take_causes(&mut self) -> FrameCauses {
+        std::mem::take(&mut self.drawing)
+    }
+
+    /// Keeps the record of a frame; `summed` for the summary lines too.
+    pub(crate) fn push(&mut self, record: FrameRecord, summed: bool) {
         if self.records.len() == KEPT {
             self.records.pop_front();
             self.dropped += 1;
         }
-        if self.pending.len() < KEPT * SUMMARY_KEPT_TURNS {
-            self.pending.push(record);
+        if summed && self.pending.len() < KEPT * SUMMARY_KEPT_TURNS {
+            self.pending.push(record.clone());
         }
         self.records.push_back(record);
     }
@@ -111,9 +133,27 @@ impl FrameLog {
             median_interval_us,
             slowest_interval_us: intervals.last().copied(),
             late_frames,
+            causes: count_causes(&records),
             records,
         }
     }
+}
+
+fn count_causes(records: &[FrameRecord]) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for label in records.iter().flat_map(|record| record.causes.labels()) {
+        *counts.entry(label).or_insert(0) += 1;
+    }
+    counts
+}
+
+/// The causes most frames had, the most frequent first.
+fn main_causes(records: &[FrameRecord]) -> String {
+    let mut counts: Vec<(String, usize)> = count_causes(records).into_iter().collect();
+    counts.sort_by_key(|(_, frames)| std::cmp::Reverse(*frames));
+    counts.truncate(SUMMARY_CAUSES);
+    let causes = counts.into_iter().map(|(cause, frames)| format!("{cause} {frames}"));
+    causes.collect::<Vec<_>>().join(", ")
 }
 
 fn summary_line(records: &[FrameRecord]) -> Option<String> {
@@ -152,7 +192,7 @@ fn summary_line(records: &[FrameRecord]) -> Option<String> {
     };
     let uploaded: u64 = records.iter().map(|record| record.uploaded_bytes).sum();
     Some(format!(
-        "{} frames, {late} late, interval median {:.1} ms slowest {:.1} ms; ms avg/max: {} {} {} {} {} {}{gpu_text}; uploaded {} KiB",
+        "{} frames, {late} late, interval median {:.1} ms slowest {:.1} ms; ms avg/max: {} {} {} {} {} {}{gpu_text}; uploaded {} KiB; drawn for: {}",
         records.len(),
         ms(median as f64),
         ms(slowest as f64),
@@ -163,11 +203,14 @@ fn summary_line(records: &[FrameRecord]) -> Option<String> {
         stage("paint", &|record| record.paint_us),
         stage("present", &|record| record.present_us),
         uploaded / 1024,
+        main_causes(records),
     ))
 }
 
 #[cfg(test)]
 mod tests {
+    use zelazo_test::Reason;
+
     use super::*;
 
     fn frame(at_ms: u64, interval_ms: Option<u64>) -> FrameRecord {
@@ -180,18 +223,22 @@ mod tests {
             present_us: 50,
             gpu_us: None,
             uploaded_bytes: 0,
+            causes: FrameCauses::default(),
         }
     }
 
     #[test]
     fn a_frame_after_a_missed_refresh_is_late_one_after_a_pause_is_not_and_asking_starts_anew() {
         let mut log = FrameLog::default();
-        log.push(FrameRecord {
-            after_idle: true,
-            ..frame(0, Some(800))
-        });
+        log.push(
+            FrameRecord {
+                after_idle: true,
+                ..frame(0, Some(800))
+            },
+            false,
+        );
         for (index, interval) in [16, 17, 16, 33, 16].into_iter().enumerate() {
-            log.push(frame(16 * (index as u64 + 1), Some(interval)));
+            log.push(frame(16 * (index as u64 + 1), Some(interval)), false);
         }
         let pacing = log.take();
         assert_eq!(pacing.frames, 6);
@@ -205,7 +252,7 @@ mod tests {
     fn only_the_newest_frames_are_kept_and_the_rest_counted() {
         let mut log = FrameLog::default();
         for at_ms in 0..KEPT as u64 + 5 {
-            log.push(frame(at_ms, Some(16)));
+            log.push(frame(at_ms, Some(16)), false);
         }
         let pacing = log.take();
         assert_eq!((pacing.frames, pacing.dropped_records), (KEPT, 5));
@@ -217,13 +264,19 @@ mod tests {
         let mut log = FrameLog::default();
         let start = Instant::now();
         for index in 0..10 {
-            log.push(frame(index * 16, Some(if index == 5 { 50 } else { 16 })));
+            let mut record = frame(index * 16, Some(if index == 5 { 50 } else { 16 }));
+            record.causes.add_reason(Reason::Pointer);
+            if index > 3 {
+                record.causes.add_reason(Reason::Caret);
+            }
+            log.push(record, true);
         }
         assert!(log.summary_due(Duration::from_secs(5), start).is_none());
         let line = log
             .summary_due(Duration::from_secs(5), start + Duration::from_secs(6))
             .unwrap();
         assert!(line.starts_with("10 frames, 1 late"), "{line}");
+        assert!(line.ends_with("drawn for: pointer 10, caret 6"), "{line}");
         assert!(
             log.summary_due(Duration::from_secs(5), start + Duration::from_secs(12))
                 .is_none()

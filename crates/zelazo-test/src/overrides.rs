@@ -1,4 +1,4 @@
-use crate::{HarnessError, harness::HarnessCore, selector::Selector};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, selector::Selector};
 
 impl HarnessCore {
     /// Changes a node from outside the application with a JSON merge patch of its own fields, such as
@@ -6,7 +6,7 @@ impl HarnessCore {
     pub fn set_node(&mut self, selector: impl Into<Selector>, patch: serde_json::Value) -> Result<(), HarnessError> {
         let key = self.resolve(selector)?;
         self.runtime.override_node(&key, patch)?;
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
         Ok(())
     }
 
@@ -14,7 +14,7 @@ impl HarnessCore {
     pub fn reset_nodes(&mut self, selector: Option<Selector>) -> Result<bool, HarnessError> {
         let key = selector.map(|selector| self.resolve(selector)).transpose()?;
         let had = self.runtime.reset_overrides(key.as_ref());
-        self.dirty |= had;
+        self.dirty.add_if(had, Reason::Settings);
         Ok(had)
     }
 

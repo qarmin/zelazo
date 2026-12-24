@@ -4,7 +4,7 @@ use zelazo_app::{EventData, ScrollOffset, Wheel};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, selector::Selector};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, selector::Selector};
 
 /// The box that scrolled, and by how much; by nothing for a node that took the wheel itself (`Element::on_wheel`).
 pub(crate) struct Scrolled {
@@ -174,7 +174,7 @@ impl HarnessCore {
         if self.runtime.view_reads_scroll_of(key) {
             self.runtime.refresh();
         }
-        self.dirty = true;
+        self.dirty.add(Reason::Scroll);
         if self.runtime.handles(key, EventKind::Scroll) {
             self.dispatch(key, &EventData::Scroll { x, y })?;
         }

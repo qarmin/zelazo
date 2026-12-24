@@ -5,12 +5,13 @@ use zelazo_ir::{Code, Severity};
 use zelazo_scene::Assets;
 
 use super::{HarnessCore, Raster};
+use crate::cause::Reason;
 
 impl HarnessCore {
     #[must_use]
     pub fn size(mut self, width: u32, height: u32) -> Self {
         (self.width, self.height) = (width, height);
-        self.dirty = true;
+        self.dirty.add(Reason::Window);
         self
     }
 
@@ -19,7 +20,7 @@ impl HarnessCore {
         if (self.width, self.height) != (width, height) {
             (self.width, self.height) = (width, height);
             self.rendered = None;
-            self.dirty = true;
+            self.dirty.add(Reason::Window);
         }
     }
 
@@ -41,7 +42,8 @@ impl HarnessCore {
         }
         self.window.focused = focused;
         if self.pane_id == zelazo_ir::WindowId::MAIN {
-            self.dirty |= self.runtime.set_window(self.window_state());
+            let noticed = self.runtime.set_window(self.window_state());
+            self.dirty.add_if(noticed, Reason::Window);
         }
     }
 
@@ -50,13 +52,13 @@ impl HarnessCore {
     pub fn set_window_filling(&mut self, maximized: bool, fullscreen: bool) {
         if (self.window.maximized, self.window.fullscreen) != (maximized, fullscreen) {
             (self.window.maximized, self.window.fullscreen) = (maximized, fullscreen);
-            self.dirty = true;
+            self.dirty.add(Reason::Window);
         }
     }
 
     /// Tells the view that it has to draw the title bar and borders of the main window (`WindowState::own_decorations`).
     pub fn set_own_decorations(&mut self, own: bool) {
-        self.dirty |= self.window.own_decorations != own;
+        self.dirty.add_if(self.window.own_decorations != own, Reason::Window);
         self.window.own_decorations = own;
     }
 
@@ -79,7 +81,7 @@ impl HarnessCore {
         if self.scale.to_bits() != scale.to_bits() {
             self.scale = scale;
             self.rendered = None;
-            self.dirty = true;
+            self.dirty.add(Reason::Window);
         }
     }
 
@@ -87,7 +89,7 @@ impl HarnessCore {
     pub fn set_caret_visible(&mut self, visible: bool) {
         if self.caret_hidden == visible {
             self.caret_hidden = !visible;
-            self.dirty = true;
+            self.dirty.add(Reason::Caret);
         }
     }
 
@@ -99,7 +101,7 @@ impl HarnessCore {
         for pane in &mut self.panes {
             pane.set_still(still);
         }
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
     }
 
     #[must_use]
@@ -129,14 +131,14 @@ impl HarnessCore {
     pub fn set_video_scaling(&mut self, scaling: zelazo_raster_cpu::VideoScaling) {
         self.renderer.set_video_scaling(scaling);
         self.rendered = None;
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
     }
 
     /// The SIMD level the CPU renderer rasterizes with; the reference level unless a window opts into the fastest.
     pub fn set_simd(&mut self, simd: zelazo_raster_cpu::SimdLevel) {
         self.renderer.set_simd(simd);
         self.rendered = None;
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
     }
 
     /// Changes when the CPU renderer paints; the window picks the mode that fits how it shows frames.
@@ -144,7 +146,7 @@ impl HarnessCore {
         if self.raster != raster {
             self.raster = raster;
             self.rendered = None;
-            self.dirty = true;
+            self.dirty.add(Reason::Settings);
         }
     }
 
@@ -157,7 +159,7 @@ impl HarnessCore {
     #[must_use]
     pub fn assets(mut self, assets: impl Assets + 'static) -> Self {
         self.assets.assets = Box::new(assets);
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
         self
     }
 

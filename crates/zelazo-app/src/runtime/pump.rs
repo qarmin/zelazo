@@ -11,6 +11,7 @@ use crate::{
     Task, WebUrl,
     inbox::Inbox,
     log::Source,
+    recent::{RecentMessage, message_name},
     task::{Answer, Effect, Ticket},
     timer::{self, Timer, TimerClock},
 };
@@ -178,12 +179,17 @@ impl<A: App> Runtime<A> {
     pub(super) fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
         self.updates += 1;
         self.kept_view = false;
+        let name = message_name(&msg);
         if self.keep_log {
-            self.log.push(self.clock.now_ms(), source, msg.clone());
+            self.log.push(self.clock.now_ms(), source.clone(), msg.clone());
         }
         let shown = self.kept_check.is_some().then(|| short_debug(&msg));
         let task = crate::hot::update(&mut self.app, msg);
         let theme = self.run_task(task);
+        if !self.kept_view || theme.is_some() {
+            let update = self.updates;
+            self.recent.push(RecentMessage { update, name, source });
+        }
         if self.kept_view
             && let (Some(kept), Some(shown)) = (&mut self.kept_check, shown)
         {

@@ -8,7 +8,7 @@ use zelazo_app::{AnyMsg, EventData};
 use zelazo_behavior::TextField;
 use zelazo_ir::{NodeKey, Value};
 
-use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome};
 
 const MAX_STEPS: usize = 100;
 
@@ -130,7 +130,7 @@ impl HarnessCore {
             return Ok(KeyOutcome::Ignored);
         };
         self.runtime.ui_mut().set_caret(key, step.caret, step.anchor);
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         if step.text != current {
             self.dispatch(key, &EventData::Change(Value::Text(step.text)))?;
         }

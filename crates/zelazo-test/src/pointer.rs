@@ -2,7 +2,7 @@ use zelazo_app::{AnyMsg, DispatchError, DragMove, EventData, Modifiers, PointerB
 use zelazo_ir::{Cursor, EventKind, Focusing, Node, NodeKey, Primitive, Role, TextContent, Token};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, press_focus::LateFocus, selector::Selector};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, press_focus::LateFocus, selector::Selector};
 
 /// What a selector points at: the interactive node, and the window point when the selector was one.
 pub(crate) struct Aim {
@@ -106,7 +106,7 @@ impl HarnessCore {
         // A view that shows something for the hovered node (a tooltip) is built again now, so every question asked
         // after the pointer moved sees it.
         self.runtime.sync_view();
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
     }
 
     /// A selector that is a point may land on nothing interactive; the other forms must exist.
@@ -242,7 +242,7 @@ impl HarnessCore {
             // A node an earlier message removed is not outside anything any more.
             if self.runtime.node().find(&key).is_some() {
                 self.dispatch(&key, &EventData::PressOutside)?;
-                self.dirty = true;
+                self.dirty.add(Reason::Pointer);
             }
         }
         Ok(())
@@ -347,7 +347,7 @@ impl HarnessCore {
             return Ok(());
         }
         let sent = self.dispatch(key, &down);
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         sent?;
         Ok(())
     }
@@ -380,7 +380,7 @@ impl HarnessCore {
         }
         if let Some((key, down)) = late_down {
             self.dispatch(&key, &down)?;
-            self.dirty = true;
+            self.dirty.add(Reason::Pointer);
         }
         if let Some(late) = &late {
             self.ask_editor_menu(late, stood)?;
@@ -394,7 +394,7 @@ impl HarnessCore {
                 self.pointer = aim.point;
             }
             self.apply_typed()?;
-            self.dirty = true;
+            self.dirty.add(Reason::Pointer);
             return Ok(None);
         }
         let dragged = std::mem::take(&mut self.dragged);
@@ -421,7 +421,7 @@ impl HarnessCore {
                 held: self.held_modifiers,
                 ..DragMove::default()
             };
-            self.dirty = true;
+            self.dirty.add(Reason::Pointer);
             return Ok(Some(self.dispatch(&key, &EventData::Drop(drop))?));
         }
         match clicked.filter(|_| !carried) {
@@ -460,7 +460,7 @@ impl HarnessCore {
         if let Some(target) = self.focused_by(key) {
             self.runtime.focus_by_pointer(&target)?;
         }
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         if self.handles(key, EventKind::Press) {
             Ok(Some(self.dispatch(key, &EventData::Press)?))
         } else {

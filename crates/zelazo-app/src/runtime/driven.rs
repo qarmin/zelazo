@@ -13,6 +13,7 @@ use crate::{
     cx::{LaidReads, LaidSizes, TextMetrics},
     overrides::OverrideError,
     platform::Platform,
+    recent::RecentMessage,
     task::{Typed, WindowPicture},
     ui::UiStore,
 };
@@ -82,6 +83,8 @@ pub trait Driven {
     fn next_timer_ms(&self) -> Option<u64>;
     fn hold_timers(&mut self, hold: bool);
     fn hold_timers_of(&mut self, id: WindowId, hold: bool);
+    fn updates(&self) -> u64;
+    fn messages_after(&self, update: u64) -> Vec<RecentMessage>;
     /// `Runtime::dispatch`, the message erased.
     fn dispatch_any(&mut self, key: &NodeKey, data: &EventData) -> Result<AnyMsg, DispatchError>;
     /// `Runtime::send` of a message that holds the application's `App::Msg`; any other is dropped.
@@ -334,6 +337,14 @@ impl<A: App> Driven for Runtime<A> {
 
     fn hold_timers_of(&mut self, id: WindowId, hold: bool) {
         Self::hold_timers_of(self, id, hold);
+    }
+
+    fn updates(&self) -> u64 {
+        Self::updates(self)
+    }
+
+    fn messages_after(&self, update: u64) -> Vec<RecentMessage> {
+        Self::messages_after(self, update)
     }
 
     fn dispatch_any(&mut self, key: &NodeKey, data: &EventData) -> Result<AnyMsg, DispatchError> {

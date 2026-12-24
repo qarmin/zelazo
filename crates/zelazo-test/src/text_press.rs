@@ -8,7 +8,9 @@ use zelazo_behavior::{char_to_byte, line_width, nearest_boundary, word_range};
 use zelazo_ir::{NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, area::direction_of, harness::HarnessCore, pointer::first_text, primary::is_secret};
+use crate::{
+    HarnessError, area::direction_of, cause::Reason, harness::HarnessCore, pointer::first_text, primary::is_secret,
+};
 
 /// The unit a drag after a double or triple click selects by, and the one clicked (byte range of the value).
 #[derive(Clone, Debug)]
@@ -129,7 +131,7 @@ impl HarnessCore {
             (None, _) => (caret, caret),
         };
         self.runtime.ui_mut().set_caret(key, caret, anchor);
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         Ok(true)
     }
 
@@ -172,7 +174,7 @@ impl HarnessCore {
             (reached.end.max(drag.clicked.end), drag.clicked.start)
         };
         self.runtime.ui_mut().set_caret(key, caret, anchor);
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         Ok(true)
     }
 }

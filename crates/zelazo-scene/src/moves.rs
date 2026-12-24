@@ -58,6 +58,11 @@ pub(crate) struct Moves {
 }
 
 impl Moves {
+    pub(crate) fn moving(&self, now_ms: u64) -> impl Iterator<Item = &NodeKey> {
+        let moving = self.owners.iter().filter(move |(_, kept)| kept.at(now_ms).1);
+        moving.map(|(key, _)| key)
+    }
+
     /// Draws the subtrees of owners on their way where they are at `now_ms`; returns when the next frame is due. An
     /// owner that appears with a transform to enter from moves from there, except in the window's first frame.
     /// `any_moved`: some command of `list` belongs to a subtree with a motion. What only went along with a scrolled

@@ -44,9 +44,12 @@ impl<A: App> Session<A> {
         let logical = |r: &Rect| Rect::new(r.x / scale, r.y / scale, r.width / scale, r.height / scale);
         let damage: Option<Vec<Rect>> = damage.map(|regions| regions.iter().map(logical).collect());
         // Laid out in units of layout like the application, then enlarged with it.
-        let made = harness
-            .last_kept()
-            .map(|(kept, nodes, commands)| Made { kept, nodes, commands });
+        let made = harness.last_kept().map(|(kept, nodes, commands)| Made {
+            kept,
+            nodes,
+            commands,
+            causes: harness.frame_causes().to_string(),
+        });
         let list = overlay(
             &self.counters,
             made,

@@ -157,7 +157,7 @@ Where zelazo is weaker: macOS is untested, there is no ecosystem (egui has `egui
 
 | | frame time and counters | what was repainted | GPU time |
 | --- | --- | --- | --- |
-| zelazo | `window` in the protocol: presented and lost frames, `stages`, `frames: true` for pacing; the F12 overlay; a startup log of every window | damage regions (CPU and GPU); idle is 0 frames | timestamp queries on wgpu and glow (`ZELAZO_GPU_TIME=1`); a screenshot of the window reads the GPU frame back with its distance from the reference |
+| zelazo | `window` in the protocol: presented and lost frames, `stages`, `frames: true` for pacing and for what each frame was drawn for (messages, transitions by node, input); the F12 overlay; a startup log of every window | damage regions (CPU and GPU); idle is 0 frames | timestamp queries on wgpu and glow (`ZELAZO_GPU_TIME=1`); a screenshot of the window reads the GPU frame back with its distance from the reference |
 | egui | none stock; debug options only in debug builds | full frame, no dirty rects | none |
 | iced | no public frame, dirty-rect or draw-call stats; the devtools are an external tool (comet) built from git | tiny-skia tracks it, but scrolling repaints nearly all | none |
 | gpui | a profiler, an overlay and an inspector ship in the core | whole window | no draw-call or GPU time counters without patching |

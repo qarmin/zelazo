@@ -4,7 +4,7 @@ use zelazo_behavior::{byte_to_char, char_to_byte};
 use zelazo_ir::{Node, NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome, pointer};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer};
 
 /// The value of a text area and where each caret place stands in the window.
 pub(crate) struct Wrapped {
@@ -168,7 +168,7 @@ impl HarnessCore {
         let caret = target.unwrap_or(caret);
         let anchor = if modifiers.shift { anchor } else { caret };
         self.runtime.ui_mut().set_caret(&focus, caret, anchor);
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         Ok(KeyOutcome::CaretMoved)
     }
 }

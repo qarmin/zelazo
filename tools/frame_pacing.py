@@ -11,8 +11,12 @@ by itself), --ms how long to watch after it. Every repeat prints one line, then 
 half median intervals after the one before) with where their time went:
 
     click 1: 8 frames in 106 ms, interval median 15.7 ms, slowest 16.6 ms, 0 late
+      drawn for: transition fading 7, message Toggle (event) 1, pointer 1
     click 2: 7 frames in 107 ms, interval median 17.0 ms, slowest 28.5 ms, 1 late
       late at 56 ms: 28.5 ms after the one before (view 0.0, layout 0.1, scene 0.1, raster 0.0, paint 0.6, present 1.4)
+
+Under the first line stands what the frames were drawn for and how many of them (`FrameCauses` of zelazo-test), so a
+window that should be idle says what keeps it busy: `--ms 2000` without `--input`.
 
 Small stages under a late frame mean the time went elsewhere (a request that blocked the loop, the compositor, the
 GPU: `gpu` is there with ZELAZO_GPU_TIME=1).
@@ -30,6 +34,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+# The most frequent causes of the frames named under a run.
+SHOWN_CAUSES = 5
 PORT = re.compile(r"(\d+\.\d+\.\d+\.\d+):(\d+)")
 
 
@@ -90,6 +96,9 @@ def describe(label: str, pacing: Any) -> list[str]:
             f"slowest {ms(pacing['slowest_interval_us'])} ms, {pacing['late_frames']} late"
         )
     ]
+    if pacing["causes"]:
+        often = sorted(pacing["causes"].items(), key=lambda cause: (-cause[1], cause[0]))[:SHOWN_CAUSES]
+        lines.append("  drawn for: " + ", ".join(f"{cause} {frames}" for cause, frames in often))
     median = pacing["median_interval_us"]
     start = records[0]["at_ms"] if records else 0
     for record in records:

@@ -4,7 +4,7 @@ use zelazo_app::{AnyMsg, DragMove, EventData, Modifiers, PointerButton};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, pointer::Aim, selector::Selector};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, pointer::Aim, selector::Selector};
 
 impl HarnessCore {
     /// The node the pointer at `(x, y)` hovers: what a press there would land on, except that a scroll bar is
@@ -214,7 +214,7 @@ impl HarnessCore {
         let sent = self
             .handles(&pressed, EventKind::Drag)
             .then(|| self.dispatch(&pressed, &EventData::Drag(drag)));
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         self.watch_edges(&pressed);
         sent.transpose()
     }

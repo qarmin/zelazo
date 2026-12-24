@@ -13,6 +13,7 @@ use zelazo_layout::{Layout, Rect};
 use zelazo_scene::{Damage, DisplayList, Op, Part, SceneDiff, SceneStats, TextStyle};
 
 use crate::{
+    cause::FrameCauses,
     video_stats::{VideoDevice, VideoStreamStats},
     window_stats::WindowStats,
 };
@@ -407,6 +408,9 @@ pub struct FrameStats {
     pub window: Option<WindowStats>,
     #[serde(default)]
     pub kept: Kept,
+    /// Why the frame was drawn.
+    #[serde(default)]
+    pub causes: FrameCauses,
     /// Every video stream the harness was given, by source.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub videos: BTreeMap<String, VideoStreamStats>,

@@ -3,7 +3,11 @@
 use zelazo_ir::{EventKind, Layer, Node, NodeKey, Overflow};
 use zelazo_layout::{Layout, Rect};
 
-use crate::{error::HarnessError, harness::HarnessCore};
+use crate::{
+    cause::{Owed, Reason},
+    error::HarnessError,
+    harness::HarnessCore,
+};
 
 /// How often the nodes in view are told within one frame: what an update does about it may bring others into view
 /// (a feed that fills the window page by page). The rest is told after the next frame.
@@ -14,20 +18,23 @@ impl HarnessCore {
     /// updates changed. Still `dirty` afterwards when that did not come to rest.
     pub(crate) fn render_and_tell(&mut self) -> Result<(), HarnessError> {
         for _ in 0..IN_VIEW_ROUNDS {
-            self.dirty = true;
+            self.dirty.add(Reason::View);
             self.render_frame()?;
             // A listener of `Scroll` told of a reveal has changed the view after this frame was made.
-            self.dirty = std::mem::take(&mut self.memory.changed_after);
+            self.dirty = Owed::default();
+            self.dirty
+                .add_if(std::mem::take(&mut self.memory.changed_after), Reason::Message);
             if self.memory.telling_seen {
                 break;
             }
             let seen = std::mem::take(&mut self.memory.seen);
-            self.dirty |= self.runtime.tell_in_view(seen);
+            let told = self.runtime.tell_in_view(seen);
+            self.dirty.add_if(told, Reason::Message);
             self.memory.telling_seen = true;
             let typed = self.type_what_was_asked();
             self.memory.telling_seen = false;
             typed?;
-            if !self.dirty && self.memory.seen.is_empty() {
+            if !self.dirty.any() && self.memory.seen.is_empty() {
                 break;
             }
         }

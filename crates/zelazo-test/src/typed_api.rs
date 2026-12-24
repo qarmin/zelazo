@@ -10,6 +10,7 @@ use zelazo_theme::{Theme, ThemeChoice};
 use zelazo_video::Videos;
 
 use crate::{
+    cause::Reason,
     error::HarnessError,
     harness::{Harness, HarnessCore},
     input::KeyOutcome,
@@ -74,7 +75,7 @@ impl<A: App> Harness<A> {
 
     /// The runtime to change; the frame is built again, as anything may have changed.
     pub fn runtime_mut(&mut self) -> &mut Runtime<A> {
-        self.core.dirty = true;
+        self.core.dirty.add(Reason::View);
         self.runtime_unmarked()
     }
 

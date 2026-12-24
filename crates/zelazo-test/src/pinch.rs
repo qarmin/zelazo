@@ -5,7 +5,7 @@ use zelazo_app::{AnyMsg, EventData, Pinch};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
-use crate::{error::HarnessError, harness::HarnessCore, selector::Selector};
+use crate::{cause::Reason, error::HarnessError, harness::HarnessCore, selector::Selector};
 
 impl HarnessCore {
     /// One step of a zoom gesture by `scale` (above 1 spreads, below 1 pinches) around the target: its middle, or the
@@ -42,7 +42,7 @@ impl HarnessCore {
             height,
         };
         let msg = self.dispatch(&key, &EventData::Pinch(pinch))?;
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         Ok(Some(msg))
     }
 
