@@ -22,9 +22,15 @@ pub fn char_to_byte(text: &str, index: usize) -> usize {
     text.char_indices().nth(index).map_or(text.len(), |(byte, _)| byte)
 }
 
+/// Whether `byte` goes on a char of UTF-8 that began before it.
+fn is_continuation(byte: u8) -> bool {
+    byte & 0b1100_0000 == 0b1000_0000
+}
+
 /// How many chars start before byte offset `byte`; an offset inside a char or past the end counts whole chars.
 pub fn byte_to_char(text: &str, byte: usize) -> usize {
-    text.char_indices().take_while(|&(start, _)| start < byte).count()
+    let before = text.as_bytes().get(..byte).unwrap_or(text.as_bytes());
+    before.iter().filter(|&&byte| !is_continuation(byte)).count()
 }
 
 /// The byte range of the word, the run of spaces or the punctuation around byte offset `byte`: what a double

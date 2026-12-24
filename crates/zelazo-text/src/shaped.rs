@@ -124,7 +124,33 @@ pub(crate) struct InkExtent {
     pub below: f32,
 }
 
+impl InkExtent {
+    pub(crate) fn moved_down(self, by: f32) -> Self {
+        let [left, top, right, bottom] = self.corners;
+        Self {
+            corners: [left, top + by, right, bottom + by],
+            ..self
+        }
+    }
+
+    pub(crate) fn both(one: Option<Self>, other: Option<Self>) -> Option<Self> {
+        let (Some(a), Some(b)) = (one, other) else {
+            return one.or(other);
+        };
+        let ([left, top, right, bottom], [x0, y0, x1, y1]) = (a.corners, b.corners);
+        Some(Self {
+            corners: [left.min(x0), top.min(y0), right.max(x1), bottom.max(y1)],
+            above: a.above.max(b.above),
+            below: a.below.max(b.below),
+        })
+    }
+}
+
 impl GlyphInk {
+    pub(crate) fn known(ink: Option<InkExtent>) -> Self {
+        Self(ink.into())
+    }
+
     pub(crate) fn get_or_init(&self, find: impl FnOnce() -> Option<InkExtent>) -> Option<InkExtent> {
         *self.0.get_or_init(find)
     }

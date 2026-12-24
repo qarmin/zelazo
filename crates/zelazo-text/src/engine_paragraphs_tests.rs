@@ -105,3 +105,26 @@ fn a_letter_typed_shapes_its_paragraph_alone() {
         "the paragraph and the whole"
     );
 }
+
+#[test]
+fn the_ink_of_paragraphs_is_that_of_the_text_measured_whole() {
+    let mut engine = TextEngine::new();
+    for typography in typographies() {
+        for text in TEXTS {
+            for width in [None, Some(90.0)] {
+                let joined = engine.shape(text, &typography, width);
+                let kept = engine.extent(&joined);
+                let measured = engine.glyphs_ink(&joined);
+                assert_eq!(kept.is_some(), measured.is_some(), "{text:?}");
+                let (Some(kept), Some(measured)) = (kept, measured) else {
+                    continue;
+                };
+                let numbers = |ink: InkExtent| ink.corners.into_iter().chain([ink.above, ink.below]);
+                assert!(
+                    numbers(kept).zip(numbers(measured)).all(|(a, b)| (a - b).abs() < 0.01),
+                    "{text:?} at {width:?}: {kept:?} is not {measured:?}"
+                );
+            }
+        }
+    }
+}

@@ -254,8 +254,9 @@ impl<A: App> Runtime<A> {
         self.view_us
     }
 
-    /// A view's scroll request moves the offset, and the view is then built again for the new position; the requests
-    /// of that second build carry the same numbers, so it settles after one extra build.
+    /// A view's scroll request that moves the offset has the view built again for the new position; the requests of
+    /// that second build carry the same numbers, so it settles after one extra build. One for the place the node is at
+    /// already (a caret that is in sight, with every letter typed) costs none.
     pub(super) fn build_views(&mut self) {
         for _ in 0..3 {
             self.cx = self.cx.with_ui(&self.ui, &self.clock);
@@ -401,13 +402,14 @@ fn apply_scroll_requests(ui: &mut UiStore, requests: &std::collections::BTreeMap
         if ui.scroll_requests.get(key) != Some(&wanted.request) {
             ui.scroll_requests.insert(key.clone(), wanted.request);
             let offset = ui.scroll.entry(key.clone()).or_default();
+            let before = *offset;
             offset.y = wanted.y;
             if let Some(x) = wanted.x {
                 offset.x = x;
                 ui.far_starts.sent_to(key, StartAxis::Across);
             }
+            moved |= *offset != before;
             ui.far_starts.sent_to(key, StartAxis::Down);
-            moved = true;
         }
     }
     moved

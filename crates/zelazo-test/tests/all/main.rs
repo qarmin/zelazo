@@ -137,6 +137,7 @@ mod radio;
 mod read_only;
 mod reorder_list;
 mod resizable;
+mod reveal_builds;
 mod reveal_focus;
 mod right_to_left_fields;
 mod round_clip;

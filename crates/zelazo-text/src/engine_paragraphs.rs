@@ -9,7 +9,7 @@ use zelazo_theme::Typography;
 use super::TextEngine;
 use crate::{
     carets::CaretPlace,
-    shaped::{ContentWidths, GlyphInk, GlyphRun, PositionedGlyph, ShapedLine, ShapedText},
+    shaped::{ContentWidths, GlyphInk, GlyphRun, InkExtent, PositionedGlyph, ShapedLine, ShapedText},
     style::StyleKey,
 };
 
@@ -29,16 +29,33 @@ fn top_of(line: usize, line_height: f32) -> f32 {
 }
 
 /// The paragraphs set so far, one under the other.
-#[derive(Default)]
 struct Joined {
     width: f32,
     lines: Vec<ShapedLine>,
     runs: Vec<GlyphRun>,
+    ink: Ink,
+}
+
+/// What the paragraphs' glyphs cover together.
+#[derive(Clone, Copy)]
+enum Ink {
+    Known(Option<InkExtent>),
+    /// The lines of a paragraph did not all move down by the same, so its box is not the old one moved.
+    ToMeasure,
 }
 
 impl Joined {
-    /// Adds the paragraph that starts at the byte `start` of the whole text.
-    fn add(&mut self, paragraph: &ShapedText, start: usize) {
+    fn new() -> Self {
+        Self {
+            width: 0.0,
+            lines: Vec::new(),
+            runs: Vec::new(),
+            ink: Ink::Known(None),
+        }
+    }
+
+    /// Adds the paragraph that starts at the byte `start` of the whole text and whose glyphs cover `ink`.
+    fn add(&mut self, paragraph: &ShapedText, ink: Option<InkExtent>, start: usize) {
         let above = self.lines.len();
         let down = |line: usize| {
             paragraph.lines.get(line).map_or(0.0, |shaped| {
@@ -46,6 +63,15 @@ impl Joined {
             })
         };
         self.width = self.width.max(paragraph.width);
+        let first_down = down(0);
+        self.ink = match self.ink {
+            Ink::Known(known)
+                if (1..paragraph.lines.len()).all(|line| down(line).to_bits() == first_down.to_bits()) =>
+            {
+                Ink::Known(InkExtent::both(known, ink.map(|ink| ink.moved_down(first_down))))
+            }
+            _ => Ink::ToMeasure,
+        };
         self.lines
             .extend(paragraph.lines.iter().enumerate().map(|(index, line)| ShapedLine {
                 baseline: line.baseline + down(index),
@@ -83,7 +109,10 @@ impl Joined {
             height: height as f32,
             lines: self.lines,
             runs: self.runs,
-            glyph_ink: GlyphInk::default(),
+            glyph_ink: match self.ink {
+                Ink::Known(ink) => GlyphInk::known(ink),
+                Ink::ToMeasure => GlyphInk::default(),
+            },
         }
     }
 }
@@ -99,13 +128,15 @@ impl TextEngine {
         if !splits(text) {
             return None;
         }
-        let mut joined = Joined::default();
+        let mut joined = Joined::new();
         let mut start = 0;
         for paragraph in text.split(PARAGRAPH_END) {
             if start > 0 {
                 joined.end_line();
             }
-            joined.add(&self.shape(paragraph, typography, max_width), start);
+            let shaped = self.shape(paragraph, typography, max_width);
+            let ink = self.extent(&shaped);
+            joined.add(&shaped, ink, start);
             start += paragraph.len() + PARAGRAPH_END.len_utf8();
         }
         Some(Arc::new(joined.finish()))

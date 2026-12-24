@@ -129,7 +129,7 @@ impl TextEngine {
         found
     }
 
-    fn extent(&mut self, shaped: &ShapedText) -> Option<InkExtent> {
+    pub(crate) fn extent(&mut self, shaped: &ShapedText) -> Option<InkExtent> {
         shaped.glyph_ink.get_or_init(|| self.glyphs_ink(shaped))
     }
 
@@ -157,7 +157,7 @@ impl TextEngine {
         shown.get(..end).unwrap_or_default()
     }
 
-    fn glyphs_ink(&mut self, shaped: &ShapedText) -> Option<InkExtent> {
+    pub(crate) fn glyphs_ink(&mut self, shaped: &ShapedText) -> Option<InkExtent> {
         let mut found = None;
         let (mut above, mut below) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
         for run in &shaped.runs {
