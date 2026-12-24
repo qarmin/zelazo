@@ -174,6 +174,36 @@ fn with_the_focus_on_it_plus_and_minus_zoom_around_the_middle_and_zero_shows_the
 }
 
 #[test]
+fn the_arrows_move_a_zoomed_picture_as_far_as_it_reaches() {
+    let mut ui = Harness::new(Viewer::default()).size(500, 400);
+    ui.frame().expect("a frame");
+    let (x, y, ..) = rect(&mut ui, "zoom");
+    ui.focus("zoom-content").expect("a tab stop");
+    ui.key(Key::Right).expect("a key");
+    assert_eq!(
+        ui.app().zoom,
+        ZoomState::default(),
+        "the whole picture has nowhere to go"
+    );
+    ui.key(Key::Char('+')).expect("a key");
+    ui.key(Key::Right).expect("a key");
+    ui.key(Key::Up).expect("a key");
+    ui.frame().expect("a frame");
+    assert_eq!(rect(&mut ui, "picture"), (x - 240.0, y - 120.0, 800.0, 600.0));
+    for _ in 0..12 {
+        ui.key(Key::Right).expect("a key");
+        ui.key(Key::Down).expect("a key");
+    }
+    ui.frame().expect("a frame");
+    assert_eq!(
+        rect(&mut ui, "picture"),
+        (x - 400.0, y - 300.0, 800.0, 600.0),
+        "its end"
+    );
+    assert_eq!(ui.app().zoom.zoom(), 2.0);
+}
+
+#[test]
 fn the_explorer_pinches_a_zoom_view_and_finds_nothing_wrong() {
     let videos = Videos::new();
     videos.publish(
