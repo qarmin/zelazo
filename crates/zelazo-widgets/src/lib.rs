@@ -110,7 +110,7 @@ pub use completion::with_completion;
 pub use completion_state::{
     Completed, CompletionInput, CompletionQuery, CompletionState, Suggestion, is_word_char, words_around,
 };
-pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month, is_leap};
+pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, Weekday, days_in_month, is_leap};
 pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key, date_picker};
 pub use dialog::{
     ButtonOrder, DIALOG_WIDTH, DialogButton, dialog, dialog_buttons, dialog_buttons_labeled, dialog_with_width,

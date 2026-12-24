@@ -28,6 +28,35 @@ pub const MONTH_NAMES: [&str; 12] = [
 /// Monday first, as ISO 8601 and most of Europe have it.
 pub const WEEKDAY_NAMES: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Weekday {
+    #[default]
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+impl Weekday {
+    pub const ALL: [Self; 7] = [
+        Self::Monday,
+        Self::Tuesday,
+        Self::Wednesday,
+        Self::Thursday,
+        Self::Friday,
+        Self::Saturday,
+        Self::Sunday,
+    ];
+
+    /// How many days it comes after `first` in a week that begins there.
+    pub fn after(self, first: Self) -> u8 {
+        (self as u8 + 7 - first as u8) % 7
+    }
+}
+
 /// Steps by days and months end here, so that they never leave what `Date::year` holds.
 const FIRST_YEAR: i64 = i32::MIN as i64;
 const LAST_YEAR: i64 = i32::MAX as i64;
@@ -113,10 +142,10 @@ impl Date {
         }
     }
 
-    /// 0 for Monday to 6 for Sunday.
-    pub fn weekday(self) -> u8 {
+    pub fn weekday(self) -> Weekday {
         // 1970-01-01 was a Thursday.
-        ((self.days() + 3).rem_euclid(7)) as u8
+        let after_monday = (self.days() + 3).rem_euclid(7) as usize;
+        Weekday::ALL.get(after_monday).copied().unwrap_or_default()
     }
 
     pub fn first_of_month(self) -> Self {
@@ -163,8 +192,8 @@ mod tests {
 
     #[test]
     fn weekdays_and_month_steps_agree_with_the_calendar() {
-        assert_eq!(date(2026, 11, 13).weekday(), 4, "a Friday");
-        assert_eq!(date(1970, 1, 1).weekday(), 3, "a Thursday");
+        assert_eq!(date(2026, 11, 13).weekday(), Weekday::Friday);
+        assert_eq!(date(1970, 1, 1).weekday(), Weekday::Thursday);
         assert_eq!(date(2024, 1, 31).add_months(1), date(2024, 2, 29));
         assert_eq!(date(2024, 12, 15).add_months(1), date(2025, 1, 15));
         assert_eq!(date(2024, 1, 15).add_months(-13), date(2022, 12, 15));

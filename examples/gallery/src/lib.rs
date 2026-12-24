@@ -215,6 +215,7 @@ impl Gallery {
                 [
                     date_picker(cx, "date", "Date", self.date.shown)
                         .selected(self.date.selected)
+                        .year_arrows()
                         .build(Msg::Date),
                     color_picker(cx, "color", "Color", &self.color, Msg::Color),
                     time_picker(cx, "time", "Time", self.time.time).build(Msg::Time),

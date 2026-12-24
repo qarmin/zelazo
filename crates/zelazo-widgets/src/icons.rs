@@ -9,6 +9,9 @@ pub(crate) enum Glyph {
     Close,
     ChevronLeft,
     ChevronRight,
+    /// Two chevrons: further than one.
+    ChevronsLeft,
+    ChevronsRight,
     ChevronUp,
     ChevronDown,
     Minimize,
@@ -32,6 +35,14 @@ impl Glyph {
             Self::Close => &[&[[0.25, 0.25], [0.75, 0.75]], &[[0.75, 0.25], [0.25, 0.75]]],
             Self::ChevronLeft => &[&[[0.62, 0.22], [0.34, 0.5], [0.62, 0.78]]],
             Self::ChevronRight => &[&[[0.38, 0.22], [0.66, 0.5], [0.38, 0.78]]],
+            Self::ChevronsLeft => &[
+                &[[0.46, 0.22], [0.18, 0.5], [0.46, 0.78]],
+                &[[0.78, 0.22], [0.5, 0.5], [0.78, 0.78]],
+            ],
+            Self::ChevronsRight => &[
+                &[[0.22, 0.22], [0.5, 0.5], [0.22, 0.78]],
+                &[[0.54, 0.22], [0.82, 0.5], [0.54, 0.78]],
+            ],
             Self::ChevronUp => &[&[[0.22, 0.62], [0.5, 0.34], [0.78, 0.62]]],
             Self::ChevronDown => &[&[[0.22, 0.38], [0.5, 0.66], [0.78, 0.38]]],
             Self::Minimize => &[&[[0.25, 0.7], [0.75, 0.7]]],

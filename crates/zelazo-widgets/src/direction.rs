@@ -20,6 +20,21 @@ pub(crate) fn backward(cx: &ViewCx) -> Glyph {
     }
 }
 
+/// As [`onward`] and [`backward`], for a step further than theirs.
+pub(crate) fn far_onward(cx: &ViewCx) -> Glyph {
+    match cx.direction() {
+        WritingDirection::Ltr => Glyph::ChevronsRight,
+        WritingDirection::Rtl => Glyph::ChevronsLeft,
+    }
+}
+
+pub(crate) fn far_backward(cx: &ViewCx) -> Glyph {
+    match cx.direction() {
+        WritingDirection::Ltr => Glyph::ChevronsLeft,
+        WritingDirection::Rtl => Glyph::ChevronsRight,
+    }
+}
+
 /// The arrow key that goes the way the text runs, then the one that goes back.
 pub(crate) fn onward_and_back_keys(cx: &ViewCx) -> (Key, Key) {
     match cx.direction() {

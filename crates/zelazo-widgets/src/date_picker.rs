@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, Key, Space, ViewCx};
+use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Display, Edges, FlexDirection, Grid, Justify, LayoutStyle, NodeKey, Overflow, Role, Shown, Size,
     State, Style, Token, Track, WritingDirection,
@@ -9,8 +9,8 @@ use zelazo_ir::{
 
 use crate::{
     button::{ButtonKind, button},
-    date::{Date, MONTH_NAMES, WEEKDAY_NAMES, days_in_month},
-    direction::{backward, grid_cell, onward, start},
+    date::{Date, MONTH_NAMES, WEEKDAY_NAMES, Weekday, days_in_month},
+    direction::{backward, far_backward, far_onward, grid_cell, onward, start},
     icons::{Glyph, glyph},
     style::{boxed, token},
 };
@@ -18,6 +18,10 @@ use crate::{
 pub const DAY_CELL: f32 = 32.0;
 const DAY_GAP: f32 = 2.0;
 const MONTH_GLYPH: f32 = 16.0;
+/// How wide an arrow is for its height where there are two on each side, which leaves room for the longest month.
+const NARROW: f32 = 0.8;
+/// In a year.
+const MONTHS: i32 = 12;
 const GRID_WIDTH: f32 = 7.0 * DAY_CELL + 6.0 * DAY_GAP;
 
 /// What the user did to a date picker.
@@ -25,9 +29,9 @@ const GRID_WIDTH: f32 = 7.0 * DAY_CELL + 6.0 * DAY_GAP;
 pub enum DateInput {
     /// A day was pressed or reached with the keys; the month shown follows it.
     Pick(Date),
-    /// The month arrows: show the month of this date, keep the selection.
+    /// The arrows of the month and the year: show the month of this date, keep the selection.
     ShowMonth(Date),
-    /// Enter on the selected day, or a double click.
+    /// Enter or Space on the selected day, or a double click.
     Activate(Date),
 }
 
@@ -68,8 +72,18 @@ impl DatePickerState {
     }
 }
 
-/// The day a key moves to from `from`, or `None` for keys the picker leaves alone.
-pub fn date_key(key: Key, from: Date) -> Option<Date> {
+/// The day a key moves to from `from`, or `None` for keys the picker leaves alone. Shift with a page key goes by a year.
+pub fn date_key(key: Key, modifiers: Modifiers, from: Date) -> Option<Date> {
+    if modifiers == Modifiers::SHIFT {
+        return match key {
+            Key::PageUp => Some(from.add_months(-MONTHS)),
+            Key::PageDown => Some(from.add_months(MONTHS)),
+            _ => None,
+        };
+    }
+    if modifiers != Modifiers::NONE {
+        return None;
+    }
     let last = days_in_month(from.year, from.month);
     Some(match key {
         Key::Left => from.add_days(-1),
@@ -84,6 +98,46 @@ pub fn date_key(key: Key, from: Date) -> Option<Date> {
     })
 }
 
+type OnInput<Msg> = Arc<dyn Fn(DateInput) -> Msg + Send + Sync>;
+
+#[derive(Clone, Copy)]
+enum Arrow {
+    PreviousMonth,
+    NextMonth,
+    PreviousYear,
+    NextYear,
+}
+
+impl Arrow {
+    /// What its key ends with and what it is called.
+    fn names(self) -> (&'static str, &'static str) {
+        match self {
+            Self::PreviousMonth => ("previous", "Previous month"),
+            Self::NextMonth => ("next", "Next month"),
+            Self::PreviousYear => ("previous-year", "Previous year"),
+            Self::NextYear => ("next-year", "Next year"),
+        }
+    }
+
+    fn months(self) -> i32 {
+        match self {
+            Self::PreviousMonth => -1,
+            Self::NextMonth => 1,
+            Self::PreviousYear => -MONTHS,
+            Self::NextYear => MONTHS,
+        }
+    }
+
+    fn glyph(self, cx: &ViewCx) -> Glyph {
+        match self {
+            Self::PreviousMonth => backward(cx),
+            Self::NextMonth => onward(cx),
+            Self::PreviousYear => far_backward(cx),
+            Self::NextYear => far_onward(cx),
+        }
+    }
+}
+
 /// A month calendar: arrows change the month, the days are one focus target that the pointer and the keys move
 /// through. Stateless; see [`DatePickerState`].
 pub struct DatePicker<'a> {
@@ -93,6 +147,8 @@ pub struct DatePicker<'a> {
     shown: Date,
     selected: Option<Date>,
     today: Option<Date>,
+    week_start: Weekday,
+    year_arrows: bool,
     disabled: bool,
 }
 
@@ -104,6 +160,8 @@ pub fn date_picker(cx: &ViewCx, key: impl Into<String>, name: impl Into<String>,
         shown: shown.first_of_month(),
         selected: None,
         today: None,
+        week_start: Weekday::default(),
+        year_arrows: false,
         disabled: false,
     }
 }
@@ -122,6 +180,21 @@ impl DatePicker<'_> {
         self
     }
 
+    /// The first day of a week: Monday, unless the application says otherwise (Sunday in the United States, Saturday in
+    /// Egypt).
+    #[must_use]
+    pub fn week_start(mut self, day: Weekday) -> Self {
+        self.week_start = day;
+        self
+    }
+
+    /// Arrows that go by a year too, for days far from the month on show (a date of birth).
+    #[must_use]
+    pub fn year_arrows(mut self) -> Self {
+        self.year_arrows = true;
+        self
+    }
+
     /// A disabled picker looks muted and ignores the pointer and the keys.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -129,62 +202,92 @@ impl DatePicker<'_> {
         self
     }
 
-    fn month_button<Msg>(&self, id: &str, name: &str, chevron: Glyph) -> Element<Msg> {
+    fn arrow<Msg: Clone + 'static>(&self, arrow: Arrow, on_input: &OnInput<Msg>) -> Element<Msg> {
+        let (id, name) = arrow.names();
         let key = format!("{}-{id}", self.key);
         button(self.cx, key.as_str(), name)
             .kind(ButtonKind::Secondary)
             .disabled(self.disabled)
-            .icon_only(glyph(&format!("{key}-mark"), chevron, MONTH_GLYPH))
+            .icon_only(glyph(&format!("{key}-mark"), arrow.glyph(self.cx), MONTH_GLYPH))
+            .map_node(|mut node| {
+                if self.year_arrows {
+                    (node.layout.padding.left, node.layout.padding.right) = (0.0, 0.0);
+                    node.layout.min_size.width = Dimension::Px(self.cx.controls().height * NARROW);
+                }
+                node
+            })
+            .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(arrow.months()))))
     }
 
-    pub fn build<Msg: Clone + 'static>(
-        self,
-        on_input: impl Fn(DateInput) -> Msg + Send + Sync + 'static,
-    ) -> Element<Msg> {
-        let on_input: Arc<dyn Fn(DateInput) -> Msg + Send + Sync> = Arc::new(on_input);
+    /// The arrows on one side of the month and the year on show.
+    fn arrows<Msg: Clone + 'static>(&self, id: &str, arrows: [Arrow; 2], on_input: &OnInput<Msg>) -> Element<Msg> {
+        let shown = arrows
+            .into_iter()
+            .filter(|arrow| self.year_arrows || arrow.months().abs() < MONTHS);
+        Element::container(NodeKey::joined(&self.key, id))
+            .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
+                gap: self.cx.space(Space::Xs),
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            })
+            .with_children(shown.map(|arrow| self.arrow(arrow, on_input)))
+    }
+
+    fn header<Msg: Clone + 'static>(&self, on_input: &OnInput<Msg>) -> Element<Msg> {
         let month = MONTH_NAMES
             .get(usize::from(self.shown.month).wrapping_sub(1))
             .copied()
             .unwrap_or_default();
-        let header = Element::container(NodeKey::joined(&self.key, "-header"))
+        Element::container(NodeKey::joined(&self.key, "-header"))
             .layout(LayoutStyle {
                 direction: self.cx.row_direction(),
                 align_items: Align::Center,
                 justify: Justify::SpaceBetween,
-                size: Size {
+                min_size: Size {
                     width: Dimension::Px(GRID_WIDTH),
                     height: Dimension::Auto,
                 },
                 ..LayoutStyle::default()
             })
             .with_children([
-                self.month_button("previous", "Previous month", backward(self.cx))
-                    .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(-1)))),
+                self.arrows("-back", [Arrow::PreviousYear, Arrow::PreviousMonth], on_input),
                 Element::text(
                     NodeKey::joined(&self.key, "-title"),
                     format!("{month} {}", self.shown.year),
                 ),
-                self.month_button("next", "Next month", onward(self.cx))
-                    .on_press(on_input(DateInput::ShowMonth(self.shown.add_months(1)))),
-            ]);
-        let weekdays = WEEKDAY_NAMES.iter().enumerate().map(|(index, name)| {
-            Element::container(NodeKey::formatted(format_args!("{}-weekday-{index}", self.key)))
-                .layout(LayoutStyle {
-                    justify: Justify::Center,
-                    grid: grid_cell(self.cx, index, WEEKDAY_NAMES.len()).into(),
-                    ..LayoutStyle::default()
-                })
-                .child(
-                    Element::text(
-                        NodeKey::formatted(format_args!("{}-weekday-{index}-name", self.key)),
-                        *name,
+                self.arrows("-onward", [Arrow::NextMonth, Arrow::NextYear], on_input),
+            ])
+    }
+
+    pub fn build<Msg: Clone + 'static>(
+        self,
+        on_input: impl Fn(DateInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        let on_input: OnInput<Msg> = Arc::new(on_input);
+        let weekdays = WEEKDAY_NAMES
+            .iter()
+            .zip(Weekday::ALL)
+            .enumerate()
+            .map(|(index, (name, day))| {
+                let place = usize::from(day.after(self.week_start));
+                Element::container(NodeKey::formatted(format_args!("{}-weekday-{index}", self.key)))
+                    .layout(LayoutStyle {
+                        justify: Justify::Center,
+                        grid: grid_cell(self.cx, place, WEEKDAY_NAMES.len()).into(),
+                        ..LayoutStyle::default()
+                    })
+                    .child(
+                        Element::text(
+                            NodeKey::formatted(format_args!("{}-weekday-{index}-name", self.key)),
+                            *name,
+                        )
+                        .style(Style {
+                            foreground: Some(token(color::ON_SURFACE_MUTED)),
+                            ..Style::default()
+                        }),
                     )
-                    .style(Style {
-                        foreground: Some(token(color::ON_SURFACE_MUTED)),
-                        ..Style::default()
-                    }),
-                )
-        });
+            });
         let weekday_row = Element::container(NodeKey::joined(&self.key, "-weekdays"))
             .layout(grid_style(Track::Auto))
             .with_children(weekdays);
@@ -202,15 +305,15 @@ impl DatePicker<'_> {
                 ..State::default()
             })
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::MD))
-            .child(header)
+            .child(self.header(&on_input))
             .child(weekday_row)
             .child(self.days(on_input))
     }
 
-    fn days<Msg: 'static>(&self, on_input: Arc<dyn Fn(DateInput) -> Msg + Send + Sync>) -> Element<Msg> {
+    fn days<Msg: 'static>(&self, on_input: OnInput<Msg>) -> Element<Msg> {
         let (shown, selected) = (self.shown, self.selected);
         let length = days_in_month(shown.year, shown.month);
-        let offset = shown.weekday();
+        let offset = shown.weekday().after(self.week_start);
         let step = DAY_CELL + DAY_GAP;
         let days_key = NodeKey::joined(&self.key, "-days");
         let touched = self.touched_day(days_key.as_str(), step, offset, length);
@@ -281,7 +384,7 @@ impl DatePicker<'_> {
         if self.disabled {
             return days;
         }
-        let (along, direction) = (self.along(), self.cx.direction());
+        let (along, direction, today) = (self.along(), self.cx.direction(), self.today);
         days.on_pointer_down(move |press| {
             let day = day_at(along(press.x), press.y, step, offset, length);
             press_input(match day.map(|day| Date { day, ..shown }) {
@@ -291,12 +394,15 @@ impl DatePicker<'_> {
                 None => DateInput::ShowMonth(shown),
             })
         })
-        .on_key(move |key, _| {
-            let from = selected.filter(|date| date.first_of_month() == shown).unwrap_or(shown);
-            match key {
-                Key::Enter => selected.map(|date| key_input(DateInput::Activate(date))),
-                _ => date_key(key.along_text(direction), from).map(|date| key_input(DateInput::Pick(date))),
-            }
+        .on_key(move |key, modifiers| {
+            let on_show = |date: &Date| date.first_of_month() == shown;
+            let picked = selected.filter(on_show);
+            let input = match (key, picked) {
+                (Key::Enter | Key::Space, _) if modifiers == Modifiers::NONE => DateInput::Activate(picked?),
+                (_, Some(from)) => DateInput::Pick(date_key(key.along_text(direction), modifiers, from)?),
+                (_, None) => DateInput::Pick(first_reached(key, modifiers, today.filter(on_show).unwrap_or(shown))?),
+            };
+            Some(key_input(input))
         })
     }
 
@@ -323,6 +429,13 @@ impl DatePicker<'_> {
         };
         Some((day, shown))
     }
+}
+
+/// The day a key goes to in a month without a selected one: an arrow comes to `entry` instead of going on from there.
+fn first_reached(key: Key, modifiers: Modifiers, entry: Date) -> Option<Date> {
+    let to = date_key(key, modifiers, entry)?;
+    let arrow = matches!(key, Key::Left | Key::Right | Key::Up | Key::Down);
+    Some(if arrow { entry } else { to })
 }
 
 /// The place of a day in its week, from the start of the week, in a month that starts `offset` days into one.
@@ -370,12 +483,15 @@ mod tests {
     #[test]
     fn keys_move_by_day_week_and_month_and_stay_real_days() {
         let from = date(2026, 1, 31);
-        assert_eq!(date_key(Key::Right, from), Some(date(2026, 2, 1)));
-        assert_eq!(date_key(Key::Down, from), Some(date(2026, 2, 7)));
-        assert_eq!(date_key(Key::PageDown, from), Some(date(2026, 2, 28)));
-        assert_eq!(date_key(Key::Home, from), Some(date(2026, 1, 1)));
-        assert_eq!(date_key(Key::End, date(2024, 2, 3)), Some(date(2024, 2, 29)));
-        assert_eq!(date_key(Key::Tab, from), None);
+        assert_eq!(date_key(Key::Right, Modifiers::NONE, from), Some(date(2026, 2, 1)));
+        assert_eq!(date_key(Key::Down, Modifiers::NONE, from), Some(date(2026, 2, 7)));
+        assert_eq!(date_key(Key::PageDown, Modifiers::NONE, from), Some(date(2026, 2, 28)));
+        assert_eq!(date_key(Key::Home, Modifiers::NONE, from), Some(date(2026, 1, 1)));
+        assert_eq!(
+            date_key(Key::End, Modifiers::NONE, date(2024, 2, 3)),
+            Some(date(2024, 2, 29))
+        );
+        assert_eq!(date_key(Key::Tab, Modifiers::NONE, from), None);
     }
 
     #[test]
