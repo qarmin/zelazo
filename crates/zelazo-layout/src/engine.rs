@@ -7,7 +7,7 @@ pub(crate) use crate::geometry::Point;
 use crate::{
     answers::Asked,
     measure::{Available, Measure},
-    measure_key::as_measured,
+    measure_key::retyped,
     remember::{LayoutMemory, solve},
     result::Layout,
 };
@@ -225,9 +225,11 @@ pub(crate) fn measure_leaf(
     measure: &dyn Measure,
     asked: Asked,
 ) -> TaffySize<f32> {
-    let Some(node) = context.and_then(|index| as_measured(flat, index)) else {
+    let Some((index, entry)) = context.and_then(|index| Some((index, flat.get(index)?))) else {
         return TaffySize::ZERO;
     };
+    let retyped = retyped(flat, index, entry.node);
+    let node = retyped.as_ref().unwrap_or(entry.node);
     let known = Size {
         width: asked.known.width,
         height: asked.known.height,
@@ -239,7 +241,7 @@ pub(crate) fn measure_leaf(
     if let (true, Available::Definite(width), Available::Definite(height)) =
         (asked.settled, available.width, available.height)
     {
-        let size = measure.measure_settled(&node, Size { width, height });
+        let size = measure.measure_settled(node, Size { width, height });
         return TaffySize {
             width: size.width,
             height: size.height,
@@ -247,11 +249,11 @@ pub(crate) fn measure_leaf(
     }
     if asked.width_only {
         return TaffySize {
-            width: measure.measure_width(&node, known, available),
+            width: measure.measure_width(node, known, available),
             height: 0.0,
         };
     }
-    let size = measure.measure(&node, known, available);
+    let size = measure.measure(node, known, available);
     TaffySize {
         width: size.width,
         height: size.height,

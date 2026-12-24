@@ -2,7 +2,6 @@
 //! it inherits.
 
 use std::{
-    borrow::Cow,
     hash::{Hash, Hasher},
     ops::Range,
 };
@@ -37,19 +36,16 @@ fn inherited_typography<'a>(flat: &[Flat<'a>], index: usize) -> Option<&'a Token
     None
 }
 
-/// The node as it is measured: a text with the typography it inherits. A copy only where it does.
-pub(crate) fn as_measured<'a>(flat: &[Flat<'a>], index: usize) -> Option<Cow<'a, Node>> {
-    let node = flat.get(index)?.node;
+/// A text that inherits its typography with that typography as its own, as it is measured; `None` for a node that is
+/// measured as it stands.
+pub(crate) fn retyped(flat: &[Flat<'_>], index: usize, node: &Node) -> Option<Node> {
     if !matches!(node.kind, Primitive::Text(_)) || node.style.typography.is_some() {
-        return Some(Cow::Borrowed(node));
+        return None;
     }
-    Some(match inherited_typography(flat, index) {
-        Some(typography) => {
-            let mut node = node.clone();
-            node.style.typography = Some(typography.clone());
-            Cow::Owned(node)
-        }
-        None => Cow::Borrowed(node),
+    inherited_typography(flat, index).map(|typography| {
+        let mut node = node.clone();
+        node.style.typography = Some(typography.clone());
+        node
     })
 }
 
