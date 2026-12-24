@@ -75,7 +75,11 @@ impl UiStore {
 
     /// Notes where the contents that stopped showing were, and sends every node that shows another one to its place;
     /// whether a node was sent.
-    pub(crate) fn scroll_places_asked(&mut self, mut asked: BTreeMap<NodeKey, String>) -> bool {
+    pub(crate) fn scroll_places_asked(
+        &mut self,
+        mut asked: BTreeMap<NodeKey, String>,
+        rows: &mut BTreeMap<NodeKey, crate::held_rows::Ask>,
+    ) -> bool {
         let stays = |(key, shown): (&NodeKey, &mut Shown)| asked.get(key) == Some(&shown.name);
         let gone: Vec<(NodeKey, Shown)> = self
             .places
@@ -93,6 +97,9 @@ impl UiStore {
             // What was held for the last content says nothing about this one.
             self.ends.remove(&key);
             self.far_starts.forget(&key);
+            if let Some((_, by)) = rows.get_mut(&key) {
+                *by = 0.0;
+            }
             let wait = if let Some(Place::At(goal)) = place {
                 self.scroll.insert(key.clone(), goal);
                 self.far_starts.sent_to(&key, StartAxis::Across);
@@ -194,7 +201,10 @@ mod tests {
     }
 
     fn show(ui: &mut UiStore, name: &str) -> bool {
-        ui.scroll_places_asked(BTreeMap::from([(NodeKey::new(LIST), name.to_owned())]))
+        ui.scroll_places_asked(
+            BTreeMap::from([(NodeKey::new(LIST), name.to_owned())]),
+            &mut BTreeMap::new(),
+        )
     }
 
     fn lay(ui: &mut UiStore, range: f64) -> f64 {
@@ -212,7 +222,7 @@ mod tests {
         assert!(show(&mut ui, "b"));
         assert_eq!(lay(&mut ui, 900.0).to_bits(), 0.0_f64.to_bits());
         ui.scroll_by(&key, 0.0, 40.0);
-        assert!(!ui.scroll_places_asked(BTreeMap::new()));
+        assert!(!ui.scroll_places_asked(BTreeMap::new(), &mut BTreeMap::new()));
         ui.scroll.clear();
         show(&mut ui, "a");
         assert_eq!(lay(&mut ui, 900.0).to_bits(), 300.0_f64.to_bits());
