@@ -347,7 +347,7 @@ impl ViewCx {
     ) -> Element<Msg> {
         let scoped = self.scope().map(|_| self.key(key));
         let key = scoped.as_ref().map_or(key, NodeKey::as_str);
-        let deps = hash_of(deps);
+        let deps = hash_of(&(self.direction(), hash_of(deps)));
         {
             let mut store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if store.inside > 0 || store.last.is_none() {

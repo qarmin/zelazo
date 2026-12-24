@@ -50,7 +50,10 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
     bytes.word(effects.text_decoration.bits());
     bytes.tag(u8::from(node.state.disabled));
     bytes.tag(u8::from(node.state.selected));
-    bytes.tag(u8::from(node.listens.interactive()));
+    bytes.tag(u8::from(node.listens.interactive()) | u8::from(node.listens.highlights()) << 1);
+    bytes.tag(node.role as u8);
+    bytes.tag(node.layer as u8);
+    bytes.text(node.forward_focus().map_or("", zelazo_ir::NodeKey::as_str));
     bytes.tag(effects.shown.map_or(u8::MAX, zelazo_ir::Shown::bits));
     bytes.tag(u8::from(effects.part));
     bytes.tag(u8::from(effects.steady) | u8::from(effects.lit_whole) << 1);
