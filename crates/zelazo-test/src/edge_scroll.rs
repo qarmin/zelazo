@@ -68,14 +68,17 @@ impl HarnessCore {
         Ok(())
     }
 
-    /// The wheel moved a box during a drag that may scroll it: the dragged node is told where the pointer is in it now.
+    /// The wheel moved a box during a drag that may scroll it: the dragged node is told where the pointer is in it now,
+    /// and what is carried is over another node.
     pub(crate) fn repeat_drag(&mut self) -> Result<(), HarnessError> {
         let Some(point) = self.pointer.filter(|_| self.dragged) else {
             return Ok(());
         };
-        let carries = self.tracker.pressed().and_then(|key| self.runtime.node().find(key));
-        if carries.is_some_and(|node| node.listens.contains(EventKind::DragScroll)) {
+        let pressed = self.tracker.pressed().and_then(|key| self.runtime.node().find(key));
+        if pressed.is_some_and(|node| node.listens.contains(EventKind::DragScroll)) {
             self.drag_to(point.x, point.y)?;
+        } else if self.carrying() {
+            self.carry_move(point)?;
         }
         Ok(())
     }
@@ -84,9 +87,13 @@ impl HarnessCore {
     /// a node none of them scrolls, the box inside it: a list wrapped in what hears a rubber band.
     fn edge_target(&self, pressed: &NodeKey, point: Point) -> Option<Target> {
         let root = self.runtime.node();
-        let lineage = root.lineage(pressed);
+        let mut lineage = root.lineage(pressed);
+        if lineage.is_empty() && self.carry_scrolls() {
+            let left = self.press_chain.iter().find(|key| root.find(key).is_some())?;
+            lineage = root.lineage(left);
+        }
         let node = lineage.last()?;
-        if self.is_carried(pressed) && !node.listens.contains(EventKind::DragScroll) {
+        if self.is_carried(pressed) && !node.listens.contains(EventKind::DragScroll) && !self.carry_scrolls() {
             return None;
         }
         let layout = self.hit_layout()?;

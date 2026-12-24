@@ -2,7 +2,7 @@
 //! pointer, drags and animations; the runtime, text engine, assets and policy are shared. Like the runtime, the
 //! harness works on the active window, and a `Pane` keeps each of the others until it is selected.
 
-use zelazo_ir::WindowId;
+use zelazo_ir::{NodeKey, WindowId};
 use zelazo_layout::{Point, Rect};
 use zelazo_raster_cpu::CpuRenderer;
 
@@ -39,6 +39,8 @@ pane! {
     pan: Option<crate::pan::Panning>,
     flight: Option<crate::pan::Flight>,
     edge_scroll: Option<crate::edge_scroll::EdgeScroll>,
+    press_chain: Vec<NodeKey>,
+    carry: Option<crate::carry::Carry>,
     calm: Option<crate::pan::Calm>,
     overshoot: Option<crate::overshoot::Overshoot>,
     rendered: Option<crate::render::Rendered>,
@@ -89,6 +91,8 @@ impl Pane {
             pan: None,
             flight: None,
             edge_scroll: None,
+            press_chain: Vec::new(),
+            carry: None,
             calm: None,
             overshoot: None,
             rendered: None,

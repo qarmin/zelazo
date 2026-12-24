@@ -15,6 +15,9 @@ pub(crate) struct Carry {
     from: NodeKey,
     start: Point,
     moving: bool,
+    /// The node scrolls the box it is in when the drag is held at its edge (`Element::drag_scrolls_at_edges`), also once
+    /// that scrolling took the node itself out of the view.
+    scrolls: bool,
     /// The node told last that this is over it.
     over: Option<NodeKey>,
 }
@@ -22,14 +25,16 @@ pub(crate) struct Carry {
 impl HarnessCore {
     /// The button went down on `pressed`: a drag from here on carries it.
     pub(crate) fn carry_start(&mut self, pressed: &NodeKey, aim: &Aim) -> Result<(), HarnessError> {
-        if !self.carries(pressed) {
+        let listens = self.runtime.node().find(pressed).map(|node| node.listens);
+        let Some(listens) = listens.filter(|listens| listens.contains(EventKind::Carry)) else {
             return Ok(());
-        }
+        };
         if let Some(start) = self.point_of(aim)? {
             self.carry = Some(Carry {
                 from: pressed.clone(),
                 start,
                 moving: false,
+                scrolls: listens.contains(EventKind::DragScroll),
                 over: None,
             });
         }
@@ -41,7 +46,16 @@ impl HarnessCore {
         node.is_some_and(|node| node.listens.contains(EventKind::Carry))
     }
 
-    /// The pointer moved with the button down.
+    /// Something is over the window, not only pressed.
+    pub(crate) fn carrying(&self) -> bool {
+        self.carry.as_ref().is_some_and(|carry| carry.moving)
+    }
+
+    pub(crate) fn carry_scrolls(&self) -> bool {
+        self.carry.as_ref().is_some_and(|carry| carry.moving && carry.scrolls)
+    }
+
+    /// The pointer moved with the button down, or what is under it moved.
     pub(crate) fn carry_move(&mut self, point: Point) -> Result<(), HarnessError> {
         let Some(carry) = &mut self.carry else {
             return Ok(());
@@ -58,8 +72,11 @@ impl HarnessCore {
             y,
         });
         self.dirty = true;
-        let target = self.carry_target(&from, point);
-        self.carry_leave(target.as_ref())?;
+        let mut target = self.carry_target(&from, point);
+        if self.carry_leave(target.as_ref())? {
+            // What was told may have changed the view.
+            target = self.carry_target(&from, point);
+        }
         if let Some(target) = &target {
             let offered = self.offered(from, target, point)?;
             self.dispatch(target, &EventData::DragOver(DragOver::Over(offered)))?;
@@ -73,12 +90,19 @@ impl HarnessCore {
 
     /// The button went up at `point`; whether something was carried, so the release is no click.
     pub(crate) fn carry_drop(&mut self, point: Option<Point>) -> Result<bool, HarnessError> {
-        if !self.carry.as_ref().is_some_and(|carry| carry.moving) {
+        let Some((from, over)) = self
+            .carry
+            .as_ref()
+            .filter(|carry| carry.moving)
+            .map(|carry| (carry.from.clone(), carry.over.clone()))
+        else {
             self.carry = None;
             return Ok(false);
-        }
-        if let Some(point) = point.filter(|_| self.pointer != point) {
-            self.carry_move(point)?;
+        };
+        if let Some(to) = point
+            && (self.pointer != point || self.carry_target(&from, to) != over)
+        {
+            self.carry_move(to)?;
         }
         let Some(carry) = self.carry.take() else {
             return Ok(true);
@@ -97,7 +121,7 @@ impl HarnessCore {
     /// The drag ended without a release (Escape, the pointer left the window, the system took the touch); whether there
     /// was one.
     pub(crate) fn carry_cancel(&mut self) -> bool {
-        let moving = self.carry.as_ref().is_some_and(|carry| carry.moving);
+        let moving = self.carrying();
         if moving {
             // The node is there: `carry_leave` looks first.
             drop(self.carry_leave(None));
@@ -108,15 +132,17 @@ impl HarnessCore {
         moving
     }
 
-    /// Tells the node this was over that it is not any more, unless it still is.
-    fn carry_leave(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
+    /// Tells the node this was over that it is not any more, unless it still is; whether it was told.
+    fn carry_leave(&mut self, target: Option<&NodeKey>) -> Result<bool, HarnessError> {
         let before = self.carry.as_mut().and_then(|carry| carry.over.take());
         if let Some(before) = before.filter(|before| Some(before) != target)
             && self.runtime.node().find(&before).is_some()
         {
             self.dispatch(&before, &EventData::DragOver(DragOver::Left))?;
+            self.dirty = true;
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 
     /// The nearest node at the point, or above it, that listens for what is dragged over it, outside of the node it

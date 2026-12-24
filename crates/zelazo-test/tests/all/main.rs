@@ -15,6 +15,7 @@ mod borrowed_focus;
 mod button_align;
 mod caret_color;
 mod carried;
+mod carried_changes;
 mod chart;
 mod chord_field;
 mod click_target;

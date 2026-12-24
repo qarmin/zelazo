@@ -170,6 +170,11 @@ impl HarnessCore {
             return Ok(None);
         };
         if !self.is_carried(&pressed) {
+            // A row that its list scrolled away while it is carried.
+            if self.carrying() {
+                self.watch_edges(&pressed);
+                return Ok(None);
+            }
             // A finger on a text field has not touched its caret yet: its jitter selects nothing.
             if self.late_focus.as_ref().is_some_and(|late| late.key == pressed) {
                 return Ok(None);
