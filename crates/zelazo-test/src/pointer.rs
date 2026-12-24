@@ -249,10 +249,32 @@ impl HarnessCore {
                 outside.push(node.key.clone());
             }
         });
-        for key in outside {
-            // A node an earlier message removed is not outside anything any more.
+        self.tell_those_left(outside, &EventData::PressOutside)
+    }
+
+    /// Tells every node that listens for presses inside it and holds `target`, or the owner of a layer that does.
+    pub(crate) fn press_inside(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
+        let Some(target) = target else {
+            return Ok(());
+        };
+        let root = self.runtime.node();
+        let owners = owners_of(root, target);
+        let mut inside: Vec<NodeKey> = Vec::new();
+        for held in std::iter::once(target).chain(&owners) {
+            for node in root.lineage(held) {
+                if node.listens.contains(EventKind::PressInside) && !inside.contains(&node.key) {
+                    inside.push(node.key.clone());
+                }
+            }
+        }
+        self.tell_those_left(inside, &EventData::PressInside)
+    }
+
+    /// Tells each node that the messages before did not remove.
+    fn tell_those_left(&mut self, keys: Vec<NodeKey>, event: &EventData) -> Result<(), HarnessError> {
+        for key in keys {
             if self.runtime.node().find(&key).is_some() {
-                self.tell(&key, &EventData::PressOutside)?;
+                self.tell(&key, event)?;
             }
         }
         Ok(())
@@ -267,6 +289,7 @@ impl HarnessCore {
         if !self.lands_on_keyboard(point)? {
             self.press_outside(aim.target.as_ref())?;
         }
+        self.press_inside(aim.target.as_ref())?;
         if let Some(point) = aim.point
             && self.grab_scroll_bar(point)?
         {

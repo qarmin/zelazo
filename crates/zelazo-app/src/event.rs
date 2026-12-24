@@ -242,6 +242,7 @@ pub enum EventData {
     Text(String),
     PointerDown(PointerPress),
     PressOutside,
+    PressInside,
     /// Where the pointer was released after a drag, in the pressed node's coordinates (`dx`, `dy` are 0).
     Drop(DragMove),
     Hold(Hold),
@@ -352,6 +353,7 @@ impl EventData {
             Self::Text(_) => EventKind::Text,
             Self::PointerDown(_) => EventKind::PointerDown,
             Self::PressOutside => EventKind::PressOutside,
+            Self::PressInside => EventKind::PressInside,
             Self::Drop(_) => EventKind::Drop,
             Self::Hold(_) => EventKind::Hold,
             Self::PointerUp => EventKind::PointerUp,
@@ -441,6 +443,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         | EventKind::Text
         | EventKind::PointerDown
         | EventKind::PressOutside
+        | EventKind::PressInside
         | EventKind::Drop
         | EventKind::DragCancel
         | EventKind::Hold

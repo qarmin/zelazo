@@ -183,6 +183,15 @@ impl FloatingWindow {
         clamped(self.x, self.y, self.width, area)
     }
 
+    /// How much of the area is left for the height of the window; a taller one is shown cut to it.
+    pub(super) fn room(&self, area: (f32, f32)) -> f32 {
+        let above = match self.options.anchor {
+            Some(anchor) => anchor.margin.1,
+            None => self.shown_at(area).1,
+        };
+        (area.1 - above).max(MIN_HEIGHT)
+    }
+
     fn drag(&mut self, step: WindowDrag, height: f32, area: (f32, f32)) -> Dragged {
         if step.started {
             let (x, y) = self.shown_at(area);
@@ -221,7 +230,7 @@ impl FloatingWindow {
         if !edge.is_free(anchor) {
             return;
         }
-        let Dragged { from, by, .. } = self.drag(step, self.height.unwrap_or(height), area);
+        let Dragged { from, by, .. } = self.drag(step, self.height.unwrap_or(height).min(self.room(area)), area);
         if let Some(end) = edge.across() {
             let held = anchor.map(|anchor| anchor.margin.0);
             (self.x, self.width) = stretched((from.x, from.width), (end, by.0), MIN_WIDTH, area.0, held);

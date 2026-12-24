@@ -118,6 +118,7 @@ impl HarnessCore {
             None => None,
         };
         self.press_outside(wanting.as_ref().or(aim.target.as_ref()))?;
+        self.press_inside(aim.target.as_ref().or(wanting.as_ref()))?;
         let Some(key) = wanting else {
             if button == PointerButton::Middle
                 && let Some(field) = &aim.target

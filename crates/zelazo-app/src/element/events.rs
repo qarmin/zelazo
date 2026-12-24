@@ -31,6 +31,13 @@ impl<Msg> Element<Msg> {
         self.on_event(Handler::Fixed(msg), EventKind::PressOutside)
     }
 
+    /// `msg` when any pointer button goes down on this node or anything inside it, before that press does anything
+    /// else and whatever hears the press itself: how a card among others comes to the top.
+    #[must_use]
+    pub fn on_press_inside(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::PressInside)
+    }
+
     /// `true` when the pointer comes onto this node or anything inside it, `false` when it leaves them all: moving
     /// between its children says nothing. The node becomes a pointer target, so a bare surface (a snackbar) hears
     /// it too. What pauses a snackbar's `Task::timer` while the pointer is over it.

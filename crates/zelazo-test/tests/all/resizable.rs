@@ -149,3 +149,19 @@ fn a_box_resized_in_height_only_stays_as_wide_as_its_parent() {
     assert_eq!(h.app().size.width, 200.0);
     h.assert_clean();
 }
+
+#[test]
+fn a_height_changed_alone_keeps_a_width_the_parent_has_no_room_for() {
+    let mut h = note(WritingDirection::Ltr, false);
+    h.send(size(480.0, 100.0));
+    pull(&mut h, 0.0, 30.0);
+    assert_eq!(h.app().size, size(480.0, 130.0));
+    pull(&mut h, 5.0, 10.0);
+    assert_eq!(h.app().size, size(480.0, 140.0), "no wider than the parent either");
+    h.focus("note-grip").unwrap();
+    h.press_key(Key::Down, Modifiers::NONE).unwrap();
+    assert_eq!(h.app().size, size(480.0, 150.0));
+    h.resize(600, 400);
+    assert_eq!(laid(&mut h), (480.0, 150.0));
+    h.assert_clean();
+}

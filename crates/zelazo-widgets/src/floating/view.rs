@@ -85,7 +85,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
             Some(height) if !window.collapsed => Dimension::Px(height),
             _ => Dimension::Auto,
         };
-        let (inset, room) = self.place();
+        let inset = self.inset();
         let card = Element::new(self.card.as_str(), Role::Group)
             .named(self.title.clone())
             .layout(LayoutStyle {
@@ -98,7 +98,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
                 },
                 max_size: Size {
                     width: Dimension::Auto,
-                    height: Dimension::Px(room.max(TITLE_HEIGHT + MIN_BODY)),
+                    height: Dimension::Px(window.room(self.area)),
                 },
                 ..LayoutStyle::default()
             })
@@ -106,7 +106,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
             .with_children(options.title_bar.then(|| self.title_bar()))
             .with_children((!window.collapsed).then(|| self.body(body)))
             .with_children(self.handles())
-            .on_pointer_down(self.raises())
+            .on_press_inside((self.on_input)(WindowInput::Raise(window.key.clone())))
             .keeps_focus();
         if options.title_bar || !self.is_movable() {
             card
@@ -115,27 +115,25 @@ impl<Msg: 'static> WindowView<'_, Msg> {
         }
     }
 
-    /// Where the window stands in the area, and how much of the area is left for its height.
-    fn place(&self) -> (Edges<Option<f32>>, f32) {
+    /// Where the window stands in the area.
+    fn inset(&self) -> Edges<Option<f32>> {
         let Some(anchor) = self.window.options.anchor else {
             let (x, y) = self.window.shown_at(self.area);
-            let inset = Edges {
+            return Edges {
                 top: Some(y),
                 left: Some(x),
                 right: None,
                 bottom: None,
             };
-            return (inset, self.area.1 - y);
         };
         let (across, along) = anchor.margin;
         let (at_right, at_bottom) = (anchor.corner.at_right(), anchor.corner.at_bottom());
-        let inset = Edges {
+        Edges {
             top: (!at_bottom).then_some(along),
             bottom: at_bottom.then_some(along),
             left: (!at_right).then_some(across),
             right: at_right.then_some(across),
-        };
-        (inset, self.area.1 - along)
+        }
     }
 
     fn is_movable(&self) -> bool {
@@ -149,11 +147,6 @@ impl<Msg: 'static> WindowView<'_, Msg> {
     fn laid_height(&self) -> f32 {
         let laid = self.cx.size(&self.card);
         laid.map_or(TITLE_HEIGHT + MIN_BODY, |laid| laid.height)
-    }
-
-    fn raises(&self) -> impl Fn(zelazo_app::PointerPress) -> Msg + Send + Sync + 'static {
-        let (key, on_input) = (self.window.key.clone(), Arc::clone(self.on_input));
-        move |_| on_input(WindowInput::Raise(key.clone()))
     }
 
     fn moves(&self) -> impl Fn(zelazo_app::DragMove) -> Msg + Send + Sync + 'static {
@@ -218,8 +211,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
             .style(boxed(color::SURFACE_VARIANT, None, radius::SM))
             .with_children(fold)
             .child(label)
-            .with_children(close)
-            .on_pointer_down(self.raises());
+            .with_children(close);
         let bar = if self.is_movable() {
             bar.on_drag(self.moves()).on_drag_cancel(self.takes_back())
         } else {
