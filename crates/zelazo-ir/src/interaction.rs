@@ -10,6 +10,10 @@ use crate::{Node, key::NodeKey};
 pub struct Interaction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<NodeKey>,
+    /// The innermost node with a scroll bar the pointer is in, over the bar itself too, where nothing is hovered: its
+    /// bar and those around it look hovered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroller: Option<NodeKey>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pressed: Option<NodeKey>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -70,12 +74,13 @@ mod tests {
         assert_eq!(serde_json::to_string(&Interaction::default()).unwrap(), "{}");
         let active = Interaction {
             hover: Some(NodeKey::new("a")),
+            scroller: Some("list".into()),
             pressed: None,
             focus: Some(NodeKey::new("b")),
             focus_visible: false,
         };
         let json = serde_json::to_string(&active).unwrap();
-        assert_eq!(json, "{\"hover\":\"a\",\"focus\":\"b\"}");
+        assert_eq!(json, "{\"hover\":\"a\",\"scroller\":\"list\",\"focus\":\"b\"}");
         assert_eq!(serde_json::from_str::<Interaction>(&json).unwrap(), active);
         assert!(!active.is_idle() && Interaction::default().is_idle());
     }

@@ -101,6 +101,7 @@ impl HarnessCore {
             self.under.clone_from(&under);
             self.tell_hover(under.as_ref());
         }
+        self.enter_scroller(under.as_ref());
         self.point_at_hint(under.as_ref());
         if self.tracker.pressed().is_none() {
             self.carry_cancel();
@@ -108,6 +109,14 @@ impl HarnessCore {
         // A view that shows something for the hovered node is built again now, so every question asked
         // after the pointer moved sees it.
         self.runtime.sync_view();
+        // It may have asked where the pointer is only now that it is there.
+        if pointer.is_none()
+            && let (Some(key), Some(point)) = (self.runtime.ui().hover.clone(), self.pointer)
+            && self.runtime.view_reads_pointer_over(&key)
+        {
+            self.runtime.ui_mut().pointer = self.local(&key, point).ok();
+            self.runtime.sync_view();
+        }
         self.dirty.add(Reason::Pointer);
     }
 

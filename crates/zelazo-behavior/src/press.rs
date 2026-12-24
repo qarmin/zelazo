@@ -56,6 +56,7 @@ impl PressTracker {
     pub fn interaction(&self, focus: Option<&NodeKey>) -> Interaction {
         Interaction {
             hover: self.hover.clone(),
+            scroller: None,
             pressed: self.pressed.clone(),
             focus: focus.cloned(),
             focus_visible: focus.is_some(),

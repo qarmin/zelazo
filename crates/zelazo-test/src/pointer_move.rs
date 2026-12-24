@@ -3,6 +3,7 @@
 use zelazo_app::{EventData, PointerMove};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
+use zelazo_scene::scroll_bars_follow_pointer;
 
 use crate::{HarnessError, cause::Reason, harness::HarnessCore};
 
@@ -33,6 +34,12 @@ impl HarnessCore {
                 self.runtime.sync_view();
                 self.dirty.add(Reason::Pointer);
             }
+        }
+        // Where nothing is hovered (a list of plain texts, a scroll bar) the pointer still comes into what scrolls.
+        if scroll_bars_follow_pointer(self.runtime.theme()) {
+            let under = self.under_pointer(self.runtime.ui().hover.clone());
+            let entered = self.enter_scroller(under.as_ref());
+            self.dirty.add_if(entered, Reason::Pointer);
         }
         self.tell_move(point)
     }

@@ -2,6 +2,7 @@
 
 use zelazo_app::{EventData, HintPoint};
 use zelazo_ir::{EventKind, Node, NodeKey};
+use zelazo_scene::scroll_bars_follow_pointer;
 
 use crate::{cause::Reason, harness::HarnessCore};
 
@@ -24,6 +25,27 @@ impl HarnessCore {
             Some(key) if !inside(&key) => Some(key),
             _ => Some(top.key.clone()),
         }
+    }
+
+    /// The pointer is over `under`: the node with a scroll bar it is in now. Whether that is another one, whose bar the
+    /// theme draws differently.
+    pub(crate) fn enter_scroller(&mut self, under: Option<&NodeKey>) -> bool {
+        let scroller = under.and_then(|under| {
+            let layout = self.hit_layout()?;
+            let mut at = layout.get(under);
+            while let Some(node) = at {
+                if node.shows_scroll_bar() {
+                    return Some(node.key.clone());
+                }
+                at = layout.nodes().get(node.parent?);
+            }
+            None
+        });
+        if self.runtime.ui().scroller == scroller {
+            return false;
+        }
+        self.runtime.ui_mut().scroller = scroller;
+        scroll_bars_follow_pointer(self.runtime.theme())
     }
 
     /// Something is done with `reason`: the tooltip that shows goes, until the pointer or the focus comes again.

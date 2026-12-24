@@ -52,6 +52,9 @@ pub struct UiStore {
     #[serde(default)]
     pub focus_visible: bool,
     pub hover: Option<NodeKey>,
+    /// The innermost node with a scroll bar the pointer is in (`Interaction::scroller`).
+    #[serde(skip)]
+    pub scroller: Option<NodeKey>,
     pub pressed: Option<NodeKey>,
     pub scroll: BTreeMap<NodeKey, ScrollOffset>,
     pub text: BTreeMap<NodeKey, TextCursor>,
@@ -115,6 +118,7 @@ impl Default for UiStore {
             focus: None,
             focus_visible: false,
             hover: None,
+            scroller: None,
             pressed: None,
             scroll: BTreeMap::new(),
             text: BTreeMap::new(),
@@ -161,6 +165,7 @@ impl UiStore {
     pub fn interaction(&self) -> Interaction {
         Interaction {
             hover: self.hover.clone(),
+            scroller: self.scroller.clone(),
             pressed: self.pressed.clone(),
             focus: self.focus.clone(),
             focus_visible: self.focus_visible,

@@ -248,7 +248,7 @@ impl SceneMemory {
             kept.interaction = interaction.clone();
         }
         frame.paint(&mut kept, interaction, &mut diagnostics);
-        let commands = frame.with_overlays(&kept, interaction.hover.as_ref(), self.spare.take().unwrap_or_default());
+        let commands = frame.with_overlays(&kept, interaction, self.spare.take().unwrap_or_default());
         let commands = crate::turn::group_turned(commands, kept.turned > 0);
         let motions = Arc::clone(&kept.motions);
         self.kept = unique.then_some(kept);
@@ -376,12 +376,7 @@ impl Frame<'_> {
 
     /// The frame's list: the kept commands with each scroll bar and ring after everything its node's subtree paints on
     /// the node's own layer (a popup in the subtree paints later anyway, above them).
-    fn with_overlays(
-        &self,
-        kept: &Kept,
-        hover: Option<&zelazo_ir::NodeKey>,
-        mut into: Vec<Arc<Command>>,
-    ) -> Vec<Arc<Command>> {
+    fn with_overlays(&self, kept: &Kept, interaction: &Interaction, mut into: Vec<Arc<Command>>) -> Vec<Arc<Command>> {
         let nodes = self.layout.nodes();
         let rings = kept.rings.iter().enumerate().filter_map(|(at, ring)| {
             let node = nodes.get(ring.index).filter(|node| node.visible)?;
@@ -394,7 +389,7 @@ impl Frame<'_> {
         let mut overlays: Vec<(usize, OverlayKind, usize, usize)> = rings.chain(bars).collect();
         overlays.sort_unstable();
         let look = bar_look(self.theme);
-        let chain = hover_chain(self.layout, hover);
+        let chain = hover_chain(self.layout, interaction);
         let mut written = 0;
         let mut copied = 0;
         for (end, kind, index, at) in overlays {

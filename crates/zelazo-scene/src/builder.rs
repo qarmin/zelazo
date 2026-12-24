@@ -24,7 +24,10 @@ mod outline;
 mod states;
 
 pub(crate) use bars::{OverlayKind, Ring, bar_look, hover_chain, scroll_bar_commands};
-pub use bars::{SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look};
+pub use bars::{
+    SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look,
+    scroll_bars_follow_pointer,
+};
 use bars::{add_overlays, note_overlays};
 use content::content_op;
 pub(crate) use content::{default_token, text_of};
@@ -101,7 +104,7 @@ pub fn build_scene_inked(
     add_overlays(
         layout,
         theme,
-        interaction.hover.as_ref(),
+        interaction,
         (&overlays_after, &painter.rings, &inherited),
         &mut commands,
     );
