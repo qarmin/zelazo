@@ -1,7 +1,7 @@
 //! Split views through the harness: a sidebar and an editor over a console, resized by dragging and by keys.
 
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::Cursor;
+use zelazo_ir::{Cursor, Limits, Role, Value, WritingDirection};
 use zelazo_test::{Harness, Selector};
 use zelazo_widgets::{Split, label, split_view};
 
@@ -27,8 +27,9 @@ impl App for Workbench {
         Task::none()
     }
 
-    fn view(&self, _: &ViewCx) -> Element<Msg> {
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let right = split_view(
+            cx,
             "right",
             Split::Vertical,
             self.editor,
@@ -37,9 +38,16 @@ impl App for Workbench {
         )
         .limits(60.0, 400.0)
         .on_resize(Msg::Console);
-        split_view("main", Split::Horizontal, self.sidebar, label("files", "Files"), right)
-            .limits(120.0, 360.0)
-            .on_resize(Msg::Sidebar)
+        split_view(
+            cx,
+            "main",
+            Split::Horizontal,
+            self.sidebar,
+            label("files", "Files"),
+            right,
+        )
+        .limits(120.0, 360.0)
+        .on_resize(Msg::Sidebar)
     }
 }
 
@@ -124,6 +132,7 @@ impl App for Narrow {
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
         split_view(
+            cx,
             "main",
             Split::Horizontal,
             self.size,
@@ -131,7 +140,7 @@ impl App for Narrow {
             label("editor", "Editor"),
         )
         .limits(50.0, 2000.0)
-        .keep_second(cx, 200.0)
+        .keep_second(200.0)
         .on_resize(Msg::Sidebar)
     }
 }
@@ -150,4 +159,102 @@ fn the_first_pane_gives_way_so_the_second_keeps_its_minimum() {
         "a narrower window keeps it too"
     );
     h.assert_clean();
+}
+
+/// Two panes with no limits set, from the right when asked, in a page a finger scrolls.
+struct Bare {
+    split: Split,
+    size: f32,
+    direction: WritingDirection,
+}
+
+impl App for Bare {
+    type Msg = f32;
+
+    fn update(&mut self, size: f32) -> Task<f32> {
+        self.size = size;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<f32> {
+        cx.directed(self.direction, |cx| {
+            split_view(cx, "main", self.split, self.size, label("a", "A"), label("b", "B")).on_resize(|size| size)
+        })
+    }
+}
+
+fn bare(split: Split, size: f32, direction: WritingDirection) -> Harness<Bare> {
+    Harness::new(Bare { split, size, direction }).size(400, 300)
+}
+
+#[test]
+fn a_pane_larger_than_the_window_leaves_the_divider_in_sight_and_a_drag_goes_on_from_there() {
+    let mut h = bare(Split::Horizontal, 1000.0, WritingDirection::Ltr);
+    let divider = h.rect("main-divider").unwrap();
+    assert_eq!((divider.x, divider.width), (394.0, 6.0));
+    let (x, y) = (divider.x + 3.0, 100.0);
+    h.drag(Selector::Point(x, y), Selector::Point(x - 50.0, y)).unwrap();
+    assert_eq!(h.rect("main-divider").unwrap().x, 344.0);
+    h.resize(200, 300);
+    assert_eq!(h.rect("main-divider").unwrap().x, 194.0);
+    h.focus("main-divider").unwrap();
+    h.key(Key::Left).unwrap();
+    assert_eq!(h.rect("main-divider").unwrap().x, 184.0);
+    h.resize(30, 300);
+    assert_eq!(
+        h.rect("main-divider").unwrap().x,
+        24.0,
+        "narrower than the least size of the pane"
+    );
+}
+
+#[test]
+fn a_size_that_is_no_number_is_the_least_one() {
+    let mut h = bare(Split::Vertical, f32::NAN, WritingDirection::Ltr);
+    assert_eq!(h.rect("main-first").unwrap().height, 40.0);
+    h.focus("main-divider").unwrap();
+    h.key(Key::Down).unwrap();
+    assert_eq!(h.app().size, 50.0);
+}
+
+#[test]
+fn home_and_end_bring_the_divider_to_its_ends_and_the_page_keys_move_it_further() {
+    let mut h = bare(Split::Horizontal, 200.0, WritingDirection::Ltr);
+    h.assert_clean();
+    h.focus("main-divider").unwrap();
+    let sizes = [Key::End, Key::PageUp, Key::Up, Key::Home, Key::PageDown, Key::Down].map(|key| {
+        h.key(key).unwrap();
+        h.app().size
+    });
+    assert_eq!(sizes, [394.0, 344.0, 334.0, 40.0, 90.0, 100.0]);
+}
+
+#[test]
+fn from_the_right_the_first_pane_is_at_the_right_and_grows_to_the_left() {
+    let mut h = bare(Split::Horizontal, 100.0, WritingDirection::Rtl);
+    assert_eq!(h.rect("main-first").unwrap().x, 300.0);
+    let divider = h.rect("main-divider").unwrap();
+    assert_eq!(divider.x, 294.0);
+    h.drag(Selector::Point(297.0, 50.0), Selector::Point(257.0, 50.0))
+        .unwrap();
+    assert_eq!(h.app().size, 140.0);
+    h.focus("main-divider").unwrap();
+    h.key(Key::Left).unwrap();
+    assert_eq!(h.app().size, 150.0, "the arrow points where the divider goes");
+}
+
+#[test]
+fn a_screen_reader_hears_the_size_and_its_ends_and_can_set_it() {
+    let mut h = bare(Split::Horizontal, 100.0, WritingDirection::Ltr);
+    let tree = h.tree().unwrap();
+    let divider = tree
+        .nodes
+        .iter()
+        .find(|node| node.key.as_str() == "main-divider")
+        .unwrap();
+    assert_eq!(divider.role, Role::Slider);
+    assert_eq!(divider.state.value, Some(Value::Number(100.0)));
+    assert_eq!(divider.state.limits(), Some(&Limits::new(40.0, 394.0, 0.0)));
+    h.set_value("main-divider", 1000.0).unwrap();
+    assert_eq!(h.app().size, 394.0);
 }

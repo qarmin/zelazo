@@ -200,6 +200,9 @@ pub struct DockState {
     pub first_window: WindowId,
 }
 
+/// The least share of a split a divider leaves to a side.
+pub(crate) const LEAST_SHARE: f32 = 0.1;
+
 /// Where the windows of undocked panels start, out of the way of an application's own few windows.
 pub const FIRST_DOCK_WINDOW: WindowId = WindowId(1000);
 
@@ -266,7 +269,7 @@ impl DockState {
             }
             DockInput::Resize { path, fraction } if fraction.is_finite() => {
                 if let Some(DockNode::Split { fraction: kept, .. }) = self.root.at_path_mut(&path) {
-                    *kept = fraction.clamp(0.1, 0.9);
+                    *kept = fraction.clamp(LEAST_SHARE, 1.0 - LEAST_SHARE);
                 }
             }
             DockInput::Resize { .. } => {}

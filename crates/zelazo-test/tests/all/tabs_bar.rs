@@ -148,3 +148,14 @@ impl App for Page {
             .with_children([above, row])
     }
 }
+
+#[test]
+fn the_middle_button_closes_the_tab_under_it() {
+    let mut h = Harness::new(Editor {
+        files: vec!["main.rs", "lib.rs"],
+        current: 0,
+    })
+    .size(400, 200);
+    assert_eq!(h.middle_click("files-tab-1").unwrap(), Some(Msg::Close(1)));
+    assert_eq!(h.app().files, ["main.rs"]);
+}

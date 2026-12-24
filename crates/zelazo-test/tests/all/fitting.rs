@@ -49,9 +49,9 @@ impl App for Panes {
         } else {
             column(cx, "more", Space::Md, [button(cx, "save", "Save everything").build()])
         };
-        split_view("split", self.split, self.size, label("first", self.first), second)
+        split_view(cx, "split", self.split, self.size, label("first", self.first), second)
             .limits(0.0, f32::MAX)
-            .keep_contents(cx)
+            .keep_contents()
             .on_resize(|size| size)
     }
 }
@@ -128,9 +128,9 @@ fn limits_that_are_no_numbers_and_a_tiny_window_do_no_harm() {
         }
 
         fn view(&self, cx: &ViewCx) -> Element<f32> {
-            split_view("s", Split::Horizontal, f32::NAN, label("a", "A"), label("b", "B"))
+            split_view(cx, "s", Split::Horizontal, f32::NAN, label("a", "A"), label("b", "B"))
                 .limits(self.0, self.1)
-                .keep_contents(cx)
+                .keep_contents()
                 .on_resize(|size| size)
         }
     }
@@ -227,10 +227,17 @@ impl App for ToolPane {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<()> {
-        split_view("split", Split::Horizontal, 0.0, Toolbar.view(cx), label("rest", "Rest"))
-            .limits(0.0, f32::MAX)
-            .keep_contents(cx)
-            .on_resize(|_| ())
+        split_view(
+            cx,
+            "split",
+            Split::Horizontal,
+            0.0,
+            Toolbar.view(cx),
+            label("rest", "Rest"),
+        )
+        .limits(0.0, f32::MAX)
+        .keep_contents()
+        .on_resize(|_| ())
     }
 }
 
@@ -257,6 +264,7 @@ impl App for Note {
         let area = text_area(cx, "area", "Area", self.0).build();
         let fields = [line.on_input(|text| text), area.on_input(|text| text)];
         split_view(
+            cx,
             "split",
             Split::Horizontal,
             0.0,
@@ -264,7 +272,7 @@ impl App for Note {
             label("rest", "Rest"),
         )
         .limits(0.0, f32::MAX)
-        .keep_contents(cx)
+        .keep_contents()
         .on_resize(|_| String::new())
     }
 }

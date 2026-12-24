@@ -9,14 +9,14 @@ use std::{
 
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, RevealFocus, Role, Size,
-    State, Style, TextOverflow, Token, Value,
+    Align, Cursor, Dimension, Edges, Extent, FlexDirection, LayoutStyle, Limits, NodeKey, Overflow, PanAxis, Position,
+    RevealFocus, Role, Size, State, Style, TextOverflow, Token, Value,
     tokens::{color, radius, typography},
 };
 use zelazo_layout::{Point, Rect};
 
 use crate::{
-    dock_state::{DockInput, DockState, DockZone, GroupPlace, place},
+    dock_state::{DockInput, DockState, DockZone, GroupPlace, LEAST_SHARE, place},
     dock_tabs::{DOCK_TAB_HEIGHT, DockTabs, TAB_GAP, drop_zone, on_own_bar, preview, tab_width},
     fading_edges::fading_edges,
     icons::{Glyph, glyph},
@@ -46,6 +46,10 @@ fn absolute(rect: Rect) -> LayoutStyle {
         },
         ..LayoutStyle::default()
     }
+}
+
+fn percent(fraction: f32) -> f64 {
+    f64::from((fraction * 100.0).round())
 }
 
 /// Where a key moves a divider standing at `fraction` of its split: arrows by a twentieth, pages by a quarter, Home and
@@ -94,7 +98,8 @@ pub fn dock<Msg: 'static>(
     for divider in dividers {
         let on_resize = Arc::clone(&on_input);
         let on_step = Arc::clone(&on_input);
-        let step_path = divider.path.clone();
+        let on_set = Arc::clone(&on_input);
+        let (step_path, set_path) = (divider.path.clone(), divider.path.clone());
         let (path, line, room, split) = (divider.path.clone(), divider.rect, divider.room, divider.split);
         let fraction = match split {
             Split::Horizontal => (line.x - room.x) / (room.width - DIVIDER).max(1.0),
@@ -107,7 +112,12 @@ pub fn dock<Msg: 'static>(
             )
             .named("Resize")
             .state(State {
-                value: Some(Value::Number(f64::from((fraction * 100.0).round()))),
+                value: Some(Value::Number(percent(fraction))),
+                extent: Some(Box::new(Extent::Number(Limits::new(
+                    percent(LEAST_SHARE),
+                    percent(1.0 - LEAST_SHARE),
+                    0.0,
+                )))),
                 ..State::default()
             })
             .layout(absolute(line))
@@ -116,6 +126,11 @@ pub fn dock<Msg: 'static>(
                 Cursor::ColResize
             } else {
                 Cursor::RowResize
+            })
+            .drags_along(if split == Split::Horizontal {
+                PanAxis::Horizontal
+            } else {
+                PanAxis::Vertical
             })
             .on_drag(move |drag| {
                 let fraction = match split {
@@ -133,6 +148,12 @@ pub fn dock<Msg: 'static>(
                     path: step_path.clone(),
                     fraction,
                 }))
+            })
+            .on_set_value(move |value| {
+                on_set(DockInput::Resize {
+                    path: set_path.clone(),
+                    fraction: value as f32 / 100.0,
+                })
             }),
         );
     }
@@ -265,7 +286,8 @@ fn tab<Msg: 'static>(
     let (title, active) = (title(panel), index == group.active);
     let place = places.1.get(panel).unwrap_or_default();
     let (left, top) = (place.x, place.y);
-    let (on_press, on_drag, on_drop, on_close, on_step) = (
+    let (on_press, on_drag, on_drop, on_close, on_middle, on_step) = (
+        Arc::clone(on_input),
         Arc::clone(on_input),
         Arc::clone(on_input),
         Arc::clone(on_input),
@@ -274,7 +296,7 @@ fn tab<Msg: 'static>(
     );
     let (pressed, dragged, dropped, closed) = (panel.to_owned(), panel.to_owned(), panel.to_owned(), panel.to_owned());
     let steps = [index.checked_sub(1), Some(index + 1)].map(|to| to.and_then(|to| group.panels.get(to)).cloned());
-    let stepped = panel.to_owned();
+    let (stepped, middle) = (panel.to_owned(), panel.to_owned());
     let places = Arc::clone(places);
     let mut style = if active {
         boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM)
@@ -341,6 +363,7 @@ fn tab<Msg: 'static>(
         )
         .child(close)
         .on_press(on_press(DockInput::Activate(pressed)))
+        .on_middle_press(move |_| on_middle(DockInput::Close(middle.clone())))
         .on_drag(move |drag| {
             on_drag(DockInput::Drag {
                 panel: dragged.clone(),

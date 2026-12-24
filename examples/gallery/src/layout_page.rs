@@ -78,9 +78,9 @@ impl Gallery {
                         ..LayoutStyle::default()
                     })
                     .child(
-                        split_view("split", Split::Horizontal, self.split, first, second)
+                        split_view(cx, "split", Split::Horizontal, self.split, first, second)
                             .limits(0.0, f32::MAX)
-                            .keep_contents(cx)
+                            .keep_contents()
                             .on_resize(Msg::Split),
                     ),
                 pager(cx, "screens", "Screens", 4, (fit::width(cx, 540.0), 120.0)).build(|index| {

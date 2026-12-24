@@ -2,7 +2,7 @@
 //! lands while dragging; closing a group's last tab removes the group; a divider drag resizes its split.
 
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::WritingDirection;
+use zelazo_ir::{Limits, WritingDirection};
 use zelazo_test::{Harness, Selector};
 use zelazo_widgets::{DOCK_TAB_WIDTHS, DockInput, DockNode, DockState, Split, dock, muted};
 
@@ -294,4 +294,28 @@ fn ctrl_shift_page_keys_move_the_focused_tab_and_keep_it_in_sight() {
     h.key(Key::PageUp).unwrap();
     assert_eq!(groups(&h)[0][4], "first", "only with both keys held");
     h.assert_clean();
+}
+
+#[test]
+fn the_middle_button_closes_a_tab() {
+    let mut h = harness();
+    h.middle_click("dock-tab-files").unwrap();
+    assert_eq!(groups(&h), [vec!["main", "notes"]]);
+}
+
+#[test]
+fn a_divider_is_set_outright_within_the_limits_it_tells() {
+    let mut h = harness();
+    let tree = h.tree().unwrap();
+    let divider = tree
+        .nodes
+        .iter()
+        .find(|node| node.key.as_str() == "dock-divider-")
+        .unwrap();
+    assert_eq!(divider.state.limits(), Some(&Limits::new(10.0, 90.0, 0.0)));
+    for (asked, width) in [(50.0, 297.0), (100.0, 534.6)] {
+        h.set_value("dock-divider-", asked).unwrap();
+        let left = h.rect("dock-group-0").unwrap().width;
+        assert!((left - width).abs() < 1.0, "{asked}: {left}");
+    }
 }

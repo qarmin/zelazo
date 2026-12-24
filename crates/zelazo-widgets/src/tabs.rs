@@ -81,7 +81,8 @@ impl<'a> Tabs<'a> {
         self.tab_list(&(Arc::new(map) as Pick<Msg>), None)
     }
 
-    /// Like [`Self::bar`], with a close button (`{key}-tab-{i}-close`) on every tab that sends `close(i)`.
+    /// Like [`Self::bar`], with a close button (`{key}-tab-{i}-close`) on every tab that sends `close(i)`, as a click of
+    /// the middle button on the tab does.
     pub fn closable_bar<Msg: 'static>(
         self,
         map: impl Fn(usize) -> Msg + Send + Sync + 'static,
@@ -185,7 +186,7 @@ impl<'a> Tabs<'a> {
         }));
         let key = self.tab_key(index);
         let pick = Arc::clone(pick);
-        Element::new(key.clone(), Role::Tab)
+        let tab = Element::new(key.clone(), Role::Tab)
             .named(label.to_owned())
             .state(State {
                 selected,
@@ -208,7 +209,11 @@ impl<'a> Tabs<'a> {
             .with_children(self.icon(key.as_str(), index))
             .child(Element::text(NodeKey::joined(key.as_str(), "-label"), label.to_owned()))
             .with_children(close.map(|close| Self::close_button(self.cx, key.as_str(), label, index, close)))
-            .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press)
+            .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press);
+        match close.map(Arc::clone) {
+            Some(close) => tab.on_middle_press(move |_| close(index)),
+            None => tab,
+        }
     }
 }
 

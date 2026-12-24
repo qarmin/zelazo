@@ -166,7 +166,7 @@ pub use snackbar::{
     SNACKBAR_MAX_WIDTH, Snack, SnackEnd, SnackId, SnackbarInput, SnackbarOutcome, SnackbarTime, Snackbars, snackbar,
 };
 pub use spin_box::{SpinBox, SpinBoxState, SpinInput, spin_box};
-pub use split::{DIVIDER, Split, SplitView, divider_key, split_view};
+pub use split::{DIVIDER, Split, SplitView, split_view};
 pub use stepper::stepper;
 pub use table::{Table, table};
 pub use table_state::{
