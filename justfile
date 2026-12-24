@@ -113,7 +113,9 @@ features:
     # Not RUSTFLAGS=-D warnings: changed flags would rebuild every dependency, here and in the next ordinary build.
     log="$(mktemp)"
     cargo hack check --feature-powerset --depth 2 --at-least-one-of wgpu,glow,cpu --at-least-one-of x11,wayland --no-dev-deps -p zelazo-shell 2>&1 | tee "$log"
-    cargo hack check --feature-powerset --no-dev-deps -p zelazo-gpu -p zelazo-protocol -p zelazo-text 2>&1 | tee -a "$log"
+    # Without a renderer of its own zelazo-gpu leaves dependencies unused, which cargo warns of.
+    cargo hack check --feature-powerset --at-least-one-of wgpu,glow --no-dev-deps -p zelazo-gpu 2>&1 | tee -a "$log"
+    cargo hack check --feature-powerset --no-dev-deps -p zelazo-protocol -p zelazo-text 2>&1 | tee -a "$log"
     if grep -q "^warning" "$log"; then rm "$log"; echo "warnings above"; exit 1; fi
     rm "$log"
 
