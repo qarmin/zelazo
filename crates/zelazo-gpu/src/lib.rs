@@ -21,7 +21,8 @@ mod scene;
 mod stats;
 #[cfg(feature = "wgpu")]
 mod timer;
-#[cfg(any(feature = "wgpu", feature = "glow"))]
+// A browser gives a device only through promises, so nothing draws there without a window.
+#[cfg(all(any(feature = "wgpu", feature = "glow"), not(target_family = "wasm")))]
 pub mod verify;
 
 #[cfg(feature = "wgpu")]

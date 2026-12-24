@@ -454,7 +454,7 @@ impl TextInput<'_> {
         ];
         let mut marks = Vec::new();
         for (which, range, across, fill) in covered {
-            let parts = range.map_or_default(&boxes).into_iter().enumerate();
+            let parts = range.map_or_default(boxes).into_iter().enumerate();
             marks.extend(parts.map(|(part, (from, to))| (false, mark(which, part, from, to - from, across, fill))));
         }
         let caret = x_of(shown.caret);
