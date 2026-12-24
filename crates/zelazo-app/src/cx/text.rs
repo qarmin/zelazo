@@ -27,7 +27,7 @@ impl ViewCx {
     }
 
     /// Whether the node with this key has the keyboard focus with its ring showing (the keyboard moved it there, not
-    /// a click): what shows a tooltip to someone who cannot hover.
+    /// a click): what shows to someone who cannot hover what a pointer would.
     pub fn shows_focus_on(&self, key: &str) -> bool {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);

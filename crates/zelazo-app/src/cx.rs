@@ -175,6 +175,9 @@ pub struct ViewCx {
     /// Set once a view asks what is pressed: only then does a press going down or up build it again.
     pressed_read: Arc<AtomicBool>,
     hover_since_ms: u64,
+    hints: crate::hints::Hints,
+    /// The nodes a view asks `shows_hint` of: only a pointer over them builds the view again.
+    hints_asked: Arc<Mutex<BTreeSet<NodeKey>>>,
     pointer: Option<(f32, f32)>,
     carried: Option<crate::Carried>,
     /// Set once a view asks what is dragged: only then does a step of the drag build it again.
@@ -244,6 +247,8 @@ impl ViewCx {
             pressed: None,
             pressed_read: Arc::default(),
             hover_since_ms: 0,
+            hints: crate::hints::Hints::default(),
+            hints_asked: Arc::default(),
             pointer: None,
             carried: None,
             carried_read: Arc::default(),
@@ -270,6 +275,8 @@ impl ViewCx {
     pub(crate) fn with_ui(&self, ui: &UiStore, clock: &Clock) -> Self {
         Self {
             hover_since_ms: ui.hover_since_ms,
+            hints: ui.hints.clone(),
+            hints_asked: Arc::default(),
             now_ms: clock.now_ms(),
             clock: clock.clone(),
             scroll: Arc::new(ui.scroll.clone()),
@@ -320,6 +327,7 @@ impl ViewCx {
             || focus
             || pressed
             || pan
+            || (self.reads_hints() && self.hints.differ(&ui.hints))
             || (self.hover_read.load(Ordering::Relaxed) && self.hover != ui.hover)
     }
 

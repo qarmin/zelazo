@@ -4,7 +4,7 @@ use zelazo_app::{EventData, PointerMove};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore};
 
 impl HarnessCore {
     /// Whether a node at this point of the last frame hears the pointer move over it: a window then sums the moves of a
@@ -26,6 +26,14 @@ impl HarnessCore {
         let point = Point { x, y };
         if self.pointer.replace(point) == Some(point) {
             return Ok(());
+        }
+        if self.runtime.view_reads_hints() {
+            let top = self.under_pointer(self.runtime.ui().hover.clone());
+            let busy = self.tracker.pressed().is_some() || self.held_button.is_some();
+            if self.runtime.point_at_hint(top.as_ref(), busy) {
+                self.runtime.sync_view();
+                self.dirty.add(Reason::Pointer);
+            }
         }
         self.tell_move(point)
     }

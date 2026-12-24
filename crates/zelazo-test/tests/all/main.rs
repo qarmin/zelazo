@@ -172,6 +172,7 @@ mod text_menu;
 mod text_overflow;
 mod text_placement;
 mod tooltip;
+mod tooltip_rest;
 mod touch_focus;
 mod transform;
 mod travel;

@@ -1,5 +1,6 @@
 mod borrowed_focus;
 mod driven;
+mod hints;
 mod hold;
 mod host;
 mod in_view;

@@ -135,6 +135,7 @@ impl HarnessCore {
 
     pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         self.held_modifiers = modifiers;
+        self.close_hints(Reason::Keyboard);
         if key == Key::Escape && self.carry_cancel() {
             self.cancel_press();
             return Ok(KeyOutcome::Ignored);

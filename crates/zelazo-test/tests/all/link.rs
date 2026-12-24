@@ -1,7 +1,7 @@
-use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
+use zelazo_app::{App, Element, Key, Modifiers, Space, TOOLTIP_DELAY_MS, Task, ViewCx};
 use zelazo_ir::{Cursor, Role};
 use zelazo_test::{Harness, KeyOutcome};
-use zelazo_widgets::{TOOLTIP_DELAY_MS, button, column, hyperlink, link};
+use zelazo_widgets::{button, column, hyperlink, link};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {

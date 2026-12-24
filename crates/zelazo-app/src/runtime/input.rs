@@ -35,6 +35,7 @@ impl<A: App> Runtime<A> {
     /// Nothing has the focus any more; the node that had it is told (`Blur`) if its view cares.
     pub fn blur(&mut self) {
         self.ui.lost_focus = None;
+        self.ui.hints.focused(None);
         if let Some(previous) = self.ui.focus.take() {
             // A press beside a menu means that the keys go nowhere; a modal is still to be answered.
             self.ui.borrowed.retain(|borrowed| !borrowed.menu);
@@ -56,6 +57,8 @@ impl<A: App> Runtime<A> {
     fn focus_showing(&mut self, key: &NodeKey, visible: bool) -> Result<(), DispatchError> {
         self.require_enabled(key)?;
         let ring = std::mem::replace(&mut self.ui.focus_visible, visible);
+        let hinted = visible.then(|| self.hinted_around(key)).flatten();
+        self.ui.hints.focused(hinted);
         if self.ui.focus.as_ref() == Some(key) {
             return Ok(());
         }

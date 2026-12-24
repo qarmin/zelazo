@@ -87,9 +87,11 @@ pub struct UiStore {
     /// Gone with the next key press of the input method, so not part of the saved format either.
     #[serde(skip)]
     pub composition: Option<Composition>,
-    /// When (on the application's clock) the pointer came to the hovered node: what a delayed tooltip waits on.
+    /// When (on the application's clock) the pointer came to the hovered node.
     #[serde(skip)]
     pub hover_since_ms: u64,
+    #[serde(skip)]
+    pub(crate) hints: crate::hints::Hints,
     /// Where the pointer is over the hovered node, in that node's coordinates.
     #[serde(skip)]
     pub pointer: Option<(f32, f32)>,
@@ -129,6 +131,7 @@ impl Default for UiStore {
             borrowed: Vec::new(),
             in_view: ToldInView::default(),
             hover_since_ms: 0,
+            hints: crate::hints::Hints::default(),
             pointer: None,
             carried: None,
             keyboard_pan: 0.0,

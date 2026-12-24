@@ -102,6 +102,7 @@ impl HarnessCore {
         button: PointerButton,
         modifiers: Modifiers,
     ) -> Result<Option<AnyMsg>, HarnessError> {
+        self.close_hints(Reason::Pointer);
         let (kind, wrap) = click_of_button(button);
         let aim = self.aim(selector)?;
         let point = self

@@ -15,6 +15,7 @@ pub(crate) struct Scrolled {
 impl HarnessCore {
     /// Turns the wheel over a node that listens for it (`Element::on_wheel`), or scrolls a node by a wheel delta, never past its content, and tells the application when it listens.
     pub fn scroll(&mut self, selector: impl Into<Selector>, dx: f32, dy: f32) -> Result<(), HarnessError> {
+        self.close_hints(Reason::Scroll);
         let key = self.resolve(selector)?;
         let centre = self.layout()?.get(&key).map(|placed| Point {
             x: placed.rect.x + placed.rect.width / 2.0,
@@ -36,6 +37,7 @@ impl HarnessCore {
     /// (`Element::drag_pages`) turns on to the next page once the wheel rests. Where nothing under the
     /// pointer scrolls up and down, a turn of `dy` moves what scrolls sideways along its text.
     pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
+        self.close_hints(Reason::Scroll);
         let Some(Scrolled { key, by }) = self.scroll_chain(Point { x, y }, (dx, dy), false)? else {
             return Ok(None);
         };

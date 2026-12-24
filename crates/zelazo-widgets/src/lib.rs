@@ -182,7 +182,7 @@ pub use text_menu::{
 };
 pub use time_picker::{Time, TimeInput, TimePicker, TimePickerState, time_picker};
 pub use toggle::{Checkbox, Switch, checkbox, switch};
-pub use tooltip::{TOOLTIP_DELAY_MS, with_rich_tooltip, with_tooltip};
+pub use tooltip::{with_rich_tooltip, with_tooltip};
 pub use tree::{TreeView, tree_view};
 pub use tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState, flatten_tree, tree_key};
 pub use virtual_grid::{GridCells, VirtualGrid, virtual_grid};

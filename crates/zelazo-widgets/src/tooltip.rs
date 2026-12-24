@@ -8,11 +8,10 @@ use crate::style::{boxed, token};
 
 const TOOLTIP_HEIGHT: f32 = 24.0;
 const GAP: f32 = 4.0;
-/// How long the pointer rests on a control before its hint shows: a pointer passing over shows nothing.
-pub const TOOLTIP_DELAY_MS: u64 = 500;
 
-/// `element` (whose key is `key`) with a short hint under it once the pointer has rested on it for
-/// [`TOOLTIP_DELAY_MS`], or while the keyboard has moved the focus to it, above everything else.
+/// `element` with a short hint under it once the pointer has rested on it for [`zelazo_app::TOOLTIP_DELAY_MS`], or while
+/// the keyboard has moved the focus to it, above everything else; see [`ViewCx::shows_hint`]. The element may be anything:
+/// a disabled button (why it is), a label, a box around other controls. `key` names the nodes of the hint.
 pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: impl Into<String>) -> Element<Msg> {
     let text = text.into();
     let hint = |text: &str| {
@@ -57,6 +56,7 @@ fn hinted<Msg>(
     description: &str,
     content: impl FnOnce(&str) -> (LayoutStyle, Element<Msg>),
 ) -> Element<Msg> {
+    let shows = cx.shows_hint(element.node().key.as_str());
     let anchor = Element::container(NodeKey::joined(key, "-tooltip-anchor"))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
@@ -66,7 +66,7 @@ fn hinted<Msg>(
             node.description = Some(Box::new(description.to_owned().into()));
             node
         }));
-    if !cx.hovered_for(key, TOOLTIP_DELAY_MS) && !cx.shows_focus_on(key) {
+    if !shows {
         return anchor;
     }
     let mut style = boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM);

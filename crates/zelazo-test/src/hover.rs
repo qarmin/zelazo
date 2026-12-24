@@ -26,6 +26,12 @@ impl HarnessCore {
         }
     }
 
+    /// Something is done with `reason`: the tooltip that shows goes, until the pointer or the focus comes again.
+    pub(crate) fn close_hints(&mut self, reason: Reason) {
+        let closed = self.runtime.dismiss_hints();
+        self.dirty.add_if(closed, reason);
+    }
+
     /// The hovered node and its ancestors that listen for hover, from the node outwards.
     fn hover_listeners(&self, hovered: Option<&NodeKey>) -> Vec<NodeKey> {
         let Some(hovered) = hovered else {

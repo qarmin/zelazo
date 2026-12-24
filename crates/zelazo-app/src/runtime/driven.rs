@@ -61,6 +61,9 @@ pub trait Driven {
     fn view_reads_scroll_of(&self, key: &NodeKey) -> bool;
     fn view_reads_pointer_over(&self, key: &NodeKey) -> bool;
     fn view_reads_keyboard_pan(&self) -> bool;
+    fn view_reads_hints(&self) -> bool;
+    fn point_at_hint(&mut self, top: Option<&NodeKey>, busy: bool) -> bool;
+    fn dismiss_hints(&mut self) -> bool;
     fn view_diagnostics(&self) -> &Diagnostics;
     fn task_diagnostics(&self) -> &Diagnostics;
     fn report(&mut self, diagnostic: Diagnostic);
@@ -245,6 +248,18 @@ impl<A: App> Driven for Runtime<A> {
 
     fn view_reads_pointer_over(&self, key: &NodeKey) -> bool {
         Self::view_reads_pointer_over(self, key)
+    }
+
+    fn view_reads_hints(&self) -> bool {
+        Self::view_reads_hints(self)
+    }
+
+    fn point_at_hint(&mut self, top: Option<&NodeKey>, busy: bool) -> bool {
+        Self::point_at_hint(self, top, busy)
+    }
+
+    fn dismiss_hints(&mut self) -> bool {
+        Self::dismiss_hints(self)
     }
 
     fn view_reads_keyboard_pan(&self) -> bool {

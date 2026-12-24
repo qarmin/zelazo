@@ -100,10 +100,12 @@ impl HarnessCore {
             self.under.clone_from(&under);
             self.tell_hover(under.as_ref());
         }
+        let busy = self.tracker.pressed().is_some() || self.held_button.is_some();
+        self.runtime.point_at_hint(under.as_ref(), busy);
         if self.tracker.pressed().is_none() {
             self.carry_cancel();
         }
-        // A view that shows something for the hovered node (a tooltip) is built again now, so every question asked
+        // A view that shows something for the hovered node is built again now, so every question asked
         // after the pointer moved sees it.
         self.runtime.sync_view();
         self.dirty.add(Reason::Pointer);
@@ -249,6 +251,7 @@ impl HarnessCore {
     }
 
     pub(crate) fn pointer_down(&mut self, aim: &Aim, modifiers: Modifiers, clicks: u8) -> Result<(), HarnessError> {
+        self.close_hints(Reason::Pointer);
         self.commit_composition_on_press(aim.target.as_ref())?;
         let point = self.point_of(aim)?;
         if !self.lands_on_keyboard(point)? {

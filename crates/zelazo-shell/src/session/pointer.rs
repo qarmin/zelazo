@@ -59,7 +59,9 @@ impl<A: App> Session<A> {
         self.pointer = None;
         self.pending_move = None;
         self.follow_pick();
-        if self.held.is_none() && self.harness().runtime().ui().hover.is_some() {
+        let runtime = self.harness().runtime();
+        let noticed = runtime.ui().hover.is_some() || runtime.view_reads_hints();
+        if self.held.is_none() && noticed {
             self.harness_mut().pointer_leave();
         }
     }

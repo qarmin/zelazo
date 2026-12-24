@@ -35,7 +35,7 @@ impl ViewCx {
         if self.is_hovered(key) { self.pointer } else { None }
     }
 
-    /// Whether the pointer is over the interactive node with this key: what shows a tooltip.
+    /// Whether the pointer is over the interactive node with this key.
     pub fn is_hovered(&self, key: &str) -> bool {
         self.hover_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
@@ -59,6 +59,40 @@ impl ViewCx {
         self.carried_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
         self.carried.as_ref()
+    }
+
+    /// Whether the hint of the node with this key shows now: the pointer rested for [`crate::TOOLTIP_DELAY_MS`] on it or
+    /// on anything in it that has no hint of its own, whether or not that listens for anything, or the keyboard moved
+    /// the focus there. Right after another hint it takes [`crate::NEXT_TOOLTIP_DELAY_MS`]. A press, a key or the wheel
+    /// closes it until the pointer or the focus comes again. The view is built again when it is due.
+    pub fn shows_hint(&self, key: &str) -> bool {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        let key = self.key(key);
+        let due = self.hints.due_over(&key);
+        let shows = self.hints.shown_by_focus(&key) || due.is_some_and(|due| self.now_ms >= due);
+        if let Some(due) = due.filter(|_| !shows) {
+            self.wake_at(due);
+        }
+        self.hints_asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key);
+        shows
+    }
+
+    pub(crate) fn reads_hints(&self) -> bool {
+        !self
+            .hints_asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_empty()
+    }
+
+    pub(crate) fn has_hint(&self, key: &NodeKey) -> bool {
+        self.hints_asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(key)
     }
 
     /// Whether the pointer has rested on this node for `delay_ms`; when it is there but not that long yet, the view
