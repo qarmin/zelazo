@@ -100,6 +100,11 @@ test:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --all-features --document-private-items
 
+# a saved scene (`--png FILE --scene FILE`, the protocol's `screenshot` with `scene`, `Harness::save_scene`) drawn by every renderer without its application: info, render, compare, shrink, bench; without arguments the usage
+[group('test')]
+replay *args:
+    cargo run --quiet -p zelazo-gpu --example replay -- {{args}}
+
 # every feature alone (pairs for zelazo-shell) and every combination of the other crates with features build without warnings (cargo-hack)
 [group('test')]
 features:

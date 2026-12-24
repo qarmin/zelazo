@@ -28,4 +28,5 @@ zelazo-theme = { path = "../zelazo-theme", version = "0.1.0" }
 
 [dev-dependencies]
 zelazo-layout = { path = "../zelazo-layout", version = "0.1.0" }
+zelazo-text = { path = "../zelazo-text", version = "0.1.0" }
 zelazo-widgets = { path = "../zelazo-widgets", version = "0.1.0" }

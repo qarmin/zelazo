@@ -22,6 +22,9 @@ pub struct ScreenshotParams {
     pub region: Option<RegionDto>,
     /// Write the PNG to this file instead of returning it: the answer stays short.
     pub path: Option<String>,
+    /// Also write the frame's display list with its pictures to this file, for `just replay`: the whole frame,
+    /// whatever part of it the picture is cut to.
+    pub scene: Option<String>,
     pub source: ScreenshotSource,
     /// With `source: "window"`: the debug overlay drawn over the picture, as the window shows it with F12, whether
     /// it is shown or not. The distance from the reference is of the window's pixels under it.

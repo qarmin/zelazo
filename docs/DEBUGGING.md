@@ -60,6 +60,14 @@ Only when the tree matches and the image does not: `--png` of one screen (tens o
 
 Text: zelazo puts glyph origins on whole pixels vertically and on quarter pixels across (`GLYPH_STEPS`), as egui does. Where a line still sits a pixel off against a reference, shift it with `Style::text_shift` and check size by size.
 
+**A frame drawn wrong.** When a renderer paints something else than the reference (`screenshot {"source": "window"}` says so), or a frame costs too much to paint, save the frame and leave the application: `--png FILE --scene scene.json`, `screenshot {"scene": "scene.json"}` in the protocol (also of a live window) or `Harness::save_scene` in a test write its display list, readable JSON, with every picture it draws. `just replay` then works on the file alone:
+
+- `just replay compare scene.json` draws it with the CPU renderer, wgpu and every level of OpenGL, without a window, and prints a line per check: `reference` (against the CPU frame), `regions` (some parts painted over another frame show what the whole frame shows there and leave the rest alone: a partial repaint) and `moved` (everything some whole pixels away gives the same pixels). For a check that fails the expected and drawn pictures and their difference go to `tmp/replay/`; the exit code is 1.
+- `just replay shrink scene.json small.json` leaves out commands as long as a check still fails; what stays, usually one or two, with the keys of their nodes, is the bug report and the regression test.
+- `just replay info`, `render` and `bench` list the commands, write a picture with one renderer and time a frame (the first and the ones after it, reading back included); `--renderer`, `--check` and `--scale` narrow any of them, `--font FILE` adds a font the application used, since text is saved as text.
+
+A video frame is saved converted to RGBA, so a fault of the YUV conversion does not survive the saving. The same checks in a test are `zelazo_gpu::verify` (`examples/gallery/tests/renderers.rs` runs them on every page with every renderer).
+
 ### 7. The window
 
 `--debug-overlay` (or `ZELAZO_DEBUG_OVERLAY=1`, in the protocol `window` with `debug_overlay`) shows the outlines of repainted regions, paint and present time, the time of each stage of the frame (`view`, `layout`, `scene`, `raster`) and the renderer counters (F12 toggles it in every window); the same stage times are `stages` in the `window` method and in `stats.window`, and `Harness::stages` in a test, so a slow frame names its slow stage before any profiler is started (a view that takes milliseconds wants `memo`, a layout that does wants fewer nodes solved - see `kept`; `last_paint_us` far above `layout + scene + raster` is the renderer or the driver). The stages are measured where the frame is built, so they are also right for a frame built while a control request was answered, which `last_paint_us` does not count, and `view` holds every view built since the frame before, which is before the paint began; `--gui --control SOCKET` gives the same protocol on a live window (agent clicks and mouse at once). The switches that change the render path when the bug is visible only in the window (`ZELAZO_RENDERER`, `ZELAZO_RENDER_THREAD`, `ZELAZO_GL_API`, `ZELAZO_PARTIAL_PRESENT`) are in the table of `docs/DEBUGGING.md`. `just test-window` runs real windows under Xvfb.
@@ -78,6 +86,7 @@ Every application started through `zelazo_shell` (`run_app`) takes the same opti
 | `--png FILE` | one frame of the CPU reference renderer, identical on x86_64 and aarch64; tens of milliseconds |
 | `--png FILE --tree FILE.json` | the same frame with its tree (`tree.json`: key, role, name, text, state, rectangle, layer of every node) |
 | `--png FILE --stats FILE.json` | also the frame's numbers (`stats.json`: nodes, commands, glyphs, solved and placed nodes, diagnostics) |
+| `--png FILE --scene FILE.json` | also the frame's display list with the pictures it draws, for `just replay` ("A frame drawn wrong" below) |
 | `--png FILE --poses STEM` | also `STEM.png` (a row per interactive node: at rest, hovered, pressed, focused) and `STEM.json` (what each pose changed and its faults) |
 | `--png FILE --tape FILE.json [--tape-input JSON] [--tape-ms N] [--tape-strip FILE.png]` | also the animation as numbers after an input of the protocol (or what the screen does by itself): every moving node's place and colors each 16 ms for N ms (1000 by default), and with `--tape-strip` the moving part of the screen at each moment it changed, side by side; compared by `tape_diff` (`docs/DEBUGGING.md`, "Animations") |
 | `--stdio` | the control protocol (JSON-RPC, one request a line) on stdin and stdout |
@@ -141,7 +150,7 @@ The startup report of every window (build, system, CPU, the variables above that
 | what changed since I last looked | `diff` (sentences; `paint: true` for colors) |
 | what does the framework complain about | `diagnostics` |
 | what did the frame cost | `stats` (nodes, commands, damage, `kept`: how much was taken from the frame before), in a window `window` (frames presented, bytes sent, paint and present time, `stages`: microseconds of view, layout, scene and CPU raster of the last frame, renderer and backend) |
-| what does it look like | `screenshot` (the CPU reference frame, without the overlay; `path` writes a file) |
+| what does it look like | `screenshot` (the CPU reference frame, without the overlay; `path` writes a file; `scene` also saves the frame for `just replay`) |
 | did the GPU draw that | `screenshot {"source": "window"}` in a window: the frame its renderer drew, read back from the graphics card, with `reference: {differing_pixels, visible_pixels, max_delta}` against the reference frame of the same moment |
 | do it | `input` (click, type, key, hover, drag, swipe, scroll, `pose`: hold one node hovered, pressed or focused) |
 | what does every widget look like in every pointer state | `poses` (every interactive node hovered, pressed and focused, with the faults named and a sheet of pictures) |
@@ -224,9 +233,9 @@ A picture shows one moment, so a transition that got longer, eases otherwise, en
 
 ### 6. Compare every renderer with the reference
 
-A screenshot is the CPU frame, so it says nothing about what a GPU put on the screen. Four levels of checking that it is the same picture:
+A screenshot is the CPU frame, so it says nothing about what a GPU put on the screen. Levels of checking that it is the same picture:
 
-- the framework's own tests draw every kind of command on wgpu and at every level of glow and compare with the CPU frame (`cargo test -p zelazo-gpu`);
+- the framework's own tests draw every kind of command on wgpu and at every level of glow and compare with the CPU frame (`cargo test -p zelazo-gpu`), and every page of the gallery whole, in parts and moved (`examples/gallery/tests/renderers.rs`, by `zelazo_gpu::verify`);
 - `just test-window` runs real windows under Xvfb on each render path and compares what the X server shows with the reference frame after every step;
 - `just test-mutter` runs windows under a private headless GNOME mutter, whose monitor scale it changes (whole and fractional) and whose monitor under a drawing window it turns off, whose window manager minimizes them and tries to maximize windows of fixed size, and compares the window's own picture with the reference at every scale;
 - in any window, `screenshot {"source": "window"}` reads back the frame the renderer drew and answers how far it is from the reference (`reference.visible_pixels` is the number to watch: 0 on a healthy path, glyph edges give `max_delta` up to a quarter of full coverage). It needs nothing but the control socket, so it also works on a device; what it cannot see is the last step, the copy of that frame to the screen (partial present, buffer age), which only a grab of the screen shows;

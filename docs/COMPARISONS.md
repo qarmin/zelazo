@@ -356,6 +356,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | record and replay of messages, random input, UI explorer, mock services, parallel end-to-end scenarios | yes |
 | screen comparison: reference screenshots, tree diff, frame colors, animation tapes, data_storer | yes |
 | checks of a screen for use: contrast of the text as drawn, size of touch targets, work hidden under a sheet, pictures decoded far larger than drawn (`Harness::design_lints`; `Explore::design` looks after every step of the explorer) | yes |
+| a frame saved as a file (display list and pictures) and drawn again without its application: compared between the renderers whole, in parts and moved, cut down to the commands a fault needs, timed (`just replay`; the idea is GTK's `gtk4-rendernode-tool` and `testsuite/gsk/compare-render.c`) | yes |
 | films from a script: variants side by side, captions, MP4 (`--film`) | yes |
 
 #### Platforms

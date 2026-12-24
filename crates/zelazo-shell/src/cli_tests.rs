@@ -48,6 +48,7 @@ fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
             png: "a.png".into(),
             tree: Some("a.json".into()),
             stats: None,
+            scene: None,
             poses: None,
             tape: None,
         })

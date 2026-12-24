@@ -10,8 +10,9 @@ use zelazo_protocol::{
     DISPATCH_ERROR, Endpoint, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, McpServer, NO_SUCH_NODE, PARSE_ERROR,
     serve_lines, serve_socket,
 };
-use zelazo_raster_cpu::Frame;
+use zelazo_raster_cpu::{CpuRenderer, Frame, SavedScene};
 use zelazo_test::{Harness, TreeDump};
+use zelazo_text::SharedText;
 
 use crate::common::{Form, error_code, result, rpc, server};
 
@@ -130,6 +131,26 @@ fn screenshots_are_base64_pngs_of_the_window_a_node_or_a_region() {
     let on_disk = Frame::from_png(&std::fs::read(&file).expect("the file")).expect("a PNG");
     assert_eq!(on_disk.width(), decode(&node).width());
     std::fs::remove_file(&file).expect("removed");
+}
+
+#[test]
+fn a_screenshot_of_one_node_saves_the_whole_frame_as_a_scene_that_draws_it_again() {
+    let mut s = server();
+    let file = std::env::temp_dir().join(format!("zelazo-scene-{}.json", std::process::id()));
+    let params = json!({"target": {"key": "save"}, "scene": file.to_str().expect("utf-8")});
+    result(&mut s, "screenshot", params);
+    let scene = SavedScene::from_json(&std::fs::read_to_string(&file).expect("the file")).expect("a scene");
+    std::fs::remove_file(&file).expect("removed");
+    let drawn = CpuRenderer::new(SharedText::new())
+        .render(&scene.list, scene.size.0, scene.size.1, scene.background, &scene.assets)
+        .expect("a frame");
+    let whole = result(&mut s, "screenshot", json!({}));
+    let png = STANDARD
+        .decode(whole["data_base64"].as_str().expect("a PNG"))
+        .expect("base64");
+    assert_eq!(drawn.frame, Frame::from_png(&png).expect("a PNG"));
+    let nowhere = rpc(&mut s, "screenshot", json!({"scene": "/nowhere/scene.json"}));
+    assert_eq!(nowhere["error"]["code"], json!(-32000), "{nowhere}");
 }
 
 #[test]

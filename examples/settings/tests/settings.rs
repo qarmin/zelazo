@@ -248,12 +248,13 @@ fn the_key_screens_match_their_stored_screenshots() {
 }
 
 #[test]
-fn the_command_line_writes_a_screenshot_its_tree_and_its_stats() {
+fn the_command_line_writes_a_screenshot_its_tree_its_stats_and_its_scene() {
     let directory = temp_dir("cli");
-    let (png, tree, stats) = (
+    let (png, tree, stats, scene) = (
         directory.join("a.png"),
         directory.join("a.tree.json"),
         directory.join("a.stats.json"),
+        directory.join("a.scene.json"),
     );
     let args: Vec<String> = [
         "--screen",
@@ -266,6 +267,8 @@ fn the_command_line_writes_a_screenshot_its_tree_and_its_stats() {
         tree.to_str().unwrap(),
         "--stats",
         stats.to_str().unwrap(),
+        "--scene",
+        scene.to_str().unwrap(),
     ]
     .iter()
     .map(ToString::to_string)
@@ -275,6 +278,8 @@ fn the_command_line_writes_a_screenshot_its_tree_and_its_stats() {
     Frame::from_png(&std::fs::read(&png).unwrap()).unwrap();
     assert!(std::fs::read_to_string(&tree).unwrap().contains("\"name-error\""));
     assert!(std::fs::read_to_string(&stats).unwrap().contains("\"format\": 1"));
+    let saved = zelazo_raster_cpu::SavedScene::from_json(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    assert_eq!(saved.size, WINDOW);
     let _ = std::fs::remove_dir_all(&directory);
 }
 

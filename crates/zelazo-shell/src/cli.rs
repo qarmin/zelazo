@@ -26,6 +26,7 @@ zelazo_ir::named_enum! {
         Png => "--png",
         Tree => "--tree",
         Stats => "--stats",
+        Scene => "--scene",
         Tape => "--tape",
         TapeInput => "--tape-input",
         TapeMs => "--tape-ms",
@@ -196,7 +197,7 @@ pub enum Mode {
     Film(FilmRequest),
 }
 
-/// The files `--png FILE [--tree FILE] [--poses STEM] [--tape FILE]` asks for.
+/// The files `--png FILE [--tree FILE] [--scene FILE] [--poses STEM] [--tape FILE]` asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picture {
     pub png: PathBuf,
@@ -204,6 +205,8 @@ pub struct Picture {
     pub tree: Option<PathBuf>,
     /// The numbers of the pictured frame (`stats.json`): commands, solved and placed nodes, diagnostics.
     pub stats: Option<PathBuf>,
+    /// The display list of the pictured frame with its pictures, for `just replay`.
+    pub scene: Option<PathBuf>,
     /// `<stem>.png` and `<stem>.json`: every interactive node hovered, pressed and focused (the protocol's `poses`).
     pub poses: Option<PathBuf>,
     pub tape: Option<TapeRequest>,
@@ -215,6 +218,7 @@ impl From<&str> for Picture {
             png: PathBuf::from(png),
             tree: None,
             stats: None,
+            scene: None,
             poses: None,
             tape: None,
         }
@@ -245,6 +249,7 @@ pub struct Common {
     /// Where `--png` also writes the tree of the pictured frame (`tree.json`).
     pub tree: Option<PathBuf>,
     pub stats: Option<PathBuf>,
+    pub scene: Option<PathBuf>,
     pub poses: Option<PathBuf>,
     pub tape: Option<PathBuf>,
     pub tape_input: Option<String>,
@@ -278,6 +283,7 @@ impl Common {
             Flag::Png => self.png = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Tree => self.tree = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Stats => self.stats = Some(PathBuf::from(value(arg, rest)?)),
+            Flag::Scene => self.scene = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Poses => self.poses = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Tape => self.tape = Some(PathBuf::from(value(arg, rest)?)),
             Flag::TapeInput => self.tape_input = Some(value(arg, rest)?),
@@ -321,6 +327,7 @@ impl Common {
         let extras = [
             ("--tree", self.tree.is_some()),
             ("--stats", self.stats.is_some()),
+            ("--scene", self.scene.is_some()),
             ("--poses", self.poses.is_some()),
             ("--tape", self.tape.is_some()),
         ];
@@ -362,6 +369,7 @@ impl Common {
                 png: path.clone(),
                 tree: self.tree.clone(),
                 stats: self.stats.clone(),
+                scene: self.scene.clone(),
                 poses: self.poses.clone(),
                 tape: self.tape_request()?,
             })),
@@ -429,6 +437,9 @@ pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<Str
     }
     if let Some(path) = &picture.stats {
         std::fs::write(path, json_text(&harness.stats()?)?)?;
+    }
+    if let Some(path) = &picture.scene {
+        harness.save_scene(path)?;
     }
     motion_extras(harness, picture.poses.as_deref(), picture.tape.as_ref())?;
     Ok(format!("wrote {}", picture.png.display()))

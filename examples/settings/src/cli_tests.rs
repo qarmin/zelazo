@@ -35,6 +35,7 @@ fn the_common_command_lines_parse() {
             png: Some("a.png".into()),
             tree: None,
             stats: None,
+            scene: None,
             poses: None,
             tape: None
         }
@@ -67,6 +68,7 @@ fn unknown_screens_are_reported() {
             png: None,
             tree: None,
             stats: None,
+            scene: None,
             poses: None,
             tape: None,
         })

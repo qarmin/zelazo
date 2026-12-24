@@ -6,6 +6,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use zelazo_app::App;
 use zelazo_ir::{Diagnostics, NodeKey, Severity};
+use zelazo_raster_cpu::SavedScene;
 use zelazo_theme::Theme;
 
 use crate::{
@@ -341,5 +342,21 @@ impl HarnessCore {
 
     pub fn save_png(&mut self, path: &Path) -> Result<(), HarnessError> {
         Ok(self.frame()?.save_png(path)?)
+    }
+
+    /// The current frame's display list with the pictures it draws, to draw it again with any renderer.
+    pub fn saved_scene(&mut self) -> Result<SavedScene, HarnessError> {
+        let size = self.window();
+        let (list, background, assets) = self.paint_input()?;
+        Ok(SavedScene::new(list, assets, size, background))
+    }
+
+    /// `saved_scene` as a file for the `replay` tool (`just replay`).
+    pub fn save_scene(&mut self, path: &Path) -> Result<(), HarnessError> {
+        let text = self.saved_scene()?.to_json()?;
+        std::fs::write(path, text).map_err(|error| HarnessError::Write {
+            path: path.to_path_buf(),
+            reason: error.to_string(),
+        })
     }
 }

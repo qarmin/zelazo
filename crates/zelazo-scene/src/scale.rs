@@ -84,6 +84,41 @@ impl DisplayList {
     }
 }
 
+impl DisplayList {
+    /// The same drawing `x` pixels further right and `y` further down; by whole pixels it paints the same pixels.
+    #[must_use]
+    pub fn moved(&self, x: f32, y: f32) -> Self {
+        Self {
+            commands: moved_commands(&self.commands, Similarity { scale: 1.0, x, y }),
+        }
+    }
+}
+
+fn moved_commands(commands: &[Arc<Command>], by: Similarity) -> Vec<Arc<Command>> {
+    let moved = commands.iter().map(|command| {
+        let op = match &command.op {
+            Op::Turned {
+                angle,
+                center,
+                commands,
+                ..
+            } => {
+                let (commands, center) = (moved_commands(commands, by), by.point(*center));
+                Op::Turned {
+                    rect: crate::turn::turned_rect(&commands, *angle, center),
+                    angle: *angle,
+                    center,
+                    commands,
+                }
+            }
+            op => op.transformed(by),
+        };
+        let clip = command.clip.map(|clip| by.rect(clip));
+        Arc::new(Command::new(command.key.clone(), command.part, clip, op).rounded_clip(command.clip_radii))
+    });
+    moved.collect()
+}
+
 fn scaled_commands(commands: &[Arc<Command>], factor: f32) -> Vec<Arc<Command>> {
     commands.iter().map(|command| scaled_command(command, factor)).collect()
 }
@@ -205,6 +240,41 @@ mod tests {
         );
         assert_eq!(scaled.family, typography.family);
         assert_eq!(list.scaled(1.0), list);
+    }
+
+    #[test]
+    fn a_moved_list_draws_everything_a_whole_step_away_and_turns_about_the_moved_center() {
+        let fill = |x| {
+            let op = Op::Fill {
+                rect: Rect::new(x, 5.0, 20.0, 10.0),
+                radii: crate::Radii::ZERO,
+                color: Color::rgb(1, 2, 3),
+            };
+            Command::new(NodeKey::new("n"), Part::Fill, Some(Rect::new(0.0, 0.0, 50.0, 50.0)), op)
+        };
+        let inside = vec![Arc::new(fill(10.0))];
+        let center = [20.0, 10.0];
+        let turned = Op::Turned {
+            rect: crate::turn::turned_rect(&inside, 90.0, center),
+            angle: 90.0,
+            center,
+            commands: inside,
+        };
+        let before = turned.rect();
+        let list: DisplayList = [fill(3.5), Command::new(NodeKey::new("t"), Part::Content, None, turned)]
+            .into_iter()
+            .collect();
+        let moved = list.moved(7.0, -2.0);
+        assert_eq!(moved.commands[0].op.rect(), Rect::new(10.5, 3.0, 20.0, 10.0));
+        assert_eq!(moved.commands[0].clip, Some(Rect::new(7.0, -2.0, 50.0, 50.0)));
+        let Op::Turned { rect, center, .. } = &moved.commands[1].op else {
+            panic!("a turned layer")
+        };
+        assert_eq!(*center, [27.0, 8.0]);
+        assert_eq!(
+            *rect,
+            Rect::new(before.x + 7.0, before.y - 2.0, before.width, before.height)
+        );
     }
 
     #[test]

@@ -5144,6 +5144,7 @@ version = "0.1.0"
 dependencies = [
  "zelazo-app",
  "zelazo-behavior",
+ "zelazo-gpu",
  "zelazo-ir",
  "zelazo-protocol",
  "zelazo-raster-cpu",
@@ -5304,6 +5305,7 @@ dependencies = [
  "zelazo-raster-cpu",
  "zelazo-scene",
  "zelazo-test",
+ "zelazo-text",
  "zelazo-theme",
  "zelazo-widgets",
 ]
@@ -5312,9 +5314,12 @@ dependencies = [
 name = "zelazo-raster-cpu"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "fearless_simd",
  "imagia",
  "rustc-hash 2.1.5",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "vello_cpu",
  "zelazo-ir",

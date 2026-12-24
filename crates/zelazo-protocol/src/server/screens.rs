@@ -73,6 +73,9 @@ impl<A: App> Server<A> {
                 }
             }
         };
+        if let Some(path) = &params.scene {
+            self.harness.save_scene(path.as_ref())?;
+        }
         let png = picture.to_png().map_err(zelazo_test::HarnessError::from)?;
         let data_base64 = match &params.path {
             Some(path) => {

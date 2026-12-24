@@ -43,6 +43,10 @@ raw-window-handle = { version = "0.6.2", optional = true }
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 libc = "0.2.192"
 
+[[example]]
+name = "replay"
+required-features = ["wgpu"]
+
 [[test]]
 name = "lines"
 required-features = ["wgpu"]

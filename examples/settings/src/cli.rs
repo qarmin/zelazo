@@ -82,6 +82,7 @@ pub enum Command {
         png: Option<PathBuf>,
         tree: Option<PathBuf>,
         stats: Option<PathBuf>,
+        scene: Option<PathBuf>,
         poses: Option<PathBuf>,
         tape: Option<TapeRequest>,
     },
@@ -89,7 +90,7 @@ pub enum Command {
 
 pub const USAGE: &str = "usage:
   settings --list
-  settings --screen <screen>__<state> [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH] [--scale S] [--png FILE] [--tree FILE] [--stats FILE] [--poses STEM] [--tape FILE [--tape-input JSON] [--tape-ms N]]
+  settings --screen <screen>__<state> [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH] [--scale S] [--png FILE] [--tree FILE] [--stats FILE] [--scene FILE] [--poses STEM] [--tape FILE [--tape-input JSON] [--tape-ms N]]
   settings ... [--latency MS] [--fail-rate 0..1]    delay and share of errors of the save service, for every mode below
   settings --capture-all DIR [--window WxH] [--scale S]    every state in every theme, also at S pixels a unit
   settings --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]... [--explore-only KEY]... [--screen <screen>__<state>] [--theme NAME] [--window WxH]
@@ -161,11 +162,12 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
             ));
         }
     };
-    let (window, png, tree, stats, poses) = (
+    let (window, png, tree, stats, scene, poses) = (
         common.size.unwrap_or(WINDOW),
         common.png,
         common.tree,
         common.stats,
+        common.scene,
         common.poses,
     );
     let serve = match (common.serve, common.control) {
@@ -182,6 +184,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
         || png.is_some()
         || tree.is_some()
         || stats.is_some()
+        || scene.is_some()
         || poses.is_some()
         || tape.is_some());
     if common.explore.given() {
@@ -242,6 +245,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
             png,
             tree,
             stats,
+            scene,
             poses,
             tape,
         }),
@@ -396,6 +400,7 @@ pub fn run(command: Command) -> Result<String, CliError> {
             png,
             tree,
             stats,
+            scene,
             poses,
             tape,
         } => {
@@ -413,6 +418,16 @@ pub fn run(command: Command) -> Result<String, CliError> {
                 if let Some(path) = path {
                     write(path, bytes)?;
                 }
+            }
+            if let Some(path) = &scene {
+                let mut harness = state_harness(screen, state, Theme::builtin(theme), window)?
+                    .ok_or_else(|| CliError::UnknownScreen(id.clone()))?;
+                harness.set_scale(scale);
+                harness.resize(
+                    (window.0 as f32 * scale).round() as u32,
+                    (window.1 as f32 * scale).round() as u32,
+                );
+                harness.save_scene(path)?;
             }
             if poses.is_some() || tape.is_some() {
                 let harness = state_harness(screen, state, Theme::builtin(theme), window)?

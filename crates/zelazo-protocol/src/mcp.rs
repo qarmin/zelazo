@@ -54,7 +54,7 @@ pub fn tools() -> Vec<Value> {
         tool(
             Method::Screenshot,
             "A PNG of the window, of one node, or of a region",
-            json!({"target": selector_schema(), "region": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}, "path": {"type": "string", "description": "write the PNG to this file and answer with its path only"}, "source": {"type": "string", "enum": ["reference", "window"], "description": "reference (default): the frame of the CPU renderer; window: what the window's renderer drew, read back from the graphics card, with its distance from the reference"}, "overlay": {"type": "boolean", "description": "with source window: the debug overlay (frame times, counters) drawn over the picture"}}),
+            json!({"target": selector_schema(), "region": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}, "path": {"type": "string", "description": "write the PNG to this file and answer with its path only"}, "scene": {"type": "string", "description": "also write the whole frame's display list with its pictures to this file, for the replay tool"}, "source": {"type": "string", "enum": ["reference", "window"], "description": "reference (default): the frame of the CPU renderer; window: what the window's renderer drew, read back from the graphics card, with its distance from the reference"}, "overlay": {"type": "boolean", "description": "with source window: the debug overlay (frame times, counters) drawn over the picture"}}),
         ),
         tool(
             Method::Input,

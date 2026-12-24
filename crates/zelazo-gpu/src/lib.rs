@@ -2,6 +2,7 @@
 //! list on the GPU, `FramePresenter` shows a frame painted by the CPU renderer (one texture, only the damaged regions
 //! uploaded), both on one device. `glow` (module `gl`): the same pair drawn with OpenGL ES 3.0 / OpenGL 3.3 / OpenGL
 //! ES 2.0, for devices whose driver wgpu cannot use. An application that needs one of them builds only that one.
+//! `verify` draws a display list without a window and says whether a renderer draws it right.
 
 #[cfg(feature = "wgpu")]
 mod context;
@@ -20,6 +21,8 @@ mod scene;
 mod stats;
 #[cfg(feature = "wgpu")]
 mod timer;
+#[cfg(any(feature = "wgpu", feature = "glow"))]
+pub mod verify;
 
 #[cfg(feature = "wgpu")]
 pub use context::{Gpu, SOFTWARE_VARIABLE, window_plan};
