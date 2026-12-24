@@ -40,6 +40,7 @@ mod covered;
 mod cursor;
 mod dashed_border;
 mod date_picker;
+mod date_picker_days;
 mod deep_stack;
 mod design_lint;
 mod diagnostics;
