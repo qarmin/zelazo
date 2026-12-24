@@ -297,3 +297,14 @@ fn in_a_dialog_the_list_lies_over_the_rows_below_and_the_first_escape_closes_onl
     assert!(h.app().closed, "with the list closed it is the dialog's");
     h.assert_clean();
 }
+
+#[test]
+fn an_option_typed_in_full_is_taken_before_a_longer_one_that_begins_the_same() {
+    for leave in [Key::Enter, Key::Tab] {
+        let mut h = form(ComboOptions::new(["Apple pie", "Apple"]).only_options());
+        h.click("city").unwrap();
+        typed(&mut h, "Apple");
+        h.key(leave).unwrap();
+        assert_eq!(h.app().city.text(), "Apple", "{leave:?}");
+    }
+}

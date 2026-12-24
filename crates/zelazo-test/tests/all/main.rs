@@ -168,6 +168,7 @@ mod snackbar;
 mod spin;
 mod spin_box;
 mod split;
+mod stepper_names;
 mod steps;
 mod subtree_theme;
 mod system_theme;

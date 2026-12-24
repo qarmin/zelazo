@@ -85,7 +85,7 @@ pub fn pie_chart<Msg>(cx: &ViewCx, key: &str, name: &str, slices: &[Slice], size
             Element::new(probe, Role::Group)
                 .named(format!("{name} values"))
                 .layout(absolute(0.0, 0.0, size, size))
-                .on_event(Handler::Map(Arc::new(|_| None)), EventKind::PointerDown)
+                .on_event(Handler::Map(Arc::new(|_| None)), EventKind::Hover)
                 .keeps_focus(),
         );
     let legend = Element::container(NodeKey::joined(key, "-legend"))

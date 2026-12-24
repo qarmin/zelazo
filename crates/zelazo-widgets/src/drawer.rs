@@ -79,7 +79,7 @@ impl DrawerState {
                 self.dragging = true;
                 // Towards the other state is positive in both: closing an open one moves it outwards.
                 let step = if self.open { -inwards } else { inwards };
-                self.offset = (self.offset + step).clamp(0.0, self.width);
+                self.offset = (self.offset + step).clamp(0.0, self.width.max(0.0));
             }
             DrawerInput::Released => {
                 let turned = self.dragging && self.offset >= self.width * SWIPE;

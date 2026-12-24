@@ -80,10 +80,11 @@ pub fn dialog_with_width<Msg>(
         .child(card)
 }
 
-/// The parts of a dialog under its title: all but the last (or the only one) in a box that scrolls when the window is
+/// The parts of a dialog under its title: all but the last (or the only one, or a last one that scrolls) in a box that scrolls when the window is
 /// too low for them, unless one of them gives way by itself.
 fn fitted_body<Msg>(cx: &ViewCx, key: &str, mut parts: Vec<Element<Msg>>) -> Vec<Element<Msg>> {
-    let foot = if parts.len() > 1 { parts.pop() } else { None };
+    let has_foot = parts.len() > 1 && !parts.last().is_some_and(|part| gives_way(&part.node().layout));
+    let foot = if has_foot { parts.pop() } else { None };
     if parts.iter().any(|part| gives_way(&part.node().layout)) {
         let fit = |part: Element<Msg>| {
             if gives_way(&part.node().layout) {

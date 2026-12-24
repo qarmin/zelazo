@@ -9,6 +9,7 @@ struct Form {
     rows: usize,
     /// The only part of the dialog is one that scrolls by itself.
     own_list: bool,
+    buttons: bool,
 }
 
 impl App for Form {
@@ -31,7 +32,11 @@ impl App for Form {
         } else {
             rows.collect()
         };
-        body.push(dialog_buttons(cx, "form", None, [(DialogButton::Ok, ())]));
+        if self.buttons {
+            body.push(dialog_buttons(cx, "form", None, [(DialogButton::Ok, ())]));
+        } else {
+            body.insert(0, heading("intro", "Rows"));
+        }
         Element::container("root")
             .child(heading("page", "Page"))
             .child(dialog(cx, "form", "Columns", body))
@@ -41,7 +46,12 @@ impl App for Form {
 const WIDTH: u32 = 900;
 
 fn form(rows: usize, own_list: bool, height: u32) -> Harness<Form> {
-    Harness::new(Form { rows, own_list }).size(WIDTH, height)
+    Harness::new(Form {
+        rows,
+        own_list,
+        buttons: true,
+    })
+    .size(WIDTH, height)
 }
 
 #[test]
@@ -145,4 +155,17 @@ fn a_part_that_gives_way_scrolls_under_the_tabs_that_stay() {
         assert!(h.rect("row-19").unwrap().bottom() <= list.bottom() + 1.0);
         h.assert_clean();
     }
+}
+
+#[test]
+fn a_list_that_ends_a_dialog_without_buttons_scrolls_inside_the_window() {
+    let mut h = Harness::new(Form {
+        rows: 60,
+        own_list: true,
+        buttons: false,
+    })
+    .size(WIDTH, 300);
+    assert!(h.rect("list").unwrap().bottom() <= 300.0);
+    h.scroll("list", 0.0, 10_000.0).unwrap();
+    assert!(h.rect("row-59").unwrap().bottom() <= 300.0);
 }

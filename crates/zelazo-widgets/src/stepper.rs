@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, EventKind, Justify, LayoutStyle, NodeKey, Polyline, Position, Role, State, Style,
+    Align, Cursor, Dimension, EventKind, Justify, LayoutStyle, NodeKey, Polyline, Position, Role, Size, State, Style,
     tokens::{color, radius, typography},
 };
 
@@ -86,6 +86,11 @@ fn row<Msg: 'static>(
         .layout(LayoutStyle {
             direction: cx.row_direction(),
             align_items: Align::Center,
+            // As wide as its place, not as its content: how much room the names have is read from it.
+            size: Size {
+                width: Dimension::Percent(100.0),
+                height: Dimension::Auto,
+            },
             gap: cx.space(Space::Sm),
             ..LayoutStyle::default()
         })

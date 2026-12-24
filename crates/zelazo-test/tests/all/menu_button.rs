@@ -133,3 +133,12 @@ fn near_the_bottom_of_a_small_window_the_menu_stays_in_it() {
     assert!(menu.y >= 0.0 && menu.bottom() <= 120.0, "{menu:?}");
     assert!(menu.x >= 0.0 && menu.right() <= 260.0, "{menu:?}");
 }
+
+#[test]
+fn the_action_of_a_split_button_closes_its_open_menu() {
+    let mut h = window();
+    h.click("save-button").unwrap();
+    assert!(h.app().save.open);
+    h.click("save-action").unwrap();
+    assert_eq!((h.app().saved, h.app().save.open), (1, false));
+}

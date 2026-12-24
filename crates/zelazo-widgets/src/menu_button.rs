@@ -155,6 +155,12 @@ impl MenuButton<'_> {
             .disabled(self.disabled)
             .on_press(action)
             .access_key(self.access_key);
+        let action = if self.shows_menu() {
+            let close = on_input(MenuButtonInput::Close);
+            action.on_pointer_down(move |_| close.clone())
+        } else {
+            action
+        };
         let arrow = button(self.cx, self.trigger_key(), menu_name)
             .kind(self.kind)
             .disabled(self.disabled)

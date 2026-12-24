@@ -220,7 +220,10 @@ impl ComboState {
 
     pub(crate) fn marked_in(&self, shown: &[usize], options: &ComboOptions) -> Option<usize> {
         let first_match = (options.only_options && self.filtering && !self.text.trim().is_empty())
-            .then(|| shown.first().copied())
+            .then(|| {
+                let typed_out = options.exact(&self.text).filter(|index| shown.contains(index));
+                typed_out.or_else(|| shown.first().copied())
+            })
             .flatten();
         self.marked.filter(|index| shown.contains(index)).or(first_match)
     }
