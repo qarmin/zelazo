@@ -8,6 +8,7 @@ mod plan;
 mod report;
 mod rules;
 mod shrink;
+mod stuck;
 mod suspect;
 mod tour;
 
@@ -24,6 +25,7 @@ pub use plan::Explore;
 pub use report::{Evidence, ExploreReport, Step};
 pub use rules::{Problem, Rule};
 pub use shrink::{Shrunk, shrink, shrink_checked};
+use stuck::StuckValues;
 use web_time::Instant;
 use zelazo_app::App;
 use zelazo_ir::{Code, NodeKey};
@@ -97,6 +99,7 @@ impl<A: App> Harness<A> {
         let mut chooser = Chooser::default();
         let mut screens = HashSet::new();
         let mut presses: HashMap<NodeKey, Presses> = HashMap::new();
+        let mut stuck = StuckValues::default();
         let mut tree = self.tree()?;
         let mut found = self.judge(None, &tree, &mut check)?;
         found.extend(refusal(plan, &tree));
@@ -145,6 +148,13 @@ impl<A: App> Harness<A> {
             }
             let after_choices = choose::choices(&after, &self.scope(plan, &after));
             chooser.learn(!screens.contains(&choose::screen_of(&after_choices)));
+            let taken = match &action {
+                Action::Click { .. } => matches!(done, Done::Message),
+                _ => !matches!(done, Done::Refused(_)),
+            };
+            if taken {
+                stuck.note(&action, &tree, &after);
+            }
             if let Action::Click { key } = &action {
                 let presses = presses.entry(key.clone()).or_default();
                 match &done {
@@ -191,6 +201,7 @@ impl<A: App> Harness<A> {
             .filter_map(|(key, presses)| presses.problem(hits.get(&key).is_some_and(|&hits| hits > 0), key))
             .collect();
         run.add(useless, || Ok(Evidence::default()))?;
+        run.add(stuck.problems(&tree), || Ok(Evidence::default()))?;
         run.report.screens = screens.len();
         Ok(run.report)
     }

@@ -19,6 +19,9 @@ pub enum Rule {
     DeadControl,
     /// A control on screen that no press ever reached, since something always lay over it.
     UnreachableControl,
+    /// A check box, switch, radio button, slider or text field that sent its messages and never showed another value,
+    /// while nothing else on screen changed either: `update` does not store what it is told.
+    StuckValue,
     /// The application's own check over its state.
     App,
     /// Neither Tab, Shift+Tab nor Escape and Tab move the focus away from this control: a keyboard trap.
@@ -37,7 +40,7 @@ impl Rule {
     pub fn is_warning(self) -> bool {
         matches!(
             self,
-            Self::DeadControl | Self::UnreachableControl | Self::UnmarkedDestructive | Self::Design
+            Self::DeadControl | Self::UnreachableControl | Self::StuckValue | Self::UnmarkedDestructive | Self::Design
         )
     }
 }
