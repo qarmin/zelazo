@@ -152,6 +152,17 @@ impl EventKinds {
             != 0
     }
 
+    /// Whether the node is a place for the keyboard focus by what it hears: as `interactive`, without what only follows
+    /// the pointer over all that is in the node, or around it (a row that shows its buttons under the pointer, a popup
+    /// that a press beside it closes).
+    pub const fn takes_focus(self) -> bool {
+        let followed = EventKind::Hover.bit()
+            | EventKind::PressOutside.bit()
+            | EventKind::MiddlePress.bit()
+            | EventKind::NavPress.bit();
+        Self(self.0 & !followed).interactive()
+    }
+
     /// Whether the pointer over the node lights it (the `-hover` and `-pressed` colors): only a node that a click or a
     /// value change answers does. A background that merely takes a drag, a pointer-down, a drop or a hover (a window's
     /// title bar, a canvas, a panel) stays as it is, and so does a list the pointer merely crosses.

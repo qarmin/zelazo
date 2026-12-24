@@ -96,6 +96,7 @@ impl State {
                 y: drag.y,
                 started: drag.started,
             })
+            .keeps_focus()
             .with_children(lines);
         column(
             cx,

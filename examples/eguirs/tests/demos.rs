@@ -539,3 +539,21 @@ fn hovering_a_text_area_or_an_editor_changes_nothing_and_a_field_changes_only_it
     };
     assert_eq!(fill(&before), fill(&after), "but not its fill");
 }
+
+#[test]
+fn every_tab_stop_of_every_demo_hears_the_keyboard() {
+    let mut deaf = std::collections::BTreeSet::new();
+    for demo in Demo::ALL {
+        let mut h = harness(Builtin::Dark);
+        if !h.app().is_open(demo) {
+            h.send(Msg::Toggle(demo));
+        }
+        let tree = h.tree().unwrap();
+        deaf.extend(
+            tree.deaf_tab_stops()
+                .into_iter()
+                .map(|node| format!("{} {:?}", node.key, node.listens)),
+        );
+    }
+    assert!(deaf.is_empty(), "{deaf:#?}");
+}

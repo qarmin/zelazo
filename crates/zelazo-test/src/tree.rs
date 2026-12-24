@@ -197,10 +197,11 @@ pub struct Paint {
 }
 
 /// What a node can be used by from the keyboard once it has the focus: a press by Enter or Space, typing, its own
-/// keys.
-const KEYBOARD_EVENTS: [EventKind; 7] = [
+/// keys, the menu key.
+const KEYBOARD_EVENTS: [EventKind; 8] = [
     EventKind::Press,
     EventKind::DoublePress,
+    EventKind::ContextMenu,
     EventKind::Hold,
     EventKind::Change,
     EventKind::Submit,

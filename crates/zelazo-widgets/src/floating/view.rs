@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Position, Role, Size, Style,
     TextOverflow,
     tokens::{color, elevation, radius, typography},
 };
 
-use super::state::{End, FloatingWindow, FloatingWindows, MIN_BODY, TITLE_HEIGHT, WindowEdge, WindowInput};
+use super::state::{
+    End, FloatingWindow, FloatingWindows, MIN_BODY, TITLE_HEIGHT, WindowDrag, WindowEdge, WindowInput, WindowOptions,
+};
 use crate::{
     direction::onward,
     icons::{Glyph, glyph},
@@ -20,12 +22,14 @@ const EDGE: f32 = 5.0;
 const CORNER: f32 = 14.0;
 /// Smaller than the corners below, because the buttons of the title stand right beside it.
 const TITLE_CORNER: f32 = 8.0;
+/// How far an arrow key moves a window or its edge.
+const KEY_STEP: f32 = 16.0;
 
 type OnInput<Msg> = Arc<dyn Fn(WindowInput) -> Msg + Send + Sync>;
 
 /// The layer of the windows, `area` big: place it where they float, over what is behind them; a window moved past its
-/// edge is cut there. `title` and `content`
-/// give each open window's title and body by its key.
+/// edge is cut there. `title` and `content` give each open window's title and body by its key. With the focus on a title
+/// bar the arrows move its window, and with Shift the right and bottom edge (those an anchor leaves free).
 pub fn floating_windows<Msg: 'static>(
     cx: &ViewCx,
     key: &str,
@@ -102,7 +106,8 @@ impl<Msg: 'static> WindowView<'_, Msg> {
             .with_children(options.title_bar.then(|| self.title_bar()))
             .with_children((!window.collapsed).then(|| self.body(body)))
             .with_children(self.handles())
-            .on_pointer_down(self.raises());
+            .on_pointer_down(self.raises())
+            .keeps_focus();
         if options.title_bar || !self.is_movable() {
             card
         } else {
@@ -135,6 +140,15 @@ impl<Msg: 'static> WindowView<'_, Msg> {
 
     fn is_movable(&self) -> bool {
         self.window.options.movable && self.window.options.anchor.is_none()
+    }
+
+    fn is_resizable(&self) -> bool {
+        self.window.options.resizable && !self.window.collapsed
+    }
+
+    fn laid_height(&self) -> f32 {
+        let laid = self.cx.size(&self.card);
+        laid.map_or(TITLE_HEIGHT + MIN_BODY, |laid| laid.height)
     }
 
     fn raises(&self) -> impl Fn(zelazo_app::PointerPress) -> Msg + Send + Sync + 'static {
@@ -202,10 +216,43 @@ impl<Msg: 'static> WindowView<'_, Msg> {
             .child(label)
             .with_children(close)
             .on_pointer_down(self.raises());
-        if self.is_movable() {
+        let bar = if self.is_movable() {
             bar.on_drag(self.moves())
         } else {
             bar
+        };
+        if self.is_movable() || self.is_resizable() {
+            bar.on_key(self.keys())
+        } else {
+            bar.keeps_focus()
+        }
+    }
+
+    /// The arrows on the title bar.
+    fn keys(&self) -> impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static {
+        let (key, area, on_input) = (self.window.key.clone(), self.area, Arc::clone(self.on_input));
+        let (movable, options) = (self.is_movable(), self.window.options);
+        let height = self.is_resizable().then(|| self.laid_height());
+        move |pressed, modifiers| {
+            let (dx, dy) = arrow(pressed)?;
+            let key = key.clone();
+            let step = WindowDrag {
+                dx: dx * KEY_STEP,
+                dy: dy * KEY_STEP,
+                started: true,
+            };
+            let input = match height {
+                Some(height) if modifiers == Modifiers::SHIFT => WindowInput::Resize {
+                    key,
+                    edge: edge_along(options, dx != 0.0)?,
+                    step,
+                    height,
+                    area,
+                },
+                _ if movable && modifiers == Modifiers::NONE => WindowInput::Move { key, step, area },
+                _ => return None,
+            };
+            Some(on_input(input))
         }
     }
 
@@ -252,17 +299,13 @@ impl<Msg: 'static> WindowView<'_, Msg> {
 
     /// The edges and corners that resize the window, the corners last, so they win where they overlap an edge.
     fn handles(&self) -> Vec<Element<Msg>> {
-        let options = self.window.options;
-        if !options.resizable || self.window.collapsed {
+        if !self.is_resizable() {
             return Vec::new();
         }
-        let height = self
-            .cx
-            .size(&self.card)
-            .map_or(TITLE_HEIGHT + MIN_BODY, |laid| laid.height);
+        let height = self.laid_height();
         WindowEdge::ALL
             .iter()
-            .filter(|edge| edge.is_free(options.anchor))
+            .filter(|edge| edge.is_free(self.window.options.anchor))
             .map(|edge| self.handle(*edge, height))
             .collect()
     }
@@ -287,7 +330,29 @@ impl<Msg: 'static> WindowView<'_, Msg> {
                     area,
                 })
             })
+            .keeps_focus()
     }
+}
+
+/// Which way an arrow key points.
+fn arrow(key: Key) -> Option<(f32, f32)> {
+    Some(match key {
+        Key::Left => (-1.0, 0.0),
+        Key::Right => (1.0, 0.0),
+        Key::Up => (0.0, -1.0),
+        Key::Down => (0.0, 1.0),
+        _ => return None,
+    })
+}
+
+/// The edge the keys move across or along the area: the far one, or the near one where an anchor holds that.
+fn edge_along(options: WindowOptions, across: bool) -> Option<WindowEdge> {
+    let edges = if across {
+        [WindowEdge::Right, WindowEdge::Left]
+    } else {
+        [WindowEdge::Bottom, WindowEdge::Top]
+    };
+    edges.into_iter().find(|edge| edge.is_free(options.anchor))
 }
 
 /// A strip along the edge, or a square in the corner.

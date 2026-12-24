@@ -69,6 +69,7 @@ mod files;
 mod first_caret;
 mod fitting;
 mod flick;
+mod floating_windows;
 mod focus_fixup;
 mod focus_on_press;
 mod focus_on_show;

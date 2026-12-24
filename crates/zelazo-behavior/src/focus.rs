@@ -25,13 +25,13 @@ fn takes_focus_by_role(role: Role) -> bool {
     // A tree item is not here: the tree takes focus as a whole and moves its selection with the keys, as a list does.
 }
 
-/// A node can hold keyboard focus when it is enabled and either has an interactive role or listens for events,
-/// unless it leaves the focus where it is (`Node::keeps_focus`).
+/// A node can hold keyboard focus when it is enabled and either has an interactive role or listens for events of its
+/// own (`EventKinds::takes_focus`), unless it leaves the focus where it is (`Node::keeps_focus`).
 pub fn is_focusable(node: &Node) -> bool {
     !node.state.disabled
         && !node.keeps_focus
         && node.layout.display != Display::Hidden
-        && (takes_focus_by_role(node.role) || node.listens.interactive())
+        && (takes_focus_by_role(node.role) || node.listens.takes_focus())
 }
 
 /// Focusable nodes in document order. A hidden subtree is skipped. While a modal is open, only its subtree counts:
@@ -136,6 +136,9 @@ mod tests {
             }),
             Node::text("label", "not focusable"),
             Node::container("clickable").listening(EventKind::Press),
+            Node::container("lit").listening(EventKind::Hover),
+            Node::container("popup").listening(EventKind::PressOutside),
+            Node::container("scrolled").listening(EventKind::Scroll),
             Node::container("group").with_children([Node::new("name", Role::TextInput), button("b")]),
             Node::container("hidden")
                 .layout(zelazo_ir::LayoutStyle {

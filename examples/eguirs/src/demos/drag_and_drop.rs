@@ -102,6 +102,7 @@ impl State {
                         x: drop.x,
                         y: drop.y,
                     })
+                    .keeps_focus()
                     .child(label(&format!("dd-text-{col}-{row}"), item.clone()))
             });
             let end = (self.target == Some((col, items.len()))).then(|| muted(&format!("dd-end-{col}"), "insert here"));
