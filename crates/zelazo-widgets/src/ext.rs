@@ -25,10 +25,7 @@ impl<Msg: 'static> ElementExt<Msg> for Element<Msg> {
 
     fn shown_as(self, shown: Shown) -> Self {
         fn pose(node: &mut Node, shown: Shown) {
-            let boxes = node
-                .forward_focus
-                .as_deref()
-                .is_some_and(|target| node.find(target).is_some());
+            let boxes = node.forward_focus().is_some_and(|target| node.find(target).is_some());
             let posed = boxes
                 || match shown {
                     Shown::Focused => zelazo_behavior::is_focusable(node),

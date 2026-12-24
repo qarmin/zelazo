@@ -41,6 +41,10 @@ impl Assets for HarnessAssets {
         self.assets.canvas(source)
     }
 
+    fn is_mask(&self, source: &str) -> bool {
+        self.assets.is_mask(source)
+    }
+
     fn scaled_source(&self, source: &str, factor: f32) -> Option<String> {
         self.assets.scaled_source(source, factor)
     }

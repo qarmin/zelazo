@@ -54,8 +54,43 @@ fn texts() -> Vec<String> {
     ]
 }
 
+/// Every text, wrapped and not, as a test of its own: in one test they take most of the time of the whole suite.
+macro_rules! draws_and_takes_every_key_and_press {
+    ($($name:ident: $index:literal),* $(,)?) => {
+        const TESTED: &[usize] = &[$($index),*];
+
+        $(mod $name {
+            #[test]
+            fn unwrapped() {
+                super::take_every_key_and_press($index, false);
+            }
+
+            #[test]
+            fn wrapped() {
+                super::take_every_key_and_press($index, true);
+            }
+        })*
+    };
+}
+
+draws_and_takes_every_key_and_press! {
+    nothing: 0,
+    empty_lines: 1,
+    one_long_word: 2,
+    many_tabs: 3,
+    a_long_line_of_two_directions: 4,
+    lines_of_two_directions: 5,
+    joined_marks: 6,
+    odd_line_ends: 7,
+    letters_without_spaces: 8,
+}
+
 #[test]
-fn odd_texts_in_odd_editors_draw_and_take_every_key_and_press() {
+fn every_odd_text_has_its_tests() {
+    assert!(TESTED.iter().copied().eq(0..texts().len()));
+}
+
+fn take_every_key_and_press(index: usize, wrap: bool) {
     let keys = [
         Key::End,
         Key::Right,
@@ -66,48 +101,45 @@ fn odd_texts_in_odd_editors_draw_and_take_every_key_and_press() {
         Key::Home,
         Key::PageUp,
     ];
-    for (index, text) in texts().into_iter().enumerate() {
-        for wrap in [false, true] {
-            for (size, height, tab_width) in [((20, 20), 0.0, 1), ((60, 80), 60.0, 0), ((480, 240), 180.0, 200)] {
-                let case = format!("text {index}, wrap {wrap}, {size:?}");
-                let mut editor = Editor::new(&text);
-                editor.set_selections(Selections::single(Selection::caret(0)));
-                let app = Odd {
-                    editor,
-                    reveal: 0,
-                    wrap,
-                    tab_width,
-                    height,
-                };
-                let allowed = [Code::MissingGlyph, Code::ContentOverflows];
-                let mut h = allowed
-                    .into_iter()
-                    .fold(Harness::new(app).size(size.0, size.1).scale(1.25), Harness::allow);
-                h.focus("ed").unwrap();
-                for modifiers in [Modifiers::NONE, Modifiers::SHIFT, Modifiers::CTRL] {
-                    for key in keys {
-                        h.press_key(key, modifiers).unwrap();
-                        let tree = h.tree().unwrap();
-                        for node in &tree.nodes {
-                            let rect = node.rect;
-                            let sides = [rect.x, rect.y, rect.width, rect.height];
-                            assert!(
-                                sides.iter().all(|side| side.is_finite()) && rect.width >= 0.0 && rect.height >= 0.0,
-                                "{case}, {key:?}: {} {rect:?}",
-                                node.key
-                            );
-                        }
-                    }
+    let text = texts().swap_remove(index);
+    for (size, height, tab_width) in [((20, 20), 0.0, 1), ((60, 80), 60.0, 0), ((480, 240), 180.0, 200)] {
+        let case = format!("text {index}, wrap {wrap}, {size:?}");
+        let mut editor = Editor::new(&text);
+        editor.set_selections(Selections::single(Selection::caret(0)));
+        let app = Odd {
+            editor,
+            reveal: 0,
+            wrap,
+            tab_width,
+            height,
+        };
+        let allowed = [Code::MissingGlyph, Code::ContentOverflows];
+        let mut h = allowed
+            .into_iter()
+            .fold(Harness::new(app).size(size.0, size.1).scale(1.25), Harness::allow);
+        h.focus("ed").expect("the editor");
+        for modifiers in [Modifiers::NONE, Modifiers::SHIFT, Modifiers::CTRL] {
+            for key in keys {
+                h.press_key(key, modifiers).expect("a key");
+                let tree = h.tree().expect("a tree");
+                for node in &tree.nodes {
+                    let rect = node.rect;
+                    let sides = [rect.x, rect.y, rect.width, rect.height];
+                    assert!(
+                        sides.iter().all(|side| side.is_finite()) && rect.width >= 0.0 && rect.height >= 0.0,
+                        "{case}, {key:?}: {} {rect:?}",
+                        node.key
+                    );
                 }
-                h.press_key(Key::Char('a'), Modifiers::CTRL).unwrap();
-                h.frame().unwrap();
-                h.type_text("ed", "a\u{301}").unwrap();
-                h.frame().unwrap();
-                h.press_key(Key::Char('z'), Modifiers::CTRL).unwrap();
-                h.frame().unwrap();
-                assert_eq!(h.app().editor.text(), Editor::new(&text).text(), "{case}");
-                h.assert_clean();
             }
         }
+        h.press_key(Key::Char('a'), Modifiers::CTRL).expect("a key");
+        h.frame().expect("a frame");
+        h.type_text("ed", "a\u{301}").expect("typed");
+        h.frame().expect("a frame");
+        h.press_key(Key::Char('z'), Modifiers::CTRL).expect("a key");
+        h.frame().expect("a frame");
+        assert_eq!(h.app().editor.text(), Editor::new(&text).text(), "{case}");
+        h.assert_clean();
     }
 }

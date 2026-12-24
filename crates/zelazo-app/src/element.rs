@@ -2,8 +2,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{
-    Code, Cursor, Diagnostic, Diagnostics, EventKind, ImageSource, Layer, LayoutStyle, Node, NodeKey, Polyline, Role,
-    State, Style, TextContent, Token,
+    Code, Cursor, Diagnostic, Diagnostics, EventKind, Focusing, ImageSource, Layer, LayoutStyle, Node, NodeKey,
+    Polyline, Role, State, Style, TextContent, Token,
 };
 
 use crate::{
@@ -309,17 +309,35 @@ impl<Msg> Element<Msg> {
         self
     }
 
-    /// A click on this node focuses `target` instead; see [`Node::forward_focus`].
+    /// A click on this node focuses `target` instead; see [`zelazo_ir::Ties::forward_focus`].
     #[must_use]
     pub fn forward_focus(mut self, target: impl Into<NodeKey>) -> Self {
-        self.node.forward_focus = Some(Box::new(target.into()));
+        self.node.ties.get_or_insert_default().forward_focus = Some(target.into());
         self
     }
 
-    /// A press on this node leaves the keyboard focus where it is; see [`Node::keeps_focus`].
+    /// This node was opened by `owner` and stands elsewhere in the tree: a list or a menu built at the root for a field in
+    /// a popover. A press in it is then no `on_press_outside` of the popover. `owner` is the key in the window, with
+    /// the scope of `ViewCx::scoped` (`ViewCx::key`).
+    #[must_use]
+    pub fn owned_by(mut self, owner: impl Into<NodeKey>) -> Self {
+        self.node.ties.get_or_insert_default().owner = Some(owner.into());
+        self
+    }
+
+    /// A press on this node leaves the keyboard focus where it is, and Tab passes it by; see [`Focusing::Kept`]. A press
+    /// on it counts as one inside of the popup that holds the focused field: [`Self::skipped_by_tab`] only leaves the
+    /// Tab order.
     #[must_use]
     pub fn keeps_focus(mut self) -> Self {
-        self.node.keeps_focus = true;
+        self.node.focusing = Focusing::Kept;
+        self
+    }
+
+    /// Tab passes this node by, and a press focuses it as any other; see [`Focusing::ByPress`].
+    #[must_use]
+    pub fn skipped_by_tab(mut self) -> Self {
+        self.node.focusing = Focusing::ByPress;
         self
     }
 

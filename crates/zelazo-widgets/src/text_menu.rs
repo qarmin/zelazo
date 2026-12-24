@@ -194,7 +194,8 @@ pub fn text_menu_labeled<Msg: Clone + Send + Sync + 'static>(
         )
     };
     // The field may stand in a dialog, whose backdrop covers what is on the popup layer.
-    Some(context_menu_in(cx, key, (target.at, Layer::Modal), items, pick, close))
+    let menu = context_menu_in(cx, key, (target.at, Layer::Modal), items, pick, close);
+    Some(menu.owned_by(target.field.clone()))
 }
 
 impl TextMenuTarget {

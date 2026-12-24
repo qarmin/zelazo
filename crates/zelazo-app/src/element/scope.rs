@@ -17,8 +17,10 @@ fn enter_node(node: &mut Node, scope: &str, kept: &[&MemoMark], depth: usize) {
         return;
     }
     enter(&mut node.key, scope);
-    if let Some(target) = &mut node.forward_focus {
-        enter(target, scope);
+    if let Some(ties) = &mut node.ties {
+        for tied in [&mut ties.forward_focus, &mut ties.owner].into_iter().flatten() {
+            enter(tied, scope);
+        }
     }
     let mut rest = kept;
     for (index, child) in node.children.iter_mut().enumerate() {

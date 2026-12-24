@@ -40,7 +40,7 @@ fn a_closed_box_is_a_field_that_says_it_can_expand() {
     assert_eq!((field.role, field.state.expanded), (Role::TextInput, Some(false)));
     assert!(node(&built, "c-list").is_none());
     let arrow = node(&built, "c-arrow").unwrap();
-    assert!(arrow.keeps_focus && !zelazo_behavior::is_focusable(arrow));
+    assert!(arrow.focusing == zelazo_ir::Focusing::Kept && !zelazo_behavior::is_focusable(arrow));
 }
 
 #[test]

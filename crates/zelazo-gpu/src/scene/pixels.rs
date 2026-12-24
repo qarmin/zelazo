@@ -83,15 +83,35 @@ impl Origin {
 }
 
 /// The level of `pixels` a texture holds when they are drawn at `drawn` pixels: of an image drawn shrunk, the one the
-/// CPU renderer samples it from, else 0 (the pixels themselves).
-pub(crate) fn level_of((kind, sampling): (MediaKind, Sampling), drawn: (f32, f32), pixels: &Pixels) -> u32 {
-    match pixels {
+/// CPU renderer samples it from, else 0 (the pixels themselves). A picture with a side longer than `max_side` takes the
+/// first level a texture can hold, so it is drawn with fewer pixels and not left out.
+pub(crate) fn level_of(
+    (kind, sampling): (MediaKind, Sampling),
+    drawn: (f32, f32),
+    pixels: &Pixels,
+    max_side: u32,
+) -> u32 {
+    let wanted = match pixels {
         Pixels::Image(image) if kind == MediaKind::Image && sampling == Sampling::Linear => {
             image_level((image.width, image.height), drawn)
         }
         Pixels::Video(frame) if sampling == Sampling::Linear => video_level(frame, drawn),
         Pixels::Image(_) | Pixels::Video(_) => 0,
+    };
+    match pixels {
+        Pixels::Image(image) => wanted.max(level_within(image.width.max(image.height), max_side)),
+        Pixels::Video(_) => wanted,
     }
+}
+
+/// How many times a side of `side` pixels is halved, rounding up, to be `max_side` at most.
+const fn level_within(side: u32, max_side: u32) -> u32 {
+    let (mut side, mut level) = (side, 0);
+    while side > max_side && side > 1 {
+        side = side.div_ceil(2);
+        level += 1;
+    }
+    level
 }
 
 /// What a texture is made of: `pixels` of `source`, or the level of an image drawn shrunk the CPU renderer samples it
@@ -101,8 +121,9 @@ pub(crate) fn leveled(
     (kind, source, sampling): (MediaKind, &str, Sampling),
     drawn: (f32, f32),
     pixels: &Pixels,
+    max_side: u32,
 ) -> (u32, Pixels) {
-    let level = level_of((kind, sampling), drawn, pixels);
+    let level = level_of((kind, sampling), drawn, pixels, max_side);
     match pixels {
         Pixels::Image(image) if level > 0 => (level, Pixels::Image(levels.level(source, image, level))),
         _ => (level, pixels.clone()),

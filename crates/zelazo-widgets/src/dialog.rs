@@ -17,7 +17,9 @@ pub const DIALOG_WIDTH: f32 = 340.0;
 /// layer, so it paints above everything, hides what is below it, and keyboard focus cannot leave it by tabbing.
 /// The backdrop is keyed `{key}-backdrop`, the card `{key}` (a node with the `Dialog` role named after the title).
 /// A card higher than the window ends at the window: the title and the last of `body` (the buttons) stay in reach and
-/// what is between them scrolls, in a box keyed `{key}-body`.
+/// what is between them scrolls, in a box keyed `{key}-body`. A part that gives way itself, one that may shrink
+/// (`LayoutStyle::shrink`) and either scrolls or has a `min_size` height of 0, does so instead of that box: a row of tabs
+/// stays above the page of the tab, which scrolls.
 /// What closes it is the application's: `.on_key` on the returned backdrop hears Escape from anything inside it.
 pub fn dialog<Msg>(cx: &ViewCx, key: &str, title: &str, body: impl IntoIterator<Item = Element<Msg>>) -> Element<Msg> {
     dialog_with_width(cx, key, title, DIALOG_WIDTH, body)
@@ -79,11 +81,19 @@ pub fn dialog_with_width<Msg>(
 }
 
 /// The parts of a dialog under its title: all but the last (or the only one) in a box that scrolls when the window is
-/// too low for them. A single part that scrolls by itself needs no box around it.
+/// too low for them, unless one of them gives way by itself.
 fn fitted_body<Msg>(cx: &ViewCx, key: &str, mut parts: Vec<Element<Msg>>) -> Vec<Element<Msg>> {
     let foot = if parts.len() > 1 { parts.pop() } else { None };
-    let scrolls_itself = matches!(parts.as_slice(), [only] if gives_way(&only.node().layout));
-    if !parts.is_empty() && !scrolls_itself {
+    if parts.iter().any(|part| gives_way(&part.node().layout)) {
+        let fit = |part: Element<Msg>| {
+            if gives_way(&part.node().layout) {
+                part
+            } else {
+                kept_whole(part)
+            }
+        };
+        parts = parts.into_iter().map(fit).collect();
+    } else if !parts.is_empty() {
         parts = vec![scrolled(cx, key, parts)];
     }
     parts.extend(foot.map(kept_whole));
@@ -91,7 +101,8 @@ fn fitted_body<Msg>(cx: &ViewCx, key: &str, mut parts: Vec<Element<Msg>>) -> Vec
 }
 
 fn gives_way(layout: &LayoutStyle) -> bool {
-    layout.shrink > 0.0 && matches!(layout.overflow_y, Overflow::Scroll | Overflow::ScrollHidden)
+    let scrolls = matches!(layout.overflow_y, Overflow::Scroll | Overflow::ScrollHidden);
+    layout.shrink > 0.0 && (scrolls || layout.min_size.height == Dimension::Px(0.0))
 }
 
 fn kept_whole<Msg>(part: Element<Msg>) -> Element<Msg> {

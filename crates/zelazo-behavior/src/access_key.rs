@@ -39,7 +39,7 @@ pub fn access_targets(root: &Node, letter: char) -> Vec<&Node> {
 /// Whether the access key of `node` presses it; any other node only gets the focus, so its letter never changes a value
 /// or opens the row a list stands on.
 pub fn is_pressed_by_access_key(node: &Node) -> bool {
-    node.forward_focus.is_none()
+    node.forward_focus().is_none()
         && match node.role {
             Role::Button
             | Role::Link

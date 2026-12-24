@@ -364,10 +364,7 @@ impl Frame<'_> {
     fn repaint_boxes_of(&mut self, target: &NodeLayout) {
         let mut above = target.parent;
         while let Some(index) = above {
-            let forwards = self
-                .sources
-                .get(index)
-                .and_then(|source| source.forward_focus.as_deref());
+            let forwards = self.sources.get(index).and_then(|source| source.forward_focus());
             if forwards == Some(&target.key)
                 && let Some(slot) = self.repaint.get_mut(index)
             {

@@ -303,3 +303,46 @@ fn a_file_added_through_the_shared_files_after_the_assets_went_to_the_window_is_
     let second = SvgAssets::from(assets.files());
     assert_eq!(second.image("bar@40x20"), assets.image("bar@40x20"));
 }
+
+#[derive(Default)]
+struct Icons {
+    as_text: bool,
+}
+
+impl App for Icons {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _cx: &ViewCx) -> Element<()> {
+        let source = SvgSource::new("disc", 24, 24);
+        let icon = if self.as_text {
+            Element::image("icon", source.to_string())
+        } else {
+            Element::image("icon", source)
+        };
+        let side = Dimension::Px(24.0);
+        Element::container("root").child(icon.named("Disc").layout(LayoutStyle {
+            size: Size {
+                width: side,
+                height: side,
+            },
+            ..LayoutStyle::default()
+        }))
+    }
+}
+
+#[test]
+fn a_mask_named_by_its_text_stays_white_and_is_reported() {
+    let codes = |as_text| {
+        let mut h = Harness::new(Icons { as_text })
+            .size(60, 60)
+            .assets(SvgAssets::new().with("disc", DISC).expect("a drawing"));
+        let found = h.diagnostics().expect("a frame");
+        found.iter().map(|found| found.code).collect::<Vec<_>>()
+    };
+    assert_eq!(codes(true), [zelazo_ir::Code::UntintedMask]);
+    assert_eq!(codes(false), []);
+}

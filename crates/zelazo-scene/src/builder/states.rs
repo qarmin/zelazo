@@ -31,7 +31,7 @@ pub(super) fn boxed_target<'s>(
     nodes: &[NodeLayout],
     interaction: &Interaction,
 ) -> Option<&'s NodeKey> {
-    let target = source.forward_focus.as_deref()?;
+    let target = source.forward_focus()?;
     let touched = [&interaction.hover, &interaction.pressed, &interaction.focus];
     if !touched
         .into_iter()
@@ -75,7 +75,7 @@ pub(super) fn with_interaction<'s>(
     let (pointer_lights, border_only) = match source.role {
         Role::TextArea => (false, false),
         Role::TextInput | Role::ComboBox | Role::SpinButton => (true, true),
-        _ if target.is_some() || (shown.is_some() && source.forward_focus.is_some()) => (true, true),
+        _ if target.is_some() || (shown.is_some() && source.forward_focus().is_some()) => (true, true),
         _ => (true, false),
     };
     let pointer = if !interactive || !pointer_lights {

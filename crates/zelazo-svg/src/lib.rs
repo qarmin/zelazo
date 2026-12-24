@@ -132,7 +132,9 @@ impl From<Fit> for SvgFit {
 }
 
 /// The name of one picture of an SVG as an image source: `gear@24x24`, `logo@120x40#colors`, `bar@8x40#stretch`,
-/// `arrow@32x32#turn=135`, `arrow@32x32#turn=45#whole`.
+/// `arrow@32x32#turn=135`, `arrow@32x32#turn=45#whole`. Give the source itself to `Element::image`: one in one color then
+/// takes the color of the text around it. Its text (`to_string`) is only the name of a picture, which is drawn as it is,
+/// white (`W-RENDER-005`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SvgSource {
     pub name: String,
@@ -477,6 +479,13 @@ impl<A: Assets> Assets for SvgAssets<A> {
 
     fn canvas(&self, source: &str) -> Option<Arc<Rgba8Image>> {
         self.other.canvas(source)
+    }
+
+    fn is_mask(&self, source: &str) -> bool {
+        match source.parse::<SvgSource>() {
+            Ok(named) if self.files.contains(&named.name) => named.ink == Ink::Mask,
+            _ => self.other.is_mask(source),
+        }
     }
 
     /// `gear@24x24` drawn at 1.5 is `gear@36x36`: the file drawn at the size the display shows it at.

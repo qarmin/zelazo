@@ -357,6 +357,11 @@ impl HarnessCore {
         if self.raster == Raster::OnDemand {
             diagnostics.extend(self.media.missing(&scene.list, &self.assets));
         }
+        diagnostics.extend(crate::masks::untinted(
+            (&scene.list, self.media.places()),
+            (self.runtime.node(), &layout),
+            &self.assets,
+        ));
         let kept_commands = shown.map_or(0, |shown| {
             let pairs = shown.commands.iter().zip(&scene.list.commands);
             pairs.filter(|(before, after)| Arc::ptr_eq(before, after)).count()

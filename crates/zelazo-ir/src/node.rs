@@ -11,6 +11,7 @@ use crate::{
     shape::{Gradient, Polyline},
     state::State,
     style::{Cursor, Layer, Style, Token},
+    ties::{Focusing, Ties},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,14 +120,11 @@ pub struct Node {
     /// The pointer's shape over this node and everything in it that does not choose its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<Cursor>,
-    /// A click here focuses that node instead, as Slint's `forward-focus`: the rows of a list hand the keyboard to it. Around
-    /// that node, this one is the box of it: its border lights up under the pointer and it shows the focus ring.
+    /// Other nodes this one belongs with, by their keys.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub forward_focus: Option<Box<NodeKey>>,
-    /// A press here leaves the keyboard focus where it is, and Tab passes the node by: a key of an on-screen
-    /// keyboard, which types into the field that has the focus.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub keeps_focus: bool,
+    pub ties: Option<Box<Ties>>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub focusing: Focusing,
     /// How long the button stays down here before that is a hold, in milliseconds; `HOLD_MS` of `zelazo-app` without.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold_ms: Option<NonZeroU32>,
@@ -181,8 +179,8 @@ impl Node {
             layout: LayoutStyle::default(),
             style: Style::default(),
             cursor: None,
-            forward_focus: None,
-            keeps_focus: false,
+            ties: None,
+            focusing: Focusing::Whole,
             hold_ms: None,
             placement: crate::Placement::Flow,
             overhangs: false,
@@ -369,7 +367,23 @@ impl Node {
 
     /// Whether a press or a hover over this node is its own: it listens, or hands a click on it to another node.
     pub const fn hears_pointer(&self) -> bool {
-        self.listens.interactive() || self.forward_focus.is_some()
+        self.listens.interactive() || self.forward_focus().is_some()
+    }
+
+    /// The node a click here focuses instead; see [`Ties::forward_focus`].
+    pub const fn forward_focus(&self) -> Option<&NodeKey> {
+        match &self.ties {
+            Some(ties) => ties.forward_focus.as_ref(),
+            None => None,
+        }
+    }
+
+    /// The node this one was opened by; see [`Ties::owner`].
+    pub const fn owner(&self) -> Option<&NodeKey> {
+        match &self.ties {
+            Some(ties) => ties.owner.as_ref(),
+            None => None,
+        }
     }
 
     /// Pre-order walk that does not recurse, so a hostile or buggy deep tree cannot overflow the stack.

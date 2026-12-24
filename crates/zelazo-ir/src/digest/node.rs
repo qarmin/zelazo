@@ -16,8 +16,8 @@ impl Node {
             layout,
             style,
             cursor,
-            forward_focus,
-            keeps_focus,
+            ties,
+            focusing,
             hold_ms,
             placement,
             overhangs,
@@ -42,11 +42,15 @@ impl Node {
                 | u64::from(cursor.map_or(255, |cursor| cursor as u8)) << 8
                 | u64::from(*capitalize as u8) << 5
                 | u64::from(*input_mode as u8) << 2
-                | u64::from(*keeps_focus) << 1
-                | u64::from(forward_focus.is_some()),
+                | u64::from(*focusing as u8),
         );
-        if let Some(target) = forward_focus {
-            target.digest_into(&mut digest);
+        if let Some(ties) = ties {
+            for (place, tied) in [(5, &ties.forward_focus), (6, &ties.owner)] {
+                if let Some(target) = tied {
+                    digest.word(place << 32);
+                    target.digest_into(&mut digest);
+                }
+            }
         }
         if let Some(ms) = hold_ms {
             digest.word(u64::from(ms.get()) | 1 << 32);

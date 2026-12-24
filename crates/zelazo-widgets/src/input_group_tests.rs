@@ -16,7 +16,7 @@ fn the_box_takes_the_look_of_the_field_and_the_field_keeps_only_its_text() {
     let node = group("5", |group| group.prefix("$").suffix("a month"));
     assert_eq!(node.key.as_str(), "price-group");
     assert_eq!(node.style.border, Some(color::BORDER.into()));
-    assert_eq!(node.forward_focus.as_deref(), Some(&NodeKey::new("price")));
+    assert_eq!(node.forward_focus(), Some(&NodeKey::new("price")));
     let order: Vec<&str> = node.children.iter().map(|child| child.key.as_str()).collect();
     assert_eq!(order, ["price-prefix", "price", "price-suffix"]);
     let field = &node.children[1];

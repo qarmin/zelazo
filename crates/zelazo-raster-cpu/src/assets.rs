@@ -237,6 +237,10 @@ impl<A: Assets> Assets for SharedAssets<A> {
         self.other.canvas(source)
     }
 
+    fn is_mask(&self, source: &str) -> bool {
+        self.other.is_mask(source)
+    }
+
     fn scaled_source(&self, source: &str, factor: f32) -> Option<String> {
         self.other.scaled_source(source, factor)
     }

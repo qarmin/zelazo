@@ -1,4 +1,4 @@
-use zelazo_ir::{Display, FocusPlace, Layer, Node, NodeKey, Role};
+use zelazo_ir::{Display, FocusPlace, Focusing, Layer, Node, NodeKey, Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -26,10 +26,10 @@ fn takes_focus_by_role(role: Role) -> bool {
 }
 
 /// A node can hold keyboard focus when it is enabled and either has an interactive role or listens for events of its
-/// own (`EventKinds::takes_focus`), unless it leaves the focus where it is (`Node::keeps_focus`).
+/// own (`EventKinds::takes_focus`), unless it leaves the focus where it is (`Focusing::Kept`).
 pub fn is_focusable(node: &Node) -> bool {
     !node.state.disabled
-        && !node.keeps_focus
+        && node.focusing != Focusing::Kept
         && node.layout.display != Display::Hidden
         && (takes_focus_by_role(node.role) || node.listens.takes_focus())
 }
@@ -54,7 +54,7 @@ fn walk(root: &Node, place: Option<&FocusPlace>) -> (Vec<NodeKey>, Option<(usize
         }
         let hidden = in_hidden || node.layout.display == Display::Hidden;
         let before = order.len();
-        if !hidden && is_focusable(node) {
+        if !hidden && node.focusing == Focusing::Whole && is_focusable(node) {
             order.push(node.key.clone());
         }
         match place {

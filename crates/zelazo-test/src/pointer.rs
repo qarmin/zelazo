@@ -1,5 +1,5 @@
 use zelazo_app::{AnyMsg, DispatchError, DragMove, EventData, Modifiers, PointerButton, PointerPress};
-use zelazo_ir::{Cursor, EventKind, Node, NodeKey, Primitive, Role, TextContent, Token};
+use zelazo_ir::{Cursor, EventKind, Focusing, Node, NodeKey, Primitive, Role, TextContent, Token};
 use zelazo_layout::Point;
 
 use crate::{HarnessError, harness::HarnessCore, press_focus::LateFocus, selector::Selector};
@@ -225,13 +225,15 @@ impl HarnessCore {
         // inside, so typing a note does not close the card the note is written in.
         let typed_into = target
             .and_then(|key| root.find(key))
-            .filter(|pressed| pressed.keeps_focus)
+            .filter(|pressed| pressed.focusing == Focusing::Kept)
             .and(self.runtime.ui().focus.as_ref());
+        let owners = target.map_or_else(Vec::new, |key| owners_of(root, key));
         root.visit_indexed(|node, _| {
             let holds = |key: &NodeKey| node.find(key).is_some();
             if node.listens.contains(EventKind::PressOutside)
                 && !target.is_some_and(holds)
                 && !typed_into.is_some_and(holds)
+                && !owners.iter().any(holds)
             {
                 outside.push(node.key.clone());
             }
@@ -465,6 +467,19 @@ impl HarnessCore {
             Ok(None)
         }
     }
+}
+
+/// The owner of what holds `key` (`Ties::owner`), the owner of what holds that, and so on.
+fn owners_of(root: &Node, key: &NodeKey) -> Vec<NodeKey> {
+    let mut owners: Vec<NodeKey> = Vec::new();
+    let mut from = key;
+    while let Some(owner) = root.lineage(from).into_iter().rev().find_map(Node::owner)
+        && !owners.contains(owner)
+    {
+        owners.push(owner.clone());
+        from = owner;
+    }
+    owners
 }
 
 /// The middle of a node where it is drawn, where a press by its key lands.

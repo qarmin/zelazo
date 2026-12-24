@@ -15,6 +15,7 @@ mod inbox;
 mod log;
 mod memo;
 mod overrides;
+mod parcel;
 mod platform;
 mod runtime;
 #[cfg(feature = "mock")]
@@ -47,6 +48,7 @@ pub use log::{
     LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,
 };
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
+pub use parcel::Parcel;
 pub use platform::{ClipboardData, HTML_MIME, Haptic, MemoryPlatform, Os, Platform, Sound, TEXT_MIME};
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]

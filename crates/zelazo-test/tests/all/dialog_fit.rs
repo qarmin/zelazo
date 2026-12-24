@@ -90,3 +90,59 @@ fn the_focus_walks_through_a_scrolled_dialog_and_stays_in_sight() {
     let (row, body) = (h.rect("row-19").unwrap(), h.rect("form-body").unwrap());
     assert!(row.bottom() <= body.bottom() + 1.0, "{row:?} {body:?}");
 }
+
+/// A row of tabs over the page of the open one, which gives way: in a box, or by its minimum height.
+struct Tabbed {
+    page_scrolls: bool,
+}
+
+impl App for Tabbed {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let rows =
+            (0..20).map(|row| checkbox(cx, &format!("row-{row}"), format!("Row {row}"), false).on_toggle(|_| ()));
+        let list = Element::container("list").with_children(rows).map_node(|mut node| {
+            node.layout.direction = zelazo_ir::FlexDirection::Column;
+            node.layout.overflow_y = Overflow::Scroll;
+            node
+        });
+        let page = if self.page_scrolls {
+            list
+        } else {
+            Element::container("page-of-tab").child(list).map_node(|mut node| {
+                node.layout.direction = zelazo_ir::FlexDirection::Column;
+                node.layout.min_size.height = zelazo_ir::Dimension::Px(0.0);
+                node
+            })
+        };
+        let buttons = dialog_buttons(cx, "form", None, [(DialogButton::Ok, ())]);
+        Element::container("root").child(dialog(cx, "form", "Settings", [heading("tabs", "Tabs"), page, buttons]))
+    }
+}
+
+#[test]
+fn a_part_that_gives_way_scrolls_under_the_tabs_that_stay() {
+    for page_scrolls in [false, true] {
+        let mut h = Harness::new(Tabbed { page_scrolls }).size(WIDTH, 300);
+        h.rect("form-body").unwrap_err();
+        let (tabs, list, ok) = (
+            h.rect("tabs").unwrap(),
+            h.rect("list").unwrap(),
+            h.rect("form-ok").unwrap(),
+        );
+        assert!(
+            tabs.bottom() <= list.y && list.bottom() <= ok.y,
+            "{tabs:?} {list:?} {ok:?}"
+        );
+        assert!(ok.bottom() < 300.0 && list.height > 50.0, "{list:?} {ok:?}");
+        h.scroll("list", 0.0, 10_000.0).unwrap();
+        assert_eq!(h.rect("tabs").unwrap(), tabs);
+        assert!(h.rect("row-19").unwrap().bottom() <= list.bottom() + 1.0);
+        h.assert_clean();
+    }
+}

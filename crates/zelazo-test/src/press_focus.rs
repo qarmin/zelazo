@@ -3,7 +3,7 @@
 
 use zelazo_app::{EventData, PointerPress};
 use zelazo_behavior::{entry_point, is_focusable};
-use zelazo_ir::{EventKind, FocusPlace, NodeKey, Role};
+use zelazo_ir::{EventKind, FocusPlace, Focusing, NodeKey, Role};
 use zelazo_layout::{Point, Rect};
 
 use crate::{HarnessError, harness::HarnessCore};
@@ -45,7 +45,12 @@ impl HarnessCore {
     pub(crate) fn focus_pressed(&mut self, key: &NodeKey) -> Result<(), HarnessError> {
         if let Some(target) = self.focused_by(key) {
             self.runtime.focus_by_pointer(&target)?;
-        } else if !self.runtime.node().find(key).is_some_and(|node| node.keeps_focus) {
+        } else if !self
+            .runtime
+            .node()
+            .find(key)
+            .is_some_and(|node| node.focusing == Focusing::Kept)
+        {
             match self.covering_modal() {
                 Some(modal) => self.runtime.lend_focus(&modal),
                 None => self.runtime.blur(),
@@ -125,7 +130,7 @@ impl HarnessCore {
     pub(crate) fn focused_by(&self, key: &NodeKey) -> Option<NodeKey> {
         let root = self.runtime.node();
         let node = root.find(key)?;
-        let Some(target) = &node.forward_focus else {
+        let Some(target) = node.forward_focus() else {
             return is_focusable(node).then(|| node.key.clone());
         };
         entry_point(root.find(target)?)

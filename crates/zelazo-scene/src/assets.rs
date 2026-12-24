@@ -37,6 +37,11 @@ pub trait Assets {
         None
     }
 
+    /// The image named `source` is white and only there to be tinted (an SVG icon as a mask).
+    fn is_mask(&self, _source: &str) -> bool {
+        false
+    }
+
     /// The source to draw an image named `source` with on a display of `factor` pixels per unit of layout, when
     /// these assets make pictures at any size (an SVG icon drawn sharp at 1.5 instead of a stretched bitmap); `None`
     /// keeps `source`.

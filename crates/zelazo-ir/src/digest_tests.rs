@@ -39,8 +39,20 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.layer = Layer::Popup),
         with(&|node| node.cursor = Some(Cursor::Arrow)),
         with(&|node| node.cursor = Some(Cursor::Text)),
-        with(&|node| node.forward_focus = Some(Box::new("n".into()))),
-        with(&|node| node.keeps_focus = true),
+        with(&|node| {
+            node.ties = Some(Box::new(crate::Ties {
+                forward_focus: Some("n".into()),
+                owner: None,
+            }));
+        }),
+        with(&|node| {
+            node.ties = Some(Box::new(crate::Ties {
+                forward_focus: None,
+                owner: Some("n".into()),
+            }));
+        }),
+        with(&|node| node.focusing = crate::Focusing::ByPress),
+        with(&|node| node.focusing = crate::Focusing::Kept),
         with(&|node| node.hold_ms = std::num::NonZeroU32::new(800)),
         with(&|node| node.view_margin = 200),
         with(&|node| node.placement = crate::Placement::KeptInWindow),

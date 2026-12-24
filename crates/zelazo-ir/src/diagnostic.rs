@@ -106,6 +106,7 @@ codes! {
     UnsafeUrl => ("W-APP-008", State, Warning, "Task::open_url was given an address that is not http, https or mailto"),
     RepaintMismatch => ("E-RENDER-003", Render, Error, "repainting only the damaged regions gave different pixels than a full render"),
     MissingGlyph => ("W-RENDER-004", Render, Warning, "the fonts have no glyph for a character of the text, a box is drawn instead"),
+    UntintedMask => ("W-RENDER-005", Render, Warning, "an image of one color that is there to be tinted is drawn as a picture, so it stays white"),
     MissingName => ("W-A11Y-001", Validate, Warning, "an interactive node has no accessible name"),
     MissingChecked => ("W-A11Y-002", Validate, Warning, "a checkbox, radio button or switch does not declare its checked state"),
     MissingValue => ("W-A11Y-003", Validate, Warning, "a slider or progress bar does not declare its value"),
