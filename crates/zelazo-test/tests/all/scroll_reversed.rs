@@ -22,6 +22,8 @@ struct Tiles {
     count: usize,
     sent: Option<(u64, f64)>,
     fades: bool,
+    /// A drag comes to rest on a tile.
+    snaps: bool,
 }
 
 const TILES: Tiles = Tiles {
@@ -29,6 +31,7 @@ const TILES: Tiles = Tiles {
     count: 6,
     sent: None,
     fades: false,
+    snaps: false,
 };
 
 #[derive(Clone, Debug)]
@@ -80,7 +83,7 @@ impl App for Tiles {
                     overflow_y: Overflow::Scroll,
                     ..LayoutStyle::default()
                 })
-                .drag_scrolls(None)
+                .drag_scrolls(self.snaps.then_some(TILE))
                 .reveals_focus(RevealFocus::Nearest)
                 .with_children(tiles);
             if let Some((request, to)) = self.sent {
@@ -230,4 +233,54 @@ fn its_edges_fade_where_more_of_it_is_hidden() {
     wheel(&mut ui, 5000.0);
     ui.frame().unwrap();
     assert_eq!(faded(&mut ui), [false, true]);
+}
+
+/// Drags towards the start, which brings what comes after, by `by` and lets go; at speed when it takes `ms` at most.
+fn drag_on(ui: &mut Harness<Tiles>, by: f32, ms: u64) {
+    let to = match ui.app().way {
+        Way::Row => Selector::Point(60.0 + by, 60.0),
+        Way::Column => Selector::Point(60.0, 60.0 + by),
+    };
+    ui.flick(Selector::Point(60.0, 60.0), to, ms)
+        .expect("a flick over the box");
+}
+
+#[test]
+fn a_drag_comes_to_rest_on_a_child_counted_from_the_first() {
+    for way in [Way::Row, Way::Column] {
+        for (by, tiles) in [(30.0, 0.0), (70.0, 1.0), (170.0, 2.0)] {
+            let mut ui = open(Tiles {
+                way,
+                snaps: true,
+                ..TILES
+            });
+            drag_on(&mut ui, by, 4000);
+            ui.advance(1000);
+            assert_eq!(from_start(&mut ui, 0), PADDING - tiles * TILE, "by {by}");
+        }
+    }
+}
+
+#[test]
+fn what_comes_at_its_end_during_a_glide_does_not_throw_it_back() {
+    for way in [Way::Row, Way::Column] {
+        let mut ui = open(Tiles {
+            way,
+            count: 20,
+            ..TILES
+        });
+        drag_on(&mut ui, 150.0, 100);
+        assert!(ui.gliding());
+        let mut last = from_start(&mut ui, 0);
+        for step in 0..60 {
+            if step == 3 {
+                ui.send(Msg::Count(40));
+            }
+            ui.advance(16);
+            let now = from_start(&mut ui, 0);
+            assert!(now <= last && now > last - 40.0, "step {step}: {last} to {now}");
+            last = now;
+        }
+        assert!(last < -300.0, "it went on: {last}");
+    }
 }

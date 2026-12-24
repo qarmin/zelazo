@@ -99,15 +99,18 @@ impl UiStore {
     }
 
     /// Takes how far every node that starts at its far end scrolls after a layout, and keeps each as far from its
-    /// start as it was.
-    pub fn hold_far_starts(&mut self, starts: &[FarStart]) {
+    /// start as it was; the offsets it changed, by how much, for whatever moves such a node to go on from there.
+    pub fn hold_far_starts(&mut self, starts: &[FarStart]) -> Vec<(NodeKey, StartAxis, f64)> {
+        let mut moved = Vec::new();
         for start in starts {
             if let Some(to) = self.far_start_step(start) {
                 let offset = self.scroll.entry(start.key.clone()).or_default();
-                match start.axis {
-                    StartAxis::Across => offset.x = to,
-                    StartAxis::Down => offset.y = to,
-                }
+                let along = match start.axis {
+                    StartAxis::Across => &mut offset.x,
+                    StartAxis::Down => &mut offset.y,
+                };
+                moved.push((start.key.clone(), start.axis, to - *along));
+                *along = to;
             }
         }
         let mut before = std::mem::take(&mut self.far_starts.held);
@@ -125,6 +128,7 @@ impl UiStore {
         self.far_starts
             .held
             .extend(before.into_iter().filter(|(_, held)| held.asked));
+        moved
     }
 }
 

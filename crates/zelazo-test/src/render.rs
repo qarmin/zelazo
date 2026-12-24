@@ -168,7 +168,7 @@ impl HarnessCore {
             if start_rounds < START_ROUNDS && !unheld.is_empty() {
                 start_rounds += 1;
                 drop((layout, laid.sources));
-                self.runtime.ui_mut().hold_far_starts(&starts);
+                self.hold_far_starts(&starts);
                 if unheld.iter().any(|key| self.runtime.view_reads_scroll_of(key)) {
                     self.runtime.refresh();
                 }
@@ -272,7 +272,7 @@ impl HarnessCore {
         }
         if start_rounds < START_ROUNDS {
             let starts = far_starts(&layout, self.runtime.ui());
-            self.runtime.ui_mut().hold_far_starts(&starts);
+            self.hold_far_starts(&starts);
         }
         // Nodes that did not settle in this frame go on with the next one.
         if end_rounds < END_ROUNDS {

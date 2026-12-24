@@ -169,6 +169,16 @@ impl Glide {
         now_ms as f64 >= self.start_ms as f64 + self.duration_ms
     }
 
+    /// The same glide `by` units further on, for a position that came to be counted from elsewhere.
+    #[must_use]
+    pub fn shifted(self, by: f64) -> Self {
+        Self {
+            from: self.from + by,
+            to: self.to + by,
+            ..self
+        }
+    }
+
     pub fn to(&self) -> f64 {
         self.to
     }
