@@ -67,8 +67,7 @@ impl HarnessCore {
         let Some(top) = self.layout()?.hit_test(point).map(|top| top.key.clone()) else {
             return Ok(None);
         };
-        let root = self.runtime.node();
-        Ok(root
+        Ok(self
             .lineage(&top)
             .into_iter()
             .rev()

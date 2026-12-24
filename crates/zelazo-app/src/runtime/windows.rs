@@ -76,6 +76,10 @@ impl<Msg> Surface<Msg> {
         self.held.as_ref().and_then(Held::due_ms)
     }
 
+    fn wakes_ms(&self) -> Option<u64> {
+        super::hints::wakes_ms(self.wake_at, &self.cx, &self.ui)
+    }
+
     pub(super) fn set_theme(&mut self, theme: &Theme) {
         self.cx = self.cx.with_theme(theme.clone());
     }
@@ -240,7 +244,7 @@ impl<A: App> Runtime<A> {
         self.windows
             .others
             .iter()
-            .flat_map(|surface| surface.wake_at.into_iter().chain(surface.hold_due()))
+            .flat_map(|surface| surface.wakes_ms().into_iter().chain(surface.hold_due()))
             .min()
     }
 
@@ -248,7 +252,7 @@ impl<A: App> Runtime<A> {
         self.windows
             .others
             .iter()
-            .any(|surface| surface.wake_at.is_some_and(|due| due <= now_ms))
+            .any(|surface| surface.wakes_ms().is_some_and(|due| due <= now_ms))
     }
 
     pub(super) fn forget_other_windows(&mut self) {

@@ -169,7 +169,7 @@ impl HarnessCore {
             .hit_chain(point)
             .first()
             .map(|top| top.key.clone())?;
-        let line = self.runtime.node().lineage(&top);
+        let line = self.lineage(&top);
         line.into_iter()
             .take_while(|node| node.key != *from)
             .filter(|node| node.listens.contains(EventKind::DragOver) && !node.state.disabled)

@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use zelazo_ir::NodeKey;
 
 use super::{FRAME_MS, ViewCx};
+use crate::UiStore;
 
 impl ViewCx {
     /// Whether a view asked where the pointer is over any node.
@@ -68,11 +69,7 @@ impl ViewCx {
     pub fn shows_hint(&self, key: &str) -> bool {
         self.reads.fetch_add(1, Ordering::Relaxed);
         let key = self.key(key);
-        let due = self.hints.due_over(&key);
-        let shows = self.hints.shown_by_focus(&key) || due.is_some_and(|due| self.now_ms >= due);
-        if let Some(due) = due.filter(|_| !shows) {
-            self.wake_at(due);
-        }
+        let shows = self.hints.shown(self.now_ms).contains(&Some(&key));
         self.hints_asked
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -86,6 +83,11 @@ impl ViewCx {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .is_empty()
+    }
+
+    /// When the view has to be built again for the hint the pointer rests on.
+    pub(crate) fn hint_due(&self, ui: &UiStore) -> Option<u64> {
+        ui.hints.next_ms(self.now_ms)
     }
 
     pub(crate) fn has_hint(&self, key: &NodeKey) -> bool {

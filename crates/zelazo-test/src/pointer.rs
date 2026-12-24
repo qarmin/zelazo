@@ -56,7 +56,7 @@ impl HarnessCore {
         };
         let root = self.runtime.node();
         if let Some(pressed) = self.runtime.ui().pressed.as_ref().or(self.held_by()) {
-            return root
+            return self
                 .lineage(pressed)
                 .into_iter()
                 .rev()
@@ -101,8 +101,7 @@ impl HarnessCore {
             self.under.clone_from(&under);
             self.tell_hover(under.as_ref());
         }
-        let busy = self.tracker.pressed().is_some() || self.held_button.is_some();
-        self.runtime.point_at_hint(under.as_ref(), busy);
+        self.point_at_hint(under.as_ref());
         if self.tracker.pressed().is_none() {
             self.carry_cancel();
         }

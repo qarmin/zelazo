@@ -66,7 +66,7 @@ impl HarnessCore {
             _ => None,
         };
         let root = self.runtime.node();
-        if let Some(found) = under.and_then(|key| root.lineage(&key).into_iter().rev().find(listens)) {
+        if let Some(found) = under.and_then(|key| self.lineage(&key).into_iter().rev().find(listens)) {
             return Some(found.key.clone());
         }
         let mut first = None;

@@ -1,7 +1,7 @@
 //! `EventKind::Hover`: a node hears the pointer come onto it or anything inside it, and leave them all.
 
 use zelazo_app::EventData;
-use zelazo_ir::{EventKind, NodeKey};
+use zelazo_ir::{EventKind, Node, NodeKey};
 
 use crate::{cause::Reason, harness::HarnessCore};
 
@@ -32,21 +32,36 @@ impl HarnessCore {
         self.dirty.add_if(closed, reason);
     }
 
+    /// The nodes from the root down to `key`; none when the view has no such node. The last layout gives the way without a
+    /// walk over the whole view, unless that changed after it.
+    pub(crate) fn lineage(&self, key: &NodeKey) -> Vec<&Node> {
+        let root = self.runtime.node();
+        let laid = self.rendered.as_ref().and_then(|rendered| rendered.layout.get(key));
+        let idx = laid.map(|placed| placed.path.idx());
+        match idx.filter(|idx| root.at_idx(idx).is_some_and(|node| node.key == *key)) {
+            Some(idx) => (0..=idx.len())
+                .filter_map(|depth| root.at_idx(idx.get(..depth)?))
+                .collect(),
+            None => root.lineage(key),
+        }
+    }
+
+    /// Where the pointer rests for a hint: `top` is the topmost node under it. Whether a hint that shows goes.
+    pub(crate) fn point_at_hint(&mut self, top: Option<&NodeKey>) -> bool {
+        if !self.runtime.view_reads_hints() {
+            return false;
+        }
+        let over = top.and_then(|top| self.runtime.hint_in(&self.lineage(top)));
+        let busy = self.tracker.pressed().is_some() || self.held_button.is_some();
+        self.runtime.point_at_hint(over, busy)
+    }
+
     /// The hovered node and its ancestors that listen for hover, from the node outwards.
     fn hover_listeners(&self, hovered: Option<&NodeKey>) -> Vec<NodeKey> {
         let Some(hovered) = hovered else {
             return Vec::new();
         };
-        let root = self.runtime.node();
-        // The last layout gives the way down without a walk, unless the tree changed after it.
-        let laid = self.rendered.as_ref().and_then(|rendered| rendered.layout.get(hovered));
-        let idx = laid.map(|placed| placed.path.idx());
-        let line = match idx.filter(|idx| root.at_idx(idx).is_some_and(|node| node.key == *hovered)) {
-            Some(idx) => (0..=idx.len())
-                .filter_map(|depth| root.at_idx(idx.get(..depth)?))
-                .collect(),
-            None => root.lineage(hovered),
-        };
+        let line = self.lineage(hovered);
         line.into_iter()
             .rev()
             .filter(|node| node.listens.contains(EventKind::Hover))

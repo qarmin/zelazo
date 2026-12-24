@@ -122,13 +122,13 @@ impl<A: App> Runtime<A> {
         self.rebuild();
     }
 
-    /// A view remembered from before carries the changes set on its nodes from outside, so when those change the
-    /// whole view is built.
     /// The application's code changed under it (a hot patch): every view is built anew, remembered subtrees too.
     pub fn code_changed(&mut self) {
         self.rebuild_from_nothing();
     }
 
+    /// A view remembered from before carries the changes set on its nodes from outside, so when those change the
+    /// whole view is built.
     pub(super) fn rebuild_from_nothing(&mut self) {
         self.cx.forget_memos();
         self.rebuild();

@@ -482,7 +482,7 @@ impl<A: App> Runtime<A> {
         self.timers
             .iter()
             .filter_map(Timer::due)
-            .chain(self.wake_at)
+            .chain(self.wakes_ms())
             .chain(self.held.as_ref().and_then(hold::Held::due_ms))
             .chain(self.other_windows_wake_at())
             .min()

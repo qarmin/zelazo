@@ -88,7 +88,7 @@ impl HarnessCore {
     fn starts_crossing(&self, point: Point) -> Option<Crossing> {
         let from = self.pointer?;
         let layout = self.hit_layout()?;
-        let line = self.runtime.node().lineage(self.under.as_ref()?);
+        let line = self.lineage(self.under.as_ref()?);
         let submenu_of = |node: &Node| {
             let bridged = |child: &&Node| matches!(child.placement, Placement::Anchored(anchor) if anchor.bridge);
             let submenu = node.children.iter().find(bridged)?;

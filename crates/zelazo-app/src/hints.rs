@@ -31,15 +31,27 @@ impl Hints {
         (self.over.is_some() && !self.dismissed).then(|| self.since_ms.saturating_add(self.delay_ms))
     }
 
-    /// The pointer moved over `over` or came to it; `busy` while it holds something down.
-    pub(crate) fn pointed(&mut self, over: Option<NodeKey>, busy: bool, now_ms: u64) {
-        let shows = self.due_ms().is_some_and(|due| now_ms >= due);
+    /// The nodes whose hints show, because of the pointer and because of the focus. A view is built again only when these
+    /// change: one that is still to come changes nothing yet.
+    pub(crate) fn shown(&self, now_ms: u64) -> [Option<&NodeKey>; 2] {
+        let rested = self.due_ms().is_some_and(|due| now_ms >= due);
+        [self.over.as_ref().filter(|_| rested), self.focus.as_ref()]
+    }
+
+    /// When the hint under the pointer shows, unless it does already.
+    pub(crate) fn next_ms(&self, now_ms: u64) -> Option<u64> {
+        self.due_ms().filter(|due| *due > now_ms)
+    }
+
+    /// The pointer moved over `over` or came to it; `busy` while it holds something down. Whether the hint it showed goes.
+    pub(crate) fn pointed(&mut self, over: Option<NodeKey>, busy: bool, now_ms: u64) -> bool {
+        let shows = self.shown(now_ms)[0].is_some();
         if over == self.over {
             if !shows {
                 self.since_ms = now_ms;
             }
             self.dismissed |= busy;
-            return;
+            return shows && busy;
         }
         if shows {
             self.gone_ms = Some(now_ms);
@@ -55,6 +67,7 @@ impl Hints {
         self.over = over;
         self.since_ms = now_ms;
         self.dismissed = busy;
+        shows
     }
 
     pub(crate) fn focused(&mut self, node: Option<NodeKey>) {
@@ -64,25 +77,11 @@ impl Hints {
     /// A press, a key or the wheel: what shows goes and nothing is being read any more.
     /// Whether one showed.
     pub(crate) fn dismiss(&mut self, now_ms: u64) -> bool {
-        let showed = self.due_ms().is_some_and(|due| now_ms >= due) || self.focus.is_some();
+        let showed = self.shown(now_ms) != [None, None];
         self.dismissed = true;
         self.gone_ms = None;
         self.focus = None;
         showed
-    }
-
-    pub(crate) fn shown_by_focus(&self, node: &NodeKey) -> bool {
-        self.focus.as_ref() == Some(node)
-    }
-
-    /// When the hint of `node` shows because of the pointer; `None` when it will not.
-    pub(crate) fn due_over(&self, node: &NodeKey) -> Option<u64> {
-        self.due_ms().filter(|_| self.over.as_ref() == Some(node))
-    }
-
-    /// Whether a view built with `other` may show other hints, the time aside.
-    pub(crate) fn differ(&self, other: &Self) -> bool {
-        (self.due_ms().and(self.over.as_ref()), &self.focus) != (other.due_ms().and(other.over.as_ref()), &other.focus)
     }
 
     /// The nodes the pointer and the focus were on, without a hint in the last build, have none to show.

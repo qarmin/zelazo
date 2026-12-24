@@ -29,8 +29,7 @@ impl HarnessCore {
         }
         if self.runtime.view_reads_hints() {
             let top = self.under_pointer(self.runtime.ui().hover.clone());
-            let busy = self.tracker.pressed().is_some() || self.held_button.is_some();
-            if self.runtime.point_at_hint(top.as_ref(), busy) {
+            if self.point_at_hint(top.as_ref()) {
                 self.runtime.sync_view();
                 self.dirty.add(Reason::Pointer);
             }

@@ -327,7 +327,7 @@ impl ViewCx {
             || focus
             || pressed
             || pan
-            || (self.reads_hints() && self.hints.differ(&ui.hints))
+            || (self.reads_hints() && self.hints.shown(self.now_ms) != ui.hints.shown(self.clock.now_ms()))
             || (self.hover_read.load(Ordering::Relaxed) && self.hover != ui.hover)
     }
 

@@ -1,5 +1,7 @@
 //! When a tooltip comes and goes: the pointer rests, a neighbour's follows sooner, anything done closes it.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_test::Harness;
 use zelazo_widgets::{button, checkbox, column, context_menu, label, with_tooltip};
@@ -13,6 +15,7 @@ enum Msg {
 #[derive(Default)]
 struct Tools {
     menu: bool,
+    builds: AtomicUsize,
 }
 
 impl App for Tools {
@@ -26,6 +29,7 @@ impl App for Tools {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        self.builds.fetch_add(1, Ordering::Relaxed);
         let open = button(cx, "open", "Open").on_press(Msg::Menu(true));
         let off = button(cx, "off", "Paste").disabled(true).on_press(Msg::Pressed);
         let check = checkbox(cx, "inner", "Inner", false).on_toggle(|_| Msg::Pressed);
@@ -152,4 +156,24 @@ fn what_hears_nothing_has_a_tooltip_too() {
     rest_on(&mut h, "inner");
     assert!(shows(&mut h, "outer"), "a box around the control under the pointer");
     h.assert_clean();
+}
+
+#[test]
+fn a_pointer_on_its_way_over_tooltips_builds_no_view() {
+    let mut h = tools();
+    let builds = |h: &Harness<Tools>| h.app().builds.load(Ordering::Relaxed);
+    h.rect("open").unwrap();
+    let before = builds(&h);
+    for key in ["open", "off", "words", "open"] {
+        h.hover(key).unwrap();
+        h.advance(100);
+        assert!(!shows(&mut h, key));
+    }
+    assert_eq!(builds(&h), before);
+    h.advance(500);
+    assert!(shows(&mut h, "open"));
+    assert_eq!(builds(&h), before + 1);
+    h.hover("plain").unwrap();
+    assert!(!shows(&mut h, "open"));
+    assert_eq!(builds(&h), before + 2);
 }

@@ -88,10 +88,10 @@ impl HarnessCore {
     /// a node none of them scrolls, the box inside it: a list wrapped in what hears a rubber band.
     fn edge_target(&self, pressed: &NodeKey, point: Point) -> Option<Target> {
         let root = self.runtime.node();
-        let mut lineage = root.lineage(pressed);
+        let mut lineage = self.lineage(pressed);
         if lineage.is_empty() && self.carry_scrolls() {
             let left = self.press_chain.iter().find(|key| root.find(key).is_some())?;
-            lineage = root.lineage(left);
+            lineage = self.lineage(left);
         }
         let node = lineage.last()?;
         if self.is_carried(pressed) && !node.listens.contains(EventKind::DragScroll) && !self.carry_scrolls() {

@@ -79,7 +79,7 @@ impl<A: App> Runtime<A> {
         // A view waiting for its time (a delayed tooltip) is built again then; it counts like a delivered message,
         // so whoever pumps knows the view changed.
         let now = self.clock.now_ms();
-        let woke = self.wake_at.is_some_and(|due| due <= now) || self.other_windows_due(now);
+        let woke = self.wakes_ms().is_some_and(|due| due <= now) || self.other_windows_due(now);
         if woke {
             self.rebuild();
         }

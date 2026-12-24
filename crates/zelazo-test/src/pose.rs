@@ -271,7 +271,7 @@ impl HarnessCore {
     }
 
     fn parent_key(&self, key: &NodeKey) -> Option<NodeKey> {
-        let lineage = self.runtime.node().lineage(key);
+        let lineage = self.lineage(key);
         lineage
             .len()
             .checked_sub(2)
