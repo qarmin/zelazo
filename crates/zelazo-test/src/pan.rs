@@ -289,8 +289,15 @@ impl HarnessCore {
         };
         if !pan.moving {
             let value = matches!(pan.what, Panned::Value { .. });
+            let editor = self.drag_scroll && self.tracker.pressed().is_some_and(|key| self.is_editor(key));
             let pressed_drags = self.tracker.pressed().is_some_and(|pressed| self.is_carried(pressed));
+            // A finger scrolls an editor unless it was told of the press already: a hold or a second tap selects.
+            let pressed_drags = pressed_drags && !(editor && self.late_down.is_some());
             let (dx, dy) = (point.x - pan.from.x, point.y - pan.from.y);
+            if editor && !self.dragged && dx.hypot(dy) < SLOP {
+                self.pan = Some(pan);
+                return Ok(true);
+            }
             if (pressed_drags && !value) || dx.hypot(dy) < SLOP {
                 self.pan = Some(pan);
                 return Ok(false);

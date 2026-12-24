@@ -94,6 +94,7 @@ impl HarnessCore {
             window_y,
             modifiers: Modifiers::NONE,
             clicks: 1,
+            long_press: false,
             width,
             height,
         };

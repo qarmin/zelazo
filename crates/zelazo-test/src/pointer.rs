@@ -281,42 +281,32 @@ impl HarnessCore {
         let Some(key) = &aim.target else {
             return Ok(());
         };
-        let late = self.pan_undecided();
-        if late {
-            let late_focus = LateFocus {
+        // An editor's tap may become a pan or a hold; from the second in a row on, a drag selects by whole words or lines.
+        let editor = self.drag_scroll && self.is_editor(key);
+        let late = if editor { clicks < 2 } else { self.pan_undecided() };
+        // A finger on a text field waits for its release: a hold must find the selection it was held on.
+        let field = self.drag_scroll
+            && !self.handles(key, EventKind::PointerDown)
+            && aim
+                .point
+                .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some());
+        if late || field || editor {
+            self.late_focus = Some(LateFocus {
                 key: key.clone(),
                 point: aim.point,
                 extend: modifiers.shift,
                 clicks,
-                done: false,
-            };
-            let text = !self.handles(key, EventKind::PointerDown)
-                && aim
-                    .point
-                    .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some());
-            self.late_focus = Some(late_focus);
-            if text {
+                done: !late && !field,
+            });
+        }
+        if late || field {
+            if field || editor {
                 self.runtime.time_hold(key);
+            }
+            if field {
                 return Ok(());
             }
         } else {
-            // A finger on a text field waits for its release: a hold must find the selection it was held on.
-            if self.drag_scroll
-                && !self.handles(key, EventKind::PointerDown)
-                && aim
-                    .point
-                    .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some())
-            {
-                self.late_focus = Some(LateFocus {
-                    key: key.clone(),
-                    point: aim.point,
-                    extend: modifiers.shift,
-                    clicks,
-                    done: false,
-                });
-                self.runtime.time_hold(key);
-                return Ok(());
-            }
             if let (Some(point), false) = (aim.point, self.handles(key, EventKind::PointerDown))
                 && self.place_text_caret(key, point, modifiers.shift, clicks)?
             {
@@ -345,11 +335,12 @@ impl HarnessCore {
             window_y,
             modifiers,
             clicks,
+            long_press: false,
             width,
             height,
         };
         let down = EventData::PointerDown(press);
-        if self.pan_undecided() {
+        if late {
             self.late_down = Some((key.clone(), down));
             return Ok(());
         }
@@ -373,11 +364,13 @@ impl HarnessCore {
             }
             return Ok(None);
         }
-        if let Some(late) = self.late_focus.take().filter(|late| !late.done) {
+        let late = self.late_focus.take();
+        let stood = late.as_ref().and_then(|late| self.editor_caret(&late.key));
+        if let Some(late) = late.as_ref().filter(|late| !late.done) {
             if self.runtime.hold_started() {
-                self.apply_hold_focus(&late)?;
+                self.apply_hold_focus(late)?;
             } else {
-                self.apply_late_focus(&late)?;
+                self.apply_late_focus(late)?;
             }
         }
         if self.tracker.pressed() == self.runtime.ui().focus.as_ref() {
@@ -386,6 +379,9 @@ impl HarnessCore {
         if let Some((key, down)) = late_down {
             self.dispatch(&key, &down)?;
             self.dirty = true;
+        }
+        if let Some(late) = &late {
+            self.ask_editor_menu(late, stood)?;
         }
         let carried = self.carry_drop(aim.point.or(self.pointer))?;
         if self.runtime.release_held(false) {

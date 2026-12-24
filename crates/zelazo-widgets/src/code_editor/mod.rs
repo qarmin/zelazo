@@ -21,7 +21,7 @@ mod lines;
 mod long;
 mod wrap;
 
-use columns::{Columns, column_x, expand_tabs, place, shown_whole, text_position};
+use columns::{Columns, column_x, expand_tabs, is_on_text, place, shown_whole, text_position};
 use long::LONG_LINE;
 use wrap::{Rows, row_step};
 
@@ -466,8 +466,13 @@ impl<'a> CodeEditor<'a> {
             })
             .on_text(move |text| on_text(EditorInput::Text(text.to_owned())))
             .on_pointer_down(move |press| {
-                let position = text_position(scroll, (&down_map.0, &down_map.1), left, (press.x, press.y));
+                let (map, point) = ((&down_map.0, &*down_map.1), (press.x, press.y));
+                let position = text_position(scroll, map, left, point);
                 on_down(match press.clicks {
+                    _ if press.long_press => EditorInput::LongPress {
+                        position,
+                        on_text: is_on_text(scroll, map, left, point),
+                    },
                     0 | 1 => EditorInput::Pointer {
                         position,
                         extend: press.modifiers.shift,

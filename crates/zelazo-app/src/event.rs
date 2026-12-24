@@ -138,6 +138,10 @@ pub struct PointerPress {
     pub window_y: f32,
     pub modifiers: Modifiers,
     pub clicks: u8,
+    /// A finger stayed down on a text field that takes its presses itself (`Element::on_text_menu` or `on_hold` beside
+    /// `on_pointer_down`): it asks for the word under it, or for the selection it is on, and the press was not told
+    /// before.
+    pub long_press: bool,
     pub width: f32,
     pub height: f32,
 }

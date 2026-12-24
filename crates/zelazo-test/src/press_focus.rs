@@ -1,10 +1,10 @@
 //! What a press does to the keyboard focus and to the caret of the field it lands on, for a finger once it is known
 //! whether it was a tap or a hold.
 
-use zelazo_app::EventData;
+use zelazo_app::{EventData, PointerPress};
 use zelazo_behavior::{entry_point, is_focusable};
-use zelazo_ir::{EventKind, FocusPlace, NodeKey};
-use zelazo_layout::Point;
+use zelazo_ir::{EventKind, FocusPlace, NodeKey, Role};
+use zelazo_layout::{Point, Rect};
 
 use crate::{HarnessError, harness::HarnessCore};
 
@@ -67,6 +67,15 @@ impl HarnessCore {
     /// What the press of a finger that turned out to be a hold does to a text field: it takes the focus and the word
     /// under it, and keeps a selection it was held on.
     pub(crate) fn apply_hold_focus(&mut self, late: &LateFocus) -> Result<(), HarnessError> {
+        if self.is_editor(&late.key) {
+            self.focus_pressed(&late.key)?;
+            if let Some((key, EventData::PointerDown(press))) = self.late_down.take() {
+                let long_press = true;
+                self.dispatch(&key, &EventData::PointerDown(PointerPress { long_press, ..press }))?;
+                self.dirty = true;
+            }
+            return Ok(());
+        }
         if let Some(point) = late.point
             && !self.handles(&late.key, EventKind::PointerDown)
             && self.hold_on_text(&late.key, point)?
@@ -75,6 +84,41 @@ impl HarnessCore {
             return Ok(());
         }
         self.apply_late_focus(late)
+    }
+
+    /// A text field that takes its presses itself, as `code_editor` does.
+    pub(crate) fn is_editor(&self, key: &NodeKey) -> bool {
+        let is_text = |node: &zelazo_ir::Node| matches!(node.role, Role::TextInput | Role::TextArea);
+        self.handles(key, EventKind::PointerDown) && self.runtime.node().find(key).is_some_and(is_text)
+    }
+
+    /// Where the caret of the focused editor `key` is drawn, when a finger can ask for its menu.
+    pub(crate) fn editor_caret(&self, key: &NodeKey) -> Option<Rect> {
+        if self.runtime.ui().focus.as_ref() != Some(key)
+            || !self.handles(key, EventKind::TextMenu)
+            || !self.is_editor(key)
+        {
+            return None;
+        }
+        let caret = NodeKey::joined(key.as_str(), "-caret");
+        self.hit_layout()?.get(&caret).map(|placed| placed.rect)
+    }
+
+    /// A finger lifted from an editor after a tap: it asks for the menu by the rules of `apply_late_focus`, the caret
+    /// being the one the editor draws and `stood` where it was before.
+    pub(crate) fn ask_editor_menu(&mut self, late: &LateFocus, stood: Option<Rect>) -> Result<(), HarnessError> {
+        if !self.is_editor(&late.key) || !self.handles(&late.key, EventKind::TextMenu) || self.runtime.hold_started() {
+            return Ok(());
+        }
+        let again = stood.is_some() && {
+            self.ensure_frame()?;
+            stood == self.editor_caret(&late.key)
+        };
+        if again || late.clicks >= 2 {
+            self.dispatch(&late.key, &EventData::TextMenu)?;
+            self.dirty = true;
+        }
+        Ok(())
     }
 
     /// The node a click on `key` or its access key focuses: its forwarding target, or itself, when focusable.

@@ -123,6 +123,23 @@ pub(super) fn shown_whole(drag: &DragMove) -> (f32, f32) {
     (drag.x.clamp(0.0, drag.width.max(0.0)), y)
 }
 
+fn row_at(scroll: ScrollOffset, y: f32) -> u64 {
+    ((f64::from(y - BORDER) + scroll.y) / f64::from(CODE_ROW_HEIGHT))
+        .floor()
+        .max(0.0) as u64
+}
+
+/// Whether a point given as for `text_position` lies on the text of its row and not right of its end.
+pub(super) fn is_on_text(
+    scroll: ScrollOffset,
+    (rows, offsets): (&Rows, &LineOffsets),
+    left: f32,
+    (x, y): (f32, f32),
+) -> bool {
+    let (line, inside) = rows.line_at(row_at(scroll, y));
+    x - BORDER + scroll.x as f32 - left <= row_width(offsets.get(&line), inside, usize::MAX)
+}
+
 /// The text position under a point given relative to the editor's corner; the nearest column boundary wins, and a
 /// point left of the text or above it is the first column or line. Past the end is clamped when it is applied.
 pub(super) fn text_position(
@@ -131,10 +148,7 @@ pub(super) fn text_position(
     left: f32,
     (x, y): (f32, f32),
 ) -> TextPosition {
-    let row = ((f64::from(y - BORDER) + scroll.y) / f64::from(CODE_ROW_HEIGHT))
-        .floor()
-        .max(0.0) as u64;
-    let (line, inside) = rows.line_at(row);
+    let (line, inside) = rows.line_at(row_at(scroll, y));
     let column = column_at(offsets.get(&line), inside, x - BORDER + scroll.x as f32 - left);
     TextPosition { line, column }
 }

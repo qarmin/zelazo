@@ -12,7 +12,7 @@ const MOST_SELECTED: usize = 1_000_000;
 pub fn handles_key(key: Key, modifiers: Modifiers) -> bool {
     match key {
         Key::Tab => !modifiers.shift,
-        Key::Escape => false,
+        Key::Escape | Key::F(_) | Key::ContextMenu | Key::Insert | Key::PrintScreen => false,
         // Alt and the logo key make it a shortcut of the window (a menu's letter), not text.
         Key::Char(_) if modifiers.is_command() => false,
         Key::Char('k') if modifiers.ctrl && modifiers.shift => true,
@@ -39,6 +39,12 @@ pub enum EditorInput {
         extend: bool,
         x: f32,
     },
+    /// A finger stayed down: the word at the position, unless it lies in the selection already, which stays; without
+    /// `on_text`, right of the end of a line, the caret goes there.
+    LongPress {
+        position: Position,
+        on_text: bool,
+    },
     /// The pointer moved with the button down to a text position: by chars, or after a double or triple click by
     /// whole words or lines.
     Drag(Position),
@@ -60,7 +66,7 @@ impl EditorInput {
     /// Whether it leaves text selected on purpose. A step of a drag does not: its end does.
     fn selects(&self) -> bool {
         match self {
-            Self::SelectWord(_) | Self::SelectLine(_) | Self::DragDone => true,
+            Self::SelectWord(_) | Self::SelectLine(_) | Self::LongPress { .. } | Self::DragDone => true,
             Self::Row { extend, .. } | Self::Pointer { extend, .. } => *extend,
             Self::Key(Key::Char(letter), modifiers) => *letter == 'a' && modifiers.ctrl,
             Self::Key(key, modifiers) => modifiers.shift && !modifiers.alt && moves_caret(*key),
@@ -114,6 +120,7 @@ fn edit(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
         EditorInput::Key(key, modifiers) => return apply_key(editor, key, modifiers),
         EditorInput::Text(text) => editor.insert(&text),
         EditorInput::Pointer { position, extend } => editor.place_caret(position, extend),
+        EditorInput::LongPress { position, on_text } => long_press(editor, position, on_text),
         EditorInput::Drag(position) => editor.drag_caret(position),
         EditorInput::DragDone => {}
         EditorInput::Row { position, extend, x } => editor.place_caret_aiming(position, extend, x),
@@ -126,6 +133,21 @@ fn edit(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
     EditorOutcome {
         changed: editor.revision() != before,
         ..EditorOutcome::default()
+    }
+}
+
+fn long_press(editor: &mut Editor, position: Position, on_text: bool) {
+    let at = editor.buffer().index(position);
+    let selected = editor.selections().primary();
+    let range = selected.range();
+    if !selected.is_caret() && (range.start..=range.end).contains(&at) {
+        return;
+    }
+    if on_text {
+        editor.select_word_at(position);
+    }
+    if !on_text || editor.selected_text().trim().is_empty() {
+        editor.place_caret(position, false);
     }
 }
 
@@ -310,7 +332,9 @@ mod tests {
         assert!(handles_key(Key::Tab, Modifiers::NONE));
         assert!(!handles_key(Key::Tab, Modifiers::SHIFT));
         assert!(!handles_key(Key::Char('q'), Modifiers::CTRL));
-        assert!(!handles_key(Key::Escape, Modifiers::NONE));
+        for key in [Key::Escape, Key::F(10), Key::ContextMenu, Key::Insert] {
+            assert!(!handles_key(key, Modifiers::NONE), "{key:?}");
+        }
     }
 
     #[test]
@@ -369,6 +393,28 @@ mod tests {
         assert_eq!(editor.selected_text(), "let value_1 = compute();\n");
         apply_input(&mut editor, EditorInput::SelectLine(Position { line: 1, column: 0 }));
         assert_eq!(editor.selected_text(), "next");
+    }
+
+    #[test]
+    fn a_long_press_takes_a_word_or_keeps_the_selection_it_is_on() {
+        let mut editor = Editor::new("one  two");
+        let mut selected = |column, on_text| {
+            let position = Position { line: 0, column };
+            apply_input(&mut editor, EditorInput::LongPress { position, on_text }).selected
+        };
+        assert_eq!(selected(1, true).as_deref(), Some("one"));
+        assert_eq!(selected(4, true), None, "between two spaces is no word");
+        assert_eq!(selected(8, false), None, "right of the end of the line");
+        editor.select_all();
+        let press = EditorInput::LongPress {
+            position: Position { line: 0, column: 1 },
+            on_text: true,
+        };
+        assert_eq!(
+            apply_input(&mut editor, press.clone()).selected.as_deref(),
+            Some("one  two")
+        );
+        assert_eq!(apply_input(&mut Editor::new(""), press).selected, None);
     }
 
     #[test]

@@ -116,7 +116,7 @@ pub fn with_text_menu<Msg: 'static>(
     opening(field, target, on_input).on_text_menu(ask)
 }
 
-/// [`with_text_menu`] for a `code_editor` that shows `editor`; a finger does not open it there.
+/// [`with_text_menu`] for a `code_editor` that shows `editor`.
 pub fn with_editor_menu<Msg: 'static>(
     cx: &ViewCx,
     field: Element<Msg>,
@@ -131,7 +131,8 @@ pub fn with_editor_menu<Msg: 'static>(
         secret: false,
         selected: Some(!editor.selections().primary().is_caret()),
     };
-    opening(field, target, on_input)
+    let ask = on_input(TextMenuInput::Ask);
+    opening(field, target, on_input).on_text_menu(ask)
 }
 
 fn opening<Msg: 'static>(
