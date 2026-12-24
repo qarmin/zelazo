@@ -357,9 +357,13 @@ impl HarnessCore {
         let background = theme.color.get("background").copied().unwrap_or(Color::rgb(0, 0, 0));
         let previous = self.rendered.take();
         self.memory.spare_list = previous.as_ref().map(|previous| Arc::clone(&previous.list));
+        let ink = ShapedInk {
+            text: &self.text,
+            fonts: epoch,
+        };
         let changes = previous
             .as_ref()
-            .map(|previous| self.differ.diff(&previous.list, &scene.list));
+            .map(|previous| self.differ.diff(&previous.list, &scene.list, &ink));
         let mut diagnostics = Diagnostics::default();
         diagnostics.extend(self.runtime.view_diagnostics().clone());
         diagnostics.extend(validation);

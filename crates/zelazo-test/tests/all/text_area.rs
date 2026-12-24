@@ -190,3 +190,22 @@ fn a_selection_over_many_lines_is_a_few_boxes_that_cover_them_all() {
     assert!((marks[0].y - text.y).abs() < 1.0, "{marks:?} from {text:?}");
     h.assert_clean();
 }
+
+#[test]
+fn a_letter_in_a_long_note_paints_only_its_line_again() {
+    let text = "short line\n".repeat(30);
+    let mut h = Harness::new(Note { text, submitted: false }).size(300, 200);
+    h.frame().unwrap();
+    h.press_down((20.0, 50.0)).unwrap();
+    h.release((20.0, 50.0)).unwrap();
+    h.frame().unwrap();
+    h.take_damage().unwrap();
+    h.type_text("note", "x").unwrap();
+    let (_, regions) = h.take_damage().unwrap();
+    let line = h.rect("note-caret").unwrap().height;
+    let painted: f32 = regions.iter().map(|region| region.height).sum();
+    assert!(
+        painted > 0.0 && painted < 2.5 * line,
+        "{painted} of a box 100 high, a line is {line}: {regions:?}"
+    );
+}

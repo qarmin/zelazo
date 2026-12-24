@@ -38,7 +38,7 @@ pub use builder::{
 pub use diff::{Change, ChangeKind, Damage, Differ, MAX_REGIONS, SceneDiff, diff};
 pub use drawn::{drawn_nodes, moves_any};
 pub use inherit::{TextStyle, inherited_text_styles};
-pub use ink::{InkReach, NoInk, TextInk};
+pub use ink::{InkReach, NoInk, TextChange, TextInk};
 pub use levels::{ImageLevels, halved, image_level, video_level};
 pub use list::{DisplayList, SceneStats};
 pub use memory::SceneMemory;

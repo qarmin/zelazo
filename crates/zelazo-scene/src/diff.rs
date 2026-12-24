@@ -6,6 +6,7 @@ use zelazo_ir::NodeKey;
 use zelazo_layout::Rect;
 
 use crate::{
+    ink::{NoInk, TextChange, TextInk},
     list::DisplayList,
     op::{Command, Op, Part, backdrop_reach},
     regions::coalesce,
@@ -52,25 +53,25 @@ pub struct SceneDiff {
 /// A different paint order of the commands both lists share damages the whole window, because
 /// what covers what changed and a region cannot describe that.
 pub fn diff(previous: &DisplayList, next: &DisplayList) -> SceneDiff {
-    diff_knowing(previous, next, true)
+    diff_knowing(previous, next, true, &NoInk)
 }
 
 /// [`diff`] that keeps what it read of the last `next`: a frame after a small change reads only the commands that
-/// list does not share with it.
+/// list does not share with it. Of a long text that changed only the rows that look different are damaged.
 #[derive(Debug, Default)]
 pub struct Differ {
     watch: Watch,
 }
 
 impl Differ {
-    pub fn diff(&mut self, previous: &DisplayList, next: &DisplayList) -> SceneDiff {
+    pub fn diff(&mut self, previous: &DisplayList, next: &DisplayList, ink: &dyn TextInk) -> SceneDiff {
         let blurs = self.watch.note(next).blurs;
-        diff_knowing(previous, next, blurs)
+        diff_knowing(previous, next, blurs, ink)
     }
 }
 
 /// `blurs`: whether `next` may have a backdrop; without one no command of it needs to be read past the changes.
-fn diff_knowing<'a>(previous: &'a DisplayList, next: &'a DisplayList, blurs: bool) -> SceneDiff {
+fn diff_knowing<'a>(previous: &'a DisplayList, next: &'a DisplayList, blurs: bool, ink: &dyn TextInk) -> SceneDiff {
     // Two frames mostly start and end with the same commands in the same order, some of them drawn differently,
     // around one run that came or went (a menu that opened). Only those runs are matched by key, which gives the
     // answer of matching both lists whole, and a command both lists share is not read at all.
@@ -107,7 +108,7 @@ fn diff_knowing<'a>(previous: &'a DisplayList, next: &'a DisplayList, blurs: boo
         if let Some(after) = replacement {
             votes.note(command, after);
         }
-        record(&mut changes, &mut dirty, command, replacement, kind);
+        record(&mut changes, &mut dirty, command, replacement, kind, ink);
     }
     if blurs && !reordered && !dirty.is_empty() {
         blur_again(next, &mut dirty);
@@ -249,14 +250,36 @@ fn record(
     command: &Command,
     replacement: Option<&Command>,
     kind: ChangeKind,
+    ink: &dyn TextInk,
 ) {
     changes.push(Change {
         key: command.key.clone(),
         part: command.part,
         kind,
     });
-    dirty.extend(command.bounds());
-    dirty.extend(replacement.and_then(Command::bounds));
+    let change = replacement.map_or(TextChange::Unknown, |after| text_change(command, after, ink));
+    let bounds = [command.bounds(), replacement.and_then(Command::bounds)];
+    dirty.extend(bounds.into_iter().flatten().filter_map(|bounds| match change {
+        TextChange::Unknown => Some(bounds),
+        TextChange::Nothing => None,
+        TextChange::Rows { top, bottom } => {
+            // Whole pixels, as every other bounds of a text.
+            let (top, bottom) = (top.floor(), bottom.ceil());
+            bounds.intersect(Rect::new(bounds.x, top, bounds.width, bottom - top))
+        }
+    }));
+}
+
+/// Of a text lower than this many times its size the rows are not looked for: painting it again costs as little.
+const WORTH_ROWS: f32 = 5.0;
+
+fn text_change(before: &Command, after: &Command, ink: &dyn TextInk) -> TextChange {
+    let long = |op: &Op| matches!(op, Op::Text { rect, typography, .. } if rect.height > WORTH_ROWS * typography.size);
+    if long(&before.op) && long(&after.op) && before.clip == after.clip && before.clip_radii == after.clip_radii {
+        ink.change(&before.op, &after.op)
+    } else {
+        TextChange::Unknown
+    }
 }
 
 #[cfg(test)]
@@ -273,7 +296,7 @@ mod tests {
             if let Some(after) = replacement {
                 votes.note(command, after);
             }
-            record(&mut changes, &mut dirty, command, replacement, kind);
+            record(&mut changes, &mut dirty, command, replacement, kind, &NoInk);
         }
         let damage = if reordered {
             Damage::Full
@@ -478,7 +501,7 @@ mod tests {
         let mut differ = Differ::default();
         for pair in frames.windows(2) {
             let [before, after] = pair else { continue };
-            let kept = differ.diff(before, after);
+            let kept = differ.diff(before, after, &NoInk);
             assert_eq!(kept, diff(before, after));
             if after.commands.iter().any(|command| Arc::ptr_eq(command, &panel)) && !kept.changes.is_empty() {
                 assert!(

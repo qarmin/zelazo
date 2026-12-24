@@ -1,5 +1,6 @@
 mod cache;
 mod carets;
+mod changed_rows;
 mod decoration;
 mod engine;
 mod fonts;

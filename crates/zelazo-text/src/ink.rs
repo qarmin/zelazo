@@ -18,7 +18,7 @@ type Corners = [f32; 4];
 const MEASURED_AT: f32 = 1000.0;
 
 /// How far hinting, whole-pixel origins and anti-aliasing together take ink from where the outline has it.
-const SNAPPED: f32 = 3.0;
+pub(crate) const SNAPPED: f32 = 3.0;
 
 /// Faces whose glyph boxes are kept; past this many they start over.
 const KEPT_FACES: usize = 64;
