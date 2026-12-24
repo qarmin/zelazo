@@ -142,8 +142,15 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
     let mut children: Vec<Vec<NodeId>> = vec![Vec::new(); dump.nodes.len()];
     let mut top = Vec::new();
     for (index, node) in dump.nodes.iter().enumerate() {
+        if !node.visible {
+            continue;
+        }
         let id = ids.get(index).copied().unwrap_or(WINDOW);
-        match node.parent.and_then(|parent| children.get_mut(parent)) {
+        let above = |index: usize| dump.nodes.get(index).and_then(|node| node.parent);
+        // A child named without its node, or a node that no other one names, is an error that ends the program.
+        let told = std::iter::successors(node.parent, |&parent| above(parent))
+            .find(|&parent| dump.nodes.get(parent).is_some_and(|node| node.visible));
+        match told.and_then(|parent| children.get_mut(parent)) {
             Some(siblings) => siblings.push(id),
             None => top.push(id),
         }

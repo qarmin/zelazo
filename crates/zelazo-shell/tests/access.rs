@@ -457,3 +457,36 @@ fn a_reader_learns_the_length_of_a_password_and_not_its_text() {
     assert_eq!(field.value().map(|value| value.chars().count()), Some(6));
     assert!(field.supports_action(Action::SetValue), "it can still be filled in");
 }
+
+struct Folded;
+
+impl App for Folded {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let hidden = Element::container("hidden")
+            .map_node(|mut node| {
+                node.layout.display = zelazo_ir::Display::Hidden;
+                node
+            })
+            .child(button(cx, "inside", "Inside").on_press(()));
+        Element::container("root")
+            .child(hidden)
+            .child(button(cx, "beside", "Beside").on_press(()))
+    }
+}
+
+#[test]
+fn every_child_the_reader_is_told_of_is_in_the_tree() {
+    let mut h = Harness::new(Folded).size(200, 100);
+    let (update, _) = tree_update(&h.tree().unwrap(), "Folded");
+    let known: Vec<_> = update.nodes.iter().map(|(id, _)| *id).collect();
+    assert!(known.contains(&node_id(&"beside".into())) && !known.contains(&node_id(&"hidden".into())));
+    for (_, node) in &update.nodes {
+        assert!(node.children().iter().all(|child| known.contains(child)));
+    }
+}
