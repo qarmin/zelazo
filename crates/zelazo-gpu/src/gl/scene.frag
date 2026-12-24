@@ -140,10 +140,42 @@ float between_edges(float a, float b, float facing) {
     return mix(a * b, facing < 0.0 ? strip : min(a, b), abs(facing));
 }
 
+vec2 unpacked_direction(float code) {
+    float angle = code * (6.28318530718 / 4096.0);
+    return vec2(cos(angle), sin(angle));
+}
+
+const float FOREIGN = -1.0;
+const float OUTSIDE = 0.0;
+const float INSIDE = 1.0;
+
+// The coverage (x), the direction of the edge that cuts the most (yz) and FOREIGN, OUTSIDE or INSIDE (w).
+vec4 turn_coverage(vec2 offset, float code, bool arrives, bool leaves) {
+    vec2 back = unpacked_direction(floor(code / 4096.0));
+    vec2 onward = unpacked_direction(mod(code, 4096.0));
+    float before = offset.x * back.y - offset.y * back.x;
+    float after = onward.x * offset.y - onward.y * offset.x;
+    bool convex = onward.x * back.y - onward.y * back.x >= 0.0;
+    bool inside = convex ? before >= 0.0 && after >= 0.0 : before >= 0.0 || after >= 0.0;
+    bool nearer_onward = dot(offset, onward - back) > 0.0;
+    bool foreign = inside
+        ? (arrives && before < 0.0) || (leaves && after < 0.0)
+        : !(arrives && !nearer_onward) && !(leaves && nearer_onward);
+    float state = foreign ? FOREIGN : (inside ? INSIDE : OUTSIDE);
+    vec2 shares = clamp(vec2(0.5 + before, 0.5 + after), vec2(0.0), vec2(1.0));
+    float facing = -dot(back, onward);
+    if (convex) {
+        return vec4(between_edges(shares.x, shares.y, facing), shares.x < shares.y ? -back : onward, state);
+    }
+    return vec4(1.0 - between_edges(1.0 - shares.x, 1.0 - shares.y, facing), 0.0, 0.0, state);
+}
+
 // One edge of a triangle: the coverage so far (x) cut by it, or -1 when the point is on the other side of a cut
-// diagonal, and the direction (yz) of the edge that cut the most.
-vec3 edge_coverage(vec3 so_far, vec2 point, vec2 a, vec2 b, vec2 inside, bool outlined) {
-    vec2 d = edge_distance(point, a, b, inside);
+// diagonal, and the direction (yz) of the edge that cut the most. `d` is what `edge_distance` says of it, `state` is that of the pixel at a corner the edge meets.
+vec3 edge_coverage(vec3 so_far, vec2 point, vec2 a, vec2 b, vec2 d, bool outlined, float state) {
+    if (so_far.x < 0.0 || state == OUTSIDE || (outlined && state == INSIDE)) {
+        return so_far;
+    }
     if (outlined) {
         vec2 along = normalize(b - a);
         float share = outline_coverage(point, a, b, d.x);
@@ -156,14 +188,44 @@ vec3 edge_coverage(vec3 so_far, vec2 point, vec2 a, vec2 b, vec2 inside, bool ou
     return so_far;
 }
 
-float triangle_coverage(vec2 point, vec2 a, vec2 b, vec2 c, float outline) {
-    vec3 so_far = edge_coverage(vec3(1.0, 0.0, 0.0), point, a, b, c, has_bit(outline, 1.0));
-    if (so_far.x >= 0.0) {
-        so_far = edge_coverage(so_far, point, b, c, a, has_bit(outline, 2.0));
+float triangle_coverage(vec2 point, vec2 a, vec2 b, vec2 c, vec4 turns, float outline) {
+    vec2 side_ab = edge_distance(point, a, b, c);
+    vec2 side_bc = edge_distance(point, b, c, a);
+    vec2 side_ca = edge_distance(point, c, a, b);
+    float innermost = min(side_ab.x, min(side_bc.x, side_ca.x));
+    if (innermost <= -1.5 || innermost >= 0.75) {
+        return innermost > 0.0 ? 1.0 : 0.0;
     }
-    if (so_far.x >= 0.0) {
-        so_far = edge_coverage(so_far, point, c, a, b, has_bit(outline, 4.0));
+    const float AWAY = 2.0;
+    bool ab = has_bit(outline, 1.0);
+    bool bc = has_bit(outline, 2.0);
+    bool ca = has_bit(outline, 4.0);
+    // A corner out of whose reach the pixel is counts as further than any other.
+    vec3 reaches = mod(floor(whole(turns.w) / vec3(16384.0, 128.0, 1.0)), 128.0) / 8.0;
+    vec3 away = vec3(distance(point, a), distance(point, b), distance(point, c));
+    away = mix(away, vec3(16.0), step(reaches, away));
+    float nearest = min(away.x, min(away.y, away.z));
+    vec4 turn = vec4(1.0, 0.0, 0.0, AWAY);
+    // What each edge meets at the corner the pixel is near.
+    vec3 states = vec3(AWAY);
+    if (nearest < 16.0) {
+        if (away.x == nearest) {
+            turn = turn_coverage(point - a, whole(turns.x), ca, ab);
+            states = vec3(turn.w, AWAY, turn.w);
+        } else if (away.y == nearest) {
+            turn = turn_coverage(point - b, whole(turns.y), ab, bc);
+            states = vec3(turn.w, turn.w, AWAY);
+        } else {
+            turn = turn_coverage(point - c, whole(turns.z), bc, ca);
+            states = vec3(AWAY, turn.w, turn.w);
+        }
     }
+    if (turn.w == FOREIGN) {
+        return 0.0;
+    }
+    vec3 so_far = edge_coverage(turn.xyz, point, a, b, side_ab, ab, states.x);
+    so_far = edge_coverage(so_far, point, b, c, side_bc, bc, states.y);
+    so_far = edge_coverage(so_far, point, c, a, side_ca, ca, states.z);
     return max(so_far.x, 0.0);
 }
 
@@ -273,7 +335,7 @@ void main() {
         coverage = box_coverage(point, v_shape.xy, v_shape.zw, v_radii);
     }
 #elif defined(CLASS_TRIANGLE)
-    coverage = triangle_coverage(point, v_shape.xy, v_shape.zw, v_params.xy, whole(v_params.w));
+    coverage = triangle_coverage(point, v_shape.xy, v_shape.zw, v_params.xy, v_radii, whole(v_params.w));
 #elif defined(CLASS_SHADOW)
     float sigma = v_params.y;
     if (sigma > 0.0) {

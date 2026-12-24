@@ -14,7 +14,8 @@ use crate::scene::{
     big_glyphs::{BigGlyph, BigGlyphs},
     instances::{AtlasFull, Place, Resources},
     pixels::{MediaKind, Pixels, level_of},
-    shapes::{PolygonCache, Triangle},
+    shapes::PolygonCache,
+    triangles::Triangle,
 };
 
 /// The atlas and the textures as `build_one` sees them for one round of one frame.

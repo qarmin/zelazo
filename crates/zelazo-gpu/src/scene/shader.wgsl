@@ -218,16 +218,99 @@ fn between_edges(a: f32, b: f32, facing: f32) -> f32 {
     return mix(a * b, select(min(a, b), strip, facing < 0.0), abs(facing));
 }
 
-// A piece of a filled polygon: antialiased along the polygon's own edges (bits of `outline`), a hard split along the
-// cut diagonals, where a pixel centre exactly on the line goes to the triangle on one fixed side of it.
-fn triangle_coverage(point: vec2<f32>, corners: array<vec2<f32>, 3>, outline: u32) -> f32 {
+// The direction of an edge as `turn` in triangles.rs packs it.
+fn unpacked_direction(code: f32) -> vec2<f32> {
+    let angle = code * (6.28318530718 / 4096.0);
+    return vec2<f32>(cos(angle), sin(angle));
+}
+
+struct Turn {
+    coverage: f32,
+    // The edge that cuts the most of the pixel.
+    direction: vec2<f32>,
+    // The pixel's centre lies in the polygon.
+    is_inside: bool,
+    // Another triangle at this corner draws the pixel.
+    is_foreign: bool,
+};
+
+// A pixel within the reach of a corner of the polygon, `offset` from it: how much the polygon's own two edges there leave of it, also
+// where this triangle has one of them or none. `arrives` and `leaves` say which of them it has. A pixel outside belongs to
+// the triangle that has the edge on its side of the corner.
+fn turn_coverage(offset: vec2<f32>, code: f32, arrives: bool, leaves: bool) -> Turn {
+    let back = unpacked_direction(floor(code / 4096.0));
+    let onward = unpacked_direction(code % 4096.0);
+    let before = offset.x * back.y - offset.y * back.x;
+    let after = onward.x * offset.y - onward.y * offset.x;
+    let convex = onward.x * back.y - onward.y * back.x >= 0.0;
+    var turn: Turn;
+    turn.is_inside = select(before >= 0.0 || after >= 0.0, before >= 0.0 && after >= 0.0, convex);
+    let nearer_onward = dot(offset, onward - back) > 0.0;
+    turn.is_foreign = select(
+        !(arrives && !nearer_onward) && !(leaves && nearer_onward),
+        (arrives && before < 0.0) || (leaves && after < 0.0),
+        turn.is_inside,
+    );
+    let shares = clamp(vec2<f32>(0.5 + before, 0.5 + after), vec2<f32>(0.0), vec2<f32>(1.0));
+    let facing = -dot(back, onward);
+    if convex {
+        turn.coverage = between_edges(shares.x, shares.y, facing);
+        turn.direction = select(onward, -back, shares.x < shares.y);
+    } else {
+        turn.coverage = 1.0 - between_edges(1.0 - shares.x, 1.0 - shares.y, facing);
+        turn.direction = vec2<f32>(0.0);
+    }
+    return turn;
+}
+
+// A piece of a filled polygon: antialiased along the polygon's own edges (bits of `outline`), at its corners by
+// `turns`, a hard split along the cut diagonals, where a pixel centre exactly on the line goes to the triangle on one fixed
+// side of it.
+fn triangle_coverage(point: vec2<f32>, corners: array<vec2<f32>, 3>, turns: vec4<f32>, outline: u32) -> f32 {
+    let sides = array<vec2<f32>, 3>(
+        edge_distance(point, corners[0], corners[1], corners[2]),
+        edge_distance(point, corners[1], corners[2], corners[0]),
+        edge_distance(point, corners[2], corners[0], corners[1]),
+    );
+    // Most pixels of the quad lie wholly beside the triangle or in it, and with it in the polygon.
+    let innermost = min(sides[0].x, min(sides[1].x, sides[2].x));
+    if innermost <= -1.5 || innermost >= 0.75 {
+        return f32(innermost > 0.0);
+    }
+    let reaches = floor(turns.w / vec3<f32>(16384.0, 128.0, 1.0)) % 128.0 / 8.0;
+    var near = 3u;
+    var nearest = 16.0;
+    for (var i = 0u; i < 3u; i++) {
+        let away = distance(point, corners[i]);
+        if away < nearest && away < reaches[i] {
+            near = i;
+            nearest = away;
+        }
+    }
     var coverage = 1.0;
     var direction = vec2<f32>(0.0);
+    var is_outside = false;
+    if near < 3u {
+        let arrives = (outline & (1u << ((near + 2u) % 3u))) != 0u;
+        let leaves = (outline & (1u << near)) != 0u;
+        let turn = turn_coverage(point - corners[near], turns[near], arrives, leaves);
+        if turn.is_foreign {
+            return 0.0;
+        }
+        coverage = turn.coverage;
+        direction = turn.direction;
+        is_outside = !turn.is_inside;
+    }
     for (var i = 0u; i < 3u; i++) {
-        let a = corners[i];
-        let b = corners[(i + 1u) % 3u];
-        let d = edge_distance(point, a, b, corners[(i + 2u) % 3u]);
-        if (outline & (1u << i)) != 0u {
+        let meets_near = near < 3u && i != (near + 1u) % 3u;
+        let is_outline = (outline & (1u << i)) != 0u;
+        if meets_near && (is_outline || is_outside) {
+            continue;
+        }
+        let d = sides[i];
+        if is_outline {
+            let a = corners[i];
+            let b = corners[(i + 1u) % 3u];
             let along = normalize(b - a);
             let share = outline_coverage(point, a, b, d.x);
             let combined = between_edges(coverage, share, dot(direction, along));
@@ -316,7 +399,7 @@ fn fs(in: Varyings) -> @location(0) vec4<f32> {
         }
     } else if kind == KIND_TRIANGLE {
         let corners = array<vec2<f32>, 3>(in.shape.xy, in.shape.zw, in.params.xy);
-        coverage = triangle_coverage(point, corners, u32(in.params.w));
+        coverage = triangle_coverage(point, corners, in.radii, u32(in.params.w));
     } else if kind == KIND_GLYPH {
         let texel = in.shape.xy + floor(point - in.bounds.xy);
         coverage = textureLoad(atlas, vec2<i32>(texel), 0).r;

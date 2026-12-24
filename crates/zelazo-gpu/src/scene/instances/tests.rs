@@ -37,7 +37,7 @@ impl Resources for Fake {
     }
 
     fn triangles(&mut self, _: u64, points: &[[f32; 2]]) -> std::sync::Arc<[Triangle]> {
-        crate::scene::shapes::triangulate(points).into()
+        crate::scene::triangles::triangulate(points).into()
     }
 
     fn media(&mut self, _: MediaKind, source: &str, _: zelazo_ir::Sampling, _: (f32, f32)) -> Option<u32> {
