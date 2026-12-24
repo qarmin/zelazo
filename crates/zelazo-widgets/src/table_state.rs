@@ -189,7 +189,7 @@ pub fn table_key(key: Key, selected: Option<usize>, count: usize, page: usize) -
     match key {
         Key::Down => Some(current.map_or(0, |row| (row + 1).min(last))),
         Key::Up => Some(current.map_or(0, |row| row.saturating_sub(1))),
-        Key::PageDown => Some(current.map_or(0, |row| (row + page).min(last))),
+        Key::PageDown => Some(current.map_or(0, |row| row.saturating_add(page).min(last))),
         Key::PageUp => Some(current.map_or(0, |row| row.saturating_sub(page))),
         Key::Home => Some(0),
         Key::End => Some(last),

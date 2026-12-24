@@ -269,7 +269,7 @@ impl DatePicker<'_> {
         days.on_pointer_down(move |press| {
             let day = day_at(along(press.x), press.y, step, offset, length);
             press_input(match day.map(|day| Date { day, ..shown }) {
-                Some(date) if press.clicks >= 2 => DateInput::Activate(date),
+                Some(date) if press.clicks == 2 => DateInput::Activate(date),
                 Some(date) => DateInput::Pick(date),
                 // A place of the grid without a day: nothing changes.
                 None => DateInput::ShowMonth(shown),

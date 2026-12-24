@@ -29,6 +29,7 @@ struct Browser {
     state: TreeState,
     rows: Vec<TreeRow>,
     opened: Option<String>,
+    openings: usize,
 }
 
 impl Browser {
@@ -38,6 +39,7 @@ impl Browser {
             state: TreeState::default(),
             rows: Vec::new(),
             opened: None,
+            openings: 0,
         };
         browser.flatten();
         browser
@@ -60,6 +62,7 @@ impl App for Browser {
     fn update(&mut self, input: TreeInput) -> Task<TreeInput> {
         if let TreeOutcome::Activated(id) = self.state.apply(input, &self.rows) {
             self.opened = Some(id);
+            self.openings += 1;
         }
         self.flatten();
         Task::none()
@@ -138,6 +141,9 @@ fn a_double_click_on_a_label_activates_and_the_wheel_away_from_the_selection_sho
     let label = node(&h.tree().unwrap(), "files-row-3-label").rect;
     h.click_times(Selector::Point(label.x + 5.0, label.y + 5.0), 2).unwrap();
     assert_eq!(h.app().opened.as_deref(), Some("folder-0003"));
+    assert_eq!(h.app().openings, 1);
+    h.click_times(Selector::Point(label.x + 5.0, label.y + 5.0), 3).unwrap();
+    assert_eq!(h.app().openings, 2, "the third press opens nothing again");
     let body = node(&h.tree().unwrap(), "files").rect;
     h.scroll_at(body.x + 30.0, body.y + 30.0, 0.0, 4_000.0).unwrap();
     let tree = h.tree().unwrap();

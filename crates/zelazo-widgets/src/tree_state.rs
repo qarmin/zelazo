@@ -172,7 +172,7 @@ impl TreeKeys {
         Some(match key {
             Key::Down => TreeInput::Select((current + 1).min(last)),
             Key::Up => TreeInput::Select(current.saturating_sub(1)),
-            Key::PageDown => TreeInput::Select((current + page).min(last)),
+            Key::PageDown => TreeInput::Select(current.saturating_add(page).min(last)),
             Key::PageUp => TreeInput::Select(current.saturating_sub(page)),
             Key::Home => TreeInput::Select(0),
             Key::End => TreeInput::Select(last),

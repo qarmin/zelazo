@@ -355,7 +355,7 @@ impl<'a> Table<'a> {
                 return Some(on_input(TableInput::Sort(*column)));
             }
             let row = rows.at(y, scroll_y, count)?;
-            Some(on_input(if press.clicks >= 2 {
+            Some(on_input(if press.clicks == 2 {
                 TableInput::Activate(row)
             } else {
                 TableInput::Select {

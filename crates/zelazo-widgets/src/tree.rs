@@ -259,7 +259,7 @@ impl TreeView<'_> {
                 .is_some_and(|mark| x >= mark && x < mark + MARK);
             Some(on_input(match (on_mark, press.clicks) {
                 (true, _) => TreeInput::Toggle(index),
-                (false, clicks) if clicks >= 2 => TreeInput::Activate(index),
+                (false, 2) => TreeInput::Activate(index),
                 (false, _) => TreeInput::Select(index),
             }))
         }))
