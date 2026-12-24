@@ -40,12 +40,14 @@ impl Table<'_> {
     ) -> impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static {
         let (cursor, count, letters) = (self.selected, self.count, self.hears_letters);
         let many = self.chosen.is_some();
+        // A selection left from when the table had more rows names none of these.
+        let on_row = cursor.filter(|&row| row < count);
         let clock = self.cx.clock().clone();
         let page = (f64::from(self.rows_viewport()) / f64::from(self.rows.row)).floor() as usize;
         move |key, modifiers| {
             let input = match key {
-                Key::Enter => cursor.map(TableInput::Activate),
-                Key::Space if many => cursor.map(|row| TableInput::Choose(pressed(row, modifiers))),
+                Key::Enter => on_row.map(TableInput::Activate),
+                Key::Space if many => on_row.map(|row| TableInput::Choose(pressed(row, modifiers))),
                 Key::Char(letter)
                     if many
                         && modifiers.ctrl

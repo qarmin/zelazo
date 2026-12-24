@@ -1,6 +1,7 @@
 //! A table where any number of rows can be selected, by the pointer and by the keys as in a file manager.
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
+use zelazo_behavior::SelectStep;
 use zelazo_ir::Role;
 use zelazo_test::Harness;
 use zelazo_widgets::{TableColumn, TableInput, TableOutcome, TableState, column, table};
@@ -9,6 +10,7 @@ const ROWS: usize = 1000;
 
 struct Files {
     table: TableState,
+    rows: usize,
     opened: Option<usize>,
 }
 
@@ -23,7 +25,7 @@ impl App for Files {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<TableInput> {
-        let files = table(cx, "files", "Files", &self.table.columns, ROWS, 240.0)
+        let files = table(cx, "files", "Files", &self.table.columns, self.rows, 240.0)
             .selects_many(&self.table.chosen)
             .reveal_selected(self.table.reveal)
             .build(|row, _| format!("file {row}"), |input| input);
@@ -39,6 +41,7 @@ const CTRL_SHIFT: Modifiers = Modifiers {
 fn harness() -> Harness<Files> {
     let files = Files {
         table: TableState::new(vec![TableColumn::new("name", "Name", 200.0)]),
+        rows: ROWS,
         opened: None,
     };
     Harness::new(files).size(320, 300)
@@ -129,4 +132,25 @@ fn the_row_the_keys_go_on_from_is_marked_when_the_selection_does_not_tell() {
     h.press_key(Key::Down, Modifiers::SHIFT).unwrap();
     assert!(outlined(&h, 3) && !outlined(&h, 2));
     h.assert_clean();
+}
+
+#[test]
+fn keys_name_no_row_past_the_end_of_a_table_that_got_shorter() {
+    let mut table = TableState::new(vec![TableColumn::new("name", "Name", 200.0)]);
+    table.apply(TableInput::Choose(SelectStep::Only(7)));
+    let files = Files {
+        table,
+        rows: 3,
+        opened: None,
+    };
+    let mut h = Harness::new(files).size(320, 300);
+    h.focus("files").unwrap();
+    h.press_key(Key::Enter, Modifiers::NONE).unwrap();
+    assert_eq!(h.app().opened, None, "row 7 is gone");
+    h.press_key(Key::Space, Modifiers::CTRL).unwrap();
+    assert_eq!(chosen(&h), [7], "left as the application has it");
+    h.press_key(Key::Up, Modifiers::NONE).unwrap();
+    assert_eq!(chosen(&h), [1]);
+    h.press_key(Key::Enter, Modifiers::NONE).unwrap();
+    assert_eq!(h.app().opened, Some(1));
 }
