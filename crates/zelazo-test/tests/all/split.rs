@@ -77,6 +77,27 @@ fn dragging_a_divider_resizes_within_the_limits_and_shows_the_right_cursor() {
 }
 
 #[test]
+fn a_divider_waits_at_its_limit_until_the_pointer_is_back_over_it() {
+    let mut h = harness();
+    let divider = h.rect("main-divider").unwrap();
+    let (x, y) = (divider.x + 3.0, divider.y + 100.0);
+    h.press_down(Selector::Point(x, y)).unwrap();
+    for (to, sidebar) in [
+        (100.0, 300.0),
+        (400.0, 360.0),
+        (300.0, 360.0),
+        (-300.0, 120.0),
+        (-200.0, 120.0),
+    ] {
+        h.drag_to(x + to, y).unwrap();
+        assert_eq!(h.app().sidebar, sidebar, "the pointer {to} from where it pressed");
+    }
+    h.drag_to(x, y).unwrap();
+    assert!((h.app().sidebar - 200.0).abs() <= 3.0, "{}", h.app().sidebar);
+    h.assert_clean();
+}
+
+#[test]
 fn arrows_on_a_focused_divider_move_it() {
     let mut h = harness();
     h.focus("right-divider").unwrap();

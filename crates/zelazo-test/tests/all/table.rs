@@ -182,6 +182,22 @@ fn dragging_a_grip_resizes_its_column_and_moves_the_next_ones() {
 }
 
 #[test]
+fn a_column_at_its_least_width_waits_until_the_pointer_is_back_over_its_edge() {
+    let mut h = harness();
+    let grip = h.rect("files-resize-name").unwrap().center();
+    h.press_down((grip.x, grip.y)).unwrap();
+    h.drag_to(-400.0, grip.y).unwrap();
+    let least = h.app().state.columns[0].width;
+    h.drag_to(-300.0, grip.y).unwrap();
+    assert_eq!(h.app().state.columns[0].width, least);
+    h.drag_to(grip.x, grip.y).unwrap();
+    assert!(
+        (h.app().state.columns[0].width - 160.0).abs() <= 5.0,
+        "back but for where the grip is taken"
+    );
+}
+
+#[test]
 fn scrolling_sideways_moves_the_header_with_the_rows() {
     let mut h = Harness::new(Files::new()).size(260, 300);
     let before = rect(&h.tree().unwrap(), "files-head-kind").x;

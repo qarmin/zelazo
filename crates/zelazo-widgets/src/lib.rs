@@ -38,6 +38,7 @@ mod find_state;
 mod first_that_fits;
 mod floating;
 mod fuzzy;
+mod grip;
 mod icons;
 mod input_group;
 mod key_caps;

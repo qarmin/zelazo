@@ -1,7 +1,7 @@
 use zelazo_app::{Element, Key, Modifiers, ViewCx};
 use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, NodeKey, Role, Room, Size, Style, tokens::color};
 
-use crate::style::token;
+use crate::{grip::follow, style::token};
 
 pub const DIVIDER: f32 = 6.0;
 /// What one press of an arrow key on the divider moves it by; with Shift, five times as much.
@@ -157,8 +157,12 @@ impl<Msg: 'static> SplitView<Msg> {
                 Cursor::RowResize
             })
             .on_drag(move |drag| {
-                let step = if horizontal { drag.dx } else { drag.dy };
-                on_drag((size + step).clamp(min, max))
+                let (by, at) = if horizontal {
+                    (drag.dx, drag.x)
+                } else {
+                    (drag.dy, drag.y)
+                };
+                on_drag((size + follow(by, at, DIVIDER)).clamp(min, max))
             })
             .on_key(move |key, modifiers| {
                 divider_key(split, key, modifiers, size).map(|next| on_key(next.clamp(min, max)))

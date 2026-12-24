@@ -9,6 +9,7 @@ use zelazo_ir::{
 use super::{GRIP, Place, Table, body_key};
 use crate::{
     direction::sides,
+    grip::follow,
     icons::{Glyph, glyph},
     style::colored,
     table_state::{MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput},
@@ -91,8 +92,8 @@ impl Table<'_> {
                     )
                     .on_drag(move |drag| {
                         let wider = match direction {
-                            WritingDirection::Ltr => drag.dx,
-                            WritingDirection::Rtl => -drag.dx,
+                            WritingDirection::Ltr => follow(drag.dx, drag.x, GRIP),
+                            WritingDirection::Rtl => -follow(drag.dx, drag.x, GRIP),
                         };
                         on_input(TableInput::Resize {
                             column: index,
