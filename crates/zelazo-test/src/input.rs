@@ -217,8 +217,12 @@ impl HarnessCore {
             order += 1;
         });
         let above_modal = listeners.into_iter().filter(|&(at, _)| at >= modal).map(|(_, key)| key);
-        let target = above_modal
-            .rev()
+        // The focused node itself first: a field that records keys gets them whatever stands after it.
+        let focus = self.runtime.ui().focus.as_ref();
+        let (own, others): (Vec<_>, Vec<_>) = above_modal.partition(|key| Some(key) == focus);
+        let target = own
+            .into_iter()
+            .chain(others.into_iter().rev())
             .find(|listener| self.runtime.answers(listener, EventKind::Shortcut, &data));
         match target {
             Some(target) => Ok(Some((target.clone(), self.dispatch(&target, &data)?))),

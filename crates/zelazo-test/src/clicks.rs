@@ -142,23 +142,10 @@ impl HarnessCore {
         if self.pan_moving() || self.runtime.hold_started() {
             return self.pointer_up(aim);
         }
-        let double = aim
-            .target
-            .as_ref()
-            .filter(|key| {
-                self.press_clicks == 2
-                    && self.tracker.pressed() == Some(*key)
-                    && self.handles(key, EventKind::DoublePress)
-            })
-            .cloned();
-        match double {
-            Some(key) => {
-                self.tracker.pointer_up(Some(&key));
-                self.sync_pointer();
-                self.tell(&key, &EventData::DoublePress)
-            }
-            None => self.pointer_up(aim),
-        }
+        let double = aim.target.as_ref().is_some_and(|key| {
+            self.press_clicks == 2 && self.tracker.pressed() == Some(key) && self.handles(key, EventKind::DoublePress)
+        });
+        self.pointer_up_as(aim, double)
     }
 
     /// Clicks `clicks` times in a row on the same spot, as a double (2) or triple (3) click. Every press tells its

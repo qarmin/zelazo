@@ -79,6 +79,7 @@ impl HarnessCore {
         {
             return Ok(());
         }
+        self.ground(&key);
         let (x, y) = self.scrolled_by(&key, dx, dy)?;
         self.scroll_to(&key, x, y)
     }

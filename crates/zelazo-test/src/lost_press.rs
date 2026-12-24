@@ -36,6 +36,7 @@ impl HarnessCore {
 
     pub(crate) fn lose_press(&mut self) -> Option<AnyMsg> {
         self.keep_press_alive();
+        self.bar_grab = None;
         let number = self.drags_number();
         let dragged = self.tracker.pressed().filter(|_| self.dragged).cloned();
         self.dragged = false;

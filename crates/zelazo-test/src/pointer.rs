@@ -368,6 +368,11 @@ impl HarnessCore {
     }
 
     pub(crate) fn pointer_up(&mut self, aim: &Aim) -> Result<Option<AnyMsg>, HarnessError> {
+        self.pointer_up_as(aim, false)
+    }
+
+    /// `double`: a click this makes is the second one in a row for a node that hears those.
+    pub(crate) fn pointer_up_as(&mut self, aim: &Aim, double: bool) -> Result<Option<AnyMsg>, HarnessError> {
         self.edge_scroll = None;
         if self.release_scroll_bar() {
             return Ok(None);
@@ -439,6 +444,7 @@ impl HarnessCore {
             return self.tell(&key, &EventData::Drop(drop));
         }
         match clicked.filter(|_| !carried) {
+            Some(key) if double => self.tell(&key, &EventData::DoublePress),
             Some(key) => self.activate(&key),
             None => Ok(None),
         }

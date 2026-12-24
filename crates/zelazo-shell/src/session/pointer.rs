@@ -60,9 +60,7 @@ impl<A: App> Session<A> {
         self.pointer = None;
         self.pending_move = None;
         self.follow_pick();
-        let runtime = self.harness().runtime();
-        let noticed = runtime.ui().hover.is_some() || runtime.view_reads_hints();
-        if self.held.is_none() && noticed {
+        if self.held.is_none() && self.harness().is_pointer_noticed() {
             self.harness_mut().pointer_leave();
         }
     }
@@ -70,6 +68,7 @@ impl<A: App> Session<A> {
     /// The main button went down or up where the pointer is; `at_ms` tells double clicks from slow ones.
     pub fn button(&mut self, down: bool, at_ms: u64) {
         let Some((x, y)) = self.pointer else {
+            self.lose_release(PointerButton::Primary, down);
             return;
         };
         if down && self.pick_here(x, y) {
@@ -97,9 +96,18 @@ impl<A: App> Session<A> {
         self.settle(result);
     }
 
+    /// A button let go where the window does not know the pointer: the press is over, and nothing was clicked.
+    fn lose_release(&mut self, button: PointerButton, down: bool) {
+        if !down && self.held == Some(button) {
+            self.held = None;
+            self.harness_mut().cancel_press();
+        }
+    }
+
     /// The secondary or the middle button went down or up where the pointer is.
     pub fn other_button(&mut self, button: PointerButton, down: bool) {
         let Some((x, y)) = self.pointer else {
+            self.lose_release(button, down);
             return;
         };
         let at = Selector::Point(x, y);

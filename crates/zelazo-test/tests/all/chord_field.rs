@@ -73,3 +73,35 @@ fn enter_starts_and_tab_leaves_with_the_shortcut_as_it_was() {
     assert!(!h.app().chord.is_recording());
     assert_eq!(h.app().chord.chord(), "F5".parse().ok());
 }
+
+/// A shortcut declared after the field in the tree.
+struct WithFooter(Settings);
+
+impl App for WithFooter {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        self.0.update(msg)
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let footer = button(cx, "save", "Save now")
+            .on_press(Msg::Save)
+            .on_shortcut(|key, modifiers| (key == Key::Char('s') && modifiers.ctrl).then_some(Msg::Save));
+        column(
+            cx,
+            "page",
+            Space::Md,
+            [chord_field(cx, "chord", "Save", &self.0.chord, Msg::Chord), footer],
+        )
+    }
+}
+
+#[test]
+fn a_shortcut_that_stands_after_the_field_is_recorded_too() {
+    let mut h = Harness::new(WithFooter(Settings::default())).size(400, 200);
+    h.click("chord").unwrap();
+    h.press_key(Key::Char('s'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().0.saves, 0);
+    assert_eq!(h.app().0.chord.chord(), "Ctrl+S".parse().ok());
+}
