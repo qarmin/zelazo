@@ -69,7 +69,7 @@ impl State {
             .on_middle_press(|_| Msg::Event("MiddlePress".to_owned()))
             .on_nav_press(|press| Msg::Event(format!("NavPress {:?}", press.button)))
             .on_pinch(|pinch| Msg::Event(format!("Pinch x{:.2} turn {:.2}", pinch.scale, pinch.rotation)))
-            .on_scroll(|x, y| Msg::Event(format!("Scroll {x:.0} {y:.0}")))
+            .on_wheel(|wheel| Some(Msg::Event(format!("Wheel {:.0} {:.0}", wheel.dx, wheel.dy))))
             // Tab stays the way out of the box for a keyboard.
             .on_key(|key, modifiers| (key != Key::Tab).then(|| Msg::Event(format!("Key {key:?} {modifiers:?}"))))
             .on_text(|text| Msg::Event(format!("Text {text:?}")))

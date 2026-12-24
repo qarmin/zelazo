@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use rustc_hash::FxHashMap;
 use zelazo_ir::{
     Code, Cursor, Diagnostic, Diagnostics, EventKind, Focusing, ImageSource, Layer, LayoutStyle, Node, NodeKey,
-    Polyline, Role, State, Style, TextContent, Token,
+    Overflow, Polyline, Role, State, Style, TextContent, Token,
 };
 
 use crate::{
@@ -88,11 +88,11 @@ impl<Msg> Descendants<Msg> {
     /// Adds a node closed after everything absorbed so far, with its own handlers and scroll request.
     fn close(&mut self, node: &Node, handlers: Vec<(EventKind, Handler<Msg>)>, scroll_to: Option<ScrollRequest>) {
         // With the node's own handlers at hand this is a cheap superset of what the whole-tree check reports.
-        self.suspect |= node
-            .listens
-            .iter()
-            .filter(|kind| !kind.is_switch())
-            .any(|kind| !role_accepts(node.role, kind) || !handlers.iter().any(|(handled, _)| *handled == kind));
+        self.suspect |= node.listens.iter().filter(|kind| !kind.is_switch()).any(|kind| {
+            !role_accepts(node.role, kind)
+                || !handlers.iter().any(|(handled, _)| *handled == kind)
+                || never_scrolled(node, kind)
+        });
         if let Some(request) = scroll_to {
             self.scroll_requests.push((node.key.clone(), request));
         }
@@ -480,6 +480,13 @@ impl<Msg: Clone> Element<Msg> {
     }
 }
 
+fn never_scrolled(node: &Node, kind: EventKind) -> bool {
+    kind == EventKind::Scroll
+        && ![node.layout.overflow_x, node.layout.overflow_y]
+            .into_iter()
+            .any(|overflow| matches!(overflow, Overflow::Scroll | Overflow::ScrollHidden))
+}
+
 fn check<Msg>(root: &Node, handlers: &Handlers<Msg>) -> Diagnostics {
     let mut found = Diagnostics::default();
     root.visit(|node, path| {
@@ -497,9 +504,16 @@ fn check<Msg>(root: &Node, handlers: &Handlers<Msg>) -> Diagnostics {
                     node.role.as_str()
                 );
                 found.push(
-                    Diagnostic::new(Code::EventNotSupportedByRole, message)
+                    Diagnostic::new(Code::EventNeverComes, message)
                         .at(path)
                         .hint(crate::event::accepting_roles_hint(kind)),
+                );
+            } else if never_scrolled(node, kind) {
+                let message = "the node listens for where it is scrolled but does not scroll, so this handler can never run";
+                found.push(
+                    Diagnostic::new(Code::EventNeverComes, message)
+                        .at(path)
+                        .hint("set `overflow_x` or `overflow_y` to `Overflow::Scroll`, or take `on_wheel` for the turns of the wheel"),
                 );
             }
         }

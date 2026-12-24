@@ -97,7 +97,7 @@ codes! {
     MissingAsset => ("W-RENDER-001", Render, Warning, "an image, video frame or canvas has no content to draw"),
     GlyphUnavailable => ("W-RENDER-002", Render, Warning, "a glyph of the shaped text could not be drawn"),
     ListensWithoutHandler => ("W-APP-001", Validate, Warning, "a node listens for an event but the view gives it no message for it"),
-    EventNotSupportedByRole => ("W-APP-002", Validate, Warning, "a handler is attached to an event the node's role never produces"),
+    EventNeverComes => ("W-APP-002", Validate, Warning, "a handler is attached to an event the node never produces, by its role or because it does not scroll"),
     OverrideRejected => ("W-APP-004", Validate, Warning, "a change set on a node from outside no longer fits the node"),
     TaskPanicked => ("E-APP-003", State, Error, "a background task panicked, its result was dropped"),
     StaleMemory => ("E-APP-005", State, Error, "an answer kept from the last frame differs from the one computed from scratch"),

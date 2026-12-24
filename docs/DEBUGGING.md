@@ -17,6 +17,7 @@ Every frame collects diagnostics (`Diagnostic` with a code, a node path and a hi
 | missing token | a style points at a token the theme does not have | a typo in the name, a `-hover`/`-pressed` variant not generated for a new color |
 | `MissingGlyph` | the fonts lack a character | a CJK keyboard layout without a fallback font |
 | `W-RENDER-005` | a one-color SVG is drawn as a picture, so it stays white | `SvgSource::to_string()` given to `Element::image` instead of the source itself |
+| `W-APP-002` | a handler is attached for an event its node never gets | `on_change` on a role that has no value, `on_scroll` on a node that does not scroll itself (`overflow_x` or `overflow_y`; the turns of the wheel are `on_wheel`) |
 | `W-APP-006` | `Task::focus` names a key the view built after the update does not have | a typo in the key, or the field is built only in a later state |
 | `W-APP-007` | an update returned `Task::keep_view` but the view built after it differs from the one before | the update changed something the view reads after all (a loading mark, a count), or the view reads state another thread changes (an icon index finished in the background); the message names the first node that differs. Not checked after a timer whose clock moved since the build: a view may read the clock |
 | `W-APP-008` | `Task::open_url` got an address that is not `http`, `https` or `mailto`, so nothing was opened | a bare `example.org` without its scheme, a local file (open it with the application's own code), a space that is not percent-encoded |
