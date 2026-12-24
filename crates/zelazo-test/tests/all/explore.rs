@@ -2,8 +2,8 @@
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, LayoutStyle, Position, Role, Size};
-use zelazo_test::{Action, DesignFor, Explore, Harness, Rule};
-use zelazo_widgets::{button, column, dialog, error_text, muted, row};
+use zelazo_test::{Action, DesignFor, Explore, Harness, Problem, Rule};
+use zelazo_widgets::{ElementExt, button, column, dialog, error_text, muted, row, text_input};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -126,7 +126,9 @@ fn the_same_seed_takes_the_same_steps() {
 }
 
 #[derive(Default)]
-struct Dead;
+struct Dead {
+    beside_a_field: bool,
+}
 
 impl App for Dead {
     type Msg = Msg;
@@ -147,13 +149,19 @@ impl App for Dead {
                 ..LayoutStyle::default()
             })
             .on_pointer_down(|_| Msg::Forget);
-        column(cx, "root", Space::Md, [nothing])
+        if self.beside_a_field {
+            // A press on the button takes the focus and with it the caret from the field.
+            let field = text_input(cx, "field", "Field", "").build().on_input(|_| Msg::Forget);
+            column(cx, "root", Space::Md, [nothing, field])
+        } else {
+            column(cx, "root", Space::Md, [nothing])
+        }
     }
 }
 
 #[test]
 fn a_control_that_never_does_anything_is_a_warning_not_an_error() {
-    let mut h = Harness::new(Dead).size(300, 200);
+    let mut h = Harness::new(Dead::default()).size(300, 200);
     let report = h.explore(&Explore::new(4).steps(60).blind_percent(0)).unwrap();
     assert!(report.passed(), "{}", report.summary());
     let warning = report.warnings().next().expect("the dead button is reported");
@@ -161,6 +169,20 @@ fn a_control_that_never_does_anything_is_a_warning_not_an_error() {
         (warning.rule, warning.node.as_ref().map(zelazo_ir::NodeKey::as_str)),
         (Rule::DeadControl, Some("nothing"))
     );
+}
+
+#[test]
+fn a_dead_control_is_found_beside_a_field_that_loses_its_caret_to_it() {
+    let mut h = Harness::new(Dead { beside_a_field: true }).size(300, 200);
+    let report = h.explore(&Explore::new(4).steps(80).blind_percent(0)).unwrap();
+    let dead = |problem: &&Problem| problem.rule == Rule::DeadControl;
+    let dead: Vec<_> = report
+        .warnings()
+        .filter(dead)
+        .filter_map(|problem| problem.node.as_ref())
+        .map(zelazo_ir::NodeKey::as_str)
+        .collect();
+    assert_eq!(dead, ["nothing"]);
 }
 
 struct Glazed;

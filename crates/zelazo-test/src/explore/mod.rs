@@ -126,7 +126,6 @@ impl<A: App> Harness<A> {
                 None if new_screen && round > 0 => Action::TabTour { presses: round },
                 None => chooser.next(&mut random, plan, &tree, &choices),
             };
-            let look = choose::look(&tree);
             let outcome = catch_unwind(AssertUnwindSafe(|| match &action {
                 Action::TabTour { presses } => (Done::Silent, self.tab_tour(*presses)),
                 _ => (self.act(&action, plan), None),
@@ -164,7 +163,7 @@ impl<A: App> Harness<A> {
                     }
                     Done::Message | Done::Silent => {
                         presses.landed += 1;
-                        presses.worked |= matches!(done, Done::Message) || look != choose::look(&after);
+                        presses.worked |= matches!(done, Done::Message) || !choose::looks_the_same(&tree, &after);
                     }
                 }
             }

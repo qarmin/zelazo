@@ -3,7 +3,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
 };
 
-use zelazo_ir::{EventKind, NodeKey, Value};
+use zelazo_ir::{EventKind, NodeKey, Role, Value};
 
 use crate::{
     explore::{
@@ -92,10 +92,32 @@ pub(crate) fn screen_of(choices: &[(NodeKey, Kind)]) -> u64 {
     hasher.finish()
 }
 
-/// What a person sees of the tree: the keys, texts, states, places and scroll of the nodes, not hover or focus.
-pub(crate) fn look(tree: &TreeDump) -> u64 {
+/// Whether the two trees look the same to a person: the keys, texts, states, places and scroll of the nodes, not hover
+/// or focus. The caret and the selection that a text field shows only while it has the focus are not compared when the
+/// focus left it between the two.
+pub(crate) fn looks_the_same(before: &TreeDump, after: &TreeDump) -> bool {
+    let field = |node: &&TreeNode| node.focused && matches!(node.role, Role::TextInput | Role::TextArea);
+    let field_of = |tree: &TreeDump| tree.nodes.iter().find(field).map(|node| node.key.clone());
+    let left = field_of(before).filter(|field| field_of(after).as_ref() != Some(field));
+    look(before, left.as_ref()) == look(after, left.as_ref())
+}
+
+/// A hash of the tree without what is inside the node `without`.
+fn look(tree: &TreeDump, without: Option<&NodeKey>) -> u64 {
     let mut hasher = DefaultHasher::new();
-    for node in &tree.nodes {
+    let left_out = without
+        .and_then(|key| tree.nodes.iter().position(|node| node.key == *key))
+        .map_or(0..0, |field| {
+            let after = tree.nodes.iter().skip(field + 1);
+            let inside = after.take_while(|node| node.parent.is_some_and(|parent| parent >= field));
+            field + 1..field + 1 + inside.count()
+        });
+    let compared = tree
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !left_out.contains(index));
+    for (_, node) in compared {
         node.key.as_str().hash(&mut hasher);
         node.name.hash(&mut hasher);
         node.text.hash(&mut hasher);
