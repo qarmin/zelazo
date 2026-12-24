@@ -53,7 +53,7 @@ impl HarnessCore {
             modifiers: self.held_modifiers,
         };
         let before = self.dirty;
-        if !self.offer(&key, &EventData::PointerMove(moved))? {
+        if self.tell(&key, &EventData::PointerMove(moved))?.is_none() {
             self.dirty = before;
         }
         Ok(())

@@ -8,7 +8,7 @@ use zelazo_behavior::{DECELERATION, Glide, MAX_SPEED, MIN_SPEED, Spring, TAP_BLO
 use zelazo_ir::{EventKind, Node, NodeKey, Pan, PanAxis, PanValue};
 use zelazo_layout::{NodeLayout, Point};
 
-use crate::{cause::Reason, error::HarnessError, harness::HarnessCore, selector::Selector};
+use crate::{error::HarnessError, harness::HarnessCore, selector::Selector};
 
 /// How far a press may move and still be a click, in units of layout.
 const SLOP: f32 = 10.0;
@@ -162,8 +162,7 @@ impl HarnessCore {
 
     fn slide(&mut self, key: &NodeKey, value: f64, settled: bool) -> Result<(), HarnessError> {
         if self.handles(key, EventKind::Slide) {
-            self.dispatch(key, &EventData::Slide(Slide { value, settled }))?;
-            self.dirty.add(Reason::Pointer);
+            self.tell(key, &EventData::Slide(Slide { value, settled }))?;
         }
         Ok(())
     }

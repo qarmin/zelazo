@@ -142,7 +142,7 @@ impl HarnessCore {
             Some(key) => {
                 self.tracker.pointer_up(Some(&key));
                 self.sync_pointer();
-                Ok(Some(self.dispatch(&key, &EventData::DoublePress)?))
+                self.tell(&key, &EventData::DoublePress)
             }
             None => self.pointer_up(aim),
         }
@@ -203,7 +203,7 @@ impl HarnessCore {
         }
         // The press of a finger that waited to be a tap or a pan is a drag now, and comes before its first move.
         if let Some((key, down)) = self.late_down.take() {
-            self.dispatch(&key, &down)?;
+            self.tell(&key, &down)?;
         }
         let (local_x, local_y, (width, height)) = self.local_and_size(&pressed, Point { x, y })?;
         let (dx, dy) = previous.map_or((0.0, 0.0), |from| (x - from.x, y - from.y));
@@ -222,12 +222,14 @@ impl HarnessCore {
             grip: self.press_grip,
         };
         self.dragged = true;
-        let sent = self
-            .handles(&pressed, EventKind::Drag)
-            .then(|| self.dispatch(&pressed, &EventData::Drag(drag)));
         self.dirty.add(Reason::Pointer);
+        let sent = if self.handles(&pressed, EventKind::Drag) {
+            self.tell(&pressed, &EventData::Drag(drag))
+        } else {
+            Ok(None)
+        };
         self.watch_edges(&pressed);
-        sent.transpose()
+        sent
     }
 
     /// Whether a move with the button held on the node is a drag of it: it hears the moves, or only where they end,

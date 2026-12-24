@@ -129,7 +129,7 @@ impl HarnessCore {
         if self.takes_button(&key, button) {
             return self.hold_button(&key, point, button, modifiers);
         }
-        Ok(Some(self.send_side_press(&key, point, button, modifiers, wrap)?))
+        self.send_side_press(&key, point, button, modifiers, wrap)
     }
 
     pub(crate) fn send_side_press(
@@ -139,7 +139,7 @@ impl HarnessCore {
         button: PointerButton,
         modifiers: Modifiers,
         wrap: Wrap,
-    ) -> Result<AnyMsg, HarnessError> {
+    ) -> Result<Option<AnyMsg>, HarnessError> {
         let (x, y, (width, height)) = self.local_and_size(key, point)?;
         let (window_x, window_y) = self.in_view(point);
         let press = PointerPress {
@@ -155,9 +155,7 @@ impl HarnessCore {
             width,
             height,
         };
-        let sent = self.dispatch(key, &wrap(press));
-        self.dirty.add(Reason::Pointer);
-        sent
+        self.tell(key, &wrap(press))
     }
 
     /// The menu key and Shift+F10: the context menu of the focused node, or of the nearest one around it that has one,
@@ -187,7 +185,7 @@ impl HarnessCore {
             Modifiers::NONE,
             EventData::ContextMenu,
         )
-        .map(KeyOutcome::Message)
+        .map(|sent| sent.map_or(KeyOutcome::Ignored, KeyOutcome::Message))
     }
 
     fn selected_within(&self, key: &NodeKey) -> Vec<NodeKey> {

@@ -228,14 +228,12 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
             &muted,
         ));
     }
-    // Invisible and on top, so the pointer over the plot is over it: what the readout asks about. Only the pointer
-    // reads values, so it is no Tab stop.
+    // Invisible and on top, so the pointer over the plot is over it: what the readout asks about.
     children.push(
         Element::new(probe_key, Role::Group)
             .named(format!("{name} values"))
             .layout(absolute(plot.0, plot.1, plot.2, plot.3))
-            .on_event(Handler::Map(Arc::new(|_| None)), EventKind::PointerDown)
-            .keeps_focus(),
+            .on_event(Handler::Map(Arc::new(|_| None)), EventKind::Hover),
     );
     children.push(
         Element::container(NodeKey::formatted(format_args!("{key}-legend")))

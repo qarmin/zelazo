@@ -11,14 +11,14 @@ impl HarnessCore {
         Ok(msg)
     }
 
-    /// [`HarnessCore::dispatch`] to a node whose handler may want nothing of what comes over it, which is no error;
-    /// whether it took it.
-    pub(crate) fn offer(&mut self, key: &NodeKey, data: &EventData) -> Result<bool, HarnessError> {
+    /// [`HarnessCore::dispatch`] of what the pointer did: a handler that wants nothing of it is no error, and there is
+    /// no message then.
+    pub(crate) fn tell(&mut self, key: &NodeKey, data: &EventData) -> Result<Option<AnyMsg>, HarnessError> {
         let sent = self.dispatch(key, data);
         self.dirty.add(Reason::Pointer);
         match sent {
-            Ok(_) => Ok(true),
-            Err(HarnessError::Dispatch(DispatchError::Rejected { .. })) => Ok(false),
+            Ok(msg) => Ok(Some(msg)),
+            Err(HarnessError::Dispatch(DispatchError::Rejected { .. })) => Ok(None),
             Err(error) => Err(error),
         }
     }

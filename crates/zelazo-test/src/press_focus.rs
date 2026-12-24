@@ -76,8 +76,7 @@ impl HarnessCore {
             self.focus_pressed(&late.key)?;
             if let Some((key, EventData::PointerDown(press))) = self.late_down.take() {
                 let long_press = true;
-                self.dispatch(&key, &EventData::PointerDown(PointerPress { long_press, ..press }))?;
-                self.dirty.add(Reason::Pointer);
+                self.tell(&key, &EventData::PointerDown(PointerPress { long_press, ..press }))?;
             }
             return Ok(());
         }

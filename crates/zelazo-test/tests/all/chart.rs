@@ -214,6 +214,21 @@ fn the_pointer_over_the_plot_shows_the_values_under_it_and_leaving_hides_them() 
     h.assert_clean();
 }
 
+#[test]
+fn a_finger_on_the_plot_reads_the_values_under_it_and_a_tap_there_is_no_error() {
+    let mut h = Harness::new(Dashboard { series: sample() })
+        .size(500, 280)
+        .drag_scrolls(true);
+    let plot = h.rect("load-plot").unwrap().center();
+    h.hover(Selector::Point(plot.x, plot.y)).unwrap();
+    h.press_down(Selector::Point(plot.x, plot.y)).unwrap();
+    assert!(h.text("load-readout-text").unwrap().starts_with("60: "));
+    h.release_at((plot.x, plot.y), 1).unwrap();
+    assert_eq!(h.click("load-plot").unwrap(), None);
+    assert!(h.tree().unwrap().nodes.iter().all(|node| !node.pressed));
+    h.assert_clean();
+}
+
 struct Pages {
     chart: bool,
 }

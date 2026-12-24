@@ -92,7 +92,8 @@ impl HarnessCore {
         }
         let refused = if let Some(target) = &target {
             let offered = self.offered(from, target, point)?;
-            !self.offer(target, &EventData::DragOver(DragOver::Over(offered)))?
+            self.tell(target, &EventData::DragOver(DragOver::Over(offered)))?
+                .is_none()
         } else {
             false
         };
@@ -128,7 +129,7 @@ impl HarnessCore {
             && self.runtime.node().find(&target).is_some()
         {
             let offered = self.offered(carry.from, &target, point)?;
-            self.offer(&target, &EventData::DragOver(DragOver::Dropped(offered)))?;
+            self.tell(&target, &EventData::DragOver(DragOver::Dropped(offered)))?;
         }
         self.dirty.add(Reason::Pointer);
         Ok(true)
@@ -154,7 +155,7 @@ impl HarnessCore {
         if let Some(before) = before.filter(|before| Some(before) != target)
             && self.runtime.node().find(&before).is_some()
         {
-            self.offer(&before, &EventData::DragOver(DragOver::Left))?;
+            self.tell(&before, &EventData::DragOver(DragOver::Left))?;
             return Ok(true);
         }
         Ok(false)

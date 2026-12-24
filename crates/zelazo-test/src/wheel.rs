@@ -210,7 +210,7 @@ impl HarnessCore {
         }
         let (x, y, (width, height)) = self.local_and_size(key, point)?;
         let modifiers = self.reported_modifiers;
-        self.offer(
+        self.tell(
             key,
             &EventData::Wheel(Wheel {
                 dx,
@@ -222,6 +222,7 @@ impl HarnessCore {
                 modifiers,
             }),
         )
+        .map(|sent| sent.is_some())
     }
 
     /// Scrolls `key`, which goes as far as `max`; how far it went, `None` for not at all.

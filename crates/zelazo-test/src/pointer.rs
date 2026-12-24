@@ -243,8 +243,7 @@ impl HarnessCore {
         for key in outside {
             // A node an earlier message removed is not outside anything any more.
             if self.runtime.node().find(&key).is_some() {
-                self.dispatch(&key, &EventData::PressOutside)?;
-                self.dirty.add(Reason::Pointer);
+                self.tell(&key, &EventData::PressOutside)?;
             }
         }
         Ok(())
@@ -353,10 +352,7 @@ impl HarnessCore {
             self.late_down = Some((key.clone(), down));
             return Ok(());
         }
-        let sent = self.dispatch(key, &down);
-        self.dirty.add(Reason::Pointer);
-        sent?;
-        Ok(())
+        self.tell(key, &down).map(drop)
     }
 
     pub(crate) fn pointer_up(&mut self, aim: &Aim) -> Result<Option<AnyMsg>, HarnessError> {
@@ -386,8 +382,7 @@ impl HarnessCore {
             self.offer_selection();
         }
         if let Some((key, down)) = late_down {
-            self.dispatch(&key, &down)?;
-            self.dirty.add(Reason::Pointer);
+            self.tell(&key, &down)?;
         }
         if let Some(late) = &late {
             self.ask_editor_menu(late, stood)?;
@@ -430,8 +425,7 @@ impl HarnessCore {
                 grip: self.press_grip,
                 ..DragMove::default()
             };
-            self.dirty.add(Reason::Pointer);
-            return Ok(Some(self.dispatch(&key, &EventData::Drop(drop))?));
+            return self.tell(&key, &EventData::Drop(drop));
         }
         match clicked.filter(|_| !carried) {
             Some(key) => self.activate(&key),
@@ -471,7 +465,7 @@ impl HarnessCore {
         }
         self.dirty.add(Reason::Pointer);
         if self.handles(key, EventKind::Press) {
-            Ok(Some(self.dispatch(key, &EventData::Press)?))
+            self.tell(key, &EventData::Press)
         } else {
             Ok(None)
         }
