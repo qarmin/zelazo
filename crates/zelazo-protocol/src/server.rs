@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use zelazo_app::App;
-use zelazo_ir::Diagnostics;
+use zelazo_ir::{Diagnostics, WindowId};
 use zelazo_raster_cpu::Frame;
 use zelazo_scene::{Assets, DisplayList};
 use zelazo_test::{Harness, Registry, TreeDump};
@@ -141,23 +141,29 @@ impl<A: App> Server<A> {
         self.call_method(method, params)
     }
 
+    /// Makes the window a request names in `params.window` the active one.
+    pub fn select_window(&mut self, window: &Value) -> Result<WindowId, RpcError> {
+        let id = window
+            .as_u64()
+            .and_then(|id| u32::try_from(id).ok())
+            .map(WindowId)
+            .ok_or_else(|| RpcError::invalid_params("`window` is the number of an open window"))?;
+        if !self.harness.select_window(id) {
+            let open: Vec<u32> = self.harness.windows().iter().map(|window| window.0).collect();
+            return Err(RpcError::invalid_params(format!("no open window {}", id.0))
+                .with_data(json!({"kind": "no_window", "windows": open})));
+        }
+        Ok(id)
+    }
+
     /// `params.window`, when there is one, picks the window the request is about for its length; without it the
     /// request is about the active window, which is the main one unless something chose another.
     pub fn call_method(&mut self, method: Method, mut params: Value) -> Result<Value, RpcError> {
         let Some(window) = params.as_object_mut().and_then(|params| params.remove("window")) else {
             return self.call_in_window(method, params);
         };
-        let id = window
-            .as_u64()
-            .and_then(|id| u32::try_from(id).ok())
-            .map(zelazo_ir::WindowId)
-            .ok_or_else(|| RpcError::invalid_params("`window` is the number of an open window"))?;
         let before = self.harness.active_window();
-        if !self.harness.select_window(id) {
-            let open: Vec<u32> = self.harness.windows().iter().map(|window| window.0).collect();
-            return Err(RpcError::invalid_params(format!("no open window {}", id.0))
-                .with_data(json!({"kind": "no_window", "windows": open})));
-        }
+        self.select_window(&window)?;
         let params = if params.as_object().is_some_and(serde_json::Map::is_empty) {
             Value::Null
         } else {
