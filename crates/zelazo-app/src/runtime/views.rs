@@ -1,7 +1,7 @@
 //! Building the view: from the state, again for scroll requests and sizes the layout reports, and less often while a
 //! window is set up.
 
-use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, NodeKey, TreeChanges, Value};
+use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, FocusPlace, NodeKey, TreeChanges, Value};
 
 use super::{App, Runtime};
 use crate::{
@@ -263,6 +263,11 @@ impl<A: App> Runtime<A> {
             self.cx.set_focus_field(field);
             self.cx.begin_view(std::mem::replace(&mut self.built, Built::hollow()));
             let mut built = self.view_of_active().build();
+            if let Some(place) = self.ui.focus_place()
+                && let Some(place) = self.cx.place_of_gone(place.key(), &built.node)
+            {
+                self.ui.lost_focus = Some(place);
+            }
             let changes = self.cx.finish_view(&mut built);
             self.overrides.apply(&mut built.node, &mut built.diagnostics);
             self.changes.then(changes);
@@ -281,7 +286,7 @@ impl<A: App> Runtime<A> {
         if let Some(key) = &self.ui.focus
             && !can_hold_focus(&self.built.node, key)
         {
-            self.ui.focus = None;
+            self.ui.lost_focus = self.ui.focus.take().map(FocusPlace::At);
             self.ui.focus_moves += 1;
         }
         if self.ui.focus.is_none() {

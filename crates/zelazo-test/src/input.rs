@@ -290,7 +290,8 @@ impl HarnessCore {
         } else {
             Direction::Forward
         };
-        let target = next_focus(self.runtime.node(), self.runtime.ui().focus.as_ref(), direction);
+        let place = self.runtime.ui().focus_place();
+        let target = next_focus(self.runtime.node(), place.as_ref(), direction);
         match target {
             Some(target) => {
                 self.runtime.focus(&target)?;

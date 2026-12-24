@@ -33,7 +33,7 @@ pub use document::{Document, FORMAT_VERSION, FormatError, Window};
 pub use events::{EventKind, EventKinds};
 pub use flags::set_indices;
 pub use image_source::ImageSource;
-pub use interaction::Interaction;
+pub use interaction::{FocusPlace, Interaction};
 pub use key::{KEY_SCOPE, MAX_KEY_LEN, NodeKey, NodePath, WindowId};
 pub use layout::{
     Align, Dimension, Display, Edges, FlexDirection, GridPlace, Justify, LayoutStyle, Overflow, Position, Room, Size,

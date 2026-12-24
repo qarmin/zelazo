@@ -330,7 +330,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 
 | feature | zelazo |
 | --- | --- |
-| focus: ring only from the keyboard, trapped in a modal, forwarding, focus on show, reveal focused node | yes |
+| focus: ring only from the keyboard, trapped in a modal, forwarding, focus on show, reveal focused node, Tab goes on from where the focus was lost or the page was pressed | yes |
 | shortcuts, key releases, hold, press outside, pointer up wherever it ends | yes |
 | touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press | yes |
 | on-screen keyboard of the application, page that pans for the keyboard | yes |

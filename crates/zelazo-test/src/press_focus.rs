@@ -3,7 +3,7 @@
 
 use zelazo_app::EventData;
 use zelazo_behavior::{entry_point, is_focusable};
-use zelazo_ir::{EventKind, NodeKey};
+use zelazo_ir::{EventKind, FocusPlace, NodeKey};
 use zelazo_layout::Point;
 
 use crate::{HarnessError, harness::HarnessCore};
@@ -41,7 +41,7 @@ impl HarnessCore {
     }
 
     /// A press takes the focus to what it lands on; a node that cannot hold it takes it from the field that has it,
-    /// as clicking the page does in a browser (the soft keyboard goes with it), unless the node `keeps_focus`.
+    /// as clicking the page does in a browser (the soft keyboard goes with it, and Tab goes on from there), unless the node `keeps_focus`.
     pub(crate) fn focus_pressed(&mut self, key: &NodeKey) -> Result<(), HarnessError> {
         if let Some(target) = self.focused_by(key) {
             self.runtime.focus_by_pointer(&target)?;
@@ -50,6 +50,7 @@ impl HarnessCore {
                 Some(modal) => self.runtime.lend_focus(&modal),
                 None => self.runtime.blur(),
             }
+            self.runtime.ui_mut().lost_focus = Some(FocusPlace::At(key.clone()));
         }
         Ok(())
     }

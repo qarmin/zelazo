@@ -1,4 +1,4 @@
-use zelazo_ir::{Display, Layer, Node, NodeKey, Role};
+use zelazo_ir::{Display, FocusPlace, Layer, Node, NodeKey, Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -37,19 +37,40 @@ pub fn is_focusable(node: &Node) -> bool {
 /// Focusable nodes in document order. A hidden subtree is skipped. While a modal is open, only its subtree counts:
 /// focus cannot leave a dialog by tabbing, which is the usual accessibility rule for modals.
 pub fn focus_order(root: &Node) -> Vec<NodeKey> {
-    let scope = top_modal(root).unwrap_or(root);
+    walk(root, None).0
+}
+
+/// The focus order and how many of it come before `place` and how many up to it, when it is where Tab can go.
+fn walk(root: &Node, place: Option<&FocusPlace>) -> (Vec<NodeKey>, Option<(usize, usize)>) {
     let mut order = Vec::new();
-    let mut stack = vec![scope];
-    while let Some(node) = stack.pop() {
-        if node.layout.display == Display::Hidden {
-            continue;
+    let mut around = None;
+    // How much of the stack is left once the node to stand behind was walked with all that is in it.
+    let mut left_at = None;
+    let mut stack = vec![(top_modal(root).unwrap_or(root), false)];
+    while let Some((node, in_hidden)) = stack.pop() {
+        if left_at.is_some_and(|rest| stack.len() < rest) {
+            left_at = None;
+            around = Some((order.len(), order.len()));
         }
-        if is_focusable(node) {
+        let hidden = in_hidden || node.layout.display == Display::Hidden;
+        let before = order.len();
+        if !hidden && is_focusable(node) {
             order.push(node.key.clone());
         }
-        stack.extend(node.children.iter().rev());
+        match place {
+            Some(FocusPlace::At(key)) if *key == node.key => around = Some((before, order.len())),
+            Some(FocusPlace::Into(key)) if *key == node.key => around = Some((order.len(), order.len())),
+            Some(FocusPlace::Behind(key)) if *key == node.key => left_at = Some(stack.len()),
+            _ => {}
+        }
+        if !hidden || place.is_some() {
+            stack.extend(node.children.iter().rev().map(|child| (child, hidden)));
+        }
     }
-    order
+    if left_at.is_some() {
+        around = Some((order.len(), order.len()));
+    }
+    (order, around)
 }
 
 /// What takes the focus when the whole of `widget` is meant: itself, the first field to type in inside it (between the
@@ -83,15 +104,15 @@ pub fn top_modal(root: &Node) -> Option<&Node> {
     found
 }
 
-/// The node that gets focus after `current` when tab (or shift tab) is pressed; wraps around at both ends.
-pub fn next_focus(root: &Node, current: Option<&NodeKey>, direction: Direction) -> Option<NodeKey> {
-    let order = focus_order(root);
-    let position = current.and_then(|key| order.iter().position(|candidate| candidate == key));
-    let index = match (position, direction) {
-        (Some(index), Direction::Forward) => (index + 1) % order.len(),
-        (Some(index), Direction::Backward) => (index + order.len() - 1) % order.len(),
-        (None, Direction::Forward) => 0,
-        (None, Direction::Backward) => order.len().checked_sub(1)?,
+/// The node that gets the focus from `place` when Tab (or Shift+Tab) is pressed; wraps around at both ends, where it
+/// also starts from without a place.
+pub fn next_focus(root: &Node, place: Option<&FocusPlace>, direction: Direction) -> Option<NodeKey> {
+    let (order, around) = walk(root, place);
+    let last = order.len().checked_sub(1)?;
+    let (before, up_to) = around.unwrap_or((0, 0));
+    let index = match direction {
+        Direction::Forward => up_to % order.len(),
+        Direction::Backward => before.checked_sub(1).unwrap_or(last),
     };
     order.get(index).cloned()
 }
@@ -138,7 +159,7 @@ mod tests {
     fn tab_moves_forward_and_wraps_and_shift_tab_goes_back() {
         let tree = form();
         let next = |current: &str, direction| {
-            next_focus(&tree, Some(&NodeKey::new(current)), direction).map(|k| k.to_string())
+            next_focus(&tree, Some(&FocusPlace::At(NodeKey::new(current))), direction).map(|k| k.to_string())
         };
         assert_eq!(next("a", Direction::Forward).as_deref(), Some("clickable"));
         assert_eq!(next("b", Direction::Forward).as_deref(), Some("a"));
@@ -161,13 +182,33 @@ mod tests {
                 .as_deref(),
             Some("b")
         );
-        let unknown = NodeKey::new("gone");
+        let unknown = FocusPlace::At(NodeKey::new("gone"));
         assert_eq!(
             next_focus(&tree, Some(&unknown), Direction::Forward)
                 .map(|k| k.to_string())
                 .as_deref(),
             Some("a")
         );
+    }
+
+    #[test]
+    fn a_place_without_the_focus_is_between_those_around_it() {
+        let tree = form();
+        let around = |place: FocusPlace| {
+            let next = |direction| next_focus(&tree, Some(&place), direction).map(|key| key.to_string());
+            (
+                next(Direction::Backward).unwrap_or_default(),
+                next(Direction::Forward).unwrap_or_default(),
+            )
+        };
+        let key = NodeKey::new;
+        let pair = |back: &str, on: &str| (back.to_owned(), on.to_owned());
+        assert_eq!(around(FocusPlace::At(key("off"))), pair("a", "clickable"), "disabled");
+        assert_eq!(around(FocusPlace::At(key("ghost"))), pair("b", "a"), "hidden, the last");
+        assert_eq!(around(FocusPlace::Into(key("group"))), pair("clickable", "name"));
+        assert_eq!(around(FocusPlace::Behind(key("name"))), pair("name", "b"));
+        assert_eq!(around(FocusPlace::Behind(key("group"))), pair("b", "a"));
+        assert_eq!(around(FocusPlace::Behind(key("root"))), pair("b", "a"), "all of it");
     }
 
     #[test]
@@ -198,7 +239,7 @@ mod tests {
             .with_children([button("ok"), button("cancel")]);
         let tree = Node::container("root").with_children([button("behind"), dialog]);
         assert_eq!(keys(&focus_order(&tree)), ["ok", "cancel"]);
-        let ok = NodeKey::new("cancel");
+        let ok = FocusPlace::At(NodeKey::new("cancel"));
         assert_eq!(
             next_focus(&tree, Some(&ok), Direction::Forward)
                 .map(|k| k.to_string())

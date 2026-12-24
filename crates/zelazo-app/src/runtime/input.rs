@@ -37,6 +37,7 @@ impl<A: App> Runtime<A> {
 
     /// Nothing has the focus any more; the node that had it is told (`Blur`) if its view cares.
     pub fn blur(&mut self) {
+        self.ui.lost_focus = None;
         if let Some(previous) = self.ui.focus.take() {
             // A press beside a menu means that the keys go nowhere; a modal is still to be answered.
             self.ui.borrowed.retain(|borrowed| !borrowed.menu);
@@ -62,6 +63,7 @@ impl<A: App> Runtime<A> {
             return Ok(());
         }
         let previous = self.ui.focus.replace(key.clone());
+        self.ui.lost_focus = None;
         self.note_borrowed_focus(previous.as_ref(), ring, key);
         self.ui.focus_moves += 1;
         if let Some(previous) = previous {

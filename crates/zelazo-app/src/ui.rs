@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, ops::Range};
 
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
-use zelazo_ir::{Interaction, Node, NodeKey, Value};
+use zelazo_ir::{FocusPlace, Interaction, Node, NodeKey, Value};
 
 use crate::runtime::ToldInView;
 
@@ -62,6 +62,10 @@ pub struct UiStore {
     /// even when it came back to the same node. Also counted when the safe area changes while a node has the focus.
     #[serde(skip)]
     pub focus_moves: u64,
+    /// Where Tab goes on from while nothing has the focus: where it was when its node was disabled, hidden or gone, or
+    /// what was pressed and could not take it.
+    #[serde(skip)]
+    pub lost_focus: Option<FocusPlace>,
     /// Nodes a view asked to bring into sight (`ViewCx::reveal_on_show`), until the next frame does.
     #[serde(skip)]
     pub reveals: Vec<NodeKey>,
@@ -108,6 +112,7 @@ impl Default for UiStore {
             text: BTreeMap::new(),
             scroll_requests: BTreeMap::new(),
             focus_moves: 0,
+            lost_focus: None,
             reveals: Vec::new(),
             ends: BTreeMap::new(),
             far_starts: crate::far_start::FarStarts::default(),
@@ -139,6 +144,12 @@ impl UiStore {
             focus: self.focus.clone(),
             focus_visible: self.focus_visible,
         }
+    }
+
+    /// Where Tab goes on from.
+    pub fn focus_place(&self) -> Option<FocusPlace> {
+        let focused = self.focus.clone().map(FocusPlace::At);
+        focused.or_else(|| self.lost_focus.clone())
     }
 
     pub fn scroll_by(&mut self, key: &NodeKey, dx: f32, dy: f32) -> ScrollOffset {
