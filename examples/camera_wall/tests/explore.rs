@@ -11,5 +11,7 @@ fn exploring_what_a_user_can_reach_finds_no_problem() {
             .videos(still_videos(MAX_CAMERAS, (64, 36)).unwrap());
         let report = h.explore(&Explore::new(seed).steps(200)).unwrap();
         assert!(report.passed(), "{}", report.summary());
+        let tree = h.tree().unwrap();
+        assert!(tree.deaf_tab_stops().is_empty(), "{:?}", tree.deaf_tab_stops());
     }
 }

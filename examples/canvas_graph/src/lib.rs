@@ -1,5 +1,5 @@
-//! A node graph: cards you drag by the pointer, edges drawn as curves (polylines) between ports, connected by pressing
-//! a node's output port and then the node it should feed. Everything is ordinary nodes, so the tree an agent reads
+//! A node graph: cards you drag by the pointer or move by the arrows, edges drawn as curves (polylines) between ports,
+//! connected by pressing a node's output port and then the node it should feed, also with Enter. Everything is ordinary nodes, so the tree an agent reads
 //! has every card where it is and every edge's points.
 
 mod cli;
@@ -19,6 +19,8 @@ use crate::graph::{Graph, NODE_HEIGHT, NODE_WIDTH};
 
 pub const CANVAS: (f32, f32) = (720.0, 420.0);
 const PORT: f32 = 12.0;
+/// How far an arrow key moves a card; with Shift, five times as far.
+const KEY_STEP: f32 = 10.0;
 
 /// Serializable, so `record` and `replay` (and with them hot reload) carry the graph across a restart.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -30,6 +32,7 @@ pub enum Msg {
     ClearSelection,
     Add,
     DeleteSelected,
+    Delete(u32),
     /// A right click: on a card (with its id) or on the empty canvas, at this point of the canvas.
     Menu(Option<u32>, f32, f32),
     MenuPick(usize),
@@ -75,6 +78,12 @@ impl Editor {
         self.linking = self.linking.filter(is_there);
     }
 
+    fn delete(&mut self, id: u32) {
+        self.graph.remove(id);
+        self.selected = None;
+        self.linking = None;
+    }
+
     fn edit(&mut self, msg: &Msg) {
         match *msg {
             Msg::Select(id) => {
@@ -113,11 +122,7 @@ impl Editor {
                     self.linking = Some(id);
                     self.selected = Some(id);
                 }
-                Some(Menu { node: Some(id), .. }) => {
-                    self.graph.remove(id);
-                    self.selected = None;
-                    self.linking = None;
-                }
+                Some(Menu { node: Some(id), .. }) => self.delete(id),
                 Some(Menu { node: None, at }) => {
                     let title = format!("Step {}", self.graph.nodes.len() + 1);
                     let id = self.graph.add(title, at.0, at.1);
@@ -127,11 +132,11 @@ impl Editor {
                 None => {}
             },
             Msg::DeleteSelected => {
-                if let Some(id) = self.selected.take() {
-                    self.graph.remove(id);
+                if let Some(id) = self.selected {
+                    self.delete(id);
                 }
-                self.linking = None;
             }
+            Msg::Delete(id) => self.delete(id),
             Msg::Undo | Msg::Redo => {}
         }
     }
@@ -173,6 +178,25 @@ fn history_key(key: Key, modifiers: Modifiers) -> Option<Msg> {
         Key::Char('z') if modifiers.shift => Some(Msg::Redo),
         Key::Char('z') => Some(Msg::Undo),
         Key::Char('y') => Some(Msg::Redo),
+        _ => None,
+    }
+}
+
+fn is_press(key: Key) -> bool {
+    matches!(key, Key::Enter | Key::Space)
+}
+
+/// The keys on a focused card.
+fn card_key(id: u32, key: Key, modifiers: Modifiers) -> Option<Msg> {
+    let step = if modifiers.shift { KEY_STEP * 5.0 } else { KEY_STEP };
+    match key {
+        key if is_press(key) => Some(Msg::Select(id)),
+        Key::Left => Some(Msg::Move(id, -step, 0.0)),
+        Key::Right => Some(Msg::Move(id, step, 0.0)),
+        Key::Up => Some(Msg::Move(id, 0.0, -step)),
+        Key::Down => Some(Msg::Move(id, 0.0, step)),
+        Key::Delete | Key::Backspace => Some(Msg::Delete(id)),
+        Key::Escape => Some(Msg::ClearSelection),
         _ => None,
     }
 }
@@ -296,7 +320,11 @@ impl App for Editor {
                     ..Style::default()
                 })
                 .cursor(Cursor::Crosshair)
-                .on_pointer_down(move |_| Msg::StartLink(id));
+                .on_pointer_down(move |_| Msg::StartLink(id))
+                .on_key(move |key, _| match key {
+                    Key::Escape => Some(Msg::ClearSelection),
+                    key => is_press(key).then_some(Msg::StartLink(id)),
+                });
             items.push(
                 Element::new(format!("node-{id}"), Role::Group)
                     .named(node.title.clone())
@@ -325,11 +353,7 @@ impl App for Editor {
                         move |press| Msg::Menu(Some(id), left + press.x, top + press.y)
                     })
                     .on_drag(move |drag| Msg::Move(id, drag.dx, drag.dy))
-                    .on_key(|key, _| match key {
-                        Key::Delete | Key::Backspace => Some(Msg::DeleteSelected),
-                        Key::Escape => Some(Msg::ClearSelection),
-                        _ => None,
-                    })
+                    .on_key(move |key, modifiers| card_key(id, key, modifiers))
                     .child(Element::text(format!("node-{id}-title"), node.title.clone())),
             );
             // A sibling on the canvas, not a child: it sits half outside the card on purpose.

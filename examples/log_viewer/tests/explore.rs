@@ -9,5 +9,7 @@ fn exploring_what_a_user_can_reach_finds_no_problem() {
         let mut h = Harness::new(still(2_300)).size(1000, 600);
         let report = h.explore(&Explore::new(seed).steps(200)).unwrap();
         assert!(report.passed(), "{}", report.summary());
+        let tree = h.tree().unwrap();
+        assert!(tree.deaf_tab_stops().is_empty(), "{:?}", tree.deaf_tab_stops());
     }
 }
