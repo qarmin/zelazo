@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Key};
 use zelazo_ir::{
-    Dimension, Edges, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style, Token, Value, tokens::radius,
+    Dimension, Edges, LayoutStyle, NodeKey, Overflow, PanAxis, Position, Role, Size, State, Style, Token, Value,
+    tokens::radius,
 };
 use zelazo_theme::Color;
 
@@ -192,6 +193,7 @@ pub fn hue_strip<Msg: 'static>(
             overflow_y: Overflow::Clip,
             ..LayoutStyle::default()
         })
+        .drags_along(PanAxis::Horizontal)
         .on_pointer_down(move |press| on_down(at(press.x)))
         .on_drag(move |drag| on_drag(at(drag.x)))
         .on_key(move |key, _| {

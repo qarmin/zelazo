@@ -224,11 +224,12 @@ fn the_wheel_scrolls_the_innermost_node_that_can_still_move() {
         40.0,
         "five 20px lines in 60px scroll by 40 at most"
     );
+    h.advance(500);
     let moved = h.scroll_at(inner.x, inner.y, 0.0, 30.0).unwrap();
     assert_eq!(
         moved.as_ref().map(zelazo_ir::NodeKey::as_str),
         Some("outer"),
-        "at its end the wheel goes on"
+        "at its end the next wheel goes on"
     );
     assert_eq!((offset(&h, "inner"), offset(&h, "outer")), (40.0, 30.0));
     assert_eq!(h.scroll_at(5.0, 5.0, 0.0, 30.0).unwrap(), None, "nothing scrolls there");

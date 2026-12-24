@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Key};
 use zelazo_ir::{
-    Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style,
+    Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, PanAxis, Position, Role, Size, Style,
     tokens::{color, elevation, motion},
 };
 
@@ -177,6 +177,7 @@ impl<Msg: 'static> Drawer<Msg> {
             })
             .style(panel_style)
             .keeps_focus()
+            .drags_along(PanAxis::Horizontal)
             .on_drag(move |moved| drag(DrawerInput::Dragged(moved.dx)))
             .on_pointer_up(release(DrawerInput::Released))
             .child(content);
@@ -227,6 +228,7 @@ impl<Msg: 'static> Drawer<Msg> {
                 },
                 ..LayoutStyle::default()
             })
+            .drags_along(PanAxis::Horizontal)
             .on_drag(move |moved| drag(DrawerInput::Dragged(moved.dx)))
             .on_pointer_up(release(DrawerInput::Released))
     }

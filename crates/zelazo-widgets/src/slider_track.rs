@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use zelazo_app::{Element, Key};
 use zelazo_ir::{
-    Dimension, Edges, LayoutStyle, Limits, NodeKey, Position, Size, Style,
+    Dimension, Edges, LayoutStyle, Limits, NodeKey, PanAxis, Position, Size, Style,
     tokens::{color, radius},
 };
 
@@ -215,6 +215,14 @@ pub(crate) struct Track {
 }
 
 impl Track {
+    pub fn axis(&self) -> PanAxis {
+        if self.vertical {
+            PanAxis::Vertical
+        } else {
+            PanAxis::Horizontal
+        }
+    }
+
     /// How far the middle of the thumb goes.
     fn travel(&self) -> f32 {
         (self.length - self.thumb).max(1.0)

@@ -2,7 +2,7 @@
 
 use std::{num::NonZeroU32, sync::Arc};
 
-use zelazo_ir::{EventKind, Pan, PanValue, Value};
+use zelazo_ir::{EventKind, Pan, PanAxis, PanValue, Value};
 
 use super::{Element, ScrollRequest};
 use crate::event::{
@@ -334,6 +334,14 @@ impl<Msg> Element<Msg> {
     #[must_use]
     pub fn grip(mut self) -> Self {
         self.node.pan = Pan::Grip;
+        self
+    }
+
+    /// The drag of this node (`on_drag`) means something along `axis` only, as that of a slider: a finger that starts
+    /// here and moves mostly across it scrolls the page around the node, which then hears neither the press nor a drag.
+    #[must_use]
+    pub fn drags_along(mut self, axis: PanAxis) -> Self {
+        self.node.pan = Pan::Along(axis);
         self
     }
 

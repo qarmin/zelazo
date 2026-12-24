@@ -31,8 +31,10 @@ impl KeyPresses {
 
 impl HarnessCore {
     /// The keys held now, as a window reports each change: the next step of a drag and its drop carry them in
-    /// `DragMove::held`, so Ctrl pressed or let go while dragging decides what the drop does.
+    /// `DragMove::held`, so Ctrl pressed or let go while dragging decides what the drop does, and a wheel turned with
+    /// Shift goes sideways.
     pub fn set_modifiers(&mut self, modifiers: Modifiers) {
+        self.reported_modifiers = modifiers;
         self.held_modifiers = modifiers;
     }
 

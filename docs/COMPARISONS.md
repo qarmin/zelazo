@@ -334,7 +334,8 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | --- | --- |
 | focus: ring only from the keyboard, trapped in a modal, forwarding, focus on show, reveal focused node, Tab goes on from where the focus was lost or the page was pressed | yes |
 | shortcuts, key releases, hold, press outside, pointer up wherever it ends | yes |
-| touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press | yes |
+| touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press; a swipe across a slider scrolls the page (as GTK 4.22.5, `gtkscrolledwindow.c`; `drag_across.rs` in `crates/zelazo-test/tests/all/`) | yes |
+| wheel: the box that scrolls keeps the wheel while it turns, Shift turns it sideways (`wheel_hold.rs`, same place) | yes |
 | on-screen keyboard of the application, page that pans for the keyboard | yes |
 | files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out only on X11, `Task::start_file_drag`) |
 | clipboard: text, files, content in several formats at once (a picture, HTML with its text; every format on Linux only); the primary selection of X11 and Wayland (selected text pasted by a middle click); native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) |
@@ -905,7 +906,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 #### zelazo
 
-**What it does** Wheel/drag -> `Harness::scroll_at` finds the innermost scrollable box under the point from the last layout's `hit_chain` (`crates/zelazo-test/src/input.rs`) -> `scroll_to` stores the f64 offset in `UiStore`, rebuilds the view only if it read that node's scroll, marks dirty, dispatches `on_scroll` if handled (`input.rs`). Flicks glide on the app clock (`Harness::fly`, `crates/zelazo-test/src/pan.rs`). Scroll bars are commands added after the subtree (`memory.rs`). Offsets are clamped after layout (`render.rs`).
+**What it does** Wheel/drag -> `Harness::scroll_at` finds the innermost scrollable box under the point from the last layout's `hit_chain` (`crates/zelazo-test/src/wheel.rs`; the box keeps the wheel while it turns on) -> `scroll_to` stores the f64 offset in `UiStore`, rebuilds the view only if it read that node's scroll, marks dirty, dispatches `on_scroll` if handled (`input.rs`). Flicks glide on the app clock (`Harness::fly`, `crates/zelazo-test/src/pan.rs`). Scroll bars are commands added after the subtree (`memory.rs`). Offsets are clamped after layout (`render.rs`).
 
 **Cost per step (non-virtual list of N rows, no view rebuild)**: layout: no solve, but the scrolled node and all N rows placed again (O(N)); scene: every row node repainted (new commands for all N rows, theme resolve cached per frame, `String` clones of texts); diff: all N row commands changed, damage coalesced to about the viewport; glyph check: each row's text shaped-cache lookup + set insert; render thread: every row command rebuilt into quads (off-window ones skipped cheaply), quad count changes as rows cross the edges -> rest rebuilt; upload of the changed span; scissored redraw of the viewport; copy of the viewport to the window. With `virtual_list`/table only visible rows exist (O(visible)).
 

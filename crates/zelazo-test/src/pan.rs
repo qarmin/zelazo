@@ -1,5 +1,6 @@
 //! Dragging that scrolls or moves a value, as a finger does on a touch screen: a press that moves far enough becomes a
 //! pan instead of a click, and a release at speed glides on, slowing down on the application's clock.
+mod boxes;
 mod flight;
 
 use zelazo_app::{EventData, Slide};
@@ -17,7 +18,6 @@ const FRAME_MS: u64 = 16;
 /// A press that may turn into a pan.
 #[derive(Clone, Debug)]
 pub(crate) struct Panning {
-    /// Where the button went down: the boxes under this point are the ones a pan scrolls.
     from: Point,
     last: Point,
     /// The pointer left the slop: the press scrolls and its release clicks nothing.
@@ -32,7 +32,12 @@ pub(crate) struct Panning {
 #[derive(Clone, Debug)]
 enum Panned {
     /// `any` box under the press scrolls (a finger), or only those that ask for it; `moved` is the last that did.
-    Scroll { any: bool, moved: Option<NodeKey> },
+    Scroll {
+        any: bool,
+        /// What was under the press, innermost first: another box that the content brings there does not take the drag.
+        boxes: Vec<NodeKey>,
+        moved: Option<NodeKey>,
+    },
     /// A node's value follows the pointer from `start`, counted from where the pointer left the slop.
     Value {
         key: NodeKey,
@@ -192,6 +197,7 @@ impl HarnessCore {
             },
             None if self.drag_scroll || self.panned_box_under(point) => Panned::Scroll {
                 any: self.drag_scroll,
+                boxes: self.scrolling_boxes(point),
                 moved: stopped.map(|(key, _)| key),
             },
             None => return Ok(caught.is_some()),
@@ -253,39 +259,7 @@ impl HarnessCore {
             && self
                 .pan
                 .as_ref()
-                .is_some_and(|pan| !pan.moving && self.scrolling_box_under(pan.from))
-    }
-
-    fn scrolling_box_under(&self, point: Point) -> bool {
-        self.hit_layout().is_some_and(|layout| {
-            layout.hit_chain(point).iter().any(|placed| {
-                let range = placed.scroll_range();
-                range.width > 0.0 || range.height > 0.0
-            })
-        })
-    }
-
-    /// Boxes under `point` scroll along one axis only, and not the same one: a horizontal row inside a vertical list.
-    fn scroll_axes_differ(&self, point: Point) -> bool {
-        self.hit_layout().is_some_and(|layout| {
-            let (mut across, mut down) = (false, false);
-            for placed in layout.hit_chain(point) {
-                let range = placed.scroll_range();
-                across |= range.width > 0.0 && range.height <= 0.0;
-                down |= range.height > 0.0 && range.width <= 0.0;
-            }
-            across && down
-        })
-    }
-
-    fn panned_box_under(&self, point: Point) -> bool {
-        self.hit_layout().is_some_and(|layout| {
-            let root = self.runtime.node();
-            layout.hit_chain(point).iter().any(|placed| {
-                let range = placed.scroll_range();
-                (range.width > 0.0 || range.height > 0.0) && scroll_pan(root, placed).is_some()
-            })
-        })
+                .is_some_and(|pan| !pan.moving && !self.scrolling_boxes(pan.from).is_empty())
     }
 
     /// Takes a move of the held pointer when it pans; false leaves it to the pressed node.
@@ -300,6 +274,20 @@ impl HarnessCore {
             // A finger scrolls an editor unless it was told of the press already: a hold or a second tap selects.
             let pressed_drags = pressed_drags && !(editor && self.late_down.is_some());
             let (dx, dy) = (point.x - pan.from.x, point.y - pan.from.y);
+            let across = self.drag_across(&pan, (dx, dy));
+            if across.is_some() && dx.hypot(dy) < SLOP {
+                self.pan = Some(pan);
+                return Ok(true);
+            }
+            let across = across == Some(true);
+            let pressed_drags = pressed_drags && !across;
+            if across && value {
+                pan.what = Panned::Scroll {
+                    any: true,
+                    boxes: self.scrolling_boxes(pan.from),
+                    moved: None,
+                };
+            }
             if editor && !self.dragged && dx.hypot(dy) < SLOP {
                 self.pan = Some(pan);
                 return Ok(true);
@@ -338,20 +326,8 @@ impl HarnessCore {
         self.pointer = Some(point);
         let from = pan.from;
         let moved = match &mut pan.what {
-            Panned::Scroll { any, moved } => {
-                let (elastic, left) = match self.elastic_drag(from, (dx, dy)) {
-                    Ok(found) => found,
-                    Err(error) => {
-                        self.pan = Some(pan);
-                        return Err(error);
-                    }
-                };
-                let scrolled = if left == (0.0, 0.0) {
-                    Ok(elastic)
-                } else {
-                    self.scroll_chain(from, left, !*any)
-                        .map(|chained| chained.map(|scrolled| scrolled.key).or(elastic))
-                };
+            Panned::Scroll { any, boxes, moved } => {
+                let scrolled = self.pan_boxes(boxes, (dx, dy), !*any);
                 if let Ok(Some(key)) = &scrolled {
                     *moved = Some(key.clone());
                 }

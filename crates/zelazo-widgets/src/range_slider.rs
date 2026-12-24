@@ -231,6 +231,7 @@ impl RangeSlider<'_> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
+            .drags_along(track.axis())
             // The thumbs are the Tab stops.
             .keeps_focus()
             .on_pointer_down(move |press| {

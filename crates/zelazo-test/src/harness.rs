@@ -171,6 +171,8 @@ pub struct HarnessCore {
     pub(crate) press_grip: Option<(f32, f32)>,
     /// The modifiers held now, as the last press, key or `set_modifiers` reported them.
     pub(crate) held_modifiers: Modifiers,
+    /// The keys held as the window reported them last; `held_modifiers` also follows those given with a key or a press.
+    pub(crate) reported_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
     pub(crate) text_drag: Option<crate::text_press::TextDrag>,
     /// A scroll bar held down with the pointer.
@@ -178,6 +180,7 @@ pub struct HarnessCore {
     /// A drag of the pointer scrolls (see `Harness::drag_scrolls`), and the press that may be doing so.
     pub(crate) drag_scroll: bool,
     pub(crate) pan: Option<crate::pan::Panning>,
+    pub(crate) wheel_hold: Option<crate::wheel::WheelHold>,
     /// The `PointerDown` of a finger that may still pan: told to its node only when the finger lifts as a tap.
     pub(crate) late_down: Option<(NodeKey, EventData)>,
     /// The caret and the focus a finger's press would give: they wait until the finger lifts as a tap, so that a swipe
@@ -260,10 +263,12 @@ impl HarnessCore {
             press_modifiers: Modifiers::NONE,
             press_grip: None,
             held_modifiers: Modifiers::NONE,
+            reported_modifiers: Modifiers::NONE,
             text_drag: None,
             bar_grab: None,
             drag_scroll: false,
             pan: None,
+            wheel_hold: None,
             late_down: None,
             late_focus: None,
             flight: None,

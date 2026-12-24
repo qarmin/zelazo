@@ -210,6 +210,7 @@ impl Slider {
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Drag)
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Key)
             .on_event(Handler::Map(handler), EventKind::SetValue)
+            .drags_along(track.axis())
             .with_children(ticks);
         // An array says how many come, so the list is made once: pages of a thousand sliders exist.
         match filled {

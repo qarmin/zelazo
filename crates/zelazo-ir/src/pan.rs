@@ -24,6 +24,9 @@ pub enum Pan {
     ElasticScroll { rows: Option<f32> },
     /// The node's own value follows the pointer; the node is told through `EventKind::Slide`.
     Value(Box<PanValue>),
+    /// The node's own drag (`EventKind::Drag`) goes along this axis only (a slider): a finger that moves across it
+    /// scrolls the page instead.
+    Along(PanAxis),
     /// The part a node around this one is dragged by (the thumb of a slider): that node is told how far from the middle
     /// of the part the button went down, so what is dragged does not jump to the pointer.
     Grip,
@@ -66,6 +69,8 @@ impl Pan {
             Self::Off => digest.tag(0),
             Self::Scroll => digest.tag(1),
             Self::Grip => digest.tag(6),
+            Self::Along(PanAxis::Horizontal) => digest.tag(7),
+            Self::Along(PanAxis::Vertical) => digest.tag(8),
             Self::ScrollRows(rows) => {
                 digest.tag(2);
                 digest.float(*rows);

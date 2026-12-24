@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use zelazo_behavior::Spring;
 use zelazo_ir::{Node, NodeKey, Pan};
-use zelazo_layout::{Drawn, Layout, NodeLayout, Point, Rect};
+use zelazo_layout::{Drawn, Layout, NodeLayout, Rect};
 use zelazo_scene::DisplayList;
 
 use crate::{cause::Reason, error::HarnessError, harness::HarnessCore};
@@ -78,19 +78,19 @@ pub(crate) fn is_elastic(root: &Node, placed: &NodeLayout) -> bool {
 }
 
 impl HarnessCore {
-    /// A drag by `(dx, dy)` of content (positive scrolls on) from `from`: the innermost elastic box under it takes
+    /// A drag by `(dx, dy)` of content (positive scrolls on): the innermost elastic one of `boxes` takes
     /// what it can scroll along an axis it scrolls on, and what goes past its end pulls it; returns that box and the
     /// part of the drag left for the boxes around it.
     pub(crate) fn elastic_drag(
         &mut self,
-        from: Point,
+        boxes: &[NodeKey],
         (dx, dy): (f32, f32),
     ) -> Result<(Option<NodeKey>, (f32, f32)), HarnessError> {
         let found = self.hit_layout().and_then(|layout| {
             let root = self.runtime.node();
-            layout
-                .hit_chain(from)
-                .into_iter()
+            boxes
+                .iter()
+                .filter_map(|key| layout.get(key))
                 .find(|placed| is_elastic(root, placed))
                 .map(|placed| (placed.key.clone(), placed.scroll_range()))
         });

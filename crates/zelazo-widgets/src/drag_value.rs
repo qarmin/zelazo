@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use zelazo_app::{DragMove, Element, Key, Modifiers, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, Extent, Justify, LayoutStyle, NodeKey, Role, Size, State, TextAlign, Value,
+    Align, Cursor, Dimension, Edges, Extent, Justify, LayoutStyle, NodeKey, PanAxis, Role, Size, State, TextAlign,
+    Value,
     tokens::{color, radius, typography},
 };
 
@@ -115,6 +116,7 @@ impl DragValue<'_> {
             })
             .style(style)
             .cursor(Cursor::EwResize)
+            .drags_along(PanAxis::Horizontal)
             .on_drag(move |drag: DragMove| {
                 dragged(NumberInput::Drag {
                     dx: drag.dx,
