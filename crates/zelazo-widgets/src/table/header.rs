@@ -6,7 +6,7 @@ use zelazo_ir::{
     tokens::color,
 };
 
-use super::{GRIP, Place, Table, body_key, fit::Fitted};
+use super::{GRIP, Table, body_key, columns::Place, fit::Fitted};
 use crate::{
     direction::sides,
     grip::follow,
@@ -26,25 +26,32 @@ impl Table<'_> {
     ) -> Element<Msg> {
         let shown = self.shown();
         let mut cells = Vec::with_capacity(shown.len() * 2);
-        for (at, &Place { index, column, start }) in shown.iter().enumerate() {
-            let mut head = self.title_cell(index, column, start);
+        for (at, place) in shown.iter().enumerate() {
+            let mut head = self.title_cell(place);
             if self.reorderable && !self.disabled {
                 head = movable(head, &shown, at, self.cx.direction(), on_input);
             }
             cells.push(head);
         }
         let grips = if self.disabled { 0 } else { shown.len() };
-        for &Place { index, column, start } in shown.iter().take(grips) {
-            let (on_input, width) = (Arc::clone(on_input), column.width);
+        let per_part = self.per_part();
+        for &Place {
+            index,
+            column,
+            width,
+            start,
+        } in shown.iter().take(grips)
+        {
+            let on_input = Arc::clone(on_input);
             let direction = self.cx.direction();
             let fitted = fitted
                 .filter(|fitted| fitted.column == index)
                 .map(|fitted| fitted.width);
             let resize = move |data: &EventData| {
                 let width = match data {
-                    EventData::DoublePress => fitted.unwrap_or(width),
+                    EventData::DoublePress => fitted?,
                     // The second press of a hand that trembles is still a double click and no drag.
-                    EventData::Drag(drag) if drag.clicks == 2 => fitted.unwrap_or(width),
+                    EventData::Drag(drag) if drag.clicks == 2 => fitted?,
                     EventData::Drag(drag) => {
                         width
                             + match direction {
@@ -58,6 +65,7 @@ impl Table<'_> {
                 Some(on_input(TableInput::Resize {
                     column: index,
                     width: width.max(MIN_COLUMN_WIDTH),
+                    per_part,
                 }))
             };
             let resize: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(resize);
@@ -112,12 +120,18 @@ impl Table<'_> {
         NodeKey::formatted(format_args!("{}-resize-{}", self.key, column.key))
     }
 
-    pub(super) fn title_cell<Msg: 'static>(&self, index: usize, column: &TableColumn, start: f32) -> Element<Msg> {
+    pub(super) fn title_cell<Msg: 'static>(&self, place: &Place<'_>) -> Element<Msg> {
+        let &Place {
+            index,
+            column,
+            width,
+            start,
+        } = place;
         let order = self.sort.and_then(|(sorted, order)| (sorted == index).then_some(order));
         let key = NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key));
         let title_key = NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key));
         let head = self
-            .cell_box(key, start, column.width, self.rows.header)
+            .cell_box(key, start, width, self.rows.header)
             .role(Role::ColumnHeader)
             .named(column.title.clone())
             .state(State {
@@ -159,13 +173,14 @@ fn movable<Msg: 'static>(
 ) -> Element<Msg> {
     let Some(&Place {
         index: column,
-        column: &TableColumn { width, .. },
+        width,
         start,
+        ..
     }) = shown.get(at)
     else {
         return head;
     };
-    let widths: Vec<f32> = shown.iter().map(|place| place.column.width).collect();
+    let widths: Vec<f32> = shown.iter().map(|place| place.width).collect();
     let (moved, dropped, pressed) = (Arc::clone(on_input), Arc::clone(on_input), Arc::clone(on_input));
     let input = move |data: &EventData| match data {
         EventData::Press => Some(pressed(TableInput::Sort(column))),

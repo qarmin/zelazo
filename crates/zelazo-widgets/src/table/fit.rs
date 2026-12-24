@@ -4,7 +4,7 @@ use zelazo_app::Element;
 use zelazo_behavior::visible_rows;
 use zelazo_ir::{Dimension, Edges, Position, Room};
 
-use super::{Place, Table, body_key};
+use super::{Table, body_key};
 
 /// The width a double click on the edge of a column gives it.
 #[derive(Clone, Copy)]
@@ -30,10 +30,10 @@ impl Table<'_> {
             .iter()
             .enumerate()
             .find(|(_, place)| self.cx.is_hovered(self.grip_key(place.column).as_str()))?;
-        let &Place { index, column, start } = place;
+        let index = place.index;
         let viewport = f64::from(self.rows_viewport());
         let rows = visible_rows(self.count, f64::from(self.rows.row), viewport, scroll_y, 0);
-        let title = self.natural_width(self.title_cell::<Msg>(index, column, start))?;
+        let title = self.natural_width(self.title_cell::<Msg>(place))?;
         let widest = rows
             .filter_map(|row| self.natural_width(cells(self, row).into_iter().nth(at)?))
             .fold(title, f32::max);

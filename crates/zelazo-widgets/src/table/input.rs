@@ -87,7 +87,7 @@ impl Table<'_> {
         let shown: Vec<(usize, f32, f32)> = self
             .shown()
             .iter()
-            .map(|place| (place.index, place.start, place.start + place.column.width))
+            .map(|place| (place.index, place.start, place.start + place.width))
             .collect();
         let from_right = self.content_width_from_right();
         let (count, rows, many) = (self.count, self.rows, self.chosen.is_some());

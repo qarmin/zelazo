@@ -14,6 +14,7 @@ use crate::{
     table_state::{CellAt, SortOrder, TableColumn, TableInput},
 };
 
+mod columns;
 mod fit;
 mod header;
 mod input;
@@ -45,15 +46,6 @@ pub struct Table<'a> {
     hears_letters: bool,
     /// The rows are the application's own, so nothing tells what of them belongs to a column.
     whole_rows: bool,
-}
-
-/// A column where it is shown.
-struct Place<'a> {
-    /// Its place in the columns of the application.
-    index: usize,
-    column: &'a TableColumn,
-    /// How far it begins from the edge the text runs from, inside the scrolled content.
-    start: f32,
 }
 
 /// The heights of a table's header and of each of its rows.
@@ -206,28 +198,6 @@ impl<'a> Table<'a> {
         (self.height - self.rows.header - 2.0 * BORDER_WIDTH).max(self.rows.row)
     }
 
-    fn total_width(&self) -> f32 {
-        self.shown()
-            .last()
-            .map_or(0.0, |place| place.start + place.column.width)
-    }
-
-    /// The columns from the first shown to the last.
-    fn shown(&self) -> Vec<Place<'a>> {
-        let columns = self.columns;
-        let count = self.order.map_or(columns.len(), <[usize]>::len);
-        let index_at = |place: usize| self.order.map_or(Some(place), |order| order.get(place).copied());
-        (0..count)
-            .filter_map(index_at)
-            .filter_map(|index| Some((index, columns.get(index)?)))
-            .scan(0.0, |end, (index, column)| {
-                let start = *end;
-                *end += column.width;
-                Some(Place { index, column, start })
-            })
-            .collect()
-    }
-
     /// `cell(row, column)` gives the text of a cell; `on_input` turns what the user did into the application's message.
     pub fn build<Msg: 'static>(
         self,
@@ -258,7 +228,7 @@ impl<'a> Table<'a> {
                 .map(|place| {
                     let column = place.column;
                     let key = NodeKey::formatted(format_args!("{}-cell-{index}-{}", this.key, column.key));
-                    this.cell_box(key, place.start, column.width, this.rows.row)
+                    this.cell_box(key, place.start, place.width, this.rows.row)
                         .role(Role::Cell)
                         .child(cell(
                             index,
@@ -277,7 +247,7 @@ impl<'a> Table<'a> {
     /// index and gives the element that fills the row (its box, `table_row` high and as wide as the columns' sum,
     /// is the table's: it carries the selection and hover colors and the `Row` role). The header still follows the
     /// columns' widths; the row's own layout decides where its parts sit (`ViewCx::row_direction` turns it round in a
-    /// right-to-left area with the header), and only the visible rows are built. A double click on the edge of a column
+    /// right-to-left area with the header; [`Self::shown_widths`] has the widths of columns that grow), and only the visible rows are built. A double click on the edge of a column
     /// does not fit it here, since the table does not know which part of a row is in it.
     pub fn build_rows<Msg: 'static>(
         mut self,

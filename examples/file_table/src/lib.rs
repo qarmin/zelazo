@@ -65,7 +65,7 @@ impl FileTable {
             source,
             listing: Arc::default(),
             table: TableState::new(vec![
-                TableColumn::new("name", "Name", 360.0),
+                TableColumn::new("name", "Name", 360.0).grows(1.0),
                 TableColumn::new("size", "Size", 100.0),
                 TableColumn::new("kind", "Type", 70.0),
                 TableColumn::new("modified", "Modified (UTC)", 150.0),

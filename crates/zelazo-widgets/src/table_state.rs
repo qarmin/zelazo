@@ -15,7 +15,10 @@ pub enum SortOrder {
 pub struct TableColumn {
     pub key: String,
     pub title: String,
+    /// How wide it is, or the least it is when it [grows](Self::grows).
     pub width: f32,
+    /// Its part of the width the columns leave empty, against those of the others; 0 keeps it at `width`.
+    pub grow: f32,
 }
 
 impl TableColumn {
@@ -24,6 +27,30 @@ impl TableColumn {
             key: key.into(),
             title: title.into(),
             width,
+            grow: 0.0,
+        }
+    }
+
+    /// Takes `parts` of the width that the columns of the table leave empty, beside what the others that grow take: the
+    /// name of a file is wide in a wide window. It ends for this column and for those before it when the user drags
+    /// its edge, so that the edge stays under the pointer; those after it go on sharing what is left.
+    #[must_use]
+    pub fn grows(mut self, parts: f32) -> Self {
+        self.grow = parts;
+        self
+    }
+
+    pub(crate) fn parts(&self) -> f32 {
+        if self.grow.is_finite() { self.grow.max(0.0) } else { 0.0 }
+    }
+
+    /// Its width where each part of what is left is `per_part` wide, whole so that its edge is sharp.
+    pub(crate) fn shown_width(&self, per_part: f32) -> f32 {
+        let more = self.parts() * per_part;
+        if more > 0.0 {
+            (self.width + more).floor().max(self.width)
+        } else {
+            self.width
         }
     }
 }
@@ -46,8 +73,10 @@ pub enum TableInput {
     Activate(usize),
     /// A header was pressed.
     Sort(usize),
-    /// A column separator was dragged; `width` is already at least [`MIN_COLUMN_WIDTH`].
-    Resize { column: usize, width: f32 },
+    /// A column separator was dragged; `width` is already at least [`MIN_COLUMN_WIDTH`]. `per_part` is what each part
+    /// of a column that [grows](TableColumn::grows) got in the last frame: [`TableState`] gives the columns before
+    /// this one the width they were shown with, and they grow no more.
+    Resize { column: usize, width: f32, per_part: f32 },
     /// The header of a table with [`crate::Table::reorderable`] is dragged and its column belongs at the place `to`
     /// among those shown, often the one it has.
     MoveColumn { column: usize, to: usize },
@@ -136,6 +165,19 @@ impl TableState {
         }
     }
 
+    /// The columns shown up to `column` keep the width they have where a part is `per_part` wide.
+    fn settle_widths(&mut self, column: usize, per_part: f32) {
+        let Some(place) = self.order.iter().position(|&shown| shown == column) else {
+            return;
+        };
+        for &index in self.order.iter().take(place + 1) {
+            if let Some(settled) = self.columns.get_mut(index) {
+                settled.width = settled.shown_width(per_part);
+                settled.grow = 0.0;
+            }
+        }
+    }
+
     fn sort(&mut self, column: usize) -> TableOutcome {
         let order = match self.sort {
             Some((current, SortOrder::Ascending)) if current == column => SortOrder::Descending,
@@ -201,7 +243,12 @@ impl TableState {
                 }
                 TableOutcome::Changed
             }
-            TableInput::Resize { column, width } => {
+            TableInput::Resize {
+                column,
+                width,
+                per_part,
+            } => {
+                self.settle_widths(column, per_part);
                 if let Some(target) = self.columns.get_mut(column) {
                     target.width = width.max(MIN_COLUMN_WIDTH);
                 }
@@ -323,7 +370,11 @@ mod tests {
         assert_eq!(state.apply(TableInput::Sort(0)), sorted(0, SortOrder::Descending));
         assert_eq!(state.apply(TableInput::Sort(0)), sorted(0, SortOrder::Ascending));
         assert_eq!(state.apply(TableInput::Sort(1)), sorted(1, SortOrder::Ascending));
-        state.apply(TableInput::Resize { column: 1, width: 3.0 });
+        state.apply(TableInput::Resize {
+            column: 1,
+            width: 3.0,
+            per_part: 0.0,
+        });
         assert_eq!(state.columns[1].width, MIN_COLUMN_WIDTH);
         state.apply(TableInput::Select {
             row: 4,
