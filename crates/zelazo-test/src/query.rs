@@ -11,7 +11,20 @@ impl HarnessCore {
         let selector = selector.into();
         // A view that shows something for the focused node (an on-screen keyboard) is asked about as it is now.
         self.dirty |= self.runtime.sync_view();
-        match &selector {
+        if let Some(key) = self.look_up(&selector)? {
+            return Ok(key);
+        }
+        // A view that follows its laid out size builds some nodes only in the next frame.
+        self.ensure_frame()?;
+        if let Selector::Find(find) = &selector {
+            return crate::find::find_one(self.runtime.node(), find);
+        }
+        self.look_up(&selector)?
+            .ok_or_else(|| HarnessError::NoSuchNode(selector.to_string()))
+    }
+
+    fn look_up(&mut self, selector: &Selector) -> Result<Option<NodeKey>, HarnessError> {
+        Ok(match selector {
             Selector::Key(key) => self.runtime.node().find(key).map(|node| node.key.clone()),
             Selector::Idx(path) => self.runtime.node().at_idx(path).map(|node| node.key.clone()),
             Selector::Point(x, y) => self.interactive_at(*x, *y)?,
@@ -19,9 +32,8 @@ impl HarnessCore {
                 let (x, y) = self.point_in(key, *x, *y)?;
                 self.interactive_at(x, y)?
             }
-            Selector::Find(find) => return crate::find::find_one(self.runtime.node(), find),
-        }
-        .ok_or_else(|| HarnessError::NoSuchNode(selector.to_string()))
+            Selector::Find(find) => crate::find::find_one(self.runtime.node(), find).ok(),
+        })
     }
 
     /// The window point `(x, y)` of a node's own coordinates, where the node is drawn.

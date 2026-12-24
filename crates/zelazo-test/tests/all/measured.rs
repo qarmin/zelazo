@@ -88,3 +88,32 @@ fn a_view_follows_the_laid_out_size_of_a_node_it_asks_about() {
     assert_eq!(ui.app().builds.get(), builds, "a size that stays builds nothing");
     assert!(ui.failures().unwrap().is_empty());
 }
+
+struct Widens;
+
+impl App for Widens {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let wide = cx.size("page").is_some_and(|size| size.width > 400.0);
+        let mut layout = LayoutStyle::default();
+        layout.size.width = Dimension::Percent(100.0);
+        Element::container("page")
+            .layout(layout)
+            .with_children(wide.then(|| Element::text("aside", "Room for more")))
+    }
+}
+
+#[test]
+fn a_node_built_for_a_new_size_is_found_at_once() {
+    let mut ui = Harness::new(Widens).size(300, 200);
+    ui.rect("aside").unwrap_err();
+    ui.resize(600, 200);
+    ui.rect("aside").unwrap();
+    ui.resize(300, 200);
+    ui.rect("aside").unwrap_err();
+}
