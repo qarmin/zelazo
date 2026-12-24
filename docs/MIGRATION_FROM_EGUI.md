@@ -1,6 +1,6 @@
 # Migrating from egui to zelazo
 
-For people and agents who move an egui / eframe application to zelazo. The material is the port of a large touch device application (over 150 screens, about 92k lines in 28 crates in egui, redrawn pixel for pixel from a Qt original and then moved to zelazo, a separate repository), the lessons that `BEST_PRACTICES.md` sections 9 and 10 already record from it, and the egui notes of the `egui-reference` skill. No smaller egui application has been ported yet, so what follows is thinner for the "ordinary" case than `MIGRATION_FROM_SLINT.md`. The last section says what is known about iced and Qt.
+For people and agents who move an egui / eframe application to zelazo: what maps to what, what has to change and what behaves differently. The last section says what maps from iced and Qt. How to build an application in general is in `BEST_PRACTICES.md`; `MIGRATION_FROM_SLINT.md` is the same guide for Slint.
 
 ## What changes in one paragraph
 
@@ -39,55 +39,42 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 
 ## What must change
 
-1. **Split drawing from state change.** The rule that cost the most in the device port: in immediate mode the code that draws a screen also updates state on the side ("another contact was chosen, so fill in the form"). In zelazo such a thing happens in `update`, or in a `follow_x(&mut self)` function called at the end of `update` and after every publication from the backend. `view` only reads.
-2. **A click is a message.** Where egui returned a bool, send a `Msg`. A widget with its own small message type (a form, a dialog) returns `Element<FormMsg>` and the screen maps it with `.map(Msg::Form)`; its state has `update(msg) -> Option<Event>`.
-3. **Time is a message.** `Task::after(500 ms, Msg::Due(n))` with a change number (debounce) or a named `Task::timer`; never `Instant::now()` in `update` or in `view`, so tests move the clock (`ui.advance(ms)`).
-4. **Services behind one seam.** Screens read an `Arc<Snapshot>` and send `Intent`s; a runtime thread executes them, publishes a new snapshot and wakes the window through `Inbox`. This part of an egui port that already has it (the device port did) moves over unchanged: the model, services, mock and runtime crates do not know the toolkit and serve both GUIs at once through `path`. See `BEST_PRACTICES.md` section 9 for the layers, the screen group trait and the registry.
-5. **Name and key everything.** Every node has a key; every clickable node a name (`.named(..)`) or a text. The harness and the explorer refuse nameless controls.
-6. **Own the widget look in tokens.** egui's `Visuals` become a theme file; custom `paint_*` helpers become small functions returning `Element` with token colors.
-7. **Process-wide state is no longer a hazard.** egui ports keep theme and textures in `ctx.data` because parallel kittest tests share a process; in zelazo the theme is in `ViewCx` and each `Harness` is independent. Do not introduce statics anyway.
+1. **Split drawing from state change.** The largest part of the work: in immediate mode the code that draws a screen also updates state on the side ("another row was chosen, so fill in the form"). Such a thing happens in `update`, or in a function called at its end. `view` only reads.
+2. **A click is a message.** Where egui returned a bool, send a `Msg`. A form or dialog with messages of its own returns `Element<FormMsg>` and the screen maps it with `.map(Msg::Form)`.
+3. **Time is a message.** `Task::after` or a named `Task::timer`; never `Instant::now()` in `update` or `view`, so that tests can move the clock.
+4. **Background work sends messages.** `Task::run`, `Task::stream` or an `Inbox` instead of a shared `Mutex` read every frame; there is no `request_repaint`.
+5. **Every node has a key and every control a name** (`.named(..)` or its text). The harness and the explorer refuse nameless controls.
+6. **The look moves to a theme.** `Visuals` become tokens in a TOML file; custom `paint_*` helpers become small functions returning `Element`.
 
 ## Pitfalls: what behaves differently
 
-- **egui bugs the port met are mostly gone, and some were replaced by others.** `COMPARISONS.md` section 8.1 has the table: a click lost after more than 6 px of movement or 0.8 s of holding is a click in zelazo whatever the distance and time; an on-screen key takes focus from the field by default as in browsers, so a key of an application keyboard calls `keeps_focus()`; a click on an `Area` never raises it; a `RwLock` deadlock in `ctx.input` has no counterpart; duplicate ids give a diagnostic.
-- **Text wraps by default.** egui labels do not (`truncate`/`wrap` are opt-in); every single-line label and cell in zelazo needs `ellipsis()` (or `TextOverflow::Visible` when the original let a line stick out of a short box), or you get `W-LAYOUT-003`.
-- **Fonts differ.** egui measures text slightly differently than Qt or Chrome, and a design matched to egui's feathering and hinting keeps working: zelazo hints glyphs and, in a dark theme, lifts edges by `2c - c^2` as egui does. A design matched to another toolkit sets `text_hinting`, `text_coverage` and `text_advances` in the theme (`BEST_PRACTICES.md`, "Pixel-exact layout"). Line height decides the vertical position of text, so single-line and wrapped text may need two typography tokens per size.
-- **A label in a box shorter than its line** (as Qt and egui paint one): `Style::text_overflow(TextOverflow::Visible)`; a baseline that must land on a pixel row: `Style::text_shift(px)`.
-- **A text field placed at a fixed rectangle** (`map_node` setting its size, as a port keeping Qt rectangles does) still has its least width of `width_chars` (20 by default): a field narrower than 20 characters sticks out of its box with `W-LAYOUT-003`; take `.width_chars(0)`.
-- **A finger on a text field inside a page that drags to scroll** (a Qt `Flickable` page) focuses it and places the caret only when it lifts as a tap, so a held press (`Pose::Pressed`, `Harness::press_down`) shows no focus; test focus looks with a click or `Pose::Focused`.
-- **Layout is not cursor based.** A port keeping pixel rectangles uses absolute positioning for fixed panels and flex for lists. A `virtual_list` fills its parent: give it a parent of the list's size.
-- **Widget state is yours.** egui's `CollapsingHeader`, `ComboBox` open state and text caret came with the widget. In zelazo the application keeps open flags and `DropdownState`/`TableState`/`TreeState`; the framework keeps scroll, caret, selection and focus by key.
-- **A touch UI ported from Qt on egui had its own flick physics, long press and on-screen keyboard.** All three exist as framework features here (`drag_scrolls`, `on_hold`, `keeps_focus` with `Task::type_text`, `ViewCx::safe_area`); delete the hand-written versions instead of porting them, and keep your own constants only where the design needs other ones than the framework's (friction 1500 units/s^2, 10 unit start threshold, 500 ms hold; `on_hold_after` changes the hold).
-- **`view` is rebuilt whole on a change.** Immediate mode did that every frame too, but here an expensive view (thousands of nodes) needs `ViewCx::memo` around parts that rarely change and `virtual_list` for rows.
-- **The dev loop** is `just lint-noformat`, `--screen ID --png FILE` for one state and `just dev` (the window restarts in the state it had); see `DEBUGGING.md`.
+- **Text wraps by default**, egui's labels in many layouts do not; every one-line label and cell needs `ellipsis()`, or `TextOverflow::Visible` when it should stick out of a short box, or you get `W-LAYOUT-003`.
+- **Layout is not cursor based.** Rows, columns and what grows replace `add_space` and `available_width`; a design measured in pixels uses `Position::Absolute`. A `virtual_list` fills its parent, so give it a parent of the list's size.
+- **Widget state is yours.** What egui's widgets kept in `Memory` (an open header, an open combo box) is a field of the state (`DropdownState`, `TableState`, `TreeState`); the framework keeps scroll, caret, selection and focus by key.
+- **A click is a click** whatever the distance and time between press and release; egui drops one after a few pixels or a long hold.
+- **A press takes focus from the field**, as in browsers; a key of an on-screen keyboard calls `keeps_focus()`.
+- **A click never raises anything.** What lies on top is decided by the `Layer`, then by the order in the document.
+- **Hand-written touch code goes away.** Kinetic scrolling (`drag_scrolls`), long press (`on_hold`), an on-screen keyboard (`Task::type_text`) and the safe area (`ViewCx::safe_area`) are in the framework.
+- **A text field has a least width** of 20 characters; one put into a narrower box takes `.width_chars(0)`.
+- **A duplicate key is a diagnostic**, not two widgets that answer at once.
+- **An idle window builds nothing**, but a change builds the whole view: use `virtual_list` for rows and `ViewCx::memo` around large parts that rarely change.
 
 ## Recommended migration order
 
-1. Move everything that is not drawing into crates that do not know egui (model, services, mocks, runtime), if it is not so yet. The device port had this, which is why both GUIs could live side by side.
-2. Add a screen registry with `--screen ID` and `--png FILE` to the egui application if it has none, and take a baseline set of PNGs (`egui-reference` has `compare_visuals.py`). Those are the reference images of the port.
-3. Create the zelazo workspace beside it (own `justfile`, `tmp/`), the theme from the egui palette as tokens, the widget crate on primitives, a gallery page of every widget in every state.
-4. Port screen group by group in the order of use, each as: state, `Msg`, `update`, `view`, a registry id, a harness test over a fake backend, a picture compared with the egui baseline.
-5. Replace the egui-specific input machinery (flick lists, on-screen keyboard, long press, popup stacking) with the framework's, then re-measure.
-6. Run both side by side through `data_storer` with `peers` (`compare_visuals.py --dirs A B --implementations egui zelazo --rev <commit>`) until the differences are intended, then remove egui.
+1. Move everything that is not drawing into crates that do not know egui (model, services, background work).
+2. Give the egui application a way to show one screen with fixed data and save it as a picture; those are the reference images.
+3. Start the zelazo application beside it: the theme from the egui palette, the application's own widgets, a gallery page of them in every state.
+4. Port screen by screen, the most used first, each as state, `Msg`, `update`, `view`, a registry id and a test.
+5. Replace the input machinery written for egui with the framework's.
+6. Compare both until the differences left are intended, then remove egui.
 
-## Testing the port
+## Checking the port
 
-- **egui_kittest to the harness.** kittest queries the AccessKit tree by role and label and `click()` is three passes; the zelazo harness clicks by key (`h.click("welcome-login")`), types (`type_text`), reads (`text("key")`, `state("key")`, `is_enabled`), moves the clock (`advance`) and asserts a clean frame (`assert_clean()`). A click on a disabled or covered node is an error, so a test does not check it by hand. The synchronous fake-backend pattern of the egui tests (`FakeBackend`, `take_sent()`, publish a snapshot, assert) maps one to one (`BEST_PRACTICES.md`, "Testing a screen without services").
-- **The `every_screen` test** over the registry becomes the same loop with `h.diagnostics()` empty and a name on every clickable node; add `Harness::explore` and `monkey` for what the registry misses.
-- **The visual comparison** is the recipe in `DEBUGGING.md` ("External reference"): same registry ids, a per-channel tolerance of 24 levels (it separates font rasterizers on glyph edges), up to 3% of pixels reads as identical, above 8% visible; to find a cause use the three-part image (reference, port, mask) and a magnified crop. Typical sources, in order of frequency: line height and baseline, wrapped text, fractional coordinates, the drawing order of border and fill, the raster size of SVG icons.
-- **Check against the egui renderer's own artifacts:** egui text is bolder than Chrome's and a Qt look matched to it needs the coverage setting above; animated screens do not compare unless `still` is on (the registry runs with the clock frozen).
+- **`egui_kittest` to the harness.** The harness clicks by key (`click("save")`), types, reads (`text("key")`, `state("key")`), moves the clock (`advance`) and asserts a clean frame (`assert_clean()`); a click on a disabled or covered node is an error. `Harness::explore` walks the application at random.
+- **Pictures** are compared as in `DEBUGGING.md` ("External reference"). Most differences come from line height and baseline, wrapped text, fractional coordinates and the size icons are rasterized at. Text weight and line metrics are matched in the theme (`BEST_PRACTICES.md`, "Pixel-exact layout").
 
-## Other toolkits (iced, Qt)
+## Other toolkits
 
-There is no port from iced to zelazo, and no separate guide: the only iced material here is the `iced-reference` skill's absolute-position experiment (a Slint / Qt design in iced), so this section only says what maps.
-
-- **iced is the closest model.** `iced::application(boot, update, view)`, `Message`, `Task` and `Subscription` correspond to `App`, `Msg`, `Task<Msg>` and `Inbox` / `Task::timer` / `Task::stream`. `Element<Message>` becomes `Element<Msg>`, `.map(..)` exists on both, widgets are functions in both. Differences to expect: every zelazo node needs a key, `row!`/`column!` become `row`/`column` with a gap token, `container(..).style(closure)` becomes theme tokens, `Id` and `operation::focus` become `Task::focus(key)`, the `text_input` focus workaround (`selector::find(is_focused())`) is not needed (`Element::on_focus`, `on_blur`, `cx.focused()` exist), `mouse_area` drag filters are replaced by the framework's click rules, and `scrollable` that does not drag with the mouse is `drag_scrolls`. The absolute-position helper of the iced experiment is `Position::Absolute` here.
-- **Qt / QML** is the original of the device port that went through egui. The QML spec (sizes, colors, line metrics) became theme tokens and `at(rect)` rectangles; Qt's `Flickable` is `drag_scrolls`, `TextInput` plus `InputPanel` is `text_input` plus nodes on `Layer::Keyboard`. Read the QML as the spec and compare to the original's PNGs (`DEBUGGING.md`).
-- **Other toolkits (gpui, Xilem, Dioxus):** `COMPARISONS.md` has the programming-model table; no port exists, so nothing is claimed here.
-
-## Further reading
-
-- `BEST_PRACTICES.md` application structure (sections 9 and 10 are the egui port's lessons), mock and real, rules for agents.
-- `DEBUGGING.md` driving and comparing screens, data_storer, the external reference recipe.
-- `COMPARISONS.md` the side by side of the two renderers and the feature matrix.
-- `MIGRATION_FROM_SLINT.md` the longer guide, most of whose sections on state, tasks, lists, popups, keys and testing apply unchanged.
+- **iced has the closest model.** `Message`, `Task`, `Subscription` and `Element<Message>` correspond to `Msg`, `Task<Msg>`, `Inbox` or `Task::timer` or `Task::stream`, and `Element<Msg>`; `.map(..)` is on both. What differs: every node needs a key, `container(..).style(closure)` becomes theme tokens, `operation::focus` becomes `Task::focus(key)`, and `on_focus`, `on_blur` and `cx.focused()` say where the focus is.
+- **Qt / QML:** read the QML as the specification: sizes, colors and line metrics become theme tokens, anchors become flex containers or absolute rectangles, `Flickable` is `drag_scrolls`, signals are messages, `Q_PROPERTY` models are fields of the state.
+- **gpui, Xilem, Dioxus:** `COMPARISONS.md` has a table of the programming models.
