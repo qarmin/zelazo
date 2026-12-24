@@ -196,14 +196,45 @@ fn edge_distance(point: vec2<f32>, a: vec2<f32>, b: vec2<f32>, inside: vec2<f32>
     return vec2<f32>(raw * side / max(length(direction), 1e-6), side);
 }
 
+// How much of a pixel lies inside an edge from `a` to `b` whose inner side is `distance` away (negative outside). An
+// edge goes on past its ends as a line does, so outside the triangle it counts only a little past them (a piece also draws the pixels
+// at the ends of its neighbour's edge): two lines that meet at a sharp corner stay within half a pixel of each other for
+// many pixels past it.
+fn outline_coverage(point: vec2<f32>, a: vec2<f32>, b: vec2<f32>, distance: f32) -> f32 {
+    let direction = b - a;
+    let reach = length(direction);
+    let along = dot(point - a, direction) / max(reach, 1e-6);
+    if distance < 0.0 && (along < -1.5 || along > reach + 1.5) {
+        return 0.0;
+    }
+    return clamp(0.5 + distance, 0.0, 1.0);
+}
+
+// How much of a pixel lies inside two edges that hold the shares `a` and `b` of it, `facing` the dot product of their
+// inner normals: the strip left between two edges that face each other, the smaller share when they run the same way,
+// the product at a right angle, and in between what lies between those.
+fn between_edges(a: f32, b: f32, facing: f32) -> f32 {
+    let strip = max(a + b - 1.0, 0.0);
+    return mix(a * b, select(min(a, b), strip, facing < 0.0), abs(facing));
+}
+
 // A piece of a filled polygon: antialiased along the polygon's own edges (bits of `outline`), a hard split along the
 // cut diagonals, where a pixel centre exactly on the line goes to the triangle on one fixed side of it.
 fn triangle_coverage(point: vec2<f32>, corners: array<vec2<f32>, 3>, outline: u32) -> f32 {
     var coverage = 1.0;
+    var direction = vec2<f32>(0.0);
     for (var i = 0u; i < 3u; i++) {
-        let d = edge_distance(point, corners[i], corners[(i + 1u) % 3u], corners[(i + 2u) % 3u]);
+        let a = corners[i];
+        let b = corners[(i + 1u) % 3u];
+        let d = edge_distance(point, a, b, corners[(i + 2u) % 3u]);
         if (outline & (1u << i)) != 0u {
-            coverage = min(coverage, clamp(0.5 + d.x, 0.0, 1.0));
+            let along = normalize(b - a);
+            let share = outline_coverage(point, a, b, d.x);
+            let combined = between_edges(coverage, share, dot(direction, along));
+            if share < coverage {
+                direction = along;
+            }
+            coverage = combined;
         } else if d.x < 0.0 || (d.x == 0.0 && d.y < 0.0) {
             return 0.0;
         }

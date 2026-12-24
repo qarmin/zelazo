@@ -64,6 +64,10 @@ name = "shapes"
 required-features = ["wgpu"]
 
 [[test]]
+name = "sharp_corners"
+required-features = ["wgpu", "glow"]
+
+[[test]]
 name = "video"
 required-features = ["wgpu"]
 
