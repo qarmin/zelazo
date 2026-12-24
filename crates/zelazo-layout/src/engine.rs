@@ -232,9 +232,11 @@ pub(crate) fn measure_leaf(
     };
     let retyped = retyped(flat, index, entry.node);
     let node = retyped.as_ref().unwrap_or(entry.node);
+    // A child as wide as the inside of a box narrower than its padding is asked about with less than nothing, and a
+    // negative answer fails an assertion of taffy.
     let known = Size {
-        width: asked.known.width,
-        height: asked.known.height,
+        width: asked.known.width.map(|width| width.max(0.0)),
+        height: asked.known.height.map(|height| height.max(0.0)),
     };
     let available = Size {
         width: available(asked.space.width),
@@ -264,7 +266,7 @@ pub(crate) fn measure_leaf(
 
 fn available(space: AvailableSpace) -> Available {
     match space {
-        AvailableSpace::Definite(value) => Available::Definite(value),
+        AvailableSpace::Definite(value) => Available::Definite(value.max(0.0)),
         AvailableSpace::MinContent => Available::MinContent,
         AvailableSpace::MaxContent => Available::MaxContent,
     }
