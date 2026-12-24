@@ -24,7 +24,8 @@ pub const USAGE: &str = "usage:
     a camera frame that would replace one the window has not taken yet is dropped undecoded, unless --decode-all;
     imagia decodes at 1/2, 1/4 or 1/8 of the size where that still covers the tile, unless --full-frames
   camera_wall --png FILE [--cameras N] [--res R] [--window WxH]    one picture with one frame per camera
-  camera_wall --stdio | --mcp [--cameras N] [--res R] [--window WxH]    control protocol, still frames
+  camera_wall --stdio | --mcp | --headless --control SOCKET|127.0.0.1:PORT [--cameras N] [--res R] [--window WxH]    control protocol, still frames
+  camera_wall --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   camera_wall --decode-bench [--res R] [--frames N] [--rgba]    milliseconds to decode one MJPEG frame
   camera_wall --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window: only what a user can reach, checked after every step";
 
@@ -220,6 +221,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
                 Mode::Picture(path) => cli::picture(harness, &path),
                 Mode::Explore(request) => cli::explore(harness, &request, cli::Data::Mock),
                 Mode::Film(_) => Err(CliError::Usage(cli::FILM_NEEDS_REPLAY.to_owned())),
+                Mode::Ask(request) => cli::ask(&request),
                 Mode::Window { .. } => Err(CliError::Usage("choose --png FILE or one of --stdio, --mcp".to_owned())),
             }
         }

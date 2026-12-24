@@ -12,7 +12,8 @@ const USAGE: &str = "usage:
   dashboard [--gui] [--synthetic] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     this machine's CPU, memory and load every 500 ms (/proc on Linux), a made-up machine with --synthetic
   dashboard --png FILE [--window WxH]    one picture of two minutes of the made-up machine
-  dashboard --stdio | --mcp [--window WxH]    control protocol on stdin and stdout, the same still data
+  dashboard --stdio | --mcp | --headless --control SOCKET|127.0.0.1:PORT [--window WxH]    control protocol on stdin and stdout, or at a socket, the same still data
+  dashboard --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   dashboard --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window: only what a user can reach, checked after every step";
 
 /// What `--help` prints: the mock options only in a build that has them.
@@ -116,6 +117,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Picture(path) => cli::picture(harness(), &path),
         Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
         Mode::Film(request) => cli::film_plain(harness, &request),
+        Mode::Ask(request) => cli::ask(&request),
     }
 }
 

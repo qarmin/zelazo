@@ -189,3 +189,36 @@ fn a_page_that_was_swapped_is_two_sentences() {
         ]
     );
 }
+
+struct Stretched;
+
+impl App for Stretched {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let rows = (0..5).map(|row| {
+            column(
+                cx,
+                &format!("row-{row}"),
+                Space::Sm,
+                [label(&format!("text-{row}"), "x")],
+            )
+        });
+        column(cx, "rows", Space::Sm, rows)
+    }
+}
+
+#[test]
+fn rows_that_all_grew_with_their_box_are_said_once() {
+    let mut h = Harness::new(Stretched).size(300, 300);
+    let before = h.tree().unwrap();
+    h.resize(334, 300);
+    let lines = before.diff(&h.tree().unwrap()).lines();
+    let rows: Vec<_> = lines.iter().filter(|line| line.contains("in group (rows)")).collect();
+    assert_eq!(rows, ["5 nodes in group (rows) became 34 px wider"], "{lines:#?}");
+    assert!(!lines.iter().any(|line| line.contains("(row-3)")), "{lines:#?}");
+}

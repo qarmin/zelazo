@@ -8,7 +8,7 @@ usage: python3 -I tools/e2e/run.py [-j N] [--out DIR] [SCENARIO.json ...]
   (default: every tools/e2e/scenarios/*.json; the binaries are built first with `cargo build`)
 
 A scenario: {"format": 1, "name": "...", "package": "zelazo-example-gallery", "app": ["target/debug/gallery", "--stdio"],
- "steps": [{"call": "input", "params": {...}, "expect": {"/result/message": "Pressed"}}, ...]}
+ "steps": [{"call": "input", "params": {...}, "expect": {"/result/messages/0": "Pressed"}}, ...]}
 `cargo_args` (optional) are more arguments of the build, e.g. ["--features", "mock"]; E2E_ROOT names the project root
 of another repository, whose scenarios are in its `scenarios/` folder.
 `expect` maps JSON pointers into the answer to the values they must hold; a step with "error": true must fail.

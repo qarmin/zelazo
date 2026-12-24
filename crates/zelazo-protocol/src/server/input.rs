@@ -71,9 +71,29 @@ impl<A: App> Server<A> {
         }
     }
 
+    fn focused(&self) -> Result<Selector, HarnessError> {
+        let focus = self.harness.runtime().ui().focus.clone();
+        focus.map(Selector::Key).ok_or_else(|| {
+            HarnessError::NoSuchNode("a focused node to type into; give a `target` or `focus` one first".to_owned())
+        })
+    }
+
+    /// Every message the input led to: many come by the way (a press heard on its way down, a change of a field), and
+    /// `act` knows only the one an action answers with.
     pub(super) fn input(&mut self, input: InputDto) -> Result<InputResult, RpcError> {
+        let seen = self.harness.runtime().log().entries.len();
+        let mut done = self.act(input)?;
+        let runtime = self.harness.runtime();
+        if runtime.keeps_log() {
+            let taken = runtime.log().entries.get(seen..).unwrap_or_default();
+            done.messages = taken.iter().map(|entry| format!("{:?}", entry.msg)).collect();
+        }
+        Ok(done)
+    }
+
+    fn act(&mut self, input: InputDto) -> Result<InputResult, RpcError> {
         let message = |msg: Option<A::Msg>| InputResult {
-            message: msg.map(|m| format!("{m:?}")),
+            messages: msg.iter().map(|m| format!("{m:?}")).collect(),
             outcome: None,
         };
         Ok(match input {
@@ -145,10 +165,13 @@ impl<A: App> Server<A> {
                 .pose(Selector::from(target), pose)
                 .map(|()| message(None))?,
             InputDto::Focus { target } => self.harness.focus(Selector::from(target)).map(|()| message(None))?,
-            InputDto::TypeText { target, text } => self
-                .harness
-                .type_text(Selector::from(target), &text)
-                .map(|()| message(None))?,
+            InputDto::TypeText { target, text } => {
+                let target = match target {
+                    Some(target) => Selector::from(target),
+                    None => self.focused()?,
+                };
+                self.harness.type_text(target, &text).map(|()| message(None))?
+            }
             InputDto::SetValue { target, value } => self
                 .harness
                 .set_value(
@@ -178,37 +201,37 @@ impl<A: App> Server<A> {
             }
             InputDto::KeyUp { key, modifiers } => match self.harness.release_key(key.into(), modifiers.into())? {
                 Some(msg) => InputResult {
-                    message: Some(format!("{msg:?}")),
+                    messages: vec![format!("{msg:?}")],
                     outcome: Some("message".to_owned()),
                 },
                 None => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("ignored".to_owned()),
                 },
             },
             InputDto::Key { key, modifiers } => match self.harness.press_key(key.into(), modifiers.into())? {
                 KeyOutcome::Message(msg) => InputResult {
-                    message: Some(format!("{msg:?}")),
+                    messages: vec![format!("{msg:?}")],
                     outcome: Some("message".to_owned()),
                 },
                 KeyOutcome::FocusMoved(key) => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some(format!("focus_moved:{key}")),
                 },
                 KeyOutcome::Ignored => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("ignored".to_owned()),
                 },
                 KeyOutcome::Edited => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("edited".to_owned()),
                 },
                 KeyOutcome::Copied => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("copied".to_owned()),
                 },
                 KeyOutcome::CaretMoved => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("caret_moved".to_owned()),
                 },
             },

@@ -3,18 +3,11 @@
 //! An example reads its own options with its own enum and hands the rest here, so no example matches on flag text
 //! after parsing and none keeps its own copy of this.
 
-use std::{
-    io,
-    path::{Path, PathBuf},
-    str::FromStr,
-};
+use std::{io, path::PathBuf, str::FromStr};
 
 use zelazo_app::{App, ThemeChoice};
 use zelazo_ir::UnknownName;
-use zelazo_protocol::{
-    InputDto, McpServer, Method, PosesParams, SampleParams, SampleResult, Server, serve_lines, serve_mcp,
-};
-use zelazo_test::Harness;
+use zelazo_protocol::{Endpoint, McpServer, Server, serve_lines, serve_mcp, serve_socket};
 use zelazo_theme::{Builtin, Theme};
 
 use crate::{Control, ShellError, WindowMode, WindowOptions};
@@ -37,6 +30,8 @@ zelazo_ir::named_enum! {
         Gui => "--gui",
         DebugOverlay => "--debug-overlay",
         Control => "--control",
+        Headless => "--headless",
+        Ask => "--ask",
         Theme => "--theme",
         WindowMode => "--window-mode",
         Unscaled => "--unscaled",
@@ -105,11 +100,13 @@ fn problems_text(problems: &zelazo_ir::Diagnostics) -> String {
     lines.join("\n")
 }
 
-/// How the control protocol is served: JSON-RPC lines or MCP, both on stdin and stdout.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How the control protocol is served without a window: JSON-RPC lines or MCP on stdin and stdout, or lines at an
+/// endpoint, where the application lives on between the connections.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Serve {
     Lines,
     Mcp,
+    At(Endpoint),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -172,6 +169,10 @@ where
         .map_err(|error| CliError::Usage(format!("{flag} {text:?}: {error}")))
 }
 
+fn endpoint(flag: &str, rest: &mut impl Iterator<Item = String>) -> Result<Endpoint, CliError> {
+    Endpoint::parse(value(flag, rest)?.as_ref()).map_err(|error| CliError::Usage(format!("{flag}: {error}")))
+}
+
 /// "820x560" as a window size.
 pub fn window_size(text: &str) -> Result<(u32, u32), CliError> {
     text.split_once('x')
@@ -195,52 +196,9 @@ pub enum Mode {
     Explore(ExploreRequest),
     /// Films made from a script, without a window.
     Film(FilmRequest),
+    /// Requests to an application that already runs.
+    Ask(AskRequest),
 }
-
-/// The files `--png FILE [--tree FILE] [--scene FILE] [--poses STEM] [--tape FILE]` asks for.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Picture {
-    pub png: PathBuf,
-    /// The tree of the pictured frame as JSON: what a comparison of two versions of a screen reads.
-    pub tree: Option<PathBuf>,
-    /// The numbers of the pictured frame (`stats.json`): commands, solved and placed nodes, diagnostics.
-    pub stats: Option<PathBuf>,
-    /// The display list of the pictured frame with its pictures, for `just replay`.
-    pub scene: Option<PathBuf>,
-    /// `<stem>.png` and `<stem>.json`: every interactive node hovered, pressed and focused (the protocol's `poses`).
-    pub poses: Option<PathBuf>,
-    pub tape: Option<TapeRequest>,
-}
-
-impl From<&str> for Picture {
-    fn from(png: &str) -> Self {
-        Self {
-            png: PathBuf::from(png),
-            tree: None,
-            stats: None,
-            scene: None,
-            poses: None,
-            tape: None,
-        }
-    }
-}
-
-/// What `--tape FILE [--tape-input JSON] [--tape-ms N] [--tape-strip FILE]` records: the screen's animation as numbers
-/// (`zelazo_test::Tape`), after the input or, without one, what the screen does by itself from its first frame.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TapeRequest {
-    pub path: PathBuf,
-    /// An input of the protocol (`{"action": "hover", "target": {"key": "save"}}`) that starts the animation.
-    pub input: Option<String>,
-    /// How long the tape runs, a moment every frame of 16 ms.
-    pub until_ms: u64,
-    /// A PNG of what moved, at rest and at each moment it changed, side by side (`--tape-strip FILE`).
-    pub strip: Option<PathBuf>,
-}
-
-/// One second: longer than any motion of the stock themes.
-pub const TAPE_MS: u64 = 1000;
-const TAPE_STEP_MS: u64 = 16;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Common {
@@ -257,7 +215,10 @@ pub struct Common {
     pub tape_strip: Option<PathBuf>,
     pub serve: Option<Serve>,
     pub gui: bool,
-    pub control: Option<zelazo_protocol::Endpoint>,
+    pub control: Option<Endpoint>,
+    /// `--control` without a window.
+    pub headless: bool,
+    pub ask: Option<AskRequest>,
     pub debug_overlay: bool,
     pub theme: Option<ThemeArg>,
     pub window_mode: WindowMode,
@@ -294,9 +255,10 @@ impl Common {
             Flag::Gui => self.gui = true,
             Flag::DebugOverlay => self.debug_overlay = true,
             Flag::Control => {
-                let endpoint = zelazo_protocol::Endpoint::parse(value(arg, rest)?.as_ref());
-                self.control = Some(endpoint.map_err(|error| CliError::Usage(format!("--control: {error}")))?);
+                self.control = Some(endpoint(arg, rest)?);
             }
+            Flag::Headless => self.headless = true,
+            Flag::Ask => self.ask = Some(AskRequest::parse(endpoint(arg, rest)?, rest)?),
             Flag::Theme => self.theme = Some(parsed(arg, rest)?),
             Flag::WindowMode => self.window_mode = parsed(arg, rest)?,
             Flag::Unscaled => self.unscaled = true,
@@ -339,8 +301,11 @@ impl Common {
                 "--tape-input and --tape-ms go with --tape FILE".to_owned(),
             ));
         }
+        if self.headless {
+            return self.headless_mode();
+        }
         if self.gui || (self.serve.is_none() && self.png.is_none()) {
-            let control = match (&self.control, self.serve, &self.png) {
+            let control = match (&self.control, &self.serve, &self.png) {
                 (Some(endpoint), None, None) => Some(Control::Socket(endpoint.clone())),
                 (None, Some(Serve::Lines), None) => Some(Control::Stdio),
                 (None, None, None) => None,
@@ -360,7 +325,7 @@ impl Common {
                 "--control and --debug-overlay are for the window".to_owned(),
             ));
         }
-        match (self.serve, &self.png) {
+        match (self.serve.clone(), &self.png) {
             (Some(_), None) if self.still => Err(CliError::Usage(
                 "--still is for the window; a headless server moves as tests do".to_owned(),
             )),
@@ -374,6 +339,18 @@ impl Common {
                 tape: self.tape_request()?,
             })),
             _ => Err(CliError::Usage("choose --png FILE or one of --stdio, --mcp".to_owned())),
+        }
+    }
+
+    fn headless_mode(&self) -> Result<Mode, CliError> {
+        let alone = !self.gui && !self.debug_overlay && !self.still && self.png.is_none() && self.serve.is_none();
+        match &self.control {
+            Some(endpoint) if alone => Ok(Mode::Serve(Serve::At(endpoint.clone()))),
+            _ => Err(CliError::Usage(
+                "--headless goes with --control SOCKET|127.0.0.1:PORT alone; --stdio, --mcp and --png need no window \
+                 anyway"
+                    .to_owned(),
+            )),
         }
     }
 
@@ -416,98 +393,32 @@ impl Common {
     }
 }
 
-/// Serves the control protocol on stdin and stdout until stdin ends.
-pub fn serve<A: App>(server: Server<A>, how: Serve) -> Result<(), CliError> {
-    let (input, output) = (io::stdin().lock(), io::stdout().lock());
+/// Serves the control protocol without a window: on stdin and stdout until stdin ends, at an endpoint until the
+/// process is killed.
+pub fn serve<A: App>(mut server: Server<A>, how: Serve) -> Result<(), CliError> {
+    let (input, output) = (|| io::stdin().lock(), || io::stdout().lock());
     match how {
-        Serve::Lines => serve_lines(&mut { server }, input, output)?,
-        Serve::Mcp => serve_mcp(&mut McpServer::new(server), input, output)?,
+        Serve::Lines => serve_lines(&mut server, input(), output())?,
+        Serve::Mcp => serve_mcp(&mut McpServer::new(server), input(), output())?,
+        Serve::At(endpoint) => serve_socket(&mut server, &endpoint, None)?,
     }
     Ok(())
-}
-
-/// Writes one picture of the harness, and the tree, the numbers, the pose sheet and the animation tape of that
-/// frame when they were asked for; says where. The picture, tree, numbers and poses are still (`ViewCx::still`);
-/// the tape is not, since recording what moves by itself is what it is for.
-pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<String, CliError> {
-    harness.set_still(true);
-    std::fs::write(&picture.png, harness.png()?)?;
-    if let Some(path) = &picture.tree {
-        std::fs::write(path, json_text(&harness.tree()?)?)?;
-    }
-    if let Some(path) = &picture.stats {
-        std::fs::write(path, json_text(&harness.stats()?)?)?;
-    }
-    if let Some(path) = &picture.scene {
-        harness.save_scene(path)?;
-    }
-    motion_extras(harness, picture.poses.as_deref(), picture.tape.as_ref())?;
-    Ok(format!("wrote {}", picture.png.display()))
-}
-
-/// The pose sheet (`<stem>.png`, `<stem>.json`) and the animation tape of the screen in `harness`, when asked for: for
-/// an application that writes its picture its own way.
-pub fn motion_extras<A: App>(
-    harness: Harness<A>,
-    poses: Option<&Path>,
-    tape: Option<&TapeRequest>,
-) -> Result<(), CliError> {
-    if poses.is_none() && tape.is_none() {
-        return Ok(());
-    }
-    let mut server = Server::new(harness);
-    if let Some(path) = poses {
-        let params = PosesParams {
-            path: Some(path.to_string_lossy().into_owned()),
-            brief: true,
-            ..PosesParams::default()
-        };
-        call(&mut server, Method::Poses, &params)?;
-    }
-    if let Some(request) = tape {
-        server.harness_mut().set_still(false);
-        let input = request
-            .input
-            .as_deref()
-            .map(serde_json::from_str::<InputDto>)
-            .transpose()
-            .map_err(|error| CliError::Usage(format!("--tape-input: {error}")))?;
-        let params = SampleParams {
-            input,
-            at_ms: zelazo_test::Tape::moments(TAPE_STEP_MS, request.until_ms),
-            within: None,
-            tape: true,
-            strip: request.strip.as_ref().map(|path| path.to_string_lossy().into_owned()),
-        };
-        let sampled: SampleResult = serde_json::from_value(call(&mut server, Method::Sample, &params)?)
-            .map_err(zelazo_test::HarnessError::from)?;
-        let tape = sampled
-            .tape
-            .ok_or_else(|| CliError::App("the sample came back without a tape".to_owned()))?;
-        std::fs::write(&request.path, json_text(&tape)?)?;
-    }
-    Ok(())
-}
-
-fn json_text(value: &impl serde::Serialize) -> Result<String, CliError> {
-    Ok(serde_json::to_string_pretty(value).map_err(zelazo_test::HarnessError::from)?)
-}
-
-fn call<A: App>(
-    server: &mut Server<A>,
-    method: Method,
-    params: &impl serde::Serialize,
-) -> Result<serde_json::Value, CliError> {
-    let params = serde_json::to_value(params).map_err(zelazo_test::HarnessError::from)?;
-    server
-        .call_method(method, params)
-        .map_err(|error| CliError::App(format!("{}: {}", method.as_str(), error.message)))
 }
 
 #[path = "cli_explore.rs"]
 mod explore_cli;
 
 pub use explore_cli::{Data, ExploreFlag, ExploreRequest, explore, explore_shrinking};
+
+#[path = "cli_ask.rs"]
+mod ask_cli;
+
+pub use ask_cli::{AskRequest, ask};
+
+#[path = "cli_picture.rs"]
+mod picture_cli;
+
+pub use picture_cli::{Picture, TAPE_MS, TapeRequest, motion_extras, picture};
 
 #[path = "cli_film.rs"]
 mod film_cli;

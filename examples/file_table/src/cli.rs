@@ -18,7 +18,8 @@ pub const USAGE: &str = "usage:
   file_table [--gui] [DIR | --synthetic N] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     every file under DIR (default: the current directory) in a table, scanned in the background
   file_table --png FILE [DIR | --synthetic N] [--window WxH]    one picture
-  file_table --stdio | --mcp [DIR | --synthetic N] [--window WxH]    control protocol on stdin and stdout
+  file_table --stdio | --mcp | --headless --control SOCKET|127.0.0.1:PORT [DIR | --synthetic N] [--window WxH]    control protocol on stdin and stdout, or at a socket
+  file_table --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   file_table --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window: only what a user can reach, checked after every step";
 
 zelazo_ir::named_enum! {
@@ -93,5 +94,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Picture(path) => cli::picture(harness(), &path),
         Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
         Mode::Film(request) => cli::film_plain(harness, &request),
+        Mode::Ask(request) => cli::ask(&request),
     }
 }

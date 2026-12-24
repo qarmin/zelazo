@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use zelazo_protocol::{McpServer, Server, serve_lines, serve_mcp};
 use zelazo_shell::{
     Control, Shell, WindowOptions,
-    cli::{self, Common, ExploreRequest, Serve, TapeRequest},
+    cli::{self, AskRequest, Common, ExploreRequest, Serve, TapeRequest},
 };
 use zelazo_test::{Harness, HarnessError};
 use zelazo_theme::{Builtin, Theme};
@@ -66,6 +66,8 @@ pub enum Command {
         theme: Builtin,
         window: (u32, u32),
     },
+    /// Requests to a settings window or server that already runs.
+    Ask(AskRequest),
     Help,
     List,
     /// Every screen state in every built-in theme, at 1 and at `scale` pixels a unit when that is another.
@@ -97,6 +99,7 @@ pub const USAGE: &str = "usage:
     the explorer (zelazo_test::Explore) without a window: only what a user can reach, checked after every step
   settings --stdio | --mcp | --control SOCKET|127.0.0.1:PORT [--screen <screen>__<state>] [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH]
     control protocol (JSON-RPC, one JSON message per line) on stdin and stdout, the same over MCP, or on a Unix socket or a loopback TCP port
+  settings --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   settings [--gui] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--screen <screen>__<state>] [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH]
     the application in a window; with --stdio or --control the same protocol drives the window; F12 shows what was
     repainted and how long it took, --debug-overlay starts with that shown";
@@ -149,6 +152,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
     if common.help {
         return Ok(Command::Help);
     }
+    if let Some(request) = common.ask {
+        return Ok(Command::Ask(request));
+    }
     Profile::new(latency, fail_rate)
         .ok_or_else(|| CliError::Usage(format!("--fail-rate {fail_rate}: from 0 to 1")))?
         .make_current();
@@ -174,7 +180,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
         (None, None) => None,
         (Some(Serve::Lines), None) => Some(ServeMode::Stdio),
         (Some(Serve::Mcp), None) => Some(ServeMode::Mcp),
-        (None, Some(path)) => Some(ServeMode::Socket(path)),
+        (Some(Serve::At(path)), None) | (None, Some(path)) => Some(ServeMode::Socket(path)),
         (Some(_), Some(_)) => {
             return Err(CliError::Usage("choose one of --stdio, --mcp, --control".to_owned()));
         }
@@ -334,6 +340,7 @@ fn write(path: &PathBuf, bytes: &[u8]) -> Result<(), CliError> {
 pub fn run(command: Command) -> Result<String, CliError> {
     match command {
         Command::Help => Ok(USAGE.to_owned()),
+        Command::Ask(request) => Ok(cli::ask(&request)?),
         Command::Explore {
             request,
             screen,

@@ -48,8 +48,8 @@ pub fn tools() -> Vec<Value> {
     vec![
         tool(
             Method::Tree,
-            "Every node of the window with path, index path, role, name, state, rect, z order, what covers it and whether it was repainted; within cuts it to one subtree, interactive and text keep only nodes a user can press or read, visible drops hidden ones, on_screen keeps only what a user sees (not hidden and not scrolled or pushed out of the window); on_screen: false marks a node cut away whole",
-            json!({"within": selector_schema(), "interactive": {"type": "boolean"}, "text": {"type": "boolean"}, "visible": {"type": "boolean"}, "on_screen": {"type": "boolean"}, "paint": {"type": "boolean", "description": "add the fill, border and text colors each node has in this frame"}}),
+            "Every node of the window with path, index path, role, name, state, rect, z order, what covers it and whether it was repainted; within cuts it to one subtree, interactive and text keep only nodes a user can press or read, visible drops hidden ones, on_screen keeps only what a user sees (not hidden and not scrolled or pushed out of the window); on_screen: false marks a node cut away whole. outline answers with a line per node (role, name, key, state, rect) indented by what it lies in, a tenth of the size: the way to read a screen, best with on_screen",
+            json!({"within": selector_schema(), "interactive": {"type": "boolean"}, "text": {"type": "boolean"}, "visible": {"type": "boolean"}, "on_screen": {"type": "boolean"}, "paint": {"type": "boolean", "description": "add the fill, border and text colors each node has in this frame"}, "outline": {"type": "boolean", "description": "lines to read in place of the nodes as JSON"}}),
         ),
         tool(
             Method::Screenshot,
@@ -58,7 +58,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Input,
-            "Click, drag, swipe (a finger: scrolls what is under it; drag and swipe with ms are a flick that glides on), hold (a long press of ms milliseconds), hover, press_down, release, focus, pose (pose: hovered, pressed or focused - the target held in that state until pointer_leave), type_text, set_value (a number for a slider or a number box, a text in place of what a field holds), key, key_up (only the node that got the key's press hears it), scroll, pointer_leave, ime_preedit or ime_commit; the result holds the message the input produced",
+            "Click, drag, swipe (a finger: scrolls what is under it; drag and swipe with ms are a flick that glides on), hold (a long press of ms milliseconds), hover, press_down, release, focus, pose (pose: hovered, pressed or focused - the target held in that state until pointer_leave), type_text, set_value (a number for a slider or a number box, a text in place of what a field holds), key, key_up (only the node that got the key's press hears it), scroll, pointer_leave, ime_preedit or ime_commit; the result holds every message the application took because of it; type_text without a target types into what has the focus",
             json!({
                 "action": {"type": "string", "enum": ["click", "drag", "swipe", "hold", "hover", "press_down", "release", "focus", "pose", "type_text", "set_value", "key", "key_up", "scroll", "pointer_leave", "ime_preedit", "ime_commit", "hover_files", "drop_files", "pinch"]},
                 "target": selector_schema(),
@@ -148,7 +148,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Set,
-            "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light or dark as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node; {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
+            "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light or dark as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node (an empty patch only answers: the layout and style the view gave it); {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
             json!({"theme": {"type": "object"}, "node": {"type": "object"}, "reset_nodes": {"type": "boolean"}}),
         ),
     ]
@@ -251,6 +251,10 @@ fn content_of(method: Method, value: &Value) -> Value {
             return json!([{"type": "text", "text": format!("{size} written to {path}")}]);
         }
         return json!([{"type": "image", "data": value["data_base64"], "mimeType": value["mime"]}, {"type": "text", "text": size}]);
+    }
+    if let (Method::Tree, Some(lines)) = (method, value["lines"].as_array()) {
+        let lines: Vec<&str> = lines.iter().filter_map(Value::as_str).collect();
+        return json!([{"type": "text", "text": lines.join("\n")}]);
     }
     json!([{"type": "text", "text": value.to_string()}])
 }

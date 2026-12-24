@@ -17,7 +17,8 @@ pub const USAGE: &str = "usage:
   log_viewer [--gui] [FILE | --rate N] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     FILE as it grows (like tail -f), or a made-up service writing N lines every 100 ms (default 20)
   log_viewer --png FILE [--lines N] [--window WxH]    one picture of N made-up lines (default 500)
-  log_viewer --stdio | --mcp [--lines N] [--window WxH]    control protocol on stdin and stdout
+  log_viewer --stdio | --mcp | --headless --control SOCKET|127.0.0.1:PORT [--lines N] [--window WxH]    control protocol on stdin and stdout, or at a socket
+  log_viewer --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   log_viewer --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window: only what a user can reach, checked after every step";
 
 zelazo_ir::named_enum! {
@@ -113,5 +114,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Picture(path) => cli::picture(pictured(), &path),
         Mode::Explore(request) => cli::explore_shrinking(pictured, &request, cli::Data::Mock),
         Mode::Film(request) => cli::film_plain(pictured, &request),
+        Mode::Ask(request) => cli::ask(&request),
     }
 }

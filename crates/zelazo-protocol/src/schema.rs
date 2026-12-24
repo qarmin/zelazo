@@ -87,6 +87,16 @@ pub struct TreeParams {
     pub on_screen: bool,
     /// Add `paint` to every node: the fill, border and text colors of this frame, a transition on its way included.
     pub paint: bool,
+    /// Lines to read in place of the nodes (`TreeDump::outline`), a tenth of the size.
+    pub outline: bool,
+}
+
+/// The answer of `tree`: the nodes, or with `outline` a line for each that says something.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum TreeResult {
+    Dump(Box<zelazo_test::TreeDump>),
+    Outline { lines: Vec<String> },
 }
 
 /// What changed on the screen: since the tree given in `before`, otherwise since the last `tree` or `diff` answer.
@@ -266,8 +276,8 @@ pub struct SetResult {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InputResult {
-    /// `Debug` text of the message the input produced, when it produced one.
-    pub message: Option<String>,
+    /// `Debug` text of every message the application took because of the input, in order.
+    pub messages: Vec<String>,
     /// What a key press did: `ignored`, `focus_moved`, `message`, `edited` or `caret_moved`.
     pub outcome: Option<String>,
 }

@@ -96,7 +96,7 @@ impl<A: App> Harness<A> {
         let mut random = Random::new(plan.seed);
         let mut chooser = Chooser::default();
         let mut screens = HashSet::new();
-        let mut presses: HashMap<NodeKey, (u32, bool)> = HashMap::new();
+        let mut presses: HashMap<NodeKey, Presses> = HashMap::new();
         let mut tree = self.tree()?;
         let mut found = self.judge(None, &tree, &mut check)?;
         found.extend(refusal(plan, &tree));
@@ -145,12 +145,18 @@ impl<A: App> Harness<A> {
             }
             let after_choices = choose::choices(&after, &self.scope(plan, &after));
             chooser.learn(!screens.contains(&choose::screen_of(&after_choices)));
-            if let Action::Click { key } = &action
-                && !matches!(done, Done::Refused(_))
-            {
-                let (pressed, worked) = presses.entry(key.clone()).or_insert((0, false));
-                *pressed += 1;
-                *worked |= matches!(done, Done::Message) || look != choose::look(&after);
+            if let Action::Click { key } = &action {
+                let presses = presses.entry(key.clone()).or_default();
+                match &done {
+                    Done::Refused(why) => {
+                        presses.refused += 1;
+                        presses.refusal.clone_from(why);
+                    }
+                    Done::Message | Done::Silent => {
+                        presses.landed += 1;
+                        presses.worked |= matches!(done, Done::Message) || look != choose::look(&after);
+                    }
+                }
             }
             let mut found = self.judge(Some(step), &after, &mut check)?;
             found.extend(trapped.map(|key| {
@@ -179,14 +185,12 @@ impl<A: App> Harness<A> {
                 std::thread::sleep(rest);
             }
         }
-        let dead = presses
+        let hits = &run.report.hits;
+        let useless = presses
             .into_iter()
-            .filter(|&(_, (pressed, worked))| pressed >= 2 && !worked)
-            .map(|(key, (pressed, _))| {
-                let detail = format!("pressed {pressed} times, never sent a message nor changed what is shown");
-                Problem::new(None, Rule::DeadControl, Some(key), detail)
-            });
-        run.add(dead.collect(), || Ok(Evidence::default()))?;
+            .filter_map(|(key, presses)| presses.problem(hits.get(&key).is_some_and(|&hits| hits > 0), key))
+            .collect();
+        run.add(useless, || Ok(Evidence::default()))?;
         run.report.screens = screens.len();
         Ok(run.report)
     }
@@ -279,6 +283,40 @@ impl<A: App> Harness<A> {
     }
 }
 
+/// What became of the clicks on one control.
+#[derive(Default)]
+struct Presses {
+    landed: u32,
+    /// Whether one of them sent a message or changed what is shown.
+    worked: bool,
+    refused: u32,
+    refusal: String,
+}
+
+impl Presses {
+    /// How often a control has to fail before it is called useless.
+    const ENOUGH: u32 = 2;
+
+    fn problem(self, otherwise_hit: bool, key: NodeKey) -> Option<Problem> {
+        let (rule, detail) = if self.landed >= Self::ENOUGH && !self.worked {
+            let detail = format!(
+                "pressed {} times, never sent a message nor changed what is shown",
+                self.landed
+            );
+            (Rule::DeadControl, detail)
+        } else if self.refused >= Self::ENOUGH && !otherwise_hit {
+            let detail = format!(
+                "tried {} times, no press ever reached it: {}",
+                self.refused, self.refusal
+            );
+            (Rule::UnreachableControl, detail)
+        } else {
+            return None;
+        };
+        Some(Problem::new(None, rule, Some(key), detail))
+    }
+}
+
 struct Run {
     report: ExploreReport,
     seen: HashSet<(Rule, Option<NodeKey>, String)>,
@@ -296,7 +334,7 @@ impl Run {
     ) -> Result<(), HarnessError> {
         let mut new_error = false;
         for problem in found {
-            let detail = if problem.rule == Rule::DeadControl {
+            let detail = if matches!(problem.rule, Rule::DeadControl | Rule::UnreachableControl) {
                 String::new()
             } else {
                 problem.detail.clone()

@@ -66,6 +66,7 @@ mod themes;
 mod tree;
 mod tree_diff;
 mod tree_filter;
+mod tree_outline;
 mod typed;
 mod typed_api;
 mod undo;

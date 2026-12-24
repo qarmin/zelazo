@@ -112,7 +112,7 @@ fn the_protocol_takes_find_selectors_and_names_the_matches_of_an_ambiguous_one()
         "input",
         &json!({"action": "click", "target": {"find": {"text": "Save", "within": "second"}}}),
     );
-    assert_eq!(pressed["message"], json!("Save(2)"));
+    assert_eq!(pressed["messages"], json!(["Save(2)"]));
     let ambiguous = rpc(
         &mut server,
         "input",

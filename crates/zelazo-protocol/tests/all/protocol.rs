@@ -54,7 +54,7 @@ fn the_tree_reads_back_into_the_typed_dump() {
 fn input_actions_drive_the_application_and_report_the_message() {
     let mut s = server();
     let clicked = result(&mut s, "input", json!({"action": "click", "target": {"key": "save"}}));
-    assert_eq!(clicked["message"], json!("Save"));
+    assert_eq!(clicked["messages"], json!(["Save"]));
     assert_eq!(s.harness().app().saved, 1);
     result(
         &mut s,
@@ -63,7 +63,7 @@ fn input_actions_drive_the_application_and_report_the_message() {
     );
     assert_eq!(s.harness().app().name, "Ola");
     let toggled = result(&mut s, "input", json!({"action": "click", "target": {"idx": [1]}}));
-    assert_eq!(toggled["message"], json!("Agree(true)"));
+    assert_eq!(toggled["messages"], json!(["Agree(true)"]));
     let tab = result(
         &mut s,
         "input",
@@ -79,7 +79,7 @@ fn input_actions_drive_the_application_and_report_the_message() {
         "input",
         json!({"action": "click", "target": {"point": {"x": label.x, "y": label.y}}}),
     );
-    assert_eq!(by_point["message"], json!("Save"));
+    assert_eq!(by_point["messages"], json!(["Save"]));
     result(&mut s, "input", json!({"action": "hover", "target": {"key": "save"}}));
     result(&mut s, "input", json!({"action": "pointer_leave"}));
     let tree: TreeDump = serde_json::from_value(result(&mut s, "tree", Value::Null)).expect("a TreeDump");
@@ -383,8 +383,8 @@ fn talk_over(endpoint: &Endpoint) -> u32 {
         ask(
             json!({"jsonrpc": "2.0", "id": 2, "method": "input", "params": {"action": "click", "target": {"key": "save"}}})
         )
-        .pointer("/result/message"),
-        Some(&json!("Save"))
+        .pointer("/result/messages"),
+        Some(&json!(["Save"]))
     );
     drop(writer);
     drop(reader);
@@ -453,8 +453,8 @@ fn mcp_initializes_lists_tools_and_calls_them_with_text_and_image_content() {
     assert_eq!(clicked["result"]["isError"], json!(false));
     let text = clicked["result"]["content"][0]["text"].as_str().expect("text");
     assert_eq!(
-        serde_json::from_str::<Value>(text).expect("JSON")["message"],
-        json!("Save")
+        serde_json::from_str::<Value>(text).expect("JSON")["messages"],
+        json!(["Save"])
     );
     let tree = call(&mut m, "zelazo_tree", Value::Null);
     let dump: TreeDump =

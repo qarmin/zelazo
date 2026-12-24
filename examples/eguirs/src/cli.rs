@@ -14,7 +14,8 @@ pub const USAGE: &str = "usage:
   eguirs [--gui] [--demo KEY] [--theme dark|light|neon|high_contrast|system|FILE.toml] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     the demo of egui.rs rebuilt with zelazo widgets (zelazors), to compare the two
   eguirs --png FILE [--theme NAME] [--window WxH]    one picture
-  eguirs --stdio | --mcp [--theme NAME] [--window WxH]    control protocol on stdin and stdout
+  eguirs --stdio | --mcp | --headless --control SOCKET|127.0.0.1:PORT [--theme NAME] [--window WxH]    control protocol on stdin and stdout, or at a socket
+  eguirs --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   eguirs --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window";
 
 const DEFAULT_SIZE: (u32, u32) = (1100, 760);
@@ -60,5 +61,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Picture(path) => cli::picture(harness(), &path),
         Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
         Mode::Film(request) => cli::film_plain(harness, &request),
+        Mode::Ask(request) => cli::ask(&request),
     }
 }

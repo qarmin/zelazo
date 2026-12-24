@@ -23,7 +23,8 @@ pub const USAGE: &str = "usage:
     when wgpu draws it, else (or with --ram) into pooled RAM buffers with padded rows; a stream shown smaller than R
     is decoded at the size of its tile, as a decoder's scaler would, unless --full-size
   decoder_pool --png FILE [--streams N] [--res R] [--window WxH]    one picture with one frame per stream
-  decoder_pool --stdio | --mcp [--streams N] [--res R] [--window WxH]    control protocol, still frames
+  decoder_pool --stdio | --mcp | --headless --control SOCKET|127.0.0.1:PORT [--streams N] [--res R] [--window WxH]    control protocol, still frames
+  decoder_pool --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   decoder_pool --bench FRAMES [--streams N] [--res R]    headless wgpu: time and bytes per frame, RAM against textures";
 
 zelazo_ir::named_enum! {
@@ -217,6 +218,7 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
                 Mode::Picture(path) => cli::picture(harness, &path),
                 Mode::Explore(request) => cli::explore(harness, &request, cli::Data::Mock),
                 Mode::Film(_) => Err(CliError::Usage(cli::FILM_NEEDS_REPLAY.to_owned())),
+                Mode::Ask(request) => cli::ask(&request),
                 Mode::Window { .. } => Err(CliError::Usage("choose --png FILE or one of --stdio, --mcp".to_owned())),
             }
         }

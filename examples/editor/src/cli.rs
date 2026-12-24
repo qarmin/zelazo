@@ -13,7 +13,8 @@ pub const USAGE: &str = "usage:
     the editor in a window; the control protocol can drive it; F12 shows what was repainted and how long it took,
     --debug-overlay starts with that shown
   editor --png FILE [--window WxH]    one picture of the editor
-  editor --stdio | --mcp [--window WxH]    control protocol (JSON-RPC, one JSON message per line) on stdin and stdout
+  editor --stdio | --mcp | --headless --control SOCKET|127.0.0.1:PORT [--window WxH]    control protocol (JSON-RPC, one JSON message per line) on stdin and stdout, or at a socket
+  editor --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   editor --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window: only what a user can reach, checked after every step";
 
 /// Runs the command line; the result is what to print, empty when stdout carried the protocol.
@@ -50,5 +51,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Picture(path) => cli::picture(harness(), &path),
         Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
         Mode::Film(request) => cli::film_plain(harness, &request),
+        Mode::Ask(request) => cli::ask(&request),
     }
 }

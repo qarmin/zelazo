@@ -180,6 +180,7 @@ mod travel;
 mod tree;
 mod tree_deep;
 mod tree_diff;
+mod tree_outline;
 mod turned;
 mod undo;
 mod vanished_press;

@@ -165,8 +165,10 @@ pub enum InputDto {
     Focus {
         target: SelectorDto,
     },
+    /// Text typed into the target, or without one into what has the focus, as a keyboard does.
     TypeText {
-        target: SelectorDto,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<SelectorDto>,
         text: String,
     },
     /// A number for a slider, a number box or a spin box, or a text for a text field in place of the one it holds.

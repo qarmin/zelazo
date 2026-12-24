@@ -17,6 +17,8 @@ pub enum Rule {
     ModalWithoutExit,
     /// A control was pressed, sent no message and nothing on screen changed.
     DeadControl,
+    /// A control on screen that no press ever reached, since something always lay over it.
+    UnreachableControl,
     /// The application's own check over its state.
     App,
     /// Neither Tab, Shift+Tab nor Escape and Tab move the focus away from this control: a keyboard trap.
@@ -33,7 +35,10 @@ pub enum Rule {
 impl Rule {
     /// A warning is reported but does not end the run.
     pub fn is_warning(self) -> bool {
-        matches!(self, Self::DeadControl | Self::UnmarkedDestructive | Self::Design)
+        matches!(
+            self,
+            Self::DeadControl | Self::UnreachableControl | Self::UnmarkedDestructive | Self::Design
+        )
     }
 }
 

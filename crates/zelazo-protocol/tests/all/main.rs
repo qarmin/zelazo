@@ -5,6 +5,7 @@ mod explore;
 mod find;
 mod glide;
 mod ime;
+mod outline;
 mod paint;
 mod poses;
 mod protocol;

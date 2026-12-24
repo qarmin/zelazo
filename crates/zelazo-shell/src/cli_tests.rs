@@ -183,6 +183,121 @@ fn film_takes_its_options_and_runs_alone() {
     common(&["--film", "a.toml", "--film-at", "x"]).unwrap_err();
 }
 
+#[test]
+fn headless_serves_at_an_endpoint_and_goes_with_nothing_else() {
+    assert_eq!(
+        common(&["--headless", "--control", "/tmp/s"]).unwrap().mode().unwrap(),
+        Mode::Serve(Serve::At(Endpoint::Unix("/tmp/s".into())))
+    );
+    for wrong in [
+        &["--headless"][..],
+        &["--headless", "--stdio"],
+        &["--headless", "--control", "/tmp/s", "--gui"],
+        &["--headless", "--control", "/tmp/s", "--png", "a.png"],
+        &["--headless", "--control", "/tmp/s", "--debug-overlay"],
+    ] {
+        let error = common(wrong).unwrap().mode().unwrap_err();
+        assert!(matches!(error, CliError::Usage(_)), "{wrong:?}: {error}");
+    }
+}
+
+mod asking {
+    use zelazo_app::{App, Element, Space, Task, ViewCx};
+    use zelazo_test::Harness;
+    use zelazo_widgets::{button, column, muted};
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Counter(u32);
+
+    impl App for Counter {
+        type Msg = ();
+
+        fn update(&mut self, (): ()) -> Task<()> {
+            self.0 += 1;
+            Task::none()
+        }
+
+        fn view(&self, cx: &ViewCx) -> Element<()> {
+            let count = muted("count", self.0.to_string());
+            column(cx, "page", Space::Md, [button(cx, "add", "Add").on_press(()), count])
+        }
+    }
+
+    fn asked(args: &[&str]) -> Result<String, CliError> {
+        let Mode::Ask(request) = common(args)?.mode()? else {
+            panic!("not a request: {args:?}");
+        };
+        ask(&request)
+    }
+
+    #[test]
+    fn requests_need_a_method_before_their_parameters() {
+        for wrong in [
+            &["--ask", "/tmp/s"][..],
+            &["--ask", "/tmp/s", "{}"],
+            &["--ask", "/tmp/s", "tree", "{outline}"],
+        ] {
+            assert!(matches!(common(wrong), Err(CliError::Usage(_))), "{wrong:?}");
+        }
+        common(&["--gui", "--ask", "/tmp/s", "hello"])
+            .unwrap()
+            .mode()
+            .unwrap_err();
+        let error = asked(&["--ask", "/nowhere/s", "hello"]).unwrap_err().to_string();
+        assert!(error.contains("/nowhere/s"), "{error}");
+    }
+
+    #[test]
+    fn a_running_application_is_asked_in_order_and_answers_as_text() {
+        let listener = zelazo_protocol::Listener::bind(&Endpoint::parse("127.0.0.1:0".as_ref()).unwrap()).unwrap();
+        let endpoint = listener.endpoint().unwrap().to_string();
+        let served = std::thread::spawn(move || {
+            let mut server = Server::new(Harness::new(Counter::default()).size(200, 100));
+            for _ in 0..2 {
+                let stream = listener.accept().unwrap();
+                serve_lines(&mut server, io::BufReader::new(stream.try_clone().unwrap()), stream).unwrap();
+            }
+        });
+        let press = r#"{"action": "click", "target": {"key": "add"}}"#;
+        let text = asked(&[
+            "--ask",
+            &endpoint,
+            "tree",
+            r#"{"outline": true}"#,
+            "input",
+            press,
+            "diff",
+            "log",
+        ])
+        .unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        let [button, count, pressed, changed, logged] = lines.as_slice() else {
+            panic!("five lines: {text}");
+        };
+        assert!(button.starts_with(r#"button "Add" (add) "#), "{button}");
+        assert!(count.starts_with(r#"label "0" (count) "#), "{count}");
+        assert!(pressed.contains("messages"), "{pressed}");
+        assert_eq!(*changed, r#"label "1" (count): text "0" -> "1""#);
+        assert!(logged.starts_with('{'), "an entry a line: {logged}");
+        let refused = asked(&[
+            "--ask",
+            &endpoint,
+            "clock",
+            "input",
+            r#"{"action": "click", "target": {"key": "gone"}}"#,
+        ])
+        .unwrap_err()
+        .to_string();
+        assert!(
+            refused.contains("now_ms") && refused.contains("no_such_node"),
+            "{refused}"
+        );
+        served.join().unwrap();
+    }
+}
+
 mod shrinking {
     use zelazo_app::{App, Element, Space, Task, ViewCx};
     use zelazo_test::Harness;

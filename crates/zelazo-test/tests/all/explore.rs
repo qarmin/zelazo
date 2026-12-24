@@ -1,7 +1,7 @@
 //! The explorer: what it leaves alone, what it reports, and that a seed repeats a run.
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, LayoutStyle, Role, Size};
+use zelazo_ir::{Dimension, Edges, LayoutStyle, Position, Role, Size};
 use zelazo_test::{Action, DesignFor, Explore, Harness, Rule};
 use zelazo_widgets::{button, column, dialog, error_text, muted, row};
 
@@ -161,6 +161,56 @@ fn a_control_that_never_does_anything_is_a_warning_not_an_error() {
         (warning.rule, warning.node.as_ref().map(zelazo_ir::NodeKey::as_str)),
         (Rule::DeadControl, Some("nothing"))
     );
+}
+
+struct Glazed;
+
+impl App for Glazed {
+    type Msg = Msg;
+
+    fn update(&mut self, _: Msg) -> Task<Msg> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let glass = Element::container("glass")
+            .layout(LayoutStyle {
+                position: Position::Absolute,
+                inset: Edges {
+                    left: Some(0.0),
+                    top: Some(0.0),
+                    right: Some(0.0),
+                    bottom: Some(0.0),
+                },
+                ..LayoutStyle::default()
+            })
+            .on_pointer_down(|_| Msg::Add);
+        let under = Element::container("under")
+            .child(button(cx, "save", "Save").on_press(Msg::Forget))
+            .child(glass);
+        column(
+            cx,
+            "root",
+            Space::Md,
+            [button(cx, "add", "Add").on_press(Msg::Add), under],
+        )
+    }
+}
+
+#[test]
+fn a_control_something_always_lies_over_is_a_warning_that_names_what_does() {
+    let mut h = Harness::new(Glazed).size(300, 200);
+    let report = h.explore(&Explore::new(4).steps(60).blind_percent(0)).unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    let unreachable: Vec<_> = report
+        .warnings()
+        .filter(|warning| warning.rule == Rule::UnreachableControl)
+        .collect();
+    let [warning] = unreachable.as_slice() else {
+        panic!("one control is unreachable: {}", report.summary());
+    };
+    assert_eq!(warning.node.as_ref().map(zelazo_ir::NodeKey::as_str), Some("save"));
+    assert!(warning.detail.contains("glass lies over it"), "{}", warning.detail);
 }
 
 #[test]
