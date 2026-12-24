@@ -56,7 +56,9 @@ fn page() -> Harness<Page> {
         edits: 0,
         builds: AtomicUsize::new(0),
     };
-    Harness::new(page).size(400, 400)
+    let mut h = Harness::new(page).size(400, 400);
+    h.runtime_mut().check_views(false);
+    h
 }
 
 fn offset(h: &Harness<Page>, key: &str) -> f64 {

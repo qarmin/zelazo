@@ -161,6 +161,7 @@ fn what_hears_nothing_has_a_tooltip_too() {
 #[test]
 fn a_pointer_on_its_way_over_tooltips_builds_no_view() {
     let mut h = tools();
+    h.runtime_mut().check_views(false);
     let builds = |h: &Harness<Tools>| h.app().builds.load(Ordering::Relaxed);
     h.rect("open").unwrap();
     let before = builds(&h);

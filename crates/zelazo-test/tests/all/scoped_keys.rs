@@ -210,6 +210,7 @@ fn a_view_shown_twice_in_scopes_is_the_view_with_keys_prefixed_by_hand() {
 #[test]
 fn a_part_remembered_in_a_scope_is_not_built_again_until_it_changes() {
     let mut h = harness(Keys::Scoped);
+    h.runtime_mut().check_views(false);
     let built = Arc::clone(&h.app().built);
     h.tree().unwrap();
     h.type_text("left:filter", "a").unwrap();

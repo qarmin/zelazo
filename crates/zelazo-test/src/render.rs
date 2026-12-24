@@ -115,7 +115,7 @@ impl HarnessCore {
         };
         let mut clock = StageClock::start();
         let theme = self.runtime.shared_theme();
-        let checked = self.raster == Raster::Checked || self.memory_checked;
+        let checked = self.is_checked();
         // The layout memory places the next frame into the nodes of the last one, once nothing else holds them.
         if let Some(rendered) = self.rendered.as_mut() {
             rendered.layout = Layout::default();
@@ -450,6 +450,7 @@ impl HarnessCore {
             has_caret,
             size: (self.width, self.height),
         });
+        self.runtime.check_view_repeats();
         self.tell_showing();
         self.runtime.ui_mut().reveals.clear();
         self.frames += 1;

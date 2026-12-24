@@ -11,6 +11,7 @@ use rustc_hash::FxHashSet;
 use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign, WritingDirection};
 use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
+mod apart;
 mod direction;
 mod laid;
 mod on_show;

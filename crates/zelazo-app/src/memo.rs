@@ -171,6 +171,14 @@ impl MemoStore {
         self.entries.clear();
     }
 
+    /// The innermost remembered subtree of the last view that holds the node at `path`.
+    fn around(&self, path: &[u32]) -> Option<Arc<str>> {
+        let holds = |entry: &(&Arc<str>, &Entry)| path.starts_with(&entry.1.path);
+        let entries = self.entries.iter();
+        let around = entries.filter(holds).max_by_key(|(_, entry)| entry.path.len());
+        around.map(|(key, _)| Arc::clone(key))
+    }
+
     fn begin<Msg: Send + 'static>(&mut self, last: Built<Msg>) {
         self.inside = 0;
         self.last = Some(Last {
@@ -386,6 +394,11 @@ impl ViewCx {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .finish(std::mem::take(&mut built.memos), built.nodes)
+    }
+
+    pub(crate) fn memo_around(&self, path: &[u32]) -> Option<Arc<str>> {
+        let store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        store.around(path)
     }
 
     pub(crate) fn forget_memos(&self) {

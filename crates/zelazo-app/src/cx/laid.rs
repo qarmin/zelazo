@@ -46,6 +46,14 @@ fn changed<'a>(
 }
 
 impl Laid {
+    /// The same sizes, of which nothing is read yet.
+    pub(super) fn unread(&self) -> Self {
+        Self {
+            sizes: Arc::clone(&self.sizes),
+            ..Self::default()
+        }
+    }
+
     fn read_changed<'a>(&'a self, sizes: &'a LaidSizes) -> impl Iterator<Item = &'a NodeKey> {
         let boxes = self
             .box_read

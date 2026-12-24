@@ -46,7 +46,7 @@ impl<A: App> Harness<A> {
     }
 
     pub fn with_runtime(mut runtime: Runtime<A>) -> Self {
-        runtime.check_kept_views(true);
+        runtime.check_views(true);
         Self {
             core: HarnessCore::with_driven(Box::new(runtime)),
             typed: PhantomData,

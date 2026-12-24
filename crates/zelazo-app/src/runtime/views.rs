@@ -3,7 +3,7 @@
 
 use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, FocusPlace, NodeKey, TreeChanges, Value};
 
-use super::{App, Runtime};
+use super::{App, Runtime, repeats::first_difference};
 use crate::{
     cx::{FocusField, LaidReads, LaidSizes, starts_sentence},
     element::{Built, ScrollRequest},
@@ -36,6 +36,8 @@ pub(super) struct KeptCheck {
     pub(super) messages: Vec<String>,
     /// The clock when the view was built.
     built_ms: u64,
+    /// The view was not built again yet to see whether it comes out the same.
+    pub(super) unrepeated: bool,
 }
 
 /// Whether builds of the view wait for `resume_views`, and whether one was asked for meanwhile.
@@ -189,7 +191,7 @@ impl<A: App> Runtime<A> {
         if same_time && let Some(first) = first_difference(&before, &self.built.node) {
             let message = format!(
                 "an update returned Task::keep_view, but the view built after it differs from the one before, first \
-                 at `{first}`; the updates that kept it: {}",
+                 at {first}; the updates that kept it: {}",
                 kept.messages.join(", ")
             );
             self.task_diagnostics
@@ -199,9 +201,12 @@ impl<A: App> Runtime<A> {
         }
     }
 
-    /// Whether the harness builds the view after updates that keep it too, and reports `W-APP-007` when it changed.
-    pub fn check_kept_views(&mut self, check: bool) {
-        self.kept_check = check.then(KeptCheck::default);
+    /// Whether every view is checked, which costs further builds: one after an update that kept the view must come out
+    /// as the one before (`W-APP-007`), one built again for its frame as it did (`Self::check_view_repeats`). The harness does it for every frame it checks, a window only when asked to.
+    pub fn check_views(&mut self, check: bool) {
+        if check != self.kept_check.is_some() {
+            self.kept_check = check.then(KeptCheck::default);
+        }
     }
 
     /// Hands the rows of each virtual list that changed since the application was told to its `on_visible` handler.
@@ -309,6 +314,9 @@ impl<A: App> Runtime<A> {
             if round < MAX_BUILDS && !self.windows.building_all {
                 self.view_builds.next_is_for(again.0, again.1);
             }
+        }
+        if let Some(check) = &mut self.kept_check {
+            check.unrepeated = true;
         }
         self.wake_at = self.cx.take_wake();
         self.cx.end_appearances();
@@ -446,16 +454,4 @@ fn apply_scroll_requests(
         }
     }
     moved
-}
-
-/// The key of the first node in pre-order whose content or number of children differs between the two views.
-fn first_difference(old: &zelazo_ir::Node, new: &zelazo_ir::Node) -> Option<NodeKey> {
-    let mut stack = vec![(old, new)];
-    while let Some((before, after)) = stack.pop() {
-        if before.children.len() != after.children.len() || !before.same_content(after) {
-            return Some(after.key.clone());
-        }
-        stack.extend(before.children.iter().zip(&after.children).rev());
-    }
-    None
 }

@@ -108,6 +108,7 @@ fn a_view_that_stopped_showing_tooltips_is_not_built_again_as_the_pointer_moves(
         builds: Default::default(),
     })
     .size(300, 200);
+    h.runtime_mut().check_views(false);
     h.click("first").unwrap();
     assert!(!h.app().tooltips);
     let before = h.app().builds.load(Ordering::Relaxed);

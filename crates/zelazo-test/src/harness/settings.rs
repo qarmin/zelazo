@@ -145,15 +145,28 @@ impl HarnessCore {
     pub fn set_raster(&mut self, raster: Raster) {
         if self.raster != raster {
             self.raster = raster;
+            self.sync_view_checks();
             self.rendered = None;
             self.dirty.add(Reason::Settings);
         }
     }
 
     /// Compares every frame with one laid out and built from scratch, as `Raster::Checked` does, in any raster mode:
-    /// how a window looks for a stale frame memory (`E-APP-005` in the frame's diagnostics).
+    /// how a window looks for a stale frame memory (`E-APP-005` in the frame's diagnostics), and checks the view
+    /// (`Runtime::check_views`).
     pub fn check_memory(&mut self, on: bool) {
         self.memory_checked = on;
+        self.sync_view_checks();
+    }
+
+    /// Whether frames are compared with ones from scratch.
+    pub(crate) fn is_checked(&self) -> bool {
+        self.raster == Raster::Checked || self.memory_checked
+    }
+
+    fn sync_view_checks(&mut self) {
+        let checked = self.is_checked();
+        self.runtime.check_views(checked);
     }
 
     #[must_use]

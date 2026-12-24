@@ -188,6 +188,7 @@ fn a_log_that_was_cleared_or_a_window_that_changed_its_size_is_at_the_end() {
 #[test]
 fn a_virtual_list_builds_the_view_once_for_a_new_line() {
     let mut h = log(Kind::Virtual, 1_000);
+    h.runtime_mut().check_views(false);
     h.frame().unwrap();
     let before = h.app().builds.load(Ordering::Relaxed);
     h.send(Msg::Lines(1_001));

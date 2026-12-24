@@ -104,6 +104,8 @@ codes! {
     UnknownFocusKey => ("W-APP-006", State, Warning, "Task::focus names a key no node of the view has"),
     KeptViewChanged => ("W-APP-007", State, Warning, "an update said the view stays (Task::keep_view) but the view built after it differs"),
     UnsafeUrl => ("W-APP-008", State, Warning, "Task::open_url was given an address that is not http, https or mailto"),
+    StaleMemo => ("W-APP-009", State, Warning, "a subtree ViewCx::memo kept would be built otherwise now: its deps miss something it shows"),
+    ViewNotRepeatable => ("W-APP-010", State, Warning, "the view built twice in a row from the same state differs"),
     RepaintMismatch => ("E-RENDER-003", Render, Error, "repainting only the damaged regions gave different pixels than a full render"),
     MissingGlyph => ("W-RENDER-004", Render, Warning, "the fonts have no glyph for a character of the text, a box is drawn instead"),
     UntintedMask => ("W-RENDER-005", Render, Warning, "an image of one color that is there to be tinted is drawn as a picture, so it stays white"),

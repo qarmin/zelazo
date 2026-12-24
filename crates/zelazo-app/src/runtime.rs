@@ -6,6 +6,7 @@ mod host;
 mod in_view;
 mod input;
 mod pump;
+mod repeats;
 mod theme;
 mod timers;
 mod views;
@@ -173,7 +174,7 @@ pub struct Runtime<A: App> {
     replaying: bool,
     /// The last update returned `Task::keep_view`.
     kept_view: bool,
-    /// The view is built after updates that keep it too and compared with the one it had (the harness).
+    /// Views are checked (`check_views`).
     kept_check: Option<views::KeptCheck>,
 }
 

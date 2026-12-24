@@ -58,6 +58,8 @@ pub trait Driven {
     fn pictures_read(&self) -> Vec<String>;
     fn set_picture_sizes(&mut self, sizes: std::collections::BTreeMap<String, (u32, u32)>) -> bool;
     fn view_us(&self) -> u64;
+    fn check_views(&mut self, check: bool);
+    fn check_view_repeats(&mut self);
     fn set_text_metrics(&mut self, metrics: Arc<dyn TextMetrics>);
     fn is_still(&self) -> bool;
     fn set_still(&mut self, still: bool);
@@ -276,6 +278,14 @@ impl<A: App> Driven for Runtime<A> {
 
     fn dismiss_hints(&mut self) -> bool {
         Self::dismiss_hints(self)
+    }
+
+    fn check_views(&mut self, check: bool) {
+        Self::check_views(self, check);
+    }
+
+    fn check_view_repeats(&mut self) {
+        Self::check_view_repeats(self);
     }
 
     fn view_reads_keyboard_pan(&self) -> bool {

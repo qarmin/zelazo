@@ -197,6 +197,7 @@ mod vanished_press;
 mod video;
 mod video_windows;
 mod view_builds;
+mod view_repeats;
 mod virtual_grid;
 mod virtual_list;
 mod visible_rows;

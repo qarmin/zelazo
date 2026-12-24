@@ -6,7 +6,7 @@ use std::{
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::Code;
-use zelazo_test::Harness;
+use zelazo_test::{Harness, Raster};
 use zelazo_widgets::{column, label, virtual_list};
 
 #[derive(Clone, Debug)]
@@ -70,7 +70,7 @@ impl App for Loader {
 fn rows_coming_into_view_and_timers_that_keep_the_view_build_it_once() {
     let mut h = Harness::new(Loader::new(true)).size(300, 240);
     h.tree().unwrap();
-    h.runtime_mut().check_kept_views(false);
+    h.runtime_mut().check_views(false);
     let before = h.app().builds();
     h.scroll("files", 0.0, 2000.0).unwrap();
     h.tree().unwrap();
@@ -111,4 +111,17 @@ fn the_harness_reports_an_update_that_keeps_a_view_it_changed() {
         shown.contains("100"),
         "the view is built anyway, so the screen is right: {shown}"
     );
+}
+
+#[test]
+fn a_window_does_not_build_a_kept_view_to_check_it() {
+    let mut h = Harness::new(Loader::new(true)).size(300, 240);
+    h.set_raster(Raster::OnDemand);
+    h.check_memory(false);
+    h.tree().unwrap();
+    let before = h.app().builds();
+    h.scroll("files", 0.0, 2000.0).unwrap();
+    h.tree().unwrap();
+    assert_eq!(h.app().in_view.start, 100, "the application heard the rows");
+    assert_eq!(h.app().builds() - before, 1);
 }

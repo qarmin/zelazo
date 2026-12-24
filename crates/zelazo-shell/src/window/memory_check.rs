@@ -9,6 +9,13 @@ use zelazo_test::HarnessError;
 
 use crate::{options::WindowOptions, session::Session};
 
+const REPORTED: [Code; 4] = [
+    Code::StaleMemory,
+    Code::KeptViewChanged,
+    Code::StaleMemo,
+    Code::ViewNotRepeatable,
+];
+
 pub(super) struct MemoryCheck {
     reported: HashSet<String>,
 }
@@ -23,7 +30,7 @@ impl MemoryCheck {
 
     pub(super) fn report<A: App>(&mut self, session: &mut Session<A>) -> Result<(), HarnessError> {
         let found = session.harness_mut().diagnostics()?;
-        for stale in found.iter().filter(|found| found.code == Code::StaleMemory) {
+        for stale in found.iter().filter(|found| REPORTED.contains(&found.code)) {
             if self.reported.insert(stale.message.clone()) {
                 warn(&format!("{}: {}", stale.code, stale.message));
             }
