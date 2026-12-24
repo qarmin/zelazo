@@ -71,7 +71,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `ProgressIndicator`, `Spinner` | `progress_bar(key, name, 0.0..=1.0)`, `spinner`, `indeterminate_bar(key, name)` (a segment sliding along the bar on the window's clock) |
 | `TabWidget` | `tabs(..)` (`.bar(map)` for a bar only, `.closable_bar`), `pager` |
 | `GroupBox`, `Dialog` | `group_box`, `dialog(cx, key, title, body)`, `dialog_with_width`, `dialog_buttons` with `ButtonOrder` |
-| `ScrollView`, `Flickable` | A container with `LayoutStyle::overflow_y: Overflow::Scroll`; `.drag_scrolls(None)` makes the mouse and touch drag it with kinetic glide; `ViewCx::scroll(key)` reads the offset, `scroll_to(request, y)` sets it |
+| `ScrollView`, `Flickable` | A container with `LayoutStyle::overflow_y: Overflow::Scroll`; `.drag_scrolls(None)` makes the mouse and touch drag it with kinetic glide; `ViewCx::scroll(key)` reads the offset, `scroll_to(request, y)` sets it, `ViewCx::scroll_place(key, name)` keeps a place for each content |
 | `DatePicker`, `TimePicker` | `date_picker`, `time_picker`; also `color_picker`, `split_view`, `dock`, `drawer`, `menu_bar`, `snackbar`, `with_tooltip` |
 | `Text` | `label`, `heading`, `muted`, `caption`, `link`, `rich_text` or `Element::text` plus a `Style` with a typography token |
 | `Image`, `@image-url`, `colorize` | `Element::image(key, source)` with `SharedAssets` for pictures that change at run time, SVG icons by `SvgSource::new(name, w, h)` (in the text color around them or `.colors()` for their own); `video` for streams |

@@ -44,6 +44,15 @@ impl FarStarts {
     pub(crate) fn sent_to(&mut self, key: &NodeKey, axis: StartAxis) {
         self.sent.insert((key.clone(), axis));
     }
+
+    /// The next layout is the first one of this node again.
+    pub(crate) fn forget(&mut self, key: &NodeKey) {
+        for ((held, _), start) in &mut self.held {
+            if held == key {
+                start.range = None;
+            }
+        }
+    }
 }
 
 impl UiStore {

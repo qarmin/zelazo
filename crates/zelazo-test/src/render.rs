@@ -15,7 +15,10 @@ use crate::{
     in_view::{listens_for_view, seen_nodes},
     keyboard_pan::{PAN_ROUNDS, keyboard_pan},
     memory::{is_caret, nodes_of, stale_layout, update_nodes, validate, validation_marks},
-    reveal::{END_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts, kept_ends, next_step},
+    reveal::{
+        END_ROUNDS, PLACE_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts, kept_ends, next_step,
+        waiting_ranges,
+    },
     tree::{DamageKind, FrameStats, Kept, damage_kind},
     window_stats::{StageClock, Stages},
 };
@@ -132,6 +135,7 @@ impl HarnessCore {
         let mut panned = 0;
         let mut end_rounds = 0;
         let mut start_rounds = 0;
+        let mut place_rounds = 0;
         let (layout, sources, viewports) = loop {
             let scroll = self.runtime.ui().scroll.iter();
             let scroll = scroll
@@ -161,6 +165,17 @@ impl HarnessCore {
                 rounds += 1;
                 drop((layout, laid.sources));
                 self.runtime.set_viewports(viewports);
+                continue;
+            }
+            let ranges = waiting_ranges(&layout, self.runtime.ui());
+            let steps = self.runtime.ui().place_steps(&ranges);
+            if place_rounds < PLACE_ROUNDS && !steps.is_empty() {
+                place_rounds += 1;
+                drop((layout, laid.sources));
+                self.runtime.ui_mut().settle_places(&ranges);
+                if steps.iter().any(|(key, _)| self.runtime.view_reads_scroll_of(key)) {
+                    self.runtime.refresh();
+                }
                 continue;
             }
             let starts = far_starts(&layout, self.runtime.ui());
@@ -282,6 +297,10 @@ impl HarnessCore {
         if end_rounds < END_ROUNDS {
             let ends = kept_ends(&layout, self.runtime.ui());
             self.runtime.ui_mut().settle_ends(&ends);
+        }
+        if place_rounds < PLACE_ROUNDS {
+            let ranges = waiting_ranges(&layout, self.runtime.ui());
+            self.runtime.ui_mut().settle_places(&ranges);
         }
         self.clamp_scroll_offsets(&layout);
         if let Some(fresh) = fresh {

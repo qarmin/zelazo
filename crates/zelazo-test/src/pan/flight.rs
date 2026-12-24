@@ -29,11 +29,13 @@ fn page_after_wheel(position: f64, by: f64, page: f64, bounds: (f64, f64), start
 impl HarnessCore {
     pub(super) fn take_off(&mut self, key: NodeKey, last_ms: u64, motion: Motion) {
         let request = self.runtime.ui().scroll_requests.get(&key).copied();
+        let place = self.runtime.ui().scroll_place(&key).map(str::to_owned);
         self.flight = Some(Flight {
             key,
             last_ms,
             motion,
             request,
+            place,
         });
     }
 
@@ -60,7 +62,8 @@ impl HarnessCore {
         };
         flight.last_ms = now;
         let (key, request) = (flight.key.clone(), flight.request);
-        if self.runtime.ui().scroll_requests.get(&key).copied() != request {
+        let ui = self.runtime.ui();
+        if ui.scroll_requests.get(&key).copied() != request || ui.scroll_place(&key) != flight.place.as_deref() {
             self.flight = None;
             return Ok(());
         }

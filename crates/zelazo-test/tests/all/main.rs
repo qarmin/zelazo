@@ -137,6 +137,7 @@ mod same_room;
 mod scoped_keys;
 mod scroll_axes;
 mod scroll_bar;
+mod scroll_places;
 mod scroll_reads;
 mod scroll_reversed;
 mod scrolled_motion;

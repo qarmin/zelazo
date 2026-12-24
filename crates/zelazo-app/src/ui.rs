@@ -69,6 +69,9 @@ pub struct UiStore {
     /// Nodes a view asked to bring into sight (`ViewCx::reveal_on_show`), until the next frame does.
     #[serde(skip)]
     pub reveals: Vec<NodeKey>,
+    /// Where the nodes with a named content were in each (`ViewCx::scroll_place`).
+    #[serde(default)]
+    pub(crate) places: crate::scroll_places::ScrollPlaces,
     /// The nodes a view keeps at their end (`ViewCx::keep_at_end`).
     #[serde(skip)]
     pub(crate) ends: crate::ends::Ends,
@@ -114,6 +117,7 @@ impl Default for UiStore {
             focus_moves: 0,
             lost_focus: None,
             reveals: Vec::new(),
+            places: crate::scroll_places::ScrollPlaces::default(),
             ends: BTreeMap::new(),
             far_starts: crate::far_start::FarStarts::default(),
             typed_in: None,
@@ -124,6 +128,16 @@ impl Default for UiStore {
             pointer: None,
             carried: None,
             keyboard_pan: 0.0,
+        }
+    }
+}
+
+impl ScrollOffset {
+    /// This offset in a node that scrolls no further than `range`.
+    pub(crate) fn within(self, range: Self) -> Self {
+        Self {
+            x: self.x.clamp(0.0, range.x.max(0.0)),
+            y: self.y.clamp(0.0, range.y.max(0.0)),
         }
     }
 }

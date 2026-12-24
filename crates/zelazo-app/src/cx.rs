@@ -139,6 +139,8 @@ pub struct ViewCx {
     pub(crate) ends: Arc<crate::ends::Ends>,
     /// The nodes the build under way keeps at their end; shared by every clone.
     pub(crate) ends_asked: Arc<Mutex<BTreeMap<NodeKey, crate::ends::Ask>>>,
+    /// What the build says its scrolling nodes show (`ViewCx::scroll_place`).
+    pub(crate) places_asked: Arc<Mutex<BTreeMap<NodeKey, String>>>,
     pub(crate) far_starts_asked: Arc<Mutex<std::collections::BTreeSet<NodeKey>>>,
     laid: Laid,
     pictures: Pictures,
@@ -214,6 +216,7 @@ impl ViewCx {
             scroll_requests: Arc::default(),
             ends: Arc::default(),
             ends_asked: Arc::default(),
+            places_asked: Arc::default(),
             far_starts_asked: Arc::default(),
             laid: Laid::default(),
             pictures: Pictures::default(),

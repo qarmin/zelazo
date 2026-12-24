@@ -50,6 +50,8 @@ pub(crate) struct Flight {
     motion: Motion,
     /// The last place the view sent this box to (`Element::scroll_to`) when it took off: a new one ends the flight.
     request: Option<u64>,
+    /// What the box showed then (`ViewCx::scroll_place`): the flight does not go on in another content.
+    place: Option<String>,
 }
 
 /// A box that stopped moving under the finger a moment ago: a press on it before `until_ms` clicks nothing.

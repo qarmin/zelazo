@@ -12,6 +12,10 @@ pub(crate) const REVEAL_ROUNDS: usize = 4;
 /// that shows more or less at the end than away from it could go on forever.
 pub(crate) const END_ROUNDS: usize = 3;
 
+/// How many times one frame is laid out again for the nodes that go to the place of what they show
+/// (`ViewCx::scroll_place`): once for the place, once more for a view that then builds other content.
+pub(crate) const PLACE_ROUNDS: usize = 2;
+
 /// How many times one frame is laid out again for the nodes that start at their right or bottom end: once for what grew, once more
 /// for a view that then builds other content.
 pub(crate) const START_ROUNDS: usize = 2;
@@ -66,6 +70,19 @@ pub(crate) fn kept_ends(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, f64)> {
     let ends = ui.kept_at_end();
     ends.filter_map(|key| Some((key.clone(), f64::from(layout.get(key)?.scroll_range().height))))
         .collect()
+}
+
+/// How far the nodes that wait for their place (`ViewCx::scroll_place`) scroll in this layout.
+pub(crate) fn waiting_ranges(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, ScrollOffset)> {
+    let range = |key: &NodeKey| {
+        let range = layout.get(key)?.scroll_range();
+        let range = ScrollOffset {
+            x: f64::from(range.width),
+            y: f64::from(range.height),
+        };
+        Some((key.clone(), range))
+    };
+    ui.waiting_places().filter_map(range).collect()
 }
 
 /// How far the nodes that start at their right or bottom end scroll in this layout: those a view asked to

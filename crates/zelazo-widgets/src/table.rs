@@ -177,6 +177,13 @@ impl<'a> Table<'a> {
         self
     }
 
+    /// Says what the table shows, so that each content keeps the place it was scrolled to (see `ViewCx::scroll_place`).
+    #[must_use]
+    pub fn scroll_place(self, name: impl Into<String>) -> Self {
+        self.cx.scroll_place(body_key(&self.key).as_str(), name);
+        self
+    }
+
     fn rows_viewport(&self) -> f32 {
         (self.height - self.rows.header - 2.0 * BORDER_WIDTH).max(self.rows.row)
     }

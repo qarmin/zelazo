@@ -20,6 +20,7 @@ mod platform;
 mod runtime;
 #[cfg(feature = "mock")]
 mod scenario;
+mod scroll_places;
 mod task;
 mod timer;
 mod ui;

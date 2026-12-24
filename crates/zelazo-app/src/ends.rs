@@ -83,6 +83,14 @@ impl UiStore {
         self.ends.keys()
     }
 
+    /// Whether a node a view keeps at its end was there in the last layout.
+    pub(crate) fn is_at_end(&self, key: &NodeKey) -> bool {
+        let offset = self.scroll.get(key).map(|offset| offset.y);
+        self.ends
+            .get(key)
+            .is_some_and(|end| is_kept(Some(end), end.request, offset))
+    }
+
     fn end_step(&self, key: &NodeKey, range: f64) -> Option<Step> {
         let end = self.ends.get(key)?;
         let offset = self.scroll.get(key).map_or(0.0, |offset| offset.y);

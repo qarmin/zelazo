@@ -275,7 +275,8 @@ impl<A: App> Runtime<A> {
             // The focused field is read from the last build: one that changed its text is built again for the view
             // that asked about it (a keyboard turning its shift on after a sentence ends).
             let field_moved = self.cx.reads_focus() && self.focus_field() != field;
-            if !self.apply_scroll_requests() && !field_moved {
+            let sent = self.ui.scroll_places_asked(self.cx.take_places_asked());
+            if !self.apply_scroll_requests() && !sent && !field_moved {
                 break;
             }
         }
