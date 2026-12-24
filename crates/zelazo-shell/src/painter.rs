@@ -49,6 +49,10 @@ impl Painter {
     }
 
     /// Lets go of the window's surface and keeps the rest; false when this painter cannot, and has to be dropped.
+    #[cfg_attr(
+        not(feature = "wgpu"),
+        expect(clippy::needless_pass_by_ref_mut, reason = "only the wgpu painter changes")
+    )]
     pub fn suspend(&mut self) -> bool {
         match self {
             #[cfg(feature = "wgpu")]
@@ -60,6 +64,14 @@ impl Painter {
         }
     }
 
+    #[cfg_attr(
+        not(feature = "wgpu"),
+        expect(
+            clippy::needless_pass_by_ref_mut,
+            clippy::unnecessary_wraps,
+            reason = "only the wgpu painter changes, and can fail"
+        )
+    )]
     pub fn resume(&mut self, window: &Arc<Window>) -> Result<(), GpuError> {
         match self {
             #[cfg(feature = "wgpu")]
