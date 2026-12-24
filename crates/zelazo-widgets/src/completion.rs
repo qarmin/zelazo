@@ -249,6 +249,7 @@ mod tests {
         );
         Keys {
             query: CompletionQuery {
+                field: "note".to_owned(),
                 word: "pri".to_owned(),
                 line: 0,
                 range: 0..3,

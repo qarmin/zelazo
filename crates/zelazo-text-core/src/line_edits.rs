@@ -12,6 +12,15 @@ use crate::{
 
 type Change = (Range<usize>, String);
 
+/// Lines that trade places with a neighbor.
+struct Move {
+    /// Their chars, without the last break.
+    from: Range<usize>,
+    /// Behind the last break, where a selection of whole lines ends.
+    past: usize,
+    by: isize,
+}
+
 impl Editor {
     /// The runs of lines the selections touch, in order. A selection that ends before the first char of a line does
     /// not touch it, as a whole line selected with its break.
@@ -107,7 +116,7 @@ impl Editor {
             .collect();
         let buffer = self.buffer();
         let mut changes = Vec::with_capacity(runs.len());
-        let mut moves: Vec<(Range<usize>, isize)> = Vec::with_capacity(runs.len());
+        let mut moves: Vec<Move> = Vec::with_capacity(runs.len());
         for run in runs {
             let (first, second) = if up {
                 (run.start - 1..run.start, run)
@@ -117,30 +126,40 @@ impl Editor {
             // The break between the two stays between them, so the last line of the text needs none.
             let (start, middle) = (buffer.line_start(first.start), buffer.line_end(first.end - 1));
             let (next, end) = (buffer.line_start(second.start), buffer.line_end(second.end - 1));
+            let past = if second.end < count {
+                buffer.line_start(second.end)
+            } else {
+                end
+            };
             let swapped = [next..end, middle..next, start..middle]
                 .map(|part| buffer.slice(part))
                 .concat();
             changes.push((start..end, swapped));
             moves.push(if up {
-                (next..end, -signed(next - start))
+                Move {
+                    from: next..end,
+                    past,
+                    by: -signed(next - start),
+                }
             } else {
-                (start..middle, signed(end - middle))
+                Move {
+                    from: start..middle,
+                    past: next,
+                    by: signed(end - middle),
+                }
             });
         }
         let moved = |at: usize| {
-            let by = moves.iter().find(|(from, _)| from.start <= at && at <= from.end);
-            by.map_or(at, |&(_, by)| at.saturating_add_signed(by))
+            let own = moves.iter().find(|own| (own.from.start..=own.from.end).contains(&at));
+            own.map_or(at, |own| at.saturating_add_signed(own.by))
         };
         // Past the break of its last line a selection has nothing of its own to move with.
         let selections = self
             .selections()
             .iter()
             .map(|selection| {
-                let end = moves
-                    .iter()
-                    .map(|(from, _)| from.end + 1)
-                    .find(|&past| past == selection.end());
-                let end = end.map_or_else(|| selection.end(), |past| past - 1);
+                let own = moves.iter().find(|own| own.past == selection.end());
+                let end = own.map_or_else(|| selection.end(), |own| own.from.end);
                 let (start, end) = (moved(selection.start()), moved(end.max(selection.start())));
                 if selection.head < selection.anchor {
                     Selection::new(end, start)
@@ -155,12 +174,12 @@ impl Editor {
     /// A copy of the touched lines under them, with the selections on it, or with `above` over them.
     pub fn duplicate_lines(&mut self, above: bool) {
         let buffer = self.buffer();
-        let copies: Vec<(Range<usize>, String)> = self
+        let copies: Vec<Change> = self
             .touched_lines()
             .into_iter()
             .map(|run| {
                 let range = buffer.line_start(run.start)..buffer.line_end(run.end - 1);
-                let text = buffer.slice(range.clone());
+                let text = buffer.slice(range.clone()) + &buffer.break_after(run.end - 1);
                 (range, text)
             })
             .collect();
@@ -170,13 +189,13 @@ impl Editor {
             .map(|selection| {
                 let own = copies.iter().position(|(range, _)| range.end >= selection.start());
                 let past = own.map_or(copies.len(), |own| own + usize::from(!above));
-                let shift: usize = copies.iter().take(past).map(|(range, _)| range.len() + 1).sum();
+                let shift: usize = copies.iter().take(past).map(|(_, text)| text.chars().count()).sum();
                 Selection::new(selection.anchor + shift, selection.head + shift)
             })
             .collect();
         let changes: Vec<Change> = copies
             .into_iter()
-            .map(|(range, text)| (range.start..range.start, format!("{text}\n")))
+            .map(|(range, text)| (range.start..range.start, text))
             .collect();
         self.replace_ranges_selecting(&changes, Selections::from_vec(selections));
     }
@@ -214,7 +233,9 @@ impl Editor {
                     .line_chars(position.line)
                     .take(position.column)
                     .take_while(|char| matches!(char, ' ' | '\t'));
-                (selection.range(), std::iter::once('\n').chain(indent).collect())
+                let mut text = buffer.break_after(position.line);
+                text.extend(indent);
+                (selection.range(), text)
             })
             .collect();
         let mut shift = 0;

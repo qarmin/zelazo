@@ -26,7 +26,7 @@ impl CodeEditor<'_> {
         let Some(colors) = &self.colors else {
             return Colored::default();
         };
-        let parts = colors(line, text);
+        let parts = self.parts_of(colors, line, text);
         if parts.is_empty() {
             return Colored::default();
         }

@@ -190,6 +190,23 @@ fn the_list_goes_with_the_focus() {
 }
 
 #[test]
+fn a_list_put_away_in_one_field_comes_in_another_with_the_same_word() {
+    let mut h = harness();
+    h.type_text("line", "pri").unwrap();
+    h.key(Key::Escape).unwrap();
+    assert!(listed(&mut h, "line").is_empty());
+    h.type_text("note", "pri").unwrap();
+    assert_eq!(listed(&mut h, "note"), ["print", "println", "private"]);
+    h.key(Key::Down).unwrap();
+    h.type_text("code", "pri").unwrap();
+    let first = h.runtime().node().find(&"code-suggestion-0".into());
+    assert!(
+        first.is_some_and(|row| row.state.selected),
+        "the mark stays in its field"
+    );
+}
+
+#[test]
 fn the_arrows_walk_past_words_and_the_next_letter_brings_the_list() {
     let mut h = harness();
     h.send(Msg::Edit(EditorInput::Text("pri\npri\npri".to_owned())));

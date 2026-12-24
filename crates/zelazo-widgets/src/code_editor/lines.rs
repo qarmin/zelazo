@@ -184,8 +184,9 @@ impl CodeEditor<'_> {
         let here = self.matches.iter().enumerate().skip(first);
         here.take_while(|(_, range)| range.start < end)
             .flat_map(|(index, range)| {
-                let part = (range.start.max(start) - start, range.end.min(end) - start);
-                let parts = self.covered(shown, part).into_iter().enumerate();
+                let part = range.start.max(start) - start..range.end.min(end) - start;
+                let part = self.moved_by_composing(line, part);
+                let parts = self.covered(shown, (part.start, part.end)).into_iter().enumerate();
                 parts.map(move |(part, (row, left, right))| {
                     Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
                         .layout(absolute(
@@ -215,9 +216,9 @@ impl CodeEditor<'_> {
                 let from = selection.start().max(start);
                 let to = selection.end().min(end + usize::from(has_break));
                 (from < to).then(|| {
-                    let (first, last) = (from - start, (to - start).min(shown.chars));
-                    let break_width = if to - start > shown.chars { CODE_CHAR_WIDTH } else { 0.0 };
-                    let mut parts = self.covered(shown, (first, last));
+                    let part = self.moved_by_composing(line, from - start..to.min(end) - start);
+                    let break_width = if to > end { CODE_CHAR_WIDTH } else { 0.0 };
+                    let mut parts = self.covered(shown, (part.start, part.end));
                     if let Some(part) = parts.last_mut() {
                         part.2 += break_width;
                     }

@@ -17,6 +17,7 @@ use crate::{
 
 mod colors;
 mod columns;
+mod composing;
 mod lines;
 mod long;
 mod selected;
@@ -210,6 +211,7 @@ impl<'a> CodeEditor<'a> {
 
     /// What a key does to the lines of the text here, where that depends on how the editor is set up.
     fn line_key(&self) -> impl Fn(Key, zelazo_app::Modifiers) -> Option<EditorInput> + Send + Sync + 'static {
+        let read_only = self.read_only;
         let several = self.editor.selects_lines();
         let (indent, width) = (self.indent_text(), self.tab_width);
         let unit = match self.indent {
@@ -218,6 +220,7 @@ impl<'a> CodeEditor<'a> {
         };
         let mark = self.comment_mark.map(str::to_owned);
         move |key, modifiers| match key {
+            _ if read_only => None,
             // Else no key would lead out of an editor with selected lines. Without them Escape is the dialog's around it.
             Key::Escape if several => Some(EditorInput::Key(key, modifiers)),
             Key::Tab if several && modifiers.shift => Some(EditorInput::UnindentLines(width)),
@@ -231,49 +234,6 @@ impl<'a> CodeEditor<'a> {
     /// Where the text starts: after the line numbers when they are shown.
     fn text_left(&self) -> f32 {
         if self.gutter { CODE_GUTTER_WIDTH + 8.0 } else { 8.0 }
-    }
-
-    /// What an input method is composing at the caret, in chars: how long it is and where its own cursor is.
-    fn composed(&self) -> Option<(&str, usize, usize)> {
-        let (text, cursor) = self.cx.composition(self.key)?;
-        let before = text.get(..cursor).map_or(0, |head| head.chars().count());
-        Some((text, text.chars().count(), before))
-    }
-
-    /// The line as it is in the buffer, and on the caret's line with the composed text put in at the caret: it is
-    /// shown there, but is not in the buffer until the input method commits it.
-    fn shown_line(&self, line: usize) -> String {
-        self.shown(line, self.editor.buffer().line_text(line))
-    }
-
-    /// `text` of `line` from the buffer as `shown_line` shows it.
-    fn shown(&self, line: usize, text: String) -> String {
-        let caret = self.caret;
-        let Some((composed, ..)) = self.composed().filter(|_| caret.line == line) else {
-            return text;
-        };
-        let at = text
-            .char_indices()
-            .nth(caret.column)
-            .map_or(text.len(), |(byte, _)| byte);
-        match text.split_at_checked(at) {
-            Some((head, tail)) => format!("{head}{composed}{tail}"),
-            None => text,
-        }
-    }
-
-    /// How many chars of the buffer a `shown_line` has: all but the composed text.
-    fn buffer_chars(&self, line: usize, shown: &str) -> usize {
-        let composed = self.composed().filter(|_| self.caret.line == line);
-        shown
-            .chars()
-            .count()
-            .saturating_sub(composed.map_or(0, |(_, length, _)| length))
-    }
-
-    /// The caret's column in `shown_line`: after the part of the composed text the input method's cursor passed.
-    fn shown_column(&self) -> usize {
-        self.caret.column + self.composed().map_or(0, |(.., before)| before)
     }
 
     /// Where the columns of a line are: a short line shaped whole, a long one around the view, a wrapped one in rows
@@ -454,7 +414,7 @@ impl<'a> CodeEditor<'a> {
         let key_map = Arc::clone(&down_map);
         let (caret, goal) = (self.caret, self.editor.row_goal());
         let line_key = self.line_key();
-        let released = self.editor.is_released();
+        let (released, read_only) = (self.editor.is_released(), self.read_only);
         let editor = Element::new(self.key, Role::TextArea)
             .named(self.name.clone())
             .state(zelazo_ir::State {
@@ -465,7 +425,7 @@ impl<'a> CodeEditor<'a> {
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
             .child(content)
             .on_key(move |key, modifiers| {
-                if released && key == Key::Tab {
+                if (released || read_only) && key == Key::Tab {
                     return None;
                 }
                 if let Some(input) = line_key(key, modifiers) {
