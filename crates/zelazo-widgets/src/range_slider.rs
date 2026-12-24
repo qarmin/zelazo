@@ -3,7 +3,7 @@
 use std::{cmp::Ordering, ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, ViewCx};
-use zelazo_ir::{LayoutStyle, Limits, NodeKey, Role, State, Value, WritingDirection, tokens::color};
+use zelazo_ir::{Extent, LayoutStyle, Limits, NodeKey, Role, State, Value, WritingDirection, tokens::color};
 
 use crate::{
     slider::DEFAULT_LENGTH,
@@ -317,7 +317,7 @@ impl RangeSlider<'_> {
             .named(self.thumb_name(end))
             .state(State {
                 value: Some(Value::Number(value)),
-                limits: Some(Box::new(thumbs.limits(end))),
+                extent: Some(Box::new(Extent::Number(thumbs.limits(end)))),
                 disabled: self.disabled,
                 ..State::default()
             })

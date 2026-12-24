@@ -2,7 +2,7 @@ use std::{ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{DragMove, Element, EventData, Handler};
 use zelazo_ir::{
-    EventKind, LayoutStyle, NodeKey, Role, State, Value,
+    EventKind, Extent, LayoutStyle, NodeKey, Role, State, Value,
     tokens::{color, radius},
 };
 
@@ -196,7 +196,7 @@ impl Slider {
             .named(self.name)
             .state(State {
                 value: Some(Value::Number(value)),
-                limits: Some(Box::new(steps.limits())),
+                extent: Some(Box::new(Extent::Number(steps.limits()))),
                 disabled: self.disabled,
                 ..State::default()
             })

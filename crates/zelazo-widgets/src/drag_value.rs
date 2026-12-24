@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use zelazo_app::{DragMove, Element, Key, Modifiers, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, Size, State, TextAlign, Value,
+    Align, Cursor, Dimension, Edges, Extent, Justify, LayoutStyle, NodeKey, Role, Size, State, TextAlign, Value,
     tokens::{color, radius, typography},
 };
 
@@ -99,7 +99,7 @@ impl DragValue<'_> {
             .state(State {
                 disabled: self.disabled,
                 value: Some(Value::Number(self.state.value)),
-                limits: Some(Box::new(self.spec.limits())),
+                extent: Some(Box::new(Extent::Number(self.spec.limits()))),
                 ..State::default()
             })
             .layout(LayoutStyle {
@@ -158,7 +158,7 @@ impl DragValue<'_> {
                 node.layout.min_size.width = Dimension::Px(least);
                 node.layout.shrink = 0.0;
                 node.input_mode = zelazo_ir::InputMode::Digits;
-                node.state.limits = Some(Box::new(self.spec.limits()));
+                node.state.extent = Some(Box::new(Extent::Number(self.spec.limits())));
                 node
             })
             .on_input(move |text| typed(NumberInput::Text(text)))

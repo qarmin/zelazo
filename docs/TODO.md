@@ -25,7 +25,7 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 - winit 0.31 (the beta is fine), once `accesskit_winit` supports it: its latest 0.34.3 needs winit 0.30, and two winit versions must not land in `Cargo.lock`.
 - `two_windows` measures nothing when one window covers the other on Wayland.
 - Accessibility. Verify: the actions that step a number and set a value and what is told of a password field were tested on the AccessKit tree, never with a real screen reader.
-- Tables for a screen reader: it is not told that several rows can be selected (`Table::selects_many`; AccessKit has `set_multiselectable`), nor which row the keys are at (`crates/zelazo-shell/src/access.rs` sets the active descendant for the option of a list under a field only).
+- Items for a screen reader. Verify with a real one: "3 of 10000" in lists, tables, menus and tabs, the row the keys are at in a `table`, a `tree_view` and a `date_picker` (`crates/zelazo-shell/src/access/items.rs`), so far tested on the AccessKit tree only. Missing: a row of a tree tells its depth but not which of its siblings it is (counting them for every row in sight would look at the whole tree), and the cells of a `virtual_grid` have places but the grid keeps no focus of its own, so the cell its keys are at is not told.
 
 ## Needs of applications (found porting a file manager)
 

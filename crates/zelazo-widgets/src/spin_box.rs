@@ -6,7 +6,7 @@
 use std::{num::IntErrorKind, ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, Hold, Key, Space, ViewCx};
-use zelazo_ir::{Align, Dimension, Edges, LayoutStyle, Limits, NodeKey, Role, Size, State, TextAlign};
+use zelazo_ir::{Align, Dimension, Edges, Extent, LayoutStyle, Limits, NodeKey, Role, Size, State, TextAlign};
 
 use crate::{
     button::{Button, button},
@@ -193,7 +193,7 @@ impl SpinBox<'_> {
         .build()
         .map_node(|mut node| {
             // The step is known only to the application's `SpinBoxState::apply`.
-            node.state.limits = Some(Box::new(Limits::new(low as f64, high as f64, 0.0)));
+            node.state.extent = Some(Box::new(Extent::Number(Limits::new(low as f64, high as f64, 0.0))));
             node.layout.size = Size {
                 width: Dimension::Px(field_width),
                 height: node.layout.size.height,

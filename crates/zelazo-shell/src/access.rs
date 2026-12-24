@@ -13,6 +13,8 @@ use zelazo_app::{App, Key, Modifiers};
 use zelazo_ir::{CheckState, EventKind, InputMode, NodeKey, Role, Value};
 use zelazo_test::{Harness, HarnessError, TreeDump, TreeNode};
 
+mod items;
+
 /// The window itself: the root every node of the view hangs from.
 const WINDOW: NodeId = NodeId(0);
 /// What a reader is given for every character of a secret.
@@ -93,11 +95,11 @@ fn step_key(node: &TreeNode, step: NumberStep) -> Option<Key> {
 
 /// A text field that holds a number (of a `spin_box`, or an open `drag_value`): to a reader it is a spin button.
 fn is_number_field(node: &TreeNode) -> bool {
-    node.role == Role::TextInput && node.state.limits.is_some()
+    node.role == Role::TextInput && node.state.limits().is_some()
 }
 
 fn tell_number(node: &mut Node, source: &TreeNode) {
-    let Some(limits) = &source.state.limits else {
+    let Some(limits) = source.state.limits() else {
         return;
     };
     if let Some(min) = limits.min {
@@ -133,19 +135,6 @@ fn is_editable_combo(node: &TreeNode) -> bool {
     node.role == Role::TextInput && node.state.expanded.is_some()
 }
 
-/// The marked option of the list open beside the field at `field`: the focus stays in the field, so a reader has to be
-/// told what the arrows moved to.
-fn marked_option(dump: &TreeDump, field: usize) -> Option<&NodeKey> {
-    let around = dump.nodes.get(field)?.parent?;
-    // The nodes are in tree order: the first one whose parent lies before `around` is out of its subtree.
-    dump.nodes
-        .iter()
-        .skip(field + 1)
-        .take_while(|node| node.parent.is_some_and(|parent| parent >= around))
-        .find(|node| node.role == Role::ListItem && node.state.selected)
-        .map(|node| &node.key)
-}
-
 /// A full tree for the adapter, and which key every id stands for, so an action can find its node.
 pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId, NodeKey>) {
     let scale = f64::from(dump.window.scale);
@@ -166,6 +155,7 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
     window.set_children(top);
     nodes.push((WINDOW, window));
     let mut focus = WINDOW;
+    let places = items::places(dump);
     for (index, ((source, id), kids)) in dump.nodes.iter().zip(&ids).zip(children).enumerate() {
         if !source.visible {
             continue;
@@ -173,9 +163,12 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
         let mut node = Node::new(role(source.role));
         if is_editable_combo(source) {
             node.set_role(AccessRole::EditableComboBox);
-            if let Some(option) = marked_option(dump, index) {
-                node.set_active_descendant(node_id(option));
-            }
+        }
+        if let Some(item) = items::current(dump, index) {
+            node.set_active_descendant(node_id(item));
+        }
+        if let Some(place) = places.get(index) {
+            place.tell(&mut node);
         }
         if is_number_field(source) {
             node.set_role(AccessRole::SpinButton);
@@ -186,6 +179,8 @@ pub fn tree_update(dump: &TreeDump, title: &str) -> (TreeUpdate, HashMap<NodeId,
         }
         if let Some(label) = source.name.as_ref().or(source.text.as_ref()) {
             node.set_label(label.as_str());
+        } else if let Some(label) = items::name_from_content(dump, index) {
+            node.set_label(label);
         }
         if let Some(description) = &source.description {
             node.set_description(description.as_str());

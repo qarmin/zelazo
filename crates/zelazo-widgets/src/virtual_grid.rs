@@ -1,6 +1,8 @@
 use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::{ensure_visible, max_offset};
-use zelazo_ir::{BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, Role, Size, WritingDirection};
+use zelazo_ir::{
+    BORDER_WIDTH, Dimension, Edges, Extent, FlexDirection, LayoutStyle, Role, Size, State, WritingDirection,
+};
 
 use crate::virtual_list::{VirtualList, virtual_list};
 
@@ -189,6 +191,10 @@ impl VirtualGrid {
             });
             let cells = (first..end).map(|index| {
                 Element::new(format!("{key}-cell-{index}"), Role::Group)
+                    .state(State {
+                        extent: Some(Box::new(Extent::Item(index))),
+                        ..State::default()
+                    })
                     .layout(LayoutStyle {
                         grow,
                         shrink: 0.0,

@@ -350,7 +350,7 @@ fn check_numbers(node: &Node, at: &At<'_>, out: &mut Diagnostics) {
                 .hint("clamp the value before it reaches the view"),
         );
     }
-    if let Some(limits) = &node.state.limits {
+    if let Some(limits) = node.state.limits() {
         check_limits(limits, at, out);
     }
     if let Some(percent) = node.style.effects.opacity.filter(|percent| *percent > 100) {

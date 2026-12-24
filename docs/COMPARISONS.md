@@ -343,7 +343,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | the window at run time: size, place, maximized, full screen, above the others, to the front, a mark in the taskbar (`Task::window`) | yes (Wayland allows only size, maximized and full screen) |
 | a question before the window closes (`App::close_requested`) | yes |
 | the size and place of the window for the next start (`WindowPlacement` of `App::on_close`), left out when its monitor is gone | yes (no place on Wayland) |
-| accessibility (AccessKit): roles, names, states, actions, per window; off at run time | yes (`accessibility` feature, off by default) |
+| accessibility (AccessKit): roles, names, states, actions, which item of how many and the one the keys are at, per window; off at run time | yes (`accessibility` feature, off by default) |
 
 #### Themes, translations, tooling
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{CheckState, Cursor, EventKind, ImageSource, Layer, Node, Polyline, Role, TextPlacement};
+use crate::{CheckState, Cursor, EventKind, Extent, ImageSource, Layer, Limits, Node, Polyline, Role, TextPlacement};
 
 /// One node per field of a node, each differing from `base` in that field alone.
 fn variants(base: &Node) -> Vec<Node> {
@@ -32,9 +32,14 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.max_chars = std::num::NonZeroU32::new(5)),
         with(&|node| node.state.value = Some(Value::Number(0.0))),
         with(&|node| node.state.value = Some(Value::Text(String::new()))),
-        with(&|node| node.state.limits = Some(Box::default())),
-        with(&|node| node.state.limits = Some(Box::new(crate::Limits::new(0.0, f64::INFINITY, 0.0)))),
-        with(&|node| node.state.limits = Some(Box::new(crate::Limits::new(f64::NEG_INFINITY, 0.0, 0.0)))),
+        with(&|node| node.state.current = true),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Number(Limits::default())))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Number(Limits::new(0.0, f64::INFINITY, 0.0))))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Number(Limits::new(f64::NEG_INFINITY, 0.0, 0.0))))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Items { count: 3, many: false }))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Items { count: 3, many: true }))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Item(3)))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Level(3)))),
         with(&|node| node.listens = [EventKind::Press].into_iter().collect()),
         with(&|node| node.layer = Layer::Popup),
         with(&|node| node.cursor = Some(Cursor::Arrow)),

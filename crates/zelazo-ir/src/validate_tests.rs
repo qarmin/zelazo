@@ -243,7 +243,7 @@ fn limits_have_finite_ends_in_order_or_none() {
     let slider = |min, max| {
         Node::new("s", Role::Slider).named("S").state(State {
             value: Some(Value::Number(1.0)),
-            limits: Some(Box::new(crate::Limits { min, max, step: None })),
+            extent: Some(Box::new(crate::Extent::Number(crate::Limits { min, max, step: None }))),
             ..State::default()
         })
     };

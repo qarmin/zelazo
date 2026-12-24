@@ -89,6 +89,23 @@ impl Limits {
     }
 }
 
+/// What a node is a part of or is made of, for who does not see it: a screen reader ("3 of 10000"), a script. Only
+/// what the tree does not show itself: the items of a list that is built whole are counted there.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Extent {
+    /// What the number of the node can be; on a text field it says that its text is a number.
+    Number(Limits),
+    /// The node holds `count` items, of which only those in sight may be in the tree; of `many` any number can be
+    /// selected.
+    Items { count: usize, many: bool },
+    /// The node is the item at this place, from 0, of what holds it.
+    Item(usize),
+    /// The node is an item of a tree at this depth, from 0.
+    Level(usize),
+}
+
 /// State the application declares; hover, focus and scroll live in the framework store and are added by the inspector.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -99,6 +116,9 @@ pub struct State {
     pub checked: Option<CheckState>,
     #[serde(skip_serializing_if = "is_false")]
     pub selected: bool,
+    /// The item the keys go on from in a table that has the focus itself, when it is not simply the selected one.
+    #[serde(skip_serializing_if = "is_false")]
+    pub current: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expanded: Option<bool>,
     #[serde(skip_serializing_if = "is_false")]
@@ -107,9 +127,8 @@ pub struct State {
     pub busy: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
-    /// On a text field they say that its text is a number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub limits: Option<Box<Limits>>,
+    pub extent: Option<Box<Extent>>,
     /// A text field whose text can be selected and copied but not changed.
     #[serde(skip_serializing_if = "is_false")]
     pub read_only: bool,
@@ -118,5 +137,13 @@ pub struct State {
 impl State {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// What the number of the node can be, if it holds one.
+    pub fn limits(&self) -> Option<&Limits> {
+        match self.extent.as_deref() {
+            Some(Extent::Number(limits)) => Some(limits),
+            _ => None,
+        }
     }
 }

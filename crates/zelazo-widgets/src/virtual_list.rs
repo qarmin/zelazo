@@ -3,7 +3,8 @@ use std::fmt::Display;
 use zelazo_app::{Element, HeldRows, ViewCx};
 use zelazo_behavior::visible_rows;
 use zelazo_ir::{
-    BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, Style,
+    BORDER_WIDTH, Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State,
+    Style,
     tokens::{color, motion, radius},
 };
 
@@ -213,6 +214,18 @@ impl VirtualList {
 
     /// `slot(i)` makes the node of row `i` and what goes into it.
     fn build_slots<Msg: 'static>(&self, slot: impl Fn(usize) -> (Element<Msg>, Element<Msg>)) -> Element<Msg> {
+        let slot = |index| {
+            let (row, content) = slot(index);
+            let place = match self.items {
+                Some(_) => None,
+                None => Some(Box::new(Extent::Item(index))),
+            };
+            let state = State {
+                extent: place,
+                ..State::default()
+            };
+            (row.state(state), content)
+        };
         let visible = self.visible();
         // A filling list that was not laid out yet builds for a tall window: its rows in view are not known.
         if matches!(self.height, Height::Px(_)) || self.cx.viewport(&self.key).is_some() {
@@ -260,6 +273,13 @@ impl VirtualList {
         };
         let list = Element::new(self.key.as_str(), Role::List)
             .named(self.name.as_str())
+            .state(State {
+                extent: Some(Box::new(Extent::Items {
+                    count: self.items.map_or(self.count, |(_, total)| total),
+                    many: false,
+                })),
+                ..State::default()
+            })
             .layout(layout)
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
             .child(content);

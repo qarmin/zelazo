@@ -3,8 +3,8 @@ use std::sync::Arc;
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_behavior::{MultiSelection, ensure_visible, visible_rows};
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
-    Shown, Size, State, WritingDirection, tokens::color,
+    Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
+    Role, Shown, Size, State, WritingDirection, tokens::color,
 };
 
 use crate::{
@@ -309,6 +309,10 @@ impl<'a> Table<'a> {
         Element::new(self.key, Role::Table)
             .named(self.name)
             .state(State {
+                extent: Some(Box::new(Extent::Items {
+                    count: self.count,
+                    many: self.chosen.is_some() || self.in_selection.is_some(),
+                })),
                 disabled: self.disabled,
                 ..State::default()
             })
@@ -413,6 +417,8 @@ impl<'a> Table<'a> {
         Element::new(NodeKey::formatted(format_args!("{}-row-{index}", self.key)), Role::Row)
             .state(State {
                 selected,
+                current: self.chosen.is_some_and(|chosen| chosen.cursor() == Some(index)),
+                extent: Some(Box::new(Extent::Item(index))),
                 ..State::default()
             })
             .layout(LayoutStyle {

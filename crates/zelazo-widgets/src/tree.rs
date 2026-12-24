@@ -3,8 +3,8 @@ use std::{ops::Range, sync::Arc};
 use zelazo_app::{Element, EventData, Handler, Key, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
-    Shown, Size, State, WritingDirection, tokens::color,
+    Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
+    Role, Shown, Size, State, WritingDirection, tokens::color,
 };
 
 use crate::{
@@ -298,6 +298,7 @@ impl TreeView<'_> {
             .state(State {
                 selected,
                 expanded: row.has_children.then_some(row.expanded),
+                extent: Some(Box::new(Extent::Level(row.depth))),
                 ..State::default()
             })
             .layout(LayoutStyle {

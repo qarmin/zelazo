@@ -153,7 +153,8 @@ fn a_value_set_outright_lands_on_a_step_inside_what_the_thumb_can_reach() {
     assert_eq!((h.app().volume, h.app().zoom), (42.0, 10_000.0));
     h.set_value("price-low", 90.0).unwrap();
     assert_eq!(h.app().changes, [(60.0, 60.0)], "stopped by the other thumb");
-    let limits = h.state("price-high").unwrap().limits.unwrap();
+    let state = h.state("price-high").unwrap();
+    let limits = state.limits().unwrap();
     assert_eq!(
         (limits.min, limits.max, limits.step),
         (Some(60.0), Some(100.0), Some(1.0))
