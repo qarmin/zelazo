@@ -75,6 +75,10 @@ impl State {
     }
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let gap = cx.space(Space::Xs);
+        // One place more than the items, for the line that says where the dragged one would land.
+        let places = 1 + self.columns.iter().map(Vec::len).max().unwrap_or(0);
+        let height = MIN_HEIGHT.max(places as f32 * (ROW_HEIGHT + gap));
         let columns = self.columns.iter().enumerate().map(|(col, items)| {
             let cells = items.iter().enumerate().map(|(row, item)| {
                 let border = if self.target == Some((col, row)) {
@@ -108,8 +112,8 @@ impl State {
             let end = (self.target == Some((col, items.len()))).then(|| muted(&format!("dd-end-{col}"), "insert here"));
             column(cx, &format!("dd-column-{col}"), Space::Xs, cells.chain(end)).layout(LayoutStyle {
                 direction: FlexDirection::Column,
-                gap: cx.space(Space::Xs),
-                ..sized(COLUMN_WIDTH, MIN_HEIGHT)
+                gap,
+                ..sized(COLUMN_WIDTH, height)
             })
         });
         column(

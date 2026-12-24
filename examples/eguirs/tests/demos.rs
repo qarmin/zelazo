@@ -158,6 +158,22 @@ fn dragging_an_item_moves_it_to_another_column() {
 }
 
 #[test]
+fn a_column_that_got_more_items_grows_with_them() {
+    let mut h = open_demo(Demo::DragAndDrop);
+    for _ in 0..3 {
+        let item = h.rect("dd-item-0-0").unwrap();
+        let target = h.rect("dd-item-1-0").unwrap();
+        h.drag(
+            Selector::Point(item.x + 10.0, item.y + 10.0),
+            Selector::Point(target.x + 10.0, target.y + 10.0),
+        )
+        .unwrap();
+    }
+    h.rect("dd-item-1-5").unwrap();
+    h.assert_clean();
+}
+
+#[test]
 fn dancing_strings_draw_and_color_on_request() {
     let mut h = open_demo(Demo::DancingStrings);
     h.rect("ds-0").unwrap();
