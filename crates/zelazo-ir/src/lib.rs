@@ -48,6 +48,7 @@ pub use shape::{Gradient, GradientShape, LineCap, PointsIn, Polyline, Spin, arc_
 pub use state::{CheckState, Limits, State, Value};
 pub use style::{
     BORDER_WIDTH, Corner, Corners, Cursor, FocusRing, Layer, MediaFit, Px, Sampling, Shown, Style, Token, Transform,
+    Travel,
 };
 pub use style_repr::{Effects, EffectsSlot};
 pub use text_style::{TextAlign, TextDecoration, TextOverflow, TextPlacement, TextSpan, WritingDirection};

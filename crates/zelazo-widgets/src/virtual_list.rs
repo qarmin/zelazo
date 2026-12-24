@@ -1,11 +1,18 @@
+use std::fmt::Display;
+
 use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::visible_rows;
 use zelazo_ir::{
-    BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size,
-    tokens::{color, radius},
+    BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, Style,
+    tokens::{color, motion, radius},
 };
 
-use crate::{fill::Height, row_heights::RowHeights, rows::RowBlock, style::boxed};
+use crate::{
+    fill::Height,
+    row_heights::RowHeights,
+    rows::RowBlock,
+    style::{boxed, token},
+};
 
 /// A scrolling list of uniform rows of which only the visible ones exist as nodes: the view reads the scroll offset
 /// from the framework (`ViewCx::scroll`), so the application keeps no scroll state and a million rows cost as much as
@@ -141,6 +148,30 @@ impl VirtualList {
 
     /// Builds the list; `row(i)` makes the content of row `i`.
     pub fn build<Msg: 'static>(self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
+        self.build_slots(|index| {
+            let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
+            (Element::new(key, Role::Group), row(index))
+        })
+    }
+
+    /// Like `build`, for rows that come and go or change their order: `id(i)` names what row `i` shows, no two rows the
+    /// same, and a row whose place changed glides there. Its node is `{key}-row-{id}`. Rows that were not built (further
+    /// out of sight than `overscan`) are at their place at once, as all of them are when the list is only scrolled.
+    pub fn build_keyed<Msg: 'static, Id: Display>(
+        self,
+        id: impl Fn(usize) -> Id,
+        row: impl Fn(usize) -> Element<Msg>,
+    ) -> Element<Msg> {
+        self.build_slots(|index| {
+            let key = NodeKey::formatted(format_args!("{}-row-{}", self.key, id(index)));
+            let mut style = Style::default().glides();
+            style.effects.motion = Some(token(motion::QUICK));
+            (Element::new(key, Role::Group).style(style), row(index))
+        })
+    }
+
+    /// `slot(i)` makes the node of row `i` and what goes into it.
+    fn build_slots<Msg: 'static>(&self, slot: impl Fn(usize) -> (Element<Msg>, Element<Msg>)) -> Element<Msg> {
         let visible = self.visible();
         // A filling list that was not laid out yet builds for a tall window: its rows in view are not known.
         if matches!(self.height, Height::Px(_)) || self.cx.viewport(&self.key).is_some() {
@@ -155,13 +186,13 @@ impl VirtualList {
             let (block, tops) = RowBlock::spanning(heights, visible.clone());
             let slots = visible
                 .zip(tops)
-                .map(|(index, top)| self.slot(top, heights.height(index), index, row(index)))
+                .map(|(index, top)| placed(slot(index), top, heights.height(index)))
                 .collect();
             (block, slots)
         } else {
             let block = RowBlock::new(visible.start, self.row_height).within(self.count);
             let slots = visible
-                .map(|index| self.slot(block.row_top(index), self.row_height, index, row(index)))
+                .map(|index| placed(slot(index), block.row_top(index), self.row_height))
                 .collect();
             (block, slots)
         };
@@ -187,7 +218,7 @@ impl VirtualList {
             ..self.height.layout(self.row_height)
         };
         let list = Element::new(self.key.as_str(), Role::List)
-            .named(self.name)
+            .named(self.name.as_str())
             .layout(layout)
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
             .child(content);
@@ -196,30 +227,27 @@ impl VirtualList {
             None => list,
         }
     }
+}
 
-    fn slot<Msg: 'static>(&self, top: f32, height: f32, index: usize, content: Element<Msg>) -> Element<Msg> {
-        Element::new(
-            NodeKey::formatted(format_args!("{}-row-{index}", self.key)),
-            Role::Group,
-        )
-        .layout(LayoutStyle {
-            position: Position::Absolute,
-            inset: Edges {
-                top: Some(top),
-                left: Some(0.0),
-                right: Some(0.0),
-                bottom: None,
-            },
-            size: Size {
-                width: Dimension::Auto,
-                height: Dimension::Px(height),
-            },
-            direction: FlexDirection::Column,
-            overflow_y: Overflow::Clip,
-            ..LayoutStyle::default()
-        })
-        .child(content)
-    }
+/// A row `height` high at `top` of the built block.
+fn placed<Msg: 'static>((slot, content): (Element<Msg>, Element<Msg>), top: f32, height: f32) -> Element<Msg> {
+    slot.layout(LayoutStyle {
+        position: Position::Absolute,
+        inset: Edges {
+            top: Some(top),
+            left: Some(0.0),
+            right: Some(0.0),
+            bottom: None,
+        },
+        size: Size {
+            width: Dimension::Auto,
+            height: Dimension::Px(height),
+        },
+        direction: FlexDirection::Column,
+        overflow_y: Overflow::Clip,
+        ..LayoutStyle::default()
+    })
+    .child(content)
 }
 
 #[cfg(test)]

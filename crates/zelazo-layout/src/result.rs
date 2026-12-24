@@ -27,8 +27,8 @@ pub struct NodeLayout {
     /// `NodeLayout::scroll_range`.
     pub max_scroll: Size<f32>,
     /// Where its content is scrolled to, inside `max_scroll`: from the left and the top end of the content, also where
-    /// that end lies before the box (`lead`).
-    pub scroll: Size<f32>,
+    /// that end lies before the box (`lead`). In f64, as a list of millions of rows is longer than an f32 counts pixels.
+    pub scroll: Size<f64>,
     /// How far the content that scrolls begins before the box: a row laid from the right (`FlexDirection::RowReverse`)
     /// or a column laid from the bottom has there what does not fit, and its first child shows at the end of the scroll.
     #[serde(skip_serializing_if = "is_zero")]
@@ -172,7 +172,7 @@ impl NodeLayout {
                 .max(MIN_THUMB)
                 .min(track.height);
             let start =
-                track.y + (track.height - thumb) * (self.scroll.height / self.max_scroll.height).clamp(0.0, 1.0);
+                track.y + (track.height - thumb) * (self.scroll.height as f32 / self.max_scroll.height).clamp(0.0, 1.0);
             bars.push(ScrollBar {
                 axis: Axis::Vertical,
                 track,
@@ -193,7 +193,8 @@ impl NodeLayout {
             let thumb = (track.width * rect.width / (rect.width + self.max_scroll.width))
                 .max(MIN_THUMB)
                 .min(track.width);
-            let start = track.x + (track.width - thumb) * (self.scroll.width / self.max_scroll.width).clamp(0.0, 1.0);
+            let start =
+                track.x + (track.width - thumb) * (self.scroll.width as f32 / self.max_scroll.width).clamp(0.0, 1.0);
             bars.push(ScrollBar {
                 axis: Axis::Horizontal,
                 track,

@@ -15,6 +15,7 @@ use crate::{
     baskets::{BasketMsg, Baskets},
     feed::{Feed, FeedMsg},
     palette::MARK_READ,
+    queue::{Queue, QueueMsg},
 };
 
 const VIEWS: [&str; 3] = ["List", "Grid", "Columns"];
@@ -68,6 +69,7 @@ pub enum MarkMsg {
     Online(bool),
     Feed(FeedMsg),
     Baskets(BasketMsg),
+    Queue(QueueMsg),
 }
 
 /// What the page keeps: the chosen view, how deep in the path the user is, the messages not read yet, and the layers
@@ -90,6 +92,7 @@ pub struct Marks {
     pub online: bool,
     pub feed: Feed,
     pub baskets: Baskets,
+    pub queue: Queue,
 }
 
 impl Default for Marks {
@@ -110,6 +113,7 @@ impl Default for Marks {
             online: false,
             feed: Feed::default(),
             baskets: Baskets::default(),
+            queue: Queue::default(),
         }
     }
 }
@@ -140,6 +144,7 @@ impl Marks {
             }
             MarkMsg::Feed(msg) => return self.feed.update(msg),
             MarkMsg::Baskets(msg) => self.baskets.update(msg),
+            MarkMsg::Queue(msg) => self.queue.update(msg),
         }
         Task::none()
     }
@@ -221,6 +226,7 @@ impl Gallery {
             loading(cx),
             marks.feed.view(cx),
             marks.baskets.view(cx),
+            marks.queue.view(cx),
             shortcuts(cx, marks),
             layers(cx, marks),
         ]

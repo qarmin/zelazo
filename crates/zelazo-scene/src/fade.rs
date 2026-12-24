@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use zelazo_ir::{Corner, Node, Overflow};
+use zelazo_ir::{Corner, Node, Overflow, Travel};
 use zelazo_layout::{Layout, NodeLayout, Rect};
 use zelazo_theme::{Motion, Theme};
 
@@ -115,7 +115,7 @@ pub(crate) fn fade_under(above: Option<&Fade>, source: &Node, placed: &NodeLayou
         motion,
         clip_above: placed.clip,
         enter: effects.enter.map(|enter| Similarity::of_box(enter, placed.rect)),
-        place: effects.travels.then_some(placed.rect),
+        place: place_of(effects.travel, placed.rect),
     });
     let moved = Moved::under(above.moved.as_ref(), owner);
     let turn = if let Some(zelazo_ir::Px(angle)) = effects.transform.and_then(|transform| transform.angle) {
@@ -195,4 +195,14 @@ pub(crate) fn clip_corners(clip: Option<Rect>, round: Option<(Rect, Radii)>) -> 
         on(right && bottom, bottom_right),
         on(left && bottom, bottom_left),
     ])
+}
+
+/// The box that a node on its way from one place to another is drawn from and to; one that glides has no size there, so
+/// that nothing scales it and its corner alone counts.
+fn place_of(travel: Travel, rect: Rect) -> Option<Rect> {
+    match travel {
+        Travel::Jumps => None,
+        Travel::Grows => Some(rect),
+        Travel::Glides => Some(Rect::new(rect.x, rect.y, 0.0, 0.0)),
+    }
 }

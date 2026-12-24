@@ -11,69 +11,102 @@ use crate::op::Command;
 /// Pixels a clip in the list may lie outside the scaled box it comes from.
 const ROUNDING: f32 = 1.0;
 
+/// Where a scrolling node stood in the last frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stand {
+    /// How far it was scrolled from where its first child shows, so that a reversed row that got longer was not
+    /// scrolled by it.
+    offset: (f64, f64),
+    /// Where its content began in the window: moved by a scroll and with the box.
+    origin: (f64, f64),
+}
+
+impl Stand {
+    fn of(node: &NodeLayout) -> Self {
+        let offset = (
+            node.scroll.width - f64::from(node.lead.width),
+            node.scroll.height - f64::from(node.lead.height),
+        );
+        Self {
+            offset,
+            origin: (f64::from(node.rect.x) - offset.0, f64::from(node.rect.y) - offset.1),
+        }
+    }
+}
+
 /// Where every scrolling node stood in the last frame.
 #[derive(Debug, Default)]
-pub(crate) struct Offsets(HashMap<NodeKey, (f32, f32)>);
+pub(crate) struct Offsets(HashMap<NodeKey, Stand>);
 
 impl Offsets {
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// The boxes scrolled since the last call. `scale` is what the places of the list are multiplied by.
+    /// The boxes scrolled or moved since the last call. `scale` is what the places of the list are multiplied by.
     pub(crate) fn follow<'a>(&mut self, layout: &'a Layout, scale: f32) -> Scrolled<'a> {
         let before = std::mem::take(&mut self.0);
-        let mut scrolled = Vec::new();
+        let mut nodes = Vec::new();
         for node in layout.scrolling() {
-            // From where its first child shows, so that a reversed row that got longer was not scrolled by it.
-            let offset = (
-                node.scroll.width - node.lead.width,
-                node.scroll.height - node.lead.height,
-            );
-            if let Some(before) = before.get(&node.key).filter(|before| **before != offset) {
-                scrolled.push((node.index, (before.0 - offset.0, before.1 - offset.1)));
+            let stand = Stand::of(node);
+            if let Some(before) = before.get(&node.key).filter(|before| **before != stand) {
+                nodes.push(Shift {
+                    index: node.index,
+                    scrolled: before.offset != stand.offset,
+                    by: (
+                        (stand.origin.0 - before.origin.0) as f32,
+                        (stand.origin.1 - before.origin.1) as f32,
+                    ),
+                });
             }
-            self.0.insert(node.key.clone(), offset);
+            self.0.insert(node.key.clone(), stand);
         }
-        Scrolled {
-            layout,
-            scale,
-            nodes: scrolled,
-        }
+        Scrolled { layout, scale, nodes }
     }
 }
 
-/// The boxes scrolled since the last frame.
+/// A scrolling box whose content is elsewhere in the window than in the last frame.
+struct Shift {
+    index: usize,
+    /// By a scroll, not only with the box.
+    scrolled: bool,
+    by: (f32, f32),
+}
+
+/// The boxes scrolled or moved since the last frame.
 pub(crate) struct Scrolled<'a> {
     layout: &'a Layout,
     scale: f32,
-    /// By index in the layout, with how far their content moved.
-    nodes: Vec<(usize, (f32, f32))>,
+    nodes: Vec<Shift>,
 }
 
 impl Scrolled<'_> {
+    fn shift(&self, node: &NodeLayout) -> Option<&Shift> {
+        self.nodes.iter().find(|shift| shift.index == node.index)
+    }
+
     /// A part of `key`, not drawn before, is in a box that was scrolled.
     pub(crate) fn brought(&self, key: &NodeKey) -> bool {
-        self.around(key).next().is_some()
+        self.nodes.iter().any(|shift| shift.scrolled)
+            && std::iter::successors(self.layout.get(key), |node| self.above(node))
+                .any(|node| self.shift(node).is_some_and(|shift| shift.scrolled))
     }
 
-    /// How far scrolling moved `key` in the list since the last frame.
+    /// How far `key` went in the list since the last frame with the content of the scrolling box it is in.
     pub(crate) fn moved(&self, key: &NodeKey) -> (f32, f32) {
-        self.around(key).fold((0.0, 0.0), |(x, y), (dx, dy)| {
-            (x + dx * self.scale, y + dy * self.scale)
-        })
+        if self.nodes.is_empty() {
+            return (0.0, 0.0);
+        }
+        let node = self.layout.get(key);
+        let around = std::iter::successors(node.and_then(|node| self.above(node)), |node| self.above(node))
+            .find(|node| node.scrolls.width || node.scrolls.height);
+        around
+            .and_then(|node| self.shift(node))
+            .map_or((0.0, 0.0), |shift| (shift.by.0 * self.scale, shift.by.1 * self.scale))
     }
 
-    /// How far the content of each scrolled box around `key` moved.
-    fn around(&self, key: &NodeKey) -> impl Iterator<Item = (f32, f32)> {
-        let first = if self.nodes.is_empty() {
-            None
-        } else {
-            self.layout.get(key)
-        };
-        let up = std::iter::successors(first, |node| node.parent.and_then(|parent| self.layout.at(parent)));
-        up.filter_map(|node| self.nodes.iter().find(|(index, _)| *index == node.index))
-            .map(|(_, moved)| *moved)
+    fn above(&self, node: &NodeLayout) -> Option<&NodeLayout> {
+        node.parent.and_then(|parent| self.layout.at(parent))
     }
 
     /// `gone`, drawn in the last frame and not in this one, is out of sight now or was clipped by a box that was
@@ -82,7 +115,8 @@ impl Scrolled<'_> {
         let hidden = |node: &NodeLayout| node.visible && node.visible_rect().is_none();
         self.layout.get(&gone.key).is_some_and(hidden)
             || gone.clip.is_some_and(|clip| {
-                let mut boxes = self.nodes.iter().filter_map(|(index, _)| self.layout.at(*index));
+                let scrolled = self.nodes.iter().filter(|shift| shift.scrolled);
+                let mut boxes = scrolled.filter_map(|shift| self.layout.at(shift.index));
                 boxes.any(|node| self.clips_to(node, clip))
             })
     }

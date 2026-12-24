@@ -59,7 +59,7 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
     bytes.tag(effects.sampling.map_or(u8::MAX, zelazo_ir::Sampling::bits));
     bytes.tag(u8::from(effects.backdrop_blur.is_some()));
     bytes.float(effects.backdrop_blur.map_or(0.0, |blur| blur.0));
-    bytes.tag(u8::from(effects.theme.is_some()) | u8::from(effects.travels) << 1);
+    bytes.tag(u8::from(effects.theme.is_some()) | effects.travel.bits() << 1);
     bytes.tag(effects.direction.map_or(u8::MAX, |direction| direction as u8));
     // Clipping makes a node with a radius cut its children along its corners.
     bytes.tag(node.layout.overflow_x as u8 | (node.layout.overflow_y as u8) << 2);

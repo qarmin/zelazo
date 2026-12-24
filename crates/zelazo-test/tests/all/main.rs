@@ -72,6 +72,7 @@ mod focus_fixup;
 mod focus_on_press;
 mod focus_on_show;
 mod fonts;
+mod gliding_rows;
 mod harness;
 mod hold;
 mod hold_text;

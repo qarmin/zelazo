@@ -202,6 +202,7 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.style = node.style.clone().backdrop_blur(6.0)),
         with(&|node| node.style = node.style.clone().themed("dark")),
         with(&|node| node.style = node.style.clone().travels()),
+        with(&|node| node.style = node.style.clone().glides()),
         with(&|node| node.style = node.style.clone().direction(crate::WritingDirection::Rtl)),
         with(&|node| node.style = node.style.clone().direction(crate::WritingDirection::Ltr)),
         with(&|node| node.style = node.style.clone().themed("light")),

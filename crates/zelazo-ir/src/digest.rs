@@ -262,7 +262,7 @@ impl Digest {
             part,
             transform,
             enter,
-            travels,
+            travel,
             direction,
             backdrop_blur,
             theme,
@@ -280,7 +280,7 @@ impl Digest {
             focus_ring.map_or(u8::MAX, FocusRing::bits),
             shown.map_or(u8::MAX, Shown::bits),
         ]);
-        self.tag(sampling.map_or(u8::MAX, crate::Sampling::bits) ^ u8::from(*travels) << 7);
+        self.tag(sampling.map_or(u8::MAX, crate::Sampling::bits) ^ travel.bits() << 6);
         self.tag(u8::from(*steady));
         self.word(text_decoration.bits());
         self.tag(direction.map_or(u8::MAX, |direction| direction as u8));

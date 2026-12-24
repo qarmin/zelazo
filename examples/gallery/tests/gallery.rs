@@ -486,3 +486,29 @@ fn a_long_note_stays_in_a_pane_made_as_narrow_as_it_goes() {
         h.assert_clean();
     }
 }
+
+#[test]
+fn the_tickets_of_the_queue_glide_when_the_first_is_taken_and_when_they_turn_round() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.send(Msg::Page(PAGES.iter().position(|page| *page == "Marks").unwrap()));
+    h.frame().unwrap();
+    let box_ = h.rect("queue-box").unwrap();
+    h.scroll("gallery-scroll", 0.0, box_.y - 100.0).unwrap();
+    h.click("queue-serve").unwrap();
+    assert_eq!(h.app().marks.queue.waiting, [2, 3, 4, 5, 6]);
+    h.frame().unwrap();
+    assert!(h.next_animation_ms().is_some(), "the others are on their way");
+    h.advance(500);
+    h.click("queue-add").unwrap();
+    h.click("queue-reverse").unwrap();
+    assert_eq!(h.app().marks.queue.waiting, [6, 5, 4, 3, 2, 7]);
+    h.frame().unwrap();
+    h.advance(500);
+    h.frame().unwrap();
+    assert_eq!(h.next_animation_ms(), None);
+    for _ in 0..6 {
+        h.click("queue-serve").unwrap();
+    }
+    assert!(h.app().marks.queue.waiting.is_empty());
+    h.assert_clean();
+}
