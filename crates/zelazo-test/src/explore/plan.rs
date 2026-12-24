@@ -17,8 +17,9 @@ pub struct Explore {
     pub only: Vec<Selector>,
     /// Values typed into the field of a key instead of the stock edge cases.
     pub texts: BTreeMap<NodeKey, Vec<String>>,
-    /// Themes a step may switch to; none keeps the one set.
-    pub themes: Vec<Theme>,
+    /// Themes a step may switch to, an empty list for none. Without it the stock dark and light one, unless the
+    /// application shows a theme of its own: the stock ones lack its tokens.
+    pub themes: Option<Vec<Theme>>,
     /// Steps in a hundred that act at a random window point, as `Harness::monkey` does; none on live data.
     pub blind_percent: u32,
     /// Go on after an error, reporting each rule and node once.
@@ -45,7 +46,7 @@ impl Explore {
             deny: Vec::new(),
             only: Vec::new(),
             texts: BTreeMap::new(),
-            themes: vec![Theme::dark(), Theme::light()],
+            themes: None,
             blind_percent: 10,
             keep_going: false,
             live: false,
@@ -85,8 +86,18 @@ impl Explore {
 
     #[must_use]
     pub fn themes(mut self, themes: Vec<Theme>) -> Self {
-        self.themes = themes;
+        self.themes = Some(themes);
         self
+    }
+
+    /// This plan for an application that shows `theme`, its `themes` chosen.
+    pub(super) fn starting_with(&self, theme: &Theme) -> Self {
+        let mut plan = self.clone();
+        plan.themes.get_or_insert_with(|| {
+            let stock = vec![Theme::dark(), Theme::light()];
+            if stock.contains(theme) { stock } else { Vec::new() }
+        });
+        plan
     }
 
     #[must_use]

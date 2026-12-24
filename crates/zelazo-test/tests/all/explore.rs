@@ -499,3 +499,39 @@ fn a_design_check_sees_what_is_hard_to_read_only_after_a_step() {
     assert!(found[0].step.is_some() && found[0].detail.contains("a contrast of 1.00"));
     assert!(!h.runtime().reduced_motion(), "the motion is back after the run");
 }
+
+struct OwnTokens;
+
+impl App for OwnTokens {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let tab = button(cx, "tab", "Tab").on_press(()).map_node(|mut node| {
+            node.style.fill = Some("color.tab".into());
+            node
+        });
+        column(cx, "root", Space::Md, [tab])
+    }
+}
+
+#[test]
+fn an_application_with_a_theme_of_its_own_is_not_explored_in_the_stock_ones() {
+    let theme = "format = 1\nname = \"own\"\nextends = \"dark\"\n[color]\ntab = \"#203040\"\n";
+    let theme = zelazo_theme::load(theme).unwrap().theme;
+    let mut h = Harness::new(OwnTokens).theme(theme).size(300, 200);
+    let report = h.explore(&Explore::new(3).steps(400)).unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    let switches = |report: &zelazo_test::ExploreReport| {
+        let themes = report.actions().into_iter();
+        themes.filter(|action| matches!(action, Action::Theme { .. })).count()
+    };
+    assert_eq!(switches(&report), 0);
+
+    let mut stock = Harness::new(Faint).size(300, 200);
+    let report = stock.explore(&Explore::new(3).steps(400)).unwrap();
+    assert!(switches(&report) > 0, "the stock themes take turns");
+}

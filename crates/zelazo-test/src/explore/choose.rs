@@ -247,7 +247,8 @@ fn window_wide(random: &mut Random, plan: &Explore) -> Action {
         },
         _ => match plan
             .themes
-            .get(random.below(u32::try_from(plan.themes.len()).unwrap_or(0)) as usize)
+            .as_deref()
+            .and_then(|themes| themes.get(random.below(u32::try_from(themes.len()).unwrap_or(0)) as usize))
         {
             Some(theme) => Action::Theme {
                 name: theme.name.clone(),

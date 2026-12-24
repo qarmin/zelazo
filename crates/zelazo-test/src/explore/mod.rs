@@ -97,6 +97,7 @@ impl<A: App> Harness<A> {
             stop: false,
             keep_going: plan.keep_going,
         };
+        let plan = &plan.starting_with(self.runtime.theme());
         let mut random = Random::new(plan.seed);
         let mut chooser = Chooser::default();
         let mut screens = HashSet::new();
@@ -213,7 +214,7 @@ impl<A: App> Harness<A> {
 
     fn act(&mut self, action: &Action, plan: &Explore) -> Done {
         if let Action::Theme { name } = action {
-            if let Some(theme) = plan.themes.iter().find(|theme| theme.name == *name) {
+            if let Some(theme) = plan.themes.iter().flatten().find(|theme| theme.name == *name) {
                 self.set_theme(theme.clone());
             }
             return Done::Silent;
