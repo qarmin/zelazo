@@ -176,11 +176,7 @@ impl<A: App> Handler<A> {
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Commit(text)) => self.session.ime_commit(&text),
             ShellEvent::Request(line, answer) => {
-                if self.gfx.as_ref().is_some_and(|gfx| gfx.link.busy()) {
-                    self.waiting.push_back((line, answer));
-                } else {
-                    self.answer_in_its_window(&line, &answer);
-                }
+                self.take_request(&line, answer);
             }
             ShellEvent::Frame(_, report) => {
                 if let Some(gfx) = &mut self.gfx {

@@ -13,7 +13,8 @@ pub use mcp::{MCP_PROTOCOL_VERSION, McpServer, tools};
 pub use replay::ReplayHooks;
 pub use rpc::{
     AMBIGUOUS, DISPATCH_ERROR, HARNESS_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, NO_SUCH_NODE,
-    NO_SUCH_SCREEN, NO_WINDOW_FRAME, NOT_A_TEXT_FIELD, PARSE_ERROR, RENDER_ERROR, RpcError, TIMEOUT, failure,
+    NO_SUCH_SCREEN, NO_WINDOW_FRAME, NOT_A_TEXT_FIELD, PARSE_ERROR, RENDER_ERROR, RpcError, TIMEOUT, answer_requests,
+    failure, parse_line, requests,
 };
 pub use schema::{
     ButtonDto, ClockParams, ClockResult, ExploreParams, ExploreResult, HelloResult, InputDto, InputResult, KeyDto,

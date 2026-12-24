@@ -43,11 +43,7 @@ pub(super) struct Parked {
 
 /// A single `window` request that asks to be answered later: after the main window's next frame, when it is about
 /// that window, or once a node was picked.
-pub(super) fn asked(line: &str) -> Option<Asked> {
-    if !line.contains("next_frame") && !line.contains("pick") {
-        return None;
-    }
-    let request: Value = serde_json::from_str(line).ok()?;
+pub(super) fn asked(request: &Value) -> Option<Asked> {
     if request.get("method").and_then(Value::as_str) != Some(WINDOW_METHOD) {
         return None;
     }
@@ -142,38 +138,35 @@ mod tests {
 
     #[test]
     fn only_a_single_window_request_about_the_main_window_waits_for_its_frame() {
-        let line = r#"{"jsonrpc":"2.0","id":7,"method":"window","params":{"wheel":{"dy":4},"next_frame":true}}"#;
+        let of_window = |params: Value| asked(&json!({"id": 7, "method": "window", "params": params}));
         let frame = Asked {
             id: json!(7),
             what: For::Frame,
             within: FRAME_WITHIN,
         };
-        assert_eq!(asked(line), Some(frame));
-        assert!(asked(r#"{"id":1,"method":"window","params":{"next_frame":true,"window":0}}"#).is_some());
-        assert!(asked(r#"{"id":1,"method":"window","params":{"next_frame":true,"window":1}}"#).is_none());
-        assert!(asked(r#"{"id":1,"method":"window","params":{"next_frame":false}}"#).is_none());
-        assert!(asked(r#"{"id":1,"method":"tree","params":{"next_frame":true}}"#).is_none());
-        assert!(asked(r#"[{"id":1,"method":"window","params":{"next_frame":true}}]"#).is_none());
+        assert_eq!(of_window(json!({"wheel": {"dy": 4}, "next_frame": true})), Some(frame));
+        assert!(of_window(json!({"next_frame": true, "window": 0})).is_some());
+        assert!(of_window(json!({"next_frame": true, "window": 1})).is_none());
+        assert!(of_window(json!({"next_frame": false})).is_none());
+        let of_tree = json!({"id": 1, "method": "tree", "params": {"next_frame": true}});
+        assert!(asked(&of_tree).is_none());
+        let batch = json!([{"id": 1, "method": "window", "params": {"next_frame": true}}]);
+        assert!(asked(&batch).is_none());
     }
 
     #[test]
     fn a_pick_waits_as_long_as_it_says() {
-        let within = |line: &str| {
-            asked(line)
+        let within = |params: Value| {
+            asked(&json!({"id": 1, "method": "window", "params": params}))
                 .filter(|asked| asked.what == For::Pick)
                 .map(|asked| asked.within)
         };
+        assert_eq!(within(json!({"pick": true})), Some(PICK_WITHIN));
         assert_eq!(
-            within(r#"{"id":1,"method":"window","params":{"pick":true}}"#),
-            Some(PICK_WITHIN)
+            within(json!({"pick": true, "timeout_ms": 500, "window": 1})),
+            Some(Duration::from_millis(500))
         );
-        let line = r#"{"id":1,"method":"window","params":{"pick":true,"timeout_ms":500,"window":1}}"#;
-        assert_eq!(within(line), Some(Duration::from_millis(500)));
-        let line = format!(
-            r#"{{"id":1,"method":"window","params":{{"pick":true,"timeout_ms":{}}}}}"#,
-            u64::MAX
-        );
-        assert_eq!(within(&line), Some(LONGEST));
-        assert_eq!(within(r#"{"id":1,"method":"window","params":{"pick":false}}"#), None);
+        assert_eq!(within(json!({"pick": true, "timeout_ms": u64::MAX})), Some(LONGEST));
+        assert_eq!(within(json!({"pick": false})), None);
     }
 }

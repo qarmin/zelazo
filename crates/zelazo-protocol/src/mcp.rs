@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use zelazo_app::App;
 
 use crate::{
-    rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success},
+    rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, RpcError, failure, parse_line, success},
     schema::Method,
     server::Server,
 };
@@ -174,17 +174,9 @@ impl<A: App> McpServer<A> {
     }
 
     pub fn handle_line(&mut self, line: &str) -> Option<String> {
-        let request: Value = match serde_json::from_str(line) {
-            Ok(value) => value,
-            Err(error) => {
-                return Some(
-                    failure(
-                        &Value::Null,
-                        &RpcError::new(PARSE_ERROR, format!("invalid JSON: {error}")),
-                    )
-                    .to_string(),
-                );
-            }
+        let request = match parse_line(line) {
+            Ok(request) => request,
+            Err(refused) => return Some(refused.to_string()),
         };
         let id = request.get("id").cloned();
         let Some(method) = request.get("method").and_then(Value::as_str) else {

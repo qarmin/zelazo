@@ -72,3 +72,23 @@ fn a_window_that_is_not_open_is_refused_and_nothing_is_done() {
     );
     assert!(!session.close_requested && !session.harness().runtime().is_still());
 }
+
+#[test]
+fn each_request_of_a_batch_is_about_its_own_window() {
+    let mut session = session();
+    let batch = json!([
+        {"id": 1, "method": "window", "params": {"window": 1}},
+        {"id": 2, "method": "window"},
+        {"id": 3, "method": "tree", "params": {"window": 1}},
+        [{"id": 4, "method": "window"}],
+    ]);
+    let answer = session.request(&batch.to_string()).expect("an answer");
+    let answers: Vec<Value> = serde_json::from_str(&answer).expect("JSON");
+    let widths: Vec<_> = answers
+        .iter()
+        .map(|answer| answer["result"]["width"].as_u64())
+        .collect();
+    assert_eq!(widths, [Some(200), Some(320), None, None], "{answer}");
+    assert_eq!(answers[2]["result"]["nodes"][0]["key"], "tools");
+    assert_eq!(answers[3]["error"]["code"], zelazo_protocol::INVALID_REQUEST);
+}

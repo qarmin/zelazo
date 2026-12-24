@@ -20,6 +20,7 @@ use crate::{
     wall::WallClock,
 };
 
+mod answer;
 mod capture;
 mod cursor;
 mod events;
@@ -124,9 +125,8 @@ struct Handler<A: App> {
     system_bars_light: Option<bool>,
     failure: Option<ShellError>,
     proxy: EventLoopProxy<ShellEvent>,
-    /// Control requests that arrived while a frame was with the render thread. They are answered after its
-    /// report, so the counters a controller reads never miss a frame that is about to appear.
-    waiting: VecDeque<(String, Answer)>,
+    /// Control requests not answered yet, in the order they came.
+    waiting: VecDeque<answer::Waiting>,
     /// `window` requests answered later: after the main window's next frame, or once a node was pointed at.
     parked: Vec<parked::Parked>,
     /// The pixel buffer of the last CPU frame, to be filled again.
@@ -231,36 +231,6 @@ impl<A: App> Handler<A> {
         if let Some(theme) = gfx.window.theme() {
             let scheme = crate::preferences::scheme_of(theme);
             self.session.harness_mut().set_system_scheme(Some(scheme));
-        }
-    }
-
-    fn answer(&mut self, line: &str, answer: &Answer) {
-        let overlay = self.session.debug_overlay();
-        // A request may move the application's clock (`hold`, `wait`, `clock`, a flick): the timers it passes come due
-        // even while a window owes a frame, and the window's clock goes on from there instead of back.
-        let held = self.session.release_timer_holds();
-        let of_window = capture::asked(line);
-        if of_window {
-            let overlay = self.session.overlay_list(Some(&[])).unwrap_or_default();
-            let drawn = self.capture(overlay);
-            self.session.set_window_frame(Some(drawn));
-        }
-        let reply = self.session.request(line);
-        if of_window {
-            self.session.set_window_frame(None);
-        }
-        self.resize_as_asked();
-        self.minimize_as_asked();
-        self.fullscreen_as_asked();
-        self.session.hold_timers_again(&held);
-        self.clock.set_frozen(self.session.clock_frozen());
-        self.clock.catch_up(self.session.harness().clock().now_ms());
-        self.stale |= overlay != self.session.debug_overlay();
-        // After `stale`, so a request that only changes the overlay waits for the frame that shows it. The controller
-        // may have hung up while its request waited; then nobody reads the answer.
-        let parked = parked::asked(line).is_some_and(|asked| self.park(answer, asked));
-        if !parked {
-            drop(answer.send(reply));
         }
     }
 }

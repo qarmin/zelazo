@@ -9,7 +9,7 @@ use zelazo_scene::{Assets, DisplayList};
 use zelazo_test::{Harness, Registry, TreeDump};
 
 use crate::{
-    rpc::{INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success},
+    rpc::{INVALID_REQUEST, METHOD_NOT_FOUND, RpcError, answer_requests, failure, parse_line, success},
     schema::{
         ClockParams, ClockResult, HelloResult, LogEntryDto, LogParams, Method, PROTOCOL_FORMAT, ReplayParams,
         WINDOW_METHOD,
@@ -99,24 +99,15 @@ impl<A: App> Server<A> {
 
     /// One JSON-RPC message in, the response out. `None` for notifications, which get no answer.
     pub fn handle_line(&mut self, line: &str) -> Option<String> {
-        let response = match serde_json::from_str::<Value>(line) {
-            Err(error) => Some(failure(
-                &Value::Null,
-                &RpcError::new(PARSE_ERROR, format!("invalid JSON: {error}")),
-            )),
-            Ok(Value::Array(batch)) if batch.is_empty() => {
-                Some(failure(&Value::Null, &RpcError::new(INVALID_REQUEST, "an empty batch")))
-            }
-            Ok(Value::Array(batch)) => {
-                let answers: Vec<Value> = batch.iter().filter_map(|request| self.handle_value(request)).collect();
-                (!answers.is_empty()).then_some(Value::Array(answers))
-            }
-            Ok(request) => self.handle_value(&request),
+        let response = match parse_line(line) {
+            Ok(message) => answer_requests(&message, |request| self.handle_request(request)),
+            Err(refused) => Some(refused),
         };
         response.map(|value| value.to_string())
     }
 
-    fn handle_value(&mut self, request: &Value) -> Option<Value> {
+    /// Answers one request of a line; `None` for a notification.
+    pub fn handle_request(&mut self, request: &Value) -> Option<Value> {
         let id = request.get("id").cloned();
         let method = request.get("method").and_then(Value::as_str);
         let (Some(method), true) = (method, request.is_object()) else {
