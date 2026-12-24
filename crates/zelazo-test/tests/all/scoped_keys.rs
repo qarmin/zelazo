@@ -62,6 +62,8 @@ struct Panes {
     right: Pane,
 }
 
+const SIZES: [&str; 3] = ["Small", "Medium", "Large"];
+
 impl Panes {
     fn new(keys: Keys) -> Self {
         let pane = Pane {
@@ -105,15 +107,9 @@ impl Panes {
                 text_input(cx, &k("filter"), "Filter", pane.filter.clone())
                     .build()
                     .on_input(move |text| Msg::Filter(side, text)),
-                dropdown(
-                    cx,
-                    &k("size"),
-                    "Size",
-                    &["Small", "Medium", "Large"].map(String::from),
-                    pane.size,
-                    160.0,
-                    move |input| Msg::Size(side, input),
-                ),
+                dropdown(cx, &k("size"), "Size", &SIZES, &pane.size, 160.0, move |input| {
+                    Msg::Size(side, input)
+                }),
                 range_slider(cx, &k("price"), "Price", &pane.price, 0.0..=100.0)
                     .thumb_names("From", "To")
                     .build(move |input| Msg::Price(side, input)),
@@ -137,7 +133,7 @@ impl App for Panes {
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Filter(side, text) => self.at(side).filter = text,
-            Msg::Size(side, input) => drop(self.at(side).size.apply(input)),
+            Msg::Size(side, input) => drop(self.at(side).size.apply(input, &SIZES)),
             Msg::Price(side, input) => drop(self.at(side).price.apply(input)),
             Msg::Press(side) => self.at(side).presses += 1,
             Msg::Down(side) => self.at(side).down += 1,

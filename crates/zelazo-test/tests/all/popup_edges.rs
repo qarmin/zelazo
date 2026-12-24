@@ -17,6 +17,8 @@ enum Msg {
     Other,
 }
 
+const OPTIONS: [&str; 3] = ["One", "Two", "Three"];
+
 struct Page {
     direction: WritingDirection,
     menu: MenuButtonState,
@@ -31,7 +33,7 @@ impl App for Page {
         match msg {
             Msg::Menu(input) => drop(self.menu.apply(input)),
             Msg::Color(input) => drop(self.color.apply(input)),
-            Msg::Pick(input) => drop(self.pick.apply(input)),
+            Msg::Pick(input) => drop(self.pick.apply(input, &OPTIONS)),
             Msg::Other => {}
         }
         Task::none()
@@ -42,8 +44,7 @@ impl App for Page {
             let items = ["Save", "Save under another name in the same folder", "Print"];
             let menu = menu_button(cx, "menu", "File", items, self.menu).on_input(Msg::Menu);
             let color = color_button(cx, "color", "Color", &self.color, Msg::Color);
-            let options = ["One", "Two", "Three"].map(str::to_owned);
-            let pick = dropdown(cx, "pick", "Pick", &options, self.pick, 160.0, Msg::Pick);
+            let pick = dropdown(cx, "pick", "Pick", &OPTIONS, &self.pick, 160.0, Msg::Pick);
             let hinted = button(cx, "hinted", "Go").on_press(Msg::Other);
             let hinted = with_tooltip(cx, "hint", hinted, "Goes to the page that was open before this one");
             let ends = button(cx, "last", "Last").on_press(Msg::Other);

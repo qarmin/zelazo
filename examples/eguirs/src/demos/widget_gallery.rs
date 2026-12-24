@@ -84,7 +84,7 @@ impl State {
                 self.choice.selected = Some(index);
             }
             Msg::Choice(input) => {
-                if let Some(index) = self.choice.apply(input) {
+                if let Some(index) = self.choice.apply(input, &CHOICES) {
                     self.radio = index;
                 }
             }
@@ -102,7 +102,6 @@ impl State {
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let enabled = self.enabled;
-        let choices = CHOICES.map(String::from);
         let rows: Vec<(&str, Element<Msg>)> = vec![
             ("Label", label("wg-label-text", "Welcome to the widget gallery!")),
             (
@@ -143,8 +142,8 @@ impl State {
                     cx,
                     "wg-combo",
                     "Take your pick",
-                    &choices,
-                    self.choice,
+                    &CHOICES,
+                    &self.choice,
                     160.0,
                     Msg::Choice,
                 ),

@@ -6,7 +6,7 @@ use zelazo_widgets::{BadgeKind, badge, column, drag_picture, group_box, muted, r
 
 use crate::{Msg, marks_page::MarkMsg};
 
-const FRUIT: [&str; 4] = ["Apple", "Pear", "Plum", "Cherry"];
+pub(crate) const FRUIT: [&str; 4] = ["Apple", "Pear", "Plum", "Cherry"];
 const NAMES: [&str; 2] = ["Morning", "Evening"];
 const WIDTH: f32 = 220.0;
 const HEIGHT: f32 = 92.0;

@@ -184,13 +184,20 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
             .build()
             .on_input(|_| Msg::Shown),
         Control::Dropdown => {
-            let options = ["Small", "Medium", "Large"].map(String::from);
             let chosen = DropdownState {
-                open: false,
                 selected: Some(1),
                 disabled,
+                ..DropdownState::default()
             };
-            dropdown(cx, key, "Size", &options, chosen, CELL_WIDTH - 8.0, |_| Msg::Shown)
+            dropdown(
+                cx,
+                key,
+                "Size",
+                &["Small", "Medium", "Large"],
+                &chosen,
+                CELL_WIDTH - 8.0,
+                |_| Msg::Shown,
+            )
         }
         Control::Combo => combo_box(
             cx,

@@ -7,9 +7,9 @@ use zelazo_ir::WindowId;
 use zelazo_shell::access::{NumberStep, node_id, set_value, step, tree_update};
 use zelazo_test::Harness;
 use zelazo_widgets::{
-    ComboInput, ComboOptions, ComboState, ElementExt, MenuItem, NumberInput, NumberSpec, NumberState, SpinBoxState,
-    SpinInput, button, checkbox, column, combo_box, context_menu, drag_value, slider, spin_box, text_input,
-    with_tooltip,
+    ComboInput, ComboOptions, ComboState, DropdownInput, DropdownState, ElementExt, MenuItem, NumberInput, NumberSpec,
+    NumberState, SpinBoxState, SpinInput, button, checkbox, column, combo_box, context_menu, drag_value, dropdown,
+    slider, spin_box, text_input, with_tooltip,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -298,6 +298,45 @@ fn a_combo_box_says_whether_its_list_is_open_and_which_option_the_arrows_marked(
     let open = field(&mut h);
     assert_eq!(open.is_expanded(), Some(true));
     assert_eq!(open.active_descendant(), Some(node_id(&"city-option-1".into())));
+}
+
+struct Size(DropdownState);
+
+const SIZES: [&str; 3] = ["Small", "Medium", "Large"];
+
+impl App for Size {
+    type Msg = DropdownInput;
+
+    fn update(&mut self, input: DropdownInput) -> Task<DropdownInput> {
+        self.0.apply(input, &SIZES);
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<DropdownInput> {
+        dropdown(cx, "size", "Size", &SIZES, &self.0, 160.0, |input| input)
+    }
+}
+
+#[test]
+fn an_open_dropdown_says_which_option_the_keys_are_at() {
+    let mut h = Harness::new(Size(DropdownState {
+        selected: Some(1),
+        ..DropdownState::default()
+    }))
+    .size(300, 200);
+    let at = |h: &mut Harness<Size>| {
+        let (update, _) = tree_update(&h.tree().unwrap(), "Size");
+        let id = node_id(&"size-trigger".into());
+        let trigger = update.nodes.into_iter().find(|(node, _)| *node == id).unwrap().1;
+        (trigger.is_expanded(), trigger.active_descendant())
+    };
+    let option = |index: usize| Some(node_id(&format!("size-option-{index}").as_str().into()));
+    h.focus("size-trigger").unwrap();
+    assert_eq!(at(&mut h), (Some(false), None));
+    h.key(Key::Enter).unwrap();
+    assert_eq!(at(&mut h), (Some(true), option(1)));
+    h.key(Key::Down).unwrap();
+    assert_eq!(at(&mut h), (Some(true), option(2)));
 }
 
 struct Numbers {

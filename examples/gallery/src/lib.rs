@@ -373,7 +373,7 @@ impl App for Gallery {
                     *note = text;
                 }
             }
-            Msg::Fruit(input) => drop(self.fruit.apply(input)),
+            Msg::Fruit(input) => drop(self.fruit.apply(input, &baskets::FRUIT)),
             Msg::Country(input) => drop(self.country.apply(input, &self.countries)),
             Msg::Dock(input) => self.dock.apply(input),
             Msg::Menu(input) => {

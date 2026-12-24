@@ -11,7 +11,7 @@ use zelazo_widgets::{
     with_tooltip,
 };
 
-use crate::{COPIES, Gallery, Msg};
+use crate::{COPIES, Gallery, Msg, baskets::FRUIT};
 
 /// The most characters of the name field.
 const NAME_CHARS: u32 = 40;
@@ -61,15 +61,7 @@ impl Gallery {
                 "choices",
                 Space::Sm,
                 [
-                    dropdown(
-                        cx,
-                        "fruit",
-                        "Fruit",
-                        &["Apple", "Pear", "Plum", "Cherry"].map(String::from),
-                        self.fruit,
-                        200.0,
-                        Msg::Fruit,
-                    ),
+                    dropdown(cx, "fruit", "Fruit", &FRUIT, &self.fruit, 200.0, Msg::Fruit),
                     combo_box(cx, "country", "Country", &self.countries, &self.country)
                         .placeholder("a country")
                         .no_matches("No such country")

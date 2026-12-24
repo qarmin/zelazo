@@ -23,20 +23,19 @@ impl App for Order {
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Size(input) => drop(self.size.apply(input)),
+            Msg::Size(input) => drop(self.size.apply(input, &SIZES)),
             Msg::Other => self.others += 1,
         }
         Task::none()
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let options: Vec<String> = SIZES.map(String::from).to_vec();
         column(
             cx,
             "page",
             Space::Md,
             [
-                dropdown(cx, "size", "Size", &options, self.size, 200.0, Msg::Size),
+                dropdown(cx, "size", "Size", &SIZES, &self.size, 200.0, Msg::Size),
                 label("below", "Text under the dropdown"),
                 button(cx, "other", "Other").on_press(Msg::Other),
             ],
@@ -115,12 +114,11 @@ fn the_list_opens_under_the_trigger_or_over_it_near_the_bottom_of_the_window() {
         type Msg = DropdownInput;
 
         fn update(&mut self, input: DropdownInput) -> Task<DropdownInput> {
-            self.0.apply(input);
+            self.0.apply(input, &SIZES);
             Task::none()
         }
 
         fn view(&self, cx: &ViewCx) -> Element<DropdownInput> {
-            let options: Vec<String> = SIZES.map(String::from).to_vec();
             let room = Element::container("room").layout(zelazo_ir::LayoutStyle {
                 size: zelazo_ir::Size {
                     width: zelazo_ir::Dimension::Auto,
@@ -135,7 +133,7 @@ fn the_list_opens_under_the_trigger_or_over_it_near_the_bottom_of_the_window() {
                 Space::Md,
                 [
                     room,
-                    dropdown(cx, "size", "Size", &options, self.0, 200.0, |input| input),
+                    dropdown(cx, "size", "Size", &SIZES, &self.0, 200.0, |input| input),
                 ],
             )
         }
@@ -168,22 +166,27 @@ fn the_option_under_the_pointer_shows_it() {
 
 #[test]
 fn a_long_list_is_cut_to_the_window_and_scrolls_to_the_option_pressed() {
+    fn long_options() -> Vec<String> {
+        (0..40).map(|index| format!("Option {index}")).collect()
+    }
+
     struct Long(DropdownState);
     impl App for Long {
         type Msg = DropdownInput;
 
         fn update(&mut self, input: DropdownInput) -> Task<DropdownInput> {
-            self.0.apply(input);
+            self.0.apply(input, &long_options());
             Task::none()
         }
 
         fn view(&self, cx: &ViewCx) -> Element<DropdownInput> {
-            let options: Vec<String> = (0..40).map(|index| format!("Option {index}")).collect();
             column(
                 cx,
                 "page",
                 Space::Md,
-                [dropdown(cx, "pick", "Pick", &options, self.0, 200.0, |input| input)],
+                [dropdown(cx, "pick", "Pick", &long_options(), &self.0, 200.0, |input| {
+                    input
+                })],
             )
         }
     }

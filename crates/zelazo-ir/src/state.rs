@@ -116,7 +116,7 @@ pub struct State {
     pub checked: Option<CheckState>,
     #[serde(skip_serializing_if = "is_false")]
     pub selected: bool,
-    /// The item the keys go on from in a table that has the focus itself, when it is not simply the selected one.
+    /// The item the keys go on from in a table or a dropdown that has the focus itself, when it is not simply the selected one.
     #[serde(skip_serializing_if = "is_false")]
     pub current: bool,
     #[serde(skip_serializing_if = "Option::is_none")]

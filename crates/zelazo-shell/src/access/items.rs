@@ -118,18 +118,16 @@ fn inside(dump: &TreeDump, index: usize) -> impl Iterator<Item = &TreeNode> {
 /// the selected row of a table or a tree, the picked day.
 pub(super) fn current(dump: &TreeDump, index: usize) -> Option<&NodeKey> {
     let node = dump.nodes.get(index)?;
-    if is_editable_combo(node) {
-        return inside(dump, node.parent?)
-            .find(|node| node.role == Role::ListItem && node.state.selected)
-            .map(|node| &node.key);
-    }
-    if !matches!(node.role, Role::List | Role::Table | Role::Tree) {
-        return None;
-    }
+    let holder = match node.role {
+        Role::List | Role::Table | Role::Tree => index,
+        Role::ComboBox if node.state.expanded == Some(true) => node.parent?,
+        _ if is_editable_combo(node) => node.parent?,
+        _ => return None,
+    };
     let is_item = |node: &&TreeNode| matches!(node.role, Role::ListItem | Role::Row | Role::Cell | Role::TreeItem);
-    let marked = inside(dump, index).filter(is_item).find(|node| node.state.current);
+    let marked = inside(dump, holder).filter(is_item).find(|node| node.state.current);
     marked
-        .or_else(|| inside(dump, index).filter(is_item).find(|node| node.state.selected))
+        .or_else(|| inside(dump, holder).filter(is_item).find(|node| node.state.selected))
         .map(|node| &node.key)
 }
 

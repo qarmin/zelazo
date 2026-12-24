@@ -81,7 +81,7 @@ fn x(h: &mut Harness<Mirrored>, key: &str) -> f32 {
 }
 
 fn controls(app: &Mirrored, cx: &ViewCx) -> Element<Msg> {
-    let fruits = ["Apple".to_owned(), "Pear".to_owned()];
+    let fruits = ["Apple", "Pear"];
     column(
         cx,
         "page",
@@ -94,7 +94,7 @@ fn controls(app: &Mirrored, cx: &ViewCx) -> Element<Msg> {
                 "fruit",
                 "Fruit",
                 &fruits,
-                DropdownState::default(),
+                &DropdownState::default(),
                 200.0,
                 Msg::Dropdown,
             ),

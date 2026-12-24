@@ -49,15 +49,7 @@ impl App for Controls {
                 spin_box(cx, "spin", "Spin", &spin, 0..=10).build(|_| ()),
                 select_list(cx, "list", "List", ["a", "b"], Some(0)).build(),
                 tabs(cx, "tabs", ["A", "B"], 0).on_select(Element::container("body"), |_| ()),
-                dropdown(
-                    cx,
-                    "size",
-                    "Size",
-                    &["S".to_owned()],
-                    DropdownState::default(),
-                    120.0,
-                    |_| (),
-                ),
+                dropdown(cx, "size", "Size", &["S"], &DropdownState::default(), 120.0, |_| ()),
             ],
         )
     }

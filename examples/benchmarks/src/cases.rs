@@ -217,7 +217,7 @@ pub fn widget(cx: &ViewCx, kind: UiKind, index: usize, label: String, options: &
             &key,
             "choice",
             options,
-            DropdownState {
+            &DropdownState {
                 open: false,
                 selected: Some(index % 3),
                 ..DropdownState::default()

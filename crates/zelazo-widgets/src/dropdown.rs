@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, Key, Space, ViewCx};
+use zelazo_app::{Element, Space, ViewCx};
+use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
     Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Role, Shown, Size, State,
     Value,
-    tokens::{color, elevation, motion, radius},
+    tokens::{color, elevation, motion, radius, typography},
 };
 
 use crate::{
     direction::under,
+    dropdown_state::{DropdownInput, DropdownKeys, DropdownState},
     icons::{Glyph, glyph},
     style::{boxed, token, veiled},
 };
@@ -16,50 +18,20 @@ use crate::{
 const OPTION_HEIGHT: f32 = 28.0;
 const LIST_PADDING: f32 = 4.0;
 const ARROW_GLYPH: f32 = 14.0;
+const SCROLL_BAR_ROOM: f32 = 8.0;
+/// How wide long options make the list of a narrower trigger.
+const MOST_WIDTH: f32 = 420.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DropdownInput {
-    /// The trigger was pressed, or Enter or Space on it: open a closed list, close an open one.
-    Toggle,
-    /// Escape, or a press outside the dropdown.
-    Close,
-    /// An option was pressed, or an arrow key moved to it.
-    Pick(usize),
-}
-
-/// Whether the list is open and which option is chosen, for applications that keep nothing better.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DropdownState {
-    pub open: bool,
-    pub selected: Option<usize>,
-    /// A disabled dropdown looks muted, ignores events and never shows its list.
-    pub disabled: bool,
-}
-
-impl DropdownState {
-    /// Returns the option that was picked, if any; picking closes the list.
-    pub fn apply(&mut self, input: DropdownInput) -> Option<usize> {
-        match input {
-            DropdownInput::Toggle => self.open = !self.open,
-            DropdownInput::Close => self.open = false,
-            DropdownInput::Pick(index) => {
-                self.selected = Some(index);
-                self.open = false;
-                return Some(index);
-            }
-        }
-        None
-    }
-}
-
-/// A chosen option that opens into a list of all of them over the content below. Arrows pick the previous or next
-/// option even while closed, as a native control does; Escape, a press anywhere outside and Tab, which goes on from there, close the list.
+/// A chosen option that opens into a list of all of them over the content below. The arrows, the page keys, Home, End
+/// and letters pick another option while the list is closed, as a native control does. In the open list they only mark
+/// one: Enter, Space and Tab, which goes on from there, pick it, Escape and a press anywhere outside leave the choice as
+/// it was. `on_input` is for [`DropdownState::apply`] with the same options. Without options no list opens.
 pub fn dropdown<Msg: 'static>(
     cx: &ViewCx,
     key: &str,
     name: &str,
-    options: &[String],
-    state: DropdownState,
+    options: &[impl AsRef<str>],
+    state: &DropdownState,
     width: f32,
     on_input: impl Fn(DropdownInput) -> Msg + Send + Sync + 'static,
 ) -> Element<Msg> {
@@ -67,12 +39,13 @@ pub fn dropdown<Msg: 'static>(
     let shown = state
         .selected
         .and_then(|index| options.get(index))
-        .cloned()
-        .unwrap_or_default();
+        .map_or_default(|option| option.as_ref().to_owned());
     let count = options.len();
-    let initials: Vec<Option<char>> = options.iter().map(|option| option.chars().next().map(lower)).collect();
+    let open = state.open && !state.disabled;
+    let listed = open && count > 0;
+    let at = state.at(count);
     let on_key = Arc::clone(&on_input);
-    let selected = state.selected;
+    let keys = DropdownKeys::new(state, count, cx.clock().clone());
     let trigger_style = if state.disabled {
         let mut style = boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM);
         style.foreground = Some(token(color::ON_SURFACE_MUTED));
@@ -83,7 +56,7 @@ pub fn dropdown<Msg: 'static>(
     let trigger = Element::new(NodeKey::joined(key, "-trigger"), Role::ComboBox)
         .named(name.to_owned())
         .state(State {
-            expanded: Some(state.open && !state.disabled),
+            expanded: Some(listed),
             value: Some(Value::Text(shown.clone())),
             disabled: state.disabled,
             ..State::default()
@@ -101,27 +74,13 @@ pub fn dropdown<Msg: 'static>(
         })
         .style(trigger_style)
         .on_press(on_input(DropdownInput::Toggle))
-        .on_key(move |key, modifiers| match key {
-            Key::Enter | Key::Space => Some(on_key(DropdownInput::Toggle)),
-            Key::Escape => Some(on_key(DropdownInput::Close)),
-            Key::Down if count > 0 => Some(on_key(DropdownInput::Pick(
-                selected.map_or(0, |i| (i + 1).min(count - 1)),
-            ))),
-            Key::Up if count > 0 => Some(on_key(DropdownInput::Pick(selected.map_or(0, |i| i.saturating_sub(1))))),
-            Key::Home if count > 0 => Some(on_key(DropdownInput::Pick(0))),
-            Key::End if count > 0 => Some(on_key(DropdownInput::Pick(count - 1))),
-            Key::Char(letter) if !modifiers.ctrl => {
-                next_with_initial(&initials, selected, letter).map(|index| on_key(DropdownInput::Pick(index)))
-            }
-            _ => None,
-        })
+        .on_key(move |key, modifiers| keys.input(key, modifiers).map(|input| on_key(input)))
         .with_children([
-            Element::text(NodeKey::joined(key, "-value"), shown),
+            Element::text(NodeKey::joined(key, "-value"), shown).ellipsis(),
             glyph(&format!("{key}-arrow"), Glyph::ChevronDown, ARROW_GLYPH),
         ]);
-    let open = state.open && !state.disabled;
     let trigger = if open {
-        trigger.on_blur(on_input(DropdownInput::Close))
+        trigger.on_blur(on_input(DropdownInput::Take))
     } else {
         trigger
     };
@@ -136,15 +95,16 @@ pub fn dropdown<Msg: 'static>(
             ..LayoutStyle::default()
         })
         .child(trigger);
-    if open {
+    if listed {
         let (on_list, on_outside) = (Arc::clone(&on_input), on_input);
         let list_key = NodeKey::joined(key, "-list");
         // A list cut to the room the window leaves scrolls; presses and the pointer land on options moved by it.
         let scrolled = cx.scroll(list_key.as_str()).y as f32;
         let touched = touched_option(cx, list_key.as_str(), count, scrolled);
+        let shown_at = reveal(cx, list_key.as_str(), at, count);
         let rows = options.iter().enumerate().map(|(index, option)| {
             let chosen = state.selected == Some(index);
-            let fill = if chosen {
+            let fill = if at == Some(index) {
                 boxed(color::SURFACE_VARIANT, None, radius::SM)
             } else {
                 veiled(cx)
@@ -154,9 +114,10 @@ pub fn dropdown<Msg: 'static>(
                 None => fill,
             };
             Element::new(format!("{key}-option-{index}"), Role::ListItem)
-                .named(option.clone())
+                .named(option.as_ref().to_owned())
                 .state(State {
                     selected: chosen,
+                    current: !chosen && at == Some(index),
                     ..State::default()
                 })
                 .layout(LayoutStyle {
@@ -171,7 +132,7 @@ pub fn dropdown<Msg: 'static>(
                     ..LayoutStyle::default()
                 })
                 .style(fill)
-                .child(Element::text(format!("{key}-option-{index}-label"), option.clone()))
+                .child(Element::text(format!("{key}-option-{index}-label"), option.as_ref().to_owned()).ellipsis())
         });
         let mut list_style = boxed(color::SURFACE, Some(color::BORDER), radius::SM);
         list_style.effects.elevation = Some(token(elevation::HIGH));
@@ -181,7 +142,7 @@ pub fn dropdown<Msg: 'static>(
             .layer(Layer::Popup)
             .layout(LayoutStyle {
                 size: Size {
-                    width: Dimension::Px(width),
+                    width: Dimension::Px(list_width(cx, options, width)),
                     height: Dimension::Auto,
                 },
                 direction: FlexDirection::Column,
@@ -189,6 +150,7 @@ pub fn dropdown<Msg: 'static>(
                 overflow_y: Overflow::Scroll,
                 ..LayoutStyle::default()
             })
+            .scroll_to(at.map_or(0, |at| at as u64 + 1), shown_at)
             // Under the trigger, or over it where the window leaves more room there; a long list is cut to the room.
             .anchored(under(cx, 4.0).fit())
             .style(list_style)
@@ -202,6 +164,35 @@ pub fn dropdown<Msg: 'static>(
         root = root.child(list).on_press_outside(on_outside(DropdownInput::Close));
     }
     root
+}
+
+/// As wide as the trigger, or wider for an option that needs it.
+fn list_width(cx: &ViewCx, options: &[impl AsRef<str>], trigger: f32) -> f32 {
+    let widths = options
+        .iter()
+        .filter_map(|option| cx.text_width(option.as_ref(), typography::BODY));
+    let around = 2.0 * (LIST_PADDING + cx.space(Space::Md)) + SCROLL_BAR_ROOM;
+    // Rounded up, or a fraction of a pixel would cut the longest one.
+    let wanted = (widths.fold(0.0, f32::max) + around).ceil();
+    wanted.min(MOST_WIDTH).max(trigger)
+}
+
+/// The scroll at which the option `at` shows. Of a list that was not laid out yet nobody knows the height: there the
+/// option comes second, so that the one before it shows that the list goes on above.
+fn reveal(cx: &ViewCx, list: &str, at: Option<usize>, count: usize) -> f64 {
+    let row = f64::from(OPTION_HEIGHT);
+    let start = at.unwrap_or_default() as f64 * row;
+    let padding = 2.0 * f64::from(LIST_PADDING);
+    match cx.viewport(list) {
+        Some(size) => ensure_visible(
+            cx.scroll(list).y,
+            start,
+            row + padding,
+            count as f64 * row + padding,
+            f64::from(size.height),
+        ),
+        None => (start - row).max(0.0),
+    }
 }
 
 /// The option under the pointer and whether a press is down on the list: the options do not hear the pointer, the
@@ -220,73 +211,9 @@ fn touched_option(cx: &ViewCx, list: &str, count: usize, scrolled: f32) -> Optio
     Some((index as usize, shown))
 }
 
-fn lower(letter: char) -> char {
-    letter.to_lowercase().next().unwrap_or(letter)
-}
-
-/// Type-ahead, as a native select does: the first option after the chosen one that starts with `letter`, from the top
-/// again past the last.
-fn next_with_initial(initials: &[Option<char>], selected: Option<usize>, letter: char) -> Option<usize> {
-    let letter = lower(letter);
-    let start = selected.map_or(0, |index| index + 1);
-    (0..initials.len())
-        .map(|step| (start + step) % initials.len())
-        .find(|&index| initials.get(index).copied().flatten() == Some(letter))
-}
-
 #[cfg(test)]
 mod tests {
-    use zelazo_app::{EventData, Modifiers};
-
     use super::*;
-
-    #[test]
-    fn a_letter_picks_the_next_option_it_starts_with_and_home_and_end_the_ends() {
-        let cx = ViewCx::default();
-        let options = ["Apple", "Pear", "plum", "Cherry"].map(String::from);
-        let key_on = |selected: Option<usize>, key: Key, ctrl: bool| {
-            let state = DropdownState {
-                selected,
-                ..DropdownState::default()
-            };
-            let built = dropdown(&cx, "d", "Fruit", &options, state, 200.0, |input| input).build();
-            let data = EventData::Key {
-                key,
-                modifiers: Modifiers {
-                    ctrl,
-                    ..Modifiers::NONE
-                },
-            };
-            built
-                .handlers
-                .get(&(NodeKey::new("d-trigger"), zelazo_ir::EventKind::Key))
-                .and_then(|handler| handler.call(&data))
-        };
-        assert_eq!(key_on(Some(0), Key::Char('p'), false), Some(DropdownInput::Pick(1)));
-        assert_eq!(key_on(Some(1), Key::Char('P'), false), Some(DropdownInput::Pick(2)));
-        assert_eq!(
-            key_on(Some(2), Key::Char('p'), false),
-            Some(DropdownInput::Pick(1)),
-            "from the top again"
-        );
-        assert_eq!(key_on(None, Key::Char('c'), false), Some(DropdownInput::Pick(3)));
-        assert_eq!(key_on(Some(0), Key::Char('x'), false), None);
-        assert_eq!(key_on(Some(0), Key::Char('p'), true), None, "Ctrl+P is not type-ahead");
-        assert_eq!(key_on(Some(2), Key::Home, false), Some(DropdownInput::Pick(0)));
-        assert_eq!(key_on(Some(0), Key::End, false), Some(DropdownInput::Pick(3)));
-    }
-
-    #[test]
-    fn toggling_closing_and_picking_keep_the_state_straight() {
-        let mut state = DropdownState::default();
-        state.apply(DropdownInput::Toggle);
-        assert!(state.open);
-        assert_eq!(state.apply(DropdownInput::Pick(2)), Some(2));
-        assert_eq!((state.open, state.selected), (false, Some(2)));
-        state.apply(DropdownInput::Toggle);
-        state.apply(DropdownInput::Close);
-        assert!(!state.open);
-    }
 
     #[test]
     fn a_disabled_dropdown_is_flagged_and_never_shows_its_list() {
@@ -295,9 +222,10 @@ mod tests {
             open: true,
             selected: Some(0),
             disabled: true,
+            ..DropdownState::default()
         };
         let options = ["A", "B"].map(String::from);
-        let built = dropdown(&cx, "d", "D", &options, state, 100.0, |_| 0u8).build();
+        let built = dropdown(&cx, "d", "D", &options, &state, 100.0, |_| 0u8).build();
         let trigger = built.node.find(&NodeKey::new("d-trigger"));
         assert!(trigger.is_some_and(|node| node.state.disabled && node.state.expanded == Some(false)));
         assert!(built.node.find(&NodeKey::new("d-list")).is_none());
