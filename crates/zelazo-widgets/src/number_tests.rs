@@ -158,3 +158,18 @@ fn a_tenth_added_ten_times_is_one() {
     }
     assert_eq!(state.value, 1.0);
 }
+
+#[test]
+fn what_is_no_number_stays_inside_a_range_without_a_start() {
+    let spec = NumberSpec::new(f64::NEG_INFINITY..=-5.0);
+    assert_eq!(spec.fit(f64::NAN), -5.0);
+    let spec = percent().speed(f64::NAN);
+    let mut state = NumberState::new(50.0);
+    let drag = NumberInput::Drag {
+        dx: 6.0,
+        started: true,
+        fine: false,
+    };
+    let moved = state.apply(drag, &spec).unwrap();
+    assert!((50.0..60.0).contains(&moved), "{moved}");
+}

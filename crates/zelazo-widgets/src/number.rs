@@ -63,9 +63,12 @@ impl NumberSpec {
     }
 
     /// What a pixel of a drag adds; by default a step, or less where that would cross the range in under 300 pixels.
+    /// What is no finite number leaves the speed before.
     #[must_use]
     pub fn speed(mut self, per_pixel: f64) -> Self {
-        self.speed = Some(per_pixel);
+        if per_pixel.is_finite() {
+            self.speed = Some(per_pixel);
+        }
         self
     }
 
@@ -112,11 +115,12 @@ impl NumberSpec {
         value.is_finite().then(|| self.fit(value))
     }
 
-    /// `value` inside the range and rounded to the decimals; not a number is the start of the range.
+    /// `value` inside the range and rounded to the decimals; not a number is the start of the range, or
+    /// the value nearest to 0 where it has no start.
     pub fn fit(&self, value: f64) -> f64 {
         let rounded = round_to(value, self.decimals);
         if rounded.is_nan() {
-            return self.origin();
+            return self.clamp(self.origin());
         }
         // A small negative number rounds to -0.0, which would be written and compared as another value than 0.
         self.clamp(rounded) + 0.0
