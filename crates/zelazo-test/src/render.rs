@@ -483,22 +483,15 @@ impl HarnessCore {
             .iter()
             .filter_map(|(key, offset)| {
                 let max = layout.get(key)?.scroll_range();
-                let fit = |value: f64, max: f32| {
-                    if value.is_finite() {
-                        value.clamp(0.0, f64::from(max.max(0.0)))
-                    } else {
-                        0.0
-                    }
-                };
-                let fitted = zelazo_app::ScrollOffset {
-                    x: fit(offset.x, max.width),
-                    y: fit(offset.y, max.height),
-                };
+                let fitted = offset.within(zelazo_app::ScrollOffset {
+                    x: f64::from(max.width),
+                    y: f64::from(max.height),
+                });
                 (fitted != *offset).then(|| (key.clone(), fitted))
             })
             .collect();
         for (key, offset) in clamped {
-            self.runtime.ui_mut().scroll.insert(key, offset);
+            self.runtime.ui_mut().settle_scroll(&key, offset);
         }
     }
 }

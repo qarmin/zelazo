@@ -106,7 +106,9 @@ impl UiStore {
             let mut unseen = last.get(&key).map_or(0.0, |held| held.unseen);
             if by != 0.0 {
                 unseen += by;
-                self.scroll.entry(key.clone()).or_default().y += by;
+                let mut to = self.scroll.get(&key).copied().unwrap_or_default();
+                to.y += by;
+                self.settle_scroll(&key, to);
                 scrolled = true;
             }
             held.insert(key, Held { rows, unseen });

@@ -143,3 +143,47 @@ fn take_every_key_and_press(index: usize, wrap: bool) {
         h.assert_clean();
     }
 }
+
+#[test]
+fn an_editor_that_opens_at_a_place_shows_it_in_the_room_it_gets() {
+    let text = format!("{}\n", "word ".repeat(40)).repeat(60);
+    let caret = 41 * 201 + 150;
+    for (wrap, height) in [(false, None), (true, None), (false, Some(180.0)), (true, Some(180.0))] {
+        let mut editor = Editor::new(&text);
+        editor.set_selections(Selections::single(Selection::caret(caret)));
+        let mut h = Harness::new(Opened { editor, wrap, height }).size(320, 240);
+        h.focus("ed").expect("the editor");
+        let (caret, editor) = (h.rect("ed-caret").expect("a caret"), h.rect("ed").expect("a box"));
+        assert!(
+            caret.y >= editor.y && caret.bottom() <= editor.bottom() && caret.x > editor.x && caret.x < editor.right(),
+            "{caret:?} in {editor:?}, wrap {wrap}, {height:?}"
+        );
+        h.assert_clean();
+    }
+}
+
+struct Opened {
+    editor: Editor,
+    wrap: bool,
+    height: Option<f32>,
+}
+
+impl App for Opened {
+    type Msg = EditorInput;
+
+    fn update(&mut self, input: EditorInput) -> Task<EditorInput> {
+        apply_input(&mut self.editor, input);
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<EditorInput> {
+        let editor = code_editor(cx, "ed", "Opened", &self.editor)
+            .reveal_caret(1)
+            .wrap(self.wrap);
+        match self.height {
+            Some(height) => editor.height(height),
+            None => editor,
+        }
+        .build(|input| input)
+    }
+}

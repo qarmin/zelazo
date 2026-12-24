@@ -106,6 +106,38 @@ fn scroll_to_item_brings_a_far_cell_into_view_and_the_range_follows() {
 }
 
 #[test]
+fn a_grid_that_opens_at_a_cell_shows_it_whatever_the_number_of_columns() {
+    let mut h = Harness::new(Wall {
+        request: 1,
+        target: 5000,
+        ..Wall::default()
+    })
+    .size(430, 300);
+    let rect = h.rect("wall-cell-5000").unwrap();
+    assert!(rect.y >= 0.0 && rect.bottom() <= 300.0, "{rect:?}");
+    let last = h.app().seen.last().cloned().unwrap();
+    assert!(last.contains(&5000), "{last:?}");
+    let mut later = Harness::new(Wall::default()).size(430, 300);
+    later.tree().unwrap();
+    later.send(Msg::Reveal(5000));
+    assert_eq!(rect, later.rect("wall-cell-5000").unwrap(), "the least that shows it");
+}
+
+#[test]
+fn a_new_size_does_not_go_back_to_a_cell_the_user_scrolled_away_from() {
+    let mut h = Harness::new(Wall::default()).size(430, 300);
+    h.tree().unwrap();
+    h.send(Msg::Reveal(5000));
+    h.tree().unwrap();
+    h.scroll("wall", 0.0, -20_000.0).unwrap();
+    let before = cells(&h.tree().unwrap());
+    assert!(!before.contains(&5000));
+    h.resize(430, 280);
+    let after = cells(&h.tree().unwrap());
+    assert_eq!(before.first(), after.first(), "{after:?}");
+}
+
+#[test]
 fn a_last_row_that_is_not_full_keeps_its_cells_in_their_columns() {
     let mut h = Harness::new(Wall {
         missing: COUNT - 6,

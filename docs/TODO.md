@@ -27,7 +27,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 - Accessibility. Verify: the actions that step a number and set a value and what is told of a password field were tested on the AccessKit tree, never with a real screen reader.
 - Items for a screen reader. Verify with a real one: "3 of 10000" in lists, tables, menus and tabs, the row the keys are at in a `table`, a `tree_view` and a `date_picker` (`crates/zelazo-shell/src/access/items.rs`), so far tested on the AccessKit tree only. Missing: a row of a tree tells its depth but not which of its siblings it is (counting them for every row in sight would look at the whole tree), and the cells of a `virtual_grid` have places but the grid keeps no focus of its own, so the cell its keys are at is not told.
 - Found by reading the code before the merge of the first large branch, each small:
-  - `virtual_grid`: `scroll_to_item` before the first layout goes to a wrong place, as the number of columns is not known yet.
   - `floating_windows`: a press on a control inside a lower window does not raise it; the grip of a window cut by its area has a dead part.
   - `resizable`: a resize of the height alone may forget a wanted width larger than the room.
   - The underline of an access key can land on the ellipsis of a shortened label (`crates/zelazo-text/src/decoration.rs`); `W-RENDER-002` is not told for a text made only of glyphs that cannot be drawn (`crates/zelazo-text/src/ink.rs`).

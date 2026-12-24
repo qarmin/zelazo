@@ -4,7 +4,7 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 use zelazo_ir::{FocusPlace, Interaction, Node, NodeKey, Value};
 
-use crate::runtime::ToldInView;
+use crate::{runtime::ToldInView, scroll_request::AppliedScroll};
 
 pub const UI_FORMAT: u32 = 1;
 
@@ -60,7 +60,7 @@ pub struct UiStore {
     pub text: BTreeMap<NodeKey, TextCursor>,
     /// The last scroll request applied per node (see `Element::scroll_to`); not part of the saved format.
     #[serde(skip)]
-    pub scroll_requests: BTreeMap<NodeKey, u64>,
+    pub(crate) scroll_requests: BTreeMap<NodeKey, AppliedScroll>,
     /// How many times the focus went to another node or to none: a change of focus between two frames shows here
     /// even when it came back to the same node. Also counted when the safe area changes while a node has the focus.
     #[serde(skip)]
@@ -145,10 +145,17 @@ impl Default for UiStore {
 
 impl ScrollOffset {
     /// This offset in a node that scrolls no further than `range`.
-    pub(crate) fn within(self, range: Self) -> Self {
+    pub fn within(self, range: Self) -> Self {
+        let fit = |value: f64, end: f64| {
+            if value.is_finite() {
+                value.clamp(0.0, end.max(0.0))
+            } else {
+                0.0
+            }
+        };
         Self {
-            x: self.x.clamp(0.0, range.x.max(0.0)),
-            y: self.y.clamp(0.0, range.y.max(0.0)),
+            x: fit(self.x, range.x),
+            y: fit(self.y, range.y),
         }
     }
 }
