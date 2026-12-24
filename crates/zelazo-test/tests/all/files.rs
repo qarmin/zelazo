@@ -15,6 +15,8 @@ enum Msg {
 
 #[derive(Default)]
 struct Zones {
+    /// The zones answer only files let go over them.
+    only_drops: bool,
     heard: Vec<(&'static str, FileDrop)>,
 }
 
@@ -29,6 +31,7 @@ impl App for Zones {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let only_drops = self.only_drops;
         let zone = |key: &'static str| {
             Element::container(key)
                 .layout(LayoutStyle {
@@ -39,7 +42,10 @@ impl App for Zones {
                     ..LayoutStyle::default()
                 })
                 .child(Element::text(format!("{key}-label"), key))
-                .on_files(move |drop| Some(Msg::Files(key, drop.clone())))
+                .on_files(move |drop| {
+                    let wanted = !only_drops || matches!(drop, FileDrop::Dropped(_));
+                    wanted.then(|| Msg::Files(key, drop.clone()))
+                })
         };
         column(
             cx,
@@ -105,4 +111,18 @@ fn the_zone_under_the_pointer_hears_files_come_move_on_and_land() {
         "nowhere under the pointer: the first zone"
     );
     h.assert_clean();
+}
+
+#[test]
+fn a_zone_may_answer_only_the_files_dropped_on_it() {
+    let app = Zones {
+        only_drops: true,
+        ..Zones::default()
+    };
+    let mut h = Harness::new(app).size(300, 300);
+    let one = paths(&["/tmp/a.txt"]);
+    h.hover_files("first", one.clone()).unwrap();
+    h.hover_files("second", one.clone()).unwrap();
+    h.drop_files("second", one.clone()).unwrap();
+    assert_eq!(h.app().heard, [("second", FileDrop::Dropped(one))]);
 }

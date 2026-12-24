@@ -64,7 +64,8 @@ impl<Msg> Element<Msg> {
     }
 
     /// Another node of the window that [`Element::carries`] dragged over this one or something inside it, let go on it,
-    /// or taken away. Of nested ones the innermost hears it; `None` for what this node does not take.
+    /// or taken away. Of nested ones the innermost hears it; `None` for what this node does not take, which the pointer then shows
+    /// ([`zelazo_ir::Cursor::NotAllowed`]).
     #[must_use]
     pub fn on_drag_over(self, map: impl Fn(&DragOver) -> Option<Msg> + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data| match data {

@@ -11,6 +11,18 @@ impl HarnessCore {
         Ok(msg)
     }
 
+    /// [`HarnessCore::dispatch`] to a node whose handler may want nothing of what comes over it, which is no error;
+    /// whether it took it.
+    pub(crate) fn offer(&mut self, key: &NodeKey, data: &EventData) -> Result<bool, HarnessError> {
+        let sent = self.dispatch(key, data);
+        self.dirty = true;
+        match sent {
+            Ok(_) => Ok(true),
+            Err(HarnessError::Dispatch(DispatchError::Rejected { .. })) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Input an update asked for (`Task::type_text`, `Task::press_key`) goes to the node with the focus the way a
     /// keyboard's does; without such a node, or when it takes no text, it is dropped.
     pub(crate) fn apply_typed(&mut self) -> Result<(), HarnessError> {

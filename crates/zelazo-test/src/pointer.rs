@@ -44,8 +44,12 @@ impl HarnessCore {
     }
 
     /// The pointer's shape at a point of the last frame: the nearest node from there up that chooses a cursor or
-    /// is a text field that can be edited. A node that is held pressed decides instead, wherever the pointer went.
+    /// is a text field that can be edited. A node that is held pressed decides instead, wherever the pointer went, and
+    /// what is carried (`Element::carries`) before that.
     pub fn cursor_at(&self, x: f32, y: f32) -> Cursor {
+        if let Some(cursor) = self.carry_cursor() {
+            return cursor;
+        }
         let chosen = |node: &Node| {
             let edited = matches!(node.role, Role::TextInput | Role::TextArea) && !node.state.disabled;
             node.cursor.or(edited.then_some(Cursor::Text))

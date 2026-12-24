@@ -2,7 +2,7 @@
 //! window is worked on, the window draws its own title bar.
 
 use zelazo_app::{App, DragOver, Element, Space, Task, ViewCx, WindowFrame, WindowSpec};
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, Size, WindowId};
+use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, Overflow, Size, WindowId};
 use zelazo_test::{Harness, HarnessError, Selector};
 use zelazo_widgets::{button, column, drag_picture, label, virtual_list, window_frame};
 
@@ -16,6 +16,8 @@ enum Desk {
     Places,
     /// The second place goes away when the first is told that the drag left it.
     PlacesThatGo,
+    /// The second place wants nothing of what is dragged.
+    PlaceThatRefuses,
     /// The files are the rows of a long list over the places.
     List,
 }
@@ -33,7 +35,7 @@ struct Files {
     told: Vec<(usize, DragOver)>,
 }
 
-fn place(index: usize) -> Element<Msg> {
+fn place(index: usize, refuses: bool) -> Element<Msg> {
     Element::container(format!("place-{index}"))
         .layout(LayoutStyle {
             size: Size {
@@ -43,7 +45,7 @@ fn place(index: usize) -> Element<Msg> {
             shrink: 0.0,
             ..LayoutStyle::default()
         })
-        .on_drag_over(move |drag| Some(Msg::Told(index, drag.clone())))
+        .on_drag_over(move |drag| (!refuses).then(|| Msg::Told(index, drag.clone())))
 }
 
 impl App for Files {
@@ -59,7 +61,9 @@ impl App for Files {
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let gone = self.desk == Desk::PlacesThatGo && self.left_first;
-        let shown = (0..4).filter(|index| !(gone && *index == 1)).map(place);
+        let shown = (0..4)
+            .filter(|index| !(gone && *index == 1))
+            .map(|index| place(index, index == 1 && self.desk == Desk::PlaceThatRefuses));
         let shelf = Element::container("shelf")
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
@@ -137,6 +141,25 @@ fn a_place_that_goes_as_the_drag_comes_to_it_hears_nothing_and_breaks_nothing() 
     h.drag_to(second.0, second.1).unwrap();
     assert_eq!(told(&h), [(0, "over"), (0, "left"), (2, "over")]);
     h.assert_clean();
+}
+
+#[test]
+fn a_place_that_refuses_is_no_error_and_the_pointer_says_so() {
+    let mut h = files(Desk::PlaceThatRefuses);
+    carry_to(&mut h, "place-0").unwrap();
+    assert_eq!(h.cursor(), Cursor::Grabbing);
+    let (x, y) = middle(&mut h, "place-1");
+    h.drag_to(x, y).unwrap();
+    assert_eq!(h.cursor(), Cursor::NotAllowed);
+    h.drag_to(x + 1.0, y).unwrap();
+    assert!(h.rect("picture").unwrap().x > x);
+    h.drag_to(310.0, 5.0).unwrap();
+    assert_eq!(h.cursor(), Cursor::Grabbing, "over nothing that listens");
+    h.drag_to(x, y).unwrap();
+    h.release(Selector::Point(x, y)).unwrap();
+    assert_eq!(told(&h), [(0, "over"), (0, "left")]);
+    assert_eq!(h.cursor(), Cursor::Arrow);
+    h.rect("picture").unwrap_err();
 }
 
 #[test]

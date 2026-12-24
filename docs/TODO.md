@@ -58,7 +58,7 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 Reported by mykrut (its `docs/EXTERNAL_DEPS.md`, where the workarounds are described), each still so in the code of 2026-12-23:
 
 - Verify: carrying by a finger (`Element::carries`) on a real touch screen, where a drag of such a node does not pan the list it is in, and in a real window at all: the harness and the window share the code, only the harness was tried.
-- Dragging to another window of the application (`Element::carries`): only the nodes of the window the drag began in hear it. The cursor does not show whether the node under the pointer takes what is dragged, and a carried node cannot be moved by the keyboard alone.
+- Dragging to another window of the application (`Element::carries`): only the nodes of the window the drag began in hear it. A carried node cannot be moved by the keyboard alone.
 - Verify: `E-RENDER-003` over an area one pixel wide and up to about 220 high when a context menu with its shadow or the rubber band appears or goes away; seen by mykrut's explorer (its screen `grid`, seeds 4, 5 and 7 with 60 steps, zelazo 80569c43), not reproduced here and without a small example.
 
 ## The egui demo port (`examples/eguirs`)

@@ -2,7 +2,7 @@
 //! (`Element::on_drag_over`) hear it come, land and leave.
 
 use zelazo_app::{Carried, DragOver, EventData, Offered};
-use zelazo_ir::{EventKind, NodeKey};
+use zelazo_ir::{Cursor, EventKind, NodeKey};
 use zelazo_layout::Point;
 
 use crate::{error::HarnessError, harness::HarnessCore, pointer::Aim};
@@ -20,6 +20,8 @@ pub(crate) struct Carry {
     scrolls: bool,
     /// The node told last that this is over it.
     over: Option<NodeKey>,
+    /// That node wants nothing of this.
+    refused: bool,
 }
 
 impl HarnessCore {
@@ -36,6 +38,7 @@ impl HarnessCore {
                 moving: false,
                 scrolls: listens.contains(EventKind::DragScroll),
                 over: None,
+                refused: false,
             });
         }
         Ok(())
@@ -49,6 +52,16 @@ impl HarnessCore {
     /// Something is over the window, not only pressed.
     pub(crate) fn carrying(&self) -> bool {
         self.carry.as_ref().is_some_and(|carry| carry.moving)
+    }
+
+    /// The pointer's shape while something is carried: whether the node under it takes that.
+    pub(crate) fn carry_cursor(&self) -> Option<Cursor> {
+        let carry = self.carry.as_ref().filter(|carry| carry.moving)?;
+        Some(if carry.refused {
+            Cursor::NotAllowed
+        } else {
+            Cursor::Grabbing
+        })
     }
 
     pub(crate) fn carry_scrolls(&self) -> bool {
@@ -77,12 +90,15 @@ impl HarnessCore {
             // What was told may have changed the view.
             target = self.carry_target(&from, point);
         }
-        if let Some(target) = &target {
+        let refused = if let Some(target) = &target {
             let offered = self.offered(from, target, point)?;
-            self.dispatch(target, &EventData::DragOver(DragOver::Over(offered)))?;
-        }
+            !self.offer(target, &EventData::DragOver(DragOver::Over(offered)))?
+        } else {
+            false
+        };
         if let Some(carry) = &mut self.carry {
             carry.over = target;
+            carry.refused = refused;
         }
         self.runtime.sync_view();
         Ok(())
@@ -112,7 +128,7 @@ impl HarnessCore {
             && self.runtime.node().find(&target).is_some()
         {
             let offered = self.offered(carry.from, &target, point)?;
-            self.dispatch(&target, &EventData::DragOver(DragOver::Dropped(offered)))?;
+            self.offer(&target, &EventData::DragOver(DragOver::Dropped(offered)))?;
         }
         self.dirty = true;
         Ok(true)
@@ -138,8 +154,7 @@ impl HarnessCore {
         if let Some(before) = before.filter(|before| Some(before) != target)
             && self.runtime.node().find(&before).is_some()
         {
-            self.dispatch(&before, &EventData::DragOver(DragOver::Left))?;
-            self.dirty = true;
+            self.offer(&before, &EventData::DragOver(DragOver::Left))?;
             return Ok(true);
         }
         Ok(false)
