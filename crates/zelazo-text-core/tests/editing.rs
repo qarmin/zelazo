@@ -252,6 +252,20 @@ fn a_drag_after_a_double_click_selects_whole_words_and_keeps_the_clicked_one() {
 }
 
 #[test]
+fn a_word_is_selected_from_both_of_its_ends() {
+    let word_at = |column| {
+        let mut editor = Editor::new("one (two)   x\n  three");
+        editor.select_word_at(zelazo_text_core::Position { line: 0, column });
+        editor.selected_text()
+    };
+    assert_eq!(
+        [word_at(3), word_at(4), word_at(5), word_at(8)],
+        ["one", "(", "two", "two"]
+    );
+    assert_eq!([word_at(9), word_at(10), word_at(13)], [")", "   ", "x"]);
+}
+
+#[test]
 fn a_drag_after_a_triple_click_selects_whole_lines() {
     let at = |line, column| zelazo_text_core::Position { line, column };
     let mut editor = Editor::new("a\nbb\nccc\ndd");

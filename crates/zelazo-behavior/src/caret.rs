@@ -23,24 +23,30 @@ pub fn byte_to_char(text: &str, byte: usize) -> usize {
 }
 
 /// The byte range of the word, the run of spaces or the punctuation around byte offset `byte`: what a double
-/// click selects. At the end of the text it is the run before it.
+/// click selects. Where two of them meet it is the word, else the punctuation: a press on the right half of a word's last
+/// char is nearest to the offset behind it.
 pub fn word_range(text: &str, byte: usize) -> std::ops::Range<usize> {
     let kind = |character: char| {
         if character.is_whitespace() {
             0
         } else if character.is_alphanumeric() || character == '_' {
-            1
-        } else {
             2
+        } else {
+            1
         }
     };
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let Some(last) = chars.len().checked_sub(1) else {
         return 0..0;
     };
-    let pivot = chars.partition_point(|&(start, _)| start < byte).min(last);
-    let wanted = chars.get(pivot).map(|&(_, character)| kind(character));
-    let same = |index: usize| chars.get(index).map(|&(_, character)| kind(character)) == wanted;
+    let at = chars.partition_point(|&(start, _)| start < byte).min(last);
+    let kind_at = |index: usize| chars.get(index).map(|&(_, character)| kind(character));
+    let pivot = at
+        .checked_sub(1)
+        .filter(|&before| kind_at(before) > kind_at(at))
+        .unwrap_or(at);
+    let wanted = kind_at(pivot);
+    let same = |index: usize| kind_at(index) == wanted;
     let mut start = pivot;
     while start > 0 && same(start - 1) {
         start -= 1;
@@ -82,8 +88,17 @@ mod tests {
     fn a_word_range_is_the_run_of_one_kind_around_the_offset() {
         let text = "żółw idzie, wolno";
         let word = |byte: usize| text.get(word_range(text, byte)).unwrap_or_default();
-        assert_eq!((word(0), word(3), word(7), word(9)), ("żółw", "żółw", " ", "idzie"));
-        assert_eq!((word(13), word(99)), (",", "wolno"));
+        assert_eq!(
+            (word(0), word(3), word(9), word(99)),
+            ("żółw", "żółw", "idzie", "wolno")
+        );
+        assert_eq!((word(7), word(8)), ("żółw", "idzie"), "at both ends of a word");
+        assert_eq!(
+            (word(13), word(14)),
+            ("idzie", ","),
+            "a word before a sign, that before a space"
+        );
+        assert_eq!(word_range("a   b", 2), 1..4);
         assert_eq!(word_range("", 3), 0..0);
     }
 

@@ -30,12 +30,22 @@ impl Wrapped {
         self.places.iter().map(|place| place.1).max().unwrap_or(0)
     }
 
+    fn line_at(&self, point: Point) -> u32 {
+        let line = ((point.y - self.top) / self.line_height).floor().max(0.0) as u32;
+        line.min(self.last_line())
+    }
+
+    /// Whether a window point lies right of all the text of its line.
+    pub(crate) fn is_beyond(&self, point: Point) -> bool {
+        let line = self.line_at(point);
+        let on_line = self.places.iter().filter(|place| place.1 == line);
+        let right = on_line.map(|place| place.0).fold(f32::NEG_INFINITY, f32::max);
+        point.x - self.left > right
+    }
+
     /// The byte of the value nearest to a window point.
     pub(crate) fn caret_at(&self, point: Point) -> usize {
-        let line = ((point.y - self.top) / self.line_height).floor().max(0.0) as u32;
-        let index = self
-            .nearest_on(line.min(self.last_line()), point.x - self.left)
-            .unwrap_or(0);
+        let index = self.nearest_on(self.line_at(point), point.x - self.left).unwrap_or(0);
         char_to_byte(&self.value, index)
     }
 }

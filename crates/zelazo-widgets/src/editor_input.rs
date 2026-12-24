@@ -358,8 +358,12 @@ mod tests {
         };
         assert_eq!(word(6), "value_1");
         assert_eq!(word(4), "value_1", "the start of a word belongs to it");
-        assert_eq!(word(3), " ");
-        assert_eq!(word(21), "();");
+        assert_eq!(
+            (word(3), word(21)),
+            ("let".to_owned(), "compute".to_owned()),
+            "and its end"
+        );
+        assert_eq!(word(22), "();");
         assert_eq!(word(99), "();", "past the end is the last run of the line");
         apply_input(&mut editor, EditorInput::SelectLine(at(5)));
         assert_eq!(editor.selected_text(), "let value_1 = compute();\n");

@@ -167,3 +167,22 @@ fn a_double_tap_past_the_end_of_the_text_asks_for_the_touch_menu_too() {
         "no word under the finger, yet a double tap asks for the menu"
     );
 }
+
+#[test]
+fn a_word_is_taken_by_any_part_of_its_last_letter() {
+    let mut ui = harness();
+    let text = ui.rect("field-text").unwrap();
+    let mut found = Vec::new();
+    for step in 1..text.width as u16 {
+        let point = Selector::Point(text.x + f32::from(step), MIDDLE);
+        ui.press_down(point.clone()).unwrap();
+        ui.advance(HOLD_PAUSE);
+        ui.release_at(point, 1).unwrap();
+        found.push(selection(&ui).unwrap());
+        ui.click(Selector::Point(300.0, MIDDLE)).unwrap();
+    }
+    found.dedup();
+    let blank = found.iter().filter(|(from, to)| from == to).count();
+    assert!(found.contains(&(0, 5)) && found.contains(&(6, 11)), "{found:?}");
+    assert_eq!((found.len(), blank), (2, 0), "no gap between the two words: {found:?}");
+}

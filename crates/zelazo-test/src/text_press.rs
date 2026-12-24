@@ -53,7 +53,7 @@ impl HarnessCore {
         Ok(self.text_probe(key, point)?.map(|(value, caret, _)| (value, caret)))
     }
 
-    /// `text_caret_at` and whether the point lies right of the whole text, where no word is.
+    /// `text_caret_at` and whether the point lies right of the text of its line, where no word is.
     fn text_probe(&mut self, key: &NodeKey, point: Point) -> Result<Option<(String, usize, bool)>, HarnessError> {
         let Some(field) = self.runtime.node().find(key) else {
             return Ok(None);
@@ -80,7 +80,7 @@ impl HarnessCore {
             return Ok(None);
         };
         let (caret, beyond) = if let Some(wrapped) = self.wrapped(key)? {
-            (wrapped.caret_at(point), false)
+            (wrapped.caret_at(point), wrapped.is_beyond(point))
         } else {
             let offsets = self.text.with(|engine| engine.caret_offsets(&shown, &typography));
             let beyond = offsets.last().is_some_and(|end| point.x - left > *end);
@@ -137,9 +137,8 @@ impl HarnessCore {
         // point of Android's text fields does.
         let on_word = !beyond
             && value
-                .get(caret..)
-                .and_then(|rest| rest.chars().next())
-                .is_some_and(|c| !c.is_whitespace());
+                .get(word_range(&value, caret))
+                .is_some_and(|word| !word.trim().is_empty());
         let inside = self.runtime.ui().text.get(key).is_some_and(|cursor| {
             cursor.caret != cursor.anchor
                 && (cursor.caret.min(cursor.anchor)..=cursor.caret.max(cursor.anchor)).contains(&caret)

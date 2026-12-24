@@ -41,11 +41,12 @@ pub(crate) fn next_grapheme(buffer: &Buffer, index: usize) -> usize {
     index + first
 }
 
-#[derive(PartialEq, Eq, Clone, Copy)]
+/// In the order in which one of two that meet is taken for the place between them.
+#[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 enum Class {
     Space,
-    Word,
     Other,
+    Word,
 }
 
 pub(crate) fn is_word(character: char) -> bool {
@@ -62,18 +63,22 @@ fn class(character: char) -> Class {
     }
 }
 
-/// The run of chars of one kind (a word, spaces, punctuation) on the line of `index` that holds the char at
-/// `index`, or the one before it at the end of the line; empty on an empty line.
+/// The run of chars of one kind (a word, spaces, punctuation) on the line of `index` that touches `index`; where two of
+/// them meet the word, else the punctuation, as a press on the right half of a word's last char is nearest to the place
+/// behind it. Empty on an empty line.
 pub(crate) fn word_around(buffer: &Buffer, index: usize) -> std::ops::Range<usize> {
     let line = buffer.position(index).line;
     let (line_start, line_end) = (buffer.line_start(line), buffer.line_end(line));
     let index = index.clamp(line_start, line_end);
-    let pivot = if index < line_end {
-        index
-    } else {
-        index.saturating_sub(1)
+    let class_at = |at: usize| {
+        let on_line = (line_start..line_end).contains(&at);
+        on_line.then(|| buffer.char_at(at).map(class)).flatten()
     };
-    let Some(kind) = buffer.char_at(pivot).filter(|_| line_start < line_end).map(class) else {
+    let before = index
+        .checked_sub(1)
+        .filter(|&before| class_at(before) > class_at(index));
+    let pivot = before.unwrap_or(index);
+    let Some(kind) = class_at(pivot) else {
         return index..index;
     };
     let (mut start, mut end) = (pivot, pivot + 1);
