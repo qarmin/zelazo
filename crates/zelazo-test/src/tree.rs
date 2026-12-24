@@ -4,7 +4,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use zelazo_app::UiStore;
+use zelazo_app::{UiStore, ViewBuild};
 use zelazo_behavior::is_focusable;
 use zelazo_ir::{
     Code, Cursor, Diagnostics, EventKind, InputMode, Interaction, Layer, Node, NodeKey, NodePath, Primitive, Role,
@@ -420,6 +420,10 @@ pub struct FrameStats {
     /// Why the frame was drawn.
     #[serde(default)]
     pub causes: FrameCauses,
+    /// How often the view of the window was built since the frame before, and what for; empty for a frame of the same
+    /// view (a caret, a transition, a scroll the view does not read).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<ViewBuild>,
     /// Every video stream the harness was given, by source.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub videos: BTreeMap<String, VideoStreamStats>,

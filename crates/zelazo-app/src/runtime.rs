@@ -142,6 +142,7 @@ pub struct Runtime<A: App> {
     changes: TreeChanges,
     /// Microseconds spent building views since the runtime was made.
     view_us: u64,
+    view_builds: crate::view_builds::ViewBuilds,
     /// Where threads of the application's own send messages (see [`Inbox`]).
     inbox: Inbox<A::Msg>,
     /// What updates asked to be typed into the focused node; whoever turns keys into events (the harness, and
@@ -204,6 +205,7 @@ impl<A: App> Runtime<A> {
             system: theme::SystemTheme::default(),
             changes: TreeChanges::All,
             view_us: 0,
+            view_builds: crate::view_builds::ViewBuilds::default(),
             inbox: Inbox::new(),
             typed: VecDeque::new(),
             pictures: Vec::new(),

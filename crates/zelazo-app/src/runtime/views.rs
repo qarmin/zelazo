@@ -11,10 +11,14 @@ use crate::{
     far_start::StartAxis,
     log::Source,
     ui::UiStore,
+    view_builds::{BuildCause, ViewBuild},
 };
 
 /// How often telling the application the rows in view may change them again within one rebuild.
 const MAX_VISIBLE_ROUNDS: usize = 8;
+
+/// How often a view may be built in a row for what it asked of the framework.
+const MAX_BUILDS: usize = 3;
 
 /// What telling the application the rows in view did.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,10 +86,11 @@ impl<A: App> Runtime<A> {
         for key in &resized {
             self.ui.scroll_requests.remove(key);
         }
-        if !resized.is_empty() {
-            self.rebuild();
-        }
-        !resized.is_empty()
+        let Some(first) = resized.into_iter().next() else {
+            return false;
+        };
+        self.rebuild_for(BuildCause::Size, Some(first));
+        true
     }
 
     /// The video streams whose picture size a view read (`ViewCx::picture_size`): the shell tells only theirs.
@@ -98,7 +103,7 @@ impl<A: App> Runtime<A> {
     pub fn set_picture_sizes(&mut self, sizes: std::collections::BTreeMap<String, (u32, u32)>) -> bool {
         let changed = self.cx.set_picture_sizes(sizes);
         if changed {
-            self.rebuild();
+            self.rebuild_for(BuildCause::Picture, None);
         }
         changed
     }
@@ -108,10 +113,10 @@ impl<A: App> Runtime<A> {
     pub fn sync_view(&mut self) -> bool {
         let stale = self.cx.focus_is_stale(&self.ui);
         if stale {
-            self.rebuild();
+            self.rebuild_for(BuildCause::Focus, self.ui.focus.clone());
             // A field that came up in this build got its caret or selection after it.
             if self.cx.focus_is_stale(&self.ui) {
-                self.rebuild();
+                self.rebuild_for(BuildCause::Focus, self.ui.focus.clone());
             }
         }
         stale
@@ -120,6 +125,17 @@ impl<A: App> Runtime<A> {
     /// Builds the view again from the current state, theme and scroll offsets.
     pub fn refresh(&mut self) {
         self.rebuild();
+    }
+
+    /// [`Runtime::refresh`] by whoever changed something of the node with this key that the view reads.
+    pub fn rebuild_for(&mut self, cause: BuildCause, key: Option<NodeKey>) {
+        self.view_builds.next_is_for(cause, key);
+        self.rebuild();
+    }
+
+    /// What the view of the active window was built for since this was last asked.
+    pub fn take_view_builds(&mut self) -> Vec<ViewBuild> {
+        self.view_builds.take()
     }
 
     /// The application's code changed under it (a hot patch): every view is built anew, remembered subtrees too.
@@ -150,7 +166,7 @@ impl<A: App> Runtime<A> {
                     self.keep_view();
                     break;
                 }
-                Told::Changed => {}
+                Told::Changed => self.view_builds.next_is_for(BuildCause::Visible, None),
             }
         }
     }
@@ -230,6 +246,7 @@ impl<A: App> Runtime<A> {
     fn rebuild_once(&mut self) {
         if self.views.deferred {
             self.views.stale = true;
+            self.view_builds.forget_next();
             return;
         }
         if let Some(kept) = &mut self.kept_check {
@@ -241,6 +258,7 @@ impl<A: App> Runtime<A> {
         self.build_views();
         self.build_other_windows();
         if self.nest_new_palettes() {
+            self.view_builds.next_is_for(BuildCause::Palette, None);
             self.build_views();
             self.build_other_windows();
         }
@@ -258,12 +276,15 @@ impl<A: App> Runtime<A> {
     /// that second build carry the same numbers, so it settles after one extra build. One for the place the node is at
     /// already (a caret that is in sight, with every letter typed) costs none.
     pub(super) fn build_views(&mut self) {
-        for _ in 0..3 {
+        for round in 1..=MAX_BUILDS {
             self.cx = self.cx.with_ui(&self.ui, &self.clock);
             let field = self.focus_field();
             self.cx.set_focus_field(field);
             self.cx.begin_view(std::mem::replace(&mut self.built, Built::hollow()));
             let mut built = self.view_of_active().build();
+            if !self.windows.building_all {
+                self.view_builds.made();
+            }
             if let Some(place) = self.ui.focus_place()
                 && let Some(place) = self.cx.place_of_gone(place.key(), &built.node)
             {
@@ -278,8 +299,15 @@ impl<A: App> Runtime<A> {
             let field_moved = self.cx.reads_focus() && self.focus_field() != field;
             let sent = self.ui.scroll_places_asked(self.cx.take_places_asked());
             let held = self.ui.rows_asked(self.cx.take_rows_asked());
-            if !self.apply_scroll_requests() && !sent && !held && !field_moved {
-                break;
+            let again = match self.apply_scroll_requests() {
+                Some(moved) => (BuildCause::Scroll, Some(moved)),
+                None if sent => (BuildCause::ScrollPlace, None),
+                None if held => (BuildCause::KeptRows, None),
+                None if field_moved => (BuildCause::Field, self.ui.focus.clone()),
+                None => break,
+            };
+            if round < MAX_BUILDS && !self.windows.building_all {
+                self.view_builds.next_is_for(again.0, again.1);
             }
         }
         self.wake_at = self.cx.take_wake();
@@ -339,7 +367,7 @@ impl<A: App> Runtime<A> {
         focus_field(&self.ui, &self.built.node)
     }
 
-    fn apply_scroll_requests(&mut self) -> bool {
+    fn apply_scroll_requests(&mut self) -> Option<NodeKey> {
         apply_scroll_requests(&mut self.ui, &self.built.scroll_requests)
     }
 }
@@ -395,9 +423,12 @@ fn focus_field(ui: &UiStore, root: &zelazo_ir::Node) -> Option<FocusField> {
     })
 }
 
-/// Moves the offsets a view's new scroll requests ask for; whether one moved.
-fn apply_scroll_requests(ui: &mut UiStore, requests: &std::collections::BTreeMap<NodeKey, ScrollRequest>) -> bool {
-    let mut moved = false;
+/// Moves the offsets a view's new scroll requests ask for; the first node that moved.
+fn apply_scroll_requests(
+    ui: &mut UiStore,
+    requests: &std::collections::BTreeMap<NodeKey, ScrollRequest>,
+) -> Option<NodeKey> {
+    let mut moved = None;
     for (key, wanted) in requests {
         if ui.scroll_requests.get(key) != Some(&wanted.request) {
             ui.scroll_requests.insert(key.clone(), wanted.request);
@@ -408,7 +439,9 @@ fn apply_scroll_requests(ui: &mut UiStore, requests: &std::collections::BTreeMap
                 offset.x = x;
                 ui.far_starts.sent_to(key, StartAxis::Across);
             }
-            moved |= *offset != before;
+            if *offset != before {
+                moved.get_or_insert_with(|| key.clone());
+            }
             ui.far_starts.sent_to(key, StartAxis::Down);
         }
     }

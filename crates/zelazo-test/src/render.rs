@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use zelazo_app::{LaidReads, LaidSizes};
+use zelazo_app::{BuildCause, LaidReads, LaidSizes};
 use zelazo_ir::{Code, Diagnostic, Diagnostics, NodeKey, Size, TreeChanges};
 use zelazo_layout::{Layout, layout_frame, layout_window_scrolled};
 use zelazo_raster_cpu::{Frame, RenderStats, ShapedInk};
@@ -174,9 +174,7 @@ impl HarnessCore {
                 place_rounds += 1;
                 drop((layout, laid.sources));
                 self.runtime.ui_mut().settle_places(&ranges);
-                if steps.iter().any(|(key, _)| self.runtime.view_reads_scroll_of(key)) {
-                    self.runtime.refresh();
-                }
+                self.rebuild_if_read(steps.iter().map(|(key, _)| key));
                 continue;
             }
             let starts = far_starts(&layout, self.runtime.ui());
@@ -185,9 +183,7 @@ impl HarnessCore {
                 start_rounds += 1;
                 drop((layout, laid.sources));
                 self.hold_far_starts(&starts);
-                if unheld.iter().any(|key| self.runtime.view_reads_scroll_of(key)) {
-                    self.runtime.refresh();
-                }
+                self.rebuild_if_read(&unheld);
                 continue;
             }
             let ends = kept_ends(&layout, self.runtime.ui());
@@ -196,9 +192,11 @@ impl HarnessCore {
                 end_rounds += 1;
                 drop((layout, laid.sources));
                 self.runtime.ui_mut().settle_ends(&ends);
-                let reads = |key| self.runtime.view_reads_scroll_of(key);
-                if unsettled.told_otherwise || unsettled.moved.iter().any(reads) {
-                    self.runtime.refresh();
+                if unsettled.told_otherwise {
+                    let moved = unsettled.moved.first().cloned();
+                    self.runtime.rebuild_for(BuildCause::Scroll, moved);
+                } else {
+                    self.rebuild_if_read(&unsettled.moved);
                 }
                 continue;
             }
@@ -207,7 +205,7 @@ impl HarnessCore {
                     drop((layout, laid.sources));
                     self.ground(&key);
                     self.runtime.ui_mut().scroll.insert(key.clone(), offset);
-                    self.runtime.refresh();
+                    self.rebuild_if_read([&key]);
                     revealed.push((key, offset));
                     continue;
                 }
@@ -224,7 +222,7 @@ impl HarnessCore {
                 let ui = self.runtime.ui_mut();
                 ui.reveals.clear();
                 ui.scroll.extend(steps.iter().cloned());
-                self.runtime.refresh();
+                self.rebuild_if_read(steps.iter().map(|(key, _)| key));
                 revealed.extend(steps);
                 continue;
             }
@@ -238,7 +236,7 @@ impl HarnessCore {
                 panned += 1;
                 drop((layout, laid.sources));
                 self.runtime.ui_mut().keyboard_pan = pan;
-                self.runtime.refresh();
+                self.runtime.rebuild_for(BuildCause::Keyboard, None);
                 continue;
             }
             break (layout, laid.sources, viewports);
@@ -419,6 +417,7 @@ impl HarnessCore {
         stages.raster_us = clock.lap();
         self.stages = stages;
         let mut stats = frame_stats(&layout, changes.as_ref(), &draw_stats, (self.width, self.height));
+        stats.views = self.runtime.take_view_builds();
         stats.kept = Kept {
             changed_nodes: match &self.memory.unpainted {
                 TreeChanges::None => 0,

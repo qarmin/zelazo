@@ -1,6 +1,6 @@
 //! The wheel over a node and what scrolls by it.
 
-use zelazo_app::{EventData, Modifiers, ScrollOffset, Wheel};
+use zelazo_app::{BuildCause, EventData, Modifiers, ScrollOffset, Wheel};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
@@ -270,12 +270,18 @@ impl HarnessCore {
         )
     }
 
+    /// Builds the view again when it reads where one of the nodes, whose offsets changed, is scrolled to.
+    pub(crate) fn rebuild_if_read<'a>(&mut self, moved: impl IntoIterator<Item = &'a NodeKey>) {
+        let read = moved.into_iter().find(|key| self.runtime.view_reads_scroll_of(key));
+        if let Some(key) = read {
+            self.runtime.rebuild_for(BuildCause::Scroll, Some(key.clone()));
+        }
+    }
+
     pub(crate) fn scroll_to(&mut self, key: &NodeKey, x: f64, y: f64) -> Result<(), HarnessError> {
         let ui = self.runtime.ui_mut();
         ui.scroll.insert(key.clone(), ScrollOffset { x, y });
-        if self.runtime.view_reads_scroll_of(key) {
-            self.runtime.refresh();
-        }
+        self.rebuild_if_read([key]);
         self.dirty.add(Reason::Scroll);
         if self.runtime.handles(key, EventKind::Scroll) {
             self.dispatch(key, &EventData::Scroll { x, y })?;

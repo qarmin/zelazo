@@ -16,6 +16,7 @@ use crate::{
     recent::RecentMessage,
     task::{Typed, WindowPicture},
     ui::UiStore,
+    view_builds::{BuildCause, ViewBuild},
 };
 
 /// A message of the application whose type the driver does not know; it holds the application's `App::Msg`.
@@ -39,6 +40,8 @@ pub trait Driven {
     fn wants_window_picture(&self) -> bool;
     fn give_window_picture(&mut self, picture: &WindowPicture) -> usize;
     fn refresh(&mut self);
+    fn rebuild_for(&mut self, cause: BuildCause, key: Option<NodeKey>);
+    fn take_view_builds(&mut self) -> Vec<ViewBuild>;
     fn code_changed(&mut self);
     fn windows(&self) -> Vec<WindowId>;
     fn active_window(&self) -> WindowId;
@@ -225,6 +228,14 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_picture_sizes(&mut self, sizes: std::collections::BTreeMap<String, (u32, u32)>) -> bool {
         Self::set_picture_sizes(self, sizes)
+    }
+
+    fn rebuild_for(&mut self, cause: BuildCause, key: Option<NodeKey>) {
+        Self::rebuild_for(self, cause, key);
+    }
+
+    fn take_view_builds(&mut self) -> Vec<ViewBuild> {
+        Self::take_view_builds(self)
     }
 
     fn view_us(&self) -> u64 {

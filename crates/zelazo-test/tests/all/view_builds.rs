@@ -1,9 +1,10 @@
-//! A field asks with every letter for its caret to be in sight (`Element::scroll_to_point`): where it is already, the
-//! view is not built a second time for it.
+//! What the views of a frame were built for (`FrameStats::views`). A field asks with every letter for its caret to be in
+//! sight (`Element::scroll_to_point`): where it is already, the view is not built a second time for it.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
+use zelazo_app::{App, BuildCause, Element, Key, Modifiers, Space, Task, ViewBuild, ViewCx};
+use zelazo_ir::NodeKey;
 use zelazo_test::Harness;
 use zelazo_text_core::Editor;
 use zelazo_widgets::{EditorInput, ElementExt, apply_input, code_editor, column, text_area};
@@ -62,12 +63,24 @@ fn offset(h: &Harness<Page>, key: &str) -> f64 {
     h.runtime().ui().scroll.get(&key.into()).map_or(0.0, |at| at.y)
 }
 
-fn builds_of(h: &mut Harness<Page>, act: impl FnOnce(&mut Harness<Page>)) -> usize {
+fn built(cause: BuildCause, key: Option<&str>) -> ViewBuild {
+    ViewBuild {
+        cause,
+        key: key.map(NodeKey::new),
+        count: 1,
+    }
+}
+
+/// What the views since the last frame were built for, checked against the application's own count of them.
+fn builds_of(h: &mut Harness<Page>, act: impl FnOnce(&mut Harness<Page>)) -> Vec<ViewBuild> {
     h.frame().expect("a frame");
     let before = h.app().builds.load(Ordering::Relaxed);
     act(h);
-    h.frame().expect("a frame");
-    h.app().builds.load(Ordering::Relaxed) - before
+    let views = h.stats().expect("a frame").views;
+    let built = h.app().builds.load(Ordering::Relaxed) - before;
+    let told: u64 = views.iter().map(|build| build.count).sum();
+    assert_eq!(built as u64, told, "{views:?}");
+    views
 }
 
 #[test]
@@ -80,23 +93,40 @@ fn a_letter_typed_in_sight_builds_the_view_once() {
         h.frame().unwrap();
         let at = offset(&h, key);
         assert!(at > 0.0, "{key} shows its end");
-        assert_eq!(builds_of(&mut h, |h| h.type_text(key, "b").unwrap()), 1, "{key}");
+        let views = builds_of(&mut h, |h| h.type_text(key, "b").unwrap());
+        assert_eq!(views, [built(BuildCause::State, None)], "{key}");
         assert_eq!(offset(&h, key), at);
         h.assert_clean();
     }
 }
 
 #[test]
-fn a_caret_out_of_sight_is_still_brought_into_it() {
+fn a_caret_out_of_sight_is_brought_into_it_by_a_second_view() {
     for key in ["note", "code"] {
         let mut h = page();
         h.focus(key).unwrap();
         h.press_key(Key::Home, Modifiers::CTRL).unwrap();
         h.scroll(key, 0.0, 300.0).unwrap();
         assert!(offset(&h, key) > 100.0, "{key}");
-        h.type_text(key, "b").unwrap();
-        h.frame().unwrap();
+        let views = builds_of(&mut h, |h| h.type_text(key, "b").unwrap());
+        assert_eq!(
+            views,
+            [built(BuildCause::State, None), built(BuildCause::Scroll, Some(key))]
+        );
         assert!(offset(&h, key) < 1.0, "{key} went back to its first line");
         h.assert_clean();
     }
+}
+
+#[test]
+fn a_frame_of_the_same_view_names_no_build_and_a_new_size_the_node_that_has_it() {
+    let mut h = page();
+    let unchanged = builds_of(&mut h, |h| {
+        h.advance(16);
+    });
+    assert_eq!(unchanged, []);
+    h.resize(500, 400);
+    let views = h.stats().unwrap().views;
+    let sizes: Vec<_> = views.iter().filter(|build| build.cause == BuildCause::Size).collect();
+    assert_eq!(sizes, [&built(BuildCause::Size, Some("code"))], "{views:?}");
 }

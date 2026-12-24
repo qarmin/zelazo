@@ -43,6 +43,7 @@ pub(crate) fn frame_stats(
         window: None,
         kept: Kept::default(),
         causes: FrameCauses::default(),
+        views: Vec::new(),
         videos: BTreeMap::new(),
         video_device: None,
     }
