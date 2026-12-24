@@ -48,7 +48,13 @@ impl HarnessCore {
             .map(|placed| (placed, placed.scroll_range()))
             .filter(|(_, range)| range.width > 0.0 || range.height > 0.0)
             .filter(|(placed, _)| !panned_only || crate::pan::scroll_pan(self.runtime.node(), placed).is_some())
-            .map(|(placed, range)| (placed.key.clone(), (range.width, range.height), placed.bar_at_left))
+            .map(|(placed, range)| {
+                (
+                    placed.key.clone(),
+                    (range.width, range.height),
+                    placed.bar_at_left || placed.lead.width > 0.0,
+                )
+            })
             .collect();
         for (key, max, _) in &candidates {
             if self.scroll_if_moves(key, (dx, dy), *max)? {

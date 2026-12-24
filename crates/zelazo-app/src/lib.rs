@@ -7,6 +7,7 @@ mod element;
 mod ends;
 mod event;
 mod executor;
+mod far_start;
 mod file_drag;
 mod handlers;
 mod hot;
@@ -19,7 +20,6 @@ mod runtime;
 #[cfg(feature = "mock")]
 mod scenario;
 mod task;
-mod text_start;
 mod timer;
 mod ui;
 mod web_url;
@@ -39,6 +39,7 @@ pub use event::{
     Hold, Key, Modifiers, Offered, Pinch, PointerButton, PointerPress, Slide, role_accepts,
 };
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
+pub use far_start::{FarStart, StartAxis};
 pub use file_drag::{DragAction, DragFinish, DragOutcome, FileDrag};
 pub use handlers::Handlers;
 pub use inbox::{Inbox, Sender};

@@ -1,7 +1,7 @@
 //! A scrolling node with `Element::reveals_focus` scrolls to a node in it that just got the keyboard focus while
 //! hidden: a page above an on-screen keyboard brings the field out from under the keyboard. The nearest such node does
 //! the same for a node the view asks to show (`ViewCx::reveal_on_show`).
-use zelazo_app::{ScrollOffset, UiStore};
+use zelazo_app::{FarStart, ScrollOffset, StartAxis, UiStore};
 use zelazo_ir::{Node, NodeKey, REVEAL_ROOM, RevealFocus};
 use zelazo_layout::{Layout, NodeLayout};
 
@@ -12,7 +12,7 @@ pub(crate) const REVEAL_ROUNDS: usize = 4;
 /// that shows more or less at the end than away from it could go on forever.
 pub(crate) const END_ROUNDS: usize = 3;
 
-/// How many times one frame is laid out again for the nodes that scroll from the right: once for what grew, once more
+/// How many times one frame is laid out again for the nodes that start at their right or bottom end: once for what grew, once more
 /// for a view that then builds other content.
 pub(crate) const START_ROUNDS: usize = 2;
 
@@ -70,11 +70,30 @@ pub(crate) fn kept_ends(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, f64)> {
         .collect()
 }
 
-/// How far the nodes that scroll from the right do so sideways in this layout.
-pub(crate) fn text_starts(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, f64)> {
-    let keys = ui.scrolled_from_right();
-    keys.filter_map(|key| Some((key.clone(), f64::from(layout.get(key)?.scroll_range().width))))
-        .collect()
+/// How far the nodes that start at their right or bottom end scroll in this layout: those a view asked to
+/// (`ViewCx::scrolls_with_text`) and those laid from there (a reversed row or column).
+pub(crate) fn far_starts(layout: &Layout, ui: &UiStore) -> Vec<FarStart> {
+    let start = |placed: &NodeLayout, axis: StartAxis| {
+        let range = placed.scroll_range();
+        FarStart {
+            key: placed.key.clone(),
+            axis,
+            range: f64::from(match axis {
+                StartAxis::Across => range.width,
+                StartAxis::Down => range.height,
+            }),
+        }
+    };
+    let asked = ui
+        .scrolled_from_right()
+        .filter_map(|key| Some(start(layout.get(key)?, StartAxis::Across)));
+    let laid = layout.scrolling().flat_map(|placed| {
+        let across = placed.lead.width > 0.0 && !ui.scrolled_from_right().any(|key| *key == placed.key);
+        let down = placed.lead.height > 0.0;
+        let axes = [across.then_some(StartAxis::Across), down.then_some(StartAxis::Down)];
+        axes.into_iter().flatten().map(move |axis| start(placed, axis))
+    });
+    asked.chain(laid).collect()
 }
 
 /// The nodes around `target` that reveal what is in them, the nearest first.

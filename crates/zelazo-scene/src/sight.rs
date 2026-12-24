@@ -25,7 +25,11 @@ impl Offsets {
         let before = std::mem::take(&mut self.0);
         let mut scrolled = Vec::new();
         for node in layout.scrolling() {
-            let offset = (node.scroll.width, node.scroll.height);
+            // From where its first child shows, so that a reversed row that got longer was not scrolled by it.
+            let offset = (
+                node.scroll.width - node.lead.width,
+                node.scroll.height - node.lead.height,
+            );
             if let Some(before) = before.get(&node.key).filter(|before| **before != offset) {
                 scrolled.push((node.index, (before.0 - offset.0, before.1 - offset.1)));
             }

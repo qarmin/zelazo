@@ -284,6 +284,7 @@ struct Spot {
     clip: Option<Rect>,
     max_scroll: Size<f32>,
     scroll: Size<f32>,
+    lead: Size<f32>,
     scrolls: Size<bool>,
     bars: Size<bool>,
     bar_at_left: bool,
@@ -318,6 +319,7 @@ pub(crate) fn place(
         clip: spot.clip,
         max_scroll: spot.max_scroll,
         scroll: spot.scroll,
+        lead: spot.lead,
         scrolls: spot.scrolls,
         bars: spot.bars,
         bar_at_left: spot.bar_at_left,
@@ -346,6 +348,7 @@ pub(crate) fn place_again(
     node.clip = spot.clip;
     node.max_scroll = spot.max_scroll;
     node.scroll = spot.scroll;
+    node.lead = spot.lead;
     node.scrolls = spot.scrolls;
     node.bars = spot.bars;
     node.bar_at_left = spot.bar_at_left;
@@ -459,6 +462,11 @@ fn spot(
     } else {
         (0.0, 0.0)
     };
+    let before = |reversed: bool, scrolls: bool, reach: f32| if reversed && scrolls { round_f32(reach) } else { 0.0 };
+    let lead = Size {
+        width: before(raw.reversed.width, scrolls.width, raw.max_scroll.width),
+        height: before(raw.reversed.height, scrolls.height, raw.max_scroll.height),
+    };
     let inset = f32::from_bits(traits.border);
     let faded = above.faded || traits.faded;
     let from_right = traits
@@ -467,8 +475,8 @@ fn spot(
     let context = Context {
         x,
         y,
-        scroll_x: above.scroll_x + own_scroll.0,
-        scroll_y: above.scroll_y + own_scroll.1,
+        scroll_x: above.scroll_x + own_scroll.0 - f64::from(lead.width),
+        scroll_y: above.scroll_y + own_scroll.1 - f64::from(lead.height),
         own_clip: own_clip(rect, inset, traits.overflow_x, traits.overflow_y),
         faded,
         from_right,
@@ -490,6 +498,7 @@ fn spot(
             width: own_scroll.0 as f32,
             height: own_scroll.1 as f32,
         },
+        lead,
         scrolls,
         bars: Size {
             width: traits.overflow_x == Overflow::Scroll,

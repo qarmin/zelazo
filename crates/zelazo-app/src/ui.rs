@@ -68,9 +68,9 @@ pub struct UiStore {
     /// The nodes a view keeps at their end (`ViewCx::keep_at_end`).
     #[serde(skip)]
     pub(crate) ends: crate::ends::Ends,
-    /// The nodes that scroll from the right (`ViewCx::scrolls_with_text`).
+    /// The nodes that start at their right or bottom end (`ViewCx::scrolls_with_text`, a reversed row or column).
     #[serde(skip)]
-    pub(crate) text_starts: crate::text_start::TextStarts,
+    pub(crate) far_starts: crate::far_start::FarStarts,
     /// The text field whose caret stands where typing or deleting left it (`ViewCx::is_typing_in`).
     #[serde(skip)]
     pub typed_in: Option<NodeKey>,
@@ -110,7 +110,7 @@ impl Default for UiStore {
             focus_moves: 0,
             reveals: Vec::new(),
             ends: BTreeMap::new(),
-            text_starts: BTreeMap::new(),
+            far_starts: crate::far_start::FarStarts::default(),
             typed_in: None,
             composition: None,
             borrowed: Vec::new(),

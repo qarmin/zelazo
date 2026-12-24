@@ -15,7 +15,7 @@ use crate::{
     in_view::{listens_for_view, seen_nodes},
     keyboard_pan::{PAN_ROUNDS, keyboard_pan},
     memory::{is_caret, nodes_of, stale_layout, update_nodes, validate, validation_marks},
-    reveal::{END_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, kept_ends, next_step, text_starts},
+    reveal::{END_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts, kept_ends, next_step},
     tree::{DamageKind, FrameStats, Kept, damage_kind},
     window_stats::{StageClock, Stages},
 };
@@ -163,12 +163,12 @@ impl HarnessCore {
                 self.runtime.set_viewports(viewports);
                 continue;
             }
-            let starts = text_starts(&layout, self.runtime.ui());
-            let unheld = self.runtime.ui().unheld_text_starts(&starts);
+            let starts = far_starts(&layout, self.runtime.ui());
+            let unheld = self.runtime.ui().unheld_far_starts(&starts);
             if start_rounds < START_ROUNDS && !unheld.is_empty() {
                 start_rounds += 1;
                 drop((layout, laid.sources));
-                self.runtime.ui_mut().hold_text_starts(&starts);
+                self.runtime.ui_mut().hold_far_starts(&starts);
                 if unheld.iter().any(|key| self.runtime.view_reads_scroll_of(key)) {
                     self.runtime.refresh();
                 }
@@ -271,8 +271,8 @@ impl HarnessCore {
             self.runtime.set_viewports(viewports);
         }
         if start_rounds < START_ROUNDS {
-            let starts = text_starts(&layout, self.runtime.ui());
-            self.runtime.ui_mut().hold_text_starts(&starts);
+            let starts = far_starts(&layout, self.runtime.ui());
+            self.runtime.ui_mut().hold_far_starts(&starts);
         }
         // Nodes that did not settle in this frame go on with the next one.
         if end_rounds < END_ROUNDS {

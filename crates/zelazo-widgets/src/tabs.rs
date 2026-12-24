@@ -8,7 +8,6 @@ use zelazo_ir::{
 };
 
 use crate::{
-    direction::row_along_text,
     fading_edges::fading_edges,
     icons::{Glyph, glyph},
     style::{boxed, veiled},
@@ -116,18 +115,16 @@ impl<'a> Tabs<'a> {
         if self.selected < self.labels.len() {
             self.cx.reveal_on_show(self.tab_key(self.selected).as_str());
         }
-        self.cx.scrolls_with_text(NodeKey::joined(self.key, "-tabs").as_str());
         let tab_row: Vec<Element<Msg>> = self
             .labels
             .iter()
             .enumerate()
             .map(|(index, label)| self.tab(index, label, pick, close))
             .collect();
-        let row = NodeKey::joined(self.key, "-tabs-row");
-        let tab_row = row_along_text(self.cx, row, self.cx.space(Space::Xs), tab_row);
         let list = Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
             .named(self.key.to_owned())
             .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
                 gap: self.cx.space(Space::Xs),
                 // A row wider than its room (a phone in portrait) is a band moved by a drag instead of cut off.
                 overflow_x: Overflow::ScrollHidden,

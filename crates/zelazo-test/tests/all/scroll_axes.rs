@@ -135,7 +135,7 @@ impl App for Nested {
 
 impl Nested {
     fn page(&self, cx: &ViewCx) -> Element<()> {
-        // Of a size of its own: what a row from the right has too much would stick out where no scrolling reaches.
+        // Of a size of its own, in a box laid from the left: a row that scrolls itself is in `scroll_reversed.rs`.
         let strip = Element::container("strip")
             .layout(LayoutStyle {
                 direction: cx.row_direction(),

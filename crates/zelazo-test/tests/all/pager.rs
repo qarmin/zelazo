@@ -154,3 +154,18 @@ fn screens_from_the_right_can_open_on_another_one() {
     .size(320, 200);
     assert_eq!(shown(&mut ui), "Page 3 of 6");
 }
+
+#[test]
+fn a_pager_opens_on_the_page_the_view_asks_for_from_either_side() {
+    for from_right in [false, true] {
+        for page in [0, 2, 5] {
+            let mut ui = Harness::new(Screens {
+                wanted: Some((page, 1)),
+                from_right,
+                ..Screens::default()
+            })
+            .size(320, 200);
+            assert_eq!(shown(&mut ui), format!("Page {} of 6", page + 1), "{from_right}");
+        }
+    }
+}

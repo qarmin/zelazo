@@ -194,7 +194,7 @@ pub(crate) fn same_bits(a: &RawBox, b: &RawBox) -> bool {
             raw.max_scroll.height.to_bits(),
         ]
     };
-    bits(a) == bits(b)
+    bits(a) == bits(b) && a.reversed == b.reversed
 }
 
 pub(crate) fn shape_of(entry: &Flat<'_>) -> Shape {

@@ -26,8 +26,13 @@ pub struct NodeLayout {
     /// How far the content reaches beyond the box on each axis, zero when it fits; what scrolls of it is
     /// `NodeLayout::scroll_range`.
     pub max_scroll: Size<f32>,
-    /// Where its content is scrolled to, inside `max_scroll`.
+    /// Where its content is scrolled to, inside `max_scroll`: from the left and the top end of the content, also where
+    /// that end lies before the box (`lead`).
     pub scroll: Size<f32>,
+    /// How far the content that scrolls begins before the box: a row laid from the right (`FlexDirection::RowReverse`)
+    /// or a column laid from the bottom has there what does not fit, and its first child shows at the end of the scroll.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub lead: Size<f32>,
     /// Which axes scroll (`Overflow::Scroll` and `Overflow::ScrollHidden`).
     pub scrolls: Size<bool>,
     /// Which axes get a scroll bar when there is something to scroll (`Overflow::Scroll`).
@@ -46,6 +51,11 @@ pub struct NodeLayout {
     pub opaque: bool,
     /// Rank in paint order, higher is drawn later and is hit first; zero for hidden nodes.
     pub z: usize,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde calls it with a reference")]
+fn is_zero(size: &Size<f32>) -> bool {
+    size.width == 0.0 && size.height == 0.0
 }
 
 /// Which way a scroll bar runs.

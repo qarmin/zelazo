@@ -24,6 +24,8 @@ pub(crate) struct RawBox {
     pub(crate) location: Point,
     pub(crate) size: Size<f32>,
     pub(crate) max_scroll: Size<f32>,
+    /// Which axes run from the far edge (a reversed row or column), so that `max_scroll` lies before the box.
+    pub(crate) reversed: Size<bool>,
 }
 
 /// Lays out one window. Never panics and never returns an error: problems become diagnostics on the result.
@@ -269,6 +271,7 @@ fn available(space: AvailableSpace) -> Available {
 }
 
 pub(crate) fn raw_box(layout: &taffy::Layout) -> RawBox {
+    let reversed = layout.scrollable_overflow_rect.is_reversed();
     RawBox {
         location: Point {
             x: layout.location.x,
@@ -281,6 +284,10 @@ pub(crate) fn raw_box(layout: &taffy::Layout) -> RawBox {
         max_scroll: Size {
             width: layout.scroll_width(),
             height: layout.scroll_height(),
+        },
+        reversed: Size {
+            width: reversed.x,
+            height: reversed.y,
         },
     }
 }

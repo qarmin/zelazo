@@ -116,7 +116,7 @@ pub struct ViewCx {
     pub(crate) ends: Arc<crate::ends::Ends>,
     /// The nodes the build under way keeps at their end; shared by every clone.
     pub(crate) ends_asked: Arc<Mutex<BTreeMap<NodeKey, crate::ends::Ask>>>,
-    pub(crate) text_starts_asked: Arc<Mutex<std::collections::BTreeSet<NodeKey>>>,
+    pub(crate) far_starts_asked: Arc<Mutex<std::collections::BTreeSet<NodeKey>>>,
     laid: Laid,
     pictures: Pictures,
     /// The nodes a view asks `size` of, whose laid out sizes join `LaidSizes::boxes`; shared by every clone.
@@ -192,7 +192,7 @@ impl ViewCx {
             scroll_requests: Arc::default(),
             ends: Arc::default(),
             ends_asked: Arc::default(),
-            text_starts_asked: Arc::default(),
+            far_starts_asked: Arc::default(),
             laid: Laid::default(),
             pictures: Pictures::default(),
             measured: Arc::default(),

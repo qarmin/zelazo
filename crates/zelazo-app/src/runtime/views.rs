@@ -8,6 +8,7 @@ use crate::{
     cx::{FocusField, LaidReads, LaidSizes, starts_sentence},
     element::{Built, ScrollRequest},
     event::EventData,
+    far_start::StartAxis,
     log::Source,
     ui::UiStore,
 };
@@ -296,7 +297,7 @@ impl<A: App> Runtime<A> {
             });
         }
         self.ui.ends_asked(self.cx.take_ends_asked());
-        self.ui.text_starts_asked(self.cx.take_text_starts_asked());
+        self.ui.far_starts_asked(self.cx.take_far_starts_asked());
         let reveals = self.cx.end_reveal_on_show();
         // Of several builds before a frame only the last says what shows: a tab selected and left again does not.
         self.ui.reveals.retain(|key| self.cx.asks_to_reveal(key));
@@ -395,7 +396,9 @@ fn apply_scroll_requests(ui: &mut UiStore, requests: &std::collections::BTreeMap
             offset.y = wanted.y;
             if let Some(x) = wanted.x {
                 offset.x = x;
+                ui.far_starts.sent_to(key, StartAxis::Across);
             }
+            ui.far_starts.sent_to(key, StartAxis::Down);
             moved = true;
         }
     }

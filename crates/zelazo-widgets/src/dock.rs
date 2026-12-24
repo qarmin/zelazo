@@ -16,7 +16,6 @@ use zelazo_ir::{
 use zelazo_layout::{Point, Rect};
 
 use crate::{
-    direction::row_along_text,
     dock_state::{DockInput, DockState, DockZone, GroupPlace, place},
     dock_tabs::{DOCK_TAB_HEIGHT, DockTabs, TAB_GAP, drop_zone, on_own_bar, preview, tab_width},
     fading_edges::fading_edges,
@@ -233,13 +232,12 @@ fn tab_bar<Msg: 'static>(
     if let Some(active) = group.panels.get(group.active) {
         cx.reveal_on_request(tab_key(key, active).as_str(), place_number(group));
     }
-    cx.scrolls_with_text(bar.as_str());
     let tabs: Vec<Element<Msg>> = (0..group.panels.len())
         .map(|index| tab(cx, key, (group, index), places, title, on_input))
         .collect();
-    let row = NodeKey::joined(bar.as_str(), "-row");
     let list = Element::new(bar, Role::TabList)
         .layout(LayoutStyle {
+            direction: cx.row_direction(),
             gap: TAB_GAP,
             size: Size {
                 width: Dimension::Auto,
@@ -251,7 +249,7 @@ fn tab_bar<Msg: 'static>(
         })
         .style(boxed(color::BACKGROUND, None, radius::SM))
         .reveals_focus(RevealFocus::Nearest)
-        .with_children(row_along_text(cx, row, TAB_GAP, tabs));
+        .with_children(tabs);
     fading_edges(cx, list, color::BACKGROUND)
 }
 

@@ -114,7 +114,8 @@ fn diagnostic(around: &NodeLayout, child: &NodeLayout, out: Size<f32>) -> Diagno
         .at(&around.path)
         .hint(
             "give the box more room, let its content shrink or wrap, or start it at the edge (`Justify::Start`, \
-             `Align::Start`) and set overflow to clip or scroll: scrolling does not reach what lies before the start",
+             `Align::Start`) and set overflow to clip or scroll: scrolling \
+             reaches what lies before the start only in a reversed row or column",
         )
         .with("furthest_out", DataValue::Text(child.key.as_str().to_owned()))
         .with("overflow_left", DataValue::Float(f64::from(out.width)))
