@@ -1,7 +1,7 @@
 //! On an element that is wide or high the tooltip stands by the pointer, not at the edge of the element.
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, LayoutStyle, Size, WritingDirection};
+use zelazo_ir::{Dimension, FlexDirection, Justify, LayoutStyle, Overflow, Size, WritingDirection};
 use zelazo_layout::Rect;
 use zelazo_test::Harness;
 use zelazo_widgets::{column, with_tooltip};
@@ -102,4 +102,47 @@ fn for_the_keyboard_it_stands_at_the_element() {
     h.press_key(Key::Tab, Modifiers::NONE).unwrap();
     let (row, hint) = (h.rect("row").unwrap(), h.rect("row-tooltip").unwrap());
     assert_eq!((hint.x, hint.y), (row.x, row.bottom() + 4.0));
+}
+
+/// A button at the right end of a row in a narrow list that scrolls up and down only.
+struct Narrow;
+
+impl App for Narrow {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let act = with_tooltip(cx, "act", sized("act", 40.0, 30.0), "What pressing this would do");
+        let row = Element::container("row").layout(LayoutStyle {
+            justify: Justify::End,
+            ..LayoutStyle::default()
+        });
+        let list = Element::container("list").layout(LayoutStyle {
+            size: Size {
+                width: Dimension::Px(120.0),
+                height: Dimension::Px(200.0),
+            },
+            direction: FlexDirection::Column,
+            overflow_y: Overflow::Scroll,
+            ..LayoutStyle::default()
+        });
+        Element::container("root").child(list.child(row.child(act)))
+    }
+}
+
+#[test]
+fn reaching_out_of_a_list_that_scrolls_the_other_way_it_is_no_overflow() {
+    let mut h = Harness::new(Narrow).size(WINDOW.0, WINDOW.1);
+    let act = h.rect("act").expect("the button");
+    h.hover((act.x + 5.0, act.y + 5.0)).expect("hovered");
+    h.advance(500);
+    let (list, hint) = (
+        h.rect("list").expect("the list"),
+        h.rect("act-tooltip").expect("the tooltip"),
+    );
+    assert!(hint.right() > list.right() + 10.0, "{hint:?} in {list:?}");
+    h.assert_clean();
 }
