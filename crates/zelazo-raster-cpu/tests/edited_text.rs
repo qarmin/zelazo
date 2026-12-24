@@ -1,6 +1,6 @@
 //! A long text of which only the changed rows are painted again looks as painted whole.
 
-use zelazo_ir::{NodeKey, TextAlign, TextDecoration, TextPlacement};
+use zelazo_ir::{NodeKey, TextAlign, TextDecoration, TextOverflow, TextPlacement};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::{CpuRenderer, ShapedInk, compare};
 use zelazo_scene::{Command, Damage, Differ, DisplayList, NoAssets, Op, Part, SpanColor, TextInk};
@@ -106,5 +106,25 @@ fn the_changed_rows_painted_again_give_the_picture_of_the_whole_text() {
             assert!(result.is_identical(), "step {step} differs at {:?}", result.bounds);
         }
         shown = Some((next, whole));
+    }
+}
+
+fn clipped(width: f32) -> impl FnOnce(&mut Op) {
+    move |op| {
+        if let Op::Text { rect, placement, .. } = op {
+            rect.width = width;
+            placement.overflow = TextOverflow::Clip;
+        }
+    }
+}
+
+#[test]
+fn a_clipped_line_shows_more_of_itself_in_a_wider_box() {
+    let text = SharedText::new();
+    let ink = ShapedInk { text: &text, fonts: 0 };
+    let line = "A line longer than the narrow box it stands in";
+    let (narrow, wide) = (page(&ink, line, clipped(80.0)), page(&ink, line, clipped(200.0)));
+    for (before, after) in [(&narrow, &wide), (&wide, &narrow)] {
+        assert_ne!(Differ::default().diff(before, after, &ink).damage, Damage::None);
     }
 }

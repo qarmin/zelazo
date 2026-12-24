@@ -1,4 +1,4 @@
-use zelazo_ir::TextPlacement;
+use zelazo_ir::{TextOverflow, TextPlacement};
 use zelazo_layout::Rect;
 use zelazo_scene::{InkReach, Op, SpanColor, TextChange, TextInk, glyph_color};
 use zelazo_text::SharedText;
@@ -48,7 +48,12 @@ impl TextInk for ShapedInk<'_> {
         // Whatever else differs shows in the glyphs. The color of one is looked for among all the spans.
         let many_colors = old.spans.len().max(new.spans.len()) > MANY_SPANS;
         let corner = |drawn: &Drawn<'_>| (drawn.rect.x, drawn.rect.y);
-        if corner(&old) != corner(&new) || old.raster != new.raster || many_colors {
+        // A clipped line is as long in any box and cut at its edge.
+        let cut_elsewhere = old.rect != new.rect
+            && [&old, &new]
+                .iter()
+                .any(|drawn| drawn.placement.overflow == TextOverflow::Clip);
+        if corner(&old) != corner(&new) || cut_elsewhere || old.raster != new.raster || many_colors {
             return TextChange::Unknown;
         }
         let same_color =
