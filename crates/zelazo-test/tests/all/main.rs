@@ -43,6 +43,7 @@ mod deep_stack;
 mod design_lint;
 mod diagnostics;
 mod dialog_fit;
+mod dialog_odd;
 mod direction;
 mod direction_pickers;
 mod direction_popups;
