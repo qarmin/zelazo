@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use zelazo_ir::{InputMode, NodeKey, TextAlign, Token, has_right_to_left};
+use zelazo_ir::{InputMode, NodeKey, TextAlign, Token, WritingDirection, has_right_to_left};
 
 use super::{Focused, TextMetrics, ViewCx};
 use crate::ui::TextCursor;
@@ -101,16 +101,21 @@ impl ViewCx {
     pub fn caret_offsets(&self, text: &str, typography: &str) -> Option<Arc<[f32]>> {
         let metrics = self.text_metrics.as_ref()?;
         let typography = self.theme.typography(&Token::from(typography)).ok()?;
-        Some(metrics.caret_offsets(text, &typography))
+        Some(metrics.caret_offsets(text, &typography, self.direction))
     }
 
     /// How wide `text` is on one line. `None` as for `caret_offsets`.
     pub fn text_width(&self, text: &str, typography: &str) -> Option<f32> {
+        // Where the text turns, its right end may be the edge of a letter in its middle, which no caret stands at.
+        let all = 0..text.chars().count();
+        if let Some(parts) = self.selected_spans(text, typography, &all, None) {
+            return Some(parts.iter().map(|part| part.2).fold(0.0, f32::max));
+        }
         let offsets = self.caret_offsets(text, typography)?;
         Some(offsets.iter().copied().fold(0.0, f32::max))
     }
 
-    /// The parts of its lines the `chars` of a text with right-to-left letters cover, each `(line, left, right)`: what
+    /// The parts of its lines the `chars` of a text with right-to-left letters, or in an area that runs so, cover, each `(line, left, right)`: what
     /// lies side by side there need not be neighbours in the text, so the offsets of its two ends do not tell what is
     /// selected. `wrapped` is the width and the alignment for a text of several lines. `None` for a text that runs only
     /// from the left, where the offsets do, and as for `caret_offsets`.
@@ -121,12 +126,12 @@ impl ViewCx {
         chars: &Range<usize>,
         wrapped: Option<(f32, TextAlign)>,
     ) -> Option<Vec<(u32, f32, f32)>> {
-        if !has_right_to_left(text) {
+        if self.direction == WritingDirection::Ltr && !has_right_to_left(text) {
             return None;
         }
         let metrics = self.text_metrics.as_ref()?;
         let typography = self.theme.typography(&Token::from(typography)).ok()?;
-        metrics.selected_spans(text, &typography, chars, wrapped)
+        metrics.selected_spans(text, &typography, chars, wrapped, self.direction)
     }
 
     /// Where a caret stands in `text` wrapped at `width` as a text node of that width and alignment paints it: `chars + 1`
@@ -140,6 +145,6 @@ impl ViewCx {
     ) -> Option<Arc<[(f32, u32)]>> {
         let metrics = self.text_metrics.as_ref()?;
         let typography = self.theme.typography(&Token::from(typography)).ok()?;
-        metrics.wrapped_carets(text, &typography, width, align)
+        metrics.wrapped_carets(text, &typography, width, align, self.direction)
     }
 }

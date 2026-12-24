@@ -245,7 +245,7 @@ mod tests {
                     for width in [None, Some(60.0)] {
                         let mut layout = engine.build(text, &typography);
                         layout.break_all_lines(width);
-                        layout.set_alignment(Alignment::Start, AlignmentOptions::default());
+                        layout.set_alignment(Alignment::Left, AlignmentOptions::default());
                         let mut runs = 0;
                         for line in layout.lines() {
                             for item in line.items() {

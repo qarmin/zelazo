@@ -27,7 +27,7 @@ const FITS_SLACK: f32 = 0.01;
 
 /// With whole-pixel advances a text measures to 1/64 px and layout snaps the edges of its box to whole pixels, so the
 /// box it is painted in can be up to a pixel narrower than the width it asked for; that much more room keeps its lines.
-const SNAPPED_ROOM: f32 = 1.0 - 1.0 / 64.0;
+pub(crate) const SNAPPED_ROOM: f32 = 1.0 - 1.0 / 64.0;
 
 /// The longest text, in bytes, whose lines are collected as soon as its widths are asked for.
 pub(crate) const SHAPED_AT_ONCE: usize = 256;
@@ -58,7 +58,7 @@ pub struct TextEngine {
     layouts: LayoutContext<()>,
     pub(crate) shaped: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
     widths: TextCache<StyleKey, ContentWidths>,
-    pub(crate) carets: TextCache<StyleKey, Arc<[f32]>>,
+    pub(crate) carets: TextCache<(StyleKey, WritingDirection), Arc<[f32]>>,
     /// Texts moved to their place in a box: by the style, the box and the placement.
     placed: TextCache<(StyleKey, [u32; 3], u16), Arc<ShapedText>>,
     /// What is left of a text that ends in an ellipsis at a width.
@@ -73,6 +73,7 @@ pub struct TextEngine {
 
 pub(crate) struct Built {
     style: StyleKey,
+    direction: WritingDirection,
     text: Box<str>,
     pub(crate) layout: Layout<()>,
     widths: ContentWidths,
@@ -393,10 +394,26 @@ impl TextEngine {
 
     /// The layout of `text`, built now unless it is the one built last; building notes the content widths.
     pub(crate) fn built(&mut self, text: &str, style: &StyleKey, typography: &Typography) -> &mut Built {
+        self.built_in(text, style, typography, WritingDirection::Ltr)
+    }
+
+    /// `built` for a text painted in an area of `direction`: from the right it is based right to left, else on its
+    /// first letter.
+    pub(crate) fn built_in(
+        &mut self,
+        text: &str,
+        style: &StyleKey,
+        typography: &Typography,
+        direction: WritingDirection,
+    ) -> &mut Built {
         let built = match self.last.take() {
-            Some(last) if last.style == *style && *last.text == *text => last,
+            Some(last) if last.style == *style && last.direction == direction && *last.text == *text => last,
             _ => {
-                let mut layout = self.build(text, typography);
+                let base = match direction {
+                    WritingDirection::Ltr => BaseDirection::Auto,
+                    WritingDirection::Rtl => BaseDirection::Rtl,
+                };
+                let mut layout = self.build_directed(text, typography, base);
                 let widths = match typography.advances {
                     TextAdvances::Fractional => {
                         let measured = layout.calculate_content_widths();
@@ -410,6 +427,7 @@ impl TextEngine {
                 self.widths.insert(style.clone(), text, widths);
                 Built {
                     style: style.clone(),
+                    direction,
                     text: text.into(),
                     layout,
                     widths,
@@ -460,7 +478,7 @@ pub(crate) fn lines(
     typography: &Typography,
     max_width: Option<f32>,
 ) -> ShapedText {
-    layout.set_alignment(Alignment::Start, AlignmentOptions::default());
+    layout.set_alignment(Alignment::Left, AlignmentOptions::default());
     match typography.advances {
         TextAdvances::Fractional => layout.break_all_lines(max_width),
         TextAdvances::Pixel => break_lines(layout, text, typography.letter_spacing, max_width),

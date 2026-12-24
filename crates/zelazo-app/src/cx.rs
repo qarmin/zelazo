@@ -8,7 +8,7 @@ use std::{
 };
 
 use rustc_hash::FxHashSet;
-use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign};
+use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign, WritingDirection};
 use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
 mod direction;
@@ -40,7 +40,8 @@ use crate::{
 /// engine that also shapes the text for painting, so a view and the picture always agree.
 pub trait TextMetrics: Send + Sync {
     /// Where a caret stands before each `char` of the one-line `text` and after the last: `chars + 1` offsets.
-    fn caret_offsets(&self, text: &str, typography: &Typography) -> Arc<[f32]>;
+    /// `direction` is that of the area the text is painted in, here and below.
+    fn caret_offsets(&self, text: &str, typography: &Typography, direction: WritingDirection) -> Arc<[f32]>;
 
     /// Where a caret stands in `text` wrapped at `width`: `chars + 1` places, each `(x, line)`. `None` from metrics
     /// that cannot wrap.
@@ -50,6 +51,7 @@ pub trait TextMetrics: Send + Sync {
         _typography: &Typography,
         _width: f32,
         _align: TextAlign,
+        _direction: WritingDirection,
     ) -> Option<Arc<[(f32, u32)]>> {
         None
     }
@@ -63,6 +65,7 @@ pub trait TextMetrics: Send + Sync {
         _typography: &Typography,
         _chars: &Range<usize>,
         _wrapped: Option<(f32, TextAlign)>,
+        _direction: WritingDirection,
     ) -> Option<Vec<(u32, f32, f32)>> {
         None
     }

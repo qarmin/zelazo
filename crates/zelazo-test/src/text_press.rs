@@ -5,10 +5,10 @@
 use std::ops::Range;
 
 use zelazo_behavior::{char_to_byte, line_width, nearest_boundary, word_range};
-use zelazo_ir::{NodeKey, Role, Value};
+use zelazo_ir::{NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, pointer::first_text, primary::is_secret};
+use crate::{HarnessError, area::direction_of, harness::HarnessCore, pointer::first_text, primary::is_secret};
 
 /// The unit a drag after a double or triple click selects by, and the one clicked (byte range of the value).
 #[derive(Clone, Debug)]
@@ -53,7 +53,7 @@ impl HarnessCore {
         Ok(self.text_probe(key, point)?.map(|(value, caret, _)| (value, caret)))
     }
 
-    /// `text_caret_at` and whether the point lies right of the text of its line, where no word is.
+    /// `text_caret_at` and whether the point lies past the end of the text of its line, where no word is.
     fn text_probe(&mut self, key: &NodeKey, point: Point) -> Result<Option<(String, usize, bool)>, HarnessError> {
         let Some(field) = self.runtime.node().find(key) else {
             return Ok(None);
@@ -82,8 +82,14 @@ impl HarnessCore {
         let (caret, beyond) = if let Some(wrapped) = self.wrapped(key)? {
             (wrapped.caret_at(point), wrapped.is_beyond(point))
         } else {
-            let offsets = self.text.with(|engine| engine.caret_offsets(&shown, &typography));
-            let beyond = point.x - left > line_width(&offsets);
+            let direction = direction_of(self.runtime.node(), &text_key);
+            let offsets = self
+                .text
+                .with(|engine| engine.caret_offsets(&shown, &typography, direction));
+            let beyond = match direction {
+                WritingDirection::Ltr => point.x - left > line_width(&offsets),
+                WritingDirection::Rtl => point.x < left,
+            };
             (char_to_byte(&value, nearest_boundary(&offsets, point.x - left)), beyond)
         };
         Ok(Some((value, caret, beyond)))

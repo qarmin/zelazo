@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, ops::Range, sync::Arc};
 use zelazo_app::{Element, Key, ScrollOffset, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
-    Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Role, Size, Token,
+    Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Role, Size, Token, WritingDirection,
     tokens::{color, radius, typography},
 };
 use zelazo_text_core::{Editor, Position as TextPosition};
@@ -361,6 +361,21 @@ impl<'a> CodeEditor<'a> {
     /// [`Self::build`] with an element hung on the caret, such as the list of [`with_completion`](crate::with_completion);
     /// it is left out while the field shows no caret.
     pub fn build_with_popup<Msg: Clone + 'static>(
+        self,
+        popup: Option<Element<Msg>>,
+        on_input: impl Fn(EditorInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        if self.cx.direction() == WritingDirection::Ltr {
+            return self.build_from_left(popup, on_input);
+        }
+        // Code runs from the left also in a window that runs from the right.
+        let editor: CodeEditor<'_> = self;
+        editor.cx.directed(WritingDirection::Ltr, |cx| {
+            CodeEditor { cx, ..editor }.build_from_left(popup, on_input)
+        })
+    }
+
+    fn build_from_left<Msg: Clone + 'static>(
         mut self,
         mut popup: Option<Element<Msg>>,
         on_input: impl Fn(EditorInput) -> Msg + Send + Sync + 'static,

@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use zelazo_app::{Element, ViewCx};
-use zelazo_behavior::{byte_to_char, ensure_visible, line_width};
+use zelazo_behavior::{byte_to_char, ensure_visible};
 use zelazo_ir::{
     Align, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style, TextAlign, Token,
     Value, WritingDirection,
@@ -374,7 +374,8 @@ impl TextInput<'_> {
         let offsets = self.cx.caret_offsets(&shown.text, look.typography.as_str())?;
         let width = self.cx.viewport(self.key)?.width;
         let index = byte_to_char(&shown.text, shown.caret).min(offsets.len().saturating_sub(1));
-        let (caret, end) = (*offsets.get(index)?, line_width(&offsets));
+        let caret = *offsets.get(index)?;
+        let end = self.cx.text_width(&shown.text, look.typography.as_str())?;
         let viewport = (width - look.padding.left - look.padding.right).max(CARET_WIDTH);
         let x = ensure_visible(
             self.cx.scroll(self.key).x,

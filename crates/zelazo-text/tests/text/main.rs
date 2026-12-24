@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Node, Size, Token};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Node, Size, Token, WritingDirection};
 use zelazo_layout::layout_window;
 use zelazo_text::{OutlineCache, OutlineError, PathCommand, SharedText, TextEngine, TextMeasure, glyph_path};
 use zelazo_theme::{FontFamily, TextHinting, Theme, Typography};
@@ -288,7 +288,7 @@ fn layout_uses_real_text_metrics_and_wraps_like_painting_will() {
 #[test]
 fn caret_offsets_follow_the_shaped_clusters() {
     let mut engine = TextEngine::new();
-    let plain = engine.caret_offsets("abc", &mono());
+    let plain = engine.caret_offsets("abc", &mono(), WritingDirection::Ltr);
     assert_eq!(plain.len(), 4);
     assert_eq!(plain[0], 0.0);
     let advance = plain[1];
@@ -296,7 +296,7 @@ fn caret_offsets_follow_the_shaped_clusters() {
     assert!((plain[3] - 3.0 * advance).abs() < 0.01);
     assert!((plain[3] - engine.shape("abc", &mono(), None).width).abs() < 0.01);
 
-    let combined = engine.caret_offsets("e\u{301}x", &mono());
+    let combined = engine.caret_offsets("e\u{301}x", &mono(), WritingDirection::Ltr);
     assert_eq!(combined.len(), 4, "one offset per char boundary");
     assert!(
         (combined[3] - 2.0 * advance).abs() < 0.01,
@@ -304,10 +304,10 @@ fn caret_offsets_follow_the_shaped_clusters() {
     );
     assert!(combined[1] > 0.0 && combined[1] < combined[2]);
 
-    let proportional = engine.caret_offsets("iW", &body());
+    let proportional = engine.caret_offsets("iW", &body(), WritingDirection::Ltr);
     assert!(proportional[1] < proportional[2] - proportional[1], "{proportional:?}");
-    assert_eq!(engine.caret_offsets("", &body()).as_ref(), [0.0]);
-    let broken = engine.caret_offsets("ab\ncd", &mono());
+    assert_eq!(engine.caret_offsets("", &body(), WritingDirection::Ltr).as_ref(), [0.0]);
+    let broken = engine.caret_offsets("ab\ncd", &mono(), WritingDirection::Ltr);
     assert_eq!(broken.len(), 6);
     assert!(broken.iter().all(|x| x.is_finite()));
 }
@@ -319,26 +319,34 @@ fn the_carets_of_a_line_bring_its_shaping_and_both_are_what_each_alone_gives() {
         let mut together = TextEngine::new();
         let (mut carets_alone, mut lines_alone) = (TextEngine::new(), TextEngine::new());
         for (index, line) in lines.iter().enumerate() {
-            let offsets = together.caret_offsets(line, &typography);
+            let offsets = together.caret_offsets(line, &typography, WritingDirection::Ltr);
             assert_eq!(
                 together.cached_shapes(),
                 index + 1,
                 "{line:?} is shaped with its carets"
             );
-            assert_eq!(offsets, carets_alone.caret_offsets(line, &typography), "{line:?}");
+            assert_eq!(
+                offsets,
+                carets_alone.caret_offsets(line, &typography, WritingDirection::Ltr),
+                "{line:?}"
+            );
             let shaped = together.shape(line, &typography, None);
             assert_eq!(together.cached_shapes(), index + 1, "{line:?} is not shaped again");
             assert_eq!(shaped, lines_alone.shape(line, &typography, None), "{line:?}");
         }
         // Asked for in the other order the answers are the same too.
         for line in lines {
-            let offsets = lines_alone.caret_offsets(line, &typography);
-            assert_eq!(offsets, carets_alone.caret_offsets(line, &typography), "{line:?}");
+            let offsets = lines_alone.caret_offsets(line, &typography, WritingDirection::Ltr);
+            assert_eq!(
+                offsets,
+                carets_alone.caret_offsets(line, &typography, WritingDirection::Ltr),
+                "{line:?}"
+            );
         }
     }
     let long = "word ".repeat(100);
     let mut engine = TextEngine::new();
-    engine.caret_offsets(&long, &mono());
+    engine.caret_offsets(&long, &mono(), WritingDirection::Ltr);
     assert_eq!(
         engine.cached_shapes(),
         0,

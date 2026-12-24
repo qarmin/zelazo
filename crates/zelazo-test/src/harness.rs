@@ -5,7 +5,7 @@ use std::{
 };
 
 use zelazo_app::{App, Driven, EventData, Modifiers, TextMetrics};
-use zelazo_ir::{Code, Node, NodeKey, Room, Severity, Size};
+use zelazo_ir::{Code, Node, NodeKey, Room, Severity, Size, WritingDirection};
 use zelazo_layout::{Layout, Point, Rect, content_size};
 use zelazo_raster_cpu::{CpuRenderer, Frame};
 use zelazo_scene::{Assets, DisplayList, NoAssets};
@@ -27,8 +27,8 @@ pub(crate) static SHARED_TEXT: LazyLock<SharedText> = LazyLock::new(SharedText::
 pub(crate) struct EngineMetrics(pub(crate) SharedText);
 
 impl TextMetrics for EngineMetrics {
-    fn caret_offsets(&self, text: &str, typography: &Typography) -> Arc<[f32]> {
-        self.0.with(|engine| engine.caret_offsets(text, typography))
+    fn caret_offsets(&self, text: &str, typography: &Typography, direction: WritingDirection) -> Arc<[f32]> {
+        self.0.with(|engine| engine.caret_offsets(text, typography, direction))
     }
 
     fn wrapped_carets(
@@ -37,10 +37,11 @@ impl TextMetrics for EngineMetrics {
         typography: &Typography,
         width: f32,
         align: zelazo_ir::TextAlign,
+        direction: WritingDirection,
     ) -> Option<Arc<[(f32, u32)]>> {
         let places = self
             .0
-            .with(|engine| engine.wrapped_carets(text, typography, width, align));
+            .with(|engine| engine.wrapped_carets(text, typography, width, align, direction));
         Some(places.into_iter().map(|place| (place.x, place.line)).collect())
     }
 
@@ -50,10 +51,11 @@ impl TextMetrics for EngineMetrics {
         typography: &Typography,
         chars: &Range<usize>,
         wrapped: Option<(f32, zelazo_ir::TextAlign)>,
+        direction: WritingDirection,
     ) -> Option<Vec<(u32, f32, f32)>> {
         let spans = self
             .0
-            .with(|engine| engine.selected_spans(text, typography, chars, wrapped));
+            .with(|engine| engine.selected_spans(text, typography, chars, wrapped, direction));
         Some(
             spans
                 .into_iter()

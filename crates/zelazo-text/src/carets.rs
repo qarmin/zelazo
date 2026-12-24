@@ -1,14 +1,14 @@
 //! Where a caret stands in text wrapped at a width: the place before each char and after the last one, with the line
 //! it is on, from the same line breaking that paints the text.
-use std::{ops::Range, sync::Arc};
+use std::{borrow::Cow, ops::Range, sync::Arc};
 
 use parley::{Alignment, AlignmentOptions, Layout, Line};
-use zelazo_ir::{TextAlign, TextPlacement, has_right_to_left};
+use zelazo_ir::{TextAlign, TextPlacement, WritingDirection, has_right_to_left};
 use zelazo_theme::{TextAdvances, Typography};
 
 use crate::{
     TextEngine,
-    engine::{SHAPED_AT_ONCE, collected},
+    engine::{SHAPED_AT_ONCE, SNAPPED_ROOM, collected},
     pixel::{break_lines, pixel_line},
     style::StyleKey,
 };
@@ -152,31 +152,35 @@ fn placed_chars(steps: Vec<Step>, index: &CharIndex) -> (Vec<PlacedChar>, f32) {
 
 impl TextEngine {
     /// Where a caret stands before each `char` of `text` set on one line, and after the last one: `chars + 1`
-    /// offsets from the left edge, falling where the text runs right to left; the largest is the width of the text.
-    /// Chars that shape into one cluster (a letter and its combining mark) share the cluster's advance evenly. Only the
-    /// first line counts when the text has line breaks.
-    pub fn caret_offsets(&mut self, text: &str, typography: &Typography) -> Arc<[f32]> {
-        let style = StyleKey::of(typography);
-        if let Some(found) = self.carets.get(&style, text) {
+    /// offsets from the left edge, falling where the text runs right to left; the largest is the width of a text that
+    /// runs one way. Chars that shape into one cluster (a letter and its combining mark) share the cluster's advance evenly. Only the
+    /// first line counts when the text has line breaks. `direction` is that of the area the text is painted in.
+    pub fn caret_offsets(&mut self, text: &str, typography: &Typography, direction: WritingDirection) -> Arc<[f32]> {
+        let key = (StyleKey::of(typography), direction);
+        if let Some(found) = self.carets.get(&key, text) {
             return found;
         }
+        let typography = &*painted(typography, direction);
+        let style = StyleKey::of(typography);
         // A view asks where the carets of every line of an editor stand before layout asks for the lines themselves:
         // a short text gives both from this one build.
-        let lines_too = text.len() <= SHAPED_AT_ONCE && self.shaped.get(&(style.clone(), None), text).is_none();
-        let layout = &mut self.built(text, &style, typography).layout;
+        let lines_too = direction == WritingDirection::Ltr
+            && text.len() <= SHAPED_AT_ONCE
+            && self.shaped.get(&(style.clone(), None), text).is_none();
+        let layout = &mut self.built_in(text, &style, typography, direction).layout;
         let offsets: Arc<[f32]> = boundaries(only_line(layout, text, typography), text, layout.is_rtl()).into();
         if lines_too {
             let whole = Arc::new(collected(layout, text, typography, None));
-            self.shaped.insert((style.clone(), None), text, whole);
+            self.shaped.insert((style, None), text, whole);
         }
-        self.carets.insert(style, text, Arc::clone(&offsets));
+        self.carets.insert(key, text, Arc::clone(&offsets));
         offsets
     }
 
     /// How wide the first line of `text` is up to each of its chars, whichever way they run: `chars + 1` widths.
     pub(crate) fn widths_up_to(&mut self, text: &str, typography: &Typography) -> Arc<[f32]> {
         if !has_right_to_left(text) {
-            return self.caret_offsets(text, typography);
+            return self.caret_offsets(text, typography, WritingDirection::Ltr);
         }
         let layout = &mut self.built(text, &StyleKey::of(typography), typography).layout;
         let steps = only_line(layout, text, typography).unwrap_or_default();
@@ -203,10 +207,13 @@ impl TextEngine {
         typography: &Typography,
         width: f32,
         align: TextAlign,
+        direction: WritingDirection,
     ) -> Vec<CaretPlace> {
-        let layout = self.wrapped(text, typography, width);
+        let shift = self.line_shifts(text, typography, width, (align, direction));
+        let width = room(typography, width, direction);
+        let typography = &*painted(typography, direction);
+        let layout = self.wrapped(text, typography, width, direction);
         let mut places = places(line_steps(layout, text, typography), text, layout.is_rtl());
-        let shift = self.line_shifts(text, typography, width, align);
         for place in &mut places {
             place.x += shift(place.line);
         }
@@ -222,12 +229,17 @@ impl TextEngine {
         typography: &Typography,
         chars: &Range<usize>,
         wrapped: Option<(f32, TextAlign)>,
+        direction: WritingDirection,
     ) -> Vec<SelectedSpan> {
-        let layout: &Layout<()> = if let Some((width, _)) = wrapped {
-            self.wrapped(text, typography, width)
+        let shift = wrapped.map(|(width, align)| self.line_shifts(text, typography, width, (align, direction)));
+        let wrap = wrapped.map(|(width, _)| room(typography, width, direction));
+        let typography = &*painted(typography, direction);
+        let layout: &Layout<()> = if let Some(width) = wrap {
+            self.wrapped(text, typography, width, direction)
         } else {
-            let layout = &mut self.built(text, &StyleKey::of(typography), typography).layout;
-            layout.set_alignment(Alignment::Start, AlignmentOptions::default());
+            let style = StyleKey::of(typography);
+            let layout = &mut self.built_in(text, &style, typography, direction).layout;
+            layout.set_alignment(Alignment::Left, AlignmentOptions::default());
             layout.break_all_lines(None);
             layout
         };
@@ -250,8 +262,7 @@ impl TextEngine {
                 }
             }
         }
-        if let Some((width, align)) = wrapped {
-            let shift = self.line_shifts(text, typography, width, align);
+        if let Some(shift) = shift {
             for span in &mut spans {
                 let along = shift(span.line);
                 span.left += along;
@@ -262,10 +273,11 @@ impl TextEngine {
     }
 
     /// The layout of `text` broken into lines at `width`, each from the left edge.
-    fn wrapped(&mut self, text: &str, typography: &Typography, width: f32) -> &Layout<()> {
-        let layout = &mut self.built(text, &StyleKey::of(typography), typography).layout;
+    fn wrapped(&mut self, text: &str, typography: &Typography, width: f32, direction: WritingDirection) -> &Layout<()> {
+        let style = StyleKey::of(typography);
+        let layout = &mut self.built_in(text, &style, typography, direction).layout;
         let width = width.max(1.0);
-        layout.set_alignment(Alignment::Start, AlignmentOptions::default());
+        layout.set_alignment(Alignment::Left, AlignmentOptions::default());
         match typography.advances {
             TextAdvances::Fractional => layout.break_all_lines(Some(width)),
             TextAdvances::Pixel => break_lines(layout, text, typography.letter_spacing, Some(width)),
@@ -279,17 +291,21 @@ impl TextEngine {
         text: &str,
         typography: &Typography,
         width: f32,
-        align: TextAlign,
+        (align, direction): (TextAlign, WritingDirection),
     ) -> impl Fn(u32) -> f32 + use<> {
-        let shaped = (align != TextAlign::Start).then(|| {
+        let from_right = direction == WritingDirection::Rtl;
+        // Right-to-left lines let the space they were broken at hang out at the left.
+        let shaped = (from_right || align != TextAlign::Start || has_right_to_left(text)).then(|| {
             let placement = TextPlacement {
                 align,
+                direction: Some(direction),
                 ..TextPlacement::default()
             };
             self.shape_placed(text, typography, (width, 0.0, None), placement)
         });
         // The line after a last line break has a caret, but no text to be shaped.
-        let empty = (width * share(align)).round();
+        let share = if from_right { 1.0 - share(align) } else { share(align) };
+        let empty = (width * share).round();
         move |line| {
             shaped.as_ref().map_or(0.0, |shaped| {
                 shaped.lines.get(line as usize).map_or(empty, |line| line.x)
@@ -298,8 +314,42 @@ impl TextEngine {
     }
 }
 
+/// The typography a text is set with in an area of `direction`: `shape_rtl` never snaps advances to pixels.
+fn painted(typography: &Typography, direction: WritingDirection) -> Cow<'_, Typography> {
+    if direction == WritingDirection::Rtl && typography.advances == TextAdvances::Pixel {
+        Cow::Owned(Typography {
+            advances: TextAdvances::Fractional,
+            ..typography.clone()
+        })
+    } else {
+        Cow::Borrowed(typography)
+    }
+}
+
+/// The width `shape_placed` breaks the lines of a text from the right at.
+fn room(typography: &Typography, width: f32, direction: WritingDirection) -> f32 {
+    if direction == WritingDirection::Rtl && typography.advances == TextAdvances::Pixel {
+        width + SNAPPED_ROOM
+    } else {
+        width
+    }
+}
+
+/// Where a caret behind the last char of a line stands. In a text with letters of both directions, or only from the
+/// right, that is the end its lines run to; Latin letters or a number alone in a right-to-left area grow at their own
+/// end.
+fn behind_last(placed: &[PlacedChar], width: f32, rtl: bool, turning: bool) -> f32 {
+    if !rtl {
+        return width;
+    }
+    match placed.iter().max_by_key(|char| char.index) {
+        Some(last) if !turning && !last.rtl => last.right,
+        _ => 0.0,
+    }
+}
+
 fn only_line(layout: &mut Layout<()>, text: &str, typography: &Typography) -> Option<Vec<Step>> {
-    layout.set_alignment(Alignment::Start, AlignmentOptions::default());
+    layout.set_alignment(Alignment::Left, AlignmentOptions::default());
     layout.break_all_lines(None);
     line_steps(layout, text, typography).next()
 }
@@ -311,8 +361,10 @@ fn places(lines: impl Iterator<Item = Vec<Step>>, text: &str, rtl: bool) -> Vec<
     let mut places: Vec<Option<CaretPlace>> = vec![None; chars + 1];
     let mut end = CaretPlace::default();
     let mut last_width = 0.0;
+    let turning = has_right_to_left(text);
     for (line, steps) in (0..).zip(lines) {
         let (placed, width) = placed_chars(steps, &index);
+        let behind = behind_last(&placed, width, rtl, turning);
         for char in placed {
             if let Some(slot) = places.get_mut(char.index)
                 && slot.is_none()
@@ -321,10 +373,7 @@ fn places(lines: impl Iterator<Item = Vec<Step>>, text: &str, rtl: bool) -> Vec<
             }
         }
         last_width = width;
-        end = CaretPlace {
-            x: if rtl { 0.0 } else { width },
-            line,
-        };
+        end = CaretPlace { x: behind, line };
     }
     // After a final line break the caret starts a line of its own, whether or not the layout made one.
     if text.ends_with('\n') && last_width > 0.0 {
@@ -356,6 +405,7 @@ fn boundaries(first_line: Option<Vec<Step>>, text: &str, rtl: bool) -> Vec<f32> 
     let chars = index.at(text.len());
     let mut offsets = vec![f32::NAN; chars + 1];
     let (placed, width) = placed_chars(first_line.unwrap_or_default(), &index);
+    let behind = behind_last(&placed, width, rtl, has_right_to_left(text));
     for char in placed {
         if let Some(slot) = offsets.get_mut(char.index) {
             *slot = char.caret();
@@ -365,11 +415,7 @@ fn boundaries(first_line: Option<Vec<Step>>, text: &str, rtl: bool) -> Vec<f32> 
     let mut last = 0.0;
     for (index, slot) in offsets.iter_mut().enumerate() {
         if slot.is_nan() {
-            *slot = match index == chars {
-                true if rtl => 0.0,
-                true => width,
-                false => last,
-            };
+            *slot = if index == chars { behind } else { last };
         }
         last = *slot;
     }
@@ -377,72 +423,5 @@ fn boundaries(first_line: Option<Vec<Step>>, text: &str, rtl: bool) -> Vec<f32> 
 }
 
 #[cfg(test)]
-mod tests {
-    use zelazo_ir::Token;
-    use zelazo_theme::Theme;
-
-    use super::*;
-
-    fn body() -> Typography {
-        Theme::dark()
-            .typography(&Token::from("type.body"))
-            .expect("the body type")
-    }
-
-    #[test]
-    fn a_wrapped_text_starts_its_second_line_at_the_left_edge() {
-        let mut engine = TextEngine::new();
-        let typography = body();
-        let one_line = engine.caret_offsets("hello world", &typography);
-        let width = one_line[6] + 2.0;
-        let places = engine.wrapped_carets("hello world", &typography, width, TextAlign::Start);
-        assert_eq!(places.len(), 12);
-        assert_eq!(places[0], CaretPlace { x: 0.0, line: 0 });
-        assert_eq!(places[6], CaretPlace { x: 0.0, line: 1 }, "before the w");
-        assert!((places[11].x - (one_line[11] - one_line[6])).abs() < 0.5);
-        assert_eq!(places[11].line, 1);
-        let wide = engine.wrapped_carets("hello world", &typography, 1000.0, TextAlign::Start);
-        assert!(wide.iter().all(|place| place.line == 0));
-    }
-
-    #[test]
-    fn a_line_break_starts_a_line_and_a_final_one_puts_the_caret_below() {
-        let mut engine = TextEngine::new();
-        let typography = body();
-        let places = engine.wrapped_carets("ab\ncd\n", &typography, 1000.0, TextAlign::Start);
-        assert_eq!(places.len(), 7);
-        assert_eq!(places[3], CaretPlace { x: 0.0, line: 1 }, "before the c");
-        assert_eq!(places[2].line, 0, "before the break");
-        assert_eq!(places[6], CaretPlace { x: 0.0, line: 2 });
-        assert_eq!(
-            engine.wrapped_carets("", &typography, 100.0, TextAlign::Start),
-            [CaretPlace::default()]
-        );
-    }
-
-    #[test]
-    fn carets_of_aligned_lines_stand_where_the_lines_are_painted() {
-        let (mut engine, typography) = (TextEngine::new(), body());
-        let text = "one two\nx\n";
-        let start = engine.wrapped_carets(text, &typography, 200.0, TextAlign::Start);
-        for (align, share) in [(TextAlign::Center, 0.5), (TextAlign::End, 1.0)] {
-            let placement = TextPlacement {
-                align,
-                ..TextPlacement::default()
-            };
-            let painted = engine.shape_placed(text, &typography, (200.0, 0.0, None), placement);
-            let places = engine.wrapped_carets(text, &typography, 200.0, align);
-            for (place, unaligned) in places.iter().zip(&start) {
-                let shift = painted
-                    .lines
-                    .get(place.line as usize)
-                    .map_or(200.0 * share, |line| line.x);
-                assert!((place.x - unaligned.x - shift).abs() < 0.01, "{align:?} {place:?}");
-            }
-            assert_eq!(
-                places.last().map(|place| (place.x, place.line)),
-                Some((200.0 * share, 2))
-            );
-        }
-    }
-}
+#[path = "carets_tests.rs"]
+mod tests;

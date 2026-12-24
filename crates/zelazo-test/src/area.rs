@@ -1,7 +1,7 @@
 //! Text areas: the caret moves by the lines the text is wrapped into, as the area paints them.
 use zelazo_app::{AnyMsg, Modifiers};
 use zelazo_behavior::{byte_to_char, char_to_byte};
-use zelazo_ir::{NodeKey, Role, Value};
+use zelazo_ir::{Node, NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
 
 use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome, pointer};
@@ -13,6 +13,7 @@ pub(crate) struct Wrapped {
     line_height: f32,
     left: f32,
     top: f32,
+    direction: WritingDirection,
 }
 
 impl Wrapped {
@@ -35,12 +36,15 @@ impl Wrapped {
         line.min(self.last_line())
     }
 
-    /// Whether a window point lies right of all the text of its line.
+    /// Whether a window point lies past the end of the text of its line.
     pub(crate) fn is_beyond(&self, point: Point) -> bool {
         let line = self.line_at(point);
-        let on_line = self.places.iter().filter(|place| place.1 == line);
-        let right = on_line.map(|place| place.0).fold(f32::NEG_INFINITY, f32::max);
-        point.x - self.left > right
+        let on_line = self.places.iter().filter(|place| place.1 == line).map(|place| place.0);
+        let x = point.x - self.left;
+        match self.direction {
+            WritingDirection::Ltr => x > on_line.fold(f32::NEG_INFINITY, f32::max),
+            WritingDirection::Rtl => x < on_line.fold(f32::INFINITY, f32::min),
+        }
     }
 
     /// The byte of the value nearest to a window point.
@@ -48,6 +52,19 @@ impl Wrapped {
         let index = self.nearest_on(self.line_at(point), point.x - self.left).unwrap_or(0);
         char_to_byte(&self.value, index)
     }
+}
+
+/// The direction the text of `key` runs in: what the nearest node names, itself or above it (`Style::direction`).
+pub(crate) fn direction_of(root: &Node, key: &NodeKey) -> WritingDirection {
+    let mut stack = vec![(root, WritingDirection::default())];
+    while let Some((node, above)) = stack.pop() {
+        let direction = node.style.effects.direction.unwrap_or(above);
+        if node.key == *key {
+            return direction;
+        }
+        stack.extend(node.children.iter().map(|child| (child, direction)));
+    }
+    WritingDirection::default()
 }
 
 impl HarnessCore {
@@ -64,6 +81,7 @@ impl HarnessCore {
         };
         let placement = field.find(&text_key).and_then(|text| text.style.effects.text);
         let align = placement.unwrap_or_default().align;
+        let direction = direction_of(self.runtime.node(), &text_key);
         let Ok(typography) = self.runtime.theme().typography(&token) else {
             return Ok(None);
         };
@@ -72,7 +90,7 @@ impl HarnessCore {
         };
         let places = self
             .text
-            .with(|engine| engine.wrapped_carets(&value, &typography, rect.width, align))
+            .with(|engine| engine.wrapped_carets(&value, &typography, rect.width, align, direction))
             .into_iter()
             .map(|place| (place.x, place.line))
             .collect();
@@ -82,6 +100,7 @@ impl HarnessCore {
             line_height: typography.line_height,
             left: rect.x,
             top: rect.y,
+            direction,
         }))
     }
 
