@@ -45,7 +45,7 @@ pub fn window_frame<Msg: 'static>(
     content: Element<Msg>,
     on_input: impl Fn(FrameInput) -> Msg + Send + Sync + 'static,
 ) -> Element<Msg> {
-    let frame = cx.window_frame();
+    let frame = cx.window();
     if !frame.own_decorations {
         return content;
     }

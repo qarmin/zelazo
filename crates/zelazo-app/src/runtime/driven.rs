@@ -44,10 +44,8 @@ pub trait Driven {
     fn window_spec(&self, id: WindowId) -> Option<&WindowSpec>;
     fn select_window(&mut self, id: WindowId) -> bool;
     fn close_window(&mut self, id: WindowId) -> bool;
-    fn set_window_size(&mut self, width: f32, height: f32) -> bool;
-    fn set_window_focused(&mut self, focused: bool) -> bool;
+    fn set_window(&mut self, window: crate::WindowState) -> bool;
     fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool;
-    fn set_window_frame(&mut self, frame: crate::WindowFrame) -> bool;
     fn viewports_ask_for_a_view(&self, viewports: &LaidSizes) -> bool;
     fn set_viewports(&mut self, viewports: LaidSizes) -> bool;
     fn measured(&self) -> Vec<NodeKey>;
@@ -182,20 +180,12 @@ impl<A: App> Driven for Runtime<A> {
         Self::select_window(self, id)
     }
 
-    fn set_window_size(&mut self, width: f32, height: f32) -> bool {
-        Self::set_window_size(self, width, height)
-    }
-
-    fn set_window_focused(&mut self, focused: bool) -> bool {
-        Self::set_window_focused(self, focused)
+    fn set_window(&mut self, window: crate::WindowState) -> bool {
+        Self::set_window(self, window)
     }
 
     fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
         Self::set_safe_area(self, area)
-    }
-
-    fn set_window_frame(&mut self, frame: crate::WindowFrame) -> bool {
-        Self::set_window_frame(self, frame)
     }
 
     fn close_window(&mut self, id: WindowId) -> bool {

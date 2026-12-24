@@ -4,34 +4,24 @@ use super::{App, PictureAnswer, Runtime};
 use crate::{
     log::Source,
     task::{WindowPicture, is_cancelled},
-    window_request::WindowPlacement,
+    window_request::{WindowPlacement, WindowRequest, WindowState},
 };
 
 impl<A: App> Runtime<A> {
-    /// Tells the runtime the size of the main window in units of layout. A change goes to [`App::window_resized`];
-    /// a view that read the size is built again. Returns whether anything changed.
-    pub fn set_window_size(&mut self, width: f32, height: f32) -> bool {
-        if !self.cx.set_window_size((width, height)) {
+    /// Tells the runtime how the main window is now. A change goes to [`App::window_changed`]; a view that read the
+    /// window is built again. Returns whether either took notice.
+    pub fn set_window(&mut self, window: WindowState) -> bool {
+        if !self.cx.set_window(window) {
             return false;
         }
-        match self.app.window_resized(width, height) {
+        match self.app.window_changed(&window) {
             Some(msg) => self.send(msg),
-            None if self.cx.reads_window_size() => {
+            None if self.cx.reads_window() => {
                 self.cx.forget_memos();
                 self.rebuild();
             }
-            None => {}
+            None => return false,
         }
-        true
-    }
-
-    /// Tells the runtime that the main window gained or lost the focus (see [`App::window_focused`]). Returns whether a
-    /// message was sent.
-    pub fn set_window_focused(&mut self, focused: bool) -> bool {
-        let Some(msg) = self.app.window_focused(focused) else {
-            return false;
-        };
-        self.send(msg);
         true
     }
 
@@ -45,7 +35,7 @@ impl<A: App> Runtime<A> {
         if self.ui.focus.is_some() {
             self.ui.focus_moves += 1;
         }
-        if self.cx.reads_window_size() {
+        if self.cx.reads_window() {
             self.cx.forget_memos();
             self.rebuild();
         }
@@ -89,5 +79,10 @@ impl<A: App> Runtime<A> {
             self.apply(answer(picture.clone()), Source::Task);
         }
         given
+    }
+
+    /// What updates asked of the window manager since the last call (see [`crate::Task::window`]); the window does it.
+    pub fn take_window_requests(&mut self) -> Vec<WindowRequest> {
+        std::mem::take(&mut self.window_requests)
     }
 }

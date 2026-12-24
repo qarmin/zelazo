@@ -193,11 +193,10 @@ pub struct ViewCx {
     /// The rows virtual lists showed in the builds since the runtime last took them; shared by every clone.
     visible: Arc<Mutex<BTreeMap<NodeKey, std::ops::Range<usize>>>>,
     still: bool,
-    window: (f32, f32),
+    window: crate::WindowState,
     safe_area: zelazo_ir::Edges<f32>,
     system_accent: Option<Color>,
-    window_frame: crate::WindowFrame,
-    /// Set once a view asks for the window size or the safe area: only then does a change build it again.
+    /// Set once a view asks for the window or the safe area: only then does a change build it again.
     window_read: Arc<AtomicBool>,
 }
 
@@ -250,10 +249,9 @@ impl ViewCx {
             reads: Arc::default(),
             visible: Arc::default(),
             still: false,
-            window: (0.0, 0.0),
+            window: crate::WindowState::default(),
             safe_area: zelazo_ir::Edges::all(0.0),
             system_accent: None,
-            window_frame: crate::WindowFrame::default(),
             window_read: Arc::default(),
         }
     }

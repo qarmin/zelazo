@@ -1,6 +1,5 @@
 mod borrowed_focus;
 mod driven;
-mod frame;
 mod hold;
 mod host;
 mod in_view;
@@ -31,7 +30,7 @@ use crate::{
     platform::{MemoryPlatform, Platform},
     task::{Answer, NamedTasks, Task, Ticket, Typed, WindowPicture},
     timer::Timer,
-    window_request::WindowPlacement,
+    window_request::{WindowPlacement, WindowState},
 };
 
 /// An update waiting for the picture of the window.
@@ -68,19 +67,13 @@ pub trait App: 'static {
         Element::container("window")
     }
 
-    /// The main window was resized (and once when its first frame gets a size), now `width` by `height` units of
-    /// layout: the message that remembers it, or `None`. A view that read `ViewCx::window_size` is built again either
-    /// way.
-    fn window_resized(&self, width: f32, height: f32) -> Option<Self::Msg> {
-        let _ = (width, height);
-        None
-    }
-
-    /// The main window gained or lost the keyboard focus: the message that tells the application, or `None`. After a
-    /// system dialog (the permission question of Android) the window gets its focus back, so this is where an
-    /// application asks again what the dialog may have changed.
-    fn window_focused(&self, focused: bool) -> Option<Self::Msg> {
-        let _ = focused;
+    /// The main window changed: its size, scale, focus, or whether it is maximized or fills the monitor (and once when
+    /// its first frame gets a size). The message that remembers it, or `None`. What changed together (a window moved to
+    /// a monitor of another scale) is told once, before the frame that shows it; the focus at once. After a system
+    /// dialog (the permission question of Android) the window gets its focus back, so this is where an application asks
+    /// again what the dialog may have changed. A view that read `ViewCx::window` is built again either way.
+    fn window_changed(&self, window: &WindowState) -> Option<Self::Msg> {
+        let _ = window;
         None
     }
 

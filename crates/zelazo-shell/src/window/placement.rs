@@ -70,8 +70,16 @@ fn seen(window: &Window, scale: f64) -> Option<Place> {
     })
 }
 
+/// On X11 winit goes on saying that a window is full screen after the window manager took it out of it (WI-15), so
+/// there the size decides; elsewhere winit is believed.
+fn fills_a_monitor(window: &Window) -> bool {
+    let x11 = crate::platform::WINDOW_ON_X11.load(std::sync::atomic::Ordering::Relaxed);
+    let size = window.inner_size();
+    !x11 || window.available_monitors().any(|monitor| monitor.size() == size)
+}
+
 impl<A: App> Handler<A> {
-    /// Reads where the window is after it moved, was resized or is about to close.
+    /// Reads where the window is and whether it fills its monitor, after it moved, was resized or is about to close.
     pub(super) fn follow_placement(&mut self) {
         let Some(gfx) = self.gfx.as_ref().filter(|_| self.place_id == WindowId::MAIN) else {
             return;
@@ -86,6 +94,13 @@ impl<A: App> Handler<A> {
             return;
         };
         let maximized = window.is_maximized();
+        let fullscreen = window.fullscreen().is_some() && fills_a_monitor(window);
+        if self.fullscreen && !fullscreen && window.fullscreen().is_some() {
+            // Winit would take the next wish for full screen for what is so already.
+            window.set_fullscreen(None);
+        }
+        self.fullscreen = fullscreen;
+        self.session.harness_mut().set_window_filling(maximized, fullscreen);
         self.place
             .see(seen, maximized || window.fullscreen().is_some(), Instant::now());
         let place = self.place.place.unwrap_or(seen);

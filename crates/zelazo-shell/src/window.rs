@@ -133,7 +133,9 @@ struct Handler<A: App> {
     spare: Option<Vec<u8>>,
     last_shown: Option<Instant>,
     /// What the view is told of the main window's frame (`ViewCx::window_frame`).
-    frame: zelazo_app::WindowFrame,
+    own_decorations: bool,
+    /// As last seen by `follow_placement`.
+    fullscreen: bool,
     /// The size a window that is not resizable asked for, and the last size it was warned about.
     asked: Option<(u32, u32)>,
     warned: Option<(u32, u32)>,
@@ -285,7 +287,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             return;
         }
         let asked = self.session.harness().window();
-        self.frame.own_decorations = crate::decorations::own(event_loop, &self.options);
+        self.own_decorations = crate::decorations::own(event_loop, &self.options);
         let position = if self.options.monitor.is_some() {
             self.options.position
         } else {
@@ -299,7 +301,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             title: &self.options.title,
             size: asked,
             mode: self.options.mode,
-            own_decorations: self.frame.own_decorations,
+            own_decorations: self.own_decorations,
             unscaled: self.options.unscaled,
             renderer: self.options.renderer,
             text: self.session.harness().text_engine(),
@@ -331,15 +333,18 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                 if self.options.maximized {
                     gfx.window.set_maximized(true);
                 }
-                self.frame.maximized = self.options.maximized;
-                let frame = self.frame;
-                self.session.harness_mut().set_window_frame(frame);
+                let fullscreen = self.options.mode == WindowMode::Fullscreen;
+                let harness = self.session.harness_mut();
+                harness.set_own_decorations(self.own_decorations);
+                harness.set_window_filling(self.options.maximized, fullscreen);
+                let focused = gfx.window.has_focus();
                 let ready = gfx.ready;
                 self.session.counters.renderer = if gfx.on_gpu { RenderPath::Gpu } else { RenderPath::Cpu };
                 self.take_on(&gfx);
                 if gfx.size.0 > 0 && gfx.size.1 > 0 {
                     self.session.resized(gfx.size.0, gfx.size.1);
                 }
+                self.session.set_window_focused(focused);
                 self.session.counters.render_thread = gfx.link.threaded();
                 #[cfg(feature = "accessibility")]
                 {

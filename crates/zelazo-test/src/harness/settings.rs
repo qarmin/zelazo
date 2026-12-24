@@ -1,5 +1,6 @@
 //! How a harness is set up: its window, renderer, assets and what counts as a failure.
 
+use zelazo_app::WindowState;
 use zelazo_ir::{Code, Severity};
 use zelazo_scene::Assets;
 
@@ -22,15 +23,41 @@ impl HarnessCore {
         }
     }
 
-    /// Tells the application that its window gained or lost the keyboard focus (`App::window_focused`).
-    pub fn set_window_focused(&mut self, focused: bool) {
-        self.dirty |= self.runtime.set_window_focused(focused);
+    /// The main window with the size and scale of its next frame.
+    pub(crate) fn window_state(&self) -> WindowState {
+        WindowState {
+            width: self.width as f32 / self.scale,
+            height: self.height as f32 / self.scale,
+            scale: self.scale,
+            ..self.window
+        }
     }
 
-    /// Tells the view how the window is framed (`ViewCx::window_frame`), as the shell does when the application has to
-    /// draw its own title bar and borders.
-    pub fn set_window_frame(&mut self, frame: zelazo_app::WindowFrame) {
-        self.dirty |= self.runtime.set_window_frame(frame);
+    /// Tells the application that its main window gained or lost the keyboard focus (`App::window_changed`), at once:
+    /// a window that loses it by being minimized draws no frame.
+    pub fn set_window_focused(&mut self, focused: bool) {
+        if self.window.focused == focused {
+            return;
+        }
+        self.window.focused = focused;
+        if self.pane_id == zelazo_ir::WindowId::MAIN {
+            self.dirty |= self.runtime.set_window(self.window_state());
+        }
+    }
+
+    /// Tells the application with the next frame whether its main window is maximized and whether it fills the
+    /// monitor.
+    pub fn set_window_filling(&mut self, maximized: bool, fullscreen: bool) {
+        if (self.window.maximized, self.window.fullscreen) != (maximized, fullscreen) {
+            (self.window.maximized, self.window.fullscreen) = (maximized, fullscreen);
+            self.dirty = true;
+        }
+    }
+
+    /// Tells the view that it has to draw the title bar and borders of the main window (`WindowState::own_decorations`).
+    pub fn set_own_decorations(&mut self, own: bool) {
+        self.dirty |= self.window.own_decorations != own;
+        self.window.own_decorations = own;
     }
 
     /// Tells the application what the system covers at the edges of the window, in physical pixels (`ViewCx::safe_area`

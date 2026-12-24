@@ -17,7 +17,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | Slint | zelazo |
 |---|---|
 | `.slint` file, `component`, `export component` | A Rust function returning `Element<Msg>`; the application's own widget crate on `zelazo-app` primitives (`krokiet_zelazo/widgets`) |
-| `export component MainWindow inherits Window` and `slint::include_modules!()` | `impl App for Krokiet` (`zelazo_app::App`: `update`, `view`, `init`, `windows`, `window_view`, `window_resized`, `window_focused`, `close_requested`, `on_close`) and `zelazo_shell::cli::Common` for the command line |
+| `export component MainWindow inherits Window` and `slint::include_modules!()` | `impl App for Krokiet` (`zelazo_app::App`: `update`, `view`, `init`, `windows`, `window_view`, `window_changed`, `close_requested`, `on_close`) and `zelazo_shell::cli::Common` for the command line |
 | `in`, `out`, `in-out` property | A field of the application state; there is no property boundary between Rust and the UI |
 | Property binding (`width: parent.width / 2`), two-way binding `<=>`, `pure function` | Computed in `view` or a plain Rust function; a derived value that is expensive is stored by `update`; a subtree that rarely changes goes to `ViewCx::memo` |
 | `callback clicked()` and `ui.on_clicked(...)` | A `Msg` variant; `.on_press(Msg::Clicked)`; with a payload `.on_change(\|value\| Msg::X(value))`, `.on_input`, `.on_toggle`, `.on_select` of the widget builders |
@@ -29,7 +29,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `visible: false` (keeps its space) | There is no `visible`: build nothing and keep a same-size spacer when the layout must not move, or give the node `opacity` 0 (it keeps its space) |
 | `global Foo { in-out property ... }` | Fields of the state, theme tokens (colors, spacing), the `Catalog` (translations); a singleton the whole app reads is `ViewCx` for theme and sizes, the state struct for the rest |
 | `Rc<RefCell<..>>` shared state between callbacks (Krokiet's `Callabler` modules, `Weak<MainWindow>`) | Not needed: `update` owns `&mut self`; shared services are `Arc` handles inside the state |
-| `Window` properties (`title`, `min-width`, `no-frame`, `scale-factor`) | `WindowOptions` (mode resizable, fixed, borderless, fullscreen), `Task::set_title`, `Task::set_zoom(0.5..=3.0)`, `ViewCx::window_size`, `App::window_resized`, `App::on_close`; `set_minimized`, `set_maximized`, `set_fullscreen`, `set_size`, `set_position` of `slint::Window` are `Task::window(WindowRequest)`, `on_close_requested` is `App::close_requested` |
+| `Window` properties (`title`, `min-width`, `no-frame`, `scale-factor`) | `WindowOptions` (mode resizable, fixed, borderless, fullscreen), `Task::set_title`, `Task::set_zoom(0.5..=3.0)`, `ViewCx::window`, `App::window_changed` (size, scale, focus, maximized, full screen), `App::on_close`; `set_minimized`, `set_maximized`, `set_fullscreen`, `set_size`, `set_position` of `slint::Window` are `Task::window(WindowRequest)`, `on_close_requested` is `App::close_requested` |
 | Several windows, `PopupWindow` as a window | `App::windows()` and `window_view(id, cx)`; a popup is a layer, not a window (below) |
 
 ### Background work and time
@@ -193,7 +193,7 @@ A port judged by what the user sees (Krokiet) treats the theme as a file of the 
 - **Errors:** the original lists up to 10 `path - error` lines and "and N more"; the port showed the first error.
 - **Strings:** English literals that never reached the catalog (use generated id constants so a missing id is a compile error, and `Catalog::missing()` plus the `pseudo` locale in a test).
 - **Settings persistence:** text fields saved on every key or on Enter, stable names against indexes, whether the original's file is read.
-- **Android:** back button, permission re-check on return (`App::window_focused`), safe area.
+- **Android:** back button, permission re-check on return (`App::window_changed`), safe area.
 
 Write this as a table of the original's source locations and the port's status in the port's `docs/TODO.md` and delete rows as they close.
 

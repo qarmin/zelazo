@@ -7,7 +7,6 @@ use winit::{
     window::Fullscreen,
 };
 use zelazo_app::App;
-use zelazo_ir::WindowId;
 
 use super::Handler;
 use crate::options::WindowMode;
@@ -98,21 +97,6 @@ impl<A: App> Handler<A> {
                 window.set_resizable(false);
                 crate::gfx::hold_size(window, held);
             }
-        }
-    }
-}
-
-impl<A: App> Handler<A> {
-    /// Tells the view when the window was maximized or restored, for the button of a title bar it draws itself.
-    pub(super) fn follow_maximized(&mut self) {
-        let Some(gfx) = self.gfx.as_ref().filter(|_| self.place_id == WindowId::MAIN) else {
-            return;
-        };
-        let maximized = gfx.window.is_maximized();
-        if self.frame.maximized != maximized {
-            self.frame.maximized = maximized;
-            let frame = self.frame;
-            self.session.harness_mut().set_window_frame(frame);
         }
     }
 }

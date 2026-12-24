@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use zelazo_app::{App, Element, Platform, Runtime, Sound, Task, ViewCx, WebUrl, WindowPlacement};
+use zelazo_app::{App, Element, Platform, Runtime, Sound, Task, ViewCx, WebUrl, WindowPlacement, WindowState};
 use zelazo_ir::Code;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,8 +45,8 @@ impl App for Probe {
         Element::container(format!("size-{}x{}", cx.window_size().0, cx.window_size().1))
     }
 
-    fn window_resized(&self, width: f32, height: f32) -> Option<Msg> {
-        Some(Msg::Resized(width as u32, height as u32))
+    fn window_changed(&self, window: &WindowState) -> Option<Msg> {
+        Some(Msg::Resized(window.width as u32, window.height as u32))
     }
 
     fn on_close(&mut self, window: Option<WindowPlacement>) {
@@ -98,13 +98,21 @@ impl Platform for Recorder {
     }
 }
 
+fn sized(width: f32, height: f32) -> WindowState {
+    WindowState {
+        width,
+        height,
+        ..WindowState::default()
+    }
+}
+
 #[test]
 fn a_window_size_change_is_a_message_once_and_not_again_for_the_same_size() {
     let mut runtime = Runtime::with_inline_executor(Probe::default());
     assert_eq!(runtime.node().key.as_str(), "size-0x0");
-    assert!(runtime.set_window_size(800.0, 600.0));
-    assert!(!runtime.set_window_size(800.0, 600.0));
-    assert!(runtime.set_window_size(640.5, 480.0));
+    assert!(runtime.set_window(sized(800.0, 600.0)));
+    assert!(!runtime.set_window(sized(800.0, 600.0)));
+    assert!(runtime.set_window(sized(640.5, 480.0)));
     assert_eq!(runtime.app().sizes, [(800, 600), (640, 480)]);
     assert_eq!(runtime.node().key.as_str(), "size-640.5x480");
 }

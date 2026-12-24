@@ -182,7 +182,7 @@ mod waiting;
 mod window_frame;
 mod window_input;
 mod window_picture;
-mod window_size;
+mod window_state;
 mod window_title;
 mod windows;
 mod zoom;

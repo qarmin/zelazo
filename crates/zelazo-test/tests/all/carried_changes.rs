@@ -1,7 +1,7 @@
 //! A drag over other nodes (`Element::carries`) while the view under it changes: nodes go away, scroll or move, another
 //! window is worked on, the window draws its own title bar.
 
-use zelazo_app::{App, DragOver, Element, Space, Task, ViewCx, WindowFrame, WindowSpec};
+use zelazo_app::{App, DragOver, Element, Space, Task, ViewCx, WindowSpec};
 use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, Overflow, Size, WindowId};
 use zelazo_test::{Harness, HarnessError, Selector};
 use zelazo_widgets::{button, column, drag_picture, label, virtual_list, window_frame};
@@ -212,10 +212,7 @@ fn work_on_another_window_leaves_the_drag_alone() {
 fn the_picture_is_beside_the_pointer_under_a_title_bar_too_and_as_wide_at_the_edge_of_the_window() {
     for own_decorations in [false, true] {
         let mut h = files(Desk::Places);
-        h.set_window_frame(WindowFrame {
-            own_decorations,
-            maximized: false,
-        });
+        h.set_own_decorations(own_decorations);
         let (x, y) = carry_to(&mut h, "place-0").unwrap();
         let picture = h.rect("picture").unwrap();
         let (dx, dy) = (picture.x - x, picture.y - y);

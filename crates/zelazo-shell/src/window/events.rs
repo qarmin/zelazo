@@ -30,7 +30,6 @@ impl<A: App> Handler<A> {
                     self.fail(event_loop, error);
                 }
                 self.session.resized(size.width, size.height);
-                self.follow_maximized();
                 self.follow_placement();
                 self.stale = true;
                 #[cfg(target_family = "wasm")]

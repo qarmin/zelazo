@@ -87,14 +87,39 @@ impl ResizeEdge {
 /// (`PointerPress::window_x`) are measured from it, so a menu that opens at the press stays where it was asked.
 pub const FRAME_BODY_KEY: &str = "window-frame-body";
 
-/// How the main window is framed, as the shell tells the view (`ViewCx::window_frame`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WindowFrame {
+/// The main window as it is now: what [`App::window_changed`](crate::App::window_changed) tells an application and
+/// [`ViewCx::window`](crate::ViewCx::window) a view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowState {
+    /// The size of the view in units of layout; 0 before the first frame.
+    pub width: f32,
+    pub height: f32,
+    /// Pixels of the screen per unit of layout, the application's zoom included: what a picture drawn at its own
+    /// resolution is divided by.
+    pub scale: f32,
+    /// The window has the keyboard. A window drawn for a test or a picture has it.
+    pub focused: bool,
+    pub maximized: bool,
+    /// The window fills its monitor, whoever asked for it: a window manager may take a window out of full screen.
+    pub fullscreen: bool,
     /// Nobody else draws a title bar and borders: the window manager offers none (a Wayland compositor without
     /// server-side decorations, such as GNOME's) and the application said it draws its own. A view then shows them
     /// (`zelazo_widgets::window_frame`).
     pub own_decorations: bool,
-    pub maximized: bool,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self {
+            width: 0.0,
+            height: 0.0,
+            scale: 1.0,
+            focused: true,
+            maximized: false,
+            fullscreen: false,
+            own_decorations: false,
+        }
+    }
 }
 
 /// Where the main window was, for the next start to open it there again: `App::on_close` gets it and the application

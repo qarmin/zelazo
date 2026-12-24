@@ -192,6 +192,8 @@ pub struct HarnessCore {
     pub(crate) memory_checked: bool,
     /// The off half of a blinking caret: the view still has it, the frame does not draw it.
     pub(crate) caret_hidden: bool,
+    /// The main window beside its size and scale, which `window_state` adds.
+    pub(crate) window: zelazo_app::WindowState,
     pub(crate) unshown: (DamageKind, Vec<Rect>),
     pub(crate) window_stats: Option<WindowStats>,
     pub(crate) stages: crate::window_stats::Stages,
@@ -262,6 +264,7 @@ impl HarnessCore {
             raster: Raster::Checked,
             memory_checked: false,
             caret_hidden: false,
+            window: zelazo_app::WindowState::default(),
             unshown: (DamageKind::None, Vec::new()),
             window_stats: None,
             stages: crate::window_stats::Stages::default(),
@@ -398,9 +401,7 @@ impl HarnessCore {
         self.follow_runtime();
         if self.pane_id == zelazo_ir::WindowId::MAIN {
             let scale = self.scale;
-            self.dirty |= self
-                .runtime
-                .set_window_size(self.width as f32 / scale, self.height as f32 / scale);
+            self.dirty |= self.runtime.set_window(self.window_state());
             let area = self.safe_area;
             self.dirty |= self.runtime.set_safe_area(zelazo_ir::Edges {
                 top: area.top / scale,

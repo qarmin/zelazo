@@ -12,7 +12,7 @@ static NEXT_ID: AtomicI32 = AtomicI32::new(1);
 
 /// Posts a notification. On Android 13 and newer without the permission the system dialog is shown instead and this
 /// notification is dropped (it would be anyway); the application sends it again after the answer
-/// (`App::window_focused` fires when the dialog closes).
+/// (`App::window_changed` fires when the dialog closes).
 pub fn notify(title: &str, body: &str) {
     if let Err(error) = try_notify(title, body) {
         log::warn!("notification: {error}");
