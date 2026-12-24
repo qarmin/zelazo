@@ -68,6 +68,8 @@ pub struct ReorderState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Dragged {
     from: usize,
+    /// How many rows there were: with another number `from` may be another row, so the drag is given up.
+    count: usize,
     /// The place it would take now.
     to: usize,
     /// Where in the grip the pointer took it.
@@ -85,18 +87,22 @@ impl ReorderState {
                 if let Some(grabbed) = grabbed {
                     self.dragged = Some(Dragged {
                         from: place,
+                        count,
                         to: place,
                         grabbed,
                         offset: 0.0,
                     });
                 }
+                self.dragged = self.dragged_of(count);
                 if let Some(dragged) = &mut self.dragged {
                     dragged.follow(y, row_height, count);
                 }
                 None
             }
             ReorderInput::Drop => {
-                let Dragged { from, to, .. } = self.dragged.take()?;
+                let dragged = self.dragged_of(count);
+                self.dragged = None;
+                let Dragged { from, to, .. } = dragged?;
                 (from != to).then_some(Moved { from, to })
             }
             ReorderInput::Cancel => {
@@ -105,7 +111,7 @@ impl ReorderState {
             }
             ReorderInput::Step { place, down } => {
                 let to = if down { place + 1 } else { place.checked_sub(1)? };
-                (to < count && self.dragged.is_none()).then_some(Moved { from: place, to })
+                (to < count && self.dragged_of(count).is_none()).then_some(Moved { from: place, to })
             }
         }
     }
@@ -114,10 +120,14 @@ impl ReorderState {
         self.dragged.is_some()
     }
 
+    fn dragged_of(&self, count: usize) -> Option<Dragged> {
+        self.dragged.filter(|dragged| dragged.count == count)
+    }
+
     /// The rows in the order they are shown, by where they are in the application's items.
     fn order(&self, count: usize) -> Vec<usize> {
         let mut order: Vec<usize> = (0..count).collect();
-        if let Some(Dragged { from, to, .. }) = self.dragged {
+        if let Some(Dragged { from, to, .. }) = self.dragged_of(count) {
             Moved { from, to }.apply(&mut order);
         }
         order
@@ -159,15 +169,16 @@ pub fn reorder_list<Msg: Clone + Send + Sync + 'static>(
     let on_input: Arc<dyn Fn(ReorderInput) -> Msg + Send + Sync> = Arc::new(on_input);
     let mut rows: Vec<Option<ReorderRow<Msg>>> = rows.into_iter().map(Some).collect();
     let order = state.order(rows.len());
+    let held = state.dragged_of(rows.len());
     let shown = order.into_iter().enumerate().filter_map(|(place, index)| {
         let row = rows.get_mut(index)?.take()?;
-        let dragged = state.dragged.filter(|dragged| dragged.from == index);
+        let dragged = held.filter(|dragged| dragged.from == index);
         Some(shown_row(
             cx,
             key,
             (place, row_height),
             row,
-            (state, dragged),
+            (held.is_some(), dragged),
             &on_input,
         ))
     });
@@ -186,7 +197,7 @@ fn shown_row<Msg: Clone + Send + Sync + 'static>(
     key: &str,
     (place, height): (usize, f32),
     row: ReorderRow<Msg>,
-    (state, dragged): (&ReorderState, Option<Dragged>),
+    (reordering, dragged): (bool, Option<Dragged>),
     on_input: &Arc<dyn Fn(ReorderInput) -> Msg + Send + Sync>,
 ) -> Element<Msg> {
     let mut style = match dragged {
@@ -210,7 +221,7 @@ fn shown_row<Msg: Clone + Send + Sync + 'static>(
             element.layer(Layer::Drag)
         }
         // Only while the order changes under the pointer: a list changed by anything else shows it at once.
-        None if state.is_dragging() => {
+        None if reordering => {
             style.effects.motion = Some(token(motion::QUICK));
             style = style.travels();
             element
@@ -348,6 +359,21 @@ mod tests {
         state.apply(rest, ROW, 4);
         assert_eq!(state.order(4), [0, 1, 2, 3]);
         assert_eq!(state.apply(ReorderInput::Drop, ROW, 4), None);
+    }
+
+    #[test]
+    fn a_drag_is_given_up_when_rows_come_or_go() {
+        let mut state = ReorderState::default();
+        drag(&mut state, 1, &[60.0]);
+        assert_eq!(state.order(3), [0, 1, 2], "the row at that place may be another one");
+        assert_eq!(state.apply(ReorderInput::Drop, ROW, 3), None);
+        drag(&mut state, 1, &[60.0]);
+        let step = ReorderInput::Step { place: 0, down: true };
+        assert_eq!(
+            state.apply(step, ROW, 3),
+            Some(Moved { from: 0, to: 1 }),
+            "nothing holds the grip"
+        );
     }
 
     #[test]

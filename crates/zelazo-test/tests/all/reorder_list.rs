@@ -10,6 +10,8 @@ struct Layers {
     names: Vec<&'static str>,
     order: ReorderState,
     moves: usize,
+    /// Goes away while a row is dragged.
+    leaves: Option<&'static str>,
 }
 
 impl App for Layers {
@@ -19,6 +21,11 @@ impl App for Layers {
         if let Some(moved) = self.order.apply(input, ROW, self.names.len()) {
             moved.apply(&mut self.names);
             self.moves += 1;
+        }
+        if self.order.is_dragging()
+            && let Some(gone) = self.leaves.take()
+        {
+            self.names.retain(|name| *name != gone);
         }
         Task::none()
     }
@@ -34,10 +41,15 @@ impl App for Layers {
 }
 
 fn layers() -> Harness<Layers> {
+    layers_without(None)
+}
+
+fn layers_without(leaves: Option<&'static str>) -> Harness<Layers> {
     let mut h = Harness::new(Layers {
         names: vec!["sky", "hills", "trees", "house"],
         order: ReorderState::default(),
         moves: 0,
+        leaves,
     })
     .size(300, 300);
     h.settle();
@@ -98,6 +110,24 @@ fn escape_gives_a_drag_up() {
     h.drag_to(x, y - 80.0).unwrap();
     h.release((x, y - 80.0)).unwrap();
     assert_eq!(h.app().names, ["sky", "hills", "trees", "house"]);
+}
+
+#[test]
+fn a_dragged_row_that_goes_away_leaves_none_in_the_air() {
+    let mut h = layers_without(Some("hills"));
+    let (x, y) = grip(&mut h, "hills");
+    h.press_down("layers-grip-hills").unwrap();
+    h.drag_to(x, y + 30.0).unwrap();
+    h.frame().unwrap();
+    assert_eq!(top(&mut h, "sky"), 0.0);
+    assert_eq!(
+        top(&mut h, "trees"),
+        ROW,
+        "it has the place of the dragged one, not its drag"
+    );
+    assert_eq!(top(&mut h, "house"), 2.0 * ROW);
+    h.release((x, y + 30.0)).unwrap();
+    assert_eq!(h.app().names, ["sky", "trees", "house"]);
 }
 
 #[test]
