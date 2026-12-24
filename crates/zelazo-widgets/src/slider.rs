@@ -181,12 +181,11 @@ impl Slider {
         let ticks = self
             .ticks
             .map_or_else(Vec::new, |every| track.ticks(&self.key, steps, every));
-        let fill = self.filled(&track, track_start, fraction).map(|(start, end)| {
-            track
-                .line(NodeKey::joined(&self.key, "-fill"), start, end, fill_color)
-                .map_node(as_part)
-        });
-        Element::new(self.key.as_str(), Role::Slider)
+        let part = |name: &str| NodeKey::joined(&self.key, name);
+        let line = || track.line(part("-track"), (track_start, track_end), track_color);
+        let thumb = || track.thumb(part("-thumb"), fraction, thumb_color);
+        let filled = self.filled(&track, track_start, fraction);
+        let slider = Element::new(self.key.as_str(), Role::Slider)
             .named(self.name)
             .state(State {
                 value: Some(Value::Number(value)),
@@ -204,26 +203,13 @@ impl Slider {
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Drag)
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Key)
             .on_event(Handler::Map(handler), EventKind::SetValue)
-            .with_children(ticks)
-            .child(track.line(
-                NodeKey::joined(&self.key, "-track"),
-                track_start,
-                track_end,
-                track_color,
-            ))
-            .with_children(fill)
-            .child(
-                track
-                    .thumb(NodeKey::joined(&self.key, "-thumb"), fraction, thumb_color)
-                    .map_node(as_part),
-            )
+            .with_children(ticks);
+        // An array says how many come, so the list is made once: pages of a thousand sliders exist.
+        match filled {
+            Some(ends) => slider.with_children([line(), track.fill(part("-fill"), ends, fill_color), thumb()]),
+            None => slider.with_children([line(), thumb()]),
+        }
     }
-}
-
-/// Lights up with the slider it is a piece of.
-pub(crate) fn as_part(mut node: zelazo_ir::Node) -> zelazo_ir::Node {
-    node.style = std::mem::take(&mut node.style).part();
-    node
 }
 
 #[cfg(test)]

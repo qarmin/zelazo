@@ -132,7 +132,7 @@ fn the_start_of_an_upright_track_is_its_bottom() {
     );
     let left = |track: Track| {
         track
-            .line::<()>("line".into(), 0.0, 30.0, color::ACCENT)
+            .line::<()>("line".into(), (0.0, 30.0), color::ACCENT)
             .build()
             .node
             .layout

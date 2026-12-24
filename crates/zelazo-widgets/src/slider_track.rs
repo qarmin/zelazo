@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use zelazo_app::{Element, Key};
 use zelazo_ir::{
-    Dimension, Edges, LayoutStyle, Limits, NodeKey, Position, Size,
+    Dimension, Edges, LayoutStyle, Limits, NodeKey, Position, Size, Style,
     tokens::{color, radius},
 };
 
@@ -251,19 +251,29 @@ impl Track {
         })
     }
 
-    /// A stretch of the track from `start` to `end`.
-    pub fn line<Msg>(&self, key: NodeKey, start: f32, end: f32, color: &'static str) -> Element<Msg> {
-        self.piece(key, start, (end - start).max(0.0), self.thickness)
-            .style(boxed(color, None, radius::FULL))
+    /// The track itself, from one place to the other.
+    pub fn line<Msg>(&self, key: NodeKey, ends: (f32, f32), color: &'static str) -> Element<Msg> {
+        self.stretch(key, ends, boxed(color, None, radius::FULL))
     }
 
+    /// The part of the track in the fill color, from one place to the other; it lights up with the slider.
+    pub fn fill<Msg>(&self, key: NodeKey, ends: (f32, f32), color: &'static str) -> Element<Msg> {
+        self.stretch(key, ends, boxed(color, None, radius::FULL).part())
+    }
+
+    fn stretch<Msg>(&self, key: NodeKey, (start, end): (f32, f32), style: Style) -> Element<Msg> {
+        self.piece(key, start, (end - start).max(0.0), self.thickness)
+            .style(style)
+    }
+
+    /// It lights up with the slider, or with the thumb it is drawn in.
     pub fn thumb<Msg>(&self, key: NodeKey, fraction: f64, color: &'static str) -> Element<Msg> {
         let along = match self.shape {
             ThumbShape::Circle => self.thumb,
             ThumbShape::Bar => self.thumb * BAR_RATIO,
         };
         self.piece(key, self.center(fraction) - along / 2.0, along, self.thumb)
-            .style(boxed(color, None, radius::FULL))
+            .style(boxed(color, None, radius::FULL).part())
     }
 
     /// A line across the track at every multiple of `every` from the start of the range.

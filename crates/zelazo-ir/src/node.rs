@@ -166,6 +166,8 @@ pub struct Node {
 }
 
 impl Node {
+    /// Inlined, as every call copies the whole node once more otherwise.
+    #[inline]
     pub fn new(key: impl Into<NodeKey>, role: Role) -> Self {
         Self {
             key: key.into(),
@@ -196,10 +198,12 @@ impl Node {
         }
     }
 
+    #[inline]
     pub fn container(key: impl Into<NodeKey>) -> Self {
         Self::new(key, Role::Group)
     }
 
+    #[inline]
     pub fn text(key: impl Into<NodeKey>, text: impl Into<TextContent>) -> Self {
         Self {
             kind: Primitive::Text(text.into()),

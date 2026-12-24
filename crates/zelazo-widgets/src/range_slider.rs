@@ -6,7 +6,7 @@ use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{LayoutStyle, Limits, NodeKey, Role, State, Value, WritingDirection, tokens::color};
 
 use crate::{
-    slider::{DEFAULT_LENGTH, as_part},
+    slider::DEFAULT_LENGTH,
     slider_track::{SliderScale, Steps, THUMB, TRACK, ThumbShape, Track},
 };
 
@@ -240,19 +240,16 @@ impl RangeSlider<'_> {
                 Some(keyed(RangeInput::Move(end, thumbs.bounded(end, value))))
             })
             .with_children(ticks)
-            .child(track.line(NodeKey::joined(self.key, "-track"), 0.0, self.length, track_color))
-            .child(
-                track
-                    .line(
-                        NodeKey::joined(self.key, "-fill"),
-                        track.center(low),
-                        track.center(high),
-                        fill_color,
-                    )
-                    .map_node(as_part),
-            )
-            .child(self.thumb_element(RangeEnd::Low, &track, thumbs, Arc::clone(&on_input)))
-            .child(self.thumb_element(RangeEnd::High, &track, thumbs, on_input))
+            .with_children([
+                track.line(NodeKey::joined(self.key, "-track"), (0.0, self.length), track_color),
+                track.fill(
+                    NodeKey::joined(self.key, "-fill"),
+                    (track.center(low), track.center(high)),
+                    fill_color,
+                ),
+                self.thumb_element(RangeEnd::Low, &track, thumbs, Arc::clone(&on_input)),
+                self.thumb_element(RangeEnd::High, &track, thumbs, on_input),
+            ])
     }
 
     fn thumb_key(&self, end: RangeEnd) -> NodeKey {
@@ -295,10 +292,7 @@ impl RangeSlider<'_> {
         };
         track
             .thumb(self.thumb_key(end), thumbs.steps.fraction(value), thumb_color)
-            .map_node(|mut node| {
-                node.role = Role::Slider;
-                as_part(node)
-            })
+            .role(Role::Slider)
             .named(self.thumb_name(end))
             .state(State {
                 value: Some(Value::Number(value)),
