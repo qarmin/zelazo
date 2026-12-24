@@ -196,7 +196,7 @@ pub enum NumberInput {
     Text(String),
     /// Enter, or the focus went elsewhere: the draft becomes the value when it reads as a number.
     Commit,
-    /// Escape: the value stays what it was.
+    /// Escape, or a drag that was taken away: the value is again what it was before the typing or the drag.
     Cancel,
     /// The number given outright, by a screen reader or a script.
     Set(f64),
@@ -213,6 +213,8 @@ impl NumberInput {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Drag {
+    /// The value before the drag.
+    from: f64,
     /// The value before rounding to a step, so that slow moves add up.
     exact: f64,
     /// How far the pointer is from where the button went down.
@@ -296,7 +298,8 @@ impl NumberState {
             }
             NumberInput::Cancel => {
                 self.draft = None;
-                None
+                let drag = self.drag.take()?;
+                self.take(drag.from)
             }
             NumberInput::Step(steps) => {
                 let from = self.typed(spec);
@@ -336,6 +339,7 @@ impl NumberState {
     fn drag_by(&mut self, dx: f32, started: bool, fine: bool, spec: &NumberSpec) -> Option<f64> {
         let begun = self.drag.filter(|_| !started);
         let mut drag = begun.unwrap_or(Drag {
+            from: self.value,
             exact: self.value,
             offset: 0.0,
             moved: false,

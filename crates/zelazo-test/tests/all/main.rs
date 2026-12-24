@@ -54,6 +54,7 @@ mod disabled;
 mod disabled_controls;
 mod dock;
 mod drag_across;
+mod drag_cancel;
 mod drag_hover;
 mod drag_value;
 mod drawer;

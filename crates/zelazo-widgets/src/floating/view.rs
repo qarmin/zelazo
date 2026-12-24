@@ -111,7 +111,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
         if options.title_bar || !self.is_movable() {
             card
         } else {
-            card.on_drag(self.moves())
+            card.on_drag(self.moves()).on_drag_cancel(self.takes_back())
         }
     }
 
@@ -167,6 +167,10 @@ impl<Msg: 'static> WindowView<'_, Msg> {
         }
     }
 
+    fn takes_back(&self) -> Msg {
+        (self.on_input)(WindowInput::TakeBack(self.window.key.clone()))
+    }
+
     fn title_bar(&self) -> Element<Msg> {
         let options = self.window.options;
         let chevron = if self.window.collapsed {
@@ -217,7 +221,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
             .with_children(close)
             .on_pointer_down(self.raises());
         let bar = if self.is_movable() {
-            bar.on_drag(self.moves())
+            bar.on_drag(self.moves()).on_drag_cancel(self.takes_back())
         } else {
             bar
         };
@@ -330,6 +334,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
                     area,
                 })
             })
+            .on_drag_cancel(self.takes_back())
             .keeps_focus()
     }
 }

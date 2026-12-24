@@ -50,7 +50,7 @@ pub enum ReorderInput {
         grabbed: Option<f32>,
     },
     Drop,
-    /// Escape: the row goes back.
+    /// Escape, or a finger that was taken away: the row goes back.
     Cancel,
     /// Up or Down on the grip of the row at `place`.
     Step {
@@ -266,12 +266,12 @@ fn grip<Msg: Clone + Send + Sync + 'static>(
             let dropped = on_input(ReorderInput::Drop);
             move |_| dropped.clone()
         })
+        .on_drag_cancel(on_input(ReorderInput::Cancel))
         .on_key(move |key, modifiers| match key {
             Key::Up | Key::Down if modifiers == zelazo_app::Modifiers::NONE => Some(on_key(ReorderInput::Step {
                 place,
                 down: key == Key::Down,
             })),
-            Key::Escape if dragged => Some(on_key(ReorderInput::Cancel)),
             _ => None,
         })
 }

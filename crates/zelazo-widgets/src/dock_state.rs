@@ -176,7 +176,7 @@ pub enum DockInput {
         onto: String,
         zone: DockZone,
     },
-    /// A drag ended where nothing can take the tab.
+    /// A drag ended where nothing can take the tab, or was given up.
     Cancel,
     /// The divider of the split at `path` ('0' first, '1' second from the root) was moved.
     Resize {

@@ -164,6 +164,7 @@ fn movable<Msg: 'static>(
     let input = move |data: &EventData| match data {
         EventData::Press => Some(pressed(TableInput::Sort(column))),
         EventData::Drop(_) => Some(dropped(TableInput::DropColumn(column))),
+        EventData::DragCancel => Some(dropped(TableInput::PutColumnBack)),
         EventData::Drag(drag) => {
             let along = match direction {
                 WritingDirection::Ltr => drag.x,
@@ -175,11 +176,16 @@ fn movable<Msg: 'static>(
         _ => None,
     };
     let input: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(input);
-    [EventKind::Press, EventKind::Drag, EventKind::Drop]
-        .into_iter()
-        .fold(head.keeps_focus(), |head, kind| {
-            head.on_event(Handler::Map(Arc::clone(&input)), kind)
-        })
+    [
+        EventKind::Press,
+        EventKind::Drag,
+        EventKind::Drop,
+        EventKind::DragCancel,
+    ]
+    .into_iter()
+    .fold(head.keeps_focus(), |head, kind| {
+        head.on_event(Handler::Map(Arc::clone(&input)), kind)
+    })
 }
 
 /// The place the column at `at` takes with the pointer at `x`: it changes with a neighbour only when the pointer is over

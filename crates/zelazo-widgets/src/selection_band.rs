@@ -8,7 +8,7 @@ use crate::style::boxed;
 
 /// The rubber band of a selection dragged over a grid or a list: where the button went down and where the pointer is
 /// now, both in the content of what it is dragged over, and whether the press held Ctrl or Shift (the band adds to the
-/// selection). The application keeps it from `on_pointer_down` (`begin`), `on_drag` (`moved`) and `on_drop` (`end`) and
+/// selection). The application keeps it from `on_pointer_down` (`begin`), `on_drag` (`moved`) and `on_drop` (`end`), drops it on `on_drag_cancel` and
 /// draws it with [`selection_band`] inside the node that hears them.
 ///
 /// A list that scrolls is wrapped in a plain box that listens (also for the keys of the list: a press goes to the

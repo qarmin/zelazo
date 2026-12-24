@@ -110,10 +110,10 @@ impl HarnessCore {
         self.pointer = Some(point);
         let drop = held.dragged.then(|| self.drag_of_held(&held.key, point)).transpose()?;
         self.held_button = None;
-        let up = self.tell_held(&held.key, &EventData::PointerUp)?;
+        let up = self.tell_if_heard(&held.key, &EventData::PointerUp)?;
         let (kind, wrap) = click_of_button(held.button);
         let last = match drop {
-            Some(drop) => self.tell_held(&held.key, &EventData::Drop(drop))?,
+            Some(drop) => self.tell_if_heard(&held.key, &EventData::Drop(drop))?,
             None if self.handles(&held.key, kind) => {
                 self.send_side_press(&held.key, point, held.button, held.modifiers, wrap)?
             }
@@ -124,13 +124,25 @@ impl HarnessCore {
     }
 
     /// The press is lost: the pointer left the window or the system took it away.
-    pub(crate) fn lose_held_button(&mut self) {
-        if let Some(held) = self.held_button.take() {
-            drop(self.tell_held(&held.key, &EventData::PointerUp));
+    pub(crate) fn lose_held_button(&mut self) -> Option<AnyMsg> {
+        self.keep_held_alive();
+        let held = self.held_button.take()?;
+        drop(self.tell_if_heard(&held.key, &EventData::PointerUp));
+        if !held.dragged {
+            return None;
         }
+        self.tell_if_heard(&held.key, &EventData::DragCancel).ok().flatten()
     }
 
-    fn tell_held(&mut self, key: &NodeKey, data: &EventData) -> Result<Option<AnyMsg>, HarnessError> {
+    /// The node the button drags now.
+    pub(crate) fn dragged_by_button(&self) -> Option<&NodeKey> {
+        self.held_button
+            .as_ref()
+            .filter(|held| held.dragged)
+            .map(|held| &held.key)
+    }
+
+    pub(crate) fn tell_if_heard(&mut self, key: &NodeKey, data: &EventData) -> Result<Option<AnyMsg>, HarnessError> {
         // What an earlier message did may have taken the node away.
         if !self.handles(key, data.kind()) {
             return Ok(None);

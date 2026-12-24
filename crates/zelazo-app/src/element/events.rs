@@ -302,6 +302,14 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::Drop)
     }
 
+    /// `msg` when a drag of this node ends without a release, instead of `on_drop`: Escape was pressed, or the finger was
+    /// taken away by the system or by a second one that began a zoom. What the drag changed goes back to where it was.
+    /// Escape takes a drag back only from a node that listens for this; the release after it is told to nobody.
+    #[must_use]
+    pub fn on_drag_cancel(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::DragCancel)
+    }
+
     /// The button staying down on this node (see [`Hold`]): `map` picks what it wants to hear of, e.g. only
     /// `Hold::Started` to open something, or `Hold::Repeat` for a key that repeats. Once a hold has started the
     /// release is not a press.

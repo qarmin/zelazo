@@ -384,6 +384,7 @@ fn tab<Msg: 'static>(
             };
             on_drop(input)
         })
+        .on_drag_cancel(on_input(DockInput::Cancel))
         .on_key(move |key, modifiers| {
             let [before, after] = &steps;
             let (onto, zone) = match key {

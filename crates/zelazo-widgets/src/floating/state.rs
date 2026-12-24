@@ -160,6 +160,8 @@ struct Place {
 struct Dragged {
     from: Place,
     by: (f32, f32),
+    /// `FloatingWindow::height` then: `from` has the height as laid out.
+    height: Option<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -190,7 +192,11 @@ impl FloatingWindow {
                 width: self.width,
                 height,
             };
-            self.dragged = Dragged { from, by: (0.0, 0.0) };
+            self.dragged = Dragged {
+                from,
+                by: (0.0, 0.0),
+                height: self.height,
+            };
         }
         self.dragged.by.0 += step.dx;
         self.dragged.by.1 += step.dy;
@@ -201,8 +207,13 @@ impl FloatingWindow {
         if self.options.anchor.is_some() {
             return;
         }
-        let Dragged { from, by } = self.drag(step, 0.0, area);
+        let Dragged { from, by, .. } = self.drag(step, 0.0, area);
         (self.x, self.y) = clamped(from.x + by.0, from.y + by.1, self.width, area);
+    }
+
+    fn take_back(&mut self) {
+        let Dragged { from, height, .. } = self.dragged;
+        (self.x, self.y, self.width, self.height) = (from.x, from.y, from.width, height);
     }
 
     fn resize(&mut self, edge: WindowEdge, step: WindowDrag, height: f32, area: (f32, f32)) {
@@ -210,7 +221,7 @@ impl FloatingWindow {
         if !edge.is_free(anchor) {
             return;
         }
-        let Dragged { from, by } = self.drag(step, self.height.unwrap_or(height), area);
+        let Dragged { from, by, .. } = self.drag(step, self.height.unwrap_or(height), area);
         if let Some(end) = edge.across() {
             let held = anchor.map(|anchor| anchor.margin.0);
             (self.x, self.width) = stretched((from.x, from.width), (end, by.0), MIN_WIDTH, area.0, held);
@@ -255,6 +266,8 @@ pub enum WindowInput {
         step: WindowDrag,
         area: (f32, f32),
     },
+    /// A drag was given up (Escape, a finger taken away): the window is again where and as large as before it.
+    TakeBack(String),
     Raise(String),
     Close(String),
     /// Shows or hides the body under the title.
@@ -364,6 +377,11 @@ impl FloatingWindows {
             } => {
                 if let Some(window) = self.get_mut(&key) {
                     window.resize(edge, step, height, area);
+                }
+            }
+            WindowInput::TakeBack(key) => {
+                if let Some(window) = self.get_mut(&key) {
+                    window.take_back();
                 }
             }
             WindowInput::Move { key, step, area } => {

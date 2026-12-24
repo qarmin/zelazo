@@ -125,6 +125,7 @@ impl DragValue<'_> {
                 })
             })
             .on_drop(move |_| dropped(NumberInput::Drop))
+            .on_drag_cancel(on_input(NumberInput::Cancel))
             .on_press(clicked(NumberInput::Edit))
             .on_set_value(move |value| given(NumberInput::Set(value)))
             .on_key(move |key, modifiers| shown_key(key, modifiers).map(&*on_input))

@@ -79,10 +79,12 @@ pub enum EventKind {
     PressedBySecondary,
     /// As `PressedBySecondary`, for the middle button.
     PressedByMiddle,
+    /// A drag of the node ended without a release: Escape, a finger the system or a second finger took away.
+    DragCancel,
 }
 
 impl EventKind {
-    const ALL: [Self; 36] = [
+    const ALL: [Self; 37] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -119,6 +121,7 @@ impl EventKind {
         Self::Wheel,
         Self::PressedBySecondary,
         Self::PressedByMiddle,
+        Self::DragCancel,
     ];
 
     /// Changes how another event of the node comes about, and is never sent itself.
@@ -161,7 +164,7 @@ impl EventKinds {
     /// Whether the node itself answers the pointer or the focus: it listens for anything but shortcuts, which are
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
     /// dropped on it, which come from another application, what is dragged over it from another node, pinches, which take
-    /// two fingers, the wheel, a pointer that only moves over it, other buttons than the main one, a number set from outside, where it is scrolled, and what it shows or whether it shows.
+    /// two fingers, the wheel, a pointer that only moves over it, other buttons than the main one, a drag that is taken back, a number set from outside, where it is scrolled, and what it shows or whether it shows.
     pub const fn interactive(self) -> bool {
         self.bits()
             & !(EventKind::Shortcut.bit()
@@ -178,7 +181,8 @@ impl EventKinds {
                 | EventKind::PointerMove.bit()
                 | EventKind::Wheel.bit()
                 | EventKind::PressedBySecondary.bit()
-                | EventKind::PressedByMiddle.bit())
+                | EventKind::PressedByMiddle.bit()
+                | EventKind::DragCancel.bit())
             != 0
     }
 

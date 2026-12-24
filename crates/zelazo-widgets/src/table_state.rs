@@ -53,6 +53,8 @@ pub enum TableInput {
     MoveColumn { column: usize, to: usize },
     /// That header was let go after the pointer moved, maybe only by a jitter of the hand: a press sorts, a move does not.
     DropColumn(usize),
+    /// The drag of a header was given up (Escape, a finger taken away): the columns stand as before it.
+    PutColumnBack,
     /// A letter typed at this time of the application's clock, of a table with [`crate::Table::hears_letters`].
     Letter { letter: char, at_ms: u64 },
 }
@@ -86,8 +88,8 @@ pub struct TableState {
     /// The columns shown, by their places in `columns`, from the first to the last; see [`crate::Table::order`].
     pub order: Vec<usize>,
     typing: TypeAhead,
-    /// The header held now has moved its column.
-    moved: bool,
+    /// The order before the header held now moved its column.
+    order_before: Option<Vec<usize>>,
 }
 
 impl TableState {
@@ -95,7 +97,7 @@ impl TableState {
         Self {
             typing: TypeAhead::default(),
             order: (0..columns.len()).collect(),
-            moved: false,
+            order_before: None,
             columns,
             sort: None,
             selected: None,
@@ -124,10 +126,13 @@ impl TableState {
 
     fn move_column(&mut self, column: usize, to: usize) {
         if let Some(from) = self.order.iter().position(|&other| other == column) {
+            let to = to.min(self.order.len() - 1);
+            if from == to {
+                return;
+            }
+            self.order_before.get_or_insert_with(|| self.order.clone());
             self.order.remove(from);
-            let to = to.min(self.order.len());
             self.order.insert(to, column);
-            self.moved |= from != to;
         }
     }
 
@@ -184,11 +189,17 @@ impl TableState {
                 TableOutcome::Changed
             }
             TableInput::DropColumn(column) => {
-                if std::mem::take(&mut self.moved) {
+                if self.order_before.take().is_some() {
                     TableOutcome::Changed
                 } else {
                     self.sort(column)
                 }
+            }
+            TableInput::PutColumnBack => {
+                if let Some(before) = self.order_before.take() {
+                    self.order = before;
+                }
+                TableOutcome::Changed
             }
             TableInput::Resize { column, width } => {
                 if let Some(target) = self.columns.get_mut(column) {

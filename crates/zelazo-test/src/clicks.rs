@@ -54,20 +54,13 @@ impl HarnessCore {
     }
 
     pub fn pointer_leave(&mut self) {
-        self.lose_held_button();
-        self.runtime.release_held(true);
-        self.tracker.pointer_leave();
-        self.pointer = None;
-        self.sync_pointer();
+        self.lose_press();
     }
 
     /// The press is taken away (the system took the touch, a second finger began a pinch): nothing is clicked, a pan
     /// stops where it is without gliding on, and nothing stays pressed or hovered.
     pub fn cancel_press(&mut self) {
-        self.pan = None;
-        self.late_down = None;
-        self.late_focus = None;
-        self.pointer_leave();
+        self.take_press_away();
     }
 
     /// Puts the button down: a focusable node (or the one it forwards focus to) takes the focus, and a node that

@@ -388,27 +388,26 @@ impl HarnessCore {
             self.ask_editor_menu(late, stood)?;
         }
         let carried = self.carry_drop(aim.point.or(self.pointer))?;
-        if self.runtime.release_held(false) {
-            // A hold was told to the node: its end is not a click.
-            self.tracker.pointer_leave();
-            self.sync_pointer();
-            if aim.point.is_some() {
-                self.pointer = aim.point;
-            }
-            self.apply_typed()?;
-            self.dirty.add(Reason::Pointer);
-            return Ok(None);
-        }
+        let was_hold = self.runtime.release_held(false);
         let dragged = std::mem::take(&mut self.dragged);
         let dropped = self
             .tracker
             .pressed()
             .filter(|key| dragged && self.handles(key, EventKind::Drop))
             .cloned();
-        let clicked = self.tracker.pointer_up(aim.target.as_ref());
+        let clicked = if was_hold {
+            // A hold was told to the node: its end is not a click.
+            self.tracker.pointer_leave();
+            None
+        } else {
+            self.tracker.pointer_up(aim.target.as_ref())
+        };
         self.sync_pointer();
         if aim.point.is_some() {
             self.pointer = aim.point;
+        }
+        if was_hold {
+            self.apply_typed()?;
         }
         // What the drop did may have taken the node it came from away.
         let dropped = dropped.filter(|key| self.runtime.node().find(key).is_some());

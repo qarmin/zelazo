@@ -278,6 +278,8 @@ pub enum EventData {
     PointerMove(PointerMove),
     /// The wheel (`Element::on_wheel`).
     Wheel(Wheel),
+    /// A drag ended without a release (`Element::on_drag_cancel`).
+    DragCancel,
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -362,6 +364,7 @@ impl EventData {
             Self::DragOver(_) => EventKind::DragOver,
             Self::PointerMove(_) => EventKind::PointerMove,
             Self::Wheel(_) => EventKind::Wheel,
+            Self::DragCancel => EventKind::DragCancel,
         }
     }
 }
@@ -433,6 +436,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         | EventKind::PointerDown
         | EventKind::PressOutside
         | EventKind::Drop
+        | EventKind::DragCancel
         | EventKind::Hold
         | EventKind::PointerUp
         | EventKind::Slide

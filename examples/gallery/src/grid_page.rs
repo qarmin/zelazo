@@ -25,6 +25,8 @@ pub enum GridInput {
     Moved(DragMove, ScrollOffset),
     /// The band ended on the cell at this position of the grid's content.
     Up(DragMove, ScrollOffset, Option<usize>),
+    /// The band was given up.
+    Cancel,
 }
 
 /// The state of the Grid page.
@@ -78,6 +80,7 @@ impl GridState {
                     band.moved(drag, scroll);
                 }
             }
+            GridInput::Cancel => self.band = None,
             GridInput::Up(drop, scroll, index) => {
                 if let Some(mut band) = self.band.take() {
                     band.end(drop, scroll);
@@ -145,6 +148,7 @@ impl Gallery {
             .on_pointer_down(move |press| Msg::Grid(GridInput::Down(press, scroll, cells.at(press.x, press.y))))
             .on_drag(move |drag| Msg::Grid(GridInput::Moved(drag, scroll)))
             .on_drop(move |drop| Msg::Grid(GridInput::Up(drop, scroll, cells.at(drop.x, drop.y))))
+            .on_drag_cancel(Msg::Grid(GridInput::Cancel))
             .drag_scrolls_at_edges();
         let seen = &state.visible;
         vec![
