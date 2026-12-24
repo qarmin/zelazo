@@ -1,6 +1,7 @@
 //! The window's input logic without a window: a `Session` is driven the way winit drives it.
 
 mod app;
+mod crossing;
 mod hints;
 mod moves;
 mod pick;

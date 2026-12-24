@@ -210,3 +210,75 @@ fn letters_open_a_submenu_and_pick_in_the_menu_the_focus_is_in() {
     );
     h.assert_clean();
 }
+
+/// Moves the pointer in a straight line from `from` to `to`, `steps` moves 10 ms apart, and returns what was open on
+/// the way.
+fn travel(h: &mut Harness<Menu>, from: (f32, f32), to: (f32, f32), steps: u8) -> Vec<Vec<usize>> {
+    let mut seen = Vec::new();
+    for step in 1..=steps {
+        let part = f32::from(step) / f32::from(steps);
+        let at = (from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part);
+        h.hover(at).expect("a move of the pointer");
+        h.advance(10);
+        if seen.last() != Some(&h.app().open) {
+            seen.push(h.app().open.clone());
+        }
+    }
+    seen
+}
+
+/// A menu with its second item open, the pointer near the end of that item.
+fn at_the_end_of_an_open_item() -> (Harness<Menu>, (f32, f32)) {
+    let mut h = Harness::new(Menu::at(20.0, 20.0)).size(600, 400);
+    let item = h.rect("menu-item-1").expect("the item");
+    let from = (item.right() - 40.0, item.y + item.height / 2.0);
+    h.hover(from).expect("a move of the pointer");
+    assert_eq!(h.app().open, vec![1]);
+    (h, from)
+}
+
+#[test]
+fn the_way_into_a_submenu_across_another_item_keeps_it_open() {
+    let (mut h, from) = at_the_end_of_an_open_item();
+    let (between, into) = (h.rect("menu-item-2").unwrap(), h.rect("menu-item-1-1").unwrap());
+    let to = (into.x + 6.0, into.y + into.height - 2.0);
+    let crossed = (0..100_u8).any(|step| {
+        let part = f32::from(step) / 100.0;
+        let (x, y) = (from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part);
+        x < between.right() && y > between.y
+    });
+    assert!(crossed, "the way leads over the item below: {between:?} {into:?}");
+    assert_eq!(travel(&mut h, from, to, 20), [vec![1]]);
+    assert_eq!(
+        h.runtime().ui().hover.as_ref().map(NodeKey::as_str),
+        Some("menu-item-1-1")
+    );
+    h.assert_clean();
+}
+
+#[test]
+fn a_pointer_that_stops_on_its_way_or_turns_away_takes_the_item_it_is_on() {
+    let (mut h, from) = at_the_end_of_an_open_item();
+    let below = h.rect("menu-item-2").unwrap();
+    let stop = (below.right() - 8.0, below.y + 3.0);
+    assert_eq!(travel(&mut h, from, stop, 10), [vec![1]], "on its way");
+    h.advance(400);
+    assert_eq!(h.app().open, vec![2], "it stopped there");
+
+    let (mut h, from) = at_the_end_of_an_open_item();
+    let down = (from.0, below.y + 10.0);
+    assert_eq!(travel(&mut h, from, down, 4), [vec![1], vec![2]], "straight down");
+
+    let (mut h, from) = at_the_end_of_an_open_item();
+    travel(&mut h, from, stop, 10);
+    let back = (below.x + 20.0, below.y + 10.0);
+    assert_eq!(
+        travel(&mut h, stop, back, 10).last(),
+        Some(&vec![2]),
+        "back along the item below"
+    );
+    let (mut h, from) = at_the_end_of_an_open_item();
+    travel(&mut h, from, stop, 10);
+    h.click(stop).unwrap();
+    assert_eq!(h.app().open, vec![2], "a press takes what is under it");
+}

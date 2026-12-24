@@ -76,6 +76,7 @@ impl HarnessCore {
     }
 
     pub(crate) fn sync_pointer(&mut self) {
+        self.crossing = None;
         // A finger that may still turn into a pan shows neither hover nor press: scrolling must not light rows up.
         let undecided = self.pan_undecided();
         let (hover, pressed) = if undecided {

@@ -51,7 +51,7 @@ pub struct Anchor {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub fit: bool,
     /// The gap between the anchor and the box is the box's for the pointer, so a hover crosses from the anchor into
-    /// the box without leaving them: a submenu beside its item.
+    /// the box without leaving them: a submenu beside its item. What lies on the straight way there is not hovered.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub bridge: bool,
 }

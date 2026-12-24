@@ -7,6 +7,7 @@ mod clicks;
 mod clipboard;
 mod clock;
 mod contrast;
+mod crossing;
 mod design_lint;
 mod edge_scroll;
 mod error;

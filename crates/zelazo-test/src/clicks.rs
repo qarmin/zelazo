@@ -32,6 +32,12 @@ impl HarnessCore {
         {
             aim.target = None;
         }
+        if let Some(point) = aim.point
+            && self.crosses(point)
+        {
+            self.pointer = Some(point);
+            return Ok(());
+        }
         self.tracker.pointer_move(aim.target.as_ref());
         let before = self.pointer;
         if aim.point.is_some() {
