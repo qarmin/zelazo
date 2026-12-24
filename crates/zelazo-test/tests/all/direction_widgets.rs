@@ -4,10 +4,12 @@ use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
 use zelazo_ir::WritingDirection;
 use zelazo_layout::ScrollBarLook;
 use zelazo_test::Harness;
+use zelazo_theme::Color;
 use zelazo_widgets::{
-    DropdownInput, DropdownState, Menu, MenuBarInput, MenuBarState, MenuInput, MenuItem, SpinBoxState, SpinInput,
-    TreeInput, TreeRow, TreeState, button, checkbox, collapsing, column, dropdown, flatten_tree, label, menu_bar,
-    nested_menu, spin_box, switch, tabs, tree_view, with_count,
+    ColorButtonState, ComboOptions, ComboState, DropdownInput, DropdownState, Menu, MenuBarInput, MenuBarState,
+    MenuInput, MenuItem, SpinBoxState, SpinInput, TreeInput, TreeRow, TreeState, button, checkbox, collapsing,
+    color_button, column, combo_box, dropdown, flatten_tree, label, menu_bar, nested_menu, spin_box, switch, tabs,
+    tree_view, with_count,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -144,6 +146,39 @@ fn a_switch_turned_on_moves_its_thumb_to_the_end_of_the_text() {
     h.click("switch").unwrap();
     h.advance(1000);
     assert!(x(&mut h, "switch-thumb") < off);
+}
+
+/// In a column each of these gets its whole width and is narrower itself.
+fn narrow_controls(_: &Mirrored, cx: &ViewCx) -> Element<Msg> {
+    let color = ColorButtonState::new(Color::rgb(1, 2, 3));
+    let city = ComboState::default();
+    let mail = button(cx, "mail-button", "Mail").on_press(Msg::Fold);
+    column(
+        cx,
+        "page",
+        Space::Md,
+        [
+            color_button(cx, "color", "Color", &color, |_| Msg::Fold),
+            combo_box(cx, "city", "City", &ComboOptions::new(["Oslo"]), &city).build(|_| Msg::Fold),
+            with_count(cx, "mail", mail, 3, "3 new"),
+        ],
+    )
+}
+
+#[test]
+fn a_control_narrower_than_its_column_stands_where_the_text_begins() {
+    for direction in [WritingDirection::Ltr, WritingDirection::Rtl] {
+        let mut h = open(narrow_controls, direction);
+        for key in ["color-button", "city", "mail-button"] {
+            let rect = h.rect(key).unwrap();
+            match direction {
+                WritingDirection::Ltr => assert_eq!(rect.x, 0.0, "{key}"),
+                WritingDirection::Rtl => assert_eq!(rect.right(), 400.0, "{key}"),
+            }
+        }
+        let (mail, count) = (h.rect("mail-button").unwrap(), h.rect("mail-count").unwrap());
+        assert!(count.x < mail.right() && count.right() > mail.x, "{mail:?} {count:?}");
+    }
 }
 
 fn bar(app: &Mirrored, cx: &ViewCx) -> Element<Msg> {

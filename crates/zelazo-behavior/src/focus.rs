@@ -1,4 +1,4 @@
-use zelazo_ir::{Display, FocusPlace, Focusing, Layer, Node, NodeKey, Role};
+use zelazo_ir::{Display, EventKind, FocusPlace, Focusing, Layer, Node, NodeKey, Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -37,16 +37,39 @@ pub fn is_focusable(node: &Node) -> bool {
 /// Focusable nodes in document order. A hidden subtree is skipped. While a modal is open, only its subtree counts:
 /// focus cannot leave a dialog by tabbing, which is the usual accessibility rule for modals.
 pub fn focus_order(root: &Node) -> Vec<NodeKey> {
-    walk(root, None).0
+    walk(top_modal(root).unwrap_or(root), None).0
 }
 
-/// The focus order and how many of it come before `place` and how many up to it, when it is where Tab can go.
+/// The innermost popup around `place` that a press outside of it closes: a menu or a popover. One that no press closes
+/// (a panel kept open over the page) holds nothing.
+fn popup_around<'a>(root: &'a Node, place: &FocusPlace) -> Option<&'a Node> {
+    let mut stack = vec![(root, None, false)];
+    while let Some((node, outer, in_closable)) = stack.pop() {
+        let closable = in_closable || node.listens.contains(EventKind::PressOutside);
+        let holder = if closable && node.layer == Layer::Popup {
+            Some(node)
+        } else {
+            outer
+        };
+        if node.key == *place.key() {
+            return if matches!(place, FocusPlace::Behind(_)) {
+                outer
+            } else {
+                holder
+            };
+        }
+        stack.extend(node.children.iter().map(|child| (child, holder, closable)));
+    }
+    None
+}
+
+/// The focus order inside `root` and how many of it come before `place` and how many up to it, when it is where Tab can go.
 fn walk(root: &Node, place: Option<&FocusPlace>) -> (Vec<NodeKey>, Option<(usize, usize)>) {
     let mut order = Vec::new();
     let mut around = None;
     // How much of the stack is left once the node to stand behind was walked with all that is in it.
     let mut left_at = None;
-    let mut stack = vec![(top_modal(root).unwrap_or(root), false)];
+    let mut stack = vec![(root, false)];
     while let Some((node, in_hidden)) = stack.pop() {
         if left_at.is_some_and(|rest| stack.len() < rest) {
             left_at = None;
@@ -105,9 +128,12 @@ pub fn top_modal(root: &Node) -> Option<&Node> {
 }
 
 /// The node that gets the focus from `place` when Tab (or Shift+Tab) is pressed; wraps around at both ends, where it
-/// also starts from without a place.
+/// also starts from without a place. From inside an open menu or popover it goes round in there, as what lies under it
+/// may not be seen; Escape or a press outside closes it.
 pub fn next_focus(root: &Node, place: Option<&FocusPlace>, direction: Direction) -> Option<NodeKey> {
-    let (order, around) = walk(root, place);
+    let open = top_modal(root).unwrap_or(root);
+    let popup = place.and_then(|place| popup_around(open, place));
+    let (order, around) = walk(popup.unwrap_or(open), place);
     let last = order.len().checked_sub(1)?;
     let (before, up_to) = around.unwrap_or((0, 0));
     let index = match direction {
@@ -119,7 +145,7 @@ pub fn next_focus(root: &Node, place: Option<&FocusPlace>, direction: Direction)
 
 #[cfg(test)]
 mod tests {
-    use zelazo_ir::{EventKind, State};
+    use zelazo_ir::State;
 
     use super::*;
 
@@ -249,6 +275,31 @@ mod tests {
                 .as_deref(),
             Some("ok")
         );
+    }
+
+    #[test]
+    fn tab_goes_round_inside_a_popup_that_a_press_outside_closes() {
+        let popup = |key: &str, children: Vec<Node>| Node::container(key).layer(Layer::Popup).with_children(children);
+        let submenu = popup("submenu", vec![button("mail"), button("link")]);
+        let menu = popup("menu", vec![button("open"), submenu, button("share")]);
+        let owner = Node::container("owner")
+            .listening(EventKind::PressOutside)
+            .with_children([button("trigger"), menu]);
+        let kept = popup("kept", vec![button("pin")]);
+        let tree = Node::container("root").with_children([owner, kept, button("last")]);
+        let next = |place: FocusPlace, direction| next_focus(&tree, Some(&place), direction).map(|key| key.to_string());
+        let at = |key: &str| FocusPlace::At(NodeKey::new(key));
+        for (from, direction, to) in [
+            (at("trigger"), Direction::Forward, "open"),
+            (at("share"), Direction::Forward, "open"),
+            (at("open"), Direction::Backward, "share"),
+            (at("link"), Direction::Forward, "mail"),
+            (at("pin"), Direction::Forward, "last"),
+            (FocusPlace::Behind(NodeKey::new("submenu")), Direction::Forward, "share"),
+            (FocusPlace::Behind(NodeKey::new("menu")), Direction::Forward, "pin"),
+        ] {
+            assert_eq!(next(from.clone(), direction).as_deref(), Some(to), "{from:?}");
+        }
     }
 
     #[test]

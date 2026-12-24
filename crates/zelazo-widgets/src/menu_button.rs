@@ -3,12 +3,11 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Key, ViewCx};
-use zelazo_ir::{
-    Anchor, AnchorSide, Corners, Dimension, EventKind, LayoutStyle, NodeKey, WritingDirection, tokens::color,
-};
+use zelazo_ir::{Corners, Dimension, EventKind, LayoutStyle, NodeKey, WritingDirection, tokens::color};
 
 use crate::{
     button::{ButtonKind, button},
+    direction::under,
     icons::{Glyph, glyph},
     menu::{MenuItem, PanelKeys, access_keys, panel, picked_by},
     style::token,
@@ -249,7 +248,7 @@ impl MenuButton<'_> {
             let picked = on_input(MenuButtonInput::Pick(index));
             row.on_event(Handler::Map(Arc::new(move |_| Some(picked.clone()))), EventKind::Press)
         })
-        .anchored(Anchor::new(AnchorSide::Bottom).gap(MENU_GAP).fit())
+        .anchored(under(self.cx, MENU_GAP).fit())
     }
 }
 

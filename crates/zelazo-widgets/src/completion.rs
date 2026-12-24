@@ -6,13 +6,13 @@ use std::sync::Arc;
 use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
-    Align, Anchor, AnchorSide, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Overflow, Role, Size,
-    State,
+    Align, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Overflow, Role, Size, State,
     tokens::{color, elevation, motion, radius, typography},
 };
 
 use crate::{
     completion_state::{Completed, CompletionInput, CompletionQuery, CompletionState, Suggestion},
+    direction::under,
     style::{boxed, colored, token, veiled},
 };
 
@@ -115,7 +115,7 @@ impl<Msg: Clone + 'static> List<'_, Msg> {
         Element::new(key, Role::List)
             .named("Suggestions")
             .layer(Layer::Popup)
-            .anchored(Anchor::new(AnchorSide::Bottom).gap(LIST_GAP).fit())
+            .anchored(under(self.cx, LIST_GAP).fit())
             // The field keeps the focus and the caret.
             .keeps_focus()
             .layout(LayoutStyle {

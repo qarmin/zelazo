@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
-    Align, Anchor, AnchorSide, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Role,
-    Shown, Size, State, Value,
+    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Role, Shown, Size, State,
+    Value,
     tokens::{color, elevation, motion, radius},
 };
 
 use crate::{
+    direction::under,
     icons::{Glyph, glyph},
     style::{boxed, token, veiled},
 };
@@ -52,7 +53,7 @@ impl DropdownState {
 }
 
 /// A chosen option that opens into a list of all of them over the content below. Arrows pick the previous or next
-/// option even while closed, as a native control does; Escape and a press anywhere outside close the list.
+/// option even while closed, as a native control does; Escape, a press anywhere outside and Tab, which goes on from there, close the list.
 pub fn dropdown<Msg: 'static>(
     cx: &ViewCx,
     key: &str,
@@ -118,6 +119,12 @@ pub fn dropdown<Msg: 'static>(
             Element::text(NodeKey::joined(key, "-value"), shown),
             glyph(&format!("{key}-arrow"), Glyph::ChevronDown, ARROW_GLYPH),
         ]);
+    let open = state.open && !state.disabled;
+    let trigger = if open {
+        trigger.on_blur(on_input(DropdownInput::Close))
+    } else {
+        trigger
+    };
     let mut root = Element::container(key)
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
@@ -129,7 +136,7 @@ pub fn dropdown<Msg: 'static>(
             ..LayoutStyle::default()
         })
         .child(trigger);
-    if state.open && !state.disabled {
+    if open {
         let (on_list, on_outside) = (Arc::clone(&on_input), on_input);
         let list_key = NodeKey::joined(key, "-list");
         // A list cut to the room the window leaves scrolls; presses and the pointer land on options moved by it.
@@ -183,9 +190,10 @@ pub fn dropdown<Msg: 'static>(
                 ..LayoutStyle::default()
             })
             // Under the trigger, or over it where the window leaves more room there; a long list is cut to the room.
-            .anchored(Anchor::new(AnchorSide::Bottom).gap(4.0).fit())
+            .anchored(under(cx, 4.0).fit())
             .style(list_style)
-            // One press target for all options: none of them steals the focus from the trigger as a Tab stop.
+            // The trigger keeps the focus, and with it the keys of the open list. One press target for all options.
+            .keeps_focus()
             .on_pointer_down(move |press| {
                 let index = ((press.y + scrolled - LIST_PADDING) / OPTION_HEIGHT).floor().max(0.0) as usize;
                 on_list(DropdownInput::Pick(index.min(count.saturating_sub(1))))

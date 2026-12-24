@@ -2,7 +2,7 @@
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, Justify, LayoutStyle, NodeKey, Position, Role, Size,
+    Align, Dimension, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Position, Role, Size,
     tokens::{color, radius, typography},
 };
 
@@ -76,6 +76,8 @@ pub fn with_count<Msg>(
 ) -> Element<Msg> {
     let holder = Element::container(key)
         .layout(LayoutStyle {
+            // As wide as `child` in a column too, so that the count stays on its corner.
+            direction: FlexDirection::Column,
             shrink: 0.0,
             ..LayoutStyle::default()
         })

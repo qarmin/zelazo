@@ -1,7 +1,7 @@
 //! What points onward and back where the text runs from the right (`ViewCx::directed`).
 
 use zelazo_app::{Key, ViewCx};
-use zelazo_ir::{Align, Grid, GridPlace, WritingDirection};
+use zelazo_ir::{Align, Anchor, AnchorAlign, AnchorSide, Grid, GridPlace, WritingDirection};
 
 use crate::icons::Glyph;
 
@@ -42,6 +42,15 @@ pub(crate) fn start(cx: &ViewCx) -> Align {
         WritingDirection::Ltr => Align::Start,
         WritingDirection::Rtl => Align::End,
     }
+}
+
+/// Under a control, or over it where the window leaves more room there, beginning where the control begins.
+pub(crate) fn under(cx: &ViewCx, gap: f32) -> Anchor {
+    let align = match cx.direction() {
+        WritingDirection::Ltr => AnchorAlign::Start,
+        WritingDirection::Rtl => AnchorAlign::End,
+    };
+    Anchor::new(AnchorSide::Bottom).align(align).gap(gap)
 }
 
 /// The place of the cell `index` of a grid with `columns` columns, filled row by row the way the text runs.

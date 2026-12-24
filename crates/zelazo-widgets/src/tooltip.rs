@@ -1,10 +1,13 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Anchor, AnchorSide, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Role, Size, Style,
+    Align, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Role, Size, Style,
     tokens::{color, elevation, motion, radius, typography},
 };
 
-use crate::style::{boxed, token};
+use crate::{
+    direction::under,
+    style::{boxed, token},
+};
 
 const TOOLTIP_HEIGHT: f32 = 24.0;
 const GAP: f32 = 4.0;
@@ -79,7 +82,7 @@ fn hinted<Msg>(
             .layout(layout)
             .style(style)
             // Under the element, or over it near the bottom of the window.
-            .anchored(Anchor::new(AnchorSide::Bottom).gap(GAP))
+            .anchored(under(cx, GAP))
             .child(content),
     )
 }

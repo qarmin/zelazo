@@ -332,7 +332,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 
 | feature | zelazo |
 | --- | --- |
-| focus: ring only from the keyboard, trapped in a modal, forwarding, focus on show, reveal focused node, Tab goes on from where the focus was lost or the page was pressed | yes |
+| focus: ring only from the keyboard, trapped in a modal, going round in an open menu or popover, forwarding, focus on show, reveal focused node, Tab goes on from where the focus was lost or the page was pressed | yes |
 | shortcuts, key releases, hold, press outside, pointer up wherever it ends | yes |
 | touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press; a swipe across a slider scrolls the page (as GTK 4.22.5, `gtkscrolledwindow.c`; `drag_across.rs` in `crates/zelazo-test/tests/all/`) | yes |
 | wheel: the box that scrolls keeps the wheel while it turns, Shift turns it sideways (`wheel_hold.rs`, same place) | yes |

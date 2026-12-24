@@ -6,13 +6,13 @@ use std::sync::Arc;
 use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
-    Align, Anchor, AnchorSide, Dimension, Edges, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size, State,
-    WritingDirection,
+    Align, Dimension, Edges, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size, State, WritingDirection,
     tokens::{color, elevation, motion, radius},
 };
 
 use crate::{
     combo_state::{ComboInput, ComboMove, ComboOptions, ComboState},
+    direction::under,
     ext::ElementExt,
     field_look::FieldLook,
     icons::{Glyph, glyph},
@@ -239,7 +239,7 @@ impl ComboBox<'_> {
         // A popup is laid out in the window, so a percentage would be the window's.
         let width = self.cx.size(self.box_key().as_str()).map(|size| size.width);
         list.layer(Layer::Popup)
-            .anchored(Anchor::new(AnchorSide::Bottom).gap(LIST_GAP).fit())
+            .anchored(under(self.cx, LIST_GAP).fit())
             .keeps_focus()
             .map_node(|mut node| {
                 node.layout.size.width = width.map_or(Dimension::Auto, Dimension::Px);

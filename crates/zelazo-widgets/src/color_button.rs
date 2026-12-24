@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Key, ViewCx};
 use zelazo_ir::{
-    Align, Anchor, AnchorSide, Dimension, Edges, Layer, LayoutStyle, NodeKey, Overflow, Role, Size, State, Style,
-    Token, Value,
+    Align, Dimension, Edges, Layer, LayoutStyle, NodeKey, Overflow, Role, Size, State, Style, Token, Value,
     tokens::{color, elevation, motion, radius},
 };
 use zelazo_theme::Color;
 
 use crate::{
     color_picker::{ColorInput, ColorPickerState, color_picker},
+    direction::under,
     style::{boxed, token},
 };
 
@@ -123,6 +123,7 @@ pub fn color_button<Msg: 'static>(
         );
     let root = Element::container(key)
         .layout(LayoutStyle {
+            direction: cx.row_direction(),
             shrink: 0.0,
             ..LayoutStyle::default()
         })
@@ -136,7 +137,7 @@ pub fn color_button<Msg: 'static>(
     })
     .layer(Layer::Popup)
     // Under the button, or over it where the window leaves more room there; cut to the room, it scrolls.
-    .anchored(Anchor::new(AnchorSide::Bottom).gap(POPUP_GAP).fit())
+    .anchored(under(cx, POPUP_GAP).fit())
     .map_node(|mut node| {
         node.layout.overflow_y = Overflow::Scroll;
         node.style.effects.elevation = Some(token(elevation::HIGH));
