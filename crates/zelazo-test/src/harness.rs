@@ -4,12 +4,12 @@ use std::{
 };
 
 use zelazo_app::{App, Driven, EventData, Modifiers, TextMetrics};
-use zelazo_ir::{Code, NodeKey, Severity};
-use zelazo_layout::{Layout, Point, Rect};
+use zelazo_ir::{Code, Node, NodeKey, Room, Severity, Size};
+use zelazo_layout::{Layout, Point, Rect, content_size};
 use zelazo_raster_cpu::{CpuRenderer, Frame};
 use zelazo_scene::{Assets, DisplayList, NoAssets};
-use zelazo_text::SharedText;
-use zelazo_theme::{Color, Typography};
+use zelazo_text::{SharedText, TextMeasure};
+use zelazo_theme::{Color, Theme, Typography};
 use zelazo_video::RenderDevice;
 
 use crate::{
@@ -41,6 +41,10 @@ impl TextMetrics for EngineMetrics {
             .0
             .with(|engine| engine.wrapped_carets(text, typography, width, align));
         Some(places.into_iter().map(|place| (place.x, place.line)).collect())
+    }
+
+    fn tree_size(&self, root: &Node, theme: &Arc<Theme>, room: Room) -> Option<Size<f32>> {
+        content_size(root, room, &TextMeasure::new(self.0.clone(), Arc::clone(theme)))
     }
 }
 

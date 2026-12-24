@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Key, Modifiers, ViewCx};
-use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, NodeKey, Role, Size, Style, tokens::color};
+use zelazo_ir::{Cursor, Dimension, FlexDirection, LayoutStyle, NodeKey, Role, Room, Size, Style, tokens::color};
 
 use crate::style::token;
 
@@ -59,8 +59,9 @@ pub fn divider_key(split: Split, key: Key, modifiers: Modifiers, size: f32) -> O
 impl<Msg: 'static> SplitView<Msg> {
     #[must_use]
     pub fn limits(mut self, min: f32, max: f32) -> Self {
-        self.min = min;
-        self.max = max.max(min);
+        // Not a number is no limit: `clamp` panics on one.
+        self.min = min.max(0.0);
+        self.max = max.max(self.min);
         self
     }
 
@@ -77,8 +78,38 @@ impl<Msg: 'static> SplitView<Msg> {
         } else {
             total.height
         };
-        self.max = (length - DIVIDER - min).max(self.min);
+        self.max = self.max.min(length - DIVIDER - min).max(self.min);
         self
+    }
+
+    /// Keeps each pane large enough for what it shows: side by side as wide as its longest word or widest control,
+    /// one above the other as tall as its content at the width of the split; what scrolls that way needs no room
+    /// (see [`ViewCx::measure`], which lays both panes out in every build for this). Where the split is too small
+    /// for both, the second gives way. `limits` called before still count.
+    #[must_use]
+    pub fn keep_contents(mut self, cx: &ViewCx) -> Self {
+        let room = match self.split {
+            Split::Horizontal => Some(Room::Narrowest),
+            Split::Vertical => cx.size(&self.key).map(|size| Room::Width(size.width)),
+        };
+        let needs = |pane: &Element<Msg>| {
+            let size = cx.measure(pane, room?)?;
+            let along = match self.split {
+                Split::Horizontal => size.width,
+                Split::Vertical => size.height,
+            };
+            // Boxes are rounded to whole pixels, and a pane rounded down would cut what is rounded up.
+            Some(along.ceil())
+        };
+        let (first, second) = (needs(&self.first), needs(&self.second));
+        if let Some(first) = first {
+            self.min = self.min.max(first);
+            self.max = self.max.max(self.min);
+        }
+        match second {
+            Some(second) => self.keep_second(cx, second),
+            None => self,
+        }
     }
 
     pub fn on_resize(self, map: impl Fn(f32) -> Msg + Send + Sync + 'static) -> Element<Msg> {

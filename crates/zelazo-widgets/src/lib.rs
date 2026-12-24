@@ -35,6 +35,7 @@ mod field_look;
 mod fill;
 mod find_bar;
 mod find_state;
+mod first_that_fits;
 mod floating;
 mod fuzzy;
 mod icons;
@@ -126,6 +127,7 @@ pub use fading_edges::fading_edges;
 pub use field_look::FieldLook;
 pub use find_bar::{FindLabels, find_bar, find_bar_labeled};
 pub use find_state::{FindInput, FindOutcome, FindState, find_shortcut};
+pub use first_that_fits::first_that_fits;
 pub use floating::{
     FloatingWindow, FloatingWindows, TITLE_HEIGHT, WindowAnchor, WindowCorner, WindowDrag, WindowEdge, WindowInput,
     WindowOptions, floating_windows,

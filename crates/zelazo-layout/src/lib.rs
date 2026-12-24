@@ -1,6 +1,7 @@
 mod answers;
 mod assemble;
 mod changes;
+mod content;
 mod convert;
 mod engine;
 mod geometry;
@@ -14,6 +15,7 @@ mod shared;
 mod splice;
 mod tree;
 
+pub use content::content_size;
 pub use engine::{Frame, layout_frame, layout_window, layout_window_remembering, layout_window_scrolled};
 pub use geometry::{Point, Rect, UNBOUNDED};
 pub use measure::{Available, EstimateMeasure, Measure};

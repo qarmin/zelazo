@@ -7,7 +7,7 @@ use std::{
 };
 
 use rustc_hash::FxHashSet;
-use zelazo_ir::{InputMode, NodeKey, TextAlign};
+use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign};
 use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
 mod direction;
@@ -50,6 +50,12 @@ pub trait TextMetrics: Send + Sync {
         _width: f32,
         _align: TextAlign,
     ) -> Option<Arc<[(f32, u32)]>> {
+        None
+    }
+
+    /// How large a tree is in `room` with the type of `theme` (see `ViewCx::measure`). `None` from metrics that
+    /// cannot lay out.
+    fn tree_size(&self, _root: &Node, _theme: &Arc<Theme>, _room: Room) -> Option<Size<f32>> {
         None
     }
 }

@@ -8,7 +8,10 @@ use zelazo_ir::{
     tokens::{color, radius, typography},
 };
 
-use crate::style::{boxed, colored, px, token, veiled};
+use crate::{
+    first_that_fits::fits,
+    style::{boxed, colored, px, token, veiled},
+};
 
 const DISC: f32 = 24.0;
 const CHECK: [[f32; 2]; 3] = [[7.0, 12.5], [10.5, 16.0], [17.0, 8.5]];
@@ -36,11 +39,29 @@ pub fn stepper<Msg: 'static>(
     map: impl Fn(usize) -> Msg + Send + Sync + 'static,
 ) -> Element<Msg> {
     let steps: Vec<String> = steps.into_iter().map(Into::into).collect();
-    let map = Arc::new(map);
+    let name = name.into();
+    let map: Goes<Msg> = Arc::new(map);
+    let named = row(cx, key, name.clone(), &steps, current, (true, &map));
+    if fits(cx, key, &named) {
+        named
+    } else {
+        row(cx, key, name, &steps, current, (false, &map))
+    }
+}
+
+type Goes<Msg> = Arc<dyn Fn(usize) -> Msg + Send + Sync>;
+
+fn row<Msg: 'static>(
+    cx: &ViewCx,
+    key: &str,
+    name: String,
+    steps: &[String],
+    current: usize,
+    (all_named, map): (bool, &Goes<Msg>),
+) -> Element<Msg> {
     let count = steps.len();
-    let all_named = fits(cx, key, &steps);
     let mut children = Vec::with_capacity(count * 2);
-    for (index, title) in steps.into_iter().enumerate() {
+    for (index, title) in steps.iter().enumerate() {
         if index > 0 {
             children.push(line(key, index, index <= current));
         }
@@ -50,9 +71,9 @@ pub fn stepper<Msg: 'static>(
             std::cmp::Ordering::Greater => Progress::Ahead,
         };
         let named = all_named || progress == Progress::Here;
-        let step = step(cx, key, index, (title, named), progress)
+        let step = step(cx, key, index, (title.clone(), named), progress)
             .map_node(|node| node.described(format!("{} / {count}", index + 1)));
-        let map = Arc::clone(&map);
+        let map = Arc::clone(map);
         children.push(if progress == Progress::Done {
             step.cursor(Cursor::Pointer)
                 .on_event(Handler::Map(Arc::new(move |_| Some(map(index)))), EventKind::Press)
@@ -61,7 +82,7 @@ pub fn stepper<Msg: 'static>(
         });
     }
     Element::new(key, Role::Group)
-        .named(name.into())
+        .named(name)
         .layout(LayoutStyle {
             direction: cx.row_direction(),
             align_items: Align::Center,
@@ -69,24 +90,6 @@ pub fn stepper<Msg: 'static>(
             ..LayoutStyle::default()
         })
         .with_children(children)
-}
-
-/// Whether the row has room for the name of every step; yes before the first layout and without a text engine.
-fn fits(cx: &ViewCx, key: &str, steps: &[String]) -> bool {
-    let Some(room) = cx.size(key).map(|size| size.width) else {
-        return true;
-    };
-    let gap = cx.space(Space::Sm);
-    let names = steps.iter().map(|title| {
-        let offsets = cx.caret_offsets(title, typography::BODY);
-        offsets
-            .and_then(|offsets| offsets.last().copied())
-            .unwrap_or(0.0)
-            .ceil()
-    });
-    let step_and_line = DISC + gap + LINE_LEAST + 2.0 * gap;
-    let needed: f32 = names.map(|name| name + step_and_line).sum();
-    needed - LINE_LEAST - 2.0 * gap <= room
 }
 
 fn line<Msg>(key: &str, index: usize, passed: bool) -> Element<Msg> {

@@ -67,6 +67,7 @@ mod file_clipboard;
 mod file_drag;
 mod files;
 mod first_caret;
+mod fitting;
 mod flick;
 mod focus_fixup;
 mod focus_on_press;
