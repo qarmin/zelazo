@@ -67,6 +67,7 @@ mod elastic;
 mod enter;
 mod explore;
 mod explore_stuck;
+mod explore_unstable;
 mod fading_edges;
 mod field_width;
 mod file_clipboard;

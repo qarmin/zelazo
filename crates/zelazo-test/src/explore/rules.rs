@@ -22,6 +22,9 @@ pub enum Rule {
     /// A check box, switch, radio button, slider or text field that sent its messages and never showed another value,
     /// while nothing else on screen changed either: `update` does not store what it is told.
     StuckValue,
+    /// A control that was used came back under another key, as one whose key is made of its text does: it lost the
+    /// focus and the caret.
+    UnstableKey,
     /// The application's own check over its state.
     App,
     /// Neither Tab, Shift+Tab nor Escape and Tab move the focus away from this control: a keyboard trap.
@@ -40,7 +43,12 @@ impl Rule {
     pub fn is_warning(self) -> bool {
         matches!(
             self,
-            Self::DeadControl | Self::UnreachableControl | Self::StuckValue | Self::UnmarkedDestructive | Self::Design
+            Self::DeadControl
+                | Self::UnreachableControl
+                | Self::StuckValue
+                | Self::UnstableKey
+                | Self::UnmarkedDestructive
+                | Self::Design
         )
     }
 }

@@ -11,6 +11,7 @@ mod shrink;
 mod stuck;
 mod suspect;
 mod tour;
+mod unstable;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -26,6 +27,7 @@ pub use report::{Evidence, ExploreReport, Step};
 pub use rules::{Problem, Rule};
 pub use shrink::{Shrunk, shrink, shrink_checked};
 use stuck::StuckValues;
+use unstable::UnstableKeys;
 use web_time::Instant;
 use zelazo_app::App;
 use zelazo_ir::{Code, NodeKey};
@@ -100,6 +102,7 @@ impl<A: App> Harness<A> {
         let mut screens = HashSet::new();
         let mut presses: HashMap<NodeKey, Presses> = HashMap::new();
         let mut stuck = StuckValues::default();
+        let mut unstable = UnstableKeys::default();
         let mut tree = self.tree()?;
         let mut found = self.judge(None, &tree, &mut check)?;
         found.extend(refusal(plan, &tree));
@@ -172,6 +175,9 @@ impl<A: App> Harness<A> {
                 let detail = "Tab, Shift+Tab and Escape with Tab all left the focus where it was".to_owned();
                 Problem::new(Some(step), Rule::KeyboardTrap, Some(key), detail)
             }));
+            if let Some(key) = action.node().filter(|_| taken) {
+                found.extend(unstable.note(step, key, (&tree, &after)));
+            }
             found.extend(self.design_problems(Some(step), plan)?);
             run.report.steps.push(Step {
                 action,
