@@ -4,11 +4,13 @@
 
 use std::ops::Range;
 
-use zelazo_behavior::{char_to_byte, nearest_boundary, word_range};
-use zelazo_ir::{NodeKey, Role, Value};
+use zelazo_behavior::{char_to_byte, line_width, nearest_boundary, word_range};
+use zelazo_ir::{NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, pointer::first_text};
+use crate::{
+    HarnessError, area::direction_of, cause::Reason, harness::HarnessCore, pointer::first_text, primary::is_secret,
+};
 
 /// The unit a drag after a double or triple click selects by, and the one clicked (byte range of the value).
 #[derive(Clone, Debug)]
@@ -53,7 +55,7 @@ impl HarnessCore {
         Ok(self.text_probe(key, point)?.map(|(value, caret, _)| (value, caret)))
     }
 
-    /// `text_caret_at` and whether the point lies right of the whole text, where no word is.
+    /// `text_caret_at` and whether the point lies past the end of the text of its line, where no word is.
     fn text_probe(&mut self, key: &NodeKey, point: Point) -> Result<Option<(String, usize, bool)>, HarnessError> {
         let Some(field) = self.runtime.node().find(key) else {
             return Ok(None);
@@ -80,10 +82,16 @@ impl HarnessCore {
             return Ok(None);
         };
         let (caret, beyond) = if let Some(wrapped) = self.wrapped(key)? {
-            (wrapped.caret_at(point), false)
+            (wrapped.caret_at(point), wrapped.is_beyond(point))
         } else {
-            let offsets = self.text.with(|engine| engine.caret_offsets(&shown, &typography));
-            let beyond = offsets.last().is_some_and(|end| point.x - left > *end);
+            let direction = direction_of(self.runtime.node(), &text_key);
+            let offsets = self
+                .text
+                .with(|engine| engine.caret_offsets(&shown, &typography, direction));
+            let beyond = match direction {
+                WritingDirection::Ltr => point.x - left > line_width(&offsets),
+                WritingDirection::Rtl => point.x < left,
+            };
             (char_to_byte(&value, nearest_boundary(&offsets, point.x - left)), beyond)
         };
         Ok(Some((value, caret, beyond)))
@@ -102,6 +110,7 @@ impl HarnessCore {
         let Some((value, caret)) = self.text_caret_at(key, point)? else {
             return Ok(false);
         };
+        let secret = self.runtime.node().find(key).is_some_and(is_secret);
         let unit = match clicks {
             0 | 1 => None,
             2 => Some(Unit::Word),
@@ -110,7 +119,11 @@ impl HarnessCore {
         self.text_drag = unit.map(|unit| TextDrag {
             key: key.clone(),
             unit,
-            clicked: unit.around(&value, caret),
+            clicked: if secret {
+                0..value.len()
+            } else {
+                unit.around(&value, caret)
+            },
         });
         let (caret, anchor) = match (&self.text_drag, self.runtime.ui().text.get(key)) {
             (Some(drag), _) => (drag.clicked.end, drag.clicked.start),
@@ -118,7 +131,7 @@ impl HarnessCore {
             (None, _) => (caret, caret),
         };
         self.runtime.ui_mut().set_caret(key, caret, anchor);
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         Ok(true)
     }
 
@@ -132,9 +145,8 @@ impl HarnessCore {
         // point of Android's text fields does.
         let on_word = !beyond
             && value
-                .get(caret..)
-                .and_then(|rest| rest.chars().next())
-                .is_some_and(|c| !c.is_whitespace());
+                .get(word_range(&value, caret))
+                .is_some_and(|word| !word.trim().is_empty());
         let inside = self.runtime.ui().text.get(key).is_some_and(|cursor| {
             cursor.caret != cursor.anchor
                 && (cursor.caret.min(cursor.anchor)..=cursor.caret.max(cursor.anchor)).contains(&caret)
@@ -148,6 +160,7 @@ impl HarnessCore {
     /// The pointer moved with the button down from a press in a text field: the selection reaches to the point, by
     /// whole words or lines after a double or triple click.
     pub(crate) fn drag_text_caret(&mut self, key: &NodeKey, point: Point) -> Result<bool, HarnessError> {
+        let point = self.on_shown_line(key, point)?;
         let Some(drag) = self.text_drag.clone().filter(|drag| drag.key == *key) else {
             return self.place_text_caret(key, point, true, 1);
         };
@@ -161,7 +174,7 @@ impl HarnessCore {
             (reached.end.max(drag.clicked.end), drag.clicked.start)
         };
         self.runtime.ui_mut().set_caret(key, caret, anchor);
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         Ok(true)
     }
 }

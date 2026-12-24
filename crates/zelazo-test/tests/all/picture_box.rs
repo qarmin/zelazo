@@ -161,6 +161,7 @@ impl App for Following {
 fn a_view_that_reads_a_picture_size_is_built_again_when_the_size_changes_not_for_every_frame() {
     let videos = Videos::new();
     let mut h = Harness::new(Following::default()).size(400, 400).videos(videos.clone());
+    h.runtime_mut().check_views(false);
     h.frame().expect("a frame");
     let inner = |h: &mut Harness<Following>| {
         let rect = h.rect("picture-picture").expect("laid out");

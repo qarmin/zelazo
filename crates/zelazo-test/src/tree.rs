@@ -1,15 +1,20 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    num::NonZeroU32,
+};
 
 use serde::{Deserialize, Serialize};
-use zelazo_app::UiStore;
+use zelazo_app::{UiStore, ViewBuild};
 use zelazo_behavior::is_focusable;
 use zelazo_ir::{
-    Cursor, Diagnostics, EventKind, Interaction, Layer, Node, NodeKey, Primitive, Role, State, TextContent,
+    Code, Cursor, Diagnostics, EventKind, InputMode, Interaction, Layer, Node, NodeKey, NodePath, Primitive, Role,
+    State, TextContent,
 };
 use zelazo_layout::{Layout, Rect};
 use zelazo_scene::{Damage, DisplayList, Op, Part, SceneDiff, SceneStats, TextStyle};
 
 use crate::{
+    cause::FrameCauses,
     video_stats::{VideoDevice, VideoStreamStats},
     window_stats::WindowStats,
 };
@@ -38,6 +43,9 @@ pub struct TreeNode {
     pub role: Role,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// What the tooltip of the node says, or what else a screen reader tells about it after its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// The text of a text node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -45,6 +53,15 @@ pub struct TreeNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<[f32; 2]>>,
     pub state: State,
+    /// The kind of text a field takes; `password` marks a secret, whose value a screen reader is not given.
+    #[serde(default, skip_serializing_if = "is_plain_text")]
+    pub input_mode: InputMode,
+    /// How long a press here has to last to be a hold, when it is not the usual time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold_ms: Option<NonZeroU32>,
+    /// Alt and this letter press the node or give it the focus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_key: Option<char>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listens: Vec<EventKind>,
     pub rect: Rect,
@@ -106,6 +123,11 @@ fn is_false(value: &bool) -> bool {
 )]
 fn is_true(value: &bool) -> bool {
     *value
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the signature serde calls")]
+fn is_plain_text(mode: &InputMode) -> bool {
+    *mode == InputMode::Text
 }
 
 fn yes() -> bool {
@@ -177,25 +199,33 @@ pub struct Paint {
 }
 
 /// What a node can be used by from the keyboard once it has the focus: a press by Enter or Space, typing, its own
-/// keys, a scroll by the arrows.
+/// keys, the menu key.
 const KEYBOARD_EVENTS: [EventKind; 8] = [
     EventKind::Press,
     EventKind::DoublePress,
+    EventKind::ContextMenu,
     EventKind::Hold,
     EventKind::Change,
     EventKind::Submit,
     EventKind::Key,
     EventKind::Text,
-    EventKind::Scroll,
 ];
 
 impl TreeDump {
     /// Nodes Tab stops at that hear nothing a keyboard sends (only the pointer, a drag): the focus lands there and
-    /// no key does anything.
+    /// no key does anything. A node that listens to no input at all is a part of the control around it (a thumb of a
+    /// range slider), whose keys go up to its parent.
     pub fn deaf_tab_stops(&self) -> Vec<&TreeNode> {
+        let hears = |node: &TreeNode| node.listens.iter().any(|kind| KEYBOARD_EVENTS.contains(kind));
+        let parent_hears = |node: &TreeNode| {
+            node.parent
+                .and_then(|parent| self.nodes.get(parent))
+                .is_some_and(|parent| parent.listens.contains(&EventKind::Key))
+        };
         self.nodes
             .iter()
-            .filter(|node| node.focusable && !node.listens.iter().any(|kind| KEYBOARD_EVENTS.contains(kind)))
+            .filter(|node| node.focusable && !hears(node))
+            .filter(|node| node.interactive || !parent_hears(node))
             .collect()
     }
 
@@ -237,6 +267,13 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
         .diff
         .map_or_default(|diff| diff.changes.iter().map(|change| &change.key).collect());
     let drawn: HashSet<&NodeKey> = input.list.commands.iter().map(|command| &command.key).collect();
+    let covers = input.layout.covers();
+    let mut reported: HashMap<&[u32], Vec<(&NodePath, Code)>> = HashMap::new();
+    for found in input.diagnostics {
+        if let Some(path) = found.node.as_deref() {
+            reported.entry(path.idx()).or_default().push((path, found.code));
+        }
+    }
     let mut nodes: Vec<TreeNode> = sources
         .iter()
         .zip(input.layout.nodes())
@@ -254,6 +291,7 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                 parent: placed.parent,
                 role: source.role,
                 name: source.name.as_ref().map(text_of),
+                description: source.description.as_deref().map(text_of),
                 text: match &source.kind {
                     Primitive::Text(content) => Some(text_of(content)),
                     _ => None,
@@ -265,6 +303,9 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                     _ => None,
                 },
                 state: source.state.clone(),
+                input_mode: source.input_mode,
+                hold_ms: source.hold_ms,
+                access_key: source.access_key,
                 listens: source.listens.iter().collect(),
                 rect: placed.rect,
                 clip: placed.clip,
@@ -280,17 +321,18 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                 hovered: interaction.hover.as_ref() == Some(&placed.key),
                 pressed: interaction.pressed.as_ref() == Some(&placed.key),
                 focused: interaction.focus.as_ref() == Some(&placed.key),
-                covered_by: input.layout.covered_by(placed).map(|cover| cover.key.clone()),
+                covered_by: covers.over(placed).map(|cover| cover.key.clone()),
                 repainted,
                 scroll: scroll_info(input.ui, placed),
                 foreground: style.and_then(|s| s.foreground.as_ref()).map(|t| t.as_str().to_owned()),
                 typography: style.and_then(|s| s.typography.as_ref()).map(|t| t.as_str().to_owned()),
                 paint: None,
-                diagnostics: input
-                    .diagnostics
-                    .iter()
-                    .filter(|d| d.node.as_deref().is_some_and(|path| *path == *placed.path))
-                    .map(|d| d.code.as_str().to_owned())
+                diagnostics: reported
+                    .get(placed.path.idx())
+                    .into_iter()
+                    .flatten()
+                    .filter(|(path, _)| **path == *placed.path)
+                    .map(|(_, code)| code.as_str().to_owned())
                     .collect(),
             }
         })
@@ -375,6 +417,13 @@ pub struct FrameStats {
     pub window: Option<WindowStats>,
     #[serde(default)]
     pub kept: Kept,
+    /// Why the frame was drawn.
+    #[serde(default)]
+    pub causes: FrameCauses,
+    /// How often the view of the window was built since the frame before, and what for; empty for a frame of the same
+    /// view (a caret, a transition, a scroll the view does not read).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<ViewBuild>,
     /// Every video stream the harness was given, by source.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub videos: BTreeMap<String, VideoStreamStats>,

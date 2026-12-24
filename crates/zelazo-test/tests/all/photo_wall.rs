@@ -3,11 +3,11 @@
 
 use std::ops::Range;
 
-use zelazo_app::{App, DragMove, Element, Key, PointerPress, Space, Task, ViewCx};
+use zelazo_app::{App, DragMove, Element, Key, PointerPress, ScrollOffset, Space, Task, ViewCx};
 use zelazo_behavior::GridSelection;
 use zelazo_ir::{Dimension, LayoutStyle, Size};
 use zelazo_test::{Explore, Harness};
-use zelazo_widgets::{Band, column, label, selection_band, tabs, virtual_grid};
+use zelazo_widgets::{Band, column, label, scrolled_band, tabs, virtual_grid};
 
 const COUNT: usize = 500;
 
@@ -18,9 +18,9 @@ enum Msg {
     Key(Key),
     Pick(usize),
     Visible(Range<usize>),
-    Down(PointerPress),
-    Moved(DragMove),
-    Up(DragMove),
+    Down(PointerPress, ScrollOffset),
+    Moved(DragMove, ScrollOffset),
+    Up(DragMove, ScrollOffset),
 }
 
 struct Wall {
@@ -83,15 +83,15 @@ impl App for Wall {
                     Msg::Tab(0)
                 });
             }
-            Msg::Down(press) => self.band = Some(Band::begin(press)),
-            Msg::Moved(drag) => {
+            Msg::Down(press, scroll) => self.band = Some(Band::begin(press, scroll)),
+            Msg::Moved(drag, scroll) => {
                 if let Some(band) = &mut self.band {
-                    band.moved(drag);
+                    band.moved(drag, scroll);
                 }
             }
-            Msg::Up(drop) => {
+            Msg::Up(drop, scroll) => {
                 if let Some(mut band) = self.band.take() {
-                    band.end(drop);
+                    band.end(drop, scroll);
                     self.loaded += 1;
                 }
             }
@@ -115,14 +115,8 @@ impl App for Wall {
                     node
                 })
             })
-            .on_visible(Msg::Visible)
-            .on_key(|key, _| {
-                matches!(
-                    key,
-                    Key::Left | Key::Right | Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End
-                )
-                .then_some(Msg::Key(key))
-            });
+            .on_visible(Msg::Visible);
+        let scroll = cx.scroll("wall");
         let wrapper = Element::container("wall-box")
             .layout(LayoutStyle {
                 size: Size {
@@ -132,12 +126,44 @@ impl App for Wall {
                 ..LayoutStyle::default()
             })
             .child(grid)
-            .with_children(self.band.iter().map(|band| selection_band("band", band)))
-            .on_pointer_down(Msg::Down)
-            .on_drag(Msg::Moved)
-            .on_drop(Msg::Up);
+            .with_children(self.band.iter().map(|band| scrolled_band(cx, "band", band, "wall")))
+            .on_pointer_down(move |press| Msg::Down(press, scroll))
+            .on_drag(move |drag| Msg::Moved(drag, scroll))
+            .on_drop(move |drop| Msg::Up(drop, scroll))
+            .on_key(|key, _| {
+                matches!(
+                    key,
+                    Key::Left | Key::Right | Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End
+                )
+                .then_some(Msg::Key(key))
+            })
+            .drag_scrolls_at_edges();
         column(cx, "page", Space::Md, [bar, wrapper])
     }
+}
+
+#[test]
+fn a_band_held_under_the_wall_scrolls_it_and_keeps_its_start() {
+    let mut h = Harness::new(Wall::new()).size(600, 480);
+    let wall = h.rect("wall").unwrap();
+    let (x, y) = (wall.x + 60.0, wall.y + 50.0);
+    h.press_down((x, y)).unwrap();
+    h.drag_to(x + 100.0, wall.bottom() + 20.0).unwrap();
+    let start = h.app().band.unwrap().from;
+    h.advance(1_000);
+    h.frame().unwrap();
+    let scrolled = h.runtime().ui().scroll[&"wall".into()].y;
+    assert!(scrolled > 100.0, "{scrolled}");
+    let band = h.app().band.unwrap();
+    assert_eq!(band.from, start);
+    let (_, _, _, height) = band.rect();
+    assert!((height - scrolled - 270.0).abs() < 1.0, "{height} after {scrolled}");
+    let drawn = h.rect("band").unwrap();
+    assert!(
+        drawn.y >= wall.y && drawn.bottom() <= wall.bottom() + 0.5,
+        "{drawn:?} in {wall:?}"
+    );
+    h.assert_clean();
 }
 
 #[test]

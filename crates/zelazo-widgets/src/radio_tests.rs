@@ -1,5 +1,5 @@
 use zelazo_app::EventData;
-use zelazo_ir::Node;
+use zelazo_ir::{Node, WritingDirection};
 
 use super::*;
 
@@ -102,6 +102,14 @@ fn a_horizontal_group_lays_its_options_in_a_row() {
         (column.layout.direction, row.layout.direction),
         (FlexDirection::Column, FlexDirection::Row)
     );
+    assert_eq!((column.layout.wrap, row.layout.wrap), (false, true));
+    let arabic = built(cx.directed(WritingDirection::Rtl, |cx| {
+        radio_group(cx, "g", "G", ["A", "B"], None)
+            .horizontal()
+            .on_select(|index| index)
+    }))
+    .node;
+    assert_eq!(arabic.layout.direction, FlexDirection::RowReverse);
 }
 
 #[test]

@@ -252,3 +252,16 @@ fn the_pointer_over_the_padding_of_a_menu_lights_nothing_only_its_items_light() 
         h.settle();
     });
 }
+
+#[test]
+fn down_goes_into_a_menu_opened_by_the_pointer_and_closing_it_gives_the_focus_back() {
+    let focus = |h: &Harness<Board>| h.runtime().ui().focus.as_ref().map(ToString::to_string);
+    for (into, item) in [(Key::Down, "menu-item-0"), (Key::Up, "menu-item-2")] {
+        let mut h = Harness::new(Board::default()).size(400, 300);
+        h.context_click(Selector::Point(40.0, 30.0)).unwrap();
+        h.key(into).unwrap();
+        assert_eq!(focus(&h).as_deref(), Some(item));
+        h.key(Key::Escape).unwrap();
+        assert_eq!(focus(&h), None, "nothing had it before");
+    }
+}

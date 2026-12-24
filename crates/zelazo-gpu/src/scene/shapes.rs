@@ -55,35 +55,27 @@ pub(crate) fn triangulate(points: &[[f32; 2]]) -> Vec<Triangle> {
         ring.rotate_left(1);
     }
     let mut triangles = Vec::with_capacity(ring.len() - 2);
+    // A sharp corner is cut off whole, before anything else can part its two edges between triangles: each would
+    // then draw its own edge on past the corner.
+    let mut corner = 0;
+    while corner < ring.len() && ring.len() > 3 {
+        if is_sharp(&ring, corner) && is_ear(&ring, corner) {
+            triangles.extend(cut(&mut ring, corner));
+        }
+        corner += 1;
+    }
     // Ears cluster: searching from where the last one was cut keeps a long area chart near O(n^2), not O(n^3).
     let mut start = 0;
     while ring.len() > 3 {
         let m = ring.len();
-        let ear = (0..m).map(|offset| (start + offset) % m).find_map(|i| {
-            let (p, c, q) = around(&ring, i)?;
-            let (a, b, d) = (p.point, c.point, q.point);
-            let n = ring.len();
-            let blocked = ring
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| ![(i + n - 1) % n, i, (i + 1) % n].contains(j))
-                .any(|(_, other)| inside(other.point, a, b, d));
-            (cross(a, b, d) > 0.0 && !blocked).then_some((i, p, c))
-        });
-        let Some((i, p, c)) = ear else {
+        let Some(ear) = (0..m)
+            .map(|offset| (start + offset) % m)
+            .find(|&corner| is_ear(&ring, corner))
+        else {
             break;
         };
-        let q = around(&ring, i).map_or(c, |(_, _, q)| q);
-        triangles.push(Triangle {
-            corners: [p.point, c.point, q.point],
-            outline: [p.outline_after, c.outline_after, false],
-        });
-        let before = (i + ring.len() - 1) % ring.len();
-        if let Some(previous) = ring.get_mut(before) {
-            previous.outline_after = false;
-        }
-        ring.remove(i);
-        start = i.saturating_sub(1);
+        triangles.extend(cut(&mut ring, ear));
+        start = ear.saturating_sub(1);
     }
     if let [p, c, q] = ring[..]
         && cross(p.point, c.point, q.point) != 0.0
@@ -106,6 +98,42 @@ struct Corner {
 fn around(ring: &[Corner], i: usize) -> Option<(Corner, Corner, Corner)> {
     let n = ring.len();
     Some((*ring.get((i + n - 1) % n)?, *ring.get(i)?, *ring.get((i + 1) % n)?))
+}
+
+/// Whether corner `i` turns left and no other corner lies in the triangle that cutting it off takes.
+fn is_ear(ring: &[Corner], i: usize) -> bool {
+    let Some((p, c, q)) = around(ring, i) else {
+        return false;
+    };
+    let (n, a, b, d) = (ring.len(), p.point, c.point, q.point);
+    let blocked = ring
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| ![(i + n - 1) % n, i, (i + 1) % n].contains(j))
+        .any(|(_, other)| inside(other.point, a, b, d));
+    cross(a, b, d) > 0.0 && !blocked
+}
+
+/// Whether the edges at corner `i` meet at less than about 80 degrees.
+fn is_sharp(ring: &[Corner], i: usize) -> bool {
+    const COSINE: f32 = 0.17;
+    around(ring, i).is_some_and(|(p, c, q)| {
+        let to = |other: Corner| [other.point[0] - c.point[0], other.point[1] - c.point[1]];
+        let (a, b) = (to(p), to(q));
+        a[0] * b[0] + a[1] * b[1] > COSINE * a[0].hypot(a[1]) * b[0].hypot(b[1])
+    })
+}
+
+/// Cuts corner `i` off; the edge that closes the gap is no edge of the polygon.
+fn cut(ring: &mut Vec<Corner>, i: usize) -> Option<Triangle> {
+    let (p, c, q) = around(ring, i)?;
+    let before = (i + ring.len() - 1) % ring.len();
+    ring.get_mut(before)?.outline_after = false;
+    ring.remove(i);
+    Some(Triangle {
+        corners: [p.point, c.point, q.point],
+        outline: [p.outline_after, c.outline_after, false],
+    })
 }
 
 /// One quad per triangle; the shader decides coverage from the corners and which edges are outline.

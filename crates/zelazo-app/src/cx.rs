@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ops::Range,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -7,82 +8,76 @@ use std::{
 };
 
 use rustc_hash::FxHashSet;
-use zelazo_ir::{InputMode, NodeKey};
+use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign, WritingDirection};
 use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
+mod apart;
 mod direction;
 mod laid;
+mod on_show;
 mod palettes;
 mod pictures;
 mod pointer;
+mod scales;
+mod scope;
 mod text;
 mod visible;
 mod window;
 
 use laid::Laid;
 pub use laid::{LaidReads, LaidSizes};
+use on_show::Asked;
 use pictures::Pictures;
+use scales::scales;
+pub use scales::{Radius, Space};
 
 use crate::{
+    clock::Clock,
     memo::MemoStore,
     ui::{Composition, ScrollOffset, TextCursor, UiStore},
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Space {
-    Xs,
-    Sm,
-    Md,
-    Lg,
-    Xl,
-}
-
-impl Space {
-    pub const fn token_name(self) -> &'static str {
-        match self {
-            Self::Xs => "xs",
-            Self::Sm => "sm",
-            Self::Md => "md",
-            Self::Lg => "lg",
-            Self::Xl => "xl",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Radius {
-    Sm,
-    Md,
-    Lg,
-    Full,
-}
-
-impl Radius {
-    pub const fn token_name(self) -> &'static str {
-        match self {
-            Self::Sm => "sm",
-            Self::Md => "md",
-            Self::Lg => "lg",
-            Self::Full => "full",
-        }
-    }
-}
 
 /// Text measuring for views that place things inside text (a caret, a selection, a click). The shell brings the
 /// engine that also shapes the text for painting, so a view and the picture always agree.
 pub trait TextMetrics: Send + Sync {
     /// Where a caret stands before each `char` of the one-line `text` and after the last: `chars + 1` offsets.
-    fn caret_offsets(&self, text: &str, typography: &Typography) -> Arc<[f32]>;
+    /// `direction` is that of the area the text is painted in, here and below.
+    fn caret_offsets(&self, text: &str, typography: &Typography, direction: WritingDirection) -> Arc<[f32]>;
 
     /// Where a caret stands in `text` wrapped at `width`: `chars + 1` places, each `(x, line)`. `None` from metrics
     /// that cannot wrap.
-    fn wrapped_carets(&self, _text: &str, _typography: &Typography, _width: f32) -> Option<Arc<[(f32, u32)]>> {
+    fn wrapped_carets(
+        &self,
+        _text: &str,
+        _typography: &Typography,
+        _width: f32,
+        _align: TextAlign,
+        _direction: WritingDirection,
+    ) -> Option<Arc<[(f32, u32)]>> {
+        None
+    }
+
+    /// The parts of its lines the `chars` of `text` cover, each `(line, left, right)`, from left to right on a line:
+    /// several where the text changes its direction. `wrapped` is as for `wrapped_carets`; without it there is one
+    /// line. `None` from metrics that do not know.
+    fn selected_spans(
+        &self,
+        _text: &str,
+        _typography: &Typography,
+        _chars: &Range<usize>,
+        _wrapped: Option<(f32, TextAlign)>,
+        _direction: WritingDirection,
+    ) -> Option<Vec<(u32, f32, f32)>> {
+        None
+    }
+
+    /// How large a tree is in `room` with the type of `theme` (see `ViewCx::measure`). `None` from metrics that
+    /// cannot lay out.
+    fn tree_size(&self, _root: &Node, _theme: &Arc<Theme>, _room: Room) -> Option<Size<f32>> {
         None
     }
 }
 
-/// What a view may read besides the application state: the active theme, so widgets can use its spacing and radii.
-/// Changing the theme rebuilds the view, which is how a style changes on the fly without touching the state.
 /// The node with the keyboard focus as a view sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Focused<'a> {
@@ -126,14 +121,8 @@ struct Measured {
     asked: BTreeSet<NodeKey>,
 }
 
-#[derive(Default)]
-struct FocusOnShow {
-    /// What the last finished build asked.
-    last: BTreeSet<NodeKey>,
-    /// What the build under way asked so far, in order.
-    asked: Vec<NodeKey>,
-}
-
+/// What a view may read besides the application state: the active theme, so widgets can use its spacing and radii.
+/// Changing the theme rebuilds the view, which is how a style changes on the fly without touching the state.
 #[derive(Clone)]
 pub struct ViewCx {
     theme: Arc<Theme>,
@@ -143,26 +132,40 @@ pub struct ViewCx {
     controls: ControlSizes,
     /// The direction of the subtree being built (`directed`).
     direction: zelazo_ir::WritingDirection,
-    scroll: Arc<BTreeMap<NodeKey, ScrollOffset>>,
+    /// What stands before the keys of the subtree being built, its separator included (`scoped`).
+    scope: Option<Arc<str>>,
+    pub(crate) scroll: Arc<BTreeMap<NodeKey, ScrollOffset>>,
     /// The last scroll request applied per node (see `Element::scroll_to`).
     scroll_requests: Arc<BTreeMap<NodeKey, u64>>,
+    pub(crate) ends: Arc<crate::ends::Ends>,
+    /// The nodes the build under way keeps at their end; shared by every clone.
+    pub(crate) ends_asked: Arc<Mutex<BTreeMap<NodeKey, crate::ends::Ask>>>,
+    /// What the build says its scrolling nodes show (`ViewCx::scroll_place`).
+    pub(crate) places_asked: Arc<Mutex<BTreeMap<NodeKey, String>>>,
+    pub(crate) held_rows: Arc<BTreeMap<NodeKey, crate::held_rows::Held>>,
+    /// The rows the lists of the build under way built (`ViewCx::hold_rows`).
+    pub(crate) rows_asked: Arc<Mutex<BTreeMap<NodeKey, crate::held_rows::Ask>>>,
+    pub(crate) far_starts_asked: Arc<Mutex<std::collections::BTreeSet<NodeKey>>>,
     laid: Laid,
     pictures: Pictures,
     /// The nodes a view asks `size` of, whose laid out sizes join `LaidSizes::boxes`; shared by every clone.
     measured: Arc<Mutex<Measured>>,
     /// The themes subtrees are built in (`themed`); shared by every clone and every window.
     palettes: Arc<Mutex<palettes::Palettes>>,
-    /// The nodes a view asks to have the focus when they show, in the order asked; shared by every clone.
-    focus_on_show: Arc<Mutex<FocusOnShow>>,
+    /// What a view asks for once, when a node shows; shared by every clone.
+    asked: Arc<Asked>,
     text_metrics: Option<Arc<dyn TextMetrics>>,
     focus: Option<NodeKey>,
     /// The focus ring shows: the keyboard moved the focus (see `UiStore::focus_visible`).
     focus_visible: bool,
+    /// What an open menu took the focus from.
+    menu_opener: Option<NodeKey>,
     focus_field: Option<FocusField>,
     keyboard_pan: f32,
     /// Set once a view asks for the keyboard pan: only then is the pan worked out and its change built again.
     pan_read: Arc<AtomicBool>,
     text: Arc<BTreeMap<NodeKey, TextCursor>>,
+    typed_in: Option<NodeKey>,
     composition: Option<Composition>,
     /// Set once a view reads the focus or a caret: only then do their changes build the view again.
     focus_read: Arc<AtomicBool>,
@@ -173,13 +176,20 @@ pub struct ViewCx {
     /// Set once a view asks what is pressed: only then does a press going down or up build it again.
     pressed_read: Arc<AtomicBool>,
     hover_since_ms: u64,
+    hints: crate::hints::Hints,
+    /// The nodes a view asks `shows_hint` of: only a pointer over them builds the view again.
+    hints_asked: Arc<Mutex<BTreeSet<NodeKey>>>,
     pointer: Option<(f32, f32)>,
+    carried: Option<crate::Carried>,
+    /// Set once a view asks what is dragged: only then does a step of the drag build it again.
+    carried_read: Arc<AtomicBool>,
     /// The nodes a view asks where the pointer is over: only a move over one of them builds the view again.
     pointer_read: Arc<Mutex<BTreeSet<NodeKey>>>,
     /// The nodes whose scroll offset the build asked: only their scrolling builds the view again. Hashed: every text
     /// field asks for its own in every build, and a page has a thousand of them.
     scroll_read: Arc<Mutex<FxHashSet<NodeKey>>>,
     now_ms: u64,
+    clock: Clock,
     /// The earliest time a view asked to be built again (a tooltip that is not due yet); shared by every clone, so
     /// the runtime reads what the build asked for.
     wake_at: Arc<Mutex<Option<u64>>>,
@@ -192,11 +202,10 @@ pub struct ViewCx {
     /// The rows virtual lists showed in the builds since the runtime last took them; shared by every clone.
     visible: Arc<Mutex<BTreeMap<NodeKey, std::ops::Range<usize>>>>,
     still: bool,
-    window: (f32, f32),
+    window: crate::WindowState,
     safe_area: zelazo_ir::Edges<f32>,
     system_accent: Option<Color>,
-    window_frame: crate::WindowFrame,
-    /// Set once a view asks for the window size or the safe area: only then does a change build it again.
+    /// Set once a view asks for the window or the safe area: only then does a change build it again.
     window_read: Arc<AtomicBool>,
 }
 
@@ -206,23 +215,32 @@ impl ViewCx {
         Self {
             controls: ControlSizes::of(&theme),
             direction: zelazo_ir::WritingDirection::Ltr,
+            scope: None,
             theme: Arc::new(theme),
             spaces,
             radii,
             scroll: Arc::default(),
             scroll_requests: Arc::default(),
+            ends: Arc::default(),
+            ends_asked: Arc::default(),
+            places_asked: Arc::default(),
+            held_rows: Arc::default(),
+            rows_asked: Arc::default(),
+            far_starts_asked: Arc::default(),
             laid: Laid::default(),
             pictures: Pictures::default(),
             measured: Arc::default(),
             palettes: Arc::default(),
-            focus_on_show: Arc::default(),
+            asked: Arc::default(),
             text_metrics: None,
             focus: None,
             focus_visible: false,
+            menu_opener: None,
             focus_field: None,
             keyboard_pan: 0.0,
             pan_read: Arc::default(),
             text: Arc::default(),
+            typed_in: None,
             composition: None,
             focus_read: Arc::default(),
             hover: None,
@@ -230,20 +248,24 @@ impl ViewCx {
             pressed: None,
             pressed_read: Arc::default(),
             hover_since_ms: 0,
+            hints: crate::hints::Hints::default(),
+            hints_asked: Arc::default(),
             pointer: None,
+            carried: None,
+            carried_read: Arc::default(),
             pointer_read: Arc::default(),
             scroll_read: Arc::default(),
             now_ms: 0,
+            clock: Clock::default(),
             wake_at: Arc::default(),
             appearances: Arc::default(),
             memo: Arc::default(),
             reads: Arc::default(),
             visible: Arc::default(),
             still: false,
-            window: (0.0, 0.0),
+            window: crate::WindowState::default(),
             safe_area: zelazo_ir::Edges::all(0.0),
             system_accent: None,
-            window_frame: crate::WindowFrame::default(),
             window_read: Arc::default(),
         }
     }
@@ -251,25 +273,34 @@ impl ViewCx {
     /// The same context with the current scroll offsets, focus and carets of the UI store, so a view can build
     /// only what is visible and show where the caret is.
     #[must_use]
-    pub(crate) fn with_ui(&self, ui: &UiStore, now_ms: u64) -> Self {
+    pub(crate) fn with_ui(&self, ui: &UiStore, clock: &Clock) -> Self {
         Self {
             hover_since_ms: ui.hover_since_ms,
-            now_ms,
+            hints: ui.hints.clone(),
+            hints_asked: Arc::default(),
+            now_ms: clock.now_ms(),
+            clock: clock.clone(),
             scroll: Arc::new(ui.scroll.clone()),
             scroll_requests: Arc::new(ui.scroll_requests.clone()),
+            ends: Arc::new(ui.ends.clone()),
+            held_rows: Arc::clone(&ui.held_rows),
             focus: ui.focus.clone(),
             focus_visible: ui.focus_visible,
+            menu_opener: ui.menu_opener().cloned(),
             keyboard_pan: ui.keyboard_pan,
             text: Arc::new(ui.text.clone()),
+            typed_in: ui.typed_in.clone(),
             composition: ui.composition.clone(),
             hover: ui.hover.clone(),
             pressed: ui.pressed.clone(),
             pointer: ui.pointer,
+            carried: ui.carried.clone(),
             // What the build about to run asks for, not what an earlier one did: a page without a chart, a tooltip
             // or a caret stops being built on every move of the pointer or the focus.
             pointer_read: Arc::default(),
             scroll_read: Arc::default(),
             hover_read: Arc::default(),
+            carried_read: Arc::default(),
             pressed_read: Arc::default(),
             focus_read: Arc::default(),
             pan_read: Arc::default(),
@@ -284,12 +315,21 @@ impl ViewCx {
         let focus = self.focus_read.load(Ordering::Relaxed)
             && (self.focus != ui.focus
                 || self.focus_visible != ui.focus_visible
+                || self.menu_opener.as_ref() != ui.menu_opener()
                 || *self.text != ui.text
+                || self.typed_in != ui.typed_in
                 || self.composition != ui.composition);
         let pan = self.pan_read.load(Ordering::Relaxed) && self.keyboard_pan.to_bits() != ui.keyboard_pan.to_bits();
         let pointer = self.reads_pointer() && self.pointer != ui.pointer;
         let pressed = self.pressed_read.load(Ordering::Relaxed) && self.pressed != ui.pressed;
-        pointer || focus || pressed || pan || (self.hover_read.load(Ordering::Relaxed) && self.hover != ui.hover)
+        let carried = self.carried_read.load(Ordering::Relaxed) && self.carried != ui.carried;
+        carried
+            || pointer
+            || focus
+            || pressed
+            || pan
+            || (self.reads_hints() && self.hints.shown(self.now_ms) != ui.hints.shown(self.clock.now_ms()))
+            || (self.hover_read.load(Ordering::Relaxed) && self.hover != ui.hover)
     }
 
     /// Whether the last build asked where this node is scrolled to, so scrolling it is worth building the view again.
@@ -305,34 +345,6 @@ impl ViewCx {
         self.pan_read.load(Ordering::Relaxed)
     }
 
-    /// Moves the keyboard focus to the node with this key on the first build that asks for it, as an HTML
-    /// `autofocus` or a dialog that focuses its first field: the field of a dialog that opens, the selected date of a
-    /// calendar. A build that stops asking forgets the key, so the next one that asks moves the focus again.
-    pub fn focus_on_show(&self, key: &str) {
-        self.reads.fetch_add(1, Ordering::Relaxed);
-        let mut focus = self
-            .focus_on_show
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let key = NodeKey::new(key);
-        if !focus.asked.contains(&key) {
-            focus.asked.push(key);
-        }
-    }
-
-    /// The first node the build just done asked to focus that the build before did not ask; the next builds compare
-    /// with this one.
-    pub(crate) fn end_focus_on_show(&self) -> Option<NodeKey> {
-        let mut focus = self
-            .focus_on_show
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let asked = std::mem::take(&mut focus.asked);
-        let shown = asked.iter().find(|key| !focus.last.contains(*key)).cloned();
-        focus.last = asked.into_iter().collect();
-        shown
-    }
-
     /// The nodes the build just done asked `size` of are the ones measured after the next layouts.
     pub(crate) fn end_measured(&self) {
         let mut measured = self.measured.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -343,6 +355,12 @@ impl ViewCx {
     pub(crate) fn measured(&self) -> Vec<NodeKey> {
         let measured = self.measured.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         measured.last.iter().cloned().collect()
+    }
+
+    /// The application's clock, for a handler that puts the time of an event into its message. A view that shows the
+    /// time needs a timer: nothing builds it again when the clock moves.
+    pub fn clock(&self) -> &Clock {
+        &self.clock
     }
 
     fn wake_at(&self, due: u64) {
@@ -362,7 +380,7 @@ impl ViewCx {
     /// must place its content for the revealed position only then; afterwards the offset (and the user's wheel) rule.
     pub fn is_new_scroll_request(&self, key: &str, request: u64) -> bool {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.scroll_requests.get(&NodeKey::new(key)) != Some(&request)
+        self.scroll_requests.get(&self.key(key)) != Some(&request)
     }
 
     pub(crate) fn set_focus_field(&mut self, field: Option<FocusField>) {
@@ -422,7 +440,7 @@ impl ViewCx {
     /// asks is built again when that node scrolls, one that never asks is not (the offset moves the laid out nodes).
     pub fn scroll(&self, key: &str) -> ScrollOffset {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let key = NodeKey::new(key);
+        let key = self.key(key);
         let offset = self.scroll.get(&key).copied().unwrap_or_default();
         self.scroll_read
             .lock()
@@ -434,29 +452,6 @@ impl ViewCx {
     pub fn theme(&self) -> &Theme {
         &self.theme
     }
-
-    /// Spacing in pixels; every validated theme defines all five, 0 only appears for a hand-built `Theme`.
-    pub fn space(&self, space: Space) -> f32 {
-        self.spaces.get(space as usize).copied().unwrap_or(0.0)
-    }
-
-    /// How large the stock controls are in this theme.
-    pub fn controls(&self) -> ControlSizes {
-        self.controls
-    }
-
-    pub fn radius(&self, radius: Radius) -> f32 {
-        self.radii.get(radius as usize).copied().unwrap_or(0.0)
-    }
-}
-
-fn scales(theme: &Theme) -> ([f32; 5], [f32; 4]) {
-    let space = |space: Space| theme.space.get(space.token_name()).copied().unwrap_or(0.0);
-    let radius = |radius: Radius| theme.radius.get(radius.token_name()).copied().unwrap_or(0.0);
-    (
-        [Space::Xs, Space::Sm, Space::Md, Space::Lg, Space::Xl].map(space),
-        [Radius::Sm, Radius::Md, Radius::Lg, Radius::Full].map(radius),
-    )
 }
 
 impl Default for ViewCx {
@@ -484,31 +479,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spacing_and_radii_come_from_the_theme() {
-        let cx = ViewCx::default();
-        assert_eq!(
-            (cx.space(Space::Xs), cx.space(Space::Md), cx.space(Space::Xl)),
-            (4.0, 12.0, 24.0)
-        );
-        assert_eq!(
-            (cx.radius(Radius::Sm), cx.radius(Radius::Md), cx.radius(Radius::Full)),
-            (4.0, 6.0, 9999.0)
-        );
-    }
-
-    #[test]
     fn debug_shows_cheap_fields_without_marking_them_read() {
         let cx = ViewCx::default();
         let shown = format!("{cx:?}");
         assert!(shown.starts_with("ViewCx { theme: \"dark\", focus: None"), "{shown}");
         assert!(shown.ends_with(", .. }"), "{shown}");
         assert!(!cx.focus_read.load(Ordering::Relaxed));
-    }
-
-    #[test]
-    fn a_theme_without_a_token_gives_zero_instead_of_failing() {
-        let mut theme = Theme::dark();
-        theme.space.clear();
-        assert_eq!(ViewCx::new(theme).space(Space::Md), 0.0);
     }
 }

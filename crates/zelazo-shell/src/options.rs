@@ -219,8 +219,6 @@ pub struct WindowOptions {
     pub own_decorations: bool,
     /// Opens the window maximized (a resizable window; the size asked for is what it returns to).
     pub maximized: bool,
-    /// Kept up to date with whether the window is maximized, so an application can save it for the next start.
-    pub maximized_report: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Ctrl + and Ctrl - leave the zoom alone and reach the application like other keys (Ctrl 0 too).
     pub no_zoom_keys: bool,
     /// The icon of the title bar and the taskbar (Windows, X11 and desktops that read it; Wayland takes it from the
@@ -234,7 +232,9 @@ pub struct WindowOptions {
     /// window is held at its size whatever this says.
     pub min_size: Option<(u32, u32)>,
     /// Where the window opens, in units of layout (pixels with `unscaled`) from the top left of the desktop: the
-    /// place an application saved when it closed. A Wayland compositor decides the place itself and ignores it.
+    /// place an application saved when it closed (`WindowPlacement` of `App::on_close`; its size and `maximized` go
+    /// back the same way). A place no monitor shows any more is left out, and a Wayland compositor decides the place
+    /// itself and ignores it.
     pub position: Option<(i32, i32)>,
     /// The monitor the window opens on, by its index in the system's list (the primary one is usually first); `position`
     /// is then from that monitor's top left. An index past the list leaves the choice to the desktop. Only the main

@@ -10,8 +10,9 @@ use zelazo_protocol::{
     DISPATCH_ERROR, Endpoint, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, McpServer, NO_SUCH_NODE, PARSE_ERROR,
     serve_lines, serve_socket,
 };
-use zelazo_raster_cpu::Frame;
+use zelazo_raster_cpu::{CpuRenderer, Frame, SavedScene};
 use zelazo_test::{Harness, TreeDump};
+use zelazo_text::SharedText;
 
 use crate::common::{Form, error_code, result, rpc, server};
 
@@ -53,7 +54,7 @@ fn the_tree_reads_back_into_the_typed_dump() {
 fn input_actions_drive_the_application_and_report_the_message() {
     let mut s = server();
     let clicked = result(&mut s, "input", json!({"action": "click", "target": {"key": "save"}}));
-    assert_eq!(clicked["message"], json!("Save"));
+    assert_eq!(clicked["messages"], json!(["Save"]));
     assert_eq!(s.harness().app().saved, 1);
     result(
         &mut s,
@@ -62,7 +63,7 @@ fn input_actions_drive_the_application_and_report_the_message() {
     );
     assert_eq!(s.harness().app().name, "Ola");
     let toggled = result(&mut s, "input", json!({"action": "click", "target": {"idx": [1]}}));
-    assert_eq!(toggled["message"], json!("Agree(true)"));
+    assert_eq!(toggled["messages"], json!(["Agree(true)"]));
     let tab = result(
         &mut s,
         "input",
@@ -78,7 +79,7 @@ fn input_actions_drive_the_application_and_report_the_message() {
         "input",
         json!({"action": "click", "target": {"point": {"x": label.x, "y": label.y}}}),
     );
-    assert_eq!(by_point["message"], json!("Save"));
+    assert_eq!(by_point["messages"], json!(["Save"]));
     result(&mut s, "input", json!({"action": "hover", "target": {"key": "save"}}));
     result(&mut s, "input", json!({"action": "pointer_leave"}));
     let tree: TreeDump = serde_json::from_value(result(&mut s, "tree", Value::Null)).expect("a TreeDump");
@@ -130,6 +131,26 @@ fn screenshots_are_base64_pngs_of_the_window_a_node_or_a_region() {
     let on_disk = Frame::from_png(&std::fs::read(&file).expect("the file")).expect("a PNG");
     assert_eq!(on_disk.width(), decode(&node).width());
     std::fs::remove_file(&file).expect("removed");
+}
+
+#[test]
+fn a_screenshot_of_one_node_saves_the_whole_frame_as_a_scene_that_draws_it_again() {
+    let mut s = server();
+    let file = std::env::temp_dir().join(format!("zelazo-scene-{}.json", std::process::id()));
+    let params = json!({"target": {"key": "save"}, "scene": file.to_str().expect("utf-8")});
+    result(&mut s, "screenshot", params);
+    let scene = SavedScene::from_json(&std::fs::read_to_string(&file).expect("the file")).expect("a scene");
+    std::fs::remove_file(&file).expect("removed");
+    let drawn = CpuRenderer::new(SharedText::new())
+        .render(&scene.list, scene.size.0, scene.size.1, scene.background, &scene.assets)
+        .expect("a frame");
+    let whole = result(&mut s, "screenshot", json!({}));
+    let png = STANDARD
+        .decode(whole["data_base64"].as_str().expect("a PNG"))
+        .expect("base64");
+    assert_eq!(drawn.frame, Frame::from_png(&png).expect("a PNG"));
+    let nowhere = rpc(&mut s, "screenshot", json!({"scene": "/nowhere/scene.json"}));
+    assert_eq!(nowhere["error"]["code"], json!(-32000), "{nowhere}");
 }
 
 #[test]
@@ -216,6 +237,20 @@ fn the_log_lists_every_message_with_its_source_and_time() {
         log[0]["source"].as_str().is_some_and(|source| source.contains("Press")),
         "{log}"
     );
+}
+
+#[test]
+fn the_log_after_a_message_holds_only_what_came_since() {
+    let mut s = server();
+    let save = json!({"action": "click", "target": {"key": "save"}});
+    result(&mut s, "input", save.clone());
+    let first = result(&mut s, "log", Value::Null)[0]["seq"].clone();
+    assert_eq!(result(&mut s, "log", json!({"after": first})), json!([]));
+    result(&mut s, "input", save);
+    let since = result(&mut s, "log", json!({"after": first}));
+    assert_eq!(since.as_array().map(Vec::len), Some(1), "{since}");
+    assert!(since[0]["seq"].as_u64() > first.as_u64());
+    assert_eq!(rpc(&mut s, "log", json!({"since": 1}))["error"]["code"], json!(-32602));
 }
 
 #[test]
@@ -348,8 +383,8 @@ fn talk_over(endpoint: &Endpoint) -> u32 {
         ask(
             json!({"jsonrpc": "2.0", "id": 2, "method": "input", "params": {"action": "click", "target": {"key": "save"}}})
         )
-        .pointer("/result/message"),
-        Some(&json!("Save"))
+        .pointer("/result/messages"),
+        Some(&json!(["Save"]))
     );
     drop(writer);
     drop(reader);
@@ -418,8 +453,8 @@ fn mcp_initializes_lists_tools_and_calls_them_with_text_and_image_content() {
     assert_eq!(clicked["result"]["isError"], json!(false));
     let text = clicked["result"]["content"][0]["text"].as_str().expect("text");
     assert_eq!(
-        serde_json::from_str::<Value>(text).expect("JSON")["message"],
-        json!("Save")
+        serde_json::from_str::<Value>(text).expect("JSON")["messages"],
+        json!(["Save"])
     );
     let tree = call(&mut m, "zelazo_tree", Value::Null);
     let dump: TreeDump =
@@ -478,4 +513,33 @@ fn the_ui_state_moves_from_one_server_to_another() {
         error_code(&rpc(&mut new, "ui", json!({"set": {"nonsense": 1}}))),
         -32602
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_connection_that_sends_no_text_ends_alone() {
+    let endpoint = Endpoint::Unix(socket_path());
+    let served = endpoint.clone();
+    let handle = std::thread::spawn(move || serve_socket(&mut server(), &served, Some(2)));
+    let connect = || {
+        (0..200)
+            .find_map(|_| {
+                endpoint.connect().ok().or_else(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    None
+                })
+            })
+            .expect("the endpoint answers")
+    };
+    let mut broken = connect();
+    broken.write_all(b"\xff\xfe\n").expect("write");
+    drop(broken);
+    let mut writer = connect();
+    let mut reader = BufReader::new(writer.try_clone().expect("clone"));
+    writeln!(writer, r#"{{"jsonrpc":"2.0","id":1,"method":"hello"}}"#).expect("write");
+    let mut line = String::new();
+    reader.read_line(&mut line).expect("read");
+    assert!(line.contains("protocol_format"), "{line}");
+    drop((reader, writer));
+    handle.join().expect("the server").expect("served");
 }

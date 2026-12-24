@@ -60,7 +60,7 @@ impl App for Label {
     }
 }
 
-fn drawn(h: &mut Harness<Label>) -> Rect {
+fn drawn<A: App>(h: &mut Harness<A>) -> Rect {
     let (list, _) = h.display_list().expect("a display list");
     list.commands
         .iter()
@@ -104,4 +104,68 @@ fn a_node_moved_into_another_box_travels_there_from_its_old_box() {
     h.clock().advance(200);
     assert_eq!(drawn(&mut h), old);
     h.assert_clean();
+}
+
+/// A travelling box in a page that scrolls, further down when `lower`.
+struct Page {
+    lower: bool,
+}
+
+impl App for Page {
+    type Msg = bool;
+
+    fn update(&mut self, lower: bool) -> Task<bool> {
+        self.lower = lower;
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<bool> {
+        let sized = |width: f32, height: f32| LayoutStyle {
+            direction: FlexDirection::Column,
+            size: Size {
+                width: Dimension::Px(width),
+                height: Dimension::Px(height),
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        };
+        let mut style = Style {
+            fill: Some("#ff0000".into()),
+            ..Style::default()
+        }
+        .travels();
+        style.effects.motion = Some("motion.quick".into());
+        let space = |key: &str, height: f32| Element::container(key).layout(sized(50.0, height));
+        Element::container("page")
+            .role(zelazo_ir::Role::ScrollView)
+            .layout(LayoutStyle {
+                overflow_y: zelazo_ir::Overflow::Scroll,
+                ..sized(200.0, 200.0)
+            })
+            .with_children([
+                space("above", if self.lower { 140.0 } else { 100.0 }),
+                Element::container("label").layout(sized(60.0, 20.0)).style(style),
+                space("below", 600.0),
+            ])
+    }
+}
+
+#[test]
+fn a_node_that_only_scrolls_goes_along_with_the_page_and_still_travels_when_it_moves_too() {
+    for scale in [1.0, 1.5] {
+        let mut h = Harness::new(Page { lower: false }).size(300, 300).scale(scale);
+        let y = |h: &mut Harness<Page>| drawn(h).y / scale;
+        assert_eq!(y(&mut h), 100.0);
+        h.scroll("page", 0.0, 30.0).unwrap();
+        assert_eq!(y(&mut h), 70.0, "at once");
+        assert_eq!(h.next_animation_ms(), None);
+        h.scroll("page", 0.0, 20.0).unwrap();
+        h.send(true);
+        assert_eq!(y(&mut h), 50.0, "from where the scroll took it");
+        h.clock().advance(40);
+        let between = y(&mut h);
+        assert!(between > 50.0 && between < 90.0, "{between}");
+        h.clock().advance(100);
+        assert_eq!(y(&mut h), 90.0);
+    }
 }

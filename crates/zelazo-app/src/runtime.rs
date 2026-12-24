@@ -1,7 +1,12 @@
+mod borrowed_focus;
 mod driven;
-mod frame;
+mod hints;
+mod hold;
+mod host;
+mod in_view;
 mod input;
 mod pump;
+mod repeats;
 mod theme;
 mod timers;
 mod views;
@@ -10,26 +15,31 @@ mod windows;
 use std::{collections::VecDeque, fmt::Debug, sync::Arc};
 
 pub use driven::{AnyMsg, Driven};
+pub(crate) use in_view::ToldInView;
 pub use windows::WindowSpec;
 use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
-use zelazo_theme::{Theme, ThemeChoice};
+use zelazo_theme::Theme;
 
 use crate::{
     clock::Clock,
     cx::{TextMetrics, ViewCx},
     element::{Built, Element},
-    event::{HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS},
     executor::{Executor, InlineExecutor},
     handlers::Handlers,
     inbox::Inbox,
     log::{MessageLog, Source},
     overrides::{OverrideError, Overrides},
     platform::{MemoryPlatform, Platform},
-    task::{Task, Typed, WindowPicture},
+    task::{Answer, NamedTasks, Task, Ticket, Typed, WindowPicture},
     timer::Timer,
+    window_request::{WindowPlacement, WindowState},
 };
 
-type PictureAnswer<Msg> = Box<dyn FnOnce(WindowPicture) -> Msg + Send>;
+/// An update waiting for the picture of the window.
+struct PictureAnswer<Msg> {
+    answer: Box<dyn FnOnce(WindowPicture) -> Msg + Send>,
+    ticket: Option<Ticket>,
+}
 use crate::ui::UiStore;
 
 /// An application: one state, one message type, and two pure-looking functions. All state changes go through `update`.
@@ -59,25 +69,28 @@ pub trait App: 'static {
         Element::container("window")
     }
 
-    /// The main window was resized (and once when its first frame gets a size), now `width` by `height` units of
-    /// layout: the message that remembers it, or `None`. A view that read `ViewCx::window_size` is built again either
-    /// way.
-    fn window_resized(&self, width: f32, height: f32) -> Option<Self::Msg> {
-        let _ = (width, height);
+    /// The main window changed: its size, scale, focus, or whether it is maximized or fills the monitor (and once when
+    /// its first frame gets a size). The message that remembers it, or `None`. What changed together (a window moved to
+    /// a monitor of another scale) is told once, before the frame that shows it; the focus at once. After a system
+    /// dialog (the permission question of Android) the window gets its focus back, so this is where an application asks
+    /// again what the dialog may have changed. A view that read `ViewCx::window` is built again either way.
+    fn window_changed(&self, window: &WindowState) -> Option<Self::Msg> {
+        let _ = window;
         None
     }
 
-    /// The main window gained or lost the keyboard focus: the message that tells the application, or `None`. After a
-    /// system dialog (the permission question of Android) the window gets its focus back, so this is where an
-    /// application asks again what the dialog may have changed.
-    fn window_focused(&self, focused: bool) -> Option<Self::Msg> {
-        let _ = focused;
+    /// The user asked to close the main window (its close button, Alt+F4): `None` closes it, a message keeps it open
+    /// and says so to `update`, which asks about the changes that are not saved and ends with [`Task::quit`].
+    fn close_requested(&self) -> Option<Self::Msg> {
         None
     }
 
-    /// The main window is about to close, last thing before the process ends: save what has to be saved. Runs
-    /// synchronously; there is no task to wait for.
-    fn on_close(&mut self) {}
+    /// The main window is about to close, last thing before the process ends: save what has to be saved, `window`
+    /// too when the next start should open where this one was. Runs synchronously; there is no task to wait for.
+    /// `window` is `None` without a window (tests, a console).
+    fn on_close(&mut self, window: Option<WindowPlacement>) {
+        let _ = window;
+    }
 
     /// The user asked to close a window besides the main one: the message that says so, or `None` to keep it open.
     fn window_closed(&self, id: WindowId) -> Option<Self::Msg> {
@@ -98,21 +111,19 @@ pub enum DispatchError {
     Rejected { key: NodeKey, event: EventKind },
 }
 
-/// Longest chain of tasks that start tasks that `settle` follows before it gives up, so a loop cannot hang a test.
-const MAX_SETTLE_ROUNDS: usize = 10_000;
-
 /// Drives an [`App`]: rebuilds its view after each message (once for the task results one `pump` delivers), turns
 /// events into messages, runs tasks on an executor and records everything in a replayable log.
 pub struct Runtime<A: App> {
     app: A,
     built: Built<A::Msg>,
-    executor: Box<dyn Executor<A::Msg>>,
+    executor: Box<dyn Executor<Answer<A::Msg>>>,
     ui: UiStore,
     log: MessageLog<A::Msg>,
     /// Off in a window nobody debugs: the log holds every message for good, a listing of 100k files with each
     /// refresh, and its clones keep the application from taking a message's `Arc` back without a copy.
     keep_log: bool,
     updates: u64,
+    recent: crate::recent::RecentMessages,
     clock: Clock,
     cx: ViewCx,
     platform: Box<dyn Platform>,
@@ -120,6 +131,8 @@ pub struct Runtime<A: App> {
     overrides: Overrides,
     /// Messages waiting for the clock, with the time they are due; in the order they were set.
     timers: Vec<Timer<A::Msg>>,
+    /// The tasks a later update can cancel (see [`Task::named`]).
+    named: NamedTasks,
     /// When the last build asked to be built again (`ViewCx::hovered_for` that is not due yet).
     wake_at: Option<u64>,
     /// The windows that owe a frame and hold the timers back (see `hold_timers`).
@@ -130,6 +143,7 @@ pub struct Runtime<A: App> {
     changes: TreeChanges,
     /// Microseconds spent building views since the runtime was made.
     view_us: u64,
+    view_builds: crate::view_builds::ViewBuilds,
     /// Where threads of the application's own send messages (see [`Inbox`]).
     inbox: Inbox<A::Msg>,
     /// What updates asked to be typed into the focused node; whoever turns keys into events (the harness, and
@@ -138,7 +152,7 @@ pub struct Runtime<A: App> {
     /// Updates waiting for the picture of the frame drawn after them; whoever renders gives it.
     pictures: Vec<PictureAnswer<A::Msg>>,
     /// The node the button is down on when it listens for holds: when it is told next, and what it was told so far.
-    held: Option<Held>,
+    held: Option<hold::Held>,
     /// The node the button is down on when it wants to hear the button go up.
     released_on_up: Option<NodeKey>,
     /// Builds of the view wait for `resume_views`; `stale` says one was asked for meanwhile.
@@ -154,60 +168,22 @@ pub struct Runtime<A: App> {
     zoom: Option<f32>,
     /// What updates asked of the window manager, until the window took them (see [`Task::window`]).
     window_requests: Vec<crate::WindowRequest>,
+    /// Where the main window is, as the shell told last.
+    placement: Option<WindowPlacement>,
     /// A replay feeds the logged messages itself, so the rows in view are not reported again.
     replaying: bool,
     /// The last update returned `Task::keep_view`.
     kept_view: bool,
-    /// The view is built after updates that keep it too and compared with the one it had (the harness).
+    /// Views are checked (`check_views`).
     kept_check: Option<views::KeptCheck>,
 }
 
-/// Task results applied in one pump: how many, and the last theme they asked for.
-#[derive(Default)]
-struct Delivered {
-    count: usize,
-    /// Of them, updates that returned `Task::keep_view` and asked for no theme.
-    kept: usize,
-    theme: Option<ThemeChoice>,
-}
-
-impl Delivered {
-    fn add(&mut self, theme: Option<ThemeChoice>, kept_view: bool) {
-        self.count += 1;
-        if theme.is_some() {
-            self.theme = theme;
-        } else if kept_view {
-            self.kept += 1;
-        }
-    }
-}
-
-/// A press that may become, or already is, a hold.
-struct Held {
-    key: NodeKey,
-    pressed_ms: u64,
-    /// When the hold starts after the press: [`HOLD_MS`] or the node's own `hold_ms`.
-    start_ms: u64,
-    /// How many times the node was told: 0 before the hold started, 1 after `Started`, then one per repeat.
-    told: u32,
-}
-
-impl Held {
-    fn due_ms(&self) -> u64 {
-        let after = match self.told {
-            0 => self.start_ms,
-            told => self.start_ms + (HOLD_REPEAT_AFTER_MS - HOLD_MS) + u64::from(told - 1) * HOLD_REPEAT_EVERY_MS,
-        };
-        self.pressed_ms.saturating_add(after)
-    }
-}
-
 impl<A: App> Runtime<A> {
-    pub fn new(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock) -> Self {
+    pub fn new(app: A, executor: Box<dyn Executor<Answer<A::Msg>>>, clock: Clock) -> Self {
         Self::start(app, executor, clock, false)
     }
 
-    fn start(app: A, executor: Box<dyn Executor<A::Msg>>, clock: Clock, replaying: bool) -> Self {
+    fn start(app: A, executor: Box<dyn Executor<Answer<A::Msg>>>, clock: Clock, replaying: bool) -> Self {
         let mut runtime = Self {
             app,
             built: Built::hollow(),
@@ -216,18 +192,21 @@ impl<A: App> Runtime<A> {
             log: MessageLog::default(),
             keep_log: true,
             updates: 0,
+            recent: crate::recent::RecentMessages::default(),
             clock,
             cx: ViewCx::default(),
             platform: Box::new(MemoryPlatform::default()),
             task_diagnostics: Diagnostics::default(),
             overrides: Overrides::default(),
             timers: Vec::new(),
+            named: NamedTasks::default(),
             wake_at: None,
             timers_held: Vec::new(),
             theme_revision: 0,
             system: theme::SystemTheme::default(),
             changes: TreeChanges::All,
             view_us: 0,
+            view_builds: crate::view_builds::ViewBuilds::default(),
             inbox: Inbox::new(),
             typed: VecDeque::new(),
             pictures: Vec::new(),
@@ -240,6 +219,7 @@ impl<A: App> Runtime<A> {
             quit: false,
             zoom: None,
             window_requests: Vec::new(),
+            placement: None,
             replaying,
             kept_view: false,
             kept_check: None,
@@ -276,6 +256,7 @@ impl<A: App> Runtime<A> {
         self.forget_other_windows();
         self.overrides = Overrides::default();
         self.timers.clear();
+        self.named.cancel_all();
         self.visible_told.clear();
         self.replaying = true;
         self.rebuild();
@@ -290,6 +271,7 @@ impl<A: App> Runtime<A> {
             self.rebuild();
         }
         self.replaying = false;
+        self.note_replayed_views();
     }
 
     /// Counts the themes this runtime has been given: layout that depends on the theme is only reused while it stays.
@@ -440,6 +422,12 @@ impl<A: App> Runtime<A> {
         self.updates
     }
 
+    /// The messages taken after the update of that number which may have changed the view, by name; only the last few
+    /// dozen are remembered.
+    pub fn messages_after(&self, update: u64) -> Vec<crate::RecentMessage> {
+        self.recent.after(update)
+    }
+
     pub fn clock(&self) -> &Clock {
         &self.clock
     }
@@ -487,73 +475,9 @@ impl<A: App> Runtime<A> {
         self.zoom.take()
     }
 
-    /// Tells the runtime the size of the main window in units of layout. A change goes to [`App::window_resized`];
-    /// a view that read the size is built again. Returns whether anything changed.
-    pub fn set_window_size(&mut self, width: f32, height: f32) -> bool {
-        if !self.cx.set_window_size((width, height)) {
-            return false;
-        }
-        match self.app.window_resized(width, height) {
-            Some(msg) => self.send(msg),
-            None if self.cx.reads_window_size() => {
-                self.cx.forget_memos();
-                self.rebuild();
-            }
-            None => {}
-        }
-        true
-    }
-
-    /// Tells the runtime that the main window gained or lost the focus (see [`App::window_focused`]). Returns whether a
-    /// message was sent.
-    pub fn set_window_focused(&mut self, focused: bool) -> bool {
-        let Some(msg) = self.app.window_focused(focused) else {
-            return false;
-        };
-        self.send(msg);
-        true
-    }
-
-    /// Tells the runtime what the system covers at the edges of the main window, in units of layout (see
-    /// [`ViewCx::safe_area`]). A view that read it is built again. Returns whether anything changed.
-    pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
-        if !self.cx.set_safe_area(area) {
-            return false;
-        }
-        // An on-screen keyboard that came up after the focus did covers the focused field: reveal it again.
-        if self.ui.focus.is_some() {
-            self.ui.focus_moves += 1;
-        }
-        if self.cx.reads_window_size() {
-            self.cx.forget_memos();
-            self.rebuild();
-        }
-        true
-    }
-
-    /// The window is closing: gives the application its last word, once (see [`App::on_close`]).
-    pub fn close(&mut self) {
-        self.app.on_close();
-    }
-
     /// The next input an update asked to be typed into the focused node (see [`Task::type_text`]).
     pub fn take_typed(&mut self) -> Option<Typed> {
         self.typed.pop_front()
-    }
-
-    /// Whether an update waits for the picture of the current frame (see [`Task::window_picture`]).
-    pub fn wants_window_picture(&self) -> bool {
-        !self.pictures.is_empty()
-    }
-
-    /// Gives the picture of the current frame to every update that asked for one; returns how many messages that was.
-    pub fn give_window_picture(&mut self, picture: &WindowPicture) -> usize {
-        let answers = std::mem::take(&mut self.pictures);
-        let given = answers.len();
-        for answer in answers {
-            self.apply(answer(picture.clone()), Source::Task);
-        }
-        given
     }
 
     /// When the next timer comes due on the clock, so a window can sleep until then and not a moment longer.
@@ -561,8 +485,8 @@ impl<A: App> Runtime<A> {
         self.timers
             .iter()
             .filter_map(Timer::due)
-            .chain(self.wake_at)
-            .chain(self.held.as_ref().map(Held::due_ms))
+            .chain(self.wakes_ms())
+            .chain(self.held.as_ref().and_then(hold::Held::due_ms))
             .chain(self.other_windows_wake_at())
             .min()
     }

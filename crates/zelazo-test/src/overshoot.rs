@@ -7,10 +7,10 @@ use std::collections::HashSet;
 
 use zelazo_behavior::Spring;
 use zelazo_ir::{Node, NodeKey, Pan};
-use zelazo_layout::{Drawn, Layout, NodeLayout, Point, Rect};
+use zelazo_layout::{Drawn, Layout, NodeLayout, Rect};
 use zelazo_scene::DisplayList;
 
-use crate::{error::HarnessError, harness::HarnessCore};
+use crate::{cause::Reason, error::HarnessError, harness::HarnessCore};
 
 /// How often a spring moves, on the application's clock.
 const FRAME_MS: u64 = 16;
@@ -29,6 +29,8 @@ pub(crate) struct Overshoot {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Springs {
     start_ms: u64,
+    /// When the next frame of it is due.
+    next_ms: u64,
     x: Spring,
     y: Spring,
 }
@@ -38,6 +40,7 @@ impl Springs {
         let axis = |from: f32, speed: f32| Spring::new(f64::from(from), f64::from(speed), start_ms);
         Self {
             start_ms,
+            next_ms: start_ms,
             x: axis(from.0, speed.0),
             y: axis(from.1, speed.1),
         }
@@ -53,6 +56,10 @@ impl Springs {
 }
 
 impl Overshoot {
+    pub(crate) fn key(&self) -> &NodeKey {
+        &self.key
+    }
+
     /// How far the content is drawn past its end at `now_ms`, in units of layout.
     fn shown(&self, now_ms: u64) -> (f32, f32) {
         match self.spring {
@@ -71,19 +78,19 @@ pub(crate) fn is_elastic(root: &Node, placed: &NodeLayout) -> bool {
 }
 
 impl HarnessCore {
-    /// A drag by `(dx, dy)` of content (positive scrolls on) from `from`: the innermost elastic box under it takes
+    /// A drag by `(dx, dy)` of content (positive scrolls on): the innermost elastic one of `boxes` takes
     /// what it can scroll along an axis it scrolls on, and what goes past its end pulls it; returns that box and the
     /// part of the drag left for the boxes around it.
     pub(crate) fn elastic_drag(
         &mut self,
-        from: Point,
+        boxes: &[NodeKey],
         (dx, dy): (f32, f32),
     ) -> Result<(Option<NodeKey>, (f32, f32)), HarnessError> {
         let found = self.hit_layout().and_then(|layout| {
             let root = self.runtime.node();
-            layout
-                .hit_chain(from)
-                .into_iter()
+            boxes
+                .iter()
+                .filter_map(|key| layout.get(key))
                 .find(|placed| is_elastic(root, placed))
                 .map(|placed| (placed.key.clone(), placed.scroll_range()))
         });
@@ -130,7 +137,7 @@ impl HarnessCore {
         };
         if self.overshoot.as_ref() != Some(&overshoot) {
             self.overshoot = (pull != (0.0, 0.0)).then_some(overshoot);
-            self.dirty = true;
+            self.dirty.add(Reason::Scroll);
         }
         Ok((Some(key), (left_x, left_y)))
     }
@@ -143,7 +150,7 @@ impl HarnessCore {
         };
         let pulled = overshoot.shown(now);
         overshoot.spring = Some(Springs::new(now, pulled, (0.0, 0.0)));
-        self.dirty = true;
+        self.dirty.add(Reason::Scroll);
         true
     }
 
@@ -155,14 +162,12 @@ impl HarnessCore {
             pull: (0.0, 0.0),
             spring: Some(Springs::new(start_ms, (0.0, 0.0), speed)),
         });
-        self.dirty = true;
+        self.dirty.add(Reason::Scroll);
     }
 
     /// When the spring wants its next frame, on the application's clock.
     pub(crate) fn next_overshoot_ms(&self) -> Option<u64> {
-        let start_ms = self.overshoot.as_ref()?.spring?.start_ms;
-        let now = self.runtime.clock().now_ms().max(start_ms);
-        Some(now - (now - start_ms) % FRAME_MS + FRAME_MS)
+        Some(self.overshoot.as_ref()?.spring?.next_ms)
     }
 
     /// Draws the content of the pulled box where the pull puts it, in the list's physical pixels.
@@ -175,9 +180,13 @@ impl HarnessCore {
         {
             self.overshoot = None;
         }
-        let Some(overshoot) = &self.overshoot else {
+        let Some(overshoot) = &mut self.overshoot else {
             return;
         };
+        if let Some(spring) = &mut overshoot.spring {
+            let since = now.saturating_sub(spring.start_ms);
+            spring.next_ms = spring.start_ms + since - since % FRAME_MS + FRAME_MS;
+        }
         let Some(scroller) = layout.get(&overshoot.key) else {
             self.overshoot = None;
             return;

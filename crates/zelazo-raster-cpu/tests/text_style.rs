@@ -114,6 +114,7 @@ fn an_underline_and_a_line_through_are_solid_rows_of_the_fonts_thickness_across_
     let both = TextDecoration {
         underline: true,
         line_through: true,
+        ..TextDecoration::NONE
     };
     let small = TextEngine::new().shape(word, &body(false), None);
     let small_rect = Rect::new(20.0, 0.0, small.width.ceil(), 20.0);

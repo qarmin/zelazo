@@ -24,7 +24,17 @@ fn a_title_toggles_its_menu_and_hover_and_the_arrows_move_only_while_one_is_open
 fn only_the_open_menu_is_built_and_its_title_says_so() {
     let cx = ViewCx::default();
     let menus = [Menu::new("File", ["New", "Open"]), Menu::new("Edit", ["Undo"])];
-    let built = menu_bar(&cx, "bar", &menus, MenuBarState { open: Some(1) }, |input| input).build();
+    let built = menu_bar(
+        &cx,
+        "bar",
+        &menus,
+        MenuBarState {
+            open: Some(1),
+            by_key: false,
+        },
+        |input| input,
+    )
+    .build();
     assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
     let node = |key: &str| built.node.find(&zelazo_ir::NodeKey::new(key));
     assert_eq!(built.node.role, Role::MenuBar);

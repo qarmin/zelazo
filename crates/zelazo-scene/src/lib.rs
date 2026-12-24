@@ -14,11 +14,13 @@ mod list;
 mod memory;
 mod moves;
 mod op;
+mod paint;
 mod radii;
 mod regions;
 mod scale;
 mod scroll;
 mod shared;
+mod sight;
 mod spin;
 mod stroke;
 mod text_op;
@@ -31,12 +33,12 @@ pub use animate::{Animator, FRAME_MS};
 pub use assets::{Assets, MemoryAssets, NoAssets, Rgba8Image};
 pub use builder::{
     BORDER_WIDTH, FOCUS_RING_WIDTH, SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS,
-    Scene, build_scene, build_scene_inked, build_scene_with, scroll_bar_look,
+    Scene, build_scene, build_scene_inked, build_scene_with, scroll_bar_look, scroll_bars_follow_pointer,
 };
 pub use diff::{Change, ChangeKind, Damage, Differ, MAX_REGIONS, SceneDiff, diff};
 pub use drawn::{drawn_nodes, moves_any};
 pub use inherit::{TextStyle, inherited_text_styles};
-pub use ink::{InkReach, NoInk, TextInk};
+pub use ink::{InkReach, NoInk, TextChange, TextInk};
 pub use levels::{ImageLevels, halved, image_level, video_level};
 pub use list::{DisplayList, SceneStats};
 pub use memory::SceneMemory;

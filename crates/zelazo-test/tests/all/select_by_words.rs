@@ -55,12 +55,12 @@ fn a_double_click_and_drag_in_a_text_field_selects_by_whole_words() {
     assert_eq!(copied(&mut h).as_deref(), Some("two three"));
     let (back_x, _) = over_field_char(&mut h, 1.0);
     h.drag_to(back_x, y).unwrap();
-    h.release_at(Selector::Point(back_x, y), 2).unwrap();
+    h.release(Selector::Point(back_x, y)).unwrap();
     assert_eq!(copied(&mut h).as_deref(), Some("one two"), "the clicked word stays");
 
     h.press_at(Selector::Point(x, y), Modifiers::NONE, 1).unwrap();
     h.drag_to(to_x, y).unwrap();
-    h.release_at(Selector::Point(to_x, y), 1).unwrap();
+    h.release(Selector::Point(to_x, y)).unwrap();
     let single = copied(&mut h).unwrap_or_default();
     assert!(
         single.len() < "two three".len(),
@@ -105,13 +105,13 @@ fn the_code_editor_drags_by_words_after_a_double_click_and_by_lines_after_a_trip
     h.press_at(Selector::Point(x, y), Modifiers::NONE, 2).unwrap();
     let (to_x, to_y) = over_code(&mut h, 1, 1.0);
     h.drag_to(to_x, to_y).unwrap();
-    h.release_at(Selector::Point(to_x, to_y), 2).unwrap();
+    h.release(Selector::Point(to_x, to_y)).unwrap();
     assert_eq!(h.app().editor.selected_text(), "two three\nfour");
 
     h.press_at(Selector::Point(x, y), Modifiers::NONE, 3).unwrap();
     let (down_x, down_y) = over_code(&mut h, 1, 2.0);
     h.drag_to(down_x, down_y).unwrap();
-    h.release_at(Selector::Point(down_x, down_y), 3).unwrap();
+    h.release(Selector::Point(down_x, down_y)).unwrap();
     assert_eq!(h.app().editor.selected_text(), "one two three\nfour five\n");
     h.assert_clean();
 }

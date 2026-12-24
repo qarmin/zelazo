@@ -29,6 +29,7 @@ struct Browser {
     state: TreeState,
     rows: Vec<TreeRow>,
     opened: Option<String>,
+    openings: usize,
 }
 
 impl Browser {
@@ -38,6 +39,7 @@ impl Browser {
             state: TreeState::default(),
             rows: Vec::new(),
             opened: None,
+            openings: 0,
         };
         browser.flatten();
         browser
@@ -60,6 +62,7 @@ impl App for Browser {
     fn update(&mut self, input: TreeInput) -> Task<TreeInput> {
         if let TreeOutcome::Activated(id) = self.state.apply(input, &self.rows) {
             self.opened = Some(id);
+            self.openings += 1;
         }
         self.flatten();
         Task::none()
@@ -138,6 +141,9 @@ fn a_double_click_on_a_label_activates_and_the_wheel_away_from_the_selection_sho
     let label = node(&h.tree().unwrap(), "files-row-3-label").rect;
     h.click_times(Selector::Point(label.x + 5.0, label.y + 5.0), 2).unwrap();
     assert_eq!(h.app().opened.as_deref(), Some("folder-0003"));
+    assert_eq!(h.app().openings, 1);
+    h.click_times(Selector::Point(label.x + 5.0, label.y + 5.0), 3).unwrap();
+    assert_eq!(h.app().openings, 2, "the third press opens nothing again");
     let body = node(&h.tree().unwrap(), "files").rect;
     h.scroll_at(body.x + 30.0, body.y + 30.0, 0.0, 4_000.0).unwrap();
     let tree = h.tree().unwrap();
@@ -212,4 +218,37 @@ fn the_pointer_over_the_tree_lights_the_row_and_not_the_frame() {
     let row = node(&h.tree().unwrap(), "files-row-1").rect;
     h.hover(Selector::Point(row.x + 40.0, row.y + 4.0)).unwrap();
     assert_eq!(frame_fill(&mut h), before);
+}
+
+#[test]
+fn letters_go_to_the_row_whose_label_starts_with_them() {
+    let mut h = Harness::new(Browser::new()).size(400, 300);
+    h.click("files-row-0").unwrap();
+    let typed = |h: &mut Harness<Browser>, text: &str| {
+        for letter in text.chars() {
+            h.key(Key::Char(letter)).unwrap();
+        }
+        h.app().state.selected.clone()
+    };
+    assert_eq!(typed(&mut h, "FOLDER-07").as_deref(), Some("folder-0700"));
+    h.rect("files-row-700").unwrap();
+    h.assert_clean();
+    assert_eq!(typed(&mut h, "12").as_deref(), Some("folder-0712"));
+    h.advance(2_000);
+    assert_eq!(
+        typed(&mut h, "f").as_deref(),
+        Some("folder-0713"),
+        "a new word after a pause"
+    );
+    assert_eq!(
+        typed(&mut h, "zq").as_deref(),
+        Some("folder-0713"),
+        "nothing of that name"
+    );
+    h.press_key(Key::Char('f'), Modifiers::CTRL).unwrap();
+    assert_eq!(
+        h.app().state.selected.as_deref(),
+        Some("folder-0713"),
+        "a chord is no letter"
+    );
 }

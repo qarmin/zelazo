@@ -3,7 +3,10 @@ use std::sync::Arc;
 use zelazo_raster_cpu::CpuRenderer;
 use zelazo_text::{FontError, SharedText, TextEngine};
 
-use crate::harness::{EngineMetrics, HarnessCore, SHARED_TEXT};
+use crate::{
+    cause::Reason,
+    harness::{EngineMetrics, HarnessCore, SHARED_TEXT},
+};
 
 impl HarnessCore {
     /// Measures, shapes and paints with `text` from now on (a window gives it the system's fonts); the next frame is
@@ -14,7 +17,7 @@ impl HarnessCore {
         self.text = text;
         self.fonts_revision += 1;
         self.rendered = None;
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
     }
 
     /// The application's own font (TTF, OTF or a collection), tried for characters the theme's font lacks: CJK, icons.
@@ -26,7 +29,7 @@ impl HarnessCore {
         let names = self.text.with(|engine| engine.add_font(data))?;
         self.fonts_revision += 1;
         self.rendered = None;
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
         Ok(names)
     }
 
@@ -61,7 +64,7 @@ impl HarnessCore {
         self.loaded_system_fonts = true;
         self.fonts_revision += 1;
         self.rendered = None;
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
         true
     }
 }

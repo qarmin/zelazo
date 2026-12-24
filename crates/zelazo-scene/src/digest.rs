@@ -47,19 +47,22 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
         bytes.number(span.end);
         bytes.token(Some(&span.color));
     }
-    bytes.tag(effects.text_decoration.bits());
+    bytes.word(effects.text_decoration.bits());
     bytes.tag(u8::from(node.state.disabled));
     bytes.tag(u8::from(node.state.selected));
-    bytes.tag(u8::from(node.listens.interactive()));
+    bytes.tag(u8::from(node.listens.interactive()) | u8::from(node.listens.highlights()) << 1);
+    bytes.tag(node.role as u8);
+    bytes.tag(node.layer as u8);
+    bytes.text(node.forward_focus().map_or("", zelazo_ir::NodeKey::as_str));
     bytes.tag(effects.shown.map_or(u8::MAX, zelazo_ir::Shown::bits));
     bytes.tag(u8::from(effects.part));
-    bytes.tag(u8::from(effects.steady));
+    bytes.tag(u8::from(effects.steady) | u8::from(effects.lit_whole) << 1);
     bytes.tag(effects.focus_ring.map_or(u8::MAX, zelazo_ir::FocusRing::bits));
     bytes.tag(effects.fit.map_or(u8::MAX, zelazo_ir::MediaFit::bits));
     bytes.tag(effects.sampling.map_or(u8::MAX, zelazo_ir::Sampling::bits));
     bytes.tag(u8::from(effects.backdrop_blur.is_some()));
     bytes.float(effects.backdrop_blur.map_or(0.0, |blur| blur.0));
-    bytes.tag(u8::from(effects.theme.is_some()) | u8::from(effects.travels) << 1);
+    bytes.tag(u8::from(effects.theme.is_some()) | effects.travel.bits() << 1);
     bytes.tag(effects.direction.map_or(u8::MAX, |direction| direction as u8));
     // Clipping makes a node with a radius cut its children along its corners.
     bytes.tag(node.layout.overflow_x as u8 | (node.layout.overflow_y as u8) << 2);
@@ -80,7 +83,8 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
         }
         Primitive::Image(source) => {
             bytes.tag(3);
-            bytes.text(source);
+            bytes.tag(u8::from(source.is_mask()));
+            bytes.text(source.name());
         }
         Primitive::Video(source) => {
             bytes.tag(4);
@@ -166,6 +170,8 @@ mod tests {
             zelazo_ir::Style::default().focus_ring(zelazo_ir::FocusRing::Hidden),
             zelazo_ir::Style::default().text_decoration(zelazo_ir::TextDecoration::UNDERLINE),
             zelazo_ir::Style::default().text_decoration(zelazo_ir::TextDecoration::LINE_THROUGH),
+            zelazo_ir::Style::default().text_decoration(zelazo_ir::TextDecoration::under_character(0)),
+            zelazo_ir::Style::default().text_decoration(zelazo_ir::TextDecoration::under_character(1)),
             zelazo_ir::Style::default().border_dash(3.0, 3.0),
         ]
         .map(|style| digest_of(&text().style(style)));

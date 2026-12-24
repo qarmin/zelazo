@@ -1,10 +1,39 @@
-use crate::{ClipboardFiles, DragFinish, DragOutcome, FileDrag, file_drag::PendingDrag};
+use crate::{ClipboardFiles, DragFinish, DragOutcome, FileDrag, WebUrl, file_drag::PendingDrag};
 
 /// Content of the clipboard in one format: a picture copied in a browser or an image editor as `image/png`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClipboardData {
     pub mime: String,
     pub bytes: Vec<u8>,
+}
+
+/// The MIME type of the text every application pastes.
+pub const TEXT_MIME: &str = "text/plain;charset=utf-8";
+pub const HTML_MIME: &str = "text/html";
+
+impl ClipboardData {
+    pub fn new(mime: impl Into<String>, bytes: impl Into<Vec<u8>>) -> Self {
+        Self {
+            mime: mime.into(),
+            bytes: bytes.into(),
+        }
+    }
+
+    /// Plain text ([`TEXT_MIME`]), for what pastes text only.
+    pub fn text(text: impl Into<String>) -> Self {
+        Self::new(TEXT_MIME, text.into())
+    }
+
+    /// A piece of HTML, which word processors and spreadsheets paste with its looks and its table cells.
+    pub fn html(html: impl Into<String>) -> Self {
+        Self::new(HTML_MIME, html.into())
+    }
+
+    /// The text of a format of plain text.
+    pub fn as_text(&self) -> Option<&str> {
+        let plain = self.mime == "text/plain" || self.mime.starts_with("text/plain;");
+        plain.then(|| std::str::from_utf8(&self.bytes).ok()).flatten()
+    }
 }
 
 /// The way to the machine the application runs on (decision 21): what the framework asks of the system, today the
@@ -14,6 +43,15 @@ pub trait Platform {
     fn clipboard_text(&mut self) -> Option<String>;
 
     fn set_clipboard_text(&mut self, text: &str);
+
+    /// The primary selection of X11 and Wayland: the text selected last in any window, which a middle click pastes.
+    /// `None` when nothing is selected or the platform has no such selection (the default).
+    fn primary_selection(&mut self) -> Option<String> {
+        None
+    }
+
+    /// Offers text just selected in this application as the primary selection; nothing by default.
+    fn set_primary_selection(&mut self, _text: &str) {}
 
     /// The files the clipboard holds (a copy or a cut in a file manager); empty when it holds none.
     fn clipboard_files(&mut self) -> ClipboardFiles;
@@ -26,9 +64,9 @@ pub trait Platform {
         None
     }
 
-    /// Puts content in one format on the clipboard, as another application copying a picture would: what a test
-    /// pastes. Nothing on the system's clipboard (the default).
-    fn set_clipboard_data(&mut self, _data: Option<ClipboardData>) {}
+    /// Puts one content on the clipboard in every format of `formats`, the richest first; whoever pastes picks one.
+    /// Nothing by default.
+    fn set_clipboard_data(&mut self, _formats: &[ClipboardData]) {}
 
     /// Shows a notification; best effort, nothing when the system has no service for it.
     fn notify(&mut self, title: &str, body: &str);
@@ -41,6 +79,9 @@ pub trait Platform {
 
     /// Offers `text` to other apps (the share sheet of a phone); best effort, nothing on a desktop.
     fn share_text(&mut self, _text: &str) {}
+
+    /// Opens the address in the system's browser or mail program; best effort, nothing where there is none.
+    fn open_url(&mut self, _url: &WebUrl) {}
 
     /// Starts dragging files out of the window while the pointer that pressed is still down; `finish` hears how it
     /// ended, possibly from another thread. `Unsupported` at once by default.
@@ -113,13 +154,14 @@ impl Sound {
     }
 }
 
-/// A platform of this process only: a clipboard that holds what was written last.
+/// A platform of this process only: a clipboard that holds what was written last, in place of what it held before.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MemoryPlatform {
     clipboard: Option<String>,
+    primary: Option<String>,
     files: ClipboardFiles,
-    /// What a test put on the clipboard in another format (`set_clipboard_data`).
-    data: Option<ClipboardData>,
+    /// The formats of what is on the clipboard (`set_clipboard_data`).
+    data: Vec<ClipboardData>,
     /// Every notification asked for, as (title, body): what a test checks instead of a bubble.
     pub notifications: Vec<(String, String)>,
     /// Every sound asked for.
@@ -128,8 +170,18 @@ pub struct MemoryPlatform {
     pub haptics: Vec<Haptic>,
     /// Every text offered to the share sheet.
     pub shared: Vec<String>,
+    /// Every address the browser was asked to open.
+    pub opened: Vec<WebUrl>,
     /// The drag of files out of the window that has not ended yet.
     drag: PendingDrag,
+}
+
+impl MemoryPlatform {
+    fn clear_clipboard(&mut self) {
+        self.clipboard = None;
+        self.files = ClipboardFiles::default();
+        self.data.clear();
+    }
 }
 
 impl Platform for MemoryPlatform {
@@ -138,7 +190,16 @@ impl Platform for MemoryPlatform {
     }
 
     fn set_clipboard_text(&mut self, text: &str) {
+        self.clear_clipboard();
         self.clipboard = Some(text.to_owned());
+    }
+
+    fn primary_selection(&mut self) -> Option<String> {
+        self.primary.clone()
+    }
+
+    fn set_primary_selection(&mut self, text: &str) {
+        self.primary = Some(text.to_owned());
     }
 
     fn clipboard_files(&mut self) -> ClipboardFiles {
@@ -146,15 +207,21 @@ impl Platform for MemoryPlatform {
     }
 
     fn set_clipboard_files(&mut self, files: &ClipboardFiles) {
+        self.clear_clipboard();
         self.files = files.clone();
     }
 
     fn clipboard_data(&mut self, wanted: &[String]) -> Option<ClipboardData> {
-        self.data.clone().filter(|data| wanted.contains(&data.mime))
+        wanted
+            .iter()
+            .find_map(|mime| self.data.iter().find(|data| data.mime == *mime))
+            .cloned()
     }
 
-    fn set_clipboard_data(&mut self, data: Option<ClipboardData>) {
-        self.data = data;
+    fn set_clipboard_data(&mut self, formats: &[ClipboardData]) {
+        self.clear_clipboard();
+        self.clipboard = formats.iter().find_map(ClipboardData::as_text).map(str::to_owned);
+        self.data = formats.to_vec();
     }
 
     fn notify(&mut self, title: &str, body: &str) {
@@ -171,6 +238,10 @@ impl Platform for MemoryPlatform {
 
     fn share_text(&mut self, text: &str) {
         self.shared.push(text.to_owned());
+    }
+
+    fn open_url(&mut self, url: &WebUrl) {
+        self.opened.push(url.clone());
     }
 
     fn start_file_drag(&mut self, drag: FileDrag, finish: DragFinish) {
@@ -195,6 +266,10 @@ mod tests {
         platform.set_clipboard_text("one");
         platform.set_clipboard_text("two");
         assert_eq!(platform.clipboard_text().as_deref(), Some("two"));
+        assert_eq!(platform.primary_selection(), None);
+        platform.set_primary_selection("selected");
+        assert_eq!(platform.primary_selection().as_deref(), Some("selected"));
+        assert_eq!(platform.clipboard_text().as_deref(), Some("two"), "each is its own");
     }
 
     #[test]

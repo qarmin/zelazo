@@ -2,24 +2,17 @@ use std::time::Duration;
 
 use zelazo_app::{Element, Space, Task, ViewCx};
 use zelazo_ir::{
-    Edges, LayoutStyle, Style, TextOverflow,
+    CheckState, Edges, LayoutStyle, Style, TextOverflow,
     tokens::{color, radius},
 };
 use zelazo_widgets::{ElementExt, button, checkbox, collapsing, column, label, muted, row_wrap, slider, text_input};
 
-use super::misc_parts::{BoxSettings, Repaint, Tree, path_key};
+pub use super::misc_parts::Section;
+use super::{
+    misc_parts::{BoxSettings, Repaint, SECTIONS, Tree, path_key},
+    misc_text,
+};
 
-const SECTIONS: [Section; 9] = [
-    Section::Label,
-    Section::Widgets,
-    Section::Checkboxes,
-    Section::Columns,
-    Section::Tree,
-    Section::Circles,
-    Section::Boxes,
-    Section::Header,
-    Section::Repaint,
-];
 const CHECKLIST: usize = 3;
 const FRAME: Duration = Duration::from_millis(16);
 const BOX_OPACITY_PERCENT: u8 = 50;
@@ -27,49 +20,6 @@ const CIRCLES: usize = 40;
 const MAX_COLUMNS: usize = 10;
 const LONG_LABEL: &str = "Labels containing long text can be set to elide the text that doesn't fit on a single line. When hovered, the label will show the full text.";
 const COLORED: &str = "Text can have color and tooltips.";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Label,
-    Widgets,
-    Checkboxes,
-    Columns,
-    Tree,
-    Circles,
-    Boxes,
-    Header,
-    Repaint,
-}
-
-impl Section {
-    const fn key(self) -> &'static str {
-        match self {
-            Self::Label => "label",
-            Self::Widgets => "widgets",
-            Self::Checkboxes => "checkboxes",
-            Self::Columns => "columns",
-            Self::Tree => "tree",
-            Self::Circles => "circles",
-            Self::Boxes => "boxes",
-            Self::Header => "header",
-            Self::Repaint => "repaint",
-        }
-    }
-
-    const fn title(self) -> &'static str {
-        match self {
-            Self::Label => "Label",
-            Self::Widgets => "Misc widgets",
-            Self::Checkboxes => "Checkboxes",
-            Self::Columns => "Columns",
-            Self::Tree => "Tree",
-            Self::Circles => "Many circles of different sizes",
-            Self::Boxes => "Test box rendering",
-            Self::Header => "Custom Collapsing Header",
-            Self::Repaint => "Repaint",
-        }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
@@ -95,6 +45,7 @@ pub enum Msg {
     Delay(f64),
     Tick,
     ResetTicks,
+    Text(misc_text::Msg),
 }
 
 pub struct State {
@@ -108,12 +59,13 @@ pub struct State {
     selected: bool,
     inner_open: bool,
     repaint: Repaint,
+    text: misc_text::State,
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
-            open: [true, false, false, false, false, false, false, false, false],
+            open: std::array::from_fn(|at| at == 0),
             angle: 120.0,
             password: "hunter2".to_owned(),
             checklist: [false; CHECKLIST],
@@ -135,6 +87,7 @@ impl Default for State {
                 delay: 1.0,
                 ticking: false,
             },
+            text: misc_text::State::default(),
         }
     }
 }
@@ -200,6 +153,7 @@ impl State {
                 return self.repaint_start();
             }
             Msg::ResetTicks => self.repaint.ticks = 0,
+            Msg::Text(msg) => self.text.update(msg),
         }
         Task::none()
     }
@@ -298,7 +252,7 @@ impl State {
                 ],
             ),
             Section::Checkboxes => {
-                let all = self.checklist.iter().all(|item| *item);
+                let all = CheckState::of_all(self.checklist);
                 let items = self.checklist.iter().enumerate().map(|(index, &checked)| {
                     checkbox(
                         cx,
@@ -347,6 +301,10 @@ impl State {
                 )
             }
             Section::Tree => Self::tree_view(cx, &self.tree, &[]),
+            Section::Layout => misc_text::layout_view(cx),
+            Section::Rotation => self.text.rotation_view(cx).map(Msg::Text),
+            Section::Resize => self.text.resize_view(cx).map(Msg::Text),
+            Section::Icons => misc_text::icon_view(cx),
             Section::Boxes => {
                 let boxes = self.boxes;
                 let slide = |key: &str, name: &str, value: f32, max: f64, map: fn(f64) -> Msg| {

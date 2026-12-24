@@ -5,7 +5,7 @@ use crate::{
     layout::{Dimension, LayoutStyle, Track},
     layout_repr::Grid,
     node::{Primitive, TextContent},
-    state::{State, Value},
+    state::{Extent, State, Value},
     style::{FocusRing, MediaFit, Shown, Style, Token, Transform},
     style_repr::Effects,
 };
@@ -262,17 +262,18 @@ impl Digest {
             part,
             transform,
             enter,
-            travels,
+            travel,
             direction,
             backdrop_blur,
             theme,
             steady,
+            lit_whole,
         } = &**effects;
         for token in [variant, elevation, motion] {
             self.token(token.as_ref());
         }
         self.tags([
-            u8::from(opacity.is_some()) | u8::from(*part) << 1 | text_decoration.bits() << 2,
+            u8::from(opacity.is_some()) | u8::from(*part) << 1,
             opacity.unwrap_or(0),
             u8::from(border_width.is_some()),
             corners.as_ref().map_or(u8::MAX, crate::Corners::bits),
@@ -280,8 +281,9 @@ impl Digest {
             focus_ring.map_or(u8::MAX, FocusRing::bits),
             shown.map_or(u8::MAX, Shown::bits),
         ]);
-        self.tag(sampling.map_or(u8::MAX, crate::Sampling::bits) ^ u8::from(*travels) << 7);
-        self.tag(u8::from(*steady));
+        self.tag(sampling.map_or(u8::MAX, crate::Sampling::bits) ^ travel.bits() << 6);
+        self.tag(u8::from(*steady) | u8::from(*lit_whole) << 1);
+        self.word(text_decoration.bits());
         self.tag(direction.map_or(u8::MAX, |direction| direction as u8));
         self.word(text.map_or(u64::MAX, |placement| u64::from(placement.bits())));
         for corner in corners.iter().flat_map(crate::Corners::each) {
@@ -340,16 +342,18 @@ impl Digest {
             disabled,
             checked,
             selected,
+            current,
             expanded,
             invalid,
             busy,
             value,
+            extent,
             read_only,
         } = state;
         self.tags([
             u8::from(*disabled),
             checked.map_or(255, |checked| checked as u8),
-            u8::from(*selected),
+            u8::from(*selected) | u8::from(*current) << 1,
             expanded.map_or(255, u8::from),
             u8::from(*invalid),
             u8::from(*busy),
@@ -363,6 +367,28 @@ impl Digest {
             None => {}
             Some(Value::Text(text)) => self.text(text),
             Some(Value::Number(number)) => self.word(number.to_bits()),
+        }
+        match extent.as_deref() {
+            None => self.tag(0),
+            Some(Extent::Items { count, many }) => {
+                self.tag(2 + u8::from(*many));
+                self.word(*count as u64);
+            }
+            Some(Extent::Item(at)) => {
+                self.tag(4);
+                self.word(*at as u64);
+            }
+            Some(Extent::Level(depth)) => {
+                self.tag(5);
+                self.word(*depth as u64);
+            }
+            Some(Extent::Number(limits)) => {
+                self.tag(1);
+                for number in limits.numbers() {
+                    self.tag(u8::from(number.is_some()));
+                    self.word(number.unwrap_or_default().to_bits());
+                }
+            }
         }
     }
 
@@ -389,7 +415,8 @@ impl Digest {
             }
             Primitive::Image(source) => {
                 self.tag(2);
-                self.text(source);
+                self.tag(u8::from(source.is_mask()));
+                self.text(source.name());
             }
             Primitive::Video(source) => {
                 self.tag(3);

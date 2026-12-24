@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use zelazo_behavior::nearest_boundary;
+use zelazo_behavior::{line_width, nearest_boundary};
 
 use super::{BORDER, CodeEditor};
 
@@ -157,7 +157,7 @@ impl LongLine {
     /// The char boundary nearest to `x`.
     pub(super) fn column_at(&self, x: f32) -> usize {
         let left = self.first as f32 * self.advance;
-        let window = self.offsets.last().copied().unwrap_or(0.0);
+        let window = line_width(&self.offsets);
         let shown = if (left..=left + window).contains(&x) {
             self.first + nearest_boundary(&self.offsets, x - left)
         } else {

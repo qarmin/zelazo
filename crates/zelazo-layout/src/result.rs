@@ -26,12 +26,20 @@ pub struct NodeLayout {
     /// How far the content reaches beyond the box on each axis, zero when it fits; what scrolls of it is
     /// `NodeLayout::scroll_range`.
     pub max_scroll: Size<f32>,
-    /// Where its content is scrolled to, inside `max_scroll`.
-    pub scroll: Size<f32>,
+    /// Where its content is scrolled to, inside `max_scroll`: from the left and the top end of the content, also where
+    /// that end lies before the box (`lead`). In f64, as a list of millions of rows is longer than an f32 counts pixels.
+    pub scroll: Size<f64>,
+    /// How far the content that scrolls begins before the box: a row laid from the right (`FlexDirection::RowReverse`)
+    /// or a column laid from the bottom has there what does not fit, and its first child shows at the end of the scroll.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub lead: Size<f32>,
     /// Which axes scroll (`Overflow::Scroll` and `Overflow::ScrollHidden`).
     pub scrolls: Size<bool>,
     /// Which axes get a scroll bar when there is something to scroll (`Overflow::Scroll`).
     pub bars: Size<bool>,
+    /// The vertical one stands at the left, where the lines of a text that runs from the right end.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bar_at_left: bool,
     /// The node's layer raised to the highest layer of its ancestors.
     pub layer: Layer,
     /// How many ancestors of the node (itself too) float in a layer no higher than that of what holds them (a popup
@@ -43,6 +51,11 @@ pub struct NodeLayout {
     pub opaque: bool,
     /// Rank in paint order, higher is drawn later and is hit first; zero for hidden nodes.
     pub z: usize,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde calls it with a reference")]
+fn is_zero(size: &Size<f32>) -> bool {
+    size.width == 0.0 && size.height == 0.0
 }
 
 /// Which way a scroll bar runs.
@@ -149,17 +162,17 @@ impl NodeLayout {
         let mut bars = Vec::new();
         if vertical {
             let length = rect.height - 2.0 * margin - if horizontal { corner } else { 0.0 };
-            let track = Rect::new(
-                rect.x + rect.width - margin - thickness,
-                rect.y + margin,
-                thickness,
-                length.max(0.0),
-            );
+            let x = if self.bar_at_left {
+                rect.x + margin
+            } else {
+                rect.x + rect.width - margin - thickness
+            };
+            let track = Rect::new(x, rect.y + margin, thickness, length.max(0.0));
             let thumb = (track.height * rect.height / (rect.height + self.max_scroll.height))
                 .max(MIN_THUMB)
                 .min(track.height);
             let start =
-                track.y + (track.height - thumb) * (self.scroll.height / self.max_scroll.height).clamp(0.0, 1.0);
+                track.y + (track.height - thumb) * (self.scroll.height as f32 / self.max_scroll.height).clamp(0.0, 1.0);
             bars.push(ScrollBar {
                 axis: Axis::Vertical,
                 track,
@@ -170,8 +183,9 @@ impl NodeLayout {
         }
         if horizontal {
             let length = rect.width - 2.0 * margin - if vertical { corner } else { 0.0 };
+            let before = if vertical && self.bar_at_left { corner } else { 0.0 };
             let track = Rect::new(
-                rect.x + margin,
+                rect.x + margin + before,
                 rect.y + rect.height - margin - thickness,
                 length.max(0.0),
                 thickness,
@@ -179,7 +193,8 @@ impl NodeLayout {
             let thumb = (track.width * rect.width / (rect.width + self.max_scroll.width))
                 .max(MIN_THUMB)
                 .min(track.width);
-            let start = track.x + (track.width - thumb) * (self.scroll.width / self.max_scroll.width).clamp(0.0, 1.0);
+            let start =
+                track.x + (track.width - thumb) * (self.scroll.width as f32 / self.max_scroll.width).clamp(0.0, 1.0);
             bars.push(ScrollBar {
                 axis: Axis::Horizontal,
                 track,
@@ -459,25 +474,6 @@ impl Layout {
             hits.into()
         });
         hits.iter().filter(move |hit| hit.contains(point))
-    }
-
-    /// The topmost node painted over `node` that is neither its ancestor nor its descendant and hides part of it.
-    pub fn covered_by(&self, node: &NodeLayout) -> Option<&NodeLayout> {
-        let visible = node.visible_rect()?;
-        self.paint_order
-            .iter()
-            .rev()
-            .filter_map(|&index| self.nodes.get(index))
-            .take_while(|other| other.z > node.z)
-            .find(|other| {
-                other.opaque
-                    && !self.related(node.index, other.index)
-                    && other.visible_rect().and_then(|rect| rect.intersect(visible)).is_some()
-            })
-    }
-
-    fn related(&self, a: usize, b: usize) -> bool {
-        self.is_ancestor(a, b) || self.is_ancestor(b, a)
     }
 
     fn is_ancestor(&self, ancestor: usize, of: usize) -> bool {

@@ -10,6 +10,7 @@ use zelazo_theme::Color;
 use crate::{
     fingerprint::Fingerprint,
     op::{Op, Part},
+    paint::{self, Paint},
     radii::Radii,
     transform::Moved,
     turn::Turn,
@@ -100,11 +101,23 @@ impl Command {
         self.hash = hasher.finish();
     }
 
+    /// Paints with `paint` instead, the stops of a gradient with those of another.
+    pub(crate) fn repaint(&mut self, paint: Paint) {
+        match (paint, &mut self.op) {
+            (Paint::One(color), _) => drop(self.recolor(|_| color)),
+            (Paint::Stops(new), Op::Gradient { stops, .. }) => {
+                *stops = new;
+                self.rehash();
+            }
+            (Paint::Stops(_), _) => {}
+        }
+    }
+
     /// Changes the color of a fill, stroke, text, line, polygon, shadow, image, video or canvas, and the hash with it:
     /// a color changed behind the hash's back would leave the diff seeing nothing to repaint. False for an op without
     /// a color.
     pub fn recolor(&mut self, change: impl FnOnce(Color) -> Color) -> bool {
-        let Some(color) = crate::animate::color_of(&mut self.op) else {
+        let Some(color) = paint::color_of(&mut self.op) else {
             return false;
         };
         let before = *color;

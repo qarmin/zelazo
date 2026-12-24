@@ -1,17 +1,18 @@
 use std::{ops::Range, sync::Arc};
 
-use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
+use zelazo_app::{Element, EventData, Handler, Key, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
-    Shown, Size, State, tokens::color,
+    Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
+    Role, Shown, Size, State, WritingDirection, tokens::color,
 };
 
 use crate::{
+    direction::{onward, onward_and_back_keys, sides},
     icons::{Glyph, blank, glyph},
     rows::RowBlock,
     style::{colored, list_frame},
-    tree_state::{TreeInput, TreeKeys, TreeRow},
+    tree_state::{TreeInput, TreeKeys, TreeRow, typed_letter},
 };
 
 /// The row at `y` in the tree's coordinates, or `None` below the last row.
@@ -28,7 +29,8 @@ const LABEL_ROOM: f32 = 40.0;
 
 /// An expandable tree over any number of visible rows: the application flattens its hierarchy (see
 /// [`crate::flatten_tree`]) and only the rows on screen become nodes. Like the table it is one focus target: a press
-/// selects a row or, on the mark, expands it; the keys walk and open the hierarchy.
+/// selects a row or, on the mark, expands it; the keys walk and open the hierarchy, and letters go to the row whose
+/// label starts with them.
 pub struct TreeView<'a> {
     cx: &'a ViewCx,
     key: String,
@@ -81,8 +83,8 @@ impl TreeView<'_> {
         self
     }
 
-    /// How far each level is moved right instead of the theme's `space.tree_indent`. Rows deeper than the tree's width
-    /// allows line up at the deepest indent that still shows the mark and the start of the label.
+    /// How far each level is moved from the start of the row instead of the theme's `space.tree_indent`. Rows deeper
+    /// than the tree's width allows line up at the deepest indent that still shows the mark and the start of the label.
     #[must_use]
     pub fn indent(mut self, indent: f32) -> Self {
         self.indent = indent;
@@ -106,7 +108,8 @@ impl TreeView<'_> {
         (self.height - 2.0 * BORDER_WIDTH).max(self.row_height)
     }
 
-    fn mark_left(&self, depth: usize) -> f32 {
+    /// How far the mark of a row stands from its start.
+    fn mark_at(&self, depth: usize) -> f32 {
         let start = self.cx.space(Space::Xs);
         (start + depth as f32 * self.indent).min(self.max_left.max(start))
     }
@@ -166,6 +169,8 @@ impl TreeView<'_> {
         let pointer = self.pointer_handler(scroll_y, visible, Arc::clone(&on_input));
         let keys = TreeKeys::new(self.rows, self.selected);
         let page = (viewport / row).floor() as usize;
+        let clock = self.cx.clock().clone();
+        let (onward_key, back_key) = onward_and_back_keys(self.cx);
         let tree = Element::new(self.key.as_str(), Role::Tree)
             .named(self.name)
             .state(State {
@@ -186,7 +191,16 @@ impl TreeView<'_> {
             })
             .style(list_frame())
             .on_event(pointer, EventKind::PointerDown)
-            .on_key(move |key, _| keys.input(key, page).map(|input| on_input(input)))
+            .on_key(move |key, modifiers| {
+                let at_ms = clock.now_ms();
+                let letter = || typed_letter(key, modifiers).map(|letter| TreeInput::Letter { letter, at_ms });
+                let key = match key {
+                    _ if key == onward_key => Key::Right,
+                    _ if key == back_key => Key::Left,
+                    _ => key,
+                };
+                keys.input(key, page).or_else(letter).map(|input| on_input(input))
+            })
             .child(content);
         match wanted {
             Some((request, y)) => tree.scroll_to(request, y),
@@ -224,23 +238,28 @@ impl TreeView<'_> {
             .get(built)
             .unwrap_or_default()
             .iter()
-            .map(|row| row.has_children.then(|| self.mark_left(row.depth)))
+            .map(|row| row.has_children.then(|| self.mark_at(row.depth)))
             .collect();
         let (count, height) = (self.rows.len(), self.row_height);
+        // From the right the marks are measured from the right edge.
+        let width = match self.cx.direction() {
+            WritingDirection::Ltr => None,
+            WritingDirection::Rtl => self.cx.viewport(&self.key).map(|laid| laid.width),
+        };
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
                 return None;
             };
             let index = row_at(press.y, scroll_y, count, height)?;
-            let x = press.x - BORDER_WIDTH;
+            let x = width.map_or(press.x, |width| width - press.x) - BORDER_WIDTH;
             let on_mark = index
                 .checked_sub(first)
                 .and_then(|built| marks.get(built).copied())
                 .flatten()
-                .is_some_and(|left| x >= left && x < left + MARK);
+                .is_some_and(|mark| x >= mark && x < mark + MARK);
             Some(on_input(match (on_mark, press.clicks) {
                 (true, _) => TreeInput::Toggle(index),
-                (false, clicks) if clicks >= 2 => TreeInput::Activate(index),
+                (false, 2) => TreeInput::Activate(index),
                 (false, _) => TreeInput::Select(index),
             }))
         }))
@@ -262,7 +281,7 @@ impl TreeView<'_> {
         let mark_key = NodeKey::joined(key.as_str(), "-mark");
         children.push(match (row.has_children, row.expanded) {
             (true, true) => glyph(mark_key.as_str(), Glyph::ChevronDown, MARK),
-            (true, false) => glyph(mark_key.as_str(), Glyph::ChevronRight, MARK),
+            (true, false) => glyph(mark_key.as_str(), onward(self.cx), MARK),
             (false, _) => blank(mark_key.as_str(), MARK),
         });
         children.extend(icon(index, row));
@@ -273,11 +292,13 @@ impl TreeView<'_> {
                 ..LayoutStyle::default()
             }),
         );
+        let (left, right) = sides(self.cx, self.mark_at(row.depth), 0.0);
         Element::new(key, Role::TreeItem)
             .named(row.label.clone())
             .state(State {
                 selected,
                 expanded: row.has_children.then_some(row.expanded),
+                extent: Some(Box::new(Extent::Level(row.depth))),
                 ..State::default()
             })
             .layout(LayoutStyle {
@@ -292,8 +313,10 @@ impl TreeView<'_> {
                     width: Dimension::Auto,
                     height: Dimension::Px(self.row_height),
                 },
+                direction: self.cx.row_direction(),
                 padding: Edges {
-                    left: self.mark_left(row.depth),
+                    left,
+                    right,
                     ..Edges::default()
                 },
                 align_items: Align::Center,

@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_test::{Harness, KeyOutcome};
-use zelazo_widgets::{button, column, dialog};
+use zelazo_widgets::{button, column, dialog, dialog_with_width};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -122,4 +122,26 @@ fn the_focus_returns_to_the_button_that_opened_a_dialog_once_it_closes() {
         KeyOutcome::FocusMoved(zelazo_ir::NodeKey::new("after")),
         "Tab goes on from the button that opened the dialog"
     );
+}
+
+#[test]
+fn a_dialog_wider_than_the_window_shrinks_to_it() {
+    struct Wide;
+    impl App for Wide {
+        type Msg = Msg;
+
+        fn update(&mut self, _: Msg) -> Task<Msg> {
+            Task::none()
+        }
+
+        fn view(&self, cx: &ViewCx) -> Element<Msg> {
+            let ok = button(cx, "ok", "OK").on_press(Msg::Ok);
+            column(cx, "page", Space::Md, []).child(dialog_with_width(cx, "wide", "Wide", 600.0, [ok]))
+        }
+    }
+    for (window, card) in [(320, 320.0), (800, 600.0)] {
+        let mut h = Harness::new(Wide).size(window, 300);
+        assert_eq!(h.rect("wide").unwrap().width, card);
+        h.assert_clean();
+    }
 }

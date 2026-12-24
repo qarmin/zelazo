@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use zelazo_ir::NodeKey;
 use zelazo_theme::Theme;
 
-use crate::selector::Selector;
+use crate::{DesignRules, selector::Selector};
 
 /// What to explore with: how many steps from which seed, what to leave alone, what to type where, and how careful to
 /// be with an application that works on live data.
@@ -17,8 +17,9 @@ pub struct Explore {
     pub only: Vec<Selector>,
     /// Values typed into the field of a key instead of the stock edge cases.
     pub texts: BTreeMap<NodeKey, Vec<String>>,
-    /// Themes a step may switch to; none keeps the one set.
-    pub themes: Vec<Theme>,
+    /// Themes a step may switch to, an empty list for none. Without it the stock dark and light one, unless the
+    /// application shows a theme of its own: the stock ones lack its tokens.
+    pub themes: Option<Vec<Theme>>,
     /// Steps in a hundred that act at a random window point, as `Harness::monkey` does; none on live data.
     pub blind_percent: u32,
     /// Go on after an error, reporting each rule and node once.
@@ -32,6 +33,9 @@ pub struct Explore {
     pub step_ms: u64,
     /// The run ends after this much real time, whatever steps are left.
     pub max_seconds: Option<u64>,
+    /// Look at the design of every screen the run comes to, with a control under the pointer, pressed or open as the
+    /// steps leave it; what it finds are warnings. Motion is reduced meanwhile: a text fading in has no color yet.
+    pub design: Option<DesignRules>,
 }
 
 impl Explore {
@@ -42,13 +46,14 @@ impl Explore {
             deny: Vec::new(),
             only: Vec::new(),
             texts: BTreeMap::new(),
-            themes: vec![Theme::dark(), Theme::light()],
+            themes: None,
             blind_percent: 10,
             keep_going: false,
             live: false,
             allow_unmarked: false,
             step_ms: 0,
             max_seconds: None,
+            design: None,
         }
     }
 
@@ -81,8 +86,18 @@ impl Explore {
 
     #[must_use]
     pub fn themes(mut self, themes: Vec<Theme>) -> Self {
-        self.themes = themes;
+        self.themes = Some(themes);
         self
+    }
+
+    /// This plan for an application that shows `theme`, its `themes` chosen.
+    pub(super) fn starting_with(&self, theme: &Theme) -> Self {
+        let mut plan = self.clone();
+        plan.themes.get_or_insert_with(|| {
+            let stock = vec![Theme::dark(), Theme::light()];
+            if stock.contains(theme) { stock } else { Vec::new() }
+        });
+        plan
     }
 
     #[must_use]
@@ -118,6 +133,12 @@ impl Explore {
     #[must_use]
     pub fn max_seconds(mut self, seconds: u64) -> Self {
         self.max_seconds = Some(seconds);
+        self
+    }
+
+    #[must_use]
+    pub fn design(mut self, rules: impl Into<DesignRules>) -> Self {
+        self.design = Some(rules.into());
         self
     }
 

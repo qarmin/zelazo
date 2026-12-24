@@ -2,11 +2,16 @@
 //! pointer, drags and animations; the runtime, text engine, assets and policy are shared. Like the runtime, the
 //! harness works on the active window, and a `Pane` keeps each of the others until it is selected.
 
-use zelazo_ir::WindowId;
+use zelazo_ir::{NodeKey, WindowId};
 use zelazo_layout::{Point, Rect};
 use zelazo_raster_cpu::CpuRenderer;
 
-use crate::{harness::HarnessCore, tree::DamageKind, window_stats::WindowStats};
+use crate::{
+    cause::{Owed, Reason},
+    harness::HarnessCore,
+    tree::DamageKind,
+    window_stats::WindowStats,
+};
 
 macro_rules! pane {
     ($($field:ident: $type:ty),* $(,)?) => {
@@ -34,14 +39,22 @@ pane! {
     tracker: zelazo_behavior::PressTracker,
     pointer: Option<Point>,
     dragged: bool,
+    held_button: Option<crate::held_button::HeldButton>,
     bar_grab: Option<crate::scroll_bar::BarGrab>,
     drag_scroll: bool,
     pan: Option<crate::pan::Panning>,
+    wheel_hold: Option<crate::wheel::WheelHold>,
     flight: Option<crate::pan::Flight>,
+    edge_scroll: Option<crate::edge_scroll::EdgeScroll>,
+    crossing: Option<crate::crossing::Crossing>,
+    press_chain: Vec<NodeKey>,
+    carry: Option<crate::carry::Carry>,
     calm: Option<crate::pan::Calm>,
     overshoot: Option<crate::overshoot::Overshoot>,
     rendered: Option<crate::render::Rendered>,
-    dirty: bool,
+    dirty: Owed,
+    causes: crate::cause::Causes,
+    kept_frames: Option<crate::kept_frames::KeptFrames>,
     animation: (zelazo_scene::Animator, Option<u64>),
     frames: usize,
     caret_hidden: bool,
@@ -64,7 +77,7 @@ fn still_animator(still: bool) -> zelazo_scene::Animator {
 impl Pane {
     pub(crate) fn set_still(&mut self, still: bool) {
         self.animation.0.set_still(still);
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
     }
 
     pub(crate) fn watch(&mut self, videos: &zelazo_video::Videos) {
@@ -83,14 +96,22 @@ impl Pane {
             tracker: zelazo_behavior::PressTracker::default(),
             pointer: None,
             dragged: false,
+            held_button: None,
             bar_grab: None,
             drag_scroll: false,
             pan: None,
+            wheel_hold: None,
             flight: None,
+            edge_scroll: None,
+            crossing: None,
+            press_chain: Vec::new(),
+            carry: None,
             calm: None,
             overshoot: None,
             rendered: None,
-            dirty: true,
+            dirty: Owed::new(Reason::Window),
+            causes: crate::cause::Causes::default(),
+            kept_frames: like.kept_frames.as_ref().map(crate::kept_frames::KeptFrames::fresh),
             animation: (still_animator(like.runtime.is_still()), None),
             frames: 0,
             caret_hidden: false,
@@ -162,7 +183,7 @@ impl HarnessCore {
         let mut pane = self.panes.swap_remove(index);
         self.trade_pane(&mut pane);
         // Messages from other windows built this one's view again meanwhile.
-        self.dirty = true;
+        self.dirty.add(Reason::View);
         if open.contains(&pane.id) {
             self.panes.push(pane);
         }

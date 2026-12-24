@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::Layer;
 use zelazo_test::Harness;
-use zelazo_widgets::{button, column, label, with_tooltip};
+use zelazo_widgets::{button, column, label, with_rich_tooltip, with_tooltip};
 
 struct Toolbar;
 
@@ -108,6 +108,7 @@ fn a_view_that_stopped_showing_tooltips_is_not_built_again_as_the_pointer_moves(
         builds: Default::default(),
     })
     .size(300, 200);
+    h.runtime_mut().check_views(false);
     h.click("first").unwrap();
     assert!(!h.app().tooltips);
     let before = h.app().builds.load(Ordering::Relaxed);
@@ -175,5 +176,44 @@ fn a_tooltip_at_the_bottom_of_the_window_shows_over_its_control() {
     h.advance(500);
     let (tooltip, save) = (h.rect("save-tooltip").unwrap(), h.rect("save").unwrap());
     assert_eq!(tooltip.bottom(), save.y - 4.0, "over the button: {tooltip:?} {save:?}");
+    h.assert_clean();
+}
+
+#[test]
+fn a_rich_tooltip_holds_a_view_built_only_while_it_shows() {
+    struct Rich(AtomicUsize);
+    impl App for Rich {
+        type Msg = ();
+
+        fn update(&mut self, (): ()) -> Task<()> {
+            Task::none()
+        }
+
+        fn view(&self, cx: &ViewCx) -> Element<()> {
+            let save = button(cx, "save", "Save").on_press(());
+            let hint = || {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                column(
+                    cx,
+                    "hint",
+                    Space::Sm,
+                    [label("one", "Save"), label("two", "to the disk")],
+                )
+            };
+            Element::container("page").child(with_rich_tooltip(cx, "save", save, "Save to the disk", hint))
+        }
+    }
+    let mut h = Harness::new(Rich(AtomicUsize::new(0))).size(300, 200);
+    h.hover("save").unwrap();
+    assert_eq!(h.app().0.load(Ordering::Relaxed), 0);
+    h.advance(500);
+    let (tooltip, second) = (h.rect("save-tooltip").unwrap(), h.rect("two").unwrap());
+    assert!(
+        second.bottom() <= tooltip.bottom() && second.y > tooltip.y,
+        "{second:?} in {tooltip:?}"
+    );
+    let tree = h.tree().unwrap();
+    let save = tree.nodes.iter().find(|n| n.key.as_str() == "save").unwrap();
+    assert_eq!(save.description.as_deref(), Some("Save to the disk"));
     h.assert_clean();
 }

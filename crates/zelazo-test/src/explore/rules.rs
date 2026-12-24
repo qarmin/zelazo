@@ -17,12 +17,23 @@ pub enum Rule {
     ModalWithoutExit,
     /// A control was pressed, sent no message and nothing on screen changed.
     DeadControl,
+    /// A control on screen that no press ever reached, since something always lay over it.
+    UnreachableControl,
+    /// A check box, switch, radio button, slider or text field that sent its messages and never showed another value,
+    /// while nothing else on screen changed either: `update` does not store what it is told.
+    StuckValue,
+    /// A control that was used came back under another key, as one whose key is made of its text does: it lost the
+    /// focus and the caret.
+    UnstableKey,
     /// The application's own check over its state.
     App,
     /// Neither Tab, Shift+Tab nor Escape and Tab move the focus away from this control: a keyboard trap.
     KeyboardTrap,
     /// A control looks destructive (its words, the danger color) and is not marked `Element::destructive`.
     UnmarkedDestructive,
+    /// What `Explore::design` looks for: text hard to read, a control too small for a finger, a screen built under
+    /// another.
+    Design,
     /// On live data the run did not start: controls on the first screen look destructive and are not marked.
     Refused,
 }
@@ -30,7 +41,15 @@ pub enum Rule {
 impl Rule {
     /// A warning is reported but does not end the run.
     pub fn is_warning(self) -> bool {
-        matches!(self, Self::DeadControl | Self::UnmarkedDestructive)
+        matches!(
+            self,
+            Self::DeadControl
+                | Self::UnreachableControl
+                | Self::StuckValue
+                | Self::UnstableKey
+                | Self::UnmarkedDestructive
+                | Self::Design
+        )
     }
 }
 

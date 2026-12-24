@@ -16,6 +16,7 @@ compile_error!("zelazo-shell needs a display server feature on Linux and the BSD
 mod accent_native;
 #[cfg(feature = "accessibility")]
 pub mod access;
+mod activation;
 #[cfg(target_os = "android")]
 mod android_services;
 mod blink;
@@ -66,7 +67,7 @@ mod wgpu_painter;
 mod window;
 
 pub use blink::BLINK_MS;
-pub use clicks::ClickCounter;
+pub use clicks::{ClickCounter, PressedWith};
 pub use control::Control;
 pub use desktop_services::NotifySender;
 pub use fonts::FontSource;

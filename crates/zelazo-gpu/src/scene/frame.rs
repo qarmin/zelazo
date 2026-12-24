@@ -92,7 +92,7 @@ impl Resources for FrameResources<'_> {
         match kind {
             MediaKind::Video => self.assets.video_frame(source).map(|frame| {
                 let pixels = Pixels::Video(frame);
-                pixels.level_size(level_of((kind, Sampling::Linear), drawn, &pixels))
+                pixels.level_size(level_of((kind, Sampling::Linear), drawn, &pixels, u32::MAX))
             }),
             MediaKind::Image => self.assets.image(source).map(|image| (image.width, image.height)),
             MediaKind::Canvas => self.assets.canvas(source).map(|image| (image.width, image.height)),

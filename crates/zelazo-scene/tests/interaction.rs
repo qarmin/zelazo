@@ -469,3 +469,30 @@ fn a_ring_of_the_fills_own_color_gets_an_inner_line_and_one_that_shows_does_not(
         "the dark ring differs from the accent"
     );
 }
+
+#[test]
+fn a_field_changes_its_border_under_the_pointer_and_its_fill_too_when_it_is_lit_whole() {
+    let mut theme = Theme::dark();
+    let (rest, over) = (Color::rgb(10, 20, 30), Color::rgb(40, 50, 60));
+    theme.color.insert("combo".into(), rest);
+    theme.color.insert("combo-pressed".into(), over);
+    let fill = |style: Style| {
+        let mut combo = interactive("combo");
+        combo.role = Role::ComboBox;
+        combo.style = style;
+        combo.style.fill = Some(Token::new("color.combo"));
+        let root = column([combo]);
+        let pressed = zelazo_ir::Interaction {
+            pressed: Some("combo".into()),
+            ..Default::default()
+        };
+        let scene = zelazo_scene::build_scene_with(&root, &laid_out(&root), &theme, &pressed);
+        let found = scene.list.commands.iter().find_map(|command| match command.op {
+            Op::Fill { color, .. } if command.key.as_str() == "combo" => Some(color),
+            _ => None,
+        });
+        found.unwrap()
+    };
+    assert_eq!(fill(Style::default()), rest);
+    assert_eq!(fill(Style::default().lit_whole()), over);
+}

@@ -1,4 +1,4 @@
-//! Notifications and sounds through the programs a Linux desktop already has; best effort, a missing program is
+//! Notifications, sounds and links through the programs a desktop already has; best effort, a missing program is
 //! silence. They are child processes, so no audio or D-Bus library is linked.
 
 use std::{
@@ -7,6 +7,8 @@ use std::{
 };
 
 use zelazo_app::Sound;
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
+use zelazo_app::WebUrl;
 
 const SOUND_THEME_DIRECTORY: &str = "/usr/share/sounds/freedesktop/stereo";
 const SOUND_EXTENSION: &str = "oga";
@@ -41,6 +43,35 @@ pub(crate) fn notify(sender: &NotifySender, title: &str, body: &str) {
     if cfg!(target_os = "linux") {
         run_detached(Command::new("notify-send").args(sender.notify_send_args(title, body)));
     }
+}
+
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
+pub(crate) fn open_url(url: &WebUrl) {
+    let mut opener = url_opener(url);
+    let url = url.clone();
+    // Some openers run until the browser is closed.
+    std::thread::spawn(move || {
+        if !run_and_wait(&mut opener) {
+            log::warn!("{:?} did not open {}", opener.get_program(), url.as_str());
+        }
+    });
+}
+
+/// The program that hands an address to the user's browser. None of them goes through a shell, so `&` in an address
+/// stays a part of it.
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
+fn url_opener(url: &WebUrl) -> Command {
+    let mut command = if cfg!(target_os = "windows") {
+        let mut rundll = Command::new("rundll32.exe");
+        rundll.arg("url.dll,FileProtocolHandler");
+        rundll
+    } else if cfg!(target_os = "macos") {
+        Command::new("open")
+    } else {
+        Command::new("xdg-open")
+    };
+    command.arg(url.as_str());
+    command
 }
 
 pub(crate) fn play_sound(sound: Sound) {
@@ -101,6 +132,15 @@ mod tests {
     fn a_failing_program_is_not_a_success_and_a_good_one_is() {
         assert!(!run_and_wait(&mut Command::new("false")));
         assert!(run_and_wait(&mut Command::new("true")));
+    }
+
+    #[test]
+    fn an_address_is_one_argument_of_the_opener() {
+        let url = WebUrl::parse("https://example.org/?a=1&b=2").unwrap();
+        let opener = url_opener(&url);
+        assert_eq!(opener.get_args().last().unwrap(), "https://example.org/?a=1&b=2");
+        #[cfg(target_os = "linux")]
+        assert_eq!(opener.get_program(), "xdg-open");
     }
 
     #[test]

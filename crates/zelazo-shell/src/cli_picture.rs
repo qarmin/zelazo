@@ -1,0 +1,133 @@
+//! `--png FILE` and what goes with it: the tree, the numbers, the display list, the pose sheet and the animation tape of
+//! one frame, without a window.
+
+use std::path::{Path, PathBuf};
+
+use zelazo_app::App;
+use zelazo_protocol::{InputDto, Method, PosesParams, SampleParams, SampleResult, Server};
+use zelazo_test::Harness;
+
+use super::CliError;
+
+/// The files `--png FILE [--tree FILE] [--scene FILE] [--poses STEM] [--tape FILE]` asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub png: PathBuf,
+    /// The tree of the pictured frame as JSON: what a comparison of two versions of a screen reads.
+    pub tree: Option<PathBuf>,
+    /// The numbers of the pictured frame (`stats.json`): commands, solved and placed nodes, diagnostics.
+    pub stats: Option<PathBuf>,
+    /// The display list of the pictured frame with its pictures, for `just replay`.
+    pub scene: Option<PathBuf>,
+    /// `<stem>.png` and `<stem>.json`: every interactive node hovered, pressed and focused (the protocol's `poses`).
+    pub poses: Option<PathBuf>,
+    pub tape: Option<TapeRequest>,
+}
+
+impl From<&str> for Picture {
+    fn from(png: &str) -> Self {
+        Self {
+            png: PathBuf::from(png),
+            tree: None,
+            stats: None,
+            scene: None,
+            poses: None,
+            tape: None,
+        }
+    }
+}
+
+/// What `--tape FILE [--tape-input JSON] [--tape-ms N] [--tape-strip FILE]` records: the screen's animation as numbers
+/// (`zelazo_test::Tape`), after the input or, without one, what the screen does by itself from its first frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TapeRequest {
+    pub path: PathBuf,
+    /// An input of the protocol (`{"action": "hover", "target": {"key": "save"}}`) that starts the animation.
+    pub input: Option<String>,
+    /// How long the tape runs, a moment every frame of 16 ms.
+    pub until_ms: u64,
+    /// A PNG of what moved, at rest and at each moment it changed, side by side (`--tape-strip FILE`).
+    pub strip: Option<PathBuf>,
+}
+
+/// One second: longer than any motion of the stock themes.
+pub const TAPE_MS: u64 = 1000;
+const TAPE_STEP_MS: u64 = 16;
+
+/// Writes one picture of the harness, and the tree, the numbers, the pose sheet and the animation tape of that
+/// frame when they were asked for; says where. The picture, tree, numbers and poses are still (`ViewCx::still`);
+/// the tape is not, since recording what moves by itself is what it is for.
+pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<String, CliError> {
+    harness.set_still(true);
+    std::fs::write(&picture.png, harness.png()?)?;
+    if let Some(path) = &picture.tree {
+        std::fs::write(path, json_text(&harness.tree()?)?)?;
+    }
+    if let Some(path) = &picture.stats {
+        std::fs::write(path, json_text(&harness.stats()?)?)?;
+    }
+    if let Some(path) = &picture.scene {
+        harness.save_scene(path)?;
+    }
+    motion_extras(harness, picture.poses.as_deref(), picture.tape.as_ref())?;
+    Ok(format!("wrote {}", picture.png.display()))
+}
+
+/// The pose sheet (`<stem>.png`, `<stem>.json`) and the animation tape of the screen in `harness`, when asked for: for
+/// an application that writes its picture its own way.
+pub fn motion_extras<A: App>(
+    harness: Harness<A>,
+    poses: Option<&Path>,
+    tape: Option<&TapeRequest>,
+) -> Result<(), CliError> {
+    if poses.is_none() && tape.is_none() {
+        return Ok(());
+    }
+    let mut server = Server::new(harness);
+    if let Some(path) = poses {
+        let params = PosesParams {
+            path: Some(path.to_string_lossy().into_owned()),
+            brief: true,
+            ..PosesParams::default()
+        };
+        call(&mut server, Method::Poses, &params)?;
+    }
+    if let Some(request) = tape {
+        server.harness_mut().set_still(false);
+        let input = request
+            .input
+            .as_deref()
+            .map(serde_json::from_str::<InputDto>)
+            .transpose()
+            .map_err(|error| CliError::Usage(format!("--tape-input: {error}")))?;
+        let params = SampleParams {
+            input,
+            at_ms: zelazo_test::Tape::moments(TAPE_STEP_MS, request.until_ms),
+            within: None,
+            tape: true,
+            strip: request.strip.as_ref().map(|path| path.to_string_lossy().into_owned()),
+        };
+        let sampled: SampleResult = serde_json::from_value(call(&mut server, Method::Sample, &params)?)
+            .map_err(zelazo_test::HarnessError::from)?;
+        let tape = sampled
+            .tape
+            .ok_or_else(|| CliError::App("the sample came back without a tape".to_owned()))?;
+        std::fs::write(&request.path, json_text(&tape)?)?;
+    }
+    Ok(())
+}
+
+fn json_text(value: &impl serde::Serialize) -> Result<String, CliError> {
+    Ok(serde_json::to_string_pretty(value).map_err(zelazo_test::HarnessError::from)?)
+}
+
+fn call<A: App>(
+    server: &mut Server<A>,
+    method: Method,
+    params: &impl serde::Serialize,
+) -> Result<serde_json::Value, CliError> {
+    let params = serde_json::to_value(params).map_err(zelazo_test::HarnessError::from)?;
+    server
+        .call_method(method, params)
+        .map_err(|error| CliError::App(format!("{}: {}", method.as_str(), error.message)))
+}

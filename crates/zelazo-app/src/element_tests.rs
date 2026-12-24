@@ -36,7 +36,7 @@ fn a_listener_without_a_handler_and_a_handler_on_the_wrong_role_are_diagnosed() 
     let wrong = Element::new("label", Role::Label).on_press(1u8);
     let built = Element::container("root").with_children([lonely, wrong]).build();
     let codes: Vec<Code> = built.diagnostics.iter().map(|d| d.code).collect();
-    assert_eq!(codes, [Code::ListensWithoutHandler, Code::EventNotSupportedByRole]);
+    assert_eq!(codes, [Code::ListensWithoutHandler, Code::EventNeverComes]);
     assert_eq!(
         built
             .diagnostics
@@ -84,4 +84,32 @@ fn deep_views_do_not_overflow_the_stack() {
     let built = element.build();
     assert_eq!(built.node.count(), 5001);
     std::mem::forget(built);
+}
+
+#[test]
+fn a_switch_without_a_handler_does_not_have_the_whole_view_checked() {
+    let card = Element::<u8>::container("card").carries();
+    let zoomed = Element::container("zoomed").wheel_zooms();
+    let text = Element::container("text").drag_scrolls_at_edges();
+    let page = Element::container("page").with_children([card, zoomed, text]);
+    assert!(!page.descendants.suspect);
+    assert!(page.build().diagnostics.is_empty());
+}
+
+#[test]
+fn where_it_is_scrolled_is_never_told_by_a_node_that_does_not_scroll() {
+    let codes = |overflow| {
+        let map = Element::<u8>::new("map", Role::ScrollView)
+            .layout(LayoutStyle {
+                overflow_y: overflow,
+                ..LayoutStyle::default()
+            })
+            .on_scroll(|_, _| 1);
+        let built = map.build();
+        built.diagnostics.iter().map(|d| d.code).collect::<Vec<_>>()
+    };
+    assert_eq!(codes(Overflow::Visible), [Code::EventNeverComes]);
+    assert_eq!(codes(Overflow::Clip), [Code::EventNeverComes]);
+    assert_eq!(codes(Overflow::Scroll), []);
+    assert_eq!(codes(Overflow::ScrollHidden), []);
 }

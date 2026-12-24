@@ -14,6 +14,8 @@ use zelazo_app::{App, Key};
 
 use crate::Harness;
 
+mod patterns;
+
 /// A step slower than this is reported as `SLOW` while the scenario runs.
 pub const SLOW_STEP: Duration = Duration::from_millis(500);
 

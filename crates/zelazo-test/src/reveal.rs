@@ -1,11 +1,27 @@
 //! A scrolling node with `Element::reveals_focus` scrolls to a node in it that just got the keyboard focus while
-//! hidden: a page above an on-screen keyboard brings the field out from under the keyboard.
-use zelazo_app::{ScrollOffset, UiStore};
-use zelazo_ir::{Node, NodeKey, RevealFocus};
-use zelazo_layout::Layout;
+//! hidden: a page above an on-screen keyboard brings the field out from under the keyboard. The nearest such node does
+//! the same for a node the view asks to show (`ViewCx::reveal_on_show`).
+use zelazo_app::{FarStart, ScrollOffset, StartAxis, UiStore};
+use zelazo_ir::{Node, NodeKey, Pan, REVEAL_ROOM, RevealFocus};
+use zelazo_layout::{Layout, NodeLayout};
 
 /// How many times one frame is laid out again for a reveal: one per revealing node around the focused one.
 pub(crate) const REVEAL_ROUNDS: usize = 4;
+
+/// How many times one frame is laid out again for the nodes a view keeps at their end (`ViewCx::keep_at_end`): a view
+/// that shows more or less at the end than away from it could go on forever.
+pub(crate) const END_ROUNDS: usize = 3;
+
+/// How many times one frame is laid out again for the nodes that go to the place of what they show
+/// (`ViewCx::scroll_place`): once for the place, once more for a view that then builds other content.
+pub(crate) const PLACE_ROUNDS: usize = 2;
+
+/// How many times one frame is laid out again for the nodes that start at their right or bottom end: once for what grew, once more
+/// for a view that then builds other content.
+pub(crate) const START_ROUNDS: usize = 2;
+
+/// The part of a small box that the room of `RevealFocus::NearestWithRoom` takes at most.
+const MOST_ROOM: f32 = 1.0 / 3.0;
 
 pub(crate) enum Reveal {
     /// The focus is where it was revealed last, or nowhere: nothing to do until it moves again (`focus_moves`).
@@ -25,37 +41,139 @@ pub(crate) fn next_step(root: &Node, layout: &Layout, ui: &UiStore, revealed: u6
     let Some(target) = layout.get(focus) else {
         return Reveal::Wait;
     };
-    let mut parent = target.parent;
-    while let Some(placed) = parent.and_then(|index| layout.nodes().get(index)) {
-        parent = placed.parent;
-        let reveal = root
-            .at_idx(placed.path.idx())
-            .map_or(RevealFocus::Off, |node| node.reveal_focus);
-        if reveal == RevealFocus::Off {
-            continue;
-        }
+    revealing_around(root, layout, target)
+        .find_map(|mut around| {
+            if around.reveal == RevealFocus::NearestWithRoom && !ui.focus_visible {
+                around.reveal = RevealFocus::Nearest;
+            }
+            step_towards(target, &around, ui)
+        })
+        .map_or(Reveal::Done(ui.focus_moves), |(key, offset)| {
+            Reveal::Scroll(key, offset)
+        })
+}
+
+/// Where the nodes around those the view asked to show (`UiStore::reveals`) scroll to; one that is not laid out, or
+/// shows already, asks for nothing.
+pub(crate) fn asked_steps(root: &Node, layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, ScrollOffset)> {
+    ui.reveals
+        .iter()
+        .filter_map(|key| {
+            let target = layout.get(key)?;
+            step_towards(target, &revealing_around(root, layout, target).next()?, ui)
+        })
+        .collect()
+}
+
+/// How far the nodes a view keeps at their end scroll in this layout.
+pub(crate) fn kept_ends(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, f64)> {
+    let ends = ui.kept_at_end();
+    ends.filter_map(|key| Some((key.clone(), f64::from(layout.get(key)?.scroll_range().height))))
+        .collect()
+}
+
+/// How far the nodes that wait for their place (`ViewCx::scroll_place`) scroll in this layout.
+pub(crate) fn waiting_ranges(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, ScrollOffset)> {
+    let range = |key: &NodeKey| {
+        let range = layout.get(key)?.scroll_range();
+        let range = ScrollOffset {
+            x: f64::from(range.width),
+            y: f64::from(range.height),
+        };
+        Some((key.clone(), range))
+    };
+    ui.waiting_places().filter_map(range).collect()
+}
+
+/// How far the nodes that start at their right or bottom end scroll in this layout: those a view asked to
+/// (`ViewCx::scrolls_with_text`) and those laid from there (a reversed row or column).
+pub(crate) fn far_starts(layout: &Layout, ui: &UiStore) -> Vec<FarStart> {
+    let start = |placed: &NodeLayout, axis: StartAxis| {
         let range = placed.scroll_range();
-        let current = ui.scroll.get(&placed.key).copied().unwrap_or_default();
-        let (port, seen) = (placed.rect, target.rect);
-        let x = shown_at(
-            reveal,
-            current.x,
-            range.width,
-            (port.x, port.width),
-            (seen.x, seen.width),
-        );
-        let y = shown_at(
-            reveal,
-            current.y,
-            range.height,
-            (port.y, port.height),
-            (seen.y, seen.height),
-        );
-        if (x - current.x).abs() > 0.5 || (y - current.y).abs() > 0.5 {
-            return Reveal::Scroll(placed.key.clone(), ScrollOffset { x, y });
+        FarStart {
+            key: placed.key.clone(),
+            axis,
+            range: f64::from(match axis {
+                StartAxis::Across => range.width,
+                StartAxis::Down => range.height,
+            }),
         }
-    }
-    Reveal::Done(ui.focus_moves)
+    };
+    let asked = ui
+        .scrolled_from_right()
+        .filter_map(|key| Some(start(layout.get(key)?, StartAxis::Across)));
+    let laid = layout.scrolling().flat_map(|placed| {
+        let across = placed.lead.width > 0.0 && !ui.scrolled_from_right().any(|key| *key == placed.key);
+        let down = placed.lead.height > 0.0;
+        let axes = [across.then_some(StartAxis::Across), down.then_some(StartAxis::Down)];
+        axes.into_iter().flatten().map(move |axis| start(placed, axis))
+    });
+    asked.chain(laid).collect()
+}
+
+/// A scrolling node that shows what is in it.
+struct Revealing<'a> {
+    placed: &'a NodeLayout,
+    reveal: RevealFocus,
+    /// It turns by pages of this many units (`Pan::ScrollPages`).
+    page: Option<f32>,
+}
+
+/// The nodes around `target` that reveal what is in them, the nearest first.
+fn revealing_around<'a>(
+    root: &'a Node,
+    layout: &'a Layout,
+    target: &NodeLayout,
+) -> impl Iterator<Item = Revealing<'a>> {
+    let parent_of = |placed: &NodeLayout| placed.parent.and_then(|index| layout.nodes().get(index));
+    std::iter::successors(parent_of(target), move |placed| parent_of(placed)).filter_map(|placed| {
+        let node = root.at_idx(placed.path.idx())?;
+        let page = match node.pan {
+            Pan::ScrollPages(page) if page > 0.0 => Some(page),
+            _ => None,
+        };
+        let reveal = node.reveal_focus;
+        (reveal != RevealFocus::Off).then_some(Revealing { placed, reveal, page })
+    })
+}
+
+/// The offset at which the node around `target` shows it, when that is not the one it is at.
+fn step_towards(target: &NodeLayout, around: &Revealing, ui: &UiStore) -> Option<(NodeKey, ScrollOffset)> {
+    let placed = around.placed;
+    let (range, lead) = (placed.scroll_range(), placed.lead);
+    let current = ui.scroll.get(&placed.key).copied().unwrap_or_default();
+    let (port, seen) = (placed.rect, target.rect);
+    let axis = |offset: f64, max: f32, lead: f32, port: (f32, f32), span: (f32, f32)| {
+        let shown = shown_at(around.reveal, offset, max, port, span);
+        match around.page {
+            Some(page) if (shown - offset).abs() > 0.5 => {
+                let start = offset + f64::from(span.0 - port.0);
+                page_of(start, f64::from(page), f64::from(lead)).clamp(0.0, f64::from(max))
+            }
+            _ => shown,
+        }
+    };
+    let x = axis(
+        current.x,
+        range.width,
+        lead.width,
+        (port.x, port.width),
+        (seen.x, seen.width),
+    );
+    let y = axis(
+        current.y,
+        range.height,
+        lead.height,
+        (port.y, port.height),
+        (seen.y, seen.height),
+    );
+    let moves = (x - current.x).abs() > 0.5 || (y - current.y).abs() > 0.5;
+    moves.then(|| (placed.key.clone(), ScrollOffset { x, y }))
+}
+
+/// Where the page that has the place `at` begins, pages of `page` units being counted from `lead`.
+fn page_of(at: f64, page: f64, lead: f64) -> f64 {
+    ((at - lead) / page).floor() * page + lead
 }
 
 /// The offset along one axis at which a span `(start, length)` of the content, now at `offset`, shows inside the
@@ -65,7 +183,11 @@ fn shown_at(reveal: RevealFocus, offset: f64, max: f32, port: (f32, f32), span: 
     if max <= 0.0 {
         return offset;
     }
-    let (low, high) = (f64::from(port.0), f64::from(port.0 + port.1));
+    let room = match reveal {
+        RevealFocus::NearestWithRoom => f64::from(REVEAL_ROOM.min(port.1 * MOST_ROOM)),
+        _ => 0.0,
+    };
+    let (low, high) = (f64::from(port.0) + room, f64::from(port.0 + port.1) - room);
     let (start, end) = (f64::from(span.0), f64::from(span.0 + span.1));
     let wanted = if end > high {
         match reveal {
@@ -101,6 +223,29 @@ mod tests {
             shown_at(RevealFocus::Nearest, 0.0, 30.0, port, (120.0, 20.0)),
             30.0,
             "no further than the end"
+        );
+    }
+
+    #[test]
+    fn a_span_with_room_stands_clear_of_an_edge_that_hides_more() {
+        let (port, room) = ((0.0, 100.0), RevealFocus::NearestWithRoom);
+        assert_eq!(shown_at(room, 0.0, 300.0, port, (120.0, 20.0)), 64.0);
+        assert_eq!(
+            shown_at(room, 50.0, 300.0, port, (75.0, 20.0)),
+            69.0,
+            "it showed, at the edge"
+        );
+        assert_eq!(shown_at(room, 50.0, 300.0, port, (5.0, 20.0)), 31.0);
+        assert_eq!(
+            shown_at(room, 10.0, 300.0, port, (5.0, 20.0)),
+            0.0,
+            "nothing more is hidden there"
+        );
+        assert_eq!(shown_at(room, 50.0, 300.0, port, (40.0, 20.0)), 50.0);
+        assert_eq!(
+            shown_at(room, 0.0, 300.0, (0.0, 30.0), (40.0, 10.0)),
+            30.0,
+            "a small box"
         );
     }
 

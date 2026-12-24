@@ -2,7 +2,9 @@ use std::{collections::BTreeMap, ops::Range};
 
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
-use zelazo_ir::{Interaction, Node, NodeKey};
+use zelazo_ir::{FocusPlace, Interaction, Node, NodeKey, Value};
+
+use crate::runtime::ToldInView;
 
 pub const UI_FORMAT: u32 = 1;
 
@@ -29,6 +31,16 @@ pub struct Composition {
     pub cursor: Range<usize>,
 }
 
+/// What had the focus before it went into a menu or a modal, and whether its ring showed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Borrowed {
+    pub(crate) key: NodeKey,
+    pub(crate) visible: bool,
+    /// The menu or modal that has it now.
+    pub(crate) by: NodeKey,
+    pub(crate) menu: bool,
+}
+
 /// State the framework keeps for the UI (focus, hover, scroll, carets) by node key, so it survives every rebuild
 /// of the view and every hot patch. The application's own state never holds any of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -40,6 +52,9 @@ pub struct UiStore {
     #[serde(default)]
     pub focus_visible: bool,
     pub hover: Option<NodeKey>,
+    /// The innermost node with a scroll bar the pointer is in (`Interaction::scroller`).
+    #[serde(skip)]
+    pub scroller: Option<NodeKey>,
     pub pressed: Option<NodeKey>,
     pub scroll: BTreeMap<NodeKey, ScrollOffset>,
     pub text: BTreeMap<NodeKey, TextCursor>,
@@ -50,18 +65,50 @@ pub struct UiStore {
     /// even when it came back to the same node. Also counted when the safe area changes while a node has the focus.
     #[serde(skip)]
     pub focus_moves: u64,
+    /// Where Tab goes on from while nothing has the focus: where it was when its node was disabled, hidden or gone, or
+    /// what was pressed and could not take it.
+    #[serde(skip)]
+    pub lost_focus: Option<FocusPlace>,
+    /// Nodes a view asked to bring into sight (`ViewCx::reveal_on_show`), until the next frame does.
+    #[serde(skip)]
+    pub reveals: Vec<NodeKey>,
+    /// Where the nodes with a named content were in each (`ViewCx::scroll_place`).
+    #[serde(default)]
+    pub(crate) places: crate::scroll_places::ScrollPlaces,
+    /// The nodes a view keeps at their end (`ViewCx::keep_at_end`).
+    #[serde(skip)]
+    pub(crate) ends: crate::ends::Ends,
+    /// The rows of the lists that hold them in view (`ViewCx::hold_rows`).
+    #[serde(skip)]
+    pub(crate) held_rows: std::sync::Arc<BTreeMap<NodeKey, crate::held_rows::Held>>,
+    /// The nodes that start at their right or bottom end (`ViewCx::scrolls_with_text`, a reversed row or column).
+    #[serde(skip)]
+    pub(crate) far_starts: crate::far_start::FarStarts,
+    /// The text field whose caret stands where typing or deleting left it (`ViewCx::is_typing_in`).
+    #[serde(skip)]
+    pub typed_in: Option<NodeKey>,
     /// Gone with the next key press of the input method, so not part of the saved format either.
     #[serde(skip)]
     pub composition: Option<Composition>,
-    /// When (on the application's clock) the pointer came to the hovered node: what a delayed tooltip waits on.
+    /// When (on the application's clock) the pointer came to the hovered node.
     #[serde(skip)]
     pub hover_since_ms: u64,
+    #[serde(skip)]
+    pub(crate) hints: crate::hints::Hints,
     /// Where the pointer is over the hovered node, in that node's coordinates.
     #[serde(skip)]
     pub pointer: Option<(f32, f32)>,
+    /// The node dragged over the window (`Element::carries`).
+    #[serde(skip)]
+    pub carried: Option<crate::Carried>,
     /// How far content that pans for the on-screen keyboard moves up (`ViewCx::keyboard_pan`).
     #[serde(skip)]
     pub keyboard_pan: f32,
+    #[serde(skip)]
+    pub(crate) borrowed: Vec<Borrowed>,
+    /// The nodes that were told they are in view (`Element::on_in_view`).
+    #[serde(skip)]
+    pub(crate) in_view: ToldInView,
 }
 
 impl Default for UiStore {
@@ -71,28 +118,64 @@ impl Default for UiStore {
             focus: None,
             focus_visible: false,
             hover: None,
+            scroller: None,
             pressed: None,
             scroll: BTreeMap::new(),
             text: BTreeMap::new(),
             scroll_requests: BTreeMap::new(),
             focus_moves: 0,
+            lost_focus: None,
+            reveals: Vec::new(),
+            places: crate::scroll_places::ScrollPlaces::default(),
+            ends: BTreeMap::new(),
+            held_rows: std::sync::Arc::default(),
+            far_starts: crate::far_start::FarStarts::default(),
+            typed_in: None,
             composition: None,
+            borrowed: Vec::new(),
+            in_view: ToldInView::default(),
             hover_since_ms: 0,
+            hints: crate::hints::Hints::default(),
             pointer: None,
+            carried: None,
             keyboard_pan: 0.0,
         }
     }
 }
 
+impl ScrollOffset {
+    /// This offset in a node that scrolls no further than `range`.
+    pub(crate) fn within(self, range: Self) -> Self {
+        Self {
+            x: self.x.clamp(0.0, range.x.max(0.0)),
+            y: self.y.clamp(0.0, range.y.max(0.0)),
+        }
+    }
+}
+
 impl UiStore {
+    pub(crate) fn menu_opener(&self) -> Option<&NodeKey> {
+        self.borrowed
+            .last()
+            .filter(|borrowed| borrowed.menu)
+            .map(|borrowed| &borrowed.key)
+    }
+
     /// The part of the store that changes how nodes look, in the form the scene builder takes.
     pub fn interaction(&self) -> Interaction {
         Interaction {
             hover: self.hover.clone(),
+            scroller: self.scroller.clone(),
             pressed: self.pressed.clone(),
             focus: self.focus.clone(),
             focus_visible: self.focus_visible,
         }
+    }
+
+    /// Where Tab goes on from.
+    pub fn focus_place(&self) -> Option<FocusPlace> {
+        let focused = self.focus.clone().map(FocusPlace::At);
+        focused.or_else(|| self.lost_focus.clone())
     }
 
     pub fn scroll_by(&mut self, key: &NodeKey, dx: f32, dy: f32) -> ScrollOffset {
@@ -103,10 +186,15 @@ impl UiStore {
     }
 
     pub fn set_caret(&mut self, key: &NodeKey, caret: usize, anchor: usize) {
-        self.text.insert(key.clone(), TextCursor { caret, anchor });
+        let cursor = TextCursor { caret, anchor };
+        let moved = self.text.insert(key.clone(), cursor) != Some(cursor);
+        if moved && self.typed_in.as_ref() == Some(key) {
+            self.typed_in = None;
+        }
     }
 
-    /// Forgets everything about nodes that are no longer in the tree and returns how many entries went.
+    /// Forgets everything about nodes that are no longer in the tree, and the carets of nodes that hold no text any more
+    /// (a number that was typed over and shows as a value again), and returns how many entries went.
     pub fn retain_existing(&mut self, root: &Node) -> usize {
         let tracked: Vec<&NodeKey> = self
             .scroll
@@ -124,12 +212,16 @@ impl UiStore {
         distinct.sort_unstable();
         distinct.dedup();
         let mut alive: FxHashSet<NodeKey> = FxHashSet::default();
+        let mut with_text: FxHashSet<NodeKey> = FxHashSet::default();
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             // Few keys against every node of every view: lengths first, which mostly settles it.
             let length = node.key.len();
             if tracked.iter().any(|key| key.len() == length && **key == node.key) {
                 alive.insert(node.key.clone());
+                if matches!(node.state.value, Some(Value::Text(_))) {
+                    with_text.insert(node.key.clone());
+                }
                 // All of them are there: the rest of the tree has nothing to say.
                 if alive.len() == distinct.len() {
                     break;
@@ -140,7 +232,7 @@ impl UiStore {
         }
         let before = self.entry_count();
         self.scroll.retain(|key, _| alive.contains(key));
-        self.text.retain(|key, _| alive.contains(key));
+        self.text.retain(|key, _| with_text.contains(key));
         self.focus = self.focus.take().filter(|key| alive.contains(key));
         self.hover = self.hover.take().filter(|key| alive.contains(key));
         self.pressed = self.pressed.take().filter(|key| alive.contains(key));
@@ -173,7 +265,9 @@ mod tests {
     use super::*;
 
     fn tree() -> Node {
-        Node::container("root").with_children([Node::container("list"), Node::container("input")])
+        let mut input = Node::container("input");
+        input.state.value = Some(Value::Text("text".to_owned()));
+        Node::container("root").with_children([Node::container("list"), input])
     }
 
     #[test]
@@ -192,9 +286,14 @@ mod tests {
         store.scroll_by(&NodeKey::new("gone"), 0.0, 1.0);
         store.set_caret(&NodeKey::new("input"), 3, 1);
         store.set_caret(&NodeKey::new("also_gone"), 0, 0);
+        store.set_caret(&NodeKey::new("list"), 2, 2);
         store.focus = Some(NodeKey::new("gone"));
         store.hover = Some(NodeKey::new("list"));
-        assert_eq!(store.retain_existing(&tree()), 3);
+        assert_eq!(
+            store.retain_existing(&tree()),
+            4,
+            "a list holds no text, so no caret either"
+        );
         assert_eq!(store.scroll.keys().map(NodeKey::as_str).collect::<Vec<_>>(), ["list"]);
         assert_eq!(store.text[&NodeKey::new("input")], TextCursor { caret: 3, anchor: 1 });
         assert_eq!((store.focus.is_none(), store.hover.is_some()), (true, true));

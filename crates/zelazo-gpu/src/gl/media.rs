@@ -129,7 +129,7 @@ impl GlMedia {
     ) -> Option<u32> {
         self.last_place = None;
         let origin = pixels;
-        let level = level_of((kind, sampling), drawn, origin);
+        let level = level_of((kind, sampling), drawn, origin, self.max_side);
         let found = self.entries.iter().position(|entry| {
             (entry.kind, entry.source.as_str(), entry.sampling, entry.level) == (kind, source, sampling, level)
         });
@@ -140,7 +140,7 @@ impl GlMedia {
             entry.used = self.frame;
             return u32::try_from(index).ok();
         }
-        let (_, pixels) = leveled(&mut self.levels, (kind, source, sampling), drawn, origin);
+        let (_, pixels) = leveled(&mut self.levels, (kind, source, sampling), drawn, origin, self.max_side);
         let pixels = &pixels;
         if kind == MediaKind::Image
             && sampling == Sampling::Linear

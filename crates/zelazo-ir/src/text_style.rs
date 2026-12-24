@@ -24,6 +24,26 @@ pub enum WritingDirection {
     Rtl,
 }
 
+/// Whether `text` has letters of a script written right to left, or a mark that turns the direction: only then can a
+/// text stand on its line in another order than its characters.
+pub fn has_right_to_left(text: &str) -> bool {
+    !text.is_ascii()
+        && text.chars().any(|character| {
+            matches!(
+                character,
+                '\u{590}'..='\u{8ff}'
+                    | '\u{200f}'
+                    | '\u{202b}'
+                    | '\u{202e}'
+                    | '\u{2067}'
+                    | '\u{fb1d}'..='\u{fdff}'
+                    | '\u{fe70}'..='\u{feff}'
+                    | '\u{10800}'..='\u{10fff}'
+                    | '\u{1e800}'..='\u{1efff}'
+            )
+        })
+}
+
 /// What happens to text wider than its box.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -136,7 +156,7 @@ impl TextSpan {
 
 /// Lines across a text node's text in its color, as CSS `text-decoration-line`: the underline at the font's underline
 /// position, the line-through two thirds of the ascent down from the top of the text (as Chrome, not at the `OS/2`
-/// strikeout), both as thick as the font's underline, each over the width of every line.
+/// strikeout), both as thick as the font's underline, each over the width of every line. `underline_at` underlines one character instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TextDecoration {
@@ -144,31 +164,44 @@ pub struct TextDecoration {
     pub underline: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub line_through: bool,
+    /// The byte of the text at which the one underlined character starts: the access key in a label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline_at: Option<u32>,
 }
 
 impl TextDecoration {
     pub const NONE: Self = Self {
         underline: false,
         line_through: false,
+        underline_at: None,
     };
     pub const UNDERLINE: Self = Self {
         underline: true,
-        line_through: false,
+        ..Self::NONE
     };
     pub const LINE_THROUGH: Self = Self {
-        underline: false,
         line_through: true,
+        ..Self::NONE
     };
 
-    #[expect(
-        clippy::trivially_copy_pass_by_ref,
-        reason = "serde's skip_serializing_if hands over a reference"
-    )]
+    /// A line under the character that starts at the byte `at`.
+    pub fn under_character(at: usize) -> Self {
+        Self {
+            underline_at: u32::try_from(at).ok(),
+            ..Self::NONE
+        }
+    }
+
     pub fn is_none(&self) -> bool {
         *self == Self::NONE
     }
 
-    pub const fn bits(self) -> u8 {
-        self.underline as u8 | (self.line_through as u8) << 1
+    /// A number that tells every decoration apart.
+    pub const fn bits(self) -> u64 {
+        let lines = self.underline as u64 | (self.line_through as u64) << 1;
+        match self.underline_at {
+            Some(at) => lines | (at as u64 + 1) << 2,
+            None => lines,
+        }
     }
 }

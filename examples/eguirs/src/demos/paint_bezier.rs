@@ -1,4 +1,4 @@
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{Cursor, Polyline, tokens::color};
 use zelazo_widgets::{button, checkbox, column, label, radio_group, row_wrap};
 
@@ -8,6 +8,8 @@ const WIDTH: f32 = 440.0;
 const HEIGHT: f32 = 300.0;
 const SEGMENTS: usize = 60;
 const HANDLE: f32 = 7.0;
+/// How far an arrow key moves a point.
+const KEY_STEP: f32 = 8.0;
 const CURVE_WIDTH: f32 = 3.0;
 const AUX_WIDTH: f32 = 1.0;
 const DEGREES: [&str; 2] = ["Quadratic", "Cubic"];
@@ -128,6 +130,16 @@ impl State {
                         index,
                         dx: drag.dx,
                         dy: drag.dy,
+                    })
+                    .on_key(move |key, _| {
+                        let (dx, dy) = match key {
+                            Key::Left => (-KEY_STEP, 0.0),
+                            Key::Right => (KEY_STEP, 0.0),
+                            Key::Up => (0.0, -KEY_STEP),
+                            Key::Down => (0.0, KEY_STEP),
+                            _ => return None,
+                        };
+                        Some(Msg::Move { index, dx, dy })
                     }),
             );
         }
@@ -136,7 +148,10 @@ impl State {
             "bezier",
             Space::Sm,
             [
-                label("pb-note", "Drag the red points to change the curve."),
+                label(
+                    "pb-note",
+                    "Drag the red points, or move them by the arrows, to change the curve.",
+                ),
                 row_wrap(
                     cx,
                     "pb-options",

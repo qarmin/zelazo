@@ -10,6 +10,7 @@ use zelazo_theme::{Theme, ThemeChoice};
 use zelazo_video::Videos;
 
 use crate::{
+    cause::Reason,
     error::HarnessError,
     harness::{Harness, HarnessCore},
     input::KeyOutcome,
@@ -45,7 +46,7 @@ impl<A: App> Harness<A> {
     }
 
     pub fn with_runtime(mut runtime: Runtime<A>) -> Self {
-        runtime.check_kept_views(true);
+        runtime.check_views(true);
         Self {
             core: HarnessCore::with_driven(Box::new(runtime)),
             typed: PhantomData,
@@ -74,7 +75,7 @@ impl<A: App> Harness<A> {
 
     /// The runtime to change; the frame is built again, as anything may have changed.
     pub fn runtime_mut(&mut self) -> &mut Runtime<A> {
-        self.core.dirty = true;
+        self.core.dirty.add(Reason::View);
         self.runtime_unmarked()
     }
 
@@ -101,6 +102,12 @@ impl<A: App> Harness<A> {
     /// the frame clean like [`Harness::take_title`].
     pub fn take_window_requests(&mut self) -> Vec<zelazo_app::WindowRequest> {
         self.runtime_unmarked().take_window_requests()
+    }
+
+    /// Tells the application where its window is (see [`Runtime::set_window_placement`]); leaves the frame clean like
+    /// [`Harness::take_title`].
+    pub fn set_window_placement(&mut self, placement: zelazo_app::WindowPlacement) {
+        self.runtime_unmarked().set_window_placement(placement);
     }
 
     fn runtime_unmarked(&mut self) -> &mut Runtime<A> {
@@ -198,11 +205,6 @@ impl<A: App> Harness<A> {
         typed_option::<A>(self.core.click_with(selector, modifiers))
     }
 
-    /// See [`crate::HarnessCore::release_at`].
-    pub fn release_at(&mut self, selector: impl Into<Selector>, clicks: u8) -> Result<Option<A::Msg>, HarnessError> {
-        typed_option::<A>(self.core.release_at(selector, clicks))
-    }
-
     /// See [`crate::HarnessCore::click_times`].
     pub fn click_times(&mut self, selector: impl Into<Selector>, clicks: u8) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.click_times(selector, clicks))
@@ -246,6 +248,25 @@ impl<A: App> Harness<A> {
     /// See [`crate::HarnessCore::middle_click`].
     pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.middle_click(selector))
+    }
+
+    /// See [`crate::HarnessCore::button_down`].
+    pub fn button_down(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+        modifiers: Modifiers,
+    ) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.button_down(selector, button, modifiers))
+    }
+
+    /// See [`crate::HarnessCore::button_up`].
+    pub fn button_up(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+    ) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.button_up(selector, button))
     }
 
     /// See [`crate::HarnessCore::nav_click`].

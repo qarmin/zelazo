@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use zelazo_app::{DispatchError, OverrideError};
 use zelazo_ir::NodeKey;
-use zelazo_raster_cpu::RenderError;
+use zelazo_raster_cpu::{RenderError, SavedSceneError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum HarnessError {
@@ -24,10 +24,14 @@ pub enum HarnessError {
     Override(#[from] OverrideError),
     #[error(transparent)]
     Render(#[from] RenderError),
+    #[error(transparent)]
+    Scene(#[from] SavedSceneError),
     #[error("cannot write {path}: {reason}")]
     Write { path: PathBuf, reason: String },
     #[error("cannot encode JSON: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("no kept frame {number}; kept: {}", if kept.is_empty() { "none".to_owned() } else { kept.iter().map(usize::to_string).collect::<Vec<_>>().join(", ") })]
+    NoKeptFrame { number: usize, kept: Vec<usize> },
     #[error("the application sent a message that is not its {0}")]
     ForeignMessage(&'static str),
 }

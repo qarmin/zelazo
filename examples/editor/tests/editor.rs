@@ -58,7 +58,7 @@ fn ctrl_x_and_ctrl_v_move_text_through_the_clipboard_and_a_replay_pastes_the_sam
     assert_eq!(h.app().editor.text(), "alpha ");
     h.press_key(Key::Home, Modifiers::NONE).unwrap();
     h.press_key(Key::Char('v'), Modifiers::CTRL).unwrap();
-    h.press_key(Key::Char('v'), Modifiers::CTRL).unwrap();
+    h.press_key(Key::Insert, Modifiers::SHIFT).unwrap();
     assert_eq!(h.app().editor.text(), "betabetaalpha ");
     let replayed = zelazo_app::Runtime::replay(Notes::default(), h.runtime().log());
     assert_eq!(
@@ -168,4 +168,136 @@ fn the_editor_binary_speaks_the_protocol_on_stdio() {
     assert_eq!(shot.pointer("/result/mime"), Some(&json!("image/png")));
     drop(child.stdin.take());
     assert!(child.wait().expect("wait").success());
+}
+
+#[test]
+fn ctrl_f_finds_as_it_is_typed_and_escape_gives_the_keyboard_back() {
+    let mut h = Harness::new(Notes::with_text("one two\nTwo three\ntwofold")).size(760, 520);
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('f'), Modifiers::CTRL).unwrap();
+    for letter in ['t', 'w', 'o'] {
+        h.key(Key::Char(letter)).unwrap();
+    }
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("1 of 3"));
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("2 of 3"));
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::NONE
+    };
+    h.press_key(Key::Enter, shift).unwrap();
+    h.press_key(Key::Enter, shift).unwrap();
+    assert_eq!(
+        h.app().editor.selections().primary().range(),
+        18..21,
+        "round to the last"
+    );
+    h.click("find-bar-case").unwrap();
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("2 of 2"));
+    h.click("find-bar-word").unwrap();
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("1 of 1"));
+    h.assert_clean();
+    h.key(Key::Escape).unwrap();
+    h.rect("find-bar").unwrap_err();
+    h.key(Key::Char('2')).unwrap();
+    assert_eq!(
+        h.app().editor.text(),
+        "one 2\nTwo three\ntwofold",
+        "typing replaces the match"
+    );
+}
+
+#[test]
+fn everything_is_replaced_from_the_bar_in_one_step() {
+    let mut h = Harness::new(Notes::with_text("tab, Tab, tabs")).size(760, 520);
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('h'), Modifiers::CTRL).unwrap();
+    h.type_text("find-bar-text", "tab").unwrap();
+    h.type_text("find-bar-replacement", "space").unwrap();
+    h.click("find-bar-replace-all").unwrap();
+    assert_eq!(h.app().editor.text(), "space, space, spaces");
+    assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("No matches"));
+    h.click("undo").unwrap();
+    assert_eq!(h.app().editor.text(), "tab, Tab, tabs");
+    h.assert_clean();
+}
+
+#[test]
+fn a_word_of_the_text_completes_the_one_being_typed() {
+    let mut h = Harness::new(Notes::with_text("let shoulder = 1;\nlet short = ")).size(800, 500);
+    h.click(EDITOR_KEY).unwrap();
+    h.press_key(Key::End, Modifiers::CTRL).unwrap();
+    h.type_text(EDITOR_KEY, "shou").unwrap();
+    h.assert_clean();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().editor.text(), "let shoulder = 1;\nlet short = shoulder");
+}
+
+#[test]
+fn ctrl_f_takes_the_focus_back_to_a_bar_that_is_open_already() {
+    let mut h = harness();
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('f'), Modifiers::CTRL).unwrap();
+    h.key(Key::Char('a')).unwrap();
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('f'), Modifiers::CTRL).unwrap();
+    h.key(Key::Char('b')).unwrap();
+    assert_eq!(
+        h.app().find.query.text,
+        "b",
+        "typed over the old text, which is selected"
+    );
+}
+
+#[test]
+fn enter_in_the_field_of_the_new_text_replaces_one_match() {
+    let mut h = Harness::new(Notes::with_text("two two two")).size(760, 520);
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::Char('h'), Modifiers::CTRL).unwrap();
+    h.type_text("find-bar-text", "two").unwrap();
+    h.type_text("find-bar-replacement", "2").unwrap();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().editor.text(), "2 two two");
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().editor.text(), "2 2 two");
+    h.key(Key::Char('!')).unwrap();
+    assert_eq!(h.app().find.replacement, "2!", "the focus stays in the field");
+}
+
+#[test]
+fn closing_the_window_asks_before_the_text_is_lost() {
+    let mut h = harness();
+    assert!(h.runtime_mut().ask_to_close(), "there is nothing to lose");
+    h.type_text(EDITOR_KEY, "alpha").unwrap();
+    assert!(!h.runtime_mut().ask_to_close());
+    assert!(h.tree().unwrap().diagnostics.is_empty());
+    h.press_key(Key::Escape, Modifiers::NONE).unwrap();
+    assert!(!h.app().asks_to_discard);
+    assert!(!h.runtime_mut().ask_to_close());
+    h.press_key(Key::Enter, Modifiers::NONE).unwrap();
+    assert!(!h.app().asks_to_discard, "Enter on the focused Cancel keeps the text");
+    assert!(!h.take_quit());
+    assert!(!h.runtime_mut().ask_to_close());
+    h.click("discard-buttons-discard").unwrap();
+    assert!(h.take_quit());
+}
+
+#[test]
+fn with_the_menu_open_tab_goes_into_it_and_escape_closes_it_instead_of_reaching_the_text() {
+    for modifiers in [Modifiers::NONE, Modifiers::SHIFT] {
+        let mut h = harness();
+        h.type_text(EDITOR_KEY, "alpha").unwrap();
+        h.context_click(EDITOR_KEY).unwrap();
+        h.press_key(Key::Tab, modifiers).unwrap();
+        assert_eq!(h.app().editor.text(), "alpha");
+        let focus = h.runtime().ui().focus.clone().unwrap();
+        assert!(focus.as_str().starts_with("text-menu-item-"), "{focus}");
+        h.key(Key::Escape).unwrap();
+        assert!(h.runtime().node().find(&"text-menu".into()).is_none());
+        let focus = h.runtime().ui().focus.clone().unwrap();
+        assert_eq!(focus.as_str(), EDITOR_KEY);
+        h.context_click(EDITOR_KEY).unwrap();
+        h.key(Key::Escape).unwrap();
+        assert!(h.runtime().node().find(&"text-menu".into()).is_none());
+    }
 }

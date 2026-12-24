@@ -153,16 +153,19 @@ impl Node {
             layout,
             style,
             cursor,
-            forward_focus,
-            keeps_focus,
+            ties,
+            focusing,
             hold_ms,
             placement,
             overhangs,
             destructive,
             input_mode,
+            max_chars,
+            access_key,
             capitalize,
             pan,
             reveal_focus,
+            view_margin,
             children,
         } = self;
         *key == other.key
@@ -176,16 +179,19 @@ impl Node {
             && *listens == other.listens
             && *layer == other.layer
             && *cursor == other.cursor
-            && *forward_focus == other.forward_focus
-            && *keeps_focus == other.keeps_focus
+            && *ties == other.ties
+            && *focusing == other.focusing
             && *hold_ms == other.hold_ms
             && *placement == other.placement
             && *overhangs == other.overhangs
             && *destructive == other.destructive
             && *input_mode == other.input_mode
+            && *max_chars == other.max_chars
+            && *access_key == other.access_key
             && *capitalize == other.capitalize
             && *pan == other.pan
             && *reveal_focus == other.reveal_focus
+            && *view_margin == other.view_margin
             && *description == other.description
     }
 }
@@ -352,7 +358,10 @@ mod tests {
             }),
             base.clone().cursor(crate::Cursor::Pointer),
             Node {
-                forward_focus: Some("other".into()),
+                ties: Some(Box::new(crate::Ties {
+                    forward_focus: Some("other".into()),
+                    owner: None,
+                })),
                 ..base.clone()
             },
         ];

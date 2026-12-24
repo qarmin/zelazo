@@ -1,3 +1,4 @@
+use zelazo_app::Key;
 use zelazo_example_eguirs::{EguiRs, Msg, demos::Demo};
 use zelazo_test::{Harness, Selector};
 use zelazo_theme::{Builtin, Theme};
@@ -65,6 +66,19 @@ fn a_window_follows_its_title_bar_when_dragged() {
         (after.x - before.x - 120.0).abs() < 2.0 && (after.y - before.y - 60.0).abs() < 2.0,
         "{before:?} -> {after:?}"
     );
+    h.assert_clean();
+}
+
+#[test]
+fn a_window_dragged_half_out_of_its_area_is_cut_at_the_edge_without_a_warning() {
+    let mut h = harness(Builtin::Dark);
+    let area = h.rect("windows").unwrap();
+    let title = h.rect("windows-widget-gallery-title").unwrap();
+    let (x, y) = (title.x + 40.0, title.y + title.height / 2.0);
+    h.drag(Selector::Point(x, y), Selector::Point(area.right() - 20.0, y))
+        .unwrap();
+    let window = h.rect("windows-widget-gallery").unwrap();
+    assert!(window.right() > area.right() + 50.0, "{window:?} in {area:?}");
     h.assert_clean();
 }
 
@@ -144,6 +158,22 @@ fn dragging_an_item_moves_it_to_another_column() {
 }
 
 #[test]
+fn a_column_that_got_more_items_grows_with_them() {
+    let mut h = open_demo(Demo::DragAndDrop);
+    for _ in 0..3 {
+        let item = h.rect("dd-item-0-0").unwrap();
+        let target = h.rect("dd-item-1-0").unwrap();
+        h.drag(
+            Selector::Point(item.x + 10.0, item.y + 10.0),
+            Selector::Point(target.x + 10.0, target.y + 10.0),
+        )
+        .unwrap();
+    }
+    h.rect("dd-item-1-5").unwrap();
+    h.assert_clean();
+}
+
+#[test]
 fn dancing_strings_draw_and_color_on_request() {
     let mut h = open_demo(Demo::DancingStrings);
     h.rect("ds-0").unwrap();
@@ -171,6 +201,17 @@ fn undo_and_redo_walk_through_the_changes() {
     h.click("ur-undo").unwrap();
     h.click("ur-redo").unwrap();
     h.click("ur-redo").unwrap_err();
+}
+
+#[test]
+fn a_prompt_completes_commands_at_its_start_and_people_anywhere() {
+    let mut h = open_demo(Demo::Completion);
+    h.type_text("cp-prompt", "/he").unwrap();
+    h.key(Key::Tab).unwrap();
+    h.type_text("cp-prompt", "/cl @al").unwrap();
+    h.key(Key::Enter).unwrap();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.text("cp-sent").as_deref(), Some("Sent: /help /cl @Alan "));
 }
 
 #[test]
@@ -326,6 +367,12 @@ fn the_input_history_records_the_events_of_its_box() {
         format!("{tree:?}").contains("PointerDown"),
         "no pointer-down in the history"
     );
+    h.key(Key::Tab).unwrap();
+    assert_ne!(
+        h.runtime().ui().focus,
+        Some("ih-capture".into()),
+        "the keyboard gets out"
+    );
     h.click("ih-clear").unwrap();
     assert!(!format!("{:?}", h.tree().unwrap()).contains("PointerDown Primary"));
 }
@@ -339,7 +386,7 @@ fn the_window_options_change_their_own_window() {
     h.click("wo-closable").unwrap();
     h.rect("windows-window-options-close").unwrap_err();
     h.click("wo-resizable").unwrap();
-    h.rect("windows-window-options-resize-corner").unwrap_err();
+    h.rect("windows-window-options-resize-bottom-right").unwrap_err();
     h.click("wo-title-bar").unwrap();
     h.rect("windows-window-options-title").unwrap_err();
     h.assert_clean();
@@ -349,8 +396,9 @@ fn the_window_options_change_their_own_window() {
 fn a_window_is_resized_by_its_corner_and_folded_by_its_chevron() {
     let mut h = open_demo(Demo::Sliders);
     let before = h.rect("windows-sliders").unwrap();
-    let corner = h.rect("windows-sliders-resize-corner").unwrap();
+    let corner = h.rect("windows-sliders-resize-bottom-right").unwrap();
     let (x, y) = (corner.x + 4.0, corner.y + 4.0);
+    assert_eq!(h.cursor_at(x, y), zelazo_ir::Cursor::NwseResize);
     h.drag(Selector::Point(x, y), Selector::Point(x + 60.0, y - 40.0))
         .unwrap();
     let after = h.rect("windows-sliders").unwrap();
@@ -362,10 +410,74 @@ fn a_window_is_resized_by_its_corner_and_folded_by_its_chevron() {
 }
 
 #[test]
+fn the_top_left_corner_of_a_window_resizes_it_and_its_other_corner_stays() {
+    let mut h = open_demo(Demo::Sliders);
+    let title = h.rect("windows-sliders-title-text").unwrap();
+    let (x, y) = (title.x + 5.0, title.y + 5.0);
+    h.drag(Selector::Point(x, y), Selector::Point(x + 80.0, y + 40.0))
+        .unwrap();
+    let before = h.rect("windows-sliders").unwrap();
+    let (x, y) = (before.x + 2.0, before.y + 2.0);
+    assert_eq!(h.cursor_at(x, y), zelazo_ir::Cursor::NwseResize);
+    h.drag(Selector::Point(x, y), Selector::Point(x - 40.0, y + 25.0))
+        .unwrap();
+    let after = h.rect("windows-sliders").unwrap();
+    assert_eq!((after.x, after.y), (before.x - 40.0, before.y + 25.0));
+    assert!((after.right() - before.right()).abs() < 1.0, "{before:?} {after:?}");
+    assert!((after.bottom() - before.bottom()).abs() < 1.0, "{before:?} {after:?}");
+    h.assert_clean();
+}
+
+#[test]
+fn an_anchored_window_stays_at_its_corner_when_the_app_window_changes_its_size() {
+    let mut h = open_demo(Demo::WindowOptions);
+    h.click("wo-corner-3").unwrap();
+    let gaps = |h: &mut Harness<_>| {
+        let (area, window) = (h.rect("windows").unwrap(), h.rect("windows-window-options").unwrap());
+        (area.right() - window.right(), area.bottom() - window.bottom())
+    };
+    assert_eq!(gaps(&mut h), (12.0, 12.0));
+    let before = h.rect("windows-window-options").unwrap();
+    h.resize(1100, 700);
+    assert_eq!(gaps(&mut h), (12.0, 12.0));
+    assert_ne!(h.rect("windows-window-options").unwrap(), before);
+    for held in ["resize-right", "resize-bottom", "resize-bottom-right"] {
+        h.rect(format!("windows-window-options-{held}").as_str()).unwrap_err();
+    }
+    h.click("wo-anchored").unwrap();
+    h.rect("windows-window-options-resize-right").unwrap();
+    h.assert_clean();
+}
+
+#[test]
+fn a_raised_window_keeps_the_scroll_of_its_content() {
+    let mut h = open_demo(Demo::WidgetGallery);
+    let corner = h.rect("windows-widget-gallery-resize-bottom-right").unwrap();
+    let (x, y) = (corner.x + 4.0, corner.y + 4.0);
+    h.drag(Selector::Point(x, y), Selector::Point(x, y - 200.0)).unwrap();
+    h.scroll("windows-widget-gallery-body", 0.0, 60.0).unwrap();
+    let scrolled = |h: &Harness<EguiRs>| {
+        h.runtime()
+            .ui()
+            .scroll
+            .get(&"windows-widget-gallery-body".into())
+            .copied()
+    };
+    let before = scrolled(&h).unwrap();
+    assert_eq!(before.y, 60.0);
+    h.send(Msg::Windows(zelazo_widgets::WindowInput::Raise("sliders".to_owned())));
+    h.send(Msg::Windows(zelazo_widgets::WindowInput::Raise(
+        "widget-gallery".to_owned(),
+    )));
+    h.tree().unwrap();
+    assert_eq!(scrolled(&h), Some(before));
+}
+
+#[test]
 fn the_text_of_the_resize_demo_reflows_with_the_window() {
     let mut h = open_demo(Demo::WindowResize);
     let before = h.rect("wr-wrapped").unwrap();
-    let corner = h.rect("windows-window-resize-resize-corner").unwrap();
+    let corner = h.rect("windows-window-resize-resize-bottom-right").unwrap();
     let (x, y) = (corner.x + 4.0, corner.y + 4.0);
     h.drag(Selector::Point(x, y), Selector::Point(x + 120.0, y)).unwrap();
     let after = h.rect("wr-wrapped").unwrap();
@@ -378,7 +490,7 @@ fn the_text_of_the_resize_demo_reflows_with_the_window() {
 #[test]
 fn a_narrow_window_wraps_its_buttons_instead_of_pushing_them_out() {
     let mut h = open_demo(Demo::ClipboardTest);
-    let corner = h.rect("windows-clipboard-test-resize-corner").unwrap();
+    let corner = h.rect("windows-clipboard-test-resize-bottom-right").unwrap();
     let (x, y) = (corner.x + 4.0, corner.y + 4.0);
     h.drag(Selector::Point(x, y), Selector::Point(x - 230.0, y)).unwrap();
     h.assert_clean();
@@ -442,4 +554,41 @@ fn hovering_a_text_area_or_an_editor_changes_nothing_and_a_field_changes_only_it
             .collect::<Vec<_>>()
     };
     assert_eq!(fill(&before), fill(&after), "but not its fill");
+}
+
+#[test]
+fn every_tab_stop_of_every_demo_hears_the_keyboard() {
+    let mut deaf = std::collections::BTreeSet::new();
+    for demo in Demo::ALL {
+        let mut h = harness(Builtin::Dark);
+        if !h.app().is_open(demo) {
+            h.send(Msg::Toggle(demo));
+        }
+        let tree = h.tree().unwrap();
+        deaf.extend(
+            tree.deaf_tab_stops()
+                .into_iter()
+                .map(|node| format!("{} {:?}", node.key, node.listens)),
+        );
+    }
+    assert!(deaf.is_empty(), "{deaf:#?}");
+}
+
+#[test]
+fn the_misc_text_turns_and_its_box_follows_the_corner() {
+    let mut h = open_demo(Demo::Misc);
+    for section in ["layout", "rotation", "icons", "resize"] {
+        h.click(format!("misc-sec-{section}-header").as_str()).unwrap();
+        h.assert_clean();
+    }
+    h.focus("misc-rotation-angle").unwrap();
+    h.key(Key::End).unwrap();
+    assert_eq!(h.text("misc-rotation-value").as_deref(), Some("360\u{b0}"));
+    let before = h.rect("misc-resize").unwrap();
+    h.focus("misc-resize-grip").unwrap();
+    h.key(Key::Down).unwrap();
+    h.key(Key::Left).unwrap();
+    let after = h.rect("misc-resize").unwrap();
+    assert_eq!((after.width, after.height), (before.width - 10.0, before.height + 10.0));
+    h.assert_clean();
 }

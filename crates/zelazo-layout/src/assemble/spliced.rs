@@ -54,6 +54,7 @@ pub(super) fn place_spliced(
     }
     placed.scrolling = Arc::new(scrolling(nodes));
     drop(placed.quality.found.split_off(&at));
+    drop(placed.quality.starting.split_off(&at));
     placed.quality.reaches.clear();
     let tail = at..flat.len();
     let mut recheck = touched.recheck;

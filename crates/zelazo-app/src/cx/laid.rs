@@ -6,9 +6,10 @@ use std::{
     },
 };
 
-use zelazo_ir::{NodeKey, Size};
+use zelazo_ir::{NodeKey, Room, Size};
 
 use super::ViewCx;
+use crate::Element;
 
 /// What the last layout said about the nodes a view may ask of `ViewCx`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -45,6 +46,14 @@ fn changed<'a>(
 }
 
 impl Laid {
+    /// The same sizes, of which nothing is read yet.
+    pub(super) fn unread(&self) -> Self {
+        Self {
+            sizes: Arc::clone(&self.sizes),
+            ..Self::default()
+        }
+    }
+
     fn read_changed<'a>(&'a self, sizes: &'a LaidSizes) -> impl Iterator<Item = &'a NodeKey> {
         let boxes = self
             .box_read
@@ -89,7 +98,7 @@ impl ViewCx {
     pub fn viewport(&self, key: &str) -> Option<Size<f32>> {
         self.laid.box_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.laid.sizes.boxes.get(&NodeKey::new(key)).copied()
+        self.laid.sizes.boxes.get(&self.key(key)).copied()
     }
 
     /// How large the content of the scrolling node with this key was in the last layout: its box and what scrolls
@@ -98,7 +107,7 @@ impl ViewCx {
     pub fn content(&self, key: &str) -> Option<Size<f32>> {
         self.laid.content_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.laid.sizes.contents.get(&NodeKey::new(key)).copied()
+        self.laid.sizes.contents.get(&self.key(key)).copied()
     }
 
     /// How large the node with this key was in the last layout, whatever node it is; `None` before the first layout
@@ -108,7 +117,7 @@ impl ViewCx {
     pub fn size(&self, key: &str) -> Option<Size<f32>> {
         self.laid.box_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let key = NodeKey::new(key);
+        let key = self.key(key);
         let size = self.laid.sizes.boxes.get(&key).copied();
         self.measured
             .lock()
@@ -116,6 +125,16 @@ impl ViewCx {
             .asked
             .insert(key);
         size
+    }
+
+    /// How large `element` would be in `room`, its margins included, before it is put anywhere: whether a row of
+    /// buttons fits, the least width of a pane. `None` without a text engine (a bare `Runtime` in a unit test).
+    ///
+    /// The element is laid out apart from the view and from nothing, so a view that asks about a large subtree pays for
+    /// its layout in every build. Its texts have the type of the theme where neither they nor a box inside the
+    /// element names another: a typography given by a parent outside of it is not known here.
+    pub fn measure<Msg>(&self, element: &Element<Msg>, room: Room) -> Option<Size<f32>> {
+        self.text_metrics.as_ref()?.tree_size(&element.node, &self.theme, room)
     }
 }
 

@@ -1,9 +1,9 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 use zelazo_app::{Element, Key, ScrollOffset, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
-    Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Role, Size,
+    Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Role, Size, Token, WritingDirection,
     tokens::{color, radius, typography},
 };
 use zelazo_text_core::{Editor, Position as TextPosition};
@@ -15,12 +15,14 @@ use crate::{
     style::boxed,
 };
 
+mod colors;
 mod columns;
 mod lines;
 mod long;
+mod selected;
 mod wrap;
 
-use columns::{Columns, column_x, expand_tabs, place, text_position};
+use columns::{Columns, expand_tabs, is_on_text, place, row_width, shown_whole, text_position};
 use long::LONG_LINE;
 use wrap::{Rows, row_step};
 
@@ -64,7 +66,13 @@ pub struct CodeEditor<'a> {
     wrap: bool,
     tab_width: usize,
     indent: Indent,
+    matches: Arc<[Range<usize>]>,
+    comment_mark: Option<&'a str>,
+    colors: Option<Colors<'a>>,
 }
+
+/// The colored parts of a line, from its number and its text.
+type Colors<'a> = Box<dyn Fn(usize, &str) -> Vec<(Range<usize>, Token)> + 'a>;
 
 /// What the Tab key puts in at the caret.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -93,13 +101,16 @@ pub fn code_editor<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, ed
         wrap: false,
         tab_width: DEFAULT_TAB_WIDTH,
         indent: Indent::Spaces,
+        matches: Arc::default(),
+        comment_mark: None,
+        colors: None,
     }
 }
 
 /// Where the columns of the built lines are, by line number; a line is missing when the runtime has no text engine.
 type LineOffsets = BTreeMap<usize, Columns>;
 
-impl CodeEditor<'_> {
+impl<'a> CodeEditor<'a> {
     /// A fixed height in pixels, border included, instead of filling the parent.
     #[must_use]
     pub fn height(mut self, height: f32) -> Self {
@@ -158,6 +169,31 @@ impl CodeEditor<'_> {
         self
     }
 
+    /// Marks these places of the text, in order: what [`Editor::find`] found. The selected one looks selected.
+    #[must_use]
+    pub fn matches(mut self, matches: Arc<[Range<usize>]>) -> Self {
+        self.matches = matches;
+        self
+    }
+
+    /// What starts a comment to the end of the line, such as `//`: Ctrl+/ then puts it before the selected lines or
+    /// takes it away.
+    #[must_use]
+    pub fn comment_mark(mut self, mark: &'a str) -> Self {
+        self.comment_mark = Some(mark);
+        self
+    }
+
+    /// Colors parts of the text, for a syntax: `colors` gets the number and the text of each line that is built and
+    /// answers with byte ranges of it, in order, and the color of each. The text between keeps its color. It runs for
+    /// the lines in view on every build of the view, so a lexer that must see the text from its start keeps what it
+    /// found by `Editor::revision`.
+    #[must_use]
+    pub fn colors(mut self, colors: impl Fn(usize, &str) -> Vec<(Range<usize>, Token)> + 'a) -> Self {
+        self.colors = Some(Box::new(colors));
+        self
+    }
+
     /// What the Tab key inserts at the caret, in the shown columns of its line.
     fn indent_text(&self) -> String {
         match self.indent {
@@ -169,6 +205,26 @@ impl CodeEditor<'_> {
                 let column = boundaries.get(caret.column).copied().unwrap_or(0);
                 " ".repeat(self.tab_width - column % self.tab_width)
             }
+        }
+    }
+
+    /// What a key does to the lines of the text here, where that depends on how the editor is set up.
+    fn line_key(&self) -> impl Fn(Key, zelazo_app::Modifiers) -> Option<EditorInput> + Send + Sync + 'static {
+        let several = self.editor.selects_lines();
+        let (indent, width) = (self.indent_text(), self.tab_width);
+        let unit = match self.indent {
+            Indent::Tab => "\t".to_owned(),
+            Indent::Spaces => " ".repeat(width),
+        };
+        let mark = self.comment_mark.map(str::to_owned);
+        move |key, modifiers| match key {
+            // Else no key would lead out of an editor with selected lines. Without them Escape is the dialog's around it.
+            Key::Escape if several => Some(EditorInput::Key(key, modifiers)),
+            Key::Tab if several && modifiers.shift => Some(EditorInput::UnindentLines(width)),
+            Key::Tab if several => Some(EditorInput::IndentLines(unit.clone())),
+            Key::Tab if !modifiers.shift => Some(EditorInput::Text(indent.clone())),
+            Key::Char('/') if modifiers.ctrl => mark.clone().map(EditorInput::ToggleComment),
+            _ => None,
         }
     }
 
@@ -286,7 +342,7 @@ impl CodeEditor<'_> {
     fn content_width(&self, lines: &[(usize, String)], offsets: &LineOffsets) -> f32 {
         let longest = lines
             .iter()
-            .map(|(line, text)| column_x(offsets.get(line), self.buffer_chars(*line, text)))
+            .map(|(line, text)| row_width(offsets.get(line), 0, self.buffer_chars(*line, text)))
             .fold(0.0, f32::max);
         let text_width = longest + MARGIN_COLUMNS * CODE_CHAR_WIDTH;
         let shown = self.scroll.x as f32 + self.width.unwrap_or(0.0) - 2.0 * BORDER - self.text_left();
@@ -296,7 +352,32 @@ impl CodeEditor<'_> {
     /// `on_input` turns what the user did into the application's message; keys the editor does not take are not sent
     /// and keep their usual job.
     pub fn build<Msg: Clone + 'static>(
+        self,
+        on_input: impl Fn(EditorInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        self.build_with_popup(None, on_input)
+    }
+
+    /// [`Self::build`] with an element hung on the caret, such as the list of [`with_completion`](crate::with_completion);
+    /// it is left out while the field shows no caret.
+    pub fn build_with_popup<Msg: Clone + 'static>(
+        self,
+        popup: Option<Element<Msg>>,
+        on_input: impl Fn(EditorInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        if self.cx.direction() == WritingDirection::Ltr {
+            return self.build_from_left(popup, on_input);
+        }
+        // Code runs from the left also in a window that runs from the right.
+        let editor: CodeEditor<'_> = self;
+        editor.cx.directed(WritingDirection::Ltr, |cx| {
+            CodeEditor { cx, ..editor }.build_from_left(popup, on_input)
+        })
+    }
+
+    fn build_from_left<Msg: Clone + 'static>(
         mut self,
+        mut popup: Option<Element<Msg>>,
         on_input: impl Fn(EditorInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
         let rows = self.rows();
@@ -331,7 +412,7 @@ impl CodeEditor<'_> {
         };
         let built: Vec<Element<Msg>> = shown
             .iter()
-            .map(|(line, text)| self.line(&block, &rows, *line, text, offsets.get(line)))
+            .map(|(line, text)| self.line(&block, &rows, (*line, text), offsets.get(line), &mut popup))
             .collect();
         let content = Element::new(format!("{}-content", self.key), Role::Group)
             .layout(LayoutStyle {
@@ -360,7 +441,8 @@ impl CodeEditor<'_> {
             ..self.height.layout(CODE_ROW_HEIGHT)
         };
         let on_input = Arc::new(on_input);
-        let (on_key, on_text, on_down, on_drag) = (
+        let (on_key, on_text, on_down, on_drag, on_drop) = (
+            Arc::clone(&on_input),
             Arc::clone(&on_input),
             Arc::clone(&on_input),
             Arc::clone(&on_input),
@@ -371,7 +453,8 @@ impl CodeEditor<'_> {
         let drag_map = Arc::clone(&down_map);
         let key_map = Arc::clone(&down_map);
         let (caret, goal) = (self.caret, self.editor.row_goal());
-        let indent = self.indent_text();
+        let line_key = self.line_key();
+        let released = self.editor.is_released();
         let editor = Element::new(self.key, Role::TextArea)
             .named(self.name.clone())
             .state(zelazo_ir::State {
@@ -382,8 +465,11 @@ impl CodeEditor<'_> {
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
             .child(content)
             .on_key(move |key, modifiers| {
-                if key == Key::Tab && !modifiers.shift {
-                    return Some(on_key(EditorInput::Text(indent.clone())));
+                if released && key == Key::Tab {
+                    return None;
+                }
+                if let Some(input) = line_key(key, modifiers) {
+                    return Some(on_key(input));
                 }
                 if let Some((position, x)) = row_step((&key_map.0, &key_map.1), (caret, goal), key, modifiers) {
                     return Some(on_key(EditorInput::Row {
@@ -396,8 +482,13 @@ impl CodeEditor<'_> {
             })
             .on_text(move |text| on_text(EditorInput::Text(text.to_owned())))
             .on_pointer_down(move |press| {
-                let position = text_position(scroll, (&down_map.0, &down_map.1), left, (press.x, press.y));
+                let (map, point) = ((&down_map.0, &*down_map.1), (press.x, press.y));
+                let position = text_position(scroll, map, left, point);
                 on_down(match press.clicks {
+                    _ if press.long_press => EditorInput::LongPress {
+                        position,
+                        on_text: is_on_text(scroll, map, left, point),
+                    },
                     0 | 1 => EditorInput::Pointer {
                         position,
                         extend: press.modifiers.shift,
@@ -411,9 +502,11 @@ impl CodeEditor<'_> {
                     scroll,
                     (&drag_map.0, &drag_map.1),
                     left,
-                    (drag.x, drag.y),
+                    shown_whole(&drag),
                 )))
-            });
+            })
+            .on_drop(move |_| on_drop(EditorInput::DragDone))
+            .drag_scrolls_at_edges();
         match self.reveal {
             Some(request) => editor.scroll_to_point(request, self.scroll.x, self.scroll.y),
             None => editor,

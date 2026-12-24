@@ -1,5 +1,5 @@
 //! Files on the desktop's clipboard with the copy or cut mark file managers read (`x-special/gnome-copied-files`,
-//! `application/x-kde-cutselection`), which arboard cannot offer: on Wayland through the data control protocol, else
+//! `application/x-kde-cutselection`) and content in formats of the application's, which arboard cannot offer: on Wayland through the data control protocol, else
 //! through X11 (also `XWayland` under GNOME, whose compositor has no data control).
 
 use zelazo_app::{ClipboardData, ClipboardFiles};
@@ -12,7 +12,6 @@ pub(crate) use x11_drag::start as start_x11_drag;
 
 const WAYLAND_DISPLAY: &str = "WAYLAND_DISPLAY";
 const X11_DISPLAY: &str = "DISPLAY";
-const TEXT_MIME: &str = "text/plain;charset=utf-8";
 
 pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -42,12 +41,17 @@ impl FileClipboard {
 
     /// False when there is no desktop clipboard to hold files.
     pub(crate) fn set(&mut self, files: &ClipboardFiles) -> bool {
+        self.set_data(&offers(files))
+    }
+
+    /// False when there is no desktop clipboard to hold the formats.
+    pub(crate) fn set_data(&mut self, formats: &[ClipboardData]) -> bool {
         let done = match self.connected() {
-            Self::Wayland => wayland::set(files),
-            Self::X11 => x11::set(files),
+            Self::Wayland => wayland::set(formats),
+            Self::X11 => x11::set(formats),
             Self::Untried | Self::Absent => return false,
         };
-        done.inspect_err(|error| log::warn!("clipboard files: {error}")).is_ok()
+        done.inspect_err(|error| log::warn!("clipboard: {error}")).is_ok()
     }
 
     /// `None` when there is no desktop clipboard.
@@ -93,15 +97,15 @@ pub(crate) fn read_data(
     }))
 }
 
-/// What is offered for `files`: (MIME type, content), the richest first.
-pub(crate) fn offers(files: &ClipboardFiles) -> Vec<(&'static str, Vec<u8>)> {
+/// What is offered for `files`, the richest first.
+pub(crate) fn offers(files: &ClipboardFiles) -> Vec<ClipboardData> {
     let mut offers = vec![
-        (zelazo_app::GNOME_FILES_MIME, files.gnome().into_bytes()),
-        (zelazo_app::URI_LIST_MIME, files.uri_list().into_bytes()),
-        (TEXT_MIME, files.text().into_bytes()),
+        ClipboardData::new(zelazo_app::GNOME_FILES_MIME, files.gnome()),
+        ClipboardData::new(zelazo_app::URI_LIST_MIME, files.uri_list()),
+        ClipboardData::text(files.text()),
     ];
     if let Some(mark) = files.kde_cut() {
-        offers.push((zelazo_app::KDE_CUT_MIME, mark.as_bytes().to_vec()));
+        offers.push(ClipboardData::new(zelazo_app::KDE_CUT_MIME, mark));
     }
     offers
 }
@@ -141,10 +145,10 @@ mod tests {
     fn a_cut_offered_by_us_reads_back_as_a_cut_and_a_plain_uri_list_as_a_copy() {
         let cut = ClipboardFiles::new(vec![PathBuf::from("/a b")], ClipboardAction::Cut);
         let offers = offers(&cut);
-        let offered: Vec<String> = offers.iter().map(|(mime, _)| (*mime).to_owned()).collect();
+        let offered: Vec<String> = offers.iter().map(|offer| offer.mime.clone()).collect();
         let fetch = |mime: &str| {
-            let found = offers.iter().find(|(offer, _)| *offer == mime);
-            Ok(found.map_or_else(Vec::new, |(_, bytes)| bytes.clone()))
+            let found = offers.iter().find(|offer| offer.mime == mime);
+            Ok(found.map_or_else(Vec::new, |offer| offer.bytes.clone()))
         };
         assert_eq!(read(&offered, fetch).unwrap(), cut);
         let only_list = [
@@ -154,7 +158,7 @@ mod tests {
         assert_eq!(read(&only_list, fetch).unwrap(), cut, "Dolphin's way");
         let copied = read(&only_list[..1], fetch).unwrap();
         assert_eq!(copied.action, ClipboardAction::Copy);
-        assert!(read(&[TEXT_MIME.to_owned()], fetch).unwrap().is_empty());
+        assert!(read(&[zelazo_app::TEXT_MIME.to_owned()], fetch).unwrap().is_empty());
     }
 
     #[test]

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use zelazo_ir::{TreeChanges, WindowId};
 use zelazo_theme::Theme;
 
-use super::{App, Held, Runtime};
+use super::{App, Runtime, hold::Held};
 use crate::{cx::ViewCx, element::Built, log::Source, overrides::Overrides, task::Typed, ui::UiStore};
 
 /// A window the application wants open besides the main one (see [`App::windows`]).
@@ -68,8 +68,16 @@ impl<Msg> Surface<Msg> {
         self.id
     }
 
+    pub(super) fn ui_mut(&mut self) -> &mut UiStore {
+        &mut self.ui
+    }
+
     pub(super) fn hold_due(&self) -> Option<u64> {
-        self.held.as_ref().map(Held::due_ms)
+        self.held.as_ref().and_then(Held::due_ms)
+    }
+
+    fn wakes_ms(&self) -> Option<u64> {
+        super::hints::wakes_ms(self.wake_at, &self.cx, &self.ui)
     }
 
     pub(super) fn set_theme(&mut self, theme: &Theme) {
@@ -236,7 +244,7 @@ impl<A: App> Runtime<A> {
         self.windows
             .others
             .iter()
-            .flat_map(|surface| surface.wake_at.into_iter().chain(surface.hold_due()))
+            .flat_map(|surface| surface.wakes_ms().into_iter().chain(surface.hold_due()))
             .min()
     }
 
@@ -244,7 +252,7 @@ impl<A: App> Runtime<A> {
         self.windows
             .others
             .iter()
-            .any(|surface| surface.wake_at.is_some_and(|due| due <= now_ms))
+            .any(|surface| surface.wakes_ms().is_some_and(|due| due <= now_ms))
     }
 
     pub(super) fn forget_other_windows(&mut self) {

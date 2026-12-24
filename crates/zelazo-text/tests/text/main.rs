@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Node, Size, Token};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Node, Size, Token, WritingDirection};
 use zelazo_layout::layout_window;
 use zelazo_text::{OutlineCache, OutlineError, PathCommand, SharedText, TextEngine, TextMeasure, glyph_path};
 use zelazo_theme::{FontFamily, TextHinting, Theme, Typography};
@@ -288,7 +288,7 @@ fn layout_uses_real_text_metrics_and_wraps_like_painting_will() {
 #[test]
 fn caret_offsets_follow_the_shaped_clusters() {
     let mut engine = TextEngine::new();
-    let plain = engine.caret_offsets("abc", &mono());
+    let plain = engine.caret_offsets("abc", &mono(), WritingDirection::Ltr);
     assert_eq!(plain.len(), 4);
     assert_eq!(plain[0], 0.0);
     let advance = plain[1];
@@ -296,7 +296,7 @@ fn caret_offsets_follow_the_shaped_clusters() {
     assert!((plain[3] - 3.0 * advance).abs() < 0.01);
     assert!((plain[3] - engine.shape("abc", &mono(), None).width).abs() < 0.01);
 
-    let combined = engine.caret_offsets("e\u{301}x", &mono());
+    let combined = engine.caret_offsets("e\u{301}x", &mono(), WritingDirection::Ltr);
     assert_eq!(combined.len(), 4, "one offset per char boundary");
     assert!(
         (combined[3] - 2.0 * advance).abs() < 0.01,
@@ -304,10 +304,10 @@ fn caret_offsets_follow_the_shaped_clusters() {
     );
     assert!(combined[1] > 0.0 && combined[1] < combined[2]);
 
-    let proportional = engine.caret_offsets("iW", &body());
+    let proportional = engine.caret_offsets("iW", &body(), WritingDirection::Ltr);
     assert!(proportional[1] < proportional[2] - proportional[1], "{proportional:?}");
-    assert_eq!(engine.caret_offsets("", &body()).as_ref(), [0.0]);
-    let broken = engine.caret_offsets("ab\ncd", &mono());
+    assert_eq!(engine.caret_offsets("", &body(), WritingDirection::Ltr).as_ref(), [0.0]);
+    let broken = engine.caret_offsets("ab\ncd", &mono(), WritingDirection::Ltr);
     assert_eq!(broken.len(), 6);
     assert!(broken.iter().all(|x| x.is_finite()));
 }
@@ -319,29 +319,79 @@ fn the_carets_of_a_line_bring_its_shaping_and_both_are_what_each_alone_gives() {
         let mut together = TextEngine::new();
         let (mut carets_alone, mut lines_alone) = (TextEngine::new(), TextEngine::new());
         for (index, line) in lines.iter().enumerate() {
-            let offsets = together.caret_offsets(line, &typography);
+            let offsets = together.caret_offsets(line, &typography, WritingDirection::Ltr);
             assert_eq!(
                 together.cached_shapes(),
                 index + 1,
                 "{line:?} is shaped with its carets"
             );
-            assert_eq!(offsets, carets_alone.caret_offsets(line, &typography), "{line:?}");
+            assert_eq!(
+                offsets,
+                carets_alone.caret_offsets(line, &typography, WritingDirection::Ltr),
+                "{line:?}"
+            );
             let shaped = together.shape(line, &typography, None);
             assert_eq!(together.cached_shapes(), index + 1, "{line:?} is not shaped again");
             assert_eq!(shaped, lines_alone.shape(line, &typography, None), "{line:?}");
         }
         // Asked for in the other order the answers are the same too.
         for line in lines {
-            let offsets = lines_alone.caret_offsets(line, &typography);
-            assert_eq!(offsets, carets_alone.caret_offsets(line, &typography), "{line:?}");
+            let offsets = lines_alone.caret_offsets(line, &typography, WritingDirection::Ltr);
+            assert_eq!(
+                offsets,
+                carets_alone.caret_offsets(line, &typography, WritingDirection::Ltr),
+                "{line:?}"
+            );
         }
     }
     let long = "word ".repeat(100);
     let mut engine = TextEngine::new();
-    engine.caret_offsets(&long, &mono());
+    engine.caret_offsets(&long, &mono(), WritingDirection::Ltr);
     assert_eq!(
         engine.cached_shapes(),
         0,
         "a long text is shaped only when its lines are asked for"
     );
+}
+
+#[test]
+fn runs_between_two_heights_hold_every_glyph_with_ink_there_and_few_others() {
+    let mut engine = TextEngine::new();
+    let text = "Ąg\u{301} jumps over\nthe lazy dog\n\n".repeat(100);
+    let shaped = engine.shape(&text, &body(), Some(70.0));
+    let ink = |run: &zelazo_text::GlyphRun| {
+        let boxes = run.glyphs.iter().filter_map(|glyph| {
+            let path = glyph_path(&run.face, glyph.id, run.font_size, TextHinting::Off).ok()?;
+            let ys: Vec<f32> = (path.commands.iter())
+                .filter_map(|command| match *command {
+                    PathCommand::MoveTo(_, y)
+                    | PathCommand::LineTo(_, y)
+                    | PathCommand::QuadTo(.., y)
+                    | PathCommand::CurveTo(.., y) => Some(y + glyph.y),
+                    PathCommand::Close => None,
+                })
+                .collect();
+            let top = ys.iter().copied().reduce(f32::min)?;
+            Some((top, ys.iter().copied().fold(top, f32::max)))
+        });
+        boxes.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    };
+    let window = 100.0;
+    for top in [-500.0, -50.0, 0.0, 333.0, shaped.height - 60.0, shaped.height + 200.0] {
+        let bottom = top + window;
+        let found = engine.runs_between(&shaped, top, bottom);
+        let lines: Vec<usize> = found.iter().map(|run| run.line).collect();
+        let needed: Vec<usize> = (shaped.runs.iter())
+            .filter(|run| ink(run).is_some_and(|ink| ink.0 < bottom && ink.1 > top))
+            .map(|run| run.line)
+            .collect();
+        assert!(
+            needed.iter().all(|line| lines.contains(line)),
+            "{needed:?} in {lines:?}"
+        );
+        let others = lines.iter().filter(|line| !needed.contains(line)).count();
+        assert!(others <= 4, "{needed:?} in {lines:?}");
+    }
+    let blank = engine.shape(" \n ", &body(), None);
+    assert!(engine.runs_between(&blank, 0.0, 100.0).is_empty());
 }

@@ -117,3 +117,22 @@ fn a_patch_that_does_not_fit_is_refused_and_changes_nothing() {
     assert_eq!(error_code(&both), INVALID_PARAMS);
     assert_eq!(result(&mut s, "tree", Value::Null), before);
 }
+
+#[test]
+fn a_value_is_set_outright_and_a_node_that_takes_none_says_so() {
+    let mut s = server();
+    for text in ["Ola", "Ala", ""] {
+        result(
+            &mut s,
+            "input",
+            json!({"action": "set_value", "target": {"key": "name"}, "value": text}),
+        );
+        assert_eq!(s.harness().app().name, text);
+    }
+    let refused = rpc(
+        &mut s,
+        "input",
+        json!({"action": "set_value", "target": {"key": "save"}, "value": 3}),
+    );
+    assert!(refused["error"].is_object(), "{refused}");
+}

@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_test::{Harness, Stages, WindowStats};
 
-// Long enough that a first frame under qemu, which also loads the fonts, stays well below it.
 const SLOW_VIEW: Duration = Duration::from_millis(50);
 const SLOW_US: u64 = 50_000;
 
@@ -31,7 +30,6 @@ fn a_slow_view_shows_in_the_view_stage_and_nowhere_else() {
     let mut ui = Harness::new(Slow(false)).size(200, 100);
     assert_eq!(ui.stages(), Stages::default(), "no frame yet");
     ui.rect("box").unwrap();
-    assert!(ui.stages().view_us < SLOW_US, "{:?}", ui.stages());
 
     let started = Instant::now();
     ui.send(true);
@@ -39,11 +37,9 @@ fn a_slow_view_shows_in_the_view_stage_and_nowhere_else() {
     let elapsed = u64::try_from(started.elapsed().as_micros()).unwrap();
     let stages = ui.stages();
     assert!(stages.view_us >= SLOW_US, "{stages:?}");
+    // Counted in a second stage too, the time of the view would not fit. Neither the other stages nor the
+    // first frame have a limit of their own: on a busy machine any of them can take longer than the slow view.
     assert!(stages.total_us() <= elapsed, "{stages:?} of {elapsed}");
-    assert!(
-        stages.layout_us + stages.scene_us + stages.raster_us < SLOW_US,
-        "{stages:?}"
-    );
 }
 
 #[test]

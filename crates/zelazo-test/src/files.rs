@@ -40,15 +40,13 @@ impl HarnessCore {
         if let Some(before) = self.files_over.take().filter(|before| Some(before) != target.as_ref())
             && self.runtime.node().find(&before).is_some()
         {
-            self.dispatch(&before, &EventData::Files(FileDrop::Left))?;
-            self.dirty = true;
+            self.tell(&before, &EventData::Files(FileDrop::Left))?;
         }
         let Some(key) = target else {
             return Ok(None);
         };
         let hovering = matches!(drop, FileDrop::Hovered(_));
-        self.dispatch(&key, &EventData::Files(drop))?;
-        self.dirty = true;
+        self.tell(&key, &EventData::Files(drop))?;
         self.files_over = hovering.then(|| key.clone());
         Ok(Some(key))
     }
@@ -68,7 +66,7 @@ impl HarnessCore {
             _ => None,
         };
         let root = self.runtime.node();
-        if let Some(found) = under.and_then(|key| root.lineage(&key).into_iter().rev().find(listens)) {
+        if let Some(found) = under.and_then(|key| self.lineage(&key).into_iter().rev().find(listens)) {
             return Some(found.key.clone());
         }
         let mut first = None;

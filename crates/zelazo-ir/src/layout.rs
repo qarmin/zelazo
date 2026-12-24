@@ -69,6 +69,20 @@ pub enum Display {
     Hidden,
 }
 
+/// How much room a tree is given when a view asks how large it would be (`ViewCx::measure`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Room {
+    /// As little width as it takes before something is cut or reaches out of it: a text is as wide as its longest word,
+    /// one that ends in an ellipsis needs none, and what scrolls sideways, or is as wide as a part of its place and has a
+    /// least width in pixels, needs that least width, as a text area does.
+    Narrowest,
+    /// This much width: the height then says how tall the wrapped texts are; what scrolls downwards, or is as tall as a
+    /// part of its place and has a least height in pixels, adds that least height.
+    Width(f32),
+    /// As much as it likes: no text wraps, what scrolls is as large as its content.
+    Unlimited,
+}
+
 /// The size of one grid column or row.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

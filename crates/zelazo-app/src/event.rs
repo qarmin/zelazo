@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use zelazo_ir::{EventKind, Role, Value};
+use zelazo_ir::{EventKind, NodeKey, Role, Value, WritingDirection};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
@@ -25,6 +25,19 @@ pub enum Key {
     /// A function key, `F(1)` to `F(24)`.
     F(u8),
     Char(char),
+}
+
+impl Key {
+    /// The key for what counts its places the way the text runs (a calendar, a grid of tiles): where it runs from the
+    /// right, the left arrow goes on to the next one, so Left and Right change places.
+    #[must_use]
+    pub fn along_text(self, direction: WritingDirection) -> Self {
+        match (direction, self) {
+            (WritingDirection::Rtl, Self::Left) => Self::Right,
+            (WritingDirection::Rtl, Self::Right) => Self::Left,
+            _ => self,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -67,12 +80,38 @@ impl Modifiers {
     }
 }
 
+/// The pointer over a node with no button down. `x` and `y` are relative to the node's top-left corner, `width` and
+/// `height` are its size, as in [`PointerPress`]; `modifiers` are held now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointerMove {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub modifiers: Modifiers,
+}
+
+/// The wheel or a touchpad turned over a node: `dx` and `dy` are how far content would scroll by it, in units of layout
+/// (down and to the right positive), the rest is as in [`PointerMove`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wheel {
+    pub dx: f32,
+    pub dy: f32,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub modifiers: Modifiers,
+}
+
 /// A pointer movement with the button held, delivered to the node the press started on even when the pointer has
 /// left it. `x` and `y` are relative to that node's top-left corner, `dx` and `dy` are the step since the last event;
 /// `width` and `height` are the node's size, what a stretched slider maps the pointer along. A drag ends with
 /// `Element::on_drop`, which carries the same fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DragMove {
+    /// The button held: `Primary`, or another one the node asked for with `Element::pressed_by`.
+    pub button: PointerButton,
     pub x: f32,
     pub y: f32,
     pub dx: f32,
@@ -85,6 +124,18 @@ pub struct DragMove {
     pub held: Modifiers,
     /// The first step of this drag: where the pointer went down is a step back by `dx` and `dy`.
     pub started: bool,
+    /// How many presses in a row began the drag, as in `PointerPress`: 2 when the button stayed down after a double
+    /// click.
+    pub clicks: u8,
+    /// The button went down on the node's part marked with `Element::grip`, which belongs `way` from where it was then.
+    pub on_grip: bool,
+    /// `x` and `y` for a value that is to be set finely: what the pointer goes while Shift is held counts a tenth, and how
+    /// far this fell behind the pointer stays until the release. Without Shift the same as `x` and `y`.
+    pub slowed: (f32, f32),
+    /// How far `slowed` is from where the button went down.
+    pub way: (f32, f32),
+    /// The number the node showed (`State::value`) when the button went down.
+    pub began: Option<f64>,
 }
 
 /// The value of a node with `Pan::Value` after a step of a drag or of the glide that follows a release at speed;
@@ -113,7 +164,8 @@ pub enum PointerButton {
 /// node's size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerPress {
-    /// The button that went down: `Primary` for `on_pointer_down`, `Secondary` for `on_context_menu`, `Middle` for
+    /// The button that went down: `Primary` for `on_pointer_down` (or the one the node asked
+    /// for with `Element::pressed_by`), `Secondary` for `on_context_menu`, `Middle` for
     /// `on_middle_press`, `Back` or `Forward` for `on_nav_press`.
     pub button: PointerButton,
     pub x: f32,
@@ -125,8 +177,14 @@ pub struct PointerPress {
     pub window_y: f32,
     pub modifiers: Modifiers,
     pub clicks: u8,
+    /// A finger stayed down on a text field that takes its presses itself (`Element::on_text_menu` or `on_hold` beside
+    /// `on_pointer_down`): it asks for the word under it, or for the selection it is on, and the press was not told
+    /// before.
+    pub long_press: bool,
     pub width: f32,
     pub height: f32,
+    /// As [`DragMove::on_grip`]: beside the part a slider brings its thumb to the pointer, on it the thumb stays.
+    pub on_grip: bool,
 }
 
 /// A step of a zoom gesture: two fingers spread (`scale` above 1) or pinched since the last step, a touchpad pinch, or
@@ -210,12 +268,24 @@ pub enum EventData {
         start: usize,
         end: usize,
     },
+    /// Whether the node is in view now (`Element::on_in_view`).
+    InView(bool),
     /// The middle button (`Element::on_middle_press`).
     MiddlePress(PointerPress),
     /// The back or forward side button (`Element::on_nav_press`).
     NavPress(PointerPress),
-    /// A finger asked for the touch menu of a text field without a hold (`Element::on_text_menu`).
+    /// A finger asked for the touch menu of a text field (`Element::on_text_menu`).
     TextMenu,
+    /// The number a screen reader or a script gives the node (`Element::on_set_value`).
+    SetValue(f64),
+    /// Something carried from another node over this one (`Element::on_drag_over`).
+    DragOver(DragOver),
+    /// The pointer moving with no button down (`Element::on_pointer_move`).
+    PointerMove(PointerMove),
+    /// The wheel (`Element::on_wheel`).
+    Wheel(Wheel),
+    /// A drag ended without a release (`Element::on_drag_cancel`).
+    DragCancel,
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -227,6 +297,43 @@ pub enum FileDrop {
     Dropped(Vec<std::path::PathBuf>),
     /// Taken away again, or over another node now.
     Left,
+}
+
+/// What is dragged from a node that [`crate::Element::carries`], where it is over a node that listens for it. What it stands
+/// for the application knows by the key: a node names its content already.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offered {
+    /// The node it is dragged from, by its key in the window.
+    pub from: NodeKey,
+    /// Where the pointer is on this node.
+    pub x: f32,
+    pub y: f32,
+    /// The size of this node.
+    pub width: f32,
+    pub height: f32,
+    /// The modifiers held now (Ctrl to copy instead of moving).
+    pub held: Modifiers,
+}
+
+/// Another node of the window dragged over this one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DragOver {
+    /// Over the node, not let go yet: told at every step.
+    Over(Offered),
+    /// Let go over the node.
+    Dropped(Offered),
+    /// Taken away again, over another node now, or given up.
+    Left,
+}
+
+/// What is dragged now, for a view that draws it beside the pointer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Carried {
+    /// The node it is dragged from, by its key in the window.
+    pub from: NodeKey,
+    /// Where the pointer is in the window, below the title bar a `window_frame` draws.
+    pub x: f32,
+    pub y: f32,
 }
 
 impl EventData {
@@ -255,9 +362,15 @@ impl EventData {
             Self::Files(_) => EventKind::Files,
             Self::Pinch(_) => EventKind::Pinch,
             Self::Visible { .. } => EventKind::Visible,
+            Self::InView(_) => EventKind::InView,
             Self::MiddlePress(_) => EventKind::MiddlePress,
             Self::NavPress(_) => EventKind::NavPress,
             Self::TextMenu => EventKind::TextMenu,
+            Self::SetValue(_) => EventKind::SetValue,
+            Self::DragOver(_) => EventKind::DragOver,
+            Self::PointerMove(_) => EventKind::PointerMove,
+            Self::Wheel(_) => EventKind::Wheel,
+            Self::DragCancel => EventKind::DragCancel,
         }
     }
 }
@@ -329,11 +442,13 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         | EventKind::PointerDown
         | EventKind::PressOutside
         | EventKind::Drop
+        | EventKind::DragCancel
         | EventKind::Hold
         | EventKind::PointerUp
         | EventKind::Slide
         | EventKind::Shortcut
-        | EventKind::KeyUp => !passive,
+        | EventKind::KeyUp
+        | EventKind::SetValue => !passive,
         EventKind::Change => matches!(
             role,
             Role::Checkbox
@@ -391,41 +506,5 @@ pub(crate) fn accepting_roles_hint(kind: EventKind) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_payload_maps_to_its_kind() {
-        assert_eq!(EventData::Press.kind(), EventKind::Press);
-        assert_eq!(EventData::Change(Value::Number(1.0)).kind(), EventKind::Change);
-        assert_eq!(EventData::Submit(String::new()).kind(), EventKind::Submit);
-        assert_eq!(EventData::Scroll { x: 0.0, y: 1.0 }.kind(), EventKind::Scroll);
-        assert_eq!(EventData::Drag(DragMove::default()).kind(), EventKind::Drag);
-    }
-
-    #[test]
-    fn handlers_call_through_to_a_message() {
-        let fixed = Handler::Fixed(7);
-        assert_eq!(fixed.call(&EventData::Press), Some(7));
-        let mapped: Handler<String> = Handler::Map(Arc::new(|data| Some(format!("{:?}", data.kind()))));
-        assert_eq!(mapped.call(&EventData::Blur), Some("Blur".to_owned()));
-        let picky: Handler<u8> = Handler::Map(Arc::new(|data| matches!(data, EventData::Press).then_some(1)));
-        assert_eq!(picky.call(&EventData::Blur), None);
-    }
-
-    #[test]
-    fn roles_accept_only_the_events_they_can_produce() {
-        assert!(role_accepts(Role::Button, EventKind::Press));
-        assert!(!role_accepts(Role::Label, EventKind::Press));
-        assert!(role_accepts(Role::Slider, EventKind::Change));
-        assert!(!role_accepts(Role::Button, EventKind::Change));
-        assert!(role_accepts(Role::TextInput, EventKind::Submit));
-        assert!(!role_accepts(Role::Checkbox, EventKind::Submit));
-        assert!(role_accepts(Role::ScrollView, EventKind::Scroll));
-        assert!(
-            role_accepts(Role::Slider, EventKind::Scroll),
-            "a scrub bar takes the wheel"
-        );
-        assert!(!role_accepts(Role::Button, EventKind::Scroll));
-    }
-}
+#[path = "event_tests.rs"]
+mod tests;

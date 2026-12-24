@@ -1,34 +1,31 @@
-//! Docking: groups of tabbed panels in resizable splits. A tab is dragged onto another group's tabs to join it, or
-//! onto one of its edges to split it; closing the last tab of a group removes the group. A tab is as wide as its
-//! title, within limits, measured in the view, so the dock knows where each tab is without the layout.
+//! Docking: groups of tabbed panels in resizable splits. A tab is dragged to a place among the tabs of a group, its own
+//! or another, or onto an edge of a group to split it; Ctrl+Shift+PageUp and `PageDown` move a focused tab along its
+//! group. Closing the last tab of a group removes the group.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::Arc,
+};
 
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style,
-    TextOverflow, Token, Value,
+    Align, Cursor, Dimension, Edges, Extent, FlexDirection, LayoutStyle, Limits, NodeKey, Overflow, PanAxis, Position,
+    RevealFocus, Role, Size, State, Style, TextOverflow, Token, Value,
     tokens::{color, radius, typography},
 };
-use zelazo_layout::Rect;
+use zelazo_layout::{Point, Rect};
 
 use crate::{
-    dock_state::{DockInput, DockState, DockZone, GroupPlace, place},
+    dock_state::{DockInput, DockState, DockZone, GroupPlace, LEAST_SHARE, place},
+    dock_tabs::{DOCK_TAB_HEIGHT, DockTabs, TAB_GAP, drop_zone, on_own_bar, preview, tab_width},
+    fading_edges::fading_edges,
     icons::{Glyph, glyph},
     split::{DIVIDER, Split},
     style::{boxed, token},
 };
 
-pub const DOCK_TAB_HEIGHT: f32 = 30.0;
-/// The narrowest and widest tab (Qt `QTabBar`, VS Code); a longer title ends in an ellipsis.
-pub const DOCK_TAB_WIDTHS: (f32, f32) = (64.0, 200.0);
-/// The width of a tab when the runtime has no text engine to measure its title.
-const UNMEASURED_TAB: f32 = 120.0;
-const TAB_GAP: f32 = 2.0;
 const CLOSE: f32 = 20.0;
 const CLOSE_GLYPH: f32 = 14.0;
-/// How far into a group, as a share of its size, a drop still splits it rather than joining its tabs.
-const EDGE: f32 = 0.25;
 
 type OnInput<Msg> = Arc<dyn Fn(DockInput) -> Msg + Send + Sync>;
 /// The groups, their tabs and the dock's own box, in the dock's coordinates.
@@ -51,93 +48,11 @@ fn absolute(rect: Rect) -> LayoutStyle {
     }
 }
 
-/// Where the tab of every panel stands, in dock coordinates.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct DockTabs(BTreeMap<String, Rect>);
-
-impl DockTabs {
-    /// The tabs of `groups` side by side from each group's left edge, `width` giving each panel's tab width.
-    pub fn new(groups: &[GroupPlace], width: impl Fn(&str) -> f32) -> Self {
-        let mut tabs = BTreeMap::new();
-        for group in groups {
-            let mut left = group.rect.x;
-            for panel in &group.panels {
-                let width = width(panel);
-                tabs.insert(panel.clone(), Rect::new(left, group.rect.y, width, DOCK_TAB_HEIGHT));
-                left += width + TAB_GAP;
-            }
-        }
-        Self(tabs)
-    }
-
-    pub fn get(&self, panel: &str) -> Option<Rect> {
-        self.0.get(panel).copied()
-    }
-
-    /// Whether `x`, `y` is still on the tab of `panel`: a press that jittered, not a drag yet.
-    fn on(&self, panel: &str, x: f32, y: f32) -> bool {
-        self.get(panel)
-            .is_some_and(|r| x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
-    }
+/// To a tenth: a drag that is taken back sets the percentage shown, which has to be the same place on a wide dock.
+fn percent(fraction: f32) -> f64 {
+    (f64::from(fraction) * 1000.0).round() / 10.0
 }
 
-/// How wide the tab of a title is: the title, the close button and the padding, within [`DOCK_TAB_WIDTHS`].
-fn tab_width(cx: &ViewCx, title: &str) -> f32 {
-    let Some(text) = cx
-        .caret_offsets(title, typography::BODY)
-        .and_then(|offsets| offsets.last().copied())
-    else {
-        return UNMEASURED_TAB;
-    };
-    let room = 2.0 * cx.space(Space::Sm) + cx.space(Space::Xs) + CLOSE;
-    (text + room).ceil().clamp(DOCK_TAB_WIDTHS.0, DOCK_TAB_WIDTHS.1)
-}
-
-/// Where a tab dropped at `x`, `y` (dock coordinates) lands: the group under the point, named by a panel of it
-/// other than `moving`, and the zone. `None` where nothing can take it, such as the tab's own group alone, or on the
-/// tab itself.
-pub fn drop_zone(groups: &[GroupPlace], tabs: &DockTabs, moving: &str, x: f32, y: f32) -> Option<(String, DockZone)> {
-    if tabs.on(moving, x, y) {
-        return None;
-    }
-    let group = groups.iter().find(|group| {
-        let r = group.rect;
-        x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
-    })?;
-    let onto = group.panels.iter().find(|panel| *panel != moving)?.clone();
-    let r = group.rect;
-    if y < r.y + DOCK_TAB_HEIGHT {
-        return Some((onto, DockZone::Center));
-    }
-    let (u, v) = ((x - r.x) / r.width.max(1.0), (y - r.y) / r.height.max(1.0));
-    let edges = [
-        (u, DockZone::Left),
-        (1.0 - u, DockZone::Right),
-        (v, DockZone::Top),
-        (1.0 - v, DockZone::Bottom),
-    ];
-    let (distance, zone) =
-        edges.into_iter().fold(
-            (f32::MAX, DockZone::Center),
-            |best, edge| if edge.0 < best.0 { edge } else { best },
-        );
-    Some((onto, if distance < EDGE { zone } else { DockZone::Center }))
-}
-
-/// The part of `group` a drop in `zone` would fill.
-fn preview(group: Rect, zone: DockZone) -> Rect {
-    let (half_w, half_h) = (group.width / 2.0, group.height / 2.0);
-    match zone {
-        DockZone::Center => group,
-        DockZone::Left => Rect::new(group.x, group.y, half_w, group.height),
-        DockZone::Right => Rect::new(group.x + half_w, group.y, half_w, group.height),
-        DockZone::Top => Rect::new(group.x, group.y, group.width, half_h),
-        DockZone::Bottom => Rect::new(group.x, group.y + half_h, group.width, half_h),
-    }
-}
-
-/// The dock in a `width` by `height` box: `title` names a panel on its tab, `content` builds the shown panel of each
-/// group (the others are not built).
 /// Where a key moves a divider standing at `fraction` of its split: arrows by a twentieth, pages by a quarter, Home and
 /// End to the ends the dock allows.
 fn divider_key(key: Key, fraction: f32) -> Option<f32> {
@@ -152,6 +67,8 @@ fn divider_key(key: Key, fraction: f32) -> Option<f32> {
     })
 }
 
+/// The dock in a `width` by `height` box: `title` names a panel on its tab, `content` builds the shown panel of each
+/// group (the others are not built).
 pub fn dock<Msg: 'static>(
     cx: &ViewCx,
     key: &str,
@@ -168,7 +85,12 @@ pub fn dock<Msg: 'static>(
         DIVIDER,
         &mut String::new(),
     );
-    let tabs = DockTabs::new(&groups, |panel| tab_width(cx, &title(panel)));
+    let tabs = DockTabs::new(
+        &groups,
+        cx.direction(),
+        |panel| tab_width(cx, &title(panel), CLOSE),
+        |group| cx.scroll(bar_key(key, &group.path).as_str()).x as f32,
+    );
     let places = Arc::new((groups, tabs, Rect::new(0.0, 0.0, width, height)));
     let mut children = Vec::new();
     for group in &places.0 {
@@ -177,7 +99,8 @@ pub fn dock<Msg: 'static>(
     for divider in dividers {
         let on_resize = Arc::clone(&on_input);
         let on_step = Arc::clone(&on_input);
-        let step_path = divider.path.clone();
+        let on_set = Arc::clone(&on_input);
+        let (step_path, set_path) = (divider.path.clone(), divider.path.clone());
         let (path, line, room, split) = (divider.path.clone(), divider.rect, divider.room, divider.split);
         let fraction = match split {
             Split::Horizontal => (line.x - room.x) / (room.width - DIVIDER).max(1.0),
@@ -190,7 +113,12 @@ pub fn dock<Msg: 'static>(
             )
             .named("Resize")
             .state(State {
-                value: Some(Value::Number(f64::from((fraction * 100.0).round()))),
+                value: Some(Value::Number(percent(fraction))),
+                extent: Some(Box::new(Extent::Number(Limits::new(
+                    percent(LEAST_SHARE),
+                    percent(1.0 - LEAST_SHARE),
+                    0.0,
+                )))),
                 ..State::default()
             })
             .layout(absolute(line))
@@ -199,6 +127,11 @@ pub fn dock<Msg: 'static>(
                 Cursor::ColResize
             } else {
                 Cursor::RowResize
+            })
+            .drags_along(if split == Split::Horizontal {
+                PanAxis::Horizontal
+            } else {
+                PanAxis::Vertical
             })
             .on_drag(move |drag| {
                 let fraction = match split {
@@ -216,21 +149,30 @@ pub fn dock<Msg: 'static>(
                     path: step_path.clone(),
                     fraction,
                 }))
+            })
+            .on_set_value(move |value| {
+                on_set(DockInput::Resize {
+                    path: set_path.clone(),
+                    fraction: value as f32 / 100.0,
+                })
             }),
         );
     }
     if let Some((moving, x, y)) = &state.dragging
         && let Some((onto, zone)) = drop_zone(&places.0, &places.1, moving, *x, *y)
-        && let Some(target) = places.0.iter().find(|group| group.panels.contains(&onto))
+        && let Some(target) = preview(&places.0, &places.1, &onto, zone)
     {
         children.push(
             Element::container(NodeKey::formatted(format_args!("{key}-drop")))
-                .layout(absolute(preview(target.rect, zone)))
-                .style(Style {
-                    fill: Some(Token::new("color.accent/25")),
-                    border: Some(token(color::ACCENT)),
-                    radius: Some(token(radius::SM)),
-                    ..Style::default()
+                .layout(absolute(target))
+                .style(match zone {
+                    DockZone::Before | DockZone::After => boxed(color::ACCENT, None, radius::SM),
+                    _ => Style {
+                        fill: Some(Token::new("color.accent/25")),
+                        border: Some(token(color::ACCENT)),
+                        radius: Some(token(radius::SM)),
+                        ..Style::default()
+                    },
                 }),
         );
     }
@@ -257,35 +199,7 @@ fn group_view<Msg: 'static>(
     content: &impl Fn(&str) -> Element<Msg>,
     on_input: &OnInput<Msg>,
 ) -> Element<Msg> {
-    let tabs = group.panels.iter().enumerate().map(|(index, panel)| {
-        let place = places.1.get(panel).unwrap_or_default();
-        tab(
-            cx,
-            key,
-            panel,
-            &title(panel),
-            index == group.active,
-            place,
-            places,
-            on_input,
-        )
-    });
-    let bar = Element::new(
-        NodeKey::formatted(format_args!("{key}-tabs-{}", group.path)),
-        Role::TabList,
-    )
-    .layout(LayoutStyle {
-        gap: TAB_GAP,
-        size: Size {
-            width: Dimension::Auto,
-            height: Dimension::Px(DOCK_TAB_HEIGHT),
-        },
-        shrink: 0.0,
-        overflow_x: Overflow::Clip,
-        ..LayoutStyle::default()
-    })
-    .style(boxed(color::BACKGROUND, None, radius::SM))
-    .with_children(tabs);
+    let bar = tab_bar(cx, key, group, places, title, on_input);
     let shown = group.panels.get(group.active);
     let panel = Element::new(
         NodeKey::formatted(format_args!("{key}-panel-{}", group.path)),
@@ -313,25 +227,77 @@ fn group_view<Msg: 'static>(
         .child(panel)
 }
 
-#[expect(clippy::too_many_arguments)]
+fn bar_key(key: &str, path: &str) -> NodeKey {
+    NodeKey::formatted(format_args!("{key}-tabs-{path}"))
+}
+
+fn tab_key(key: &str, panel: &str) -> NodeKey {
+    NodeKey::formatted(format_args!("{key}-tab-{panel}"))
+}
+
+/// Tells a tab moved to another place from one that stayed, for `ViewCx::reveal_on_request`.
+fn place_number(group: &GroupPlace) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (&group.path, group.active).hash(&mut hasher);
+    hasher.finish()
+}
+
+fn tab_bar<Msg: 'static>(
+    cx: &ViewCx,
+    key: &str,
+    group: &GroupPlace,
+    places: &Places,
+    title: &impl Fn(&str) -> String,
+    on_input: &OnInput<Msg>,
+) -> Element<Msg> {
+    let bar = bar_key(key, &group.path);
+    if let Some(active) = group.panels.get(group.active) {
+        cx.reveal_on_request(tab_key(key, active).as_str(), place_number(group));
+    }
+    let tabs: Vec<Element<Msg>> = (0..group.panels.len())
+        .map(|index| tab(cx, key, (group, index), places, title, on_input))
+        .collect();
+    let list = Element::new(bar, Role::TabList)
+        .layout(LayoutStyle {
+            direction: cx.row_direction(),
+            gap: TAB_GAP,
+            size: Size {
+                width: Dimension::Auto,
+                height: Dimension::Px(DOCK_TAB_HEIGHT),
+            },
+            shrink: 0.0,
+            overflow_x: Overflow::ScrollHidden,
+            ..LayoutStyle::default()
+        })
+        .style(boxed(color::BACKGROUND, None, radius::SM))
+        .reveals_focus(RevealFocus::Nearest)
+        .with_children(tabs);
+    fading_edges(cx, list, color::BACKGROUND)
+}
+
 fn tab<Msg: 'static>(
     cx: &ViewCx,
     key: &str,
-    panel: &str,
-    title: &str,
-    active: bool,
-    place: Rect,
+    (group, index): (&GroupPlace, usize),
     places: &Places,
+    title: &impl Fn(&str) -> String,
     on_input: &OnInput<Msg>,
 ) -> Element<Msg> {
+    let panel = group.panels.get(index).map_or("", String::as_str);
+    let (title, active) = (title(panel), index == group.active);
+    let place = places.1.get(panel).unwrap_or_default();
     let (left, top) = (place.x, place.y);
-    let (on_press, on_drag, on_drop, on_close) = (
+    let (on_press, on_drag, on_drop, on_close, on_middle, on_step) = (
+        Arc::clone(on_input),
+        Arc::clone(on_input),
         Arc::clone(on_input),
         Arc::clone(on_input),
         Arc::clone(on_input),
         Arc::clone(on_input),
     );
     let (pressed, dragged, dropped, closed) = (panel.to_owned(), panel.to_owned(), panel.to_owned(), panel.to_owned());
+    let steps = [index.checked_sub(1), Some(index + 1)].map(|to| to.and_then(|to| group.panels.get(to)).cloned());
+    let (stepped, middle) = (panel.to_owned(), panel.to_owned());
     let places = Arc::clone(places);
     let mut style = if active {
         boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM)
@@ -357,13 +323,14 @@ fn tab<Msg: 'static>(
         })
         .child(glyph(&format!("{key}-close-{panel}-mark"), Glyph::Close, CLOSE_GLYPH))
         .on_press(on_close(DockInput::Close(closed)));
-    Element::new(NodeKey::formatted(format_args!("{key}-tab-{panel}")), Role::Tab)
-        .named(title.to_owned())
+    Element::new(tab_key(key, panel), Role::Tab)
+        .named(title.clone())
         .state(State {
             selected: active,
             ..State::default()
         })
         .layout(LayoutStyle {
+            direction: cx.row_direction(),
             gap: cx.space(Space::Xs),
             padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
             size: Size {
@@ -379,27 +346,25 @@ fn tab<Msg: 'static>(
         .style(style)
         .cursor(Cursor::Move)
         .child(
-            Element::text(
-                NodeKey::formatted(format_args!("{key}-tab-{panel}-label")),
-                title.to_owned(),
-            )
-            .layout(LayoutStyle {
-                min_size: Size {
-                    width: Dimension::Px(0.0),
-                    height: Dimension::Auto,
-                },
-                ..LayoutStyle::default()
-            })
-            .style(
-                Style {
-                    typography: Some(token(typography::BODY)),
-                    ..Style::default()
-                }
-                .text_overflow(TextOverflow::Ellipsis),
-            ),
+            Element::text(NodeKey::formatted(format_args!("{key}-tab-{panel}-label")), title)
+                .layout(LayoutStyle {
+                    min_size: Size {
+                        width: Dimension::Px(0.0),
+                        height: Dimension::Auto,
+                    },
+                    ..LayoutStyle::default()
+                })
+                .style(
+                    Style {
+                        typography: Some(token(typography::BODY)),
+                        ..Style::default()
+                    }
+                    .text_overflow(TextOverflow::Ellipsis),
+                ),
         )
         .child(close)
         .on_press(on_press(DockInput::Activate(pressed)))
+        .on_middle_press(move |_| on_middle(DockInput::Close(middle.clone())))
         .on_drag(move |drag| {
             on_drag(DockInput::Drag {
                 panel: dragged.clone(),
@@ -407,25 +372,32 @@ fn tab<Msg: 'static>(
                 y: top + drag.y,
             })
         })
-        .on_drop(
-            move |drop| match drop_zone(&places.0, &places.1, &dropped, left + drop.x, top + drop.y) {
-                _ if places.1.on(&dropped, left + drop.x, top + drop.y) => {
-                    on_drop(DockInput::Activate(dropped.clone()))
-                }
+        .drag_scrolls_at_edges()
+        .on_drop(move |drop| {
+            let panel = dropped.clone();
+            let (x, y) = (left + drop.x, top + drop.y);
+            let input = match drop_zone(&places.0, &places.1, &panel, x, y) {
+                Some((onto, zone)) => DockInput::Move { panel, onto, zone },
+                None if on_own_bar(&places.0, &panel, x, y) => DockInput::Activate(panel),
+                None if places.2.contains(Point { x, y }) => DockInput::Cancel,
                 // Let go outside the dock: the panel goes into a window of its own.
-                _ if !places.2.contains(zelazo_layout::Point {
-                    x: left + drop.x,
-                    y: top + drop.y,
-                }) =>
-                {
-                    on_drop(DockInput::Undock(dropped.clone()))
-                }
-                Some((onto, zone)) => on_drop(DockInput::Move {
-                    panel: dropped.clone(),
-                    onto,
-                    zone,
-                }),
-                None => on_drop(DockInput::Cancel),
-            },
-        )
+                None => DockInput::Undock(panel),
+            };
+            on_drop(input)
+        })
+        .on_drag_cancel(on_input(DockInput::Cancel))
+        .on_key(move |key, modifiers| {
+            let [before, after] = &steps;
+            let (onto, zone) = match key {
+                Key::PageUp => (before, DockZone::Before),
+                Key::PageDown => (after, DockZone::After),
+                _ => return None,
+            };
+            let onto = onto.clone().filter(|_| modifiers.ctrl && modifiers.shift)?;
+            Some(on_step(DockInput::Move {
+                panel: stepped.clone(),
+                onto,
+                zone,
+            }))
+        })
 }

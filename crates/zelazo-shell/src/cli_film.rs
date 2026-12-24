@@ -21,9 +21,17 @@ pub fn film_plain<A: App>(build: impl Fn() -> Harness<A> + Sync, request: &FilmR
 }
 
 impl Common {
-    /// The film or the explorer, which run alone: `None` when neither was asked for.
+    /// The film, the explorer or `--ask`, which run alone: `None` when none was asked for.
     pub(super) fn alone_mode(&self) -> Option<Result<Mode, CliError>> {
         let others = self.gui || self.serve.is_some() || self.png.is_some() || self.control.is_some();
+        if let Some(ask) = &self.ask {
+            if others || self.film.given() || self.explore.given() {
+                return Some(Err(CliError::Usage(
+                    "--ask SOCKET|127.0.0.1:PORT METHOD [JSON]... runs alone".to_owned(),
+                )));
+            }
+            return Some(Ok(Mode::Ask(ask.clone())));
+        }
         if self.film.given() {
             if others || self.explore.given() {
                 return Some(Err(CliError::Usage(

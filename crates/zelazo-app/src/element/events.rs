@@ -1,11 +1,14 @@
 //! What a node answers: its event handlers, the scroll positions it asks for and how a drag moves it.
 
-use std::sync::Arc;
+use std::{num::NonZeroU32, sync::Arc};
 
-use zelazo_ir::{EventKind, Pan, PanValue, Value};
+use zelazo_ir::{EventKind, Pan, PanAxis, PanValue, Value};
 
 use super::{Element, ScrollRequest};
-use crate::event::{DragMove, EventData, FileDrop, Handler, Hold, Key, Modifiers, Pinch, PointerPress, Slide};
+use crate::event::{
+    DragMove, DragOver, EventData, FileDrop, Handler, Hold, Key, Modifiers, Pinch, PointerButton, PointerMove,
+    PointerPress, Slide, Wheel,
+};
 
 impl<Msg> Element<Msg> {
     /// Attaches a handler and makes the node listen for the event, so the two can never disagree.
@@ -51,6 +54,28 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::Files)
     }
 
+    /// Dragging this node carries it over the window: the nodes under the pointer that listen with
+    /// [`Element::on_drag_over`] hear of it, and [`crate::ViewCx::carried`] says where it is, for a picture beside the
+    /// pointer. A press that stays where it was is still a click. Escape gives the drag up. `on_drag` and `on_drop` of
+    /// this node work as without it, the node it was dropped on hears first.
+    #[must_use]
+    pub fn carries(mut self) -> Self {
+        self.node.listens.insert(EventKind::Carry);
+        self
+    }
+
+    /// Another node of the window that [`Element::carries`] dragged over this one or something inside it, let go on it,
+    /// or taken away. Of nested ones the innermost hears it; `None` for what this node does not take, which the pointer then shows
+    /// ([`zelazo_ir::Cursor::NotAllowed`]).
+    #[must_use]
+    pub fn on_drag_over(self, map: impl Fn(&DragOver) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data| match data {
+            EventData::DragOver(drag) => map(drag),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::DragOver)
+    }
+
     #[must_use]
     pub fn on_double_press(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::DoublePress)
@@ -67,11 +92,25 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::ContextMenu)
     }
 
-    /// A finger asks for the touch menu of this text field without holding: it tapped the caret of the focused field
-    /// where it already stood, or tapped twice and took a word. A hold asks for the same through `on_hold`.
+    /// A finger asks for the touch menu of this text field: it stayed on the field (which takes the word under it), tapped
+    /// the caret of the focused field where it already stood, or tapped twice and took a word. With an `on_hold` of the
+    /// field's own a hold is only told there.
     #[must_use]
     pub fn on_text_menu(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::TextMenu)
+    }
+
+    /// A number given to this node outright, by a screen reader or a script (`Harness::set_value`, `set_value` of the
+    /// control protocol), which know no pointer position for it. It may lie outside `State::limits`. A node that shows a
+    /// number (`State::value`) also gets it back this way when Escape or a lost finger ends the drag that changed it,
+    /// unless it listens for [`Self::on_drag_cancel`].
+    #[must_use]
+    pub fn on_set_value(self, map: impl Fn(f64) -> Msg + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::SetValue(value) => Some(map(*value)),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::SetValue)
     }
 
     /// A click of the middle button on this node or inside it, with the position as for `on_context_menu`.
@@ -82,6 +121,45 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::MiddlePress)
+    }
+
+    /// A press of `button` (`Secondary` or `Middle`) on this node lasts, as one of the main button does: the node hears
+    /// `on_pointer_down`, `on_drag`, `on_drop` and `on_pointer_up` for it, and `PointerPress::button` and
+    /// `DragMove::button` say which button it is. A canvas dragged by the middle button, a hint shown while the right one
+    /// is down. A node inside that answers the button (`on_context_menu`, `on_middle_press`) goes first; on this node
+    /// itself the menu or the middle click then waits for a release where the button went down. A click (`on_press`), the
+    /// focus and the selection stay the main button's.
+    #[must_use]
+    pub fn pressed_by(mut self, button: PointerButton) -> Self {
+        match button {
+            PointerButton::Secondary => self.node.listens.insert(EventKind::PressedBySecondary),
+            PointerButton::Middle => self.node.listens.insert(EventKind::PressedByMiddle),
+            PointerButton::Primary | PointerButton::Back | PointerButton::Forward => false,
+        };
+        self
+    }
+
+    /// The pointer moving over this node or inside it with no button down, at most once a frame; `None` for a move that
+    /// changes nothing. Of nested listeners the innermost hears it. A view that only draws something at the pointer reads
+    /// `ViewCx::pointer_over` instead and needs no message.
+    #[must_use]
+    pub fn on_pointer_move(self, map: impl Fn(PointerMove) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::PointerMove(moved) => map(*moved),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::PointerMove)
+    }
+
+    /// The wheel turned over this node or inside it, summed over a frame: a number, a zoom slider or a row of tabs that
+    /// steps by it. What scrolls inside the node goes first; `None` lets the wheel through to what is around it.
+    #[must_use]
+    pub fn on_wheel(self, map: impl Fn(Wheel) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Wheel(wheel) => map(*wheel),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Wheel)
     }
 
     /// The back or forward side button of a mouse on this node or inside it (`PointerPress::button` is
@@ -161,6 +239,27 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::Key)
     }
 
+    /// [`Element::on_key`] asked before the handler for keys the element already has, which gets the keys `map` leaves: how
+    /// a wrapper of a field takes a few of its keys.
+    #[must_use]
+    pub fn on_key_first(mut self, map: impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static) -> Self
+    where
+        Msg: Clone + Send + Sync + 'static,
+    {
+        let place = self.handlers.iter().position(|(kind, _)| *kind == EventKind::Key);
+        let Some(then) = place.map(|place| self.handlers.remove(place).1) else {
+            return self.on_key(map);
+        };
+        let handler = Handler::Map(Arc::new(move |data: &EventData| {
+            let first = match data {
+                EventData::Key { key, modifiers } => map(*key, *modifiers),
+                _ => None,
+            };
+            first.or_else(|| then.call(data))
+        }));
+        self.on_event(handler, EventKind::Key)
+    }
+
     /// A key let go after its press went to this node (its own `on_key`, a key it took as the focused node or a
     /// shortcut it mapped): a momentary action held while the key is down. Shortcuts never hear releases.
     #[must_use]
@@ -194,7 +293,8 @@ impl<Msg> Element<Msg> {
     }
 
     /// The release that ends a drag started on this node, with where the pointer is (relative to this node, so it
-    /// may lie outside it): a dragged tab, card or file lands there.
+    /// may lie outside it): a dragged tab, card or file lands there. The button has to move while held, else
+    /// the release is a press; a node that wants to follow the moves too listens with [`Self::on_drag`].
     #[must_use]
     pub fn on_drop(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
@@ -202,6 +302,14 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::Drop)
+    }
+
+    /// `msg` when a drag of this node ends without a release, instead of `on_drop`: Escape was pressed, or the finger was
+    /// taken away by the system or by a second one that began a zoom. What the drag changed goes back to where it was.
+    /// Escape takes a drag back only from a node that listens for this; the release after it is told to nobody.
+    #[must_use]
+    pub fn on_drag_cancel(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::DragCancel)
     }
 
     /// The button staying down on this node (see [`Hold`]): `map` picks what it wants to hear of, e.g. only
@@ -220,7 +328,7 @@ impl<Msg> Element<Msg> {
     /// that is still a click (a tumbler whose wheel opens after 800 ms). The repeats keep their distance from the start.
     #[must_use]
     pub fn on_hold_after(mut self, ms: u32, map: impl Fn(Hold) -> Option<Msg> + Send + Sync + 'static) -> Self {
-        self.node.hold_ms = Some(ms);
+        self.node.hold_ms = NonZeroU32::new(ms).or(Some(NonZeroU32::MIN));
         self.on_hold(map)
     }
 
@@ -232,6 +340,21 @@ impl<Msg> Element<Msg> {
         self.on_event(Handler::Fixed(msg), EventKind::PointerUp)
     }
 
+    /// The part a node around this one is dragged by, a thumb on its track: see [`crate::DragMove::on_grip`].
+    #[must_use]
+    pub fn grip(mut self) -> Self {
+        self.node.pan = Pan::Grip;
+        self
+    }
+
+    /// The drag of this node (`on_drag`) means something along `axis` only, as that of a slider: a finger that starts
+    /// here and moves mostly across it scrolls the page around the node, which then hears neither the press nor a drag.
+    #[must_use]
+    pub fn drags_along(mut self, axis: PanAxis) -> Self {
+        self.node.pan = Pan::Along(axis);
+        self
+    }
+
     /// Pointer movement while the button that went down on this node is still held.
     #[must_use]
     pub fn on_drag(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {
@@ -240,6 +363,15 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::Drag)
+    }
+
+    /// A drag from this node held near the edge of the box that scrolls it (or, without one, of the first scrolling box
+    /// inside it), or past it, scrolls that box, faster the further it is, and the node hears `on_drag` as it moves under the pointer: a row carried to a place that is not
+    /// in view. Selecting text does it by itself.
+    #[must_use]
+    pub fn drag_scrolls_at_edges(mut self) -> Self {
+        self.node.listens.insert(EventKind::DragScroll);
+        self
     }
 
     /// Scrolling this node follows a dragging pointer, mouse or finger, and a release at speed glides on with
@@ -253,7 +385,7 @@ impl<Msg> Element<Msg> {
     }
 
     /// As `drag_scrolls`, turning pages of `page` units: a quick release goes on to the next page the way it moves, a
-    /// slow one back to the nearest page (Qt `SwipeView`). Pages as wide as the box make a pager of a row of screens.
+    /// slow one back to the nearest page (Qt `SwipeView`). The wheel moves it too, and once it rests the page turns on. Pages as wide as the box make a pager of a row of screens.
     #[must_use]
     pub fn drag_pages(mut self, page: f32) -> Self {
         self.node.pan = Pan::ScrollPages(page);
@@ -329,5 +461,25 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::Visible)
+    }
+
+    /// Hears `true` when this node comes into view and `false` when it goes out of it again, after the frame that shows
+    /// it; `map` picks what it wants to know, e.g. only `true` to load what the node is to show. In view is any part of
+    /// its box that the window and the boxes that clip it leave, or that `ahead` units more of each would: with 400
+    /// the next page of a feed can be there before its reader. A box without a size counts by where it is.
+    ///
+    /// A node is told once while it stays in view, by its key: a row at the end of a feed that asks for more needs
+    /// another key per page (`more-3`), or a page too short to push it out of view would be the last. A node taken
+    /// out of the view is not told that it went. The rows of a `virtual_list` are only built when in sight, so
+    /// there [`Self::on_visible`] of the list is what to use.
+    #[must_use]
+    pub fn on_in_view(mut self, ahead: f32, map: impl Fn(bool) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        // The cast takes a negative number and NaN for 0 and stops at the most a `u16` holds.
+        self.node.view_margin = ahead.ceil() as u16;
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::InView(in_view) => map(*in_view),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::InView)
     }
 }

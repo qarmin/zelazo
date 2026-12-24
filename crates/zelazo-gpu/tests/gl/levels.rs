@@ -90,3 +90,38 @@ fn the_gpu_time_of_a_frame_comes_back_where_the_context_can_time() {
         }
     }
 }
+
+/// More pixels along one side than a texture of any of today's GPUs holds.
+const TOO_LONG: u32 = 40_000;
+
+fn long_red() -> Rgba8Image {
+    Rgba8Image {
+        width: TOO_LONG,
+        height: 2,
+        data: [200, 0, 0, 255].repeat(TOO_LONG as usize * 2),
+    }
+}
+
+#[test]
+fn a_picture_longer_than_a_texture_is_drawn_with_fewer_pixels_and_not_left_out() {
+    let assets = MemoryAssets::default().with("long", long_red());
+    for sampling in [zelazo_ir::Sampling::Linear, zelazo_ir::Sampling::Nearest] {
+        let op = Op::Image {
+            rect: Rect::new(10.0, 10.0, 100.0, 40.0),
+            source: "long".to_owned(),
+            fit: zelazo_ir::MediaFit::Fill,
+            tint: Color::white(),
+            sampling,
+        };
+        let scene = DisplayList::from_iter(vec![at("long", None, op)]);
+        for mut bench in benches() {
+            let (drawn, _) = bench.draw(&scene, &assets);
+            assert_eq!(
+                drawn.pixel(60, 30),
+                Some([200, 0, 0, 255]),
+                "{:?}, {sampling:?}",
+                bench.level()
+            );
+        }
+    }
+}

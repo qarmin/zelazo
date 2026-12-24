@@ -1,53 +1,140 @@
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{Element, HintPoint, Space, ViewCx};
 use zelazo_ir::{
-    Anchor, AnchorSide, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Role, Size, Style,
+    Align, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style, WritingDirection,
     tokens::{color, elevation, motion, radius, typography},
 };
 
-use crate::style::{boxed, token};
+use crate::{
+    direction::under,
+    style::{boxed, token},
+};
 
 const TOOLTIP_HEIGHT: f32 = 24.0;
 const GAP: f32 = 4.0;
-/// How long the pointer rests on a control before its hint shows: a pointer passing over shows nothing.
-pub const TOOLTIP_DELAY_MS: u64 = 500;
+/// Of an element higher than this the hint stands at the pointer: its edge may be far away.
+const TALL: f32 = 64.0;
+/// Of an element wider than this it begins near the pointer.
+const WIDE: f32 = 240.0;
+/// How far before the pointer it then begins.
+const BEFORE_POINTER: f32 = 32.0;
+/// What the arrow of the pointer covers under its tip.
+const POINTER_HEIGHT: f32 = 20.0;
 
-/// `element` (whose key is `key`) with a short hint under it once the pointer has rested on it for
-/// [`TOOLTIP_DELAY_MS`], or while the keyboard has moved the focus to it, above everything else.
+/// `element` with a short hint under it once the pointer has rested on it for [`zelazo_app::TOOLTIP_DELAY_MS`], or while
+/// the keyboard has moved the focus to it, above everything else; see [`ViewCx::shows_hint`]. The element may be anything:
+/// a disabled button (why it is), a label, a box around other controls; under one that is wide or high (a row across the
+/// window, a picture) the hint stands by the pointer. `key` names the nodes of the hint.
 pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: impl Into<String>) -> Element<Msg> {
     let text = text.into();
-    let mut wrapper = Element::container(NodeKey::joined(key, "-tooltip-anchor"))
+    let hint = |text: &str| {
+        Element::text(NodeKey::joined(key, "-tooltip-text"), text.to_owned()).style(Style {
+            typography: Some(token(typography::CAPTION)),
+            ..Style::default()
+        })
+    };
+    let layout = LayoutStyle {
+        size: Size {
+            width: Dimension::Auto,
+            height: Dimension::Px(TOOLTIP_HEIGHT),
+        },
+        padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
+        align_items: Align::Center,
+        ..LayoutStyle::default()
+    };
+    hinted(cx, key, element, &text, |text| (layout, hint(text)))
+}
+
+/// [`with_tooltip`] with a view of its own in the hint, built only while it shows: a name with the keys of its
+/// shortcut, a picture, a few lines. `description` says it to a screen reader. The pointer cannot go into the hint, so
+/// nothing in it can be pressed.
+pub fn with_rich_tooltip<Msg>(
+    cx: &ViewCx,
+    key: &str,
+    element: Element<Msg>,
+    description: impl Into<String>,
+    content: impl FnOnce() -> Element<Msg>,
+) -> Element<Msg> {
+    let layout = LayoutStyle {
+        padding: Edges::all(cx.space(Space::Sm)),
+        ..LayoutStyle::default()
+    };
+    hinted(cx, key, element, &description.into(), |_| (layout, content()))
+}
+
+fn hinted<Msg>(
+    cx: &ViewCx,
+    key: &str,
+    element: Element<Msg>,
+    description: &str,
+    content: impl FnOnce(&str) -> (LayoutStyle, Element<Msg>),
+) -> Element<Msg> {
+    let shows = cx.shows_hint(element.node().key.as_str());
+    let spot = cx
+        .hint_point(element.node().key.as_str())
+        .and_then(|point| spot(cx, point));
+    let anchor = Element::container(NodeKey::joined(key, "-tooltip-anchor"))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             ..LayoutStyle::default()
         })
         .child(element.map_node(|mut node| {
-            node.description = Some(Box::new(text.clone().into()));
+            node.description = Some(Box::new(description.to_owned().into()));
             node
         }));
-    if cx.hovered_for(key, TOOLTIP_DELAY_MS) || cx.shows_focus_on(key) {
-        let mut style = boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM);
-        style.effects.elevation = Some(token(elevation::LOW));
-        style.effects.motion = Some(token(motion::QUICK));
-        wrapper = wrapper.child(
-            Element::new(NodeKey::joined(key, "-tooltip"), Role::Tooltip)
-                .layer(Layer::Tooltip)
-                .layout(LayoutStyle {
-                    size: Size {
-                        width: Dimension::Auto,
-                        height: Dimension::Px(TOOLTIP_HEIGHT),
-                    },
-                    padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
-                    align_items: zelazo_ir::Align::Center,
-                    ..LayoutStyle::default()
-                })
-                .style(style)
-                // Under the element, or over it near the bottom of the window.
-                .anchored(Anchor::new(AnchorSide::Bottom).gap(GAP))
-                .child(Element::text(NodeKey::joined(key, "-tooltip-text"), text).style(Style {
-                    typography: Some(token(typography::CAPTION)),
-                    ..Style::default()
-                })),
-        );
+    if !shows {
+        return anchor;
     }
-    wrapper
+    let mut style = boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM);
+    style.effects.elevation = Some(token(elevation::LOW));
+    style.effects.motion = Some(token(motion::QUICK));
+    let (layout, content) = content(description);
+    let hint = Element::new(NodeKey::joined(key, "-tooltip"), Role::Tooltip)
+        .layer(Layer::Tooltip)
+        .layout(layout)
+        .style(style)
+        // Under what it is anchored to, or over it near the bottom of the window.
+        .anchored(under(cx, GAP))
+        .child(content);
+    match spot {
+        Some(spot) => anchor.child(
+            Element::container(NodeKey::joined(key, "-tooltip-spot"))
+                .layout(spot)
+                .overhangs()
+                .child(hint),
+        ),
+        None => anchor.child(hint),
+    }
+}
+
+/// The part of a large element at the pointer that its hint is anchored to instead of the whole; `None` for one that is
+/// small enough for the hint to be near anyway.
+fn spot(cx: &ViewCx, point: HintPoint) -> Option<LayoutStyle> {
+    let (tall, wide) = (point.height > TALL, point.width > WIDE);
+    if !tall && !wide {
+        return None;
+    }
+    let x = match cx.direction() {
+        WritingDirection::Ltr if wide => (point.x - BEFORE_POINTER).max(0.0),
+        WritingDirection::Rtl if wide => (point.x + BEFORE_POINTER).min(point.width),
+        WritingDirection::Ltr => 0.0,
+        WritingDirection::Rtl => point.width,
+    };
+    let (y, height) = if tall {
+        (point.y, POINTER_HEIGHT)
+    } else {
+        (0.0, point.height)
+    };
+    Some(LayoutStyle {
+        position: Position::Absolute,
+        inset: Edges {
+            left: Some(x),
+            top: Some(y),
+            ..Edges::default()
+        },
+        size: Size {
+            width: Dimension::Px(0.0),
+            height: Dimension::Px(height),
+        },
+        ..LayoutStyle::default()
+    })
 }

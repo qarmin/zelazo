@@ -13,7 +13,7 @@ use std::{
 };
 
 use rustc_hash::FxHashMap;
-use zelazo_ir::{EventKind, Node, NodeKey, TreeChanges};
+use zelazo_ir::{EventKind, FocusPlace, Node, NodeKey, TreeChanges};
 
 use crate::{
     cx::ViewCx,
@@ -156,7 +156,6 @@ fn discard(last: Last) {
 
 static HOLLOW: LazyLock<NodeKey> = LazyLock::new(|| NodeKey::new("-"));
 
-/// What is left where a subtree was taken from.
 pub(crate) fn hollow() -> Node {
     Node::container(HOLLOW.clone())
 }
@@ -170,6 +169,14 @@ fn hash_of<D: Hash + ?Sized>(deps: &D) -> u64 {
 impl MemoStore {
     pub(crate) fn forget(&mut self) {
         self.entries.clear();
+    }
+
+    /// The innermost remembered subtree of the last view that holds the node at `path`.
+    fn around(&self, path: &[u32]) -> Option<Arc<str>> {
+        let holds = |entry: &(&Arc<str>, &Entry)| path.starts_with(&entry.1.path);
+        let entries = self.entries.iter();
+        let around = entries.filter(holds).max_by_key(|(_, entry)| entry.path.len());
+        around.map(|(key, _)| Arc::clone(key))
     }
 
     fn begin<Msg: Send + 'static>(&mut self, last: Built<Msg>) {
@@ -243,8 +250,10 @@ impl MemoStore {
             return None;
         }
         let chunk = handlers.kept.remove(&key)?;
+        // Its key stays behind, to tell where in the last view a node was that is gone now.
+        let left = Node::container(node.key.clone());
         let element = Element {
-            node: std::mem::replace(node, hollow()),
+            node: std::mem::replace(node, left),
             handlers: own
                 .iter()
                 .filter_map(|handler| Some((handler.1, handlers.own.remove(handler)?)))
@@ -336,7 +345,9 @@ impl ViewCx {
         deps: &D,
         build: impl FnOnce() -> Element<Msg>,
     ) -> Element<Msg> {
-        let deps = hash_of(deps);
+        let scoped = self.scope().map(|_| self.key(key));
+        let key = scoped.as_ref().map_or(key, NodeKey::as_str);
+        let deps = hash_of(&(self.direction(), hash_of(deps)));
         {
             let mut store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if store.inside > 0 || store.last.is_none() {
@@ -350,6 +361,9 @@ impl ViewCx {
         }
         let reads = self.reads.load(Ordering::Relaxed);
         let mut element = build();
+        if let Some(scope) = self.scope() {
+            element.enter_scope(scope);
+        }
         let volatile = self.reads.load(Ordering::Relaxed) != reads;
         let mut store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         store.inside = store.inside.saturating_sub(1);
@@ -365,12 +379,26 @@ impl ViewCx {
             .begin(last);
     }
 
+    /// Where the node `key` of the view that was handed over was, when `new` has it no more. Before `finish_view`.
+    pub(crate) fn place_of_gone(&self, key: &NodeKey, new: &Node) -> Option<FocusPlace> {
+        if new.find(key).is_some() {
+            return None;
+        }
+        let store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        FocusPlace::of_gone(key, &store.last.as_ref()?.node, new)
+    }
+
     /// Ends what `begin_view` began; how `built` differs from the view that was handed over.
     pub(crate) fn finish_view<Msg>(&self, built: &mut Built<Msg>) -> TreeChanges {
         self.memo
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .finish(std::mem::take(&mut built.memos), built.nodes)
+    }
+
+    pub(crate) fn memo_around(&self, path: &[u32]) -> Option<Arc<str>> {
+        let store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        store.around(path)
     }
 
     pub(crate) fn forget_memos(&self) {

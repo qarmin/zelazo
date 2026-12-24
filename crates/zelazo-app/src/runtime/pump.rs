@@ -6,14 +6,38 @@ use web_time::Instant;
 use zelazo_ir::{Code, Diagnostic};
 use zelazo_theme::ThemeChoice;
 
-use super::{App, Delivered, MAX_SETTLE_ROUNDS, Runtime};
+use super::{App, PictureAnswer, Runtime};
 use crate::{
-    Task,
+    Task, WebUrl,
     inbox::Inbox,
     log::Source,
-    task::Effect,
+    recent::{RecentMessage, message_name},
+    task::{Answer, Effect, Ticket},
     timer::{self, Timer, TimerClock},
 };
+
+/// Longest chain of tasks that start tasks that `settle` follows before it gives up, so a loop cannot hang a test.
+const MAX_SETTLE_ROUNDS: usize = 10_000;
+
+/// Task results applied in one pump: how many, and the last theme they asked for.
+#[derive(Default)]
+pub(super) struct Delivered {
+    pub(super) count: usize,
+    /// Of them, updates that returned `Task::keep_view` and asked for no theme.
+    pub(super) kept: usize,
+    pub(super) theme: Option<ThemeChoice>,
+}
+
+impl Delivered {
+    pub(super) fn add(&mut self, theme: Option<ThemeChoice>, kept_view: bool) {
+        self.count += 1;
+        if theme.is_some() {
+            self.theme = theme;
+        } else if kept_view {
+            self.kept += 1;
+        }
+    }
+}
 
 /// How much of a message's `Debug` a report of `W-APP-007` shows: a message may carry a listing of 100k entries.
 const SHOWN_MESSAGE_CHARS: usize = 120;
@@ -55,7 +79,7 @@ impl<A: App> Runtime<A> {
         // A view waiting for its time (a delayed tooltip) is built again then; it counts like a delivered message,
         // so whoever pumps knows the view changed.
         let now = self.clock.now_ms();
-        let woke = self.wake_at.is_some_and(|due| due <= now) || self.other_windows_due(now);
+        let woke = self.wakes_ms().is_some_and(|due| due <= now) || self.other_windows_due(now);
         if woke {
             self.rebuild();
         }
@@ -64,13 +88,16 @@ impl<A: App> Runtime<A> {
         let mut delivered = Delivered::default();
         // Taken after the poll, so what a finished stream sent comes before its last message.
         let finished = self.executor.poll();
-        for msg in self.inbox.take() {
+        for answer in self.inbox.take() {
+            // Asked only now: a message delivered just before may have cancelled the task.
+            let Some(msg) = answer.wanted() else { continue };
             let theme = self.update_only(msg, Source::Inbox);
             delivered.add(theme, self.kept_view);
         }
         for completed in finished {
             match completed {
-                Ok(msg) => {
+                Ok(answer) => {
+                    let Some(msg) = answer.wanted() else { continue };
                     let theme = self.update_only(msg, Source::Task);
                     delivered.add(theme, self.kept_view);
                 }
@@ -86,13 +113,20 @@ impl<A: App> Runtime<A> {
                 }
             }
         }
-        if delivered.count > delivered.kept {
+        applied += delivered.count;
+        self.show_delivered(delivered);
+        applied
+    }
+
+    /// Builds the view once for updates applied together; whether any of them may have changed it.
+    pub(super) fn show_delivered(&mut self, delivered: Delivered) -> bool {
+        let changed = delivered.count > delivered.kept;
+        if changed {
             self.show(delivered.theme);
         } else if delivered.count > 0 {
             self.keep_view();
         }
-        applied += delivered.count;
-        applied
+        changed
     }
 
     /// Pumps until no task is left or `timeout` runs out; returns how many task messages were applied.
@@ -145,12 +179,17 @@ impl<A: App> Runtime<A> {
     pub(super) fn update_only(&mut self, msg: A::Msg, source: Source) -> Option<ThemeChoice> {
         self.updates += 1;
         self.kept_view = false;
+        let name = message_name(&msg);
         if self.keep_log {
-            self.log.push(self.clock.now_ms(), source, msg.clone());
+            self.log.push(self.clock.now_ms(), source.clone(), msg.clone());
         }
         let shown = self.kept_check.is_some().then(|| short_debug(&msg));
         let task = crate::hot::update(&mut self.app, msg);
         let theme = self.run_task(task);
+        if !self.kept_view || theme.is_some() {
+            let update = self.updates;
+            self.recent.push(RecentMessage { update, name, source });
+        }
         if self.kept_view
             && let (Some(kept), Some(shown)) = (&mut self.kept_check, shown)
         {
@@ -161,6 +200,11 @@ impl<A: App> Runtime<A> {
 
     /// Runs what a task asks for: its effects at once, its jobs on the executor; returns the theme an effect asked for.
     pub(super) fn run_task(&mut self, task: Task<A::Msg>) -> Option<ThemeChoice> {
+        self.run_task_of(None, task)
+    }
+
+    /// `run_task` for the inside of a named task: its answers go with its ticket.
+    fn run_task_of(&mut self, ticket: Option<&Ticket>, task: Task<A::Msg>) -> Option<ThemeChoice> {
         let (jobs, effects) = task.into_parts();
         let mut theme = None;
         for effect in effects {
@@ -168,25 +212,42 @@ impl<A: App> Runtime<A> {
                 Effect::CopyToClipboard(text) => self.platform.set_clipboard_text(&text),
                 Effect::ReadClipboard(answer) => {
                     let text = self.platform.clipboard_text();
-                    self.executor.spawn(Box::new(move || answer(text)));
+                    self.spawn(ticket, move || answer(text));
+                }
+                Effect::SetPrimarySelection(text) => self.platform.set_primary_selection(&text),
+                Effect::ReadPrimarySelection(answer) => {
+                    let text = self.platform.primary_selection();
+                    self.spawn(ticket, move || answer(text));
                 }
                 Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
+                Effect::CopyDataToClipboard(formats) => self.platform.set_clipboard_data(&formats),
                 Effect::ReadClipboardData(wanted, answer) => {
                     let data = self.platform.clipboard_data(&wanted);
-                    self.executor.spawn(Box::new(move || answer(data)));
+                    self.spawn(ticket, move || answer(data));
                 }
                 Effect::ReadClipboardFiles(answer) => {
                     let files = self.platform.clipboard_files();
-                    self.executor.spawn(Box::new(move || answer(files)));
+                    self.spawn(ticket, move || answer(files));
                 }
                 Effect::After { delay_ms, msg, name } => {
                     let clock = TimerClock::Due(self.clock.now_ms().saturating_add(delay_ms));
-                    timer::set(&mut self.timers, Timer { name, clock, msg });
+                    timer::set(
+                        &mut self.timers,
+                        Timer {
+                            name,
+                            clock,
+                            msg,
+                            ticket: ticket.cloned(),
+                        },
+                    );
                 }
                 Effect::Timer(name, control) => timer::control(&mut self.timers, &name, control, self.clock.now_ms()),
                 Effect::SetTheme(next) => theme = Some(*next),
                 Effect::Typed(typed) => self.typed.push_back(typed),
-                Effect::WindowPicture(answer) => self.pictures.push(answer),
+                Effect::WindowPicture(answer) => self.pictures.push(PictureAnswer {
+                    answer,
+                    ticket: ticket.cloned(),
+                }),
                 Effect::SetTitle(title) => self.title = Some(title),
                 Effect::Quit => self.quit = true,
                 Effect::SetZoom(factor) => self.zoom = Some(factor),
@@ -195,21 +256,39 @@ impl<A: App> Runtime<A> {
                 Effect::PlaySound(sound) => self.platform.play_sound(sound),
                 Effect::Haptic(haptic) => self.platform.haptic(haptic),
                 Effect::ShareText(text) => self.platform.share_text(&text),
+                Effect::OpenUrl(url) => match WebUrl::parse(&url) {
+                    Ok(url) => self.platform.open_url(&url),
+                    Err(error) => self.report(Diagnostic::new(Code::UnsafeUrl, error.to_string())),
+                },
                 Effect::Stream(work) => {
-                    let sender = self.inbox.sender();
-                    self.executor.spawn(Box::new(move || work(sender)));
+                    let sender = self.inbox.sender_of(ticket.cloned());
+                    self.spawn(ticket, move || work(sender));
                 }
                 Effect::KeepView => self.kept_view = true,
+                Effect::Named(name, task) => {
+                    let ticket = self.named.begin(name, ticket.cloned());
+                    timer::forget_cancelled(&mut self.timers);
+                    theme = self.run_task_of(Some(&ticket), *task).or(theme);
+                }
+                Effect::Cancel(name) => {
+                    self.named.cancel(&name, ticket);
+                    timer::forget_cancelled(&mut self.timers);
+                }
                 Effect::StartFileDrag(drag, answer) => {
-                    let sender = self.inbox.sender();
+                    let sender = self.inbox.sender_of(ticket.cloned());
                     self.platform
                         .start_file_drag(drag, Box::new(move |outcome| sender.send(answer(outcome))));
                 }
             }
         }
         for job in jobs {
-            self.executor.spawn(job);
+            self.spawn(ticket, job);
         }
         theme
+    }
+
+    fn spawn(&mut self, ticket: Option<&Ticket>, work: impl FnOnce() -> A::Msg + Send + 'static) {
+        let ticket = ticket.cloned();
+        self.executor.spawn(Box::new(move || Answer::of(work, ticket)));
     }
 }

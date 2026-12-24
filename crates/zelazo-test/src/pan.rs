@@ -1,5 +1,8 @@
 //! Dragging that scrolls or moves a value, as a finger does on a touch screen: a press that moves far enough becomes a
 //! pan instead of a click, and a release at speed glides on, slowing down on the application's clock.
+mod boxes;
+mod flight;
+
 use zelazo_app::{EventData, Slide};
 use zelazo_behavior::{DECELERATION, Glide, MAX_SPEED, MIN_SPEED, Spring, TAP_BLOCK_MS, Travel, Velocity};
 use zelazo_ir::{EventKind, Node, NodeKey, Pan, PanAxis, PanValue};
@@ -15,7 +18,6 @@ const FRAME_MS: u64 = 16;
 /// A press that may turn into a pan.
 #[derive(Clone, Debug)]
 pub(crate) struct Panning {
-    /// Where the button went down: the boxes under this point are the ones a pan scrolls.
     from: Point,
     last: Point,
     /// The pointer left the slop: the press scrolls and its release clicks nothing.
@@ -30,7 +32,12 @@ pub(crate) struct Panning {
 #[derive(Clone, Debug)]
 enum Panned {
     /// `any` box under the press scrolls (a finger), or only those that ask for it; `moved` is the last that did.
-    Scroll { any: bool, moved: Option<NodeKey> },
+    Scroll {
+        any: bool,
+        /// What was under the press, innermost first: another box that the content brings there does not take the drag.
+        boxes: Vec<NodeKey>,
+        moved: Option<NodeKey>,
+    },
     /// A node's value follows the pointer from `start`, counted from where the pointer left the slop.
     Value {
         key: NodeKey,
@@ -46,6 +53,12 @@ pub(crate) struct Flight {
     key: NodeKey,
     last_ms: u64,
     motion: Motion,
+    /// The last place the view sent this box to (`Element::scroll_to`) when it took off: a new one ends the flight.
+    request: Option<u64>,
+    /// What the box showed then (`ViewCx::scroll_place`): the flight does not go on in another content.
+    place: Option<String>,
+    /// `UiStore::unseen_scroll` of the box at the last step: rows that came above are not a part of the way.
+    unseen: f64,
 }
 
 /// A box that stopped moving under the finger a moment ago: a press on it before `until_ms` clicks nothing.
@@ -139,58 +152,6 @@ impl HarnessCore {
         self.flight.is_some()
     }
 
-    /// When the glide wants its next step, on the application's clock.
-    pub(crate) fn next_flight_ms(&self) -> Option<u64> {
-        let flight = self.flight.as_ref()?;
-        let end = match &flight.motion {
-            Motion::Scroll { x, y } => x.iter().chain(y).map(Glide::end_ms).max().unwrap_or(flight.last_ms),
-            Motion::Value { travel, .. } => travel.end_ms(),
-        };
-        Some((flight.last_ms + FRAME_MS).min(end))
-    }
-
-    /// Puts what glides where the clock says it is now; the end of a value's glide tells it that it settled.
-    pub(crate) fn fly(&mut self) -> Result<(), HarnessError> {
-        let now = self.runtime.clock().now_ms();
-        let Some(flight) = self.flight.as_mut().filter(|flight| flight.last_ms != now) else {
-            return Ok(());
-        };
-        flight.last_ms = now;
-        let key = flight.key.clone();
-        match flight.motion.clone() {
-            Motion::Scroll { x, y } => {
-                if x.iter().chain(&y).all(|glide| glide.done(now)) {
-                    let end = x.iter().chain(&y).map(Glide::end_ms).max().unwrap_or(now);
-                    self.flight = None;
-                    self.calm_until(&key, end);
-                    let arrival = |glide: &Option<Glide>| glide.as_ref().map_or(0.0, Glide::arrival) as f32;
-                    let speed = (arrival(&x), arrival(&y));
-                    if speed != (0.0, 0.0) {
-                        self.bounce(key.clone(), speed, end);
-                    }
-                }
-                let current = self.runtime.ui().scroll.get(&key).copied().unwrap_or_default();
-                let to_x = x.map_or(current.x, |glide| glide.at(now));
-                let to_y = y.map_or(current.y, |glide| glide.at(now));
-                if self.runtime.node().find(&key).is_some() {
-                    self.scroll_to(&key, to_x, to_y)?;
-                } else {
-                    self.flight = None;
-                }
-            }
-            Motion::Value { travel, value } => {
-                let settled = travel.done(now);
-                if settled {
-                    self.flight = None;
-                    self.calm_until(&key, travel.end_ms());
-                }
-                let at = travel.at(now) / f64::from(value.unit.abs());
-                self.slide(&key, at, settled)?;
-            }
-        }
-        Ok(())
-    }
-
     /// Taps on `key` click nothing for a moment after it stopped moving at `stopped_ms`.
     fn calm_until(&mut self, key: &NodeKey, stopped_ms: u64) {
         self.calm = Some(Calm {
@@ -201,8 +162,7 @@ impl HarnessCore {
 
     fn slide(&mut self, key: &NodeKey, value: f64, settled: bool) -> Result<(), HarnessError> {
         if self.handles(key, EventKind::Slide) {
-            self.dispatch(key, &EventData::Slide(Slide { value, settled }))?;
-            self.dirty = true;
+            self.tell(key, &EventData::Slide(Slide { value, settled }))?;
         }
         Ok(())
     }
@@ -236,6 +196,7 @@ impl HarnessCore {
             },
             None if self.drag_scroll || self.panned_box_under(point) => Panned::Scroll {
                 any: self.drag_scroll,
+                boxes: self.scrolling_boxes(point),
                 moved: stopped.map(|(key, _)| key),
             },
             None => return Ok(caught.is_some()),
@@ -279,7 +240,7 @@ impl HarnessCore {
             _ => None,
         };
         if let Some(flight) = self.flight.as_mut() {
-            flight.last_ms = now.wrapping_sub(1);
+            flight.last_ms = now.saturating_sub(1);
         }
         self.fly()?;
         self.flight = None;
@@ -297,39 +258,7 @@ impl HarnessCore {
             && self
                 .pan
                 .as_ref()
-                .is_some_and(|pan| !pan.moving && self.scrolling_box_under(pan.from))
-    }
-
-    fn scrolling_box_under(&self, point: Point) -> bool {
-        self.hit_layout().is_some_and(|layout| {
-            layout.hit_chain(point).iter().any(|placed| {
-                let range = placed.scroll_range();
-                range.width > 0.0 || range.height > 0.0
-            })
-        })
-    }
-
-    /// Boxes under `point` scroll along one axis only, and not the same one: a horizontal row inside a vertical list.
-    fn scroll_axes_differ(&self, point: Point) -> bool {
-        self.hit_layout().is_some_and(|layout| {
-            let (mut across, mut down) = (false, false);
-            for placed in layout.hit_chain(point) {
-                let range = placed.scroll_range();
-                across |= range.width > 0.0 && range.height <= 0.0;
-                down |= range.height > 0.0 && range.width <= 0.0;
-            }
-            across && down
-        })
-    }
-
-    fn panned_box_under(&self, point: Point) -> bool {
-        self.hit_layout().is_some_and(|layout| {
-            let root = self.runtime.node();
-            layout.hit_chain(point).iter().any(|placed| {
-                let range = placed.scroll_range();
-                (range.width > 0.0 || range.height > 0.0) && scroll_pan(root, placed).is_some()
-            })
-        })
+                .is_some_and(|pan| !pan.moving && !self.scrolling_boxes(pan.from).is_empty())
     }
 
     /// Takes a move of the held pointer when it pans; false leaves it to the pressed node.
@@ -339,11 +268,29 @@ impl HarnessCore {
         };
         if !pan.moving {
             let value = matches!(pan.what, Panned::Value { .. });
-            let pressed_drags = self
-                .tracker
-                .pressed()
-                .is_some_and(|pressed| self.handles(pressed, EventKind::Drag));
+            let editor = self.drag_scroll && self.tracker.pressed().is_some_and(|key| self.is_editor(key));
+            let pressed_drags = self.tracker.pressed().is_some_and(|pressed| self.is_carried(pressed));
+            // A finger scrolls an editor unless it was told of the press already: a hold or a second tap selects.
+            let pressed_drags = pressed_drags && !(editor && self.late_down.is_some());
             let (dx, dy) = (point.x - pan.from.x, point.y - pan.from.y);
+            let across = self.drag_across(&pan, (dx, dy));
+            if across.is_some() && dx.hypot(dy) < SLOP {
+                self.pan = Some(pan);
+                return Ok(true);
+            }
+            let across = across == Some(true);
+            let pressed_drags = pressed_drags && !across;
+            if across && value {
+                pan.what = Panned::Scroll {
+                    any: true,
+                    boxes: self.scrolling_boxes(pan.from),
+                    moved: None,
+                };
+            }
+            if editor && !self.dragged && dx.hypot(dy) < SLOP {
+                self.pan = Some(pan);
+                return Ok(true);
+            }
             if (pressed_drags && !value) || dx.hypot(dy) < SLOP {
                 self.pan = Some(pan);
                 return Ok(false);
@@ -378,19 +325,8 @@ impl HarnessCore {
         self.pointer = Some(point);
         let from = pan.from;
         let moved = match &mut pan.what {
-            Panned::Scroll { any, moved } => {
-                let (elastic, left) = match self.elastic_drag(from, (dx, dy)) {
-                    Ok(found) => found,
-                    Err(error) => {
-                        self.pan = Some(pan);
-                        return Err(error);
-                    }
-                };
-                let scrolled = if left == (0.0, 0.0) {
-                    Ok(elastic)
-                } else {
-                    self.scroll_chain(from, left, !*any).map(|chained| chained.or(elastic))
-                };
+            Panned::Scroll { any, boxes, moved } => {
+                let scrolled = self.pan_boxes(boxes, (dx, dy), !*any);
                 if let Ok(Some(key)) = &scrolled {
                     *moved = Some(key.clone());
                 }
@@ -455,62 +391,13 @@ impl HarnessCore {
                 };
                 match travel {
                     Some(travel) => {
-                        self.flight = Some(Flight {
-                            key,
-                            last_ms: now,
-                            motion: Motion::Value { travel, value },
-                        });
+                        self.take_off(key, now, Motion::Value { travel, value });
                     }
                     None => self.slide(&key, at, true)?,
                 }
             }
         }
         Ok(true)
-    }
-
-    fn glide_scroll(&mut self, key: NodeKey, (vx, vy): (f64, f64), now: u64) {
-        let Some(placed) = self.rendered.as_ref().and_then(|rendered| rendered.layout.get(&key)) else {
-            return;
-        };
-        let rest = scroll_pan(self.runtime.node(), placed).unwrap_or(Rest::Anywhere);
-        let grid = match rest {
-            Rest::Rows(rows) => Some(rows),
-            Rest::Anywhere | Rest::Pages(_) => None,
-        };
-        let elastic = rest == Rest::Anywhere && crate::overshoot::is_elastic(self.runtime.node(), placed);
-        let range = placed.scroll_range();
-        let max = (f64::from(range.width), f64::from(range.height));
-        let current = self.runtime.ui().scroll.get(&key).copied().unwrap_or_default();
-        let speed = vx.hypot(vy);
-        // The content moves against the pointer's offset: a finger going up scrolls down.
-        let axis = |position: f64, velocity: f64, max: f64| {
-            if max <= 0.0 {
-                return None;
-            }
-            if let Rest::Pages(page) = rest {
-                let fast = if speed >= MIN_SPEED { -velocity } else { 0.0 };
-                return Glide::page(position, fast, page, (0.0, max), now);
-            }
-            if speed >= MIN_SPEED {
-                let deceleration = DECELERATION * velocity.abs() / speed;
-                let flung = if elastic {
-                    Glide::fling_through(position, -velocity, deceleration, (0.0, max), now)
-                } else {
-                    Glide::fling(position, -velocity, deceleration, (0.0, max), grid, now)
-                };
-                flung.or_else(|| Glide::settle(position, (0.0, max), grid, now))
-            } else {
-                Glide::settle(position, (0.0, max), grid, now)
-            }
-        };
-        let (x, y) = (axis(current.x, vx, max.0), axis(current.y, vy, max.1));
-        if x.is_some() || y.is_some() {
-            self.flight = Some(Flight {
-                key,
-                last_ms: now,
-                motion: Motion::Scroll { x, y },
-            });
-        }
     }
 
     /// Presses at `from`, moves to `to` in steps of a frame over `ms` milliseconds of the application's clock and

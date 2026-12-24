@@ -1,15 +1,16 @@
-use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::{Dimension, Effects, LayoutStyle, Size, Style};
+use zelazo_app::{Element, Space, Task, ViewCx};
+use zelazo_ir::{Align, Dimension, Effects, LayoutStyle, Size, Style, Track};
 use zelazo_theme::Color;
 use zelazo_widgets::{
-    ColorInput, ColorPickerState, DropdownInput, DropdownState, ElementExt, Span, button, checkbox, color_picker,
-    column, dropdown, label, link, muted, progress_bar, radio_group, rich_text, row_wrap, separator, slider, spinner,
-    text_input, with_tooltip,
+    ColorButtonInput, ColorButtonState, DropdownInput, DropdownState, ElementExt, NumberInput, NumberSpec, NumberState,
+    RangeInput, RangeState, button, checkbox, collapsing, color_button, column, drag_value, dropdown, grid, hyperlink,
+    label, link, muted, progress_bar, radio_group, range_slider, row_wrap, separator, slider, spinner, text_input,
+    with_tooltip,
 };
 
+const EGUI_URL: &str = "https://github.com/emilk/egui";
 const CHOICES: [&str; 3] = ["First", "Second", "Third"];
 const DEGREES: std::ops::RangeInclusive<f64> = 0.0..=360.0;
-const NAME_WIDTH: f32 = 130.0;
 const PROGRESS_WIDTH: f32 = 220.0;
 const PROGRESS_HEIGHT: f32 = 8.0;
 const OPACITY_PERCENT: u8 = 100;
@@ -17,14 +18,15 @@ const OPACITY_PERCENT: u8 = 100;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     Text(String),
+    OpenUrl(String),
     Boolean(bool),
     Toggle,
     Radio(usize),
     Choice(DropdownInput),
     Scalar(f64),
-    RangeLow(f64),
-    RangeHigh(f64),
-    Color(ColorInput),
+    Number(NumberInput),
+    Range(RangeInput),
+    Color(ColorButtonInput),
     Visible(bool),
     Enabled(bool),
     Opacity(f64),
@@ -38,10 +40,10 @@ pub struct State {
     opacity: f64,
     radio: usize,
     choice: DropdownState,
-    scalar: f64,
-    range: (f64, f64),
+    scalar: NumberState,
+    range: RangeState,
     text: String,
-    color: ColorPickerState,
+    color: ColorButtonState,
     expanded: bool,
 }
 
@@ -57,18 +59,23 @@ impl Default for State {
                 selected: Some(0),
                 ..DropdownState::default()
             },
-            scalar: 42.0,
-            range: (90.0, 250.0),
+            scalar: NumberState::new(42.0),
+            range: RangeState::new(90.0, 250.0),
             text: String::new(),
-            color: ColorPickerState::new(Color::rgb(173, 216, 230)),
+            color: ColorButtonState::new(Color::rgb(173, 216, 230)),
             expanded: false,
         }
     }
 }
 
+fn degrees() -> NumberSpec {
+    NumberSpec::new(DEGREES).speed(1.0)
+}
+
 impl State {
-    pub fn update(&mut self, msg: Msg) {
+    pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::OpenUrl(url) => return Task::open_url(url),
             Msg::Text(text) => self.text = text,
             Msg::Boolean(on) => self.boolean = on,
             Msg::Toggle => self.boolean = !self.boolean,
@@ -77,29 +84,29 @@ impl State {
                 self.choice.selected = Some(index);
             }
             Msg::Choice(input) => {
-                if let Some(index) = self.choice.apply(input) {
+                if let Some(index) = self.choice.apply(input, &CHOICES) {
                     self.radio = index;
                 }
             }
-            Msg::Scalar(value) => self.scalar = value,
-            Msg::RangeLow(value) => self.range.0 = value.min(self.range.1),
-            Msg::RangeHigh(value) => self.range.1 = value.max(self.range.0),
+            Msg::Scalar(value) => self.scalar.value = value,
+            Msg::Number(input) => drop(self.scalar.apply(input, &degrees())),
+            Msg::Range(input) => drop(self.range.apply(input)),
             Msg::Color(input) => drop(self.color.apply(input)),
             Msg::Visible(visible) => self.visible = visible,
             Msg::Enabled(enabled) => self.enabled = enabled,
             Msg::Opacity(opacity) => self.opacity = opacity.clamp(0.0, 1.0),
             Msg::Collapsed(expanded) => self.expanded = expanded,
         }
+        Task::none()
     }
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let enabled = self.enabled;
-        let choices = CHOICES.map(String::from);
         let rows: Vec<(&str, Element<Msg>)> = vec![
             ("Label", label("wg-label-text", "Welcome to the widget gallery!")),
             (
                 "Hyperlink",
-                rich_text(cx, "wg-hyper", &[Span::code("zelazo on GitHub")]),
+                hyperlink(cx, "wg-hyper", "egui on GitHub", EGUI_URL, Msg::OpenUrl),
             ),
             (
                 "TextEdit",
@@ -135,8 +142,8 @@ impl State {
                     cx,
                     "wg-combo",
                     "Take your pick",
-                    &choices,
-                    self.choice,
+                    &CHOICES,
+                    &self.choice,
                     160.0,
                     Msg::Choice,
                 ),
@@ -148,12 +155,18 @@ impl State {
                     "wg-slider-row",
                     Space::Sm,
                     [
-                        slider("wg-slider", "Slider", self.scalar, DEGREES)
+                        slider("wg-slider", "Slider", self.scalar.value, DEGREES)
                             .disabled(!enabled)
                             .on_change(Msg::Scalar),
-                        muted("wg-slider-value", format!("{:.0}\u{b0}", self.scalar)),
+                        muted("wg-slider-value", format!("{:.0}\u{b0}", self.scalar.value)),
                     ],
                 ),
+            ),
+            (
+                "DragValue",
+                drag_value(cx, "wg-number", "DragValue", &self.scalar, &degrees())
+                    .disabled(!enabled)
+                    .build(Msg::Number),
             ),
             (
                 "RangeSlider",
@@ -162,20 +175,19 @@ impl State {
                     "wg-range-row",
                     Space::Sm,
                     [
-                        slider("wg-range-low", "Range start", self.range.0, DEGREES)
-                            .width(120.0)
+                        range_slider(cx, "wg-range", "RangeSlider", &self.range, DEGREES)
                             .disabled(!enabled)
-                            .on_change(Msg::RangeLow),
-                        slider("wg-range-high", "Range end", self.range.1, DEGREES)
-                            .width(120.0)
-                            .disabled(!enabled)
-                            .on_change(Msg::RangeHigh),
+                            .build(Msg::Range),
+                        muted(
+                            "wg-range-value",
+                            format!("{:.0}\u{b0} - {:.0}\u{b0}", self.range.low, self.range.high),
+                        ),
                     ],
                 ),
             ),
             (
                 "ProgressBar",
-                progress_bar("wg-progress", "Progress", (self.scalar / 360.0) as f32).layout(LayoutStyle {
+                progress_bar("wg-progress", "Progress", (self.scalar.value / 360.0) as f32).layout(LayoutStyle {
                     size: Size {
                         width: Dimension::Px(PROGRESS_WIDTH),
                         height: Dimension::Px(PROGRESS_HEIGHT),
@@ -185,46 +197,38 @@ impl State {
             ),
             (
                 "Color picker",
-                color_picker(cx, "wg-color", "Color", &self.color, Msg::Color),
+                color_button(cx, "wg-color", "Color", &self.color, Msg::Color),
             ),
-            ("Separator", separator("wg-separator")),
+            ("Separator", separator("wg-separator").grow()),
             (
                 "CollapsingHeader",
-                column(
+                collapsing(
                     cx,
                     "wg-collapse",
-                    Space::Sm,
-                    [
-                        checkbox(cx, "wg-collapse-toggle", "Click to see what is hidden!", self.expanded)
-                            .on_toggle(Msg::Collapsed),
-                    ]
-                    .into_iter()
-                    .chain(self.expanded.then(|| {
+                    "Click to see what is hidden!",
+                    self.expanded,
+                    Msg::Collapsed(!self.expanded),
+                    || {
                         row_wrap(
                             cx,
-                            "wg-collapse-body",
+                            "wg-collapse-row",
                             Space::Sm,
                             [
                                 muted("wg-collapse-text", "It's a Spinner"),
                                 spinner("wg-spinner", "Spinner", 18.0),
                             ],
                         )
-                    })),
+                    },
                 ),
             ),
         ];
-        let lines = rows.into_iter().enumerate().map(|(index, (name, widget))| {
-            let name = muted(&format!("wg-name-{index}"), name).layout(LayoutStyle {
-                size: Size {
-                    width: Dimension::Px(NAME_WIDTH),
-                    height: Dimension::Auto,
-                },
-                shrink: 0.0,
-                ..LayoutStyle::default()
-            });
-            row_wrap(cx, &format!("wg-line-{index}"), Space::Md, [name, widget])
+        let cells = rows.into_iter().enumerate().flat_map(|(index, (name, widget))| {
+            [
+                muted(&format!("wg-name-{index}"), name).align_self(Align::Center),
+                row_wrap(cx, &format!("wg-cell-{index}"), Space::Md, [widget]),
+            ]
         });
-        let table = column(cx, "wg-grid", Space::Sm, lines);
+        let table = grid(cx, "wg-grid", [Track::Auto, Track::Fr(1.0)], Space::Sm, cells);
         let opacity = if self.visible {
             (self.opacity * f64::from(OPACITY_PERCENT)).round() as u8
         } else {

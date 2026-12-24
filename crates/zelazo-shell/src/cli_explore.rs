@@ -7,7 +7,7 @@ use std::{
 };
 
 use zelazo_app::App;
-use zelazo_test::{Explore, Harness, Selector};
+use zelazo_test::{DesignFor, Explore, Harness, Selector};
 
 use super::{CliError, parsed, value};
 
@@ -22,6 +22,7 @@ zelazo_ir::named_enum! {
         StepMs => "--explore-step-ms",
         MaxSeconds => "--explore-max-seconds",
         KeepGoing => "--explore-keep-going",
+        Design => "--explore-design",
         Shrink => "--explore-shrink",
         Live => "--live",
         AllowUnmarked => "--allow-unmarked",
@@ -29,7 +30,8 @@ zelazo_ir::named_enum! {
 }
 
 /// What `--explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]... [--explore-only KEY]...
-/// [--explore-step-ms N] [--explore-max-seconds N] [--explore-keep-going] [--live [--allow-unmarked]]` asks for.
+/// [--explore-step-ms N] [--explore-max-seconds N] [--explore-keep-going]
+/// [--explore-design desktop|phone] [--live [--allow-unmarked]]` asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExploreRequest {
     /// Set by `--explore`; the other options without it are a usage error.
@@ -41,6 +43,8 @@ pub struct ExploreRequest {
     pub step_ms: u64,
     pub max_seconds: Option<u64>,
     pub keep_going: bool,
+    /// Warn of what is hard to read or to press on the screens the run comes to (`Explore::design`).
+    pub design: Option<DesignFor>,
     /// Shrink the first error to the steps it needs (`zelazo_test::shrink`); only where the application can start
     /// again (`explore_shrinking`).
     pub shrink: bool,
@@ -70,6 +74,7 @@ impl ExploreRequest {
             ExploreFlag::StepMs => self.step_ms = parsed(arg, rest)?,
             ExploreFlag::MaxSeconds => self.max_seconds = Some(parsed(arg, rest)?),
             ExploreFlag::KeepGoing => self.keep_going = true,
+            ExploreFlag::Design => self.design = Some(parsed(arg, rest)?),
             ExploreFlag::Shrink => self.shrink = true,
             ExploreFlag::Live => self.live = true,
             ExploreFlag::AllowUnmarked => self.allow_unmarked = true,
@@ -90,6 +95,7 @@ impl ExploreRequest {
         plan.step_ms = self.step_ms;
         plan.max_seconds = self.max_seconds;
         plan.keep_going = self.keep_going;
+        plan.design = self.design.map(Into::into);
         plan.live = self.live;
         plan.allow_unmarked = self.allow_unmarked;
         plan

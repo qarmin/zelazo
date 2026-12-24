@@ -40,6 +40,32 @@ pub struct ModifiersDto {
     pub meta: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonDto {
+    #[default]
+    Primary,
+    Secondary,
+    Middle,
+}
+
+impl ButtonDto {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's skip_serializing_if passes a reference"
+    )]
+    fn is_primary(&self) -> bool {
+        *self == Self::Primary
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ValueDto {
+    Number(f64),
+    Text(String),
+}
+
 /// One scripted input, chosen by `action`: `{"action": "click", "target": {"key": "save"}}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -60,6 +86,9 @@ pub enum InputDto {
         to: SelectorDto,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ms: Option<u64>,
+        /// Another button than the main one needs a node that takes it (`Element::pressed_by`).
+        #[serde(default, skip_serializing_if = "ButtonDto::is_primary")]
+        button: ButtonDto,
     },
     /// A finger put down at `from`, moved to `to` and lifted: what lies under it scrolls with it, and nothing is
     /// clicked unless the finger barely moved. With `ms` a flick, as for `Drag`.
@@ -81,6 +110,9 @@ pub enum InputDto {
     },
     PressDown {
         target: SelectorDto,
+        /// Another button than the main one needs a node that takes it (`Element::pressed_by`).
+        #[serde(default, skip_serializing_if = "ButtonDto::is_primary")]
+        button: ButtonDto,
     },
     /// The target hovered, held down in its middle or focused as Tab focuses it; it stays so until `pointer_leave`
     /// or the next input.
@@ -127,13 +159,22 @@ pub enum InputDto {
     },
     Release {
         target: SelectorDto,
+        #[serde(default, skip_serializing_if = "ButtonDto::is_primary")]
+        button: ButtonDto,
     },
     Focus {
         target: SelectorDto,
     },
+    /// Text typed into the target, or without one into what has the focus, as a keyboard does.
     TypeText {
-        target: SelectorDto,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<SelectorDto>,
         text: String,
+    },
+    /// A number for a slider, a number box or a spin box, or a text for a text field in place of the one it holds.
+    SetValue {
+        target: SelectorDto,
+        value: ValueDto,
     },
     Key {
         key: KeyDto,

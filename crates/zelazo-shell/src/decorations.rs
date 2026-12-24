@@ -1,12 +1,6 @@
-//! Whether the application draws the title bar and borders of its main window itself (client-side decorations), and
-//! the window manager operations its title bar asks for.
+//! Whether the application draws the title bar and borders of its main window itself (client-side decorations).
 
-use winit::{
-    dpi::PhysicalPosition,
-    event_loop::ActiveEventLoop,
-    window::{ResizeDirection, Window},
-};
-use zelazo_app::{ResizeEdge, WindowRequest};
+use winit::event_loop::ActiveEventLoop;
 
 use crate::options::{WindowMode, WindowOptions};
 
@@ -94,43 +88,5 @@ mod wayland {
         Ok(globals
             .contents()
             .with_list(|list| list.iter().any(|global| global.interface == DECORATION_MANAGER)))
-    }
-}
-
-/// Does what the view asked of the window manager; `scale` is the physical pixels of a unit of layout.
-pub(crate) fn apply(window: &Window, requests: Vec<WindowRequest>, scale: f32) {
-    for request in requests {
-        let result = match request {
-            WindowRequest::Drag => window.drag_window(),
-            WindowRequest::Resize(edge) => window.drag_resize_window(direction(edge)),
-            WindowRequest::Minimize => {
-                window.set_minimized(true);
-                Ok(())
-            }
-            WindowRequest::ToggleMaximize => {
-                window.set_maximized(!window.is_maximized());
-                Ok(())
-            }
-            WindowRequest::Menu { x, y } => {
-                window.show_window_menu(PhysicalPosition::new(x * scale, y * scale));
-                Ok(())
-            }
-        };
-        if let Err(error) = result {
-            log::warn!("the window manager refused {request:?}: {error}");
-        }
-    }
-}
-
-const fn direction(edge: ResizeEdge) -> ResizeDirection {
-    match edge {
-        ResizeEdge::North => ResizeDirection::North,
-        ResizeEdge::South => ResizeDirection::South,
-        ResizeEdge::East => ResizeDirection::East,
-        ResizeEdge::West => ResizeDirection::West,
-        ResizeEdge::NorthEast => ResizeDirection::NorthEast,
-        ResizeEdge::NorthWest => ResizeDirection::NorthWest,
-        ResizeEdge::SouthEast => ResizeDirection::SouthEast,
-        ResizeEdge::SouthWest => ResizeDirection::SouthWest,
     }
 }

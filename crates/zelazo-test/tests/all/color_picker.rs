@@ -1,6 +1,7 @@
 //! The slider and the color picker through the harness: drag, keys, hex typing, palette presses, literal colors.
 
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, Size};
 use zelazo_test::{Harness, Selector};
 use zelazo_theme::Color;
 use zelazo_widgets::{ColorInput, ColorPickerState, PALETTE, color_picker};
@@ -191,4 +192,46 @@ fn dragging_the_marker_down_past_the_bottom_right_corner_keeps_it_on_the_right()
     let (_, saturation, value) = h.app().state.hsv();
     assert_eq!((saturation, value), (1.0, 0.0));
     assert_eq!(h.app().state.color, before);
+}
+
+/// The picker in a page higher than its window, as on a phone.
+struct ScrolledPaint(Paint);
+
+impl App for ScrolledPaint {
+    type Msg = ColorInput;
+
+    fn update(&mut self, input: ColorInput) -> Task<ColorInput> {
+        self.0.update(input)
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<ColorInput> {
+        Element::container("page")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                size: Size {
+                    width: Dimension::Percent(100.0),
+                    height: Dimension::Percent(100.0),
+                },
+                overflow_y: Overflow::Scroll,
+                ..LayoutStyle::default()
+            })
+            .child(self.0.view(cx))
+    }
+}
+
+#[test]
+fn a_finger_that_drags_a_shade_in_a_page_that_scrolls_leaves_it_where_it_lifts() {
+    let mut h = Harness::new(ScrolledPaint(Paint {
+        state: ColorPickerState::new(Color::rgb(0, 0, 0)),
+    }))
+    .size(360, 260)
+    .drag_scrolls(true);
+    let square = h.rect("ink-shade").unwrap();
+    h.drag(
+        Selector::Point(square.x + 24.0, square.y + 14.0),
+        Selector::Point(square.x + 120.0, square.y + 70.0),
+    )
+    .unwrap();
+    assert_eq!(h.app().0.state.hsv(), (0.0, 0.5, 128.0 / 255.0));
+    h.assert_clean();
 }

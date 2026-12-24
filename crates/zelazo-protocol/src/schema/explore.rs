@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use zelazo_test::Problem;
+use zelazo_test::{DesignFor, Problem};
 
 use super::SelectorDto;
 
@@ -20,6 +20,8 @@ pub struct ExploreParams {
     pub themes: Option<Vec<String>>,
     pub blind_percent: Option<u32>,
     pub keep_going: bool,
+    /// Warn of what is hard to read or to press on the screens the run comes to (`Explore::design`).
+    pub design: Option<DesignFor>,
     /// Required by an application that said it works on live data (`Server::with_live_data`).
     pub live: bool,
     pub allow_unmarked: bool,

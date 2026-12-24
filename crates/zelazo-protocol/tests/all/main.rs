@@ -3,8 +3,10 @@
 mod common;
 mod explore;
 mod find;
+mod frames;
 mod glide;
 mod ime;
+mod outline;
 mod paint;
 mod poses;
 mod protocol;

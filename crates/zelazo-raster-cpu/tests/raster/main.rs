@@ -5,6 +5,7 @@ use zelazo_scene::{Command, DisplayList, NoAssets, Op, Part, Radii, SpanColor};
 use zelazo_text::SharedText;
 use zelazo_theme::{Color, Shadow, Theme};
 
+mod fuzz_regions;
 mod images;
 mod levels;
 mod overlaps;

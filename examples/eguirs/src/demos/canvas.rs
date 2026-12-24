@@ -2,7 +2,7 @@
 
 use zelazo_app::Element;
 use zelazo_ir::{
-    Dimension, Edges, Effects, LayoutStyle, Polyline, Position, Size, Style,
+    Dimension, Edges, Effects, LayoutStyle, Overflow, Polyline, Position, Size, Style,
     tokens::{color, radius},
 };
 
@@ -24,10 +24,14 @@ pub fn sized(width: f32, height: f32) -> LayoutStyle {
     }
 }
 
-/// A box `width` by `height` filled dark, whose children are placed absolutely inside it.
+/// A box `width` by `height` filled dark, whose children are placed absolutely inside it and cut at its edges.
 pub fn stage<Msg: 'static>(key: &str, width: f32, height: f32, layers: Vec<Element<Msg>>) -> Element<Msg> {
     Element::container(key.to_owned())
-        .layout(sized(width, height))
+        .layout(LayoutStyle {
+            overflow_x: Overflow::Clip,
+            overflow_y: Overflow::Clip,
+            ..sized(width, height)
+        })
         .style(Style {
             fill: Some(BACKGROUND.into()),
             border: Some(color::BORDER.into()),

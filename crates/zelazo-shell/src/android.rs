@@ -5,15 +5,17 @@ use zelazo_app::App;
 use zelazo_protocol::Server;
 use zelazo_test::Harness;
 
-use crate::{Renderer, Shell, ShellError, WindowOptions, run_app_in};
+use crate::{Renderer, Shell, WindowOptions, run_app_in};
 
 /// Logcat tag of `log` lines when the application has not installed a logger of its own.
 const LOG_TAG: &str = "zelazo";
 
 /// Runs `application` in the activity: installs a logcat logger when there is none, opens the shell, and picks the CPU
-/// renderer on the emulator (the GPU drivers of its host crash) where `options.renderer` is `Auto`. Errors are logged
-/// and also returned.
-pub fn run<A>(app: AndroidApp, application: A, options: WindowOptions) -> Result<(), ShellError>
+/// renderer on the emulator (the GPU drivers of its host crash) where `options.renderer` is `Auto`. Errors are logged.
+///
+/// Ends the process when the application quits: Android starts the next activity in the process that is still there,
+/// and winit makes only one event loop in a process (`EXTERNAL_DEPS.md` WI-17).
+pub fn run<A>(app: AndroidApp, application: A, options: WindowOptions) -> !
 where
     A: App,
     A::Msg: Send + 'static,
@@ -28,7 +30,7 @@ pub fn run_with<A>(
     application: A,
     mut options: WindowOptions,
     prepare: impl FnOnce(Harness<A>) -> Server<A>,
-) -> Result<(), ShellError>
+) -> !
 where
     A: App,
     A::Msg: Send + 'static,
@@ -47,8 +49,12 @@ where
         }
         run_app_in(shell, application, options, prepare).map(drop)
     });
-    if let Err(error) = &result {
-        log::error!("{error}");
-    }
-    result
+    let code = match result {
+        Ok(()) => 0,
+        Err(error) => {
+            log::error!("{error}");
+            1
+        }
+    };
+    std::process::exit(code)
 }

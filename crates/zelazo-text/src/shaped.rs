@@ -106,17 +106,52 @@ pub struct ShapedText {
     pub height: f32,
     pub lines: Vec<ShapedLine>,
     pub runs: Vec<GlyphRun>,
-    /// The box its glyphs' outlines cover, worked out the first time it is asked for (see `TextEngine::ink`).
+    /// What its glyphs' outlines cover, worked out the first time it is asked for (see `TextEngine::ink`).
     pub glyph_ink: GlyphInk,
 }
 
 /// The ink of a shaped text's glyphs, kept with it. A copy starts empty, since a copy is made to be changed, and two
 /// texts compare equal whatever is kept.
 #[derive(Debug, Default)]
-pub struct GlyphInk(std::sync::OnceLock<Option<[f32; 4]>>);
+pub struct GlyphInk(std::sync::OnceLock<Option<InkExtent>>);
+
+/// The box the outlines of a text cover (left, top, right, bottom), and how far those of any line reach above and
+/// below its baseline.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InkExtent {
+    pub corners: [f32; 4],
+    pub above: f32,
+    pub below: f32,
+}
+
+impl InkExtent {
+    pub(crate) fn moved_down(self, by: f32) -> Self {
+        let [left, top, right, bottom] = self.corners;
+        Self {
+            corners: [left, top + by, right, bottom + by],
+            ..self
+        }
+    }
+
+    pub(crate) fn both(one: Option<Self>, other: Option<Self>) -> Option<Self> {
+        let (Some(a), Some(b)) = (one, other) else {
+            return one.or(other);
+        };
+        let ([left, top, right, bottom], [x0, y0, x1, y1]) = (a.corners, b.corners);
+        Some(Self {
+            corners: [left.min(x0), top.min(y0), right.max(x1), bottom.max(y1)],
+            above: a.above.max(b.above),
+            below: a.below.max(b.below),
+        })
+    }
+}
 
 impl GlyphInk {
-    pub(crate) fn get_or_init(&self, find: impl FnOnce() -> Option<[f32; 4]>) -> Option<[f32; 4]> {
+    pub(crate) fn known(ink: Option<InkExtent>) -> Self {
+        Self(ink.into())
+    }
+
+    pub(crate) fn get_or_init(&self, find: impl FnOnce() -> Option<InkExtent>) -> Option<InkExtent> {
         *self.0.get_or_init(find)
     }
 }
@@ -245,7 +280,7 @@ mod tests {
                     for width in [None, Some(60.0)] {
                         let mut layout = engine.build(text, &typography);
                         layout.break_all_lines(width);
-                        layout.set_alignment(Alignment::Start, AlignmentOptions::default());
+                        layout.set_alignment(Alignment::Left, AlignmentOptions::default());
                         let mut runs = 0;
                         for line in layout.lines() {
                             for item in line.items() {

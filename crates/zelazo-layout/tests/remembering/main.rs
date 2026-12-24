@@ -3,12 +3,42 @@
 use std::collections::BTreeMap;
 
 use zelazo_ir::{Node, NodeKey, Size, TreeChanges};
-use zelazo_layout::{EstimateMeasure, Layout, LayoutMemory, layout_window_remembering, layout_window_scrolled};
+use zelazo_layout::{
+    Available, EstimateMeasure, Layout, LayoutMemory, Measure, layout_window_remembering, layout_window_scrolled,
+};
 
 mod cases;
 mod random;
 
 use random::*;
+
+/// The estimate with a title set wider than any other text, so a text measured in another typography than it is in
+/// lands elsewhere.
+struct Typed(EstimateMeasure);
+
+impl Measure for Typed {
+    fn measure(&self, node: &Node, known: Size<Option<f32>>, available: Size<Available>) -> Size<f32> {
+        let titled = node
+            .style
+            .typography
+            .as_ref()
+            .is_some_and(|token| token.as_str() == "type.title");
+        let wider = if titled { 1.5 } else { 1.0 };
+        let measure = EstimateMeasure {
+            char_width: self.0.char_width * wider,
+            line_height: self.0.line_height * wider,
+        };
+        measure.measure(node, known, available)
+    }
+
+    fn answers_from_the_node(&self) -> bool {
+        self.0.answers_from_the_node()
+    }
+
+    fn reads_available_height(&self) -> bool {
+        self.0.reads_available_height()
+    }
+}
 
 /// Two memories over the same frames: one told nothing about what changed, one told exactly what did.
 #[derive(Default)]
@@ -32,8 +62,16 @@ impl Kept {
             .as_ref()
             .map_or(TreeChanges::All, |last| TreeChanges::between(last, &root));
         let all = TreeChanges::All;
-        let untold = layout_window_remembering(&root, viewport, &measure, scroll, epoch, &all, &mut self.untold);
-        let layout = layout_window_remembering(&root, viewport, &measure, scroll, epoch, &changes, &mut self.memory);
+        let untold = layout_window_remembering(&root, viewport, &Typed(measure), scroll, epoch, &all, &mut self.untold);
+        let layout = layout_window_remembering(
+            &root,
+            viewport,
+            &Typed(measure),
+            scroll,
+            epoch,
+            &changes,
+            &mut self.memory,
+        );
         equal(&untold, &layout, "told what changed or not");
         assert_eq!(untold.stats, layout.stats, "as much is measured either way");
         self.last = Some(root);
@@ -55,7 +93,7 @@ fn same_scrolled(
     note: &str,
 ) {
     let root = spec.node();
-    let fresh = layout_window_scrolled(&root, viewport, &measure, scroll);
+    let fresh = layout_window_scrolled(&root, viewport, &Typed(measure), scroll);
     let kept = memory.lay_out(root, viewport, measure, scroll, epoch);
     equal(&fresh, &kept, note);
 }

@@ -3,7 +3,7 @@
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{FlexDirection, LayoutStyle, WindowId};
-use zelazo_widgets::{DockNode, DockState, Menu, MenuItem, Split, dock, menu_bar, muted};
+use zelazo_widgets::{DockInput, DockNode, DockState, Menu, MenuItem, Split, dock, menu_bar, muted};
 
 use crate::{Gallery, Msg};
 
@@ -23,7 +23,7 @@ fn content(panel: &str) -> Element<Msg> {
     let text = match panel {
         "files" => "src/\n  main.rs\n  lib.rs\nCargo.toml",
         "main" => "fn main() {\n    println!(\"zelazo\");\n}",
-        "notes" => "Drag a tab onto another group's tabs\nto join it, or onto its edge to split it.",
+        "notes" => "Drag a tab onto a place among the tabs\nof a group, or onto its edge to split it.",
         "output" => "Compiling zelazo v0.1.0\nFinished in 0.7 s",
         "problems" => "No problems",
         other => other,
@@ -42,11 +42,11 @@ fn content(panel: &str) -> Element<Msg> {
 impl Gallery {
     pub(crate) fn dock_page(&self, cx: &ViewCx) -> Vec<Element<Msg>> {
         vec![
-            menu_bar(cx, "menu", &menus(self.dock != first_dock()), self.menu, Msg::Menu),
+            menu_bar(cx, "menu", &menus(&self.dock), self.menu, Msg::Menu),
             muted(
                 "dock-hint",
-                "Drag tabs between groups or out of the dock into a window, close them with x, drag the dividers; View, \
-                 Reset the layout brings them back",
+                "Drag tabs along their row, between groups or out of the dock into a window, close them with x, drag the \
+                 dividers; View, Reset the layout brings them back",
             ),
             dock(cx, "dock", &self.dock, dock_size(cx), title, content, Msg::Dock),
         ]
@@ -86,20 +86,42 @@ pub(crate) fn first_dock() -> DockState {
     ))
 }
 
+/// The panels of the View menu, in its order after the reset.
+const PANELS: [&str; 5] = ["files", "main", "notes", "output", "problems"];
+
+/// What the item at `index` of the View menu does: the first resets the layout, the others show and hide a panel.
+pub(crate) fn pick_view(dock: &mut DockState, index: usize) {
+    let Some(panel) = index.checked_sub(1).and_then(|panel| PANELS.get(panel)) else {
+        *dock = first_dock();
+        return;
+    };
+    if dock.contains(panel) {
+        dock.apply(DockInput::Close((*panel).to_owned()));
+    } else {
+        dock.open(panel);
+    }
+}
+
 /// The menus of the Dock page; resetting the layout is offered once the dock was changed.
-pub(crate) fn menus(dock_changed: bool) -> [Menu; 2] {
+pub(crate) fn menus(dock: &DockState) -> [Menu; 2] {
+    let reset = MenuItem::new("Reset the layout")
+        .access_key('r')
+        .disabled(*dock == first_dock())
+        .destructive();
+    let panels = PANELS.iter().enumerate().map(|(index, panel)| {
+        let item = MenuItem::new(title(panel)).checked(dock.contains(panel));
+        if index == 0 { item.divided() } else { item }
+    });
     [
         Menu::new(
             "File",
             [
-                MenuItem::new("New").shortcut("Ctrl+N"),
-                MenuItem::new("Open").shortcut("Ctrl+O"),
-                MenuItem::new("Save").shortcut("Ctrl+S").divided(),
+                MenuItem::new("New").shortcut("Ctrl+N").access_key('n'),
+                MenuItem::new("Open").shortcut("Ctrl+O").access_key('o'),
+                MenuItem::new("Save").shortcut("Ctrl+S").access_key('s').divided(),
             ],
-        ),
-        Menu::new(
-            "View",
-            [MenuItem::new("Reset the layout").disabled(!dock_changed).destructive()],
-        ),
+        )
+        .access_key('f'),
+        Menu::new("View", std::iter::once(reset).chain(panels)).access_key('v'),
     ]
 }

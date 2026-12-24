@@ -2,16 +2,19 @@ use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use zelazo_app::{Element, Space, Task, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size,
+    Align, Dimension, Edges, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size,
     tokens::{color, elevation, motion, radius},
 };
 
 use crate::{
     button::button,
+    direction::sides,
+    icons::{Glyph, glyph},
     style::{boxed, token},
 };
 
 pub const SNACKBAR_MAX_WIDTH: f32 = 560.0;
+const CLOSE_GLYPH: f32 = 14.0;
 const SNACKBAR_MIN_HEIGHT: f32 = 48.0;
 /// How far a snack slides in from below as it appears.
 const ENTER_RISE: f32 = 24.0;
@@ -266,22 +269,27 @@ pub fn snackbar<Msg: 'static>(
             .on_press(on_input(SnackbarInput::Action(id)))
     });
     let close = snack.closable.then(|| {
-        button(cx, NodeKey::formatted(format_args!("{key}-close")), "\u{2715}")
+        button(cx, NodeKey::formatted(format_args!("{key}-close")), "Close")
             .ghost()
+            .icon_only(glyph(&format!("{key}-close-mark"), Glyph::Close, CLOSE_GLYPH))
             .on_press(on_input(SnackbarInput::Close(id)))
     });
-    let (hover, drag, release) = (Arc::clone(&on_input), Arc::clone(&on_input), Arc::clone(&on_input));
-    let card = Element::new(NodeKey::joined(key, "-snack"), Role::Status)
+    let (hover, drag) = (Arc::clone(&on_input), Arc::clone(&on_input));
+    let card_key = NodeKey::joined(key, "-snack");
+    let width = cx.size(card_key.as_str()).map_or(SNACKBAR_MAX_WIDTH, |size| size.width);
+    // The button at the end has a padding of its own.
+    let (left, right) = sides(cx, cx.space(Space::Md), cx.space(Space::Sm));
+    let card = Element::new(card_key, Role::Status)
         .named(snack.text.clone())
         .layout(LayoutStyle {
-            direction: FlexDirection::Row,
+            direction: cx.row_direction(),
             align_items: Align::Center,
             gap: cx.space(Space::Sm),
             padding: Edges {
                 top: cx.space(Space::Xs),
-                right: cx.space(Space::Sm),
+                right,
                 bottom: cx.space(Space::Xs),
-                left: cx.space(Space::Md),
+                left,
             },
             min_size: Size {
                 width: Dimension::Auto,
@@ -296,7 +304,8 @@ pub fn snackbar<Msg: 'static>(
         .style(style)
         .on_hover(move |over| hover(SnackbarInput::Hovered(over)))
         .on_drag(move |moved| drag(SnackbarInput::Dragged(moved.dx)))
-        .on_drop(move |dropped| release(SnackbarInput::Released { width: dropped.width }))
+        // Not the drop: the release is told also when the system takes the finger away.
+        .on_pointer_up(on_input(SnackbarInput::Released { width }))
         .child(text)
         .with_children(action)
         .with_children(close);

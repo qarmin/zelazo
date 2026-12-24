@@ -7,6 +7,7 @@ use zelazo_scene::{Assets, Command, DisplayList, Op, Rgba8Image};
 use zelazo_video::{Showing, VideoFrame, Videos, Viewer};
 
 use crate::{
+    cause::Reason,
     error::HarnessError,
     harness::{HarnessCore, Raster},
     tree::DamageKind,
@@ -39,6 +40,10 @@ impl Assets for HarnessAssets {
 
     fn canvas(&self, source: &str) -> Option<Arc<Rgba8Image>> {
         self.assets.canvas(source)
+    }
+
+    fn is_mask(&self, source: &str) -> bool {
+        self.assets.is_mask(source)
     }
 
     fn scaled_source(&self, source: &str, factor: f32) -> Option<String> {
@@ -152,7 +157,7 @@ impl HarnessCore {
             pane.watch(&videos);
         }
         self.assets.videos = Some(videos);
-        self.dirty = true;
+        self.dirty.add(Reason::Media);
     }
 
     pub fn video_hub(&self) -> Option<&Videos> {
@@ -177,7 +182,8 @@ impl HarnessCore {
         self.tell_showing();
         let changed = self.viewer.as_ref().map_or_default(Viewer::take_changed);
         // A stream whose picture changed shape builds the views that follow it, then the frame is made whole.
-        self.dirty |= self.sync_pictures();
+        let reshaped = self.sync_pictures();
+        self.dirty.add_if(reshaped, Reason::Media);
         self.ensure_frame()?;
         let window = Rect::new(0.0, 0.0, self.width as f32, self.height as f32);
         let Some(rendered) = self.rendered.as_mut() else {
@@ -187,6 +193,7 @@ impl HarnessCore {
         if regions.is_empty() {
             return Ok(0);
         }
+        self.causes.unshown_new_picture();
         // A stream that ended shows the placeholder now, one that came back does not.
         rendered
             .diagnostics

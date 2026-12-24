@@ -63,14 +63,16 @@ fn plan(params: &ExploreParams) -> Result<Explore, RpcError> {
         .map(|(key, values)| (NodeKey::new(key), values.clone()))
         .collect();
     if let Some(names) = &params.themes {
-        plan.themes = names
+        let themes = names
             .iter()
             .map(|name| name.parse::<Builtin>().map(Theme::builtin))
             .collect::<Result<_, _>>()
             .map_err(|error| RpcError::invalid_params(error.to_string()))?;
+        plan.themes = Some(themes);
     }
     plan.blind_percent = params.blind_percent.unwrap_or(plan.blind_percent).min(100);
     plan.keep_going = params.keep_going;
+    plan.design = params.design.map(Into::into);
     plan.live = params.live;
     plan.allow_unmarked = params.allow_unmarked;
     plan.step_ms = params.step_ms;

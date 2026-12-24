@@ -16,37 +16,53 @@ impl Node {
             layout,
             style,
             cursor,
-            forward_focus,
-            keeps_focus,
+            ties,
+            focusing,
             hold_ms,
             placement,
             overhangs,
             destructive,
             input_mode,
+            max_chars,
+            access_key,
             capitalize,
             pan,
             reveal_focus,
+            view_margin,
             children: _,
         } = self;
         let mut digest = Digest::default();
         key.digest_into(&mut digest);
+        digest.word(listens.bits());
         digest.word(
-            u64::from(listens.bits()) << 32
-                | u64::from(*role as u8) << 24
+            u64::from(*role as u8) << 24
                 | u64::from(*overhangs) << 23
                 | u64::from(*destructive) << 22
                 | u64::from(*layer as u8) << 16
                 | u64::from(cursor.map_or(255, |cursor| cursor as u8)) << 8
                 | u64::from(*capitalize as u8) << 5
                 | u64::from(*input_mode as u8) << 2
-                | u64::from(*keeps_focus) << 1
-                | u64::from(forward_focus.is_some()),
+                | u64::from(*focusing as u8),
         );
-        if let Some(target) = forward_focus {
-            target.digest_into(&mut digest);
+        if let Some(ties) = ties {
+            for (place, tied) in [(5, &ties.forward_focus), (6, &ties.owner)] {
+                if let Some(target) = tied {
+                    digest.word(place << 32);
+                    target.digest_into(&mut digest);
+                }
+            }
         }
         if let Some(ms) = hold_ms {
-            digest.word(u64::from(*ms) | 1 << 32);
+            digest.word(u64::from(ms.get()) | 1 << 32);
+        }
+        if let Some(max) = max_chars {
+            digest.word(u64::from(max.get()) | 2 << 32);
+        }
+        if let Some(letter) = access_key {
+            digest.word(u64::from(u32::from(*letter)) | 3 << 32);
+        }
+        if *view_margin != 0 {
+            digest.word(u64::from(*view_margin) | 4 << 32);
         }
         if !placement.is_flow() {
             for word in placement.digest_words() {

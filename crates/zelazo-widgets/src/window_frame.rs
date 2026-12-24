@@ -27,7 +27,7 @@ const KEY: &str = "window-frame";
 
 /// What a press on the frame asks for: an operation of the window manager (`Task::window`), or closing the window,
 /// which the application decides (`Task::quit`, or a question about unsaved work first).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum FrameInput {
     Window(WindowRequest),
     Close,
@@ -37,13 +37,15 @@ type OnInput<Msg> = Arc<dyn Fn(FrameInput) -> Msg + Send + Sync>;
 
 /// `content` inside a title bar showing `title` and borders, when the window needs decorations of the application
 /// (`ViewCx::window_frame`); otherwise `content` as it is, so a view calls this whatever the desktop.
+/// Either way `content` fills the window. As the frame of a system, this one takes no keyboard focus: Tab stays in the
+/// content, and a press on the frame leaves the focus there.
 pub fn window_frame<Msg: 'static>(
     cx: &ViewCx,
     title: &str,
     content: Element<Msg>,
     on_input: impl Fn(FrameInput) -> Msg + Send + Sync + 'static,
 ) -> Element<Msg> {
-    let frame = cx.window_frame();
+    let frame = cx.window();
     if !frame.own_decorations {
         return content;
     }
@@ -60,7 +62,10 @@ pub fn window_frame<Msg: 'static>(
             overflow_y: Overflow::Clip,
             ..LayoutStyle::default()
         })
-        .child(content);
+        .child(content.map_node(|mut node| {
+            fill_window(&mut node.layout);
+            node
+        }));
     let style = if frame.maximized {
         Style::default()
     } else {
@@ -87,6 +92,16 @@ pub fn window_frame<Msg: 'static>(
                 .into_iter()
                 .flatten(),
         )
+}
+
+/// The root of a window without a frame is as high as the window; in the frame it is as high as what the frame leaves.
+fn fill_window(content: &mut LayoutStyle) {
+    if content.size.height == Dimension::Auto && content.position == Position::Relative {
+        content.grow = content.grow.max(1.0);
+        if content.min_size.height == Dimension::Auto {
+            content.min_size.height = Dimension::Px(0.0);
+        }
+    }
 }
 
 fn title_bar<Msg: 'static>(title: &str, maximized: bool, on_input: &OnInput<Msg>) -> Element<Msg> {
@@ -135,6 +150,7 @@ fn title_bar<Msg: 'static>(title: &str, maximized: bool, on_input: &OnInput<Msg>
             ..LayoutStyle::default()
         })
         .style(colored(Some(color::SURFACE_VARIANT), None))
+        .keeps_focus()
         .child(balance)
         .child(label)
         .child(button(
@@ -174,6 +190,7 @@ fn button<Msg: 'static>(id: &str, name: &str, mark: Glyph, msg: Msg) -> Element<
             ..LayoutStyle::default()
         })
         .child(glyph(&format!("{KEY}-{id}-mark"), mark, BUTTON_GLYPH))
+        .keeps_focus()
         .on_press(msg)
 }
 
@@ -188,6 +205,7 @@ fn resize_handle<Msg: 'static>(edge: ResizeEdge, on_input: &OnInput<Msg>) -> Ele
             ..LayoutStyle::default()
         })
         .cursor(cursor)
+        .keeps_focus()
         .on_pointer_down(move |_| on_resize(FrameInput::Window(WindowRequest::Resize(edge))))
 }
 

@@ -26,5 +26,6 @@ zelazo-theme = { path = "../../crates/zelazo-theme", version = "0.1.0" }
 zelazo-widgets = { path = "../../crates/zelazo-widgets", version = "0.1.0" }
 
 [dev-dependencies]
+zelazo-gpu = { path = "../../crates/zelazo-gpu", version = "0.1.0" }
 zelazo-raster-cpu = { path = "../../crates/zelazo-raster-cpu", version = "0.1.0" }
 

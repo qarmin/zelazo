@@ -69,6 +69,7 @@ impl HarnessCore {
         } else {
             length / 2.0
         };
+        self.ground(&key);
         self.bar_grab = Some(BarGrab {
             key,
             axis: bar.axis,

@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use zelazo_app::ScrollOffset;
-use zelazo_behavior::nearest_boundary;
+use zelazo_app::{DragMove, ScrollOffset};
+use zelazo_behavior::{line_width, nearest_boundary};
 use zelazo_text_core::Position as TextPosition;
 
 use super::{
@@ -12,6 +12,9 @@ use super::{
     long::LongLine,
     wrap::{Rows, WrappedLine},
 };
+
+/// Enough to be in a row and not at the start of the next one.
+const ROW_INSIDE: f32 = 0.5;
 
 /// Where the columns of a built line are.
 #[derive(Debug)]
@@ -62,9 +65,11 @@ pub(super) fn place(columns: Option<&Columns>, column: usize) -> (usize, f32) {
     }
 }
 
-fn row_width(columns: Option<&Columns>, row: usize, chars: usize) -> f32 {
+/// How wide the first `chars` of a line are in a row of it.
+pub(super) fn row_width(columns: Option<&Columns>, row: usize, chars: usize) -> f32 {
     match columns {
         Some(Columns::Wrapped(line)) => line.row_width(row),
+        Some(Columns::Shaped(offsets)) => line_width(offsets.get(..=chars).unwrap_or(offsets)),
         _ => column_x(columns, chars),
     }
 }
@@ -105,6 +110,38 @@ pub(super) fn column_at(columns: Option<&Columns>, row: usize, x: f32) -> usize 
     }
 }
 
+/// Where a drag points, moved onto a row and a column that is in view: the caret it leads never makes the editor scroll
+/// by itself, which the drag at the edge does at its own speed.
+pub(super) fn shown_whole(drag: &DragMove) -> (f32, f32) {
+    let (first, last) = (
+        BORDER + CODE_ROW_HEIGHT - ROW_INSIDE,
+        drag.height - BORDER - CODE_ROW_HEIGHT,
+    );
+    let y = if first < last {
+        drag.y.clamp(first, last)
+    } else {
+        drag.y
+    };
+    (drag.x.clamp(0.0, drag.width.max(0.0)), y)
+}
+
+fn row_at(scroll: ScrollOffset, y: f32) -> u64 {
+    ((f64::from(y - BORDER) + scroll.y) / f64::from(CODE_ROW_HEIGHT))
+        .floor()
+        .max(0.0) as u64
+}
+
+/// Whether a point given as for `text_position` lies on the text of its row and not right of its end.
+pub(super) fn is_on_text(
+    scroll: ScrollOffset,
+    (rows, offsets): (&Rows, &LineOffsets),
+    left: f32,
+    (x, y): (f32, f32),
+) -> bool {
+    let (line, inside) = rows.line_at(row_at(scroll, y));
+    x - BORDER + scroll.x as f32 - left <= row_width(offsets.get(&line), inside, usize::MAX)
+}
+
 /// The text position under a point given relative to the editor's corner; the nearest column boundary wins, and a
 /// point left of the text or above it is the first column or line. Past the end is clamped when it is applied.
 pub(super) fn text_position(
@@ -113,10 +150,7 @@ pub(super) fn text_position(
     left: f32,
     (x, y): (f32, f32),
 ) -> TextPosition {
-    let row = ((f64::from(y - BORDER) + scroll.y) / f64::from(CODE_ROW_HEIGHT))
-        .floor()
-        .max(0.0) as u64;
-    let (line, inside) = rows.line_at(row);
+    let (line, inside) = rows.line_at(row_at(scroll, y));
     let column = column_at(offsets.get(&line), inside, x - BORDER + scroll.x as f32 - left);
     TextPosition { line, column }
 }

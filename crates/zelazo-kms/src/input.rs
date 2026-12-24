@@ -12,7 +12,7 @@ use input::{
         touch::{TouchEvent, TouchEventPosition, TouchEventSlot},
     },
 };
-use zelazo_app::{App, Modifiers};
+use zelazo_app::{App, Modifiers, PointerButton};
 use zelazo_shell::{Finger, Session};
 
 use crate::{error::KmsError, keymap, rotation::Rotation};
@@ -162,10 +162,10 @@ impl Inputs {
                 let down = button.button_state() == ButtonState::Pressed;
                 match button.button() {
                     BUTTON_LEFT => session.button(down, now_ms),
-                    BUTTON_RIGHT if down => session.context_click(),
-                    BUTTON_MIDDLE if down => session.middle_click(),
-                    BUTTON_SIDE if down => session.nav_click(zelazo_app::PointerButton::Back),
-                    BUTTON_EXTRA if down => session.nav_click(zelazo_app::PointerButton::Forward),
+                    BUTTON_RIGHT => session.other_button(PointerButton::Secondary, down),
+                    BUTTON_MIDDLE => session.other_button(PointerButton::Middle, down),
+                    BUTTON_SIDE if down => session.nav_click(PointerButton::Back),
+                    BUTTON_EXTRA if down => session.nav_click(PointerButton::Forward),
                     _ => {}
                 }
             }

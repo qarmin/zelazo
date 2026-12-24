@@ -8,7 +8,7 @@ use crate::{
     decoration::decoration_bars,
     engine::TextEngine,
     outline::{PathCommand, glyph_path},
-    shaped::{FontFace, ShapedText},
+    shaped::{FontFace, GlyphRun, InkExtent, ShapedText},
 };
 
 /// Corners of a box: left, top, right, bottom.
@@ -16,6 +16,9 @@ type Corners = [f32; 4];
 
 /// The size glyph boxes are measured at; a box at another size is this one scaled.
 const MEASURED_AT: f32 = 1000.0;
+
+/// How far hinting, whole-pixel origins and anti-aliasing together take ink from where the outline has it.
+pub(crate) const SNAPPED: f32 = 3.0;
 
 /// Faces whose glyph boxes are kept; past this many they start over.
 const KEPT_FACES: usize = 64;
@@ -107,7 +110,7 @@ impl TextEngine {
         (placement, decoration, raster): (TextPlacement, TextDecoration, TextRaster),
     ) -> Option<Corners> {
         let shaped = self.shape_placed(text, typography, (width, height, wrap), placement);
-        let mut found = shaped.glyph_ink.get_or_init(|| self.glyphs_ink(&shaped));
+        let mut found = self.extent(&shaped).map(|extent| extent.corners);
         // Hinting moves an edge to a pixel boundary, less than a pixel away; whole-pixel origins move a glyph by
         // up to half a pixel across.
         let hinted = if raster.hinting == TextHinting::Off { 0.0 } else { 1.0 };
@@ -126,9 +129,37 @@ impl TextEngine {
         found
     }
 
-    /// The box the outlines of the glyphs of `shaped` cover.
-    fn glyphs_ink(&mut self, shaped: &ShapedText) -> Option<Corners> {
+    pub(crate) fn extent(&mut self, shaped: &ShapedText) -> Option<InkExtent> {
+        shaped.glyph_ink.get_or_init(|| self.glyphs_ink(shaped))
+    }
+
+    /// How wide and high the ink of the glyphs is, unhinted and without decoration.
+    pub fn ink_size(&mut self, shaped: &ShapedText) -> (f32, f32) {
+        self.extent(shaped).map_or(
+            (0.0, 0.0),
+            |InkExtent {
+                 corners: [left, top, right, bottom],
+                 ..
+             }| (right - left, bottom - top),
+        )
+    }
+
+    /// The runs of the lines whose glyphs may leave ink between `top` and `bottom` of the text's box: a renderer that
+    /// shows a page of a long text need not look at the others.
+    pub fn runs_between<'a>(&mut self, shaped: &'a ShapedText, top: f32, bottom: f32) -> &'a [GlyphRun] {
+        let Some(InkExtent { above, below, .. }) = self.extent(shaped) else {
+            return &[];
+        };
+        let baseline = |run: &GlyphRun| shaped.lines.get(run.line).map_or(0.0, |line| line.baseline);
+        let first = shaped.runs.partition_point(|run| baseline(run) + below + SNAPPED < top);
+        let shown = shaped.runs.get(first..).unwrap_or_default();
+        let end = shown.partition_point(|run| baseline(run) - above - SNAPPED <= bottom);
+        shown.get(..end).unwrap_or_default()
+    }
+
+    pub(crate) fn glyphs_ink(&mut self, shaped: &ShapedText) -> Option<InkExtent> {
         let mut found = None;
+        let (mut above, mut below) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
         for run in &shaped.runs {
             let slots = self.glyph_boxes.of_face(&run.face);
             let scale = run.font_size / MEASURED_AT;
@@ -146,8 +177,11 @@ impl TextEngine {
             }
             if left <= right {
                 grow(&mut found, [left, top, right, bottom]);
+                let baseline = shaped.lines.get(run.line).map_or(0.0, |line| line.baseline);
+                above = above.max(baseline - top);
+                below = below.max(bottom - baseline);
             }
         }
-        found
+        found.map(|corners| InkExtent { corners, above, below })
     }
 }

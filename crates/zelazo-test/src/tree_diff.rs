@@ -85,7 +85,7 @@ impl fmt::Display for TreeChange {
                         if *dh > 0.0 { "taller" } else { "shorter" }
                     ));
                 }
-                write!(f, "{node} is {}", ways.join(" and "))
+                write!(f, "{node} became {}", ways.join(" and "))
             }
             Self::Changed {
                 node,
@@ -142,7 +142,7 @@ fn json<T: Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
-fn fields(node: &TreeNode) -> [(&'static str, String); 13] {
+fn fields(node: &TreeNode) -> [(&'static str, String); 14] {
     let quoted = |text: &Option<String>| {
         text.as_ref()
             .map_or_else(|| "none".to_owned(), |text| format!("{text:?}"))
@@ -152,6 +152,7 @@ fn fields(node: &TreeNode) -> [(&'static str, String); 13] {
     [
         ("text", quoted(&node.text)),
         ("name", quoted(&node.name)),
+        ("description", quoted(&node.description)),
         ("role", node.role.as_str().to_owned()),
         ("state", json(&node.state)),
         ("visible", node.visible.to_string()),
@@ -302,25 +303,40 @@ fn parent_path(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(parent, _)| parent)
 }
 
-/// Children of one node that all moved by the same step are said once, with the node they are in.
+/// What children of one node have in common that is said once: how far they moved, or by how much they grew.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Step {
+    Moved(u32, u32),
+    Resized(u32, u32),
+}
+
+/// Children of one node that all moved, or all changed their size, by the same step are said once, with the node they
+/// are in.
 fn together(changes: Vec<TreeChange>, after: &TreeDump) -> Vec<TreeChange> {
     let step = |change: &TreeChange| match change {
-        TreeChange::Moved { path, dx, dy, .. } => Some((parent_path(path).to_owned(), dx.to_bits(), dy.to_bits())),
+        TreeChange::Moved { path, dx, dy, .. } => {
+            Some((parent_path(path).to_owned(), Step::Moved(dx.to_bits(), dy.to_bits())))
+        }
+        TreeChange::Resized { path, dw, dh, .. } => {
+            Some((parent_path(path).to_owned(), Step::Resized(dw.to_bits(), dh.to_bits())))
+        }
         _ => None,
     };
-    let mut groups: HashMap<(String, u32, u32), (usize, usize)> = HashMap::new();
+    let mut groups: HashMap<(String, Step), (usize, usize)> = HashMap::new();
     for change in &changes {
-        if let (Some(group), TreeChange::Moved { inside, .. }) = (step(change), change) {
+        if let Some(group) = step(change) {
             let entry = groups.entry(group).or_default();
             entry.0 += 1;
-            entry.1 += inside;
+            if let TreeChange::Moved { inside, .. } = change {
+                entry.1 += inside;
+            }
         }
     }
-    let mut said: HashMap<(String, u32, u32), bool> = HashMap::new();
+    let mut said: HashMap<(String, Step), bool> = HashMap::new();
     let mut kept = Vec::with_capacity(changes.len());
     for change in changes {
         let group = step(&change).filter(|group| groups.get(group).is_some_and(|(count, _)| *count >= TOGETHER));
-        let (Some(group), TreeChange::Moved { dx, dy, .. }) = (group, &change) else {
+        let Some(group) = group else {
             kept.push(change);
             continue;
         };
@@ -333,12 +349,18 @@ fn together(changes: Vec<TreeChange>, after: &TreeDump) -> Vec<TreeChange> {
             .iter()
             .find(|node| node.path == group.0)
             .map_or_else(|| "the window".to_owned(), described);
-        kept.push(TreeChange::Moved {
-            node: format!("{count} nodes in {parent}"),
-            path: group.0,
-            dx: *dx,
-            dy: *dy,
-            inside,
+        let node = format!("{count} nodes in {parent}");
+        let path = group.0;
+        kept.push(match change {
+            TreeChange::Resized { dw, dh, .. } => TreeChange::Resized { node, path, dw, dh },
+            TreeChange::Moved { dx, dy, .. } => TreeChange::Moved {
+                node,
+                path,
+                dx,
+                dy,
+                inside,
+            },
+            other => other,
         });
     }
     kept

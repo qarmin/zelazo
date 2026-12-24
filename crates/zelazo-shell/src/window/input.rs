@@ -43,15 +43,19 @@ impl<A: App> Handler<A> {
                 ..
             } => self.session.button(state == ElementState::Pressed, now),
             WindowEvent::MouseInput {
-                state: ElementState::Pressed,
+                state,
                 button: MouseButton::Right,
                 ..
-            } => self.session.context_click(),
+            } => self
+                .session
+                .other_button(PointerButton::Secondary, state == ElementState::Pressed),
             WindowEvent::MouseInput {
-                state: ElementState::Pressed,
+                state,
                 button: MouseButton::Middle,
                 ..
-            } => self.session.middle_click(),
+            } => self
+                .session
+                .other_button(PointerButton::Middle, state == ElementState::Pressed),
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Back,

@@ -4,22 +4,31 @@ mod clock;
 mod cx;
 mod dialog;
 mod element;
+mod ends;
 mod event;
 mod executor;
+mod far_start;
 mod file_drag;
 mod handlers;
+mod held_rows;
+mod hints;
 mod hot;
 mod inbox;
 mod log;
 mod memo;
 mod overrides;
+mod parcel;
 mod platform;
+mod recent;
 mod runtime;
 #[cfg(feature = "mock")]
 mod scenario;
+mod scroll_places;
 mod task;
 mod timer;
 mod ui;
+mod view_builds;
+mod web_url;
 mod window_request;
 
 pub use chord::{ChordError, KeyChord};
@@ -30,24 +39,32 @@ pub use clock::Clock;
 pub use cx::{Focused, LaidReads, LaidSizes, Radius, Space, TextMetrics, ViewCx};
 pub use dialog::{DialogError, FileDialog};
 pub use element::{Built, Element, ScrollRequest};
+pub use ends::SettledEnds;
 pub use event::{
-    DragMove, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS, Handler, Hold, Key, Modifiers,
-    Pinch, PointerButton, PointerPress, Slide, role_accepts,
+    Carried, DragMove, DragOver, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS, Handler,
+    Hold, Key, Modifiers, Offered, Pinch, PointerButton, PointerMove, PointerPress, Slide, Wheel, role_accepts,
 };
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
+pub use far_start::{FarStart, StartAxis};
 pub use file_drag::{DragAction, DragFinish, DragOutcome, FileDrag};
 pub use handlers::Handlers;
+pub use held_rows::HeldRows;
+pub use hints::{HintPoint, NEXT_TOOLTIP_DELAY_MS, TOOLTIP_DELAY_MS};
 pub use inbox::{Inbox, Sender};
 pub use log::{
     LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,
 };
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
-pub use platform::{ClipboardData, Haptic, MemoryPlatform, Os, Platform, Sound};
+pub use parcel::Parcel;
+pub use platform::{ClipboardData, HTML_MIME, Haptic, MemoryPlatform, Os, Platform, Sound, TEXT_MIME};
+pub use recent::RecentMessage;
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};
-pub use task::{Effect, Job, Task, Typed, WindowPicture};
-pub use timer::{TimerControl, TimerName};
+pub use task::{Answer, Effect, Job, Task, TaskName, Typed, WindowPicture};
+pub use timer::TimerControl;
 pub use ui::{Composition, ScrollOffset, TextCursor, UI_FORMAT, UiStore};
-pub use window_request::{FRAME_BODY_KEY, ResizeEdge, WindowFrame, WindowRequest};
+pub use view_builds::{BuildCause, ViewBuild};
+pub use web_url::{WebUrl, WebUrlError};
+pub use window_request::{FRAME_BODY_KEY, ResizeEdge, WindowPlacement, WindowRequest, WindowState};
 pub use zelazo_theme::ThemeChoice;

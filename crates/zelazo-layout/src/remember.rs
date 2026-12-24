@@ -1,17 +1,10 @@
 //! What a frame leaves behind for the next one: the tree taffy solved, with what each node was laid out from. A node
 //! whose style and content are the same is not computed again, and taffy computes only what is marked dirty.
 
-use std::{
-    collections::BTreeMap,
-    hash::{Hash, Hasher},
-    rc::Rc,
-};
+use std::{collections::BTreeMap, rc::Rc};
 
-use rustc_hash::FxHasher;
 use taffy::{NodeId, geometry::Size as TaffySize, style::AvailableSpace};
-use zelazo_ir::{
-    Code, Diagnostic, Diagnostics, LayoutStyle, Marks, Node, NodeKey, Primitive, Size, TextContent, TreeChanges,
-};
+use zelazo_ir::{Code, Diagnostic, Diagnostics, LayoutStyle, Marks, Node, NodeKey, Size, TreeChanges};
 
 use crate::{
     assemble::{Placed, Reuse, assemble},
@@ -19,6 +12,7 @@ use crate::{
     convert::to_taffy,
     engine::{Flat, RawBox, flatten, measure_leaf},
     measure::Measure,
+    measure_key::{MeasureKey, inside, key_of, remeasure_retyped},
     result::{Layout, LayoutStats},
     shared::StylePool,
     tree::Tree,
@@ -30,18 +24,6 @@ pub(crate) struct Shape {
     pub(crate) parent: Option<usize>,
     children: usize,
     pub(crate) leaf: bool,
-}
-
-/// What the measuring of a leaf depends on, besides the style (see [`Measure`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MeasureKey {
-    /// A node that is not measured.
-    Unmeasured,
-    /// A measured text: its content and typography.
-    Text(u64),
-    /// Anything else that is measured: only the measuring knows what it reads, so it is asked again every frame
-    /// unless [`Measure::answers_from_the_node`].
-    Always,
 }
 
 pub(crate) struct Remembered {
@@ -212,7 +194,7 @@ pub(crate) fn same_bits(a: &RawBox, b: &RawBox) -> bool {
             raw.max_scroll.height.to_bits(),
         ]
     };
-    bits(a) == bits(b)
+    bits(a) == bits(b) && a.reversed == b.reversed
 }
 
 pub(crate) fn shape_of(entry: &Flat<'_>) -> Shape {
@@ -220,29 +202,6 @@ pub(crate) fn shape_of(entry: &Flat<'_>) -> Shape {
         parent: entry.parent,
         children: entry.node.children.len(),
         leaf: entry.node.kind.is_leaf_only(),
-    }
-}
-
-pub(crate) fn key_of(entry: &Flat<'_>) -> MeasureKey {
-    match &entry.node.kind {
-        Primitive::Container => MeasureKey::Unmeasured,
-        Primitive::Text(content) => {
-            let mut hasher = FxHasher::default();
-            match content {
-                TextContent::Literal(text) | TextContent::Message(text) => text.hash(&mut hasher),
-                _ => "".hash(&mut hasher),
-            }
-            entry.node.style.typography.hash(&mut hasher);
-            entry
-                .node
-                .style
-                .effects
-                .text
-                .map(|text| text.overflow)
-                .hash(&mut hasher);
-            MeasureKey::Text(hasher.finish())
-        }
-        _ => MeasureKey::Always,
     }
 }
 
@@ -366,7 +325,11 @@ fn build(flat: &[Flat<'_>], viewport: Size<f32>, epoch: u64, not_finite: &mut Ve
         shapes: flat.iter().map(shape_of).collect(),
         styles,
         style_pool,
-        keys: flat.iter().map(key_of).collect(),
+        keys: flat
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| key_of(flat, index, entry))
+            .collect(),
         tree,
         ids,
         boxes: Vec::new(),
@@ -439,12 +402,12 @@ fn update(
                 *kept_style = style_pool.share_clone(style);
             }
         }
-        let key = key_of(entry);
+        let key = key_of(flat, index, entry);
         // A leaf that takes the room the one before it took (a counter going on, a clock, a turning arc of fixed
         // size) leaves every box as it is.
         let mut same_room = || {
-            key != MeasureKey::Unmeasured
-                && *kept_key != MeasureKey::Unmeasured
+            !matches!(key, MeasureKey::Container(_))
+                && !matches!(kept_key, MeasureKey::Container(_))
                 && tree.answers_as_before(id, |asked| {
                     measured += 1;
                     measure_leaf(flat, Some(index), measure, asked)
@@ -455,7 +418,11 @@ fn update(
         if unknown || (may_differ && !same_room()) {
             tree.mark_dirty(id);
         }
+        let gives_other_typography = matches!(key, MeasureKey::Container(_)) && key != *kept_key;
         *kept_key = key;
+        if gives_other_typography {
+            remeasure_retyped(flat, inside(flat, index), (kept_keys, ids), tree);
+        }
     }
     not_finite.sort_unstable();
     kept_not_finite.clone_from(not_finite);

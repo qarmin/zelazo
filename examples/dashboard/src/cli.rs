@@ -12,7 +12,8 @@ const USAGE: &str = "usage:
   dashboard [--gui] [--synthetic] [--stdio | --control SOCKET|127.0.0.1:PORT] [--debug-overlay] [--window WxH]
     this machine's CPU, memory and load every 500 ms (/proc on Linux), a made-up machine with --synthetic
   dashboard --png FILE [--window WxH]    one picture of two minutes of the made-up machine
-  dashboard --stdio | --mcp [--window WxH]    control protocol on stdin and stdout, the same still data
+  dashboard --stdio | --mcp | --headless --control SOCKET|127.0.0.1:PORT [--window WxH]    control protocol on stdin and stdout, or at a socket, the same still data
+  dashboard --ask SOCKET|127.0.0.1:PORT METHOD [JSON]...    requests to a running one, its answers as text (`hello` lists the methods)
   dashboard --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]...    the explorer without a window: only what a user can reach, checked after every step";
 
 /// What `--help` prints: the mock options only in a build that has them.
@@ -83,6 +84,8 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         return Ok(usage());
     }
     let size = options.common.size.unwrap_or((820, 620));
+    let theme = options.common.theme()?;
+    let harness = || Harness::new(still()).size(size.0, size.1).theme_choice(theme.clone());
     #[cfg(feature = "mock")]
     if let Some(done) = options.mock.record()? {
         return Ok(done);
@@ -106,18 +109,15 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
                 // The first reading starts the chain: each one schedules the next.
                 let (sample, sampler) = sampler.read();
                 harness.runtime_mut().send(Msg::Sampled(sample, sampler));
-                Server::new(harness.size(size.0, size.1))
+                Server::new(harness.size(size.0, size.1).theme_choice(theme))
             })?;
             Ok(String::new())
         }
-        Mode::Serve(how) => {
-            cli::serve(Server::new(Harness::new(still()).size(size.0, size.1)), how).map(|()| String::new())
-        }
-        Mode::Picture(path) => cli::picture(Harness::new(still()).size(size.0, size.1), &path),
-        Mode::Explore(request) => {
-            cli::explore_shrinking(|| Harness::new(still()).size(size.0, size.1), &request, cli::Data::Mock)
-        }
-        Mode::Film(request) => cli::film_plain(|| Harness::new(still()).size(size.0, size.1), &request),
+        Mode::Serve(how) => cli::serve(Server::new(harness()), how).map(|()| String::new()),
+        Mode::Picture(path) => cli::picture(harness(), &path),
+        Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
+        Mode::Film(request) => cli::film_plain(harness, &request),
+        Mode::Ask(request) => cli::ask(&request),
     }
 }
 

@@ -1,12 +1,14 @@
 //! The dock through the harness: a tab dragged onto another group joins it or splits it, with a preview of where it
 //! lands while dragging; closing a group's last tab removes the group; a divider drag resizes its split.
 
-use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
+use zelazo_ir::{Limits, WritingDirection};
 use zelazo_test::{Harness, Selector};
 use zelazo_widgets::{DOCK_TAB_WIDTHS, DockInput, DockNode, DockState, Split, dock, muted};
 
 struct Ide {
     dock: DockState,
+    direction: WritingDirection,
 }
 
 impl App for Ide {
@@ -18,28 +20,36 @@ impl App for Ide {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<DockInput> {
-        Element::container("root").child(dock(
-            cx,
-            "dock",
-            &self.dock,
-            (600.0, 400.0),
-            str::to_uppercase,
-            |panel| muted(&format!("{panel}-body"), format!("the {panel} panel")),
-            |input| input,
-        ))
+        let dock = |cx: &ViewCx| {
+            dock(
+                cx,
+                "dock",
+                &self.dock,
+                (600.0, 400.0),
+                str::to_uppercase,
+                |panel| muted(&format!("{panel}-body"), format!("the {panel} panel")),
+                |input| input,
+            )
+        };
+        Element::container("root").child(cx.directed(self.direction, dock))
     }
 }
 
+fn open(root: DockNode, direction: WritingDirection) -> Harness<Ide> {
+    let dock = DockState::new(root);
+    Harness::new(Ide { dock, direction }).size(620, 420)
+}
+
 fn harness() -> Harness<Ide> {
-    Harness::new(Ide {
-        dock: DockState::new(DockNode::split(
+    open(
+        DockNode::split(
             Split::Horizontal,
             0.4,
             DockNode::tabs(["files"]),
             DockNode::tabs(["main", "notes"]),
-        )),
-    })
-    .size(620, 420)
+        ),
+        WritingDirection::Ltr,
+    )
 }
 
 fn groups(h: &Harness<Ide>) -> Vec<Vec<String>> {
@@ -132,15 +142,15 @@ fn closing_tabs_and_dragging_a_divider_change_the_layout() {
 #[test]
 fn tabs_take_the_width_of_their_titles_within_limits_and_a_drop_finds_them_there() {
     let long = "a-panel-whose-title-is-far-too-long-for-any-tab";
-    let mut h = Harness::new(Ide {
-        dock: DockState::new(DockNode::split(
+    let mut h = open(
+        DockNode::split(
             Split::Horizontal,
             0.4,
             DockNode::tabs(["files"]),
             DockNode::tabs(["x", long, "notes"]),
-        )),
-    })
-    .size(620, 420);
+        ),
+        WritingDirection::Ltr,
+    );
     h.assert_clean();
     let (x, title, notes) = (
         h.rect("dock-tab-x").unwrap(),
@@ -168,14 +178,144 @@ fn tabs_take_the_width_of_their_titles_within_limits_and_a_drop_finds_them_there
 
 #[test]
 fn a_group_squeezed_to_its_tab_bar_clips_its_panel() {
-    let mut h = Harness::new(Ide {
-        dock: DockState::new(DockNode::split(
+    let mut h = open(
+        DockNode::split(
             Split::Vertical,
             0.03,
             DockNode::tabs(["files"]),
             DockNode::tabs(["main"]),
-        )),
-    })
-    .size(620, 420);
+        ),
+        WritingDirection::Ltr,
+    );
     h.assert_clean();
+}
+
+const MANY: [&str; 6] = ["first", "second", "third", "fourth", "fifth", "sixth"];
+
+/// Six tabs in a row that has room for about three, beside a group of one.
+fn crowded(direction: WritingDirection) -> Harness<Ide> {
+    let root = DockNode::split(Split::Horizontal, 0.5, DockNode::tabs(MANY), DockNode::tabs(["files"]));
+    open(root, direction)
+}
+
+/// How much of the tab of `panel` the row leaves in sight.
+fn shown(h: &mut Harness<Ide>, panel: &str) -> f32 {
+    let tab = h.rect(format!("dock-tab-{panel}").as_str());
+    let (Ok(bar), Ok(tab)) = (h.rect("dock-tabs-0"), tab) else {
+        return 0.0;
+    };
+    (tab.right().min(bar.right()) - tab.x.max(bar.x)).max(0.0) / tab.width
+}
+
+#[test]
+fn a_row_with_too_many_tabs_scrolls_and_shows_the_active_one() {
+    for direction in [WritingDirection::Ltr, WritingDirection::Rtl] {
+        let mut h = crowded(direction);
+        assert_eq!((shown(&mut h, "first"), shown(&mut h, "sixth")), (1.0, 0.0));
+        h.send(DockInput::Activate("sixth".into()));
+        assert_eq!((shown(&mut h, "first"), shown(&mut h, "sixth")), (0.0, 1.0));
+        let bar = h.rect("dock-tabs-0").unwrap();
+        let back = if direction == WritingDirection::Ltr {
+            -2000.0
+        } else {
+            2000.0
+        };
+        h.scroll_at(bar.x + 20.0, bar.y + 10.0, back, 0.0).unwrap();
+        assert_eq!(shown(&mut h, "first"), 1.0, "the wheel is left alone");
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn of_two_tabs_activated_before_a_frame_the_second_is_in_sight() {
+    let mut h = crowded(WritingDirection::Ltr);
+    h.tree().unwrap();
+    h.send(DockInput::Activate("sixth".into()));
+    h.send(DockInput::Activate("second".into()));
+    assert_eq!(shown(&mut h, "second"), 1.0);
+}
+
+#[test]
+fn a_tab_of_a_scrolled_row_is_dragged_from_where_it_stands() {
+    for direction in [WritingDirection::Ltr, WritingDirection::Rtl] {
+        let mut h = crowded(direction);
+        h.send(DockInput::Activate("sixth".into()));
+        let fifth = h.rect("dock-tab-fifth").unwrap();
+        let past_the_middle = if direction == WritingDirection::Ltr { 0.4 } else { 0.6 };
+        h.press_down("dock-tab-sixth").unwrap();
+        h.drag_to(fifth.x + fifth.width * past_the_middle, fifth.y + 10.0)
+            .unwrap();
+        let mark = h.rect("dock-drop").unwrap();
+        let edge = if direction == WritingDirection::Ltr {
+            fifth.x
+        } else {
+            fifth.right()
+        };
+        assert!((mark.x + mark.width / 2.0 - edge).abs() <= 2.0, "{mark:?} {fifth:?}");
+        h.release(Selector::Point(fifth.x + fifth.width * past_the_middle, fifth.y + 10.0))
+            .unwrap();
+        assert_eq!(groups(&h)[0], ["first", "second", "third", "fourth", "sixth", "fifth"]);
+        assert_eq!(shown(&mut h, "sixth"), 1.0);
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn a_tab_held_at_the_edge_of_its_row_is_carried_to_a_place_out_of_sight() {
+    let mut h = crowded(WritingDirection::Ltr);
+    let bar = h.rect("dock-tabs-0").unwrap();
+    h.press_down("dock-tab-first").unwrap();
+    h.drag_to(bar.right() - 4.0, bar.y + 10.0).unwrap();
+    for _ in 0..40 {
+        h.advance(100);
+    }
+    h.release(Selector::Point(bar.right() - 4.0, bar.y + 10.0)).unwrap();
+    assert_eq!(groups(&h)[0], ["second", "third", "fourth", "fifth", "sixth", "first"]);
+    assert_eq!(shown(&mut h, "first"), 1.0);
+    h.assert_clean();
+}
+
+#[test]
+fn ctrl_shift_page_keys_move_the_focused_tab_and_keep_it_in_sight() {
+    let mut h = crowded(WritingDirection::Ltr);
+    h.click("dock-tab-first").unwrap();
+    let held = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..Modifiers::NONE
+    };
+    for _ in 0..7 {
+        h.press_key(Key::PageDown, held).unwrap();
+        assert_eq!(shown(&mut h, "first"), 1.0);
+    }
+    assert_eq!(groups(&h)[0], ["second", "third", "fourth", "fifth", "sixth", "first"]);
+    h.press_key(Key::PageUp, held).unwrap();
+    assert_eq!(groups(&h)[0], ["second", "third", "fourth", "fifth", "first", "sixth"]);
+    h.key(Key::PageUp).unwrap();
+    assert_eq!(groups(&h)[0][4], "first", "only with both keys held");
+    h.assert_clean();
+}
+
+#[test]
+fn the_middle_button_closes_a_tab() {
+    let mut h = harness();
+    h.middle_click("dock-tab-files").unwrap();
+    assert_eq!(groups(&h), [vec!["main", "notes"]]);
+}
+
+#[test]
+fn a_divider_is_set_outright_within_the_limits_it_tells() {
+    let mut h = harness();
+    let tree = h.tree().unwrap();
+    let divider = tree
+        .nodes
+        .iter()
+        .find(|node| node.key.as_str() == "dock-divider-")
+        .unwrap();
+    assert_eq!(divider.state.limits(), Some(&Limits::new(10.0, 90.0, 0.0)));
+    for (asked, width) in [(50.0, 297.0), (100.0, 534.6)] {
+        h.set_value("dock-divider-", asked).unwrap();
+        let left = h.rect("dock-group-0").unwrap().width;
+        assert!((left - width).abs() < 1.0, "{asked}: {left}");
+    }
 }

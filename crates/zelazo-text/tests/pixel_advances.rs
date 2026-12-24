@@ -1,6 +1,6 @@
 //! `TextAdvances::Pixel`: glyph advances and kerning rounded to whole pixels on their own, as Chrome on Linux sets text.
 
-use zelazo_ir::Token;
+use zelazo_ir::{TextAlign, Token, WritingDirection};
 use zelazo_text::{ShapedText, TextEngine};
 use zelazo_theme::{TextAdvances, Theme, Typography};
 
@@ -153,11 +153,11 @@ fn carets_stand_where_the_glyphs_do() {
     let mut engine = TextEngine::new();
     let typography = body(TextAdvances::Pixel, 0.0);
     let shaped = engine.shape(KERNED, &typography, None);
-    let offsets = engine.caret_offsets(KERNED, &typography);
+    let offsets = engine.caret_offsets(KERNED, &typography, WritingDirection::Ltr);
     assert_eq!(&offsets[..offsets.len() - 1], xs(&shaped, 0).as_slice());
     assert_eq!(offsets.last().copied(), Some(shaped.width));
     let spaced = body(TextAdvances::Pixel, 0.25);
-    let offsets = engine.caret_offsets(KERNED, &spaced);
+    let offsets = engine.caret_offsets(KERNED, &spaced, WritingDirection::Ltr);
     let drawn = xs(&engine.shape(KERNED, &spaced, None), 0);
     for (offset, x) in offsets.iter().zip(&drawn) {
         assert_eq!(offset.round(), *x);
@@ -166,7 +166,7 @@ fn carets_stand_where_the_glyphs_do() {
     let width = 160.0;
     let wrapped = engine.shape(PARAGRAPH, &typography, Some(width));
     assert!(wrapped.lines.len() > 3);
-    let places = engine.wrapped_carets(PARAGRAPH, &typography, width);
+    let places = engine.wrapped_carets(PARAGRAPH, &typography, width, TextAlign::Start, WritingDirection::Ltr);
     for run in &wrapped.runs {
         for glyph in &run.glyphs {
             let char_index = PARAGRAPH
@@ -203,7 +203,13 @@ fn hard_line_breaks_give_the_same_lines_as_fractional_advances() {
         assert_eq!(ranges(&rounded), ranges(&fractional), "{width:?}");
         assert_eq!(rounded.height, fractional.height);
     }
-    let places = engine.wrapped_carets(text, &body(TextAdvances::Pixel, 0.0), 1000.0);
+    let places = engine.wrapped_carets(
+        text,
+        &body(TextAdvances::Pixel, 0.0),
+        1000.0,
+        TextAlign::Start,
+        WritingDirection::Ltr,
+    );
     assert_eq!(places.last().map(|place| (place.x, place.line)), Some((0.0, 2)));
 }
 

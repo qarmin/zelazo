@@ -9,7 +9,12 @@ use crate::split::Split;
 /// Where on a group a dragged tab lands: among its tabs, or in a new group beside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DockZone {
+    /// After the last tab.
     Center,
+    /// Just before the tab of the panel the move names.
+    Before,
+    /// Just after it.
+    After,
     Left,
     Right,
     Top,
@@ -101,23 +106,43 @@ impl DockNode {
         }
     }
 
+    /// Puts `panel` into the group holding `onto`, or into a new one beside it, and shows it.
+    fn insert(&mut self, onto: &str, panel: String, zone: DockZone) {
+        let split = match zone {
+            DockZone::Left => (Split::Horizontal, true),
+            DockZone::Right => (Split::Horizontal, false),
+            DockZone::Top => (Split::Vertical, true),
+            DockZone::Bottom => (Split::Vertical, false),
+            DockZone::Center | DockZone::Before | DockZone::After => {
+                if let Some((panels, active)) = self.group_mut(onto) {
+                    let at = panels.iter().position(|p| p == onto).unwrap_or_default();
+                    *active = match zone {
+                        DockZone::Before => at,
+                        DockZone::After => at + 1,
+                        _ => panels.len(),
+                    };
+                    panels.insert(*active, panel);
+                }
+                return;
+            }
+        };
+        self.split_group(onto, &panel, split);
+    }
+
     /// Replaces the group holding `onto` with a split of it and a new group of `panel`.
-    fn split_group(&mut self, onto: &str, panel: &str, zone: DockZone) -> bool {
+    fn split_group(&mut self, onto: &str, panel: &str, (split_way, new_first): (Split, bool)) -> bool {
         match self {
             Self::Tabs { panels, .. } if panels.iter().any(|p| p == onto) => {
                 let group = std::mem::replace(self, Self::tabs(Vec::<String>::new()));
                 let new = Self::tabs([panel]);
-                *self = match zone {
-                    DockZone::Left => Self::split(Split::Horizontal, 0.5, new, group),
-                    DockZone::Right => Self::split(Split::Horizontal, 0.5, group, new),
-                    DockZone::Top => Self::split(Split::Vertical, 0.5, new, group),
-                    DockZone::Bottom | DockZone::Center => Self::split(Split::Vertical, 0.5, group, new),
-                };
+                let (first, second) = if new_first { (new, group) } else { (group, new) };
+                *self = Self::split(split_way, 0.5, first, second);
                 true
             }
             Self::Tabs { .. } => false,
             Self::Split { first, second, .. } => {
-                first.split_group(onto, panel, zone) || second.split_group(onto, panel, zone)
+                first.split_group(onto, panel, (split_way, new_first))
+                    || second.split_group(onto, panel, (split_way, new_first))
             }
         }
     }
@@ -138,6 +163,7 @@ impl DockNode {
 #[derive(Clone, Debug, PartialEq)]
 pub enum DockInput {
     Activate(String),
+    /// The panel goes, also one in a window of its own.
     Close(String),
     /// A tab is being dragged; the point is in the dock's coordinates, for the preview of where it would land.
     Drag {
@@ -150,7 +176,7 @@ pub enum DockInput {
         onto: String,
         zone: DockZone,
     },
-    /// A drag ended where nothing can take the tab.
+    /// A drag ended where nothing can take the tab, or was given up.
     Cancel,
     /// The divider of the split at `path` ('0' first, '1' second from the root) was moved.
     Resize {
@@ -174,6 +200,9 @@ pub struct DockState {
     pub first_window: WindowId,
 }
 
+/// The least share of a split a divider leaves to a side.
+pub(crate) const LEAST_SHARE: f32 = 0.1;
+
 /// Where the windows of undocked panels start, out of the way of an application's own few windows.
 pub const FIRST_DOCK_WINDOW: WindowId = WindowId(1000);
 
@@ -192,8 +221,12 @@ impl DockState {
         self.root.contains(panel)
     }
 
-    /// Shows `panel`: where it is already, else as the last tab of the first group.
+    /// Shows `panel`: where it is already, back in the dock when it was in a window of its own, else as the last tab of
+    /// the first group.
     pub fn open(&mut self, panel: &str) {
+        if self.floating.iter().any(|floating| floating.panel == panel) {
+            return self.redock(panel);
+        }
         if self.root.contains(panel) {
             return self.apply(DockInput::Activate(panel.to_owned()));
         }
@@ -211,6 +244,7 @@ impl DockState {
                 }
             }
             DockInput::Close(panel) => {
+                self.floating.retain(|floating| floating.panel != panel);
                 if self.root.remove(&panel) {
                     self.root = DockNode::tabs(Vec::<String>::new());
                 }
@@ -222,7 +256,7 @@ impl DockState {
                 if panel == onto || !self.root.contains(&panel) || !self.root.contains(&onto) {
                     return;
                 }
-                // A click that jittered onto its own tab bar: the tab is shown, not moved to the end.
+                // Let go over the content of its own group: the tab is shown, not moved to the end.
                 let same_group = self
                     .root
                     .group_mut(&panel)
@@ -231,20 +265,14 @@ impl DockState {
                     return self.apply(DockInput::Activate(panel));
                 }
                 self.root.remove(&panel);
-                if zone == DockZone::Center {
-                    if let Some((panels, active)) = self.root.group_mut(&onto) {
-                        panels.push(panel);
-                        *active = panels.len() - 1;
-                    }
-                } else {
-                    self.root.split_group(&onto, &panel, zone);
-                }
+                self.root.insert(&onto, panel, zone);
             }
-            DockInput::Resize { path, fraction } => {
+            DockInput::Resize { path, fraction } if fraction.is_finite() => {
                 if let Some(DockNode::Split { fraction: kept, .. }) = self.root.at_path_mut(&path) {
-                    *kept = fraction.clamp(0.1, 0.9);
+                    *kept = fraction.clamp(LEAST_SHARE, 1.0 - LEAST_SHARE);
                 }
             }
+            DockInput::Resize { .. } => {}
             DockInput::Undock(panel) => {
                 self.dragging = None;
                 self.undock(panel);
@@ -394,6 +422,33 @@ mod tests {
                 active: 0
             }
         );
+    }
+
+    #[test]
+    fn a_tab_moves_beside_another_and_is_shown() {
+        let mut state = DockState::new(DockNode::split(
+            Split::Horizontal,
+            0.5,
+            DockNode::tabs(["a", "b", "c"]),
+            DockNode::tabs(["d"]),
+        ));
+        let mut moved = |panel: &str, onto: &str, zone| {
+            state.apply(DockInput::Move {
+                panel: panel.into(),
+                onto: onto.into(),
+                zone,
+            });
+            let (groups, _) = place(&state.root, Rect::default(), 0.0, &mut String::new());
+            groups
+                .into_iter()
+                .map(|group| (group.panels.concat(), group.active))
+                .collect::<Vec<_>>()
+        };
+        let groups = |all: &[(&str, usize)]| all.iter().map(|(p, at)| ((*p).to_owned(), *at)).collect::<Vec<_>>();
+        assert_eq!(moved("a", "b", DockZone::After), groups(&[("bac", 1), ("d", 0)]));
+        assert_eq!(moved("c", "b", DockZone::Before), groups(&[("cba", 0), ("d", 0)]));
+        assert_eq!(moved("b", "d", DockZone::Before), groups(&[("ca", 0), ("bd", 0)]));
+        assert_eq!(moved("b", "b", DockZone::After), groups(&[("ca", 0), ("bd", 0)]));
     }
 
     #[test]

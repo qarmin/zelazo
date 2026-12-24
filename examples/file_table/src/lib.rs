@@ -65,7 +65,7 @@ impl FileTable {
             source,
             listing: Arc::default(),
             table: TableState::new(vec![
-                TableColumn::new("name", "Name", 360.0),
+                TableColumn::new("name", "Name", 360.0).grows(1.0),
                 TableColumn::new("size", "Size", 100.0),
                 TableColumn::new("kind", "Type", 70.0),
                 TableColumn::new("modified", "Modified (UTC)", 150.0),
@@ -74,7 +74,7 @@ impl FileTable {
             tree: TreeState {
                 expanded: [ALL.to_owned()].into(),
                 selected: Some(ALL.to_owned()),
-                reveal: 0,
+                ..TreeState::default()
             },
             tree_rows: Vec::new(),
             order: Vec::new(),
@@ -85,7 +85,7 @@ impl FileTable {
         }
     }
 
-    /// The listing the source gives, read on a background thread.
+    /// The listing the source gives, read on a background thread; a newer scan takes the place of one still running.
     pub fn scan_task(&self) -> Task<Msg> {
         let source = self.source.clone();
         Task::run(move || {
@@ -94,6 +94,15 @@ impl FileTable {
                 Source::Synthetic(count) => scan::synthetic(count),
             }))
         })
+        .named("scan")
+    }
+
+    fn go_to_path(&mut self, letter: char, at_ms: u64) {
+        let (entries, order) = (&self.listing.entries, &self.order);
+        self.table.go_to_name(letter, at_ms, order.len(), |row| {
+            let entry = order.get(row).and_then(|&at| entries.get(at));
+            entry.map_or("", |entry| entry.path.as_str())
+        });
     }
 
     fn entry(&self, row: usize) -> Option<&scan::Entry> {
@@ -107,13 +116,13 @@ impl FileTable {
         self.order = (0..entries.len())
             .filter(|&index| entries.get(index).is_some_and(|entry| contains(&folder, &entry.path)))
             .collect();
-        self.table.selected = None;
+        self.table.deselect();
         let (column, order) = self.table.sort.unwrap_or((0, SortOrder::Ascending));
         self.sort(column, order);
     }
 
     fn sort(&mut self, column: usize, order: SortOrder) {
-        let selected = self.table.selected.and_then(|row| self.order.get(row).copied());
+        let before = self.order.clone();
         let entries = &self.listing.entries;
         if column == 2 && self.ranks.by_kind.is_empty() {
             self.ranks.by_kind = ranks(entries.iter().map(|entry| (entry.kind.as_str(), entry.path.as_str())));
@@ -132,9 +141,14 @@ impl FileTable {
         if order == SortOrder::Descending {
             self.order.reverse();
         }
-        // The selection stays on the same file, wherever the sort put it.
-        self.table.selected = selected.and_then(|entry| self.order.iter().position(|&index| index == entry));
-        self.table.reveal += 1;
+        let mut place = vec![0; entries.len()];
+        for (row, &entry) in self.order.iter().enumerate() {
+            if let Some(slot) = place.get_mut(entry) {
+                *slot = row;
+            }
+        }
+        // The selection stays on the same files, wherever the sort put them.
+        self.table.rows_moved(|row| place.get(*before.get(row)?).copied());
     }
 
     pub fn status(&self) -> String {
@@ -152,6 +166,10 @@ impl FileTable {
         }
         if self.listing.truncated {
             status.push_str(", cut at the limit");
+        }
+        let chosen = self.table.chosen.len();
+        if chosen > 1 {
+            let _ = write!(status, ", {chosen} selected");
         }
         if let Some(opened) = &self.opened {
             let _ = write!(status, " | opened {opened}");
@@ -237,6 +255,7 @@ impl App for FileTable {
             Msg::Table(input) => match self.table.apply(input) {
                 TableOutcome::Sorted { column, order } => self.sort(column, order),
                 TableOutcome::Activated(row) => self.opened = self.entry(row).map(|entry| entry.path.clone()),
+                TableOutcome::Typed { letter, at_ms } => self.go_to_path(letter, at_ms),
                 TableOutcome::Changed => {}
             },
         }
@@ -258,9 +277,10 @@ impl App for FileTable {
             self.order.len(),
             TABLE_HEIGHT,
         )
-        .selected(self.table.selected)
+        .selects_many(&self.table.chosen)
         .sorted(self.table.sort)
         .reveal_selected(self.table.reveal)
+        .hears_letters(true)
         .build(
             |row, column| {
                 let Some(entry) = self.entry(row) else {

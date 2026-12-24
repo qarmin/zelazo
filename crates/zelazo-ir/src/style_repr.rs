@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     BorderOpening, Style, Token, WritingDirection,
-    style::{Corners, FocusRing, MediaFit, Px, Sampling, Shown, Transform},
+    style::{Corners, FocusRing, MediaFit, Px, Sampling, Shown, Transform, Travel},
     text_style::{TextDecoration, TextPlacement, TextSpan},
 };
 
@@ -47,13 +47,15 @@ pub struct Effects {
     /// Never lit by the pointer (no `-hover` or `-pressed` colors) although it listens to it: the frame of a list whose
     /// rows are lit instead.
     pub steady: bool,
+    /// The `-hover` and `-pressed` colors change the fill and the text of a field too, not only its border.
+    pub lit_whole: bool,
     /// Drawn moved and scaled against its box, with its subtree.
     pub transform: Option<Transform>,
     /// Where a node with a motion of its own is drawn when it appears, moving from there to its `transform`.
     pub enter: Option<Transform>,
-    /// A node with a motion of its own whose laid out box moves or changes size (another parent, another place) is
-    /// drawn going from the old box to the new one instead of jumping: a shared element.
-    pub travels: bool,
+    /// Whether a node with a motion of its own whose laid out box moves (another parent, another place) is drawn going
+    /// there from the old one.
+    pub travel: Travel,
     /// The direction of the text and rows of the node and its subtree.
     pub direction: Option<WritingDirection>,
     /// What lies under the node's box is drawn blurred by this standard deviation (a frosted panel).
@@ -82,9 +84,10 @@ static NO_EFFECTS: Effects = Effects {
     shown: None,
     part: false,
     steady: false,
+    lit_whole: false,
     transform: None,
     enter: None,
-    travels: false,
+    travel: Travel::Jumps,
     direction: None,
     backdrop_blur: None,
     theme: None,
@@ -177,12 +180,14 @@ pub(crate) struct StyleRepr {
     part: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     steady: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lit_whole: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     transform: Option<Transform>,
     #[serde(skip_serializing_if = "Option::is_none")]
     enter: Option<Transform>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    travels: bool,
+    #[serde(skip_serializing_if = "Travel::is_jump")]
+    travel: Travel,
     #[serde(skip_serializing_if = "Option::is_none")]
     direction: Option<WritingDirection>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,9 +223,10 @@ impl From<StyleRepr> for Style {
                 shown: repr.shown,
                 part: repr.part,
                 steady: repr.steady,
+                lit_whole: repr.lit_whole,
                 transform: repr.transform,
                 enter: repr.enter,
-                travels: repr.travels,
+                travel: repr.travel,
                 direction: repr.direction,
                 backdrop_blur: repr.backdrop_blur,
                 theme: repr.theme,
@@ -257,9 +263,10 @@ impl From<Style> for StyleRepr {
             shown: effects.shown,
             part: effects.part,
             steady: effects.steady,
+            lit_whole: effects.lit_whole,
             transform: effects.transform,
             enter: effects.enter,
-            travels: effects.travels,
+            travel: effects.travel,
             direction: effects.direction,
             backdrop_blur: effects.backdrop_blur,
             theme: effects.theme,

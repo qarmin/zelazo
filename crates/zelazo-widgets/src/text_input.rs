@@ -1,14 +1,13 @@
 use std::ops::Range;
 
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::{byte_to_char, ensure_visible};
 use zelazo_ir::{
-    Align, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style, Token, Value,
-    tokens::{color, radius, typography},
+    Align, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style, TextAlign, Token,
+    Value, WritingDirection,
 };
-use zelazo_theme::ControlSizes;
 
-use crate::style::{boxed, token};
+use crate::field_look::FieldLook;
 
 const CARET_WIDTH: f32 = 1.0;
 /// How many characters wide a field is when its application does not say, as a browser's `<input size>`.
@@ -23,67 +22,6 @@ const MASK: char = '\u{2022}';
 /// The scroll request of a field that lost focus: it shows the start of its value, like a browser's input. It differs
 /// from every caret request, so the caret is revealed again when focus comes back.
 const BACK_TO_START: u64 = u64::MAX;
-
-/// How a field looks: its box, its text and where the text stands in the box. The default is the look of the
-/// bundled themes; an application with a design of its own gives every field its own.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FieldLook {
-    /// The box: fill, border, radius.
-    pub style: Style,
-    pub typography: Token,
-    /// The text, and the caret unless `caret` names its own color.
-    pub text: Token,
-    /// The caret's own color (Material's text field has a caret in the primary color over dark text).
-    pub caret: Option<Token>,
-    pub placeholder: Token,
-    pub disabled_text: Token,
-    /// The border of a field whose value is not accepted.
-    pub invalid: Token,
-    pub selection: Token,
-    /// The letters of the selected text; they keep `text` when the theme does not define this token.
-    pub selected_text: Token,
-    /// Room between the box and the text.
-    pub padding: Edges<f32>,
-    /// The least height of the box; the caret and the selection are as high as what the padding leaves of it.
-    pub height: f32,
-}
-
-impl FieldLook {
-    pub(crate) fn caret_color(&self) -> &Token {
-        self.caret.as_ref().unwrap_or(&self.text)
-    }
-}
-
-impl FieldLook {
-    /// The stock look with the control sizes and spacing of the context's theme.
-    pub fn of(cx: &ViewCx) -> Self {
-        let sizes = cx.controls();
-        Self {
-            padding: Edges::symmetric(sizes.padding_y, cx.space(Space::Md)),
-            height: sizes.height,
-            ..Self::default()
-        }
-    }
-}
-
-impl Default for FieldLook {
-    fn default() -> Self {
-        let sizes = ControlSizes::default();
-        Self {
-            style: boxed(color::SURFACE, Some(color::BORDER), radius::SM),
-            typography: token(typography::BODY),
-            text: token(color::ON_SURFACE),
-            caret: None,
-            placeholder: token(color::ON_SURFACE_MUTED),
-            disabled_text: token(color::ON_SURFACE_MUTED),
-            invalid: token(color::DANGER),
-            selection: token(color::SELECTION),
-            selected_text: token(color::TEXT_SELECTED),
-            padding: Edges::symmetric(sizes.padding_y, 12.0),
-            height: sizes.height,
-        }
-    }
-}
 
 zelazo_ir::named_enum! {
     /// What a field draws over its text; the name ends the node's key.
@@ -109,7 +47,8 @@ pub struct TextInput<'a> {
     read_only: bool,
     masked: bool,
     width_chars: u32,
-    centered_in: Option<f32>,
+    align: TextAlign,
+    max_chars: u32,
     look: Option<FieldLook>,
 }
 
@@ -182,7 +121,8 @@ pub fn text_input<'a>(
         read_only: false,
         masked: false,
         width_chars: DEFAULT_WIDTH_CHARS,
-        centered_in: None,
+        align: TextAlign::Start,
+        max_chars: 0,
         look: None,
     }
 }
@@ -230,11 +170,19 @@ impl TextInput<'_> {
         self
     }
 
-    /// The text sits in the middle of `width` (the room between the paddings of a field of a fixed width) while it fits;
-    /// longer text starts at the left padding and scrolls as usual.
+    /// Where the text stands in a field wider than it (a sum at the right, a PIN in the middle); longer text starts at
+    /// the left padding and scrolls as usual.
     #[must_use]
-    pub fn centered_in(mut self, width: f32) -> Self {
-        self.centered_in = Some(width);
+    pub fn align(mut self, align: TextAlign) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// The most characters a user can type or paste here, what does not fit is left out; 0 is no limit. A longer value
+    /// the application gives is shown whole and can only get shorter.
+    #[must_use]
+    pub fn max_chars(mut self, max: u32) -> Self {
+        self.max_chars = max;
         self
     }
 
@@ -255,10 +203,23 @@ impl TextInput<'_> {
     }
 
     /// Attach `on_input` and `on_submit` from [`ElementExt`](crate::ElementExt) to the result.
-    pub fn build<Msg>(mut self) -> Element<Msg> {
+    pub fn build<Msg>(self) -> Element<Msg> {
+        self.build_with_popup(None)
+    }
+
+    /// [`Self::build`] with an element hung on the caret, such as the list of [`with_completion`](crate::with_completion);
+    /// it is left out while the field shows no caret.
+    pub fn build_with_popup<Msg>(mut self, popup: Option<Element<Msg>>) -> Element<Msg> {
+        let from_right = self.cx.direction() == WritingDirection::Rtl;
+        if from_right {
+            self.align = match self.align {
+                TextAlign::Start => TextAlign::End,
+                TextAlign::Center => TextAlign::Center,
+                TextAlign::End => TextAlign::Start,
+            };
+        }
         let mut look = self.look.take().unwrap_or_else(|| FieldLook::of(self.cx));
         let shown = if self.disabled { None } else { self.shown() };
-        look.padding.left += self.centering(&look, shown.as_ref());
         let composing = shown.as_ref().is_some_and(|shown| shown.composed.is_some());
         let shown_placeholder = (self.value.is_empty() && !composing)
             .then_some(self.placeholder.as_deref())
@@ -304,15 +265,28 @@ impl TextInput<'_> {
         } else if self.invalid {
             style.border = Some(look.invalid.clone());
         }
+        look.padding.left += self.text_shift(&look, shown.as_ref());
         let marks = shown.as_ref().map_or_default(|shown| self.marks(shown, &look));
         let (selection, caret): (Vec<_>, Vec<_>) = marks.into_iter().partition(|(is_caret, _)| !is_caret);
         let children = selection
             .into_iter()
-            .chain([(false, text)])
-            .chain(caret)
-            .map(|(_, element)| element);
+            .map(|(_, element)| element)
+            .chain(self.room(TextAlign::Start))
+            .chain([text])
+            .chain(self.room(TextAlign::End))
+            .chain(
+                caret
+                    .into_iter()
+                    .map(|(_, element)| element)
+                    .zip([popup])
+                    .map(|(caret, popup)| caret.with_children(popup)),
+            );
         let reveal = match &shown {
             Some(shown) => self.reveal(shown, &look),
+            None if from_right => {
+                self.cx.scrolls_with_text(self.key);
+                Some((BACK_TO_START, f32::MAX))
+            }
             None => (self.cx.scroll(self.key).x != 0.0).then_some((BACK_TO_START, 0.0)),
         };
         let field = Element::new(self.key, Role::TextInput)
@@ -326,6 +300,7 @@ impl TextInput<'_> {
             })
             .layout(layout)
             .style(style)
+            .max_chars(self.max_chars)
             .with_children(children);
         let field = if self.masked {
             field.input_mode(zelazo_ir::InputMode::Password)
@@ -338,30 +313,39 @@ impl TextInput<'_> {
         }
     }
 
-    /// How far the text moves right of the left padding to stand in the middle of `centered_in`.
-    fn centering(&self, look: &FieldLook, shown: Option<&Shown>) -> f32 {
-        let Some(inner) = self.centered_in else {
-            return 0.0;
+    /// What takes the free room on the side the text is aligned away from. The text could not be padded there instead:
+    /// a field as wide as its content would then never get narrower.
+    fn room<Msg>(&self, side: TextAlign) -> Option<Element<Msg>> {
+        let taken = self.align == TextAlign::Center || (self.align == TextAlign::End && side == TextAlign::Start);
+        let name = if side == TextAlign::Start { "-before" } else { "-after" };
+        taken.then(|| Element::container(NodeKey::joined(self.key, name)).grow())
+    }
+
+    /// How far right of the left padding the aligned text starts, for what is placed over it.
+    fn text_shift(&self, look: &FieldLook, shown: Option<&Shown>) -> f32 {
+        let share = match self.align {
+            TextAlign::Start => return 0.0,
+            TextAlign::Center => 0.5,
+            TextAlign::End => 1.0,
         };
         let text = match (&self.placeholder, shown) {
-            (Some(placeholder), _) if self.value.is_empty() => placeholder.clone(),
-            (_, Some(shown)) => shown.text.clone(),
-            _ => self.veiled(&self.value),
+            (Some(placeholder), Some(shown)) if shown.text.is_empty() => placeholder,
+            (_, Some(shown)) => &shown.text,
+            _ => return 0.0,
         };
-        self.cx
-            .caret_offsets(&text, look.typography.as_str())
-            .and_then(|offsets| offsets.last().copied())
-            .map_or(0.0, |width| ((inner - width) / 2.0).max(0.0))
+        let width = self.cx.text_width(text, look.typography.as_str());
+        match (width, self.cx.viewport(self.key)) {
+            (Some(width), Some(field)) => {
+                ((field.width - look.padding.left - look.padding.right - width) * share).max(0.0)
+            }
+            _ => 0.0,
+        }
     }
 
     /// The padding and `width_chars` probe characters; `Auto` without a text engine or for no characters.
     fn least_width(&self, look: &FieldLook) -> Dimension {
         let probe: String = std::iter::repeat_n(WIDTH_PROBE, self.width_chars as usize).collect();
-        match self
-            .cx
-            .caret_offsets(&probe, look.typography.as_str())
-            .and_then(|offsets| offsets.last().copied())
-        {
+        match self.cx.text_width(&probe, look.typography.as_str()) {
             Some(text) if self.width_chars > 0 => Dimension::Px(text + look.padding.left + look.padding.right),
             _ => Dimension::Auto,
         }
@@ -390,7 +374,8 @@ impl TextInput<'_> {
         let offsets = self.cx.caret_offsets(&shown.text, look.typography.as_str())?;
         let width = self.cx.viewport(self.key)?.width;
         let index = byte_to_char(&shown.text, shown.caret).min(offsets.len().saturating_sub(1));
-        let (caret, end) = (*offsets.get(index)?, *offsets.last()?);
+        let caret = *offsets.get(index)?;
+        let end = self.cx.text_width(&shown.text, look.typography.as_str())?;
         let viewport = (width - look.padding.left - look.padding.right).max(CARET_WIDTH);
         let x = ensure_visible(
             self.cx.scroll(self.key).x,
@@ -412,12 +397,25 @@ impl TextInput<'_> {
             let index = byte_to_char(&shown.text, byte).min(offsets.len().saturating_sub(1));
             offsets.get(index).copied().unwrap_or(0.0)
         };
-        let (caret, anchor) = (x_of(shown.caret), x_of(shown.anchor));
+        let boxes = |range: Range<usize>| {
+            let chars = byte_to_char(&shown.text, range.start)..byte_to_char(&shown.text, range.end);
+            let spans = self
+                .cx
+                .selected_spans(&shown.text, look.typography.as_str(), &chars, None);
+            match spans {
+                Some(spans) => spans.into_iter().map(|(_, left, right)| (left, right)).collect(),
+                None => vec![(x_of(range.start), x_of(range.end))],
+            }
+        };
         let left = look.padding.left;
         let line_height = look.height - look.padding.top - look.padding.bottom;
-        let mark = |which: Mark, x: f32, width: f32, (top, height): (f32, f32), fill: &Token| {
+        let mark = |which: Mark, part: usize, x: f32, width: f32, (top, height): (f32, f32), fill: &Token| {
             let role = if which == Mark::Caret { Role::Caret } else { Role::Group };
-            Element::new(NodeKey::formatted(format_args!("{}-{which}", self.key)), role)
+            let key = match part {
+                0 => NodeKey::formatted(format_args!("{}-{which}", self.key)),
+                _ => NodeKey::formatted(format_args!("{}-{which}-{part}", self.key)),
+            };
+            Element::new(key, role)
                 .layout(LayoutStyle {
                     position: Position::Absolute,
                     inset: Edges {
@@ -438,24 +436,32 @@ impl TextInput<'_> {
                 })
         };
         let whole = (0.0, line_height);
+        let under = |thickness: f32| (line_height - thickness, thickness);
+        let covered = [
+            (Mark::Selection, shown.selected(), whole, &look.selection),
+            (
+                Mark::Composition,
+                shown.composed.clone(),
+                under(COMPOSITION_LINE),
+                &look.text,
+            ),
+            (
+                Mark::ActiveSegment,
+                shown.segment.clone(),
+                under(ACTIVE_SEGMENT_LINE),
+                &look.text,
+            ),
+        ];
         let mut marks = Vec::new();
-        if shown.caret != shown.anchor {
-            let (from, to) = (caret.min(anchor), caret.max(anchor));
-            marks.push((false, mark(Mark::Selection, from, to - from, whole, &look.selection)));
+        for (which, range, across, fill) in covered {
+            let parts = range.map_or_default(boxes).into_iter().enumerate();
+            marks.extend(parts.map(|(part, (from, to))| (false, mark(which, part, from, to - from, across, fill))));
         }
-        if let Some(composed) = &shown.composed {
-            let (a, b) = (x_of(composed.start), x_of(composed.end));
-            let (from, to) = (a.min(b), a.max(b));
-            let under = (line_height - COMPOSITION_LINE, COMPOSITION_LINE);
-            marks.push((false, mark(Mark::Composition, from, to - from, under, &look.text)));
-        }
-        if let Some(segment) = &shown.segment {
-            let (a, b) = (x_of(segment.start), x_of(segment.end));
-            let (from, to) = (a.min(b), a.max(b));
-            let under = (line_height - ACTIVE_SEGMENT_LINE, ACTIVE_SEGMENT_LINE);
-            marks.push((false, mark(Mark::ActiveSegment, from, to - from, under, &look.text)));
-        }
-        marks.push((true, mark(Mark::Caret, caret, CARET_WIDTH, whole, look.caret_color())));
+        let caret = x_of(shown.caret);
+        marks.push((
+            true,
+            mark(Mark::Caret, 0, caret, CARET_WIDTH, whole, look.caret_color()),
+        ));
         marks
     }
 }

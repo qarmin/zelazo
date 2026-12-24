@@ -1,8 +1,8 @@
-//! A control that goes disabled or hidden while it has the focus loses it.
+//! A control that goes disabled or hidden while it has the focus loses it. Tab goes on from its place.
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_test::Harness;
-use zelazo_widgets::{button, column};
+use zelazo_widgets::{button, column, label};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -56,4 +56,110 @@ fn a_focused_node_that_leaves_the_view_drops_the_focus() {
     h.press_key(Key::Enter, Modifiers::NONE).unwrap();
     h.tree().unwrap();
     assert_eq!(focus(&h), None);
+}
+
+/// Rows with a button each, remembered or not, and a button of pages below them.
+struct Rows {
+    left: Vec<u32>,
+    memo: bool,
+    page: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum RowMsg {
+    Remove(u32),
+    Turn,
+}
+
+impl App for Rows {
+    type Msg = RowMsg;
+
+    fn update(&mut self, msg: RowMsg) -> Task<RowMsg> {
+        match msg {
+            RowMsg::Remove(id) => self.left.retain(|left| *left != id),
+            RowMsg::Turn => self.page += 1,
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<RowMsg> {
+        let rows = self.left.iter().map(|&id| {
+            let shown = || {
+                let remove = button(cx, format!("remove-{id}"), "Remove").on_press(RowMsg::Remove(id));
+                column(
+                    cx,
+                    &format!("row-{id}"),
+                    Space::Sm,
+                    [label(&format!("name-{id}"), "Row"), remove],
+                )
+            };
+            if self.memo {
+                cx.memo(&format!("row-{id}"), &id, shown)
+            } else {
+                shown()
+            }
+        });
+        let next = button(cx, "next", "Next")
+            .disabled(self.page == 1)
+            .on_press(RowMsg::Turn);
+        let last = button(cx, "last", "Last").on_press(RowMsg::Turn);
+        column(cx, "root", Space::Md, [column(cx, "rows", Space::Sm, rows), next, last])
+    }
+}
+
+fn focus_after(h: &mut Harness<Rows>, focus: &str, keys: &[(Key, Modifiers)]) -> String {
+    h.focus(focus).expect("a node to focus");
+    for (key, modifiers) in keys {
+        h.press_key(*key, *modifiers).expect("a key taken");
+        h.tree().expect("a frame");
+    }
+    let focus = &h.runtime().ui().focus;
+    focus.as_ref().map_or_else(String::new, ToString::to_string)
+}
+
+fn rows(memo: bool) -> Harness<Rows> {
+    let left = vec![0, 1, 2, 3];
+    Harness::new(Rows { left, memo, page: 0 }).size(400, 400)
+}
+
+const ENTER: (Key, Modifiers) = (Key::Enter, Modifiers::NONE);
+const TAB: (Key, Modifiers) = (Key::Tab, Modifiers::NONE);
+const BACK: (Key, Modifiers) = (Key::Tab, Modifiers::SHIFT);
+
+#[test]
+fn tab_goes_on_from_the_place_of_a_row_that_was_removed() {
+    for memo in [false, true] {
+        assert_eq!(focus_after(&mut rows(memo), "remove-1", &[ENTER]), "", "memo {memo}");
+        let mut on = rows(memo);
+        assert_eq!(focus_after(&mut on, "remove-1", &[ENTER, TAB]), "remove-2");
+        assert_eq!(focus_after(&mut on, "remove-2", &[ENTER, BACK]), "remove-0");
+        assert_eq!(focus_after(&mut on, "remove-0", &[ENTER, TAB]), "remove-3", "the first");
+        assert_eq!(focus_after(&mut on, "remove-3", &[ENTER, TAB]), "next", "the only one");
+    }
+}
+
+#[test]
+fn the_place_outlives_the_nodes_it_was_told_by() {
+    let mut h = rows(true);
+    assert_eq!(focus_after(&mut h, "remove-2", &[ENTER]), "");
+    h.send(RowMsg::Remove(1));
+    h.tree().unwrap();
+    h.press_key(Key::Tab, Modifiers::NONE).unwrap();
+    assert_eq!(h.runtime().ui().focus.as_ref().unwrap().as_str(), "remove-3");
+}
+
+#[test]
+fn tab_goes_on_from_a_button_that_was_disabled_under_the_focus() {
+    assert_eq!(focus_after(&mut rows(false), "next", &[ENTER, TAB]), "last");
+    assert_eq!(focus_after(&mut rows(false), "next", &[ENTER, BACK]), "remove-3");
+}
+
+#[test]
+fn tab_goes_on_from_what_was_pressed_and_cannot_take_the_focus() {
+    let mut h = rows(false);
+    assert_eq!(focus_after(&mut h, "remove-0", &[TAB]), "remove-1");
+    h.click("name-2").unwrap();
+    assert_eq!(h.runtime().ui().focus, None);
+    h.press_key(Key::Tab, Modifiers::NONE).unwrap();
+    assert_eq!(h.runtime().ui().focus.as_ref().unwrap().as_str(), "remove-2");
 }

@@ -6,8 +6,8 @@
   "steps": [
     {"call": "input", "params": {"action": "type_text", "target": {"key": "editor"}, "text": "zelazo "}},
     {"call": "ui", "expect": {"/result/focus": "editor"}},
-    {"call": "input", "params": {"action": "click", "target": {"key": "add-1k"}}, "expect": {"/result/message": "AddLines(1000)"}},
-    {"call": "input", "params": {"action": "click", "target": {"key": "undo"}}, "expect": {"/result/message": "Undo"}},
-    {"call": "input", "params": {"action": "click", "target": {"key": "wrap"}}, "expect": {"/result/message": "ToggleWrap"}}
+    {"call": "input", "params": {"action": "click", "target": {"key": "add-1k"}}, "expect": {"/result/messages/0": "AddLines(1000)"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "undo"}}, "expect": {"/result/messages/0": "Undo"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "wrap"}}, "expect": {"/result/messages/0": "ToggleWrap"}}
   ]
 }

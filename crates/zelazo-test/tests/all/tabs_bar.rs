@@ -1,6 +1,6 @@
-use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::Code;
-use zelazo_test::Harness;
+use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
+use zelazo_ir::{Code, Dimension, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size};
+use zelazo_test::{Harness, Selector};
 use zelazo_widgets::{column, tabs};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,4 +67,95 @@ fn pressing_close_closes_only_that_tab_and_pressing_the_tab_selects_it() {
     assert_eq!(h.click("files-tab-1-close").unwrap(), Some(Msg::Close(1)));
     assert_eq!(h.app().files, ["main.rs"]);
     assert_eq!(h.click("files-tab-0").unwrap(), Some(Msg::Select(0)));
+}
+
+#[test]
+fn a_tab_cut_by_the_edge_comes_whole_into_sight_when_it_is_picked() {
+    let editor = || Editor {
+        files: vec!["main.rs", "lib.rs", "a_module_of_the_library.rs", "tests.rs"],
+        current: 0,
+    };
+    let mut h = Harness::new(editor()).size(300, 200);
+    let cut = h.rect("files-tab-2").unwrap();
+    assert!(cut.x < 290.0 && cut.right() > 300.0, "{cut:?}");
+    h.click(Selector::Point(cut.x + 10.0, cut.y + cut.height / 2.0))
+        .unwrap();
+    let shown = h.rect("files-tab-2").unwrap();
+    assert_eq!(h.app().current, 2);
+    assert!(shown.x >= 0.0 && shown.right() <= 300.0, "{shown:?}");
+    h.key(Key::End).unwrap();
+    assert_eq!(h.app().current, 3);
+    assert!(h.rect("files-tab-3").unwrap().right() <= 300.0);
+    h.key(Key::Home).unwrap();
+    assert!(h.rect("files-tab-0").unwrap().x >= 0.0);
+}
+
+#[test]
+fn a_tab_selected_by_a_message_comes_into_sight_and_a_scroll_by_the_user_stays() {
+    let files = || (0..12).map(|_| "module.rs").collect();
+    let mut h = Harness::new(Editor {
+        files: files(),
+        current: 9,
+    })
+    .size(300, 200);
+    let shows = |h: &mut Harness<Editor>, key: &str| {
+        let tab = h.rect(key).unwrap();
+        tab.x >= 0.0 && tab.right() <= 300.0
+    };
+    assert!(shows(&mut h, "files-tab-9"), "selected from the start");
+    h.send(Msg::Select(1));
+    assert!(shows(&mut h, "files-tab-1"));
+    h.scroll("files-tabs", 5000.0, 0.0).unwrap();
+    assert!(!shows(&mut h, "files-tab-1"));
+    h.hover("files-tab-11").unwrap();
+    h.send(Msg::Close(11));
+    assert!(!shows(&mut h, "files-tab-1"), "another view of the same selection");
+}
+
+#[test]
+fn a_tab_row_below_the_edge_does_not_scroll_the_page_to_itself() {
+    let mut h = Harness::new(Page).size(300, 200);
+    assert!(h.rect("files-tabs").unwrap().y > 200.0);
+    assert!(h.rect("files-tab-5").unwrap().right() <= 300.0);
+}
+
+struct Page;
+
+impl App for Page {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let above = Element::container("above").layout(LayoutStyle {
+            min_size: Size {
+                width: Dimension::Auto,
+                height: Dimension::Px(400.0),
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        });
+        let row = tabs(cx, "files", ["module.rs"; 6], 5).bar(|_| ());
+        Element::container("page")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                overflow_y: Overflow::ScrollHidden,
+                ..LayoutStyle::default()
+            })
+            .reveals_focus(RevealFocus::Nearest)
+            .with_children([above, row])
+    }
+}
+
+#[test]
+fn the_middle_button_closes_the_tab_under_it() {
+    let mut h = Harness::new(Editor {
+        files: vec!["main.rs", "lib.rs"],
+        current: 0,
+    })
+    .size(400, 200);
+    assert_eq!(h.middle_click("files-tab-1").unwrap(), Some(Msg::Close(1)));
+    assert_eq!(h.app().files, ["main.rs"]);
 }

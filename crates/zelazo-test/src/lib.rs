@@ -1,35 +1,54 @@
+mod access_key;
 mod area;
 mod capture;
+mod carry;
+mod cause;
 mod clicks;
 mod clipboard;
 mod clock;
+mod contrast;
+mod crossing;
 mod design_lint;
+mod edge_scroll;
 mod error;
 mod explore;
 mod file_drag;
 mod files;
 mod find;
 mod fonts;
+mod frame_stats;
+mod grip;
 mod harness;
+mod held_button;
 mod hover;
 mod ime;
+mod in_view;
 pub use ime::ImeField;
 mod input;
+mod kept_frames;
 mod key_up;
 mod keyboard_pan;
 mod last_look;
 mod list_keys;
+mod lost_press;
+mod masks;
 mod memory;
 mod modal_focus;
 mod monkey;
 mod overrides;
 mod overshoot;
+mod oversized;
 mod paint;
 mod pan;
 mod pinch;
+mod pointed_item;
 mod pointer;
+mod pointer_move;
 mod pose;
 mod pose_sweep;
+mod press_focus;
+mod press_start;
+mod primary;
 mod profile;
 mod query;
 mod random;
@@ -40,6 +59,7 @@ mod reveal;
 mod scaled_list;
 mod scroll_bar;
 mod selector;
+mod side_buttons;
 mod steps;
 mod strip;
 mod tape;
@@ -50,12 +70,14 @@ mod themes;
 mod tree;
 mod tree_diff;
 mod tree_filter;
+mod tree_outline;
 mod typed;
 mod typed_api;
 mod undo;
 mod video;
 mod video_stats;
 mod waiting;
+mod wheel;
 mod window_stats;
 mod windows;
 
@@ -63,14 +85,18 @@ pub use capture::{
     Capture, Captured, MANIFEST_FORMAT, Manifest, Registry, ScreenCase, ShotEntry, SweepProblem, SweepReport,
     scale_suffix, sweep,
 };
+pub use cause::{FrameCauses, MessageCause, Reason};
 pub use clock::{FRAME_MS, Stillness};
-pub use design_lint::{DesignLint, DesignRules, MIN_TOUCH_TARGET};
+pub use design_lint::{
+    DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, PICTURE_ALLOWANCE, TEXT_CONTRAST,
+};
 pub use error::HarnessError;
 pub use explore::{
     Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,
 };
 pub use harness::{Harness, HarnessCore, Policy, Raster};
 pub use input::KeyOutcome;
+pub use kept_frames::{KeptFrame, MOST_KEPT_FRAMES};
 pub use last_look::SHOTS_VAR;
 pub use pose::{Pose, PoseFault, PoseLook};
 pub use pose_sweep::{PoseReport, PoseRow, PoseSweep};

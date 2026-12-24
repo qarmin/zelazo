@@ -1,12 +1,15 @@
 //! Where one node goes in the window, given its solved box and what its parent hands down.
 
+mod anchored;
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{
-    Anchor, AnchorAlign, AnchorSide, BORDER_WIDTH, Display, Layer, Node, NodeKey, NodePath, Overflow, Placement,
-    Position, Primitive, Size,
+    BORDER_WIDTH, Display, Layer, Node, NodeKey, NodePath, Overflow, Placement, Position, Primitive, Size,
+    WritingDirection,
 };
 
+use self::anchored::{anchored, between, into_window};
 use crate::{
     engine::{Flat, RawBox},
     geometry::{Rect, UNBOUNDED, round, round_f32},
@@ -29,6 +32,7 @@ pub(crate) struct Traits {
     fixed: bool,
     overhangs: bool,
     shows_overflow: bool,
+    direction: Option<WritingDirection>,
 }
 
 impl Traits {
@@ -36,6 +40,7 @@ impl Traits {
         Self {
             overhangs: node.overhangs,
             shows_overflow: crate::quality::shows_its_overflow(node),
+            direction: node.style.effects.direction,
             layer: node.layer,
             overflow_x: node.layout.overflow_x,
             overflow_y: node.layout.overflow_y,
@@ -85,6 +90,8 @@ pub(crate) struct Context {
     own_clip: Option<Rect>,
     /// Its own or an ancestor's opacity is under 100, so it hides nothing behind it.
     faded: bool,
+    /// Its text runs from the right, by its own direction or an ancestor's.
+    from_right: bool,
     /// The rectangle of the root: what `Placement::KeptInWindow` keeps a node in.
     window: Rect,
     /// The solved size of the node, which a child anchored to it is placed by.
@@ -108,6 +115,7 @@ impl Context {
             && self.scroll_y.to_bits() == other.scroll_y.to_bits()
             && self.own_clip.map(rect_bits) == other.own_clip.map(rect_bits)
             && self.faded == other.faded
+            && self.from_right == other.from_right
             && rect_bits(self.window) == rect_bits(other.window)
             && self.size.width.to_bits() == other.size.width.to_bits()
             && self.size.height.to_bits() == other.size.height.to_bits()
@@ -141,99 +149,6 @@ fn clamp_scroll(offset: f64, max: f32) -> f64 {
         offset.clamp(0.0, f64::from(max.max(0.0)))
     } else {
         0.0
-    }
-}
-
-/// How far a span of `size` from `start` moves to lie in `low..low + length`; one longer than that keeps its start in.
-fn into_window(start: f64, size: f32, low: f32, length: f32) -> f64 {
-    let (size, low, high) = (f64::from(size), f64::from(low), f64::from(low + length));
-    if start + size > high {
-        (high - size).max(low) - start
-    } else if start < low {
-        low - start
-    } else {
-        0.0
-    }
-}
-
-/// Where a box of `size` floating against `around` starts in the window: on the anchor's side, or the opposite one
-/// when the window cuts it there and leaves more room on the other, slid along the side into the window; one that
-/// fits on neither side is slid into the window over the anchor, or cut to the larger room with `Anchor::fit`; the
-/// size it takes.
-fn anchored(anchor: Anchor, around: Rect, size: Size<f32>, window: Rect) -> ((f64, f64), Size<f32>) {
-    let margin = anchor.margin.max(0.0);
-    let area = Rect::new(
-        window.x + margin,
-        window.y + margin,
-        (window.width - 2.0 * margin).max(0.0),
-        (window.height - 2.0 * margin).max(0.0),
-    );
-    let vertical = anchor.side.is_vertical();
-    let pick = |rect: Rect| {
-        if vertical {
-            (rect.y, rect.height, rect.x, rect.width)
-        } else {
-            (rect.x, rect.width, rect.y, rect.height)
-        }
-    };
-    let (start, length, cross, cross_length) = pick(around);
-    let (area_start, area_length, area_cross, area_cross_length) = pick(area);
-    let (along, across) = if vertical {
-        (size.height, size.width)
-    } else {
-        (size.width, size.height)
-    };
-    let (start, length, along) = (f64::from(start), f64::from(length), f64::from(along));
-    let (area_start, area_end, gap) = (
-        f64::from(area_start),
-        f64::from(area_start + area_length),
-        f64::from(anchor.gap),
-    );
-    let after = area_end - (start + length + gap);
-    let before = start - gap - area_start;
-    let after_side = matches!(anchor.side, AnchorSide::Bottom | AnchorSide::Right);
-    let (room, other_room) = if after_side { (after, before) } else { (before, after) };
-    let (along, across) = if anchor.fit {
-        (along.min(room.max(other_room).max(0.0)), across.min(area_cross_length))
-    } else {
-        (along, across)
-    };
-    let flips = along > room && other_room > room;
-    let main = if after_side == flips {
-        start - gap - along
-    } else {
-        start + length + gap
-    };
-    let main = if along > room.max(other_room) {
-        main + into_window(main, along as f32, area_start as f32, area_length)
-    } else {
-        main
-    };
-    let free = f64::from(cross_length) - f64::from(across);
-    let cross = f64::from(cross)
-        + match anchor.align {
-            AnchorAlign::Start => 0.0,
-            AnchorAlign::Center => free / 2.0,
-            AnchorAlign::End => free,
-        };
-    let cross = cross + into_window(cross, across, area_cross, area_cross_length);
-    let along = along as f32;
-    if vertical {
-        (
-            (cross, main),
-            Size {
-                width: across,
-                height: along,
-            },
-        )
-    } else {
-        (
-            (main, cross),
-            Size {
-                width: along,
-                height: across,
-            },
-        )
     }
 }
 
@@ -278,9 +193,11 @@ struct Spot {
     bridge: Option<Box<Rect>>,
     clip: Option<Rect>,
     max_scroll: Size<f32>,
-    scroll: Size<f32>,
+    scroll: Size<f64>,
+    lead: Size<f32>,
     scrolls: Size<bool>,
     bars: Size<bool>,
+    bar_at_left: bool,
     layer: Layer,
     lift: u8,
     visible: bool,
@@ -312,8 +229,10 @@ pub(crate) fn place(
         clip: spot.clip,
         max_scroll: spot.max_scroll,
         scroll: spot.scroll,
+        lead: spot.lead,
         scrolls: spot.scrolls,
         bars: spot.bars,
+        bar_at_left: spot.bar_at_left,
         layer: spot.layer,
         lift: spot.lift,
         visible: spot.visible,
@@ -339,8 +258,10 @@ pub(crate) fn place_again(
     node.clip = spot.clip;
     node.max_scroll = spot.max_scroll;
     node.scroll = spot.scroll;
+    node.lead = spot.lead;
     node.scrolls = spot.scrolls;
     node.bars = spot.bars;
+    node.bar_at_left = spot.bar_at_left;
     node.layer = spot.layer;
     node.lift = spot.lift;
     node.visible = spot.visible;
@@ -451,15 +372,24 @@ fn spot(
     } else {
         (0.0, 0.0)
     };
+    let before = |reversed: bool, scrolls: bool, reach: f32| if reversed && scrolls { round_f32(reach) } else { 0.0 };
+    let lead = Size {
+        width: before(raw.reversed.width, scrolls.width, raw.max_scroll.width),
+        height: before(raw.reversed.height, scrolls.height, raw.max_scroll.height),
+    };
     let inset = f32::from_bits(traits.border);
     let faded = above.faded || traits.faded;
+    let from_right = traits
+        .direction
+        .map_or(above.from_right, |direction| direction == WritingDirection::Rtl);
     let context = Context {
         x,
         y,
-        scroll_x: above.scroll_x + own_scroll.0,
-        scroll_y: above.scroll_y + own_scroll.1,
+        scroll_x: above.scroll_x + own_scroll.0 - f64::from(lead.width),
+        scroll_y: above.scroll_y + own_scroll.1 - f64::from(lead.height),
         own_clip: own_clip(rect, inset, traits.overflow_x, traits.overflow_y),
         faded,
+        from_right,
         window: if parent.is_some() { above.window } else { rect },
         size,
     };
@@ -475,14 +405,16 @@ fn spot(
         clip,
         max_scroll,
         scroll: Size {
-            width: own_scroll.0 as f32,
-            height: own_scroll.1 as f32,
+            width: own_scroll.0,
+            height: own_scroll.1,
         },
+        lead,
         scrolls,
         bars: Size {
             width: traits.overflow_x == Overflow::Scroll,
             height: traits.overflow_y == Overflow::Scroll,
         },
+        bar_at_left: from_right,
         layer: parent.map_or(traits.layer, |p| p.layer.max(traits.layer)),
         lift: parent.map_or(0, |p| {
             p.lift
@@ -492,20 +424,4 @@ fn spot(
         opaque: !faded && traits.paints,
     };
     (spot, context)
-}
-
-/// The strip between a box and its anchor across the box's side facing it, when they lie apart on the anchor's axis.
-fn between(rect: Rect, anchor: Rect, vertical: bool) -> Option<Rect> {
-    let strip = if vertical {
-        if rect.y >= anchor.bottom() {
-            Rect::new(rect.x, anchor.bottom(), rect.width, rect.y - anchor.bottom())
-        } else {
-            Rect::new(rect.x, rect.bottom(), rect.width, anchor.y - rect.bottom())
-        }
-    } else if rect.x >= anchor.right() {
-        Rect::new(anchor.right(), rect.y, rect.x - anchor.right(), rect.height)
-    } else {
-        Rect::new(rect.right(), rect.y, anchor.x - rect.right(), rect.height)
-    };
-    (strip.width > 0.0 && strip.height > 0.0).then_some(strip)
 }

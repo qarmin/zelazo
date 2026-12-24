@@ -48,28 +48,30 @@ pub fn tools() -> Vec<Value> {
     vec![
         tool(
             Method::Tree,
-            "Every node of the window with path, index path, role, name, state, rect, z order, what covers it and whether it was repainted; within cuts it to one subtree, interactive and text keep only nodes a user can press or read, visible drops hidden ones, on_screen keeps only what a user sees (not hidden and not scrolled or pushed out of the window); on_screen: false marks a node cut away whole",
-            json!({"within": selector_schema(), "interactive": {"type": "boolean"}, "text": {"type": "boolean"}, "visible": {"type": "boolean"}, "on_screen": {"type": "boolean"}, "paint": {"type": "boolean", "description": "add the fill, border and text colors each node has in this frame"}}),
+            "Every node of the window with path, index path, role, name, state, rect, z order, what covers it and whether it was repainted; within cuts it to one subtree, interactive and text keep only nodes a user can press or read, visible drops hidden ones, on_screen keeps only what a user sees (not hidden and not scrolled or pushed out of the window); on_screen: false marks a node cut away whole. outline answers with a line per node (role, name, key, state, rect) indented by what it lies in, a tenth of the size: the way to read a screen, best with on_screen",
+            json!({"within": selector_schema(), "interactive": {"type": "boolean"}, "text": {"type": "boolean"}, "visible": {"type": "boolean"}, "on_screen": {"type": "boolean"}, "paint": {"type": "boolean", "description": "add the fill, border and text colors each node has in this frame"}, "outline": {"type": "boolean", "description": "lines to read in place of the nodes as JSON"}}),
         ),
         tool(
             Method::Screenshot,
             "A PNG of the window, of one node, or of a region",
-            json!({"target": selector_schema(), "region": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}, "path": {"type": "string", "description": "write the PNG to this file and answer with its path only"}, "source": {"type": "string", "enum": ["reference", "window"], "description": "reference (default): the frame of the CPU renderer; window: what the window's renderer drew, read back from the graphics card, with its distance from the reference"}, "overlay": {"type": "boolean", "description": "with source window: the debug overlay (frame times, counters) drawn over the picture"}}),
+            json!({"target": selector_schema(), "region": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}, "path": {"type": "string", "description": "write the PNG to this file and answer with its path only"}, "scene": {"type": "string", "description": "also write the whole frame's display list with its pictures to this file, for the replay tool"}, "source": {"type": "string", "enum": ["reference", "window"], "description": "reference (default): the frame of the CPU renderer; window: what the window's renderer drew, read back from the graphics card, with its distance from the reference"}, "frame": {"type": "integer", "description": "the number of a frame zelazo_frames keeps, in place of the present one (cut it with region, not target)"}, "overlay": {"type": "boolean", "description": "with source window: the debug overlay (frame times, counters) drawn over the picture"}}),
         ),
         tool(
             Method::Input,
-            "Click, drag, swipe (a finger: scrolls what is under it; drag and swipe with ms are a flick that glides on), hold (a long press of ms milliseconds), hover, press_down, release, focus, pose (pose: hovered, pressed or focused - the target held in that state until pointer_leave), type_text, key, key_up (only the node that got the key's press hears it), scroll, pointer_leave, ime_preedit or ime_commit; the result holds the message the input produced",
+            "Click, context_click (the right button), middle_click, back_click, forward_click (the side buttons), drag, swipe (a finger: scrolls what is under it; drag and swipe with ms are a flick that glides on), hold (a long press of ms milliseconds), hover, press_down, release, focus, pose (pose: hovered, pressed or focused - the target held in that state until pointer_leave), type_text, set_value (a number for a slider or a number box, a text in place of what a field holds), key, key_up (only the node that got the key's press hears it), scroll, pointer_leave, ime_preedit or ime_commit; the result holds every message the application took because of it; type_text without a target types into what has the focus",
             json!({
-                "action": {"type": "string", "enum": ["click", "drag", "swipe", "hold", "hover", "press_down", "release", "focus", "pose", "type_text", "key", "key_up", "scroll", "pointer_leave", "ime_preedit", "ime_commit", "hover_files", "drop_files", "pinch"]},
+                "action": {"type": "string", "enum": ["click", "context_click", "middle_click", "back_click", "forward_click", "drag", "swipe", "hold", "hover", "press_down", "release", "focus", "pose", "type_text", "set_value", "key", "key_up", "scroll", "pointer_leave", "ime_preedit", "ime_commit", "hover_files", "drop_files", "pinch"]},
                 "target": selector_schema(),
                 "from": selector_schema(),
                 "to": selector_schema(),
                 "text": {"type": "string"},
+                "value": {"type": ["number", "string"], "description": "set_value: the new value"},
                 "ms": {"type": "integer", "description": "hold: how long the button stays down; drag and swipe: how long the move takes (a flick)"},
                 "cursor": {"type": "integer", "description": "ime_preedit: byte offset of the input method's cursor in the text"},
                 "cursor_end": {"type": "integer", "description": "ime_preedit: byte offset where the active segment starting at cursor ends"},
                 "key": {"description": "tab, enter, space, escape, up, down, left, right, home, end, page_up, page_down, backspace, delete, insert, print_screen, {\"f\": 5} or {\"char\": \"a\"}"},
                 "modifiers": {"type": "object", "properties": {"shift": {"type": "boolean"}, "ctrl": {"type": "boolean"}, "alt": {"type": "boolean"}, "meta": {"type": "boolean"}}},
+                "button": {"type": "string", "enum": ["primary", "secondary", "middle"], "description": "press_down, release and drag: the button, primary by default; another one drags only a node that takes it"},
                 "clicks": {"type": "integer", "description": "2 for a double click, 3 for a triple click"},
                 "dx": {"type": "number"},
                 "dy": {"type": "number"},
@@ -85,6 +87,11 @@ pub fn tools() -> Vec<Value> {
             json!({"before": {"type": "object", "description": "a whole answer of zelazo_tree to compare with"}, "paint": {"type": "boolean", "description": "also changes of the colors nodes are drawn with"}, "brief": {"type": "boolean", "description": "only the sentences, without the typed changes"}}),
         ),
         tool(
+            Method::Frames,
+            "The last frames that changed the picture, for what is gone before anybody can ask: call it with keep (how many) first, then do what flickers, then call it without arguments. Each frame has its number, the clock, why it was drawn, the first nodes that look otherwise than in the frame before (changed_nodes counts all) and those that went back to their look within 200 ms on their own (flickered). zelazo_screenshot with frame shows one. keep 0 stops",
+            json!({"keep": {"type": "integer"}}),
+        ),
+        tool(
             Method::Sample,
             "An animation as a tape: does the input (optional, the arguments of zelazo_input), then moves the application clock to each moment of at_ms (milliseconds after the input, rising) and says in sentences what changed since the moment before, colors included, whether a transition is still running (animating) and whether something still glides after a flick (gliding; every frame of a glide is stepped on the way), and when the next timer of the application comes due (timer_in_ms: an animation the application drives with timers); within (a selector) keeps only one node and its inside",
             json!({"input": {"type": "object"}, "at_ms": {"type": "array", "items": {"type": "integer"}}, "within": {"type": "object"}}),
@@ -96,8 +103,8 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Explore,
-            "Acts the way a user can for steps (300) from seed: only controls that are shown, enabled, not covered and not marked destructive (and not in deny, and inside only when given), untried ones first; after every step checks the framework's invariants, a focus on a hidden or disabled node, a modal with no way out and the application's own check. passed with errors, warnings (a control that never does anything, an unmarked control that looks destructive), the steps before the first error and the controls never hit; report writes report.md, steps.jsonl and the tree and picture around the first error into a directory. On an application with live data live: true is required: no blind steps, unmarked destructive-looking controls are left alone and the first screen must have none unless allow_unmarked; step_ms paces the steps, max_seconds ends the run",
-            json!({"seed": {"type": "integer"}, "steps": {"type": "integer"}, "deny": {"type": "array", "items": selector_schema()}, "only": {"type": "array", "items": selector_schema()}, "texts": {"type": "object", "description": "key of a field: values to type into it"}, "themes": {"type": "array", "items": {"type": "string", "enum": ["dark", "light", "neon", "high_contrast"]}}, "blind_percent": {"type": "integer"}, "keep_going": {"type": "boolean"}, "live": {"type": "boolean"}, "allow_unmarked": {"type": "boolean"}, "step_ms": {"type": "integer"}, "max_seconds": {"type": "integer"}, "report": {"type": "string", "description": "a directory for the report"}}),
+            "Acts the way a user can for steps (300) from seed: only controls that are shown, enabled, not covered and not marked destructive (and not in deny, and inside only when given), untried ones first; after every step checks the framework's invariants, a focus on a hidden or disabled node, a modal with no way out and the application's own check. passed with errors, warnings (a control that never does anything, an unmarked control that looks destructive, with design also text hard to read, controls too small for a finger and screens built under another), the steps before the first error and the controls never hit; report writes report.md, steps.jsonl and the tree and picture around the first error into a directory. On an application with live data live: true is required: no blind steps, unmarked destructive-looking controls are left alone and the first screen must have none unless allow_unmarked; step_ms paces the steps, max_seconds ends the run",
+            json!({"seed": {"type": "integer"}, "steps": {"type": "integer"}, "deny": {"type": "array", "items": selector_schema()}, "only": {"type": "array", "items": selector_schema()}, "texts": {"type": "object", "description": "key of a field: values to type into it"}, "themes": {"type": "array", "items": {"type": "string", "enum": ["dark", "light", "neon", "high_contrast"]}}, "blind_percent": {"type": "integer"}, "keep_going": {"type": "boolean"}, "design": {"type": "string", "enum": ["desktop", "phone"]}, "live": {"type": "boolean"}, "allow_unmarked": {"type": "boolean"}, "step_ms": {"type": "integer"}, "max_seconds": {"type": "integer"}, "report": {"type": "string", "description": "a directory for the report"}}),
         ),
         tool(
             Method::Wait,
@@ -121,8 +128,8 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Log,
-            "The messages the application received, in order, with the clock at that moment",
-            json!({}),
+            "The messages the application received, in order, with the clock at that moment; with after only those past that seq",
+            json!({"after": {"type": "integer"}}),
         ),
         tool(
             Method::Screens,
@@ -146,7 +153,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Set,
-            "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light or dark as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node; {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
+            "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light or dark as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node (an empty patch only answers: the layout and style the view gave it); {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
             json!({"theme": {"type": "object"}, "node": {"type": "object"}, "reset_nodes": {"type": "boolean"}}),
         ),
     ]
@@ -250,6 +257,10 @@ fn content_of(method: Method, value: &Value) -> Value {
         }
         return json!([{"type": "image", "data": value["data_base64"], "mimeType": value["mime"]}, {"type": "text", "text": size}]);
     }
+    if let (Method::Tree, Some(lines)) = (method, value["lines"].as_array()) {
+        let lines: Vec<&str> = lines.iter().filter_map(Value::as_str).collect();
+        return json!([{"type": "text", "text": lines.join("\n")}]);
+    }
     json!([{"type": "text", "text": value.to_string()}])
 }
 
@@ -260,7 +271,7 @@ mod tests {
     #[test]
     fn every_tool_has_a_prefixed_name_a_description_and_an_object_schema() {
         let list = tools();
-        assert_eq!(list.len(), 17);
+        assert_eq!(list.len(), 18);
         for entry in &list {
             assert!(entry["name"].as_str().is_some_and(|n| n.starts_with(TOOL_PREFIX)));
             assert!(entry["description"].as_str().is_some_and(|d| d.len() > 10));

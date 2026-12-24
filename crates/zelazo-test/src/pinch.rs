@@ -41,9 +41,7 @@ impl HarnessCore {
             width,
             height,
         };
-        let msg = self.dispatch(&key, &EventData::Pinch(pinch))?;
-        self.dirty = true;
-        Ok(Some(msg))
+        self.tell(&key, &EventData::Pinch(pinch))
     }
 
     /// Whether a node at this window point listens for pinches: where Ctrl and the wheel zoom instead of scrolling.
@@ -67,8 +65,7 @@ impl HarnessCore {
         let Some(top) = self.layout()?.hit_test(point).map(|top| top.key.clone()) else {
             return Ok(None);
         };
-        let root = self.runtime.node();
-        Ok(root
+        Ok(self
             .lineage(&top)
             .into_iter()
             .rev()

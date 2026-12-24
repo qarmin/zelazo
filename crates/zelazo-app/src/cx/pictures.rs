@@ -14,6 +14,16 @@ pub(super) struct Pictures {
     read: Arc<Mutex<BTreeSet<String>>>,
 }
 
+impl Pictures {
+    /// The same sizes, of which nothing is read yet.
+    pub(super) fn unread(&self) -> Self {
+        Self {
+            sizes: Arc::clone(&self.sizes),
+            ..Self::default()
+        }
+    }
+}
+
 impl ViewCx {
     /// The size the newest frame of the video stream `source` is shown at (turned as its orientation says), `None`
     /// before its first frame. A view that reads it is built again when that size changes, not for every frame: a

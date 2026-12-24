@@ -8,13 +8,15 @@ use zelazo_theme::{Color, Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, DispatchError, Runtime, WindowSpec};
 use crate::{
-    EventData,
+    EventData, HintPoint,
     clock::Clock,
     cx::{LaidReads, LaidSizes, TextMetrics},
     overrides::OverrideError,
     platform::Platform,
+    recent::RecentMessage,
     task::{Typed, WindowPicture},
     ui::UiStore,
+    view_builds::{BuildCause, ViewBuild},
 };
 
 /// A message of the application whose type the driver does not know; it holds the application's `App::Msg`.
@@ -34,32 +36,40 @@ pub trait Driven {
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn focus_by_pointer(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn blur(&mut self);
+    fn lend_focus(&mut self, modal: &NodeKey);
     fn wants_window_picture(&self) -> bool;
     fn give_window_picture(&mut self, picture: &WindowPicture) -> usize;
     fn refresh(&mut self);
+    fn rebuild_for(&mut self, cause: BuildCause, key: Option<NodeKey>);
+    fn take_view_builds(&mut self) -> Vec<ViewBuild>;
     fn code_changed(&mut self);
     fn windows(&self) -> Vec<WindowId>;
     fn active_window(&self) -> WindowId;
     fn window_spec(&self, id: WindowId) -> Option<&WindowSpec>;
     fn select_window(&mut self, id: WindowId) -> bool;
     fn close_window(&mut self, id: WindowId) -> bool;
-    fn set_window_size(&mut self, width: f32, height: f32) -> bool;
-    fn set_window_focused(&mut self, focused: bool) -> bool;
+    fn set_window(&mut self, window: crate::WindowState) -> bool;
     fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool;
-    fn set_window_frame(&mut self, frame: crate::WindowFrame) -> bool;
     fn viewports_ask_for_a_view(&self, viewports: &LaidSizes) -> bool;
     fn set_viewports(&mut self, viewports: LaidSizes) -> bool;
     fn measured(&self) -> Vec<NodeKey>;
+    fn tell_in_view(&mut self, seen: Vec<(NodeKey, bool)>) -> bool;
     fn laid_reads(&self) -> LaidReads;
     fn pictures_read(&self) -> Vec<String>;
     fn set_picture_sizes(&mut self, sizes: std::collections::BTreeMap<String, (u32, u32)>) -> bool;
     fn view_us(&self) -> u64;
+    fn check_views(&mut self, check: bool);
+    fn check_view_repeats(&mut self);
     fn set_text_metrics(&mut self, metrics: Arc<dyn TextMetrics>);
     fn is_still(&self) -> bool;
     fn set_still(&mut self, still: bool);
     fn view_reads_scroll_of(&self, key: &NodeKey) -> bool;
     fn view_reads_pointer_over(&self, key: &NodeKey) -> bool;
     fn view_reads_keyboard_pan(&self) -> bool;
+    fn view_reads_hints(&self) -> bool;
+    fn hint_in(&self, line: &[&Node]) -> Option<NodeKey>;
+    fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool;
+    fn dismiss_hints(&mut self) -> bool;
     fn view_diagnostics(&self) -> &Diagnostics;
     fn task_diagnostics(&self) -> &Diagnostics;
     fn report(&mut self, diagnostic: Diagnostic);
@@ -75,12 +85,15 @@ pub trait Driven {
     fn settle(&mut self, timeout: Duration) -> usize;
     fn pump(&mut self) -> usize;
     fn press_held(&mut self, key: Option<&NodeKey>);
+    fn time_hold(&mut self, key: &NodeKey);
     fn hand_over_press(&mut self, heir: &NodeKey);
     fn override_node(&mut self, key: &NodeKey, patch: serde_json::Value) -> Result<(), OverrideError>;
     fn reset_overrides(&mut self, key: Option<&NodeKey>) -> bool;
     fn next_timer_ms(&self) -> Option<u64>;
     fn hold_timers(&mut self, hold: bool);
     fn hold_timers_of(&mut self, id: WindowId, hold: bool);
+    fn updates(&self) -> u64;
+    fn messages_after(&self, update: u64) -> Vec<RecentMessage>;
     /// `Runtime::dispatch`, the message erased.
     fn dispatch_any(&mut self, key: &NodeKey, data: &EventData) -> Result<AnyMsg, DispatchError>;
     /// `Runtime::send` of a message that holds the application's `App::Msg`; any other is dropped.
@@ -143,6 +156,10 @@ impl<A: App> Driven for Runtime<A> {
         Self::blur(self);
     }
 
+    fn lend_focus(&mut self, modal: &NodeKey) {
+        Self::lend_focus(self, modal);
+    }
+
     fn wants_window_picture(&self) -> bool {
         Self::wants_window_picture(self)
     }
@@ -175,20 +192,12 @@ impl<A: App> Driven for Runtime<A> {
         Self::select_window(self, id)
     }
 
-    fn set_window_size(&mut self, width: f32, height: f32) -> bool {
-        Self::set_window_size(self, width, height)
-    }
-
-    fn set_window_focused(&mut self, focused: bool) -> bool {
-        Self::set_window_focused(self, focused)
+    fn set_window(&mut self, window: crate::WindowState) -> bool {
+        Self::set_window(self, window)
     }
 
     fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {
         Self::set_safe_area(self, area)
-    }
-
-    fn set_window_frame(&mut self, frame: crate::WindowFrame) -> bool {
-        Self::set_window_frame(self, frame)
     }
 
     fn close_window(&mut self, id: WindowId) -> bool {
@@ -207,6 +216,10 @@ impl<A: App> Driven for Runtime<A> {
         Self::measured(self)
     }
 
+    fn tell_in_view(&mut self, seen: Vec<(NodeKey, bool)>) -> bool {
+        Self::tell_in_view(self, seen)
+    }
+
     fn laid_reads(&self) -> LaidReads {
         Self::laid_reads(self)
     }
@@ -217,6 +230,14 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_picture_sizes(&mut self, sizes: std::collections::BTreeMap<String, (u32, u32)>) -> bool {
         Self::set_picture_sizes(self, sizes)
+    }
+
+    fn rebuild_for(&mut self, cause: BuildCause, key: Option<NodeKey>) {
+        Self::rebuild_for(self, cause, key);
+    }
+
+    fn take_view_builds(&mut self) -> Vec<ViewBuild> {
+        Self::take_view_builds(self)
     }
 
     fn view_us(&self) -> u64 {
@@ -241,6 +262,30 @@ impl<A: App> Driven for Runtime<A> {
 
     fn view_reads_pointer_over(&self, key: &NodeKey) -> bool {
         Self::view_reads_pointer_over(self, key)
+    }
+
+    fn view_reads_hints(&self) -> bool {
+        Self::view_reads_hints(self)
+    }
+
+    fn hint_in(&self, line: &[&Node]) -> Option<NodeKey> {
+        Self::hint_in(self, line)
+    }
+
+    fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool {
+        Self::point_at_hint(self, over, at, busy)
+    }
+
+    fn dismiss_hints(&mut self) -> bool {
+        Self::dismiss_hints(self)
+    }
+
+    fn check_views(&mut self, check: bool) {
+        Self::check_views(self, check);
+    }
+
+    fn check_view_repeats(&mut self) {
+        Self::check_view_repeats(self);
     }
 
     fn view_reads_keyboard_pan(&self) -> bool {
@@ -307,6 +352,10 @@ impl<A: App> Driven for Runtime<A> {
         Self::press_held(self, key);
     }
 
+    fn time_hold(&mut self, key: &NodeKey) {
+        Self::time_hold(self, key);
+    }
+
     fn hand_over_press(&mut self, heir: &NodeKey) {
         Self::hand_over_press(self, heir);
     }
@@ -329,6 +378,14 @@ impl<A: App> Driven for Runtime<A> {
 
     fn hold_timers_of(&mut self, id: WindowId, hold: bool) {
         Self::hold_timers_of(self, id, hold);
+    }
+
+    fn updates(&self) -> u64 {
+        Self::updates(self)
+    }
+
+    fn messages_after(&self, update: u64) -> Vec<RecentMessage> {
+        Self::messages_after(self, update)
     }
 
     fn dispatch_any(&mut self, key: &NodeKey, data: &EventData) -> Result<AnyMsg, DispatchError> {

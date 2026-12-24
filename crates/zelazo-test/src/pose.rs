@@ -8,7 +8,7 @@ use zelazo_layout::Rect;
 use zelazo_raster_cpu::Frame;
 use zelazo_scene::{FOCUS_RING_WIDTH, Op, Part};
 
-use crate::{HarnessError, harness::HarnessCore, selector::Selector};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, selector::Selector};
 
 /// An interaction state a node is put in to see how it looks there, through the same input a user gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -198,9 +198,12 @@ impl HarnessCore {
                 placed.rect.width * scale + 2.0 * room,
                 placed.rect.height * scale + 2.0 * room,
             );
-            let layer = placed.layer;
+            let layer = (placed.layer, placed.lift);
             for command in changed {
-                let same_layer = layout.get(&command.key).map_or(Layer::Base, |node| node.layer) == layer;
+                let same_layer = layout
+                    .get(&command.key)
+                    .map_or((Layer::Base, 0), |node| (node.layer, node.lift))
+                    == layer;
                 let Some(painted) = command.bounds().filter(|_| same_layer && command.part != Part::Shadow) else {
                     continue;
                 };
@@ -250,7 +253,7 @@ impl HarnessCore {
         ui.focus_visible = undo.focus_visible;
         ui.text = undo.carets;
         ui.scroll = undo.scroll;
-        self.dirty = true;
+        self.dirty.add(Reason::Settings);
         Ok(())
     }
 
@@ -268,7 +271,7 @@ impl HarnessCore {
     }
 
     fn parent_key(&self, key: &NodeKey) -> Option<NodeKey> {
-        let lineage = self.runtime.node().lineage(key);
+        let lineage = self.lineage(key);
         lineage
             .len()
             .checked_sub(2)

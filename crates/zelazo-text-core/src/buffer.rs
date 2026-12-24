@@ -193,12 +193,18 @@ impl Buffer {
     }
 }
 
+/// The characters a line of a [`Buffer`] ends with.
+pub const fn is_line_break(char: char) -> bool {
+    matches!(
+        char,
+        '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
 fn without_break(line: RopeSlice<'_>) -> String {
     let mut text = String::with_capacity(line.len());
     line.chunks().for_each(|chunk| text.push_str(chunk));
-    let kept = text
-        .trim_end_matches(['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'])
-        .len();
+    let kept = text.trim_end_matches(is_line_break).len();
     text.truncate(kept);
     text
 }

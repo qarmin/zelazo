@@ -1,4 +1,4 @@
-use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound};
+use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound, WebUrl};
 
 use crate::{control::Control, desktop_services::NotifySender, options::WindowOptions};
 
@@ -20,13 +20,13 @@ pub enum PlatformKind {
     Memory,
 }
 
+/// The main window was opened on X11 (also under `XWayland`), where files can be dragged out of it.
+pub(crate) static WINDOW_ON_X11: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The platform of the desktop. Its clipboard is connected to when first used: the connection (on Wayland a second display
 /// connection and a roundtrip) costs every start of an application that may never copy anything. Where there is none
 /// (no display, a compositor without the protocol) the text stays in this process, so copy and paste still work
 /// inside the application.
-/// The main window was opened on X11 (also under `XWayland`), where files can be dragged out of it.
-pub(crate) static WINDOW_ON_X11: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 pub struct SystemPlatform {
     desktop: Desktop,
     #[cfg(all(
@@ -126,6 +126,50 @@ impl Platform for SystemPlatform {
         }
     }
 
+    fn primary_selection(&mut self) -> Option<String> {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if let Some(system) = self.connected() {
+            use arboard::GetExtLinux;
+            let selected = system.get().clipboard(arboard::LinuxClipboardKind::Primary).text();
+            if let Ok(text) = selected {
+                return Some(text).filter(|text| !text.is_empty());
+            }
+        }
+        self.fallback.primary_selection()
+    }
+
+    /// Only where the desktop has such a selection: elsewhere a middle click has never pasted anything.
+    fn set_primary_selection(&mut self, text: &str) {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        {
+            use arboard::SetExtLinux;
+            let stored = self.connected().is_some_and(|system| {
+                system
+                    .set()
+                    .clipboard(arboard::LinuxClipboardKind::Primary)
+                    .text(text)
+                    .is_ok()
+            });
+            if !stored {
+                self.fallback.set_primary_selection(text);
+            }
+        }
+        #[cfg(not(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        )))]
+        let _ = text;
+    }
+
     fn start_file_drag(&mut self, drag: zelazo_app::FileDrag, finish: zelazo_app::DragFinish) {
         #[cfg(all(
             feature = "clipboard",
@@ -170,8 +214,40 @@ impl Platform for SystemPlatform {
         self.fallback.clipboard_data(wanted)
     }
 
-    fn set_clipboard_data(&mut self, data: Option<ClipboardData>) {
-        self.fallback.set_clipboard_data(data);
+    fn set_clipboard_data(&mut self, formats: &[ClipboardData]) {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if self.files.set_data(formats) {
+            return;
+        }
+        let text = formats.iter().find_map(ClipboardData::as_text);
+        // Elsewhere (Windows, macOS) arboard takes HTML with its text and nothing else as bytes.
+        #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
+        if let Some(system) = self.connected() {
+            let html = formats.iter().find(|data| data.mime == zelazo_app::HTML_MIME);
+            let html = html.and_then(|data| std::str::from_utf8(&data.bytes).ok());
+            let stored = match (html, text) {
+                (Some(html), text) => system.set().html(html, text),
+                (None, Some(text)) => system.set_text(text),
+                (None, None) => {
+                    let offered: Vec<&str> = formats.iter().map(|data| data.mime.as_str()).collect();
+                    log::warn!("the clipboard of this system takes only text and HTML, not {offered:?}");
+                    return;
+                }
+            };
+            if let Err(error) = stored {
+                log::warn!("clipboard data: {error}");
+            }
+            return;
+        }
+        // A phone or a page has a clipboard of texts.
+        if let Some(text) = text {
+            self.set_clipboard_text(text);
+        }
+        self.fallback.set_clipboard_data(formats);
     }
 
     fn set_clipboard_files(&mut self, files: &ClipboardFiles) {
@@ -234,6 +310,17 @@ impl Platform for SystemPlatform {
         let _ = text;
     }
 
+    fn open_url(&mut self, url: &WebUrl) {
+        #[cfg(target_os = "android")]
+        if let Err(error) = jni_high::android::browser::open_url(url.as_str()) {
+            log::warn!("cannot open {}: {error}", url.as_str());
+        }
+        #[cfg(target_family = "wasm")]
+        crate::web_services::open_url(url);
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
+        crate::desktop_services::open_url(url);
+    }
+
     fn set_clipboard_text(&mut self, text: &str) {
         #[cfg(target_family = "wasm")]
         crate::web_clipboard::set_text(text);
@@ -286,6 +373,21 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    /// Needs an X server: `env -u WAYLAND_DISPLAY xvfb-run -a cargo test -p zelazo-shell x11_primary -- --ignored`.
+    #[cfg(all(feature = "clipboard", target_os = "linux"))]
+    #[test]
+    #[ignore = "needs an X display"]
+    fn x11_primary_selection_goes_between_two_connections_and_leaves_the_clipboard_alone() {
+        let (mut here, mut there) = (SystemPlatform::new(), SystemPlatform::new());
+        assert!(here.is_system() && there.is_system());
+        here.set_clipboard_text("copied");
+        here.set_primary_selection("selected");
+        assert_eq!(there.primary_selection().as_deref(), Some("selected"));
+        assert_eq!(there.clipboard_text().as_deref(), Some("copied"));
+        there.set_primary_selection("newer");
+        assert_eq!(here.primary_selection().as_deref(), Some("newer"));
+    }
 
     #[test]
     fn an_agent_on_stdio_gets_the_memory_platform_unless_asked_otherwise() {

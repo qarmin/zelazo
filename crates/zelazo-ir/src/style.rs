@@ -166,10 +166,18 @@ impl Style {
 
     /// With a motion of its own, the node goes from where it was laid out to where it is now, growing or shrinking
     /// from its old size, instead of jumping there: a label that moves into another box (a shared element). Its key
-    /// must stay the same.
+    /// must stay the same. Scrolled or moved with the scrolling box it is in, it goes along at once.
     #[must_use]
     pub fn travels(mut self) -> Self {
-        self.effects.travels = true;
+        self.effects.travel = Travel::Grows;
+        self
+    }
+
+    /// Like `travels`, for a node that only changes its place, as a row of a list does when another comes or goes: it
+    /// slides there from its old corner and has its new size at once, so nothing moves while the window gets wider.
+    #[must_use]
+    pub fn glides(mut self) -> Self {
+        self.effects.travel = Travel::Glides;
         self
     }
 
@@ -322,6 +330,14 @@ impl Style {
         self.effects.steady = true;
         self
     }
+
+    /// The pointer changes the fill and the text of this field too (`-hover`, `-pressed`), not only its border: a combo
+    /// box that looks like a button, as in Slint and on Windows.
+    #[must_use]
+    pub fn lit_whole(mut self) -> Self {
+        self.effects.lit_whole = true;
+        self
+    }
 }
 
 /// The look a node takes under the pointer or with the keyboard focus, kept without either: a gallery shows a widget
@@ -342,6 +358,34 @@ impl Shown {
             Self::Pressed => 1,
             Self::Focused => 2,
         }
+    }
+}
+
+/// How a node with a motion of its own gets to where it is laid out now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Travel {
+    /// It is there at once.
+    #[default]
+    Jumps,
+    /// From its old box, growing or shrinking from its old size.
+    Grows,
+    /// From its old corner, at its new size.
+    Glides,
+}
+
+impl Travel {
+    pub fn bits(self) -> u8 {
+        match self {
+            Self::Jumps => 0,
+            Self::Grows => 1,
+            Self::Glides => 2,
+        }
+    }
+
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde calls it with a reference")]
+    pub(crate) fn is_jump(&self) -> bool {
+        *self == Self::Jumps
     }
 }
 

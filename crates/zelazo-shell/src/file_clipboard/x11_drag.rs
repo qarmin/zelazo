@@ -103,10 +103,10 @@ fn run(drag: &FileDrag) -> Result<DragOutcome, Error> {
     let root = hidden.connection.setup().roots.first().ok_or("no X11 screen")?.root;
     let files = ClipboardFiles::new(drag.files.clone(), ClipboardAction::Copy);
     let mut served = Vec::new();
-    let mut offered: Vec<(&str, Vec<u8>)> = offers(&files);
-    offered.sort_by_key(|(mime, _)| *mime != zelazo_app::URI_LIST_MIME);
-    for (mime, bytes) in offered {
-        served.push((hidden.atom(mime)?, bytes));
+    let mut offered = offers(&files);
+    offered.sort_by_key(|offer| offer.mime != zelazo_app::URI_LIST_MIME);
+    for offer in offered {
+        served.push((hidden.atom(&offer.mime)?, offer.bytes));
     }
     let limit = hidden
         .connection
@@ -226,7 +226,7 @@ impl Source {
     fn handle(&self, event: &Event, target: Option<Target>, status: &mut Status) -> Result<(), Error> {
         match event {
             Event::SelectionRequest(request) if request.selection == self.atoms.XdndSelection => {
-                super::x11::answer(&self.hidden, &self.served, self.limit, request)?;
+                super::x11::answer(&self.hidden, &self.served, self.limit, request, None)?;
             }
             Event::ClientMessage(message) if message.type_ == self.atoms.XdndStatus => {
                 let data = message.data.as_data32();

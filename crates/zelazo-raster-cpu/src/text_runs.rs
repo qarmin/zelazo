@@ -16,6 +16,14 @@ const MAX_BYTES: usize = 32 << 20;
 /// Pixels of the largest text picture; a bigger text (a paragraph) is drawn glyph by glyph.
 pub(crate) const MAX_PIXELS: usize = 2048 * 64;
 
+/// Pixels by which hinting may make the picture of a text smaller than its unhinted ink on each axis.
+const HINTED: f32 = 2.0;
+
+/// Whether the picture of a text with that much ink is surely past `MAX_PIXELS`, told without placing its glyphs.
+pub(crate) fn too_big(ink_width: f32, ink_height: f32) -> bool {
+    (ink_width - HINTED).max(0.0) * (ink_height - HINTED).max(0.0) > MAX_PIXELS as f32
+}
+
 pub(crate) struct RunPicture {
     pub(crate) pixmap: Arc<Pixmap>,
     /// Offset of the picture from the whole pixel at or left of and above the text's origin.

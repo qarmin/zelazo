@@ -12,8 +12,12 @@ use crate::{
     animate::{FRAME_MS, progress},
     list::DisplayList,
     op::Command,
+    sight::Scrolled,
     transform::{Similarity, moved_clip},
 };
+
+/// Pixels two boxes may lie apart and still be in one place.
+const SAME_PLACE: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug)]
 struct Track {
@@ -54,15 +58,22 @@ pub(crate) struct Moves {
 }
 
 impl Moves {
+    pub(crate) fn moving(&self, now_ms: u64) -> impl Iterator<Item = &NodeKey> {
+        let moving = self.owners.iter().filter(move |(_, kept)| kept.at(now_ms).1);
+        moving.map(|(key, _)| key)
+    }
+
     /// Draws the subtrees of owners on their way where they are at `now_ms`; returns when the next frame is due. An
     /// owner that appears with a transform to enter from moves from there, except in the window's first frame.
-    /// `any_moved`: some command of `list` belongs to a subtree with a motion.
+    /// `any_moved`: some command of `list` belongs to a subtree with a motion. What only went along with a scrolled
+    /// box does not travel.
     pub(crate) fn apply(
         &mut self,
         list: &mut DisplayList,
         now_ms: u64,
         first_frame: bool,
         any_moved: bool,
+        scrolled: Option<&Scrolled<'_>>,
     ) -> Option<u64> {
         if self.owners.is_empty() && !any_moved {
             return None;
@@ -70,6 +81,7 @@ impl Moves {
         let mut seen: HashMap<NodeKey, Kept> = HashMap::with_capacity(self.owners.len());
         // How far each owner on its way is from its target, in the list's coordinates, with the clip that holds it.
         let mut away: HashMap<NodeKey, (Similarity, Option<Rect>)> = HashMap::new();
+        let appears = |key: &NodeKey| !first_frame && !scrolled.is_some_and(|scrolled| scrolled.brought(key));
         for command in &list.commands {
             for owner in command.moved.iter().flat_map(|moved| &moved.owners) {
                 if seen.contains_key(&owner.key) {
@@ -79,7 +91,9 @@ impl Moves {
                     .owners
                     .get(&owner.key)
                     .and_then(|before| Some((before.place?, owner.place?)))
-                    .filter(|(old, new)| old != new);
+                    .filter(|(old, new)| old != new)
+                    .map(|(old, new)| (shifted(old, scrolled, &owner.key), new))
+                    .filter(|(old, new)| !same_place(*old, *new));
                 let kept = match self.owners.get(&owner.key) {
                     Some(before) if travelled.is_some() || !before.target.same(owner.own) => Kept {
                         target: owner.own,
@@ -99,7 +113,7 @@ impl Moves {
                     },
                     None => Kept {
                         target: owner.own,
-                        track: owner.enter.filter(|_| !first_frame).map(|enter| Track {
+                        track: owner.enter.filter(|_| appears(&owner.key)).map(|enter| Track {
                             from: enter,
                             start_ms: now_ms,
                             motion: owner.motion,
@@ -144,6 +158,18 @@ impl Moves {
         }
         Some(now_ms + FRAME_MS)
     }
+}
+
+/// Where a box of the last frame is once the boxes around it were scrolled.
+fn shifted(old: Rect, scrolled: Option<&Scrolled<'_>>, key: &NodeKey) -> Rect {
+    let (x, y) = scrolled.map_or((0.0, 0.0), |scrolled| scrolled.moved(key));
+    Rect::new(old.x + x, old.y + y, old.width, old.height)
+}
+
+/// Equal but for the rounding of a scroll offset.
+fn same_place(a: Rect, b: Rect) -> bool {
+    let near = |a: f32, b: f32| (a - b).abs() < SAME_PLACE;
+    near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height)
 }
 
 /// What draws the box `from` over the box `to`: centre onto centre, scaled by the root of the ratio of their areas,

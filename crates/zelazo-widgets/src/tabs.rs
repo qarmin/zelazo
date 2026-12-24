@@ -2,13 +2,15 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Role, Size, State, Token,
+    Align, Dimension, Edges, EventKind, FlexDirection, ImageSource, LayoutStyle, NodeKey, Overflow, RevealFocus, Role,
+    Size, State, Token,
     tokens::{color, radius},
 };
 
 use crate::{
+    fading_edges::fading_edges,
     icons::{Glyph, glyph},
-    style::boxed,
+    style::{boxed, veiled},
 };
 
 type Pick<Msg> = Arc<dyn Fn(usize) -> Msg + Send + Sync>;
@@ -21,7 +23,8 @@ pub struct Tabs<'a> {
     labels: Vec<String>,
     selected: usize,
     disabled: bool,
-    icons: Vec<Option<String>>,
+    icons: Vec<Option<ImageSource>>,
+    fades_into: Option<&'a str>,
 }
 
 /// The size of the icon before a tab's label.
@@ -44,10 +47,19 @@ pub fn tabs<'a>(
         selected,
         disabled: false,
         icons: Vec::new(),
+        fades_into: None,
     }
 }
 
-impl Tabs<'_> {
+impl<'a> Tabs<'a> {
+    /// A row wider than its room fades at the edges that hide more tabs, into the color token of what lies under it; see
+    /// [`fading_edges`].
+    #[must_use]
+    pub fn fading_into(mut self, background: &'a str) -> Self {
+        self.fades_into = Some(background);
+        self
+    }
+
     /// Disabled tabs look muted and ignore events; the panel still shows the selected tab's content.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -58,7 +70,7 @@ impl Tabs<'_> {
     /// The image source of the icon before each tab's label, in the order of the tabs; `None` or a missing entry
     /// leaves a tab without one.
     #[must_use]
-    pub fn icons(mut self, sources: impl IntoIterator<Item = Option<impl Into<String>>>) -> Self {
+    pub fn icons(mut self, sources: impl IntoIterator<Item = Option<impl Into<ImageSource>>>) -> Self {
         self.icons = sources.into_iter().map(|source| source.map(Into::into)).collect();
         self
     }
@@ -69,7 +81,8 @@ impl Tabs<'_> {
         self.tab_list(&(Arc::new(map) as Pick<Msg>), None)
     }
 
-    /// Like [`Self::bar`], with a close button (`{key}-tab-{i}-close`) on every tab that sends `close(i)`.
+    /// Like [`Self::bar`], with a close button (`{key}-tab-{i}-close`) on every tab that sends `close(i)`, as a click of
+    /// the middle button on the tab does.
     pub fn closable_bar<Msg: 'static>(
         self,
         map: impl Fn(usize) -> Msg + Send + Sync + 'static,
@@ -100,22 +113,35 @@ impl Tabs<'_> {
     }
 
     fn tab_list<Msg: 'static>(&self, pick: &Pick<Msg>, close: Option<&Pick<Msg>>) -> Element<Msg> {
+        if self.selected < self.labels.len() {
+            self.cx.reveal_on_show(self.tab_key(self.selected).as_str());
+        }
         let tab_row: Vec<Element<Msg>> = self
             .labels
             .iter()
             .enumerate()
             .map(|(index, label)| self.tab(index, label, pick, close))
             .collect();
-        Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
+        let list = Element::new(NodeKey::joined(self.key, "-tabs"), Role::TabList)
             .named(self.key.to_owned())
             .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
                 gap: self.cx.space(Space::Xs),
                 // A row wider than its room (a phone in portrait) is a band moved by a drag instead of cut off.
                 overflow_x: Overflow::ScrollHidden,
                 ..LayoutStyle::default()
             })
             .drag_scrolls(None)
-            .with_children(tab_row)
+            .reveals_focus(RevealFocus::Nearest)
+            .with_children(tab_row);
+        match self.fades_into {
+            Some(background) => fading_edges(self.cx, list, background),
+            None => list,
+        }
+    }
+
+    fn tab_key(&self, index: usize) -> NodeKey {
+        NodeKey::formatted(format_args!("{}-tab-{index}", self.key))
     }
 
     fn with_panel<Msg: 'static>(self, list: Element<Msg>, content: Element<Msg>) -> Element<Msg> {
@@ -151,16 +177,16 @@ impl Tabs<'_> {
             zelazo_ir::Style::default()
         } else {
             // The veil of a ghost button: clear at rest, and the pointer over it shows.
-            boxed(color::GHOST, None, radius::SM)
+            veiled(self.cx)
         };
         style.foreground = Some(Token::new(if selected && !self.disabled {
             color::ON_SURFACE
         } else {
             color::ON_SURFACE_MUTED
         }));
-        let key = NodeKey::formatted(format_args!("{}-tab-{index}", self.key));
+        let key = self.tab_key(index);
         let pick = Arc::clone(pick);
-        Element::new(key.clone(), Role::Tab)
+        let tab = Element::new(key.clone(), Role::Tab)
             .named(label.to_owned())
             .state(State {
                 selected,
@@ -168,6 +194,7 @@ impl Tabs<'_> {
                 ..State::default()
             })
             .layout(LayoutStyle {
+                direction: self.cx.row_direction(),
                 padding: Edges::symmetric(self.cx.controls().padding_y, self.cx.space(Space::Md)),
                 min_size: Size {
                     width: Dimension::Auto,
@@ -175,13 +202,18 @@ impl Tabs<'_> {
                 },
                 align_items: Align::Center,
                 gap: self.cx.space(Space::Sm),
+                shrink: 0.0,
                 ..LayoutStyle::default()
             })
             .style(style)
             .with_children(self.icon(key.as_str(), index))
             .child(Element::text(NodeKey::joined(key.as_str(), "-label"), label.to_owned()))
-            .with_children(close.map(|close| Self::close_button(key.as_str(), label, index, close)))
-            .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press)
+            .with_children(close.map(|close| Self::close_button(self.cx, key.as_str(), label, index, close)))
+            .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press);
+        match close.map(Arc::clone) {
+            Some(close) => tab.on_middle_press(move |_| close(index)),
+            None => tab,
+        }
     }
 }
 
@@ -200,7 +232,13 @@ impl Tabs<'_> {
         )
     }
 
-    fn close_button<Msg: 'static>(key: &str, label: &str, index: usize, close: &Pick<Msg>) -> Element<Msg> {
+    fn close_button<Msg: 'static>(
+        cx: &ViewCx,
+        key: &str,
+        label: &str,
+        index: usize,
+        close: &Pick<Msg>,
+    ) -> Element<Msg> {
         let close = Arc::clone(close);
         Element::new(NodeKey::joined(key, "-close"), Role::Button)
             .named(format!("Close {label}"))
@@ -214,7 +252,7 @@ impl Tabs<'_> {
                 align_items: Align::Center,
                 ..LayoutStyle::default()
             })
-            .style(boxed(color::GHOST, None, radius::SM))
+            .style(veiled(cx))
             .child(glyph(&format!("{key}-close-mark"), Glyph::Close, TAB_CLOSE_GLYPH))
             .on_press(close(index))
     }

@@ -1,70 +1,35 @@
 //! While a modal is open the keyboard stays inside it. The control that opened it keeps the focus until a key comes;
 //! that key first moves the focus to the modal's first focusable node (or nowhere), so no key reaches what the modal
-//! covers. When the modal is gone, the next key finds the focus back on that control, as a browser's dialog returns it.
+//! covers. When the modal is gone, the runtime gives the focus back to that control, as a browser's dialog returns it.
 
 use zelazo_app::Key;
-use zelazo_behavior::{focus_order, is_focusable, top_modal};
-use zelazo_ir::NodeKey;
+use zelazo_behavior::{focus_order, top_modal};
+use zelazo_ir::{NodeKey, Role};
 
-use crate::harness::HarnessCore;
-
-/// The open modal and the node that had the focus when the keyboard entered it.
-pub(crate) struct Opener {
-    modal: NodeKey,
-    focus: NodeKey,
-}
+use crate::{cause::Reason, harness::HarnessCore};
 
 impl HarnessCore {
-    /// Before `key` is handled (`None`: text from the input method): the focus returns from a closed modal or enters
-    /// the open one. Tab enters by itself, at the modal's first or last node.
+    /// Before `key` is handled (`None`: text from the input method): the focus enters the open modal. Tab enters by
+    /// itself, at the modal's first or last node.
     pub(crate) fn keep_focus_in_modal(&mut self, key: Option<Key>) {
-        self.return_focus_from_closed_modal();
-        let Some(focus) = self.runtime.ui().focus.clone() else {
-            return;
-        };
-        let root = self.runtime.node();
-        let Some(modal) = top_modal(root) else {
-            return;
-        };
-        if modal.find(&focus).is_some() {
-            return;
-        }
-        self.opener = Some(Opener {
-            modal: modal.key.clone(),
-            focus,
-        });
         if key == Some(Key::Tab) {
             return;
         }
-        match focus_order(root).into_iter().next() {
-            Some(first) => drop(self.runtime.focus(&first)),
-            None => self.runtime.blur(),
-        }
-        self.dirty = true;
-    }
-
-    fn return_focus_from_closed_modal(&mut self) {
-        let Some(opener) = &self.opener else {
+        let Some(modal) = self.covering_modal() else {
             return;
         };
-        let root = self.runtime.node();
-        if root.find(&opener.modal).is_some() {
-            return;
+        match focus_order(self.runtime.node()).into_iter().next() {
+            Some(first) => drop(self.runtime.focus(&first)),
+            None => self.runtime.lend_focus(&modal),
         }
-        let lost = self
-            .runtime
-            .ui()
-            .focus
-            .as_ref()
-            .is_none_or(|focus| root.find(focus).is_none());
-        let back = root
-            .find(&opener.focus)
-            .filter(|node| is_focusable(node))
-            .map(|node| node.key.clone());
-        self.opener = None;
-        if let (true, Some(back)) = (lost, back) {
-            drop(self.runtime.focus(&back));
-            self.dirty = true;
-        }
+        self.dirty.add(Reason::Keyboard);
+    }
+
+    /// The open modal, when the node with the focus is not in it. A menu over a dialog is none: what it acts on keeps the
+    /// focus until a key goes into the menu, as with every other menu.
+    pub(crate) fn covering_modal(&self) -> Option<NodeKey> {
+        let focus = self.runtime.ui().focus.as_ref()?;
+        let modal = top_modal(self.runtime.node()).filter(|modal| modal.role != Role::Menu)?;
+        modal.find(focus).is_none().then(|| modal.key.clone())
     }
 }

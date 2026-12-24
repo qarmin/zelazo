@@ -169,3 +169,39 @@ fn a_row_that_listens_for_the_press_hears_it_only_when_the_finger_lifts_as_a_tap
     session.touch(2, Finger::Up, (x, y), 2050);
     assert_eq!(session.harness().app().picked, Some(1), "a tap chooses on its release");
 }
+
+fn tap(session: &mut Session<Page>, id: u64, at: (f32, f32), at_ms: u64) {
+    session.touch(id, Finger::Down, at, at_ms);
+    session.touch(id, Finger::Up, at, at_ms + 40);
+}
+
+#[test]
+fn two_quick_taps_are_a_double_click_although_a_finger_never_lands_on_one_spot() {
+    let mut session = session();
+    let (x, y) = center(&mut session, "count");
+    tap(&mut session, 1, (x, y), 100);
+    tap(&mut session, 2, (x + 14.0, y - 6.0), 300);
+    let app = session.harness().app();
+    assert_eq!((app.count, app.opened), (1, 1));
+
+    session.pointer_moved(x, y);
+    session.button(true, 2000);
+    session.button(false, 2040);
+    session.pointer_moved(x + 14.0, y - 6.0);
+    session.button(true, 2200);
+    session.button(false, 2240);
+    let app = session.harness().app();
+    assert_eq!((app.count, app.opened), (3, 1), "a mouse stays where it is");
+}
+
+#[test]
+fn a_tap_after_a_swipe_from_the_same_spot_is_a_first_click() {
+    let mut session = session();
+    let (x, y) = center(&mut session, "count");
+    session.touch(1, Finger::Down, (x, y), 100);
+    session.touch(1, Finger::Moved, (x, y + 60.0), 140);
+    session.touch(1, Finger::Up, (x, y + 60.0), 160);
+    tap(&mut session, 2, (x, y), 300);
+    let app = session.harness().app();
+    assert_eq!((app.count, app.opened), (1, 0));
+}

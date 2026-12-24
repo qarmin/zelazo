@@ -18,7 +18,7 @@ use zelazo_example_file_table::{Msg as FileMsg, Source, loaded};
 use zelazo_example_settings::Settings;
 use zelazo_test::{Harness, HarnessError, Raster};
 use zelazo_video::{FrameSource, PixelFormat, VideoFrame, Videos, packed_planes};
-use zelazo_widgets::{TableInput, column, label, virtual_list};
+use zelazo_widgets::{ElementExt as _, TableInput, column, label, text_area, virtual_list};
 
 /// Milliseconds of every operation, and counters that do not depend on the machine.
 struct Run {
@@ -76,6 +76,73 @@ fn editor_typing(keys: usize) -> Result<Run, HarnessError> {
         let letter = char::from(b'a' + (index % 26) as u8).to_string();
         timed(&mut samples, || {
             h.type_text(EDITOR_KEY, &letter)?;
+            h.frame().map(drop)
+        })?;
+    }
+    let stats = h.stats()?;
+    Ok(Run {
+        samples,
+        counters: BTreeMap::from([("nodes", stats.nodes as u64), ("glyphs", stats.glyphs as u64)]),
+    })
+}
+
+/// A long note in a plain text area: one text node of about 60 000 letters in 1000 paragraphs.
+struct Note(String);
+
+const NOTE_KEY: &str = "note";
+
+impl Note {
+    fn long() -> Self {
+        let mut text = String::new();
+        for paragraph in 0..1000 {
+            let _ = writeln!(
+                text,
+                "{paragraph:04}: the quick brown fox jumps over the lazy dog again"
+            );
+        }
+        Self(text)
+    }
+}
+
+impl App for Note {
+    type Msg = String;
+
+    fn update(&mut self, text: String) -> Task<String> {
+        self.0 = text;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<String> {
+        let area = text_area(cx, NOTE_KEY, "Note", self.0.clone())
+            .build()
+            .on_input(|text| text);
+        column(cx, "page", Space::Md, [area.height(560.0)])
+    }
+}
+
+/// What a key does in a long text area: `Letter` changes the text, `Selection` moves the end of a selection that
+/// covers nearly all of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AreaKey {
+    Letter,
+    Selection,
+}
+
+fn area_keys(kind: AreaKey, keys: usize) -> Result<Run, HarnessError> {
+    let mut h = windowed(Harness::new(Note::long()).size(600, 600));
+    h.focus(NOTE_KEY)?;
+    h.press_key(Key::End, Modifiers::CTRL)?;
+    if kind == AreaKey::Selection {
+        h.press_key(Key::Char('a'), Modifiers::CTRL)?;
+    }
+    h.frame()?;
+    let mut samples = Vec::new();
+    for _ in 0..keys {
+        timed(&mut samples, || {
+            match kind {
+                AreaKey::Letter => h.type_text(NOTE_KEY, "e")?,
+                AreaKey::Selection => h.press_key(Key::Left, Modifiers::SHIFT).map(drop)?,
+            }
             h.frame().map(drop)
         })?;
     }
@@ -160,6 +227,30 @@ fn spot_gpu(page: Page, steps: usize) -> Result<Run, HarnessError> {
     for _ in 0..steps {
         timed(&mut samples, || {
             h.send(start.clone());
+            h.take_damage().map(drop)
+        })?;
+    }
+    let stats = h.stats()?;
+    Ok(Run {
+        samples,
+        counters: BTreeMap::from([("nodes", stats.nodes as u64), ("commands", stats.scene.commands as u64)]),
+    })
+}
+
+/// The window thread of a GPU window while the pointer walks over a page of 5000 buttons and nothing else happens.
+fn hover_gpu(steps: usize) -> Result<Run, HarnessError> {
+    const STEP: f32 = 37.0;
+    const FRAME_MS: u64 = 16;
+    let mut h = Harness::new(Bench::new(&[Page::UiSpot5000], WINDOW.1 as f32)).size(WINDOW.0, WINDOW.1);
+    h.set_raster(Raster::OnDemand);
+    h.take_damage()?;
+    let (width, height) = (WINDOW.0 as f32, WINDOW.1 as f32);
+    let mut samples = Vec::new();
+    for step in 0..steps {
+        let way = step as f32 * STEP;
+        timed(&mut samples, || {
+            h.advance(FRAME_MS);
+            h.hover((way % width, height / 4.0 + (way / 3.0) % (height / 2.0)))?;
             h.take_damage().map(drop)
         })?;
     }
@@ -256,12 +347,17 @@ zelazo_ir::named_enum! {
     enum Scenario: "scenario" {
         SettingsHover => "settings_hover",
         EditorTyping => "editor_typing",
+        AreaTyping => "area_typing",
+        AreaSelection => "area_selection",
         ListScroll => "list_scroll",
         WheelGpu => "wheel_gpu",
         UiSpotGpu => "ui_spot_gpu",
         CardSpotGpu => "card_spot_gpu",
         CardFullGpu => "card_full_gpu",
         TextWallGpu => "text_wall_gpu",
+        SliderSpotGpu => "slider_spot_gpu",
+        ScrollNestedGpu => "scroll_nested_gpu",
+        HoverGpu => "hover_gpu",
         TableSort => "table_sort",
         Mjpeg1080p => "mjpeg_1080p",
         VideoTilesCpu => "video_tiles_cpu",
@@ -296,12 +392,17 @@ impl Scenario {
         match self {
             Self::SettingsHover => settings_hover(scale(300)),
             Self::EditorTyping => editor_typing(scale(300)),
+            Self::AreaTyping => area_keys(AreaKey::Letter, scale(60)),
+            Self::AreaSelection => area_keys(AreaKey::Selection, scale(60)),
             Self::ListScroll => list_scroll(scale(300)),
             Self::WheelGpu => wheel_gpu(scale(300)),
             Self::UiSpotGpu => spot_gpu(Page::UiSpot5000, scale(100)),
             Self::CardSpotGpu => spot_gpu(Page::CardSpot2000, scale(50)),
             Self::CardFullGpu => spot_gpu(Page::CardFull500, scale(100)),
             Self::TextWallGpu => spot_gpu(Page::TextWall, scale(100)),
+            Self::SliderSpotGpu => spot_gpu(Page::CostSlider, scale(100)),
+            Self::ScrollNestedGpu => spot_gpu(Page::PathScrollNested, scale(100)),
+            Self::HoverGpu => hover_gpu(scale(100)),
             Self::TableSort => table_sort(scale(20)),
             Self::Mjpeg1080p => mjpeg_1080p(scale(60)),
             Self::VideoTilesCpu => video_tiles_cpu(scale(100)),

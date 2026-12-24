@@ -1,12 +1,13 @@
 //! `input` and `clipboard`: what a user does with the pointer, the keys and the clipboard.
 
 use zelazo_app::{App, PointerButton};
+use zelazo_ir::Value;
 use zelazo_test::{HarnessError, Key, KeyOutcome, Modifiers, Selector};
 
 use super::Server;
 use crate::{
     rpc::RpcError,
-    schema::{ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto},
+    schema::{ButtonDto, ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto, ValueDto},
 };
 
 impl From<KeyDto> for Key {
@@ -46,6 +47,16 @@ impl From<ModifiersDto> for Modifiers {
     }
 }
 
+impl From<ButtonDto> for PointerButton {
+    fn from(button: ButtonDto) -> Self {
+        match button {
+            ButtonDto::Primary => Self::Primary,
+            ButtonDto::Secondary => Self::Secondary,
+            ButtonDto::Middle => Self::Middle,
+        }
+    }
+}
+
 impl<A: App> Server<A> {
     fn drag(
         &mut self,
@@ -60,9 +71,29 @@ impl<A: App> Server<A> {
         }
     }
 
+    fn focused(&self) -> Result<Selector, HarnessError> {
+        let focus = self.harness.runtime().ui().focus.clone();
+        focus.map(Selector::Key).ok_or_else(|| {
+            HarnessError::NoSuchNode("a focused node to type into; give a `target` or `focus` one first".to_owned())
+        })
+    }
+
+    /// Every message the input led to: many come by the way (a press heard on its way down, a change of a field), and
+    /// `act` knows only the one an action answers with.
     pub(super) fn input(&mut self, input: InputDto) -> Result<InputResult, RpcError> {
+        let seen = self.harness.runtime().log().entries.len();
+        let mut done = self.act(input)?;
+        let runtime = self.harness.runtime();
+        if runtime.keeps_log() {
+            let taken = runtime.log().entries.get(seen..).unwrap_or_default();
+            done.messages = taken.iter().map(|entry| format!("{:?}", entry.msg)).collect();
+        }
+        Ok(done)
+    }
+
+    fn act(&mut self, input: InputDto) -> Result<InputResult, RpcError> {
         let message = |msg: Option<A::Msg>| InputResult {
-            message: msg.map(|m| format!("{m:?}")),
+            messages: msg.iter().map(|m| format!("{m:?}")).collect(),
             outcome: None,
         };
         Ok(match input {
@@ -74,7 +105,13 @@ impl<A: App> Server<A> {
                 Some(clicks) if clicks > 1 => self.harness.click_times(Selector::from(target), clicks)?,
                 _ => self.harness.click_with(Selector::from(target), modifiers.into())?,
             }),
-            InputDto::Drag { from, to, ms } => self.drag(from, to, ms).map(|()| message(None))?,
+            InputDto::Drag { from, to, ms, button } => match button {
+                ButtonDto::Primary => self.drag(from, to, ms).map(|()| message(None))?,
+                other => self
+                    .harness
+                    .drag_with(other.into(), Selector::from(from), Selector::from(to))
+                    .map(|()| message(None))?,
+            },
             InputDto::Hold { target, ms } => {
                 let target = Selector::from(target);
                 self.harness.press_down(target.clone())?;
@@ -88,7 +125,9 @@ impl<A: App> Server<A> {
                 self.harness.set_drag_scrolls(before);
                 swiped.map(|()| message(None))?
             }
-            InputDto::Release { target } => message(self.harness.release(Selector::from(target))?),
+            InputDto::Release { target, button } => {
+                message(self.harness.button_up(Selector::from(target), button.into())?)
+            }
             InputDto::ContextClick { target } => message(self.harness.context_click(Selector::from(target))?),
             InputDto::MiddleClick { target } => message(self.harness.middle_click(Selector::from(target))?),
             InputDto::BackClick { target } => {
@@ -115,18 +154,33 @@ impl<A: App> Server<A> {
                 rotation,
             } => message(self.harness.pinch_turn(Selector::from(target), scale, rotation)?),
             InputDto::Hover { target } => self.harness.hover(Selector::from(target)).map(|()| message(None))?,
-            InputDto::PressDown { target } => self
-                .harness
-                .press_down(Selector::from(target))
-                .map(|()| message(None))?,
+            InputDto::PressDown { target, button } => message(match button {
+                ButtonDto::Primary => self.harness.press_down(Selector::from(target)).map(|()| None)?,
+                other => self
+                    .harness
+                    .button_down(Selector::from(target), other.into(), Modifiers::NONE)?,
+            }),
             InputDto::Pose { target, pose } => self
                 .harness
                 .pose(Selector::from(target), pose)
                 .map(|()| message(None))?,
             InputDto::Focus { target } => self.harness.focus(Selector::from(target)).map(|()| message(None))?,
-            InputDto::TypeText { target, text } => self
+            InputDto::TypeText { target, text } => {
+                let target = match target {
+                    Some(target) => Selector::from(target),
+                    None => self.focused()?,
+                };
+                self.harness.type_text(target, &text).map(|()| message(None))?
+            }
+            InputDto::SetValue { target, value } => self
                 .harness
-                .type_text(Selector::from(target), &text)
+                .set_value(
+                    Selector::from(target),
+                    match value {
+                        ValueDto::Number(number) => Value::Number(number),
+                        ValueDto::Text(text) => Value::Text(text),
+                    },
+                )
                 .map(|()| message(None))?,
             InputDto::Scroll { target, dx, dy } => self
                 .harness
@@ -147,37 +201,37 @@ impl<A: App> Server<A> {
             }
             InputDto::KeyUp { key, modifiers } => match self.harness.release_key(key.into(), modifiers.into())? {
                 Some(msg) => InputResult {
-                    message: Some(format!("{msg:?}")),
+                    messages: vec![format!("{msg:?}")],
                     outcome: Some("message".to_owned()),
                 },
                 None => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("ignored".to_owned()),
                 },
             },
             InputDto::Key { key, modifiers } => match self.harness.press_key(key.into(), modifiers.into())? {
                 KeyOutcome::Message(msg) => InputResult {
-                    message: Some(format!("{msg:?}")),
+                    messages: vec![format!("{msg:?}")],
                     outcome: Some("message".to_owned()),
                 },
                 KeyOutcome::FocusMoved(key) => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some(format!("focus_moved:{key}")),
                 },
                 KeyOutcome::Ignored => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("ignored".to_owned()),
                 },
                 KeyOutcome::Edited => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("edited".to_owned()),
                 },
                 KeyOutcome::Copied => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("copied".to_owned()),
                 },
                 KeyOutcome::CaretMoved => InputResult {
-                    message: None,
+                    messages: Vec::new(),
                     outcome: Some("caret_moved".to_owned()),
                 },
             },

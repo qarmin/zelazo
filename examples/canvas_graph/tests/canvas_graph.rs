@@ -134,3 +134,60 @@ fn a_deleted_card_leaves_the_tree_at_once_and_fades_out_on_screen() {
     assert_eq!(h.next_animation_ms(), None);
     h.assert_clean();
 }
+
+#[test]
+fn a_whole_drag_is_one_step_back_and_a_deleted_card_returns_with_its_edges() {
+    let mut h = harness();
+    let sample = Graph::sample();
+    let card = h.rect("node-0").unwrap();
+    let (x, y) = (card.x + 20.0, card.y + 10.0);
+    h.press_down((x, y)).unwrap();
+    for step in 1..=5 {
+        h.drag_to(x + 8.0 * step as f32, y).unwrap();
+    }
+    h.release((x + 40.0, y)).unwrap();
+    let moved = h.app().graph.clone();
+    h.key(Key::Delete).unwrap();
+    assert_eq!(h.app().graph.nodes.len(), sample.nodes.len() - 1);
+
+    h.press_key(Key::Char('z'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().graph, moved);
+    h.click("undo").unwrap();
+    assert_eq!(h.app().graph, sample);
+    assert!(!h.app().history.can_undo(), "selecting the card was no change");
+    h.press_key(Key::Char('y'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().graph, moved);
+    h.click("add").unwrap();
+    assert!(!h.app().history.can_redo());
+    h.assert_clean();
+}
+
+#[test]
+fn cards_are_moved_connected_and_deleted_without_a_pointer() {
+    let mut h = harness();
+    let sample = Graph::sample();
+    h.focus("node-3-out").unwrap();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().linking, Some(3));
+    h.focus("node-4").unwrap();
+    h.key(Key::Space).unwrap();
+    assert!(h.app().graph.edges.contains(&(3, 4)));
+
+    let before = h.rect("node-4").unwrap();
+    h.key(Key::Left).unwrap();
+    h.press_key(Key::Up, Modifiers::SHIFT).unwrap();
+    let after = h.rect("node-4").unwrap();
+    assert_eq!((after.x - before.x, after.y - before.y), (-10.0, -50.0));
+    h.click("undo").unwrap();
+    assert_eq!(h.rect("node-4").unwrap(), before, "moves of one card are one step");
+
+    h.click("node-4").unwrap();
+    h.focus("node-0").unwrap();
+    h.key(Key::Delete).unwrap();
+    assert!(
+        h.app().graph.node(0).is_none(),
+        "the focused card, not the selected one"
+    );
+    assert_eq!(h.app().graph.nodes.len(), sample.nodes.len() - 1);
+    h.assert_clean();
+}

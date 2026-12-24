@@ -5,19 +5,21 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use zelazo_ir::{InputMode, NodeKey, Token};
+use zelazo_ir::{InputMode, NodeKey, TextAlign, Token, WritingDirection, has_right_to_left};
 
 use super::{Focused, TextMetrics, ViewCx};
 use crate::ui::TextCursor;
 
 impl ViewCx {
     /// The node that has the keyboard focus, and whether typed text goes into it (an editable text field, or a node
-    /// with `on_text`): what an on-screen keyboard looks at to know when to show itself.
+    /// with `on_text`): what an on-screen keyboard looks at to know when to show itself. In [`ViewCx::scoped`] only a node
+    /// of that subtree counts, so a keyboard for the whole window is built outside of it.
     pub fn focused(&self) -> Option<Focused<'_>> {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.focus.as_ref().map(|key| Focused {
-            key: key.as_str(),
+        let key = self.name_here(self.focus.as_ref()?)?;
+        Some(Focused {
+            key,
             takes_text: self.focus_field.is_some(),
             input_mode: self.focus_field.map_or_else(InputMode::default, |field| field.mode),
             capital: self.focus_field.is_some_and(|field| field.capital),
@@ -25,11 +27,11 @@ impl ViewCx {
     }
 
     /// Whether the node with this key has the keyboard focus with its ring showing (the keyboard moved it there, not
-    /// a click): what shows a tooltip to someone who cannot hover.
+    /// a click): what shows to someone who cannot hover what a pointer would.
     pub fn shows_focus_on(&self, key: &str) -> bool {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.focus_visible && self.focus.as_ref().is_some_and(|focus| focus.as_str() == key)
+        self.focus_visible && self.focus.as_ref().is_some_and(|focus| self.is_key_of(focus, key))
     }
 
     /// How far up the content holding the focused node has to move so that the node clears the on-screen keyboard
@@ -41,13 +43,33 @@ impl ViewCx {
         self.keyboard_pan
     }
 
-    /// The caret and selection anchor of the text field with this key while it has focus: what it needs to draw
-    /// them. A field that was never edited has its caret at offset 0.
+    /// The caret and selection anchor of the text field with this key while it has focus, or while an open menu
+    /// has it instead (what the menu acts on stays in sight): what it needs to draw them. A field that was never
+    /// edited has its caret after its text.
     pub fn caret(&self, key: &str) -> Option<TextCursor> {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let key = NodeKey::new(key);
-        (self.focus.as_ref() == Some(&key)).then(|| self.text.get(&key).copied().unwrap_or_default())
+        let key = self.key(key);
+        let holds = |holder: &Option<NodeKey>| holder.as_ref() == Some(&key);
+        (holds(&self.focus) || holds(&self.menu_opener)).then(|| self.text.get(&key).copied().unwrap_or_default())
+    }
+
+    /// Whether the caret of the text field with this key stands where typing or deleting left it, not where a key or
+    /// the pointer put it: when a list of suggestions may come by itself.
+    pub fn is_typing_in(&self, key: &str) -> bool {
+        self.focus_read.store(true, Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.typed_in.as_ref().is_some_and(|typed| self.is_key_of(typed, key))
+    }
+
+    /// The selected part of the text field with this key, as a byte range of its value, whether or not it has the
+    /// focus; `None` when nothing is selected. What a menu of the field or a counter of selected characters reads.
+    pub fn selection(&self, key: &str) -> Option<Range<usize>> {
+        self.focus_read.store(true, Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        let cursor = self.text.get(&self.key(key))?;
+        let range = cursor.caret.min(cursor.anchor)..cursor.caret.max(cursor.anchor);
+        (!range.is_empty()).then_some(range)
     }
 
     /// What an input method is composing in the text field with this key, and the byte offset of its cursor in
@@ -56,7 +78,7 @@ impl ViewCx {
         self.focus_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
         let composition = self.composition.as_ref()?;
-        (composition.key.as_str() == key && self.focus.as_ref() == Some(&composition.key))
+        (self.is_key_of(&composition.key, key) && self.focus.as_ref() == Some(&composition.key))
             .then_some((composition.text.as_str(), composition.cursor.start))
     }
 
@@ -79,14 +101,50 @@ impl ViewCx {
     pub fn caret_offsets(&self, text: &str, typography: &str) -> Option<Arc<[f32]>> {
         let metrics = self.text_metrics.as_ref()?;
         let typography = self.theme.typography(&Token::from(typography)).ok()?;
-        Some(metrics.caret_offsets(text, &typography))
+        Some(metrics.caret_offsets(text, &typography, self.direction))
     }
 
-    /// Where a caret stands in `text` wrapped at `width` as a text node of that width paints it: `chars + 1`
-    /// places `(x, line)`. `None` without a text engine or with no such typography token.
-    pub fn wrapped_carets(&self, text: &str, typography: &str, width: f32) -> Option<Arc<[(f32, u32)]>> {
+    /// How wide `text` is on one line. `None` as for `caret_offsets`.
+    pub fn text_width(&self, text: &str, typography: &str) -> Option<f32> {
+        // Where the text turns, its right end may be the edge of a letter in its middle, which no caret stands at.
+        let all = 0..text.chars().count();
+        if let Some(parts) = self.selected_spans(text, typography, &all, None) {
+            return Some(parts.iter().map(|part| part.2).fold(0.0, f32::max));
+        }
+        let offsets = self.caret_offsets(text, typography)?;
+        Some(offsets.iter().copied().fold(0.0, f32::max))
+    }
+
+    /// The parts of its lines the `chars` of a text with right-to-left letters, or in an area that runs so, cover, each `(line, left, right)`: what
+    /// lies side by side there need not be neighbours in the text, so the offsets of its two ends do not tell what is
+    /// selected. `wrapped` is the width and the alignment for a text of several lines. `None` for a text that runs only
+    /// from the left, where the offsets do, and as for `caret_offsets`.
+    pub fn selected_spans(
+        &self,
+        text: &str,
+        typography: &str,
+        chars: &Range<usize>,
+        wrapped: Option<(f32, TextAlign)>,
+    ) -> Option<Vec<(u32, f32, f32)>> {
+        if self.direction == WritingDirection::Ltr && !has_right_to_left(text) {
+            return None;
+        }
         let metrics = self.text_metrics.as_ref()?;
         let typography = self.theme.typography(&Token::from(typography)).ok()?;
-        metrics.wrapped_carets(text, &typography, width)
+        metrics.selected_spans(text, &typography, chars, wrapped, self.direction)
+    }
+
+    /// Where a caret stands in `text` wrapped at `width` as a text node of that width and alignment paints it: `chars + 1`
+    /// places `(x, line)`. `None` without a text engine or with no such typography token.
+    pub fn wrapped_carets(
+        &self,
+        text: &str,
+        typography: &str,
+        width: f32,
+        align: TextAlign,
+    ) -> Option<Arc<[(f32, u32)]>> {
+        let metrics = self.text_metrics.as_ref()?;
+        let typography = self.theme.typography(&Token::from(typography)).ok()?;
+        metrics.wrapped_carets(text, &typography, width, align, self.direction)
     }
 }

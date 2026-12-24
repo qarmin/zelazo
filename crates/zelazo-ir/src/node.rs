@@ -1,13 +1,17 @@
+use std::num::NonZeroU32;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
     events::{EventKind, EventKinds},
+    image_source::ImageSource,
     key::{NodeKey, NodePath},
     layout::LayoutStyle,
     role::Role,
     shape::{Gradient, Polyline},
     state::State,
     style::{Cursor, Layer, Style, Token},
+    ties::{Focusing, Ties},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,7 +78,7 @@ pub enum Primitive {
     #[default]
     Container,
     Text(TextContent),
-    Image(String),
+    Image(ImageSource),
     Video(String),
     Canvas(String),
     /// A line through points, drawn in the node's foreground color: a series of a chart, an edge of a graph.
@@ -116,16 +120,14 @@ pub struct Node {
     /// The pointer's shape over this node and everything in it that does not choose its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<Cursor>,
-    /// A click here focuses that node instead, as Slint's `forward-focus`: the rows of a list hand the keyboard to it.
+    /// Other nodes this one belongs with, by their keys.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub forward_focus: Option<NodeKey>,
-    /// A press here leaves the keyboard focus where it is, and Tab passes the node by: a key of an on-screen
-    /// keyboard, which types into the field that has the focus.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub keeps_focus: bool,
+    pub ties: Option<Box<Ties>>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub focusing: Focusing,
     /// How long the button stays down here before that is a hold, in milliseconds; `HOLD_MS` of `zelazo-app` without.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hold_ms: Option<u32>,
+    pub hold_ms: Option<NonZeroU32>,
     #[serde(default, skip_serializing_if = "crate::Placement::is_flow")]
     pub placement: crate::Placement,
     /// This node is meant to stand out of the box it is in (a badge on the corner of an icon), so it is not content
@@ -138,6 +140,13 @@ pub struct Node {
     /// What is typed here, for whoever offers a keyboard to type it with.
     #[serde(default, skip_serializing_if = "is_default")]
     pub input_mode: InputMode,
+    /// The most characters (as a user counts them) typing and pasting can bring a text field to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chars: Option<NonZeroU32>,
+    /// The letter that with Alt reaches this node from anywhere in the window: a button, a link, a check box, a tab or a
+    /// menu item is pressed, any other node gets the focus, and one with `forward_focus` (the label of a field) hands it on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_key: Option<char>,
     /// Which letters typed here a keyboard offers as capitals.
     #[serde(default, skip_serializing_if = "is_default")]
     pub capitalize: Capitalize,
@@ -147,11 +156,16 @@ pub struct Node {
     /// How this node scrolls to a node in it that gets the keyboard focus while hidden.
     #[serde(default, skip_serializing_if = "is_default")]
     pub reveal_focus: crate::RevealFocus,
+    /// How far from being in sight this node counts as in view already, in layout units (`EventKind::InView`).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub view_margin: u16,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Self>,
 }
 
 impl Node {
+    /// Inlined, as every call copies the whole node once more otherwise.
+    #[inline]
     pub fn new(key: impl Into<NodeKey>, role: Role) -> Self {
         Self {
             key: key.into(),
@@ -165,24 +179,29 @@ impl Node {
             layout: LayoutStyle::default(),
             style: Style::default(),
             cursor: None,
-            forward_focus: None,
-            keeps_focus: false,
+            ties: None,
+            focusing: Focusing::Whole,
             hold_ms: None,
             placement: crate::Placement::Flow,
             overhangs: false,
             destructive: false,
             input_mode: InputMode::Text,
+            max_chars: None,
+            access_key: None,
             capitalize: Capitalize::None,
             pan: crate::Pan::Off,
             reveal_focus: crate::RevealFocus::Off,
+            view_margin: 0,
             children: Vec::new(),
         }
     }
 
+    #[inline]
     pub fn container(key: impl Into<NodeKey>) -> Self {
         Self::new(key, Role::Group)
     }
 
+    #[inline]
     pub fn text(key: impl Into<NodeKey>, text: impl Into<TextContent>) -> Self {
         Self {
             kind: Primitive::Text(text.into()),
@@ -191,7 +210,7 @@ impl Node {
     }
 
     /// Pixels the renderer gets from its assets under `source`, stretched over the node; the node needs a size.
-    pub fn image(key: impl Into<NodeKey>, source: impl Into<String>) -> Self {
+    pub fn image(key: impl Into<NodeKey>, source: impl Into<ImageSource>) -> Self {
         Self {
             kind: Primitive::Image(source.into()),
             ..Self::new(key, Role::Image)
@@ -344,6 +363,27 @@ impl Node {
     pub fn with_children(mut self, children: impl IntoIterator<Item = Self>) -> Self {
         self.children.extend(children);
         self
+    }
+
+    /// Whether a press or a hover over this node is its own: it listens, or hands a click on it to another node.
+    pub const fn hears_pointer(&self) -> bool {
+        self.listens.interactive() || self.forward_focus().is_some()
+    }
+
+    /// The node a click here focuses instead; see [`Ties::forward_focus`].
+    pub const fn forward_focus(&self) -> Option<&NodeKey> {
+        match &self.ties {
+            Some(ties) => ties.forward_focus.as_ref(),
+            None => None,
+        }
+    }
+
+    /// The node this one was opened by; see [`Ties::owner`].
+    pub const fn owner(&self) -> Option<&NodeKey> {
+        match &self.ties {
+            Some(ties) => ties.owner.as_ref(),
+            None => None,
+        }
     }
 
     /// Pre-order walk that does not recurse, so a hostile or buggy deep tree cannot overflow the stack.

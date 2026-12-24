@@ -99,7 +99,7 @@ impl Frame<'_> {
             && !above_changed
             && !kept.noisy.get(index).copied().unwrap_or(true)
             && kept.nodes.get(index).is_some_and(|seen| {
-                seen.count == 0
+                seen.drew_nothing()
                     && !seen.boxes
                     && seen.parent == placed.parent
                     && seen.placement.visible
@@ -147,7 +147,7 @@ impl Frame<'_> {
             // Moved, shown before and after, from where nothing of it showed to where nothing does (a row scrolled
             // past, out of sight): the painter gives such a node no commands and the motion it had, so the same again.
             let unseen_still =
-                seen.count == 0 && seen.placement.visible && placement.visible && placed.visible_rect().is_none();
+                seen.drew_nothing() && seen.placement.visible && placement.visible && placed.visible_rect().is_none();
             seen.placement = placement;
             dirty |= !unseen_still;
         }
@@ -238,6 +238,7 @@ impl Frame<'_> {
             };
             let reported = diagnostics.len();
             let start = scratch.len();
+            let rings = painter.rings.len();
             let own = painter.paint(source, &seen.text_style, placed, &seen.fade, &mut scratch, diagnostics);
             if let Some(noisy) = kept.noisy.get_mut(index) {
                 *noisy = diagnostics.len() != reported;
@@ -253,9 +254,12 @@ impl Frame<'_> {
                 seen.motion = motion;
                 seen.key = placed.key.clone();
             }
+            seen.ringed = painter.rings.len() > rings;
             self.resized |= scratch.len() - start != seen.count;
             painted.push((index, start));
         }
+        kept.rings.retain(|ring| self.repaint.get(ring.index) == Some(&false));
+        kept.rings.append(&mut painter.rings);
         // After every removal: where keys moved between places, a node painted later was at the place of one painted
         // earlier, and its old key is that one's new key.
         if !moving.is_empty() {

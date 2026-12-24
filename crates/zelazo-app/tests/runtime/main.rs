@@ -275,7 +275,7 @@ fn a_view_with_a_handler_the_role_can_never_trigger_is_diagnosed_at_runtime() {
     }
     let runtime = Runtime::with_inline_executor(Bad);
     let codes: Vec<Code> = runtime.view_diagnostics().iter().map(|d| d.code).collect();
-    assert_eq!(codes, [Code::EventNotSupportedByRole]);
+    assert_eq!(codes, [Code::EventNeverComes]);
 }
 
 #[test]

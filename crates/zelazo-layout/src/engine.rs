@@ -7,6 +7,7 @@ pub(crate) use crate::geometry::Point;
 use crate::{
     answers::Asked,
     measure::{Available, Measure},
+    measure_key::retyped,
     remember::{LayoutMemory, solve},
     result::Layout,
 };
@@ -23,6 +24,8 @@ pub(crate) struct RawBox {
     pub(crate) location: Point,
     pub(crate) size: Size<f32>,
     pub(crate) max_scroll: Size<f32>,
+    /// Which axes run from the far edge (a reversed row or column), so that `max_scroll` lies before the box.
+    pub(crate) reversed: Size<bool>,
 }
 
 /// Lays out one window. Never panics and never returns an error: problems become diagnostics on the result.
@@ -224,12 +227,16 @@ pub(crate) fn measure_leaf(
     measure: &dyn Measure,
     asked: Asked,
 ) -> TaffySize<f32> {
-    let Some(entry) = context.and_then(|index| flat.get(index)) else {
+    let Some((index, entry)) = context.and_then(|index| Some((index, flat.get(index)?))) else {
         return TaffySize::ZERO;
     };
+    let retyped = retyped(flat, index, entry.node);
+    let node = retyped.as_ref().unwrap_or(entry.node);
+    // A child as wide as the inside of a box narrower than its padding is asked about with less than nothing, and a
+    // negative answer fails an assertion of taffy.
     let known = Size {
-        width: asked.known.width,
-        height: asked.known.height,
+        width: asked.known.width.map(|width| width.max(0.0)),
+        height: asked.known.height.map(|height| height.max(0.0)),
     };
     let available = Size {
         width: available(asked.space.width),
@@ -238,7 +245,7 @@ pub(crate) fn measure_leaf(
     if let (true, Available::Definite(width), Available::Definite(height)) =
         (asked.settled, available.width, available.height)
     {
-        let size = measure.measure_settled(entry.node, Size { width, height });
+        let size = measure.measure_settled(node, Size { width, height });
         return TaffySize {
             width: size.width,
             height: size.height,
@@ -246,11 +253,11 @@ pub(crate) fn measure_leaf(
     }
     if asked.width_only {
         return TaffySize {
-            width: measure.measure_width(entry.node, known, available),
+            width: measure.measure_width(node, known, available),
             height: 0.0,
         };
     }
-    let size = measure.measure(entry.node, known, available);
+    let size = measure.measure(node, known, available);
     TaffySize {
         width: size.width,
         height: size.height,
@@ -259,13 +266,14 @@ pub(crate) fn measure_leaf(
 
 fn available(space: AvailableSpace) -> Available {
     match space {
-        AvailableSpace::Definite(value) => Available::Definite(value),
+        AvailableSpace::Definite(value) => Available::Definite(value.max(0.0)),
         AvailableSpace::MinContent => Available::MinContent,
         AvailableSpace::MaxContent => Available::MaxContent,
     }
 }
 
 pub(crate) fn raw_box(layout: &taffy::Layout) -> RawBox {
+    let reversed = layout.scrollable_overflow_rect.is_reversed();
     RawBox {
         location: Point {
             x: layout.location.x,
@@ -278,6 +286,10 @@ pub(crate) fn raw_box(layout: &taffy::Layout) -> RawBox {
         max_scroll: Size {
             width: layout.scroll_width(),
             height: layout.scroll_height(),
+        },
+        reversed: Size {
+            width: reversed.x,
+            height: reversed.y,
         },
     }
 }

@@ -1,20 +1,28 @@
 use std::{
     marker::PhantomData,
+    ops::Range,
     sync::{Arc, LazyLock},
 };
 
 use zelazo_app::{App, Driven, EventData, Modifiers, TextMetrics};
-use zelazo_ir::{Code, NodeKey, Severity};
-use zelazo_layout::{Layout, Point, Rect};
+use zelazo_ir::{Code, Node, NodeKey, Room, Severity, Size, WritingDirection};
+use zelazo_layout::{Layout, Point, Rect, content_size};
 use zelazo_raster_cpu::{CpuRenderer, Frame};
 use zelazo_scene::{Assets, DisplayList, NoAssets};
-use zelazo_text::SharedText;
-use zelazo_theme::{Color, Typography};
+use zelazo_text::{SharedText, TextMeasure};
+use zelazo_theme::{Color, Theme, Typography};
 use zelazo_video::RenderDevice;
 
 use crate::{
-    error::HarnessError, selector::Selector, tree::DamageKind, video::HarnessAssets, window_stats::WindowStats,
+    cause::{Owed, Reason},
+    error::HarnessError,
+    selector::Selector,
+    tree::DamageKind,
+    video::HarnessAssets,
+    window_stats::WindowStats,
 };
+
+mod settings;
 
 /// One text engine for every harness of the process: the embedded fonts are registered once and shaped text is cached
 /// across tests. Shaping does not depend on what is cached, so sharing cannot change a pixel.
@@ -24,13 +32,45 @@ pub(crate) static SHARED_TEXT: LazyLock<SharedText> = LazyLock::new(SharedText::
 pub(crate) struct EngineMetrics(pub(crate) SharedText);
 
 impl TextMetrics for EngineMetrics {
-    fn caret_offsets(&self, text: &str, typography: &Typography) -> Arc<[f32]> {
-        self.0.with(|engine| engine.caret_offsets(text, typography))
+    fn caret_offsets(&self, text: &str, typography: &Typography, direction: WritingDirection) -> Arc<[f32]> {
+        self.0.with(|engine| engine.caret_offsets(text, typography, direction))
     }
 
-    fn wrapped_carets(&self, text: &str, typography: &Typography, width: f32) -> Option<Arc<[(f32, u32)]>> {
-        let places = self.0.with(|engine| engine.wrapped_carets(text, typography, width));
-        Some(places.into_iter().map(|place| (place.x, place.line)).collect())
+    fn wrapped_carets(
+        &self,
+        text: &str,
+        typography: &Typography,
+        width: f32,
+        align: zelazo_ir::TextAlign,
+        direction: WritingDirection,
+    ) -> Option<Arc<[(f32, u32)]>> {
+        let places = self
+            .0
+            .with(|engine| engine.wrapped_carets(text, typography, width, align, direction));
+        Some(places.iter().map(|place| (place.x, place.line)).collect())
+    }
+
+    fn selected_spans(
+        &self,
+        text: &str,
+        typography: &Typography,
+        chars: &Range<usize>,
+        wrapped: Option<(f32, zelazo_ir::TextAlign)>,
+        direction: WritingDirection,
+    ) -> Option<Vec<(u32, f32, f32)>> {
+        let spans = self
+            .0
+            .with(|engine| engine.selected_spans(text, typography, chars, wrapped, direction));
+        Some(
+            spans
+                .into_iter()
+                .map(|span| (span.line, span.left, span.right))
+                .collect(),
+        )
+    }
+
+    fn tree_size(&self, root: &Node, theme: &Arc<Theme>, room: Room) -> Option<Size<f32>> {
+        content_size(root, room, &TextMeasure::new(self.0.clone(), Arc::clone(theme)))
     }
 }
 
@@ -116,15 +156,25 @@ pub struct HarnessCore {
     pub(crate) hovering: Vec<NodeKey>,
     /// The node files from another application are dragged over (`Element::on_files`).
     pub(crate) files_over: Option<NodeKey>,
+    /// What the held button drags over other nodes (`Element::carries`).
+    pub(crate) carry: Option<crate::carry::Carry>,
     /// The pressed node got a `Drag` since the button went down, so the release is a drop.
     pub(crate) dragged: bool,
+    /// Another button than the main one, held on a node that asked for it (`Element::pressed_by`).
+    pub(crate) held_button: Option<crate::held_button::HeldButton>,
     /// The ancestors of the pressed node, nearest first: one of them takes the press over when the node leaves the
     /// tree before the button goes up.
     pub(crate) press_chain: Vec<NodeKey>,
     /// The modifiers held when the button went down, which every step of its drag carries.
     pub(crate) press_modifiers: Modifiers,
+    /// Which press in a row on its node that one was.
+    pub(crate) press_clicks: u8,
+    pub(crate) clicks_in_row: crate::clicks::ClicksInRow,
+    pub(crate) press_start: Option<crate::press_start::PressStart>,
     /// The modifiers held now, as the last press, key or `set_modifiers` reported them.
     pub(crate) held_modifiers: Modifiers,
+    /// The keys held as the window reported them last; `held_modifiers` also follows those given with a key or a press.
+    pub(crate) reported_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
     pub(crate) text_drag: Option<crate::text_press::TextDrag>,
     /// A scroll bar held down with the pointer.
@@ -132,20 +182,27 @@ pub struct HarnessCore {
     /// A drag of the pointer scrolls (see `Harness::drag_scrolls`), and the press that may be doing so.
     pub(crate) drag_scroll: bool,
     pub(crate) pan: Option<crate::pan::Panning>,
+    pub(crate) wheel_hold: Option<crate::wheel::WheelHold>,
     /// The `PointerDown` of a finger that may still pan: told to its node only when the finger lifts as a tap.
     pub(crate) late_down: Option<(NodeKey, EventData)>,
     /// The caret and the focus a finger's press would give: they wait until the finger lifts as a tap, so that a swipe
     /// that starts on a text field scrolls the page instead of focusing the field and raising the keyboard.
-    pub(crate) late_focus: Option<crate::pointer::LateFocus>,
+    pub(crate) late_focus: Option<crate::press_focus::LateFocus>,
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
+    pub(crate) edge_scroll: Option<crate::edge_scroll::EdgeScroll>,
+    pub(crate) crossing: Option<crate::crossing::Crossing>,
+    /// The item of an open menu the pointer moved onto after the last key.
+    pub(crate) pointed_item: Option<NodeKey>,
     /// A box that just stopped moving under the pointer, and until when a tap on it only lands on it.
     pub(crate) calm: Option<crate::pan::Calm>,
     /// Content of an elastic box pulled past its end, or springing back.
     pub(crate) overshoot: Option<crate::overshoot::Overshoot>,
     pub(crate) policy: Policy,
     pub(crate) rendered: Option<crate::render::Rendered>,
-    pub(crate) dirty: bool,
+    pub(crate) dirty: Owed,
+    pub(crate) causes: crate::cause::Causes,
+    pub(crate) kept_frames: Option<crate::kept_frames::KeptFrames>,
     /// Color transitions, and when the next frame of the running ones is due on the clock.
     pub(crate) animation: (zelazo_scene::Animator, Option<u64>),
     pub(crate) frames: usize,
@@ -154,6 +211,8 @@ pub struct HarnessCore {
     pub(crate) memory_checked: bool,
     /// The off half of a blinking caret: the view still has it, the frame does not draw it.
     pub(crate) caret_hidden: bool,
+    /// The main window beside its size and scale, which `window_state` adds.
+    pub(crate) window: zelazo_app::WindowState,
     pub(crate) unshown: (DamageKind, Vec<Rect>),
     pub(crate) window_stats: Option<WindowStats>,
     pub(crate) stages: crate::window_stats::Stages,
@@ -174,8 +233,9 @@ pub struct HarnessCore {
     pub(crate) pane_id: zelazo_ir::WindowId,
     pub(crate) panes: Vec<crate::windows::Pane>,
     pub(crate) key_presses: crate::key_up::KeyPresses,
+    pub(crate) type_ahead: zelazo_behavior::TypeAhead,
     pub(crate) text_history: crate::undo::TextHistory,
-    pub(crate) opener: Option<crate::modal_focus::Opener>,
+    pub(crate) column: Option<crate::area::Column>,
 }
 
 impl HarnessCore {
@@ -199,29 +259,42 @@ impl HarnessCore {
             tracker: zelazo_behavior::PressTracker::default(),
             pointer: None,
             files_over: None,
+            carry: None,
             under: None,
             hovering: Vec::new(),
             dragged: false,
+            held_button: None,
             press_chain: Vec::new(),
             press_modifiers: Modifiers::NONE,
+            press_clicks: 0,
+            clicks_in_row: crate::clicks::ClicksInRow::default(),
+            press_start: None,
             held_modifiers: Modifiers::NONE,
+            reported_modifiers: Modifiers::NONE,
             text_drag: None,
             bar_grab: None,
             drag_scroll: false,
             pan: None,
+            wheel_hold: None,
             late_down: None,
             late_focus: None,
             flight: None,
+            edge_scroll: None,
+            crossing: None,
+            pointed_item: None,
             calm: None,
             overshoot: None,
             policy: Policy::default(),
             rendered: None,
-            dirty: true,
+            dirty: Owed::new(Reason::Window),
+            causes: crate::cause::Causes::default(),
+            kept_frames: None,
             animation: Default::default(),
             frames: 0,
             raster: Raster::Checked,
             memory_checked: false,
             caret_hidden: false,
+            window: zelazo_app::WindowState::default(),
             unshown: (DamageKind::None, Vec::new()),
             window_stats: None,
             stages: crate::window_stats::Stages::default(),
@@ -236,136 +309,16 @@ impl HarnessCore {
             pane_id: zelazo_ir::WindowId::MAIN,
             panes: Vec::new(),
             key_presses: crate::key_up::KeyPresses::default(),
+            type_ahead: zelazo_behavior::TypeAhead::default(),
             text_history: crate::undo::TextHistory::default(),
-            opener: None,
+            column: None,
         }
-    }
-
-    #[must_use]
-    pub fn size(mut self, width: u32, height: u32) -> Self {
-        (self.width, self.height) = (width, height);
-        self.dirty = true;
-        self
-    }
-
-    /// Changes the window size of a running application; the next frame is painted from scratch.
-    pub fn resize(&mut self, width: u32, height: u32) {
-        if (self.width, self.height) != (width, height) {
-            (self.width, self.height) = (width, height);
-            self.rendered = None;
-            self.dirty = true;
-        }
-    }
-
-    /// Tells the application that its window gained or lost the keyboard focus (`App::window_focused`).
-    pub fn set_window_focused(&mut self, focused: bool) {
-        self.dirty |= self.runtime.set_window_focused(focused);
-    }
-
-    /// Tells the view how the window is framed (`ViewCx::window_frame`), as the shell does when the application has to
-    /// draw its own title bar and borders.
-    pub fn set_window_frame(&mut self, frame: zelazo_app::WindowFrame) {
-        self.dirty |= self.runtime.set_window_frame(frame);
-    }
-
-    /// Tells the application what the system covers at the edges of the window, in physical pixels (`ViewCx::safe_area`
-    /// gets it in units of layout).
-    pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) {
-        self.safe_area = area;
-    }
-
-    /// The window as on a display with `scale` physical pixels per unit of layout: the frame keeps its size in
-    /// pixels and shows less, larger. Rects, the tree and points given to input stay in units of layout.
-    #[must_use]
-    pub fn scale(mut self, scale: f32) -> Self {
-        self.set_scale(scale);
-        self
-    }
-
-    pub fn set_scale(&mut self, scale: f32) {
-        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-        if self.scale.to_bits() != scale.to_bits() {
-            self.scale = scale;
-            self.rendered = None;
-            self.dirty = true;
-        }
-    }
-
-    /// Draws or leaves out the text caret, for a window that blinks it; headless the caret is always drawn.
-    pub fn set_caret_visible(&mut self, visible: bool) {
-        if self.caret_hidden == visible {
-            self.caret_hidden = !visible;
-            self.dirty = true;
-        }
-    }
-
-    /// Makes the screen stand (`ViewCx::still`): views read it, and spinning lines stay at the angle they were drawn
-    /// with. Off by default, so a test sees what animates by itself; a picture (`--png`) turns it on.
-    pub fn set_still(&mut self, still: bool) {
-        self.runtime.set_still(still);
-        self.animation.0.set_still(still);
-        for pane in &mut self.panes {
-            pane.set_still(still);
-        }
-        self.dirty = true;
-    }
-
-    #[must_use]
-    pub fn still(mut self) -> Self {
-        self.set_still(true);
-        self
-    }
-
-    /// Whether the last frame's view had a text caret (drawn or not).
-    pub fn has_caret(&self) -> bool {
-        self.rendered.as_ref().is_some_and(|rendered| rendered.has_caret)
-    }
-
-    pub fn scale_factor(&self) -> f32 {
-        self.scale
-    }
-
-    /// For a window: every frame repaints only the damaged regions of the previous one, instead of rendering the
-    /// whole window and checking the repaint against it as tests do.
-    #[must_use]
-    pub fn incremental(mut self) -> Self {
-        self.set_raster(Raster::Incremental);
-        self
-    }
-
-    /// How the CPU renderer scales video frames: a window on a CPU too slow for bilinear sampling picks nearest.
-    pub fn set_video_scaling(&mut self, scaling: zelazo_raster_cpu::VideoScaling) {
-        self.renderer.set_video_scaling(scaling);
-        self.rendered = None;
-        self.dirty = true;
-    }
-
-    /// The SIMD level the CPU renderer rasterizes with; the reference level unless a window opts into the fastest.
-    pub fn set_simd(&mut self, simd: zelazo_raster_cpu::SimdLevel) {
-        self.renderer.set_simd(simd);
-        self.rendered = None;
-        self.dirty = true;
-    }
-
-    /// Changes when the CPU renderer paints; the window picks the mode that fits how it shows frames.
-    pub fn set_raster(&mut self, raster: Raster) {
-        if self.raster != raster {
-            self.raster = raster;
-            self.rendered = None;
-            self.dirty = true;
-        }
-    }
-
-    /// Compares every frame with one laid out and built from scratch, as `Raster::Checked` does, in any raster mode:
-    /// how a window looks for a stale frame memory (`E-APP-005` in the frame's diagnostics).
-    pub fn check_memory(&mut self, on: bool) {
-        self.memory_checked = on;
     }
 
     /// Whether something happened since the last frame that may have changed the picture.
     /// The view changed, or something changed in the frame that a window has not shown yet.
     pub fn needs_frame(&self) -> bool {
-        self.dirty || self.rendered.is_none() || self.unshown.0 != DamageKind::None || self.animation_due()
+        self.dirty.any() || self.rendered.is_none() || self.unshown.0 != DamageKind::None || self.animation_due()
     }
 
     /// Everything that changed in the frame since this was last called, however many frames were rendered in
@@ -387,36 +340,6 @@ impl HarnessCore {
                 }
             }
         }
-    }
-
-    #[must_use]
-    pub fn assets(mut self, assets: impl Assets + 'static) -> Self {
-        self.assets.assets = Box::new(assets);
-        self.dirty = true;
-        self
-    }
-
-    #[must_use]
-    pub fn allow(mut self, code: Code) -> Self {
-        self.policy.allowed.push(code);
-        self
-    }
-
-    #[must_use]
-    pub fn fail_from(mut self, minimum: Severity) -> Self {
-        self.policy.minimum = minimum;
-        self
-    }
-
-    /// Holds timers back or lets them go; unlike `runtime_mut` it leaves the frame as it is, so a window that holds
-    /// timers for the frame it owes does not owe one more because of it.
-    pub fn hold_timers(&mut self, hold: bool) {
-        self.runtime.hold_timers(hold);
-    }
-
-    /// Like `hold_timers` for any open window.
-    pub fn hold_timers_of(&mut self, id: zelazo_ir::WindowId, hold: bool) {
-        self.runtime.hold_timers_of(id, hold);
     }
 
     /// The text engine that measures and shapes for this harness; a GPU renderer must shape with the same one.
@@ -509,28 +432,33 @@ impl HarnessCore {
         self.follow_runtime();
         if self.pane_id == zelazo_ir::WindowId::MAIN {
             let scale = self.scale;
-            self.dirty |= self
-                .runtime
-                .set_window_size(self.width as f32 / scale, self.height as f32 / scale);
+            let noticed = self.runtime.set_window(self.window_state());
             let area = self.safe_area;
-            self.dirty |= self.runtime.set_safe_area(zelazo_ir::Edges {
+            let covered = self.runtime.set_safe_area(zelazo_ir::Edges {
                 top: area.top / scale,
                 right: area.right / scale,
                 bottom: area.bottom / scale,
                 left: area.left / scale,
             });
+            self.dirty.add_if(noticed || covered, Reason::Window);
         }
         if self.flight.is_some() {
             self.fly()?;
         }
-        if self.dirty || self.rendered.is_none() || self.animation_due() {
-            self.render_frame()?;
-            self.dirty = false;
+        self.scroll_at_edge()?;
+        self.end_crossing()?;
+        if self.dirty.any() || self.rendered.is_none() || self.animation_due() {
+            let causes = self.causes_now();
+            self.render_and_tell()?;
+            self.note_causes(causes);
+            self.keep_changed_frame();
         }
         if self.runtime.wants_window_picture() {
             self.give_window_picture()?;
             self.render_frame()?;
-            self.dirty = self.runtime.wants_window_picture();
+            self.dirty = Owed::default();
+            self.dirty.add_if(self.runtime.wants_window_picture(), Reason::View);
+            self.keep_changed_frame();
         }
         Ok(())
     }
@@ -538,7 +466,7 @@ impl HarnessCore {
     pub fn focus(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
         let key = self.resolve(selector)?;
         self.runtime.focus(&key)?;
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         Ok(())
     }
 }

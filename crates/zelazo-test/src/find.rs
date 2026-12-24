@@ -81,11 +81,11 @@ impl HarnessCore {
     /// The node itself when it listens for events, otherwise the nearest node above it that does: a press on a
     /// label found by its text is a press on the button around it.
     pub(crate) fn listener_of(&self, key: NodeKey) -> NodeKey {
-        let lineage = self.runtime.node().lineage(&key);
+        let lineage = self.lineage(&key);
         lineage
             .iter()
             .rev()
-            .find(|node| node.listens.interactive())
+            .find(|node| node.hears_pointer())
             .map_or(key, |node| node.key.clone())
     }
 }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Key};
 use zelazo_ir::{
-    Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style,
+    Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, PanAxis, Position, Role, Size, Style,
     tokens::{color, elevation, motion},
 };
 
@@ -79,7 +79,7 @@ impl DrawerState {
                 self.dragging = true;
                 // Towards the other state is positive in both: closing an open one moves it outwards.
                 let step = if self.open { -inwards } else { inwards };
-                self.offset = (self.offset + step).clamp(0.0, self.width);
+                self.offset = (self.offset + step).clamp(0.0, self.width.max(0.0));
             }
             DrawerInput::Released => {
                 let turned = self.dragging && self.offset >= self.width * SWIPE;
@@ -161,6 +161,8 @@ impl<Msg: 'static> Drawer<Msg> {
         }
         panel_style.effects.elevation = Some(token(elevation::HIGH));
         panel_style.effects.motion = Some(token(motion::QUICK));
+        // The release, not the drop, here and on the edge strip: it is told also when the system takes the finger away,
+        // which would leave the panel half out.
         let panel = Element::new(NodeKey::joined(&self.key, "-panel"), Role::Dialog)
             .named(self.name)
             .layout(LayoutStyle {
@@ -175,8 +177,9 @@ impl<Msg: 'static> Drawer<Msg> {
             })
             .style(panel_style)
             .keeps_focus()
+            .drags_along(PanAxis::Horizontal)
             .on_drag(move |moved| drag(DrawerInput::Dragged(moved.dx)))
-            .on_drop(move |_| release(DrawerInput::Released))
+            .on_pointer_up(release(DrawerInput::Released))
             .child(content);
         let mut scrim_style = Style {
             fill: Some(token(color::SHADOW)),
@@ -225,8 +228,9 @@ impl<Msg: 'static> Drawer<Msg> {
                 },
                 ..LayoutStyle::default()
             })
+            .drags_along(PanAxis::Horizontal)
             .on_drag(move |moved| drag(DrawerInput::Dragged(moved.dx)))
-            .on_drop(move |_| release(DrawerInput::Released))
+            .on_pointer_up(release(DrawerInput::Released))
     }
 }
 

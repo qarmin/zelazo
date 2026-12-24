@@ -1,11 +1,19 @@
-use zelazo_app::{Element, ViewCx};
+use std::fmt::Display;
+
+use zelazo_app::{Element, HeldRows, ViewCx};
 use zelazo_behavior::visible_rows;
 use zelazo_ir::{
-    BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size,
-    tokens::{color, radius},
+    BORDER_WIDTH, Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State,
+    Style,
+    tokens::{color, motion, radius},
 };
 
-use crate::{fill::Height, row_heights::RowHeights, rows::RowBlock, style::boxed};
+use crate::{
+    fill::Height,
+    row_heights::RowHeights,
+    rows::RowBlock,
+    style::{boxed, token},
+};
 
 /// A scrolling list of uniform rows of which only the visible ones exist as nodes: the view reads the scroll offset
 /// from the framework (`ViewCx::scroll`), so the application keeps no scroll state and a million rows cost as much as
@@ -18,7 +26,10 @@ pub struct VirtualList {
     count: usize,
     row_height: f32,
     height: Height,
-    scroll_y: f64,
+    /// Where the rows are built for when not where the list is scrolled to: a request of this build, the kept end.
+    goes_to: Option<f64>,
+    keep_at_end: Option<u64>,
+    holds_rows: bool,
     overscan: usize,
     reveal: Option<(u64, f64)>,
     /// Items per row and in all, when a row holds several items (`virtual_grid`): `on_visible` then counts items.
@@ -37,7 +48,9 @@ pub fn virtual_list(
 ) -> VirtualList {
     let key = key.into();
     VirtualList {
-        scroll_y: cx.scroll(&key).y,
+        goes_to: None,
+        keep_at_end: None,
+        holds_rows: false,
         key,
         name: name.into(),
         count,
@@ -64,9 +77,27 @@ impl VirtualList {
     pub fn scroll_to(mut self, request: u64, y: f64) -> Self {
         // Once applied, the offset rules: the user may have scrolled away since.
         if self.cx.is_new_scroll_request(&self.key, request) {
-            self.scroll_y = y.max(0.0);
+            self.goes_to = Some(y.max(0.0));
         }
         self.reveal = Some((request, y));
+        self
+    }
+
+    /// Shows the last rows and stays with them as rows are added, until the user scrolls away; back at the end, or when
+    /// `request` is another number than the last time, it follows again (see `ViewCx::keep_at_end_on_request`, which
+    /// answers whether it does under the key of the list).
+    #[must_use]
+    pub fn keep_at_end(mut self, request: u64) -> Self {
+        self.keep_at_end = Some(request);
+        self
+    }
+
+    /// With `build_keyed`: rows that come, go or change their height above the ones in view leave those where they are,
+    /// as in GTK and browsers, and the offset goes on by what came. At the very start new rows show, and a
+    /// `keep_at_end` that holds goes first. Not for a list that changes its order: it would follow the row at its top.
+    #[must_use]
+    pub fn keep_rows_in_view(mut self) -> Self {
+        self.holds_rows = true;
         self
     }
 
@@ -97,22 +128,104 @@ impl VirtualList {
         self.rows_with(self.overscan)
     }
 
+    fn offset(&self) -> f64 {
+        let kept = |request| self.cx.keep_at_end_on_request(&self.key, request);
+        match self.goes_to {
+            Some(y) => y,
+            // The offset is left unread then: the list moving on with its end builds no view again.
+            None if self.keep_at_end.is_some_and(kept) => self.total(),
+            None => self.cx.scroll(&self.key).y,
+        }
+    }
+
+    fn total(&self) -> f64 {
+        self.heights
+            .as_ref()
+            .map_or(self.count as f64 * f64::from(self.row_height), RowHeights::total)
+    }
+
     fn rows_with(&self, overscan: usize) -> std::ops::Range<usize> {
         if let Some(heights) = &self.heights {
             let viewport = f64::from(self.height.inner(&self.cx, &self.key));
-            return heights.visible(viewport, self.scroll_y, overscan);
+            return heights.visible(viewport, self.offset(), overscan);
         }
         visible_rows(
             self.count,
             f64::from(self.row_height),
             f64::from(self.height.inner(&self.cx, &self.key)),
-            self.scroll_y,
+            self.offset(),
             overscan,
         )
     }
 
     /// Builds the list; `row(i)` makes the content of row `i`.
     pub fn build<Msg: 'static>(self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
+        self.build_slots(|index| {
+            let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
+            (Element::new(key, Role::Group), row(index))
+        })
+    }
+
+    /// Like `build`, for rows that come and go or change their order: `id(i)` names what row `i` shows, no two rows the
+    /// same, and a row whose place changed glides there. Its node is `{key}-row-{id}`. Rows that were not built (further
+    /// out of sight than `overscan`) are at their place at once, as all of them are when the list is only scrolled.
+    pub fn build_keyed<Msg: 'static, Id: Display>(
+        mut self,
+        id: impl Fn(usize) -> Id,
+        row: impl Fn(usize) -> Element<Msg>,
+    ) -> Element<Msg> {
+        if self.holds_rows {
+            self.hold_rows(&id);
+        }
+        self.build_slots(|index| {
+            let key = NodeKey::formatted(format_args!("{}-row-{}", self.key, id(index)));
+            let mut style = Style::default().glides();
+            style.effects.motion = Some(token(motion::QUICK));
+            (Element::new(key, Role::Group).style(style), row(index))
+        })
+    }
+
+    /// Scrolls on by how much the rows in view moved since the last build, unless the list goes somewhere anyway.
+    fn hold_rows<Id: Display>(&mut self, id: &impl Fn(usize) -> Id) {
+        let follows = self.goes_to.is_some()
+            || self
+                .keep_at_end
+                .is_some_and(|request| self.cx.keep_at_end_on_request(&self.key, request));
+        let offset = self.cx.scroll(&self.key).y;
+        let moved = match self.cx.held_rows(&self.key) {
+            Some(held) if !follows => held.shift(offset, self.count, id, |row| self.row_top(row)),
+            _ => 0.0,
+        };
+        let viewport = f64::from(self.height.inner(&self.cx, &self.key));
+        let to = (offset + moved).clamp(0.0, (self.total() - viewport).max(0.0));
+        let by = if moved == 0.0 { 0.0 } else { to - offset };
+        if by != 0.0 {
+            self.goes_to = Some(to);
+        }
+        let rows = HeldRows::new(self.count, self.visible(), id, |row| self.row_top(row));
+        self.cx.hold_rows(&self.key, rows, by);
+    }
+
+    fn row_top(&self, row: usize) -> f64 {
+        self.heights
+            .as_ref()
+            .map_or_else(|| row as f64 * f64::from(self.row_height), |heights| heights.top(row))
+    }
+
+    /// `slot(i)` makes the node of row `i` and what goes into it.
+    fn build_slots<Msg: 'static>(&self, slot: impl Fn(usize) -> (Element<Msg>, Element<Msg>)) -> Element<Msg> {
+        let slot = |index| {
+            let (row, content) = slot(index);
+            let place = match self.items {
+                Some(_) => None,
+                None => Some(Box::new(Extent::Item(index))),
+            };
+            let state = State {
+                extent: place,
+                ..State::default()
+            };
+            (row.state(state), content)
+        };
         let visible = self.visible();
         // A filling list that was not laid out yet builds for a tall window: its rows in view are not known.
         if matches!(self.height, Height::Px(_)) || self.cx.viewport(&self.key).is_some() {
@@ -127,13 +240,13 @@ impl VirtualList {
             let (block, tops) = RowBlock::spanning(heights, visible.clone());
             let slots = visible
                 .zip(tops)
-                .map(|(index, top)| self.slot(top, heights.height(index), index, row(index)))
+                .map(|(index, top)| placed(slot(index), top, heights.height(index)))
                 .collect();
             (block, slots)
         } else {
             let block = RowBlock::new(visible.start, self.row_height).within(self.count);
             let slots = visible
-                .map(|index| self.slot(block.row_top(index), self.row_height, index, row(index)))
+                .map(|index| placed(slot(index), block.row_top(index), self.row_height))
                 .collect();
             (block, slots)
         };
@@ -159,7 +272,14 @@ impl VirtualList {
             ..self.height.layout(self.row_height)
         };
         let list = Element::new(self.key.as_str(), Role::List)
-            .named(self.name)
+            .named(self.name.as_str())
+            .state(State {
+                extent: Some(Box::new(Extent::Items {
+                    count: self.items.map_or(self.count, |(_, total)| total),
+                    many: false,
+                })),
+                ..State::default()
+            })
             .layout(layout)
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
             .child(content);
@@ -168,30 +288,27 @@ impl VirtualList {
             None => list,
         }
     }
+}
 
-    fn slot<Msg: 'static>(&self, top: f32, height: f32, index: usize, content: Element<Msg>) -> Element<Msg> {
-        Element::new(
-            NodeKey::formatted(format_args!("{}-row-{index}", self.key)),
-            Role::Group,
-        )
-        .layout(LayoutStyle {
-            position: Position::Absolute,
-            inset: Edges {
-                top: Some(top),
-                left: Some(0.0),
-                right: Some(0.0),
-                bottom: None,
-            },
-            size: Size {
-                width: Dimension::Auto,
-                height: Dimension::Px(height),
-            },
-            direction: FlexDirection::Column,
-            overflow_y: Overflow::Clip,
-            ..LayoutStyle::default()
-        })
-        .child(content)
-    }
+/// A row `height` high at `top` of the built block.
+fn placed<Msg: 'static>((slot, content): (Element<Msg>, Element<Msg>), top: f32, height: f32) -> Element<Msg> {
+    slot.layout(LayoutStyle {
+        position: Position::Absolute,
+        inset: Edges {
+            top: Some(top),
+            left: Some(0.0),
+            right: Some(0.0),
+            bottom: None,
+        },
+        size: Size {
+            width: Dimension::Auto,
+            height: Dimension::Px(height),
+        },
+        direction: FlexDirection::Column,
+        overflow_y: Overflow::Clip,
+        ..LayoutStyle::default()
+    })
+    .child(content)
 }
 
 #[cfg(test)]

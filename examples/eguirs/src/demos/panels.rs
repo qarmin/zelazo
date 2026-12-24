@@ -54,10 +54,10 @@ impl State {
                 label("pn-center-text", "The central panel takes what the others leave."),
             ],
         );
-        let inner = split_view("pn-inner", Split::Vertical, self.top, top, center)
+        let inner = split_view(cx, "pn-inner", Split::Vertical, self.top, top, center)
             .limits(40.0, 240.0)
             .on_resize(Msg::Top);
-        let outer = split_view("pn-outer", Split::Horizontal, self.left, side, inner)
+        let outer = split_view(cx, "pn-outer", Split::Horizontal, self.left, side, inner)
             .limits(80.0, 320.0)
             .on_resize(Msg::Left);
         row_wrap(cx, "panels", Space::Sm, [outer]).layout(LayoutStyle {

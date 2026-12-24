@@ -1,7 +1,6 @@
-//! The files through X11 selections, with x11rb (the library arboard and winit use there). Setting them starts a
+//! The clipboard through X11 selections, with x11rb (the library arboard and winit use there). Setting them starts a
 //! thread with its own connection and a hidden window that owns `CLIPBOARD` and answers requests until another
-//! client takes it over; reading asks the owner for its targets and then for the richest file format, also in pieces
-//! (`INCR`).
+//! client takes it over, large content in pieces (`INCR`); reading asks the owner for its targets and then for the richest file format.
 
 use std::time::{Duration, Instant};
 
@@ -11,8 +10,8 @@ use x11rb::{
     protocol::{
         Event,
         xproto::{
-            Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, Property, SELECTION_NOTIFY_EVENT,
-            SelectionNotifyEvent, SelectionRequestEvent, Window, WindowClass,
+            Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt as _, CreateWindowAux, EventMask, PropMode,
+            Property, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent, SelectionRequestEvent, Window, WindowClass,
         },
     },
     rust_connection::RustConnection,
@@ -20,7 +19,7 @@ use x11rb::{
 };
 use zelazo_app::{ClipboardData, ClipboardFiles};
 
-use super::{Error, offers, read, read_data};
+use super::{Error, read, read_data};
 
 x11rb::atom_manager! {
     Atoms: AtomsCookie {
@@ -35,6 +34,10 @@ x11rb::atom_manager! {
 /// How long a reading waits for the owner of the clipboard.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
 const POLL_STEP: Duration = Duration::from_millis(2);
+/// How much of a large content goes at once.
+const PIECE: usize = 256 * 1024;
+/// How long pieces are still handed out after another client took the clipboard over.
+const LAST_PIECES_TIMEOUT: Duration = Duration::from_secs(5);
 /// Room left in a request for the header of a property change.
 pub(super) const REQUEST_HEADER: usize = 64;
 
@@ -100,14 +103,14 @@ impl Hidden {
     }
 }
 
-pub(super) fn set(files: &ClipboardFiles) -> Result<(), Error> {
+pub(super) fn set(formats: &[ClipboardData]) -> Result<(), Error> {
     let hidden = Hidden::open()?;
     let mut served = Vec::new();
-    for (mime, bytes) in offers(files) {
-        if mime == super::TEXT_MIME {
-            served.push((hidden.atoms.UTF8_STRING, bytes.clone()));
+    for format in formats {
+        if format.as_text().is_some() {
+            served.push((hidden.atoms.UTF8_STRING, format.bytes.clone()));
         }
-        served.push((hidden.atom(mime)?, bytes));
+        served.push((hidden.atom(&format.mime)?, format.bytes.clone()));
     }
     let clipboard = hidden.atoms.CLIPBOARD;
     hidden
@@ -117,32 +120,87 @@ pub(super) fn set(files: &ClipboardFiles) -> Result<(), Error> {
         return Err("another client kept the X11 clipboard".into());
     }
     std::thread::Builder::new()
-        .name("zelazo-clipboard-files".to_owned())
+        .name("zelazo-clipboard".to_owned())
         .spawn(move || {
             if let Err(error) = serve(&hidden, &served) {
-                log::warn!("clipboard files: {error}");
+                log::warn!("clipboard: {error}");
             }
         })?;
     Ok(())
 }
 
-/// Answers requests for the files until another client owns the clipboard.
+/// Content on its way to a window in pieces: it deletes the property to ask for the next one.
+pub(super) struct Sending {
+    to: Window,
+    property: Atom,
+    target: Atom,
+    bytes: Vec<u8>,
+    sent: usize,
+}
+
+/// Answers requests for the content until another client owns the clipboard.
 fn serve(hidden: &Hidden, served: &[(Atom, Vec<u8>)]) -> Result<(), Error> {
     let limit = hidden.connection.maximum_request_bytes().saturating_sub(REQUEST_HEADER);
+    let mut sending = Vec::new();
+    let mut ends_at = None;
     loop {
-        match hidden.connection.wait_for_event()? {
-            Event::SelectionClear(_) => return Ok(()),
-            Event::SelectionRequest(request) => answer(hidden, served, limit, &request)?,
+        let event = match ends_at {
+            None => hidden.connection.wait_for_event()?,
+            Some(_) if sending.is_empty() => return Ok(()),
+            Some(deadline) => match hidden.event_until(deadline)? {
+                Some(event) => event,
+                None => return Ok(()),
+            },
+        };
+        match event {
+            Event::SelectionClear(_) => ends_at = Some(Instant::now() + LAST_PIECES_TIMEOUT),
+            Event::SelectionRequest(request) => answer(hidden, served, limit, &request, Some(&mut sending))?,
+            Event::PropertyNotify(notify) if notify.state == Property::DELETE => {
+                send_piece(hidden, &mut sending, notify.window, notify.atom)?;
+            }
             _ => {}
         }
     }
 }
 
+/// The next piece for the window that took the last one; an empty one ends.
+fn send_piece(hidden: &Hidden, sending: &mut Vec<Sending>, to: Window, property: Atom) -> Result<(), Error> {
+    let Some(at) = sending.iter().position(|s| s.to == to && s.property == property) else {
+        return Ok(());
+    };
+    let Some(current) = sending.get_mut(at) else {
+        return Ok(());
+    };
+    let end = (current.sent + PIECE).min(current.bytes.len());
+    let piece = current.bytes.get(current.sent..end).unwrap_or_default();
+    let last = piece.is_empty();
+    hidden
+        .connection
+        .change_property8(PropMode::REPLACE, to, property, current.target, piece)?;
+    current.sent = end;
+    if last {
+        sending.remove(at);
+        if sending.iter().all(|s| s.to != to) {
+            watch_properties(hidden, to, EventMask::NO_EVENT)?;
+        }
+    }
+    hidden.connection.flush()?;
+    Ok(())
+}
+
+fn watch_properties(hidden: &Hidden, of: Window, mask: EventMask) -> Result<(), Error> {
+    let events = ChangeWindowAttributesAux::new().event_mask(mask);
+    hidden.connection.change_window_attributes(of, &events)?;
+    Ok(())
+}
+
+/// Content that does not fit into one request goes in pieces when there is a `sending` to remember it in.
 pub(super) fn answer(
     hidden: &Hidden,
     served: &[(Atom, Vec<u8>)],
     limit: usize,
     request: &SelectionRequestEvent,
+    sending: Option<&mut Vec<Sending>>,
 ) -> Result<(), Error> {
     // A client from before ICCCM 2 leaves the property out: the target is the property then.
     let property = if request.property == NONE {
@@ -162,16 +220,35 @@ pub(super) fn answer(
         )?;
         true
     } else if let Some((target, bytes)) = served.iter().find(|(atom, _)| *atom == request.target) {
-        // Pieces (INCR) are not served: a list this long (megabytes of paths) is refused rather than cut.
-        let fits = bytes.len() <= limit;
-        if fits {
+        if bytes.len() <= limit {
             hidden
                 .connection
                 .change_property8(PropMode::REPLACE, request.requestor, property, *target, bytes)?;
+            true
+        } else if let Some(sending) = sending {
+            watch_properties(hidden, request.requestor, EventMask::PROPERTY_CHANGE)?;
+            let size = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+            hidden.connection.change_property32(
+                PropMode::REPLACE,
+                request.requestor,
+                property,
+                hidden.atoms.INCR,
+                &[size],
+            )?;
+            // Asked again before the end: the client gave up on the pieces of the first time.
+            sending.retain(|s| s.to != request.requestor || s.property != property);
+            sending.push(Sending {
+                to: request.requestor,
+                property,
+                target: *target,
+                bytes: bytes.clone(),
+                sent: 0,
+            });
+            true
         } else {
-            log::warn!("clipboard files: {} bytes do not fit one X11 request", bytes.len());
+            log::warn!("{} bytes do not fit one X11 request", bytes.len());
+            false
         }
-        fits
     } else {
         false
     };
@@ -289,7 +366,7 @@ mod tests {
 
     use zelazo_app::ClipboardAction;
 
-    use super::*;
+    use super::{super::offers, *};
 
     /// Needs an X server: `xvfb-run cargo test -p zelazo-shell x11_files -- --ignored`.
     #[test]
@@ -299,16 +376,16 @@ mod tests {
             vec![PathBuf::from("/home/a b/\u{17c}.txt"), PathBuf::from("/tmp/c")],
             ClipboardAction::Cut,
         );
-        set(&cut).unwrap();
+        set(&offers(&cut)).unwrap();
         assert_eq!(get().unwrap(), cut);
         let copy = ClipboardFiles::new(vec![PathBuf::from("/d")], ClipboardAction::Copy);
-        set(&copy).unwrap();
+        set(&offers(&copy)).unwrap();
         assert_eq!(get().unwrap(), copy, "the newer owner answers");
         let many: Vec<PathBuf> = (0..40_000)
             .map(|i| PathBuf::from(format!("/some/long/folder/file-{i}.txt")))
             .collect();
         let many = ClipboardFiles::new(many, ClipboardAction::Copy);
-        set(&many).unwrap();
+        set(&offers(&many)).unwrap();
         assert_eq!(get().unwrap(), many, "about a megabyte in one property");
         let wanted = ["image/png".to_owned(), zelazo_app::URI_LIST_MIME.to_owned()];
         let list = data(&wanted).unwrap().unwrap();
@@ -319,5 +396,30 @@ mod tests {
         );
         assert_eq!(list.bytes, many.uri_list().into_bytes());
         assert_eq!(data(&wanted[..1]).unwrap(), None);
+    }
+
+    /// Needs an X server, as the test above.
+    #[test]
+    #[ignore = "needs an X display"]
+    fn x11_content_larger_than_a_request_goes_in_pieces_to_each_that_asks() {
+        let picture: Vec<u8> = (0..20_000_000_u32).map(|i| (i % 251) as u8).collect();
+        let formats = [
+            ClipboardData::new("image/png", picture),
+            ClipboardData::text("a picture"),
+        ];
+        let hidden = Hidden::open().unwrap();
+        assert!(formats[0].bytes.len() > hidden.connection.maximum_request_bytes());
+        set(&formats).unwrap();
+        let readers: Vec<_> = (0..3)
+            .map(|_| std::thread::spawn(|| data(&["image/png".to_owned()]).unwrap()))
+            .collect();
+        for reader in readers {
+            assert!(reader.join().unwrap().as_ref() == Some(&formats[0]), "the same bytes");
+        }
+        assert_eq!(
+            data(&[zelazo_app::TEXT_MIME.to_owned()]).unwrap().as_ref(),
+            Some(&formats[1])
+        );
+        assert_eq!(data(&["UTF8_STRING".to_owned()]).unwrap().unwrap().bytes, b"a picture");
     }
 }

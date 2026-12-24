@@ -85,6 +85,8 @@ fn random_moves_closes_and_resizes_keep_the_tree_sound() {
             };
             let zones = [
                 DockZone::Center,
+                DockZone::Before,
+                DockZone::After,
                 DockZone::Left,
                 DockZone::Right,
                 DockZone::Top,

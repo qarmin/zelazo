@@ -276,7 +276,10 @@ pub(crate) fn build_one(
                 }
             }
             Op::Fill { rect, radii, color } => {
-                out.push(rounded(command, *rect, (*color, *radii), [0.0, 0.0, KIND_FILL, 0.0]));
+                push_box(
+                    rounded(command, *rect, (*color, *radii), [0.0, 0.0, KIND_FILL, 0.0]),
+                    out,
+                );
             }
             Op::Stroke {
                 rect,
@@ -284,12 +287,10 @@ pub(crate) fn build_one(
                 width,
                 color,
             } => {
-                out.push(rounded(
-                    command,
-                    *rect,
-                    (*color, *radii),
-                    [0.0, *width, KIND_STROKE, 0.0],
-                ));
+                push_box(
+                    rounded(command, *rect, (*color, *radii), [0.0, *width, KIND_STROKE, 0.0]),
+                    out,
+                );
             }
             Op::Shadow { rect, radii, shadow } => {
                 let spread = shadow.spread;
@@ -300,7 +301,10 @@ pub(crate) fn build_one(
                     rect.height + 2.0 * spread,
                 );
                 let params = [0.0, shadow.blur / 2.0, KIND_SHADOW, 0.0];
-                out.push(rounded(command, shape, (shadow.color, radii.grown(spread)), params));
+                push_box(
+                    rounded(command, shape, (shadow.color, radii.grown(spread)), params),
+                    out,
+                );
             }
             Op::Text {
                 raster,
@@ -340,7 +344,7 @@ pub(crate) fn build_one(
                 };
                 decorate(out, true);
                 let mut big = Vec::new();
-                for run in &shaped.runs {
+                for run in glyphs::visible_runs(text, &shaped, rect.y, visible) {
                     for glyph in &run.glyphs {
                         let (key, x, y) = glyph_at(run, glyph, (rect.x, rect.y), *raster);
                         let found = match resources.glyph(key, &run.face, run.font_size)? {
@@ -456,11 +460,12 @@ pub(crate) fn build_one(
 mod glyphs;
 mod gradient;
 pub(crate) mod kept;
+mod parts;
 
 #[cfg(test)]
 use self::glyphs::split;
 pub(crate) use self::glyphs::text_glyphs;
-use self::{glyphs::glyph_at, gradient::gradient};
+use self::{glyphs::glyph_at, gradient::gradient, parts::push_box};
 
 #[cfg(test)]
 mod kept_tests;

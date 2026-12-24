@@ -2,7 +2,7 @@
 //! clips it, or wider than a list that scrolls up and down, stays where layout put it under a drag, a flick and the
 //! wheel, also when every drag scrolls (a touch screen).
 use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, Size};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, Size, WritingDirection};
 use zelazo_test::{Harness, Selector};
 
 struct Page;
@@ -105,7 +105,16 @@ fn a_list_that_scrolls_up_and_down_does_not_scroll_sideways() {
     );
 }
 
-struct Nested;
+/// A row that scrolls sideways, in a page that scrolls up and down or in one that does not.
+struct Nested {
+    page_scrolls: bool,
+    from_right: bool,
+}
+
+const NESTED: Nested = Nested {
+    page_scrolls: true,
+    from_right: false,
+};
 
 impl App for Nested {
     type Msg = ();
@@ -114,12 +123,23 @@ impl App for Nested {
         Task::none()
     }
 
-    fn view(&self, _cx: &ViewCx) -> Element<()> {
-        let row = Element::container("row")
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let direction = if self.from_right {
+            WritingDirection::Rtl
+        } else {
+            WritingDirection::Ltr
+        };
+        cx.directed(direction, |cx| self.page(cx))
+    }
+}
+
+impl Nested {
+    fn page(&self, cx: &ViewCx) -> Element<()> {
+        // Of a size of its own, in a box laid from the left: a row that scrolls itself is in `scroll_reversed.rs`.
+        let strip = Element::container("strip")
             .layout(LayoutStyle {
-                direction: FlexDirection::Row,
-                size: px(300.0, 80.0),
-                overflow_x: Overflow::ScrollHidden,
+                direction: cx.row_direction(),
+                size: px(720.0, 80.0),
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
@@ -130,8 +150,16 @@ impl App for Nested {
                     ..LayoutStyle::default()
                 })
             }));
+        let row = Element::container("row")
+            .layout(LayoutStyle {
+                size: px(300.0, 80.0),
+                overflow_x: Overflow::ScrollHidden,
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            })
+            .child(strip);
         let filler = Element::container("filler").layout(LayoutStyle {
-            size: px(300.0, 600.0),
+            size: px(300.0, if self.page_scrolls { 600.0 } else { 100.0 }),
             shrink: 0.0,
             ..LayoutStyle::default()
         });
@@ -149,7 +177,7 @@ impl App for Nested {
 
 #[test]
 fn a_drag_that_goes_mostly_down_scrolls_the_list_and_not_the_row_inside_it() {
-    let mut ui = Harness::new(Nested).size(300, 300).drag_scrolls(true);
+    let mut ui = Harness::new(NESTED).size(300, 300).drag_scrolls(true);
     let row_before = ui.layout().unwrap().get(&"tile_1".into()).unwrap().rect;
     ui.drag(Selector::Point(150.0, 60.0), Selector::Point(120.0, 10.0))
         .unwrap();
@@ -165,11 +193,51 @@ fn a_drag_that_goes_mostly_down_scrolls_the_list_and_not_the_row_inside_it() {
 
 #[test]
 fn a_drag_that_goes_mostly_sideways_scrolls_the_row_and_not_the_list() {
-    let mut ui = Harness::new(Nested).size(300, 300).drag_scrolls(true);
+    let mut ui = Harness::new(NESTED).size(300, 300).drag_scrolls(true);
     let before = ui.layout().unwrap().get(&"tile_1".into()).unwrap().rect;
     ui.drag(Selector::Point(250.0, 40.0), Selector::Point(100.0, 25.0))
         .unwrap();
     let rect = ui.layout().unwrap().get(&"tile_1".into()).unwrap().rect;
     assert!(rect.x < before.x, "the row scrolled");
     assert!((rect.y - before.y).abs() < f32::EPSILON, "the list stayed");
+}
+
+#[test]
+fn a_wheel_that_turns_one_way_walks_a_row_that_scrolls_sideways_where_nothing_scrolls_up_and_down() {
+    for from_right in [false, true] {
+        let mut ui = Harness::new(Nested {
+            page_scrolls: false,
+            from_right,
+        })
+        .size(300, 300);
+        if from_right {
+            ui.scroll("row", 1000.0, 0.0).unwrap();
+        }
+        let x = |ui: &mut Harness<Nested>| ui.rect("tile_1").unwrap().x;
+        let before = x(&mut ui);
+        assert_eq!(ui.scroll_at(150.0, 40.0, 0.0, 60.0).unwrap(), Some("row".into()));
+        let moved = x(&mut ui) - before;
+        assert_eq!(moved, if from_right { 60.0 } else { -60.0 }, "on along the text");
+        ui.scroll_at(150.0, 40.0, 0.0, -60.0).unwrap();
+        assert_eq!(x(&mut ui), before);
+        assert_eq!(
+            ui.scroll_at(150.0, 40.0, 0.0, -60.0).unwrap(),
+            None,
+            "it is at its start"
+        );
+    }
+}
+
+#[test]
+fn a_wheel_over_a_row_that_scrolls_sideways_scrolls_the_page_around_it_also_at_its_end() {
+    let mut ui = Harness::new(NESTED).size(300, 300);
+    let list = Some("list".into());
+    assert_eq!(ui.scroll_at(150.0, 40.0, 0.0, 40.0).unwrap(), list);
+    ui.scroll_at(150.0, 280.0, 0.0, -40.0).unwrap();
+    assert_eq!(
+        ui.scroll_at(150.0, 40.0, 0.0, -40.0).unwrap(),
+        None,
+        "the row does not take what the page left"
+    );
+    assert_eq!(ui.scroll_at(150.0, 40.0, 30.0, 0.0).unwrap(), Some("row".into()));
 }

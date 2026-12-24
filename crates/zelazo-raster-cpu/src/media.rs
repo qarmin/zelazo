@@ -192,14 +192,60 @@ pub(crate) fn draw_placed(
         ImageQuality::Medium
     };
     let nudge = if quality == ImageQuality::Low { -TIE_NUDGE } else { 0.0 };
-    let place = Affine::translate((f64::from(x) + nudge, f64::from(y) + nudge))
-        * Affine::scale_non_uniform(f64::from(width / source_width), f64::from(height / source_height));
+    let (surface_width, surface_height) = (f32::from(surface.pixmap.width()), f32::from(surface.pixmap.height()));
+    let across = Axis::exact(
+        (f64::from(x) + nudge, width),
+        source_width,
+        (shown.x, shown.right()),
+        surface_width,
+    );
+    let down = Axis::exact(
+        (f64::from(y) + nudge, height),
+        source_height,
+        (shown.y, shown.bottom()),
+        surface_height,
+    );
+    let place = Affine::translate((across.start, down.start)) * Affine::scale_non_uniform(across.scale, down.scale);
     let edges = if sampling == Sampling::Linear && fit == MediaFit::Fill {
         Edges::Rounded
     } else {
         Edges::Centres
     };
     surface.canvas.draw_image_in(pixmap, place, quality, (shown, edges));
+}
+
+/// Where a picture lies along one axis of the target.
+struct Axis {
+    start: f64,
+    scale: f64,
+}
+
+impl Axis {
+    /// The place of `source` texels in `start` and `length`, moved by less than the error `f32` has there anyway, so
+    /// that the texel position under every pixel centre is an exact `f32`: `vello_cpu` adds the step from pixel to
+    /// pixel in `f32` from where a run starts, and a run starts elsewhere when a region is repainted or something
+    /// opaque lies over a part of the picture (`EXTERNAL_DEPS.md` VC-19).
+    fn exact((start, length): (f64, f32), source: f32, shown: (f32, f32), surface: f32) -> Self {
+        let step = f64::from(source) / f64::from(length);
+        let seen = (f64::from(shown.0.max(0.0)), f64::from(shown.1.min(surface)));
+        // The farthest texel in view, with half a texel and the rounding of the step.
+        let farthest = ((seen.0 - start) * step).abs().max(((seen.1 - start) * step).abs()) + 2.0;
+        let grid = (farthest.log2().ceil() - f64::from(f32::MANTISSA_DIGITS)).exp2();
+        let exact_step = (step / grid).round() * grid;
+        if exact_step <= 0.0 {
+            return Self {
+                start,
+                scale: step.recip(),
+            };
+        }
+        // The rounding of the step grows with the distance from here, so it is the middle of what is seen.
+        let middle = f64::midpoint(seen.0, seen.1).floor() + 0.5;
+        let texel = ((middle - start) * step / grid).round() * grid;
+        Self {
+            start: middle - texel / exact_step,
+            scale: exact_step.recip(),
+        }
+    }
 }
 
 fn is_whole(value: f32) -> bool {
@@ -255,6 +301,18 @@ mod tests {
             let green = solid([0, 255, 0, 255]);
             let drawn = pictures.get(&green, tint).unwrap();
             assert_eq!(&drawn.data_as_u8_slice()[..4], &[0, 255, 0, 255]);
+        }
+    }
+
+    #[test]
+    fn a_picture_enlarged_many_times_stays_where_it_belongs() {
+        for (source, zoom) in [(4000.0_f32, 10.0_f32), (8000.0, 20.0), (20_000.0, 20.0)] {
+            let length = source * zoom;
+            let axis = Axis::exact((0.0, length), source, (0.0, length), 1000.0);
+            for texel in [0.0, f64::from(1000.0 / zoom)] {
+                let (drawn, meant) = (axis.start + texel * axis.scale, texel * f64::from(zoom));
+                assert!((drawn - meant).abs() < 0.05, "{source} at {zoom}: {drawn} for {meant}");
+            }
         }
     }
 }

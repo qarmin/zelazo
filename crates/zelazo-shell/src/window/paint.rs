@@ -5,6 +5,7 @@ use std::{sync::Arc, time::Duration};
 use web_time::Instant;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use zelazo_app::App;
+use zelazo_test::Reason;
 
 use super::Handler;
 use crate::{
@@ -72,6 +73,11 @@ impl<A: App> Handler<A> {
         let size = gfx.size;
         self.apply_window_asks();
         if frame.is_some() {
+            let mut causes = self.session.harness_mut().take_frame_causes();
+            if self.stale {
+                causes.add_reason(Reason::System);
+            }
+            self.session.frames.drawn_for(causes);
             self.stale = false;
         } else {
             self.stale |= self.session.harness().window() != size;
@@ -82,6 +88,10 @@ impl<A: App> Handler<A> {
     /// Zoom, title and window manager requests updates asked for. Also called when the loop goes idle: an update
     /// that changes nothing on screen (a press on the maximize button) brings no frame that would apply them.
     pub(super) fn apply_window_asks(&mut self) {
+        // A frame of another window comes here too, and what was asked is about the main one.
+        if self.place_id != zelazo_ir::WindowId::MAIN {
+            return;
+        }
         if let Some(factor) = self.session.harness_mut().take_zoom() {
             self.session.set_zoom(factor);
             self.stale = true;
@@ -92,10 +102,7 @@ impl<A: App> Handler<A> {
         if let Some(title) = self.session.harness_mut().take_title() {
             gfx.window.set_title(&title);
         }
-        let requests = self.session.harness_mut().take_window_requests();
-        if !requests.is_empty() {
-            crate::decorations::apply(&gfx.window, requests, self.session.harness().scale_factor());
-        }
+        self.do_window_requests();
     }
 
     pub(super) fn draw(&mut self) -> Result<(), ShellError> {
@@ -149,6 +156,7 @@ impl<A: App> Handler<A> {
                 present_us: shown.present_us,
                 gpu_us: shown.gpu_us,
                 uploaded_bytes: shown.bytes,
+                causes: self.session.frames.take_causes(),
             };
             if let Some(slow) = self.options.slow_frame {
                 let took = Duration::from_micros(stages.total_us() + shown.paint_us + shown.present_us);
@@ -156,7 +164,7 @@ impl<A: App> Handler<A> {
                     (slow.report)(&record, took);
                 }
             }
-            self.session.frames.push(record);
+            self.session.frames.push(record, self.options.frame_summary.is_some());
             if let Some(every) = self.options.frame_summary
                 && let Some(line) = self.session.frames.summary_due(every, now)
             {

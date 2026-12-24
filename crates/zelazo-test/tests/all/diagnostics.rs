@@ -75,7 +75,7 @@ fn a_warning_fails_the_test_by_default() {
 
 #[test]
 fn a_listed_exception_or_a_looser_minimum_lets_it_pass() {
-    Harness::new(Bad).allow(Code::EventNotSupportedByRole).assert_clean();
+    Harness::new(Bad).allow(Code::EventNeverComes).assert_clean();
     Harness::new(Bad).fail_from(zelazo_ir::Severity::Error).assert_clean();
     let mut h = Harness::new(Bad);
     assert_eq!(h.failures().unwrap().len(), 1);

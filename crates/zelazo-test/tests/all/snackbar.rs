@@ -185,3 +185,26 @@ fn the_next_snack_shown_under_the_pointer_waits_for_it_to_leave() {
     assert_eq!(shown_text(&mut ui), None);
     assert_eq!(ui.app().ends, [SnackEnd::Action, SnackEnd::TimedOut]);
 }
+
+#[test]
+fn a_swipe_the_system_takes_away_puts_the_snack_back() {
+    let mut ui = harness();
+    ui.send(Msg::Show("Saved"));
+    let middle = ui.rect("snacks-snack").unwrap().center();
+    let style = |ui: &Harness<Page>| {
+        ui.runtime()
+            .node()
+            .find(&"snacks-snack".into())
+            .map(|node| node.style.clone())
+    };
+    ui.hover(Selector::Point(middle.x, middle.y)).unwrap();
+    let rest = style(&ui);
+    ui.press_down(Selector::Point(middle.x, middle.y)).unwrap();
+    ui.drag_to(middle.x + 20.0, middle.y).unwrap();
+    assert_ne!(style(&ui), rest, "it follows the pointer");
+    ui.cancel_press();
+    ui.frame().unwrap();
+    assert_eq!(style(&ui), rest);
+    ui.advance(4000);
+    assert_eq!(ui.app().ends, [SnackEnd::TimedOut]);
+}

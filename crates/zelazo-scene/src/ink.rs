@@ -65,6 +65,22 @@ pub trait TextInk {
 
     /// The reach of the ink of an `Op::Text`, `None` for another op or when it cannot be found.
     fn reach(&self, text: &Op) -> Option<InkReach>;
+
+    /// What differs between two drawings of one text, in the coordinates of the window.
+    fn change(&self, _before: &Op, _after: &Op) -> TextChange {
+        TextChange::Unknown
+    }
+}
+
+/// See [`TextInk::change`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TextChange {
+    /// All of both drawings is painted again.
+    Unknown,
+    /// Not a pixel, as when an empty line is added at the end.
+    Nothing,
+    /// All that differs lies between these heights.
+    Rows { top: f32, bottom: f32 },
 }
 
 pub struct NoInk;

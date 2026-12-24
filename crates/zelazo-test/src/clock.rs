@@ -2,9 +2,11 @@
 
 use std::time::Duration;
 
-use zelazo_app::{AnyMsg, Clock};
+use zelazo_app::{AnyMsg, Clock, EventData};
+use zelazo_ir::EventKind;
 
 use crate::{
+    cause::Reason,
     error::HarnessError,
     harness::{HarnessCore, MAX_STOPS},
 };
@@ -25,7 +27,7 @@ impl HarnessCore {
     pub fn send(&mut self, msg: AnyMsg) {
         self.runtime.send_any(msg);
         self.typed_after_messages();
-        self.dirty = true;
+        self.dirty.add(Reason::Message);
     }
 
     /// Moves the application's clock forward and delivers the results of finished tasks. The clock stops at every
@@ -40,7 +42,8 @@ impl HarnessCore {
         let mut stops = 0;
         loop {
             let timer = self.runtime.next_timer_ms();
-            let frame = self.next_flight_ms();
+            let moving = self.next_flight_ms().into_iter().chain(self.next_edge_ms());
+            let frame = moving.chain(self.next_crossing_ms()).min();
             let Some(due) = timer.into_iter().chain(frame).min().filter(|due| *due <= target) else {
                 break;
             };
@@ -52,6 +55,8 @@ impl HarnessCore {
             self.runtime.clock().set(due.max(now));
             if frame == Some(due) {
                 drop(self.fly());
+                drop(self.scroll_at_edge());
+                drop(self.end_crossing());
                 applied += self.pump_tasks();
                 if timer != Some(due) {
                     continue;
@@ -66,6 +71,8 @@ impl HarnessCore {
         }
         self.runtime.clock().set(target);
         drop(self.fly());
+        drop(self.scroll_at_edge());
+        drop(self.end_crossing());
         let applied = applied + self.settle();
         self.show_published_video();
         applied
@@ -99,18 +106,21 @@ impl HarnessCore {
 
     /// Applies results of tasks that already finished, without waiting; the frame is stale only when one arrived.
     pub fn pump_tasks(&mut self) -> usize {
+        let updates = self.runtime.updates();
         let applied = self.runtime.pump();
-        self.typed_after_messages();
+        let took_messages = self.runtime.updates() > updates;
         self.apply_started_hold();
-        self.dirty |= applied > 0;
+        self.typed_after_messages();
+        let reason = if took_messages { Reason::Message } else { Reason::View };
+        self.dirty.add_if(applied > 0, reason);
         applied
     }
 
     pub fn settle(&mut self) -> usize {
-        self.dirty = true;
+        self.dirty.add(Reason::Clock);
         let applied = self.runtime.settle(Duration::from_secs(10));
-        self.typed_after_messages();
         self.apply_started_hold();
+        self.typed_after_messages();
         applied
     }
 
@@ -121,10 +131,13 @@ impl HarnessCore {
         }
         if let Some(late) = self.late_focus.clone().filter(|late| !late.done) {
             drop(self.apply_hold_focus(&late));
+            if !self.handles(&late.key, EventKind::Hold) && self.handles(&late.key, EventKind::TextMenu) {
+                drop(self.dispatch(&late.key, &EventData::TextMenu));
+            }
             if let Some(late) = self.late_focus.as_mut() {
                 late.done = true;
             }
-            self.dirty = true;
+            self.dirty.add(Reason::Pointer);
         }
     }
 

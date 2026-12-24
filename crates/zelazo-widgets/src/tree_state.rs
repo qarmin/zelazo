@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
-use zelazo_app::Key;
+use zelazo_app::{Key, Modifiers};
+use zelazo_behavior::{TypeAhead, starts_with};
 
 /// One visible row of a tree: the application's nodes flattened in display order, children only under an expanded
 /// parent (see [`flatten_tree`]).
@@ -22,6 +23,11 @@ pub enum TreeInput {
     Toggle(usize),
     /// Enter on the row, or a double click.
     Activate(usize),
+    /// A letter typed at this time of the application's clock: the next row whose label starts with what was typed.
+    Letter {
+        letter: char,
+        at_ms: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +42,8 @@ pub struct TreeState {
     pub expanded: BTreeSet<String>,
     pub selected: Option<String>,
     pub reveal: u64,
+    /// The letters typed so far of a label.
+    pub typing: TypeAhead,
 }
 
 impl TreeState {
@@ -53,6 +61,14 @@ impl TreeState {
                     self.reveal += 1;
                 }
                 TreeOutcome::Changed
+            }
+            TreeInput::Letter { letter, at_ms } => {
+                let current = self.selected_row(rows);
+                let starts = |row: usize, typed: &str| rows.get(row).is_some_and(|row| starts_with(&row.label, typed));
+                match self.typing.letter(letter, at_ms, rows.len(), current, starts) {
+                    Some(row) => self.apply(TreeInput::Select(row), rows),
+                    None => TreeOutcome::Changed,
+                }
             }
             TreeInput::Toggle(index) => {
                 let Some(row) = rows.get(index).filter(|row| row.has_children) else {
@@ -96,6 +112,14 @@ fn is_inside(rows: &[TreeRow], outer: usize, inner: usize) -> bool {
 /// parent, Space toggles, Enter activates. `None` leaves the key to its usual job.
 pub fn tree_key(key: Key, rows: &[TreeRow], selected: Option<usize>, page: usize) -> Option<TreeInput> {
     TreeKeys::new(rows, selected).input(key, page)
+}
+
+/// The letter a key types, when it is not a chord.
+pub(crate) fn typed_letter(key: Key, modifiers: Modifiers) -> Option<char> {
+    match key {
+        Key::Char(letter) if !modifiers.ctrl && !modifiers.is_command() => Some(letter),
+        _ => None,
+    }
 }
 
 /// What the keys of a tree need of its rows, so a handler keeps this instead of a copy of every row.
@@ -148,7 +172,7 @@ impl TreeKeys {
         Some(match key {
             Key::Down => TreeInput::Select((current + 1).min(last)),
             Key::Up => TreeInput::Select(current.saturating_sub(1)),
-            Key::PageDown => TreeInput::Select((current + page).min(last)),
+            Key::PageDown => TreeInput::Select(current.saturating_add(page).min(last)),
             Key::PageUp => TreeInput::Select(current.saturating_sub(page)),
             Key::Home => TreeInput::Select(0),
             Key::End => TreeInput::Select(last),

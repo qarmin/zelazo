@@ -1,4 +1,8 @@
-use zelazo_ir::{Dimension, Size, Style, Token};
+use zelazo_app::ViewCx;
+use zelazo_ir::{
+    Dimension, Size, State, Style, Token,
+    tokens::{color, radius},
+};
 
 /// The side of the checkbox and radio mark the drawn check and dot are designed for; another size scales them.
 pub(crate) const STOCK_MARK: f32 = 18.0;
@@ -11,6 +15,14 @@ pub fn px(width: f32, height: f32) -> Size<Dimension> {
     Size {
         width: Dimension::Px(width),
         height: Dimension::Px(height),
+    }
+}
+
+/// What a button that shows and hides something says about it.
+pub fn expanded(open: bool) -> State {
+    State {
+        expanded: Some(open),
+        ..State::default()
     }
 }
 
@@ -29,6 +41,16 @@ pub fn boxed(fill: &'static str, border: Option<&'static str>, radius: &'static 
         border: border.map(token),
         radius: Some(token(radius)),
         ..Style::default()
+    }
+}
+
+/// A control that lies bare on what is under it, with a veil under the pointer: the look of a ghost button. A theme may
+/// leave the veil out (`color.ghost`), and then nothing is drawn.
+pub fn veiled(cx: &ViewCx) -> Style {
+    let veil = token(color::GHOST);
+    Style {
+        fill: cx.theme().optional_color(&veil).is_some().then_some(veil),
+        ..focus_frame(radius::SM)
     }
 }
 

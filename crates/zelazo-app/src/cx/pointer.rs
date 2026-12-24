@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use zelazo_ir::NodeKey;
 
 use super::{FRAME_MS, ViewCx};
+use crate::UiStore;
 
 impl ViewCx {
     /// Whether a view asked where the pointer is over any node.
@@ -30,16 +31,16 @@ impl ViewCx {
         self.pointer_read
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(NodeKey::new(key));
+            .insert(self.key(key));
         self.reads.fetch_add(1, Ordering::Relaxed);
         if self.is_hovered(key) { self.pointer } else { None }
     }
 
-    /// Whether the pointer is over the interactive node with this key: what shows a tooltip.
+    /// Whether the pointer is over the interactive node with this key.
     pub fn is_hovered(&self, key: &str) -> bool {
         self.hover_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.hover.as_ref().is_some_and(|hovered| hovered.as_str() == key)
+        self.hover.as_ref().is_some_and(|hovered| self.is_key_of(hovered, key))
     }
 
     /// Whether a press is down on the interactive node with this key: what a look the `-pressed` colors cannot give is
@@ -48,7 +49,58 @@ impl ViewCx {
     pub fn is_pressed(&self, key: &str) -> bool {
         self.pressed_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.pressed.as_ref().is_some_and(|pressed| pressed.as_str() == key)
+        self.pressed
+            .as_ref()
+            .is_some_and(|pressed| self.is_key_of(pressed, key))
+    }
+
+    /// The node that is dragged now ([`crate::Element::carries`]) and where the pointer is; `None` when none is. A view
+    /// that asks is built again at every step of the drag.
+    pub fn carried(&self) -> Option<&crate::Carried> {
+        self.carried_read.store(true, Ordering::Relaxed);
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.carried.as_ref()
+    }
+
+    /// Whether the hint of the node with this key shows now: the pointer rested for [`crate::TOOLTIP_DELAY_MS`] on it or
+    /// on anything in it that has no hint of its own, whether or not that listens for anything, or the keyboard moved
+    /// the focus there. Right after another hint it takes [`crate::NEXT_TOOLTIP_DELAY_MS`]. A press, a key or the wheel
+    /// closes it until the pointer or the focus comes again. The view is built again when it is due.
+    pub fn shows_hint(&self, key: &str) -> bool {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        let key = self.key(key);
+        let shows = self.hints.shown(self.now_ms).contains(&Some(&key));
+        self.hints_asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key);
+        shows
+    }
+
+    /// Where on the node with this key the pointer rested when its hint came; `None` when the hint does not show, or
+    /// shows for the keyboard. On a large node the hint belongs beside the pointer.
+    pub fn hint_point(&self, key: &str) -> Option<crate::HintPoint> {
+        self.hints.point_on(&self.key(key), self.now_ms)
+    }
+
+    pub(crate) fn reads_hints(&self) -> bool {
+        !self
+            .hints_asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_empty()
+    }
+
+    /// When the view has to be built again for the hint the pointer rests on.
+    pub(crate) fn hint_due(&self, ui: &UiStore) -> Option<u64> {
+        ui.hints.next_ms(self.now_ms)
+    }
+
+    pub(crate) fn has_hint(&self, key: &NodeKey) -> bool {
+        self.hints_asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(key)
     }
 
     /// Whether the pointer has rested on this node for `delay_ms`; when it is there but not that long yet, the view
@@ -76,7 +128,7 @@ impl ViewCx {
                 .appearances
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let key = NodeKey::new(key);
+            let key = self.key(key);
             let since = appearances
                 .asked
                 .get(&key)

@@ -4,7 +4,7 @@
   "package": "zelazo-example-gallery",
   "app": ["target/debug/gallery", "--stdio"],
   "steps": [
-    {"call": "input", "params": {"action": "click", "target": {"key": "pages-tab-5"}}, "expect": {"/result/message": "Page(5)"}},
+    {"call": "input", "params": {"action": "click", "target": {"key": "pages-tab-5"}}, "expect": {"/result/messages/0": "Page(5)"}},
     {"call": "input", "params": {"action": "drag", "from": {"key": "dock-tab-notes"}, "to": {"point": {"x": 400, "y": 610}}}},
     {"call": "log", "expect": {"/result/2/message": "Dock(Undock(\"notes\"))"}},
     {"call": "set", "params": {"theme": {"builtin": "light"}}},

@@ -124,27 +124,47 @@ vec2 edge_distance(vec2 point, vec2 a, vec2 b, vec2 inside) {
     return vec2(raw * side / max(length(direction), 1e-6), side);
 }
 
-// One edge of a triangle: the coverage so far cut by it, or -1 when the point is on the other side of a cut diagonal.
-float edge_coverage(float coverage, vec2 point, vec2 a, vec2 b, vec2 inside, bool outlined) {
+// As in `scene/shader.wgsl`, which says why.
+float outline_coverage(vec2 point, vec2 a, vec2 b, float distance_in) {
+    vec2 direction = b - a;
+    float reach = length(direction);
+    float along = dot(point - a, direction) / max(reach, 1e-6);
+    if (distance_in < 0.0 && (along < -1.5 || along > reach + 1.5)) {
+        return 0.0;
+    }
+    return clamp(0.5 + distance_in, 0.0, 1.0);
+}
+
+float between_edges(float a, float b, float facing) {
+    float strip = max(a + b - 1.0, 0.0);
+    return mix(a * b, facing < 0.0 ? strip : min(a, b), abs(facing));
+}
+
+// One edge of a triangle: the coverage so far (x) cut by it, or -1 when the point is on the other side of a cut
+// diagonal, and the direction (yz) of the edge that cut the most.
+vec3 edge_coverage(vec3 so_far, vec2 point, vec2 a, vec2 b, vec2 inside, bool outlined) {
     vec2 d = edge_distance(point, a, b, inside);
     if (outlined) {
-        return min(coverage, clamp(0.5 + d.x, 0.0, 1.0));
+        vec2 along = normalize(b - a);
+        float share = outline_coverage(point, a, b, d.x);
+        float combined = between_edges(so_far.x, share, dot(so_far.yz, along));
+        return vec3(combined, share < so_far.x ? along : so_far.yz);
     }
     if (d.x < 0.0 || (d.x == 0.0 && d.y < 0.0)) {
-        return -1.0;
+        return vec3(-1.0, so_far.yz);
     }
-    return coverage;
+    return so_far;
 }
 
 float triangle_coverage(vec2 point, vec2 a, vec2 b, vec2 c, float outline) {
-    float coverage = edge_coverage(1.0, point, a, b, c, has_bit(outline, 1.0));
-    if (coverage >= 0.0) {
-        coverage = edge_coverage(coverage, point, b, c, a, has_bit(outline, 2.0));
+    vec3 so_far = edge_coverage(vec3(1.0, 0.0, 0.0), point, a, b, c, has_bit(outline, 1.0));
+    if (so_far.x >= 0.0) {
+        so_far = edge_coverage(so_far, point, b, c, a, has_bit(outline, 2.0));
     }
-    if (coverage >= 0.0) {
-        coverage = edge_coverage(coverage, point, c, a, b, has_bit(outline, 4.0));
+    if (so_far.x >= 0.0) {
+        so_far = edge_coverage(so_far, point, c, a, b, has_bit(outline, 4.0));
     }
-    return max(coverage, 0.0);
+    return max(so_far.x, 0.0);
 }
 
 #endif

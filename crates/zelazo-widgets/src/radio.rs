@@ -95,7 +95,7 @@ pub struct RadioGroup<'a> {
     options: Vec<String>,
     selected: Option<usize>,
     disabled: bool,
-    direction: FlexDirection,
+    horizontal: bool,
 }
 
 pub fn radio_group<'a>(
@@ -112,7 +112,7 @@ pub fn radio_group<'a>(
         options: options.into_iter().map(Into::into).collect(),
         selected,
         disabled: false,
-        direction: FlexDirection::Column,
+        horizontal: false,
     }
 }
 
@@ -123,10 +123,10 @@ impl RadioGroup<'_> {
         self
     }
 
-    /// The options side by side instead of one under another.
+    /// The options side by side instead of one under another; those that do not fit start a new line.
     #[must_use]
     pub fn horizontal(mut self) -> Self {
-        self.direction = FlexDirection::Row;
+        self.horizontal = true;
         self
     }
 
@@ -138,10 +138,10 @@ impl RadioGroup<'_> {
     /// Finishes the group; choosing option `i` sends `map(i)`.
     pub fn on_select<Msg: 'static>(self, map: impl Fn(usize) -> Msg + Send + Sync + 'static) -> Element<Msg> {
         let pick: Arc<dyn Fn(usize) -> Msg + Send + Sync> = Arc::new(map);
-        let gap = if self.direction == FlexDirection::Row {
-            self.cx.space(Space::Lg)
+        let (direction, gap) = if self.horizontal {
+            (self.cx.row_direction(), Space::Lg)
         } else {
-            self.cx.space(Space::Sm)
+            (FlexDirection::Column, Space::Sm)
         };
         let options = self.options.iter().enumerate().map(|(index, label)| {
             let pick = Arc::clone(&pick);
@@ -162,8 +162,9 @@ impl RadioGroup<'_> {
                 ..State::default()
             })
             .layout(LayoutStyle {
-                direction: self.direction,
-                gap,
+                direction,
+                wrap: self.horizontal,
+                gap: self.cx.space(gap),
                 align_items: Align::Start,
                 ..LayoutStyle::default()
             })

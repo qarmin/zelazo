@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use zelazo_app::{Key, Modifiers};
 use zelazo_example_file_table::{
     FileTable, Msg, Source, TABLE_KEY, loaded, run,
     scan::{scan, synthetic},
@@ -48,7 +49,7 @@ fn sorting_keeps_the_selection_on_the_same_file_and_a_double_click_opens_it() {
     );
     h.send(Msg::Table(TableInput::Select {
         row: 3,
-        modifiers: zelazo_app::Modifiers::NONE,
+        modifiers: Modifiers::NONE,
     }));
     let chosen = cell(&mut h, 3, "name").unwrap();
     h.send(Msg::Table(TableInput::Sort(1)));
@@ -164,4 +165,44 @@ fn every_column_sorts_by_its_value_then_by_path_both_ways() {
             assert_eq!(shown, expected, "column {column} {order:?}");
         }
     }
+}
+
+#[test]
+fn letters_go_to_a_file_in_the_table_and_to_a_folder_in_the_tree() {
+    let mut h = Harness::new(loaded(Source::Synthetic(1_000))).size(1000, 600);
+    h.click("files-row-0").unwrap();
+    let typed = |h: &mut Harness<FileTable>, letters: &str| {
+        for letter in letters.chars() {
+            h.key(Key::Char(letter)).unwrap();
+        }
+    };
+    typed(&mut h, "do");
+    let row = h.app().table.selected.unwrap();
+    assert!(cell(&mut h, row, "name").unwrap().starts_with("docs/"), "{row}");
+    h.click("folders-row-0").unwrap();
+    typed(&mut h, "sr");
+    assert_eq!(h.app().tree.selected.as_deref(), Some("src"));
+    h.assert_clean();
+}
+
+#[test]
+fn several_files_stay_selected_when_the_table_is_sorted_again() {
+    let mut h = Harness::new(loaded(Source::Synthetic(500))).size(820, 560);
+    let files = |h: &Harness<FileTable>| {
+        let app = h.app();
+        let mut files: Vec<usize> = app.table.chosen.rows().map(|row| app.order[row]).collect();
+        files.sort_unstable();
+        files
+    };
+    h.click("files-row-2").unwrap();
+    h.press_key(Key::Down, Modifiers::SHIFT).unwrap();
+    h.press_key(Key::Down, Modifiers::SHIFT).unwrap();
+    let chosen = files(&h);
+    assert_eq!(chosen.len(), 3);
+    assert!(h.app().status().ends_with(", 3 selected"), "{}", h.app().status());
+    for column in [1, 3, 3, 0] {
+        h.send(Msg::Table(TableInput::Sort(column)));
+        assert_eq!(files(&h), chosen);
+    }
+    h.assert_clean();
 }

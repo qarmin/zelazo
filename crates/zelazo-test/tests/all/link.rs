@@ -1,13 +1,16 @@
-use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
+use zelazo_app::{App, Element, Key, Modifiers, Space, TOOLTIP_DELAY_MS, Task, ViewCx};
 use zelazo_ir::{Cursor, Role};
 use zelazo_test::{Harness, KeyOutcome};
-use zelazo_widgets::{button, column, link};
+use zelazo_widgets::{button, column, hyperlink, link};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
     Open,
     Other,
+    Visit(String),
 }
+
+const HOME: &str = "https://example.org/?a=1&b=2";
 
 #[derive(Default)]
 struct About {
@@ -18,8 +21,10 @@ impl App for About {
     type Msg = Msg;
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
-        if msg == Msg::Open {
-            self.opened += 1;
+        match msg {
+            Msg::Open => self.opened += 1,
+            Msg::Other => {}
+            Msg::Visit(url) => return Task::open_url(url),
         }
         Task::none()
     }
@@ -32,6 +37,7 @@ impl App for About {
             [
                 button(cx, "other", "Other").on_press(Msg::Other),
                 link("licence", "MIT or Apache-2.0", Msg::Open),
+                hyperlink(cx, "home", "Home page", HOME, Msg::Visit),
             ],
         )
     }
@@ -53,5 +59,19 @@ fn a_link_is_pressed_by_the_pointer_and_by_the_keyboard_and_shows_a_hand() {
     let tree = h.tree().unwrap();
     assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
     let node = tree.nodes.iter().find(|node| node.key.as_str() == "licence").unwrap();
+    assert_eq!(node.role, Role::Link);
+}
+
+#[test]
+fn a_hyperlink_hands_its_address_to_the_application_and_shows_it_under_the_pointer() {
+    let mut h = Harness::new(About::default()).size(300, 200);
+    h.rect("home-tooltip").unwrap_err();
+    h.hover("home").unwrap();
+    h.advance(TOOLTIP_DELAY_MS);
+    h.rect("home-tooltip").unwrap();
+    assert_eq!(h.click("home").unwrap(), Some(Msg::Visit(HOME.to_owned())));
+    let tree = h.tree().unwrap();
+    assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+    let node = tree.nodes.iter().find(|node| node.key.as_str() == "home").unwrap();
     assert_eq!(node.role, Role::Link);
 }

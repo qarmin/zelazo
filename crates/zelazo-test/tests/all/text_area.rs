@@ -2,7 +2,7 @@
 //! lines with Up, Down and a click, and a long note scrolls with the caret.
 
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::{Dimension, Size};
+use zelazo_ir::{Dimension, Size, TextAlign};
 use zelazo_test::{Harness, KeyOutcome, Selector};
 use zelazo_widgets::{ElementExt, text_area};
 
@@ -99,4 +99,113 @@ fn a_long_note_scrolls_with_its_caret() {
     assert!(caret.bottom() <= area.bottom() + 0.5, "{caret:?} in {area:?}");
     assert!(caret.y >= area.y, "{caret:?} in {area:?}");
     h.assert_clean();
+}
+
+struct Verse {
+    text: String,
+    align: TextAlign,
+    vertical: TextAlign,
+}
+
+impl App for Verse {
+    type Msg = String;
+
+    fn update(&mut self, text: String) -> Task<String> {
+        self.text = text;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<String> {
+        let area = text_area(cx, "verse", "Verse", &self.text)
+            .placeholder("Nothing yet")
+            .align(self.align)
+            .vertical_align(self.vertical);
+        Element::container("page").child(area.build().on_input(|text| text).width(240.0).height(160.0))
+    }
+}
+
+#[test]
+fn an_aligned_area_has_its_caret_where_its_lines_are_and_a_press_finds_them() {
+    for (align, vertical) in [
+        (TextAlign::Center, TextAlign::Center),
+        (TextAlign::End, TextAlign::End),
+        (TextAlign::Start, TextAlign::Center),
+    ] {
+        let mut h = Harness::new(Verse {
+            text: String::new(),
+            align,
+            vertical,
+        })
+        .size(300, 200);
+        h.focus("verse").unwrap();
+        h.assert_clean();
+        h.type_text("verse", "one").unwrap();
+        h.key(Key::Enter).unwrap();
+        h.type_text("verse", "a longer line").unwrap();
+        let (area, text) = (h.rect("verse").unwrap(), h.rect("verse-text").unwrap());
+        let over = text.y - area.y;
+        let under = area.bottom() - text.bottom();
+        match vertical {
+            TextAlign::Center => assert!((over - under).abs() < 1.5, "{over} {under}"),
+            _ => assert!(over > under + 50.0, "{over} {under}"),
+        }
+        let caret = h.rect("verse-caret").unwrap();
+        assert!((caret.bottom() - text.bottom()).abs() < 1.0, "{caret:?} in {text:?}");
+        let ends = match align {
+            TextAlign::End => text.x + text.width,
+            _ => caret.x,
+        };
+        assert!((caret.x - ends).abs() < 2.0, "{caret:?} in {text:?}");
+        h.key(Key::Up).unwrap();
+        h.key(Key::Home).unwrap();
+        h.press_key(Key::Home, Modifiers::CTRL).unwrap();
+        let first = h.rect("verse-caret").unwrap();
+        h.click(Selector::Point(first.x + 1.0, first.y + 4.0)).unwrap();
+        h.type_text("verse", ">").unwrap();
+        assert_eq!(h.app().text, ">one\na longer line", "{align:?}");
+        h.press_key(Key::Char('a'), Modifiers::CTRL).unwrap();
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn a_selection_over_many_lines_is_a_few_boxes_that_cover_them_all() {
+    let lines = 40;
+    let text = vec!["a line"; lines].join("\n");
+    let mut h = Harness::new(Note {
+        text,
+        ..Note::default()
+    })
+    .size(300, 200);
+    h.focus("note").unwrap();
+    h.press_key(Key::Char('a'), Modifiers::CTRL).unwrap();
+    let marks: Vec<_> = (0..lines)
+        .filter_map(|line| h.rect(&*format!("note-selection-{line}")).ok())
+        .collect();
+    assert!(marks.len() <= 3, "{marks:?}");
+    let caret = h.rect("note-caret").unwrap();
+    let covered: f32 = marks.iter().map(|mark| mark.height).sum();
+    assert!((covered - lines as f32 * caret.height).abs() < 1.0, "{marks:?}");
+    let text = h.rect("note-text").unwrap();
+    assert!((marks[0].y - text.y).abs() < 1.0, "{marks:?} from {text:?}");
+    h.assert_clean();
+}
+
+#[test]
+fn a_letter_in_a_long_note_paints_only_its_line_again() {
+    let text = "short line\n".repeat(30);
+    let mut h = Harness::new(Note { text, submitted: false }).size(300, 200);
+    h.frame().unwrap();
+    h.press_down((20.0, 50.0)).unwrap();
+    h.release((20.0, 50.0)).unwrap();
+    h.frame().unwrap();
+    h.take_damage().unwrap();
+    h.type_text("note", "x").unwrap();
+    let (_, regions) = h.take_damage().unwrap();
+    let line = h.rect("note-caret").unwrap().height;
+    let painted: f32 = regions.iter().map(|region| region.height).sum();
+    assert!(
+        painted > 0.0 && painted < 2.5 * line,
+        "{painted} of a box 100 high, a line is {line}: {regions:?}"
+    );
 }

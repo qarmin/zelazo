@@ -21,6 +21,7 @@ const ITEMS: [&[&str]; 3] = [
 pub enum Msg {
     Over { col: usize, row: usize, x: f32, y: f32 },
     Drop { col: usize, row: usize, x: f32, y: f32 },
+    Cancel,
 }
 
 pub struct State {
@@ -54,6 +55,7 @@ impl State {
     pub fn update(&mut self, msg: Msg) {
         match msg {
             Msg::Over { col, row, x, y } => self.target = Some(self.landing(col, row, x, y)),
+            Msg::Cancel => self.target = None,
             Msg::Drop { col, row, x, y } => {
                 self.target = None;
                 let (to_col, mut to_row) = self.landing(col, row, x, y);
@@ -75,6 +77,10 @@ impl State {
     }
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let gap = cx.space(Space::Xs);
+        // One place more than the items, for the line that says where the dragged one would land.
+        let places = 1 + self.columns.iter().map(Vec::len).max().unwrap_or(0);
+        let height = MIN_HEIGHT.max(places as f32 * (ROW_HEIGHT + gap));
         let columns = self.columns.iter().enumerate().map(|(col, items)| {
             let cells = items.iter().enumerate().map(|(row, item)| {
                 let border = if self.target == Some((col, row)) {
@@ -102,13 +108,15 @@ impl State {
                         x: drop.x,
                         y: drop.y,
                     })
+                    .on_drag_cancel(Msg::Cancel)
+                    .keeps_focus()
                     .child(label(&format!("dd-text-{col}-{row}"), item.clone()))
             });
             let end = (self.target == Some((col, items.len()))).then(|| muted(&format!("dd-end-{col}"), "insert here"));
             column(cx, &format!("dd-column-{col}"), Space::Xs, cells.chain(end)).layout(LayoutStyle {
                 direction: FlexDirection::Column,
-                gap: cx.space(Space::Xs),
-                ..sized(COLUMN_WIDTH, MIN_HEIGHT)
+                gap,
+                ..sized(COLUMN_WIDTH, height)
             })
         });
         column(

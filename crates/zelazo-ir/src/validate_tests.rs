@@ -187,6 +187,28 @@ fn opacity_over_a_hundred_and_a_gradient_without_a_real_angle_are_reported() {
     let root = Node::container("root").child(faded).child(shaded);
     assert_eq!(codes(root), [Code::OutOfRange, Code::NonFiniteNumber]);
 }
+
+/// The check of `tree` with what a layout knows: the pre-order and every node's parent in it.
+fn check_changed(tree: &Node, changes: &TreeChanges) -> Diagnostics {
+    let sources = tree.preorder(0);
+    let mut parents = vec![None; sources.len()];
+    let mut order = 0;
+    let mut open: Vec<usize> = Vec::new();
+    tree.visit_indexed(|_, idx| {
+        open.truncate(idx.len());
+        if let Some(slot) = parents.get_mut(order) {
+            *slot = open.last().copied();
+        }
+        open.push(order);
+        order += 1;
+    });
+    validate_changed(
+        &sources,
+        |index| parents.get(index).copied().flatten(),
+        changes.marks(sources.len()),
+    )
+}
+
 #[test]
 fn checking_only_what_changed_finds_what_the_whole_check_finds() {
     let page = |label: &str, key: &str, opacity: u8| {
@@ -197,30 +219,10 @@ fn checking_only_what_changed_finds_what_the_whole_check_finds() {
             Node::container("box").with_children([Node::text(key, "text"), faded]),
         ])
     };
-    // What a layout knows: the pre-order and every node's parent in it.
-    let changed = |tree: &Node, changes: &TreeChanges| {
-        let sources = tree.preorder(0);
-        let mut parents = vec![None; sources.len()];
-        let mut order = 0;
-        let mut open: Vec<usize> = Vec::new();
-        tree.visit_indexed(|_, idx| {
-            open.truncate(idx.len());
-            if let Some(slot) = parents.get_mut(order) {
-                *slot = open.last().copied();
-            }
-            open.push(order);
-            order += 1;
-        });
-        validate_changed(
-            &sources,
-            |index| parents.get(index).copied().flatten(),
-            changes.marks(sources.len()),
-        )
-    };
     let clean = page("Save", "plain", 100);
     assert!(validate_tree(&clean).is_empty());
     let unchanged = TreeChanges::between(&clean, &page("Save", "plain", 100));
-    assert!(changed(&clean, &unchanged).is_empty());
+    assert!(check_changed(&clean, &unchanged).is_empty());
     // A name that came from a text two levels down, a key and a number: each wrong in its own frame, then all.
     let broken = [
         page(" ", "plain", 100),
@@ -232,6 +234,63 @@ fn checking_only_what_changed_finds_what_the_whole_check_finds() {
         let whole = validate_tree(&tree);
         assert!(!whole.is_empty());
         let changes = TreeChanges::between(&clean, &tree);
-        assert_eq!(changed(&tree, &changes), whole);
+        assert_eq!(check_changed(&tree, &changes), whole);
     }
+}
+
+#[test]
+fn limits_have_finite_ends_in_order_or_none() {
+    let slider = |min, max| {
+        Node::new("s", Role::Slider).named("S").state(State {
+            value: Some(Value::Number(1.0)),
+            extent: Some(Box::new(crate::Extent::Number(crate::Limits { min, max, step: None }))),
+            ..State::default()
+        })
+    };
+    assert_eq!(codes(slider(Some(0.0), None)), []);
+    assert_eq!(codes(slider(Some(0.0), Some(f64::INFINITY))), [Code::NonFiniteNumber]);
+    assert_eq!(codes(slider(Some(2.0), Some(0.0))), [Code::OutOfRange]);
+    let open = crate::Limits::new(f64::NEG_INFINITY, 5.0, 0.0);
+    assert_eq!((open.min, open.max, open.step), (None, Some(5.0), None));
+}
+
+#[test]
+fn an_item_away_from_what_holds_such_items_is_reported() {
+    let item = |role| Node::new("item", role).named("Item");
+    let inside = |holder, role| {
+        let between = Node::container("between").child(item(role));
+        codes(Node::container("root").child(Node::new("holder", holder).child(between)))
+    };
+    let pairs = [
+        (Role::List, Role::ListItem),
+        (Role::TabList, Role::Tab),
+        (Role::Menu, Role::MenuItem),
+        (Role::MenuBar, Role::MenuItem),
+        (Role::Tree, Role::TreeItem),
+        (Role::Table, Role::Row),
+    ];
+    for (holder, role) in pairs {
+        assert_eq!(inside(holder, role), [], "{role:?} in {holder:?}");
+        assert_eq!(inside(Role::Group, role), [Code::RoleOutOfPlace], "{role:?}");
+    }
+    assert_eq!(inside(Role::Table, Role::Cell), [Code::RoleOutOfPlace], "no row");
+    assert_eq!(
+        codes(item(Role::ListItem)),
+        [Code::RoleOutOfPlace],
+        "nothing above the root"
+    );
+}
+
+#[test]
+fn an_item_is_reported_when_only_what_held_it_changed() {
+    let page = |holder| {
+        let items = ["a", "b"].map(|key| Node::new(key, Role::ListItem).child(Node::text(format!("{key}-text"), key)));
+        let holder = Node::new("holder", holder).child(Node::container("rows").with_children(items));
+        Node::container("root").child(holder)
+    };
+    let (clean, broken) = (page(Role::List), page(Role::Group));
+    assert!(validate_tree(&clean).is_empty());
+    let whole = validate_tree(&broken);
+    assert_eq!(whole.iter().count(), 2);
+    assert_eq!(check_changed(&broken, &TreeChanges::between(&clean, &broken)), whole);
 }

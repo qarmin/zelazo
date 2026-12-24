@@ -1,8 +1,8 @@
-//! The scroll bars of a scene: where their thumbs go in the list and what the theme makes them look like.
+//! What goes over a node's subtree, its scroll bars and the focus ring of a node that clips: where they go in the list, and what the theme makes the bars look like.
 
 use std::{collections::HashMap, sync::Arc};
 
-use zelazo_ir::{Token, tokens::color};
+use zelazo_ir::{Interaction, Token, tokens::color};
 use zelazo_layout::{Axis, Layout, NodeLayout, ScrollBarLook};
 use zelazo_theme::{Color, Theme};
 
@@ -12,13 +12,27 @@ use crate::{
     turn::Turn,
 };
 
-/// A scroll bar goes over everything its node's subtree paints on the same layer: after the last command of the
-/// subtree seen so far. A popup in the subtree paints later anyway, above the bar.
-pub(super) fn note_scroll_bars(
+/// The focus ring of a node that clips its content.
+pub(crate) struct Ring {
+    pub index: usize,
+    pub commands: Vec<Arc<Command>>,
+}
+
+/// In the order they are painted where they go to the same place: a ring under every scroll bar.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum OverlayKind {
+    Ring,
+    Bars,
+}
+
+/// An overlay goes over everything its node's subtree paints on the same layer: after the last command of the
+/// subtree seen so far. A popup in the subtree paints later anyway, above it.
+pub(super) fn note_overlays(
     layout: &Layout,
     placed: &NodeLayout,
     end: usize,
-    bars_after: &mut HashMap<usize, usize>,
+    rings: &[Ring],
+    overlays_after: &mut HashMap<usize, usize>,
 ) {
     let mut at = Some(placed.index);
     while let Some(index) = at {
@@ -28,8 +42,8 @@ pub(super) fn note_scroll_bars(
         if (node.layer, node.lift) != (placed.layer, placed.lift) {
             break;
         }
-        if node.shows_scroll_bar() {
-            bars_after.insert(index, end);
+        if node.shows_scroll_bar() || rings.iter().any(|ring| ring.index == index) {
+            overlays_after.insert(index, end);
         }
         at = node.parent;
     }
@@ -39,7 +53,7 @@ pub(super) fn note_scroll_bars(
 pub const SCROLL_BAR_COLOR: &str = "color.scroll_bar";
 pub const SCROLL_BAR_THICKNESS: &str = "space.scroll_bar";
 pub const SCROLL_BAR_MARGIN: &str = "space.scroll_bar_margin";
-/// Optional: the thumb's color while the pointer is not over the node (or anything inside it); fully transparent hides it.
+/// Optional: the thumb's color while the pointer is not over the node (its bar or anything inside it); fully transparent hides it.
 pub const SCROLL_BAR_IDLE_COLOR: &str = "color.scroll_bar_idle";
 /// Optional: the thumb's thickness while the pointer is over the node (a bar that widens when approached).
 pub const SCROLL_BAR_HOVER_THICKNESS: &str = "space.scroll_bar_hover";
@@ -86,8 +100,7 @@ pub(crate) fn bar_look(theme: &Theme) -> BarLook {
     }
 }
 
-/// The thumbs of a node's scroll bars, the vertical one first.
-/// The thumbs of a node's scroll bars; in a turned subtree (`turn`) they turn with it.
+/// The thumbs of a node's scroll bars, the vertical one first; in a turned subtree (`turn`) they turn with it.
 pub(crate) fn scroll_bar_commands<'a>(
     node: &'a NodeLayout,
     look: BarLook,
@@ -130,10 +143,16 @@ pub(crate) fn scroll_bar_commands<'a>(
     })
 }
 
-/// The nodes that hold the pointer: the hovered node and everything above it.
-pub(crate) fn hover_chain(layout: &Layout, hover: Option<&zelazo_ir::NodeKey>) -> std::collections::HashSet<usize> {
+/// Whether the bars of a theme look different while the pointer is over their node.
+pub fn scroll_bars_follow_pointer(theme: &Theme) -> bool {
+    let look = bar_look(theme);
+    look.idle.is_some() || look.hover_thickness.is_some()
+}
+
+/// The nodes that hold the pointer: the node it scrolls or hovers and everything above it.
+pub(crate) fn hover_chain(layout: &Layout, interaction: &Interaction) -> std::collections::HashSet<usize> {
     let mut chain = std::collections::HashSet::new();
-    let Some(hover) = hover else {
+    let Some(hover) = interaction.scroller.as_ref().or(interaction.hover.as_ref()) else {
         return chain;
     };
     let mut at = layout.nodes().iter().position(|node| &node.key == hover);
@@ -144,24 +163,36 @@ pub(crate) fn hover_chain(layout: &Layout, hover: Option<&zelazo_ir::NodeKey>) -
     chain
 }
 
-pub(super) fn add_scroll_bars(
+pub(super) fn add_overlays(
     layout: &Layout,
     theme: &Theme,
-    hover: Option<&zelazo_ir::NodeKey>,
-    (bars_after, fades): (&HashMap<usize, usize>, &[Fade]),
+    interaction: &Interaction,
+    (overlays_after, rings, fades): (&HashMap<usize, usize>, &[Ring], &[Fade]),
     commands: &mut Vec<Arc<Command>>,
 ) {
     let look = bar_look(theme);
-    let chain = hover_chain(layout, hover);
-    let mut places: Vec<(usize, usize)> = bars_after.iter().map(|(index, end)| (*end, *index)).collect();
+    let chain = hover_chain(layout, interaction);
+    let mut places: Vec<(usize, OverlayKind, usize)> = overlays_after
+        .iter()
+        .flat_map(|(&index, &end)| [(end, OverlayKind::Ring, index), (end, OverlayKind::Bars, index)])
+        .collect();
     places.sort_unstable_by(|a, b| b.cmp(a));
-    for (end, index) in places {
+    for (end, kind, index) in places {
         let Some(node) = layout.nodes().get(index).filter(|node| node.visible) else {
             continue;
         };
-        let turn = fades.get(index).and_then(|fade| fade.turn.as_ref());
-        let bars: Vec<Arc<Command>> = scroll_bar_commands(node, look, turn, chain.contains(&index)).collect();
+        let over: Vec<Arc<Command>> = match kind {
+            OverlayKind::Ring => rings
+                .iter()
+                .filter(|ring| ring.index == index)
+                .flat_map(|ring| ring.commands.iter().cloned())
+                .collect(),
+            OverlayKind::Bars => {
+                let turn = fades.get(index).and_then(|fade| fade.turn.as_ref());
+                scroll_bar_commands(node, look, turn, chain.contains(&index)).collect()
+            }
+        };
         let at = end.min(commands.len());
-        commands.splice(at..at, bars);
+        commands.splice(at..at, over);
     }
 }

@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use zelazo_app::Element;
+use zelazo_behavior::line_width;
 use zelazo_ir::{
     Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, Style,
     tokens::{color, typography},
@@ -11,22 +12,24 @@ use zelazo_ir::{
 
 use super::{
     CARET_WIDTH, CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, COMPOSITION_LINE, CodeEditor,
-    columns::{Columns, column_x, expand_tabs, place, spans},
+    columns::{Columns, expand_tabs, place, row_width},
+    selected::Shown,
     wrap::Rows,
 };
 use crate::{rows::RowBlock, style::token};
 
 /// The line under the segment an input method converts now, thicker than the one under the rest (egui's widths).
 const ACTIVE_SEGMENT_LINE: f32 = 2.0;
+/// Percent: the marks of found places, faint enough for the text on them in every theme.
+const MATCH_OPACITY: u8 = 35;
 
 impl CodeEditor<'_> {
     /// The texts a line shows, `(row, text, left, width)`, and how many chars it has.
     fn line_texts(&self, text: &str, offsets: Option<&Columns>) -> (usize, Vec<(usize, String, f32, f32)>) {
-        let width = |offsets: &[f32]| offsets.last().copied().unwrap_or(0.0);
         match offsets {
             Some(Columns::Long(long)) => (
                 long.chars,
-                vec![(0, long.text.clone(), long.left(), width(&long.offsets))],
+                vec![(0, long.text.clone(), long.left(), line_width(&long.offsets))],
             ),
             Some(Columns::Wrapped(wrapped)) => (
                 wrapped.rows.last().map_or(0, |row| row.chars.end),
@@ -36,7 +39,7 @@ impl CodeEditor<'_> {
                     .enumerate()
                     .filter_map(|(index, row)| {
                         let (text, offsets) = row.shaped.as_ref()?;
-                        Some((index, text.clone(), 0.0, width(offsets)))
+                        Some((index, text.clone(), 0.0, line_width(offsets)))
                     })
                     .collect(),
             ),
@@ -44,7 +47,12 @@ impl CodeEditor<'_> {
                 let columns = text.chars().count();
                 (
                     columns,
-                    vec![(0, expand_tabs(text, self.tab_width).0, 0.0, column_x(offsets, columns))],
+                    vec![(
+                        0,
+                        expand_tabs(text, self.tab_width).0,
+                        0.0,
+                        row_width(offsets, 0, columns),
+                    )],
                 )
             }
         }
@@ -54,12 +62,19 @@ impl CodeEditor<'_> {
         &self,
         block: &RowBlock,
         rows: &Rows,
-        line: usize,
-        text: &str,
+        (line, text): (usize, &str),
         offsets: Option<&Columns>,
+        popup: &mut Option<Element<Msg>>,
     ) -> Element<Msg> {
         let (columns, texts) = self.line_texts(text, offsets);
-        let mut children = self.selection_boxes(line, columns, offsets);
+        let shown = Shown {
+            text,
+            chars: columns,
+            columns: offsets,
+        };
+        let mut children = self.match_boxes(line, shown);
+        children.extend(self.selection_boxes(line, shown));
+        let colored = self.colored(line, text, offsets);
         for (row, text, left, width) in texts.into_iter().filter(|text| !text.1.is_empty()) {
             let key = match row {
                 0 => format!("{}-line-{line}", self.key),
@@ -73,10 +88,13 @@ impl CodeEditor<'_> {
                         width.ceil() + 4.0,
                         None,
                     ))
-                    .style(Style {
-                        typography: Some(token(self.typography)),
-                        ..Style::default()
-                    }),
+                    .style(colored.style(
+                        row,
+                        Style {
+                            typography: Some(token(self.typography)),
+                            ..Style::default()
+                        },
+                    )),
             );
         }
         if self.caret.line == line {
@@ -89,7 +107,7 @@ impl CodeEditor<'_> {
                     lines.push(("composition-active", active, ACTIVE_SEGMENT_LINE));
                 }
                 for (name, range, thickness) in lines {
-                    let parts = spans(offsets, range, columns);
+                    let parts = self.covered(shown, range);
                     children.extend(parts.into_iter().enumerate().map(|(part, (row, left, right))| {
                         Element::new(numbered(format!("{}-{name}", self.key), part), Role::Group)
                             .layout(absolute(
@@ -111,7 +129,8 @@ impl CodeEditor<'_> {
                         CARET_WIDTH,
                         Some(CODE_ROW_HEIGHT),
                     ))
-                    .style(filled(color::ON_SURFACE)),
+                    .style(filled(color::ON_SURFACE))
+                    .with_children(popup.take()),
             );
         }
         if self.gutter {
@@ -155,13 +174,34 @@ impl CodeEditor<'_> {
             )
     }
 
+    /// A faint box behind each match that has a part on this line; the selection is drawn over the one it is on.
+    fn match_boxes<Msg: Clone + 'static>(&self, line: usize, shown: Shown<'_>) -> Vec<Element<Msg>> {
+        if self.matches.is_empty() {
+            return Vec::new();
+        }
+        let Range { start, end } = self.editor.buffer().line_range(line);
+        let first = self.matches.partition_point(|range| range.end <= start);
+        let here = self.matches.iter().enumerate().skip(first);
+        here.take_while(|(_, range)| range.start < end)
+            .flat_map(|(index, range)| {
+                let part = (range.start.max(start) - start, range.end.min(end) - start);
+                let parts = self.covered(shown, part).into_iter().enumerate();
+                parts.map(move |(part, (row, left, right))| {
+                    Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
+                        .layout(absolute(
+                            self.text_left() + left,
+                            row_top(row),
+                            right - left,
+                            Some(CODE_ROW_HEIGHT),
+                        ))
+                        .style(faint(color::WARNING))
+                })
+            })
+            .collect()
+    }
+
     /// One filled box per selection part on this line; a selected line break is drawn as one extra column.
-    fn selection_boxes<Msg: Clone + 'static>(
-        &self,
-        line: usize,
-        columns: usize,
-        offsets: Option<&Columns>,
-    ) -> Vec<Element<Msg>> {
+    fn selection_boxes<Msg: Clone + 'static>(&self, line: usize, shown: Shown<'_>) -> Vec<Element<Msg>> {
         let mut ranged = self.editor.selections().iter().filter(|s| !s.is_caret()).peekable();
         if ranged.peek().is_none() {
             return Vec::new();
@@ -175,9 +215,9 @@ impl CodeEditor<'_> {
                 let from = selection.start().max(start);
                 let to = selection.end().min(end + usize::from(has_break));
                 (from < to).then(|| {
-                    let (first, last) = (from - start, (to - start).min(columns));
-                    let break_width = if to - start > columns { CODE_CHAR_WIDTH } else { 0.0 };
-                    let mut parts = spans(offsets, (first, last), columns);
+                    let (first, last) = (from - start, (to - start).min(shown.chars));
+                    let break_width = if to - start > shown.chars { CODE_CHAR_WIDTH } else { 0.0 };
+                    let mut parts = self.covered(shown, (first, last));
                     if let Some(part) = parts.last_mut() {
                         part.2 += break_width;
                     }
@@ -234,6 +274,12 @@ fn filled(color: &'static str) -> Style {
         fill: Some(token(color)),
         ..Style::default()
     }
+}
+
+fn faint(color: &'static str) -> Style {
+    let mut style = filled(color);
+    style.effects.opacity = Some(MATCH_OPACITY);
+    style
 }
 
 fn mono(foreground: Option<&'static str>) -> Style {

@@ -19,7 +19,6 @@ impl App for Controls {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<&'static str> {
-        let options = ["Small", "Large"].map(String::from);
         let state = DropdownState {
             selected: Some(0),
             disabled: self.disabled,
@@ -38,7 +37,7 @@ impl App for Controls {
             "page",
             Space::Md,
             [
-                dropdown(cx, "size", "Size", &options, state, 160.0, |_| "dropdown"),
+                dropdown(cx, "size", "Size", &["Small", "Large"], &state, 160.0, |_| "dropdown"),
                 tabs(cx, "tabs", ["A", "B"], 0)
                     .disabled(self.disabled)
                     .on_select(Element::container("body"), |_| "tabs"),

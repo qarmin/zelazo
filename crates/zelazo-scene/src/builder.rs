@@ -3,8 +3,8 @@ use std::{borrow::Cow, collections::HashMap, sync::Arc};
 use rustc_hash::FxHashMap;
 pub use zelazo_ir::BORDER_WIDTH;
 use zelazo_ir::{
-    BorderOpening, Code, Diagnostic, Diagnostics, FocusRing, Interaction, Node, NodeKey, NodePath, Primitive, Shown,
-    Style, TextContent, Token, tokens::color,
+    BorderOpening, Code, Diagnostic, Diagnostics, FocusRing, Interaction, Node, NodeKey, NodePath, Overflow, Primitive,
+    Shown, Style, Token, tokens::color,
 };
 use zelazo_layout::{Layout, NodeLayout, Rect};
 use zelazo_theme::{Color, Motion, ResolvedStyle, Theme};
@@ -14,19 +14,25 @@ use crate::{
     inherit::{TextStyle, inherited_text_styles},
     ink::{NoInk, TextInk},
     list::DisplayList,
-    op::{Command, Op, Part, Turning, polyline_bounds},
+    op::{Command, Op, Part, polyline_bounds},
     text_op::Defaults,
 };
 
 mod bars;
+mod content;
 mod outline;
 mod states;
 
-pub use bars::{SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look};
-use bars::{add_scroll_bars, note_scroll_bars};
-pub(crate) use bars::{bar_look, hover_chain, scroll_bar_commands};
+pub(crate) use bars::{OverlayKind, Ring, bar_look, hover_chain, scroll_bar_commands};
+pub use bars::{
+    SCROLL_BAR_COLOR, SCROLL_BAR_IDLE_COLOR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, scroll_bar_look,
+    scroll_bars_follow_pointer,
+};
+use bars::{add_overlays, note_overlays};
+use content::content_op;
+pub(crate) use content::{default_token, text_of};
 use outline::{along_sides, open_at_top, radii_of, rounded_outline};
-use states::{owner, with_interaction};
+use states::{boxed_target, owner, with_interaction};
 
 pub const FOCUS_RING_WIDTH: f32 = 2.0;
 
@@ -82,7 +88,7 @@ pub fn build_scene_inked(
     let none = Fade::default();
     let mut commands = Vec::with_capacity(sources.len());
     let mut motions = HashMap::new();
-    let mut bars_after: HashMap<usize, usize> = HashMap::new();
+    let mut overlays_after: HashMap<usize, usize> = HashMap::new();
     let mut painter = Painter::new((theme, ink), interaction, &sources, layout.nodes());
     for placed in layout.paint_order() {
         if let (Some(source), Some(text_style)) = (sources.get(placed.index), text_styles.get(placed.index)) {
@@ -92,14 +98,14 @@ pub fn build_scene_inked(
             if motion != Motion::None {
                 motions.insert(placed.key.clone(), motion);
             }
-            note_scroll_bars(layout, placed, commands.len(), &mut bars_after);
+            note_overlays(layout, placed, commands.len(), &painter.rings, &mut overlays_after);
         }
     }
-    add_scroll_bars(
+    add_overlays(
         layout,
         theme,
-        interaction.hover.as_ref(),
-        (&bars_after, &inherited),
+        interaction,
+        (&overlays_after, &painter.rings, &inherited),
         &mut commands,
     );
     let commands = crate::turn::group_turned(commands, inherited.iter().any(|fade| fade.turn.is_some()));
@@ -140,16 +146,23 @@ impl Resolver<'_> {
     }
 }
 
-/// Only nodes that draw text resolve the inherited tokens, so a bad token of an ancestor is reported where it takes effect.
+/// Only nodes that draw text or a mask resolve the inherited tokens, so a bad token of an ancestor is reported where it takes effect.
 /// A text in a state names the default color, so that it can take that color's state variant.
 fn effective_style<'s>(source: &'s Node, text_style: &TextStyle) -> Cow<'s, Style> {
-    match source.kind {
+    let foreground = || {
+        text_style
+            .foreground
+            .clone()
+            .or_else(|| (text_style.disabled || text_style.selected).then(|| Token::new(color::ON_SURFACE)))
+    };
+    match &source.kind {
         Primitive::Text(_) => Cow::Owned(Style {
-            foreground: text_style
-                .foreground
-                .clone()
-                .or_else(|| (text_style.disabled || text_style.selected).then(|| Token::new(color::ON_SURFACE))),
+            foreground: foreground(),
             typography: text_style.typography.clone(),
+            ..source.style.clone()
+        }),
+        Primitive::Image(picture) if picture.is_mask() => Cow::Owned(Style {
+            foreground: foreground(),
             ..source.style.clone()
         }),
         _ => Cow::Borrowed(&source.style),
@@ -166,6 +179,8 @@ pub(crate) struct Painter<'a> {
     /// The whole tree, indexed like the layout: a part of a control looks up to the node it belongs to.
     sources: &'a [&'a Node],
     nodes: &'a [NodeLayout],
+    /// The focus rings of the painted nodes that clip their content: they go over what the subtree paints.
+    pub(crate) rings: Vec<Ring>,
 }
 
 impl<'a> Painter<'a> {
@@ -185,11 +200,12 @@ impl<'a> Painter<'a> {
             interaction,
             sources,
             nodes,
+            rings: Vec::new(),
         }
     }
 
     /// Adds the node's commands, their colors faded and their places moved by what reaches the node from above, and
-    /// returns the node's own motion.
+    /// returns the node's own motion. The focus ring of a node that clips its content goes to `rings` instead.
     pub(crate) fn paint(
         &mut self,
         source: &Node,
@@ -199,8 +215,28 @@ impl<'a> Painter<'a> {
         commands: &mut Vec<Arc<Command>>,
         found: &mut Diagnostics,
     ) -> Motion {
-        paint_node(source, text_style, placed, fade, self, commands, found)
+        let start = commands.len();
+        let motion = paint_node(source, text_style, placed, fade, self, commands, found);
+        if clips(source) {
+            let ring: Vec<Arc<Command>> = commands
+                .extract_if(start.., |command| {
+                    matches!(command.part, Part::Focus | Part::FocusInner)
+                })
+                .collect();
+            if !ring.is_empty() {
+                self.rings.push(Ring {
+                    index: placed.index,
+                    commands: ring,
+                });
+            }
+        }
+        motion
     }
+}
+
+/// Its content may reach to its very edge, so a ring under the content would be half covered.
+fn clips(source: &Node) -> bool {
+    source.layout.overflow_x != Overflow::Visible || source.layout.overflow_y != Overflow::Visible
 }
 
 /// The box and corners of the first child of `placed`: what a `FocusRing::Mark` runs round.
@@ -236,6 +272,7 @@ fn paint_node(
         interaction,
         sources,
         nodes,
+        ..
     } = painter;
     let resolver = match &text_style.theme {
         None => resolver,
@@ -260,9 +297,10 @@ fn paint_node(
     if placed.visible_rect().is_none() {
         return Motion::None;
     }
-    let own = (source, &placed.key);
+    let target = boxed_target(source, placed, nodes, interaction);
+    let own = (source, &placed.key, target);
     let state_of = if source.style.effects.part {
-        owner(placed, sources, nodes).unwrap_or(own)
+        owner(placed, sources, nodes).map_or(own, |(source, key)| (source, key, None))
     } else {
         own
     };
@@ -393,7 +431,11 @@ fn paint_node(
     }
     let ring_kind = source.style.effects.focus_ring.unwrap_or_default();
     let ring = ring_kind != FocusRing::Hidden;
-    let focused = interaction.focus_visible && interaction.focus.as_ref() == Some(&placed.key);
+    let focused = interaction.focus_visible
+        && interaction
+            .focus
+            .as_ref()
+            .is_some_and(|focus| *focus == placed.key || Some(focus) == target);
     if ring && theme.focus_ring.width > 0.0 && (focused || source.style.effects.shown == Some(Shown::Focused)) {
         let look = theme.focus_ring;
         let (target, target_radii) = match ring_kind {
@@ -457,100 +499,4 @@ fn paint_node(
         push(Part::Content, op);
     }
     style.motion
-}
-
-fn content_op(
-    source: &Node,
-    (rect, radii): (Rect, crate::Radii),
-    style: &zelazo_theme::ResolvedStyle,
-    defaults: &Defaults<'_>,
-    found: &mut Diagnostics,
-    (placed, direction): (&NodeLayout, Option<zelazo_ir::WritingDirection>),
-) -> Option<Op> {
-    let theme = defaults.theme;
-    match &source.kind {
-        Primitive::Text(content) => {
-            crate::text_op::text_op(source, content, rect, (style, defaults), (placed, found, direction))
-        }
-        Primitive::Image(picture) => Some(Op::Image {
-            rect,
-            source: picture.clone(),
-            fit: source.style.effects.fit.unwrap_or_default(),
-            tint: style.foreground.unwrap_or_else(Color::white),
-            sampling: source.style.effects.sampling.unwrap_or_default(),
-        }),
-        Primitive::Video(stream) => Some(Op::Video {
-            rect,
-            source: stream.clone(),
-            fit: source.style.effects.fit.unwrap_or_default(),
-            tint: Color::white(),
-            sampling: source.style.effects.sampling.unwrap_or_default(),
-        }),
-        // Width 0 is a shape drawn only by its fill.
-        Primitive::Polyline(line) if line.width <= 0.0 => None,
-        Primitive::Polyline(line) => {
-            let color = style
-                .foreground
-                .or_else(|| default_token(defaults.foreground(), placed, found))?;
-            let points = line.placed([rect.x, rect.y], [rect.width, rect.height]);
-            Some(Op::Polyline {
-                rect: polyline_bounds(&points, line.width),
-                points,
-                width: line.width,
-                closed: line.closed,
-                breaks: line.breaks.clone(),
-                cap: line.cap,
-                dash: line.dash,
-                color,
-                turning: line.spin.map(|spin| Turning {
-                    center: [rect.x + rect.width / 2.0, rect.y + rect.height / 2.0],
-                    width: rect.width,
-                    spin,
-                }),
-            })
-        }
-        Primitive::Gradient(gradient) => {
-            let tokens = std::iter::once(&gradient.from)
-                .chain(&gradient.via)
-                .chain([&gradient.to]);
-            let stops = tokens
-                .map(|token| default_token(theme.color(token), placed, found))
-                .collect::<Option<Vec<_>>>()?;
-            Some(Op::Gradient {
-                rect,
-                radii,
-                stops,
-                angle: gradient.angle_degrees(),
-                shape: gradient.shape,
-            })
-        }
-        Primitive::Canvas(source) => Some(Op::Canvas {
-            rect,
-            source: source.clone(),
-            tint: Color::white(),
-        }),
-        _ => None,
-    }
-}
-
-pub(crate) fn default_token<T>(
-    result: Result<T, Diagnostic>,
-    placed: &NodeLayout,
-    found: &mut Diagnostics,
-) -> Option<T> {
-    match result {
-        Ok(value) => Some(value),
-        Err(problem) => {
-            found.push(problem.at(&placed.path));
-            None
-        }
-    }
-}
-
-/// A message id stands in for its text until translations are resolved.
-pub(crate) fn text_of(content: &TextContent) -> Option<&str> {
-    match content {
-        TextContent::Literal(text) | TextContent::Message(text) => Some(text),
-        _ => None,
-    }
 }

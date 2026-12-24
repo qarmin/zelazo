@@ -1,14 +1,10 @@
 use zelazo_app::{AnyMsg, EventData, Key, Modifiers};
 use zelazo_behavior::{Direction, TextField, next_focus};
 use zelazo_ir::{Display, EventKind, Layer, Node, NodeKey, Role, Value};
-use zelazo_layout::Point;
 
 use crate::{
-    HarnessError,
-    harness::HarnessCore,
-    list_keys::list_role,
-    selector::Selector,
-    undo::{EditKind, Snapshot},
+    HarnessError, cause::Reason, clipboard::ClipboardKey, harness::HarnessCore, list_keys::list_role,
+    primary::is_secret, selector::Selector, undo::EditKind,
 };
 
 /// What a key press did, so a test can assert on it instead of guessing.
@@ -53,14 +49,37 @@ impl HarnessCore {
         self.type_into(&key, text)
     }
 
+    /// Gives a node its value outright, as a screen reader does: a number to a slider, a number box or a spin box
+    /// (`Element::on_set_value`), a text to a text field in place of the one it holds.
+    pub fn set_value(&mut self, selector: impl Into<Selector>, value: impl Into<Value>) -> Result<(), HarnessError> {
+        let key = self.resolve(selector)?;
+        self.runtime.sync_view();
+        self.dirty.add(Reason::Keyboard);
+        match value.into() {
+            Value::Number(number) => self.dispatch(&key, &EventData::SetValue(number)).map(drop),
+            Value::Text(text) => {
+                self.runtime.focus(&key)?;
+                self.edit_text(&key, EditKind::Other, |field| {
+                    field.select_all();
+                    field.insert(&text)
+                })
+                .map(drop)
+            }
+            _ => Err(HarnessError::NotATextField(key)),
+        }
+    }
+
     /// Text for a node as a keyboard gives it: an event for a node with `on_text`, an edit at the caret of a field.
     pub(crate) fn type_into(&mut self, key: &NodeKey, text: &str) -> Result<(), HarnessError> {
         if self.runtime.handles(key, EventKind::Text) {
-            self.dirty = true;
+            self.dirty.add(Reason::Keyboard);
             self.dispatch(key, &EventData::Text(text.to_owned()))?;
             return Ok(());
         }
-        self.edit_text(key, EditKind::Other, |field| field.insert(text))?;
+        // An input method and an on-screen keyboard give letters one by one too.
+        let one_letter = text.chars().nth(1).is_none();
+        let kind = if one_letter { EditKind::Typing } else { EditKind::Other };
+        self.edit_text(key, kind, |field| field.insert(text))?;
         Ok(())
     }
 
@@ -72,11 +91,17 @@ impl HarnessCore {
         kind: EditKind,
         change: impl FnOnce(&mut TextField) -> bool,
     ) -> Result<bool, HarnessError> {
-        let Some((Value::Text(value), read_only, role)) = self
-            .runtime
-            .node()
-            .find(key)
-            .and_then(|node| Some((node.state.value.clone()?, node.state.read_only, node.role)))
+        let Some((Value::Text(value), read_only, secret, max_chars, role)) =
+            self.runtime.node().find(key).and_then(|node| {
+                let state = &node.state;
+                Some((
+                    state.value.clone()?,
+                    state.read_only,
+                    is_secret(node),
+                    node.max_chars,
+                    node.role,
+                ))
+            })
         else {
             return Err(HarnessError::NotATextField(key.clone()));
         };
@@ -87,19 +112,22 @@ impl HarnessCore {
         if role == Role::TextArea {
             field = field.multiline();
         }
+        if let Some(max) = max_chars {
+            field = field.with_max_graphemes(max.get() as usize);
+        }
         let before = field.clone();
         let mut changed = change(&mut field);
         if read_only && changed {
             // Moving the caret and selecting are fine in a read-only field; a change to the text is undone.
             field = before;
             changed = false;
-        } else if changed {
-            let (before, after) = (Snapshot::of(&before), Snapshot::of(&field));
-            self.text_history.record(key, before, after, kind);
+        } else if changed && !secret {
+            self.text_history.record(key, &before, &field, kind);
         }
         self.runtime.ui_mut().set_caret(key, field.caret(), field.anchor());
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         if changed {
+            self.runtime.ui_mut().typed_in = Some(key.clone());
             self.dispatch(key, &EventData::Change(Value::Text(field.text().to_owned())))?;
         }
         Ok(changed)
@@ -107,34 +135,59 @@ impl HarnessCore {
 
     pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         self.held_modifiers = modifiers;
+        self.close_hints(Reason::Keyboard);
+        if let Some(taken_back) = self.key_takes_drag_back(key) {
+            return Ok(taken_back);
+        }
         // The key meets the handlers of the view built for the focus as it is now, not before it moved.
         self.runtime.sync_view();
         self.keep_focus_in_modal(Some(key));
-        self.dirty = true;
+        self.dirty.add(Reason::Keyboard);
         let focus = self.runtime.ui().focus.clone();
         if let Some((target, message)) = self.shortcut(key, modifiers)? {
             self.key_presses.press(key, Some(target));
             return Ok(KeyOutcome::Message(message));
+        }
+        if let Some((target, outcome)) = self.access_key(key, modifiers)? {
+            self.key_presses.press(key, Some(target));
+            return Ok(outcome);
+        }
+        if let Some(item) = self.key_from_pointed(key)? {
+            self.key_presses.press(key, focus);
+            return Ok(KeyOutcome::FocusMoved(item));
+        }
+        if let Some(item) = self.menu_entry(key, modifiers.shift) {
+            self.key_presses.press(key, focus);
+            self.runtime.focus(&item)?;
+            return Ok(KeyOutcome::FocusMoved(item));
         }
         if let Some((target, message)) = self.key_handled_by_focused(key, modifiers)? {
             self.key_presses.press(key, Some(target));
             return Ok(KeyOutcome::Message(message));
         }
         self.key_presses.press(key, focus);
-        if let (Key::Char(letter @ ('c' | 'x' | 'v')), true, false) = (key, modifiers.ctrl, modifiers.shift) {
-            return self.clipboard_key(letter);
+        if let Some(action) = ClipboardKey::of(key, modifiers) {
+            return self.clipboard_key(action);
         }
+        let outcome = self.unhandled_key(key, modifiers)?;
+        if matches!(outcome, KeyOutcome::CaretMoved) {
+            self.offer_selection();
+        }
+        Ok(outcome)
+    }
+
+    /// What a key means for the focused node when the application did not take it.
+    fn unhandled_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let listed = self.focused_role().and_then(|role| list_role(role, key));
         match key {
+            Key::ContextMenu => self.menu_key(),
+            Key::F(10) if modifiers.shift => self.menu_key(),
             Key::Tab => self.tab(modifiers.shift),
             Key::Enter | Key::Space => self.activate_focused(key),
-            Key::Up | Key::Down if self.focused_role() == Some(Role::TextArea) => {
-                self.move_line(key == Key::Down, modifiers)
-            }
+            _ if let Some(step) = self.area_step(key, modifiers) => self.move_in_area(step, modifiers.shift),
             _ if let Some(listed) = listed => self.move_in_list(listed),
-            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::F(_) => {
-                Ok(KeyOutcome::Ignored)
-            }
+            Key::Char(letter) if let Some(typed) = self.typed_role(modifiers) => self.type_in_list(letter, typed),
+            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) => Ok(KeyOutcome::Ignored),
             Key::Left
             | Key::Right
             | Key::Home
@@ -164,8 +217,12 @@ impl HarnessCore {
             order += 1;
         });
         let above_modal = listeners.into_iter().filter(|&(at, _)| at >= modal).map(|(_, key)| key);
-        let target = above_modal
-            .rev()
+        // The focused node itself first: a field that records keys gets them whatever stands after it.
+        let focus = self.runtime.ui().focus.as_ref();
+        let (own, others): (Vec<_>, Vec<_>) = above_modal.partition(|key| Some(key) == focus);
+        let target = own
+            .into_iter()
+            .chain(others.into_iter().rev())
             .find(|listener| self.runtime.answers(listener, EventKind::Shortcut, &data));
         match target {
             Some(target) => Ok(Some((target.clone(), self.dispatch(&target, &data)?))),
@@ -176,13 +233,18 @@ impl HarnessCore {
     /// A focused node that handles `Key` events owns the keyboard: its message, when the handler wants this key.
     /// A key it does not want goes up to the nearest ancestor that does, except Enter, Space and Tab, which keep
     /// their own meaning for the focused node. With nothing focused, or focus outside the topmost open popup or
-    /// dialog, that one gets the key: Escape closes a menu that was opened with the mouse.
+    /// dialog, that one gets the key. Escape closes an open menu before the focused node or a dialog around it hears it.
     fn key_handled_by_focused(
         &mut self,
         key: Key,
         modifiers: Modifiers,
     ) -> Result<Option<(NodeKey, AnyMsg)>, HarnessError> {
         let data = EventData::Key { key, modifiers };
+        if key == Key::Escape
+            && let Some(menu) = self.open_menu().filter(|menu| self.wants_key(menu, &data))
+        {
+            return Ok(Some((menu.clone(), self.dispatch(&menu, &data)?)));
+        }
         let layer = self.top_layer_with_keys();
         let target = match self.runtime.ui().focus.clone() {
             Some(focus) => {
@@ -241,17 +303,32 @@ impl HarnessCore {
         } else {
             Direction::Forward
         };
-        let target = next_focus(self.runtime.node(), self.runtime.ui().focus.as_ref(), direction);
+        let place = self.runtime.ui().focus_place();
+        let target = next_focus(self.runtime.node(), place.as_ref(), direction);
         match target {
             Some(target) => {
                 self.runtime.focus(&target)?;
+                self.select_line_field(&target);
                 Ok(KeyOutcome::FocusMoved(target))
             }
             None => Ok(KeyOutcome::Ignored),
         }
     }
 
-    fn focused_role(&self) -> Option<Role> {
+    /// Tab into a field of one line selects its text, so typing replaces it, as in Qt, Slint, GTK and browsers; a text
+    /// area keeps its caret, because typing over a whole page of text is no use.
+    pub(crate) fn select_line_field(&mut self, key: &NodeKey) {
+        let length = match self.runtime.node().find(key) {
+            Some(node) if node.role == Role::TextInput => match &node.state.value {
+                Some(Value::Text(text)) => text.len(),
+                _ => return,
+            },
+            _ => return,
+        };
+        self.runtime.ui_mut().set_caret(key, length, 0);
+    }
+
+    pub(crate) fn focused_role(&self) -> Option<Role> {
         let focus = self.runtime.ui().focus.as_ref()?;
         self.runtime.node().find(focus).map(|node| node.role)
     }
@@ -266,7 +343,7 @@ impl HarnessCore {
         Some((key, text_field))
     }
 
-    fn activate_focused(&mut self, key: Key) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+    pub(crate) fn activate_focused(&mut self, key: Key) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let Some((focus, text_field)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
@@ -300,6 +377,7 @@ impl HarnessCore {
         let Some((focus, true)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
+        self.column = None;
         let (extend, word) = (modifiers.shift, modifiers.ctrl);
         match key {
             Key::Char('z' | 'Z') if word => return self.undo_key(&focus, extend),
@@ -309,6 +387,8 @@ impl HarnessCore {
         let kind = match key {
             Key::Char(_) if modifiers.is_command() => return Ok(KeyOutcome::Ignored),
             Key::Char(_) if !word => EditKind::Typing,
+            Key::Backspace if !word => EditKind::Backspace,
+            Key::Delete if !word => EditKind::Delete,
             _ => EditKind::Other,
         };
         let changed = self.edit_text(&focus, kind, |field| match key {
@@ -331,96 +411,6 @@ impl HarnessCore {
         } else {
             KeyOutcome::CaretMoved
         })
-    }
-
-    /// Scrolls a node by a wheel delta, never past its content, and tells the application when it listens.
-    pub fn scroll(&mut self, selector: impl Into<Selector>, dx: f32, dy: f32) -> Result<(), HarnessError> {
-        let key = self.resolve(selector)?;
-        let (x, y) = self.scrolled_by(&key, dx, dy)?;
-        self.scroll_to(&key, x, y)
-    }
-
-    /// A wheel turned over a window point: the innermost node under it that can still move that way scrolls, so a
-    /// list at its end hands the wheel to the page around it. Returns the node that moved. The point is matched
-    /// against the last frame, what is on screen: a hovered row or a running transition changes nothing the wheel
-    /// cares about, and painting again for each turn of a fast wheel would cost a frame per turn.
-    pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
-        self.flight = None;
-        self.scroll_chain(Point { x, y }, (dx, dy), false)
-    }
-
-    /// The innermost box under `point` that can still move by `dx`, `dy` moves; with `panned_only` only a box that
-    /// asked to be dragged (`Pan::Scroll`) does.
-    pub(crate) fn scroll_chain(
-        &mut self,
-        point: Point,
-        (dx, dy): (f32, f32),
-        panned_only: bool,
-    ) -> Result<Option<NodeKey>, HarnessError> {
-        if self.rendered.is_none() {
-            self.ensure_frame()?;
-        }
-        let Some(layout) = self.hit_layout() else {
-            return Ok(None);
-        };
-        let candidates: Vec<(NodeKey, (f32, f32))> = layout
-            .hit_chain(point)
-            .iter()
-            .map(|placed| (placed, placed.scroll_range()))
-            .filter(|(_, range)| range.width > 0.0 || range.height > 0.0)
-            .filter(|(placed, _)| !panned_only || crate::pan::scroll_pan(self.runtime.node(), placed).is_some())
-            .map(|(placed, range)| (placed.key.clone(), (range.width, range.height)))
-            .collect();
-        for (key, max) in candidates {
-            let current = self.runtime.ui().scroll.get(&key).copied().unwrap_or_default();
-            let (new_x, new_y) = self.moved(&key, (dx, dy), max);
-            if (new_x - current.x).abs() > f64::EPSILON || (new_y - current.y).abs() > f64::EPSILON {
-                self.scroll_to(&key, new_x, new_y)?;
-                return Ok(Some(key));
-            }
-        }
-        Ok(None)
-    }
-
-    /// The offset of a node after a wheel delta, kept inside its content.
-    fn scrolled_by(&mut self, key: &NodeKey, dx: f32, dy: f32) -> Result<(f64, f64), HarnessError> {
-        let max = {
-            let layout = self.layout()?;
-            layout.get(key).map_or((0.0, 0.0), |placed| {
-                let range = placed.scroll_range();
-                (range.width, range.height)
-            })
-        };
-        Ok(self.moved(key, (dx, dy), max))
-    }
-
-    /// Where `key` is scrolled after moving by `dx`, `dy`, kept between 0 and `max`.
-    fn moved(&self, key: &NodeKey, (dx, dy): (f32, f32), (max_x, max_y): (f32, f32)) -> (f64, f64) {
-        let clamp = |value: f64, max: f32| {
-            if value.is_finite() {
-                value.clamp(0.0, f64::from(max))
-            } else {
-                0.0
-            }
-        };
-        let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
-        (
-            clamp(current.x + f64::from(dx), max_x),
-            clamp(current.y + f64::from(dy), max_y),
-        )
-    }
-
-    pub(crate) fn scroll_to(&mut self, key: &NodeKey, x: f64, y: f64) -> Result<(), HarnessError> {
-        let ui = self.runtime.ui_mut();
-        ui.scroll.insert(key.clone(), zelazo_app::ScrollOffset { x, y });
-        if self.runtime.view_reads_scroll_of(key) {
-            self.runtime.refresh();
-        }
-        self.dirty = true;
-        if self.runtime.handles(key, EventKind::Scroll) {
-            self.dispatch(key, &EventData::Scroll { x, y })?;
-        }
-        Ok(())
     }
 }
 

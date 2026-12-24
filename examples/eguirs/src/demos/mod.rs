@@ -5,6 +5,7 @@ pub mod band;
 mod canvas;
 pub mod clipboard_test;
 pub mod code_example;
+pub mod completion;
 pub mod cursor_test;
 pub mod dancing_strings;
 pub mod drag_and_drop;
@@ -17,6 +18,7 @@ pub mod interactive_container;
 pub mod layout_test;
 pub mod misc;
 mod misc_parts;
+mod misc_text;
 pub mod modals;
 pub mod multi_touch;
 pub mod paint_bezier;
@@ -59,6 +61,7 @@ pub enum Demo {
     DragAndDrop,
     Frame,
     UndoRedo,
+    Completion,
     InteractiveContainer,
     Highlighting,
     TextLayout,
@@ -77,10 +80,11 @@ pub enum Demo {
 }
 
 impl Demo {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::About,
         Self::Band,
         Self::CodeExample,
+        Self::Completion,
         Self::DancingStrings,
         Self::DragAndDrop,
         Self::FontBook,
@@ -149,6 +153,7 @@ impl Demo {
             Self::Highlighting => "highlighting",
             Self::TextLayout => "text-layout",
             Self::UndoRedo => "undo-redo",
+            Self::Completion => "completion",
             Self::InteractiveContainer => "interactive-container",
         }
     }
@@ -188,6 +193,7 @@ impl Demo {
             Self::Highlighting => "Highlighting",
             Self::TextLayout => "Text Layout",
             Self::UndoRedo => "Undo Redo",
+            Self::Completion => "Completion",
             Self::InteractiveContainer => "Interactive Container",
         }
     }
@@ -214,6 +220,7 @@ impl Demo {
             | Self::TextLayout
             | Self::Frame
             | Self::UndoRedo
+            | Self::Completion
             | Self::InteractiveContainer
             | Self::Sliders => 420.0,
             Self::CodeExample => 460.0,

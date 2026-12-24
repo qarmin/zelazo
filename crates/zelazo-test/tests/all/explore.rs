@@ -1,9 +1,9 @@
 //! The explorer: what it leaves alone, what it reports, and that a seed repeats a run.
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, LayoutStyle, Role, Size};
-use zelazo_test::{Action, Explore, Harness, Rule};
-use zelazo_widgets::{button, column, dialog, error_text, muted, row};
+use zelazo_ir::{Dimension, Edges, LayoutStyle, Position, Role, Size};
+use zelazo_test::{Action, DesignFor, Explore, Harness, Problem, Rule};
+use zelazo_widgets::{ElementExt, button, column, dialog, error_text, muted, row, text_input};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -126,7 +126,9 @@ fn the_same_seed_takes_the_same_steps() {
 }
 
 #[derive(Default)]
-struct Dead;
+struct Dead {
+    beside_a_field: bool,
+}
 
 impl App for Dead {
     type Msg = Msg;
@@ -147,13 +149,19 @@ impl App for Dead {
                 ..LayoutStyle::default()
             })
             .on_pointer_down(|_| Msg::Forget);
-        column(cx, "root", Space::Md, [nothing])
+        if self.beside_a_field {
+            // A press on the button takes the focus and with it the caret from the field.
+            let field = text_input(cx, "field", "Field", "").build().on_input(|_| Msg::Forget);
+            column(cx, "root", Space::Md, [nothing, field])
+        } else {
+            column(cx, "root", Space::Md, [nothing])
+        }
     }
 }
 
 #[test]
 fn a_control_that_never_does_anything_is_a_warning_not_an_error() {
-    let mut h = Harness::new(Dead).size(300, 200);
+    let mut h = Harness::new(Dead::default()).size(300, 200);
     let report = h.explore(&Explore::new(4).steps(60).blind_percent(0)).unwrap();
     assert!(report.passed(), "{}", report.summary());
     let warning = report.warnings().next().expect("the dead button is reported");
@@ -161,6 +169,70 @@ fn a_control_that_never_does_anything_is_a_warning_not_an_error() {
         (warning.rule, warning.node.as_ref().map(zelazo_ir::NodeKey::as_str)),
         (Rule::DeadControl, Some("nothing"))
     );
+}
+
+#[test]
+fn a_dead_control_is_found_beside_a_field_that_loses_its_caret_to_it() {
+    let mut h = Harness::new(Dead { beside_a_field: true }).size(300, 200);
+    let report = h.explore(&Explore::new(4).steps(80).blind_percent(0)).unwrap();
+    let dead = |problem: &&Problem| problem.rule == Rule::DeadControl;
+    let dead: Vec<_> = report
+        .warnings()
+        .filter(dead)
+        .filter_map(|problem| problem.node.as_ref())
+        .map(zelazo_ir::NodeKey::as_str)
+        .collect();
+    assert_eq!(dead, ["nothing"]);
+}
+
+struct Glazed;
+
+impl App for Glazed {
+    type Msg = Msg;
+
+    fn update(&mut self, _: Msg) -> Task<Msg> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let glass = Element::container("glass")
+            .layout(LayoutStyle {
+                position: Position::Absolute,
+                inset: Edges {
+                    left: Some(0.0),
+                    top: Some(0.0),
+                    right: Some(0.0),
+                    bottom: Some(0.0),
+                },
+                ..LayoutStyle::default()
+            })
+            .on_pointer_down(|_| Msg::Add);
+        let under = Element::container("under")
+            .child(button(cx, "save", "Save").on_press(Msg::Forget))
+            .child(glass);
+        column(
+            cx,
+            "root",
+            Space::Md,
+            [button(cx, "add", "Add").on_press(Msg::Add), under],
+        )
+    }
+}
+
+#[test]
+fn a_control_something_always_lies_over_is_a_warning_that_names_what_does() {
+    let mut h = Harness::new(Glazed).size(300, 200);
+    let report = h.explore(&Explore::new(4).steps(60).blind_percent(0)).unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    let unreachable: Vec<_> = report
+        .warnings()
+        .filter(|warning| warning.rule == Rule::UnreachableControl)
+        .collect();
+    let [warning] = unreachable.as_slice() else {
+        panic!("one control is unreachable: {}", report.summary());
+    };
+    assert_eq!(warning.node.as_ref().map(zelazo_ir::NodeKey::as_str), Some("save"));
+    assert!(warning.detail.contains("glass lies over it"), "{}", warning.detail);
 }
 
 #[test]
@@ -385,4 +457,81 @@ fn a_failure_shrinks_to_the_steps_it_needs_and_replays_from_json() {
         again.errors().next().map(|found| (found.rule, found.step)),
         Some((Rule::App, Some(2)))
     );
+}
+
+/// A button whose label can be read until the pointer is on it.
+struct Faint;
+
+impl App for Faint {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let hovered = cx.is_hovered("faint");
+        let button = button(cx, "faint", "Faint").on_press(()).map_node(|mut node| {
+            node.style.fill = Some(if hovered { "#ffffff" } else { "#202020" }.into());
+            node.style.foreground = Some("#ffffff".into());
+            node
+        });
+        column(cx, "root", Space::Md, [button])
+    }
+}
+
+#[test]
+fn a_design_check_sees_what_is_hard_to_read_only_after_a_step() {
+    let plan = Explore::new(1).steps(20).blind_percent(0).themes(Vec::new());
+    let mut h = Harness::new(Faint).size(300, 200);
+    let plain = h.explore(&plan).unwrap();
+    assert!(plain.warnings().all(|problem| problem.rule != Rule::Design));
+
+    let mut h = Harness::new(Faint).size(300, 200);
+    assert_eq!(h.design_lints(&DesignFor::Desktop.into()).unwrap(), []);
+    let report = h.explore(&plan.design(DesignFor::Desktop)).unwrap();
+    assert!(report.passed(), "a warning: {}", report.summary());
+    let found: Vec<_> = report
+        .warnings()
+        .filter(|problem| problem.rule == Rule::Design)
+        .collect();
+    assert_eq!(found.len(), 1, "{}", report.summary());
+    assert!(found[0].step.is_some() && found[0].detail.contains("a contrast of 1.00"));
+    assert!(!h.runtime().reduced_motion(), "the motion is back after the run");
+}
+
+struct OwnTokens;
+
+impl App for OwnTokens {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let tab = button(cx, "tab", "Tab").on_press(()).map_node(|mut node| {
+            node.style.fill = Some("color.tab".into());
+            node
+        });
+        column(cx, "root", Space::Md, [tab])
+    }
+}
+
+#[test]
+fn an_application_with_a_theme_of_its_own_is_not_explored_in_the_stock_ones() {
+    let theme = "format = 1\nname = \"own\"\nextends = \"dark\"\n[color]\ntab = \"#203040\"\n";
+    let theme = zelazo_theme::load(theme).unwrap().theme;
+    let mut h = Harness::new(OwnTokens).theme(theme).size(300, 200);
+    let report = h.explore(&Explore::new(3).steps(400)).unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    let switches = |report: &zelazo_test::ExploreReport| {
+        let themes = report.actions().into_iter();
+        themes.filter(|action| matches!(action, Action::Theme { .. })).count()
+    };
+    assert_eq!(switches(&report), 0);
+
+    let mut stock = Harness::new(Faint).size(300, 200);
+    let report = stock.explore(&Explore::new(3).steps(400)).unwrap();
+    assert!(switches(&report) > 0, "the stock themes take turns");
 }

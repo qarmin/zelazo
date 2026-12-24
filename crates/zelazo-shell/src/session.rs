@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use zelazo_app::{App, Key, Modifiers};
+use zelazo_app::{App, Key, Modifiers, PointerButton};
 use zelazo_gpu::PixelRect;
 use zelazo_protocol::{Server, WINDOW_METHOD};
 use zelazo_scene::{Assets, DisplayList};
@@ -14,6 +14,8 @@ use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog};
 mod files;
 mod ime;
 mod overlay_list;
+mod pick;
+mod pointer;
 mod window_method;
 mod zoom;
 
@@ -46,10 +48,10 @@ pub struct Scene<'a> {
 pub struct Session<A: App> {
     server: Server<A>,
     pub(crate) pointer: Option<(f32, f32)>,
-    button_down: bool,
+    /// The button that went down first and is still held.
+    held: Option<PointerButton>,
     modifiers: Modifiers,
-    clicks: ClickCounter,
-    press_number: u8,
+    pub(crate) clicks: ClickCounter,
     /// What the window did so far; copied into the harness before each request, so `stats` reports it.
     pub counters: WindowStats,
     pub(crate) frames: FrameLog,
@@ -65,10 +67,14 @@ pub struct Session<A: App> {
     pending_wheel: Option<(f32, f32, f32, f32)>,
     /// Where the pointer dragged to with the button down, not applied yet: summed per frame as the wheel is.
     pending_drag: Option<(f32, f32)>,
+    /// Where the pointer moved to over a node that hears it, not applied yet: once a frame too.
+    pending_move: Option<(f32, f32)>,
     /// A control client spoke since the pointer last moved: what it hovered is not taken back by the resting pointer.
     client_spoke: bool,
     /// A control client asked the window to close (`window` with `close: true`).
     pub close_requested: bool,
+    /// A control client pressed the close button (`window` with `ask_close: true`): the application may refuse.
+    pub(crate) close_asked: bool,
     /// A control client asked for this size of the window, in layout units (`window` with `resize`).
     pub(crate) resize_requested: Option<(u32, u32)>,
     /// A control client asked the window to minimize or restore (`window` with `minimized`).
@@ -78,45 +84,37 @@ pub struct Session<A: App> {
     pub(crate) fingers: crate::touch::Fingers,
     zoom: zoom::Zoom,
     files: files::DraggedFiles,
+    pick: pick::Pick,
 }
 
 /// The input state of a window that is not the one the session works on now.
 #[derive(Default)]
 pub(crate) struct SessionPane {
     pointer: Option<(f32, f32)>,
-    button_down: bool,
+    held: Option<PointerButton>,
     clicks: ClickCounter,
-    press_number: u8,
     counters: WindowStats,
     frames: FrameLog,
     blink: Blink,
     pending_wheel: Option<(f32, f32, f32, f32)>,
     pending_drag: Option<(f32, f32)>,
+    pending_move: Option<(f32, f32)>,
     fingers: crate::touch::Fingers,
     zoom: zoom::Zoom,
-}
-
-impl SessionPane {
-    pub(crate) fn fresh() -> Self {
-        Self {
-            press_number: 1,
-            ..Self::default()
-        }
-    }
 }
 
 impl<A: App> Session<A> {
     /// Swaps the input state of the window the session works on with another window's.
     pub(crate) fn trade(&mut self, pane: &mut SessionPane) {
         std::mem::swap(&mut self.pointer, &mut pane.pointer);
-        std::mem::swap(&mut self.button_down, &mut pane.button_down);
+        std::mem::swap(&mut self.held, &mut pane.held);
         std::mem::swap(&mut self.clicks, &mut pane.clicks);
-        std::mem::swap(&mut self.press_number, &mut pane.press_number);
         std::mem::swap(&mut self.counters, &mut pane.counters);
         std::mem::swap(&mut self.frames, &mut pane.frames);
         std::mem::swap(&mut self.blink, &mut pane.blink);
         std::mem::swap(&mut self.pending_wheel, &mut pane.pending_wheel);
         std::mem::swap(&mut self.pending_drag, &mut pane.pending_drag);
+        std::mem::swap(&mut self.pending_move, &mut pane.pending_move);
         std::mem::swap(&mut self.fingers, &mut pane.fingers);
         std::mem::swap(&mut self.zoom, &mut pane.zoom);
     }
@@ -126,10 +124,9 @@ impl<A: App> Session<A> {
         Self {
             server,
             pointer: None,
-            button_down: false,
+            held: None,
             modifiers: Modifiers::NONE,
             clicks: ClickCounter::default(),
-            press_number: 1,
             counters: WindowStats::default(),
             frames: FrameLog::default(),
             debug_overlay: false,
@@ -140,14 +137,17 @@ impl<A: App> Session<A> {
             now_ms: 0,
             pending_wheel: None,
             pending_drag: None,
+            pending_move: None,
             client_spoke: false,
             close_requested: false,
+            close_asked: false,
             resize_requested: None,
             minimize_requested: None,
             fullscreen_requested: None,
             fingers: crate::touch::Fingers::default(),
             zoom: zoom::Zoom::default(),
             files: files::DraggedFiles::default(),
+            pick: pick::Pick::default(),
         }
     }
 
@@ -155,9 +155,12 @@ impl<A: App> Session<A> {
         self.server.harness()
     }
 
-    /// The harness, with any wheel movement summed so far applied first: every input and every frame goes through
+    /// The harness, with the movement of the pointer and the wheel summed so far applied first: every input and every frame goes through
     /// here, so they all see the content where the wheel left it.
     pub fn harness_mut(&mut self) -> &mut Harness<A> {
+        if let Some((x, y)) = self.pending_move.take() {
+            self.hover_at(x, y);
+        }
         if let Some((x, y)) = self.pending_drag.take() {
             let result = self.server.harness_mut().drag_to(x, y).map(|_| ());
             self.settle(result);
@@ -178,7 +181,7 @@ impl<A: App> Session<A> {
     }
 
     pub(crate) fn lift_button(&mut self) {
-        self.button_down = false;
+        self.held = None;
     }
 
     /// What the window's renderer drew, for the request that asks for it; see `Server::set_window_frame`.
@@ -271,133 +274,11 @@ impl<A: App> Session<A> {
         self.modifiers
     }
 
-    /// The display's physical pixels per unit of layout; the window keeps its size in pixels and is laid out again.
-    /// The pointer is at this physical pixel of the window.
-    pub fn pointer_moved(&mut self, x: f32, y: f32) {
-        let scale = self.harness().scale_factor();
-        let (x, y) = (x / scale, y / scale);
-        // A wheel request repeats the position; applying the summed wheel here would rebuild the view per turn.
-        if self.pointer == Some((x, y)) && !self.button_down && self.pending_wheel.is_some() {
-            return;
-        }
-        self.pointer = Some((x, y));
-        self.client_spoke = false;
-        if self.button_down {
-            self.pending_drag = Some((x, y));
-            return;
-        }
-        // Most moves stay over the same node; only a change of the hovered node is worth a frame.
-        let over = self.harness_mut().hovered_at(x, y).ok().flatten();
-        let runtime = self.harness().runtime();
-        let reads_pointer = over.as_ref().is_some_and(|key| runtime.view_reads_pointer_over(key));
-        let result = if over.as_ref() == self.harness().runtime().ui().hover.as_ref() && !reads_pointer {
-            Ok(())
-        } else {
-            self.harness_mut().hover((x, y))
-        };
-        self.settle(result);
-    }
-
-    /// The content moved under a pointer that did not (a wheel turn, a glide, a node that appeared there): what is
-    /// under it now is hovered as if it had moved, in the next frame.
-    fn hover_under_resting_pointer(&mut self) {
-        let (Some((x, y)), false, false) = (self.pointer, self.button_down, self.client_spoke) else {
-            return;
-        };
-        let over = self.server.harness_mut().resolve((x, y)).ok();
-        if over.as_ref() != self.harness().runtime().ui().hover.as_ref() {
-            let result = self.server.harness_mut().hover((x, y));
-            self.settle(result);
-        }
-    }
-
-    pub fn pointer_left(&mut self) {
-        self.pointer = None;
-        if !self.button_down && self.harness().runtime().ui().hover.is_some() {
-            self.harness_mut().pointer_leave();
-        }
-    }
-
-    /// The main button went down or up where the pointer is; `at_ms` tells double clicks from slow ones.
-    pub fn button(&mut self, down: bool, at_ms: u64) {
-        let Some((x, y)) = self.pointer else {
-            return;
-        };
-        let result = if down {
-            self.button_down = true;
-            self.press_number = self.clicks.press(at_ms, x, y);
-            let (modifiers, number) = (self.modifiers, self.press_number);
-            self.harness_mut().press_at((x, y), modifiers, number)
-        } else if self.button_down {
-            self.button_down = false;
-            let number = self.press_number;
-            self.harness_mut().release_at((x, y), number).map(|_| ())
-        } else {
-            Ok(())
-        };
-        self.settle(result);
-    }
-
-    /// The secondary button went down where the pointer is.
-    pub fn context_click(&mut self) {
-        let Some((x, y)) = self.pointer else {
-            return;
-        };
-        let result = self
-            .harness_mut()
-            .context_click(zelazo_test::Selector::Point(x, y))
-            .map(drop);
-        self.settle(result);
-    }
-
-    /// The middle button went down where the pointer is.
-    pub fn middle_click(&mut self) {
-        let Some((x, y)) = self.pointer else {
-            return;
-        };
-        let result = self
-            .harness_mut()
-            .middle_click(zelazo_test::Selector::Point(x, y))
-            .map(drop);
-        self.settle(result);
-    }
-
-    /// The back or forward side button went down where the pointer is.
-    pub fn nav_click(&mut self, button: zelazo_app::PointerButton) {
-        let Some((x, y)) = self.pointer else {
-            return;
-        };
-        let result = self
-            .harness_mut()
-            .nav_click(zelazo_test::Selector::Point(x, y), button)
-            .map(drop);
-        self.settle(result);
-    }
-
-    /// A wheel or touchpad delta in units of layout of content movement.
-    pub fn wheel(&mut self, dx: f32, dy: f32) {
-        let Some((x, y)) = self.pointer else {
-            return;
-        };
-        let ctrl = self.modifiers.ctrl;
-        // Not through `harness_mut`: that would apply the wheel summed so far and defeat the summing.
-        // A zoom view that asked for it zooms with the plain wheel and scrolls with Ctrl.
-        if ctrl != self.server.harness_mut().wheel_zooms_at(x, y) && self.zoom_by_wheel((x, y), dy) {
-            return;
-        }
-        self.pending_wheel = match self.pending_wheel {
-            Some((at_x, at_y, sum_x, sum_y)) if (at_x, at_y) == (x, y) => Some((x, y, sum_x + dx, sum_y + dy)),
-            _ => {
-                // The pointer moved since: what was summed belongs where it was.
-                if self.pending_wheel.is_some() {
-                    self.harness_mut();
-                }
-                Some((x, y, dx, dy))
-            }
-        };
-    }
-
     pub fn key(&mut self, key: Key) {
+        if key == Key::Escape && self.picking() {
+            self.set_picking(false);
+            return;
+        }
         let modifiers = self.modifiers;
         let result = self.harness_mut().press_key(key, modifiers);
         self.settle(result);
@@ -417,6 +298,7 @@ impl<A: App> Session<A> {
     pub fn needs_frame(&self) -> bool {
         self.pending_wheel.is_some()
             || self.pending_drag.is_some()
+            || self.pending_move.is_some()
             || self.fingers.pinch_pending()
             || self.harness().needs_frame()
             || self.harness().video_viewer().is_some_and(Viewer::has_changes)

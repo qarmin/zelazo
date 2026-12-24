@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
-use zelazo_app::{Element, Handler, Key, ViewCx};
-use zelazo_ir::{Anchor, AnchorAlign, AnchorSide, Edges, EventKind, LayoutStyle, NodeKey, Position, State};
+use zelazo_app::{Element, Handler, Key, Modifiers, ViewCx};
+use zelazo_ir::{Anchor, AnchorAlign, AnchorSide, EventKind, LayoutStyle, NodeKey, Position, State};
 
 use crate::{
-    icons::{Glyph, glyph},
-    menu::{MenuItem, PADDING, PanelKeys, panel},
+    direction::{onward, onward_and_back_keys, sides},
+    icons::glyph,
+    menu::{MenuItem, PADDING, PanelKeys, access_keys, corner_at, hung_at, panel, picked_by},
 };
 
 const CHEVRON: f32 = 14.0;
@@ -26,8 +27,8 @@ pub enum MenuInput {
 /// A menu at `at` like [`crate::context_menu`], where an item with [`MenuItem::submenu`] opens its submenu beside
 /// it instead of being picked: when the pointer comes onto it, when it is pressed, or with Right, Enter or Space
 /// while it has focus (the focus then moves into the submenu). `open` is the path the last [`MenuInput::Open`]
-/// gave. Left or Escape in a submenu closes it and gives the focus back to its item; the pointer on an item of a
-/// menu closes the submenus deeper than that menu.
+/// gave. Left or Escape in a submenu closes it and gives the focus back to its item; the pointer or the focus on an
+/// item of a menu closes the submenus deeper than that menu.
 pub fn nested_menu<Msg: Clone + Send + Sync + 'static>(
     cx: &ViewCx,
     key: &str,
@@ -43,18 +44,19 @@ pub fn nested_menu<Msg: Clone + Send + Sync + 'static>(
     let tree = Tree { key, open, on: &on };
     let place = |layout: &mut LayoutStyle| {
         layout.position = Position::Absolute;
-        layout.inset = Edges {
-            top: Some(at.1),
-            left: Some(at.0),
-            right: None,
-            bottom: None,
-        };
+        layout.inset = corner_at(cx, at);
     };
     let close = on(MenuInput::Close);
-    tree.level(cx, &[], items, place)
+    let by_letter = tree.by_letter(&[], items);
+    let menu = tree
+        .level(cx, &[], items, place)
         .kept_in_window()
         .on_press_outside(close.clone())
-        .on_key(move |key, _| (key == Key::Escape).then(|| close.clone()))
+        .on_key(move |key, modifiers| match key {
+            Key::Escape => Some(close.clone()),
+            _ => by_letter(key, modifiers),
+        });
+    hung_at(cx, key, at, menu)
 }
 
 struct Tree<'a, Msg> {
@@ -76,12 +78,18 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
         let open_here = self.open.get(..path.len()) == Some(path);
         let opened = open_here.then(|| self.open.get(path.len()).copied()).flatten();
         panel(cx, &keys, items, place, &mut |index, item, row| {
+            // The keys went past the item whose submenu is open.
+            let row = if opened.is_some_and(|opened| opened != index) && !item.disabled {
+                row.on_focus((self.on)(MenuInput::Open(path.to_vec())))
+            } else {
+                row
+            };
             if item.children.is_empty() || item.disabled {
                 return self.leaf(row, path, index);
             }
-            let row = self.parent(row, &keys, path, index);
+            let row = self.parent(cx, row, &keys, path, index);
             if opened == Some(index) {
-                let submenu = self.submenu(cx, path, index, &item.children, &keys.item(index));
+                let submenu = self.submenu(cx, path, (index, items.len()), &item.children, &keys.item(index));
                 row.child(submenu)
             } else {
                 row
@@ -103,15 +111,23 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
             )
     }
 
-    fn parent(&self, row: Element<Msg>, keys: &PanelKeys, menu_path: &[usize], index: usize) -> Element<Msg> {
+    fn parent(
+        &self,
+        cx: &ViewCx,
+        row: Element<Msg>,
+        keys: &PanelKeys,
+        menu_path: &[usize],
+        index: usize,
+    ) -> Element<Msg> {
         let path = joined(menu_path, index);
         let is_open = self.open.starts_with(&path);
         let opens = (self.on)(MenuInput::Open(path));
         let (pressed, by_key) = (opens.clone(), opens.clone());
         let hovered = (!is_open).then_some(opens);
+        let (onward_key, _) = onward_and_back_keys(cx);
         let chevron = glyph(
             NodeKey::joined(keys.item(index).as_str(), "-chevron").as_str(),
-            Glyph::ChevronRight,
+            onward(cx),
             CHEVRON,
         );
         row.child(chevron)
@@ -130,33 +146,65 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
                 })),
                 EventKind::Hover,
             )
-            .on_key(move |key, _| (key == Key::Right).then(|| by_key.clone()))
+            .on_key(move |key, _| (key == onward_key).then(|| by_key.clone()))
     }
 
     fn submenu(
         &self,
         cx: &ViewCx,
         menu_path: &[usize],
-        index: usize,
+        (index, count): (usize, usize),
         items: &[MenuItem],
         item_key: &NodeKey,
     ) -> Element<Msg> {
         let path = joined(menu_path, index);
-        // The focus was on the item when its submenu opened from the keyboard (or a press): it goes in.
-        if cx.focused().is_some_and(|focus| focus.key == item_key.as_str())
-            && let Some(first) = items.iter().position(|item| !item.disabled)
-        {
+        // The focus was on the item when its submenu opened from the keyboard (or a press), or on another item of the
+        // same menu when its access key opened it: it goes in.
+        let siblings = panel_keys(self.key, menu_path);
+        let entered = cx.focused().is_some_and(|focus| {
+            focus.key == item_key.as_str()
+                || (!cx.is_hovered(item_key.as_str())
+                    && (0..count).any(|sibling| siblings.item(sibling).as_str() == focus.key))
+        });
+        if entered && let Some(first) = items.iter().position(|item| !item.disabled) {
             cx.focus_on_show(panel_keys(self.key, &path).item(first).as_str());
         }
         let back = (self.on)(MenuInput::Open(menu_path.to_vec()));
-        let anchor = Anchor::new(AnchorSide::Right)
+        let (_, back_key) = onward_and_back_keys(cx);
+        let (_, beside) = sides(cx, AnchorSide::Left, AnchorSide::Right);
+        let anchor = Anchor::new(beside)
             .align(AnchorAlign::Start)
             .gap(PADDING)
             .bridge()
             .fit();
+        let by_letter = self.by_letter(&path, items);
         self.level(cx, &path, items, |_| {})
             .anchored(anchor)
-            .on_key(move |key, _| matches!(key, Key::Left | Key::Escape).then(|| back.clone()))
+            .on_key(move |key, modifiers| match key {
+                Key::Escape => Some(back.clone()),
+                _ if key == back_key => Some(back.clone()),
+                _ => by_letter(key, modifiers),
+            })
+    }
+
+    /// What the access key of an item of the menu at `path` does: it picks the item or opens its submenu.
+    fn by_letter(
+        &self,
+        path: &[usize],
+        items: &[MenuItem],
+    ) -> impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static {
+        let access_keys = access_keys(items);
+        let opens: Vec<bool> = items.iter().map(|item| !item.children.is_empty()).collect();
+        let (on, path) = (Arc::clone(self.on), path.to_vec());
+        move |key, modifiers| {
+            let index = picked_by(&access_keys, key, modifiers)?;
+            let path = joined(&path, index);
+            Some(on(if opens.get(index) == Some(&true) {
+                MenuInput::Open(path)
+            } else {
+                MenuInput::Pick(path)
+            }))
+        }
     }
 }
 

@@ -11,10 +11,10 @@ workspace = true
 [dependencies]
 imagia = { version = "0.4.1", default-features = false, features = ["std", "svg"] }
 thiserror = "2.0.21"
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }
 zelazo-video = { path = "../zelazo-video", version = "0.1.0" }
 
 [dev-dependencies]
 zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
-zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-test = { path = "../zelazo-test", version = "0.1.0" }

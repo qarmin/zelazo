@@ -1,19 +1,24 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use zelazo_app::{LaidReads, LaidSizes};
+use zelazo_app::{BuildCause, LaidReads, LaidSizes};
 use zelazo_ir::{Code, Diagnostic, Diagnostics, NodeKey, Size, TreeChanges};
 use zelazo_layout::{Layout, layout_frame, layout_window_scrolled};
 use zelazo_raster_cpu::{Frame, RenderStats, ShapedInk};
-use zelazo_scene::{Assets as _, DisplayList, SceneDiff, SceneStats, build_scene_inked};
+use zelazo_scene::{Assets as _, DisplayList, SceneDiff, build_scene_inked};
 use zelazo_text::TextMeasure;
 use zelazo_theme::Color;
 
 use crate::{
     error::HarnessError,
+    frame_stats::{first_difference, frame_stats},
     harness::{HarnessCore, Raster},
+    in_view::{listens_for_view, seen_nodes},
     keyboard_pan::{PAN_ROUNDS, keyboard_pan},
-    memory::{carets_of, stale_layout, update_carets, validate, validation_marks},
-    reveal::{REVEAL_ROUNDS, Reveal, next_step},
+    memory::{is_caret, nodes_of, stale_layout, update_nodes, validate, validation_marks},
+    reveal::{
+        END_ROUNDS, PLACE_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts, kept_ends, next_step,
+        waiting_ranges,
+    },
     tree::{DamageKind, FrameStats, Kept, damage_kind},
     window_stats::{StageClock, Stages},
 };
@@ -79,6 +84,8 @@ impl HarnessCore {
             .1
             .into_iter()
             .chain(self.next_flight_ms())
+            .chain(self.next_edge_ms())
+            .chain(self.next_crossing_ms())
             .chain(self.next_overshoot_ms())
             .min()
     }
@@ -108,7 +115,7 @@ impl HarnessCore {
         };
         let mut clock = StageClock::start();
         let theme = self.runtime.shared_theme();
-        let checked = self.raster == Raster::Checked || self.memory_checked;
+        let checked = self.is_checked();
         // The layout memory places the next frame into the nodes of the last one, once nothing else holds them.
         if let Some(rendered) = self.rendered.as_mut() {
             rendered.layout = Layout::default();
@@ -127,6 +134,9 @@ impl HarnessCore {
         let mut rounds = 0;
         let mut revealed = Vec::new();
         let mut panned = 0;
+        let mut end_rounds = 0;
+        let mut start_rounds = 0;
+        let mut place_rounds = 0;
         let (layout, sources, viewports) = loop {
             let scroll = self.runtime.ui().scroll.iter();
             let scroll = scroll
@@ -158,17 +168,63 @@ impl HarnessCore {
                 self.runtime.set_viewports(viewports);
                 continue;
             }
+            let ranges = waiting_ranges(&layout, self.runtime.ui());
+            let steps = self.runtime.ui().place_steps(&ranges);
+            if place_rounds < PLACE_ROUNDS && !steps.is_empty() {
+                place_rounds += 1;
+                drop((layout, laid.sources));
+                self.runtime.ui_mut().settle_places(&ranges);
+                self.rebuild_if_read(steps.iter().map(|(key, _)| key));
+                continue;
+            }
+            let starts = far_starts(&layout, self.runtime.ui());
+            let unheld = self.runtime.ui().unheld_far_starts(&starts);
+            if start_rounds < START_ROUNDS && !unheld.is_empty() {
+                start_rounds += 1;
+                drop((layout, laid.sources));
+                self.hold_far_starts(&starts);
+                self.rebuild_if_read(&unheld);
+                continue;
+            }
+            let ends = kept_ends(&layout, self.runtime.ui());
+            let unsettled = self.runtime.ui().unsettled_ends(&ends);
+            if end_rounds < END_ROUNDS && !unsettled.is_settled() {
+                end_rounds += 1;
+                drop((layout, laid.sources));
+                self.runtime.ui_mut().settle_ends(&ends);
+                if unsettled.told_otherwise {
+                    let moved = unsettled.moved.first().cloned();
+                    self.runtime.rebuild_for(BuildCause::Scroll, moved);
+                } else {
+                    self.rebuild_if_read(&unsettled.moved);
+                }
+                continue;
+            }
             match next_step(root, &layout, self.runtime.ui(), self.memory.revealed) {
                 Reveal::Scroll(key, offset) if revealed.len() < REVEAL_ROUNDS => {
                     drop((layout, laid.sources));
+                    self.ground(&key);
                     self.runtime.ui_mut().scroll.insert(key.clone(), offset);
-                    self.runtime.refresh();
+                    self.rebuild_if_read([&key]);
                     revealed.push((key, offset));
                     continue;
                 }
                 Reveal::Scroll(..) => self.memory.revealed = self.runtime.ui().focus_moves,
                 Reveal::Done(moves) => self.memory.revealed = moves,
                 Reveal::Wait => {}
+            }
+            let steps = asked_steps(root, &layout, self.runtime.ui());
+            if !steps.is_empty() {
+                drop((layout, laid.sources));
+                for (key, _) in &steps {
+                    self.ground(key);
+                }
+                let ui = self.runtime.ui_mut();
+                ui.reveals.clear();
+                ui.scroll.extend(steps.iter().cloned());
+                self.rebuild_if_read(steps.iter().map(|(key, _)| key));
+                revealed.extend(steps);
+                continue;
             }
             let reads_pan = self.runtime.view_reads_keyboard_pan();
             let pan = if reads_pan {
@@ -180,7 +236,7 @@ impl HarnessCore {
                 panned += 1;
                 drop((layout, laid.sources));
                 self.runtime.ui_mut().keyboard_pan = pan;
-                self.runtime.refresh();
+                self.runtime.rebuild_for(BuildCause::Keyboard, None);
                 continue;
             }
             break (layout, laid.sources, viewports);
@@ -210,11 +266,19 @@ impl HarnessCore {
             &interaction,
             (&self.memory.unpainted, replaced),
         );
-        update_carets(&mut self.memory.carets, &sources, marks);
+        update_nodes(&mut self.memory.carets, &sources, marks, is_caret);
+        let listening = &mut self.memory.listening_for_view;
+        update_nodes(listening, &sources, marks, listens_for_view);
+        let seen = seen_nodes(listening, &sources, &layout);
         let validated = validation_marks(&self.memory.unpainted, &layout);
         let mut validation = validate(&mut self.memory.valid, &sources, &layout, validated, checked);
-        if checked && self.memory.carets != carets_of(&sources) {
-            let message = "the carets kept from the last frame are not the carets of the tree";
+        let stale = || {
+            self.memory.carets != nodes_of(&sources, is_caret)
+                || self.memory.listening_for_view != nodes_of(&sources, listens_for_view)
+        };
+        if checked && stale() {
+            let message = "the carets or the nodes told of coming into view kept from the last frame are not those of \
+                           the tree";
             validation.push(Diagnostic::new(Code::StaleMemory, message).hint("report the view that triggers it"));
         }
         drop(sources);
@@ -223,6 +287,19 @@ impl HarnessCore {
         // what it builds would never settle.
         if !self.runtime.viewports_ask_for_a_view(&viewports) {
             self.runtime.set_viewports(viewports);
+        }
+        if start_rounds < START_ROUNDS {
+            let starts = far_starts(&layout, self.runtime.ui());
+            self.hold_far_starts(&starts);
+        }
+        // Nodes that did not settle in this frame go on with the next one.
+        if end_rounds < END_ROUNDS {
+            let ends = kept_ends(&layout, self.runtime.ui());
+            self.runtime.ui_mut().settle_ends(&ends);
+        }
+        if place_rounds < PLACE_ROUNDS {
+            let ranges = waiting_ranges(&layout, self.runtime.ui());
+            self.runtime.ui_mut().settle_places(&ranges);
         }
         self.clamp_scroll_offsets(&layout);
         if let Some(fresh) = fresh {
@@ -242,8 +319,8 @@ impl HarnessCore {
         let carets = &self.memory.carets;
         let has_caret = !carets.is_empty();
         if self.caret_hidden && has_caret {
-            let is_caret = |key: &NodeKey| carets.iter().any(|(_, caret)| caret == key);
-            scene.list.commands.retain(|command| !is_caret(&command.key));
+            let of_caret = |key: &NodeKey| carets.iter().any(|(_, caret)| caret == key);
+            scene.list.commands.retain(|command| !of_caret(&command.key));
         }
         // From here on everything is in physical pixels: the diff, the damage and what the renderers draw.
         if unscaled {
@@ -273,13 +350,20 @@ impl HarnessCore {
         }
         self.draw_overshoot(&mut scene.list, &layout);
         let now = self.runtime.clock().now_ms();
-        self.animation.1 = self.animation.0.apply(&mut scene.list, &scene.motions, now);
+        let placed = (&layout, self.scale);
+        let ui = self.runtime.ui();
+        let unseen = |key: &NodeKey| ui.unseen_scroll(key);
+        self.animation.1 = (self.animation.0).apply_in(&mut scene.list, &scene.motions, now, placed, &unseen);
         let background = theme.color.get("background").copied().unwrap_or(Color::rgb(0, 0, 0));
         let previous = self.rendered.take();
         self.memory.spare_list = previous.as_ref().map(|previous| Arc::clone(&previous.list));
+        let ink = ShapedInk {
+            text: &self.text,
+            fonts: epoch,
+        };
         let changes = previous
             .as_ref()
-            .map(|previous| self.differ.diff(&previous.list, &scene.list));
+            .map(|previous| self.differ.diff(&previous.list, &scene.list, &ink));
         let mut diagnostics = Diagnostics::default();
         diagnostics.extend(self.runtime.view_diagnostics().clone());
         diagnostics.extend(validation);
@@ -297,6 +381,11 @@ impl HarnessCore {
         if self.raster == Raster::OnDemand {
             diagnostics.extend(self.media.missing(&scene.list, &self.assets));
         }
+        diagnostics.extend(crate::masks::untinted(
+            (&scene.list, self.media.places()),
+            (self.runtime.node(), &layout),
+            &self.assets,
+        ));
         let kept_commands = shown.map_or(0, |shown| {
             let pairs = shown.commands.iter().zip(&scene.list.commands);
             pairs.filter(|(before, after)| Arc::ptr_eq(before, after)).count()
@@ -332,6 +421,7 @@ impl HarnessCore {
         stages.raster_us = clock.lap();
         self.stages = stages;
         let mut stats = frame_stats(&layout, changes.as_ref(), &draw_stats, (self.width, self.height));
+        stats.views = self.runtime.take_view_builds();
         stats.kept = Kept {
             changed_nodes: match &self.memory.unpainted {
                 TreeChanges::None => 0,
@@ -360,7 +450,9 @@ impl HarnessCore {
             has_caret,
             size: (self.width, self.height),
         });
+        self.runtime.check_view_repeats();
         self.tell_showing();
+        self.runtime.ui_mut().reveals.clear();
         self.frames += 1;
         self.text.with(zelazo_text::TextEngine::end_frame);
         self.memory.unpainted = TreeChanges::None;
@@ -374,9 +466,10 @@ impl HarnessCore {
                         y: offset.y,
                     },
                 )?;
-                self.dirty = true;
+                self.memory.changed_after = true;
             }
         }
+        self.memory.seen = seen;
         Ok(())
     }
 
@@ -407,59 +500,5 @@ impl HarnessCore {
         for (key, offset) in clamped {
             self.runtime.ui_mut().scroll.insert(key, offset);
         }
-    }
-}
-
-fn frame_stats(layout: &Layout, changes: Option<&SceneDiff>, drawn: &RenderStats, window: (u32, u32)) -> FrameStats {
-    let (kind, regions) = damage_kind(changes);
-    let area = f64::from(window.0) * f64::from(window.1);
-    let repainted: f64 = match kind {
-        crate::tree::DamageKind::Initial | crate::tree::DamageKind::Full => area,
-        crate::tree::DamageKind::None => 0.0,
-        crate::tree::DamageKind::Regions => regions
-            .iter()
-            .map(|r| f64::from(r.width) * f64::from(r.height))
-            .sum::<f64>()
-            .min(area),
-    };
-    FrameStats {
-        format: crate::tree::TREE_FORMAT,
-        nodes: layout.nodes().len(),
-        scene: SceneStats::default(),
-        drawn: drawn.drawn,
-        skipped: drawn.skipped,
-        glyphs: drawn.glyphs,
-        damage: kind,
-        damage_regions: regions.len(),
-        damage_area_percent: if area > 0.0 { repainted * 100.0 / area } else { 0.0 },
-        errors: 0,
-        warnings: 0,
-        window: None,
-        kept: Kept::default(),
-        videos: BTreeMap::new(),
-        video_device: None,
-    }
-}
-
-/// Where a kept list first differs from the one built from scratch, for the message of `StaleMemory`.
-fn first_difference(fresh: &DisplayList, kept: &DisplayList) -> String {
-    let short = |command: &zelazo_scene::Command| format!("{command:?}").chars().take(400).collect::<String>();
-    let at = fresh
-        .commands
-        .iter()
-        .zip(&kept.commands)
-        .position(|(fresh, kept)| fresh != kept);
-    match at.and_then(|index| Some((index, fresh.commands.get(index)?, kept.commands.get(index)?))) {
-        Some((index, fresh, kept)) => format!(
-            ": command {index} kept is {}, from scratch {}",
-            short(kept),
-            short(fresh)
-        ),
-        None if fresh.commands.len() != kept.commands.len() => format!(
-            ": {} commands kept, {} from scratch",
-            kept.commands.len(),
-            fresh.commands.len()
-        ),
-        None => String::new(),
     }
 }

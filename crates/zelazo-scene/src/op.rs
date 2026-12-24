@@ -335,7 +335,15 @@ impl Op {
                 }
                 // Only a decorated text, or one on whole pixels, adds a byte, so the hashes of others stay what they were.
                 if !decoration.is_none() {
-                    hasher.tag(decoration.bits());
+                    let letter = decoration.underline_at;
+                    hasher.tag(
+                        u8::from(decoration.underline)
+                            | u8::from(decoration.line_through) << 1
+                            | u8::from(letter.is_some()) << 2,
+                    );
+                    if let Some(at) = letter {
+                        hasher.number(at);
+                    }
                 }
                 if !raster.position.is_quarter() {
                     hasher.tag(0xA0);

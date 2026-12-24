@@ -439,6 +439,7 @@ pub(crate) fn random_interaction(spec: &Spec, keys: &[String], random: &mut Rand
     };
     Interaction {
         hover: key(random),
+        scroller: key(random),
         pressed: key(random),
         focus: key(random),
         focus_visible: random.one_in(2),

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{CheckState, Cursor, EventKind, Layer, Node, Polyline, Role, TextPlacement};
+use crate::{CheckState, Cursor, EventKind, Extent, ImageSource, Layer, Limits, Node, Polyline, Role, TextPlacement};
 
 /// One node per field of a node, each differing from `base` in that field alone.
 fn variants(base: &Node) -> Vec<Node> {
@@ -12,7 +12,8 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.key = "other".into()),
         with(&|node| node.role = Role::Checkbox),
         with(&|node| node.kind = Primitive::Text("text!".into())),
-        with(&|node| node.kind = Primitive::Image("text".to_owned())),
+        with(&|node| node.kind = Primitive::Image("text".into())),
+        with(&|node| node.kind = Primitive::Image(ImageSource::mask("text"))),
         with(&|node| node.kind = Primitive::Video("text".to_owned())),
         with(&|node| node.kind = Primitive::Canvas("text".to_owned())),
         with(&|node| node.kind = Primitive::Container),
@@ -27,15 +28,38 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.state.invalid = true),
         with(&|node| node.state.busy = true),
         with(&|node| node.state.read_only = true),
+        with(&|node| node.access_key = Some('n')),
+        with(&|node| node.max_chars = std::num::NonZeroU32::new(5)),
         with(&|node| node.state.value = Some(Value::Number(0.0))),
         with(&|node| node.state.value = Some(Value::Text(String::new()))),
+        with(&|node| node.state.current = true),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Number(Limits::default())))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Number(Limits::new(0.0, f64::INFINITY, 0.0))))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Number(Limits::new(f64::NEG_INFINITY, 0.0, 0.0))))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Items { count: 3, many: false }))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Items { count: 3, many: true }))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Item(3)))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Level(3)))),
         with(&|node| node.listens = [EventKind::Press].into_iter().collect()),
         with(&|node| node.layer = Layer::Popup),
         with(&|node| node.cursor = Some(Cursor::Arrow)),
         with(&|node| node.cursor = Some(Cursor::Text)),
-        with(&|node| node.forward_focus = Some("n".into())),
-        with(&|node| node.keeps_focus = true),
-        with(&|node| node.hold_ms = Some(800)),
+        with(&|node| {
+            node.ties = Some(Box::new(crate::Ties {
+                forward_focus: Some("n".into()),
+                owner: None,
+            }));
+        }),
+        with(&|node| {
+            node.ties = Some(Box::new(crate::Ties {
+                forward_focus: None,
+                owner: Some("n".into()),
+            }));
+        }),
+        with(&|node| node.focusing = crate::Focusing::ByPress),
+        with(&|node| node.focusing = crate::Focusing::Kept),
+        with(&|node| node.hold_ms = std::num::NonZeroU32::new(800)),
+        with(&|node| node.view_margin = 200),
         with(&|node| node.placement = crate::Placement::KeptInWindow),
         with(&|node| node.placement = crate::Placement::Anchored(crate::Anchor::default())),
         with(&|node| node.placement = crate::Placement::Anchored(crate::Anchor::default().fit())),
@@ -44,7 +68,11 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.input_mode = crate::InputMode::Digits),
         with(&|node| node.capitalize = crate::Capitalize::Sentences),
         with(&|node| node.pan = crate::Pan::Scroll),
+        with(&|node| node.pan = crate::Pan::Grip),
+        with(&|node| node.pan = crate::Pan::Along(crate::PanAxis::Horizontal)),
+        with(&|node| node.pan = crate::Pan::Along(crate::PanAxis::Vertical)),
         with(&|node| node.reveal_focus = crate::RevealFocus::Nearest),
+        with(&|node| node.reveal_focus = crate::RevealFocus::NearestWithRoom),
         with(&|node| node.reveal_focus = crate::RevealFocus::End),
         with(&|node| node.pan = crate::Pan::ScrollRows(1.0)),
         with(&|node| node.pan = crate::Pan::ScrollPages(1.0)),
@@ -166,6 +194,18 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.style = node.style.clone().text_vertical(crate::TextAlign::End)),
         with(&|node| node.style = node.style.clone().text_decoration(crate::TextDecoration::UNDERLINE)),
         with(&|node| node.style = node.style.clone().text_decoration(crate::TextDecoration::LINE_THROUGH)),
+        with(&|node| {
+            node.style = node
+                .style
+                .clone()
+                .text_decoration(crate::TextDecoration::under_character(0));
+        }),
+        with(&|node| {
+            node.style = node
+                .style
+                .clone()
+                .text_decoration(crate::TextDecoration::under_character(1));
+        }),
         with(&|node| node.style = node.style.clone().border_dash(3.0, 3.0)),
         with(&|node| node.style = node.style.clone().border_dash(3.0, 4.0)),
         with(&|node| node.style = node.style.clone().border_gap(3.0, 4.0)),
@@ -182,6 +222,7 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.style = node.style.clone().backdrop_blur(6.0)),
         with(&|node| node.style = node.style.clone().themed("dark")),
         with(&|node| node.style = node.style.clone().travels()),
+        with(&|node| node.style = node.style.clone().glides()),
         with(&|node| node.style = node.style.clone().direction(crate::WritingDirection::Rtl)),
         with(&|node| node.style = node.style.clone().direction(crate::WritingDirection::Ltr)),
         with(&|node| node.style = node.style.clone().themed("light")),

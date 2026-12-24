@@ -1,6 +1,7 @@
 use zelazo_app::{Element, Os, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style,
+    Align, Dimension, Edges, FlexDirection, Justify, Layer, LayoutStyle, NodeKey, Overflow, Position, RevealFocus,
+    Role, Size, Style,
     tokens::{color, elevation, radius},
 };
 
@@ -15,13 +16,17 @@ pub const DIALOG_WIDTH: f32 = 340.0;
 /// A modal dialog: a dimmed backdrop over the whole window with a card centred on it. The backdrop is on the `Modal`
 /// layer, so it paints above everything, hides what is below it, and keyboard focus cannot leave it by tabbing.
 /// The backdrop is keyed `{key}-backdrop`, the card `{key}` (a node with the `Dialog` role named after the title).
+/// A card higher than the window ends at the window: the title and the last of `body` (the buttons) stay in reach and
+/// what is between them scrolls, in a box keyed `{key}-body`. A part that gives way itself, one that may shrink
+/// (`LayoutStyle::shrink`) and either scrolls or has a `min_size` height of 0, does so instead of that box: a row of tabs
+/// stays above the page of the tab, which scrolls.
 /// What closes it is the application's: `.on_key` on the returned backdrop hears Escape from anything inside it.
 pub fn dialog<Msg>(cx: &ViewCx, key: &str, title: &str, body: impl IntoIterator<Item = Element<Msg>>) -> Element<Msg> {
     dialog_with_width(cx, key, title, DIALOG_WIDTH, body)
 }
 
 /// A [`dialog`] whose card is `width` wide, for a body that does not fit in [`DIALOG_WIDTH`] (a row of radio buttons, a
-/// form with a long label).
+/// form with a long label). In a narrower window the card is as wide as the window.
 pub fn dialog_with_width<Msg>(
     cx: &ViewCx,
     key: &str,
@@ -31,6 +36,7 @@ pub fn dialog_with_width<Msg>(
 ) -> Element<Msg> {
     let mut card_style = boxed(color::SURFACE, Some(color::BORDER), radius::MD);
     card_style.effects.elevation = Some(token(elevation::HIGH));
+    let title_line = kept_whole(heading(NodeKey::joined(key, "-title").as_str(), title.to_owned()).ellipsis());
     let card = Element::new(key, Role::Dialog)
         .named(title.to_owned())
         .layout(LayoutStyle {
@@ -41,12 +47,16 @@ pub fn dialog_with_width<Msg>(
                 width: Dimension::Px(width),
                 height: Dimension::Auto,
             },
+            max_size: Size {
+                width: Dimension::Percent(100.0),
+                height: Dimension::Percent(100.0),
+            },
             shrink: 0.0,
             ..LayoutStyle::default()
         })
         .style(card_style)
-        .child(heading(NodeKey::joined(key, "-title").as_str(), title.to_owned()).ellipsis())
-        .with_children(body);
+        .child(title_line)
+        .with_children(fitted_body(cx, key, body.into_iter().collect()));
     Element::container(NodeKey::joined(key, "-backdrop"))
         .layer(Layer::Modal)
         // Never a Tab stop of its own, also when the application gives it a key handler.
@@ -68,6 +78,57 @@ pub fn dialog_with_width<Msg>(
             ..Style::default()
         })
         .child(card)
+}
+
+/// The parts of a dialog under its title: all but the last (or the only one, or a last one that scrolls) in a box that scrolls when the window is
+/// too low for them, unless one of them gives way by itself.
+fn fitted_body<Msg>(cx: &ViewCx, key: &str, mut parts: Vec<Element<Msg>>) -> Vec<Element<Msg>> {
+    let has_foot = parts.len() > 1 && !parts.last().is_some_and(|part| gives_way(&part.node().layout));
+    let foot = if has_foot { parts.pop() } else { None };
+    if parts.iter().any(|part| gives_way(&part.node().layout)) {
+        let fit = |part: Element<Msg>| {
+            if gives_way(&part.node().layout) {
+                part
+            } else {
+                kept_whole(part)
+            }
+        };
+        parts = parts.into_iter().map(fit).collect();
+    } else if !parts.is_empty() {
+        parts = vec![scrolled(cx, key, parts)];
+    }
+    parts.extend(foot.map(kept_whole));
+    parts
+}
+
+fn gives_way(layout: &LayoutStyle) -> bool {
+    let scrolls = matches!(layout.overflow_y, Overflow::Scroll | Overflow::ScrollHidden);
+    layout.shrink > 0.0 && (scrolls || layout.min_size.height == Dimension::Px(0.0))
+}
+
+fn kept_whole<Msg>(part: Element<Msg>) -> Element<Msg> {
+    part.map_node(|mut node| {
+        node.layout.shrink = 0.0;
+        node
+    })
+}
+
+/// It reaches over the padding of the card, so that neither its scroll bar nor the focus ring of a field is on the
+/// content or cut.
+fn scrolled<Msg>(cx: &ViewCx, key: &str, parts: Vec<Element<Msg>>) -> Element<Msg> {
+    let (gap, side) = (cx.space(Space::Md), cx.space(Space::Lg));
+    Element::container(NodeKey::joined(key, "-body"))
+        .layout(LayoutStyle {
+            direction: FlexDirection::Column,
+            gap,
+            padding: Edges::symmetric(gap / 2.0, side),
+            margin: Edges::symmetric(-gap / 2.0, -side),
+            grow: 1.0,
+            overflow_y: Overflow::Scroll,
+            ..LayoutStyle::default()
+        })
+        .reveals_focus(RevealFocus::Nearest)
+        .with_children(parts.into_iter().map(kept_whole))
 }
 
 /// The standard buttons of a dialog, with their usual labels and looks.
@@ -253,7 +314,7 @@ mod tests {
             (Role::Dialog, Some("Save changes?".into()))
         );
         let children: Vec<&str> = card.children.iter().map(|c| c.key.as_str()).collect();
-        assert_eq!(children, ["confirm-title", "confirm-text"]);
+        assert_eq!(children, ["confirm-title", "confirm-body"]);
         assert_eq!(card.layout.size.width, Dimension::Px(DIALOG_WIDTH));
     }
 

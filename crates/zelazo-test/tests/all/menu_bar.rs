@@ -95,18 +95,18 @@ fn with_a_menu_open_the_pointer_and_the_arrows_go_to_the_others_and_escape_close
 }
 
 #[test]
-fn down_on_a_focused_title_opens_its_menu_and_tab_goes_into_it() {
-    let mut h = Harness::new(Window::default()).size(400, 300);
-    h.focus("bar-1").unwrap();
-    h.press_key(Key::Down, Modifiers::NONE).unwrap();
-    assert_eq!(h.app().bar.open, Some(1));
-    h.press_key(Key::Down, Modifiers::NONE).unwrap();
-    assert_eq!(h.app().bar.open, Some(1), "Down again leaves it open");
-    h.press_key(Key::Tab, Modifiers::NONE).unwrap();
-    assert_eq!(
-        h.runtime().ui().focus.as_ref().map(zelazo_ir::NodeKey::as_str),
-        Some("bar-1-menu-item-0")
-    );
-    h.press_key(Key::Enter, Modifiers::NONE).unwrap();
-    assert_eq!(h.app().picked, vec![(1, 0)]);
+fn down_on_a_focused_title_opens_its_menu_and_down_or_tab_goes_into_it() {
+    for into in [Key::Down, Key::Tab] {
+        let mut h = Harness::new(Window::default()).size(400, 300);
+        let focus = |h: &Harness<Window>| h.runtime().ui().focus.as_ref().map(ToString::to_string);
+        h.focus("bar-1").unwrap();
+        h.press_key(Key::Down, Modifiers::NONE).unwrap();
+        assert_eq!(h.app().bar.open, Some(1));
+        h.press_key(into, Modifiers::NONE).unwrap();
+        assert_eq!(h.app().bar.open, Some(1), "{into:?} leaves it open");
+        assert_eq!(focus(&h).as_deref(), Some("bar-1-menu-item-0"));
+        h.press_key(Key::Enter, Modifiers::NONE).unwrap();
+        assert_eq!(h.app().picked, vec![(1, 0)]);
+        assert_eq!(focus(&h).as_deref(), Some("bar-1"), "the menu gives the focus back");
+    }
 }

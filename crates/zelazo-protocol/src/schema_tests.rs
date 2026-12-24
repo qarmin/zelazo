@@ -39,7 +39,8 @@ fn inputs_are_chosen_by_action_and_keys_by_name_or_char() {
         InputDto::Drag {
             from: SelectorDto::Point { x: 1.0, y: 2.0 },
             to: SelectorDto::Key("end".into()),
-            ms: None
+            ms: None,
+            button: ButtonDto::Primary,
         }
     );
     let key: InputDto =

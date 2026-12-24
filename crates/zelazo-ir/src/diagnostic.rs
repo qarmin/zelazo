@@ -97,17 +97,22 @@ codes! {
     MissingAsset => ("W-RENDER-001", Render, Warning, "an image, video frame or canvas has no content to draw"),
     GlyphUnavailable => ("W-RENDER-002", Render, Warning, "a glyph of the shaped text could not be drawn"),
     ListensWithoutHandler => ("W-APP-001", Validate, Warning, "a node listens for an event but the view gives it no message for it"),
-    EventNotSupportedByRole => ("W-APP-002", Validate, Warning, "a handler is attached to an event the node's role never produces"),
+    EventNeverComes => ("W-APP-002", Validate, Warning, "a handler is attached to an event the node never produces, by its role or because it does not scroll"),
     OverrideRejected => ("W-APP-004", Validate, Warning, "a change set on a node from outside no longer fits the node"),
     TaskPanicked => ("E-APP-003", State, Error, "a background task panicked, its result was dropped"),
     StaleMemory => ("E-APP-005", State, Error, "an answer kept from the last frame differs from the one computed from scratch"),
     UnknownFocusKey => ("W-APP-006", State, Warning, "Task::focus names a key no node of the view has"),
     KeptViewChanged => ("W-APP-007", State, Warning, "an update said the view stays (Task::keep_view) but the view built after it differs"),
+    UnsafeUrl => ("W-APP-008", State, Warning, "Task::open_url was given an address that is not http, https or mailto"),
+    StaleMemo => ("W-APP-009", State, Warning, "a subtree ViewCx::memo kept would be built otherwise now: its deps miss something it shows"),
+    ViewNotRepeatable => ("W-APP-010", State, Warning, "the view built twice in a row from the same state differs"),
     RepaintMismatch => ("E-RENDER-003", Render, Error, "repainting only the damaged regions gave different pixels than a full render"),
     MissingGlyph => ("W-RENDER-004", Render, Warning, "the fonts have no glyph for a character of the text, a box is drawn instead"),
+    UntintedMask => ("W-RENDER-005", Render, Warning, "an image of one color that is there to be tinted is drawn as a picture, so it stays white"),
     MissingName => ("W-A11Y-001", Validate, Warning, "an interactive node has no accessible name"),
     MissingChecked => ("W-A11Y-002", Validate, Warning, "a checkbox, radio button or switch does not declare its checked state"),
     MissingValue => ("W-A11Y-003", Validate, Warning, "a slider or progress bar does not declare its value"),
+    RoleOutOfPlace => ("W-A11Y-004", Validate, Warning, "a list item, row, cell, tab, menu or tree item is outside of what holds such items"),
 }
 
 impl fmt::Display for Code {

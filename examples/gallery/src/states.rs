@@ -2,11 +2,12 @@
 //! shows a state nobody would otherwise look at. Nothing here changes: the page is a picture of states.
 
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::{Align, Dimension, LayoutStyle, Shown, Size};
+use zelazo_ir::{Align, CheckState, Dimension, LayoutStyle, Shown, Size};
 use zelazo_theme::Color;
 use zelazo_widgets::{
-    ButtonKind, ColorPickerState, Date, DropdownState, ElementExt, SpinBoxState, TableColumn, TreeRow, button,
-    checkbox, color_picker, column, date_picker, dropdown, muted, radio, row, slider, spin_box, switch, table, tabs,
+    ButtonKind, ColorPickerState, ComboOptions, ComboState, Date, DropdownState, ElementExt, NumberInput, NumberSpec,
+    NumberState, RangeState, SpinBoxState, TableColumn, TreeRow, button, checkbox, color_picker, column, combo_box,
+    date_picker, drag_value, dropdown, muted, radio, range_slider, row, slider, spin_box, switch, table, tabs,
     text_area, text_input, tree_view,
 };
 
@@ -51,14 +52,17 @@ impl State {
 #[derive(Clone, Copy)]
 enum Control {
     Button(ButtonKind),
-    Checkbox(bool),
+    Checkbox(CheckState),
     Switch(bool),
     Radio(bool),
     Spin,
+    Number,
     Slider,
     Field(&'static str),
     Area(&'static str),
     Dropdown,
+    Combo,
+    Range,
     Tabs,
     ClosableTabs,
     Table,
@@ -68,33 +72,40 @@ enum Control {
 impl Control {
     /// Whether the widget can show a value as not accepted.
     const fn has_invalid(self) -> bool {
-        matches!(self, Self::Field(_) | Self::Area(_) | Self::Spin)
+        matches!(
+            self,
+            Self::Field(_) | Self::Area(_) | Self::Combo | Self::Spin | Self::Number
+        )
     }
 }
 
 type Row = (&'static str, &'static str, Control);
 
-const ROWS: [Row; 14] = [
+const ROWS: [Row; 16] = [
     ("primary", "Primary button", Control::Button(ButtonKind::Primary)),
     ("secondary", "Secondary button", Control::Button(ButtonKind::Secondary)),
     ("ghost", "Ghost button", Control::Button(ButtonKind::Ghost)),
     ("danger", "Danger button", Control::Button(ButtonKind::Danger)),
-    ("unchecked", "Checkbox", Control::Checkbox(false)),
-    ("checked", "Checkbox, on", Control::Checkbox(true)),
+    ("unchecked", "Checkbox", Control::Checkbox(CheckState::Off)),
+    ("checked", "Checkbox, on", Control::Checkbox(CheckState::On)),
+    ("mixed", "Checkbox, mixed", Control::Checkbox(CheckState::Mixed)),
     ("off", "Switch", Control::Switch(false)),
     ("on", "Switch, on", Control::Switch(true)),
     ("radio", "Radio button", Control::Radio(false)),
     ("radio-on", "Radio button, on", Control::Radio(true)),
     ("spin", "Spin box", Control::Spin),
+    ("number", "Drag value", Control::Number),
     ("slider", "Slider", Control::Slider),
     ("filled", "Text field", Control::Field("Ada")),
     ("empty", "Text field, empty", Control::Field("")),
 ];
 
-const MORE_ROWS: [Row; 7] = [
+const MORE_ROWS: [Row; 9] = [
     ("area", "Text area", Control::Area("Two lines\nof text")),
     ("area-empty", "Text area, empty", Control::Area("")),
     ("dropdown", "Dropdown", Control::Dropdown),
+    ("combo", "Combo box", Control::Combo),
+    ("range", "Range slider", Control::Range),
     ("tabs", "Tabs", Control::Tabs),
     ("closable-tabs", "Closable tab", Control::ClosableTabs),
     ("table", "Table, row 2 selected", Control::Table),
@@ -144,6 +155,17 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
                 .disabled(disabled)
                 .build(|_| Msg::Shown)
         }
+        Control::Number => {
+            let spec = NumberSpec::new(0.0..=10.0).step(0.5).suffix(" mm");
+            let mut state = NumberState::new(2.5);
+            if invalid {
+                state.apply(NumberInput::Edit, &spec);
+                state.apply(NumberInput::Text("2.5.".to_owned()), &spec);
+            }
+            drag_value(cx, key, "Width", &state, &spec)
+                .disabled(disabled)
+                .build(|_| Msg::Shown)
+        }
         Control::Slider => slider(key, "Level", 40.0, 0.0..=100.0)
             .width(CELL_WIDTH - 24.0)
             .disabled(disabled)
@@ -162,14 +184,36 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
             .build()
             .on_input(|_| Msg::Shown),
         Control::Dropdown => {
-            let options = ["Small", "Medium", "Large"].map(String::from);
             let chosen = DropdownState {
-                open: false,
                 selected: Some(1),
                 disabled,
+                ..DropdownState::default()
             };
-            dropdown(cx, key, "Size", &options, chosen, CELL_WIDTH - 8.0, |_| Msg::Shown)
+            dropdown(
+                cx,
+                key,
+                "Size",
+                &["Small", "Medium", "Large"],
+                &chosen,
+                CELL_WIDTH - 8.0,
+                |_| Msg::Shown,
+            )
         }
+        Control::Combo => combo_box(
+            cx,
+            key,
+            "Size",
+            &ComboOptions::new(["Medium"]),
+            &ComboState::new("Medium"),
+        )
+        .width_chars(FIELD_CHARS - 1)
+        .disabled(disabled)
+        .invalid(invalid)
+        .build(|_| Msg::Shown),
+        Control::Range => range_slider(cx, key, "Range", &RangeState::new(20.0, 60.0), 0.0..=100.0)
+            .width(CELL_WIDTH - 24.0)
+            .disabled(disabled)
+            .build(|_| Msg::Shown),
         Control::Tabs => tabs(cx, key, ["A", "B"], 0)
             .disabled(disabled)
             .on_select(Element::container(format!("{key}-content")), |_| Msg::Shown),
@@ -218,7 +262,7 @@ pub fn page(cx: &ViewCx) -> Vec<Element<Msg>> {
     states_table(cx, &ROWS, Space::Sm)
 }
 
-/// The More states page: the text area, the dropdown, tabs (also with a close button), a table and a tree, which do not fit under the rest.
+/// The More states page: the text area, the dropdown, the combo box, the range slider, tabs (also with a close button), a table and a tree, which do not fit under the rest.
 pub fn more(cx: &ViewCx) -> Vec<Element<Msg>> {
     states_table(cx, &MORE_ROWS, Space::Xs)
 }

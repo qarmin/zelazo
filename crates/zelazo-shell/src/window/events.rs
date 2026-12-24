@@ -22,8 +22,7 @@ impl<A: App> Handler<A> {
             && matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. });
         match event {
             WindowEvent::CloseRequested => {
-                self.session.harness_mut().runtime_mut().close();
-                event_loop.exit();
+                self.close_as_asked(event_loop);
             }
             WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
                 self.warn_if_resized(size.width, size.height);
@@ -31,10 +30,7 @@ impl<A: App> Handler<A> {
                     self.fail(event_loop, error);
                 }
                 self.session.resized(size.width, size.height);
-                if let (Some(report), Some(gfx)) = (&self.options.maximized_report, self.gfx.as_ref()) {
-                    report.store(gfx.window.is_maximized(), std::sync::atomic::Ordering::Relaxed);
-                }
-                self.follow_maximized();
+                self.follow_placement();
                 self.stale = true;
                 #[cfg(target_family = "wasm")]
                 if let Err(error) = self.redraw_in_resize() {
@@ -61,8 +57,11 @@ impl<A: App> Handler<A> {
                 self.follow_monitor();
                 self.stale = true;
             }
-            // Another monitor may refresh at another rate.
-            WindowEvent::Moved(_) => self.follow_monitor(),
+            WindowEvent::Moved(_) => {
+                // Another monitor may refresh at another rate.
+                self.follow_monitor();
+                self.follow_placement();
+            }
             WindowEvent::RedrawRequested => {
                 self.apply_cursor();
                 if self.window_hidden() {

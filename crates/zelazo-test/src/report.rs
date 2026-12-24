@@ -54,6 +54,7 @@ impl HarnessCore {
             return Err(HarnessError::NoSuchNode("a rendered frame".to_owned()));
         };
         let mut stats = rendered.stats.clone();
+        stats.causes.clone_from(self.frame_causes());
         stats.scene = rendered.list.stats();
         stats.errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
         stats.warnings = diagnostics.iter().filter(|d| d.severity == Severity::Warning).count();

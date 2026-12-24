@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
     Cursor, Edges, LayoutStyle, Role, Style,
     tokens::{color, radius},
@@ -69,8 +69,9 @@ impl State {
             .on_middle_press(|_| Msg::Event("MiddlePress".to_owned()))
             .on_nav_press(|press| Msg::Event(format!("NavPress {:?}", press.button)))
             .on_pinch(|pinch| Msg::Event(format!("Pinch x{:.2} turn {:.2}", pinch.scale, pinch.rotation)))
-            .on_scroll(|x, y| Msg::Event(format!("Scroll {x:.0} {y:.0}")))
-            .on_key(|key, modifiers| Some(Msg::Event(format!("Key {key:?} {modifiers:?}"))))
+            .on_wheel(|wheel| Some(Msg::Event(format!("Wheel {:.0} {:.0}", wheel.dx, wheel.dy))))
+            // Tab stays the way out of the box for a keyboard.
+            .on_key(|key, modifiers| (key != Key::Tab).then(|| Msg::Event(format!("Key {key:?} {modifiers:?}"))))
             .on_text(|text| Msg::Event(format!("Text {text:?}")))
             .child(label(
                 "ih-hint",
@@ -79,13 +80,13 @@ impl State {
         if self.include_moves {
             capture = capture.on_hover(|over| Msg::Event(format!("Hover {over}")));
         }
-        let entries = self.history.iter().rev().map(|(summary, count)| {
+        let entries = self.history.iter().rev().enumerate().map(|(place, (summary, count))| {
             let text = if *count > 1 {
                 format!("{summary}  x{count}")
             } else {
                 summary.clone()
             };
-            muted(&format!("ih-entry-{}", summary.len() + count), text)
+            muted(&format!("ih-entry-{place}"), text)
         });
         column(
             cx,

@@ -116,3 +116,16 @@ fn a_drag_from_the_edge_pulls_it_out_and_a_drag_of_the_panel_puts_it_back() {
     assert_eq!(ui.app().changes, [true, false]);
     assert!(ui.failures().unwrap().is_empty());
 }
+
+#[test]
+fn a_drag_the_system_takes_away_leaves_no_panel_half_out() {
+    for (to, open) in [(40.0, false), (180.0, true)] {
+        let mut ui = harness().drag_scrolls(true);
+        ui.press_down(Selector::Point(4.0, 300.0)).unwrap();
+        ui.drag_to(to, 300.0).unwrap();
+        ui.cancel_press();
+        assert_eq!(ui.app().nav.is_open(), open);
+        assert_eq!(ui.app().nav.shown(), if open { 1.0 } else { 0.0 });
+        ui.assert_clean();
+    }
+}

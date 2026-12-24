@@ -11,6 +11,10 @@ use zelazo_ir::Diagnostics;
 use zelazo_theme::ThemeChoice;
 
 const EVERY: Duration = Duration::from_millis(500);
+/// A file that did not change for this long is written whole: an editor that empties it first is not read half way.
+const SETTLED: Duration = Duration::from_millis(100);
+
+type Stamps = Vec<Option<(SystemTime, u64)>>;
 
 pub(crate) type Reloaded = Result<ThemeChoice, Diagnostics>;
 
@@ -24,15 +28,22 @@ pub(crate) fn watch(path: PathBuf, tell: impl Fn(Reloaded) -> bool + Send + 'sta
             let mut seen = stamps(&files);
             loop {
                 std::thread::sleep(EVERY);
-                let now = stamps(&files);
+                if stamps(&files) == seen {
+                    continue;
+                }
+                let now = settled(&files);
                 if now.first().is_none_or(Option::is_none) || now == seen {
                     continue;
                 }
+                // Taken before the load, so that a write during it is a change again.
+                seen = now;
                 let reloaded = zelazo_theme::load_file(&path).map(|loaded| {
-                    files = loaded.files;
+                    if files != loaded.files {
+                        files = loaded.files;
+                        seen = stamps(&files);
+                    }
                     loaded.choice
                 });
-                seen = stamps(&files);
                 if !tell(reloaded) {
                     return;
                 }
@@ -43,7 +54,19 @@ pub(crate) fn watch(path: PathBuf, tell: impl Fn(Reloaded) -> bool + Send + 'sta
     }
 }
 
-fn stamps(files: &[PathBuf]) -> Vec<Option<(SystemTime, u64)>> {
+fn settled(files: &[PathBuf]) -> Stamps {
+    let mut last = stamps(files);
+    loop {
+        std::thread::sleep(SETTLED);
+        let now = stamps(files);
+        if now == last {
+            return now;
+        }
+        last = now;
+    }
+}
+
+fn stamps(files: &[PathBuf]) -> Stamps {
     files.iter().map(|file| stamp(file)).collect()
 }
 
@@ -72,6 +95,27 @@ mod tests {
         assert_eq!(reloaded.pick(None).name, "second");
         std::fs::write(&path, "format = 1\nname = \"a broken one\"\nextends = \"sepia\"\n").unwrap();
         heard.recv_timeout(EVERY * 6).unwrap().unwrap_err();
+        drop(heard);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_emptied_before_it_is_written_is_loaded_once_whole() {
+        let folder = std::env::temp_dir().join(format!("zelazo-theme-watch-slow-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("brand.toml");
+        std::fs::write(&path, "format = 1\nname = \"one\"\nextends = \"dark\"\n").unwrap();
+        let (sender, heard) = mpsc::channel();
+        watch(path.clone(), move |reloaded| sender.send(reloaded).is_ok());
+        std::thread::sleep(EVERY * 2);
+        let text = "format = 1\nname = \"slow\"\nextends = \"light\"\n";
+        for end in (0..text.len()).step_by(4).chain([text.len()]) {
+            std::fs::write(&path, text.as_bytes().get(..end).unwrap()).unwrap();
+            std::thread::sleep(SETTLED / 10);
+        }
+        let reloaded = heard.recv_timeout(EVERY * 6).unwrap().unwrap();
+        assert_eq!(reloaded.pick(None).name, "slow");
+        assert!(heard.recv_timeout(EVERY * 2).is_err(), "loaded once");
         drop(heard);
         std::fs::remove_dir_all(&folder).unwrap();
     }

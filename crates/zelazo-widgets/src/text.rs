@@ -1,10 +1,10 @@
-use zelazo_app::Element;
+use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{
     Cursor, Role, Style, TextContent, TextDecoration,
     tokens::{color, typography},
 };
 
-use crate::style::token;
+use crate::{style::token, tooltip::with_tooltip};
 
 /// Body text in the default color.
 pub fn label<Msg>(key: &str, text: impl Into<TextContent>) -> Element<Msg> {
@@ -43,8 +43,8 @@ pub fn error_text<Msg>(key: &str, text: impl Into<TextContent>) -> Element<Msg> 
 }
 
 /// Underlined text in the accent color that sends `msg` when pressed (or Enter or Space while focused), with a hand
-/// cursor; the theme's `accent-hover` and `accent-pressed` show under the pointer. Opening a page is the
-/// application's part.
+/// cursor; the theme's `accent-hover` and `accent-pressed` show under the pointer. For a page
+/// on the web see [`hyperlink`].
 pub fn link<Msg>(key: &str, text: impl Into<TextContent>, msg: Msg) -> Element<Msg> {
     Element::text(key, text)
         .role(Role::Link)
@@ -57,6 +57,20 @@ pub fn link<Msg>(key: &str, text: impl Into<TextContent>, msg: Msg) -> Element<M
             .text_decoration(TextDecoration::UNDERLINE),
         )
         .on_press(msg)
+}
+
+/// A [`link`] to a page on the web that shows its address as a tooltip and to assistive technology. `open` gets the
+/// address; the application answers with `Task::open_url`.
+pub fn hyperlink<Msg>(
+    cx: &ViewCx,
+    key: &str,
+    text: impl Into<TextContent>,
+    url: impl Into<String>,
+    open: impl FnOnce(String) -> Msg,
+) -> Element<Msg> {
+    let url = url.into();
+    let address = url.clone();
+    with_tooltip(cx, key, link(key, text, open(url)), address)
 }
 
 pub fn caption<Msg>(key: &str, text: impl Into<TextContent>) -> Element<Msg> {

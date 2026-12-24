@@ -2,8 +2,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{
-    Code, Cursor, Diagnostic, Diagnostics, EventKind, Layer, LayoutStyle, Node, NodeKey, Polyline, Role, State, Style,
-    TextContent, Token,
+    Code, Cursor, Diagnostic, Diagnostics, EventKind, Focusing, ImageSource, Layer, LayoutStyle, Node, NodeKey,
+    Overflow, Polyline, Role, State, Style, TextContent, Token,
 };
 
 use crate::{
@@ -14,6 +14,8 @@ use crate::{
 
 mod events;
 mod layout;
+mod scope;
+mod typing;
 
 /// A scroll position a view asks for; `x` is left alone when `None`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,10 +88,11 @@ impl<Msg> Descendants<Msg> {
     /// Adds a node closed after everything absorbed so far, with its own handlers and scroll request.
     fn close(&mut self, node: &Node, handlers: Vec<(EventKind, Handler<Msg>)>, scroll_to: Option<ScrollRequest>) {
         // With the node's own handlers at hand this is a cheap superset of what the whole-tree check reports.
-        self.suspect |= node
-            .listens
-            .iter()
-            .any(|kind| !role_accepts(node.role, kind) || !handlers.iter().any(|(handled, _)| *handled == kind));
+        self.suspect |= node.listens.iter().filter(|kind| !kind.is_switch()).any(|kind| {
+            !role_accepts(node.role, kind)
+                || !handlers.iter().any(|(handled, _)| *handled == kind)
+                || never_scrolled(node, kind)
+        });
         if let Some(request) = scroll_to {
             self.scroll_requests.push((node.key.clone(), request));
         }
@@ -150,8 +153,9 @@ impl<Msg> Element<Msg> {
         Self::from_node(Node::text(key, text))
     }
 
-    /// An image the renderer finds in its assets under `source`; give it a size with `layout`.
-    pub fn image(key: impl Into<NodeKey>, source: impl Into<String>) -> Self {
+    /// An image the renderer finds in its assets under `source`; give it a size with `layout`. A mask (an `SvgSource`
+    /// without `.colors()`, `ImageSource::mask`) takes the text color of its place, unless its style names another.
+    pub fn image(key: impl Into<NodeKey>, source: impl Into<ImageSource>) -> Self {
         Self::from_node(Node::image(key, source))
     }
 
@@ -256,6 +260,11 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// The node as built so far, for a widget that wraps a finished element and needs its key or state.
+    pub fn node(&self) -> &Node {
+        &self.node
+    }
+
     #[must_use]
     pub fn role(mut self, role: Role) -> Self {
         self.node.role = role;
@@ -300,31 +309,35 @@ impl<Msg> Element<Msg> {
         self
     }
 
-    /// A click on this node focuses `target` instead; see [`Node::forward_focus`].
+    /// A click on this node focuses `target` instead; see [`zelazo_ir::Ties::forward_focus`].
     #[must_use]
     pub fn forward_focus(mut self, target: impl Into<NodeKey>) -> Self {
-        self.node.forward_focus = Some(target.into());
+        self.node.ties.get_or_insert_default().forward_focus = Some(target.into());
         self
     }
 
-    /// The kind of text typed here; see [`Node::input_mode`].
+    /// This node was opened by `owner` and stands elsewhere in the tree: a list or a menu built at the root for a field in
+    /// a popover. A press in it is then no `on_press_outside` of the popover. `owner` is the key in the window, with
+    /// the scope of `ViewCx::scoped` (`ViewCx::key`).
     #[must_use]
-    pub fn input_mode(mut self, mode: zelazo_ir::InputMode) -> Self {
-        self.node.input_mode = mode;
+    pub fn owned_by(mut self, owner: impl Into<NodeKey>) -> Self {
+        self.node.ties.get_or_insert_default().owner = Some(owner.into());
         self
     }
 
-    /// Which letters typed here a keyboard offers as capitals; see [`crate::Focused::capital`].
-    #[must_use]
-    pub fn capitalize(mut self, capitalize: zelazo_ir::Capitalize) -> Self {
-        self.node.capitalize = capitalize;
-        self
-    }
-
-    /// A press on this node leaves the keyboard focus where it is; see [`Node::keeps_focus`].
+    /// A press on this node leaves the keyboard focus where it is, and Tab passes it by; see [`Focusing::Kept`]. A press
+    /// on it counts as one inside of the popup that holds the focused field: [`Self::skipped_by_tab`] only leaves the
+    /// Tab order.
     #[must_use]
     pub fn keeps_focus(mut self) -> Self {
-        self.node.keeps_focus = true;
+        self.node.focusing = Focusing::Kept;
+        self
+    }
+
+    /// Tab passes this node by, and a press focuses it as any other; see [`Focusing::ByPress`].
+    #[must_use]
+    pub fn skipped_by_tab(mut self) -> Self {
+        self.node.focusing = Focusing::ByPress;
         self
     }
 
@@ -467,10 +480,17 @@ impl<Msg: Clone> Element<Msg> {
     }
 }
 
+fn never_scrolled(node: &Node, kind: EventKind) -> bool {
+    kind == EventKind::Scroll
+        && ![node.layout.overflow_x, node.layout.overflow_y]
+            .into_iter()
+            .any(|overflow| matches!(overflow, Overflow::Scroll | Overflow::ScrollHidden))
+}
+
 fn check<Msg>(root: &Node, handlers: &Handlers<Msg>) -> Diagnostics {
     let mut found = Diagnostics::default();
     root.visit(|node, path| {
-        for kind in node.listens.iter().filter(|kind| *kind != EventKind::WheelZoom) {
+        for kind in node.listens.iter().filter(|kind| !kind.is_switch()) {
             if !handlers.contains_key(&(node.key.clone(), kind)) {
                 let message = format!("the node listens for {kind:?} but the view gives it no message for it");
                 found.push(
@@ -484,9 +504,16 @@ fn check<Msg>(root: &Node, handlers: &Handlers<Msg>) -> Diagnostics {
                     node.role.as_str()
                 );
                 found.push(
-                    Diagnostic::new(Code::EventNotSupportedByRole, message)
+                    Diagnostic::new(Code::EventNeverComes, message)
                         .at(path)
                         .hint(crate::event::accepting_roles_hint(kind)),
+                );
+            } else if never_scrolled(node, kind) {
+                let message = "the node listens for where it is scrolled but does not scroll, so this handler can never run";
+                found.push(
+                    Diagnostic::new(Code::EventNeverComes, message)
+                        .at(path)
+                        .hint("set `overflow_x` or `overflow_y` to `Overflow::Scroll`, or take `on_wheel` for the turns of the wheel"),
                 );
             }
         }

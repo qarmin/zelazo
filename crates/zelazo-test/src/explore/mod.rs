@@ -8,8 +8,10 @@ mod plan;
 mod report;
 mod rules;
 mod shrink;
+mod stuck;
 mod suspect;
 mod tour;
+mod unstable;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -24,6 +26,8 @@ pub use plan::Explore;
 pub use report::{Evidence, ExploreReport, Step};
 pub use rules::{Problem, Rule};
 pub use shrink::{Shrunk, shrink, shrink_checked};
+use stuck::StuckValues;
+use unstable::UnstableKeys;
 use web_time::Instant;
 use zelazo_app::App;
 use zelazo_ir::{Code, NodeKey};
@@ -62,8 +66,23 @@ impl<A: App> Harness<A> {
         self.run_steps(plan, check, Some(steps))
     }
 
-    /// The steps chosen as `plan` says, or the `given` ones in order.
     fn run_steps(
+        &mut self,
+        plan: &Explore,
+        check: impl FnMut(&A) -> Vec<String>,
+        given: Option<&[Action]>,
+    ) -> Result<ExploreReport, HarnessError> {
+        if plan.design.is_none() || self.runtime().reduced_motion() {
+            return self.take_steps(plan, check, given);
+        }
+        self.set_reduced_motion(true);
+        let report = self.take_steps(plan, check, given);
+        self.set_reduced_motion(false);
+        report
+    }
+
+    /// The steps chosen as `plan` says, or the `given` ones in order.
+    fn take_steps(
         &mut self,
         plan: &Explore,
         mut check: impl FnMut(&A) -> Vec<String>,
@@ -78,13 +97,17 @@ impl<A: App> Harness<A> {
             stop: false,
             keep_going: plan.keep_going,
         };
+        let plan = &plan.starting_with(self.runtime.theme());
         let mut random = Random::new(plan.seed);
         let mut chooser = Chooser::default();
         let mut screens = HashSet::new();
-        let mut presses: HashMap<NodeKey, (u32, bool)> = HashMap::new();
+        let mut presses: HashMap<NodeKey, Presses> = HashMap::new();
+        let mut stuck = StuckValues::default();
+        let mut unstable = UnstableKeys::default();
         let mut tree = self.tree()?;
         let mut found = self.judge(None, &tree, &mut check)?;
         found.extend(refusal(plan, &tree));
+        found.extend(self.design_problems(None, plan)?);
         run.add(found, || Ok(Evidence::default()))?;
         let started = Instant::now();
         for step in 0..given.map_or(plan.steps, <[Action]>::len) {
@@ -107,7 +130,6 @@ impl<A: App> Harness<A> {
                 None if new_screen && round > 0 => Action::TabTour { presses: round },
                 None => chooser.next(&mut random, plan, &tree, &choices),
             };
-            let look = choose::look(&tree);
             let outcome = catch_unwind(AssertUnwindSafe(|| match &action {
                 Action::TabTour { presses } => (Done::Silent, self.tab_tour(*presses)),
                 _ => (self.act(&action, plan), None),
@@ -129,18 +151,35 @@ impl<A: App> Harness<A> {
             }
             let after_choices = choose::choices(&after, &self.scope(plan, &after));
             chooser.learn(!screens.contains(&choose::screen_of(&after_choices)));
-            if let Action::Click { key } = &action
-                && !matches!(done, Done::Refused(_))
-            {
-                let (pressed, worked) = presses.entry(key.clone()).or_insert((0, false));
-                *pressed += 1;
-                *worked |= matches!(done, Done::Message) || look != choose::look(&after);
+            let taken = match &action {
+                Action::Click { .. } => matches!(done, Done::Message),
+                _ => !matches!(done, Done::Refused(_)),
+            };
+            if taken {
+                stuck.note(&action, &tree, &after);
+            }
+            if let Action::Click { key } = &action {
+                let presses = presses.entry(key.clone()).or_default();
+                match &done {
+                    Done::Refused(why) => {
+                        presses.refused += 1;
+                        presses.refusal.clone_from(why);
+                    }
+                    Done::Message | Done::Silent => {
+                        presses.landed += 1;
+                        presses.worked |= matches!(done, Done::Message) || !choose::looks_the_same(&tree, &after);
+                    }
+                }
             }
             let mut found = self.judge(Some(step), &after, &mut check)?;
             found.extend(trapped.map(|key| {
                 let detail = "Tab, Shift+Tab and Escape with Tab all left the focus where it was".to_owned();
                 Problem::new(Some(step), Rule::KeyboardTrap, Some(key), detail)
             }));
+            if let Some(key) = action.node().filter(|_| taken) {
+                found.extend(unstable.note(step, key, (&tree, &after)));
+            }
+            found.extend(self.design_problems(Some(step), plan)?);
             run.report.steps.push(Step {
                 action,
                 refused: match done {
@@ -162,21 +201,20 @@ impl<A: App> Harness<A> {
                 std::thread::sleep(rest);
             }
         }
-        let dead = presses
+        let hits = &run.report.hits;
+        let useless = presses
             .into_iter()
-            .filter(|&(_, (pressed, worked))| pressed >= 2 && !worked)
-            .map(|(key, (pressed, _))| {
-                let detail = format!("pressed {pressed} times, never sent a message nor changed what is shown");
-                Problem::new(None, Rule::DeadControl, Some(key), detail)
-            });
-        run.add(dead.collect(), || Ok(Evidence::default()))?;
+            .filter_map(|(key, presses)| presses.problem(hits.get(&key).is_some_and(|&hits| hits > 0), key))
+            .collect();
+        run.add(useless, || Ok(Evidence::default()))?;
+        run.add(stuck.problems(&tree), || Ok(Evidence::default()))?;
         run.report.screens = screens.len();
         Ok(run.report)
     }
 
     fn act(&mut self, action: &Action, plan: &Explore) -> Done {
         if let Action::Theme { name } = action {
-            if let Some(theme) = plan.themes.iter().find(|theme| theme.name == *name) {
+            if let Some(theme) = plan.themes.iter().flatten().find(|theme| theme.name == *name) {
                 self.set_theme(theme.clone());
             }
             return Done::Silent;
@@ -225,6 +263,20 @@ impl<A: App> Harness<A> {
         paths
     }
 
+    fn design_problems(&mut self, step: Option<usize>, plan: &Explore) -> Result<Vec<Problem>, HarnessError> {
+        let Some(rules) = &plan.design else {
+            return Ok(Vec::new());
+        };
+        let found = self.design_lints(rules)?;
+        Ok(found
+            .iter()
+            .map(|lint| {
+                let node = Some(NodeKey::new(lint.key()));
+                Problem::new(step, Rule::Design, node, lint.to_string())
+            })
+            .collect())
+    }
+
     fn judge(
         &mut self,
         step: Option<usize>,
@@ -248,6 +300,40 @@ impl<A: App> Harness<A> {
     }
 }
 
+/// What became of the clicks on one control.
+#[derive(Default)]
+struct Presses {
+    landed: u32,
+    /// Whether one of them sent a message or changed what is shown.
+    worked: bool,
+    refused: u32,
+    refusal: String,
+}
+
+impl Presses {
+    /// How often a control has to fail before it is called useless.
+    const ENOUGH: u32 = 2;
+
+    fn problem(self, otherwise_hit: bool, key: NodeKey) -> Option<Problem> {
+        let (rule, detail) = if self.landed >= Self::ENOUGH && !self.worked {
+            let detail = format!(
+                "pressed {} times, never sent a message nor changed what is shown",
+                self.landed
+            );
+            (Rule::DeadControl, detail)
+        } else if self.refused >= Self::ENOUGH && !otherwise_hit {
+            let detail = format!(
+                "tried {} times, no press ever reached it: {}",
+                self.refused, self.refusal
+            );
+            (Rule::UnreachableControl, detail)
+        } else {
+            return None;
+        };
+        Some(Problem::new(None, rule, Some(key), detail))
+    }
+}
+
 struct Run {
     report: ExploreReport,
     seen: HashSet<(Rule, Option<NodeKey>, String)>,
@@ -265,7 +351,7 @@ impl Run {
     ) -> Result<(), HarnessError> {
         let mut new_error = false;
         for problem in found {
-            let detail = if problem.rule == Rule::DeadControl {
+            let detail = if matches!(problem.rule, Rule::DeadControl | Rule::UnreachableControl) {
                 String::new()
             } else {
                 problem.detail.clone()

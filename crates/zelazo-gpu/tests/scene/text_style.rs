@@ -49,6 +49,7 @@ fn decorated_text_matches_the_reference_and_its_lines_are_drawn() {
     let both = TextDecoration {
         underline: true,
         line_through: true,
+        ..TextDecoration::NONE
     };
     let large = Typography {
         size: 30.0,

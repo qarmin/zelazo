@@ -194,6 +194,10 @@ impl Gfx {
 
     /// Where wgpu cannot draw the window: OpenGL through glow, and the CPU renderer where that cannot either.
     #[cfg(feature = "glow")]
+    #[cfg_attr(
+        all(target_family = "wasm", feature = "wgpu"),
+        expect(dead_code, reason = "a canvas that wgpu took cannot change to glow")
+    )]
     pub(crate) fn glow_or_soft(
         display: OwnedDisplayHandle,
         window: Arc<Window>,
@@ -321,7 +325,8 @@ impl Gfx {
 
     #[cfg(not(feature = "cpu"))]
     fn soft(_display: OwnedDisplayHandle, _window: Arc<Window>, soft: Soft) -> Result<Self, ShellError> {
-        let mut tried: Vec<String> = soft.attempts.iter().map(describe_attempt).collect();
+        let Soft { attempts, .. } = soft;
+        let mut tried: Vec<String> = attempts.iter().map(describe_attempt).collect();
         tried.push(not_built("cpu"));
         Err(GpuError::NoAdapter(tried.join("; ")).into())
     }

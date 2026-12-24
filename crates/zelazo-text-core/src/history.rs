@@ -54,6 +54,11 @@ impl History {
         self.sealed = true;
     }
 
+    /// Whether the last change was typing or deleting that the next letter would join.
+    pub fn is_typing(&self) -> bool {
+        !self.sealed && self.undo.last().is_some_and(|last| last.kind != Kind::Other)
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }

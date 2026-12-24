@@ -10,13 +10,15 @@ use zelazo_test::{HarnessError, Selector, StripRecorder, TapeRecorder, TreeDump,
 use super::Server;
 use crate::{
     rpc::{RpcError, TIMEOUT},
-    schema::{DiffParams, DiffResult, SampleParams, SampleResult, SampleStep, TreeParams, WaitParams, WaitResult},
+    schema::{
+        DiffParams, DiffResult, SampleParams, SampleResult, SampleStep, TreeParams, TreeResult, WaitParams, WaitResult,
+    },
 };
 
 const MAX_SAMPLES: usize = 200;
 
 impl<A: App> Server<A> {
-    pub(super) fn tree(&mut self, params: TreeParams) -> Result<TreeDump, RpcError> {
+    pub(super) fn tree(&mut self, params: TreeParams) -> Result<TreeResult, RpcError> {
         let within = match params.within {
             Some(target) => {
                 let key = self.harness.resolve(Selector::from(target))?;
@@ -39,10 +41,15 @@ impl<A: App> Server<A> {
         let painted = self.harness.tree_painted()?;
         self.last_tree = Some(painted.clone());
         let tree = if params.paint { painted } else { painted.unpainted() };
-        Ok(if filter == TreeFilter::default() {
+        let tree = if filter == TreeFilter::default() {
             tree
         } else {
             tree.filtered(&filter)
+        };
+        Ok(if params.outline {
+            TreeResult::Outline { lines: tree.outline() }
+        } else {
+            TreeResult::Dump(Box::new(tree))
         })
     }
 

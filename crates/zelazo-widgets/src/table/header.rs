@@ -1,92 +1,105 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, Space};
+use zelazo_app::{Element, EventData, Handler, Space};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Role, Size, State, Style,
-    tokens::{color, typography},
+    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, Role, Size, State, Value, WritingDirection,
+    tokens::color,
 };
 
-use super::{GRIP, Table, absolute};
+use super::{GRIP, Table, body_key, columns::Place, fit::Fitted};
 use crate::{
-    style::{colored, token},
-    table_state::{MIN_COLUMN_WIDTH, SortOrder, TableInput},
+    direction::sides,
+    grip::follow,
+    icons::{Glyph, glyph},
+    style::colored,
+    table_state::{MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput},
 };
+
+const SORT_GLYPH: f32 = 12.0;
 
 impl Table<'_> {
     pub(super) fn header<Msg: 'static>(
         &self,
         scroll_x: f32,
+        fitted: Option<Fitted>,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Element<Msg> {
-        let mut cells = Vec::with_capacity(self.columns.len() * 2);
-        for (index, (column, left)) in self.columns.iter().zip(self.lefts()).enumerate() {
-            // Noto Sans has no arrows and there is no font fallback; the mono face has small triangles.
-            let mark = match self.sort {
-                Some((sorted, SortOrder::Ascending)) if sorted == index => Some("\u{25B2}"),
-                Some((sorted, SortOrder::Descending)) if sorted == index => Some("\u{25BC}"),
-                _ => None,
-            };
-            let mut head = self
-                .cell_box(
-                    NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key)),
-                    left,
-                    column.width,
-                    self.rows.header,
-                )
-                .role(Role::ColumnHeader)
-                .named(column.title.clone())
-                .state(State {
-                    selected: mark.is_some(),
-                    ..State::default()
-                })
-                .child(Element::text(
-                    NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key)),
-                    column.title.clone(),
-                ));
-            if let Some(mark) = mark {
-                head = head.child(
-                    Element::text(
-                        NodeKey::formatted(format_args!("{}-sort-{}", self.key, column.key)),
-                        mark,
-                    )
-                    .layout(LayoutStyle {
-                        margin: Edges {
-                            left: self.cx.space(Space::Xs),
-                            ..Edges::default()
-                        },
-                        ..LayoutStyle::default()
-                    })
-                    .style(Style {
-                        typography: Some(token(typography::MONO)),
-                        ..Style::default()
-                    }),
-                );
+        let shown = self.shown();
+        let mut cells = Vec::with_capacity(shown.len() * 2);
+        for (at, place) in shown.iter().enumerate() {
+            let mut head = self.title_cell(place);
+            if self.reorderable && !self.disabled {
+                head = movable(head, &shown, at, self.cx.direction(), on_input);
             }
             cells.push(head);
         }
-        let grips = if self.disabled { 0 } else { self.columns.len() };
-        for (index, (column, left)) in self.columns.iter().zip(self.lefts()).enumerate().take(grips) {
-            let (on_input, width) = (Arc::clone(on_input), column.width);
+        let grips = if self.disabled { 0 } else { shown.len() };
+        let per_part = self.per_part();
+        for &Place {
+            index,
+            column,
+            width,
+            start,
+        } in shown.iter().take(grips)
+        {
+            let on_input = Arc::clone(on_input);
+            let direction = self.cx.direction();
+            let fitted = fitted
+                .filter(|fitted| fitted.column == index)
+                .map(|fitted| fitted.width);
+            let resize = move |data: &EventData| {
+                let width = match data {
+                    EventData::DoublePress => fitted?,
+                    // The second press of a hand that trembles is still a double click and no drag.
+                    EventData::Drag(drag) if drag.clicks == 2 => fitted?,
+                    EventData::Drag(drag) => {
+                        width
+                            + match direction {
+                                WritingDirection::Ltr => follow(drag.dx, drag.x, GRIP),
+                                WritingDirection::Rtl => -follow(drag.dx, drag.x, GRIP),
+                            }
+                    }
+                    EventData::SetValue(width) => *width as f32,
+                    _ => return None,
+                };
+                Some(on_input(TableInput::Resize {
+                    column: index,
+                    width: width.max(MIN_COLUMN_WIDTH),
+                    per_part,
+                }))
+            };
+            let resize: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(resize);
             cells.push(
-                Element::container(NodeKey::formatted(format_args!("{}-resize-{}", self.key, column.key)))
-                    .layout(absolute(left + width - GRIP / 2.0, 0.0, GRIP, self.rows.header))
+                Element::container(self.grip_key(column))
+                    .layout(self.placed(start + width - GRIP / 2.0, GRIP, self.rows.header))
                     .cursor(Cursor::ColResize)
+                    .state(State {
+                        value: Some(Value::Number(f64::from(width))),
+                        ..State::default()
+                    })
                     .keeps_focus()
                     .child(
                         Element::container(NodeKey::formatted(format_args!("{}-edge-{}", self.key, column.key)))
-                            .layout(absolute((GRIP - 1.0) / 2.0, 7.0, 1.0, self.rows.header - 14.0))
+                            .layout(LayoutStyle {
+                                margin: Edges {
+                                    top: 7.0,
+                                    ..Edges::default()
+                                },
+                                ..self.placed((GRIP - 1.0) / 2.0, 1.0, self.rows.header - 14.0)
+                            })
                             .style(colored(Some(color::BORDER), None)),
                     )
-                    .on_drag(move |drag| {
-                        on_input(TableInput::Resize {
-                            column: index,
-                            width: (width + drag.dx).max(MIN_COLUMN_WIDTH),
-                        })
-                    }),
+                    .on_event(Handler::Map(Arc::clone(&resize)), EventKind::DoublePress)
+                    .on_event(Handler::Map(Arc::clone(&resize)), EventKind::Drag)
+                    .on_event(Handler::Map(resize), EventKind::SetValue),
             );
         }
-        let strip = Element::container(NodeKey::joined(&self.key, "-header-strip"))
-            .layout(absolute(-scroll_x, 0.0, self.total_width() + GRIP, self.rows.header))
+        let scrolled = self.content_width_from_right().map_or(scroll_x, |content| {
+            let body = self.cx.viewport(body_key(&self.key).as_str());
+            content - body.map_or(content, |body| body.width) - scroll_x
+        });
+        let strip = Element::new(NodeKey::joined(&self.key, "-header-strip"), Role::Row)
+            .layout(self.placed(-scrolled, self.total_width() + GRIP, self.rows.header))
             .with_children(cells);
         Element::container(NodeKey::joined(&self.key, "-header"))
             .layout(LayoutStyle {
@@ -101,5 +114,150 @@ impl Table<'_> {
             })
             .style(colored(Some(color::SURFACE_VARIANT), None))
             .child(strip)
+    }
+
+    pub(super) fn grip_key(&self, column: &TableColumn) -> NodeKey {
+        NodeKey::formatted(format_args!("{}-resize-{}", self.key, column.key))
+    }
+
+    pub(super) fn title_cell<Msg: 'static>(&self, place: &Place<'_>) -> Element<Msg> {
+        let &Place {
+            index,
+            column,
+            width,
+            start,
+        } = place;
+        let order = self.sort.and_then(|(sorted, order)| (sorted == index).then_some(order));
+        let key = NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key));
+        let title_key = NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key));
+        let head = self
+            .cell_box(key, start, width, self.rows.header)
+            .role(Role::ColumnHeader)
+            .named(column.title.clone())
+            .state(State {
+                selected: order.is_some(),
+                ..State::default()
+            })
+            .child(Element::text(title_key, column.title.clone()));
+        let Some(order) = order else {
+            return head;
+        };
+        let (left, right) = sides(self.cx, self.cx.space(Space::Xs), 0.0);
+        let (chevron, description) = match order {
+            SortOrder::Ascending => (Glyph::ChevronUp, "Sorted ascending"),
+            SortOrder::Descending => (Glyph::ChevronDown, "Sorted descending"),
+        };
+        let mark_key = format!("{}-sort-{}", self.key, column.key);
+        head.map_node(|node| node.described(description)).child(
+            Element::container(mark_key.as_str())
+                .child(glyph(&format!("{mark_key}-mark"), chevron, SORT_GLYPH))
+                .layout(LayoutStyle {
+                    margin: Edges {
+                        left,
+                        right,
+                        ..Edges::default()
+                    },
+                    ..LayoutStyle::default()
+                }),
+        )
+    }
+}
+
+/// The header of the column at the place `at` of those shown, which a press sorts by and a drag moves.
+fn movable<Msg: 'static>(
+    head: Element<Msg>,
+    shown: &[Place<'_>],
+    at: usize,
+    direction: WritingDirection,
+    on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
+) -> Element<Msg> {
+    let Some(&Place {
+        index: column,
+        width,
+        start,
+        ..
+    }) = shown.get(at)
+    else {
+        return head;
+    };
+    let widths: Vec<f32> = shown.iter().map(|place| place.width).collect();
+    let (moved, dropped, pressed) = (Arc::clone(on_input), Arc::clone(on_input), Arc::clone(on_input));
+    let input = move |data: &EventData| match data {
+        EventData::Press => Some(pressed(TableInput::Sort(column))),
+        EventData::Drop(_) => Some(dropped(TableInput::DropColumn(column))),
+        EventData::DragCancel => Some(dropped(TableInput::PutColumnBack)),
+        EventData::Drag(drag) => {
+            let along = match direction {
+                WritingDirection::Ltr => drag.x,
+                WritingDirection::Rtl => width - drag.x,
+            };
+            let to = place_for(widths.clone(), at, start + along);
+            Some(moved(TableInput::MoveColumn { column, to }))
+        }
+        _ => None,
+    };
+    let input: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(input);
+    [
+        EventKind::Press,
+        EventKind::Drag,
+        EventKind::Drop,
+        EventKind::DragCancel,
+    ]
+    .into_iter()
+    .fold(head.keeps_focus(), |head, kind| {
+        head.on_event(Handler::Map(Arc::clone(&input)), kind)
+    })
+}
+
+/// The place the column at `at` takes with the pointer at `x`: it changes with a neighbour only when the pointer is over
+/// it afterwards, or a narrow column would jump back and forth beside a wide one.
+fn place_for(mut widths: Vec<f32>, mut at: usize, x: f32) -> usize {
+    loop {
+        let left: f32 = widths.iter().take(at).sum();
+        let width = widths.get(at).copied().unwrap_or_default();
+        let next = widths.get(at + 1).copied();
+        let before = at
+            .checked_sub(1)
+            .and_then(|before| Some((before, *widths.get(before)?)));
+        let to = match (next, before) {
+            (Some(next), _) if x >= left + width.max(next) => at + 1,
+            (_, Some((to, before))) if x < left && x < left - before + width => to,
+            _ => return at,
+        };
+        widths.swap(at, to);
+        at = to;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_column_moves_past_a_neighbour_when_the_pointer_stays_over_it() {
+        let place = |at, x| place_for(vec![100.0, 40.0, 60.0], at, x);
+        assert_eq!((place(0, 50.0), place(0, 99.0), place(0, 100.0)), (0, 0, 1));
+        assert_eq!((place(0, 170.0), place(0, 900.0)), (2, 2));
+        assert_eq!(
+            place(1, 95.0),
+            1,
+            "over the wide one, but it would not be under the pointer there"
+        );
+        assert_eq!((place(1, 39.0), place(2, -50.0)), (0, 0));
+        assert_eq!(place_for(Vec::new(), 0, 5.0), 0);
+    }
+
+    #[test]
+    fn a_pointer_that_rests_moves_nothing_more() {
+        let widths = [100.0, 40.0, 60.0, 80.0];
+        for from in 0..widths.len() {
+            for x in 0..280 {
+                let to = place_for(widths.to_vec(), from, x as f32);
+                let mut moved = widths.to_vec();
+                let width = moved.remove(from);
+                moved.insert(to, width);
+                assert_eq!(place_for(moved, to, x as f32), to, "from {from} at {x}");
+            }
+        }
     }
 }

@@ -24,6 +24,12 @@ pub enum Pan {
     ElasticScroll { rows: Option<f32> },
     /// The node's own value follows the pointer; the node is told through `EventKind::Slide`.
     Value(Box<PanValue>),
+    /// The node's own drag (`EventKind::Drag`) goes along this axis only (a slider): a finger that moves across it
+    /// scrolls the page instead.
+    Along(PanAxis),
+    /// The part a node around this one is dragged by (the thumb of a slider): that node is told that the button
+    /// went down on the part, so what is dragged does not jump to the pointer.
+    Grip,
 }
 
 /// A value that a drag along `axis` moves: one unit of the value per `unit` units of layout.
@@ -62,6 +68,9 @@ impl Pan {
         match self {
             Self::Off => digest.tag(0),
             Self::Scroll => digest.tag(1),
+            Self::Grip => digest.tag(6),
+            Self::Along(PanAxis::Horizontal) => digest.tag(7),
+            Self::Along(PanAxis::Vertical) => digest.tag(8),
             Self::ScrollRows(rows) => {
                 digest.tag(2);
                 digest.float(*rows);
@@ -91,6 +100,9 @@ impl Pan {
     }
 }
 
+/// How far from the edge `RevealFocus::NearestWithRoom` brings a node, in a box large enough for it.
+pub const REVEAL_ROOM: f32 = 24.0;
+
 /// What a scrolling node does when the keyboard focus moves to a node in it that it hides, or partly hides: a page
 /// above an on-screen keyboard brings the field that was just focused out from under it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +112,9 @@ pub enum RevealFocus {
     Off,
     /// Scrolls the least that shows the whole node, or its start when it is larger than the node.
     Nearest,
+    /// As `Nearest`, and up to [`REVEAL_ROOM`] further, so that the node stands clear of an edge that fades or shows a part
+    /// of its neighbour. For a node the pointer focused it is `Nearest`: the press must not lose the node under it.
+    NearestWithRoom,
     /// Scrolls as far as it goes towards the node: to the end when it lies past the visible part, to the start when
     /// it lies before it (Qt's `Flickable` above a virtual keyboard moved by the keyboard's height).
     End,

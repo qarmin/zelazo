@@ -49,7 +49,7 @@ impl App for Files {
                 }
             }
             TableOutcome::Activated(row) => self.opened = Some(row),
-            TableOutcome::Changed => {}
+            TableOutcome::Changed | TableOutcome::Typed { .. } => {}
         }
         Task::none()
     }
@@ -148,7 +148,9 @@ fn a_header_sorts_and_shows_the_order() {
         .unwrap();
     assert_eq!(h.app().state.sort, Some((1, SortOrder::Ascending)));
     let tree = h.tree().unwrap();
-    assert_eq!(text(&tree, "files-sort-size").as_deref(), Some("\u{25B2}"));
+    let sorted = tree.nodes.iter().find(|n| n.key.as_str() == "files-head-size").unwrap();
+    assert_eq!(sorted.description.as_deref(), Some("Sorted ascending"));
+    rect(&tree, "files-sort-size-mark");
     assert_eq!(text(&tree, "files-cell-0-size-text").as_deref(), Some("0 KB"));
     h.click(zelazo_test::Selector::Point(header.x + 10.0, header.y + 10.0))
         .unwrap();
@@ -177,6 +179,22 @@ fn dragging_a_grip_resizes_its_column_and_moves_the_next_ones() {
     assert_eq!(rect(&tree, "files-cell-0-size").x, before + 40.0);
     assert_eq!(h.cursor_at(x + 40.0, y), zelazo_ir::Cursor::ColResize);
     h.assert_clean();
+}
+
+#[test]
+fn a_column_at_its_least_width_waits_until_the_pointer_is_back_over_its_edge() {
+    let mut h = harness();
+    let grip = h.rect("files-resize-name").unwrap().center();
+    h.press_down((grip.x, grip.y)).unwrap();
+    h.drag_to(-400.0, grip.y).unwrap();
+    let least = h.app().state.columns[0].width;
+    h.drag_to(-300.0, grip.y).unwrap();
+    assert_eq!(h.app().state.columns[0].width, least);
+    h.drag_to(grip.x, grip.y).unwrap();
+    assert!(
+        (h.app().state.columns[0].width - 160.0).abs() <= 5.0,
+        "back but for where the grip is taken"
+    );
 }
 
 #[test]

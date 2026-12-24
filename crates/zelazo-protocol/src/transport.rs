@@ -39,6 +39,10 @@ fn pump_lines(
 /// Listens at `endpoint` and serves one connection at a time (the application is single threaded, so two controllers
 /// at once would only interleave). `connections` limits how many are served; `None` serves forever. A port asked as 0
 /// is told on stderr (`control: 127.0.0.1:50123`), so whoever started the process can connect.
+#[expect(
+    clippy::print_stderr,
+    reason = "a server without a window has no other place to tell of it"
+)]
 pub fn serve_socket<A: App>(server: &mut Server<A>, endpoint: &Endpoint, connections: Option<usize>) -> io::Result<()> {
     let listener = Listener::bind(endpoint)?;
     listener.announce_chosen_port(endpoint)?;
@@ -48,7 +52,13 @@ pub fn serve_socket<A: App>(server: &mut Server<A>, endpoint: &Endpoint, connect
             return Ok(());
         }
         let stream = listener.accept()?;
-        serve_lines(server, BufReader::new(stream.try_clone()?), stream)?;
+        // A client that went away or sent no text ends its own connection only.
+        let ended = stream
+            .try_clone()
+            .and_then(|reader| serve_lines(server, BufReader::new(reader), stream));
+        if let Err(error) = ended {
+            eprintln!("control: a connection ended: {error}");
+        }
         served += 1;
     }
 }

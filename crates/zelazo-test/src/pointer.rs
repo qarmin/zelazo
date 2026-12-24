@@ -1,9 +1,8 @@
 use zelazo_app::{AnyMsg, DispatchError, DragMove, EventData, Modifiers, PointerButton, PointerPress};
-use zelazo_behavior::is_focusable;
-use zelazo_ir::{Cursor, EventKind, Node, NodeKey, Primitive, Role, TextContent, Token};
+use zelazo_ir::{Cursor, EventKind, Focusing, Node, NodeKey, Primitive, Role, TextContent, Token};
 use zelazo_layout::Point;
 
-use crate::{HarnessError, harness::HarnessCore, selector::Selector};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, press_focus::LateFocus, selector::Selector};
 
 /// What a selector points at: the interactive node, and the window point when the selector was one.
 pub(crate) struct Aim {
@@ -35,17 +34,6 @@ pub(crate) fn first_text(node: &Node) -> Option<(NodeKey, Token, &str)> {
     None
 }
 
-/// A press of a finger whose caret and focus wait for the lift (`Harness::late_focus`).
-#[derive(Clone, Debug)]
-pub(crate) struct LateFocus {
-    pub key: NodeKey,
-    pub point: Option<Point>,
-    pub extend: bool,
-    pub clicks: u8,
-    /// The hold's own take of the focus and the word has been done; the lift of the finger leaves them be.
-    pub done: bool,
-}
-
 impl HarnessCore {
     /// The pointer's shape where the harness last put it; see `cursor_at`.
     pub fn cursor(&self) -> Cursor {
@@ -56,15 +44,19 @@ impl HarnessCore {
     }
 
     /// The pointer's shape at a point of the last frame: the nearest node from there up that chooses a cursor or
-    /// is a text field that can be edited. A node that is held pressed decides instead, wherever the pointer went.
+    /// is a text field that can be edited. A node that is held pressed decides instead, wherever the pointer went, and
+    /// what is carried (`Element::carries`) before that.
     pub fn cursor_at(&self, x: f32, y: f32) -> Cursor {
+        if let Some(cursor) = self.carry_cursor() {
+            return cursor;
+        }
         let chosen = |node: &Node| {
             let edited = matches!(node.role, Role::TextInput | Role::TextArea) && !node.state.disabled;
             node.cursor.or(edited.then_some(Cursor::Text))
         };
         let root = self.runtime.node();
-        if let Some(pressed) = &self.runtime.ui().pressed {
-            return root
+        if let Some(pressed) = self.runtime.ui().pressed.as_ref().or(self.held_by()) {
+            return self
                 .lineage(pressed)
                 .into_iter()
                 .rev()
@@ -84,6 +76,7 @@ impl HarnessCore {
     }
 
     pub(crate) fn sync_pointer(&mut self) {
+        self.crossing = None;
         // A finger that may still turn into a pan shows neither hover nor press: scrolling must not light rows up.
         let undecided = self.pan_undecided();
         let (hover, pressed) = if undecided {
@@ -108,10 +101,23 @@ impl HarnessCore {
             self.under.clone_from(&under);
             self.tell_hover(under.as_ref());
         }
-        // A view that shows something for the hovered node (a tooltip) is built again now, so every question asked
+        self.enter_scroller(under.as_ref());
+        self.point_at_hint(under.as_ref());
+        if self.tracker.pressed().is_none() {
+            self.carry_cancel();
+        }
+        // A view that shows something for the hovered node is built again now, so every question asked
         // after the pointer moved sees it.
         self.runtime.sync_view();
-        self.dirty = true;
+        // It may have asked where the pointer is only now that it is there.
+        if pointer.is_none()
+            && let (Some(key), Some(point)) = (self.runtime.ui().hover.clone(), self.pointer)
+            && self.runtime.view_reads_pointer_over(&key)
+        {
+            self.runtime.ui_mut().pointer = self.local(&key, point).ok();
+            self.runtime.sync_view();
+        }
+        self.dirty.add(Reason::Pointer);
     }
 
     /// A selector that is a point may land on nothing interactive; the other forms must exist.
@@ -177,10 +183,8 @@ impl HarnessCore {
         }
         let chain = layout.hit_chain(drawn_centre(layout, placed));
         let root = self.runtime.node();
-        let hears = |hit: &&&zelazo_layout::NodeLayout| {
-            root.at_idx(hit.path.idx())
-                .is_some_and(|node| node.listens.interactive())
-        };
+        let hears =
+            |hit: &&&zelazo_layout::NodeLayout| root.at_idx(hit.path.idx()).is_some_and(zelazo_ir::Node::hears_pointer);
         let landed = chain.iter().find(hears).or(chain.first());
         // An ancestor is hit where the target itself is not hit-tested (empty, clipped away): nothing covers it.
         let target = target.path.idx();
@@ -225,20 +229,22 @@ impl HarnessCore {
     }
 
     /// Tells every node that listens for presses outside it and does not hold `target`.
-    fn press_outside(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
+    pub(crate) fn press_outside(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
         let mut outside = Vec::new();
         let root = self.runtime.node();
         // A key of an on-screen keyboard types into the focused field: for the popup that holds the field it is
         // inside, so typing a note does not close the card the note is written in.
         let typed_into = target
             .and_then(|key| root.find(key))
-            .filter(|pressed| pressed.keeps_focus)
+            .filter(|pressed| pressed.focusing == Focusing::Kept)
             .and(self.runtime.ui().focus.as_ref());
+        let owners = target.map_or_else(Vec::new, |key| owners_of(root, key));
         root.visit_indexed(|node, _| {
             let holds = |key: &NodeKey| node.find(key).is_some();
             if node.listens.contains(EventKind::PressOutside)
                 && !target.is_some_and(holds)
                 && !typed_into.is_some_and(holds)
+                && !owners.iter().any(holds)
             {
                 outside.push(node.key.clone());
             }
@@ -246,81 +252,16 @@ impl HarnessCore {
         for key in outside {
             // A node an earlier message removed is not outside anything any more.
             if self.runtime.node().find(&key).is_some() {
-                self.dispatch(&key, &EventData::PressOutside)?;
-                self.dirty = true;
+                self.tell(&key, &EventData::PressOutside)?;
             }
         }
         Ok(())
     }
 
-    /// A right click: menus open elsewhere close first, then the nearest node at or above the point that wants a
-    /// context menu gets one, with the position inside it. Returns the message, `None` when no node wants one.
-    pub fn context_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
-        self.side_click(selector.into(), PointerButton::Secondary)
-    }
-
-    /// A middle click: the nearest node at or above the point that listens for it gets the position inside it.
-    pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
-        self.side_click(selector.into(), PointerButton::Middle)
-    }
-
-    /// The back or forward side button of a mouse (`PointerButton::Back` or `Forward`; any other button is taken as
-    /// `Back`): the nearest node at or above the point with `on_nav_press` gets the position inside it.
-    pub fn nav_click(
-        &mut self,
-        selector: impl Into<Selector>,
-        button: PointerButton,
-    ) -> Result<Option<AnyMsg>, HarnessError> {
-        let button = if button == PointerButton::Forward {
-            PointerButton::Forward
-        } else {
-            PointerButton::Back
-        };
-        self.side_click(selector.into(), button)
-    }
-
-    fn side_click(&mut self, selector: Selector, button: PointerButton) -> Result<Option<AnyMsg>, HarnessError> {
-        let (kind, wrap): (EventKind, fn(PointerPress) -> EventData) = match button {
-            PointerButton::Middle => (EventKind::MiddlePress, EventData::MiddlePress),
-            PointerButton::Back | PointerButton::Forward => (EventKind::NavPress, EventData::NavPress),
-            PointerButton::Primary | PointerButton::Secondary => (EventKind::ContextMenu, EventData::ContextMenu),
-        };
-        let aim = self.aim(selector)?;
-        let point = self
-            .point_of(&aim)?
-            .ok_or_else(|| HarnessError::NoSuchNode("a point to click".to_owned()))?;
-        self.ensure_frame()?;
-        let wanting = match self.hit_layout() {
-            Some(layout) => layout
-                .hit_chain(point)
-                .iter()
-                .map(|placed| placed.key.clone())
-                .find(|key| self.handles(key, kind)),
-            None => None,
-        };
-        self.press_outside(wanting.as_ref().or(aim.target.as_ref()))?;
-        let Some(key) = wanting else {
-            return Ok(None);
-        };
-        let (x, y, (width, height)) = self.local_and_size(&key, point)?;
-        let (window_x, window_y) = self.in_view(point);
-        let press = PointerPress {
-            button,
-            x,
-            y,
-            window_x,
-            window_y,
-            modifiers: Modifiers::NONE,
-            clicks: 1,
-            width,
-            height,
-        };
-        let sent = self.dispatch(&key, &wrap(press));
-        self.dirty = true;
-        Ok(Some(sent?))
-    }
-
     pub(crate) fn pointer_down(&mut self, aim: &Aim, modifiers: Modifiers, clicks: u8) -> Result<(), HarnessError> {
+        let clicks = self.clicks_in_row.press(aim.target.as_ref(), clicks);
+        self.press_clicks = clicks;
+        self.close_hints(Reason::Pointer);
         self.commit_composition_on_press(aim.target.as_ref())?;
         let point = self.point_of(aim)?;
         if !self.lands_on_keyboard(point)? {
@@ -333,9 +274,15 @@ impl HarnessCore {
         }
         self.dragged = false;
         self.text_drag = None;
+        self.edge_scroll = None;
         self.late_down = None;
         self.late_focus = None;
+        self.carry_cancel();
         self.press_modifiers = modifiers;
+        self.press_start = match (&aim.target, point) {
+            (Some(key), Some(point)) => Some(self.start_of_press(key, point)),
+            _ => None,
+        };
         self.held_modifiers = modifiers;
         if self.pan_start(aim.point, aim.target.as_ref())? {
             self.pointer = aim.point;
@@ -353,40 +300,32 @@ impl HarnessCore {
         let Some(key) = &aim.target else {
             return Ok(());
         };
-        let late = self.pan_undecided();
-        if late {
-            let late_focus = LateFocus {
+        // An editor's tap may become a pan or a hold; from the second in a row on, a drag selects by whole words or lines.
+        let editor = self.drag_scroll && self.is_editor(key);
+        let late = if editor { clicks < 2 } else { self.pan_undecided() };
+        // A finger on a text field waits for its release: a hold must find the selection it was held on.
+        let field = self.drag_scroll
+            && !self.handles(key, EventKind::PointerDown)
+            && aim
+                .point
+                .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some());
+        if late || field || editor {
+            self.late_focus = Some(LateFocus {
                 key: key.clone(),
                 point: aim.point,
                 extend: modifiers.shift,
                 clicks,
-                done: false,
-            };
-            let text = !self.handles(key, EventKind::PointerDown)
-                && aim
-                    .point
-                    .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some());
-            self.late_focus = Some(late_focus);
-            if text {
+                done: !late && !field,
+            });
+        }
+        if late || field {
+            if field || editor {
+                self.runtime.time_hold(key);
+            }
+            if field {
                 return Ok(());
             }
         } else {
-            // A finger on a text field waits for its release: a hold must find the selection it was held on.
-            if self.drag_scroll
-                && !self.handles(key, EventKind::PointerDown)
-                && aim
-                    .point
-                    .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some())
-            {
-                self.late_focus = Some(LateFocus {
-                    key: key.clone(),
-                    point: aim.point,
-                    extend: modifiers.shift,
-                    clicks,
-                    done: false,
-                });
-                return Ok(());
-            }
             if let (Some(point), false) = (aim.point, self.handles(key, EventKind::PointerDown))
                 && self.place_text_caret(key, point, modifiers.shift, clicks)?
             {
@@ -397,7 +336,8 @@ impl HarnessCore {
             self.focus_pressed(key)?;
         }
         let wants_down = self.handles(key, EventKind::PointerDown);
-        if !wants_down && !self.handles(key, EventKind::Drag) {
+        self.carry_start(key, aim)?;
+        if !wants_down && !self.is_carried(key) {
             return Ok(());
         }
         self.pointer = self.point_of(aim)?;
@@ -414,21 +354,26 @@ impl HarnessCore {
             window_y,
             modifiers,
             clicks,
+            long_press: false,
             width,
             height,
+            on_grip: self.press_start.as_ref().is_some_and(|start| start.on_grip),
         };
         let down = EventData::PointerDown(press);
-        if self.pan_undecided() {
+        if late {
             self.late_down = Some((key.clone(), down));
             return Ok(());
         }
-        let sent = self.dispatch(key, &down);
-        self.dirty = true;
-        sent?;
-        Ok(())
+        self.tell(key, &down).map(drop)
     }
 
     pub(crate) fn pointer_up(&mut self, aim: &Aim) -> Result<Option<AnyMsg>, HarnessError> {
+        self.pointer_up_as(aim, false)
+    }
+
+    /// `double`: a click this makes is the second one in a row for a node that hears those.
+    pub(crate) fn pointer_up_as(&mut self, aim: &Aim, double: bool) -> Result<Option<AnyMsg>, HarnessError> {
+        self.edge_scroll = None;
         if self.release_scroll_bar() {
             return Ok(None);
         }
@@ -441,39 +386,48 @@ impl HarnessCore {
             }
             return Ok(None);
         }
-        if let Some(late) = self.late_focus.take().filter(|late| !late.done) {
+        let late = self.late_focus.take();
+        let stood = late.as_ref().and_then(|late| self.editor_caret(&late.key));
+        if let Some(late) = late.as_ref().filter(|late| !late.done) {
             if self.runtime.hold_started() {
-                self.apply_hold_focus(&late)?;
+                self.apply_hold_focus(late)?;
             } else {
-                self.apply_late_focus(&late)?;
+                self.apply_late_focus(late)?;
             }
+        }
+        if self.tracker.pressed() == self.runtime.ui().focus.as_ref() {
+            self.offer_selection();
         }
         if let Some((key, down)) = late_down {
-            self.dispatch(&key, &down)?;
-            self.dirty = true;
+            self.tell(&key, &down)?;
         }
-        if self.runtime.release_held(false) {
-            // A hold was told to the node: its end is not a click.
-            self.tracker.pointer_leave();
-            self.sync_pointer();
-            if aim.point.is_some() {
-                self.pointer = aim.point;
-            }
-            self.apply_typed()?;
-            self.dirty = true;
-            return Ok(None);
+        if let Some(late) = &late {
+            self.ask_editor_menu(late, stood)?;
         }
+        let carried = self.carry_drop(aim.point.or(self.pointer))?;
+        let was_hold = self.runtime.release_held(false);
         let dragged = std::mem::take(&mut self.dragged);
         let dropped = self
             .tracker
             .pressed()
             .filter(|key| dragged && self.handles(key, EventKind::Drop))
             .cloned();
-        let clicked = self.tracker.pointer_up(aim.target.as_ref());
+        let clicked = if was_hold {
+            // A hold was told to the node: its end is not a click.
+            self.tracker.pointer_leave();
+            None
+        } else {
+            self.tracker.pointer_up(aim.target.as_ref())
+        };
         self.sync_pointer();
         if aim.point.is_some() {
             self.pointer = aim.point;
         }
+        if was_hold {
+            self.apply_typed()?;
+        }
+        // What the drop did may have taken the node it came from away.
+        let dropped = dropped.filter(|key| self.runtime.node().find(key).is_some());
         if let (Some(key), Some(point)) = (dropped, self.pointer) {
             let (x, y, (width, height)) = self.local_and_size(&key, point)?;
             let drop = DragMove {
@@ -483,79 +437,17 @@ impl HarnessCore {
                 height,
                 modifiers: self.press_modifiers,
                 held: self.held_modifiers,
+                clicks: self.press_clicks,
                 ..DragMove::default()
             };
-            self.dirty = true;
-            return Ok(Some(self.dispatch(&key, &EventData::Drop(drop))?));
+            let drop = self.since_press(&key, point, drop)?;
+            return self.tell(&key, &EventData::Drop(drop));
         }
-        match clicked {
+        match clicked.filter(|_| !carried) {
+            Some(key) if double => self.tell(&key, &EventData::DoublePress),
             Some(key) => self.activate(&key),
             None => Ok(None),
         }
-    }
-
-    /// What the press of a finger that turned out to be a tap does to a text field and to the focus.
-    fn apply_late_focus(&mut self, late: &LateFocus) -> Result<(), HarnessError> {
-        if let Some(point) = late.point
-            && !self.handles(&late.key, EventKind::PointerDown)
-        {
-            let stood = self.collapsed_caret(&late.key);
-            if self.place_text_caret(&late.key, point, late.extend, late.clicks)? {
-                self.runtime.focus_by_pointer(&late.key)?;
-                // The menu of Android's insertion point: a second tap on the caret, or a double tap on a word.
-                let again = stood.is_some() && stood == self.collapsed_caret(&late.key);
-                if (again || late.clicks >= 2) && self.handles(&late.key, EventKind::TextMenu) {
-                    self.dispatch(&late.key, &EventData::TextMenu)?;
-                    self.dirty = true;
-                }
-                return Ok(());
-            }
-        }
-        self.focus_pressed(&late.key)
-    }
-
-    /// A press takes the focus to what it lands on; a node that cannot hold it takes it from the field that has it,
-    /// as clicking the page does in a browser (the soft keyboard goes with it), unless the node `keeps_focus`.
-    fn focus_pressed(&mut self, key: &NodeKey) -> Result<(), HarnessError> {
-        if let Some(target) = self.pointer_focus(key) {
-            self.runtime.focus_by_pointer(&target)?;
-        } else if !self.runtime.node().find(key).is_some_and(|node| node.keeps_focus) {
-            self.runtime.blur();
-        }
-        Ok(())
-    }
-
-    /// Where the caret of the focused field `key` stands when nothing is selected.
-    fn collapsed_caret(&self, key: &NodeKey) -> Option<usize> {
-        (self.runtime.ui().focus.as_ref() == Some(key))
-            .then(|| self.runtime.ui().text.get(key).copied())
-            .flatten()
-            .filter(|cursor| cursor.caret == cursor.anchor)
-            .map(|cursor| cursor.caret)
-    }
-
-    /// What the press of a finger that turned out to be a hold does to a text field: it takes the focus and the word
-    /// under it, and keeps a selection it was held on.
-    pub(crate) fn apply_hold_focus(&mut self, late: &LateFocus) -> Result<(), HarnessError> {
-        if let Some(point) = late.point
-            && !self.handles(&late.key, EventKind::PointerDown)
-            && self.hold_on_text(&late.key, point)?
-        {
-            self.runtime.focus_by_pointer(&late.key)?;
-            return Ok(());
-        }
-        self.apply_late_focus(late)
-    }
-
-    /// The node a click on `key` focuses: its forwarding target, or itself, when focusable.
-    fn pointer_focus(&self, key: &NodeKey) -> Option<NodeKey> {
-        let root = self.runtime.node();
-        let node = root.find(key)?;
-        let target = node
-            .forward_focus
-            .as_ref()
-            .map_or(Some(node), |target| root.find(target))?;
-        is_focusable(target).then(|| target.key.clone())
     }
 
     /// A pressed node that left the tree (a row a virtual list scrolled away under a drag) hands the press to its
@@ -585,16 +477,29 @@ impl HarnessCore {
     }
 
     fn activate(&mut self, key: &NodeKey) -> Result<Option<AnyMsg>, HarnessError> {
-        if let Some(target) = self.pointer_focus(key) {
+        if let Some(target) = self.focused_by(key) {
             self.runtime.focus_by_pointer(&target)?;
         }
-        self.dirty = true;
+        self.dirty.add(Reason::Pointer);
         if self.handles(key, EventKind::Press) {
-            Ok(Some(self.dispatch(key, &EventData::Press)?))
+            self.tell(key, &EventData::Press)
         } else {
             Ok(None)
         }
     }
+}
+
+/// The owner of what holds `key` (`Ties::owner`), the owner of what holds that, and so on.
+fn owners_of(root: &Node, key: &NodeKey) -> Vec<NodeKey> {
+    let mut owners: Vec<NodeKey> = Vec::new();
+    let mut from = key;
+    while let Some(owner) = root.lineage(from).into_iter().rev().find_map(Node::owner)
+        && !owners.contains(owner)
+    {
+        owners.push(owner.clone());
+        from = owner;
+    }
+    owners
 }
 
 /// The middle of a node where it is drawn, where a press by its key lands.
@@ -609,7 +514,7 @@ fn drawn_centre(layout: &zelazo_layout::Layout, placed: &zelazo_layout::NodeLayo
 impl HarnessCore {
     /// A point of the window measured from the application's view: below and right of a `window_frame`'s title bar
     /// and border, where the view's own nodes start.
-    fn in_view(&self, point: Point) -> (f32, f32) {
+    pub(crate) fn in_view(&self, point: Point) -> (f32, f32) {
         let origin = self
             .hit_layout()
             .and_then(|layout| layout.get(&NodeKey::from(zelazo_app::FRAME_BODY_KEY)))

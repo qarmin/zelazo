@@ -7,11 +7,13 @@ use zelazo_test::{Find, Pose, PoseLook, Selector};
 pub const PROTOCOL_FORMAT: u32 = 1;
 
 mod explore;
+mod frames;
 mod input;
 mod screenshot;
 
 pub use explore::{ExploreParams, ExploreResult};
-pub use input::{InputDto, KeyDto, ModifiersDto};
+pub use frames::{FramesParams, FramesResult};
+pub use input::{ButtonDto, InputDto, KeyDto, ModifiersDto, ValueDto};
 pub use screenshot::{ReferenceDiffDto, ScreenshotParams, ScreenshotResult, ScreenshotSource};
 
 /// Names a node: `{"key": "save"}`, `{"idx": [0, 1]}`, `{"point": {"x": 10, "y": 20}}`,
@@ -87,6 +89,16 @@ pub struct TreeParams {
     pub on_screen: bool,
     /// Add `paint` to every node: the fill, border and text colors of this frame, a transition on its way included.
     pub paint: bool,
+    /// Lines to read in place of the nodes (`TreeDump::outline`), a tenth of the size.
+    pub outline: bool,
+}
+
+/// The answer of `tree`: the nodes, or with `outline` a line for each that says something.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum TreeResult {
+    Dump(Box<zelazo_test::TreeDump>),
+    Outline { lines: Vec<String> },
 }
 
 /// What changed on the screen: since the tree given in `before`, otherwise since the last `tree` or `diff` answer.
@@ -266,10 +278,17 @@ pub struct SetResult {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InputResult {
-    /// `Debug` text of the message the input produced, when it produced one.
-    pub message: Option<String>,
+    /// `Debug` text of every message the application took because of the input, in order.
+    pub messages: Vec<String>,
     /// What a key press did: `ignored`, `focus_moved`, `message`, `edited` or `caret_moved`.
     pub outcome: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LogParams {
+    /// Only the messages after the one with this `seq`: what came since the last look.
+    pub after: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -389,6 +408,7 @@ zelazo_ir::named_enum! {
         Sample => "sample",
         Poses => "poses",
         Explore => "explore",
+        Frames => "frames",
     }
 }
 
