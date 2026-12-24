@@ -17,6 +17,9 @@ pub(crate) enum Glyph {
     Restore,
     /// Three short lines, one under another: takes hold of a row to move it.
     Grip,
+    /// Two slanting lines in the bottom right corner: takes hold of the corner of a box to resize it.
+    CornerRight,
+    CornerLeft,
     Check,
 }
 
@@ -42,6 +45,8 @@ impl Glyph {
                 &[[0.2, 0.5], [0.8, 0.5]],
                 &[[0.2, 0.72], [0.8, 0.72]],
             ],
+            Self::CornerRight => &[&[[0.25, 0.8], [0.8, 0.25]], &[[0.55, 0.8], [0.8, 0.55]]],
+            Self::CornerLeft => &[&[[0.2, 0.25], [0.75, 0.8]], &[[0.2, 0.55], [0.45, 0.8]]],
             Self::Check => &[&[[0.2, 0.52], [0.42, 0.74], [0.8, 0.28]]],
         }
     }

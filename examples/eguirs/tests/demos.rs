@@ -557,3 +557,22 @@ fn every_tab_stop_of_every_demo_hears_the_keyboard() {
     }
     assert!(deaf.is_empty(), "{deaf:#?}");
 }
+
+#[test]
+fn the_misc_text_turns_and_its_box_follows_the_corner() {
+    let mut h = open_demo(Demo::Misc);
+    for section in ["layout", "rotation", "icons", "resize"] {
+        h.click(format!("misc-sec-{section}-header").as_str()).unwrap();
+        h.assert_clean();
+    }
+    h.focus("misc-rotation-angle").unwrap();
+    h.key(Key::End).unwrap();
+    assert_eq!(h.text("misc-rotation-value").as_deref(), Some("360\u{b0}"));
+    let before = h.rect("misc-resize").unwrap();
+    h.focus("misc-resize-grip").unwrap();
+    h.key(Key::Down).unwrap();
+    h.key(Key::Left).unwrap();
+    let after = h.rect("misc-resize").unwrap();
+    assert_eq!((after.width, after.height), (before.width - 10.0, before.height + 10.0));
+    h.assert_clean();
+}
