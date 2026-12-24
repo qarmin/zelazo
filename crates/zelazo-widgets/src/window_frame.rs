@@ -27,7 +27,7 @@ const KEY: &str = "window-frame";
 
 /// What a press on the frame asks for: an operation of the window manager (`Task::window`), or closing the window,
 /// which the application decides (`Task::quit`, or a question about unsaved work first).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum FrameInput {
     Window(WindowRequest),
     Close,

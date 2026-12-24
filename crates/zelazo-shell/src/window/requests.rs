@@ -50,6 +50,7 @@ impl<A: App> Handler<A> {
                 WindowLevel::Normal
             }),
             WindowRequest::Focus => window.focus_window(),
+            WindowRequest::FocusFor(token) => crate::activation::focus(window, &token),
             WindowRequest::Attention(wanted) => {
                 window.request_user_attention(wanted.then_some(UserAttentionType::Informational));
             }

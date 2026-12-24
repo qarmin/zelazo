@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// An operation on the main window (see [`Task::window`](crate::Task::window)). A window manager may refuse any of
 /// them, and a Wayland compositor lets no application move its window, raise it or keep it above the others.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WindowRequest {
     /// Moves the window (a title bar of the application) with the pointer that is held down (a press on the title bar).
     Drag,
@@ -31,7 +31,12 @@ pub enum WindowRequest {
     AlwaysOnTop(bool),
     /// Brings the window to the front with the keyboard focus. Only in answer to the user: a window that takes the
     /// focus by itself steals what is being typed elsewhere, [`Self::Attention`] is for that.
+    /// Nothing on Wayland, where a window comes to the front only for another program that hands it on: [`Self::FocusFor`].
     Focus,
+    /// Like [`Self::Focus`], for another program that asked for this window and handed over the token that lets it: "Show
+    /// in folder" over D-Bus (the `startup_id` of `org.freedesktop.FileManager1`, `activation-token` in the platform data
+    /// of `org.freedesktop.Application`), or a second start of the application that passes its `XDG_ACTIVATION_TOKEN` on.
+    FocusFor(String),
     /// Marks the window in the taskbar as waiting for the user (`true`), until it gets the focus or `false` takes the
     /// mark back; nothing while it has the focus.
     Attention(bool),

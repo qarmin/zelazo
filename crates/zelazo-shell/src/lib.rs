@@ -16,6 +16,7 @@ compile_error!("zelazo-shell needs a display server feature on Linux and the BSD
 mod accent_native;
 #[cfg(feature = "accessibility")]
 pub mod access;
+mod activation;
 #[cfg(target_os = "android")]
 mod android_services;
 mod blink;
