@@ -514,3 +514,32 @@ fn the_ui_state_moves_from_one_server_to_another() {
         -32602
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_connection_that_sends_no_text_ends_alone() {
+    let endpoint = Endpoint::Unix(socket_path());
+    let served = endpoint.clone();
+    let handle = std::thread::spawn(move || serve_socket(&mut server(), &served, Some(2)));
+    let connect = || {
+        (0..200)
+            .find_map(|_| {
+                endpoint.connect().ok().or_else(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    None
+                })
+            })
+            .expect("the endpoint answers")
+    };
+    let mut broken = connect();
+    broken.write_all(b"\xff\xfe\n").expect("write");
+    drop(broken);
+    let mut writer = connect();
+    let mut reader = BufReader::new(writer.try_clone().expect("clone"));
+    writeln!(writer, r#"{{"jsonrpc":"2.0","id":1,"method":"hello"}}"#).expect("write");
+    let mut line = String::new();
+    reader.read_line(&mut line).expect("read");
+    assert!(line.contains("protocol_format"), "{line}");
+    drop((reader, writer));
+    handle.join().expect("the server").expect("served");
+}
