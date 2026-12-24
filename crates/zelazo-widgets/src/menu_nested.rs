@@ -27,8 +27,8 @@ pub enum MenuInput {
 /// A menu at `at` like [`crate::context_menu`], where an item with [`MenuItem::submenu`] opens its submenu beside
 /// it instead of being picked: when the pointer comes onto it, when it is pressed, or with Right, Enter or Space
 /// while it has focus (the focus then moves into the submenu). `open` is the path the last [`MenuInput::Open`]
-/// gave. Left or Escape in a submenu closes it and gives the focus back to its item; the pointer on an item of a
-/// menu closes the submenus deeper than that menu.
+/// gave. Left or Escape in a submenu closes it and gives the focus back to its item; the pointer or the focus on an
+/// item of a menu closes the submenus deeper than that menu.
 pub fn nested_menu<Msg: Clone + Send + Sync + 'static>(
     cx: &ViewCx,
     key: &str,
@@ -78,6 +78,12 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
         let open_here = self.open.get(..path.len()) == Some(path);
         let opened = open_here.then(|| self.open.get(path.len()).copied()).flatten();
         panel(cx, &keys, items, place, &mut |index, item, row| {
+            // The keys went past the item whose submenu is open.
+            let row = if opened.is_some_and(|opened| opened != index) && !item.disabled {
+                row.on_focus((self.on)(MenuInput::Open(path.to_vec())))
+            } else {
+                row
+            };
             if item.children.is_empty() || item.disabled {
                 return self.leaf(row, path, index);
             }

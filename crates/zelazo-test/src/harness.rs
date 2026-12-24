@@ -192,6 +192,8 @@ pub struct HarnessCore {
     pub(crate) flight: Option<crate::pan::Flight>,
     pub(crate) edge_scroll: Option<crate::edge_scroll::EdgeScroll>,
     pub(crate) crossing: Option<crate::crossing::Crossing>,
+    /// The item of an open menu the pointer moved onto after the last key.
+    pub(crate) pointed_item: Option<NodeKey>,
     /// A box that just stopped moving under the pointer, and until when a tap on it only lands on it.
     pub(crate) calm: Option<crate::pan::Calm>,
     /// Content of an elastic box pulled past its end, or springing back.
@@ -278,6 +280,7 @@ impl HarnessCore {
             flight: None,
             edge_scroll: None,
             crossing: None,
+            pointed_item: None,
             calm: None,
             overshoot: None,
             policy: Policy::default(),

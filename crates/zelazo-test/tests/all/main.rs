@@ -104,6 +104,7 @@ mod memo;
 mod menu_bar;
 mod menu_button;
 mod menu_key;
+mod menu_pointed;
 mod modal_keys;
 mod moved_child;
 mod named_timers;

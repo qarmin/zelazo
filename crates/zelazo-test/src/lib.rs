@@ -40,6 +40,7 @@ mod oversized;
 mod paint;
 mod pan;
 mod pinch;
+mod pointed_item;
 mod pointer;
 mod pointer_move;
 mod pose;

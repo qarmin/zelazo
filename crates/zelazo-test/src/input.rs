@@ -153,6 +153,10 @@ impl HarnessCore {
             self.key_presses.press(key, Some(target));
             return Ok(outcome);
         }
+        if let Some(item) = self.key_from_pointed(key)? {
+            self.key_presses.press(key, focus);
+            return Ok(KeyOutcome::FocusMoved(item));
+        }
         if let Some(item) = self.menu_entry(key, modifiers.shift) {
             self.key_presses.press(key, focus);
             self.runtime.focus(&item)?;

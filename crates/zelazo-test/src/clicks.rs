@@ -43,6 +43,9 @@ impl HarnessCore {
         if aim.point.is_some() {
             self.pointer = aim.point;
         }
+        if aim.point.is_none() || before != aim.point {
+            self.note_pointed_item(aim.target.as_ref());
+        }
         self.sync_pointer();
         match self.point_of(&aim)? {
             Some(point) if aim.point.is_none() || before != aim.point => self.tell_move(point),

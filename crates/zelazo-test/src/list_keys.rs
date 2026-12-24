@@ -60,7 +60,7 @@ pub(crate) fn list_role(role: Role, key: Key) -> Option<(Role, Moving, Step)> {
 }
 
 /// The item `key` enters an open menu at: the first for Down, Home and Tab, the last for Up, End and Shift+Tab.
-fn entry(menu: &Node, key: Key, shift: bool) -> Option<NodeKey> {
+pub(crate) fn entry(menu: &Node, key: Key, shift: bool) -> Option<NodeKey> {
     let usable = |item: &&Node| item.role == Role::MenuItem && !item.state.disabled;
     let item = match key {
         Key::Tab if shift => menu.children.iter().rev().find(usable),
@@ -121,24 +121,25 @@ impl HarnessCore {
         let Some((focus, _)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
-        let Some(parent) = parent_of(self.runtime.node(), &focus) else {
-            return Ok(KeyOutcome::Ignored);
-        };
-        let (rows, step) = (&parent.children, step.among_children_of(parent));
-        let Some(position) = rows.iter().position(|row| row.key == focus) else {
-            return Ok(KeyOutcome::Ignored);
-        };
-        let usable = |row: &&Node| row.role == role && !row.state.disabled;
-        let target = match step {
-            Step::Previous | Step::Left => rows.get(..position).and_then(|before| before.iter().rev().find(usable)),
-            Step::Next | Step::Right => rows.get(position + 1..).and_then(|after| after.iter().find(usable)),
-            Step::First => rows.iter().find(usable),
-            Step::Last => rows.iter().rev().find(usable),
-        };
-        match target.map(|row| row.key.clone()).filter(|target| *target != focus) {
+        match self.neighbour(&focus, role, step) {
             Some(target) => self.go_to_listed(target, moving),
             None => Ok(KeyOutcome::Ignored),
         }
+    }
+
+    /// The usable node of `role` that `step` leads to from its sibling `from`.
+    pub(crate) fn neighbour(&self, from: &NodeKey, role: Role, step: Step) -> Option<NodeKey> {
+        let parent = parent_of(self.runtime.node(), from)?;
+        let (rows, step) = (&parent.children, step.among_children_of(parent));
+        let position = rows.iter().position(|row| row.key == *from)?;
+        let usable = |row: &&Node| row.role == role && !row.state.disabled;
+        let target = match step {
+            Step::Previous | Step::Left => rows.get(..position)?.iter().rev().find(usable),
+            Step::Next | Step::Right => rows.get(position + 1..)?.iter().find(usable),
+            Step::First => rows.iter().find(usable),
+            Step::Last => rows.iter().rev().find(usable),
+        };
+        target.map(|row| row.key.clone()).filter(|target| target != from)
     }
 
     /// The kind of rows letters look for: the one with the focus, when no modifier makes the letter a shortcut.
