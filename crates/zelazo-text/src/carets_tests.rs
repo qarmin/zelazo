@@ -48,7 +48,7 @@ fn a_line_break_starts_a_line_and_a_final_one_puts_the_caret_below() {
     assert_eq!(places[6], CaretPlace { x: 0.0, line: 2 });
     assert_eq!(
         engine.wrapped_carets("", &typography, 100.0, TextAlign::Start, WritingDirection::Ltr),
-        [CaretPlace::default()]
+        [CaretPlace::default()].into()
     );
 }
 
@@ -64,7 +64,7 @@ fn carets_of_aligned_lines_stand_where_the_lines_are_painted() {
         };
         let painted = engine.shape_placed(text, &typography, (200.0, 0.0, None), placement);
         let places = engine.wrapped_carets(text, &typography, 200.0, align, WritingDirection::Ltr);
-        for (place, unaligned) in places.iter().zip(&start) {
+        for (place, unaligned) in places.iter().zip(start.iter()) {
             let shift = painted
                 .lines
                 .get(place.line as usize)

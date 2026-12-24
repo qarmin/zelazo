@@ -47,7 +47,7 @@ impl TextMetrics for EngineMetrics {
         let places = self
             .0
             .with(|engine| engine.wrapped_carets(text, typography, width, align, direction));
-        Some(places.into_iter().map(|place| (place.x, place.line)).collect())
+        Some(places.iter().map(|place| (place.x, place.line)).collect())
     }
 
     fn selected_spans(

@@ -353,3 +353,45 @@ fn the_carets_of_a_line_bring_its_shaping_and_both_are_what_each_alone_gives() {
         "a long text is shaped only when its lines are asked for"
     );
 }
+
+#[test]
+fn runs_between_two_heights_hold_every_glyph_with_ink_there_and_few_others() {
+    let mut engine = TextEngine::new();
+    let text = "Ąg\u{301} jumps over\nthe lazy dog\n\n".repeat(100);
+    let shaped = engine.shape(&text, &body(), Some(70.0));
+    let ink = |run: &zelazo_text::GlyphRun| {
+        let boxes = run.glyphs.iter().filter_map(|glyph| {
+            let path = glyph_path(&run.face, glyph.id, run.font_size, TextHinting::Off).ok()?;
+            let ys: Vec<f32> = (path.commands.iter())
+                .filter_map(|command| match *command {
+                    PathCommand::MoveTo(_, y)
+                    | PathCommand::LineTo(_, y)
+                    | PathCommand::QuadTo(.., y)
+                    | PathCommand::CurveTo(.., y) => Some(y + glyph.y),
+                    PathCommand::Close => None,
+                })
+                .collect();
+            let top = ys.iter().copied().reduce(f32::min)?;
+            Some((top, ys.iter().copied().fold(top, f32::max)))
+        });
+        boxes.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    };
+    let window = 100.0;
+    for top in [-500.0, -50.0, 0.0, 333.0, shaped.height - 60.0, shaped.height + 200.0] {
+        let bottom = top + window;
+        let found = engine.runs_between(&shaped, top, bottom);
+        let lines: Vec<usize> = found.iter().map(|run| run.line).collect();
+        let needed: Vec<usize> = (shaped.runs.iter())
+            .filter(|run| ink(run).is_some_and(|ink| ink.0 < bottom && ink.1 > top))
+            .map(|run| run.line)
+            .collect();
+        assert!(
+            needed.iter().all(|line| lines.contains(line)),
+            "{needed:?} in {lines:?}"
+        );
+        let others = lines.iter().filter(|line| !needed.contains(line)).count();
+        assert!(others <= 4, "{needed:?} in {lines:?}");
+    }
+    let blank = engine.shape(" \n ", &body(), None);
+    assert!(engine.runs_between(&blank, 0.0, 100.0).is_empty());
+}

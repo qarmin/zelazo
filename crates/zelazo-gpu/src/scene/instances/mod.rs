@@ -340,7 +340,7 @@ pub(crate) fn build_one(
                 };
                 decorate(out, true);
                 let mut big = Vec::new();
-                for run in &shaped.runs {
+                for run in glyphs::visible_runs(text, &shaped, rect.y, visible) {
                     for glyph in &run.glyphs {
                         let (key, x, y) = glyph_at(run, glyph, (rect.x, rect.y), *raster);
                         let found = match resources.glyph(key, &run.face, run.font_size)? {

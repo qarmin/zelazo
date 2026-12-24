@@ -673,7 +673,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 - Layout computes for each node the intersection of all ancestor clips (`Command::clip`, `crates/zelazo-scene/src/op.rs`); a node with a border clips its children inside the border.
 - GPU, plain classes: per-fragment clip with a 1 px soft edge, `edges = clamp(point+0.5-clip.xy)*clamp(clip.zw-point+0.5)` (`crates/zelazo-gpu/src/gl/scene.frag:243-245`); the quad itself is not shrunk.
 - GPU, fast class: the clip is applied per vertex by clamping the quad corners to the clip (`crates/zelazo-gpu/src/gl/fast.vert:22`), so clipped pixels are never shaded; only allowed when the clip is on whole pixels or contains the whole quad (`crates/zelazo-gpu/src/gl/kinds.rs`).
-- Glyphs are also cut to their text command bounds (`instances/mod.rs`) and glyph quads fully outside the visible area are dropped at build time (`instances/mod.rs`); commands whose bounds miss the window are skipped (`instances/mod.rs`).
+- Glyphs are also cut to their text command bounds (`instances/mod.rs`) and glyph quads fully outside the visible area are dropped at build time (`instances/mod.rs`), and lines of a long text above or below it are not looked at (`TextEngine::runs_between`); commands whose bounds miss the window are skipped (`instances/mod.rs`).
 - Scissor is used only for damage regions (G9), not for clips. No stencil.
 - CPU renderer: clip masks; whole-pixel clips are written by `memset` rows (`crates/zelazo-raster-cpu/src/clip.rs`), clip changes counted in `RenderStats::clip_changes`.
 

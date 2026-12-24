@@ -106,17 +106,26 @@ pub struct ShapedText {
     pub height: f32,
     pub lines: Vec<ShapedLine>,
     pub runs: Vec<GlyphRun>,
-    /// The box its glyphs' outlines cover, worked out the first time it is asked for (see `TextEngine::ink`).
+    /// What its glyphs' outlines cover, worked out the first time it is asked for (see `TextEngine::ink`).
     pub glyph_ink: GlyphInk,
 }
 
 /// The ink of a shaped text's glyphs, kept with it. A copy starts empty, since a copy is made to be changed, and two
 /// texts compare equal whatever is kept.
 #[derive(Debug, Default)]
-pub struct GlyphInk(std::sync::OnceLock<Option<[f32; 4]>>);
+pub struct GlyphInk(std::sync::OnceLock<Option<InkExtent>>);
+
+/// The box the outlines of a text cover (left, top, right, bottom), and how far those of any line reach above and
+/// below its baseline.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InkExtent {
+    pub corners: [f32; 4],
+    pub above: f32,
+    pub below: f32,
+}
 
 impl GlyphInk {
-    pub(crate) fn get_or_init(&self, find: impl FnOnce() -> Option<[f32; 4]>) -> Option<[f32; 4]> {
+    pub(crate) fn get_or_init(&self, find: impl FnOnce() -> Option<InkExtent>) -> Option<InkExtent> {
         *self.0.get_or_init(find)
     }
 }

@@ -167,3 +167,26 @@ fn an_aligned_area_has_its_caret_where_its_lines_are_and_a_press_finds_them() {
         h.assert_clean();
     }
 }
+
+#[test]
+fn a_selection_over_many_lines_is_a_few_boxes_that_cover_them_all() {
+    let lines = 40;
+    let text = vec!["a line"; lines].join("\n");
+    let mut h = Harness::new(Note {
+        text,
+        ..Note::default()
+    })
+    .size(300, 200);
+    h.focus("note").unwrap();
+    h.press_key(Key::Char('a'), Modifiers::CTRL).unwrap();
+    let marks: Vec<_> = (0..lines)
+        .filter_map(|line| h.rect(&*format!("note-selection-{line}")).ok())
+        .collect();
+    assert!(marks.len() <= 3, "{marks:?}");
+    let caret = h.rect("note-caret").unwrap();
+    let covered: f32 = marks.iter().map(|mark| mark.height).sum();
+    assert!((covered - lines as f32 * caret.height).abs() < 1.0, "{marks:?}");
+    let text = h.rect("note-text").unwrap();
+    assert!((marks[0].y - text.y).abs() < 1.0, "{marks:?} from {text:?}");
+    h.assert_clean();
+}

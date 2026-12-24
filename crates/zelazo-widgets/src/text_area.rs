@@ -49,12 +49,13 @@ pub fn text_area<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, valu
     }
 }
 
-/// One mark over the text: the caret, or one line of the selection.
+/// One mark over the text: the caret, or a part of the selection.
 struct Mark {
     name: String,
     x: f32,
     top: f32,
     width: f32,
+    lines: u32,
     caret: bool,
 }
 
@@ -222,7 +223,7 @@ impl TextArea<'_> {
                 },
                 size: Size {
                     width: Dimension::Px(mark.width),
-                    height: Dimension::Px(line_height),
+                    height: Dimension::Px(mark.lines as f32 * line_height),
                 },
                 ..LayoutStyle::default()
             })
@@ -285,8 +286,9 @@ impl TextArea<'_> {
         ((height - look.padding.top - look.padding.bottom - text) * share).max(0.0)
     }
 
-    /// The caret and the selection of a focused area, one box per line the selection crosses; nothing without a
-    /// text engine.
+    /// The caret and the selection of a focused area; nothing without a text engine. The selection is a box for its
+    /// first and its last line and, where the text starts at the left, one for all lines between them, so selecting a
+    /// long text costs no node per line.
     fn marks(&self, shown: &Shown, look: &FieldLook, (width, line_height): (f32, f32)) -> Vec<Mark> {
         // Before anything is typed the caret stands at the placeholder.
         let text = match &self.placeholder {
@@ -308,8 +310,12 @@ impl TextArea<'_> {
             (places.last().map_or(0, |place| place.1) + 1) as f32 * line_height,
         );
         let top = |line: u32| above + line as f32 * line_height;
-        // The start of a line, and its end where the line is aligned away from it.
-        let left = |line: u32| places.iter().find(|place| place.1 == line).map_or(0.0, |place| place.0);
+        // The start of a line, and its end where the line is aligned away from it. Lines go up along the places of a
+        // text that runs from the left, which is the only one that asks for them.
+        let left = |line: u32| {
+            let first = places.partition_point(|place| place.1 < line);
+            places.get(first).map_or(0.0, |place| place.0)
+        };
         let right = |line: u32| match self.align {
             TextAlign::Center => width - left(line),
             TextAlign::Start | TextAlign::End => width,
@@ -320,6 +326,7 @@ impl TextArea<'_> {
             x: start,
             top: top(line),
             width: (end - start).max(0.0),
+            lines: 1,
             caret: false,
         };
         let turning = shown.selected().and_then(|bytes| {
@@ -340,10 +347,17 @@ impl TextArea<'_> {
             } else {
                 (anchor, caret)
             };
-            for line in from.1..=to.1 {
+            let mut line = from.1;
+            while line <= to.1 {
                 let start = if line == from.1 { from.0 } else { left(line) };
                 let end = if line == to.1 { to.0 } else { right(line) };
-                marks.push(selected(format!("selection-{line}"), line, (start, end)));
+                let between = self.align == TextAlign::Start && from.1 < line && line < to.1;
+                let lines = if between { to.1 - line } else { 1 };
+                marks.push(Mark {
+                    lines,
+                    ..selected(format!("selection-{line}"), line, (start, end))
+                });
+                line += lines;
             }
         }
         marks.push(Mark {
@@ -351,6 +365,7 @@ impl TextArea<'_> {
             x: caret.0.min(width - CARET_WIDTH).max(0.0),
             top: top(caret.1),
             width: CARET_WIDTH,
+            lines: 1,
             caret: true,
         });
         marks

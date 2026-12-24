@@ -13,7 +13,7 @@ use zelazo_theme::{TextAdvances, Typography};
 
 use crate::{
     cache::TextCache,
-    carets::share,
+    carets::{CaretPlace, share},
     fonts::{EMBEDDED, family_css, map_generic_families},
     ink::GlyphBoxes,
     pixel::{break_lines, collect_pixel, content_widths},
@@ -59,6 +59,8 @@ pub struct TextEngine {
     pub(crate) shaped: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
     widths: TextCache<StyleKey, ContentWidths>,
     pub(crate) carets: TextCache<(StyleKey, WritingDirection), Arc<[f32]>>,
+    /// Where the carets of a wrapped text stand: by the style, the width, the alignment and the direction.
+    pub(crate) places: TextCache<(StyleKey, u32, TextAlign, WritingDirection), Arc<[CaretPlace]>>,
     /// Texts moved to their place in a box: by the style, the box and the placement.
     placed: TextCache<(StyleKey, [u32; 3], u16), Arc<ShapedText>>,
     /// What is left of a text that ends in an ellipsis at a width.
@@ -185,6 +187,7 @@ impl TextEngine {
             shaped: TextCache::new(CACHE_LIMIT),
             widths: TextCache::new(CACHE_LIMIT),
             carets: TextCache::new(CACHE_LIMIT),
+            places: TextCache::new(CACHE_LIMIT),
             placed: TextCache::new(CACHE_LIMIT),
             elided: TextCache::new(CACHE_LIMIT),
             rtl: TextCache::new(CACHE_LIMIT),
@@ -216,6 +219,7 @@ impl TextEngine {
         self.shaped.clear();
         self.widths.clear();
         self.carets.clear();
+        self.places.clear();
         self.placed.clear();
         self.elided.clear();
         self.rtl.clear();
@@ -233,6 +237,7 @@ impl TextEngine {
         self.shaped.end_frame();
         self.widths.end_frame();
         self.carets.end_frame();
+        self.places.end_frame();
         self.placed.end_frame();
         self.elided.end_frame();
         self.rtl.end_frame();
@@ -248,6 +253,10 @@ impl TextEngine {
         let key = (StyleKey::of(typography), max_width.map(f32::to_bits));
         if let Some(found) = self.shaped.get(&key, text) {
             return found;
+        }
+        if let Some(joined) = self.shape_paragraphs(text, typography, max_width) {
+            self.shaped.insert(key, text, Arc::clone(&joined));
+            return joined;
         }
         let Some(width) = max_width else {
             return self.whole(text, &key.0, typography);
@@ -380,6 +389,10 @@ impl TextEngine {
         if let Some(found) = self.widths.get(&style, text) {
             return found;
         }
+        if let Some(widths) = self.widths_of_paragraphs(text, typography) {
+            self.widths.insert(style, text, widths);
+            return widths;
+        }
         if let Some((_, widths)) = self.quick(text, &style, typography) {
             return widths;
         }
@@ -464,6 +477,8 @@ impl TextEngine {
 
 #[path = "engine_elide.rs"]
 mod elide;
+#[path = "engine_paragraphs.rs"]
+mod paragraphs;
 #[path = "engine_quick.rs"]
 mod quick_path;
 #[path = "engine_rtl.rs"]

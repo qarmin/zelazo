@@ -114,7 +114,7 @@ impl HarnessCore {
         let places = self
             .text
             .with(|engine| engine.wrapped_carets(&value, &typography, rect.width, align, direction))
-            .into_iter()
+            .iter()
             .map(|place| (place.x, place.line))
             .collect();
         Ok(Some(Wrapped {

@@ -198,10 +198,8 @@ impl TextEngine {
         std::iter::once(0.0).chain(up_to).collect()
     }
 
-    /// `chars + 1` places of `text` wrapped at `width` (hard line breaks start a line too). Chars that shape into
-    /// one cluster share its advance evenly, as in [`TextEngine::caret_offsets`]. The lines are aligned in the width as
-    /// `shape_placed` aligns them.
-    pub fn wrapped_carets(
+    /// [`Self::wrapped_carets`] of a text set in one piece, worked out anew.
+    pub(crate) fn places_of_whole(
         &mut self,
         text: &str,
         typography: &Typography,

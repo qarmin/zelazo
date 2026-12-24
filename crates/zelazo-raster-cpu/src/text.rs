@@ -21,7 +21,7 @@ use crate::{
     paths::srgb,
     pixel::{new_pixmap, premultiply_channel},
     renderer::{CpuRenderer, Pass, Surface},
-    text_runs::Placed,
+    text_runs::{Placed, too_big},
 };
 
 /// Passes an unused picture survives, and the bytes above which all are dropped.
@@ -129,6 +129,10 @@ impl CpuRenderer {
         (color, spans): (ThemeColor, &[SpanColor]),
         pass: &mut Pass<'_>,
     ) -> bool {
+        let (ink_width, ink_height) = self.text.with(|engine| engine.ink_size(shaped));
+        if too_big(ink_width, ink_height) {
+            return false;
+        }
         let (whole_x, whole_y) = (rect.x.floor(), rect.y.floor());
         let key = run_key(shaped, (rect.x - whole_x, rect.y - whole_y), raster, (color, spans));
         let drawn = if let Some(known) = self.runs.get(key) {
@@ -220,7 +224,15 @@ impl CpuRenderer {
             decorate(surface, false);
             return;
         }
-        for run in &shaped.runs {
+        let (clip, size) = (surface.canvas.clip().rect(), surface.size());
+        let page = Rect::new(0.0, 0.0, size.0 as f32, size.1 as f32);
+        let Some(shown) = clip.map_or(Some(page), |clip| clip.intersect(page)) else {
+            return;
+        };
+        let runs = self
+            .text
+            .with(|engine| engine.runs_between(&shaped, shown.y - rect.y, shown.bottom() - rect.y));
+        for run in runs {
             for glyph in &run.glyphs {
                 let color = glyph_color(color, spans, glyph.text);
                 let Some(outline) =
@@ -232,7 +244,7 @@ impl CpuRenderer {
                 let (x, y) = glyph_origin(rect.x + glyph.x, rect.y + glyph.y, raster.position);
                 let [left, top, right, bottom] = outline.bounds();
                 let inked = Rect::new(left + x, top + y, right - left, bottom - top);
-                if !shows(inked, surface.canvas.clip().rect(), surface.size()) {
+                if !shows(inked, clip, size) {
                     continue;
                 }
                 pass.stats.glyphs += 1;

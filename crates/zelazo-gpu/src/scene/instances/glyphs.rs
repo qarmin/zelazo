@@ -2,7 +2,7 @@
 
 use zelazo_layout::Rect;
 use zelazo_scene::{DisplayList, Op};
-use zelazo_text::{FontFace, GlyphRun, PositionedGlyph, SharedText};
+use zelazo_text::{FontFace, GlyphRun, PositionedGlyph, ShapedText, SharedText};
 use zelazo_theme::TextRaster;
 
 use crate::scene::atlas::{GlyphKey, SUBPIXEL_STEPS_X, SUBPIXEL_STEPS_Y};
@@ -36,6 +36,11 @@ pub(super) fn glyph_at(
     (key, x, y)
 }
 
+/// The part of `shaped`, a text whose box starts at `top`, whose lines reach into `visible`.
+pub(super) fn visible_runs<'a>(text: &SharedText, shaped: &'a ShapedText, top: f32, visible: Rect) -> &'a [GlyphRun] {
+    text.with(|engine| engine.runs_between(shaped, visible.y - top, visible.bottom() - top))
+}
+
 /// Every glyph `build_one` asks the atlas for when it builds `list` for `window`, in the order it asks.
 pub(crate) fn text_glyphs(
     list: &DisplayList,
@@ -56,12 +61,12 @@ pub(crate) fn text_glyphs(
         else {
             continue;
         };
-        if command.bounds().and_then(|bounds| bounds.intersect(window)).is_none() {
+        let Some(visible) = command.bounds().and_then(|bounds| bounds.intersect(window)) else {
             continue;
-        }
+        };
         let shaped =
             text.with(|engine| engine.shape_placed(content, typography, (rect.width, rect.height, *wrap), *placement));
-        for run in &shaped.runs {
+        for run in visible_runs(text, &shaped, rect.y, visible) {
             for glyph in &run.glyphs {
                 let (key, _, _) = glyph_at(run, glyph, (rect.x, rect.y), *raster);
                 each(key, &run.face, run.font_size);
