@@ -330,6 +330,14 @@ impl Style {
         self.effects.steady = true;
         self
     }
+
+    /// The pointer changes the fill and the text of this field too (`-hover`, `-pressed`), not only its border: a combo
+    /// box that looks like a button, as in Slint and on Windows.
+    #[must_use]
+    pub fn lit_whole(mut self) -> Self {
+        self.effects.lit_whole = true;
+        self
+    }
 }
 
 /// The look a node takes under the pointer or with the keyboard focus, kept without either: a gallery shows a widget

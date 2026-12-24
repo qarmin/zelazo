@@ -47,6 +47,8 @@ pub struct Effects {
     /// Never lit by the pointer (no `-hover` or `-pressed` colors) although it listens to it: the frame of a list whose
     /// rows are lit instead.
     pub steady: bool,
+    /// The `-hover` and `-pressed` colors change the fill and the text of a field too, not only its border.
+    pub lit_whole: bool,
     /// Drawn moved and scaled against its box, with its subtree.
     pub transform: Option<Transform>,
     /// Where a node with a motion of its own is drawn when it appears, moving from there to its `transform`.
@@ -82,6 +84,7 @@ static NO_EFFECTS: Effects = Effects {
     shown: None,
     part: false,
     steady: false,
+    lit_whole: false,
     transform: None,
     enter: None,
     travel: Travel::Jumps,
@@ -177,6 +180,8 @@ pub(crate) struct StyleRepr {
     part: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     steady: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lit_whole: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     transform: Option<Transform>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,6 +223,7 @@ impl From<StyleRepr> for Style {
                 shown: repr.shown,
                 part: repr.part,
                 steady: repr.steady,
+                lit_whole: repr.lit_whole,
                 transform: repr.transform,
                 enter: repr.enter,
                 travel: repr.travel,
@@ -257,6 +263,7 @@ impl From<Style> for StyleRepr {
             shown: effects.shown,
             part: effects.part,
             steady: effects.steady,
+            lit_whole: effects.lit_whole,
             transform: effects.transform,
             enter: effects.enter,
             travel: effects.travel,
