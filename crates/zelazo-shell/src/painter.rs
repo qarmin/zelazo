@@ -60,6 +60,7 @@ impl Painter {
                 painter.suspend();
                 true
             }
+            #[cfg(any(feature = "glow", feature = "cpu", target_family = "wasm"))]
             _ => false,
         }
     }
@@ -76,6 +77,7 @@ impl Painter {
         match self {
             #[cfg(feature = "wgpu")]
             Self::Gpu(painter) => painter.resume(window),
+            #[cfg(any(feature = "glow", feature = "cpu", target_family = "wasm"))]
             _ => {
                 let _ = window;
                 Ok(())
