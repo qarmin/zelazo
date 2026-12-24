@@ -6,7 +6,7 @@
 fn android_main(app: zelazo_shell::AndroidApp) {
     #[cfg(feature = "bridge-probe")]
     probe::start(&app);
-    let _ = zelazo_shell::android::run(
+    zelazo_shell::android::run(
         app,
         zelazo_example_gallery::still(),
         zelazo_shell::WindowOptions::default(),
