@@ -325,7 +325,8 @@ impl Gfx {
 
     #[cfg(not(feature = "cpu"))]
     fn soft(_display: OwnedDisplayHandle, _window: Arc<Window>, soft: Soft) -> Result<Self, ShellError> {
-        let mut tried: Vec<String> = soft.attempts.iter().map(describe_attempt).collect();
+        let Soft { attempts, .. } = soft;
+        let mut tried: Vec<String> = attempts.iter().map(describe_attempt).collect();
         tried.push(not_built("cpu"));
         Err(GpuError::NoAdapter(tried.join("; ")).into())
     }
