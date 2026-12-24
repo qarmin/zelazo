@@ -198,6 +198,7 @@ pub struct HarnessCore {
     pub(crate) rendered: Option<crate::render::Rendered>,
     pub(crate) dirty: Owed,
     pub(crate) causes: crate::cause::Causes,
+    pub(crate) kept_frames: Option<crate::kept_frames::KeptFrames>,
     /// Color transitions, and when the next frame of the running ones is due on the clock.
     pub(crate) animation: (zelazo_scene::Animator, Option<u64>),
     pub(crate) frames: usize,
@@ -280,6 +281,7 @@ impl HarnessCore {
             rendered: None,
             dirty: Owed::new(Reason::Window),
             causes: crate::cause::Causes::default(),
+            kept_frames: None,
             animation: Default::default(),
             frames: 0,
             raster: Raster::Checked,
@@ -442,12 +444,14 @@ impl HarnessCore {
             let causes = self.causes_now();
             self.render_and_tell()?;
             self.note_causes(causes);
+            self.keep_changed_frame();
         }
         if self.runtime.wants_window_picture() {
             self.give_window_picture()?;
             self.render_frame()?;
             self.dirty = Owed::default();
             self.dirty.add_if(self.runtime.wants_window_picture(), Reason::View);
+            self.keep_changed_frame();
         }
         Ok(())
     }

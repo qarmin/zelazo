@@ -54,7 +54,7 @@ pub fn tools() -> Vec<Value> {
         tool(
             Method::Screenshot,
             "A PNG of the window, of one node, or of a region",
-            json!({"target": selector_schema(), "region": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}, "path": {"type": "string", "description": "write the PNG to this file and answer with its path only"}, "scene": {"type": "string", "description": "also write the whole frame's display list with its pictures to this file, for the replay tool"}, "source": {"type": "string", "enum": ["reference", "window"], "description": "reference (default): the frame of the CPU renderer; window: what the window's renderer drew, read back from the graphics card, with its distance from the reference"}, "overlay": {"type": "boolean", "description": "with source window: the debug overlay (frame times, counters) drawn over the picture"}}),
+            json!({"target": selector_schema(), "region": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}, "path": {"type": "string", "description": "write the PNG to this file and answer with its path only"}, "scene": {"type": "string", "description": "also write the whole frame's display list with its pictures to this file, for the replay tool"}, "source": {"type": "string", "enum": ["reference", "window"], "description": "reference (default): the frame of the CPU renderer; window: what the window's renderer drew, read back from the graphics card, with its distance from the reference"}, "frame": {"type": "integer", "description": "the number of a frame zelazo_frames keeps, in place of the present one (cut it with region, not target)"}, "overlay": {"type": "boolean", "description": "with source window: the debug overlay (frame times, counters) drawn over the picture"}}),
         ),
         tool(
             Method::Input,
@@ -85,6 +85,11 @@ pub fn tools() -> Vec<Value> {
             Method::Diff,
             "What changed on the screen since the last zelazo_tree or zelazo_diff answer (or since the tree given as before), one sentence per change: nodes that appeared, disappeared, moved, changed size, text or state. Call it after an input instead of reading the whole tree again",
             json!({"before": {"type": "object", "description": "a whole answer of zelazo_tree to compare with"}, "paint": {"type": "boolean", "description": "also changes of the colors nodes are drawn with"}, "brief": {"type": "boolean", "description": "only the sentences, without the typed changes"}}),
+        ),
+        tool(
+            Method::Frames,
+            "The last frames that changed the picture, for what is gone before anybody can ask: call it with keep (how many) first, then do what flickers, then call it without arguments. Each frame has its number, the clock, why it was drawn, the first nodes that look otherwise than in the frame before (changed_nodes counts all) and those that went back to their look within 200 ms on their own (flickered). zelazo_screenshot with frame shows one. keep 0 stops",
+            json!({"keep": {"type": "integer"}}),
         ),
         tool(
             Method::Sample,
@@ -266,7 +271,7 @@ mod tests {
     #[test]
     fn every_tool_has_a_prefixed_name_a_description_and_an_object_schema() {
         let list = tools();
-        assert_eq!(list.len(), 17);
+        assert_eq!(list.len(), 18);
         for entry in &list {
             assert!(entry["name"].as_str().is_some_and(|n| n.starts_with(TOOL_PREFIX)));
             assert!(entry["description"].as_str().is_some_and(|d| d.len() > 10));

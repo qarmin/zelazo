@@ -25,6 +25,7 @@ mod ime;
 mod in_view;
 pub use ime::ImeField;
 mod input;
+mod kept_frames;
 mod key_up;
 mod keyboard_pan;
 mod last_look;
@@ -92,6 +93,7 @@ pub use explore::{
 };
 pub use harness::{Harness, HarnessCore, Policy, Raster};
 pub use input::KeyOutcome;
+pub use kept_frames::{KeptFrame, MOST_KEPT_FRAMES};
 pub use last_look::SHOTS_VAR;
 pub use pose::{Pose, PoseFault, PoseLook};
 pub use pose_sweep::{PoseReport, PoseRow, PoseSweep};

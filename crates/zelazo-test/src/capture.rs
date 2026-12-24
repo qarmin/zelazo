@@ -353,10 +353,13 @@ impl HarnessCore {
 
     /// `saved_scene` as a file for the `replay` tool (`just replay`).
     pub fn save_scene(&mut self, path: &Path) -> Result<(), HarnessError> {
-        let text = self.saved_scene()?.to_json()?;
-        std::fs::write(path, text).map_err(|error| HarnessError::Write {
-            path: path.to_path_buf(),
-            reason: error.to_string(),
-        })
+        write_scene(&self.saved_scene()?, path)
     }
+}
+
+pub(crate) fn write_scene(scene: &SavedScene, path: &Path) -> Result<(), HarnessError> {
+    std::fs::write(path, scene.to_json()?).map_err(|error| HarnessError::Write {
+        path: path.to_path_buf(),
+        reason: error.to_string(),
+    })
 }

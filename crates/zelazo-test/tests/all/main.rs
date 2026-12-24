@@ -90,6 +90,7 @@ mod inherited_type;
 mod input_group;
 mod keep_at_end;
 mod keep_view;
+mod kept_frames;
 mod kept_in_window;
 mod key_after_focus;
 mod key_events;

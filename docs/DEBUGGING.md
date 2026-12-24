@@ -49,6 +49,8 @@ A widget that looks wrong only in some state (a frame around a field while the f
 
 The application clock stands still until a test moves it: `Harness::advance(ms)`, in the protocol `clock` with `advance_ms` or `wait` with `advance_ms`. Timers (`Task::after`), holds (`Hold`), tooltips and color transitions happen exactly then. One advance stops the clock at everything that comes due on the way, earliest first, as a window wakes for each: a timer set by the message of a timer fires within the same advance, so a clock ticking every second ticks three times in `advance(3000)` (before, the clock jumped and only the first tick came). A "sometimes does not work" bug usually stops being random once time is an input of the test. Data from threads and services enters one way (`Inbox`), so `wait` on a node pumps it until done or until `timeout_ms`.
 
+**Something flickers.** A wrong frame is gone before anybody can ask for it, so ask first: `frames {"keep": 200}`, do what flickers (in the window by hand, or with `input`), then `frames`. `flickered` names the nodes that changed and within 200 ms went back on their own, next to the messages that caused the frame: usually a list emptied by "reload" and filled by its answer. `screenshot {"frame": N, "path": ...}` shows that frame, with `scene` it goes to `just replay`. What the user takes back (a hover) and a row that only passes by in a log are not named; a notice that flashes over something that changes too is only in `changed`. In a test: `Harness::keep_frames`, `kept_frames`, `kept_picture`. This finds what the application asked to draw; a frame the renderer drew wrong is section 6.
+
 ### 5. Reproducing a bug: `record` and `replay`
 
 An application with `Server::with_replay` returns the message log (`record`), and `replay` plays it back in a fresh application. The log from a session where something went wrong is a ready regression test: effects (`Task`) are skipped, because their results are already in the log. Random input (`Harness::monkey(seed, steps)`, `tests/monkey.rs` in every example) finds panics and `E-APP-005`; the same seed gives the same steps, and the error prints the steps that led to it.
@@ -160,6 +162,7 @@ The startup report of every window (build, system, CPU, the variables above that
 | do it | `input` (click, type, key, hover, drag, swipe, scroll, `pose`: hold one node hovered, pressed or focused) |
 | what does every widget look like in every pointer state | `poses` (every interactive node hovered, pressed and focused, with the faults named and a sheet of pictures) |
 | what happens over time | `clock` (advance the application's clock), `wait` (for a node, for its disappearance, or `still: true` until nothing moves), `sample` (the tape of an animation in one call; `tape: true` adds it as numbers, to compare two runs with `Tape::compare`) |
+| what was that flicker | `frames` (`keep` first; then which nodes changed and went back, and why), `screenshot` with `frame` |
 | try a change without rebuilding | `set` (a theme, a token, a patch of one node's style or layout) |
 | how did it get here | `log`, `record` and `replay` (the message log is a ready regression test) |
 | the window itself | `window` (`debug_overlay`, `caret_blink`, `clock_frozen`, `wheel`, `close`) |

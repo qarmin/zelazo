@@ -30,6 +30,8 @@ pub enum HarnessError {
     Write { path: PathBuf, reason: String },
     #[error("cannot encode JSON: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("no kept frame {number}; kept: {}", if kept.is_empty() { "none".to_owned() } else { kept.iter().map(usize::to_string).collect::<Vec<_>>().join(", ") })]
+    NoKeptFrame { number: usize, kept: Vec<usize> },
     #[error("the application sent a message that is not its {0}")]
     ForeignMessage(&'static str),
 }

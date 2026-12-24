@@ -7,10 +7,12 @@ use zelazo_test::{Find, Pose, PoseLook, Selector};
 pub const PROTOCOL_FORMAT: u32 = 1;
 
 mod explore;
+mod frames;
 mod input;
 mod screenshot;
 
 pub use explore::{ExploreParams, ExploreResult};
+pub use frames::{FramesParams, FramesResult};
 pub use input::{ButtonDto, InputDto, KeyDto, ModifiersDto, ValueDto};
 pub use screenshot::{ReferenceDiffDto, ScreenshotParams, ScreenshotResult, ScreenshotSource};
 
@@ -406,6 +408,7 @@ zelazo_ir::named_enum! {
         Sample => "sample",
         Poses => "poses",
         Explore => "explore",
+        Frames => "frames",
     }
 }
 

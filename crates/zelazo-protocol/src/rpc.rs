@@ -58,6 +58,7 @@ impl From<HarnessError> for RpcError {
             HarnessError::NotATextField(_) => (NOT_A_TEXT_FIELD, "not_a_text_field"),
             HarnessError::Render(_) => (RENDER_ERROR, "render"),
             HarnessError::Override(_) => (INVALID_PARAMS, "invalid_patch"),
+            HarnessError::NoKeptFrame { .. } => (INVALID_PARAMS, "no_kept_frame"),
             _ => (HARNESS_ERROR, "harness"),
         };
         Self::new(code, error.to_string()).with_data(json!({"kind": kind}))

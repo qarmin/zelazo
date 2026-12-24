@@ -194,6 +194,7 @@ impl<A: App> Server<A> {
             Method::Sample => to_value(&self.sample(parse_params(params)?)?),
             Method::Poses => to_value(&self.poses(parse_params(params)?)?),
             Method::Explore => to_value(&self.explore(parse_params(params)?)?),
+            Method::Frames => to_value(&self.frames(parse_params(params)?)?),
         }
     }
 

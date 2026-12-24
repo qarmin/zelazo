@@ -13,12 +13,22 @@ use super::{Server, WindowFrame};
 use crate::{
     rpc::{HARNESS_ERROR, NO_SUCH_SCREEN, NO_WINDOW_FRAME, RpcError},
     schema::{
-        ReferenceDiffDto, ScreenDto, ScreenShotDto, ScreensParams, ScreensResult, ScreenshotParams, ScreenshotResult,
-        ScreenshotSource, SetParams, SetResult, ThemeDto,
+        FramesParams, FramesResult, ReferenceDiffDto, ScreenDto, ScreenShotDto, ScreensParams, ScreensResult,
+        ScreenshotParams, ScreenshotResult, ScreenshotSource, SetParams, SetResult, ThemeDto,
     },
 };
 
 impl<A: App> Server<A> {
+    pub(super) fn frames(&mut self, params: FramesParams) -> Result<FramesResult, RpcError> {
+        if let Some(most) = params.keep {
+            self.harness.keep_frames(most)?;
+        }
+        Ok(FramesResult {
+            keep: self.harness.keeps_frames(),
+            frames: self.harness.kept_frames()?,
+        })
+    }
+
     pub(super) fn screenshot(&mut self, params: ScreenshotParams) -> Result<ScreenshotResult, RpcError> {
         // Targets and regions are in units of layout like the tree; the picture is in physical pixels.
         let scale = self.harness.scale_factor();
@@ -53,7 +63,16 @@ impl<A: App> Server<A> {
                 "`overlay` is drawn over `source: \"window\"`; the reference frame has no overlay",
             ));
         }
+        let of_window = params.source == ScreenshotSource::Window;
+        if params.frame.is_some() && (params.target.is_some() || of_window) {
+            return Err(RpcError::invalid_params(
+                "a kept `frame` has no nodes and no pixels of the window: cut it with `region`, without `target` and `source`",
+            ));
+        }
         let (picture, reference) = match params.source {
+            ScreenshotSource::Reference if let Some(number) = params.frame => {
+                (cut(&self.harness.kept_picture(number)?)?, None)
+            }
             ScreenshotSource::Reference => (cut(self.harness.frame()?)?, None),
             ScreenshotSource::Window => {
                 let drawn_from = self.window_frame()?.drawn_from.clone();
@@ -74,7 +93,10 @@ impl<A: App> Server<A> {
             }
         };
         if let Some(path) = &params.scene {
-            self.harness.save_scene(path.as_ref())?;
+            match params.frame {
+                Some(number) => self.harness.save_kept_scene(number, path.as_ref())?,
+                None => self.harness.save_scene(path.as_ref())?,
+            }
         }
         let png = picture.to_png().map_err(zelazo_test::HarnessError::from)?;
         let data_base64 = match &params.path {

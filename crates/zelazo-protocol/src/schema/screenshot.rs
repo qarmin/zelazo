@@ -26,6 +26,9 @@ pub struct ScreenshotParams {
     /// whatever part of it the picture is cut to.
     pub scene: Option<String>,
     pub source: ScreenshotSource,
+    /// A kept frame (`FramesResult`) by its number in place of the present one, for `scene` too. It has pixels and no
+    /// nodes, so it is cut by `region` only.
+    pub frame: Option<usize>,
     /// With `source: "window"`: the debug overlay drawn over the picture, as the window shows it with F12, whether
     /// it is shown or not. The distance from the reference is of the window's pixels under it.
     pub overlay: bool,
