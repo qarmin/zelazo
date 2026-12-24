@@ -4,6 +4,7 @@ mod focus;
 mod glide;
 mod grid;
 mod history;
+mod multi_selection;
 mod press;
 mod scroll;
 mod selection;
@@ -17,6 +18,7 @@ pub use focus::{Direction, entry_point, focus_order, is_focusable, next_focus, t
 pub use glide::{DECELERATION, Glide, MAX_SPEED, MIN_SPEED, PAGE_MS, SAMPLE_MS, SETTLE_MS, TAP_BLOCK_MS, Velocity};
 pub use grid::GridSelection;
 pub use history::History;
+pub use multi_selection::{MultiSelection, SelectStep};
 pub use press::PressTracker;
 pub use scroll::{clamp_offset, ensure_visible, max_offset, scroll_by, visible_rows};
 pub use selection::ListSelection;

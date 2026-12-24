@@ -1,5 +1,5 @@
 use zelazo_app::{Key, Modifiers};
-use zelazo_behavior::{TypeAhead, starts_with};
+use zelazo_behavior::{MultiSelection, SelectStep, TypeAhead, starts_with};
 
 /// The narrowest a column can be dragged.
 pub const MIN_COLUMN_WIDTH: f32 = 32.0;
@@ -40,6 +40,8 @@ pub struct CellAt<'a> {
 pub enum TableInput {
     /// A row was pressed or reached with the keys.
     Select { row: usize, modifiers: Modifiers },
+    /// The selection of a table with [`crate::Table::selects_many`] changes.
+    Choose(SelectStep),
     /// Enter on the selected row, or a double click on a row.
     Activate(usize),
     /// A header was pressed.
@@ -78,6 +80,8 @@ pub struct TableState {
     pub columns: Vec<TableColumn>,
     pub sort: Option<(usize, SortOrder)>,
     pub selected: Option<usize>,
+    /// Every selected row, for [`crate::Table::selects_many`]; `selected` is its cursor.
+    pub chosen: MultiSelection,
     pub reveal: u64,
     /// The columns shown, by their places in `columns`, from the first to the last; see [`crate::Table::order`].
     pub order: Vec<usize>,
@@ -95,6 +99,7 @@ impl TableState {
             columns,
             sort: None,
             selected: None,
+            chosen: MultiSelection::default(),
             reveal: 0,
         }
     }
@@ -135,12 +140,37 @@ impl TableState {
         TableOutcome::Sorted { column, order }
     }
 
+    fn choose(&mut self, step: SelectStep) {
+        self.chosen.apply(step);
+        self.selected = self.chosen.cursor();
+        if !matches!(step, SelectStep::All { .. } | SelectStep::Nothing) {
+            self.reveal += 1;
+        }
+    }
+
+    /// The rows stand elsewhere now, as after a sort: the selection follows them to where `place` says (`None` for a
+    /// row that is gone) and its cursor is scrolled into view.
+    pub fn rows_moved(&mut self, place: impl Fn(usize) -> Option<usize>) {
+        self.chosen.moved(place);
+        self.selected = self.chosen.cursor();
+        self.reveal += 1;
+    }
+
+    /// Nothing is selected and the keys start anew, as when the table shows other rows.
+    pub fn deselect(&mut self) {
+        self.chosen = MultiSelection::default();
+        self.selected = None;
+    }
+
     /// A header pressed again reverses the order; another header sorts ascending by itself.
     pub fn apply(&mut self, input: TableInput) -> TableOutcome {
         match input {
             TableInput::Select { row, .. } => {
-                self.selected = Some(row);
-                self.reveal += 1;
+                self.choose(SelectStep::Only(row));
+                TableOutcome::Changed
+            }
+            TableInput::Choose(step) => {
+                self.choose(step);
                 TableOutcome::Changed
             }
             TableInput::Activate(row) => {
@@ -175,8 +205,7 @@ impl TableState {
     pub fn go_to_name<'n>(&mut self, letter: char, at_ms: u64, count: usize, name: impl Fn(usize) -> &'n str) {
         let starts = |row: usize, typed: &str| starts_with(name(row), typed);
         if let Some(row) = self.typing.letter(letter, at_ms, count, self.selected, starts) {
-            self.selected = Some(row);
-            self.reveal += 1;
+            self.choose(SelectStep::Only(row));
         }
     }
 }

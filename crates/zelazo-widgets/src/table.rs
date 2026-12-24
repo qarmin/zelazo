@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, EventData, Handler, Space, ViewCx};
-use zelazo_behavior::{ensure_visible, visible_rows};
+use zelazo_app::{Element, Space, ViewCx};
+use zelazo_behavior::{MultiSelection, ensure_visible, visible_rows};
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role,
     Shown, Size, State, WritingDirection, tokens::color,
@@ -11,11 +11,11 @@ use crate::{
     direction::sides,
     rows::RowBlock,
     style::{colored, list_frame},
-    table_state::{CellAt, SortOrder, TableColumn, TableInput, table_key},
-    tree_state::typed_letter,
+    table_state::{CellAt, SortOrder, TableColumn, TableInput},
 };
 
 mod header;
+mod input;
 
 /// Width of the grip on a column's right edge that a drag resizes it with.
 const GRIP: f32 = 7.0;
@@ -35,6 +35,7 @@ pub struct Table<'a> {
     sort: Option<(usize, SortOrder)>,
     reveal: Option<u64>,
     in_selection: Option<Box<dyn Fn(usize) -> bool + 'a>>,
+    chosen: Option<&'a MultiSelection>,
     disabled: bool,
     rows: Rows,
     order: Option<&'a [usize]>,
@@ -88,6 +89,7 @@ pub fn table<'a>(
         sort: None,
         reveal: None,
         in_selection: None,
+        chosen: None,
         disabled: false,
         rows: Rows {
             header: cx.controls().table_header,
@@ -161,6 +163,17 @@ impl<'a> Table<'a> {
     #[must_use]
     pub fn selection(mut self, in_selection: impl Fn(usize) -> bool + 'a) -> Self {
         self.in_selection = Some(Box::new(in_selection));
+        self
+    }
+
+    /// Any number of rows can be selected, as in a file manager, and these are (`TableState::chosen`): a press or an
+    /// arrow selects one, with Shift the rows from the last one, with Ctrl a press changes one row and an arrow only
+    /// moves the cursor, Space selects at it, Ctrl+A selects all and Ctrl+Shift+A none. All of them arrive as
+    /// [`TableInput::Choose`]. It takes the place of `selected` and `selection`.
+    #[must_use]
+    pub fn selects_many(mut self, chosen: &'a MultiSelection) -> Self {
+        self.selected = chosen.cursor();
+        self.chosen = Some(chosen);
         self
     }
 
@@ -292,9 +305,7 @@ impl<'a> Table<'a> {
             ..LayoutStyle::default()
         };
         let pointer = self.pointer_handler(scroll.x, scroll.y, Arc::clone(&on_input));
-        let (selected, count, letters) = (self.selected, self.count, self.hears_letters);
-        let clock = self.cx.clock().clone();
-        let page = (f64::from(self.rows_viewport()) / f64::from(self.rows.row)).floor() as usize;
+        let keys = self.key_handler(Arc::clone(&on_input));
         Element::new(self.key, Role::Table)
             .named(self.name)
             .state(State {
@@ -304,17 +315,7 @@ impl<'a> Table<'a> {
             .layout(layout)
             .style(list_frame())
             .on_event(pointer, EventKind::PointerDown)
-            .on_key(move |key, modifiers| match key {
-                zelazo_app::Key::Enter => selected.map(|row| on_input(TableInput::Activate(row))),
-                _ => table_key(key, selected, count, page)
-                    .map(|row| TableInput::Select { row, modifiers })
-                    .or_else(|| {
-                        let letter = typed_letter(key, modifiers).filter(|_| letters)?;
-                        let at_ms = clock.now_ms();
-                        Some(TableInput::Letter { letter, at_ms })
-                    })
-                    .map(|input| on_input(input)),
-            })
+            .on_key(keys)
             .child(header)
             .child(body)
     }
@@ -333,44 +334,6 @@ impl<'a> Table<'a> {
             Shown::Hovered
         };
         Some((row, shown))
-    }
-
-    /// A press anywhere on the table: a header sorts, a row is selected (a double click activates it).
-    fn pointer_handler<Msg: 'static>(
-        &self,
-        scroll_x: f64,
-        scroll_y: f64,
-        on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
-    ) -> Handler<Msg> {
-        let shown: Vec<(usize, f32, f32)> = self
-            .shown()
-            .iter()
-            .map(|place| (place.index, place.start, place.start + place.column.width))
-            .collect();
-        let from_right = self.content_width_from_right();
-        let (count, rows) = (self.count, self.rows);
-        Handler::Map(Arc::new(move |data: &EventData| {
-            let EventData::PointerDown(press) = data else {
-                return None;
-            };
-            let x = f64::from(press.x - BORDER_WIDTH) + scroll_x;
-            let x = from_right.map_or(x, |width| f64::from(width) - x);
-            let y = press.y - BORDER_WIDTH;
-            if y < rows.header {
-                let under = |&&(_, start, end): &&(usize, f32, f32)| x >= f64::from(start) && x < f64::from(end);
-                let (column, ..) = shown.iter().find(under)?;
-                return Some(on_input(TableInput::Sort(*column)));
-            }
-            let row = rows.at(y, scroll_y, count)?;
-            Some(on_input(if press.clicks == 2 {
-                TableInput::Activate(row)
-            } else {
-                TableInput::Select {
-                    row,
-                    modifiers: press.modifiers,
-                }
-            }))
-        }))
     }
 
     fn body<Msg: 'static>(
@@ -441,7 +404,12 @@ impl<'a> Table<'a> {
         cells: &impl Fn(&Self, usize) -> Vec<Element<Msg>>,
         shown: Option<Shown>,
     ) -> Element<Msg> {
-        let selected = self.selected == Some(index) || self.in_selection.as_ref().is_some_and(|chosen| chosen(index));
+        let selected = match self.chosen {
+            Some(chosen) => chosen.contains(index),
+            None => self.selected == Some(index) || self.in_selection.as_ref().is_some_and(|chosen| chosen(index)),
+        };
+        let mut style = colored(Some(color::SURFACE), None);
+        style.border = self.shows_cursor_at(index).then(|| color::FOCUS_RING.into());
         Element::new(NodeKey::formatted(format_args!("{}-row-{index}", self.key)), Role::Row)
             .state(State {
                 selected,
@@ -464,10 +432,19 @@ impl<'a> Table<'a> {
                 ..LayoutStyle::default()
             })
             .style(match shown {
-                Some(shown) => colored(Some(color::SURFACE), None).shown_as(shown),
-                None => colored(Some(color::SURFACE), None),
+                Some(shown) => style.shown_as(shown),
+                None => style,
             })
             .with_children(cells(self, index))
+    }
+
+    /// Whether the row the keys go on from needs a mark of its own: a row selected alone is seen without one.
+    fn shows_cursor_at(&self, index: usize) -> bool {
+        self.chosen.is_some_and(|chosen| {
+            chosen.cursor() == Some(index)
+                && !(chosen.len() == 1 && chosen.contains(index))
+                && self.cx.focused().is_some_and(|focused| focused.key == self.key)
+        })
     }
 
     /// A clipped box with room on the sides and its text centred vertically.

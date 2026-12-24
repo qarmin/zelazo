@@ -116,13 +116,13 @@ impl FileTable {
         self.order = (0..entries.len())
             .filter(|&index| entries.get(index).is_some_and(|entry| contains(&folder, &entry.path)))
             .collect();
-        self.table.selected = None;
+        self.table.deselect();
         let (column, order) = self.table.sort.unwrap_or((0, SortOrder::Ascending));
         self.sort(column, order);
     }
 
     fn sort(&mut self, column: usize, order: SortOrder) {
-        let selected = self.table.selected.and_then(|row| self.order.get(row).copied());
+        let before = self.order.clone();
         let entries = &self.listing.entries;
         if column == 2 && self.ranks.by_kind.is_empty() {
             self.ranks.by_kind = ranks(entries.iter().map(|entry| (entry.kind.as_str(), entry.path.as_str())));
@@ -141,9 +141,14 @@ impl FileTable {
         if order == SortOrder::Descending {
             self.order.reverse();
         }
-        // The selection stays on the same file, wherever the sort put it.
-        self.table.selected = selected.and_then(|entry| self.order.iter().position(|&index| index == entry));
-        self.table.reveal += 1;
+        let mut place = vec![0; entries.len()];
+        for (row, &entry) in self.order.iter().enumerate() {
+            if let Some(slot) = place.get_mut(entry) {
+                *slot = row;
+            }
+        }
+        // The selection stays on the same files, wherever the sort put them.
+        self.table.rows_moved(|row| place.get(*before.get(row)?).copied());
     }
 
     pub fn status(&self) -> String {
@@ -161,6 +166,10 @@ impl FileTable {
         }
         if self.listing.truncated {
             status.push_str(", cut at the limit");
+        }
+        let chosen = self.table.chosen.len();
+        if chosen > 1 {
+            let _ = write!(status, ", {chosen} selected");
         }
         if let Some(opened) = &self.opened {
             let _ = write!(status, " | opened {opened}");
@@ -268,7 +277,7 @@ impl App for FileTable {
             self.order.len(),
             TABLE_HEIGHT,
         )
-        .selected(self.table.selected)
+        .selects_many(&self.table.chosen)
         .sorted(self.table.sort)
         .reveal_selected(self.table.reveal)
         .hears_letters(true)
