@@ -197,8 +197,8 @@ pub struct Paint {
 }
 
 /// What a node can be used by from the keyboard once it has the focus: a press by Enter or Space, typing, its own
-/// keys, a scroll by the arrows.
-const KEYBOARD_EVENTS: [EventKind; 8] = [
+/// keys.
+const KEYBOARD_EVENTS: [EventKind; 7] = [
     EventKind::Press,
     EventKind::DoublePress,
     EventKind::Hold,
@@ -206,7 +206,6 @@ const KEYBOARD_EVENTS: [EventKind; 8] = [
     EventKind::Submit,
     EventKind::Key,
     EventKind::Text,
-    EventKind::Scroll,
 ];
 
 impl TreeDump {

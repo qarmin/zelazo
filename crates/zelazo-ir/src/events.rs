@@ -135,7 +135,7 @@ impl EventKinds {
     /// Whether the node itself answers the pointer or the focus: it listens for anything but shortcuts, which are
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
     /// dropped on it, which come from another application, what is dragged over it from another node, pinches, which take two fingers, a number set from
-    /// outside, and what it shows or whether it shows.
+    /// outside, where it is scrolled, and what it shows or whether it shows.
     pub const fn interactive(self) -> bool {
         self.0
             & !(EventKind::Shortcut.bit()
@@ -145,6 +145,7 @@ impl EventKinds {
                 | EventKind::Pinch.bit()
                 | EventKind::WheelZoom.bit()
                 | EventKind::DragScroll.bit()
+                | EventKind::Scroll.bit()
                 | EventKind::Visible.bit()
                 | EventKind::InView.bit()
                 | EventKind::SetValue.bit())

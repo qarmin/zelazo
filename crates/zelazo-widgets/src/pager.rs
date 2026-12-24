@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Role, WritingDirection,
+    Align, Dimension, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, RevealFocus, Role, WritingDirection,
     tokens::{color, radius},
 };
 
@@ -12,10 +12,11 @@ const DOT: f32 = 8.0;
 /// Pages this far from the one shown are built; the others stand as empty boxes of their size.
 const NEAR: usize = 1;
 
-/// Screens side by side that a drag turns one at a time (Qt `SwipeView`, Android `ViewPager`), with a row of dots
-/// under them that marks the page shown. A page is as wide as the pager and as high as its content. Only the page shown and its neighbours are built. The pager keeps no state:
-/// it reads where its box is scrolled, tells the application the page it shows (`on_page`) and turns to a
-/// page the application asks for (`show`).
+/// Screens side by side that a drag or a turn of the wheel turns one at a time (Qt `SwipeView`, Android `ViewPager`),
+/// with a row of dots under them that marks the page shown. The keyboard focus takes its page into view, so Tab goes on
+/// from the last control of a page to the first of the next. A page is as wide as the pager and as high as its content.
+/// Only the page shown and its neighbours are built. The pager keeps no state: it reads where its box is scrolled, tells
+/// the application the page it shows (`on_page`) and turns to a page the application asks for (`show`).
 pub struct Pager<'a, Msg> {
     cx: &'a ViewCx,
     key: String,
@@ -57,8 +58,8 @@ impl<Msg: 'static> Pager<'_, Msg> {
         self
     }
 
-    /// Hears the page most of the box shows after every move of a drag and of its glide, so the same page may come
-    /// several times; a page turned to by `show` is not told back.
+    /// Hears the page most of the box shows after every move of a drag, of the wheel and of the glide after them, so the
+    /// same page may come several times; a page turned to by `show` is not told back.
     #[must_use]
     pub fn on_page(mut self, map: impl Fn(usize) -> Msg + Send + Sync + 'static) -> Self {
         self.on_page = Some(Arc::new(map));
@@ -87,9 +88,8 @@ impl<Msg: 'static> Pager<'_, Msg> {
         let current = self.current();
         let near = current.saturating_sub(NEAR)..=current.saturating_add(NEAR);
         let pages_key = pager_pages_key(&self.key);
-        self.cx.scrolls_with_text(pages_key.as_str());
         let turned = self.turned();
-        let pages = (0..self.count).map(&turned).map(|index| {
+        let pages = (0..self.count).map(|index| {
             let slot = Element::new(
                 NodeKey::formatted(format_args!("{}-page-{index}", self.key)),
                 Role::Group,
@@ -110,14 +110,15 @@ impl<Msg: 'static> Pager<'_, Msg> {
         });
         let mut strip = Element::new(pages_key, Role::ScrollView)
             .layout(LayoutStyle {
-                direction: FlexDirection::Row,
+                direction: self.cx.row_direction(),
                 size: px(width, height),
                 overflow_x: Overflow::ScrollHidden,
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
             .with_children(pages)
-            .drag_pages(width);
+            .drag_pages(width)
+            .reveals_focus(RevealFocus::Nearest);
         if let Some((page, request)) = self.show {
             strip = strip.scroll_to_point(request, turned(page) as f64 * f64::from(width), 0.0);
         }

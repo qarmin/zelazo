@@ -6,6 +6,12 @@ use zelazo_layout::Point;
 
 use crate::{HarnessError, harness::HarnessCore, selector::Selector};
 
+/// The box that scrolled, and by how much.
+pub(crate) struct Scrolled {
+    pub key: NodeKey,
+    pub by: (f64, f64),
+}
+
 impl HarnessCore {
     /// Scrolls a node by a wheel delta, never past its content, and tells the application when it listens.
     pub fn scroll(&mut self, selector: impl Into<Selector>, dx: f32, dy: f32) -> Result<(), HarnessError> {
@@ -17,15 +23,18 @@ impl HarnessCore {
     /// A wheel turned over a window point: the innermost node under it that can still move that way scrolls, so a
     /// list at its end hands the wheel to the page around it. Returns the node that moved. The point is matched
     /// against the last frame, what is on screen: a hovered row or a running transition changes nothing the wheel
-    /// cares about, and painting again for each turn of a fast wheel would cost a frame per turn. Where nothing under the
+    /// cares about, and painting again for each turn of a fast wheel would cost a frame per turn. A box of pages
+    /// (`Element::drag_pages`) turns on to the next page once the wheel rests. Where nothing under the
     /// pointer scrolls up and down, a turn of `dy` moves what scrolls sideways along its text.
     pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
-        self.flight = None;
-        let moved = self.scroll_chain(Point { x, y }, (dx, dy), false)?;
-        if moved.is_some() {
-            self.repeat_drag()?;
-        }
-        Ok(moved)
+        let Some(Scrolled { key, by }) = self.scroll_chain(Point { x, y }, (dx, dy), false)? else {
+            return Ok(None);
+        };
+        // What glides elsewhere goes on to where it rests.
+        self.ground(&key);
+        self.rest_after_wheel(&key, by);
+        self.repeat_drag()?;
+        Ok(Some(key))
     }
 
     /// The innermost box under `point` that can still move by `dx`, `dy` moves; with `panned_only` only a box that
@@ -35,7 +44,7 @@ impl HarnessCore {
         point: Point,
         (dx, dy): (f32, f32),
         panned_only: bool,
-    ) -> Result<Option<NodeKey>, HarnessError> {
+    ) -> Result<Option<Scrolled>, HarnessError> {
         if self.rendered.is_none() {
             self.ensure_frame()?;
         }
@@ -57,8 +66,8 @@ impl HarnessCore {
             })
             .collect();
         for (key, max, _) in &candidates {
-            if self.scroll_if_moves(key, (dx, dy), *max)? {
-                return Ok(Some(key.clone()));
+            if let Some(scrolled) = self.scroll_if_moves(key, (dx, dy), *max)? {
+                return Ok(Some(scrolled));
             }
         }
         // A wheel that turns only one way still walks a row that nothing around it scrolls up and down.
@@ -66,22 +75,28 @@ impl HarnessCore {
         if only_sideways && !panned_only {
             for (key, max, from_right) in &candidates {
                 let along = if *from_right { -dy } else { dy };
-                if self.scroll_if_moves(key, (along, 0.0), *max)? {
-                    return Ok(Some(key.clone()));
+                if let Some(scrolled) = self.scroll_if_moves(key, (along, 0.0), *max)? {
+                    return Ok(Some(scrolled));
                 }
             }
         }
         Ok(None)
     }
 
-    fn scroll_if_moves(&mut self, key: &NodeKey, by: (f32, f32), max: (f32, f32)) -> Result<bool, HarnessError> {
+    fn scroll_if_moves(
+        &mut self,
+        key: &NodeKey,
+        by: (f32, f32),
+        max: (f32, f32),
+    ) -> Result<Option<Scrolled>, HarnessError> {
         let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
         let (x, y) = self.moved(key, by, max);
-        let moves = (x - current.x).abs() > f64::EPSILON || (y - current.y).abs() > f64::EPSILON;
-        if moves {
-            self.scroll_to(key, x, y)?;
+        let by = (x - current.x, y - current.y);
+        if by.0.abs() <= f64::EPSILON && by.1.abs() <= f64::EPSILON {
+            return Ok(None);
         }
-        Ok(moves)
+        self.scroll_to(key, x, y)?;
+        Ok(Some(Scrolled { key: key.clone(), by }))
     }
 
     /// The offset of a node after a wheel delta, kept inside its content.

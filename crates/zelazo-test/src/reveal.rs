@@ -2,7 +2,7 @@
 //! hidden: a page above an on-screen keyboard brings the field out from under the keyboard. The nearest such node does
 //! the same for a node the view asks to show (`ViewCx::reveal_on_show`).
 use zelazo_app::{FarStart, ScrollOffset, StartAxis, UiStore};
-use zelazo_ir::{Node, NodeKey, REVEAL_ROOM, RevealFocus};
+use zelazo_ir::{Node, NodeKey, Pan, REVEAL_ROOM, RevealFocus};
 use zelazo_layout::{Layout, NodeLayout};
 
 /// How many times one frame is laid out again for a reveal: one per revealing node around the focused one.
@@ -38,12 +38,11 @@ pub(crate) fn next_step(root: &Node, layout: &Layout, ui: &UiStore, revealed: u6
         return Reveal::Wait;
     };
     revealing_around(root, layout, target)
-        .find_map(|(placed, reveal)| {
-            let reveal = match reveal {
-                RevealFocus::NearestWithRoom if !ui.focus_visible => RevealFocus::Nearest,
-                reveal => reveal,
-            };
-            step_towards(target, placed, reveal, ui)
+        .find_map(|mut around| {
+            if around.reveal == RevealFocus::NearestWithRoom && !ui.focus_visible {
+                around.reveal = RevealFocus::Nearest;
+            }
+            step_towards(target, &around, ui)
         })
         .map_or(Reveal::Done(ui.focus_moves), |(key, offset)| {
             Reveal::Scroll(key, offset)
@@ -57,8 +56,7 @@ pub(crate) fn asked_steps(root: &Node, layout: &Layout, ui: &UiStore) -> Vec<(No
         .iter()
         .filter_map(|key| {
             let target = layout.get(key)?;
-            let (placed, reveal) = revealing_around(root, layout, target).next()?;
-            step_towards(target, placed, reveal, ui)
+            step_towards(target, &revealing_around(root, layout, target).next()?, ui)
         })
         .collect()
 }
@@ -96,45 +94,69 @@ pub(crate) fn far_starts(layout: &Layout, ui: &UiStore) -> Vec<FarStart> {
     asked.chain(laid).collect()
 }
 
+/// A scrolling node that shows what is in it.
+struct Revealing<'a> {
+    placed: &'a NodeLayout,
+    reveal: RevealFocus,
+    /// It turns by pages of this many units (`Pan::ScrollPages`).
+    page: Option<f32>,
+}
+
 /// The nodes around `target` that reveal what is in them, the nearest first.
 fn revealing_around<'a>(
     root: &'a Node,
     layout: &'a Layout,
     target: &NodeLayout,
-) -> impl Iterator<Item = (&'a NodeLayout, RevealFocus)> {
+) -> impl Iterator<Item = Revealing<'a>> {
     let parent_of = |placed: &NodeLayout| placed.parent.and_then(|index| layout.nodes().get(index));
     std::iter::successors(parent_of(target), move |placed| parent_of(placed)).filter_map(|placed| {
-        let reveal = root.at_idx(placed.path.idx())?.reveal_focus;
-        (reveal != RevealFocus::Off).then_some((placed, reveal))
+        let node = root.at_idx(placed.path.idx())?;
+        let page = match node.pan {
+            Pan::ScrollPages(page) if page > 0.0 => Some(page),
+            _ => None,
+        };
+        let reveal = node.reveal_focus;
+        (reveal != RevealFocus::Off).then_some(Revealing { placed, reveal, page })
     })
 }
 
-/// The offset at which `placed` shows `target`, when that is not the one it is at.
-fn step_towards(
-    target: &NodeLayout,
-    placed: &NodeLayout,
-    reveal: RevealFocus,
-    ui: &UiStore,
-) -> Option<(NodeKey, ScrollOffset)> {
-    let range = placed.scroll_range();
+/// The offset at which the node around `target` shows it, when that is not the one it is at.
+fn step_towards(target: &NodeLayout, around: &Revealing, ui: &UiStore) -> Option<(NodeKey, ScrollOffset)> {
+    let placed = around.placed;
+    let (range, lead) = (placed.scroll_range(), placed.lead);
     let current = ui.scroll.get(&placed.key).copied().unwrap_or_default();
     let (port, seen) = (placed.rect, target.rect);
-    let x = shown_at(
-        reveal,
+    let axis = |offset: f64, max: f32, lead: f32, port: (f32, f32), span: (f32, f32)| {
+        let shown = shown_at(around.reveal, offset, max, port, span);
+        match around.page {
+            Some(page) if (shown - offset).abs() > 0.5 => {
+                let start = offset + f64::from(span.0 - port.0);
+                page_of(start, f64::from(page), f64::from(lead)).clamp(0.0, f64::from(max))
+            }
+            _ => shown,
+        }
+    };
+    let x = axis(
         current.x,
         range.width,
+        lead.width,
         (port.x, port.width),
         (seen.x, seen.width),
     );
-    let y = shown_at(
-        reveal,
+    let y = axis(
         current.y,
         range.height,
+        lead.height,
         (port.y, port.height),
         (seen.y, seen.height),
     );
     let moves = (x - current.x).abs() > 0.5 || (y - current.y).abs() > 0.5;
     moves.then(|| (placed.key.clone(), ScrollOffset { x, y }))
+}
+
+/// Where the page that has the place `at` begins, pages of `page` units being counted from `lead`.
+fn page_of(at: f64, page: f64, lead: f64) -> f64 {
+    ((at - lead) / page).floor() * page + lead
 }
 
 /// The offset along one axis at which a span `(start, length)` of the content, now at `offset`, shows inside the

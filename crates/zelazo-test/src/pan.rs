@@ -48,6 +48,8 @@ pub(crate) struct Flight {
     key: NodeKey,
     last_ms: u64,
     motion: Motion,
+    /// The last place the view sent this box to (`Element::scroll_to`) when it took off: a new one ends the flight.
+    request: Option<u64>,
 }
 
 /// A box that stopped moving under the finger a moment ago: a press on it before `until_ms` clicks nothing.
@@ -229,7 +231,7 @@ impl HarnessCore {
             _ => None,
         };
         if let Some(flight) = self.flight.as_mut() {
-            flight.last_ms = now.wrapping_sub(1);
+            flight.last_ms = now.saturating_sub(1);
         }
         self.fly()?;
         self.flight = None;
@@ -343,7 +345,8 @@ impl HarnessCore {
                 let scrolled = if left == (0.0, 0.0) {
                     Ok(elastic)
                 } else {
-                    self.scroll_chain(from, left, !*any).map(|chained| chained.or(elastic))
+                    self.scroll_chain(from, left, !*any)
+                        .map(|chained| chained.map(|scrolled| scrolled.key).or(elastic))
                 };
                 if let Ok(Some(key)) = &scrolled {
                     *moved = Some(key.clone());
@@ -409,11 +412,7 @@ impl HarnessCore {
                 };
                 match travel {
                     Some(travel) => {
-                        self.flight = Some(Flight {
-                            key,
-                            last_ms: now,
-                            motion: Motion::Value { travel, value },
-                        });
+                        self.take_off(key, now, Motion::Value { travel, value });
                     }
                     None => self.slide(&key, at, true)?,
                 }

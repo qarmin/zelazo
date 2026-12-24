@@ -320,7 +320,7 @@ impl<Msg> Element<Msg> {
     }
 
     /// As `drag_scrolls`, turning pages of `page` units: a quick release goes on to the next page the way it moves, a
-    /// slow one back to the nearest page (Qt `SwipeView`). Pages as wide as the box make a pager of a row of screens.
+    /// slow one back to the nearest page (Qt `SwipeView`). The wheel moves it too, and once it rests the page turns on. Pages as wide as the box make a pager of a row of screens.
     #[must_use]
     pub fn drag_pages(mut self, page: f32) -> Self {
         self.node.pan = Pan::ScrollPages(page);

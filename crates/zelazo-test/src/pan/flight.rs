@@ -7,7 +7,41 @@ use zelazo_ir::NodeKey;
 use super::{FRAME_MS, Flight, Motion, Rest, scroll_pan};
 use crate::{error::HarnessError, harness::HarnessCore};
 
+/// How long the wheel rests before the pages it moved come to rest too: longer than the pauses of a wheel turned on
+/// notch by notch and of a touchpad's glide.
+const WHEEL_REST_MS: u64 = 150;
+/// The least a wheel moves a page to turn it, in units of layout, so that a finger put on a touchpad does not.
+const WHEEL_TURN: f64 = 16.0;
+
+/// The glide of pages that a wheel moved by `by` to `position` and left there: on the way it turned to the next page, or
+/// back when it hardly moved.
+fn page_after_wheel(position: f64, by: f64, page: f64, bounds: (f64, f64), start_ms: u64) -> Option<Glide> {
+    let past = (position * by.signum()).rem_euclid(page);
+    // The slowest speed that turns a page, so the turn takes the longest a page may.
+    let speed = if past >= WHEEL_TURN.min(page / 4.0) {
+        MIN_SPEED.copysign(by)
+    } else {
+        0.0
+    };
+    Glide::page(position, speed, page, bounds, start_ms)
+}
+
 impl HarnessCore {
+    pub(super) fn take_off(&mut self, key: NodeKey, last_ms: u64, motion: Motion) {
+        let request = self.runtime.ui().scroll_requests.get(&key).copied();
+        self.flight = Some(Flight {
+            key,
+            last_ms,
+            motion,
+            request,
+        });
+    }
+
+    /// Stops `key` when it glides: something else says where it stands from now on.
+    pub(crate) fn ground(&mut self, key: &NodeKey) {
+        self.flight.take_if(|flight| flight.key == *key);
+    }
+
     /// When the glide wants its next step, on the application's clock.
     pub(crate) fn next_flight_ms(&self) -> Option<u64> {
         let flight = self.flight.as_ref()?;
@@ -21,11 +55,15 @@ impl HarnessCore {
     /// Puts what glides where the clock says it is now; the end of a value's glide tells it that it settled.
     pub(crate) fn fly(&mut self) -> Result<(), HarnessError> {
         let now = self.runtime.clock().now_ms();
-        let Some(flight) = self.flight.as_mut().filter(|flight| flight.last_ms != now) else {
+        let Some(flight) = self.flight.as_mut().filter(|flight| flight.last_ms < now) else {
             return Ok(());
         };
         flight.last_ms = now;
-        let key = flight.key.clone();
+        let (key, request) = (flight.key.clone(), flight.request);
+        if self.runtime.ui().scroll_requests.get(&key).copied() != request {
+            self.flight = None;
+            return Ok(());
+        }
         match flight.motion.clone() {
             Motion::Scroll { x, y } => {
                 if x.iter().chain(&y).all(|glide| glide.done(now)) {
@@ -106,11 +144,32 @@ impl HarnessCore {
             axis(current.y, vy, max.1, lead.height),
         );
         if x.is_some() || y.is_some() {
-            self.flight = Some(Flight {
-                key,
-                last_ms: now,
-                motion: Motion::Scroll { x, y },
-            });
+            self.take_off(key, now, Motion::Scroll { x, y });
+        }
+    }
+
+    /// Pages that the wheel moved by `by` come to rest on one once the wheel stops; any other box stays where it is.
+    pub(crate) fn rest_after_wheel(&mut self, key: &NodeKey, by: (f64, f64)) {
+        let Some(placed) = self.rendered.as_ref().and_then(|rendered| rendered.layout.get(key)) else {
+            return;
+        };
+        let Some(Rest::Pages(page)) = scroll_pan(self.runtime.node(), placed).filter(|_| self.pan.is_none()) else {
+            return;
+        };
+        let (range, lead) = (placed.scroll_range(), placed.lead);
+        let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
+        let start_ms = self.runtime.clock().now_ms().saturating_add(WHEEL_REST_MS);
+        let axis = |position: f64, by: f64, max: f32, lead: f32| {
+            let (max, lead) = (f64::from(max), f64::from(lead));
+            let glide = page_after_wheel(position - lead, by, page, (-lead, max - lead), start_ms)?;
+            (max > 0.0).then(|| glide.shifted(lead))
+        };
+        let (x, y) = (
+            axis(current.x, by.0, range.width, lead.width),
+            axis(current.y, by.1, range.height, lead.height),
+        );
+        if x.is_some() || y.is_some() {
+            self.take_off(key.clone(), start_ms, Motion::Scroll { x, y });
         }
     }
 

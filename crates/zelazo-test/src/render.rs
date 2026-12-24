@@ -189,6 +189,7 @@ impl HarnessCore {
             match next_step(root, &layout, self.runtime.ui(), self.memory.revealed) {
                 Reveal::Scroll(key, offset) if revealed.len() < REVEAL_ROUNDS => {
                     drop((layout, laid.sources));
+                    self.ground(&key);
                     self.runtime.ui_mut().scroll.insert(key.clone(), offset);
                     self.runtime.refresh();
                     revealed.push((key, offset));
@@ -201,6 +202,9 @@ impl HarnessCore {
             let steps = asked_steps(root, &layout, self.runtime.ui());
             if !steps.is_empty() {
                 drop((layout, laid.sources));
+                for (key, _) in &steps {
+                    self.ground(key);
+                }
                 let ui = self.runtime.ui_mut();
                 ui.reveals.clear();
                 ui.scroll.extend(steps.iter().cloned());
