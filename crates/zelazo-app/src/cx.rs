@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ops::Range,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -50,6 +51,19 @@ pub trait TextMetrics: Send + Sync {
         _width: f32,
         _align: TextAlign,
     ) -> Option<Arc<[(f32, u32)]>> {
+        None
+    }
+
+    /// The parts of its lines the `chars` of `text` cover, each `(line, left, right)`, from left to right on a line:
+    /// several where the text changes its direction. `wrapped` is as for `wrapped_carets`; without it there is one
+    /// line. `None` from metrics that do not know.
+    fn selected_spans(
+        &self,
+        _text: &str,
+        _typography: &Typography,
+        _chars: &Range<usize>,
+        _wrapped: Option<(f32, TextAlign)>,
+    ) -> Option<Vec<(u32, f32, f32)>> {
         None
     }
 

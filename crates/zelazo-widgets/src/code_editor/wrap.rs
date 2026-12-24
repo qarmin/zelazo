@@ -4,7 +4,7 @@
 use std::{ops::Range, sync::Arc};
 
 use zelazo_app::{Key, Modifiers};
-use zelazo_behavior::nearest_boundary;
+use zelazo_behavior::{line_width, nearest_boundary};
 use zelazo_text_core::{Position as TextPosition, WrapGrid, Wraps, row_breaks};
 
 use super::{
@@ -142,7 +142,10 @@ impl WrappedLine {
     }
 
     pub(super) fn row_width(&self, row: usize) -> f32 {
-        self.row(row).map_or(0.0, |row| self.x_in(row, row.chars.end))
+        self.row(row).map_or(0.0, |row| match &row.shaped {
+            Some((_, offsets)) => line_width(offsets),
+            None => self.x_in(row, row.chars.end),
+        })
     }
 
     /// The char boundary nearest to `x` in a row; a row that wraps ends before its last char, as the caret after it

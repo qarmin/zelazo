@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use zelazo_app::{Element, ViewCx};
-use zelazo_behavior::{byte_to_char, ensure_visible};
+use zelazo_behavior::{byte_to_char, ensure_visible, line_width};
 use zelazo_ir::{
     Align, Dimension, Edges, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State, Style, TextAlign, Token,
     Value, WritingDirection,
@@ -333,10 +333,7 @@ impl TextInput<'_> {
             (_, Some(shown)) => &shown.text,
             _ => return 0.0,
         };
-        let width = self
-            .cx
-            .caret_offsets(text, look.typography.as_str())
-            .and_then(|offsets| offsets.last().copied());
+        let width = self.cx.text_width(text, look.typography.as_str());
         match (width, self.cx.viewport(self.key)) {
             (Some(width), Some(field)) => {
                 ((field.width - look.padding.left - look.padding.right - width) * share).max(0.0)
@@ -348,11 +345,7 @@ impl TextInput<'_> {
     /// The padding and `width_chars` probe characters; `Auto` without a text engine or for no characters.
     fn least_width(&self, look: &FieldLook) -> Dimension {
         let probe: String = std::iter::repeat_n(WIDTH_PROBE, self.width_chars as usize).collect();
-        match self
-            .cx
-            .caret_offsets(&probe, look.typography.as_str())
-            .and_then(|offsets| offsets.last().copied())
-        {
+        match self.cx.text_width(&probe, look.typography.as_str()) {
             Some(text) if self.width_chars > 0 => Dimension::Px(text + look.padding.left + look.padding.right),
             _ => Dimension::Auto,
         }
@@ -381,7 +374,7 @@ impl TextInput<'_> {
         let offsets = self.cx.caret_offsets(&shown.text, look.typography.as_str())?;
         let width = self.cx.viewport(self.key)?.width;
         let index = byte_to_char(&shown.text, shown.caret).min(offsets.len().saturating_sub(1));
-        let (caret, end) = (*offsets.get(index)?, *offsets.last()?);
+        let (caret, end) = (*offsets.get(index)?, line_width(&offsets));
         let viewport = (width - look.padding.left - look.padding.right).max(CARET_WIDTH);
         let x = ensure_visible(
             self.cx.scroll(self.key).x,
@@ -403,12 +396,25 @@ impl TextInput<'_> {
             let index = byte_to_char(&shown.text, byte).min(offsets.len().saturating_sub(1));
             offsets.get(index).copied().unwrap_or(0.0)
         };
-        let (caret, anchor) = (x_of(shown.caret), x_of(shown.anchor));
+        let boxes = |range: Range<usize>| {
+            let chars = byte_to_char(&shown.text, range.start)..byte_to_char(&shown.text, range.end);
+            let spans = self
+                .cx
+                .selected_spans(&shown.text, look.typography.as_str(), &chars, None);
+            match spans {
+                Some(spans) => spans.into_iter().map(|(_, left, right)| (left, right)).collect(),
+                None => vec![(x_of(range.start), x_of(range.end))],
+            }
+        };
         let left = look.padding.left;
         let line_height = look.height - look.padding.top - look.padding.bottom;
-        let mark = |which: Mark, x: f32, width: f32, (top, height): (f32, f32), fill: &Token| {
+        let mark = |which: Mark, part: usize, x: f32, width: f32, (top, height): (f32, f32), fill: &Token| {
             let role = if which == Mark::Caret { Role::Caret } else { Role::Group };
-            Element::new(NodeKey::formatted(format_args!("{}-{which}", self.key)), role)
+            let key = match part {
+                0 => NodeKey::formatted(format_args!("{}-{which}", self.key)),
+                _ => NodeKey::formatted(format_args!("{}-{which}-{part}", self.key)),
+            };
+            Element::new(key, role)
                 .layout(LayoutStyle {
                     position: Position::Absolute,
                     inset: Edges {
@@ -429,24 +435,32 @@ impl TextInput<'_> {
                 })
         };
         let whole = (0.0, line_height);
+        let under = |thickness: f32| (line_height - thickness, thickness);
+        let covered = [
+            (Mark::Selection, shown.selected(), whole, &look.selection),
+            (
+                Mark::Composition,
+                shown.composed.clone(),
+                under(COMPOSITION_LINE),
+                &look.text,
+            ),
+            (
+                Mark::ActiveSegment,
+                shown.segment.clone(),
+                under(ACTIVE_SEGMENT_LINE),
+                &look.text,
+            ),
+        ];
         let mut marks = Vec::new();
-        if shown.caret != shown.anchor {
-            let (from, to) = (caret.min(anchor), caret.max(anchor));
-            marks.push((false, mark(Mark::Selection, from, to - from, whole, &look.selection)));
+        for (which, range, across, fill) in covered {
+            let parts = range.map_or_default(&boxes).into_iter().enumerate();
+            marks.extend(parts.map(|(part, (from, to))| (false, mark(which, part, from, to - from, across, fill))));
         }
-        if let Some(composed) = &shown.composed {
-            let (a, b) = (x_of(composed.start), x_of(composed.end));
-            let (from, to) = (a.min(b), a.max(b));
-            let under = (line_height - COMPOSITION_LINE, COMPOSITION_LINE);
-            marks.push((false, mark(Mark::Composition, from, to - from, under, &look.text)));
-        }
-        if let Some(segment) = &shown.segment {
-            let (a, b) = (x_of(segment.start), x_of(segment.end));
-            let (from, to) = (a.min(b), a.max(b));
-            let under = (line_height - ACTIVE_SEGMENT_LINE, ACTIVE_SEGMENT_LINE);
-            marks.push((false, mark(Mark::ActiveSegment, from, to - from, under, &look.text)));
-        }
-        marks.push((true, mark(Mark::Caret, caret, CARET_WIDTH, whole, look.caret_color())));
+        let caret = x_of(shown.caret);
+        marks.push((
+            true,
+            mark(Mark::Caret, 0, caret, CARET_WIDTH, whole, look.caret_color()),
+        ));
         marks
     }
 }

@@ -11,7 +11,7 @@ mod quick;
 mod shaped;
 mod style;
 
-pub use carets::CaretPlace;
+pub use carets::{CaretPlace, SelectedSpan};
 pub use decoration::{DecorationBar, DecorationLine, decoration_bars};
 pub use engine::{FontError, TextEngine};
 pub use fonts::{

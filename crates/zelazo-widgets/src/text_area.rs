@@ -315,8 +315,26 @@ impl TextArea<'_> {
             TextAlign::Start | TextAlign::End => width,
         };
         let (caret, anchor) = (place(shown.caret), place(shown.anchor));
+        let selected = |name: String, line: u32, (start, end): (f32, f32)| Mark {
+            name,
+            x: start,
+            top: top(line),
+            width: (end - start).max(0.0),
+            caret: false,
+        };
+        let turning = shown.selected().and_then(|bytes| {
+            let chars = byte_to_char(&shown.text, bytes.start)..byte_to_char(&shown.text, bytes.end);
+            let wrapped = Some((width, self.align));
+            self.cx
+                .selected_spans(&shown.text, look.typography.as_str(), &chars, wrapped)
+        });
         let mut marks = Vec::new();
-        if shown.caret != shown.anchor {
+        if let Some(spans) = turning {
+            marks.extend(spans.into_iter().enumerate().map(|(part, (line, start, end))| {
+                // A space at the end of a line hangs out of the area.
+                selected(format!("selection-part-{part}"), line, (start, end.min(width)))
+            }));
+        } else if shown.caret != shown.anchor {
             let (from, to) = if (caret.1, caret.0) < (anchor.1, anchor.0) {
                 (caret, anchor)
             } else {
@@ -325,13 +343,7 @@ impl TextArea<'_> {
             for line in from.1..=to.1 {
                 let start = if line == from.1 { from.0 } else { left(line) };
                 let end = if line == to.1 { to.0 } else { right(line) };
-                marks.push(Mark {
-                    name: format!("selection-{line}"),
-                    x: start,
-                    top: top(line),
-                    width: (end - start).max(0.0),
-                    caret: false,
-                });
+                marks.push(selected(format!("selection-{line}"), line, (start, end)));
             }
         }
         marks.push(Mark {

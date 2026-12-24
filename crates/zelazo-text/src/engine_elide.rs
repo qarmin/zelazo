@@ -24,7 +24,7 @@ impl TextEngine {
             line.into()
         } else {
             let room = width - self.shape(ELLIPSIS, typography, None).width;
-            let offsets = self.caret_offsets(line, typography);
+            let offsets = self.widths_up_to(line, typography);
             // Offset `n` is where the text ends after `n` chars.
             let fits = offsets.partition_point(|offset| *offset <= room).saturating_sub(1);
             let end = line.char_indices().nth(fits).map_or(line.len(), |(index, _)| index);
@@ -43,7 +43,7 @@ impl TextEngine {
             return found;
         }
         let line = first_line(text);
-        let offsets = self.caret_offsets(line, typography);
+        let offsets = self.widths_up_to(line, typography);
         let whole_width = offsets.last().copied().unwrap_or(0.0);
         let shown: Arc<str> = if line.len() == text.len() && whole_width <= width {
             line.into()
@@ -133,7 +133,7 @@ impl TextEngine {
         lines_left: usize,
     ) -> Arc<str> {
         let word = text.get(wide.clone()).unwrap_or_default();
-        let offsets = self.caret_offsets(word, typography);
+        let offsets = self.widths_up_to(word, typography);
         // Offset `n` is where the word ends after `n` chars; at least one char goes on the line so the rest gets shorter.
         let fits = offsets
             .partition_point(|offset| *offset <= width)

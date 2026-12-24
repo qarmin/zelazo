@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use zelazo_ir::{InputMode, NodeKey, TextAlign, Token};
+use zelazo_ir::{InputMode, NodeKey, TextAlign, Token, has_right_to_left};
 
 use super::{Focused, TextMetrics, ViewCx};
 use crate::ui::TextCursor;
@@ -102,6 +102,31 @@ impl ViewCx {
         let metrics = self.text_metrics.as_ref()?;
         let typography = self.theme.typography(&Token::from(typography)).ok()?;
         Some(metrics.caret_offsets(text, &typography))
+    }
+
+    /// How wide `text` is on one line. `None` as for `caret_offsets`.
+    pub fn text_width(&self, text: &str, typography: &str) -> Option<f32> {
+        let offsets = self.caret_offsets(text, typography)?;
+        Some(offsets.iter().copied().fold(0.0, f32::max))
+    }
+
+    /// The parts of its lines the `chars` of a text with right-to-left letters cover, each `(line, left, right)`: what
+    /// lies side by side there need not be neighbours in the text, so the offsets of its two ends do not tell what is
+    /// selected. `wrapped` is the width and the alignment for a text of several lines. `None` for a text that runs only
+    /// from the left, where the offsets do, and as for `caret_offsets`.
+    pub fn selected_spans(
+        &self,
+        text: &str,
+        typography: &str,
+        chars: &Range<usize>,
+        wrapped: Option<(f32, TextAlign)>,
+    ) -> Option<Vec<(u32, f32, f32)>> {
+        if !has_right_to_left(text) {
+            return None;
+        }
+        let metrics = self.text_metrics.as_ref()?;
+        let typography = self.theme.typography(&Token::from(typography)).ok()?;
+        metrics.selected_spans(text, &typography, chars, wrapped)
     }
 
     /// Where a caret stands in `text` wrapped at `width` as a text node of that width and alignment paints it: `chars + 1`

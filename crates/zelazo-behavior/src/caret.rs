@@ -12,6 +12,11 @@ pub fn nearest_boundary(offsets: &[f32], x: f32) -> usize {
     best.0
 }
 
+/// The width of the line these caret offsets are of: the largest, which is the last one in a text from the left.
+pub fn line_width(offsets: &[f32]) -> f32 {
+    offsets.iter().copied().fold(0.0, f32::max)
+}
+
 /// The byte offset of the `index`-th char of `text`, or its length when there are fewer chars.
 pub fn char_to_byte(text: &str, index: usize) -> usize {
     text.char_indices().nth(index).map_or(text.len(), |(byte, _)| byte)

@@ -52,5 +52,7 @@ pub use style::{
     Travel,
 };
 pub use style_repr::{Effects, EffectsSlot};
-pub use text_style::{TextAlign, TextDecoration, TextOverflow, TextPlacement, TextSpan, WritingDirection};
+pub use text_style::{
+    TextAlign, TextDecoration, TextOverflow, TextPlacement, TextSpan, WritingDirection, has_right_to_left,
+};
 pub use validate::{KeyUniqueness, MAX_DEPTH, validate, validate_changed, validate_tree, validate_tree_with};

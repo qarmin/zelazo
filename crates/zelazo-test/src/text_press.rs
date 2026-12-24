@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use zelazo_behavior::{char_to_byte, nearest_boundary, word_range};
+use zelazo_behavior::{char_to_byte, line_width, nearest_boundary, word_range};
 use zelazo_ir::{NodeKey, Role, Value};
 use zelazo_layout::Point;
 
@@ -83,7 +83,7 @@ impl HarnessCore {
             (wrapped.caret_at(point), wrapped.is_beyond(point))
         } else {
             let offsets = self.text.with(|engine| engine.caret_offsets(&shown, &typography));
-            let beyond = offsets.last().is_some_and(|end| point.x - left > *end);
+            let beyond = point.x - left > line_width(&offsets);
             (char_to_byte(&value, nearest_boundary(&offsets, point.x - left)), beyond)
         };
         Ok(Some((value, caret, beyond)))

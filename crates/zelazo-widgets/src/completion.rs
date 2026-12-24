@@ -137,10 +137,7 @@ impl<Msg: Clone + 'static> List<'_, Msg> {
 
     /// As wide as its longest row: texts that are cut with an ellipsis ask for no width of their own.
     fn width(&self) -> f32 {
-        let text = |text: &str, typography: &str| {
-            let offsets = self.cx.caret_offsets(text, typography);
-            offsets.and_then(|offsets| offsets.last().copied()).unwrap_or_default()
-        };
+        let text = |text: &str, typography: &str| self.cx.text_width(text, typography).unwrap_or_default();
         let row = |suggestion: &Suggestion| {
             let note = suggestion.note.as_ref().map_or(0.0, |note| {
                 2.0 * self.cx.space(Space::Md) + text(note, typography::CAPTION)

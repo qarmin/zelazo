@@ -1,5 +1,6 @@
 use std::{
     marker::PhantomData,
+    ops::Range,
     sync::{Arc, LazyLock},
 };
 
@@ -41,6 +42,24 @@ impl TextMetrics for EngineMetrics {
             .0
             .with(|engine| engine.wrapped_carets(text, typography, width, align));
         Some(places.into_iter().map(|place| (place.x, place.line)).collect())
+    }
+
+    fn selected_spans(
+        &self,
+        text: &str,
+        typography: &Typography,
+        chars: &Range<usize>,
+        wrapped: Option<(f32, zelazo_ir::TextAlign)>,
+    ) -> Option<Vec<(u32, f32, f32)>> {
+        let spans = self
+            .0
+            .with(|engine| engine.selected_spans(text, typography, chars, wrapped));
+        Some(
+            spans
+                .into_iter()
+                .map(|span| (span.line, span.left, span.right))
+                .collect(),
+        )
     }
 
     fn tree_size(&self, root: &Node, theme: &Arc<Theme>, room: Room) -> Option<Size<f32>> {

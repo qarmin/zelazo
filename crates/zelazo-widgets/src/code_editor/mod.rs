@@ -19,9 +19,10 @@ mod colors;
 mod columns;
 mod lines;
 mod long;
+mod selected;
 mod wrap;
 
-use columns::{Columns, column_x, expand_tabs, is_on_text, place, shown_whole, text_position};
+use columns::{Columns, expand_tabs, is_on_text, place, row_width, shown_whole, text_position};
 use long::LONG_LINE;
 use wrap::{Rows, row_step};
 
@@ -341,7 +342,7 @@ impl<'a> CodeEditor<'a> {
     fn content_width(&self, lines: &[(usize, String)], offsets: &LineOffsets) -> f32 {
         let longest = lines
             .iter()
-            .map(|(line, text)| column_x(offsets.get(line), self.buffer_chars(*line, text)))
+            .map(|(line, text)| row_width(offsets.get(line), 0, self.buffer_chars(*line, text)))
             .fold(0.0, f32::max);
         let text_width = longest + MARGIN_COLUMNS * CODE_CHAR_WIDTH;
         let shown = self.scroll.x as f32 + self.width.unwrap_or(0.0) - 2.0 * BORDER - self.text_left();

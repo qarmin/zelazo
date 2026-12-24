@@ -24,6 +24,26 @@ pub enum WritingDirection {
     Rtl,
 }
 
+/// Whether `text` has letters of a script written right to left, or a mark that turns the direction: only then can a
+/// text stand on its line in another order than its characters.
+pub fn has_right_to_left(text: &str) -> bool {
+    !text.is_ascii()
+        && text.chars().any(|character| {
+            matches!(
+                character,
+                '\u{590}'..='\u{8ff}'
+                    | '\u{200f}'
+                    | '\u{202b}'
+                    | '\u{202e}'
+                    | '\u{2067}'
+                    | '\u{fb1d}'..='\u{fdff}'
+                    | '\u{fe70}'..='\u{feff}'
+                    | '\u{10800}'..='\u{10fff}'
+                    | '\u{1e800}'..='\u{1efff}'
+            )
+        })
+}
+
 /// What happens to text wider than its box.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

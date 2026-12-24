@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use zelazo_app::{DragMove, ScrollOffset};
-use zelazo_behavior::nearest_boundary;
+use zelazo_behavior::{line_width, nearest_boundary};
 use zelazo_text_core::Position as TextPosition;
 
 use super::{
@@ -65,9 +65,11 @@ pub(super) fn place(columns: Option<&Columns>, column: usize) -> (usize, f32) {
     }
 }
 
-fn row_width(columns: Option<&Columns>, row: usize, chars: usize) -> f32 {
+/// How wide the first `chars` of a line are in a row of it.
+pub(super) fn row_width(columns: Option<&Columns>, row: usize, chars: usize) -> f32 {
     match columns {
         Some(Columns::Wrapped(line)) => line.row_width(row),
+        Some(Columns::Shaped(offsets)) => line_width(offsets.get(..=chars).unwrap_or(offsets)),
         _ => column_x(columns, chars),
     }
 }

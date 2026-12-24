@@ -176,10 +176,7 @@ impl Button<'_> {
         let mut layout = LayoutStyle { shrink, ..layout };
         if !self.ellipsis && !icon_only && icon.is_none() {
             // Also in a column, which stretches the button: its box is never narrower than the whole label.
-            let whole = self
-                .cx
-                .caret_offsets(&self.label, typography::BODY)
-                .and_then(|offsets| offsets.last().copied());
+            let whole = self.cx.text_width(&self.label, typography::BODY);
             if let Some(text) = whole {
                 layout.min_size.width = Dimension::Px(text + 2.0 * self.cx.space(Space::Md));
             }

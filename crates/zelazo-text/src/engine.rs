@@ -13,7 +13,7 @@ use zelazo_theme::{TextAdvances, Typography};
 
 use crate::{
     cache::TextCache,
-    carets::{boundaries, line_steps, share},
+    carets::share,
     fonts::{EMBEDDED, family_css, map_generic_families},
     ink::GlyphBoxes,
     pixel::{break_lines, collect_pixel, content_widths},
@@ -30,7 +30,7 @@ const FITS_SLACK: f32 = 0.01;
 const SNAPPED_ROOM: f32 = 1.0 - 1.0 / 64.0;
 
 /// The longest text, in bytes, whose lines are collected as soon as its widths are asked for.
-const SHAPED_AT_ONCE: usize = 256;
+pub(crate) const SHAPED_AT_ONCE: usize = 256;
 
 // A page of a thousand widgets needs a few entries per text every frame; a smaller limit wipes the cache each frame.
 const CACHE_LIMIT: usize = 1 << 16;
@@ -56,9 +56,9 @@ pub struct TextEngine {
     added_data: Vec<Blob<u8>>,
     system: bool,
     layouts: LayoutContext<()>,
-    shaped: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
+    pub(crate) shaped: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
     widths: TextCache<StyleKey, ContentWidths>,
-    carets: TextCache<StyleKey, Arc<[f32]>>,
+    pub(crate) carets: TextCache<StyleKey, Arc<[f32]>>,
     /// Texts moved to their place in a box: by the style, the box and the placement.
     placed: TextCache<(StyleKey, [u32; 3], u16), Arc<ShapedText>>,
     /// What is left of a text that ends in an ellipsis at a width.
@@ -391,29 +391,6 @@ impl TextEngine {
         widths
     }
 
-    /// Where a caret stands before each `char` of `text` set on one line, and after the last one: `chars + 1`
-    /// offsets from the left edge. Chars that shape into one cluster (a letter and its combining mark) share the
-    /// cluster's advance evenly. Only the first line counts when the text has line breaks.
-    pub fn caret_offsets(&mut self, text: &str, typography: &Typography) -> Arc<[f32]> {
-        let style = StyleKey::of(typography);
-        if let Some(found) = self.carets.get(&style, text) {
-            return found;
-        }
-        // A view asks where the carets of every line of an editor stand before layout asks for the lines themselves:
-        // a short text gives both from this one build.
-        let lines_too = text.len() <= SHAPED_AT_ONCE && self.shaped.get(&(style.clone(), None), text).is_none();
-        let layout = &mut self.built(text, &style, typography).layout;
-        layout.set_alignment(Alignment::Start, AlignmentOptions::default());
-        layout.break_all_lines(None);
-        let offsets: Arc<[f32]> = boundaries(line_steps(layout, text, typography).next(), text).into();
-        if lines_too {
-            let whole = Arc::new(collected(layout, text, typography, None));
-            self.shaped.insert((style.clone(), None), text, whole);
-        }
-        self.carets.insert(style, text, Arc::clone(&offsets));
-        offsets
-    }
-
     /// The layout of `text`, built now unless it is the one built last; building notes the content widths.
     pub(crate) fn built(&mut self, text: &str, style: &StyleKey, typography: &Typography) -> &mut Built {
         let built = match self.last.take() {
@@ -491,7 +468,12 @@ pub(crate) fn lines(
     collected(layout, text, typography, max_width)
 }
 
-fn collected(layout: &Layout<()>, text: &str, typography: &Typography, max_width: Option<f32>) -> ShapedText {
+pub(crate) fn collected(
+    layout: &Layout<()>,
+    text: &str,
+    typography: &Typography,
+    max_width: Option<f32>,
+) -> ShapedText {
     match typography.advances {
         TextAdvances::Fractional => collect(layout),
         TextAdvances::Pixel => collect_pixel(layout, text, typography.letter_spacing, max_width),

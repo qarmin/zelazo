@@ -79,8 +79,7 @@ impl DragValue<'_> {
         let padding = self.padding();
         let text = self
             .cx
-            .caret_offsets(&self.spec.text(self.state.value), typography::BODY)
-            .and_then(|offsets| offsets.last().copied())
+            .text_width(&self.spec.text(self.state.value), typography::BODY)
             .unwrap_or(0.0);
         self.min_width.max(text + padding.left + padding.right)
     }

@@ -76,10 +76,7 @@ impl DockTabs {
 
 /// How wide the tab of a title is: the title, a close button `close` wide and the padding, within [`DOCK_TAB_WIDTHS`].
 pub(crate) fn tab_width(cx: &ViewCx, title: &str, close: f32) -> f32 {
-    let Some(text) = cx
-        .caret_offsets(title, typography::BODY)
-        .and_then(|offsets| offsets.last().copied())
-    else {
+    let Some(text) = cx.text_width(title, typography::BODY) else {
         return UNMEASURED_TAB;
     };
     let room = 2.0 * cx.space(Space::Sm) + cx.space(Space::Xs) + close;
