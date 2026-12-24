@@ -54,7 +54,7 @@ impl Form {
             .build()
             .on_input(Msg::Secret);
         if self.asked {
-            let question = dialog(cx, "ask", "Rename", [with_text_menu(name, Msg::Menu)])
+            let question = dialog(cx, "ask", "Rename", [with_text_menu(cx, name, Msg::Menu)])
                 .on_key(|key, _| (key == Key::Escape).then_some(Msg::Cancel));
             return column(cx, "root", Space::Md, [question]).with_children(text_menu(
                 cx,
@@ -67,7 +67,10 @@ impl Form {
             cx,
             "root",
             Space::Md,
-            [with_text_menu(name, Msg::Menu), with_text_menu(secret, Msg::Menu)],
+            [
+                with_text_menu(cx, name, Msg::Menu),
+                with_text_menu(cx, secret, Msg::Menu),
+            ],
         )
         .with_children(text_menu(cx, "menu", &self.menu, Msg::Menu))
     }
@@ -226,4 +229,63 @@ fn a_field_in_a_dialog_has_its_menu_over_the_dialog_and_escape_closes_the_menu_f
         assert!(h.app().canceled);
         h.assert_clean();
     }
+}
+
+/// Two panes of one view, each with a name (`ViewCx::scoped`), and one menu for the window.
+#[derive(Default)]
+struct Panes {
+    names: [String; 2],
+    menu: TextMenuState,
+}
+
+#[derive(Clone, Debug)]
+enum PaneMsg {
+    Name(usize, String),
+    Menu(TextMenuInput),
+}
+
+impl App for Panes {
+    type Msg = PaneMsg;
+
+    fn update(&mut self, msg: PaneMsg) -> Task<PaneMsg> {
+        match msg {
+            PaneMsg::Name(pane, text) => {
+                if let Some(name) = self.names.get_mut(pane) {
+                    *name = text;
+                }
+            }
+            PaneMsg::Menu(input) => return self.menu.apply(input),
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<PaneMsg> {
+        let panes = ["left", "right"].into_iter().zip(&self.names).enumerate();
+        let panes = panes.map(|(pane, (scope, name))| {
+            cx.scoped(scope, |cx| {
+                let field = text_input(cx, "name", "Name", name.clone())
+                    .build()
+                    .on_input(move |text| PaneMsg::Name(pane, text));
+                with_text_menu(cx, field, PaneMsg::Menu)
+            })
+        });
+        column(cx, "root", Space::Md, panes).with_children(text_menu(cx, "menu", &self.menu, PaneMsg::Menu))
+    }
+}
+
+#[test]
+fn the_menu_of_a_field_in_a_scope_acts_on_that_field() {
+    let mut h = Harness::new(Panes {
+        names: ["left".to_owned(), "right".to_owned()],
+        ..Panes::default()
+    })
+    .size(400, 400);
+    h.focus("left:name").unwrap();
+    h.context_click("right:name").unwrap();
+    h.click(SELECT_ALL).unwrap();
+    h.context_click("right:name").unwrap();
+    h.click(CUT).unwrap();
+    assert_eq!(h.app().names, ["left", ""]);
+    assert_eq!(h.clipboard().as_deref(), Some("right"));
+    h.assert_clean();
 }

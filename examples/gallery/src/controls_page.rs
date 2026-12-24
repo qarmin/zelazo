@@ -135,7 +135,7 @@ impl Gallery {
             .max_chars(NAME_CHARS)
             .build()
             .on_input(Msg::Name);
-        input_group(cx, with_text_menu(field, Msg::TextMenu))
+        input_group(cx, with_text_menu(cx, field, Msg::TextMenu))
             .clear_button("Clear the name", Msg::Name(String::new()))
             .build()
             .grow()
@@ -147,7 +147,7 @@ impl Gallery {
             .width_chars(8)
             .build()
             .on_input(Msg::Amount);
-        input_group(cx, with_text_menu(field, Msg::TextMenu))
+        input_group(cx, with_text_menu(cx, field, Msg::TextMenu))
             .prefix("EUR")
             .suffix("a month")
             .build()

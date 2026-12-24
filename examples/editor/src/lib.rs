@@ -150,7 +150,7 @@ impl App for Notes {
             &self.completion,
             CompletionQuery::in_editor(cx, EDITOR_KEY, &self.editor, is_word_char),
             |query| query.matching(words_around(&self.editor, query, WORDS_FROM, is_word_char)),
-            |list| with_editor_menu(editor.build_with_popup(list, Msg::Editor), &self.editor, Msg::Menu),
+            |list| with_editor_menu(cx, editor.build_with_popup(list, Msg::Editor), &self.editor, Msg::Menu),
             Msg::Complete,
         );
         let page = column(

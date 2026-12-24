@@ -41,6 +41,7 @@ impl TextAction {
 /// The field a menu is open for, and where in the window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextMenuTarget {
+    /// Its key in the window, the scope of `ViewCx::scoped` included.
     pub field: NodeKey,
     pub at: (f32, f32),
     pub empty: bool,
@@ -92,11 +93,12 @@ impl TextMenuState {
 
 /// Makes a text field (`text_input`, `text_area`) open the menu under the right button and by the menu key.
 pub fn with_text_menu<Msg: 'static>(
+    cx: &ViewCx,
     field: Element<Msg>,
     on_input: impl Fn(TextMenuInput) -> Msg + Send + Sync + 'static,
 ) -> Element<Msg> {
     let node = field.node();
-    let (key, empty, read_only) = (node.key.clone(), is_empty(node), node.state.read_only);
+    let (key, empty, read_only) = (cx.key(node.key.as_str()), is_empty(node), node.state.read_only);
     let secret = node.input_mode == InputMode::Password;
     let target = TextMenuTarget {
         field: key,
@@ -111,12 +113,13 @@ pub fn with_text_menu<Msg: 'static>(
 
 /// [`with_text_menu`] for a `code_editor` that shows `editor`.
 pub fn with_editor_menu<Msg: 'static>(
+    cx: &ViewCx,
     field: Element<Msg>,
     editor: &Editor,
     on_input: impl Fn(TextMenuInput) -> Msg + Send + Sync + 'static,
 ) -> Element<Msg> {
     let target = TextMenuTarget {
-        field: field.node().key.clone(),
+        field: cx.key(field.node().key.as_str()),
         at: (0.0, 0.0),
         empty: editor.buffer().is_empty(),
         read_only: field.node().state.read_only,

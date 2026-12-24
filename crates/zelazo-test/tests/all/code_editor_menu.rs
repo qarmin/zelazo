@@ -38,7 +38,7 @@ impl App for Page {
             .build(Msg::Edit);
         Element::container("window")
             .fill()
-            .child(with_editor_menu(code, &self.editor, Msg::Menu))
+            .child(with_editor_menu(cx, code, &self.editor, Msg::Menu))
             .with_children(text_menu(cx, "menu", &self.menu, Msg::Menu))
     }
 }
