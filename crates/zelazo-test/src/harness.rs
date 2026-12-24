@@ -167,6 +167,8 @@ pub struct HarnessCore {
     pub(crate) press_chain: Vec<NodeKey>,
     /// The modifiers held when the button went down, which every step of its drag carries.
     pub(crate) press_modifiers: Modifiers,
+    /// How far from the middle of the grip of the pressed node the button went down (`Element::grip`).
+    pub(crate) press_grip: Option<(f32, f32)>,
     /// The modifiers held now, as the last press, key or `set_modifiers` reported them.
     pub(crate) held_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
@@ -255,6 +257,7 @@ impl HarnessCore {
             held_button: None,
             press_chain: Vec::new(),
             press_modifiers: Modifiers::NONE,
+            press_grip: None,
             held_modifiers: Modifiers::NONE,
             text_drag: None,
             bar_grab: None,

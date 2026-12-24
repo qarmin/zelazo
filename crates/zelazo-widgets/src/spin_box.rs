@@ -1,24 +1,34 @@
 //! A whole number in a field between two buttons that step it, as Qt's and Slint's `SpinBox`. Typing edits a draft that
-//! becomes the value once it reads as a number in range (until then the field shows itself invalid); the buttons, Up
-//! and Down step the value and stop at the ends of the range.
+//! becomes the value once it reads as a number in range (until then the field shows itself invalid); left behind it
+//! becomes the nearest value, or gives way to the old one. The buttons, held too, Up, Down, Page Up and Page Down step
+//! the value and stop at the ends of the range.
 
-use std::{ops::RangeInclusive, sync::Arc};
+use std::{num::IntErrorKind, ops::RangeInclusive, sync::Arc};
 
-use zelazo_app::{Element, Key, Space, ViewCx};
+use zelazo_app::{Element, Hold, Key, Space, ViewCx};
 use zelazo_ir::{Align, Dimension, Edges, LayoutStyle, Limits, NodeKey, Role, Size, State, TextAlign};
 
-use crate::{button::button, ext::ElementExt, field_look::FieldLook, text_input::text_input};
+use crate::{
+    button::{Button, button},
+    ext::ElementExt,
+    field_look::FieldLook,
+    text_input::text_input,
+};
 
 const FIELD_WIDTH: f32 = 72.0;
+/// How many steps Page Up and Page Down take.
+const PAGE_STEPS: i64 = 10;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SpinInput {
-    Up,
-    Down,
+    /// So many steps up, or down when negative.
+    Step(i64),
     /// The number given outright, by a screen reader or a script.
     Set(i64),
     /// The field's text as typed.
     Text(String),
+    /// Enter, or the focus left the field: a draft that is no value gives way to one.
+    Done,
 }
 
 /// The value and the text of the field, which may hold a draft that is not a value yet.
@@ -39,9 +49,9 @@ impl SpinBoxState {
     /// Takes an input in `range`, stepping by `step`; returns the new value when it changed.
     pub fn apply(&mut self, input: SpinInput, range: &RangeInclusive<i64>, step: i64) -> Option<i64> {
         let next = match input {
-            SpinInput::Up => self.value.saturating_add(step),
-            SpinInput::Down => self.value.saturating_sub(step),
+            SpinInput::Step(count) => self.value.saturating_add(count.saturating_mul(step)),
             SpinInput::Set(value) => value,
+            SpinInput::Done => settled(&self.text).unwrap_or(self.value),
             SpinInput::Text(text) => {
                 let typed = read(&text, range);
                 self.text = text;
@@ -49,7 +59,7 @@ impl SpinBoxState {
                 return self.take(value);
             }
         };
-        let next = next.clamp(*range.start(), *range.end());
+        let next = next.min(*range.end()).max(*range.start());
         self.text = next.to_string();
         self.take(next)
     }
@@ -75,6 +85,34 @@ fn square(mut node: zelazo_ir::Node) -> zelazo_ir::Node {
     node.layout.padding.right = 0.0;
     node.layout.shrink = 0.0;
     node
+}
+
+/// The number of a finished draft, the nearest one there is when it has too many digits; `None` for no number.
+fn settled(text: &str) -> Option<i64> {
+    match text.trim().parse::<i64>() {
+        Ok(value) => Some(value),
+        Err(error) => match error.kind() {
+            IntErrorKind::PosOverflow => Some(i64::MAX),
+            IntErrorKind::NegOverflow => Some(i64::MIN),
+            _ => None,
+        },
+    }
+}
+
+/// A step for the press, and for a held button one after another.
+fn stepping<Msg: 'static>(
+    button: Button,
+    count: i64,
+    on_input: &Arc<dyn Fn(SpinInput) -> Msg + Send + Sync>,
+) -> Element<Msg> {
+    let held = Arc::clone(on_input);
+    button
+        .on_press(on_input(SpinInput::Step(count)))
+        .on_hold(move |hold| match hold {
+            Hold::Started | Hold::Repeat(_) => Some(held(SpinInput::Step(count))),
+            Hold::Released => None,
+        })
+        .map_node(square)
 }
 
 fn read(text: &str, range: &RangeInclusive<i64>) -> Option<i64> {
@@ -130,16 +168,14 @@ impl SpinBox<'_> {
         let (value, (low, high)) = (self.state.value, (*self.range.start(), *self.range.end()));
         let down = button(self.cx, NodeKey::formatted(format_args!("{}-down", self.key)), "-")
             .secondary()
-            .disabled(self.disabled || value <= low)
-            .on_press(on_input(SpinInput::Down))
-            .map_node(square);
+            .disabled(self.disabled || value <= low);
         let up = button(self.cx, NodeKey::formatted(format_args!("{}-up", self.key)), "+")
             .secondary()
-            .disabled(self.disabled || value >= high)
-            .on_press(on_input(SpinInput::Up))
-            .map_node(square);
-        let (typed, given, stepped) = (Arc::clone(&on_input), Arc::clone(&on_input), on_input);
+            .disabled(self.disabled || value >= high);
+        let (down, up) = (stepping(down, -1, &on_input), stepping(up, 1, &on_input));
+        let (typed, given, stepped) = (Arc::clone(&on_input), Arc::clone(&on_input), Arc::clone(&on_input));
         let field_width = self.field_width;
+        let is_draft = self.state.text != value.to_string();
         let look = FieldLook {
             padding: Edges::symmetric(FieldLook::of(self.cx).padding.top, self.cx.space(Space::Xs)),
             ..FieldLook::of(self.cx)
@@ -170,10 +206,19 @@ impl SpinBox<'_> {
         .on_input(move |text| typed(SpinInput::Text(text)))
         .on_set_value(move |value| given(SpinInput::Set(value.round() as i64)))
         .on_key(move |key, _| match key {
-            Key::Up => Some(stepped(SpinInput::Up)),
-            Key::Down => Some(stepped(SpinInput::Down)),
+            Key::Up => Some(stepped(SpinInput::Step(1))),
+            Key::Down => Some(stepped(SpinInput::Step(-1))),
+            Key::PageUp => Some(stepped(SpinInput::Step(PAGE_STEPS))),
+            Key::PageDown => Some(stepped(SpinInput::Step(-PAGE_STEPS))),
+            // Only for a draft: a dialog around the field hears Enter otherwise.
+            Key::Enter if is_draft => Some(stepped(SpinInput::Done)),
             _ => None,
         });
+        let field = if is_draft {
+            field.on_blur(on_input(SpinInput::Done))
+        } else {
+            field
+        };
         Element::new(self.key, Role::Group)
             .named(self.name)
             .state(State {

@@ -266,6 +266,8 @@ impl HarnessCore {
         self.late_focus = None;
         self.carry_cancel();
         self.press_modifiers = modifiers;
+        // Before the press changes anything, while the last frame still says where the grip is.
+        self.press_grip = aim.target.as_ref().and_then(|key| self.grip_offset(key, point));
         self.held_modifiers = modifiers;
         if self.pan_start(aim.point, aim.target.as_ref())? {
             self.pointer = aim.point;
@@ -340,6 +342,7 @@ impl HarnessCore {
             long_press: false,
             width,
             height,
+            grip: self.press_grip,
         };
         let down = EventData::PointerDown(press);
         if late {
@@ -419,6 +422,7 @@ impl HarnessCore {
                 height,
                 modifiers: self.press_modifiers,
                 held: self.held_modifiers,
+                grip: self.press_grip,
                 ..DragMove::default()
             };
             self.dirty.add(Reason::Pointer);

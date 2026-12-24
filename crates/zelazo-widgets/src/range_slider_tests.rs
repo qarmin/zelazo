@@ -51,7 +51,14 @@ fn a_thumb_stops_at_the_other_one_or_at_the_gap() {
 #[test]
 fn the_state_tells_both_values_when_one_changed() {
     let mut state = RangeState::new(2.0, 6.0);
-    assert_eq!(state.apply(RangeInput::Press(RangeEnd::Low, 2.0)), None);
+    assert_eq!(
+        state.apply(RangeInput::Press {
+            end: RangeEnd::Low,
+            value: 2.0,
+            beside: 0.0
+        }),
+        None
+    );
     assert!(state.is_dragging());
     assert_eq!(state.apply(RangeInput::Move(RangeEnd::Low, 4.0)), Some((4.0, 6.0)));
     assert_eq!(state.apply(RangeInput::Release), None);

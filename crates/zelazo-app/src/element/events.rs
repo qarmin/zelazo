@@ -330,6 +330,13 @@ impl<Msg> Element<Msg> {
         self.on_event(Handler::Fixed(msg), EventKind::PointerUp)
     }
 
+    /// The part a node around this one is dragged by, a thumb on its track: see [`crate::DragMove::grip`].
+    #[must_use]
+    pub fn grip(mut self) -> Self {
+        self.node.pan = Pan::Grip;
+        self
+    }
+
     /// Pointer movement while the button that went down on this node is still held.
     #[must_use]
     pub fn on_drag(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {

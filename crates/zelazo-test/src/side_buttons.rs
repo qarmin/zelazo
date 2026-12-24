@@ -150,6 +150,7 @@ impl HarnessCore {
             modifiers,
             clicks: 1,
             long_press: false,
+            grip: self.grip_offset(key, Some(point)),
             width,
             height,
         };

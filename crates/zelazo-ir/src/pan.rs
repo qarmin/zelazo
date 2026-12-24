@@ -24,6 +24,9 @@ pub enum Pan {
     ElasticScroll { rows: Option<f32> },
     /// The node's own value follows the pointer; the node is told through `EventKind::Slide`.
     Value(Box<PanValue>),
+    /// The part a node around this one is dragged by (the thumb of a slider): that node is told how far from the middle
+    /// of the part the button went down, so what is dragged does not jump to the pointer.
+    Grip,
 }
 
 /// A value that a drag along `axis` moves: one unit of the value per `unit` units of layout.
@@ -62,6 +65,7 @@ impl Pan {
         match self {
             Self::Off => digest.tag(0),
             Self::Scroll => digest.tag(1),
+            Self::Grip => digest.tag(6),
             Self::ScrollRows(rows) => {
                 digest.tag(2);
                 digest.float(*rows);

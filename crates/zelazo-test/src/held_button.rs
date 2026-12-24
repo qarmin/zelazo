@@ -65,6 +65,7 @@ impl HarnessCore {
             around,
         });
         self.held_modifiers = modifiers;
+        self.press_grip = self.grip_offset(key, Some(point));
         self.pointer = Some(point);
         if !self.handles(key, EventKind::PointerDown) {
             return Ok(None);
@@ -158,6 +159,7 @@ impl HarnessCore {
             height,
             modifiers,
             held: self.held_modifiers,
+            grip: self.press_grip,
             ..DragMove::default()
         })
     }

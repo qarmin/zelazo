@@ -1,6 +1,6 @@
 use std::{ops::RangeInclusive, sync::Arc};
 
-use zelazo_app::{Element, EventData, Handler};
+use zelazo_app::{DragMove, Element, EventData, Handler};
 use zelazo_ir::{
     EventKind, LayoutStyle, NodeKey, Role, State, Value,
     tokens::{color, radius},
@@ -37,7 +37,8 @@ pub enum SliderFill {
     None,
 }
 
-/// A value picked along a track: a press or a drag puts it under the pointer, the keys step it. One focus target.
+/// A value picked along a track: a press beside the thumb brings it under the pointer, a drag moves it from where it
+/// was taken, the keys step it. One focus target.
 pub struct Slider {
     key: String,
     name: String,
@@ -158,11 +159,17 @@ impl Slider {
             shape: self.thumb,
         };
         let at = move |x: f32, y: f32| steps.value_at(track.fraction_at(x, y));
+        let dragged = move |drag: &DragMove| {
+            let (beside_x, beside_y) = drag.grip.unwrap_or_default();
+            at(drag.x - beside_x, drag.y - beside_y)
+        };
         // One closure for every event, so a slider costs one allocation for its messages and not one each.
         let handler: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> =
             Arc::new(move |data: &EventData| match data {
+                // On the thumb: it stays.
+                EventData::PointerDown(press) if press.grip.is_some() => Some(map(value)),
                 EventData::PointerDown(press) => Some(map(at(press.x, press.y))),
-                EventData::Drag(drag) => Some(map(at(drag.x, drag.y))),
+                EventData::Drag(drag) => Some(map(dragged(drag))),
                 EventData::Key { key, .. } => steps.key(*key, value).map(&map),
                 EventData::SetValue(value) => Some(map(steps.snap(*value))),
                 _ => None,
@@ -183,7 +190,7 @@ impl Slider {
             .map_or_else(Vec::new, |every| track.ticks(&self.key, steps, every));
         let part = |name: &str| NodeKey::joined(&self.key, name);
         let line = || track.line(part("-track"), (track_start, track_end), track_color);
-        let thumb = || track.thumb(part("-thumb"), fraction, thumb_color);
+        let thumb = || track.thumb(part("-thumb"), fraction, thumb_color).grip();
         let filled = self.filled(&track, track_start, fraction);
         let slider = Element::new(self.key.as_str(), Role::Slider)
             .named(self.name)

@@ -16,6 +16,7 @@ mod files;
 mod find;
 mod fonts;
 mod frame_stats;
+mod grip;
 mod harness;
 mod held_button;
 mod hover;

@@ -209,6 +209,7 @@ impl HarnessCore {
             held: self.held_modifiers,
             started: !self.dragged,
             button: PointerButton::Primary,
+            grip: self.press_grip,
         };
         self.dragged = true;
         let sent = self

@@ -187,3 +187,22 @@ fn a_range_read_from_no_data_draws_and_answers_like_an_empty_one() {
         }
     }
 }
+
+#[test]
+fn a_value_on_a_step_is_the_number_a_person_would_write() {
+    let tenths = Steps::over(&(0.0..=1.0)).by(0.1);
+    let shown: Vec<String> = (0..=10)
+        .map(|count| tenths.snap(f64::from(count) / 10.0).to_string())
+        .collect();
+    assert_eq!(
+        shown,
+        ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"]
+    );
+    assert_eq!(Steps::over(&(-0.35..=1.0)).by(0.2).snap(0.3), 0.25);
+    let thirds = Steps::over(&(0.0..=1.0)).by(1.0 / 3.0);
+    assert_eq!(
+        thirds.snap(0.3),
+        1.0 / 3.0,
+        "a step no decimals can write stays as it is"
+    );
+}

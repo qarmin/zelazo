@@ -158,7 +158,7 @@ impl NumberSpec {
     }
 }
 
-fn round_to(value: f64, decimals: usize) -> f64 {
+pub(crate) fn round_to(value: f64, decimals: usize) -> f64 {
     let scale = 10_f64.powi(decimals as i32);
     let scaled = value * scale;
     if scaled.is_finite() {
@@ -168,10 +168,14 @@ fn round_to(value: f64, decimals: usize) -> f64 {
     }
 }
 
-fn decimals_of(step: f64) -> usize {
+/// How many decimals write `value`, none for 0.
+pub(crate) fn decimals_of(value: f64) -> usize {
+    if value == 0.0 {
+        return 0;
+    }
     (0..MAX_DECIMALS)
         .find(|&decimals| {
-            let scaled = step * 10_f64.powi(decimals as i32);
+            let scaled = value.abs() * 10_f64.powi(decimals as i32);
             scaled.round() >= 1.0 && (scaled - scaled.round()).abs() < DECIMALS_TOLERANCE * scaled
         })
         .unwrap_or(MAX_DECIMALS)

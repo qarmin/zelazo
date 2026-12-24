@@ -8,7 +8,10 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use crate::style::boxed;
+use crate::{
+    number::{decimals_of, round_to},
+    style::boxed,
+};
 
 /// The box of a slider across its track.
 pub const SLIDER_HEIGHT: f32 = 24.0;
@@ -19,6 +22,8 @@ const BAR_RATIO: f32 = 0.4;
 /// A key moves a slider without steps, or with a logarithmic scale, by this part of its track.
 const KEY_FRACTION: f64 = 0.01;
 const PAGE_KEYS: f64 = 10.0;
+/// How many roundings a step counted from the start can be off by.
+const ROUNDING_ERRORS: f64 = 4.0;
 const TICK_LENGTH: f32 = 10.0;
 const TICK_WIDTH: f32 = 1.0;
 /// Ticks closer together than this would be a gray bar, so none are drawn.
@@ -106,11 +111,28 @@ impl Steps {
             return self.min;
         }
         let snapped = if self.step > 0.0 {
-            self.min + ((value - self.min) / self.step).round() * self.step
+            self.on_step(((value - self.min) / self.step).round())
         } else {
             value
         };
         snapped.clamp(self.min, self.max.max(self.min))
+    }
+
+    /// The value `count` steps from the start, without the error of the last digit that adding fractions brings
+    /// (0.30000000000000004).
+    fn on_step(self, count: f64) -> f64 {
+        let way = count * self.step;
+        let value = self.min + way;
+        if self.step.fract() == 0.0 && self.min.fract() == 0.0 {
+            return value;
+        }
+        let written = round_to(value, decimals_of(self.min).max(decimals_of(self.step)));
+        let error = ROUNDING_ERRORS * f64::EPSILON * (self.min.abs() + way.abs());
+        if (written - value).abs() <= error {
+            written
+        } else {
+            value
+        }
     }
 
     pub fn limits(self) -> Limits {
@@ -196,6 +218,11 @@ impl Track {
     /// How far the middle of the thumb goes.
     fn travel(&self) -> f32 {
         (self.length - self.thumb).max(1.0)
+    }
+
+    /// How much of the way of the thumb the thumb itself covers.
+    pub fn thumb_fraction(&self) -> f64 {
+        f64::from(self.thumb / self.travel())
     }
 
     /// The middle of a thumb at `fraction`.

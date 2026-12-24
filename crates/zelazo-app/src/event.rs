@@ -124,6 +124,9 @@ pub struct DragMove {
     pub held: Modifiers,
     /// The first step of this drag: where the pointer went down is a step back by `dx` and `dy`.
     pub started: bool,
+    /// How far from the middle of the node's part marked with `Element::grip` the button went down, when it was on it:
+    /// the part belongs that far back from `x` and `y`.
+    pub grip: Option<(f32, f32)>,
 }
 
 /// The value of a node with `Pan::Value` after a step of a drag or of the glide that follows a release at speed;
@@ -171,6 +174,8 @@ pub struct PointerPress {
     pub long_press: bool,
     pub width: f32,
     pub height: f32,
+    /// As [`DragMove::grip`]: `None` beside the part, where a slider brings its thumb to the pointer.
+    pub grip: Option<(f32, f32)>,
 }
 
 /// A step of a zoom gesture: two fingers spread (`scale` above 1) or pinched since the last step, a touchpad pinch, or
@@ -488,41 +493,5 @@ pub(crate) fn accepting_roles_hint(kind: EventKind) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_payload_maps_to_its_kind() {
-        assert_eq!(EventData::Press.kind(), EventKind::Press);
-        assert_eq!(EventData::Change(Value::Number(1.0)).kind(), EventKind::Change);
-        assert_eq!(EventData::Submit(String::new()).kind(), EventKind::Submit);
-        assert_eq!(EventData::Scroll { x: 0.0, y: 1.0 }.kind(), EventKind::Scroll);
-        assert_eq!(EventData::Drag(DragMove::default()).kind(), EventKind::Drag);
-    }
-
-    #[test]
-    fn handlers_call_through_to_a_message() {
-        let fixed = Handler::Fixed(7);
-        assert_eq!(fixed.call(&EventData::Press), Some(7));
-        let mapped: Handler<String> = Handler::Map(Arc::new(|data| Some(format!("{:?}", data.kind()))));
-        assert_eq!(mapped.call(&EventData::Blur), Some("Blur".to_owned()));
-        let picky: Handler<u8> = Handler::Map(Arc::new(|data| matches!(data, EventData::Press).then_some(1)));
-        assert_eq!(picky.call(&EventData::Blur), None);
-    }
-
-    #[test]
-    fn roles_accept_only_the_events_they_can_produce() {
-        assert!(role_accepts(Role::Button, EventKind::Press));
-        assert!(!role_accepts(Role::Label, EventKind::Press));
-        assert!(role_accepts(Role::Slider, EventKind::Change));
-        assert!(!role_accepts(Role::Button, EventKind::Change));
-        assert!(role_accepts(Role::TextInput, EventKind::Submit));
-        assert!(!role_accepts(Role::Checkbox, EventKind::Submit));
-        assert!(role_accepts(Role::ScrollView, EventKind::Scroll));
-        assert!(
-            role_accepts(Role::Slider, EventKind::Scroll),
-            "a scrub bar takes the wheel"
-        );
-        assert!(!role_accepts(Role::Button, EventKind::Scroll));
-    }
-}
+#[path = "event_tests.rs"]
+mod tests;

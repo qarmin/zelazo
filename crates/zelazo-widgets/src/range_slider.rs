@@ -1,6 +1,6 @@
 //! A stretch of a range picked with two thumbs on one track, as egui's `RangeSlider` and Qt Quick's.
 
-use std::{ops::RangeInclusive, sync::Arc};
+use std::{cmp::Ordering, ops::RangeInclusive, sync::Arc};
 
 use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{LayoutStyle, Limits, NodeKey, Role, State, Value, WritingDirection, tokens::color};
@@ -19,8 +19,14 @@ pub enum RangeEnd {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RangeInput {
-    /// The button went down on the track: the nearer thumb came under the pointer and follows it.
-    Press(RangeEnd, f64),
+    /// The button went down on the track: the nearer thumb follows the pointer now.
+    Press {
+        end: RangeEnd,
+        /// Under the pointer, or where the thumb was when the press is on it.
+        value: f64,
+        /// How far from the middle of the thumb the pointer took it, as a part of the track.
+        beside: f64,
+    },
     /// A drag or a key moved a thumb there; it is inside the range and does not pass the other one.
     Move(RangeEnd, f64),
     Release,
@@ -31,7 +37,13 @@ pub enum RangeInput {
 pub struct RangeState {
     pub low: f64,
     pub high: f64,
-    held: Option<RangeEnd>,
+    held: Option<Held>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Held {
+    end: RangeEnd,
+    beside: f64,
 }
 
 impl RangeState {
@@ -51,8 +63,8 @@ impl RangeState {
     /// Takes an input; returns both values when one of them changed.
     pub fn apply(&mut self, input: RangeInput) -> Option<(f64, f64)> {
         let (end, value) = match input {
-            RangeInput::Press(end, value) => {
-                self.held = Some(end);
+            RangeInput::Press { end, value, beside } => {
+                self.held = Some(Held { end, beside });
                 (end, value)
             }
             RangeInput::Move(end, value) => (end, value),
@@ -193,7 +205,7 @@ impl RangeSlider<'_> {
             steps: self.steps,
         };
         if let Some(held) = self.state.held {
-            self.cx.focus_on_show(self.thumb_key(held).as_str());
+            self.cx.focus_on_show(self.thumb_key(held.end).as_str());
         }
         let held = self.state.held;
         let focused = self.focused_end();
@@ -222,14 +234,23 @@ impl RangeSlider<'_> {
             // The thumbs are the Tab stops.
             .keeps_focus()
             .on_pointer_down(move |press| {
-                let at = track.fraction_at(press.x, press.y);
-                let end = thumbs.nearest(at);
-                pressed(RangeInput::Press(end, thumbs.bounded(end, thumbs.steps.value_at(at))))
+                pressed(thumbs.taken_at(track.fraction_at(press.x, press.y), track.thumb_fraction()))
             })
             .on_drag(move |drag| {
                 let at = track.fraction_at(drag.x, drag.y);
-                let end = held.unwrap_or_else(|| thumbs.nearest(at));
-                dragged(RangeInput::Move(end, thumbs.bounded(end, thumbs.steps.value_at(at))))
+                let Held { end, beside } = held.unwrap_or_else(|| Held {
+                    end: thumbs.nearest(at),
+                    beside: 0.0,
+                });
+                let value = thumbs.steps.value_at(at - beside);
+                match thumbs.parted(value).filter(|_| drag.started) {
+                    Some(end) => dragged(RangeInput::Press {
+                        end,
+                        value: thumbs.bounded(end, value),
+                        beside,
+                    }),
+                    None => dragged(RangeInput::Move(end, thumbs.bounded(end, value))),
+                }
             })
             .on_pointer_up(on_input(RangeInput::Release))
             // Here and not on the thumbs: a node that hears keys takes the pointer too, and a drag has to start on
@@ -338,6 +359,34 @@ impl Thumbs {
             RangeEnd::Low
         } else {
             RangeEnd::High
+        }
+    }
+
+    /// What a press at `fraction` does: a thumb it is on, `size` of the track wide, stays where it is.
+    fn taken_at(&self, fraction: f64, size: f64) -> RangeInput {
+        let end = self.nearest(fraction);
+        let beside = fraction - self.steps.fraction(self.value(end));
+        if beside.abs() <= size / 2.0 {
+            return RangeInput::Press {
+                end,
+                value: self.value(end),
+                beside,
+            };
+        }
+        RangeInput::Press {
+            end,
+            value: self.bounded(end, self.steps.value_at(fraction)),
+            beside: 0.0,
+        }
+    }
+
+    /// Of two thumbs in one place the one that can go to `value`: which was pressed says nothing there.
+    fn parted(&self, value: f64) -> Option<RangeEnd> {
+        let together = self.low.to_bits() == self.high.to_bits();
+        match value.total_cmp(&self.low) {
+            Ordering::Less if together => Some(RangeEnd::Low),
+            Ordering::Greater if together => Some(RangeEnd::High),
+            _ => None,
         }
     }
 
