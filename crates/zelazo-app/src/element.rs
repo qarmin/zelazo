@@ -91,6 +91,7 @@ impl<Msg> Descendants<Msg> {
         self.suspect |= node
             .listens
             .iter()
+            .filter(|kind| !kind.is_switch())
             .any(|kind| !role_accepts(node.role, kind) || !handlers.iter().any(|(handled, _)| *handled == kind));
         if let Some(request) = scroll_to {
             self.scroll_requests.push((node.key.clone(), request));

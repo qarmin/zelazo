@@ -85,3 +85,13 @@ fn deep_views_do_not_overflow_the_stack() {
     assert_eq!(built.node.count(), 5001);
     std::mem::forget(built);
 }
+
+#[test]
+fn a_switch_without_a_handler_does_not_have_the_whole_view_checked() {
+    let card = Element::<u8>::container("card").carries();
+    let zoomed = Element::container("zoomed").wheel_zooms();
+    let text = Element::container("text").drag_scrolls_at_edges();
+    let page = Element::container("page").with_children([card, zoomed, text]);
+    assert!(!page.descendants.suspect);
+    assert!(page.build().diagnostics.is_empty());
+}
