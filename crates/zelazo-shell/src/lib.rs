@@ -67,7 +67,7 @@ mod wgpu_painter;
 mod window;
 
 pub use blink::BLINK_MS;
-pub use clicks::ClickCounter;
+pub use clicks::{ClickCounter, PressedWith};
 pub use control::Control;
 pub use desktop_services::NotifySender;
 pub use fonts::FontSource;

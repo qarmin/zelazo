@@ -4,6 +4,7 @@ use zelazo_app::{App, PointerButton};
 use zelazo_test::Selector;
 
 use super::Session;
+use crate::clicks::PressedWith;
 
 impl<A: App> Session<A> {
     /// The pointer is at this physical pixel of the window.
@@ -74,15 +75,21 @@ impl<A: App> Session<A> {
         if down && self.pick_here(x, y) {
             return;
         }
+        let with = if self.fingers.is_pressing() {
+            PressedWith::Finger
+        } else {
+            PressedWith::Mouse
+        };
         let result = match (down, self.held) {
             (true, None | Some(PointerButton::Primary)) => {
                 self.held = Some(PointerButton::Primary);
-                self.press_number = self.clicks.press(at_ms, x, y);
+                self.press_number = self.clicks.press(with, at_ms, x, y);
                 let (modifiers, number) = (self.modifiers, self.press_number);
                 self.harness_mut().press_at((x, y), modifiers, number)
             }
             (false, Some(PointerButton::Primary)) => {
                 self.held = None;
+                self.clicks.release(with, x, y);
                 let number = self.press_number;
                 self.harness_mut().release_at((x, y), number).map(|_| ())
             }

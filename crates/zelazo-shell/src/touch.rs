@@ -62,6 +62,11 @@ impl Fingers {
         })
     }
 
+    /// A finger is down and stands for the main button.
+    pub(crate) fn is_pressing(&self) -> bool {
+        self.first.is_some()
+    }
+
     pub(crate) fn pinch_pending(&self) -> bool {
         self.pending.is_some()
     }
@@ -211,9 +216,9 @@ impl<A: App> Session<A> {
                 self.pointer_moved(x, y);
             }
             (Finger::Up, Some((first, _))) if first == id => {
-                self.fingers.first = None;
                 self.pointer_moved(x, y);
                 self.button(false, at_ms);
+                self.fingers.first = None;
                 self.pointer_left();
                 self.lift_finger();
             }
@@ -267,6 +272,7 @@ impl<A: App> Session<A> {
         // Where the finger moved before is still applied.
         self.harness_mut();
         self.lift_button();
+        self.clicks.cancel();
         self.harness_mut().cancel_press();
         self.pointer_left();
         self.lift_finger();

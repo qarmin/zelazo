@@ -51,7 +51,7 @@ pub struct Session<A: App> {
     /// The button that went down first and is still held.
     held: Option<PointerButton>,
     modifiers: Modifiers,
-    clicks: ClickCounter,
+    pub(crate) clicks: ClickCounter,
     press_number: u8,
     /// What the window did so far; copied into the harness before each request, so `stats` reports it.
     pub counters: WindowStats,
