@@ -1,16 +1,16 @@
 //! The word at the caret of a text field, what it could be completed to, and which suggestion is marked.
 
 use std::{
-    collections::BTreeMap,
+    collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
     ops::Range,
 };
 
 use zelazo_app::{Task, ViewCx};
 use zelazo_ir::NodeKey;
-use zelazo_text_core::{Editor, Position};
+use zelazo_text_core::{Editor, Position, is_line_break};
 
-use crate::fuzzy::fuzzy_match;
+use crate::fuzzy::{fuzzy_match, has_letters};
 
 /// A text offered for the word at the caret.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +52,7 @@ pub struct CompletionQuery {
 
 /// The letters of a word in most languages and most code: a query over other ones (`/` for commands, `@` for people)
 /// brings its own.
+#[inline]
 pub fn is_word_char(char: char) -> bool {
     char.is_alphanumeric() || char == '_'
 }
@@ -120,8 +121,9 @@ impl CompletionQuery {
     }
 }
 
-/// The words of the lines of the editor at most `reach` lines from the one of the query, each once and not the one being
-/// typed: what completes names in a text of any language. A large document is not read whole for every letter.
+/// The words with the letters of the query in their order, in the lines of the editor at most `reach` lines from its own,
+/// each once and not the one being typed: what completes names in a text of any language. They come in alphabetical
+/// order, for [`CompletionQuery::matching`]. A large document is not read whole for every letter.
 pub fn words_around(
     editor: &Editor,
     query: &CompletionQuery,
@@ -129,21 +131,21 @@ pub fn words_around(
     is_word: impl Fn(char) -> bool,
 ) -> Vec<Suggestion> {
     let buffer = editor.buffer();
-    let lines = query.line.saturating_sub(reach)..(query.line + reach + 1).min(buffer.len_lines());
-    let mut words = BTreeMap::<String, usize>::new();
-    for line in buffer.line_texts(lines) {
-        for word in line.split(|char| !is_word(char)).filter(|word| !word.is_empty()) {
-            match words.get_mut(word) {
-                Some(count) => *count += 1,
-                None => drop(words.insert(word.to_owned(), 1)),
-            }
+    let last = query.line.saturating_add(reach);
+    let text = buffer.slice(buffer.line_start(query.line.saturating_sub(reach))..buffer.line_end(last));
+    // This runs for every letter typed: the words are counted where they stand and only the found ones are copied.
+    let mut words = HashMap::<&str, usize>::new();
+    for word in text.split(|char| !is_word(char) || is_line_break(char)) {
+        if !word.is_empty() && has_letters(&query.word, word) {
+            *words.entry(word).or_default() += 1;
         }
     }
-    words
-        .into_iter()
-        .filter(|(word, count)| *count > 1 || *word != query.word)
-        .map(|(word, _)| Suggestion::new(word))
-        .collect()
+    if words.get(query.word.as_str()) == Some(&1) {
+        words.remove(query.word.as_str());
+    }
+    let mut words: Vec<&str> = words.into_keys().collect();
+    words.sort_unstable();
+    words.into_iter().map(Suggestion::new).collect()
 }
 
 /// A suggestion the user took.
@@ -308,10 +310,20 @@ mod tests {
             let words = words_around(&editor, &query, reach, is_word_char);
             words.into_iter().map(|word| word.insert).collect()
         };
-        assert_eq!(words("pri", 1), ["let", "pri", "print"], "it is also a word of its own");
-        assert_eq!(words("let", 1), ["pri", "print"]);
+        assert_eq!(words("pri", 1), ["pri", "print"], "it is also a word of its own");
+        assert_eq!(words("let", 1), Vec::<String>::new());
+        assert_eq!(words("RT", 1), ["print"]);
         assert_eq!(words("pri", 0), Vec::<String>::new());
-        assert_eq!(words("x", 9), ["far", "let", "pri", "print"]);
+        assert_eq!(words("", usize::MAX), ["far", "let", "pri", "print"]);
+    }
+
+    #[test]
+    fn a_word_ends_with_its_line_even_where_only_spaces_part_words() {
+        let editor = Editor::new("/one\r\n/two /three\u{2028}/four\n\n/");
+        let query = CompletionQuery::before("/", 4, true, |char| char != ' ').unwrap();
+        let words = words_around(&editor, &query, 9, |char| char != ' ');
+        let words: Vec<_> = words.iter().map(|word| word.insert.as_str()).collect();
+        assert_eq!(words, ["/four", "/one", "/three", "/two"]);
     }
 
     #[test]

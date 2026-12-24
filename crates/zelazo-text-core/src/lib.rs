@@ -11,7 +11,7 @@ pub mod sample;
 mod selection;
 mod wrap;
 
-pub use buffer::{Buffer, Edit, Position};
+pub use buffer::{Buffer, Edit, Position, is_line_break};
 pub use editor::{Editor, Preedit};
 pub use find::Query;
 pub use history::History;

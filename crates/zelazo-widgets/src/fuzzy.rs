@@ -24,6 +24,9 @@ pub struct FuzzyMatch {
 /// the words themselves may come in any order. `None` when some word is not there; an empty query matches everything.
 /// Of the places a word fits, the one with the most starts of words and letters side by side is taken.
 pub fn fuzzy_match(query: &str, text: &str) -> Option<FuzzyMatch> {
+    if !query.split_whitespace().all(|word| has_letters(word, text)) {
+        return None;
+    }
     let letters = Letters::of(text);
     let mut found = FuzzyMatch::default();
     let mut places = Vec::new();
@@ -45,8 +48,21 @@ pub fn fuzzy_match(query: &str, text: &str) -> Option<FuzzyMatch> {
     Some(found)
 }
 
+/// Whether the letters of `word` are in `text` in their order: most texts of a long list fail here, without an
+/// allocation.
+pub(crate) fn has_letters(word: &str, text: &str) -> bool {
+    let mut letters = text.chars().map(folded);
+    word.chars()
+        .map(folded)
+        .all(|wanted| letters.any(|letter| letter == wanted))
+}
+
 fn folded(char: char) -> char {
-    char.to_lowercase().next().unwrap_or(char)
+    if char.is_ascii() {
+        char.to_ascii_lowercase()
+    } else {
+        char.to_lowercase().next().unwrap_or(char)
+    }
 }
 
 struct Letter {
