@@ -11,6 +11,7 @@ use zelazo_ir::{
 };
 
 use crate::{
+    combo_state::{ComboMove, moved},
     completion_state::{Completed, CompletionInput, CompletionQuery, CompletionState, Suggestion},
     direction::under,
     style::{boxed, colored, token, veiled},
@@ -35,7 +36,7 @@ type OnInput<Msg> = Arc<dyn Fn(CompletionInput) -> Msg + Send + Sync>;
 /// `TextArea::build_with_popup`, `CodeEditor::build_with_popup`).
 ///
 /// The list comes once a letter of the word is typed, or with Ctrl+Space; not for a word the caret only came to. Up and
-/// Down mark, Enter and Tab take the marked one, Escape closes the list until the word changes, all other keys go on
+/// Down and the page keys mark, Enter and Tab take the marked one, Escape closes the list until the word changes, all other keys go on
 /// typing. The list has the key `<key>-suggestions` and a row `<key>-suggestion-<place>`.
 pub fn with_completion<Msg: Clone + Send + Sync + 'static>(
     cx: &ViewCx,
@@ -222,6 +223,8 @@ impl Keys {
         match key {
             Key::Down => mark((self.marked + 1) % self.count),
             Key::Up => mark((self.marked + self.count - 1) % self.count),
+            Key::PageDown => mark(moved(Some(self.marked), ComboMove::PageDown, self.count)),
+            Key::PageUp => mark(moved(Some(self.marked), ComboMove::PageUp, self.count)),
             Key::Enter | Key::Tab => Some(CompletionInput::Accept(Completed {
                 query: self.query.clone(),
                 insert: insert.clone(),
@@ -265,6 +268,7 @@ mod tests {
             _ => None,
         };
         assert_eq!((marks(Key::Down), marks(Key::Up)), (Some(0), Some(1)));
+        assert_eq!((marks(Key::PageDown), marks(Key::PageUp)), (Some(2), Some(0)));
         for key in [Key::Enter, Key::Tab] {
             assert!(
                 matches!(keys.input(key, Modifiers::NONE), Some(CompletionInput::Accept(done)) if done.insert == "print")
