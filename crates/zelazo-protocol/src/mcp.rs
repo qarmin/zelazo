@@ -71,6 +71,7 @@ pub fn tools() -> Vec<Value> {
                 "cursor_end": {"type": "integer", "description": "ime_preedit: byte offset where the active segment starting at cursor ends"},
                 "key": {"description": "tab, enter, space, escape, up, down, left, right, home, end, page_up, page_down, backspace, delete, insert, print_screen, {\"f\": 5} or {\"char\": \"a\"}"},
                 "modifiers": {"type": "object", "properties": {"shift": {"type": "boolean"}, "ctrl": {"type": "boolean"}, "alt": {"type": "boolean"}, "meta": {"type": "boolean"}}},
+                "button": {"type": "string", "enum": ["primary", "secondary", "middle"], "description": "press_down, release and drag: the button, primary by default; another one drags only a node that takes it"},
                 "clicks": {"type": "integer", "description": "2 for a double click, 3 for a triple click"},
                 "dx": {"type": "number"},
                 "dy": {"type": "number"},

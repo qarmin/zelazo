@@ -1,7 +1,7 @@
 //! The primary selection of X11 and Wayland: text selected in a field by the pointer or the keys is offered to every
 //! window of the desktop, and a middle click in a field puts it there, next to the clipboard and not in its way.
 
-use zelazo_app::{EventData, PointerButton};
+use zelazo_app::{EventData, Modifiers, PointerButton};
 use zelazo_ir::{EventKind, InputMode, Node, NodeKey, Role};
 
 use crate::{HarnessError, harness::HarnessCore, undo::EditKind};
@@ -83,7 +83,13 @@ impl HarnessCore {
         self.commit_composition_on_press(Some(key))?;
         self.runtime.focus_by_pointer(key)?;
         if self.runtime.handles(key, EventKind::PointerDown) {
-            self.send_side_press(key, point, PointerButton::Primary, EventData::PointerDown)?;
+            self.send_side_press(
+                key,
+                point,
+                PointerButton::Primary,
+                Modifiers::NONE,
+                EventData::PointerDown,
+            )?;
         }
         self.type_into(key, &text)
     }

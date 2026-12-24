@@ -11,7 +11,7 @@ mod input;
 mod screenshot;
 
 pub use explore::{ExploreParams, ExploreResult};
-pub use input::{InputDto, KeyDto, ModifiersDto, ValueDto};
+pub use input::{ButtonDto, InputDto, KeyDto, ModifiersDto, ValueDto};
 pub use screenshot::{ReferenceDiffDto, ScreenshotParams, ScreenshotResult, ScreenshotSource};
 
 /// Names a node: `{"key": "save"}`, `{"idx": [0, 1]}`, `{"point": {"x": 10, "y": 20}}`,

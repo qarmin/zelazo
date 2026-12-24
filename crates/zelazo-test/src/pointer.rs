@@ -55,7 +55,7 @@ impl HarnessCore {
             node.cursor.or(edited.then_some(Cursor::Text))
         };
         let root = self.runtime.node();
-        if let Some(pressed) = &self.runtime.ui().pressed {
+        if let Some(pressed) = self.runtime.ui().pressed.as_ref().or(self.held_by()) {
             return root
                 .lineage(pressed)
                 .into_iter()

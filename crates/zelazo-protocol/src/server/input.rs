@@ -7,7 +7,7 @@ use zelazo_test::{HarnessError, Key, KeyOutcome, Modifiers, Selector};
 use super::Server;
 use crate::{
     rpc::RpcError,
-    schema::{ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto, ValueDto},
+    schema::{ButtonDto, ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto, ValueDto},
 };
 
 impl From<KeyDto> for Key {
@@ -47,6 +47,16 @@ impl From<ModifiersDto> for Modifiers {
     }
 }
 
+impl From<ButtonDto> for PointerButton {
+    fn from(button: ButtonDto) -> Self {
+        match button {
+            ButtonDto::Primary => Self::Primary,
+            ButtonDto::Secondary => Self::Secondary,
+            ButtonDto::Middle => Self::Middle,
+        }
+    }
+}
+
 impl<A: App> Server<A> {
     fn drag(
         &mut self,
@@ -75,7 +85,13 @@ impl<A: App> Server<A> {
                 Some(clicks) if clicks > 1 => self.harness.click_times(Selector::from(target), clicks)?,
                 _ => self.harness.click_with(Selector::from(target), modifiers.into())?,
             }),
-            InputDto::Drag { from, to, ms } => self.drag(from, to, ms).map(|()| message(None))?,
+            InputDto::Drag { from, to, ms, button } => match button {
+                ButtonDto::Primary => self.drag(from, to, ms).map(|()| message(None))?,
+                other => self
+                    .harness
+                    .drag_with(other.into(), Selector::from(from), Selector::from(to))
+                    .map(|()| message(None))?,
+            },
             InputDto::Hold { target, ms } => {
                 let target = Selector::from(target);
                 self.harness.press_down(target.clone())?;
@@ -89,7 +105,9 @@ impl<A: App> Server<A> {
                 self.harness.set_drag_scrolls(before);
                 swiped.map(|()| message(None))?
             }
-            InputDto::Release { target } => message(self.harness.release(Selector::from(target))?),
+            InputDto::Release { target, button } => {
+                message(self.harness.button_up(Selector::from(target), button.into())?)
+            }
             InputDto::ContextClick { target } => message(self.harness.context_click(Selector::from(target))?),
             InputDto::MiddleClick { target } => message(self.harness.middle_click(Selector::from(target))?),
             InputDto::BackClick { target } => {
@@ -116,10 +134,12 @@ impl<A: App> Server<A> {
                 rotation,
             } => message(self.harness.pinch_turn(Selector::from(target), scale, rotation)?),
             InputDto::Hover { target } => self.harness.hover(Selector::from(target)).map(|()| message(None))?,
-            InputDto::PressDown { target } => self
-                .harness
-                .press_down(Selector::from(target))
-                .map(|()| message(None))?,
+            InputDto::PressDown { target, button } => message(match button {
+                ButtonDto::Primary => self.harness.press_down(Selector::from(target)).map(|()| None)?,
+                other => self
+                    .harness
+                    .button_down(Selector::from(target), other.into(), Modifiers::NONE)?,
+            }),
             InputDto::Pose { target, pose } => self
                 .harness
                 .pose(Selector::from(target), pose)

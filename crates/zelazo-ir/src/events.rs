@@ -70,10 +70,19 @@ pub enum EventKind {
     Carry,
     /// A node that carries is dragged over this one, let go on it, or taken away again.
     DragOver,
+    /// The pointer moved over the node or something inside it with no button down.
+    PointerMove,
+    /// The wheel turned over the node or something inside it, before what scrolls around it.
+    Wheel,
+    /// Not an event but a switch: a press of the secondary button on the node lasts, as one of the main button does, and
+    /// tells `PointerDown`, `Drag`, `Drop` and `PointerUp`. Needs no handler.
+    PressedBySecondary,
+    /// As `PressedBySecondary`, for the middle button.
+    PressedByMiddle,
 }
 
 impl EventKind {
-    const ALL: [Self; 32] = [
+    const ALL: [Self; 36] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -106,38 +115,55 @@ impl EventKind {
         Self::SetValue,
         Self::Carry,
         Self::DragOver,
+        Self::PointerMove,
+        Self::Wheel,
+        Self::PressedBySecondary,
+        Self::PressedByMiddle,
     ];
 
     /// Changes how another event of the node comes about, and is never sent itself.
     pub const fn is_switch(self) -> bool {
-        matches!(self, Self::WheelZoom | Self::DragScroll | Self::Carry)
+        matches!(
+            self,
+            Self::WheelZoom | Self::DragScroll | Self::Carry | Self::PressedBySecondary | Self::PressedByMiddle
+        )
     }
 
-    const fn bit(self) -> u32 {
+    const fn bit(self) -> u64 {
         1 << self as u32
     }
 }
 
-/// The events a node listens for, in the order of `EventKind`; serialized as a list.
+/// The events a node listens for, in the order of `EventKind`; serialized as a list. Kept in the five bytes the
+/// kinds need, since a word would make every `Node` larger than eight cache lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct EventKinds(u32);
+pub struct EventKinds([u8; KIND_BYTES]);
+
+const KIND_BYTES: usize = 5;
+const _: () = assert!(EventKind::ALL.len() <= 8 * KIND_BYTES);
 
 impl EventKinds {
     pub const fn is_empty(self) -> bool {
-        self.0 == 0
+        self.bits() == 0
     }
 
     /// One bit per kind, in the order of `EventKind`.
-    pub(crate) const fn bits(self) -> u32 {
-        self.0
+    pub(crate) const fn bits(self) -> u64 {
+        let [a, b, c, d, e] = self.0;
+        u64::from_le_bytes([a, b, c, d, e, 0, 0, 0])
+    }
+
+    const fn of_bits(bits: u64) -> Self {
+        let [a, b, c, d, e, ..] = bits.to_le_bytes();
+        Self([a, b, c, d, e])
     }
 
     /// Whether the node itself answers the pointer or the focus: it listens for anything but shortcuts, which are
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
-    /// dropped on it, which come from another application, what is dragged over it from another node, pinches, which take two fingers, a number set from
-    /// outside, where it is scrolled, and what it shows or whether it shows.
+    /// dropped on it, which come from another application, what is dragged over it from another node, pinches, which take
+    /// two fingers, the wheel, a pointer that only moves over it, other buttons than the main one, a number set from outside, where it is scrolled, and what it shows or whether it shows.
     pub const fn interactive(self) -> bool {
-        self.0
+        self.bits()
             & !(EventKind::Shortcut.bit()
                 | EventKind::KeyUp.bit()
                 | EventKind::Files.bit()
@@ -148,7 +174,11 @@ impl EventKinds {
                 | EventKind::Scroll.bit()
                 | EventKind::Visible.bit()
                 | EventKind::InView.bit()
-                | EventKind::SetValue.bit())
+                | EventKind::SetValue.bit()
+                | EventKind::PointerMove.bit()
+                | EventKind::Wheel.bit()
+                | EventKind::PressedBySecondary.bit()
+                | EventKind::PressedByMiddle.bit())
             != 0
     }
 
@@ -160,7 +190,7 @@ impl EventKinds {
             | EventKind::PressOutside.bit()
             | EventKind::MiddlePress.bit()
             | EventKind::NavPress.bit();
-        Self(self.0 & !followed).interactive()
+        Self::of_bits(self.bits() & !followed).interactive()
     }
 
     /// Whether the pointer over the node lights it (the `-hover` and `-pressed` colors): only a node that a click or a
@@ -171,7 +201,7 @@ impl EventKinds {
         let control =
             self.contains(EventKind::Key) && (self.contains(EventKind::Drag) || self.contains(EventKind::PointerDown));
         control
-            || self.0
+            || self.bits()
                 & (EventKind::Press.bit()
                     | EventKind::Change.bit()
                     | EventKind::Submit.bit()
@@ -182,18 +212,18 @@ impl EventKinds {
     }
 
     pub const fn contains(self, kind: EventKind) -> bool {
-        self.0 & kind.bit() != 0
+        self.bits() & kind.bit() != 0
     }
 
     /// Whether the kind was new.
     pub const fn insert(&mut self, kind: EventKind) -> bool {
         let new = !self.contains(kind);
-        self.0 |= kind.bit();
+        *self = Self::of_bits(self.bits() | kind.bit());
         new
     }
 
     pub const fn len(self) -> usize {
-        self.0.count_ones() as usize
+        self.bits().count_ones() as usize
     }
 
     pub fn iter(self) -> impl Iterator<Item = EventKind> {

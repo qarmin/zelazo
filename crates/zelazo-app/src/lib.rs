@@ -36,7 +36,7 @@ pub use element::{Built, Element, ScrollRequest};
 pub use ends::SettledEnds;
 pub use event::{
     Carried, DragMove, DragOver, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS, Handler,
-    Hold, Key, Modifiers, Offered, Pinch, PointerButton, PointerPress, Slide, role_accepts,
+    Hold, Key, Modifiers, Offered, Pinch, PointerButton, PointerMove, PointerPress, Slide, Wheel, role_accepts,
 };
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
 pub use far_start::{FarStart, StartAxis};

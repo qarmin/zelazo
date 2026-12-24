@@ -6,7 +6,8 @@ use zelazo_ir::{EventKind, Pan, PanValue, Value};
 
 use super::{Element, ScrollRequest};
 use crate::event::{
-    DragMove, DragOver, EventData, FileDrop, Handler, Hold, Key, Modifiers, Pinch, PointerPress, Slide,
+    DragMove, DragOver, EventData, FileDrop, Handler, Hold, Key, Modifiers, Pinch, PointerButton, PointerMove,
+    PointerPress, Slide, Wheel,
 };
 
 impl<Msg> Element<Msg> {
@@ -118,6 +119,45 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::MiddlePress)
+    }
+
+    /// A press of `button` (`Secondary` or `Middle`) on this node lasts, as one of the main button does: the node hears
+    /// `on_pointer_down`, `on_drag`, `on_drop` and `on_pointer_up` for it, and `PointerPress::button` and
+    /// `DragMove::button` say which button it is. A canvas dragged by the middle button, a hint shown while the right one
+    /// is down. A node inside that answers the button (`on_context_menu`, `on_middle_press`) goes first; on this node
+    /// itself the menu or the middle click then waits for a release where the button went down. A click (`on_press`), the
+    /// focus and the selection stay the main button's.
+    #[must_use]
+    pub fn pressed_by(mut self, button: PointerButton) -> Self {
+        match button {
+            PointerButton::Secondary => self.node.listens.insert(EventKind::PressedBySecondary),
+            PointerButton::Middle => self.node.listens.insert(EventKind::PressedByMiddle),
+            PointerButton::Primary | PointerButton::Back | PointerButton::Forward => false,
+        };
+        self
+    }
+
+    /// The pointer moving over this node or inside it with no button down, at most once a frame; `None` for a move that
+    /// changes nothing. Of nested listeners the innermost hears it. A view that only draws something at the pointer reads
+    /// `ViewCx::pointer_over` instead and needs no message.
+    #[must_use]
+    pub fn on_pointer_move(self, map: impl Fn(PointerMove) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::PointerMove(moved) => map(*moved),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::PointerMove)
+    }
+
+    /// The wheel turned over this node or inside it, summed over a frame: a number, a zoom slider or a row of tabs that
+    /// steps by it. What scrolls inside the node goes first; `None` lets the wheel through to what is around it.
+    #[must_use]
+    pub fn on_wheel(self, map: impl Fn(Wheel) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
+            EventData::Wheel(wheel) => map(*wheel),
+            _ => None,
+        }));
+        self.on_event(handler, EventKind::Wheel)
     }
 
     /// The back or forward side button of a mouse on this node or inside it (`PointerPress::button` is

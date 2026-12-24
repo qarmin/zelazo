@@ -1,7 +1,7 @@
 //! The `window` method of the control protocol: only a window has these numbers and this input.
 
 use serde_json::{Value, json};
-use zelazo_app::App;
+use zelazo_app::{App, PointerButton};
 
 use super::Session;
 
@@ -82,7 +82,7 @@ impl<A: App> Session<A> {
             let number = |name: &str| pointer.get(name).and_then(Value::as_f64).unwrap_or(0.0) as f32;
             self.pointer_moved(number("x"), number("y"));
             if let Some(down) = pointer.get("down").and_then(Value::as_bool)
-                && down != self.button_down
+                && down != (self.held == Some(PointerButton::Primary))
             {
                 self.button(down, self.now_ms);
             }

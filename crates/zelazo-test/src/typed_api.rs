@@ -254,6 +254,25 @@ impl<A: App> Harness<A> {
         typed_option::<A>(self.core.middle_click(selector))
     }
 
+    /// See [`crate::HarnessCore::button_down`].
+    pub fn button_down(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+        modifiers: Modifiers,
+    ) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.button_down(selector, button, modifiers))
+    }
+
+    /// See [`crate::HarnessCore::button_up`].
+    pub fn button_up(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+    ) -> Result<Option<A::Msg>, HarnessError> {
+        typed_option::<A>(self.core.button_up(selector, button))
+    }
+
     /// See [`crate::HarnessCore::nav_click`].
     pub fn nav_click(
         &mut self,

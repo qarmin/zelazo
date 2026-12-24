@@ -11,7 +11,16 @@ use crate::{
     selector::Selector,
 };
 
-type Wrap = fn(PointerPress) -> EventData;
+pub(crate) type Wrap = fn(PointerPress) -> EventData;
+
+/// What a click of the button is to a node.
+pub(crate) fn click_of_button(button: PointerButton) -> (EventKind, Wrap) {
+    match button {
+        PointerButton::Middle => (EventKind::MiddlePress, EventData::MiddlePress),
+        PointerButton::Back | PointerButton::Forward => (EventKind::NavPress, EventData::NavPress),
+        PointerButton::Primary | PointerButton::Secondary => (EventKind::ContextMenu, EventData::ContextMenu),
+    }
+}
 
 /// A focused node taller than this is a box of things: the menu of the menu key opens inside it, not under it.
 const TALLEST_CONTROL: f32 = 64.0;
@@ -22,13 +31,13 @@ impl HarnessCore {
     /// A right click: menus open elsewhere close first, then the nearest node at or above the point that wants a
     /// context menu gets one, with the position inside it. Returns the message, `None` when no node wants one.
     pub fn context_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
-        self.side_click(selector.into(), PointerButton::Secondary)
+        self.click_of(selector.into(), PointerButton::Secondary)
     }
 
     /// A middle click: the nearest node at or above the point that listens for it gets the position inside it; where
     /// none does, a text field there takes the primary selection.
     pub fn middle_click(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
-        self.side_click(selector.into(), PointerButton::Middle)
+        self.click_of(selector.into(), PointerButton::Middle)
     }
 
     /// The back or forward side button of a mouse (`PointerButton::Back` or `Forward`; any other button is taken as
@@ -43,15 +52,56 @@ impl HarnessCore {
         } else {
             PointerButton::Back
         };
-        self.side_click(selector.into(), button)
+        self.side_press(selector.into(), button, Modifiers::NONE)
     }
 
-    fn side_click(&mut self, selector: Selector, button: PointerButton) -> Result<Option<AnyMsg>, HarnessError> {
-        let (kind, wrap): (EventKind, Wrap) = match button {
-            PointerButton::Middle => (EventKind::MiddlePress, EventData::MiddlePress),
-            PointerButton::Back | PointerButton::Forward => (EventKind::NavPress, EventData::NavPress),
-            PointerButton::Primary | PointerButton::Secondary => (EventKind::ContextMenu, EventData::ContextMenu),
-        };
+    /// Puts another button than the main one down: a node that takes it for a click hears it now, one that asked for
+    /// presses of it (`Element::pressed_by`) holds it until [`HarnessCore::button_up`], and `drag_to` drags it meanwhile.
+    /// While a button is held on a node, another one starts nothing there.
+    pub fn button_down(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+        modifiers: Modifiers,
+    ) -> Result<Option<AnyMsg>, HarnessError> {
+        match button {
+            PointerButton::Primary => self.press_at(selector, modifiers, 1).map(|()| None),
+            _ => self.side_press(selector.into(), button, modifiers),
+        }
+    }
+
+    /// Lets the button of [`HarnessCore::button_down`] go.
+    pub fn button_up(
+        &mut self,
+        selector: impl Into<Selector>,
+        button: PointerButton,
+    ) -> Result<Option<AnyMsg>, HarnessError> {
+        if button == PointerButton::Primary {
+            return self.release(selector);
+        }
+        if self.held_button() != Some(button) {
+            return Ok(None);
+        }
+        let aim = self.aim(selector)?;
+        let point = self.point_of(&aim)?;
+        self.let_go(point)
+    }
+
+    fn click_of(&mut self, selector: Selector, button: PointerButton) -> Result<Option<AnyMsg>, HarnessError> {
+        let pressed = self.side_press(selector, button, Modifiers::NONE)?;
+        if self.held_button() != Some(button) {
+            return Ok(pressed);
+        }
+        Ok(self.let_go(None)?.or(pressed))
+    }
+
+    fn side_press(
+        &mut self,
+        selector: Selector,
+        button: PointerButton,
+        modifiers: Modifiers,
+    ) -> Result<Option<AnyMsg>, HarnessError> {
+        let (kind, wrap) = click_of_button(button);
         let aim = self.aim(selector)?;
         let point = self
             .point_of(&aim)?
@@ -62,7 +112,7 @@ impl HarnessCore {
                 .hit_chain(point)
                 .iter()
                 .map(|placed| placed.key.clone())
-                .find(|key| self.handles(key, kind)),
+                .find(|key| self.handles(key, kind) || self.takes_button(key, button)),
             None => None,
         };
         self.press_outside(wanting.as_ref().or(aim.target.as_ref()))?;
@@ -74,7 +124,10 @@ impl HarnessCore {
             }
             return Ok(None);
         };
-        Ok(Some(self.send_side_press(&key, point, button, wrap)?))
+        if self.takes_button(&key, button) {
+            return self.hold_button(&key, point, button, modifiers);
+        }
+        Ok(Some(self.send_side_press(&key, point, button, modifiers, wrap)?))
     }
 
     pub(crate) fn send_side_press(
@@ -82,6 +135,7 @@ impl HarnessCore {
         key: &NodeKey,
         point: Point,
         button: PointerButton,
+        modifiers: Modifiers,
         wrap: Wrap,
     ) -> Result<AnyMsg, HarnessError> {
         let (x, y, (width, height)) = self.local_and_size(key, point)?;
@@ -92,7 +146,7 @@ impl HarnessCore {
             y,
             window_x,
             window_y,
-            modifiers: Modifiers::NONE,
+            modifiers,
             clicks: 1,
             long_press: false,
             width,
@@ -123,8 +177,14 @@ impl HarnessCore {
         else {
             return Ok(KeyOutcome::Ignored);
         };
-        self.send_side_press(&key, point, PointerButton::Secondary, EventData::ContextMenu)
-            .map(KeyOutcome::Message)
+        self.send_side_press(
+            &key,
+            point,
+            PointerButton::Secondary,
+            Modifiers::NONE,
+            EventData::ContextMenu,
+        )
+        .map(KeyOutcome::Message)
     }
 
     fn selected_within(&self, key: &NodeKey) -> Vec<NodeKey> {

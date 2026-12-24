@@ -80,12 +80,38 @@ impl Modifiers {
     }
 }
 
+/// The pointer over a node with no button down. `x` and `y` are relative to the node's top-left corner, `width` and
+/// `height` are its size, as in [`PointerPress`]; `modifiers` are held now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointerMove {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub modifiers: Modifiers,
+}
+
+/// The wheel or a touchpad turned over a node: `dx` and `dy` are how far content would scroll by it, in units of layout
+/// (down and to the right positive), the rest is as in [`PointerMove`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wheel {
+    pub dx: f32,
+    pub dy: f32,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub modifiers: Modifiers,
+}
+
 /// A pointer movement with the button held, delivered to the node the press started on even when the pointer has
 /// left it. `x` and `y` are relative to that node's top-left corner, `dx` and `dy` are the step since the last event;
 /// `width` and `height` are the node's size, what a stretched slider maps the pointer along. A drag ends with
 /// `Element::on_drop`, which carries the same fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DragMove {
+    /// The button held: `Primary`, or another one the node asked for with `Element::pressed_by`.
+    pub button: PointerButton,
     pub x: f32,
     pub y: f32,
     pub dx: f32,
@@ -126,7 +152,8 @@ pub enum PointerButton {
 /// node's size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerPress {
-    /// The button that went down: `Primary` for `on_pointer_down`, `Secondary` for `on_context_menu`, `Middle` for
+    /// The button that went down: `Primary` for `on_pointer_down` (or the one the node asked
+    /// for with `Element::pressed_by`), `Secondary` for `on_context_menu`, `Middle` for
     /// `on_middle_press`, `Back` or `Forward` for `on_nav_press`.
     pub button: PointerButton,
     pub x: f32,
@@ -239,6 +266,10 @@ pub enum EventData {
     SetValue(f64),
     /// Something carried from another node over this one (`Element::on_drag_over`).
     DragOver(DragOver),
+    /// The pointer moving with no button down (`Element::on_pointer_move`).
+    PointerMove(PointerMove),
+    /// The wheel (`Element::on_wheel`).
+    Wheel(Wheel),
 }
 
 /// Files dragged from another application (a file manager) onto a window.
@@ -321,6 +352,8 @@ impl EventData {
             Self::TextMenu => EventKind::TextMenu,
             Self::SetValue(_) => EventKind::SetValue,
             Self::DragOver(_) => EventKind::DragOver,
+            Self::PointerMove(_) => EventKind::PointerMove,
+            Self::Wheel(_) => EventKind::Wheel,
         }
     }
 }

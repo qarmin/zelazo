@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use zelazo_app::{App, Key, Modifiers};
+use zelazo_app::{App, Key, Modifiers, PointerButton};
 use zelazo_gpu::PixelRect;
 use zelazo_protocol::{Server, WINDOW_METHOD};
 use zelazo_scene::{Assets, DisplayList};
@@ -48,7 +48,8 @@ pub struct Scene<'a> {
 pub struct Session<A: App> {
     server: Server<A>,
     pub(crate) pointer: Option<(f32, f32)>,
-    button_down: bool,
+    /// The button that went down first and is still held.
+    held: Option<PointerButton>,
     modifiers: Modifiers,
     clicks: ClickCounter,
     press_number: u8,
@@ -67,6 +68,8 @@ pub struct Session<A: App> {
     pending_wheel: Option<(f32, f32, f32, f32)>,
     /// Where the pointer dragged to with the button down, not applied yet: summed per frame as the wheel is.
     pending_drag: Option<(f32, f32)>,
+    /// Where the pointer moved to over a node that hears it, not applied yet: once a frame too.
+    pending_move: Option<(f32, f32)>,
     /// A control client spoke since the pointer last moved: what it hovered is not taken back by the resting pointer.
     client_spoke: bool,
     /// A control client asked the window to close (`window` with `close: true`).
@@ -89,7 +92,7 @@ pub struct Session<A: App> {
 #[derive(Default)]
 pub(crate) struct SessionPane {
     pointer: Option<(f32, f32)>,
-    button_down: bool,
+    held: Option<PointerButton>,
     clicks: ClickCounter,
     press_number: u8,
     counters: WindowStats,
@@ -97,6 +100,7 @@ pub(crate) struct SessionPane {
     blink: Blink,
     pending_wheel: Option<(f32, f32, f32, f32)>,
     pending_drag: Option<(f32, f32)>,
+    pending_move: Option<(f32, f32)>,
     fingers: crate::touch::Fingers,
     zoom: zoom::Zoom,
 }
@@ -114,7 +118,7 @@ impl<A: App> Session<A> {
     /// Swaps the input state of the window the session works on with another window's.
     pub(crate) fn trade(&mut self, pane: &mut SessionPane) {
         std::mem::swap(&mut self.pointer, &mut pane.pointer);
-        std::mem::swap(&mut self.button_down, &mut pane.button_down);
+        std::mem::swap(&mut self.held, &mut pane.held);
         std::mem::swap(&mut self.clicks, &mut pane.clicks);
         std::mem::swap(&mut self.press_number, &mut pane.press_number);
         std::mem::swap(&mut self.counters, &mut pane.counters);
@@ -122,6 +126,7 @@ impl<A: App> Session<A> {
         std::mem::swap(&mut self.blink, &mut pane.blink);
         std::mem::swap(&mut self.pending_wheel, &mut pane.pending_wheel);
         std::mem::swap(&mut self.pending_drag, &mut pane.pending_drag);
+        std::mem::swap(&mut self.pending_move, &mut pane.pending_move);
         std::mem::swap(&mut self.fingers, &mut pane.fingers);
         std::mem::swap(&mut self.zoom, &mut pane.zoom);
     }
@@ -131,7 +136,7 @@ impl<A: App> Session<A> {
         Self {
             server,
             pointer: None,
-            button_down: false,
+            held: None,
             modifiers: Modifiers::NONE,
             clicks: ClickCounter::default(),
             press_number: 1,
@@ -145,6 +150,7 @@ impl<A: App> Session<A> {
             now_ms: 0,
             pending_wheel: None,
             pending_drag: None,
+            pending_move: None,
             client_spoke: false,
             close_requested: false,
             close_asked: false,
@@ -162,9 +168,12 @@ impl<A: App> Session<A> {
         self.server.harness()
     }
 
-    /// The harness, with any wheel movement summed so far applied first: every input and every frame goes through
+    /// The harness, with the movement of the pointer and the wheel summed so far applied first: every input and every frame goes through
     /// here, so they all see the content where the wheel left it.
     pub fn harness_mut(&mut self) -> &mut Harness<A> {
+        if let Some((x, y)) = self.pending_move.take() {
+            self.hover_at(x, y);
+        }
         if let Some((x, y)) = self.pending_drag.take() {
             let result = self.server.harness_mut().drag_to(x, y).map(|_| ());
             self.settle(result);
@@ -185,7 +194,7 @@ impl<A: App> Session<A> {
     }
 
     pub(crate) fn lift_button(&mut self) {
-        self.button_down = false;
+        self.held = None;
     }
 
     /// What the window's renderer drew, for the request that asks for it; see `Server::set_window_frame`.
@@ -302,6 +311,7 @@ impl<A: App> Session<A> {
     pub fn needs_frame(&self) -> bool {
         self.pending_wheel.is_some()
             || self.pending_drag.is_some()
+            || self.pending_move.is_some()
             || self.fingers.pinch_pending()
             || self.harness().needs_frame()
             || self.harness().video_viewer().is_some_and(Viewer::has_changes)

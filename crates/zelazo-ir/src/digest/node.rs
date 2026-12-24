@@ -33,9 +33,9 @@ impl Node {
         } = self;
         let mut digest = Digest::default();
         key.digest_into(&mut digest);
+        digest.word(listens.bits());
         digest.word(
-            u64::from(listens.bits()) << 32
-                | u64::from(*role as u8) << 24
+            u64::from(*role as u8) << 24
                 | u64::from(*overhangs) << 23
                 | u64::from(*destructive) << 22
                 | u64::from(*layer as u8) << 16

@@ -155,6 +155,8 @@ pub struct HarnessCore {
     pub(crate) carry: Option<crate::carry::Carry>,
     /// The pressed node got a `Drag` since the button went down, so the release is a drop.
     pub(crate) dragged: bool,
+    /// Another button than the main one, held on a node that asked for it (`Element::pressed_by`).
+    pub(crate) held_button: Option<crate::held_button::HeldButton>,
     /// The ancestors of the pressed node, nearest first: one of them takes the press over when the node leaves the
     /// tree before the button goes up.
     pub(crate) press_chain: Vec<NodeKey>,
@@ -243,6 +245,7 @@ impl HarnessCore {
             under: None,
             hovering: Vec::new(),
             dragged: false,
+            held_button: None,
             press_chain: Vec::new(),
             press_modifiers: Modifiers::NONE,
             held_modifiers: Modifiers::NONE,

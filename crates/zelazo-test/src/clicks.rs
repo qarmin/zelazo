@@ -1,6 +1,6 @@
 //! The pointer as a test moves it: hover, press, release, clicks and drags.
 
-use zelazo_app::{AnyMsg, DragMove, EventData, Modifiers};
+use zelazo_app::{AnyMsg, DragMove, EventData, Modifiers, PointerButton};
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
@@ -33,14 +33,19 @@ impl HarnessCore {
             aim.target = None;
         }
         self.tracker.pointer_move(aim.target.as_ref());
+        let before = self.pointer;
         if aim.point.is_some() {
             self.pointer = aim.point;
         }
         self.sync_pointer();
-        Ok(())
+        match self.point_of(&aim)? {
+            Some(point) if aim.point.is_none() || before != aim.point => self.tell_move(point),
+            _ => Ok(()),
+        }
     }
 
     pub fn pointer_leave(&mut self) {
+        self.lose_held_button();
         self.runtime.release_held(true);
         self.tracker.pointer_leave();
         self.pointer = None;
@@ -156,6 +161,9 @@ impl HarnessCore {
     /// Moves the pointer to a window point with the button held: the pressed node gets a `Drag` when it listens for
     /// one, wherever the pointer is now. Returns that message.
     pub fn drag_to(&mut self, x: f32, y: f32) -> Result<Option<AnyMsg>, HarnessError> {
+        if self.held_button.is_some() {
+            return self.drag_held(Point { x, y });
+        }
         if self.drag_scroll_bar(Point { x, y })? || self.pan_move(Point { x, y })? {
             return Ok(None);
         }
@@ -200,6 +208,7 @@ impl HarnessCore {
             modifiers: self.press_modifiers,
             held: self.held_modifiers,
             started: !self.dragged,
+            button: PointerButton::Primary,
         };
         self.dragged = true;
         let sent = self
@@ -227,6 +236,24 @@ impl HarnessCore {
             .ok_or_else(|| HarnessError::NoSuchNode(from.to_string()))?;
         self.press_down(Selector::Point(start.x, start.y))?;
         Ok(start)
+    }
+
+    /// [`HarnessCore::drag`] with another button than the main one, for a node that takes it (`Element::pressed_by`).
+    pub fn drag_with(
+        &mut self,
+        button: PointerButton,
+        from: impl Into<Selector>,
+        to: impl Into<Selector>,
+    ) -> Result<(), HarnessError> {
+        if button == PointerButton::Primary {
+            return self.drag(from, to);
+        }
+        self.button_down(from, button, Modifiers::NONE)?;
+        let to = self.aim(to)?;
+        if let Some(point) = self.point_of(&to)? {
+            self.drag_to(point.x, point.y)?;
+        }
+        self.let_go(None).map(drop)
     }
 
     /// Presses at `from`, moves to `to` and releases there. A node named by key or index is touched in its centre.

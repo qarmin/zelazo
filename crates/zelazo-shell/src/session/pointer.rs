@@ -11,32 +11,41 @@ impl<A: App> Session<A> {
         let scale = self.harness().scale_factor();
         let (x, y) = (x / scale, y / scale);
         // A wheel request repeats the position; applying the summed wheel here would rebuild the view per turn.
-        if self.pointer == Some((x, y)) && !self.button_down && self.pending_wheel.is_some() {
+        if self.pointer == Some((x, y)) && self.held.is_none() && self.pending_wheel.is_some() {
             return;
         }
         self.pointer = Some((x, y));
         self.client_spoke = false;
-        if self.button_down {
+        if self.held.is_some() {
             self.pending_drag = Some((x, y));
             return;
         }
+        if self.harness().hears_moves_at(x, y) {
+            self.pending_move = Some((x, y));
+        } else {
+            self.hover_at(x, y);
+        }
+        self.follow_pick();
+    }
+
+    /// The pointer without a button came to `(x, y)`, in units of layout.
+    pub(super) fn hover_at(&mut self, x: f32, y: f32) {
         // Most moves stay over the same node; only a change of the hovered node is worth a frame.
         let over = self.harness_mut().hovered_at(x, y).ok().flatten();
         let runtime = self.harness().runtime();
         let reads_pointer = over.as_ref().is_some_and(|key| runtime.view_reads_pointer_over(key));
         let result = if over.as_ref() == self.harness().runtime().ui().hover.as_ref() && !reads_pointer {
-            Ok(())
+            self.harness_mut().pointer_moved_within(x, y)
         } else {
             self.harness_mut().hover((x, y))
         };
         self.settle(result);
-        self.follow_pick();
     }
 
     /// The content moved under a pointer that did not (a wheel turn, a glide, a node that appeared there): what is
     /// under it now is hovered as if it had moved, in the next frame.
     pub(super) fn hover_under_resting_pointer(&mut self) {
-        let (Some((x, y)), false, false) = (self.pointer, self.button_down, self.client_spoke) else {
+        let (Some((x, y)), None, false) = (self.pointer, self.held, self.client_spoke) else {
             return;
         };
         let over = self.server.harness_mut().resolve((x, y)).ok();
@@ -48,8 +57,9 @@ impl<A: App> Session<A> {
 
     pub fn pointer_left(&mut self) {
         self.pointer = None;
+        self.pending_move = None;
         self.follow_pick();
-        if !self.button_down && self.harness().runtime().ui().hover.is_some() {
+        if self.held.is_none() && self.harness().runtime().ui().hover.is_some() {
             self.harness_mut().pointer_leave();
         }
     }
@@ -62,36 +72,44 @@ impl<A: App> Session<A> {
         if down && self.pick_here(x, y) {
             return;
         }
+        let result = match (down, self.held) {
+            (true, None | Some(PointerButton::Primary)) => {
+                self.held = Some(PointerButton::Primary);
+                self.press_number = self.clicks.press(at_ms, x, y);
+                let (modifiers, number) = (self.modifiers, self.press_number);
+                self.harness_mut().press_at((x, y), modifiers, number)
+            }
+            (false, Some(PointerButton::Primary)) => {
+                self.held = None;
+                let number = self.press_number;
+                self.harness_mut().release_at((x, y), number).map(|_| ())
+            }
+            _ => Ok(()),
+        };
+        self.settle(result);
+    }
+
+    /// The secondary or the middle button went down or up where the pointer is.
+    pub fn other_button(&mut self, button: PointerButton, down: bool) {
+        let Some((x, y)) = self.pointer else {
+            return;
+        };
+        let at = Selector::Point(x, y);
         let result = if down {
-            self.button_down = true;
-            self.press_number = self.clicks.press(at_ms, x, y);
-            let (modifiers, number) = (self.modifiers, self.press_number);
-            self.harness_mut().press_at((x, y), modifiers, number)
-        } else if self.button_down {
-            self.button_down = false;
-            let number = self.press_number;
-            self.harness_mut().release_at((x, y), number).map(|_| ())
+            let modifiers = self.modifiers;
+            let pressed = self.harness_mut().button_down(at, button, modifiers).map(drop);
+            if self.held.is_none() {
+                self.held = self.harness().held_button();
+            }
+            pressed
+        } else if self.held == Some(button) {
+            // The last moves are still dragged.
+            self.harness_mut();
+            self.held = None;
+            self.harness_mut().button_up(at, button).map(drop)
         } else {
-            Ok(())
-        };
-        self.settle(result);
-    }
-
-    /// The secondary button went down where the pointer is.
-    pub fn context_click(&mut self) {
-        let Some((x, y)) = self.pointer else {
             return;
         };
-        let result = self.harness_mut().context_click(Selector::Point(x, y)).map(drop);
-        self.settle(result);
-    }
-
-    /// The middle button went down where the pointer is.
-    pub fn middle_click(&mut self) {
-        let Some((x, y)) = self.pointer else {
-            return;
-        };
-        let result = self.harness_mut().middle_click(Selector::Point(x, y)).map(drop);
         self.settle(result);
     }
 
