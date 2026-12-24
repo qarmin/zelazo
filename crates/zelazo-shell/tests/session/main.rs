@@ -4,6 +4,7 @@ mod app;
 mod moves;
 mod pick;
 mod pinch;
+mod spring;
 mod touch;
 
 use app::{center, click, damaged, session};

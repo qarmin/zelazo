@@ -29,6 +29,8 @@ pub(crate) struct Overshoot {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Springs {
     start_ms: u64,
+    /// When the next frame of it is due.
+    next_ms: u64,
     x: Spring,
     y: Spring,
 }
@@ -38,6 +40,7 @@ impl Springs {
         let axis = |from: f32, speed: f32| Spring::new(f64::from(from), f64::from(speed), start_ms);
         Self {
             start_ms,
+            next_ms: start_ms,
             x: axis(from.0, speed.0),
             y: axis(from.1, speed.1),
         }
@@ -160,9 +163,7 @@ impl HarnessCore {
 
     /// When the spring wants its next frame, on the application's clock.
     pub(crate) fn next_overshoot_ms(&self) -> Option<u64> {
-        let start_ms = self.overshoot.as_ref()?.spring?.start_ms;
-        let now = self.runtime.clock().now_ms().max(start_ms);
-        Some(now - (now - start_ms) % FRAME_MS + FRAME_MS)
+        Some(self.overshoot.as_ref()?.spring?.next_ms)
     }
 
     /// Draws the content of the pulled box where the pull puts it, in the list's physical pixels.
@@ -175,9 +176,13 @@ impl HarnessCore {
         {
             self.overshoot = None;
         }
-        let Some(overshoot) = &self.overshoot else {
+        let Some(overshoot) = &mut self.overshoot else {
             return;
         };
+        if let Some(spring) = &mut overshoot.spring {
+            let since = now.saturating_sub(spring.start_ms);
+            spring.next_ms = spring.start_ms + since - since % FRAME_MS + FRAME_MS;
+        }
         let Some(scroller) = layout.get(&overshoot.key) else {
             self.overshoot = None;
             return;
