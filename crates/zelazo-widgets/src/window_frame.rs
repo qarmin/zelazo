@@ -37,7 +37,8 @@ type OnInput<Msg> = Arc<dyn Fn(FrameInput) -> Msg + Send + Sync>;
 
 /// `content` inside a title bar showing `title` and borders, when the window needs decorations of the application
 /// (`ViewCx::window_frame`); otherwise `content` as it is, so a view calls this whatever the desktop.
-/// Either way `content` fills the window.
+/// Either way `content` fills the window. As the frame of a system, this one takes no keyboard focus: Tab stays in the
+/// content, and a press on the frame leaves the focus there.
 pub fn window_frame<Msg: 'static>(
     cx: &ViewCx,
     title: &str,
@@ -149,6 +150,7 @@ fn title_bar<Msg: 'static>(title: &str, maximized: bool, on_input: &OnInput<Msg>
             ..LayoutStyle::default()
         })
         .style(colored(Some(color::SURFACE_VARIANT), None))
+        .keeps_focus()
         .child(balance)
         .child(label)
         .child(button(
@@ -188,6 +190,7 @@ fn button<Msg: 'static>(id: &str, name: &str, mark: Glyph, msg: Msg) -> Element<
             ..LayoutStyle::default()
         })
         .child(glyph(&format!("{KEY}-{id}-mark"), mark, BUTTON_GLYPH))
+        .keeps_focus()
         .on_press(msg)
 }
 
@@ -202,6 +205,7 @@ fn resize_handle<Msg: 'static>(edge: ResizeEdge, on_input: &OnInput<Msg>) -> Ele
             ..LayoutStyle::default()
         })
         .cursor(cursor)
+        .keeps_focus()
         .on_pointer_down(move |_| on_resize(FrameInput::Window(WindowRequest::Resize(edge))))
 }
 

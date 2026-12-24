@@ -1,7 +1,7 @@
 //! The title bar and borders an application draws where the system draws none (`window_frame`).
 
 use zelazo_app::{App, Element, ResizeEdge, Task, ViewCx, WindowFrame, WindowRequest};
-use zelazo_ir::{Cursor, Dimension, LayoutStyle, Size};
+use zelazo_ir::{Cursor, Dimension, LayoutStyle, Role, Size};
 use zelazo_test::Harness;
 use zelazo_widgets::{FRAME_TITLE_HEIGHT, FrameInput, window_frame};
 
@@ -43,6 +43,7 @@ impl App for Framed {
                 ..LayoutStyle::default()
             })
             .child(Element::text("hello", "Hello"))
+            .child(Element::new("field", Role::TextInput).named("Field"))
             .on_context_menu(|press| {
                 FrameInput::Window(WindowRequest::Menu {
                     x: press.window_x,
@@ -101,6 +102,32 @@ fn the_title_bar_sits_above_the_content_and_its_buttons_ask_the_window_manager()
     h.click("window-frame-close").unwrap();
     assert!(h.take_quit());
     h.assert_clean();
+}
+
+#[test]
+fn the_frame_takes_no_focus_from_the_content_as_that_of_the_system() {
+    let mut h = framed(OWN);
+    h.focus("field").unwrap();
+    for part in [
+        "window-frame-title",
+        "window-frame-maximize",
+        "window-frame-minimize",
+        "window-frame-resize-w",
+    ] {
+        h.click(part).unwrap();
+        let tree = h.tree().unwrap();
+        let focused: Vec<_> = tree.nodes.iter().filter(|node| node.focused).collect();
+        assert!(
+            matches!(focused[..], [node] if node.key.as_str() == "field"),
+            "after a press on {part}: {focused:?}"
+        );
+    }
+    let tree = h.tree().unwrap();
+    let stops: Vec<_> = tree.nodes.iter().filter(|node| node.focusable).collect();
+    let in_frame = stops
+        .iter()
+        .filter(|node| node.key.as_str().starts_with("window-frame"));
+    assert_eq!(in_frame.count(), 0, "{stops:?}");
 }
 
 #[test]
