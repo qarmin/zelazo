@@ -192,14 +192,58 @@ pub(crate) fn draw_placed(
         ImageQuality::Medium
     };
     let nudge = if quality == ImageQuality::Low { -TIE_NUDGE } else { 0.0 };
-    let place = Affine::translate((f64::from(x) + nudge, f64::from(y) + nudge))
-        * Affine::scale_non_uniform(f64::from(width / source_width), f64::from(height / source_height));
+    let (surface_width, surface_height) = (f32::from(surface.pixmap.width()), f32::from(surface.pixmap.height()));
+    let across = Axis::exact(
+        (f64::from(x) + nudge, width),
+        source_width,
+        (shown.x, shown.right()),
+        surface_width,
+    );
+    let down = Axis::exact(
+        (f64::from(y) + nudge, height),
+        source_height,
+        (shown.y, shown.bottom()),
+        surface_height,
+    );
+    let place = Affine::translate((across.start, down.start)) * Affine::scale_non_uniform(across.scale, down.scale);
     let edges = if sampling == Sampling::Linear && fit == MediaFit::Fill {
         Edges::Rounded
     } else {
         Edges::Centres
     };
     surface.canvas.draw_image_in(pixmap, place, quality, (shown, edges));
+}
+
+/// Where a picture lies along one axis of the target.
+struct Axis {
+    start: f64,
+    scale: f64,
+}
+
+impl Axis {
+    /// The place of `source` texels in `start` and `length`, moved by less than the error `f32` has there anyway, so
+    /// that the texel position under every pixel centre is an exact `f32`: `vello_cpu` adds the step from pixel to
+    /// pixel in `f32` from where a run starts, and a run starts elsewhere when a region is repainted or something
+    /// opaque lies over a part of the picture (`EXTERNAL_DEPS.md` VC-19).
+    fn exact((start, length): (f64, f32), source: f32, shown: (f32, f32), surface: f32) -> Self {
+        let step = f64::from(source) / f64::from(length);
+        let grid = f64::from(source + 2.0).log2().ceil() - f64::from(f32::MANTISSA_DIGITS);
+        let grid = grid.exp2();
+        let exact_step = (step / grid).round() * grid;
+        if exact_step <= 0.0 {
+            return Self {
+                start,
+                scale: step.recip(),
+            };
+        }
+        // The rounding of the step grows with the distance from here, so it is the middle of what is seen.
+        let middle = f64::from(f32::midpoint(shown.0.max(0.0), shown.1.min(surface))).floor() + 0.5;
+        let texel = ((middle - start) * step / grid).round() * grid;
+        Self {
+            start: middle - texel / exact_step,
+            scale: exact_step.recip(),
+        }
+    }
 }
 
 fn is_whole(value: f32) -> bool {

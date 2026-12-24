@@ -68,7 +68,6 @@ Reported by mykrut (its `docs/EXTERNAL_DEPS.md` and comments in its code, where 
 - Verify: `WindowRequest::FocusFor(token)` (`crates/zelazo-shell/src/activation.rs`) sends the `xdg-activation` token for the right surface and mutter takes the request without an error; that the window really comes to the front was not seen, as it needs a token of a program that had the focus and was just clicked.
 - Verify: carrying by a finger (`Element::carries`) on a real touch screen, where a drag of such a node does not pan the list it is in, and in a real window at all: the harness and the window share the code, only the harness was tried.
 - Dragging to another window of the application (`Element::carries`): only the nodes of the window the drag began in hear it. A carried node cannot be moved by the keyboard alone.
-- Verify: `E-RENDER-003` over an area one pixel wide and up to about 220 high when a context menu with its shadow or the rubber band appears or goes away; seen by mykrut's explorer (its screen `grid`, seeds 4, 5 and 7 with 60 steps, zelazo 80569c43), not reproduced here and without a small example. imagia-viewer sees one different pixel when the area of a hint over a picture is painted again (its explorer over a folder of 90 SVG files, seed 36, one of 6 runs).
 
 ## The egui demo port (`examples/eguirs`)
 
