@@ -229,7 +229,7 @@ pub enum EventData {
     MiddlePress(PointerPress),
     /// The back or forward side button (`Element::on_nav_press`).
     NavPress(PointerPress),
-    /// A finger asked for the touch menu of a text field without a hold (`Element::on_text_menu`).
+    /// A finger asked for the touch menu of a text field (`Element::on_text_menu`).
     TextMenu,
     /// The number a screen reader or a script gives the node (`Element::on_set_value`).
     SetValue(f64),

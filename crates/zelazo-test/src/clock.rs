@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use zelazo_app::{AnyMsg, Clock};
+use zelazo_app::{AnyMsg, Clock, EventData};
+use zelazo_ir::EventKind;
 
 use crate::{
     error::HarnessError,
@@ -102,8 +103,8 @@ impl HarnessCore {
     /// Applies results of tasks that already finished, without waiting; the frame is stale only when one arrived.
     pub fn pump_tasks(&mut self) -> usize {
         let applied = self.runtime.pump();
-        self.typed_after_messages();
         self.apply_started_hold();
+        self.typed_after_messages();
         self.dirty |= applied > 0;
         applied
     }
@@ -111,8 +112,8 @@ impl HarnessCore {
     pub fn settle(&mut self) -> usize {
         self.dirty = true;
         let applied = self.runtime.settle(Duration::from_secs(10));
-        self.typed_after_messages();
         self.apply_started_hold();
+        self.typed_after_messages();
         applied
     }
 
@@ -123,6 +124,9 @@ impl HarnessCore {
         }
         if let Some(late) = self.late_focus.clone().filter(|late| !late.done) {
             drop(self.apply_hold_focus(&late));
+            if !self.handles(&late.key, EventKind::Hold) && self.handles(&late.key, EventKind::TextMenu) {
+                drop(self.dispatch(&late.key, &EventData::TextMenu));
+            }
             if let Some(late) = self.late_focus.as_mut() {
                 late.done = true;
             }

@@ -1,4 +1,4 @@
-//! The menu of a text field under the right button: cut, copy, paste and select all, as every desktop's fields have.
+//! The menu of a text field: cut, copy, paste and select all, as every desktop's fields have.
 //! A window has one, drawn by its root over everything else; each field says that it opens it.
 
 use zelazo_app::{Element, Key, Modifiers, Task, ViewCx};
@@ -56,6 +56,8 @@ pub struct TextMenuTarget {
 #[derive(Clone, Debug, PartialEq)]
 pub enum TextMenuInput {
     Open(TextMenuTarget),
+    /// A finger on the field with the focus asked for the menu: it opens at the caret, as by the menu key.
+    Ask,
     Pick(TextAction),
     /// Escape, or a press outside the menu.
     Close,
@@ -77,6 +79,7 @@ impl TextMenuState {
                 self.open = Some(target);
                 Task::focus(field)
             }
+            TextMenuInput::Ask => Task::press_key(Key::ContextMenu, Modifiers::NONE),
             TextMenuInput::Pick(action) => self.open.take().map_or_else(Task::none, |target| {
                 Task::batch([
                     Task::focus(target.field),
@@ -91,7 +94,8 @@ impl TextMenuState {
     }
 }
 
-/// Makes a text field (`text_input`, `text_area`) open the menu under the right button and by the menu key.
+/// Makes a text field (`text_input`, `text_area`) open the menu under the right button, by the menu key and for a finger
+/// that stays on it, taps twice or taps the caret.
 pub fn with_text_menu<Msg: 'static>(
     cx: &ViewCx,
     field: Element<Msg>,
@@ -108,10 +112,11 @@ pub fn with_text_menu<Msg: 'static>(
         secret,
         selected: None,
     };
-    opening(field, target, on_input)
+    let ask = on_input(TextMenuInput::Ask);
+    opening(field, target, on_input).on_text_menu(ask)
 }
 
-/// [`with_text_menu`] for a `code_editor` that shows `editor`.
+/// [`with_text_menu`] for a `code_editor` that shows `editor`; a finger does not open it there.
 pub fn with_editor_menu<Msg: 'static>(
     cx: &ViewCx,
     field: Element<Msg>,

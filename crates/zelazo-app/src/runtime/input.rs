@@ -1,12 +1,9 @@
 //! Events delivered to nodes: dispatch, focus, and the holds and release of a press.
 
-use zelazo_ir::{EventKind, NodeKey};
+use zelazo_ir::NodeKey;
 
-use super::{App, DispatchError, Held, Runtime};
-use crate::{
-    event::{EventData, HOLD_MS, Hold},
-    log::Source,
-};
+use super::{App, DispatchError, Runtime};
+use crate::{event::EventData, log::Source};
 
 impl<A: App> Runtime<A> {
     /// Delivers an event to a node and returns the message it produced.
@@ -72,67 +69,6 @@ impl<A: App> Runtime<A> {
         self.caret_to_end(key);
         self.fire_if_handled(key, &EventData::Focus);
         Ok(())
-    }
-
-    /// The button went down on `key`: when the node listens for holds, the clock starts counting towards one.
-    pub fn press_held(&mut self, key: Option<&NodeKey>) {
-        self.released_on_up = key
-            .filter(|key| {
-                self.built
-                    .handlers
-                    .contains_key(&((*key).clone(), EventKind::PointerUp))
-            })
-            .cloned();
-        self.held = key
-            .filter(|key| self.built.handlers.contains_key(&((*key).clone(), EventKind::Hold)))
-            .map(|key| Held {
-                key: key.clone(),
-                pressed_ms: self.clock.now_ms(),
-                start_ms: self
-                    .built
-                    .node
-                    .find(key)
-                    .and_then(|node| node.hold_ms)
-                    .map_or(HOLD_MS, |ms| u64::from(ms.get())),
-                told: 0,
-            });
-    }
-
-    /// The pressed node left the tree and `heir`, an ancestor, holds the press now: it hears the `PointerUp` when it
-    /// listens and the gone node did not take it.
-    pub fn hand_over_press(&mut self, heir: &NodeKey) {
-        let taken = self
-            .released_on_up
-            .as_ref()
-            .is_some_and(|key| self.built.node.find(key).is_some());
-        if !taken {
-            self.released_on_up = self
-                .built
-                .handlers
-                .contains_key(&(heir.clone(), EventKind::PointerUp))
-                .then(|| heir.clone());
-        }
-    }
-
-    /// True while a press has been told to its node as a hold.
-    pub fn hold_started(&self) -> bool {
-        self.held.as_ref().is_some_and(|held| held.told > 0)
-    }
-
-    /// The button went up, or the press stopped being one (a pan, the pointer gone). True when a hold had started:
-    /// the node is told that it ended (unless `cancelled`) and the release is not a click.
-    /// A node listening for `PointerUp` hears of it either way, after the end of its hold.
-    pub fn release_held(&mut self, cancelled: bool) -> bool {
-        let hold = self.held.take().filter(|held| held.told > 0);
-        if let Some(held) = &hold
-            && !cancelled
-        {
-            self.fire_if_handled(&held.key, &EventData::Hold(Hold::Released));
-        }
-        if let Some(key) = self.released_on_up.take() {
-            self.fire_if_handled(&key, &EventData::PointerUp);
-        }
-        hold.is_some()
     }
 
     fn require_enabled(&self, key: &NodeKey) -> Result<(), DispatchError> {

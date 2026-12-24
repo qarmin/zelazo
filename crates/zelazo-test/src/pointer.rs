@@ -296,6 +296,7 @@ impl HarnessCore {
                     .is_some_and(|point| self.text_caret_at(key, point).ok().flatten().is_some());
             self.late_focus = Some(late_focus);
             if text {
+                self.runtime.time_hold(key);
                 return Ok(());
             }
         } else {
@@ -313,6 +314,7 @@ impl HarnessCore {
                     clicks,
                     done: false,
                 });
+                self.runtime.time_hold(key);
                 return Ok(());
             }
             if let (Some(point), false) = (aim.point, self.handles(key, EventKind::PointerDown))

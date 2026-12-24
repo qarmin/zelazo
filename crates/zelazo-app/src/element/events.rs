@@ -91,8 +91,9 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::ContextMenu)
     }
 
-    /// A finger asks for the touch menu of this text field without holding: it tapped the caret of the focused field
-    /// where it already stood, or tapped twice and took a word. A hold asks for the same through `on_hold`.
+    /// A finger asks for the touch menu of this text field: it stayed on the field (which takes the word under it), tapped
+    /// the caret of the focused field where it already stood, or tapped twice and took a word. With an `on_hold` of the
+    /// field's own a hold is only told there.
     #[must_use]
     pub fn on_text_menu(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::TextMenu)

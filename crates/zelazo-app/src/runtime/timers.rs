@@ -6,10 +6,7 @@
 use zelazo_ir::WindowId;
 
 use super::{App, Runtime};
-use crate::{
-    event::{EventData, Hold},
-    log::Source,
-};
+use crate::log::Source;
 
 impl<A: App> Runtime<A> {
     /// Holds timers back while the active window owes a frame (or lets them go again); task results still arrive
@@ -79,27 +76,6 @@ impl<A: App> Runtime<A> {
         }
         // The active window may have closed meanwhile; then the main one stays active.
         self.select_window(active);
-        fired
-    }
-
-    /// Tells the held node of the active window what is due: that the hold started, then each repeat the clock has
-    /// passed.
-    fn fire_holds(&mut self) -> usize {
-        let mut fired = 0;
-        while let Some(held) = self.held.as_mut().filter(|held| held.due_ms() <= self.clock.now_ms()) {
-            let hold = match held.told {
-                0 => Hold::Started,
-                told => Hold::Repeat(told),
-            };
-            held.told += 1;
-            let key = held.key.clone();
-            if self.built.node.find(&key).is_none_or(|node| node.state.disabled) {
-                self.held = None;
-                break;
-            }
-            self.fire_if_handled(&key, &EventData::Hold(hold));
-            fired += 1;
-        }
         fired
     }
 }

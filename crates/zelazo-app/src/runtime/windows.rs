@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use zelazo_ir::{TreeChanges, WindowId};
 use zelazo_theme::Theme;
 
-use super::{App, Held, Runtime};
+use super::{App, Runtime, hold::Held};
 use crate::{cx::ViewCx, element::Built, log::Source, overrides::Overrides, task::Typed, ui::UiStore};
 
 /// A window the application wants open besides the main one (see [`App::windows`]).
@@ -73,7 +73,7 @@ impl<Msg> Surface<Msg> {
     }
 
     pub(super) fn hold_due(&self) -> Option<u64> {
-        self.held.as_ref().map(Held::due_ms)
+        self.held.as_ref().and_then(Held::due_ms)
     }
 
     pub(super) fn set_theme(&mut self, theme: &Theme) {

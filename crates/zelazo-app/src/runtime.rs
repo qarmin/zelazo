@@ -1,6 +1,7 @@
 mod borrowed_focus;
 mod driven;
 mod frame;
+mod hold;
 mod host;
 mod in_view;
 mod input;
@@ -16,13 +17,12 @@ pub use driven::{AnyMsg, Driven};
 pub(crate) use in_view::ToldInView;
 pub use windows::WindowSpec;
 use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
-use zelazo_theme::{Theme, ThemeChoice};
+use zelazo_theme::Theme;
 
 use crate::{
     clock::Clock,
     cx::{TextMetrics, ViewCx},
     element::{Built, Element},
-    event::{HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS},
     executor::{Executor, InlineExecutor},
     handlers::Handlers,
     inbox::Inbox,
@@ -116,9 +116,6 @@ pub enum DispatchError {
     Rejected { key: NodeKey, event: EventKind },
 }
 
-/// Longest chain of tasks that start tasks that `settle` follows before it gives up, so a loop cannot hang a test.
-const MAX_SETTLE_ROUNDS: usize = 10_000;
-
 /// Drives an [`App`]: rebuilds its view after each message (once for the task results one `pump` delivers), turns
 /// events into messages, runs tasks on an executor and records everything in a replayable log.
 pub struct Runtime<A: App> {
@@ -158,7 +155,7 @@ pub struct Runtime<A: App> {
     /// Updates waiting for the picture of the frame drawn after them; whoever renders gives it.
     pictures: Vec<PictureAnswer<A::Msg>>,
     /// The node the button is down on when it listens for holds: when it is told next, and what it was told so far.
-    held: Option<Held>,
+    held: Option<hold::Held>,
     /// The node the button is down on when it wants to hear the button go up.
     released_on_up: Option<NodeKey>,
     /// Builds of the view wait for `resume_views`; `stale` says one was asked for meanwhile.
@@ -182,46 +179,6 @@ pub struct Runtime<A: App> {
     kept_view: bool,
     /// The view is built after updates that keep it too and compared with the one it had (the harness).
     kept_check: Option<views::KeptCheck>,
-}
-
-/// Task results applied in one pump: how many, and the last theme they asked for.
-#[derive(Default)]
-struct Delivered {
-    count: usize,
-    /// Of them, updates that returned `Task::keep_view` and asked for no theme.
-    kept: usize,
-    theme: Option<ThemeChoice>,
-}
-
-impl Delivered {
-    fn add(&mut self, theme: Option<ThemeChoice>, kept_view: bool) {
-        self.count += 1;
-        if theme.is_some() {
-            self.theme = theme;
-        } else if kept_view {
-            self.kept += 1;
-        }
-    }
-}
-
-/// A press that may become, or already is, a hold.
-struct Held {
-    key: NodeKey,
-    pressed_ms: u64,
-    /// When the hold starts after the press: [`HOLD_MS`] or the node's own `hold_ms`.
-    start_ms: u64,
-    /// How many times the node was told: 0 before the hold started, 1 after `Started`, then one per repeat.
-    told: u32,
-}
-
-impl Held {
-    fn due_ms(&self) -> u64 {
-        let after = match self.told {
-            0 => self.start_ms,
-            told => self.start_ms + (HOLD_REPEAT_AFTER_MS - HOLD_MS) + u64::from(told - 1) * HOLD_REPEAT_EVERY_MS,
-        };
-        self.pressed_ms.saturating_add(after)
-    }
 }
 
 impl<A: App> Runtime<A> {
@@ -524,7 +481,7 @@ impl<A: App> Runtime<A> {
             .iter()
             .filter_map(Timer::due)
             .chain(self.wake_at)
-            .chain(self.held.as_ref().map(Held::due_ms))
+            .chain(self.held.as_ref().and_then(hold::Held::due_ms))
             .chain(self.other_windows_wake_at())
             .min()
     }

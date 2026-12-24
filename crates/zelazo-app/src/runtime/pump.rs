@@ -6,7 +6,7 @@ use web_time::Instant;
 use zelazo_ir::{Code, Diagnostic};
 use zelazo_theme::ThemeChoice;
 
-use super::{App, Delivered, MAX_SETTLE_ROUNDS, PictureAnswer, Runtime};
+use super::{App, PictureAnswer, Runtime};
 use crate::{
     Task, WebUrl,
     inbox::Inbox,
@@ -14,6 +14,29 @@ use crate::{
     task::{Answer, Effect, Ticket},
     timer::{self, Timer, TimerClock},
 };
+
+/// Longest chain of tasks that start tasks that `settle` follows before it gives up, so a loop cannot hang a test.
+const MAX_SETTLE_ROUNDS: usize = 10_000;
+
+/// Task results applied in one pump: how many, and the last theme they asked for.
+#[derive(Default)]
+pub(super) struct Delivered {
+    pub(super) count: usize,
+    /// Of them, updates that returned `Task::keep_view` and asked for no theme.
+    pub(super) kept: usize,
+    pub(super) theme: Option<ThemeChoice>,
+}
+
+impl Delivered {
+    pub(super) fn add(&mut self, theme: Option<ThemeChoice>, kept_view: bool) {
+        self.count += 1;
+        if theme.is_some() {
+            self.theme = theme;
+        } else if kept_view {
+            self.kept += 1;
+        }
+    }
+}
 
 /// How much of a message's `Debug` a report of `W-APP-007` shows: a message may carry a listing of 100k entries.
 const SHOWN_MESSAGE_CHARS: usize = 120;

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use zelazo_ir::{EventKind, NodeKey};
 
-use super::{App, Delivered, Runtime};
+use super::{App, Runtime, pump::Delivered};
 use crate::{event::EventData, log::Source};
 
 /// The nodes of a window that were told they are in view.

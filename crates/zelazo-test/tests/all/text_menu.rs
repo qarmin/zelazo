@@ -231,6 +231,62 @@ fn a_field_in_a_dialog_has_its_menu_over_the_dialog_and_escape_closes_the_menu_f
     }
 }
 
+fn touch(text: &str) -> Harness<Form> {
+    named(text).drag_scrolls(true)
+}
+
+#[test]
+fn a_finger_that_stays_on_a_word_gets_the_menu_under_it_and_picks_from_it() {
+    for steps in [1, 7] {
+        let mut h = touch("one two");
+        let text = h.rect("name-text").unwrap();
+        let word = Selector::Point(text.right() - 2.0, text.y + 5.0);
+        h.press_down(word.clone()).unwrap();
+        for _ in 0..steps {
+            h.advance(700 / steps);
+        }
+        assert_eq!(
+            offered(&mut h).unwrap(),
+            ["cut", "copy", "paste", "all"],
+            "while it is down"
+        );
+        let (menu, selection) = (h.rect("menu").unwrap(), h.rect("name-selection").unwrap());
+        assert_eq!((menu.x, menu.y), (selection.right(), selection.bottom()));
+        h.release_at(word, 1).unwrap();
+        assert!(h.app().menu.open.is_some(), "lifting the finger picks nothing");
+        h.click(CUT).unwrap();
+        assert_eq!(h.app().name, "one ");
+        assert_eq!(h.clipboard().as_deref(), Some("two"));
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn a_second_tap_on_the_caret_opens_the_menu_and_a_tap_beside_it_closes_it() {
+    let mut h = touch("one");
+    let field = h.rect("name").unwrap();
+    let end = Selector::Point(150.0, field.y + 10.0);
+    h.click(end.clone()).unwrap();
+    assert!(h.app().menu.open.is_none());
+    h.click(end).unwrap();
+    assert_eq!(offered(&mut h).unwrap(), ["paste", "all"]);
+    h.click(Selector::Point(390.0, 390.0)).unwrap();
+    assert!(h.app().menu.open.is_none());
+}
+
+#[test]
+fn a_finger_that_scrolls_or_a_mouse_that_waits_opens_nothing() {
+    for mut h in [touch("one two"), named("one two")] {
+        let text = h.rect("name-text").unwrap();
+        let (x, y) = (text.x + 4.0, text.y + 5.0);
+        h.press_down(Selector::Point(x, y)).unwrap();
+        h.drag_to(x + 60.0, y).unwrap();
+        h.advance(700);
+        h.release((x + 60.0, y)).unwrap();
+        assert!(h.app().menu.open.is_none());
+    }
+}
+
 /// Two panes of one view, each with a name (`ViewCx::scoped`), and one menu for the window.
 #[derive(Default)]
 struct Panes {
