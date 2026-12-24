@@ -274,10 +274,12 @@ pub fn snackbar<Msg: 'static>(
             .icon_only(glyph(&format!("{key}-close-mark"), Glyph::Close, CLOSE_GLYPH))
             .on_press(on_input(SnackbarInput::Close(id)))
     });
-    let (hover, drag, release) = (Arc::clone(&on_input), Arc::clone(&on_input), Arc::clone(&on_input));
+    let (hover, drag) = (Arc::clone(&on_input), Arc::clone(&on_input));
+    let card_key = NodeKey::joined(key, "-snack");
+    let width = cx.size(card_key.as_str()).map_or(SNACKBAR_MAX_WIDTH, |size| size.width);
     // The button at the end has a padding of its own.
     let (left, right) = sides(cx, cx.space(Space::Md), cx.space(Space::Sm));
-    let card = Element::new(NodeKey::joined(key, "-snack"), Role::Status)
+    let card = Element::new(card_key, Role::Status)
         .named(snack.text.clone())
         .layout(LayoutStyle {
             direction: cx.row_direction(),
@@ -302,7 +304,8 @@ pub fn snackbar<Msg: 'static>(
         .style(style)
         .on_hover(move |over| hover(SnackbarInput::Hovered(over)))
         .on_drag(move |moved| drag(SnackbarInput::Dragged(moved.dx)))
-        .on_drop(move |dropped| release(SnackbarInput::Released { width: dropped.width }))
+        // Not the drop: the release is told also when the system takes the finger away.
+        .on_pointer_up(on_input(SnackbarInput::Released { width }))
         .child(text)
         .with_children(action)
         .with_children(close);

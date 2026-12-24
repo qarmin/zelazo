@@ -161,6 +161,8 @@ impl<Msg: 'static> Drawer<Msg> {
         }
         panel_style.effects.elevation = Some(token(elevation::HIGH));
         panel_style.effects.motion = Some(token(motion::QUICK));
+        // The release, not the drop, here and on the edge strip: it is told also when the system takes the finger away,
+        // which would leave the panel half out.
         let panel = Element::new(NodeKey::joined(&self.key, "-panel"), Role::Dialog)
             .named(self.name)
             .layout(LayoutStyle {
@@ -176,7 +178,7 @@ impl<Msg: 'static> Drawer<Msg> {
             .style(panel_style)
             .keeps_focus()
             .on_drag(move |moved| drag(DrawerInput::Dragged(moved.dx)))
-            .on_drop(move |_| release(DrawerInput::Released))
+            .on_pointer_up(release(DrawerInput::Released))
             .child(content);
         let mut scrim_style = Style {
             fill: Some(token(color::SHADOW)),
@@ -226,7 +228,7 @@ impl<Msg: 'static> Drawer<Msg> {
                 ..LayoutStyle::default()
             })
             .on_drag(move |moved| drag(DrawerInput::Dragged(moved.dx)))
-            .on_drop(move |_| release(DrawerInput::Released))
+            .on_pointer_up(release(DrawerInput::Released))
     }
 }
 
