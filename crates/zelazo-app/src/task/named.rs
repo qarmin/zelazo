@@ -62,6 +62,11 @@ impl Ticket {
         self.0.cancelled.load(Ordering::Relaxed) || self.0.outer.as_ref().is_some_and(Self::is_cancelled)
     }
 
+    /// Whether this is `other` or a task started somewhere inside it.
+    fn is_within(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0.outer.as_ref().is_some_and(|outer| outer.is_within(other))
+    }
+
     fn cancel(&self) {
         self.0.cancelled.store(true, Ordering::Relaxed);
     }
@@ -106,8 +111,14 @@ impl<Msg> Answer<Msg> {
 pub(crate) struct NamedTasks(BTreeMap<TaskName, Ticket>);
 
 impl NamedTasks {
-    /// A ticket for a new task of that name; the one before it is cancelled.
+    /// A ticket for a new task of that name; the one before it is cancelled. A name given again inside the task that has
+    /// it already is the same task.
     pub fn begin(&mut self, name: TaskName, outer: Option<Ticket>) -> Ticket {
+        if let Some(outer) = &outer
+            && self.0.get(&name).is_some_and(|named| outer.is_within(named))
+        {
+            return outer.clone();
+        }
         self.0.retain(|_, ticket| !ticket.is_finished());
         let ticket = Ticket::new(outer);
         if let Some(older) = self.0.insert(name, ticket.clone()) {
@@ -116,8 +127,15 @@ impl NamedTasks {
         ticket
     }
 
-    pub fn cancel(&mut self, name: &TaskName) {
-        if let Some(ticket) = self.0.remove(name) {
+    /// Cancels the task of that name, unless `by`, the task that asks for it, is that one or inside it.
+    pub fn cancel(&mut self, name: &TaskName, by: Option<&Ticket>) {
+        let own = |ticket: &mut Ticket| by.is_some_and(|by| by.is_within(ticket));
+        if let Some(ticket) = self
+            .0
+            .extract_if(.., |of, ticket| of == name && !own(ticket))
+            .next()
+            .map(|(_, ticket)| ticket)
+        {
             ticket.cancel();
         }
     }
@@ -187,10 +205,10 @@ mod tests {
         let mut named = NamedTasks::default();
         let outer = named.begin("page".into(), None);
         let inner = named.begin("thumbnails".into(), Some(outer.clone()));
-        named.cancel(&"thumbnails".into());
+        named.cancel(&"thumbnails".into(), None);
         assert!(inner.is_cancelled() && !outer.is_cancelled());
         let inner = named.begin("thumbnails".into(), Some(outer));
-        named.cancel(&"page".into());
+        named.cancel(&"page".into(), None);
         assert!(inner.is_cancelled());
     }
 

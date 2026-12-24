@@ -271,7 +271,7 @@ impl<A: App> Runtime<A> {
                     theme = self.run_task_of(Some(&ticket), *task).or(theme);
                 }
                 Effect::Cancel(name) => {
-                    self.named.cancel(&name);
+                    self.named.cancel(&name, ticket);
                     timer::forget_cancelled(&mut self.timers);
                 }
                 Effect::StartFileDrag(drag, answer) => {
