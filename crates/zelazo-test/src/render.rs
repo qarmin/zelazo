@@ -393,7 +393,12 @@ impl HarnessCore {
         let had_previous = previous.is_some();
         let reusable =
             previous.filter(|previous| previous.background == background && previous.size == (self.width, self.height));
-        let reusable_missing = reusable.is_none();
+        // A new background or size repaints pixels no command covers, which the diff of the commands cannot see.
+        let damage = if had_previous && reusable.is_none() {
+            (DamageKind::Full, Vec::new())
+        } else {
+            damage_kind(changes.as_ref())
+        };
         stages.scene_us = clock.lap();
         let (frame, draw_stats) = match self.raster {
             Raster::OnDemand => (None, RenderStats::default()),
@@ -420,7 +425,7 @@ impl HarnessCore {
         };
         stages.raster_us = clock.lap();
         self.stages = stages;
-        let mut stats = frame_stats(&layout, changes.as_ref(), &draw_stats, (self.width, self.height));
+        let mut stats = frame_stats(&layout, &damage, &draw_stats, (self.width, self.height));
         stats.views = self.runtime.take_view_builds();
         stats.kept = Kept {
             changed_nodes: match &self.memory.unpainted {
@@ -434,11 +439,7 @@ impl HarnessCore {
             kept_commands,
             recycled_list,
         };
-        // A new background or size repaints pixels no command covers, which the diff of the commands cannot see.
-        if had_previous && reusable_missing {
-            self.note_damage((DamageKind::Full, Vec::new()));
-        }
-        self.note_damage(damage_kind(changes.as_ref()));
+        self.note_damage(damage);
         self.rendered = Some(Rendered {
             frame,
             layout,

@@ -2,22 +2,21 @@
 
 use std::collections::BTreeMap;
 
-use zelazo_layout::Layout;
+use zelazo_layout::{Layout, Rect};
 use zelazo_raster_cpu::RenderStats;
-use zelazo_scene::{DisplayList, SceneDiff, SceneStats};
+use zelazo_scene::{DisplayList, SceneStats};
 
 use crate::{
     cause::FrameCauses,
-    tree::{DamageKind, FrameStats, Kept, damage_kind},
+    tree::{DamageKind, FrameStats, Kept},
 };
 
 pub(crate) fn frame_stats(
     layout: &Layout,
-    changes: Option<&SceneDiff>,
+    (kind, regions): &(DamageKind, Vec<Rect>),
     drawn: &RenderStats,
     window: (u32, u32),
 ) -> FrameStats {
-    let (kind, regions) = damage_kind(changes);
     let area = f64::from(window.0) * f64::from(window.1);
     let repainted: f64 = match kind {
         DamageKind::Initial | DamageKind::Full => area,
@@ -35,7 +34,7 @@ pub(crate) fn frame_stats(
         drawn: drawn.drawn,
         skipped: drawn.skipped,
         glyphs: drawn.glyphs,
-        damage: kind,
+        damage: *kind,
         damage_regions: regions.len(),
         damage_area_percent: if area > 0.0 { repainted * 100.0 / area } else { 0.0 },
         errors: 0,
