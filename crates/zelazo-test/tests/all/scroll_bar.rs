@@ -76,7 +76,7 @@ fn a_scrolling_node_shows_a_thumb_that_drags_and_a_track_that_jumps() {
     let (x, y) = (shown.thumb.x + 3.0, shown.thumb.y + 5.0);
     h.press_at((x, y), zelazo_app::Modifiers::NONE, 1).unwrap();
     h.drag_to(x, y + 86.0).unwrap();
-    h.release_at((x, y + 86.0), 1).unwrap();
+    h.release((x, y + 86.0)).unwrap();
     let scrolled = h.runtime().ui().scroll[&"list".into()].y;
     assert!(
         (scrolled - 900.0).abs() < 2.0,
@@ -180,7 +180,7 @@ fn a_theme_sets_the_thickness_margin_and_color_of_its_scroll_bars() {
     let (x, y) = (rect.x + 4.0, rect.y + 5.0);
     h.press_at((x, y), zelazo_app::Modifiers::NONE, 1).unwrap();
     h.drag_to(x, y + 100.0).unwrap();
-    h.release_at((x, y + 100.0), 1).unwrap();
+    h.release((x, y + 100.0)).unwrap();
     assert!(
         h.runtime().ui().scroll[&"list".into()].y > 500.0,
         "the wider bar is grabbed where it is drawn"

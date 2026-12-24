@@ -193,7 +193,7 @@ impl<A: App> Handler<A> {
             ime: None,
             pacing: pacing::Pacing::new(self.options.max_frame_rate()),
             visibility: super::visibility::Visibility::default(),
-            input: SessionPane::fresh(),
+            input: SessionPane::default(),
             #[cfg(feature = "accessibility")]
             access,
         });

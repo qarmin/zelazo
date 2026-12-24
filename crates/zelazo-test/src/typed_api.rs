@@ -205,11 +205,6 @@ impl<A: App> Harness<A> {
         typed_option::<A>(self.core.click_with(selector, modifiers))
     }
 
-    /// See [`crate::HarnessCore::release_at`].
-    pub fn release_at(&mut self, selector: impl Into<Selector>, clicks: u8) -> Result<Option<A::Msg>, HarnessError> {
-        typed_option::<A>(self.core.release_at(selector, clicks))
-    }
-
     /// See [`crate::HarnessCore::click_times`].
     pub fn click_times(&mut self, selector: impl Into<Selector>, clicks: u8) -> Result<Option<A::Msg>, HarnessError> {
         typed_option::<A>(self.core.click_times(selector, clicks))

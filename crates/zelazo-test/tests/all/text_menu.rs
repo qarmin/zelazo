@@ -252,7 +252,7 @@ fn a_finger_that_stays_on_a_word_gets_the_menu_under_it_and_picks_from_it() {
         );
         let (menu, selection) = (h.rect("menu").unwrap(), h.rect("name-selection").unwrap());
         assert_eq!((menu.x, menu.y), (selection.right(), selection.bottom()));
-        h.release_at(word, 1).unwrap();
+        h.release(word).unwrap();
         assert!(h.app().menu.open.is_some(), "lifting the finger picks nothing");
         h.click(CUT).unwrap();
         assert_eq!(h.app().name, "one ");

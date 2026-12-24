@@ -6,6 +6,29 @@ use zelazo_layout::Point;
 
 use crate::{HarnessError, cause::Reason, harness::HarnessCore, pointer::Aim, selector::Selector};
 
+/// Which press in a row a press is for the node it lands on: a window counts them by time and place only, so the second
+/// of two quick ones may land on what the first one brought under the pointer.
+#[derive(Debug, Default)]
+pub(crate) struct ClicksInRow {
+    /// What the last press landed on, if there was one.
+    last: Option<Option<NodeKey>>,
+    /// How many presses of this row landed on something else.
+    elsewhere: u8,
+}
+
+impl ClicksInRow {
+    pub fn press(&mut self, on: Option<&NodeKey>, clicks: u8) -> u8 {
+        let same = self.last.as_ref().is_none_or(|last| last.as_ref() == on);
+        if clicks <= 1 {
+            self.elsewhere = 0;
+        } else if !same {
+            self.elsewhere = clicks - 1;
+        }
+        self.last = Some(on.cloned());
+        clicks.saturating_sub(self.elsewhere).max(1)
+    }
+}
+
 impl HarnessCore {
     /// The node the pointer at `(x, y)` hovers: what a press there would land on, except that a scroll bar is
     /// no node's, so nothing behind it lights up.
@@ -71,10 +94,11 @@ impl HarnessCore {
         self.pointer_down(&aim, Modifiers::NONE, 1)
     }
 
-    /// Releases over `selector`; a release over the node that was pressed is a click and returns its message.
+    /// Releases over `selector`; a release over the node that was pressed is a click and returns its message, a
+    /// `DoublePress` after the second press in a row on a node that handles one.
     pub fn release(&mut self, selector: impl Into<Selector>) -> Result<Option<AnyMsg>, HarnessError> {
         let aim = self.aim(selector)?;
-        self.pointer_up(&aim)
+        self.pointer_up_counted(&aim)
     }
 
     /// Moves the pointer onto a node, presses and releases it: focus moves to it and its press handler runs.
@@ -96,7 +120,8 @@ impl HarnessCore {
     }
 
     /// Puts the button down as the `clicks`-th press in a row (2 is the press of a double click), with keys held.
-    /// This is what a window sends; `press_down` is the plain first press.
+    /// This is what a window sends; `press_down` is the plain first press. The presses in a row that landed on another
+    /// node do not count.
     pub fn press_at(
         &mut self,
         selector: impl Into<Selector>,
@@ -109,14 +134,7 @@ impl HarnessCore {
         self.pointer_down(&aim, modifiers, clicks.max(1))
     }
 
-    /// Releases the `clicks`-th press in a row: the second is a `DoublePress` for a node that handles one, every
-    /// other release over the pressed node an ordinary click. Returns the message.
-    pub fn release_at(&mut self, selector: impl Into<Selector>, clicks: u8) -> Result<Option<AnyMsg>, HarnessError> {
-        let aim = self.aim(selector)?;
-        self.pointer_up_counted(&aim, clicks)
-    }
-
-    fn pointer_up_counted(&mut self, aim: &Aim, clicks: u8) -> Result<Option<AnyMsg>, HarnessError> {
+    fn pointer_up_counted(&mut self, aim: &Aim) -> Result<Option<AnyMsg>, HarnessError> {
         if self.release_scroll_bar() {
             return Ok(None);
         }
@@ -128,7 +146,9 @@ impl HarnessCore {
             .target
             .as_ref()
             .filter(|key| {
-                clicks == 2 && self.tracker.pressed() == Some(*key) && self.handles(key, EventKind::DoublePress)
+                self.press_clicks == 2
+                    && self.tracker.pressed() == Some(*key)
+                    && self.handles(key, EventKind::DoublePress)
             })
             .cloned();
         match double {
@@ -151,7 +171,7 @@ impl HarnessCore {
         let mut last = None;
         for number in 1..=clicks.max(1) {
             self.pointer_down(&aim, Modifiers::NONE, number)?;
-            last = self.pointer_up_counted(&aim, number)?;
+            last = self.pointer_up_counted(&aim)?;
         }
         Ok(last)
     }

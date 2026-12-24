@@ -123,7 +123,7 @@ fn the_pointer_does_not_reach_through_the_backdrop_of_a_dialog() {
     );
     h.press_at((x, y), zelazo_app::Modifiers::NONE, 1).unwrap();
     assert_eq!(h.runtime().ui().pressed, None);
-    assert_eq!(h.release_at((x, y), 1).unwrap(), None);
+    assert_eq!(h.release((x, y)).unwrap(), None);
     assert_eq!(h.click((x, y)).unwrap(), None);
     assert_eq!((h.app().saved, h.app().asking), (0, true));
     h.assert_clean();

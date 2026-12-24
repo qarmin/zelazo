@@ -115,13 +115,13 @@ fn a_hand_that_trembles_on_the_second_press_changes_nothing() {
     let edge = h.rect("files-resize-name").unwrap().center();
     h.hover((edge.x, edge.y)).unwrap();
     h.press_at((edge.x, edge.y), Modifiers::NONE, 1).unwrap();
-    h.release_at((edge.x, edge.y), 1).unwrap();
+    h.release((edge.x, edge.y)).unwrap();
     h.press_at((edge.x, edge.y), Modifiers::NONE, 2).unwrap();
     h.drag_to(edge.x - 2.0, edge.y).unwrap();
     let fitted = widths(&h)[0];
     assert!(fitted > 80.0);
     h.drag_to(edge.x + 1.0, edge.y).unwrap();
-    h.release_at((edge.x + 1.0, edge.y), 2).unwrap();
+    h.release((edge.x + 1.0, edge.y)).unwrap();
     assert_eq!(widths(&h)[0], fitted);
 }
 

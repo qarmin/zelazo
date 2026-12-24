@@ -211,7 +211,7 @@ fn a_finger_scrolls_the_editor_and_after_a_double_tap_selects_by_words() {
     h.click(from).unwrap();
     h.press_at(from, Modifiers::NONE, 2).unwrap();
     h.drag_to(to.0, to.1).unwrap();
-    h.release_at(to, 2).unwrap();
+    h.release(to).unwrap();
     assert_eq!(h.app().editor.selected_text(), "one two");
     h.assert_clean();
 }

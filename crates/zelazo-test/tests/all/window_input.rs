@@ -203,11 +203,11 @@ fn the_second_press_in_a_row_is_a_double_press_and_the_third_a_click_again() {
     let mut h = page();
     for clicks in 1..=3 {
         h.press_at("count", Modifiers::NONE, clicks).unwrap();
-        h.release_at("count", clicks).unwrap();
+        h.release("count").unwrap();
     }
     assert_eq!((h.app().count, h.app().opened), (2, 1));
     h.press_at("count", Modifiers::NONE, 2).unwrap();
-    assert_eq!(h.release_at("outer0", 2).unwrap(), None, "released elsewhere");
+    assert_eq!(h.release("outer0").unwrap(), None, "released elsewhere");
     assert_eq!((h.app().count, h.app().opened), (2, 1));
 }
 
@@ -277,4 +277,62 @@ fn a_display_scale_keeps_the_layout_and_paints_it_with_more_pixels() {
         "the window keeps its pixels and shows more"
     );
     assert_eq!(dense.app().count, 1);
+}
+
+/// "Open" at the place of a node that hears a double click once it was pressed.
+#[derive(Default)]
+struct Opens {
+    open: bool,
+    presses: Vec<u8>,
+    clicks: u32,
+    double: u32,
+}
+
+#[derive(Clone, Debug)]
+enum OpensMsg {
+    Open,
+    Down(u8),
+    Click,
+    Double,
+}
+
+impl App for Opens {
+    type Msg = OpensMsg;
+
+    fn update(&mut self, msg: OpensMsg) -> Task<OpensMsg> {
+        match msg {
+            OpensMsg::Open => self.open = true,
+            OpensMsg::Down(number) => self.presses.push(number),
+            OpensMsg::Click => self.clicks += 1,
+            OpensMsg::Double => self.double += 1,
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<OpensMsg> {
+        if !self.open {
+            return button(cx, "open", "Open").on_press(OpensMsg::Open);
+        }
+        button(cx, "file", "File")
+            .on_press(OpensMsg::Click)
+            .on_double_press(OpensMsg::Double)
+            .on_pointer_down(|press| OpensMsg::Down(press.clicks))
+    }
+}
+
+#[test]
+fn quick_presses_on_what_the_first_one_brought_start_over_there() {
+    let mut h = Harness::new(Opens::default()).size(200, 100);
+    let at = h.rect("open").unwrap().center();
+    for clicks in 1..=3 {
+        h.press_at((at.x, at.y), Modifiers::NONE, clicks).unwrap();
+        h.release((at.x, at.y)).unwrap();
+    }
+    let Opens {
+        presses,
+        clicks,
+        double,
+        ..
+    } = h.app();
+    assert_eq!((presses.as_slice(), *clicks, *double), ([1, 2].as_slice(), 1, 1));
 }

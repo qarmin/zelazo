@@ -250,6 +250,8 @@ impl HarnessCore {
     }
 
     pub(crate) fn pointer_down(&mut self, aim: &Aim, modifiers: Modifiers, clicks: u8) -> Result<(), HarnessError> {
+        let clicks = self.clicks_in_row.press(aim.target.as_ref(), clicks);
+        self.press_clicks = clicks;
         self.close_hints(Reason::Pointer);
         self.commit_composition_on_press(aim.target.as_ref())?;
         let point = self.point_of(aim)?;
@@ -268,7 +270,6 @@ impl HarnessCore {
         self.late_focus = None;
         self.carry_cancel();
         self.press_modifiers = modifiers;
-        self.press_clicks = clicks;
         self.press_start = match (&aim.target, point) {
             (Some(key), Some(point)) => Some(self.start_of_press(key, point)),
             _ => None,

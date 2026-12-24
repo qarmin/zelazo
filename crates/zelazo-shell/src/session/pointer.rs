@@ -83,15 +83,14 @@ impl<A: App> Session<A> {
         let result = match (down, self.held) {
             (true, None | Some(PointerButton::Primary)) => {
                 self.held = Some(PointerButton::Primary);
-                self.press_number = self.clicks.press(with, at_ms, x, y);
-                let (modifiers, number) = (self.modifiers, self.press_number);
+                let number = self.clicks.press(with, at_ms, x, y);
+                let modifiers = self.modifiers;
                 self.harness_mut().press_at((x, y), modifiers, number)
             }
             (false, Some(PointerButton::Primary)) => {
                 self.held = None;
                 self.clicks.release(with, x, y);
-                let number = self.press_number;
-                self.harness_mut().release_at((x, y), number).map(|_| ())
+                self.harness_mut().release((x, y)).map(|_| ())
             }
             _ => Ok(()),
         };

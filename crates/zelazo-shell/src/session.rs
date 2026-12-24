@@ -52,7 +52,6 @@ pub struct Session<A: App> {
     held: Option<PointerButton>,
     modifiers: Modifiers,
     pub(crate) clicks: ClickCounter,
-    press_number: u8,
     /// What the window did so far; copied into the harness before each request, so `stats` reports it.
     pub counters: WindowStats,
     pub(crate) frames: FrameLog,
@@ -94,7 +93,6 @@ pub(crate) struct SessionPane {
     pointer: Option<(f32, f32)>,
     held: Option<PointerButton>,
     clicks: ClickCounter,
-    press_number: u8,
     counters: WindowStats,
     frames: FrameLog,
     blink: Blink,
@@ -105,22 +103,12 @@ pub(crate) struct SessionPane {
     zoom: zoom::Zoom,
 }
 
-impl SessionPane {
-    pub(crate) fn fresh() -> Self {
-        Self {
-            press_number: 1,
-            ..Self::default()
-        }
-    }
-}
-
 impl<A: App> Session<A> {
     /// Swaps the input state of the window the session works on with another window's.
     pub(crate) fn trade(&mut self, pane: &mut SessionPane) {
         std::mem::swap(&mut self.pointer, &mut pane.pointer);
         std::mem::swap(&mut self.held, &mut pane.held);
         std::mem::swap(&mut self.clicks, &mut pane.clicks);
-        std::mem::swap(&mut self.press_number, &mut pane.press_number);
         std::mem::swap(&mut self.counters, &mut pane.counters);
         std::mem::swap(&mut self.frames, &mut pane.frames);
         std::mem::swap(&mut self.blink, &mut pane.blink);
@@ -139,7 +127,6 @@ impl<A: App> Session<A> {
             held: None,
             modifiers: Modifiers::NONE,
             clicks: ClickCounter::default(),
-            press_number: 1,
             counters: WindowStats::default(),
             frames: FrameLog::default(),
             debug_overlay: false,
