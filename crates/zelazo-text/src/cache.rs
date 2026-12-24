@@ -10,7 +10,7 @@ const TURN_AFTER: usize = 8192;
 
 /// Bytes of new texts after which the end of a frame is a turn too: a page with one huge text that changes every
 /// frame brings one entry a frame, and its shaped values would pile up for thousands of frames.
-const TURN_AFTER_BYTES: usize = 1 << 20;
+const TURN_AFTER_BYTES: usize = 1 << 18;
 
 /// A cache of values by a small style key and a text. A lookup borrows the text, so a frame that finds everything in
 /// the cache allocates nothing. It holds two generations: what was asked for since the last turn and what was
