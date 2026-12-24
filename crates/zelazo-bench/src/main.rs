@@ -170,6 +170,30 @@ fn spot_gpu(page: Page, steps: usize) -> Result<Run, HarnessError> {
     })
 }
 
+/// The window thread of a GPU window while the pointer walks over a page of 5000 buttons and nothing else happens.
+fn hover_gpu(steps: usize) -> Result<Run, HarnessError> {
+    const STEP: f32 = 37.0;
+    const FRAME_MS: u64 = 16;
+    let mut h = Harness::new(Bench::new(&[Page::UiSpot5000], WINDOW.1 as f32)).size(WINDOW.0, WINDOW.1);
+    h.set_raster(Raster::OnDemand);
+    h.take_damage()?;
+    let (width, height) = (WINDOW.0 as f32, WINDOW.1 as f32);
+    let mut samples = Vec::new();
+    for step in 0..steps {
+        let way = step as f32 * STEP;
+        timed(&mut samples, || {
+            h.advance(FRAME_MS);
+            h.hover((way % width, height / 4.0 + (way / 3.0) % (height / 2.0)))?;
+            h.take_damage().map(drop)
+        })?;
+    }
+    let stats = h.stats()?;
+    Ok(Run {
+        samples,
+        counters: BTreeMap::from([("nodes", stats.nodes as u64), ("commands", stats.scene.commands as u64)]),
+    })
+}
+
 fn table_sort(sorts: usize) -> Result<Run, HarnessError> {
     let mut h = windowed(Harness::new(loaded(Source::Synthetic(200_000))).size(1000, 600));
     h.frame()?;
@@ -262,6 +286,9 @@ zelazo_ir::named_enum! {
         CardSpotGpu => "card_spot_gpu",
         CardFullGpu => "card_full_gpu",
         TextWallGpu => "text_wall_gpu",
+        SliderSpotGpu => "slider_spot_gpu",
+        ScrollNestedGpu => "scroll_nested_gpu",
+        HoverGpu => "hover_gpu",
         TableSort => "table_sort",
         Mjpeg1080p => "mjpeg_1080p",
         VideoTilesCpu => "video_tiles_cpu",
@@ -302,6 +329,9 @@ impl Scenario {
             Self::CardSpotGpu => spot_gpu(Page::CardSpot2000, scale(50)),
             Self::CardFullGpu => spot_gpu(Page::CardFull500, scale(100)),
             Self::TextWallGpu => spot_gpu(Page::TextWall, scale(100)),
+            Self::SliderSpotGpu => spot_gpu(Page::CostSlider, scale(100)),
+            Self::ScrollNestedGpu => spot_gpu(Page::PathScrollNested, scale(100)),
+            Self::HoverGpu => hover_gpu(scale(100)),
             Self::TableSort => table_sort(scale(20)),
             Self::Mjpeg1080p => mjpeg_1080p(scale(60)),
             Self::VideoTilesCpu => video_tiles_cpu(scale(100)),
