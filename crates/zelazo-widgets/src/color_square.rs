@@ -163,7 +163,8 @@ pub fn hue_strip<Msg: 'static>(
     hue: f32,
     on_input: Arc<dyn Fn(ColorInput) -> Msg + Send + Sync>,
 ) -> Element<Msg> {
-    let at = |x: f32| ColorInput::Hue(((x / SQUARE_WIDTH).clamp(0.0, 1.0) * 360.0).round() as u16 % 360);
+    // Not 360 at the right end, which is 0 again: the marker would jump to the left one.
+    let at = |x: f32| ColorInput::Hue(((x / SQUARE_WIDTH).clamp(0.0, 1.0) * 360.0).round().min(359.0) as u16);
     let (on_down, on_drag, on_key) = (Arc::clone(&on_input), Arc::clone(&on_input), on_input);
     let colors = Element::gradient_through(
         NodeKey::joined(key, "-colors"),

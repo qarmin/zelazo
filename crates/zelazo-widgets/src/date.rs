@@ -28,6 +28,22 @@ pub const MONTH_NAMES: [&str; 12] = [
 /// Monday first, as ISO 8601 and most of Europe have it.
 pub const WEEKDAY_NAMES: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
+/// Steps by days and months end here, so that they never leave what `Date::year` holds.
+const FIRST_YEAR: i64 = i32::MIN as i64;
+const LAST_YEAR: i64 = i32::MAX as i64;
+const FIRST_DAYS: i64 = Date {
+    year: i32::MIN,
+    month: 1,
+    day: 1,
+}
+.days();
+const LAST_DAYS: i64 = Date {
+    year: i32::MAX,
+    month: 12,
+    day: 31,
+}
+.days();
+
 pub fn is_leap(year: i32) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
@@ -52,19 +68,19 @@ impl Date {
     }
 
     /// Days since 1970-01-01 (days-from-civil).
-    pub fn days(self) -> i64 {
-        let year = i64::from(self.year) - i64::from(self.month <= 2);
+    pub const fn days(self) -> i64 {
+        let year = self.year as i64 - (self.month <= 2) as i64;
         let era = year.div_euclid(400);
         let year_of_era = year.rem_euclid(400);
-        let month = i64::from(self.month);
-        let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(self.day) - 1;
+        let month = self.month as i64;
+        let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + self.day as i64 - 1;
         let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
         era * 146_097 + day_of_era - 719_468
     }
 
     /// The day `days` after 1970-01-01 (civil-from-days).
     pub fn from_days(days: i64) -> Self {
-        let z = days + 719_468;
+        let z = days.clamp(FIRST_DAYS, LAST_DAYS) + 719_468;
         let era = z.div_euclid(146_097);
         let day_of_era = z.rem_euclid(146_097);
         let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
@@ -81,14 +97,15 @@ impl Date {
     }
 
     pub fn add_days(self, days: i64) -> Self {
-        Self::from_days(self.days() + days)
+        Self::from_days(self.days().saturating_add(days))
     }
 
     /// The same day `months` later, moved back to the month's last day when it has fewer (January 31st + 1 month is
     /// February 28th or 29th).
     pub fn add_months(self, months: i32) -> Self {
-        let index = self.year * 12 + i32::from(self.month) - 1 + months;
-        let (year, month) = (index.div_euclid(12), (index.rem_euclid(12) + 1) as u8);
+        let index = i64::from(self.year) * 12 + i64::from(self.month) - 1 + i64::from(months);
+        let index = index.clamp(FIRST_YEAR * 12, LAST_YEAR * 12 + 11);
+        let (year, month) = (index.div_euclid(12) as i32, (index.rem_euclid(12) + 1) as u8);
         Self {
             year,
             month,
@@ -153,5 +170,14 @@ mod tests {
         assert_eq!(date(2024, 1, 15).add_months(-13), date(2022, 12, 15));
         assert_eq!(date(2026, 12, 31).add_days(1), date(2027, 1, 1));
         assert_eq!(date(2026, 11, 13).to_string(), "2026-11-13");
+    }
+
+    #[test]
+    fn steps_past_the_last_year_stay_on_its_last_day() {
+        let (first, last) = (date(i32::MIN, 1, 1), date(i32::MAX, 12, 31));
+        assert_eq!((last.add_days(1), last.add_days(i64::MAX)), (last, last));
+        assert_eq!((first.add_days(-1), first.add_days(i64::MIN)), (first, first));
+        assert_eq!((last.add_months(1), first.add_months(-1)), (last, first));
+        assert_eq!(last.add_months(i32::MIN).add_months(i32::MAX), date(i32::MAX, 11, 30));
     }
 }

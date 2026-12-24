@@ -143,7 +143,7 @@ impl DatePicker<'_> {
     ) -> Element<Msg> {
         let on_input: Arc<dyn Fn(DateInput) -> Msg + Send + Sync> = Arc::new(on_input);
         let month = MONTH_NAMES
-            .get(usize::from(self.shown.month) - 1)
+            .get(usize::from(self.shown.month).wrapping_sub(1))
             .copied()
             .unwrap_or_default();
         let header = Element::container(NodeKey::joined(&self.key, "-header"))
@@ -268,11 +268,11 @@ impl DatePicker<'_> {
         let (along, direction) = (self.along(), self.cx.direction());
         days.on_pointer_down(move |press| {
             let day = day_at(along(press.x), press.y, step, offset, length);
-            let date = day.map_or(selected.unwrap_or(shown), |day| Date { day, ..shown });
-            press_input(if press.clicks >= 2 {
-                DateInput::Activate(date)
-            } else {
-                DateInput::Pick(date)
+            press_input(match day.map(|day| Date { day, ..shown }) {
+                Some(date) if press.clicks >= 2 => DateInput::Activate(date),
+                Some(date) => DateInput::Pick(date),
+                // A place of the grid without a day: nothing changes.
+                None => DateInput::ShowMonth(shown),
             })
         })
         .on_key(move |key, _| {

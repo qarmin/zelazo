@@ -77,6 +77,33 @@ fn the_month_starts_on_its_weekday_and_a_press_picks_the_day_under_it() {
 }
 
 #[test]
+fn a_press_on_a_place_without_a_day_picks_and_books_nothing() {
+    let mut h = harness();
+    let monday = h.rect("when-day-2").unwrap();
+    let before_the_first = Selector::Point(monday.x + 5.0, monday.y - 20.0);
+    h.click_times(before_the_first.clone(), 2).unwrap();
+    assert_eq!((h.app().state.selected, h.app().booked), (None, None));
+    h.send(DateInput::Pick(date(2026, 10, 6)));
+    h.click("when-next").unwrap();
+    h.click_times(before_the_first, 2).unwrap();
+    assert_eq!(h.text("when-title").as_deref(), Some("November 2026"), "it stays there");
+    assert_eq!(h.app().booked, None);
+    h.assert_clean();
+}
+
+#[test]
+fn a_month_that_does_not_exist_is_shown_without_a_name() {
+    let shown = Date {
+        month: 0,
+        ..date(2026, 1, 1)
+    };
+    let mut h = harness();
+    h.send(DateInput::ShowMonth(shown));
+    assert_eq!(h.text("when-title").as_deref(), Some(" 2026"));
+    h.frame().unwrap();
+}
+
+#[test]
 fn keys_walk_the_days_into_the_next_month_and_enter_books() {
     let mut h = harness();
     let day = h.rect("when-day-28").unwrap();

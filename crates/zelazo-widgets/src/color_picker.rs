@@ -82,13 +82,19 @@ impl ColorPickerState {
         }
     }
 
-    /// Hue (degrees), saturation and value of the color, with the kept hue for a color that has none.
+    /// Hue (degrees), saturation and value of the color, with the kept hue for a color that has none. The kept hue and
+    /// saturation also stand for a dark or pale color they still give: its channels are too coarse to tell one step of
+    /// them from the next, and read back from it the marker would not move.
     pub fn hsv(&self) -> (f32, f32, f32) {
         let (hue, saturation, value) = to_hsv(self.color);
+        let kept = (f32::from(self.hue), f32::from(self.saturation) / SHADE_SCALE);
+        if same_channels(from_hsv(kept.0, kept.1, value), self.color) {
+            return (kept.0, kept.1, value);
+        }
         if value == 0.0 {
-            (f32::from(self.hue), f32::from(self.saturation) / SHADE_SCALE, value)
+            (kept.0, kept.1, value)
         } else if saturation == 0.0 {
-            (f32::from(self.hue), saturation, value)
+            (kept.0, saturation, value)
         } else {
             (hue, saturation, value)
         }
@@ -147,6 +153,13 @@ impl ColorPickerState {
         }
         self.color != before
     }
+}
+
+/// Whether two colors are the same but for the rounding of a channel.
+fn same_channels(a: Color, b: Color) -> bool {
+    [(a.r, b.r), (a.g, b.g), (a.b, b.b)]
+        .into_iter()
+        .all(|(a, b)| a.abs_diff(b) <= 1)
 }
 
 /// The swatch a key moves to from `color`: the arrows by one across and a row of 8 up and down, Home and End to the
@@ -396,6 +409,26 @@ mod tests {
         assert_eq!(state.color, Color::rgb(0x12, 0x34, 0x56));
         assert!(state.apply(ColorInput::Swatch(PALETTE[4])));
         assert_eq!(state.hex, "#e53935");
+    }
+
+    #[test]
+    fn steps_of_hue_and_saturation_go_on_where_the_channels_do_not_tell_them_apart() {
+        let mut state = ColorPickerState::new(Color::rgb(6, 4, 4));
+        for degree in 1..360 {
+            state.apply(ColorInput::Hue(state.hsv().0.round() as u16 + 1));
+            assert_eq!(state.hsv().0.round() as u16, degree);
+        }
+        let start = state.hsv().1;
+        for _ in 0..20 {
+            let (_, saturation, value) = state.hsv();
+            state.apply(ColorInput::Shade {
+                saturation: (saturation * SHADE_SCALE).round() as u16 + 10,
+                value: (value * SHADE_SCALE).round() as u16,
+            });
+        }
+        assert!((state.hsv().1 - start - 0.2).abs() < 0.001, "{:?}", state.hsv());
+        state.color = Color::rgb(0, 0, 250);
+        assert_eq!(state.hsv(), (240.0, 1.0, 250.0 / 255.0), "a color set from outside");
     }
 
     #[test]
