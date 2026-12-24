@@ -144,6 +144,10 @@ pub struct Manifest {
     pub shots: Vec<ShotEntry>,
 }
 
+fn shot_name(case: &dyn Capture) -> String {
+    format!("{}__{}", case.screen(), case.state())
+}
+
 #[derive(Default)]
 pub struct Registry {
     cases: Vec<Box<dyn Capture>>,
@@ -154,15 +158,13 @@ impl Registry {
         Self::default()
     }
 
-    /// Adds a screen state; names are validated and a screen and state pair may be registered only once.
+    /// Adds a screen state; names are validated, and a screen and state that would be written to the files of another
+    /// (the same pair, or `a__b` with `c` beside `a` with `b__c`) are refused.
     pub fn add(&mut self, case: impl Capture + 'static) -> Result<&mut Self, HarnessError> {
         check_name(case.screen())?;
         check_name(case.state())?;
-        if self
-            .cases
-            .iter()
-            .any(|existing| existing.screen() == case.screen() && existing.state() == case.state())
-        {
+        let name = shot_name(&case);
+        if self.cases.iter().any(|existing| shot_name(existing.as_ref()) == name) {
             return Err(HarnessError::DuplicateScreen {
                 screen: case.screen().to_owned(),
                 state: case.state().to_owned(),
@@ -232,13 +234,7 @@ impl Registry {
                 return Err(HarnessError::InvalidName(format!("scale {scale}")));
             }
             let captured = case.shoot(theme, window, scale)?;
-            let name = format!(
-                "{}__{}__{}{}",
-                case.screen(),
-                case.state(),
-                theme.name,
-                scale_suffix(scale)
-            );
+            let name = format!("{}__{}{}", shot_name(case.as_ref()), theme.name, scale_suffix(scale));
             shots.push(ShotEntry {
                 png: write(directory, &format!("{name}.png"), &captured.png)?,
                 tree: write(directory, &format!("{name}.tree.json"), captured.tree_json.as_bytes())?,
