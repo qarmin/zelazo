@@ -132,11 +132,12 @@ impl SavedScene {
 }
 
 impl SavedAssets {
+    /// Pictures without usable pixels are left out: the renderers draw a placeholder for them as for missing ones.
     fn keep(&mut self, commands: &[Arc<Command>], assets: &dyn Assets) {
         for command in commands {
             match &command.op {
                 Op::Image { source, .. } if !self.images.contains_key(source) => {
-                    if let Some(image) = assets.image(source) {
+                    if let Some(image) = assets.image(source).filter(|image| image.is_consistent()) {
                         self.images.insert(source.clone(), image);
                     }
                     if assets.is_mask(source) {
@@ -144,7 +145,7 @@ impl SavedAssets {
                     }
                 }
                 Op::Canvas { source, .. } if !self.canvases.contains_key(source) => {
-                    if let Some(image) = assets.canvas(source) {
+                    if let Some(image) = assets.canvas(source).filter(|image| image.is_consistent()) {
                         self.canvases.insert(source.clone(), image);
                     }
                 }
@@ -336,6 +337,34 @@ mod tests {
             drawn.frame
         };
         assert_eq!(draw(&read.list, &read.assets), draw(&list, &assets));
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_drawn_does_not_keep_the_scene_from_being_saved() {
+        let empty = Rgba8Image {
+            width: 0,
+            height: 4,
+            data: vec![],
+        };
+        let cut_short = Rgba8Image {
+            width: 4,
+            height: 4,
+            data: vec![0; 8],
+        };
+        let (list, assets) = scene();
+        let assets = assets.with("logo", empty).with("chart", cut_short);
+        let saved = SavedScene::new(&list, &assets, (64, 24), Color::white());
+        let read = SavedScene::from_json(&saved.to_json().unwrap()).unwrap();
+        let mut renderer = CpuRenderer::new(SharedText::new());
+        let mut draw = |assets: &dyn Assets| {
+            let drawn = renderer.render(&list, 64, 24, Color::white(), assets).unwrap();
+            (drawn.frame, drawn.diagnostics)
+        };
+        assert_eq!(
+            draw(&read.assets),
+            draw(&assets),
+            "the same placeholders and complaints"
+        );
     }
 
     #[test]
