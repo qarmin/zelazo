@@ -23,7 +23,7 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 | `egui_extras::Table`, `TableBuilder` | `table` with `TableState`, or a hand-made one on `virtual_list` |
 | `egui_plot` | `line_chart`, `bar_chart`, `Polyline` |
 | `egui_dock`, `egui_tiles` | `dock` with `DockState`, `split_view` |
-| `Window` with `resizable`, `collapsible`, `anchor` | `floating_windows` with `WindowsState` and `WindowOptions` (`anchor: Some(WindowAnchor { corner, margin })`) |
+| `Window` with `resizable`, `collapsible`, `anchor` | `floating_windows` with `FloatingWindows` and `WindowOptions` (`anchor: Some(WindowAnchor { corner, margin })`) |
 | `color_edit_button_*` | `color_button` with `ColorButtonState` (no alpha channel); `color_picker` is the same picker always open |
 | `CollapsingHeader` | `collapsing(cx, key, title, open, toggle, body)`; the application keeps `open` |
 | `Modal`, `Area` with `Order`, `popup_below_widget`, `ComboBox` popup | `dialog`, `dialog_with_width`, `context_menu`, `dropdown`; a node on a `Layer` (`Popup`, `Modal`, `Keyboard`, `Tooltip`, `Drag`) with `on_press_outside`; order is layer, then document order, and a click never raises anything |

@@ -163,6 +163,7 @@ impl DockNode {
 #[derive(Clone, Debug, PartialEq)]
 pub enum DockInput {
     Activate(String),
+    /// The panel goes, also one in a window of its own.
     Close(String),
     /// A tab is being dragged; the point is in the dock's coordinates, for the preview of where it would land.
     Drag {
@@ -217,8 +218,12 @@ impl DockState {
         self.root.contains(panel)
     }
 
-    /// Shows `panel`: where it is already, else as the last tab of the first group.
+    /// Shows `panel`: where it is already, back in the dock when it was in a window of its own, else as the last tab of
+    /// the first group.
     pub fn open(&mut self, panel: &str) {
+        if self.floating.iter().any(|floating| floating.panel == panel) {
+            return self.redock(panel);
+        }
         if self.root.contains(panel) {
             return self.apply(DockInput::Activate(panel.to_owned()));
         }
@@ -236,6 +241,7 @@ impl DockState {
                 }
             }
             DockInput::Close(panel) => {
+                self.floating.retain(|floating| floating.panel != panel);
                 if self.root.remove(&panel) {
                     self.root = DockNode::tabs(Vec::<String>::new());
                 }
@@ -258,11 +264,12 @@ impl DockState {
                 self.root.remove(&panel);
                 self.root.insert(&onto, panel, zone);
             }
-            DockInput::Resize { path, fraction } => {
+            DockInput::Resize { path, fraction } if fraction.is_finite() => {
                 if let Some(DockNode::Split { fraction: kept, .. }) = self.root.at_path_mut(&path) {
                     *kept = fraction.clamp(0.1, 0.9);
                 }
             }
+            DockInput::Resize { .. } => {}
             DockInput::Undock(panel) => {
                 self.dragging = None;
                 self.undock(panel);

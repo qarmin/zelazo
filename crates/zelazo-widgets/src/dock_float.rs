@@ -95,6 +95,25 @@ mod tests {
     use crate::{DockInput, Split};
 
     #[test]
+    fn a_panel_in_a_window_of_its_own_is_opened_and_closed_only_once() {
+        let mut state = DockState::new(DockNode::tabs(["a", "b"]));
+        state.apply(DockInput::Undock("b".into()));
+        state.open("b");
+        assert_eq!(state.floating, [], "back in the dock, its window goes");
+        let both = DockNode::Tabs {
+            panels: vec!["a".into(), "b".into()],
+            active: 1,
+        };
+        assert_eq!(state.root, both);
+        DockState::from_layout_json(&state.layout_json()).unwrap();
+        state.apply(DockInput::Undock("b".into()));
+        state.apply(DockInput::Close("b".into()));
+        assert_eq!((state.floating.len(), &state.root), (0, &DockNode::tabs(["a"])));
+        state.apply(DockInput::Redock("b".into()));
+        assert_eq!(state.root, DockNode::tabs(["a"]), "a closed panel does not come back");
+    }
+
+    #[test]
     fn undocked_panels_get_windows_of_their_own_and_find_their_way_back() {
         let mut state = DockState::new(DockNode::split(
             Split::Horizontal,
