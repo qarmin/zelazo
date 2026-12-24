@@ -52,6 +52,8 @@ pub(crate) struct Flight {
     request: Option<u64>,
     /// What the box showed then (`ViewCx::scroll_place`): the flight does not go on in another content.
     place: Option<String>,
+    /// `UiStore::unseen_scroll` of the box at the last step: rows that came above are not a part of the way.
+    unseen: f64,
 }
 
 /// A box that stopped moving under the finger a moment ago: a press on it before `until_ms` clicks nothing.

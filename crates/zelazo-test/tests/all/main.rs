@@ -79,6 +79,7 @@ mod frame_causes;
 mod gliding_rows;
 mod harness;
 mod held_buttons;
+mod held_rows;
 mod hold;
 mod hold_text;
 mod hover_bridge;

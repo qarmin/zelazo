@@ -1,4 +1,5 @@
-//! Rows that glide to their new places when others come, go or change their order.
+//! Rows that glide to their new places when others come, go or change their order, and stay where they are when the list
+//! is scrolled and the others come above them.
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{NodeKey, Role};
@@ -54,6 +55,7 @@ impl Queue {
         let ticket = |index: usize| self.waiting.get(index).copied().unwrap_or_default();
         let list = virtual_list(cx, "queue", "Queue", self.waiting.len(), ROW_HEIGHT)
             .height(HEIGHT)
+            .keep_rows_in_view()
             .build_keyed(ticket, |index| {
                 let ticket = ticket(index);
                 let text = label(&format!("ticket-{ticket}"), format!("Ticket {ticket}"));

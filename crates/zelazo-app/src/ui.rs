@@ -75,6 +75,9 @@ pub struct UiStore {
     /// The nodes a view keeps at their end (`ViewCx::keep_at_end`).
     #[serde(skip)]
     pub(crate) ends: crate::ends::Ends,
+    /// The rows of the lists that hold them in view (`ViewCx::hold_rows`).
+    #[serde(skip)]
+    pub(crate) held_rows: std::sync::Arc<BTreeMap<NodeKey, crate::held_rows::Held>>,
     /// The nodes that start at their right or bottom end (`ViewCx::scrolls_with_text`, a reversed row or column).
     #[serde(skip)]
     pub(crate) far_starts: crate::far_start::FarStarts,
@@ -119,6 +122,7 @@ impl Default for UiStore {
             reveals: Vec::new(),
             places: crate::scroll_places::ScrollPlaces::default(),
             ends: BTreeMap::new(),
+            held_rows: std::sync::Arc::default(),
             far_starts: crate::far_start::FarStarts::default(),
             typed_in: None,
             composition: None,

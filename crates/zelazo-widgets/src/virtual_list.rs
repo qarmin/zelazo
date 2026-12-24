@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use zelazo_app::{Element, ViewCx};
+use zelazo_app::{Element, HeldRows, ViewCx};
 use zelazo_behavior::visible_rows;
 use zelazo_ir::{
     BORDER_WIDTH, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, Style,
@@ -28,6 +28,7 @@ pub struct VirtualList {
     /// Where the rows are built for when not where the list is scrolled to: a request of this build, the kept end.
     goes_to: Option<f64>,
     keep_at_end: Option<u64>,
+    holds_rows: bool,
     overscan: usize,
     reveal: Option<(u64, f64)>,
     /// Items per row and in all, when a row holds several items (`virtual_grid`): `on_visible` then counts items.
@@ -48,6 +49,7 @@ pub fn virtual_list(
     VirtualList {
         goes_to: None,
         keep_at_end: None,
+        holds_rows: false,
         key,
         name: name.into(),
         count,
@@ -86,6 +88,15 @@ impl VirtualList {
     #[must_use]
     pub fn keep_at_end(mut self, request: u64) -> Self {
         self.keep_at_end = Some(request);
+        self
+    }
+
+    /// With `build_keyed`: rows that come, go or change their height above the ones in view leave those where they are,
+    /// as in GTK and browsers, and the offset goes on by what came. At the very start new rows show, and a
+    /// `keep_at_end` that holds goes first. Not for a list that changes its order: it would follow the row at its top.
+    #[must_use]
+    pub fn keep_rows_in_view(mut self) -> Self {
+        self.holds_rows = true;
         self
     }
 
@@ -158,16 +169,46 @@ impl VirtualList {
     /// same, and a row whose place changed glides there. Its node is `{key}-row-{id}`. Rows that were not built (further
     /// out of sight than `overscan`) are at their place at once, as all of them are when the list is only scrolled.
     pub fn build_keyed<Msg: 'static, Id: Display>(
-        self,
+        mut self,
         id: impl Fn(usize) -> Id,
         row: impl Fn(usize) -> Element<Msg>,
     ) -> Element<Msg> {
+        if self.holds_rows {
+            self.hold_rows(&id);
+        }
         self.build_slots(|index| {
             let key = NodeKey::formatted(format_args!("{}-row-{}", self.key, id(index)));
             let mut style = Style::default().glides();
             style.effects.motion = Some(token(motion::QUICK));
             (Element::new(key, Role::Group).style(style), row(index))
         })
+    }
+
+    /// Scrolls on by how much the rows in view moved since the last build, unless the list goes somewhere anyway.
+    fn hold_rows<Id: Display>(&mut self, id: &impl Fn(usize) -> Id) {
+        let follows = self.goes_to.is_some()
+            || self
+                .keep_at_end
+                .is_some_and(|request| self.cx.keep_at_end_on_request(&self.key, request));
+        let offset = self.cx.scroll(&self.key).y;
+        let moved = match self.cx.held_rows(&self.key) {
+            Some(held) if !follows => held.shift(offset, self.count, id, |row| self.row_top(row)),
+            _ => 0.0,
+        };
+        let viewport = f64::from(self.height.inner(&self.cx, &self.key));
+        let to = (offset + moved).clamp(0.0, (self.total() - viewport).max(0.0));
+        let by = if moved == 0.0 { 0.0 } else { to - offset };
+        if by != 0.0 {
+            self.goes_to = Some(to);
+        }
+        let rows = HeldRows::new(self.count, self.visible(), id, |row| self.row_top(row));
+        self.cx.hold_rows(&self.key, rows, by);
+    }
+
+    fn row_top(&self, row: usize) -> f64 {
+        self.heights
+            .as_ref()
+            .map_or_else(|| row as f64 * f64::from(self.row_height), |heights| heights.top(row))
     }
 
     /// `slot(i)` makes the node of row `i` and what goes into it.

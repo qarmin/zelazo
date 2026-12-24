@@ -276,7 +276,8 @@ impl<A: App> Runtime<A> {
             // that asked about it (a keyboard turning its shift on after a sentence ends).
             let field_moved = self.cx.reads_focus() && self.focus_field() != field;
             let sent = self.ui.scroll_places_asked(self.cx.take_places_asked());
-            if !self.apply_scroll_requests() && !sent && !field_moved {
+            let held = self.ui.rows_asked(self.cx.take_rows_asked());
+            if !self.apply_scroll_requests() && !sent && !held && !field_moved {
                 break;
             }
         }

@@ -10,6 +10,7 @@ mod executor;
 mod far_start;
 mod file_drag;
 mod handlers;
+mod held_rows;
 mod hot;
 mod inbox;
 mod log;
@@ -45,6 +46,7 @@ pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, W
 pub use far_start::{FarStart, StartAxis};
 pub use file_drag::{DragAction, DragFinish, DragOutcome, FileDrag};
 pub use handlers::Handlers;
+pub use held_rows::HeldRows;
 pub use inbox::{Inbox, Sender};
 pub use log::{
     LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,

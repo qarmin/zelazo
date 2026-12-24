@@ -30,12 +30,14 @@ impl HarnessCore {
     pub(super) fn take_off(&mut self, key: NodeKey, last_ms: u64, motion: Motion) {
         let request = self.runtime.ui().scroll_requests.get(&key).copied();
         let place = self.runtime.ui().scroll_place(&key).map(str::to_owned);
+        let unseen = self.runtime.ui().unseen_scroll(&key);
         self.flight = Some(Flight {
             key,
             last_ms,
             motion,
             request,
             place,
+            unseen,
         });
     }
 
@@ -67,6 +69,7 @@ impl HarnessCore {
             self.flight = None;
             return Ok(());
         }
+        let came = ui.unseen_scroll(&key) - flight.unseen;
         let motion = flight.motion.clone();
         self.note_slide(&key);
         match motion {
@@ -83,7 +86,7 @@ impl HarnessCore {
                 }
                 let current = self.runtime.ui().scroll.get(&key).copied().unwrap_or_default();
                 let to_x = x.map_or(current.x, |glide| glide.at(now));
-                let to_y = y.map_or(current.y, |glide| glide.at(now));
+                let to_y = y.map_or(current.y, |glide| glide.at(now) + came);
                 if self.runtime.node().find(&key).is_some() {
                     self.scroll_to(&key, to_x, to_y)?;
                 } else {

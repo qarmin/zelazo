@@ -138,6 +138,7 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 - Android, missing: the GPU renderers (wgpu Vulkan, glow) and `Renderer::Auto` tried on a real device, an `aarch64` run on a real device at all, and a release APK (signing). What the system offers through `jni-high` is listed under "Needs of applications".
 - Verify (Android, so far only the gallery in the emulator, `just android`, with Gboard and ADB Keyboard on the CPU renderer): the clipboard by hand, the wgpu surface dropped in `suspended` and made again in `resumed` (the device stays, while the CPU and glow painters are built anew each time), the soft keyboard with CJK methods (`window/soft_text.rs`), and its height at the bottom of `ViewCx::safe_area` below Android 11, which does not report it.
 - Android: a display density changed while the app runs (`adb shell wm density`) did not rescale it until a restart; winit may not send `ScaleFactorChanged` there. Verify and handle.
+- `VirtualList::keep_rows_in_view` (rows that come above do not move the ones in view) is only for `virtual_list`: `table`, `tree_view` and `virtual_grid` have rows without names the framework knows, so they still jump; `ViewCx::hold_rows` is what they would use. A scroll bar held by the pointer does not know of the rows that came and goes back to the place under the pointer with its next step.
 - A widget that lays out with a fixed width of its own (`dock`, charts) needs the caller to pass one that fits a phone's window (`examples/gallery/src/fit.rs`).
 
 ## Look

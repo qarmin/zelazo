@@ -149,17 +149,19 @@ impl Animator {
     }
 
     /// `apply` for the list of a `layout`, its places multiplied by the scale: a part that only scrolled into sight or
-    /// out of it is there or gone at once instead of fading.
+    /// out of it is there or gone at once instead of fading. `unseen` says how far a node was scrolled down in all only
+    /// so that its content stays where it is (`UiStore::unseen_scroll` of zelazo-app).
     pub fn apply_in(
         &mut self,
         list: &mut DisplayList,
         motions: &HashMap<NodeKey, Motion>,
         now_ms: u64,
         (layout, scale): (&Layout, f32),
+        unseen: &dyn Fn(&NodeKey) -> f64,
     ) -> Option<u64> {
         // Most windows have no node with a motion on most frames, and then nothing asks where things were.
         let idle = motions.is_empty() && self.shown.is_empty() && self.offsets.is_empty();
-        let scrolled = (!idle).then(|| self.offsets.follow(layout, scale));
+        let scrolled = (!idle).then(|| self.offsets.follow(layout, scale, unseen));
         self.apply_scrolled(list, motions, now_ms, scrolled.as_ref())
     }
 

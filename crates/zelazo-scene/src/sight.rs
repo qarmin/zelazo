@@ -15,17 +15,17 @@ const ROUNDING: f32 = 1.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stand {
     /// How far it was scrolled from where its first child shows, so that a reversed row that got longer was not
-    /// scrolled by it.
+    /// scrolled by it, nor a list by what kept its rows where they were.
     offset: (f64, f64),
     /// Where its content began in the window: moved by a scroll and with the box.
     origin: (f64, f64),
 }
 
 impl Stand {
-    fn of(node: &NodeLayout) -> Self {
+    fn of(node: &NodeLayout, unseen: f64) -> Self {
         let offset = (
             node.scroll.width - f64::from(node.lead.width),
-            node.scroll.height - f64::from(node.lead.height),
+            node.scroll.height - f64::from(node.lead.height) - unseen,
         );
         Self {
             offset,
@@ -43,12 +43,18 @@ impl Offsets {
         self.0.is_empty()
     }
 
-    /// The boxes scrolled or moved since the last call. `scale` is what the places of the list are multiplied by.
-    pub(crate) fn follow<'a>(&mut self, layout: &'a Layout, scale: f32) -> Scrolled<'a> {
+    /// The boxes scrolled or moved since the last call. `scale` is what the places of the list are multiplied by,
+    /// `unseen` says how far a node was scrolled down only so that its content stays where it is.
+    pub(crate) fn follow<'a>(
+        &mut self,
+        layout: &'a Layout,
+        scale: f32,
+        unseen: &dyn Fn(&NodeKey) -> f64,
+    ) -> Scrolled<'a> {
         let before = std::mem::take(&mut self.0);
         let mut nodes = Vec::new();
         for node in layout.scrolling() {
-            let stand = Stand::of(node);
+            let stand = Stand::of(node, unseen(&node.key));
             if let Some(before) = before.get(&node.key).filter(|before| **before != stand) {
                 nodes.push(Shift {
                     index: node.index,

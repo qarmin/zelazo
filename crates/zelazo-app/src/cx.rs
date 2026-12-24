@@ -141,6 +141,9 @@ pub struct ViewCx {
     pub(crate) ends_asked: Arc<Mutex<BTreeMap<NodeKey, crate::ends::Ask>>>,
     /// What the build says its scrolling nodes show (`ViewCx::scroll_place`).
     pub(crate) places_asked: Arc<Mutex<BTreeMap<NodeKey, String>>>,
+    pub(crate) held_rows: Arc<BTreeMap<NodeKey, crate::held_rows::Held>>,
+    /// The rows the lists of the build under way built (`ViewCx::hold_rows`).
+    pub(crate) rows_asked: Arc<Mutex<BTreeMap<NodeKey, crate::held_rows::Ask>>>,
     pub(crate) far_starts_asked: Arc<Mutex<std::collections::BTreeSet<NodeKey>>>,
     laid: Laid,
     pictures: Pictures,
@@ -217,6 +220,8 @@ impl ViewCx {
             ends: Arc::default(),
             ends_asked: Arc::default(),
             places_asked: Arc::default(),
+            held_rows: Arc::default(),
+            rows_asked: Arc::default(),
             far_starts_asked: Arc::default(),
             laid: Laid::default(),
             pictures: Pictures::default(),
@@ -270,6 +275,7 @@ impl ViewCx {
             scroll: Arc::new(ui.scroll.clone()),
             scroll_requests: Arc::new(ui.scroll_requests.clone()),
             ends: Arc::new(ui.ends.clone()),
+            held_rows: Arc::clone(&ui.held_rows),
             focus: ui.focus.clone(),
             focus_visible: ui.focus_visible,
             menu_opener: ui.menu_opener().cloned(),
