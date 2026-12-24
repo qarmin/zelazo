@@ -165,6 +165,7 @@ mod task_focus;
 mod task_stream;
 mod text_area;
 mod text_ink;
+mod text_keys;
 mod text_menu;
 mod text_overflow;
 mod text_placement;

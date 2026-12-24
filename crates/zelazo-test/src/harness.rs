@@ -224,6 +224,7 @@ pub struct HarnessCore {
     pub(crate) key_presses: crate::key_up::KeyPresses,
     pub(crate) type_ahead: zelazo_behavior::TypeAhead,
     pub(crate) text_history: crate::undo::TextHistory,
+    pub(crate) column: Option<crate::area::Column>,
 }
 
 impl HarnessCore {
@@ -291,6 +292,7 @@ impl HarnessCore {
             key_presses: crate::key_up::KeyPresses::default(),
             type_ahead: zelazo_behavior::TypeAhead::default(),
             text_history: crate::undo::TextHistory::default(),
+            column: None,
         }
     }
 

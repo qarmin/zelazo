@@ -7,12 +7,13 @@ const PAGE_ROWS: usize = 20;
 const MOST_SELECTED: usize = 1_000_000;
 
 /// Whether the code editor takes this key. Keys it declines (Shift+Tab, Ctrl chords it has no meaning for) keep their
-/// usual job, such as moving focus. Ctrl+V is declined on purpose: the framework reads the clipboard and sends the
-/// text as `EditorInput::Text`, so what was pasted is in the message log.
+/// usual job, such as moving focus. Ctrl+V and Shift+Insert are declined on purpose: the framework reads the clipboard
+/// and sends the text as `EditorInput::Text`, so what was pasted is in the message log.
 pub fn handles_key(key: Key, modifiers: Modifiers) -> bool {
     match key {
         Key::Tab => !modifiers.shift,
-        Key::Escape | Key::F(_) | Key::ContextMenu | Key::Insert | Key::PrintScreen => false,
+        Key::Insert => modifiers == Modifiers::CTRL,
+        Key::Escape | Key::F(_) | Key::ContextMenu | Key::PrintScreen => false,
         // Alt and the logo key make it a shortcut of the window (a menu's letter), not text.
         Key::Char(_) if modifiers.is_command() => false,
         Key::Char('k') if modifiers.ctrl && modifiers.shift => true,
@@ -165,9 +166,10 @@ fn look(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
         | EditorInput::UnindentLines(_)
         | EditorInput::ToggleComment(_) => EditorOutcome::default(),
         EditorInput::Key(Key::Char('x'), modifiers) if modifiers.ctrl => apply_key(editor, Key::Char('c'), modifiers),
+        EditorInput::Key(Key::Delete, Modifiers::SHIFT) => apply_key(editor, Key::Insert, Modifiers::CTRL),
         EditorInput::Key(key, modifiers) => {
             let moves = !modifiers.alt && moves_caret(key);
-            let selects_or_copies = modifiers.ctrl && matches!(key, Key::Char('a' | 'c'));
+            let selects_or_copies = modifiers.ctrl && matches!(key, Key::Char('a' | 'c') | Key::Insert);
             if moves || selects_or_copies || key == Key::Escape {
                 apply_key(editor, key, modifiers)
             } else {
@@ -176,6 +178,10 @@ fn look(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
         }
         other => edit(editor, other),
     }
+}
+
+fn selected_text(editor: &Editor) -> Option<String> {
+    Some(editor.selected_text()).filter(|text| !text.is_empty())
 }
 
 /// Applies a key to the editor the way a code editor does.
@@ -200,13 +206,19 @@ pub fn apply_key(editor: &mut Editor, key: Key, modifiers: Modifiers) -> EditorO
         Key::PageDown => editor.move_caret(Motion::PageDown(PAGE_ROWS), extend),
         Key::Backspace if ctrl => editor.delete_word_back(),
         Key::Backspace => editor.backspace(),
+        Key::Delete if modifiers == Modifiers::SHIFT => {
+            copied = selected_text(editor);
+            editor.delete_selected();
+        }
+        Key::Delete if ctrl => editor.delete_word_forward(),
         Key::Delete => editor.delete_forward(),
         Key::Enter => editor.insert_line_break(),
         Key::Space => editor.insert(" "),
         Key::Char('k') if ctrl && extend => editor.delete_lines(),
         Key::Char('a') if ctrl => editor.select_all(),
+        Key::Insert if ctrl => copied = selected_text(editor),
         Key::Char('c' | 'x') if ctrl => {
-            copied = Some(editor.selected_text()).filter(|text| !text.is_empty());
+            copied = selected_text(editor);
             if key == Key::Char('x') {
                 editor.delete_selected();
             }
@@ -325,6 +337,32 @@ mod tests {
         assert_eq!(editor.selected_text(), "on");
         apply_key(&mut editor, Key::Char('a'), Modifiers::CTRL);
         assert_eq!(editor.selected_text(), "one two");
+    }
+
+    #[test]
+    fn insert_and_delete_are_the_clipboard_with_ctrl_and_shift_and_ctrl_delete_takes_a_word() {
+        let mut editor = Editor::new("one two three");
+        apply_key(&mut editor, Key::End, Modifiers::SHIFT);
+        assert!(handles_key(Key::Insert, Modifiers::CTRL));
+        assert!(!handles_key(Key::Insert, Modifiers::SHIFT), "paste arrives as text");
+        let copied = apply_key(&mut editor, Key::Insert, Modifiers::CTRL);
+        assert_eq!(
+            (copied.copied.as_deref(), copied.changed),
+            (Some("one two three"), false)
+        );
+        let looked = apply_read_only_input(&mut editor, EditorInput::Key(Key::Delete, Modifiers::SHIFT));
+        assert_eq!(
+            (looked.copied.as_deref(), looked.changed),
+            (Some("one two three"), false)
+        );
+        let cut = apply_key(&mut editor, Key::Delete, Modifiers::SHIFT);
+        assert_eq!((cut.copied.as_deref(), cut.changed), (Some("one two three"), true));
+        let nothing = apply_key(&mut editor, Key::Delete, Modifiers::SHIFT);
+        assert_eq!((nothing.copied, nothing.changed), (None, false));
+
+        let mut editor = Editor::new("one two three");
+        apply_key(&mut editor, Key::Delete, Modifiers::CTRL);
+        assert_eq!(editor.text(), "two three");
     }
 
     #[test]

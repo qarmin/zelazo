@@ -3,12 +3,8 @@ use zelazo_behavior::{Direction, TextField, next_focus};
 use zelazo_ir::{Display, EventKind, Layer, Node, NodeKey, Role, Value};
 
 use crate::{
-    HarnessError,
-    cause::Reason,
-    harness::HarnessCore,
-    list_keys::list_role,
-    selector::Selector,
-    undo::{EditKind, Snapshot},
+    HarnessError, cause::Reason, clipboard::ClipboardKey, harness::HarnessCore, list_keys::list_role,
+    primary::is_secret, selector::Selector, undo::EditKind,
 };
 
 /// What a key press did, so a test can assert on it instead of guessing.
@@ -80,7 +76,10 @@ impl HarnessCore {
             self.dispatch(key, &EventData::Text(text.to_owned()))?;
             return Ok(());
         }
-        self.edit_text(key, EditKind::Other, |field| field.insert(text))?;
+        // An input method and an on-screen keyboard give letters one by one too.
+        let one_letter = text.chars().nth(1).is_none();
+        let kind = if one_letter { EditKind::Typing } else { EditKind::Other };
+        self.edit_text(key, kind, |field| field.insert(text))?;
         Ok(())
     }
 
@@ -92,10 +91,18 @@ impl HarnessCore {
         kind: EditKind,
         change: impl FnOnce(&mut TextField) -> bool,
     ) -> Result<bool, HarnessError> {
-        let Some((Value::Text(value), read_only, max_chars, role)) = self.runtime.node().find(key).and_then(|node| {
-            let state = &node.state;
-            Some((state.value.clone()?, state.read_only, node.max_chars, node.role))
-        }) else {
+        let Some((Value::Text(value), read_only, secret, max_chars, role)) =
+            self.runtime.node().find(key).and_then(|node| {
+                let state = &node.state;
+                Some((
+                    state.value.clone()?,
+                    state.read_only,
+                    is_secret(node),
+                    node.max_chars,
+                    node.role,
+                ))
+            })
+        else {
             return Err(HarnessError::NotATextField(key.clone()));
         };
         let mut field = match self.runtime.ui().text.get(key).copied() {
@@ -114,9 +121,8 @@ impl HarnessCore {
             // Moving the caret and selecting are fine in a read-only field; a change to the text is undone.
             field = before;
             changed = false;
-        } else if changed {
-            let (before, after) = (Snapshot::of(&before), Snapshot::of(&field));
-            self.text_history.record(key, before, after, kind);
+        } else if changed && !secret {
+            self.text_history.record(key, &before, &field, kind);
         }
         self.runtime.ui_mut().set_caret(key, field.caret(), field.anchor());
         self.dirty.add(Reason::Keyboard);
@@ -156,8 +162,8 @@ impl HarnessCore {
             return Ok(KeyOutcome::Message(message));
         }
         self.key_presses.press(key, focus);
-        if let (Key::Char(letter @ ('c' | 'x' | 'v')), true, false) = (key, modifiers.ctrl, modifiers.shift) {
-            return self.clipboard_key(letter);
+        if let Some(action) = ClipboardKey::of(key, modifiers) {
+            return self.clipboard_key(action);
         }
         let outcome = self.unhandled_key(key, modifiers)?;
         if matches!(outcome, KeyOutcome::CaretMoved) {
@@ -174,9 +180,7 @@ impl HarnessCore {
             Key::F(10) if modifiers.shift => self.menu_key(),
             Key::Tab => self.tab(modifiers.shift),
             Key::Enter | Key::Space => self.activate_focused(key),
-            Key::Up | Key::Down if self.focused_role() == Some(Role::TextArea) => {
-                self.move_line(key == Key::Down, modifiers)
-            }
+            _ if let Some(step) = self.area_step(key, modifiers) => self.move_in_area(step, modifiers.shift),
             _ if let Some(listed) = listed => self.move_in_list(listed),
             Key::Char(letter) if let Some(typed) = self.typed_role(modifiers) => self.type_in_list(letter, typed),
             Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) => Ok(KeyOutcome::Ignored),
@@ -365,6 +369,7 @@ impl HarnessCore {
         let Some((focus, true)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
+        self.column = None;
         let (extend, word) = (modifiers.shift, modifiers.ctrl);
         match key {
             Key::Char('z' | 'Z') if word => return self.undo_key(&focus, extend),
@@ -374,6 +379,8 @@ impl HarnessCore {
         let kind = match key {
             Key::Char(_) if modifiers.is_command() => return Ok(KeyOutcome::Ignored),
             Key::Char(_) if !word => EditKind::Typing,
+            Key::Backspace if !word => EditKind::Backspace,
+            Key::Delete if !word => EditKind::Delete,
             _ => EditKind::Other,
         };
         let changed = self.edit_text(&focus, kind, |field| match key {

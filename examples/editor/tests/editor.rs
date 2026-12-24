@@ -58,7 +58,7 @@ fn ctrl_x_and_ctrl_v_move_text_through_the_clipboard_and_a_replay_pastes_the_sam
     assert_eq!(h.app().editor.text(), "alpha ");
     h.press_key(Key::Home, Modifiers::NONE).unwrap();
     h.press_key(Key::Char('v'), Modifiers::CTRL).unwrap();
-    h.press_key(Key::Char('v'), Modifiers::CTRL).unwrap();
+    h.press_key(Key::Insert, Modifiers::SHIFT).unwrap();
     assert_eq!(h.app().editor.text(), "betabetaalpha ");
     let replayed = zelazo_app::Runtime::replay(Notes::default(), h.runtime().log());
     assert_eq!(

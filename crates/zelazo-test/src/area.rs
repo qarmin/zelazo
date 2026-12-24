@@ -1,10 +1,33 @@
 //! Text areas: the caret moves by the lines the text is wrapped into, as the area paints them.
-use zelazo_app::{AnyMsg, Modifiers};
+use zelazo_app::{AnyMsg, Key, Modifiers};
 use zelazo_behavior::{byte_to_char, char_to_byte};
 use zelazo_ir::{Node, NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
 
 use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer};
+
+/// Where a key takes the caret of a text area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AreaStep {
+    Line { down: bool },
+    Page { down: bool },
+    LineStart,
+    LineEnd,
+}
+
+/// Where the caret that went up or down wants to be on every line, as long as nothing else moved it.
+#[derive(Debug)]
+pub(crate) struct Column {
+    key: NodeKey,
+    caret: usize,
+    x: f32,
+}
+
+impl Column {
+    fn is_at(&self, key: &NodeKey, caret: usize) -> bool {
+        self.key == *key && self.caret == caret
+    }
+}
 
 /// The value of a text area and where each caret place stands in the window.
 pub(crate) struct Wrapped {
@@ -134,9 +157,25 @@ impl HarnessCore {
         })
     }
 
-    /// Up or Down in a focused text area: the caret goes to the nearest place of the line above or below, to the
-    /// start or the end from the first or the last line; Shift selects.
-    pub(crate) fn move_line(&mut self, down: bool, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+    /// What `key` means in the focused text area; `None` for any other node and key.
+    pub(crate) fn area_step(&self, key: Key, modifiers: Modifiers) -> Option<AreaStep> {
+        if self.focused_role() != Some(Role::TextArea) {
+            return None;
+        }
+        match key {
+            Key::Up => Some(AreaStep::Line { down: false }),
+            Key::Down => Some(AreaStep::Line { down: true }),
+            Key::PageUp => Some(AreaStep::Page { down: false }),
+            Key::PageDown => Some(AreaStep::Page { down: true }),
+            Key::Home if !modifiers.ctrl => Some(AreaStep::LineStart),
+            Key::End if !modifiers.ctrl => Some(AreaStep::LineEnd),
+            _ => None,
+        }
+    }
+
+    /// Moves the caret of the focused text area by the lines it shows. Going up or down it keeps its column across
+    /// shorter lines; from the first line up it goes to the start, from the last one down to the end.
+    pub(crate) fn move_in_area(&mut self, step: AreaStep, extend: bool) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let Some((focus, true)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
@@ -150,25 +189,48 @@ impl HarnessCore {
             .text
             .get(&focus)
             .map_or((end, end), |cursor| (cursor.caret, cursor.anchor));
-        let (x, line) = wrapped
-            .places
-            .get(byte_to_char(&wrapped.value, caret))
-            .copied()
-            .unwrap_or((0.0, 0));
-        let target = match (down, line.checked_sub(1)) {
-            (true, _) if line < wrapped.last_line() => wrapped
-                .nearest_on(line + 1, x)
-                .map(|index| char_to_byte(&wrapped.value, index)),
-            (true, _) => Some(end),
-            (false, Some(above)) => wrapped
-                .nearest_on(above, x)
-                .map(|index| char_to_byte(&wrapped.value, index)),
-            (false, None) => Some(0),
+        let place = wrapped.places.get(byte_to_char(&wrapped.value, caret)).copied();
+        let (x, line) = place.unwrap_or((0.0, 0));
+        let column = self.column.take();
+        let x = column.map_or(x, |column| if column.is_at(&focus, caret) { column.x } else { x });
+        let last = wrapped.last_line();
+        let on_line = |line: u32| wrapped.nearest_on(line, x).map(|at| char_to_byte(&wrapped.value, at));
+        let vertical = |down: bool, lines: u32| match down {
+            true if line == last => Some(end),
+            true => on_line(line.saturating_add(lines).min(last)),
+            false if line == 0 => Some(0),
+            false => on_line(line.saturating_sub(lines)),
+        };
+        let edge = |at: Option<usize>| at.map(|at| char_to_byte(&wrapped.value, at));
+        let column_ends = match step {
+            AreaStep::Line { down } | AreaStep::Page { down } => line == if down { last } else { 0 },
+            AreaStep::LineStart | AreaStep::LineEnd => true,
+        };
+        let target = match step {
+            AreaStep::Line { down } => vertical(down, 1),
+            AreaStep::Page { down } => vertical(down, self.lines_of_a_page(&focus, wrapped.line_height)?),
+            AreaStep::LineStart => edge(wrapped.places.iter().position(|place| place.1 == line)),
+            AreaStep::LineEnd => edge(wrapped.places.iter().rposition(|place| place.1 == line)),
         };
         let caret = target.unwrap_or(caret);
-        let anchor = if modifiers.shift { anchor } else { caret };
+        if !column_ends {
+            self.column = Some(Column {
+                key: focus.clone(),
+                caret,
+                x,
+            });
+        }
+        let anchor = if extend { anchor } else { caret };
         self.runtime.ui_mut().set_caret(&focus, caret, anchor);
         self.dirty.add(Reason::Keyboard);
         Ok(KeyOutcome::CaretMoved)
+    }
+
+    /// The whole lines the box of a text area has room for, less one that stays in sight.
+    fn lines_of_a_page(&mut self, key: &NodeKey, line_height: f32) -> Result<u32, HarnessError> {
+        let padding = self.runtime.node().find(key).map_or_default(|area| area.layout.padding);
+        let height = self.layout()?.get(key).map_or(0.0, |placed| placed.rect.height);
+        let lines = ((height - padding.top - padding.bottom) / line_height).floor();
+        Ok((lines as u32).saturating_sub(1).max(1))
     }
 }
