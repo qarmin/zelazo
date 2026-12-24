@@ -4,10 +4,9 @@
 use std::sync::Arc;
 
 use parley::{Alignment, AlignmentOptions, BaseDirection};
-use zelazo_ir::TextOverflow;
 use zelazo_theme::Typography;
 
-use super::{TextEngine, first_line};
+use super::TextEngine;
 use crate::{
     shaped::{ShapedText, collect},
     style::StyleKey,
@@ -27,31 +26,5 @@ impl TextEngine {
         let shaped = Arc::new(collect(&layout));
         self.rtl.insert(key, text, Arc::clone(&shaped));
         shaped
-    }
-
-    /// What a text node shows right to left in a box `room` wide, as `shape_placed` does left to right.
-    pub(super) fn shape_rtl_placed(
-        &mut self,
-        text: &str,
-        typography: &Typography,
-        room: f32,
-        overflow: TextOverflow,
-    ) -> Arc<ShapedText> {
-        match overflow {
-            TextOverflow::Wrap => self.shape_rtl(text, typography, Some(room)),
-            TextOverflow::Clip | TextOverflow::Visible => self.shape_rtl(first_line(text), typography, None),
-            TextOverflow::Ellipsis => {
-                let shown = self.elide(text, typography, room);
-                self.shape_rtl(&shown, typography, None)
-            }
-            TextOverflow::EllipsisAfter(lines) => {
-                let shown = self.elide_lines(text, typography, Some(room), lines);
-                self.shape_rtl(&shown, typography, Some(room))
-            }
-            TextOverflow::EllipsisMiddle => {
-                let shown = self.elide_middle(text, typography, room);
-                self.shape_rtl(&shown, typography, None)
-            }
-        }
     }
 }

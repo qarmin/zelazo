@@ -312,24 +312,33 @@ impl TextEngine {
             TextAdvances::Fractional => wrap,
             TextAdvances::Pixel => wrap + SNAPPED_ROOM,
         };
-        let shaped = match placement.overflow {
-            _ if rtl => self.shape_rtl_placed(text, typography, room, placement.overflow),
-            TextOverflow::Wrap => self.shape(text, typography, Some(room)),
-            TextOverflow::Clip | TextOverflow::Visible => self.shape(first_line(text), typography, None),
-            TextOverflow::Ellipsis => {
-                let shown = self.elide(text, typography, room);
-                self.shape(&shown, typography, None)
-            }
-            TextOverflow::EllipsisAfter(lines) => {
-                let shown = self.elide_lines(text, typography, Some(room), lines);
-                self.shape(&shown, typography, Some(room))
-            }
-            TextOverflow::EllipsisMiddle => {
-                let shown = self.elide_middle(text, typography, room);
-                self.shape(&shown, typography, None)
-            }
+        let cut = self.cut(text, typography, room, placement.overflow);
+        // Only one that is aligned is looked for above: most lines are whole and are kept as they were shaped.
+        if !aligned
+            && cut.is_some()
+            && let Some(found) = self.placed.get(&key, text)
+        {
+            return found;
+        }
+        let one_line = !matches!(placement.overflow, TextOverflow::Wrap | TextOverflow::EllipsisAfter(_));
+        let shown = match &cut {
+            Some(shown) => shown,
+            None if one_line => first_line(text),
+            None => text,
         };
+        let room = (!one_line).then_some(room);
+        let mut shaped = if rtl {
+            self.shape_rtl(shown, typography, room)
+        } else {
+            self.shape(shown, typography, room)
+        };
+        if let Some(shown) = &cut {
+            shaped = Arc::new(shaped.cut_from(text, shown));
+        }
         if !aligned {
+            if cut.is_some() {
+                self.placed.insert(key, text, Arc::clone(&shaped));
+            }
             return shaped;
         }
         // Right to left, a line starts at the right edge.
@@ -477,6 +486,8 @@ impl TextEngine {
 
 #[path = "engine_elide.rs"]
 mod elide;
+#[path = "hidden.rs"]
+mod hidden;
 #[path = "engine_paragraphs.rs"]
 mod paragraphs;
 #[path = "engine_quick.rs"]

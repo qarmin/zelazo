@@ -29,7 +29,6 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 - Found by reading the code before the merge of the first large branch, each small:
   - `floating_windows`: a press on a control inside a lower window does not raise it; the grip of a window cut by its area has a dead part.
   - `resizable`: a resize of the height alone may forget a wanted width larger than the room.
-  - The underline of an access key can land on the ellipsis of a shortened label (`crates/zelazo-text/src/decoration.rs`); `W-RENDER-002` is not told for a text made only of glyphs that cannot be drawn (`crates/zelazo-text/src/ink.rs`).
   - Protocol: `window` with `close` or `ask_close` closes the main window also when the request names another one (`crates/zelazo-shell/src/session/window_method.rs`).
 
 ## Needs of applications (found porting a file manager)

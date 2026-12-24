@@ -109,6 +109,7 @@ impl Joined {
             height: height as f32,
             lines: self.lines,
             runs: self.runs,
+            hidden: 0..0,
             glyph_ink: match self.ink {
                 Ink::Known(ink) => GlyphInk::known(ink),
                 Ink::ToMeasure => GlyphInk::default(),

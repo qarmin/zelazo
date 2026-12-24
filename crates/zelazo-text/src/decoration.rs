@@ -73,7 +73,7 @@ pub fn decoration_bars(shaped: &ShapedText, (x, y): (f32, f32), decoration: Text
 /// next glyph's, or to the end of the line.
 fn character_span(shaped: &ShapedText, index: usize, at: u32) -> Option<(f32, f32)> {
     let line = shaped.lines.get(index)?;
-    if !line.text.contains(&usize::try_from(at).ok()?) {
+    if !line.text.contains(&usize::try_from(at).ok()?) || shaped.hidden.contains(&at) {
         return None;
     }
     let glyphs = || {

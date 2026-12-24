@@ -259,6 +259,7 @@ pub(crate) fn collect_pixel(
         height: layout.height(),
         lines,
         runs,
+        hidden: 0..0,
         glyph_ink: crate::shaped::GlyphInk::default(),
     }
 }

@@ -240,6 +240,7 @@ fn shape(face: &Face, shaped: &[Glyph], text: &str) -> Option<(ShapedText, Conte
             line: 0,
             glyphs,
         }],
+        hidden: 0..0,
         glyph_ink: crate::shaped::GlyphInk::default(),
     };
     Some((shaped, widths))

@@ -1,4 +1,6 @@
-use zelazo_ir::{TextAlign, TextDecoration, TextOverflow, TextPlacement};
+use std::num::NonZeroU8;
+
+use zelazo_ir::{TextAlign, TextDecoration, TextOverflow, TextPlacement, WritingDirection};
 use zelazo_text::{DecorationLine, TextEngine, decoration_bars};
 use zelazo_theme::{FontFamily, TextAdvances, Typography};
 
@@ -152,5 +154,41 @@ fn one_underlined_character_has_a_bar_under_its_glyph_only() {
     );
     for (text, at) in [("", 0), ("a", 1), ("a", 9000)] {
         assert_eq!(bar(&mut engine, text, at, 100.0, clip), None, "{text:?} {at}");
+    }
+}
+
+#[test]
+fn a_letter_an_ellipsis_stands_for_is_not_underlined_and_one_behind_it_is() {
+    let mut engine = TextEngine::new();
+    let typography = noto(TextAdvances::Fractional);
+    let text = "Save the document as";
+    for (overflow, direction) in [
+        (TextOverflow::Ellipsis, None),
+        (TextOverflow::Ellipsis, Some(WritingDirection::Rtl)),
+        (TextOverflow::EllipsisMiddle, None),
+        (TextOverflow::EllipsisAfter(NonZeroU8::MIN), None),
+    ] {
+        let placement = TextPlacement {
+            overflow,
+            direction,
+            ..TextPlacement::default()
+        };
+        let shaped = engine.shape_placed(text, &typography, (100.0, 40.0, None), placement);
+        let glyph = |at: usize| {
+            let mut glyphs = shaped.runs.iter().flat_map(|run| &run.glyphs);
+            glyphs.find(|glyph| glyph.text as usize == at).map(|glyph| glyph.x)
+        };
+        let hidden = shaped.hidden.start as usize..shaped.hidden.end as usize;
+        assert!(hidden.len() > 3, "{overflow:?}: {hidden:?}");
+        for at in 0..text.len() {
+            let bars = decoration_bars(&shaped, (0.0, 0.0), TextDecoration::under_character(at));
+            if hidden.contains(&at) {
+                assert!(bars.is_empty(), "{overflow:?}, {at}: {bars:?}");
+            } else {
+                let left = glyph(at).expect("a glyph of its own").round();
+                assert_eq!(bars.first().map(|bar| bar.x), Some(left), "{overflow:?}, {at}");
+            }
+        }
+        assert_eq!(hidden.end < text.len(), overflow == TextOverflow::EllipsisMiddle);
     }
 }

@@ -3,6 +3,7 @@
 
 use std::{num::NonZeroU8, sync::Arc};
 
+use zelazo_ir::TextOverflow;
 use zelazo_theme::Typography;
 
 use super::{ELLIPSIS, TextEngine, first_line};
@@ -12,6 +13,23 @@ use crate::style::StyleKey;
 const MIDDLE_SLOT: u16 = u16::MAX;
 
 impl TextEngine {
+    /// What `text` is shortened to in a box `room` wide; `None` for one that is shown whole or cut by whoever paints it.
+    pub(super) fn cut(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        room: f32,
+        overflow: TextOverflow,
+    ) -> Option<Arc<str>> {
+        let shown = match overflow {
+            TextOverflow::Wrap | TextOverflow::Clip | TextOverflow::Visible => return None,
+            TextOverflow::Ellipsis => self.elide(text, typography, room),
+            TextOverflow::EllipsisAfter(lines) => self.elide_lines(text, typography, Some(room), lines),
+            TextOverflow::EllipsisMiddle => self.elide_middle(text, typography, room),
+        };
+        (*shown != *text).then_some(shown)
+    }
+
     /// The first line of `text`, shortened until it and an ellipsis fit in `width`; the line itself when it fits.
     pub fn elide(&mut self, text: &str, typography: &Typography, width: f32) -> Arc<str> {
         let key = (StyleKey::of(typography), width.to_bits(), 0);
