@@ -40,13 +40,18 @@ impl TableColumn {
         self
     }
 
-    pub(crate) fn parts(&self) -> f32 {
-        if self.grow.is_finite() { self.grow.max(0.0) } else { 0.0 }
+    /// In `f64`, where neither the sum of the parts nor what one of them gets runs out of numbers.
+    pub(crate) fn parts(&self) -> f64 {
+        if self.grow.is_finite() {
+            f64::from(self.grow.max(0.0))
+        } else {
+            0.0
+        }
     }
 
     /// Its width where each part of what is left is `per_part` wide, whole so that its edge is sharp.
-    pub(crate) fn shown_width(&self, per_part: f32) -> f32 {
-        let more = self.parts() * per_part;
+    pub(crate) fn shown_width(&self, per_part: f64) -> f32 {
+        let more = (self.parts() * per_part) as f32;
         if more > 0.0 {
             (self.width + more).floor().max(self.width)
         } else {
@@ -76,7 +81,7 @@ pub enum TableInput {
     /// A column separator was dragged; `width` is already at least [`MIN_COLUMN_WIDTH`]. `per_part` is what each part
     /// of a column that [grows](TableColumn::grows) got in the last frame: [`TableState`] gives the columns before
     /// this one the width they were shown with, and they grow no more.
-    Resize { column: usize, width: f32, per_part: f32 },
+    Resize { column: usize, width: f32, per_part: f64 },
     /// The header of a table with [`crate::Table::reorderable`] is dragged and its column belongs at the place `to`
     /// among those shown, often the one it has.
     MoveColumn { column: usize, to: usize },
@@ -166,7 +171,7 @@ impl TableState {
     }
 
     /// The columns shown up to `column` keep the width they have where a part is `per_part` wide.
-    fn settle_widths(&mut self, column: usize, per_part: f32) {
+    fn settle_widths(&mut self, column: usize, per_part: f64) {
         let Some(place) = self.order.iter().position(|&shown| shown == column) else {
             return;
         };

@@ -135,6 +135,8 @@ struct SelectedRow {
     has_children: bool,
     expanded: bool,
     parent: Option<usize>,
+    /// The row below is its child; the children of an expanded row may still be on their way.
+    has_child_below: bool,
 }
 
 impl TreeKeys {
@@ -148,8 +150,10 @@ impl TreeKeys {
             } else {
                 rows.get(..index)?.iter().rposition(|above| above.depth < row.depth)
             };
+            let below = rows.get(index + 1);
             Some(SelectedRow {
                 index,
+                has_child_below: below.is_some_and(|below| below.depth > row.depth),
                 has_children: row.has_children,
                 expanded: row.expanded,
                 parent,
@@ -177,7 +181,7 @@ impl TreeKeys {
             Key::Home => TreeInput::Select(0),
             Key::End => TreeInput::Select(last),
             Key::Right if row.has_children && !row.expanded => TreeInput::Toggle(current),
-            Key::Right if row.expanded => TreeInput::Select((current + 1).min(last)),
+            Key::Right if row.expanded && row.has_child_below => TreeInput::Select(current + 1),
             Key::Left if row.expanded => TreeInput::Toggle(current),
             Key::Left => TreeInput::Select(row.parent?),
             Key::Space if row.has_children => TreeInput::Toggle(current),
@@ -290,6 +294,14 @@ mod tests {
         );
         assert_eq!(tree_key(Key::Down, &closed, None, 5), Some(TreeInput::Select(0)));
         assert_eq!(tree_key(Key::Enter, &closed, Some(1), 5), Some(TreeInput::Activate(1)));
+    }
+
+    #[test]
+    fn right_on_a_row_whose_children_are_not_there_yet_does_not_go_to_the_next_one() {
+        let mut waiting = rows(&[]);
+        waiting[0].expanded = true;
+        assert_eq!(tree_key(Key::Right, &waiting, Some(0), 5), None);
+        assert_eq!(tree_key(Key::Left, &waiting, Some(0), 5), Some(TreeInput::Toggle(0)));
     }
 
     #[test]

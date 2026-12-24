@@ -51,13 +51,13 @@ impl<'a> Table<'a> {
 
     /// What a column gets for each of its parts of the width that is left; the width of the table is read only when a
     /// column grows, since the view is built again with it.
-    pub(super) fn per_part(&self) -> f32 {
-        let parts: f32 = self.columns_shown().map(|(_, column)| column.parts()).sum();
+    pub(super) fn per_part(&self) -> f64 {
+        let parts: f64 = self.columns_shown().map(|(_, column)| column.parts()).sum();
         if parts <= 0.0 {
             return 0.0;
         }
         let taken: f32 = self.columns_shown().map(|(_, column)| column.width).sum();
         let body = self.cx.viewport(body_key(&self.key).as_str());
-        body.map_or(0.0, |body| (body.width - taken).max(0.0) / parts)
+        body.map_or(0.0, |body| f64::from((body.width - taken).max(0.0)) / parts)
     }
 }
