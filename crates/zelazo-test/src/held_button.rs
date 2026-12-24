@@ -159,6 +159,7 @@ impl HarnessCore {
             height,
             modifiers,
             held: self.held_modifiers,
+            clicks: 1,
             grip: self.press_grip,
             ..DragMove::default()
         })

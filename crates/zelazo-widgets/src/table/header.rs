@@ -6,7 +6,7 @@ use zelazo_ir::{
     tokens::color,
 };
 
-use super::{GRIP, Place, Table, body_key};
+use super::{GRIP, Place, Table, body_key, fit::Fitted};
 use crate::{
     direction::sides,
     grip::follow,
@@ -21,50 +21,13 @@ impl Table<'_> {
     pub(super) fn header<Msg: 'static>(
         &self,
         scroll_x: f32,
+        fitted: Option<Fitted>,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Element<Msg> {
         let shown = self.shown();
         let mut cells = Vec::with_capacity(shown.len() * 2);
         for (at, &Place { index, column, start }) in shown.iter().enumerate() {
-            let order = self.sort.and_then(|(sorted, order)| (sorted == index).then_some(order));
-            let mut head = self
-                .cell_box(
-                    NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key)),
-                    start,
-                    column.width,
-                    self.rows.header,
-                )
-                .role(Role::ColumnHeader)
-                .named(column.title.clone())
-                .state(State {
-                    selected: order.is_some(),
-                    ..State::default()
-                })
-                .child(Element::text(
-                    NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key)),
-                    column.title.clone(),
-                ));
-            if let Some(order) = order {
-                let gap = self.cx.space(Space::Xs);
-                let (left, right) = sides(self.cx, gap, 0.0);
-                let (chevron, description) = match order {
-                    SortOrder::Ascending => (Glyph::ChevronUp, "Sorted ascending"),
-                    SortOrder::Descending => (Glyph::ChevronDown, "Sorted descending"),
-                };
-                let mark_key = format!("{}-sort-{}", self.key, column.key);
-                head = head.map_node(|node| node.described(description)).child(
-                    Element::container(mark_key.as_str())
-                        .child(glyph(&format!("{mark_key}-mark"), chevron, SORT_GLYPH))
-                        .layout(LayoutStyle {
-                            margin: Edges {
-                                left,
-                                right,
-                                ..Edges::default()
-                            },
-                            ..LayoutStyle::default()
-                        }),
-                );
-            }
+            let mut head = self.title_cell(index, column, start);
             if self.reorderable && !self.disabled {
                 head = movable(head, &shown, at, self.cx.direction(), on_input);
             }
@@ -74,8 +37,31 @@ impl Table<'_> {
         for &Place { index, column, start } in shown.iter().take(grips) {
             let (on_input, width) = (Arc::clone(on_input), column.width);
             let direction = self.cx.direction();
+            let fitted = fitted
+                .filter(|fitted| fitted.column == index)
+                .map(|fitted| fitted.width);
+            let resize = move |data: &EventData| {
+                let width = match data {
+                    EventData::DoublePress => fitted.unwrap_or(width),
+                    // The second press of a hand that trembles is still a double click and no drag.
+                    EventData::Drag(drag) if drag.clicks == 2 => fitted.unwrap_or(width),
+                    EventData::Drag(drag) => {
+                        width
+                            + match direction {
+                                WritingDirection::Ltr => follow(drag.dx, drag.x, GRIP),
+                                WritingDirection::Rtl => -follow(drag.dx, drag.x, GRIP),
+                            }
+                    }
+                    _ => return None,
+                };
+                Some(on_input(TableInput::Resize {
+                    column: index,
+                    width: width.max(MIN_COLUMN_WIDTH),
+                }))
+            };
+            let resize: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(resize);
             cells.push(
-                Element::container(NodeKey::formatted(format_args!("{}-resize-{}", self.key, column.key)))
+                Element::container(self.grip_key(column))
                     .layout(self.placed(start + width - GRIP / 2.0, GRIP, self.rows.header))
                     .cursor(Cursor::ColResize)
                     .keeps_focus()
@@ -90,16 +76,8 @@ impl Table<'_> {
                             })
                             .style(colored(Some(color::BORDER), None)),
                     )
-                    .on_drag(move |drag| {
-                        let wider = match direction {
-                            WritingDirection::Ltr => follow(drag.dx, drag.x, GRIP),
-                            WritingDirection::Rtl => -follow(drag.dx, drag.x, GRIP),
-                        };
-                        on_input(TableInput::Resize {
-                            column: index,
-                            width: (width + wider).max(MIN_COLUMN_WIDTH),
-                        })
-                    }),
+                    .on_event(Handler::Map(Arc::clone(&resize)), EventKind::DoublePress)
+                    .on_event(Handler::Map(resize), EventKind::Drag),
             );
         }
         let scrolled = self.content_width_from_right().map_or(scroll_x, |content| {
@@ -122,6 +100,46 @@ impl Table<'_> {
             })
             .style(colored(Some(color::SURFACE_VARIANT), None))
             .child(strip)
+    }
+
+    pub(super) fn grip_key(&self, column: &TableColumn) -> NodeKey {
+        NodeKey::formatted(format_args!("{}-resize-{}", self.key, column.key))
+    }
+
+    pub(super) fn title_cell<Msg: 'static>(&self, index: usize, column: &TableColumn, start: f32) -> Element<Msg> {
+        let order = self.sort.and_then(|(sorted, order)| (sorted == index).then_some(order));
+        let key = NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key));
+        let title_key = NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key));
+        let head = self
+            .cell_box(key, start, column.width, self.rows.header)
+            .role(Role::ColumnHeader)
+            .named(column.title.clone())
+            .state(State {
+                selected: order.is_some(),
+                ..State::default()
+            })
+            .child(Element::text(title_key, column.title.clone()));
+        let Some(order) = order else {
+            return head;
+        };
+        let (left, right) = sides(self.cx, self.cx.space(Space::Xs), 0.0);
+        let (chevron, description) = match order {
+            SortOrder::Ascending => (Glyph::ChevronUp, "Sorted ascending"),
+            SortOrder::Descending => (Glyph::ChevronDown, "Sorted descending"),
+        };
+        let mark_key = format!("{}-sort-{}", self.key, column.key);
+        head.map_node(|node| node.described(description)).child(
+            Element::container(mark_key.as_str())
+                .child(glyph(&format!("{mark_key}-mark"), chevron, SORT_GLYPH))
+                .layout(LayoutStyle {
+                    margin: Edges {
+                        left,
+                        right,
+                        ..Edges::default()
+                    },
+                    ..LayoutStyle::default()
+                }),
+        )
     }
 }
 

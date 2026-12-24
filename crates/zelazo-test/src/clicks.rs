@@ -215,6 +215,7 @@ impl HarnessCore {
             held: self.held_modifiers,
             started: !self.dragged,
             button: PointerButton::Primary,
+            clicks: self.press_clicks,
             grip: self.press_grip,
         };
         self.dragged = true;

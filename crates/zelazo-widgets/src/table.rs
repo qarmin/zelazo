@@ -14,6 +14,7 @@ use crate::{
     table_state::{CellAt, SortOrder, TableColumn, TableInput},
 };
 
+mod fit;
 mod header;
 mod input;
 
@@ -23,7 +24,8 @@ const OVERSCAN: usize = 2;
 
 /// A table of text cells over any number of rows: only the visible rows exist as nodes, the header stays put while
 /// the rows scroll and follows them sideways. The table keeps no state: widths, sort and selection come from the
-/// application (see [`crate::TableState`]) and everything the user does arrives as one [`TableInput`].
+/// application (see [`crate::TableState`]) and everything the user does arrives as one [`TableInput`]. The edge of a
+/// column is dragged to resize it, and a double click there makes it as wide as its title and its cells in sight.
 pub struct Table<'a> {
     cx: &'a ViewCx,
     key: String,
@@ -41,6 +43,8 @@ pub struct Table<'a> {
     order: Option<&'a [usize]>,
     reorderable: bool,
     hears_letters: bool,
+    /// The rows are the application's own, so nothing tells what of them belongs to a column.
+    whole_rows: bool,
 }
 
 /// A column where it is shown.
@@ -98,6 +102,7 @@ pub fn table<'a>(
         order: None,
         reorderable: false,
         hears_letters: false,
+        whole_rows: false,
     }
 }
 
@@ -272,12 +277,14 @@ impl<'a> Table<'a> {
     /// index and gives the element that fills the row (its box, `table_row` high and as wide as the columns' sum,
     /// is the table's: it carries the selection and hover colors and the `Row` role). The header still follows the
     /// columns' widths; the row's own layout decides where its parts sit (`ViewCx::row_direction` turns it round in a
-    /// right-to-left area with the header), and only the visible rows are built.
+    /// right-to-left area with the header), and only the visible rows are built. A double click on the edge of a column
+    /// does not fit it here, since the table does not know which part of a row is in it.
     pub fn build_rows<Msg: 'static>(
-        self,
+        mut self,
         row: impl Fn(usize) -> Element<Msg>,
         on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
+        self.whole_rows = true;
         self.build_with(|_, index| vec![row(index)], on_input)
     }
 
@@ -290,7 +297,8 @@ impl<'a> Table<'a> {
         let body = body_key(&self.key);
         self.cx.scrolls_with_text(body.as_str());
         let scroll = self.cx.scroll(body.as_str());
-        let header = self.header(scroll.x as f32, &on_input);
+        let fitted = self.fitted(&cells, scroll.y);
+        let header = self.header(scroll.x as f32, fitted, &on_input);
         let body = self.body(&cells, self.touched_row(scroll.y));
         let layout = LayoutStyle {
             direction: FlexDirection::Column,

@@ -124,6 +124,9 @@ pub struct DragMove {
     pub held: Modifiers,
     /// The first step of this drag: where the pointer went down is a step back by `dx` and `dy`.
     pub started: bool,
+    /// How many presses in a row began the drag, as in `PointerPress`: 2 when the button stayed down after a double
+    /// click.
+    pub clicks: u8,
     /// How far from the middle of the node's part marked with `Element::grip` the button went down, when it was on it:
     /// the part belongs that far back from `x` and `y`.
     pub grip: Option<(f32, f32)>,

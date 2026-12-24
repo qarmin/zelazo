@@ -269,6 +269,7 @@ impl HarnessCore {
         self.late_focus = None;
         self.carry_cancel();
         self.press_modifiers = modifiers;
+        self.press_clicks = clicks;
         // Before the press changes anything, while the last frame still says where the grip is.
         self.press_grip = aim.target.as_ref().and_then(|key| self.grip_offset(key, point));
         self.held_modifiers = modifiers;
@@ -425,6 +426,7 @@ impl HarnessCore {
                 height,
                 modifiers: self.press_modifiers,
                 held: self.held_modifiers,
+                clicks: self.press_clicks,
                 grip: self.press_grip,
                 ..DragMove::default()
             };
