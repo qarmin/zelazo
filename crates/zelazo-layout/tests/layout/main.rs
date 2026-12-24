@@ -271,14 +271,52 @@ fn covered_by_names_the_opaque_node_painted_over_another() {
         filled(absolute("over", 50.0, 50.0, 100.0, 100.0)),
         absolute("ghost", 0.0, 0.0, 100.0, 100.0),
     ]));
+    let covers = layout.covers();
     let under = layout.get(&NodeKey::new("under")).unwrap();
-    assert_eq!(layout.covered_by(under).map(|n| n.key.as_str()), Some("over"));
-    assert_eq!(layout.covered_by(layout.get(&NodeKey::new("over")).unwrap()), None);
+    assert_eq!(covers.over(under).map(|n| n.key.as_str()), Some("over"));
+    assert_eq!(covers.over(layout.get(&NodeKey::new("over")).unwrap()), None);
     assert_eq!(
-        layout.covered_by(layout.get(&NodeKey::new("under_child")).unwrap()),
+        covers.over(layout.get(&NodeKey::new("under_child")).unwrap()),
         None,
         "an ancestor is not an occluder, and over is elsewhere"
     );
+}
+
+#[test]
+fn among_many_nodes_the_topmost_cover_of_each_is_found() {
+    let place = |seed: usize| ((seed * 37 % 101) as f32 * 6.0, (seed * 53 % 97) as f32 * 5.0);
+    let boxes = (0..400).map(|at| {
+        let (x, y) = place(at);
+        let node = absolute(&format!("box{at}"), x, y, 30.0, 20.0);
+        let node = if at % 3 == 0 { node } else { filled(node) };
+        node.child(filled(absolute(&format!("inner{at}"), 25.0, 5.0, 30.0, 20.0)))
+    });
+    let layout = lay(&Node::container("root").with_children(boxes));
+    let holds = |around: usize, mut of: usize| {
+        while let Some(parent) = layout.nodes()[of].parent {
+            if parent == around {
+                return true;
+            }
+            of = parent;
+        }
+        false
+    };
+    let covers = layout.covers();
+    let mut covered = 0;
+    for node in layout.nodes() {
+        let slow = layout.nodes().iter().filter(|other| {
+            let meets = other.visible_rect().zip(node.visible_rect());
+            other.opaque
+                && other.z > node.z
+                && meets.is_some_and(|(a, b)| a.intersect(b).is_some())
+                && !holds(node.index, other.index)
+                && !holds(other.index, node.index)
+        });
+        let topmost = slow.max_by_key(|other| other.z).map(|other| &other.key);
+        assert_eq!(covers.over(node).map(|other| &other.key), topmost, "{}", node.key);
+        covered += usize::from(topmost.is_some());
+    }
+    assert!(covered > 300, "only {covered} are covered");
 }
 
 #[test]

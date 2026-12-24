@@ -476,25 +476,6 @@ impl Layout {
         hits.iter().filter(move |hit| hit.contains(point))
     }
 
-    /// The topmost node painted over `node` that is neither its ancestor nor its descendant and hides part of it.
-    pub fn covered_by(&self, node: &NodeLayout) -> Option<&NodeLayout> {
-        let visible = node.visible_rect()?;
-        self.paint_order
-            .iter()
-            .rev()
-            .filter_map(|&index| self.nodes.get(index))
-            .take_while(|other| other.z > node.z)
-            .find(|other| {
-                other.opaque
-                    && !self.related(node.index, other.index)
-                    && other.visible_rect().and_then(|rect| rect.intersect(visible)).is_some()
-            })
-    }
-
-    fn related(&self, a: usize, b: usize) -> bool {
-        self.is_ancestor(a, b) || self.is_ancestor(b, a)
-    }
-
     fn is_ancestor(&self, ancestor: usize, of: usize) -> bool {
         let mut current = self.nodes.get(of).and_then(|node| node.parent);
         while let Some(index) = current {

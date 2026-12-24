@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use zelazo_app::UiStore;
 use zelazo_behavior::is_focusable;
 use zelazo_ir::{
-    Cursor, Diagnostics, EventKind, InputMode, Interaction, Layer, Node, NodeKey, Primitive, Role, State, TextContent,
+    Code, Cursor, Diagnostics, EventKind, InputMode, Interaction, Layer, Node, NodeKey, NodePath, Primitive, Role,
+    State, TextContent,
 };
 use zelazo_layout::{Layout, Rect};
 use zelazo_scene::{Damage, DisplayList, Op, Part, SceneDiff, SceneStats, TextStyle};
@@ -266,6 +267,13 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
         .diff
         .map_or_default(|diff| diff.changes.iter().map(|change| &change.key).collect());
     let drawn: HashSet<&NodeKey> = input.list.commands.iter().map(|command| &command.key).collect();
+    let covers = input.layout.covers();
+    let mut reported: HashMap<&[u32], Vec<(&NodePath, Code)>> = HashMap::new();
+    for found in input.diagnostics {
+        if let Some(path) = found.node.as_deref() {
+            reported.entry(path.idx()).or_default().push((path, found.code));
+        }
+    }
     let mut nodes: Vec<TreeNode> = sources
         .iter()
         .zip(input.layout.nodes())
@@ -313,17 +321,18 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                 hovered: interaction.hover.as_ref() == Some(&placed.key),
                 pressed: interaction.pressed.as_ref() == Some(&placed.key),
                 focused: interaction.focus.as_ref() == Some(&placed.key),
-                covered_by: input.layout.covered_by(placed).map(|cover| cover.key.clone()),
+                covered_by: covers.over(placed).map(|cover| cover.key.clone()),
                 repainted,
                 scroll: scroll_info(input.ui, placed),
                 foreground: style.and_then(|s| s.foreground.as_ref()).map(|t| t.as_str().to_owned()),
                 typography: style.and_then(|s| s.typography.as_ref()).map(|t| t.as_str().to_owned()),
                 paint: None,
-                diagnostics: input
-                    .diagnostics
-                    .iter()
-                    .filter(|d| d.node.as_deref().is_some_and(|path| *path == *placed.path))
-                    .map(|d| d.code.as_str().to_owned())
+                diagnostics: reported
+                    .get(placed.path.idx())
+                    .into_iter()
+                    .flatten()
+                    .filter(|(path, _)| **path == *placed.path)
+                    .map(|(_, code)| code.as_str().to_owned())
                     .collect(),
             }
         })
