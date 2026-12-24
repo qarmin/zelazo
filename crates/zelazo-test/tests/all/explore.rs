@@ -3,7 +3,7 @@
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, LayoutStyle, Position, Role, Size};
 use zelazo_test::{Action, DesignFor, Explore, Harness, Problem, Rule};
-use zelazo_widgets::{ElementExt, button, column, dialog, error_text, muted, row, text_input};
+use zelazo_widgets::{ElementExt, button, column, dialog, error_text, label, muted, row, text_input};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -534,4 +534,54 @@ fn an_application_with_a_theme_of_its_own_is_not_explored_in_the_stock_ones() {
     let mut stock = Harness::new(Faint).size(300, 200);
     let report = stock.explore(&Explore::new(3).steps(400)).unwrap();
     assert!(switches(&report) > 0, "the stock themes take turns");
+}
+
+/// A jog button that runs while it is held, and one that hears only where the pointer goes up.
+#[derive(Default)]
+struct Jog {
+    held: u32,
+    let_go: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Jogged {
+    Held,
+    LetGo,
+}
+
+impl App for Jog {
+    type Msg = Jogged;
+
+    fn update(&mut self, msg: Jogged) -> Task<Jogged> {
+        match msg {
+            Jogged::Held => self.held += 1,
+            Jogged::LetGo => self.let_go += 1,
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Jogged> {
+        let knob = |key: &str| {
+            Element::new(key, Role::Button)
+                .named(key)
+                .child(label(&format!("{key}-text"), key))
+        };
+        let forward = knob("forward").on_hold(|_| Some(Jogged::Held));
+        let back = knob("back").on_pointer_up(Jogged::LetGo);
+        column(cx, "root", Space::Md, [forward, back])
+    }
+}
+
+#[test]
+fn a_button_that_only_hears_a_hold_or_a_release_is_held_too() {
+    let mut h = Harness::new(Jog::default()).size(300, 200);
+    let report = h.explore(&Explore::new(3).steps(60)).unwrap();
+    assert!(report.passed(), "{}", report.summary());
+    assert_eq!(report.warnings().count(), 0, "{}", report.summary());
+    assert!(
+        h.app().held > 0 && h.app().let_go > 0,
+        "{} holds, {} releases",
+        h.app().held,
+        h.app().let_go
+    );
 }

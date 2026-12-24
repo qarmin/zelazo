@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use zelazo_app::{AnyMsg, Key, Modifiers};
+use zelazo_app::{AnyMsg, HOLD_MS, HOLD_REPEAT_AFTER_MS, Key, Modifiers};
 use zelazo_ir::{EventKind, NodeKey};
 
 use crate::{HarnessError, harness::HarnessCore, selector::Selector};
@@ -82,6 +82,10 @@ pub enum Action {
     ContextClick {
         key: NodeKey,
     },
+    /// A press held until the node's hold began to repeat, then let go.
+    Hold {
+        key: NodeKey,
+    },
     Hover {
         key: NodeKey,
     },
@@ -148,6 +152,7 @@ pub(crate) enum Kind {
     Click,
     DoubleClick,
     ContextClick,
+    Hold,
     Hover,
     Scroll,
     Type,
@@ -162,6 +167,9 @@ impl Kind {
         let hears = |kind| listens.contains(&kind);
         if hears(EventKind::Press) || hears(EventKind::PointerDown) {
             kinds.push(Self::Click);
+        }
+        if hears(EventKind::Hold) || hears(EventKind::PointerUp) {
+            kinds.push(Self::Hold);
         }
         if hears(EventKind::DoublePress) {
             kinds.push(Self::DoubleClick);
@@ -201,6 +209,7 @@ impl Action {
             Self::Click { key }
             | Self::DoubleClick { key }
             | Self::ContextClick { key }
+            | Self::Hold { key }
             | Self::Hover { key }
             | Self::Scroll { key, .. }
             | Self::Type { key, .. }
@@ -240,6 +249,7 @@ impl HarnessCore {
             Action::Click { key } => heard(self.click(Selector::Key(key.clone()))),
             Action::DoubleClick { key } => heard(self.double_click(Selector::Key(key.clone()))),
             Action::ContextClick { key } => heard(self.context_click(Selector::Key(key.clone()))),
+            Action::Hold { key } => heard(self.press_and_hold(key)),
             Action::Hover { key } => done(self.hover(Selector::Key(key.clone()))),
             Action::Scroll { key, dx, dy } => done(self.scroll(Selector::Key(key.clone()), *dx, *dy)),
             Action::Type { key, text } => done(self.type_text(Selector::Key(key.clone()), text)),
@@ -273,6 +283,19 @@ impl HarnessCore {
             }
             Action::Theme { .. } => Done::Silent,
         }
+    }
+
+    fn press_and_hold(&mut self, key: &NodeKey) -> Result<Option<AnyMsg>, HarnessError> {
+        let own = self.runtime.node().find(key).and_then(|node| node.hold_ms);
+        let begins = own.map_or(HOLD_MS, |ms| u64::from(ms.get()));
+        let aim = self.aim(Selector::Key(key.clone()))?;
+        let at = self
+            .point_of(&aim)?
+            .ok_or_else(|| HarnessError::NoSuchNode(format!("a place to hold {key}")))?;
+        self.press_down(Selector::Key(key.clone()))?;
+        self.advance(begins + HOLD_REPEAT_AFTER_MS);
+        // By the point: what was held may be gone by now, or lie elsewhere.
+        self.release(Selector::Point(at.x, at.y))
     }
 
     fn drag_by(&mut self, key: &NodeKey, dx: f32, dy: f32) -> Done {
