@@ -91,6 +91,20 @@ impl Role {
         }
     }
 
+    /// The roles one of which has to be above a node of this role: a screen reader says a place ("2 of 5") and moves
+    /// among the neighbours only within one of them. Empty for a role that stands anywhere.
+    pub const fn containers(self) -> &'static [Self] {
+        match self {
+            Self::ListItem => &[Self::List],
+            Self::Row => &[Self::Table],
+            Self::Cell | Self::ColumnHeader => &[Self::Row],
+            Self::TreeItem => &[Self::Tree],
+            Self::Tab => &[Self::TabList],
+            Self::MenuItem => &[Self::Menu, Self::MenuBar],
+            _ => &[],
+        }
+    }
+
     pub const fn needs_checked(self) -> bool {
         matches!(self, Self::Checkbox | Self::RadioButton | Self::Switch)
     }

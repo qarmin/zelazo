@@ -110,6 +110,7 @@ codes! {
     MissingName => ("W-A11Y-001", Validate, Warning, "an interactive node has no accessible name"),
     MissingChecked => ("W-A11Y-002", Validate, Warning, "a checkbox, radio button or switch does not declare its checked state"),
     MissingValue => ("W-A11Y-003", Validate, Warning, "a slider or progress bar does not declare its value"),
+    RoleOutOfPlace => ("W-A11Y-004", Validate, Warning, "a list item, row, cell, tab, menu or tree item is outside of what holds such items"),
 }
 
 impl fmt::Display for Code {

@@ -106,7 +106,7 @@ impl Table<'_> {
             let body = self.cx.viewport(body_key(&self.key).as_str());
             content - body.map_or(content, |body| body.width) - scroll_x
         });
-        let strip = Element::container(NodeKey::joined(&self.key, "-header-strip"))
+        let strip = Element::new(NodeKey::joined(&self.key, "-header-strip"), Role::Row)
             .layout(self.placed(-scrolled, self.total_width() + GRIP, self.rows.header))
             .with_children(cells);
         Element::container(NodeKey::joined(&self.key, "-header"))

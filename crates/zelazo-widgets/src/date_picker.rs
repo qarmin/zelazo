@@ -214,7 +214,7 @@ impl DatePicker<'_> {
         let step = DAY_CELL + DAY_GAP;
         let days_key = NodeKey::joined(&self.key, "-days");
         let touched = self.touched_day(days_key.as_str(), step, offset, length);
-        let cells = (1..=length).map(|day| {
+        let cell = |day: u8| {
             let date = Date { day, ..shown };
             let picked = selected == Some(date);
             let mut style = if picked {
@@ -238,7 +238,7 @@ impl DatePicker<'_> {
                 .layout(LayoutStyle {
                     align_items: Align::Center,
                     justify: Justify::Center,
-                    grid: grid_cell(self.cx, usize::from(offset + day - 1), WEEKDAY_NAMES.len()).into(),
+                    grid: grid_cell(self.cx, weekday_index(offset, day), WEEKDAY_NAMES.len()).into(),
                     ..LayoutStyle::default()
                 })
                 .style(style)
@@ -252,9 +252,18 @@ impl DatePicker<'_> {
                         ..Style::default()
                     }),
                 )
+        };
+        let weeks = (0..6u8).map_while(|week| {
+            let first = (week * 7).saturating_sub(offset) + 1;
+            let end = (week * 7 + 7 - offset).min(length);
+            (first <= length).then(|| {
+                Element::new(NodeKey::formatted(format_args!("{}-week-{week}", self.key)), Role::Row)
+                    .layout(grid_style(Track::Px(DAY_CELL)))
+                    .with_children((first..=end).map(cell))
+            })
         });
         let (press_input, key_input) = (Arc::clone(&on_input), on_input);
-        let days = Element::new(days_key, Role::Group)
+        let days = Element::new(days_key, Role::Table)
             .named(format!("{} days", self.name))
             .state(State {
                 disabled: self.disabled,
@@ -264,9 +273,11 @@ impl DatePicker<'_> {
             .layout(LayoutStyle {
                 overflow_x: Overflow::Clip,
                 overflow_y: Overflow::Clip,
-                ..grid_style(Track::Px(DAY_CELL))
+                direction: FlexDirection::Column,
+                gap: DAY_GAP,
+                ..LayoutStyle::default()
             })
-            .with_children(cells);
+            .with_children(weeks);
         if self.disabled {
             return days;
         }
@@ -312,6 +323,11 @@ impl DatePicker<'_> {
         };
         Some((day, shown))
     }
+}
+
+/// The place of a day in its week, from the start of the week, in a month that starts `offset` days into one.
+fn weekday_index(offset: u8, day: u8) -> usize {
+    usize::from((offset + day - 1) % 7)
 }
 
 /// The day of the cell at a point of the days grid, if the point is on one.

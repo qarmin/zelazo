@@ -81,6 +81,7 @@ pub fn validate_tree_with(root: &Node, uniqueness: KeyUniqueness) -> Diagnostics
         let at = At {
             path: &path,
             depth: idx.len(),
+            within: &|roles| roles_above(root, idx).any(|role| roles.contains(&role)),
         };
         check_key(node, &at, &mut out);
         if let Some(keys) = &mut keys {
@@ -146,6 +147,14 @@ pub fn validate_changed(
             }
         }
     }
+    // What stood in its place a frame ago may not any more, though only something above it changed.
+    for (index, node) in sources.iter().enumerate() {
+        if !in_place(node, &|roles| within(sources, &parent_of, index, roles))
+            && let Some(slot) = needed.get_mut(index)
+        {
+            *slot = true;
+        }
+    }
     let chain = |index: usize| {
         let mut chain: Vec<usize> = std::iter::successors(Some(index), |&index| parent_of(index)).collect();
         chain.reverse();
@@ -159,6 +168,7 @@ pub fn validate_changed(
         let at = At {
             path: &path,
             depth: std::iter::successors(parent_of(index), |&index| parent_of(index)).count(),
+            within: &|roles| within(sources, &parent_of, index, roles),
         };
         check_key(node, &at, &mut out);
         check_leaf(node, &at, &mut out);
@@ -167,6 +177,26 @@ pub fn validate_changed(
         check_depth(&at, &mut out);
     }
     out
+}
+
+/// The roles of the nodes from the root down to the parent of the node at `idx`.
+fn roles_above<'a>(root: &'a Node, idx: &'a [u32]) -> impl Iterator<Item = Role> + 'a {
+    idx.iter().scan(root, |above, &at| {
+        let role = above.role;
+        *above = above.children.get(usize::try_from(at).ok()?)?;
+        Some(role)
+    })
+}
+
+fn within(sources: &[&Node], parent_of: impl Fn(usize) -> Option<usize>, index: usize, roles: &[Role]) -> bool {
+    std::iter::successors(parent_of(index), |&index| parent_of(index))
+        .filter_map(|index| sources.get(index))
+        .any(|node| roles.contains(&node.role))
+}
+
+fn in_place(node: &Node, within: &dyn Fn(&[Role]) -> bool) -> bool {
+    let containers = node.role.containers();
+    containers.is_empty() || within(containers)
 }
 
 /// The path of the last node of `chain`, which lists the pre-order index of every node from the root down to it.
@@ -188,6 +218,8 @@ fn path_along(sources: &[&Node], chain: &[usize]) -> NodePath {
 struct At<'a> {
     path: &'a dyn Fn() -> NodePath,
     depth: usize,
+    /// Whether one of the roles is above the node.
+    within: &'a dyn Fn(&[Role]) -> bool,
 }
 
 impl At<'_> {
@@ -249,6 +281,14 @@ fn check_accessibility(node: &Node, at: &At<'_>, out: &mut Diagnostics) {
             _ => "call `.named(..)`",
         };
         let diagnostic = Diagnostic::new(Code::MissingName, message).at(&at.path()).hint(hint);
+        out.push(diagnostic.with("role", DataValue::Text(node.role.as_str().to_owned())));
+    }
+    if !in_place(node, at.within) {
+        let containers = node.role.containers().iter().map(|role| role.as_str());
+        let holders = containers.collect::<Vec<_>>().join(" or a ");
+        let message = format!("a {} has no {holders} above it", node.role.as_str());
+        let hint = format!("put it into a {holders}, or give it a role that stands alone, such as `group` or `button`");
+        let diagnostic = Diagnostic::new(Code::RoleOutOfPlace, message).at(&at.path()).hint(hint);
         out.push(diagnostic.with("role", DataValue::Text(node.role.as_str().to_owned())));
     }
     if node.role.needs_checked() && node.state.checked.is_none() {
