@@ -169,8 +169,7 @@ pub struct HarnessCore {
     pub(crate) press_modifiers: Modifiers,
     /// How many presses in a row that one was.
     pub(crate) press_clicks: u8,
-    /// How far from the middle of the grip of the pressed node the button went down (`Element::grip`).
-    pub(crate) press_grip: Option<(f32, f32)>,
+    pub(crate) press_start: Option<crate::press_start::PressStart>,
     /// The modifiers held now, as the last press, key or `set_modifiers` reported them.
     pub(crate) held_modifiers: Modifiers,
     /// The keys held as the window reported them last; `held_modifiers` also follows those given with a key or a press.
@@ -267,7 +266,7 @@ impl HarnessCore {
             press_chain: Vec::new(),
             press_modifiers: Modifiers::NONE,
             press_clicks: 0,
-            press_grip: None,
+            press_start: None,
             held_modifiers: Modifiers::NONE,
             reported_modifiers: Modifiers::NONE,
             text_drag: None,

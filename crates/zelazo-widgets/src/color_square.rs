@@ -166,7 +166,12 @@ pub fn hue_strip<Msg: 'static>(
 ) -> Element<Msg> {
     // Not 360 at the right end, which is 0 again: the marker would jump to the left one.
     let at = |x: f32| ColorInput::Hue(((x / SQUARE_WIDTH).clamp(0.0, 1.0) * 360.0).round().min(359.0) as u16);
-    let (on_down, on_drag, on_key) = (Arc::clone(&on_input), Arc::clone(&on_input), on_input);
+    let (on_down, on_drag, on_set, on_key) = (
+        Arc::clone(&on_input),
+        Arc::clone(&on_input),
+        Arc::clone(&on_input),
+        on_input,
+    );
     let colors = Element::gradient_through(
         NodeKey::joined(key, "-colors"),
         HUE_STOPS.iter().map(|stop| Token::new(*stop)).collect(),
@@ -195,7 +200,8 @@ pub fn hue_strip<Msg: 'static>(
         })
         .drags_along(PanAxis::Horizontal)
         .on_pointer_down(move |press| on_down(at(press.x)))
-        .on_drag(move |drag| on_drag(at(drag.x)))
+        .on_drag(move |drag| on_drag(at(drag.slowed.0)))
+        .on_set_value(move |hue| on_set(ColorInput::Hue(hue.round().clamp(0.0, 359.0) as u16)))
         .on_key(move |key, _| {
             let step = match key {
                 Key::Left | Key::Down => -1.0,

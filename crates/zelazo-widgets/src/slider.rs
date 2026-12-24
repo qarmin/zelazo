@@ -38,7 +38,8 @@ pub enum SliderFill {
 }
 
 /// A value picked along a track: a press beside the thumb brings it under the pointer, a drag moves it from where it
-/// was taken, the keys step it. One focus target.
+/// was taken, ten times slower while Shift is held, the keys step it. Escape during a drag brings back the value it began
+/// with. One focus target.
 pub struct Slider {
     key: String,
     name: String,
@@ -161,14 +162,17 @@ impl Slider {
         };
         let at = move |x: f32, y: f32| steps.value_at(track.fraction_at(x, y));
         let dragged = move |drag: &DragMove| {
-            let (beside_x, beside_y) = drag.grip.unwrap_or_default();
-            at(drag.x - beside_x, drag.y - beside_y)
+            match drag.began {
+                // From the value and not from the thumb, which is drawn on whole pixels.
+                Some(began) if drag.on_grip => steps.value_at(steps.fraction(began) + track.fraction_of(drag.way)),
+                _ => at(drag.slowed.0, drag.slowed.1),
+            }
         };
         // One closure for every event, so a slider costs one allocation for its messages and not one each.
         let handler: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> =
             Arc::new(move |data: &EventData| match data {
                 // On the thumb: it stays.
-                EventData::PointerDown(press) if press.grip.is_some() => Some(map(value)),
+                EventData::PointerDown(press) if press.on_grip => Some(map(value)),
                 EventData::PointerDown(press) => Some(map(at(press.x, press.y))),
                 EventData::Drag(drag) => Some(map(dragged(drag))),
                 EventData::Key { key, .. } => steps.key(*key, value).map(&map),

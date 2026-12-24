@@ -30,6 +30,8 @@ pub enum RangeInput {
     /// A drag or a key moved a thumb there; it is inside the range and does not pass the other one.
     Move(RangeEnd, f64),
     Release,
+    /// A drag was taken back: both values are what they were when the button went down.
+    Cancel,
 }
 
 /// The two values of a [`range_slider`] and which thumb the pointer holds.
@@ -38,6 +40,8 @@ pub struct RangeState {
     pub low: f64,
     pub high: f64,
     held: Option<Held>,
+    /// Both values when the button went down last.
+    before: Option<(f64, f64)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,6 +56,7 @@ impl RangeState {
             low,
             high: high.max(low),
             held: None,
+            before: None,
         }
     }
 
@@ -64,6 +69,9 @@ impl RangeState {
     pub fn apply(&mut self, input: RangeInput) -> Option<(f64, f64)> {
         let (end, value) = match input {
             RangeInput::Press { end, value, beside } => {
+                if self.held.is_none() {
+                    self.before = Some((self.low, self.high));
+                }
                 self.held = Some(Held { end, beside });
                 (end, value)
             }
@@ -71,6 +79,13 @@ impl RangeState {
             RangeInput::Release => {
                 self.held = None;
                 return None;
+            }
+            RangeInput::Cancel => {
+                self.held = None;
+                let before = self.before.take()?;
+                let changed = before != (self.low, self.high);
+                (self.low, self.high) = before;
+                return changed.then_some(before);
             }
         };
         let place = match end {
@@ -99,7 +114,7 @@ pub struct RangeSlider<'a> {
 }
 
 /// A track with two thumbs, the stretch between them filled. A press takes the nearer thumb, which stops at the other
-/// one; each thumb is a Tab stop (`<key>-low`, `<key>-high`) and moves by the keys of a [`slider`](fn@crate::slider).
+/// one, and is dragged as that of a [`slider`](fn@crate::slider); each thumb is a Tab stop (`<key>-low`, `<key>-high`) and moves by the keys of a [`slider`](fn@crate::slider).
 pub fn range_slider<'a>(
     cx: &'a ViewCx,
     key: &'a str,
@@ -238,7 +253,7 @@ impl RangeSlider<'_> {
                 pressed(thumbs.taken_at(track.fraction_at(press.x, press.y), track.thumb_fraction()))
             })
             .on_drag(move |drag| {
-                let at = track.fraction_at(drag.x, drag.y);
+                let at = track.fraction_at(drag.slowed.0, drag.slowed.1);
                 let Held { end, beside } = held.unwrap_or_else(|| Held {
                     end: thumbs.nearest(at),
                     beside: 0.0,
@@ -254,6 +269,7 @@ impl RangeSlider<'_> {
                 }
             })
             .on_pointer_up(on_input(RangeInput::Release))
+            .on_drag_cancel(on_input(RangeInput::Cancel))
             // Here and not on the thumbs: a node that hears keys takes the pointer too, and a drag has to start on
             // the track, which stays in place. A key nobody takes goes up from the thumb.
             .on_key(move |key, _| {

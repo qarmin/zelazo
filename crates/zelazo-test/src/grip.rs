@@ -4,18 +4,15 @@ use zelazo_layout::Point;
 use crate::harness::HarnessCore;
 
 impl HarnessCore {
-    /// How far `point` is from the middle of the grip in `pressed` it lies on.
-    pub(crate) fn grip_offset(&mut self, pressed: &NodeKey, point: Option<Point>) -> Option<(f32, f32)> {
-        let point = point?;
+    /// Whether `point` lies on a grip in `pressed`.
+    pub(crate) fn on_grip(&mut self, pressed: &NodeKey, point: Point) -> bool {
         let mut grips = Vec::new();
-        for child in &self.runtime.node().find(pressed)?.children {
+        for child in self.runtime.node().find(pressed).iter().flat_map(|node| &node.children) {
             collect_grips(child, &mut grips);
         }
-        // The last one is drawn on top.
-        grips.into_iter().rev().find_map(|key| {
-            let (x, y, (width, height)) = self.local_and_size(&key, point).ok()?;
-            let on_it = (0.0..=width).contains(&x) && (0.0..=height).contains(&y);
-            on_it.then_some((x - width / 2.0, y - height / 2.0))
+        grips.iter().any(|key| {
+            self.local_and_size(key, point)
+                .is_ok_and(|(x, y, (width, height))| (0.0..=width).contains(&x) && (0.0..=height).contains(&y))
         })
     }
 }

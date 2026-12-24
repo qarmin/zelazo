@@ -63,7 +63,7 @@ impl HarnessCore {
             around,
         });
         self.held_modifiers = modifiers;
-        self.press_grip = self.grip_offset(key, Some(point));
+        self.press_start = Some(self.start_of_press(key, point));
         self.pointer = Some(point);
         if !self.handles(key, EventKind::PointerDown) {
             return Ok(None);
@@ -91,9 +91,11 @@ impl HarnessCore {
         if !self.handles(&key, EventKind::Drag) {
             return Ok(None);
         }
+        let (dx, dy) = (point.x - last.x, point.y - last.y);
+        self.note_drag_step(dx, dy);
         let drag = DragMove {
-            dx: point.x - last.x,
-            dy: point.y - last.y,
+            dx,
+            dy,
             started,
             ..self.drag_of_held(&key, point)?
         };
@@ -156,7 +158,7 @@ impl HarnessCore {
             .as_ref()
             .map_or_else(Default::default, |held| (held.button, held.modifiers));
         let (x, y, (width, height)) = self.local_and_size(key, point)?;
-        Ok(DragMove {
+        let drag = DragMove {
             button,
             x,
             y,
@@ -165,9 +167,9 @@ impl HarnessCore {
             modifiers,
             held: self.held_modifiers,
             clicks: 1,
-            grip: self.press_grip,
             ..DragMove::default()
-        })
+        };
+        self.since_press(key, point, drag)
     }
 
     /// A node that left the tree hands the press to its nearest ancestor that takes presses of the button.

@@ -111,18 +111,22 @@ fn state(h: &Harness<Page>) -> String {
         .get("tool")
         .map(|window| (window.x, window.y, window.width, window.height));
     format!(
-        "{} {moved} {:?} {} {} {:?} {:?} {window:?}",
+        "{} {moved} {:?} {:?} {} {} {:?} {:?} {:?} {window:?}",
         layers.is_dragging(),
         dock.dragging,
+        dock.root,
         number.value,
         number.is_dragging(),
         table.order,
         table.sort,
+        table.columns.iter().map(|column| column.width).collect::<Vec<_>>(),
     )
 }
 
 /// The nodes that are dragged, and how far.
-const DRAGS: [(&str, f32, f32); 6] = [
+const DRAGS: [(&str, f32, f32); 8] = [
+    ("dock-divider-", 40.0, 0.0),
+    ("files-resize-size", 40.0, 0.0),
     ("layers-grip-sky", 0.0, 50.0),
     ("dock-tab-left", 300.0, 40.0),
     ("number", 30.0, 0.0),

@@ -27,8 +27,8 @@ pub enum Pan {
     /// The node's own drag (`EventKind::Drag`) goes along this axis only (a slider): a finger that moves across it
     /// scrolls the page instead.
     Along(PanAxis),
-    /// The part a node around this one is dragged by (the thumb of a slider): that node is told how far from the middle
-    /// of the part the button went down, so what is dragged does not jump to the pointer.
+    /// The part a node around this one is dragged by (the thumb of a slider): that node is told that the button
+    /// went down on the part, so what is dragged does not jump to the pointer.
     Grip,
 }
 

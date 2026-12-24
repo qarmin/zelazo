@@ -200,6 +200,7 @@ impl HarnessCore {
         }
         let (local_x, local_y, (width, height)) = self.local_and_size(&pressed, Point { x, y })?;
         let (dx, dy) = previous.map_or((0.0, 0.0), |from| (x - from.x, y - from.y));
+        self.note_drag_step(dx, dy);
         let drag = DragMove {
             x: local_x,
             y: local_y,
@@ -212,8 +213,9 @@ impl HarnessCore {
             started: !self.dragged,
             button: PointerButton::Primary,
             clicks: self.press_clicks,
-            grip: self.press_grip,
+            ..DragMove::default()
         };
+        let drag = self.since_press(&pressed, Point { x, y }, drag)?;
         self.dragged = true;
         self.dirty.add(Reason::Pointer);
         let sent = if self.handles(&pressed, EventKind::Drag) {

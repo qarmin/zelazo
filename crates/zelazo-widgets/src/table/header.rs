@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Space};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, Role, Size, State, WritingDirection,
+    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, Role, Size, State, Value, WritingDirection,
     tokens::color,
 };
 
@@ -52,6 +52,7 @@ impl Table<'_> {
                                 WritingDirection::Rtl => -follow(drag.dx, drag.x, GRIP),
                             }
                     }
+                    EventData::SetValue(width) => *width as f32,
                     _ => return None,
                 };
                 Some(on_input(TableInput::Resize {
@@ -64,6 +65,10 @@ impl Table<'_> {
                 Element::container(self.grip_key(column))
                     .layout(self.placed(start + width - GRIP / 2.0, GRIP, self.rows.header))
                     .cursor(Cursor::ColResize)
+                    .state(State {
+                        value: Some(Value::Number(f64::from(width))),
+                        ..State::default()
+                    })
                     .keeps_focus()
                     .child(
                         Element::container(NodeKey::formatted(format_args!("{}-edge-{}", self.key, column.key)))
@@ -77,7 +82,8 @@ impl Table<'_> {
                             .style(colored(Some(color::BORDER), None)),
                     )
                     .on_event(Handler::Map(Arc::clone(&resize)), EventKind::DoublePress)
-                    .on_event(Handler::Map(resize), EventKind::Drag),
+                    .on_event(Handler::Map(Arc::clone(&resize)), EventKind::Drag)
+                    .on_event(Handler::Map(resize), EventKind::SetValue),
             );
         }
         let scrolled = self.content_width_from_right().map_or(scroll_x, |content| {

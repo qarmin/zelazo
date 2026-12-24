@@ -48,8 +48,9 @@ fn absolute(rect: Rect) -> LayoutStyle {
     }
 }
 
+/// To a tenth: a drag that is taken back sets the percentage shown, which has to be the same place on a wide dock.
 fn percent(fraction: f32) -> f64 {
-    f64::from((fraction * 100.0).round())
+    (f64::from(fraction) * 1000.0).round() / 10.0
 }
 
 /// Where a key moves a divider standing at `fraction` of its split: arrows by a twentieth, pages by a quarter, Home and

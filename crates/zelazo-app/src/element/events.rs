@@ -101,7 +101,9 @@ impl<Msg> Element<Msg> {
     }
 
     /// A number given to this node outright, by a screen reader or a script (`Harness::set_value`, `set_value` of the
-    /// control protocol), which know no pointer position for it. It may lie outside `State::limits`.
+    /// control protocol), which know no pointer position for it. It may lie outside `State::limits`. A node that shows a
+    /// number (`State::value`) also gets it back this way when Escape or a lost finger ends the drag that changed it,
+    /// unless it listens for [`Self::on_drag_cancel`].
     #[must_use]
     pub fn on_set_value(self, map: impl Fn(f64) -> Msg + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
@@ -338,7 +340,7 @@ impl<Msg> Element<Msg> {
         self.on_event(Handler::Fixed(msg), EventKind::PointerUp)
     }
 
-    /// The part a node around this one is dragged by, a thumb on its track: see [`crate::DragMove::grip`].
+    /// The part a node around this one is dragged by, a thumb on its track: see [`crate::DragMove::on_grip`].
     #[must_use]
     pub fn grip(mut self) -> Self {
         self.node.pan = Pan::Grip;

@@ -127,9 +127,15 @@ pub struct DragMove {
     /// How many presses in a row began the drag, as in `PointerPress`: 2 when the button stayed down after a double
     /// click.
     pub clicks: u8,
-    /// How far from the middle of the node's part marked with `Element::grip` the button went down, when it was on it:
-    /// the part belongs that far back from `x` and `y`.
-    pub grip: Option<(f32, f32)>,
+    /// The button went down on the node's part marked with `Element::grip`, which belongs `way` from where it was then.
+    pub on_grip: bool,
+    /// `x` and `y` for a value that is to be set finely: what the pointer goes while Shift is held counts a tenth, and how
+    /// far this fell behind the pointer stays until the release. Without Shift the same as `x` and `y`.
+    pub slowed: (f32, f32),
+    /// How far `slowed` is from where the button went down.
+    pub way: (f32, f32),
+    /// The number the node showed (`State::value`) when the button went down.
+    pub began: Option<f64>,
 }
 
 /// The value of a node with `Pan::Value` after a step of a drag or of the glide that follows a release at speed;
@@ -177,8 +183,8 @@ pub struct PointerPress {
     pub long_press: bool,
     pub width: f32,
     pub height: f32,
-    /// As [`DragMove::grip`]: `None` beside the part, where a slider brings its thumb to the pointer.
-    pub grip: Option<(f32, f32)>,
+    /// As [`DragMove::on_grip`]: beside the part a slider brings its thumb to the pointer, on it the thumb stays.
+    pub on_grip: bool,
 }
 
 /// A step of a zoom gesture: two fingers spread (`scale` above 1) or pinched since the last step, a touchpad pinch, or

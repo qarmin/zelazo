@@ -274,6 +274,11 @@ impl Track {
         f64::from((along - self.thumb / 2.0) / self.travel())
     }
 
+    /// The part of the track `way` goes along it, below 0 towards the start.
+    pub fn fraction_of(&self, (x, y): (f32, f32)) -> f64 {
+        self.fraction_at(x, y) - self.fraction_at(0.0, 0.0)
+    }
+
     pub fn size(&self) -> Size<Dimension> {
         self.sides(self.length, SLIDER_HEIGHT)
     }

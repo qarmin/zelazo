@@ -15,7 +15,7 @@ impl HarnessCore {
         let heard = self
             .dragged_node()
             .is_some_and(|dragged| self.handles(dragged, EventKind::DragCancel));
-        if !self.carrying() && !heard {
+        if !self.carrying() && !heard && !self.drags_number() {
             return None;
         }
         Some(self.take_press_away().map_or(KeyOutcome::Ignored, KeyOutcome::Message))
@@ -36,6 +36,7 @@ impl HarnessCore {
 
     pub(crate) fn lose_press(&mut self) -> Option<AnyMsg> {
         self.keep_press_alive();
+        let number = self.drags_number();
         let dragged = self.tracker.pressed().filter(|_| self.dragged).cloned();
         self.dragged = false;
         let taken_back = self.lose_held_button();
@@ -44,6 +45,7 @@ impl HarnessCore {
         self.pointer = None;
         self.sync_pointer();
         let told = dragged.and_then(|key| self.tell_if_heard(&key, &EventData::DragCancel).ok().flatten());
-        told.or(taken_back)
+        let given_back = number.then(|| self.give_number_back()).flatten();
+        told.or(taken_back).or(given_back)
     }
 }
