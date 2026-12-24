@@ -4,7 +4,7 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use super::{Series, absolute};
+use super::{LABEL_CHAR, Series, absolute, scale::reading};
 use crate::style::{boxed, colored};
 
 pub(super) type Scale<'a> = (&'a dyn Fn(f64) -> f32, &'a dyn Fn(f64) -> f32);
@@ -16,6 +16,7 @@ pub(super) fn readout<Msg>(
     x: f64,
     (left, top, width, height): (f32, f32, f32, f32),
     (to_x, to_y): Scale<'_>,
+    (x_ticks, y_ticks): (&[f64], &[f64]),
     muted: &Style,
 ) -> Vec<Element<Msg>> {
     // The readout sits on a reading of the first series, not between two.
@@ -50,7 +51,7 @@ pub(super) fn readout<Msg>(
                     ..Style::default()
                 }),
             );
-            values.push(format!("{} {}", line.name, short(py)));
+            values.push(format!("{} {}", line.name, reading(py, y_ticks)));
         }
     }
     let at = to_x(x).clamp(0.0, width);
@@ -60,8 +61,8 @@ pub(super) fn readout<Msg>(
             .layout(absolute(left + at, top, 1.0, height))
             .style(colored(Some(color::ON_SURFACE_MUTED), None)),
     );
-    let label = format!("{}: {}", short(x), values.join(", "));
-    let label_width = (label.chars().count() as f32 * 6.5 + 16.0).min(width);
+    let label = format!("{}: {}", reading(x, x_ticks), values.join(", "));
+    let label_width = (label.chars().count() as f32 * LABEL_CHAR + 16.0).min(width);
     let label_left = if at + 8.0 + label_width <= width {
         at + 8.0
     } else {
@@ -77,14 +78,4 @@ pub(super) fn readout<Msg>(
             .child(Element::text(NodeKey::formatted(format_args!("{key}-readout-text")), label).style(muted.clone())),
     );
     parts
-}
-
-/// One decimal at most: what a readout needs, without the noise of a measurement.
-pub(super) fn short(value: f64) -> String {
-    let rounded = (value * 10.0).round() / 10.0;
-    if rounded.fract() == 0.0 {
-        format!("{rounded:.0}")
-    } else {
-        format!("{rounded:.1}")
-    }
 }

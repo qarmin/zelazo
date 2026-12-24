@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 pub use pie::{Slice, pie_chart};
 use readout::readout;
+use scale::{axis_labels, extent, fraction};
+pub use scale::{nice_ticks, tick_label};
 use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, EventKind, FlexDirection, Justify, LayoutStyle, NodeKey, Position, Role, Size, Style,
@@ -11,7 +13,10 @@ use zelazo_ir::{
 
 use crate::style::{colored, token};
 
+/// Room left of the plot for the labels of its ticks, more where they are longer.
 const Y_LABELS: f32 = 48.0;
+/// The width of a character of a label, a little more than most digits have.
+const LABEL_CHAR: f32 = 6.5;
 const X_LABELS: f32 = 20.0;
 const LEGEND: f32 = 22.0;
 const LINE_WIDTH: f32 = 2.0;
@@ -46,33 +51,9 @@ impl Series {
     }
 }
 
-/// About `count` round values (steps of 1, 2 or 5 times a power of ten) that cover `min..=max`.
-pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
-    if !(min.is_finite() && max.is_finite()) {
-        return Vec::new();
-    }
-    let (low, high) = if max > min { (min, max) } else { (min - 1.0, min + 1.0) };
-    let raw = (high - low) / count.max(1) as f64;
-    let magnitude = 10_f64.powf(raw.log10().floor());
-    let step = [1.0, 2.0, 5.0, 10.0]
-        .into_iter()
-        .map(|factor| factor * magnitude)
-        .find(|step| *step >= raw)
-        .unwrap_or(10.0 * magnitude);
-    // Whole multiples of the step: adding steps up would collect rounding errors (0.20000000000000007).
-    let (first, last) = ((low / step).floor() as i64, (high / step).ceil() as i64);
-    (first..=last).map(|multiple| multiple as f64 * step).collect()
-}
-
-/// A tick value as short text: no trailing zeros, thousands as k.
-pub fn tick_label(value: f64) -> String {
-    let rounded = (value * 1000.0).round() / 1000.0;
-    if rounded.abs() >= 10_000.0 && (rounded / 1000.0).fract() == 0.0 {
-        return format!("{}k", rounded / 1000.0);
-    }
-    let text = format!("{rounded:.3}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".to_owned() } else { text.to_owned() }
+fn label_room(cx: &ViewCx, labels: &[String]) -> f32 {
+    let longest = labels.iter().map(|label| label.chars().count()).max().unwrap_or(0);
+    (longest as f32 * LABEL_CHAR + 2.0 * cx.space(Space::Xs)).max(Y_LABELS)
 }
 
 fn absolute(left: f32, top: f32, width: f32, height: f32) -> LayoutStyle {
@@ -95,17 +76,14 @@ fn absolute(left: f32, top: f32, width: f32, height: f32) -> LayoutStyle {
 /// Lines over a grid with round ticks on both axes and a legend; every series is a polyline node, so the tree holds
 /// the drawn points and a test or an agent can read them.
 pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], width: f32, height: f32) -> Element<Msg> {
-    let all = series
-        .iter()
-        .flat_map(|s| s.points.iter().copied())
-        .filter(|(x, y)| x.is_finite() && y.is_finite());
-    let (mut x_min, mut x_max, mut y_min, mut y_max) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
-    for (x, y) in all {
-        (x_min, x_max, y_min, y_max) = (x_min.min(x), x_max.max(x), y_min.min(y), y_max.max(y));
-    }
-    if x_min > x_max {
-        (x_min, x_max, y_min, y_max) = (0.0, 1.0, 0.0, 1.0);
-    }
+    let points = || {
+        series
+            .iter()
+            .flat_map(|line| &line.points)
+            .filter(|(x, y)| x.is_finite() && y.is_finite())
+    };
+    let (x_min, x_max) = extent(points().map(|point| point.0));
+    let (y_min, y_max) = extent(points().map(|point| point.1));
     let x_ticks = nice_ticks(x_min, x_max, 6);
     let y_ticks = nice_ticks(y_min, y_max, 5);
     let (x_low, x_high) = (
@@ -116,21 +94,23 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
         y_ticks.first().copied().unwrap_or(0.0),
         y_ticks.last().copied().unwrap_or(1.0),
     );
+    let y_labels = axis_labels(&y_ticks);
+    let label_room = label_room(cx, &y_labels);
     let plot = (
-        Y_LABELS,
+        label_room,
         LEGEND,
-        (width - Y_LABELS - RIGHT).max(1.0),
+        (width - label_room - RIGHT).max(1.0),
         (height - LEGEND - X_LABELS).max(1.0),
     );
-    let to_x = |x: f64| ((x - x_low) / (x_high - x_low).max(f64::MIN_POSITIVE)) as f32 * plot.2;
-    let to_y = |y: f64| plot.3 - ((y - y_low) / (y_high - y_low).max(f64::MIN_POSITIVE)) as f32 * plot.3;
+    let to_x = |x: f64| fraction(x, x_low, x_high) as f32 * plot.2;
+    let to_y = |y: f64| plot.3 - fraction(y, y_low, y_high) as f32 * plot.3;
     let muted = Style {
         foreground: Some(token(color::ON_SURFACE_MUTED)),
         typography: Some(token(typography::CAPTION)),
         ..Style::default()
     };
     let mut children = Vec::new();
-    for (index, value) in y_ticks.iter().enumerate() {
+    for (index, (value, text)) in y_ticks.iter().zip(y_labels).enumerate() {
         let y = plot.1 + to_y(*value);
         children.push(
             Element::container(NodeKey::formatted(format_args!("{key}-grid-y-{index}")))
@@ -146,18 +126,15 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
                         right: cx.space(Space::Xs),
                         ..Edges::default()
                     },
-                    ..absolute(0.0, y - 8.0, Y_LABELS, 16.0)
+                    ..absolute(0.0, y - 8.0, label_room, 16.0)
                 })
                 .child(
-                    Element::text(
-                        NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")),
-                        tick_label(*value),
-                    )
-                    .style(muted.clone()),
+                    Element::text(NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")), text)
+                        .style(muted.clone()),
                 ),
         );
     }
-    for (index, value) in x_ticks.iter().enumerate() {
+    for (index, (value, text)) in x_ticks.iter().zip(axis_labels(&x_ticks)).enumerate() {
         let x = plot.0 + to_x(*value);
         children.push(
             Element::container(NodeKey::formatted(format_args!("{key}-tick-x-{index}")))
@@ -166,11 +143,8 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
                     ..absolute(x - 30.0, plot.1 + plot.3 + 2.0, 60.0, X_LABELS - 2.0)
                 })
                 .child(
-                    Element::text(
-                        NodeKey::formatted(format_args!("{key}-tick-x-{index}-label")),
-                        tick_label(*value),
-                    )
-                    .style(muted.clone()),
+                    Element::text(NodeKey::formatted(format_args!("{key}-tick-x-{index}-label")), text)
+                        .style(muted.clone()),
                 ),
         );
     }
@@ -242,13 +216,15 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
     children.extend(lines);
     let probe_key = format!("{key}-plot");
     if let Some((px, _)) = cx.pointer_over(&probe_key) {
-        let at = x_low + f64::from(px / plot.2) * (x_high - x_low);
+        let along = f64::from(px / plot.2);
+        let at = x_low * (1.0 - along) + x_high * along;
         children.extend(readout(
             key,
             series,
             at,
             (plot.0, plot.1, plot.2, plot.3),
             (&to_x, &to_y),
+            (&x_ticks, &y_ticks),
             &muted,
         ));
     }
@@ -300,8 +276,8 @@ impl Bar {
     }
 }
 
-/// Bars from zero up to their values over a grid with round ticks, the value above each bar and its category under
-/// it. Every bar is a node with its value as `state.value`, so a test reads the numbers, not the pixels.
+/// Bars from zero to their values (down for one below zero) over a grid with round ticks, the value above each bar and
+/// its category under the plot. Every bar is a node with its value as `state.value`, so a test reads the numbers, not the pixels.
 pub fn bar_chart<Msg>(
     cx: &ViewCx,
     key: &str,
@@ -312,28 +288,29 @@ pub fn bar_chart<Msg>(
     height: f32,
 ) -> Element<Msg> {
     let color = color.into();
-    let top = bars
-        .iter()
-        .map(|bar| bar.value)
-        .filter(|value| value.is_finite())
-        .fold(0.0_f64, f64::max);
-    let ticks = nice_ticks(0.0, if top > 0.0 { top } else { 1.0 }, 5);
-    let high = ticks.last().copied().unwrap_or(1.0).max(f64::MIN_POSITIVE);
+    let (least, largest) = extent(bars.iter().map(|bar| bar.value).chain([0.0]));
+    let ticks = nice_ticks(least, if largest > least { largest } else { 1.0 }, 5);
+    let (low, high) = (
+        ticks.first().copied().unwrap_or(0.0),
+        ticks.last().copied().unwrap_or(1.0),
+    );
+    let y_labels = axis_labels(&ticks);
+    let label_room = label_room(cx, &y_labels);
     let plot = (
-        Y_LABELS,
+        label_room,
         16.0,
-        (width - Y_LABELS - 8.0).max(1.0),
+        (width - label_room - 8.0).max(1.0),
         (height - 16.0 - X_LABELS).max(1.0),
     );
-    let to_height = |value: f64| ((value.max(0.0) / high) as f32 * plot.3).min(plot.3);
+    let to_y = |value: f64| plot.1 + plot.3 - fraction(value, low, high) as f32 * plot.3;
     let muted = Style {
         foreground: Some(token(color::ON_SURFACE_MUTED)),
         typography: Some(token(typography::CAPTION)),
         ..Style::default()
     };
     let mut children = Vec::new();
-    for (index, value) in ticks.iter().enumerate() {
-        let y = plot.1 + plot.3 - to_height(*value);
+    for (index, (value, text)) in ticks.iter().zip(y_labels).enumerate() {
+        let y = to_y(*value);
         children.push(
             Element::container(NodeKey::formatted(format_args!("{key}-grid-y-{index}")))
                 .layout(absolute(plot.0, y, plot.2, 1.0))
@@ -348,14 +325,11 @@ pub fn bar_chart<Msg>(
                         right: cx.space(Space::Xs),
                         ..Edges::default()
                     },
-                    ..absolute(0.0, y - 8.0, Y_LABELS, 16.0)
+                    ..absolute(0.0, y - 8.0, label_room, 16.0)
                 })
                 .child(
-                    Element::text(
-                        NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")),
-                        tick_label(*value),
-                    )
-                    .style(muted.clone()),
+                    Element::text(NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")), text)
+                        .style(muted.clone()),
                 ),
         );
     }
@@ -363,7 +337,7 @@ pub fn bar_chart<Msg>(
     let bar_width = (slot * 0.6).max(1.0);
     for (index, bar) in bars.iter().enumerate() {
         let value = if bar.value.is_finite() { bar.value } else { 0.0 };
-        let bar_height = to_height(value);
+        let (top, foot) = (to_y(value.max(0.0)), to_y(value.min(0.0)));
         let left = plot.0 + slot * index as f32 + (slot - bar_width) / 2.0;
         let bottom = plot.1 + plot.3;
         children.push(
@@ -373,7 +347,7 @@ pub fn bar_chart<Msg>(
                     value: Some(zelazo_ir::Value::Number(value)),
                     ..zelazo_ir::State::default()
                 })
-                .layout(absolute(left, bottom - bar_height, bar_width, bar_height))
+                .layout(absolute(left, top, bar_width, foot - top))
                 .style(Style {
                     fill: Some(color.clone()),
                     radius: Some(token(radius::SM)),
@@ -384,7 +358,7 @@ pub fn bar_chart<Msg>(
             Element::container(NodeKey::formatted(format_args!("{key}-value-{index}")))
                 .layout(LayoutStyle {
                     justify: Justify::Center,
-                    ..absolute(plot.0 + slot * index as f32, bottom - bar_height - 16.0, slot, 16.0)
+                    ..absolute(plot.0 + slot * index as f32, top - 16.0, slot, 16.0)
                 })
                 .child(
                     Element::text(
@@ -426,5 +400,4 @@ pub fn bar_chart<Msg>(
 
 mod pie;
 mod readout;
-#[cfg(test)]
-mod tests;
+mod scale;

@@ -210,6 +210,25 @@ fn widgets() -> Vec<(&'static str, Build)> {
             }),
         ));
     }
+    for (name, points) in [
+        ("line none", vec![]),
+        ("line nothing", vec![(f64::NAN, 1.0), (1.0, f64::INFINITY)]),
+        ("line one", vec![(1.7e18, 1.7e18)]),
+        ("line huge", vec![(f64::MIN, f64::MAX), (f64::MAX, f64::MIN)]),
+    ] {
+        let bars: Vec<Bar> = points.iter().map(|point| Bar::new("", point.1)).collect();
+        all.push((
+            name,
+            Box::new(move |cx, text| {
+                let series = [Series::new(text, "#ff0000", points.clone()).area()];
+                line_chart(cx, "w", text, &series, 300.0, 200.0)
+            }),
+        ));
+        all.push((
+            name,
+            Box::new(move |cx, text| bar_chart(cx, "w", text, &bars, "#ff0000", 300.0, 200.0)),
+        ));
+    }
     for (name, range) in [
         ("slider no range", f64::INFINITY..=f64::NEG_INFINITY),
         ("slider huge range", f64::MIN..=f64::MAX),

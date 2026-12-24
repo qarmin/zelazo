@@ -99,7 +99,16 @@ fn an_area_series_fills_down_to_the_bottom_of_the_plot_under_every_line() {
     );
 }
 
-struct Sales;
+struct Sales(Vec<zelazo_widgets::Bar>);
+
+fn sales(values: &[f64]) -> Harness<Sales> {
+    let days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+    let bars = days
+        .into_iter()
+        .zip(values)
+        .map(|(day, value)| zelazo_widgets::Bar::new(day, *value));
+    Harness::new(Sales(bars.collect())).size(440, 260)
+}
 
 impl App for Sales {
     type Msg = ();
@@ -109,17 +118,15 @@ impl App for Sales {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<()> {
-        let bars = [("Mon", 12.0), ("Tue", 30.0), ("Wed", 18.5), ("Thu", 0.0), ("Fri", 41.0)]
-            .map(|(day, value)| zelazo_widgets::Bar::new(day, value));
         Element::container("root").child(zelazo_widgets::bar_chart(
-            cx, "sales", "Sales", &bars, "#3dff9a", 420.0, 240.0,
+            cx, "sales", "Sales", &self.0, "#3dff9a", 420.0, 240.0,
         ))
     }
 }
 
 #[test]
 fn bars_rise_from_zero_to_their_values_on_round_ticks() {
-    let mut h = Harness::new(Sales).size(440, 260);
+    let mut h = sales(&[12.0, 30.0, 18.5, 0.0, 41.0]);
     h.assert_clean();
     let tree = h.tree().unwrap();
     let bar = |index: usize| {
@@ -138,6 +145,49 @@ fn bars_rise_from_zero_to_their_values_on_round_ticks() {
         .next_back();
     assert_eq!(top.as_deref(), Some("50"));
     assert_eq!(h.text("sales-value-2-label").as_deref(), Some("18.5"));
+}
+
+#[test]
+fn a_bar_below_zero_hangs_from_the_line_the_others_stand_on() {
+    let mut h = sales(&[10.0, -10.0, 0.0]);
+    h.assert_clean();
+    let [up, down] = ["sales-bar-0", "sales-bar-1"].map(|key| h.rect(key).unwrap());
+    assert_eq!((down.y, down.height), (up.bottom(), up.height));
+    let least = h.text("sales-tick-y-0-label");
+    assert_eq!(least.as_deref(), Some("-10"));
+    let mut h = sales(&[-3.0, -4.0]);
+    h.assert_clean();
+    assert!(h.rect("sales-bar-1").unwrap().height > h.rect("sales-bar-0").unwrap().height);
+}
+
+#[test]
+fn a_line_of_very_small_or_very_large_numbers_is_drawn_and_labelled() {
+    for (points, first) in [
+        (vec![(0.0, 0.0), (1.0, 0.0004)], ["0", "0.0001"]),
+        (vec![(1.7e18, 2.0e9), (1.7e18, 6.0e9)], ["2G", "3G"]),
+        (vec![(0.0, f64::MIN), (1.0, f64::MAX)], ["", ""]),
+    ] {
+        let mut h = Harness::new(Dashboard {
+            series: vec![Series::new("s", "color.accent", points)],
+        })
+        .size(500, 280);
+        h.tree().unwrap();
+        let node = h.runtime().node().find(&"load-series-0".into()).unwrap().clone();
+        let Primitive::Polyline(line) = &node.kind else {
+            panic!("a series is a polyline")
+        };
+        assert_eq!(line.points.len(), 2);
+        assert!(
+            line.points.iter().flatten().all(|at| (0.0..=480.0).contains(at)),
+            "{:?}",
+            line.points
+        );
+        if !first[0].is_empty() {
+            let labels = [0, 1].map(|tick| h.text(&format!("load-tick-y-{tick}-label")).unwrap());
+            assert_eq!(labels, first);
+            h.assert_clean();
+        }
+    }
 }
 
 #[test]
