@@ -41,6 +41,47 @@ fn keys_step_page_and_jump_to_the_ends() {
 }
 
 #[test]
+fn the_end_of_a_range_between_two_steps_is_a_value_too() {
+    let steps = Steps::over(&(0.0..=10.0)).by(3.0);
+    assert_eq!(
+        [4.0, 9.4, 9.6, 10.0, 99.0].map(|value| steps.snap(value)),
+        [3.0, 9.0, 10.0, 10.0, 10.0]
+    );
+    assert_eq!((steps.value_at(0.97), steps.value_at(1.0)), (10.0, 10.0));
+    assert_eq!([Key::Right, Key::End].map(|key| steps.key(key, 9.0)), [Some(10.0); 2]);
+    assert_eq!(steps.key(Key::Right, 10.0), Some(10.0));
+    assert_eq!(steps.key(Key::Left, 10.0), Some(9.0));
+    let short = Steps::over(&(0.0..=0.5));
+    assert_eq!([0.2, 0.3].map(|value| short.snap(value)), [0.0, 0.5]);
+}
+
+#[test]
+fn a_value_a_slider_gave_stays_where_it_is() {
+    for (min, max, step) in [
+        (0.0, 10.0, 3.0),
+        (-1.0, 1.0, 0.3),
+        (0.0, 1.0, 0.1),
+        (0.1, 0.7, 0.25),
+        (0.0, 0.5, 1.0),
+    ] {
+        let steps = Steps::over(&(min..=max)).by(step);
+        for at in 0..=100 {
+            let value = steps.value_at(f64::from(at) / 100.0);
+            for value in [Some(value), steps.key(Key::Right, value), steps.key(Key::Left, value)] {
+                let value = value.unwrap();
+                assert_eq!(steps.snap(value), value, "{steps:?}");
+            }
+        }
+        let up = |value: &f64| steps.key(Key::Right, *value).filter(|next| next > value);
+        let values: Vec<f64> = std::iter::successors(Some(min), up).collect();
+        assert_eq!(values.last(), Some(&max), "{steps:?}");
+        for pair in values.windows(2) {
+            assert_eq!(steps.key(Key::Left, pair[1]), Some(pair[0]), "{steps:?}");
+        }
+    }
+}
+
+#[test]
 fn without_steps_a_key_moves_a_hundredth_of_the_track() {
     let free = Steps { step: 0.0, ..STEPS };
     assert_eq!(free.snap(12.4), 12.4);

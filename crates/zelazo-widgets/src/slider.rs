@@ -70,7 +70,8 @@ pub fn slider(key: impl Into<String>, name: impl Into<String>, value: f64, range
 }
 
 impl Slider {
-    /// The values are multiples of `step` from the start of the range (1 by default); 0 takes every value.
+    /// The values are multiples of `step` from the start of the range (1 by default) and the end of the range, also
+    /// where it lies between two of them; 0 takes every value.
     #[must_use]
     pub fn step(mut self, step: f64) -> Self {
         self.steps = self.steps.by(step);

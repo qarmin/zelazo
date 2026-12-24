@@ -24,6 +24,8 @@ const KEY_FRACTION: f64 = 0.01;
 const PAGE_KEYS: f64 = 10.0;
 /// How many roundings a step counted from the start can be off by.
 const ROUNDING_ERRORS: f64 = 4.0;
+/// How far from a whole number of steps, in steps, a value may be and still stand on one.
+const ON_STEP: f64 = 1e-6;
 const TICK_LENGTH: f32 = 10.0;
 const TICK_WIDTH: f32 = 1.0;
 /// Ticks closer together than this would be a gray bar, so none are drawn.
@@ -69,8 +71,8 @@ fn positive(smallest: f64) -> f64 {
     }
 }
 
-/// The values a slider moves between: steps of `step` from the start of the range, never outside it. A step of 0
-/// takes every value.
+/// The values a slider moves between: steps of `step` from the start of the range and the end of it, which may lie
+/// between two steps. A step of 0 takes every value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Steps {
     pub min: f64,
@@ -110,12 +112,32 @@ impl Steps {
         if !value.is_finite() {
             return self.min;
         }
+        let end = self.max.max(self.min);
+        let value = value.clamp(self.min, end);
         let snapped = if self.step > 0.0 {
             self.on_step(((value - self.min) / self.step).round())
         } else {
             value
         };
-        snapped.clamp(self.min, self.max.max(self.min))
+        if snapped > end || end - value < (snapped - value).abs() {
+            end
+        } else {
+            snapped
+        }
+    }
+
+    /// `count` steps from `value`; the end of the range is a step from the last one before it.
+    fn stepped(self, value: f64, count: f64) -> f64 {
+        let place = (value - self.min) / self.step;
+        let nearest = place.round();
+        let from = if (place - nearest).abs() < ON_STEP {
+            nearest
+        } else if count > 0.0 {
+            place.floor()
+        } else {
+            place.ceil()
+        };
+        self.on_step(from + count).clamp(self.min, self.max.max(self.min))
     }
 
     /// The value `count` steps from the start, without the error of the last digit that adding fractions brings
@@ -179,7 +201,11 @@ impl Steps {
     /// `value` after `count` key steps: a step each, or a hundredth of the track where a step says little (a
     /// logarithmic scale, no steps at all), which is at least one step.
     fn moved(self, value: f64, count: f64) -> f64 {
-        let by_steps = self.snap(value + count * self.step);
+        let by_steps = if self.step > 0.0 {
+            self.stepped(value, count)
+        } else {
+            value
+        };
         if self.step > 0.0 && self.scale == SliderScale::Linear {
             return by_steps;
         }
