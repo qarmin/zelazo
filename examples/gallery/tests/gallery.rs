@@ -400,15 +400,9 @@ fn the_middle_of_the_ring_names_the_slice_under_the_pointer() {
     h.assert_clean();
 }
 
-/// A note faded on purpose, and labels under the pointer or pressed that the themes leave a little under the ratio
+/// A note faded on purpose, and the label of a pressed tab that the dark theme leaves a little under the ratio
 /// (`docs/TODO.md`).
-const FAINT: [&str; 5] = [
-    "fading",
-    "primary-hovered-label",
-    "danger-hovered-label",
-    "primary-pressed-label",
-    "tabs-pressed-tab-1-label",
-];
+const FAINT: [&str; 2] = ["fading", "tabs-pressed-tab-1-label"];
 
 #[test]
 fn every_text_of_the_light_and_dark_theme_can_be_read() {
