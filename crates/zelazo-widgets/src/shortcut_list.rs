@@ -68,7 +68,7 @@ fn section<Msg>(cx: &ViewCx, (list, index): (&str, usize), group: &str, rows: Ve
             gap: cx.space(Space::Md),
             ..LayoutStyle::default()
         };
-        layout.min_size.height = Dimension::Px(ROW_HEIGHT);
+        layout.min_size.height = Dimension::Px(cx.line_box(ROW_HEIGHT));
         Some(
             Element::new(key.clone(), Role::ListItem)
                 .named(format!("{}, {chord}", command.label))

@@ -143,7 +143,7 @@ pub fn spin_box<'a>(
         state,
         range,
         disabled: false,
-        field_width: FIELD_WIDTH,
+        field_width: cx.beside_text(FIELD_WIDTH),
     }
 }
 

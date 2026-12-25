@@ -8,7 +8,7 @@ use zelazo_behavior::{line_width, nearest_boundary};
 use zelazo_text_core::Position as TextPosition;
 
 use super::{
-    BORDER, CODE_CHAR_WIDTH, CODE_ROW_HEIGHT, LineOffsets,
+    BORDER, CODE_CHAR_WIDTH, LineOffsets,
     long::LongLine,
     wrap::{Rows, WrappedLine},
 };
@@ -110,12 +110,21 @@ pub(super) fn column_at(columns: Option<&Columns>, row: usize, x: f32) -> usize 
     }
 }
 
+/// Where the rows of text are in the editor.
+#[derive(Clone, Copy)]
+pub(super) struct Frame {
+    pub(super) scroll: ScrollOffset,
+    /// Where the text starts, from the edge of the content.
+    pub(super) left: f32,
+    pub(super) row_height: f32,
+}
+
 /// Where a drag points, moved onto a row and a column that is in view: the caret it leads never makes the editor scroll
 /// by itself, which the drag at the edge does at its own speed.
-pub(super) fn shown_whole(drag: &DragMove) -> (f32, f32) {
+pub(super) fn shown_whole(frame: Frame, drag: &DragMove) -> (f32, f32) {
     let (first, last) = (
-        BORDER + CODE_ROW_HEIGHT - ROW_INSIDE,
-        drag.height - BORDER - CODE_ROW_HEIGHT,
+        BORDER + frame.row_height - ROW_INSIDE,
+        drag.height - BORDER - frame.row_height,
     );
     let y = if first < last {
         drag.y.clamp(first, last)
@@ -125,33 +134,27 @@ pub(super) fn shown_whole(drag: &DragMove) -> (f32, f32) {
     (drag.x.clamp(0.0, drag.width.max(0.0)), y)
 }
 
-fn row_at(scroll: ScrollOffset, y: f32) -> u64 {
-    ((f64::from(y - BORDER) + scroll.y) / f64::from(CODE_ROW_HEIGHT))
+fn row_at(frame: Frame, y: f32) -> u64 {
+    ((f64::from(y - BORDER) + frame.scroll.y) / f64::from(frame.row_height))
         .floor()
         .max(0.0) as u64
 }
 
 /// Whether a point given as for `text_position` lies on the text of its row and not right of its end.
-pub(super) fn is_on_text(
-    scroll: ScrollOffset,
-    (rows, offsets): (&Rows, &LineOffsets),
-    left: f32,
-    (x, y): (f32, f32),
-) -> bool {
-    let (line, inside) = rows.line_at(row_at(scroll, y));
-    x - BORDER + scroll.x as f32 - left <= row_width(offsets.get(&line), inside, usize::MAX)
+pub(super) fn is_on_text(frame: Frame, (rows, offsets): (&Rows, &LineOffsets), (x, y): (f32, f32)) -> bool {
+    let (line, inside) = rows.line_at(row_at(frame, y));
+    x - BORDER + frame.scroll.x as f32 - frame.left <= row_width(offsets.get(&line), inside, usize::MAX)
 }
 
 /// The text position under a point given relative to the editor's corner; the nearest column boundary wins, and a
 /// point left of the text or above it is the first column or line. Past the end is clamped when it is applied.
-pub(super) fn text_position(
-    scroll: ScrollOffset,
-    (rows, offsets): (&Rows, &LineOffsets),
-    left: f32,
-    (x, y): (f32, f32),
-) -> TextPosition {
-    let (line, inside) = rows.line_at(row_at(scroll, y));
-    let column = column_at(offsets.get(&line), inside, x - BORDER + scroll.x as f32 - left);
+pub(super) fn text_position(frame: Frame, (rows, offsets): (&Rows, &LineOffsets), (x, y): (f32, f32)) -> TextPosition {
+    let (line, inside) = rows.line_at(row_at(frame, y));
+    let column = column_at(
+        offsets.get(&line),
+        inside,
+        x - BORDER + frame.scroll.x as f32 - frame.left,
+    );
     TextPosition { line, column }
 }
 
@@ -163,11 +166,15 @@ mod tests {
     fn a_point_maps_to_the_nearest_column_boundary_of_the_scrolled_text() {
         let left = 64.0;
         let at = |scroll_x: f64, scroll_y: f64, x: f32, y: f32| {
-            let scroll = ScrollOffset {
-                x: scroll_x,
-                y: scroll_y,
+            let frame = Frame {
+                scroll: ScrollOffset {
+                    x: scroll_x,
+                    y: scroll_y,
+                },
+                left,
+                row_height: 18.0,
             };
-            let position = text_position(scroll, (&Rows::Lines(100), &LineOffsets::new()), left, (x, y));
+            let position = text_position(frame, (&Rows::Lines(100), &LineOffsets::new()), (x, y));
             (position.line, position.column)
         };
         let start = left + BORDER;

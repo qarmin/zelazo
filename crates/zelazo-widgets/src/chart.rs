@@ -18,12 +18,14 @@ const Y_LABELS: f32 = 48.0;
 /// The width of a character of a label, a little more than most digits have.
 const LABEL_CHAR: f32 = 6.5;
 const X_LABELS: f32 = 20.0;
+/// The width of an x label, which is centred on its tick: half of the last one is right of the plot.
+const X_LABEL: f32 = 60.0;
+const LABEL: f32 = 16.0;
 const LEGEND: f32 = 22.0;
+const READOUT: f32 = 22.0;
 const LINE_WIDTH: f32 = 2.0;
 /// Percent of a series color's opacity its area gets.
 const AREA_OPACITY: u8 = 22;
-/// Room right of the plot for half of the last x label, which is centred on its tick.
-const RIGHT: f32 = 30.0;
 
 /// One line of a chart: points in data units, drawn in `color` (a theme token or a literal such as `#00e5ff`).
 #[derive(Clone, Debug, PartialEq)]
@@ -51,9 +53,34 @@ impl Series {
     }
 }
 
-fn label_room(cx: &ViewCx, labels: &[String]) -> f32 {
-    let longest = labels.iter().map(|label| label.chars().count()).max().unwrap_or(0);
-    (longest as f32 * LABEL_CHAR + 2.0 * cx.space(Space::Xs)).max(Y_LABELS)
+/// The room the labels round a plot take, for the size of the user's text.
+#[derive(Clone, Copy)]
+struct Room {
+    char: f32,
+    /// The height of a label of a tick or a bar.
+    label: f32,
+    y_labels: f32,
+    x_labels: f32,
+    x_label: f32,
+    legend: f32,
+    /// The height of one line of values under the pointer; more lines, in a narrow plot, make their box taller.
+    readout: f32,
+}
+
+impl Room {
+    fn new(cx: &ViewCx, y_labels: &[String]) -> Self {
+        let char = LABEL_CHAR * cx.theme().text_scale.get().max(1.0);
+        let longest = y_labels.iter().map(|label| label.chars().count()).max().unwrap_or(0);
+        Self {
+            char,
+            label: cx.beside_text(LABEL),
+            y_labels: (longest as f32 * char + 2.0 * cx.space(Space::Xs)).max(Y_LABELS),
+            x_labels: cx.beside_text(X_LABELS),
+            x_label: cx.beside_text(X_LABEL),
+            legend: cx.beside_text(LEGEND),
+            readout: cx.beside_text(READOUT),
+        }
+    }
 }
 
 fn absolute(left: f32, top: f32, width: f32, height: f32) -> LayoutStyle {
@@ -95,12 +122,12 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
         y_ticks.last().copied().unwrap_or(1.0),
     );
     let y_labels = axis_labels(&y_ticks);
-    let label_room = label_room(cx, &y_labels);
+    let room = Room::new(cx, &y_labels);
     let plot = (
-        label_room,
-        LEGEND,
-        (width - label_room - RIGHT).max(1.0),
-        (height - LEGEND - X_LABELS).max(1.0),
+        room.y_labels,
+        room.legend,
+        (width - room.y_labels - room.x_label / 2.0).max(1.0),
+        (height - room.legend - room.x_labels).max(1.0),
     );
     let to_x = |x: f64| fraction(x, x_low, x_high) as f32 * plot.2;
     let to_y = |y: f64| plot.3 - fraction(y, y_low, y_high) as f32 * plot.3;
@@ -126,7 +153,7 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
                         right: cx.space(Space::Xs),
                         ..Edges::default()
                     },
-                    ..absolute(0.0, y - 8.0, label_room, 16.0)
+                    ..absolute(0.0, y - room.label / 2.0, room.y_labels, room.label)
                 })
                 .child(
                     Element::text(NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")), text)
@@ -140,7 +167,12 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
             Element::container(NodeKey::formatted(format_args!("{key}-tick-x-{index}")))
                 .layout(LayoutStyle {
                     justify: Justify::Center,
-                    ..absolute(x - 30.0, plot.1 + plot.3 + 2.0, 60.0, X_LABELS - 2.0)
+                    ..absolute(
+                        x - room.x_label / 2.0,
+                        plot.1 + plot.3 + 2.0,
+                        room.x_label,
+                        room.x_labels - 2.0,
+                    )
                 })
                 .child(
                     Element::text(NodeKey::formatted(format_args!("{key}-tick-x-{index}-label")), text)
@@ -225,7 +257,7 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
             (plot.0, plot.1, plot.2, plot.3),
             (&to_x, &to_y),
             (&x_ticks, &y_ticks),
-            &muted,
+            (&muted, room),
         ));
     }
     // Invisible and on top, so the pointer over the plot is over it: what the readout asks about.
@@ -240,7 +272,7 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
             .layout(LayoutStyle {
                 gap: cx.space(Space::Md),
                 align_items: Align::Center,
-                ..absolute(plot.0, 0.0, plot.2, LEGEND - 4.0)
+                ..absolute(plot.0, 0.0, plot.2, room.legend - 4.0)
             })
             .with_children(legend),
     );
@@ -293,12 +325,12 @@ pub fn bar_chart<Msg>(
         ticks.last().copied().unwrap_or(1.0),
     );
     let y_labels = axis_labels(&ticks);
-    let label_room = label_room(cx, &y_labels);
+    let room = Room::new(cx, &y_labels);
     let plot = (
-        label_room,
-        16.0,
-        (width - label_room - 8.0).max(1.0),
-        (height - 16.0 - X_LABELS).max(1.0),
+        room.y_labels,
+        room.label,
+        (width - room.y_labels - 8.0).max(1.0),
+        (height - room.label - room.x_labels).max(1.0),
     );
     let to_y = |value: f64| plot.1 + plot.3 - fraction(value, low, high) as f32 * plot.3;
     let muted = Style {
@@ -323,7 +355,7 @@ pub fn bar_chart<Msg>(
                         right: cx.space(Space::Xs),
                         ..Edges::default()
                     },
-                    ..absolute(0.0, y - 8.0, label_room, 16.0)
+                    ..absolute(0.0, y - room.label / 2.0, room.y_labels, room.label)
                 })
                 .child(
                     Element::text(NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")), text)
@@ -356,7 +388,7 @@ pub fn bar_chart<Msg>(
             Element::container(NodeKey::formatted(format_args!("{key}-value-{index}")))
                 .layout(LayoutStyle {
                     justify: Justify::Center,
-                    ..absolute(plot.0 + slot * index as f32, top - 16.0, slot, 16.0)
+                    ..absolute(plot.0 + slot * index as f32, top - room.label, slot, room.label)
                 })
                 .child(
                     Element::text(
@@ -371,7 +403,7 @@ pub fn bar_chart<Msg>(
                 .layout(LayoutStyle {
                     justify: Justify::Center,
                     overflow_x: zelazo_ir::Overflow::Clip,
-                    ..absolute(plot.0 + slot * index as f32, bottom + 2.0, slot, X_LABELS - 2.0)
+                    ..absolute(plot.0 + slot * index as f32, bottom + 2.0, slot, room.x_labels - 2.0)
                 })
                 .child(
                     Element::text(

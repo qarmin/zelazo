@@ -110,7 +110,8 @@ impl TimePicker<'_> {
     fn columns(&self, columns: &[usize]) -> usize {
         let gap = self.cx.space(Space::Xs);
         let room = self.max_width - 2.0 * self.cx.space(Space::Sm);
-        let fits = |count: &&usize| **count as f32 * (CELL_WIDTH + gap) - gap <= room;
+        let cell = self.cx.beside_text(CELL_WIDTH);
+        let fits = |count: &&usize| **count as f32 * (cell + gap) - gap <= room;
         columns.iter().find(fits).or(columns.last()).map_or(1, |count| *count)
     }
 
@@ -202,7 +203,7 @@ impl TimePicker<'_> {
             .layout(LayoutStyle {
                 display: Display::Grid,
                 grid: Grid {
-                    columns: vec![Track::Px(CELL_WIDTH); columns],
+                    columns: vec![Track::Px(self.cx.beside_text(CELL_WIDTH)); columns],
                     auto_rows: vec![Track::Auto],
                     ..Grid::default()
                 }

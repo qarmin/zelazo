@@ -35,7 +35,7 @@ pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: im
     let layout = LayoutStyle {
         size: Size {
             width: Dimension::Auto,
-            height: Dimension::Px(TOOLTIP_HEIGHT),
+            height: Dimension::Px(cx.line_box(TOOLTIP_HEIGHT)),
         },
         padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
         align_items: Align::Center,

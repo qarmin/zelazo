@@ -98,15 +98,16 @@ impl<Msg: Clone + 'static> List<'_, Msg> {
 
     fn popup(&self) -> Element<Msg> {
         let key = NodeKey::joined(self.key, "-suggestions");
-        let content = ROW_HEIGHT * self.suggestions.len() as f32;
-        let height = content.min(ROW_HEIGHT * MOST_ROWS_SHOWN);
+        let row_height = self.cx.line_box(ROW_HEIGHT);
+        let content = row_height * self.suggestions.len() as f32;
+        let height = content.min(row_height * MOST_ROWS_SHOWN);
         let shown = self.cx.viewport(key.as_str()).map_or(height, |size| {
-            (size.height - 2.0 * LIST_PADDING).clamp(ROW_HEIGHT, height)
+            (size.height - 2.0 * LIST_PADDING).clamp(row_height, height)
         });
         let y = ensure_visible(
             self.cx.scroll(key.as_str()).y,
-            f64::from(ROW_HEIGHT) * self.marked as f64,
-            f64::from(ROW_HEIGHT),
+            f64::from(row_height) * self.marked as f64,
+            f64::from(row_height),
             f64::from(content),
             f64::from(shown),
         );
@@ -184,7 +185,7 @@ impl<Msg: Clone + 'static> List<'_, Msg> {
                 direction: self.cx.row_direction(),
                 size: Size {
                     width: Dimension::Auto,
-                    height: Dimension::Px(ROW_HEIGHT),
+                    height: Dimension::Px(self.cx.line_box(ROW_HEIGHT)),
                 },
                 padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
                 gap: self.cx.space(Space::Md),

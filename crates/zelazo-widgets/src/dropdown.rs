@@ -102,6 +102,7 @@ pub fn dropdown<Msg: 'static>(
         let scrolled = cx.scroll(list_key.as_str()).y as f32;
         let touched = touched_option(cx, list_key.as_str(), count, scrolled);
         let shown_at = reveal(cx, list_key.as_str(), at, count);
+        let row_height = cx.line_box(OPTION_HEIGHT);
         let rows = options.iter().enumerate().map(|(index, option)| {
             let chosen = state.selected == Some(index);
             let fill = if at == Some(index) {
@@ -124,7 +125,7 @@ pub fn dropdown<Msg: 'static>(
                     direction: cx.row_direction(),
                     size: Size {
                         width: Dimension::Auto,
-                        height: Dimension::Px(OPTION_HEIGHT),
+                        height: Dimension::Px(row_height),
                     },
                     padding: Edges::symmetric(0.0, cx.space(Space::Md)),
                     align_items: Align::Center,
@@ -157,7 +158,7 @@ pub fn dropdown<Msg: 'static>(
             // The trigger keeps the focus, and with it the keys of the open list. One press target for all options.
             .keeps_focus()
             .on_pointer_down(move |press| {
-                let index = ((press.y + scrolled - LIST_PADDING) / OPTION_HEIGHT).floor().max(0.0) as usize;
+                let index = ((press.y + scrolled - LIST_PADDING) / row_height).floor().max(0.0) as usize;
                 on_list(DropdownInput::Pick(index.min(count.saturating_sub(1))))
             })
             .with_children(rows);
@@ -180,7 +181,7 @@ fn list_width(cx: &ViewCx, options: &[impl AsRef<str>], trigger: f32) -> f32 {
 /// The scroll at which the option `at` shows. Of a list that was not laid out yet nobody knows the height: there the
 /// option comes second, so that the one before it shows that the list goes on above.
 fn reveal(cx: &ViewCx, list: &str, at: Option<usize>, count: usize) -> f64 {
-    let row = f64::from(OPTION_HEIGHT);
+    let row = f64::from(cx.line_box(OPTION_HEIGHT));
     let start = at.unwrap_or_default() as f64 * row;
     let padding = 2.0 * f64::from(LIST_PADDING);
     match cx.viewport(list) {
@@ -199,7 +200,7 @@ fn reveal(cx: &ViewCx, list: &str, at: Option<usize>, count: usize) -> f64 {
 /// list does.
 fn touched_option(cx: &ViewCx, list: &str, count: usize, scrolled: f32) -> Option<(usize, Shown)> {
     let (_, y) = cx.pointer_over(list)?;
-    let index = (y + scrolled - LIST_PADDING) / OPTION_HEIGHT;
+    let index = (y + scrolled - LIST_PADDING) / cx.line_box(OPTION_HEIGHT);
     if index < 0.0 || index >= count as f32 {
         return None;
     }

@@ -16,6 +16,10 @@ use crate::Msg;
 const NAME_WIDTH: f32 = 124.0;
 const CELL_WIDTH: f32 = 104.0;
 
+fn cell_width(cx: &ViewCx) -> f32 {
+    cx.beside_text(CELL_WIDTH)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
     Rest,
@@ -151,7 +155,7 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
                 text: if invalid { "30" } else { "3" }.to_owned(),
             };
             spin_box(cx, key, "Count", &state, 0..=10)
-                .field_width(CELL_WIDTH - 2.0 * (cx.controls().height + cx.space(Space::Xs)))
+                .field_width(cell_width(cx) - 2.0 * (cx.controls().height + cx.space(Space::Xs)))
                 .disabled(disabled)
                 .build(|_| Msg::Shown)
         }
@@ -167,7 +171,7 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
                 .build(|_| Msg::Shown)
         }
         Control::Slider => slider(key, "Level", 40.0, 0.0..=100.0)
-            .width(CELL_WIDTH - 24.0)
+            .width(cell_width(cx) - 24.0)
             .disabled(disabled)
             .on_change(|_| Msg::Shown),
         Control::Field(text) => text_input(cx, key, "Name", text)
@@ -195,7 +199,7 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
                 "Size",
                 &["Small", "Medium", "Large"],
                 &chosen,
-                CELL_WIDTH - 8.0,
+                cell_width(cx) - 8.0,
                 |_| Msg::Shown,
             )
         }
@@ -211,7 +215,7 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
         .invalid(invalid)
         .build(|_| Msg::Shown),
         Control::Range => range_slider(cx, key, "Range", &RangeState::new(20.0, 60.0), 0.0..=100.0)
-            .width(CELL_WIDTH - 24.0)
+            .width(cell_width(cx) - 24.0)
             .disabled(disabled)
             .build(|_| Msg::Shown),
         Control::Tabs => tabs(cx, key, ["A", "B"], 0)
@@ -221,7 +225,7 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
             .disabled(disabled)
             .closable_bar(|_| Msg::Shown, |_| Msg::Shown),
         Control::Table => {
-            let columns = [TableColumn::new("name", "Name", CELL_WIDTH - 10.0)];
+            let columns = [TableColumn::new("name", "Name", cell_width(cx) - 10.0)];
             let height = cx.controls().table_header + 2.0 * cx.controls().table_row + 2.0;
             table(cx, key, "Table", &columns, 2, height)
                 .selected(Some(1))
@@ -271,21 +275,25 @@ fn states_table(cx: &ViewCx, rows: &[Row], gap: Space) -> Vec<Element<Msg>> {
     let heads = State::ALL.into_iter().map(|state| {
         cell(
             format!("state-{}", state.name()),
-            CELL_WIDTH,
+            cell_width(cx),
             muted(&format!("state-{}-name", state.name()), state.name()),
         )
     });
     let header = std::iter::once(cell(
         "state-corner".to_owned(),
-        NAME_WIDTH,
+        cx.beside_text(NAME_WIDTH),
         muted("state-corner-name", ""),
     ));
     let rows = rows.iter().map(|&(id, name, kind)| {
         let cells = State::ALL.into_iter().map(|state| {
             let key = format!("{id}-{}", state.name());
-            cell(format!("{key}-cell"), CELL_WIDTH, control(cx, &key, kind, state))
+            cell(format!("{key}-cell"), cell_width(cx), control(cx, &key, kind, state))
         });
-        let name = cell(format!("{id}-row-name"), NAME_WIDTH, muted(&format!("{id}-name"), name));
+        let name = cell(
+            format!("{id}-row-name"),
+            cx.beside_text(NAME_WIDTH),
+            muted(&format!("{id}-name"), name),
+        );
         row(cx, &format!("{id}-row"), Space::Sm, std::iter::once(name).chain(cells))
     });
     let head = row(cx, "state-heads", Space::Sm, header.chain(heads));

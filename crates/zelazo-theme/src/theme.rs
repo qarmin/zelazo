@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use zelazo_ir::{Code, DataValue, Diagnostic, Diagnostics, NodePath, Style, Token};
+use zelazo_ir::{
+    Code, DataValue, Diagnostic, Diagnostics, NodePath, Style, Token,
+    tokens::{short_name, typography},
+};
 
 use crate::{
     color::Color,
@@ -63,6 +66,9 @@ pub struct Theme {
     #[serde(rename = "type")]
     pub typography: BTreeMap<String, Typography>,
     pub motion: BTreeMap<String, Motion>,
+    /// How much larger than written the `type.*` tokens are, for whoever sizes a box by the text in it.
+    #[serde(skip)]
+    pub text_scale: TextScale,
     /// The themes subtrees name, laid over this one (`ViewCx::themed`).
     #[serde(skip)]
     pub nested: crate::Nested,
@@ -102,7 +108,22 @@ impl Theme {
             typography.line_height *= scale.0;
             typography.letter_spacing *= scale.0;
         }
+        self.text_scale = TextScale(self.text_scale.0 * scale.0);
         self
+    }
+
+    /// How much taller the user's larger text made a line of `type.body`; 0 for text at its own size or smaller.
+    pub fn line_growth(&self) -> f32 {
+        let line = (self.typography.get(short_name(typography::BODY))).map_or(0.0, |body| body.line_height);
+        (line - line / self.text_scale.0).max(0.0).round()
+    }
+
+    /// `size` as much larger as the user's larger text, in even pixels, so that what was centred stays so.
+    pub fn beside_text(&self, size: f32) -> f32 {
+        if self.text_scale <= TextScale::ONE {
+            return size;
+        }
+        size + (size * (self.text_scale.0 - 1.0) / 2.0).ceil() * 2.0
     }
 
     pub const fn format() -> u32 {

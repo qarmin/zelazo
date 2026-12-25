@@ -253,9 +253,10 @@ impl ComboBox<'_> {
     fn list<Msg: 'static>(&self, shown: &[usize], on_input: &OnInput<Msg>) -> Element<Msg> {
         let key = format!("{}-list", self.key);
         let marked = self.state.marked_in(shown, self.options);
-        let content = OPTION_HEIGHT * shown.len() as f32 + 2.0 * LIST_PADDING;
-        let height = content.min(OPTION_HEIGHT * MOST_ROWS_SHOWN + 2.0 * LIST_PADDING);
-        virtual_list(self.cx, key.as_str(), self.name.clone(), shown.len(), OPTION_HEIGHT)
+        let row_height = self.row_height();
+        let content = row_height * shown.len() as f32 + 2.0 * LIST_PADDING;
+        let height = content.min(row_height * MOST_ROWS_SHOWN + 2.0 * LIST_PADDING);
+        virtual_list(self.cx, key.as_str(), self.name.clone(), shown.len(), row_height)
             .height(height)
             .scroll_to(self.state.reveals(), self.reveal(&key, shown, marked, content, height))
             .build(|row| {
@@ -271,12 +272,13 @@ impl ComboBox<'_> {
         };
         // A list that was not laid out yet may be cut to the room in the window: one row is always there.
         let laid = self.cx.viewport(key).map(|size| size.height.min(height));
+        let row_height = self.row_height();
         let y = ensure_visible(
             self.cx.scroll(key).y,
-            f64::from(OPTION_HEIGHT * row as f32),
-            f64::from(OPTION_HEIGHT + 2.0 * LIST_PADDING),
+            f64::from(row_height * row as f32),
+            f64::from(row_height + 2.0 * LIST_PADDING),
             f64::from(content),
-            f64::from(laid.unwrap_or(OPTION_HEIGHT + 2.0 * LIST_PADDING)),
+            f64::from(laid.unwrap_or(row_height + 2.0 * LIST_PADDING)),
         );
         y.min(f64::from(content - laid.unwrap_or(height)))
     }
@@ -317,12 +319,16 @@ impl ComboBox<'_> {
             )
     }
 
+    fn row_height(&self) -> f32 {
+        self.cx.line_box(OPTION_HEIGHT)
+    }
+
     fn row_layout(&self) -> LayoutStyle {
         LayoutStyle {
             direction: self.cx.row_direction(),
             size: Size {
                 width: Dimension::Auto,
-                height: Dimension::Px(OPTION_HEIGHT),
+                height: Dimension::Px(self.row_height()),
             },
             padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
             align_items: Align::Center,

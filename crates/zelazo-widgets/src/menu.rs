@@ -308,7 +308,7 @@ pub(crate) fn panel<Msg: 'static>(
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Auto,
-                    height: Dimension::Px(ITEM_HEIGHT),
+                    height: Dimension::Px(cx.line_box(ITEM_HEIGHT)),
                 },
                 direction: cx.row_direction(),
                 padding: Edges::symmetric(0.0, cx.space(Space::Md)),
@@ -419,11 +419,12 @@ fn reveal_focused(cx: &ViewCx, keys: &PanelKeys, items: &[MenuItem]) -> Option<(
     let key = keys.panel.as_str();
     let (shown, content) = (cx.viewport(key)?, cx.content(key)?);
     let dividers = items.iter().take(index + 1).skip(1).filter(|item| item.divided).count();
-    let start = DIVIDER_SPAN * dividers as f32 + ITEM_HEIGHT * index as f32;
+    let item_height = cx.line_box(ITEM_HEIGHT);
+    let start = DIVIDER_SPAN * dividers as f32 + item_height * index as f32;
     let y = ensure_visible(
         cx.scroll(key).y,
         f64::from(start),
-        f64::from(ITEM_HEIGHT),
+        f64::from(item_height),
         f64::from(content.height - 2.0 * PADDING),
         f64::from(shown.height - 2.0 * PADDING),
     );

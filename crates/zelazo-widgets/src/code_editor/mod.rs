@@ -23,11 +23,12 @@ mod long;
 mod selected;
 mod wrap;
 
-use columns::{Columns, expand_tabs, is_on_text, place, row_width, shown_whole, text_position};
+use columns::{Columns, Frame, expand_tabs, is_on_text, place, row_width, shown_whole, text_position};
 use long::LONG_LINE;
 use wrap::{Rows, row_step};
 
-/// Height of a line: the `line_height` of the `type.mono` token in the built-in themes.
+/// Height of a line: the `line_height` of the `type.mono` token in the built-in themes; a user's larger text makes it
+/// taller.
 pub const CODE_ROW_HEIGHT: f32 = 18.0;
 /// Advance of one column: 0.6 em of the embedded `JetBrains` Mono at the 13 px of `type.mono`. Columns are placed
 /// with the shaped text's own offsets; this is the width of a selected line break and the estimate used when the
@@ -231,9 +232,17 @@ impl<'a> CodeEditor<'a> {
         }
     }
 
+    fn row_height(&self) -> f32 {
+        self.cx.line_box(CODE_ROW_HEIGHT)
+    }
+
+    fn gutter_width(&self) -> f32 {
+        self.cx.beside_text(CODE_GUTTER_WIDTH)
+    }
+
     /// Where the text starts: after the line numbers when they are shown.
     fn text_left(&self) -> f32 {
-        if self.gutter { CODE_GUTTER_WIDTH + 8.0 } else { 8.0 }
+        if self.gutter { self.gutter_width() + 8.0 } else { 8.0 }
     }
 
     /// Where the columns of a line are: a short line shaped whole, a long one around the view, a wrapped one in rows
@@ -276,7 +285,7 @@ impl<'a> CodeEditor<'a> {
                 .as_ref(),
             self.shown_column(),
         );
-        let row = f64::from(CODE_ROW_HEIGHT);
+        let row = f64::from(self.row_height());
         let content = rows.count() as f64 * row;
         let top = (first + inside as u64) as f64 * row;
         let viewport = f64::from(self.height.inner(self.cx, self.key));
@@ -350,12 +359,13 @@ impl<'a> CodeEditor<'a> {
         }
         let row_count = usize::try_from(rows.count()).unwrap_or(usize::MAX);
         let viewport = f64::from(self.height.inner(self.cx, self.key));
-        let visible = visible_rows(row_count, f64::from(CODE_ROW_HEIGHT), viewport, self.scroll.y, OVERSCAN);
-        let seen = visible_rows(row_count, f64::from(CODE_ROW_HEIGHT), viewport, self.scroll.y, 0);
+        let row_height = self.row_height();
+        let visible = visible_rows(row_count, f64::from(row_height), viewport, self.scroll.y, OVERSCAN);
+        let seen = visible_rows(row_count, f64::from(row_height), viewport, self.scroll.y, 0);
         self.cx.report_visible(self.key, rows.lines_of(seen));
         let lines = rows.lines_of(visible.clone());
         let (top, bottom) = (rows.first_row(lines.start), rows.first_row(lines.end));
-        let block = RowBlock::new(usize::try_from(top).unwrap_or(usize::MAX), CODE_ROW_HEIGHT).within(row_count);
+        let block = RowBlock::new(usize::try_from(top).unwrap_or(usize::MAX), row_height).within(row_count);
         let shown: Vec<(usize, String)> = (lines.clone().zip(self.editor.buffer().line_texts(lines)))
             .map(|(line, text)| (line, self.shown(line, text)))
             .collect();
@@ -378,7 +388,7 @@ impl<'a> CodeEditor<'a> {
             .layout(LayoutStyle {
                 size: Size {
                     width: content_width,
-                    height: Dimension::Px(row_count as f32 * CODE_ROW_HEIGHT),
+                    height: Dimension::Px(row_count as f32 * row_height),
                 },
                 min_size: Size {
                     width: Dimension::Percent(100.0),
@@ -398,7 +408,7 @@ impl<'a> CodeEditor<'a> {
             padding: Edges::all(BORDER),
             overflow_x: if self.wrap { Overflow::Clip } else { Overflow::Scroll },
             overflow_y: Overflow::Scroll,
-            ..self.height.layout(CODE_ROW_HEIGHT)
+            ..self.height.layout(row_height)
         };
         let on_input = Arc::new(on_input);
         let (on_key, on_text, on_down, on_drag, on_drop) = (
@@ -408,7 +418,11 @@ impl<'a> CodeEditor<'a> {
             Arc::clone(&on_input),
             on_input,
         );
-        let (scroll, left) = (self.scroll, self.text_left());
+        let frame = Frame {
+            scroll: self.scroll,
+            left: self.text_left(),
+            row_height,
+        };
         let down_map = Arc::new((rows, offsets));
         let drag_map = Arc::clone(&down_map);
         let key_map = Arc::clone(&down_map);
@@ -443,11 +457,11 @@ impl<'a> CodeEditor<'a> {
             .on_text(move |text| on_text(EditorInput::Text(text.to_owned())))
             .on_pointer_down(move |press| {
                 let (map, point) = ((&down_map.0, &*down_map.1), (press.x, press.y));
-                let position = text_position(scroll, map, left, point);
+                let position = text_position(frame, map, point);
                 on_down(match press.clicks {
                     _ if press.long_press => EditorInput::LongPress {
                         position,
-                        on_text: is_on_text(scroll, map, left, point),
+                        on_text: is_on_text(frame, map, point),
                     },
                     0 | 1 => EditorInput::Pointer {
                         position,
@@ -459,10 +473,9 @@ impl<'a> CodeEditor<'a> {
             })
             .on_drag(move |drag| {
                 on_drag(EditorInput::Drag(text_position(
-                    scroll,
+                    frame,
                     (&drag_map.0, &drag_map.1),
-                    left,
-                    shown_whole(&drag),
+                    shown_whole(frame, &drag),
                 )))
             })
             .on_drop(move |_| on_drop(EditorInput::DragDone))

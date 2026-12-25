@@ -9,7 +9,7 @@ use zelazo_ir::{
     tokens::{color, radius, typography},
 };
 
-use super::{DAY_CELL, DAY_GAP, DateInput, DatePicker, GRID_WIDTH, OnInput, grid_style};
+use super::{DAY_GAP, DateInput, DatePicker, OnInput, grid_style, grid_width};
 use crate::{
     date::{Date, WEEKDAY_NAMES, Weekday, days_in_month},
     direction::grid_cell,
@@ -78,8 +78,8 @@ impl Month {
     }
 
     /// The place under a point of the days, if there is a day.
-    fn place_at(self, x: f32, y: f32) -> Option<usize> {
-        let step = DAY_CELL + DAY_GAP;
+    fn place_at(self, x: f32, y: f32, day: f32) -> Option<usize> {
+        let step = day + DAY_GAP;
         let (column, row) = ((x / step).floor(), (y / step).floor());
         if !(0.0..WEEK_DAYS as f32).contains(&column) || !(0.0..self.weeks() as f32).contains(&row) {
             return None;
@@ -108,6 +108,7 @@ impl DatePicker<'_> {
         let month = self.month();
         let days_key = NodeKey::joined(&self.key, "-days");
         let touched = self.touched_place(days_key.as_str(), month);
+        let day_cell = self.day_cell();
         let weeks = (0..month.weeks()).map(|week| {
             let places = week * WEEK_DAYS..(week + 1) * WEEK_DAYS;
             let cells = places.filter_map(|place| {
@@ -115,7 +116,7 @@ impl DatePicker<'_> {
                 Some(self.cell(place, month.day(place)?, touch.map(|(_, shown)| shown)))
             });
             Element::new(NodeKey::formatted(format_args!("{}-week-{week}", self.key)), Role::Row)
-                .layout(grid_style(Track::Px(DAY_CELL)))
+                .layout(grid_style(day_cell, Track::Px(day_cell)))
                 .with_children(cells)
         });
         let days = Element::new(days_key, Role::Table)
@@ -145,8 +146,9 @@ impl DatePicker<'_> {
         let (press_choice, choice) = (self.choice.clone(), self.choice.clone());
         let (shown, selected, today) = (self.shown, self.selected, self.today);
         let (along, direction) = (self.along(), self.cx.direction());
+        let day_cell = self.day_cell();
         days.on_pointer_down(move |press| {
-            let place = month.place_at(along(press.x), press.y);
+            let place = month.place_at(along(press.x), press.y, day_cell);
             let day = place.and_then(|place| month.day(place));
             let twice = press.clicks == 2;
             if let (true, Some(place), Some(brought)) = (twice, place, selected)
@@ -235,7 +237,7 @@ impl DatePicker<'_> {
                     position: Position::Absolute,
                     inset: Edges {
                         bottom: Some(DOT_BOTTOM),
-                        left: Some((DAY_CELL - DOT) / 2.0),
+                        left: Some((self.day_cell() - DOT) / 2.0),
                         top: None,
                         right: None,
                     },
@@ -284,7 +286,7 @@ impl DatePicker<'_> {
                     )
             });
         Element::container(NodeKey::joined(&self.key, "-weekdays"))
-            .layout(grid_style(Track::Auto))
+            .layout(grid_style(self.day_cell(), Track::Auto))
             .with_children(names)
     }
 
@@ -303,7 +305,7 @@ impl DatePicker<'_> {
                 .layout(LayoutStyle {
                     align_items: Align::Center,
                     justify: Justify::Center,
-                    size: px(DAY_CELL, DAY_CELL),
+                    size: px(self.day_cell(), self.day_cell()),
                     ..LayoutStyle::default()
                 })
                 .child(text)
@@ -328,10 +330,10 @@ impl DatePicker<'_> {
 
     /// How far a point `x` from the left of the days is from where the week begins.
     fn along(&self) -> impl Fn(f32) -> f32 + Send + Sync + use<> {
-        let direction = self.cx.direction();
+        let (direction, width) = (self.cx.direction(), grid_width(self.day_cell()));
         move |x| match direction {
             WritingDirection::Ltr => x,
-            WritingDirection::Rtl => GRID_WIDTH - x,
+            WritingDirection::Rtl => width - x,
         }
     }
 
@@ -341,7 +343,7 @@ impl DatePicker<'_> {
             return None;
         }
         let (x, y) = self.cx.pointer_over(days_key)?;
-        let place = month.place_at(self.along()(x), y)?;
+        let place = month.place_at(self.along()(x), y, self.day_cell())?;
         let shown = if self.cx.is_pressed(days_key) {
             Shown::Pressed
         } else {

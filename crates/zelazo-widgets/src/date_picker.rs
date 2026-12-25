@@ -19,12 +19,12 @@ use crate::{
     style::boxed,
 };
 
+/// The side of a day in the theme's own size of text; a user's larger text makes it larger.
 pub const DAY_CELL: f32 = 32.0;
 const DAY_GAP: f32 = 2.0;
 const MONTH_GLYPH: f32 = 16.0;
 /// How wide an arrow is for its height where there are two on each side, which leaves room for the longest month.
 const NARROW: f32 = 0.8;
-const GRID_WIDTH: f32 = 7.0 * DAY_CELL + 6.0 * DAY_GAP;
 
 /// What the user did to a date picker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,15 +258,20 @@ impl<'a> DatePicker<'a> {
             .with_children(shown.map(|arrow| self.arrow(arrow, on_input)))
     }
 
+    fn day_cell(&self) -> f32 {
+        self.cx.beside_text(DAY_CELL)
+    }
+
     fn header<Msg: Clone + 'static>(&self, on_input: &OnInput<Msg>) -> Element<Msg> {
         let month = MONTH_NAMES
             .get(usize::from(self.shown.month).wrapping_sub(1))
             .copied()
             .unwrap_or_default();
+        let day = self.day_cell();
         let width = if self.week_numbers {
-            GRID_WIDTH + DAY_GAP + DAY_CELL
+            grid_width(day) + DAY_GAP + day
         } else {
-            GRID_WIDTH
+            grid_width(day)
         };
         Element::container(NodeKey::joined(&self.key, "-header"))
             .layout(LayoutStyle {
@@ -319,19 +324,23 @@ impl<'a> DatePicker<'a> {
     }
 }
 
-/// Seven columns of one cell width; rows of `row` height, as many as needed.
-fn grid_style(row: Track) -> LayoutStyle {
+fn grid_width(day: f32) -> f32 {
+    7.0 * day + 6.0 * DAY_GAP
+}
+
+/// Seven columns as wide as a `day`; rows of `row` height, as many as needed.
+fn grid_style(day: f32, row: Track) -> LayoutStyle {
     LayoutStyle {
         display: Display::Grid,
         grid: Grid {
-            columns: vec![Track::Px(DAY_CELL); 7],
+            columns: vec![Track::Px(day); 7],
             auto_rows: vec![row],
             ..Grid::default()
         }
         .into(),
         gap: DAY_GAP,
         size: Size {
-            width: Dimension::Px(GRID_WIDTH),
+            width: Dimension::Px(grid_width(day)),
             height: Dimension::Auto,
         },
         ..LayoutStyle::default()
