@@ -203,7 +203,10 @@ fn shown_at(reveal: RevealFocus, offset: f64, max: f32, port: (f32, f32), span: 
         return offset;
     }
     let room = match reveal {
-        RevealFocus::NearestWithRoom => f64::from(REVEAL_ROOM.min(port.1 * MOST_ROOM)),
+        RevealFocus::NearestWithRoom => {
+            let left = ((port.1 - span.1) / 2.0).max(0.0);
+            f64::from(REVEAL_ROOM.min(port.1 * MOST_ROOM).min(left))
+        }
         _ => 0.0,
     };
     let (low, high) = (f64::from(port.0) + room, f64::from(port.0 + port.1) - room);
@@ -265,6 +268,16 @@ mod tests {
             shown_at(room, 0.0, 300.0, (0.0, 30.0), (40.0, 10.0)),
             30.0,
             "a small box"
+        );
+        assert_eq!(
+            shown_at(room, 0.0, 300.0, port, (120.0, 80.0)),
+            110.0,
+            "the room is what the span leaves"
+        );
+        assert_eq!(
+            shown_at(room, 0.0, 300.0, port, (120.0, 130.0)),
+            120.0,
+            "its start shows"
         );
     }
 
