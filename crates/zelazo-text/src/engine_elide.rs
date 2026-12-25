@@ -3,11 +3,11 @@
 
 use std::{num::NonZeroU8, sync::Arc};
 
-use zelazo_ir::TextOverflow;
+use zelazo_ir::{TextOverflow, WritingDirection};
 use zelazo_theme::Typography;
 
 use super::{ELLIPSIS, TextEngine, first_line};
-use crate::style::StyleKey;
+use crate::{base::Base, carets::painted, style::StyleKey};
 
 /// The cache slot of a line elided in the middle; the other slots are the number of lines (0 for one line).
 const MIDDLE_SLOT: u16 = u16::MAX;
@@ -20,34 +20,49 @@ impl TextEngine {
         typography: &Typography,
         room: f32,
         overflow: TextOverflow,
+        direction: WritingDirection,
     ) -> Option<Arc<str>> {
         let shown = match overflow {
             TextOverflow::Wrap | TextOverflow::Clip | TextOverflow::Visible => return None,
-            TextOverflow::Ellipsis => self.elide(text, typography, room),
-            TextOverflow::EllipsisAfter(lines) => self.elide_lines(text, typography, Some(room), lines),
-            TextOverflow::EllipsisMiddle => self.elide_middle(text, typography, room),
+            TextOverflow::Ellipsis => self.elide(text, typography, room, direction),
+            TextOverflow::EllipsisAfter(lines) => self.elide_lines(text, typography, Some(room), lines, direction),
+            TextOverflow::EllipsisMiddle => self.elide_middle(text, typography, room, direction),
         };
         (*shown != *text).then_some(shown)
     }
 
+    /// Whether `shown`, cut at the widths of the chars it had, is wider than `width` by itself: from the right the
+    /// ellipsis or a full stop stands left of the words, without the kerning it had behind them.
+    fn still_too_wide(&mut self, shown: &str, typography: &Typography, width: f32, base: Base) -> bool {
+        base != Base::Own && self.shape_on(shown, typography, None, base).width > width
+    }
+
     /// The first line of `text`, shortened until it and an ellipsis fit in `width`; the line itself when it fits.
-    pub fn elide(&mut self, text: &str, typography: &Typography, width: f32) -> Arc<str> {
-        let key = (StyleKey::of(typography), width.to_bits(), 0);
+    /// `direction` is that of the area the text is painted in, here and below.
+    pub fn elide(&mut self, text: &str, typography: &Typography, width: f32, direction: WritingDirection) -> Arc<str> {
+        let (typography, base) = (&*painted(typography, direction), Base::in_area(direction));
+        let key = (StyleKey::of(typography), width.to_bits(), 0, base);
         if let Some(found) = self.elided.get(&key, text) {
             return found;
         }
         let line = first_line(text);
-        let whole = line.len() == text.len() && self.shape(line, typography, None).width <= width;
+        let whole = line.len() == text.len() && self.shape_on(line, typography, None, base).width <= width;
         let shown: Arc<str> = if whole {
             line.into()
         } else {
             let room = width - self.shape(ELLIPSIS, typography, None).width;
-            let offsets = self.widths_up_to(line, typography);
+            let offsets = self.widths_up_to(line, typography, base);
             // Offset `n` is where the text ends after `n` chars.
-            let fits = offsets.partition_point(|offset| *offset <= room).saturating_sub(1);
-            let end = line.char_indices().nth(fits).map_or(line.len(), |(index, _)| index);
-            let kept = line.get(..end).unwrap_or(line).trim_end();
-            format!("{kept}{ELLIPSIS}").into()
+            let mut fits = offsets.partition_point(|offset| *offset <= room).saturating_sub(1);
+            loop {
+                let end = line.char_indices().nth(fits).map_or(line.len(), |(index, _)| index);
+                let kept = line.get(..end).unwrap_or(line).trim_end();
+                let shown = format!("{kept}{ELLIPSIS}");
+                if fits == 0 || !self.still_too_wide(&shown, typography, width, base) {
+                    break shown.into();
+                }
+                fits -= 1;
+            }
         };
         self.elided.insert(key, text, Arc::clone(&shown));
         shown
@@ -55,32 +70,50 @@ impl TextEngine {
 
     /// The first line of `text` with chars dropped from its middle until its start, an ellipsis and its end fit in
     /// `width`, the start getting half of the room; the line itself when it fits.
-    pub fn elide_middle(&mut self, text: &str, typography: &Typography, width: f32) -> Arc<str> {
-        let key = (StyleKey::of(typography), width.to_bits(), MIDDLE_SLOT);
+    pub fn elide_middle(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        width: f32,
+        direction: WritingDirection,
+    ) -> Arc<str> {
+        let (typography, base) = (&*painted(typography, direction), Base::in_area(direction));
+        let key = (StyleKey::of(typography), width.to_bits(), MIDDLE_SLOT, base);
         if let Some(found) = self.elided.get(&key, text) {
             return found;
         }
         let line = first_line(text);
-        let offsets = self.widths_up_to(line, typography);
+        let offsets = self.widths_up_to(line, typography, base);
         let whole_width = offsets.last().copied().unwrap_or(0.0);
         let shown: Arc<str> = if line.len() == text.len() && whole_width <= width {
             line.into()
         } else {
             let room = width - self.shape(ELLIPSIS, typography, None).width;
             // Offset `n` is where the line ends after `n` chars, so the chars from `n` on are `whole - offset` wide.
-            let head = offsets
+            let mut head = offsets
                 .partition_point(|offset| *offset <= room / 2.0)
                 .saturating_sub(1);
             let head_width = offsets.get(head).copied().unwrap_or(0.0);
-            let tail = head
+            let mut tail = head
                 + offsets
                     .get(head..)
                     .unwrap_or_default()
                     .partition_point(|offset| whole_width - *offset > room - head_width);
             let byte = |chars: usize| line.char_indices().nth(chars).map_or(line.len(), |(index, _)| index);
-            let start = line.get(..byte(head)).unwrap_or_default().trim_end();
-            let end = line.get(byte(tail)..).unwrap_or_default().trim_start();
-            format!("{start}{ELLIPSIS}{end}").into()
+            let chars = offsets.len().saturating_sub(1);
+            loop {
+                let start = line.get(..byte(head)).unwrap_or_default().trim_end();
+                let end = line.get(byte(tail)..).unwrap_or_default().trim_start();
+                let shown = format!("{start}{ELLIPSIS}{end}");
+                if (head == 0 && tail >= chars) || !self.still_too_wide(&shown, typography, width, base) {
+                    break shown.into();
+                }
+                if chars - tail.min(chars) > head {
+                    tail += 1;
+                } else {
+                    head -= 1;
+                }
+            }
         };
         self.elided.insert(key, text, Arc::clone(&shown));
         shown
@@ -94,16 +127,19 @@ impl TextEngine {
         typography: &Typography,
         width: Option<f32>,
         lines: NonZeroU8,
+        direction: WritingDirection,
     ) -> Arc<str> {
+        let (typography, base) = (&*painted(typography, direction), Base::in_area(direction));
         let key = (
             StyleKey::of(typography),
             width.map_or(u32::MAX, f32::to_bits),
             u16::from(lines.get()),
+            base,
         );
         if let Some(found) = self.elided.get(&key, text) {
             return found;
         }
-        let shaped = self.shape(text, typography, width);
+        let shaped = self.shape_on(text, typography, width, base);
         let allowed = usize::from(lines.get());
         let too_wide = width.and_then(|width| {
             shaped
@@ -118,7 +154,7 @@ impl TextEngine {
             // A word wider than the box is broken between characters, like Pango's WRAP_WORD_CHAR, unless its line
             // is the last one shown, which is cut with an ellipsis below.
             (Some((index, wide, width)), _) if index + 1 < allowed => {
-                let shown = self.break_wide_word(text, wide, typography, width, allowed - index - 1);
+                let shown = self.break_wide_word(text, wide, typography, width, (allowed - index - 1, direction));
                 self.elided.insert(key, text, Arc::clone(&shown));
                 return shown;
             }
@@ -132,7 +168,7 @@ impl TextEngine {
             first_line(text.get(start..).unwrap_or_default()).trim_end()
         );
         let tail = match width {
-            Some(width) => self.elide(&last, typography, width),
+            Some(width) => self.elide(&last, typography, width, direction),
             None => last.into(),
         };
         let shown: Arc<str> = format!("{kept}{tail}").into();
@@ -148,10 +184,10 @@ impl TextEngine {
         wide: std::ops::Range<usize>,
         typography: &Typography,
         width: f32,
-        lines_left: usize,
+        (lines_left, direction): (usize, WritingDirection),
     ) -> Arc<str> {
         let word = text.get(wide.clone()).unwrap_or_default();
-        let offsets = self.widths_up_to(word, typography);
+        let offsets = self.widths_up_to(word, typography, Base::in_area(direction));
         // Offset `n` is where the word ends after `n` chars; at least one char goes on the line so the rest gets shorter.
         let fits = offsets
             .partition_point(|offset| *offset <= width)
@@ -165,7 +201,7 @@ impl TextEngine {
         if rest.is_empty() {
             return text.into();
         }
-        let tail = self.elide_lines(rest, typography, Some(width), lines_left);
+        let tail = self.elide_lines(rest, typography, Some(width), lines_left, direction);
         format!("{head}\n{tail}").into()
     }
 }

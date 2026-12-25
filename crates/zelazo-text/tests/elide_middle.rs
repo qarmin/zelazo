@@ -1,4 +1,4 @@
-use zelazo_ir::Token;
+use zelazo_ir::{Token, WritingDirection};
 use zelazo_text::TextEngine;
 use zelazo_theme::{Theme, Typography};
 
@@ -14,7 +14,7 @@ fn a_long_name_keeps_its_start_and_its_extension_around_an_ellipsis() {
     let name = "holiday photos from the mountains in winter 2024 number 0042.jpeg";
     let whole = engine.shape(name, &body(), None).width;
     for width in [60.0, 120.0, 200.0, whole - 1.0] {
-        let shown = engine.elide_middle(name, &body(), width);
+        let shown = engine.elide_middle(name, &body(), width, WritingDirection::Ltr);
         let (start, end) = shown
             .split_once(ELLIPSIS)
             .unwrap_or_else(|| panic!("no ellipsis in {shown}"));
@@ -31,8 +31,11 @@ fn a_long_name_keeps_its_start_and_its_extension_around_an_ellipsis() {
             "{shown}: start and end unbalanced by {balance}"
         );
     }
-    assert_eq!(&*engine.elide_middle(name, &body(), whole + 1.0), name);
-    assert_eq!(&*engine.elide_middle("", &body(), 10.0), "");
+    assert_eq!(
+        &*engine.elide_middle(name, &body(), whole + 1.0, WritingDirection::Ltr),
+        name
+    );
+    assert_eq!(&*engine.elide_middle("", &body(), 10.0, WritingDirection::Ltr), "");
 }
 
 #[test]
@@ -40,7 +43,7 @@ fn a_box_narrower_than_the_ellipsis_shows_only_the_ellipsis() {
     let mut engine = TextEngine::new();
     assert_eq!(
         engine
-            .elide_middle("abcdefghijklmnop", &body(), 1.0)
+            .elide_middle("abcdefghijklmnop", &body(), 1.0, WritingDirection::Ltr)
             .chars()
             .collect::<Vec<_>>(),
         [ELLIPSIS]
@@ -50,7 +53,7 @@ fn a_box_narrower_than_the_ellipsis_shows_only_the_ellipsis() {
 #[test]
 fn only_the_first_line_is_shown() {
     let mut engine = TextEngine::new();
-    let shown = engine.elide_middle("first line\nsecond", &body(), 1000.0);
+    let shown = engine.elide_middle("first line\nsecond", &body(), 1000.0, WritingDirection::Ltr);
     assert!(!shown.contains('\n'), "{shown}");
     assert!(shown.starts_with("first line"), "{shown}");
 }

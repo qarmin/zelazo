@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU8;
 
-use zelazo_ir::{TextAlign, TextPlacement, Token, WritingDirection};
+use zelazo_ir::{TextAlign, TextOverflow, TextPlacement, Token, WritingDirection};
 use zelazo_text::TextEngine;
 use zelazo_theme::{TextAdvances, Theme, Typography};
 
@@ -38,9 +38,18 @@ fn a_cut_text_keeps_as_many_letters_as_fit() {
     let dots = engine.shape("\u{2026}", &mono(), None).width;
     let room = 6.5 * letter + dots;
     let kept = |text: &str| text.chars().filter(|&ch| ch != '\u{2026}' && ch != '\n').count();
-    assert_eq!(kept(&engine.elide(&line, &mono(), room)), 6);
-    assert_eq!(kept(&engine.elide_middle(&line, &mono(), room)), 6);
-    let two = engine.elide_lines(&line, &mono(), Some(room), NonZeroU8::new(2).unwrap());
+    assert_eq!(kept(&engine.elide(&line, &mono(), room, WritingDirection::Ltr)), 6);
+    assert_eq!(
+        kept(&engine.elide_middle(&line, &mono(), room, WritingDirection::Ltr)),
+        6
+    );
+    let two = engine.elide_lines(
+        &line,
+        &mono(),
+        Some(room),
+        NonZeroU8::new(2).unwrap(),
+        WritingDirection::Ltr,
+    );
     let rows: Vec<usize> = two.lines().map(kept).collect();
     assert_eq!(rows.len(), 2);
     assert!(rows[0] >= 6 && rows[1] == 6, "{rows:?}");
@@ -185,4 +194,47 @@ fn carets_in_an_area_from_the_right_leave_the_whole_pixel_widths_of_a_text_alone
     let mut engine = TextEngine::new();
     engine.caret_offsets(text, &snapped, WritingDirection::Rtl);
     assert_eq!(engine.content_widths(text, &snapped, WritingDirection::Ltr), widths);
+}
+
+#[test]
+fn a_line_from_the_right_is_cut_only_when_it_has_to_be_and_fits_its_box_then() {
+    let body = Theme::dark().typography(&Token::from("type.body")).unwrap();
+    let pixel = Typography {
+        advances: TextAdvances::Pixel,
+        ..body.clone()
+    };
+    let texts = [
+        "\"Way\" to \"Ty\"",
+        "Model P.",
+        "illicit willful fill",
+        "AVATAR Wave 12:30, To.",
+        &format!("{WORD} P. {WORD} \"T\" {WORD}"),
+    ];
+    let mut engine = TextEngine::new();
+    for (typography, text) in [body, pixel].iter().flat_map(|look| texts.map(|text| (look, text))) {
+        for overflow in [
+            TextOverflow::Ellipsis,
+            TextOverflow::EllipsisMiddle,
+            TextOverflow::EllipsisAfter(NonZeroU8::MIN),
+        ] {
+            let direction = WritingDirection::Rtl;
+            let placement = TextPlacement {
+                overflow,
+                direction: Some(direction),
+                ..TextPlacement::default()
+            };
+            let (whole, height) = engine.measure(text, typography, None, overflow, direction);
+            let note = format!("{text:?} {overflow:?} {:?}", typography.advances);
+            let painted = engine.shape_placed(text, typography, (whole.ceil(), height, None), placement);
+            assert!(painted.hidden.is_empty(), "{note}: {:?} is left out", painted.hidden);
+            for step in 20_u8.. {
+                let width = f32::from(step);
+                if width >= whole {
+                    break;
+                }
+                let painted = engine.shape_placed(text, typography, (width, height, None), placement);
+                assert!(painted.width <= width + 0.99, "{note}: {} in {width}", painted.width);
+            }
+        }
+    }
 }

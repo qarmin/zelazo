@@ -68,8 +68,8 @@ pub struct TextEngine {
     pub(crate) places: TextCache<(StyleKey, u32, TextAlign, WritingDirection, Base), Arc<[CaretPlace]>>,
     /// Texts moved to their place in a box: by the style, the box and the placement.
     placed: TextCache<(StyleKey, [u32; 3], u16), Arc<ShapedText>>,
-    /// What is left of a text that ends in an ellipsis at a width.
-    elided: TextCache<(StyleKey, u32, u16), Arc<str>>,
+    /// What is left of a text that ends in an ellipsis at a width, on a base.
+    elided: TextCache<(StyleKey, u32, u16, Base), Arc<str>>,
     /// Texts set on another base than their own, by style, width and base.
     based: TextCache<(StyleKey, Option<u32>, Base), Arc<ShapedText>>,
     /// The last text built: its widths, its lines without a limit and its lines at a width come from one shaping.
@@ -214,7 +214,13 @@ impl TextEngine {
             return found;
         }
         let room = wrap + snapped_room(typography);
-        let cut = self.cut(text, typography, room, placement.overflow);
+        let cut = self.cut(
+            text,
+            typography,
+            room,
+            placement.overflow,
+            placement.direction.unwrap_or_default(),
+        );
         // Only one that is aligned is looked for above: most lines are whole and are kept as they were shaped.
         if !aligned
             && cut.is_some()
@@ -283,7 +289,7 @@ impl TextEngine {
         let shaped = match overflow {
             TextOverflow::Wrap => self.shape_on(text, painted, width_limit, base),
             TextOverflow::EllipsisAfter(lines) => {
-                let shown = self.elide_lines(text, typography, width_limit, lines);
+                let shown = self.elide_lines(text, typography, width_limit, lines, direction);
                 self.shape_on(&shown, painted, width_limit, base)
             }
             TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle | TextOverflow::Visible => {

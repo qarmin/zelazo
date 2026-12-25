@@ -189,7 +189,7 @@ fn an_elided_line_fits_its_width() {
     let mut engine = TextEngine::new();
     let typography = body(TextAdvances::Pixel, 0.0);
     for width in [40.0, 75.0, 120.0] {
-        let shown = engine.elide(PARAGRAPH, &typography, width);
+        let shown = engine.elide(PARAGRAPH, &typography, width, WritingDirection::Ltr);
         assert!(shown.ends_with('\u{2026}'));
         assert!(
             engine.shape(&shown, &typography, None).width <= width,

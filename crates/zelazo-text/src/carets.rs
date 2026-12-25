@@ -179,12 +179,13 @@ impl TextEngine {
         offsets
     }
 
-    /// How wide the first line of `text` is up to each of its chars, whichever way they run: `chars + 1` widths.
-    pub(crate) fn widths_up_to(&mut self, text: &str, typography: &Typography) -> Arc<[f32]> {
-        if !has_right_to_left(text) {
+    /// How wide the first line of `text`, set on `base`, is up to each of its chars, whichever way they run:
+    /// `chars + 1` widths.
+    pub(crate) fn widths_up_to(&mut self, text: &str, typography: &Typography, base: Base) -> Arc<[f32]> {
+        if base == Base::Own && !has_right_to_left(text) {
             return self.caret_offsets(text, typography, WritingDirection::Ltr);
         }
-        let layout = &mut self.built(text, &StyleKey::of(typography), typography).layout;
+        let layout = &mut self.built_on(text, &StyleKey::of(typography), typography, base).layout;
         let steps = only_line(layout, text, typography).unwrap_or_default();
         let (placed, _) = placed_chars(steps, &CharIndex::of(text));
         let mut widths = vec![0.0; text.chars().count()];

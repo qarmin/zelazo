@@ -107,13 +107,16 @@ fn a_text_that_does_not_fit_on_its_line_ends_in_an_ellipsis_or_is_left_to_be_cut
     let mut engine = TextEngine::new();
     let text = "A rather long label that will not fit";
     let whole = engine.shape(text, &body(), None);
-    assert_eq!(&*engine.elide(text, &body(), whole.width + 1.0), text);
+    assert_eq!(
+        &*engine.elide(text, &body(), whole.width + 1.0, WritingDirection::Ltr),
+        text
+    );
     let ellipsis = TextPlacement {
         overflow: TextOverflow::Ellipsis,
         ..TextPlacement::default()
     };
     for width in [40.0, 80.0, 120.0, 200.0] {
-        let shown = engine.elide(text, &body(), width);
+        let shown = engine.elide(text, &body(), width, WritingDirection::Ltr);
         assert!(shown.ends_with('\u{2026}') && shown.len() < text.len(), "{shown}");
         assert!(!shown.contains(" \u{2026}"), "no space before the ellipsis: {shown:?}");
         let shaped = engine.shape_placed(text, &body(), (width, 20.0, None), ellipsis);
@@ -130,8 +133,11 @@ fn a_text_that_does_not_fit_on_its_line_ends_in_an_ellipsis_or_is_left_to_be_cut
         let longer: String = text.chars().take(kept).chain(['\u{2026}']).collect();
         assert!(engine.shape(&longer, &body(), None).width > width, "{longer}");
     }
-    assert_eq!(&*engine.elide(text, &body(), 1.0), "\u{2026}");
-    assert_eq!(&*engine.elide("two\nlines", &body(), 500.0), "two\u{2026}");
+    assert_eq!(&*engine.elide(text, &body(), 1.0, WritingDirection::Ltr), "\u{2026}");
+    assert_eq!(
+        &*engine.elide("two\nlines", &body(), 500.0, WritingDirection::Ltr),
+        "two\u{2026}"
+    );
     let clip = TextPlacement {
         overflow: TextOverflow::Clip,
         ..TextPlacement::default()
