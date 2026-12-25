@@ -1,7 +1,7 @@
 //! A drag held near the edge of the box it started in, or past it, scrolls that box: a row carried to a place that is
 //! not in view (`Element::drag_scrolls_at_edges`), text selected past what is shown.
 
-use zelazo_ir::{EventKind, Node, NodeKey};
+use zelazo_ir::{EventKind, Node, NodeKey, Overflow, Role};
 use zelazo_layout::{Point, Rect};
 
 use crate::{clock::FRAME_MS, error::HarnessError, harness::HarnessCore};
@@ -85,7 +85,8 @@ impl HarnessCore {
     }
 
     /// The innermost box around the pressed node, or that node itself, that can scroll the way the pointer pulls it; for
-    /// a node none of them scrolls, the box inside it: a list wrapped in what hears a rubber band.
+    /// a node none of them scrolls, the box inside it: a list wrapped in what hears a rubber band. What is dragged in a
+    /// table beside its rows, a header, scrolls the rows sideways.
     fn edge_target(&self, pressed: &NodeKey, point: Point) -> Option<Target> {
         let root = self.runtime.node();
         let mut lineage = self.lineage(pressed);
@@ -114,6 +115,18 @@ impl HarnessCore {
                 max: (range.width, range.height),
             })
         };
+        let table = lineage.iter().rev().find(|node| node.role == Role::Table);
+        if let Some(rows) = table.and_then(|table| table.children.iter().find(|child| scrolls_sideways(child)))
+            && lineage.iter().all(|node| node.key != rows.key)
+        {
+            let gone = point.x - self.press_start.as_ref()?.at.x;
+            return pulled(rows)
+                .map(|target| Target {
+                    speed: (target.speed.0, 0.0),
+                    ..target
+                })
+                .filter(|target| target.speed.0 * gone > 0.0);
+        }
         let around = lineage.iter().rev().find_map(|node| pulled(node));
         around.or_else(|| {
             let mut inside = None;
@@ -125,6 +138,10 @@ impl HarnessCore {
             inside
         })
     }
+}
+
+fn scrolls_sideways(node: &Node) -> bool {
+    matches!(node.layout.overflow_x, Overflow::Scroll | Overflow::ScrollHidden)
 }
 
 struct Target {

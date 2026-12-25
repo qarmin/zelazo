@@ -177,6 +177,7 @@ mod system_theme;
 mod table;
 mod table_cells;
 mod table_columns;
+mod table_edge;
 mod table_fit;
 mod table_grow;
 mod table_many;
