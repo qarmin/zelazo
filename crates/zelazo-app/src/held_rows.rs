@@ -159,7 +159,8 @@ impl ViewCx {
 
     /// Where a list whose rows are all `row_height` high goes so that it goes on with the row it shows first, when they
     /// had another height in its last build (the user's text got larger); `None` for one that stays where it is, as it
-    /// always does unless it `holds`. Ask in every build, and build for that offset.
+    /// always does unless it `holds`. Where a row holds several items, `row_height` is the part of it for one of them, so
+    /// a list that fits more of them in a row goes on with the same items. Ask in every build, and build for that offset.
     pub fn hold_equal_rows(&self, key: &str, row_height: f32, holds: bool) -> Option<f64> {
         let before = self.held_rows(key).and_then(HeldRows::measure);
         let to = before

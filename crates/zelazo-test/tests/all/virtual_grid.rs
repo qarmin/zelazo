@@ -138,6 +138,21 @@ fn a_new_size_does_not_go_back_to_a_cell_the_user_scrolled_away_from() {
 }
 
 #[test]
+fn the_cells_in_view_stay_there_when_the_window_changes_the_number_of_columns() {
+    let mut h = Harness::new(Wall::default()).size(430, 300);
+    h.tree().unwrap();
+    h.scroll("wall", 0.0, 20_000.0).unwrap();
+    let before = cells(&h.tree().unwrap());
+    let middle = before[before.len() / 2];
+    for width in [640, 330, 900, 430] {
+        h.resize(width, 300);
+        let now = cells(&h.tree().unwrap());
+        assert!(now.contains(&middle), "{middle} at {width}: {now:?}");
+    }
+    assert_eq!(cells(&h.tree().unwrap()), before, "back at the first width");
+}
+
+#[test]
 fn a_last_row_that_is_not_full_keeps_its_cells_in_their_columns() {
     let mut h = Harness::new(Wall {
         missing: COUNT - 6,

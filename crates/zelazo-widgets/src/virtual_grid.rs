@@ -15,7 +15,8 @@ use crate::{
 /// A scrolling grid of equal cells of which only the visible rows of cells exist as nodes, such as a wall of thumbnails:
 /// a `virtual_list` whose rows hold as many cells as the laid out width fits, at least `min_cell_width` wide, widened
 /// to share the row (or exactly that wide with `fixed_width`). The application keeps no scroll state; `scroll_to_item`
-/// brings a cell into view and `Element::on_visible` on the built grid reports the cells in view. With `build_many` any
+/// brings a cell into view and `Element::on_visible` on the built grid reports the cells in view. A new width, and with it
+/// another number of columns, leaves about the same cells in view. With `build_many` any
 /// number of cells can be selected by presses, keys and a rubber band. For a selection of the application's own the arrow keys are `GridSelection`, with the
 /// `columns` of this grid (`Key::along_text` turns them round where the text runs from the right), and `cells` says
 /// which cell is under the pointer. A cell is keyed `{key}-cell-{index}` and a row `{key}-row-{index}`.

@@ -15,12 +15,20 @@ impl VirtualList {
                 .is_some_and(|request| self.cx.keep_at_end_on_request(&self.key, request))
     }
 
-    /// Shows the same row first after all of them got another height, as with the user's larger text.
+    /// Shows the same row first after all of them got another height, as with the user's larger text, or hold another
+    /// number of items.
     pub(crate) fn keep_first_row(&mut self) {
         if self.heights.is_some() {
             let measure = self.cx.theme().text_scale.get();
             self.hold_rows(&|row| row, Some(measure));
-        } else if let Some(to) = self.cx.hold_equal_rows(&self.key, self.row_height, !self.is_sent()) {
+            return;
+        }
+        let per_row = match self.items {
+            Some(_) if self.cx.viewport(&self.key).is_none() => return, // how many fit is only a guess yet
+            Some((per_row, _)) => per_row.max(1) as f32,
+            None => 1.0,
+        };
+        if let Some(to) = (self.cx).hold_equal_rows(&self.key, self.row_height / per_row, !self.is_sent()) {
             self.goes_to = Some(to);
         }
     }
