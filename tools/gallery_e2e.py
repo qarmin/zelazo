@@ -183,6 +183,10 @@ class Driver:
 
     def check_next_frame(self) -> None:
         call = self.call
+        # Its first frame draws every glyph of the overlay, for which a slow machine needs longer than an answer waits.
+        for overlay in (True, False):
+            call("window", {"debug_overlay": overlay})
+            self.settled()
         shown = self.settled()["presented_frames"]
         asked = time.time()
         if (
