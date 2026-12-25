@@ -9,7 +9,7 @@ use zelazo_example_settings::{
 use zelazo_ir::NodeKey;
 use zelazo_raster_cpu::{Frame, compare};
 use zelazo_test::{Harness, Key, KeyOutcome, Manifest, sweep};
-use zelazo_theme::Theme;
+use zelazo_theme::{TextScale, Theme};
 
 fn harness(screen: &str, state: &str) -> Harness<Settings> {
     state_harness(screen, state, Theme::dark(), WINDOW)
@@ -390,4 +390,11 @@ fn every_page_fits_a_phone_and_scrolls_in_a_low_window() {
             );
         }
     }
+}
+
+#[test]
+fn the_sidebar_holds_its_buttons_in_a_larger_system_text() {
+    let mut h = Harness::new(Settings::default()).size(720, 480);
+    h.set_text_scale(TextScale::new(2.0).expect("a scale"));
+    h.assert_clean();
 }

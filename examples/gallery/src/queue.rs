@@ -53,7 +53,7 @@ impl Queue {
 
     pub(crate) fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let ticket = |index: usize| self.waiting.get(index).copied().unwrap_or_default();
-        let list = virtual_list(cx, "queue", "Queue", self.waiting.len(), ROW_HEIGHT)
+        let list = virtual_list(cx, "queue", "Queue", self.waiting.len(), cx.line_box(ROW_HEIGHT))
             .height(HEIGHT)
             .keep_rows_in_view()
             .build_keyed(ticket, |index| {

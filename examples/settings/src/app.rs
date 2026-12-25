@@ -182,7 +182,7 @@ impl App for Settings {
 /// Whether the sidebar stands over the page instead of beside it.
 fn is_narrow(cx: &ViewCx) -> bool {
     let (window, _) = cx.window_size();
-    window > 0.0 && window < SIDE_BY_SIDE
+    window > 0.0 && window < cx.beside_text(SIDE_BY_SIDE)
 }
 
 /// Changes the layout of an element after a widget built it.
@@ -219,7 +219,7 @@ impl Settings {
                 width: if is_narrow(cx) {
                     Dimension::Auto
                 } else {
-                    Dimension::Px(SIDEBAR_WIDTH)
+                    Dimension::Px(cx.beside_text(SIDEBAR_WIDTH))
                 },
                 height: Dimension::Auto,
             };

@@ -20,6 +20,7 @@ zelazo-ir = { path = "../../crates/zelazo-ir", version = "0.1.0" }
 zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
 zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0" }
 zelazo-test = { path = "../../crates/zelazo-test", version = "0.1.0" }
+zelazo-theme = { path = "../../crates/zelazo-theme", version = "0.1.0" }
 zelazo-widgets = { path = "../../crates/zelazo-widgets", version = "0.1.0" }
 
 [dev-dependencies]

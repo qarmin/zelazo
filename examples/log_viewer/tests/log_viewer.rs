@@ -6,6 +6,7 @@ use zelazo_example_log_viewer::{
     run, still,
 };
 use zelazo_test::Harness;
+use zelazo_theme::TextScale;
 
 fn shown_lines(h: &mut Harness<LogViewer>) -> Vec<String> {
     let tree = h.tree().expect("a frame");
@@ -103,4 +104,16 @@ fn the_controls_wrap_in_a_narrow_window() {
     h.assert_clean();
     let counts = h.rect("counts").unwrap();
     assert!(counts.x + counts.width <= 360.0, "{counts:?}");
+}
+
+#[test]
+fn a_line_of_a_larger_system_text_shows_whole() {
+    let mut h = Harness::new(still(2_300)).size(1000, 600);
+    for scale in [1.0, 1.5, 2.0] {
+        h.set_text_scale(TextScale::new(scale).expect("a scale"));
+        let theme = h.runtime().theme().clone();
+        let line = theme.typography["mono"].line_height;
+        let row = h.rect("line-2299").unwrap().y - h.rect("line-2298").unwrap().y;
+        assert!(line <= row, "at {scale}: a line of {line} in a row of {row}");
+    }
 }

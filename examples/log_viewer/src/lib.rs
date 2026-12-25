@@ -186,7 +186,8 @@ impl App for LogViewer {
         if cx.keep_at_end_on_request(LIST_KEY, self.follow) {
             status.push_str(", following the end");
         }
-        let list = virtual_list(cx, LIST_KEY, "Log", self.shown.len(), ROW_HEIGHT).keep_at_end(self.follow);
+        let list =
+            virtual_list(cx, LIST_KEY, "Log", self.shown.len(), cx.line_box(ROW_HEIGHT)).keep_at_end(self.follow);
         let log = list.build(|row| {
             let line = self.shown.get(row).and_then(|&index| self.lines.get(index));
             let (text, level) = line.map_or((String::new(), Level::Info), |line| (line.text.clone(), line.level));

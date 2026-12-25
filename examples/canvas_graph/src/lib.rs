@@ -355,7 +355,7 @@ impl App for Editor {
                     })
                     .on_drag(move |drag| Msg::Move(id, drag.dx, drag.dy))
                     .on_key(move |key, modifiers| card_key(id, key, modifiers))
-                    .child(Element::text(format!("node-{id}-title"), node.title.clone())),
+                    .child(Element::text(format!("node-{id}-title"), node.title.clone()).ellipsis()),
             );
             // A sibling on the canvas, not a child: it sits half outside the card on purpose.
             items.push(port);

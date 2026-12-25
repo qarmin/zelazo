@@ -5067,6 +5067,7 @@ dependencies = [
  "zelazo-protocol",
  "zelazo-shell",
  "zelazo-test",
+ "zelazo-theme",
  "zelazo-widgets",
 ]
 
@@ -5183,6 +5184,7 @@ dependencies = [
  "zelazo-protocol",
  "zelazo-shell",
  "zelazo-test",
+ "zelazo-theme",
  "zelazo-widgets",
 ]
 

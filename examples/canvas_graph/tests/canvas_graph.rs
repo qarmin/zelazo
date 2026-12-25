@@ -2,6 +2,7 @@ use zelazo_app::{Key, Modifiers};
 use zelazo_example_canvas_graph::{Editor, graph::Graph, run};
 use zelazo_ir::Primitive;
 use zelazo_test::{Harness, Selector};
+use zelazo_theme::TextScale;
 
 fn harness() -> Harness<Editor> {
     Harness::new(Editor::new(Graph::sample())).size(780, 600)
@@ -207,5 +208,12 @@ fn cards_are_moved_connected_and_deleted_without_a_pointer() {
         "the focused card, not the selected one"
     );
     assert_eq!(h.app().graph.nodes.len(), sample.nodes.len() - 1);
+    h.assert_clean();
+}
+
+#[test]
+fn a_title_in_a_larger_system_text_stays_in_its_card() {
+    let mut h = harness();
+    h.set_text_scale(TextScale::new(2.0).expect("a scale"));
     h.assert_clean();
 }
