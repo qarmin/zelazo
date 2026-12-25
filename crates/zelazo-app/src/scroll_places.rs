@@ -123,6 +123,11 @@ impl UiStore {
         }
     }
 
+    /// The nodes that have a place to come back to in a content they do not show now.
+    pub(crate) fn nodes_with_places(&self) -> impl Iterator<Item = &NodeKey> {
+        self.places.left.iter().map(|left| &left.key)
+    }
+
     /// The nodes that wait for their content to be long enough for their place.
     pub fn waiting_places(&self) -> impl Iterator<Item = &NodeKey> {
         let shown = self.places.shown.iter();

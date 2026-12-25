@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use rustc_hash::FxHashSet;
 use zelazo_ir::NodeKey;
 
 use crate::{
@@ -67,6 +68,17 @@ impl UiStore {
         if first || in_place {
             self.scroll_requests.remove(key);
         }
+    }
+
+    /// A node that comes back starts anew and goes where its view asks, unless it has a place of its own to come back to
+    /// (`ViewCx::scroll_place`): what was asked for before it went is over then.
+    pub(crate) fn forget_requests_of_gone(&mut self, alive: &FxHashSet<NodeKey>) {
+        if self.scroll_requests.keys().all(|key| alive.contains(key)) {
+            return;
+        }
+        let returning: FxHashSet<NodeKey> = self.nodes_with_places().cloned().collect();
+        self.scroll_requests
+            .retain(|key, _| alive.contains(key) || returning.contains(key));
     }
 
     /// Moves an offset for the content's sake (it became shorter, rows came in above those in view), which is not

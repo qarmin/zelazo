@@ -203,9 +203,10 @@ impl UiStore {
     /// Forgets everything about nodes that are no longer in the tree, and the carets of nodes that hold no text any more
     /// (a number that was typed over and shows as a value again), and returns how many entries went.
     pub fn retain_existing(&mut self, root: &Node) -> usize {
-        let tracked: Vec<&NodeKey> = self
+        let mut tracked: Vec<&NodeKey> = self
             .scroll
             .keys()
+            .chain(self.scroll_requests.keys())
             .chain(self.text.keys())
             .chain(self.focus.iter())
             .chain(self.hover.iter())
@@ -215,9 +216,8 @@ impl UiStore {
         if tracked.is_empty() {
             return 0;
         }
-        let mut distinct = tracked.clone();
-        distinct.sort_unstable();
-        distinct.dedup();
+        tracked.sort_unstable();
+        tracked.dedup();
         let mut alive: FxHashSet<NodeKey> = FxHashSet::default();
         let mut with_text: FxHashSet<NodeKey> = FxHashSet::default();
         let mut stack = vec![root];
@@ -230,7 +230,7 @@ impl UiStore {
                     with_text.insert(node.key.clone());
                 }
                 // All of them are there: the rest of the tree has nothing to say.
-                if alive.len() == distinct.len() {
+                if alive.len() == tracked.len() {
                     break;
                 }
             }
@@ -239,6 +239,7 @@ impl UiStore {
         }
         let before = self.entry_count();
         self.scroll.retain(|key, _| alive.contains(key));
+        self.forget_requests_of_gone(&alive);
         self.text.retain(|key, _| with_text.contains(key));
         self.focus = self.focus.take().filter(|key| alive.contains(key));
         self.hover = self.hover.take().filter(|key| alive.contains(key));
@@ -252,6 +253,7 @@ impl UiStore {
 
     fn entry_count(&self) -> usize {
         self.scroll.len()
+            + self.scroll_requests.len()
             + self.text.len()
             + usize::from(self.focus.is_some())
             + usize::from(self.hover.is_some())

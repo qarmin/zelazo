@@ -221,6 +221,7 @@ impl<Msg> Element<Msg> {
 
     /// Asks the framework to scroll this node to `y` (clamped to its content) whenever `request` differs from the last
     /// request it applied; a changing number is how a view says "reveal this again" without fighting the user's wheel.
+    /// A node that was gone and comes back goes there again, unless its content has a place (`ViewCx::scroll_place`).
     #[must_use]
     pub fn scroll_to(mut self, request: u64, y: f64) -> Self {
         self.scroll_to = Some(ScrollRequest { request, x: None, y });
