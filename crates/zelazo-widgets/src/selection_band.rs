@@ -1,10 +1,10 @@
 use zelazo_app::{DragMove, Element, Modifiers, PointerPress, ScrollOffset, ViewCx};
 use zelazo_ir::{
-    Dimension, Edges, LayoutStyle, Position, Size,
+    BORDER_WIDTH, Dimension, Edges, LayoutStyle, Position, Size,
     tokens::{color, radius},
 };
 
-use crate::style::boxed;
+use crate::{rows::RowBlock, style::boxed};
 
 /// The rubber band of a selection dragged over a grid or a list: where the button went down and where the pointer is
 /// now, both in the content of what it is dragged over, and whether the press held Ctrl or Shift (the band adds to the
@@ -30,6 +30,15 @@ impl Band {
             from,
             to: from,
             additive: adds(press.modifiers),
+        }
+    }
+
+    /// The band of a drag at its first step (`DragMove::started`), where nothing was kept of the press.
+    pub fn started(drag: DragMove, scroll: ScrollOffset) -> Self {
+        Self {
+            from: in_content((drag.x - drag.dx, drag.y - drag.dy), scroll),
+            to: in_content((drag.x, drag.y), scroll),
+            additive: adds(drag.modifiers),
         }
     }
 
@@ -84,6 +93,45 @@ pub fn scrolled_band<Msg: 'static>(cx: &ViewCx, key: impl Into<String>, band: &B
     let (left, width) = within(x - scroll.x, width, view.map(|view| view.width));
     let (top, height) = within(y - scroll.y, height, view.map(|view| view.height));
     drawn(key.into(), (left, top, width, height))
+}
+
+/// How far past the edge of the list its band is drawn, so that its border is not seen there.
+const PAST_EDGE: f64 = 8.0;
+
+/// The band among the rows of a list: `view` is the size between its borders, `content` how high its rows are. Not
+/// drawn past the content, which would make it longer to scroll.
+pub(crate) fn band_among_rows<Msg: 'static>(
+    key: String,
+    band: &Band,
+    block: &RowBlock,
+    scroll_y: f64,
+    view: (f32, f32),
+    content: f64,
+) -> Element<Msg> {
+    let border = f64::from(BORDER_WIDTH);
+    let (x, y, width, height) = band.rect();
+    let (view_width, view_height) = (f64::from(view.0), f64::from(view.1));
+    let top = (scroll_y - PAST_EDGE).max(0.0);
+    let bottom = (scroll_y + view_height + PAST_EDGE)
+        .min(content.max(view_height))
+        .max(top);
+    let (left, right) = (
+        (x - border).clamp(0.0, view_width),
+        (x + width - border).clamp(0.0, view_width),
+    );
+    let (upper, lower) = (
+        (y - border).clamp(top, bottom),
+        (y + height - border).clamp(top, bottom),
+    );
+    drawn(
+        key,
+        (
+            left as f32,
+            block.place(upper),
+            (right - left) as f32,
+            (lower - upper) as f32,
+        ),
+    )
 }
 
 fn drawn<Msg: 'static>(key: String, (x, y, width, height): (f32, f32, f32, f32)) -> Element<Msg> {

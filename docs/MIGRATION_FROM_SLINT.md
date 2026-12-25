@@ -50,7 +50,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | Slint | zelazo |
 |---|---|
 | `ListView` over `ModelRc<VecModel<T>>` | `virtual_list(cx, key, name, count, row_height).build(\|i\| row(i))`: a plain `Vec<T>` in the state and a row function; only the rows in view are nodes. Rows of different heights: `.row_heights(&RowHeights::new(..))`, built once and kept in the state |
-| `GridView` | `virtual_grid`; cells that share the free width of a row, or with `.fixed_width()` keep theirs (a file manager) |
+| `GridView` | `virtual_grid`; cells that share the free width of a row, or with `.fixed_width()` keep theirs (a file manager); `build_many` with `ListState` when cells are selected |
 | Images in `ListView` rows loaded lazily when a row shows (`Image` with `source` from a callback) | `.on_visible(\|rows\| Msg::Visible(rows))` on the built `virtual_list`: `update` starts a `Task` that decodes thumbnails for the new range only and answers with `Msg::Thumb(index, image)`, stored with `SharedAssets::replace`; keep an LRU of decoded pictures (about 256 KB each at 256 px) and evict by distance from the range. |
 | `StandardListView` | `select_list` |
 | `StandardTableView` | `table` with `TableState` (widths, sort, selection from the application, one `TableInput` per action; several rows with `Table::selects_many` and `TableState::chosen`); a table that needs more is an application widget on `virtual_list` |

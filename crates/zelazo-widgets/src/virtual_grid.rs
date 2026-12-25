@@ -1,15 +1,22 @@
+use std::ops::Range;
+
 use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::{ensure_visible, max_offset};
 use zelazo_ir::{
     BORDER_WIDTH, Dimension, Edges, Extent, FlexDirection, LayoutStyle, Role, Size, State, WritingDirection,
 };
 
-use crate::virtual_list::{VirtualList, virtual_list};
+use crate::{
+    list_many::{ItemPlaces, ListInput, ListState, Many, crossed},
+    selection_band::Band,
+    virtual_list::{VirtualList, virtual_list},
+};
 
 /// A scrolling grid of equal cells of which only the visible rows of cells exist as nodes, such as a wall of thumbnails:
 /// a `virtual_list` whose rows hold as many cells as the laid out width fits, at least `min_cell_width` wide, widened
 /// to share the row (or exactly that wide with `fixed_width`). The application keeps no scroll state; `scroll_to_item`
-/// brings a cell into view and `Element::on_visible` on the built grid reports the cells in view. The arrow keys are `GridSelection`, with the
+/// brings a cell into view and `Element::on_visible` on the built grid reports the cells in view. With `build_many` any
+/// number of cells can be selected by presses, keys and a rubber band. For a selection of the application's own the arrow keys are `GridSelection`, with the
 /// `columns` of this grid (`Key::along_text` turns them round where the text runs from the right), and `cells` says
 /// which cell is under the pointer. A cell is keyed `{key}-cell-{index}` and a row `{key}-row-{index}`.
 pub struct VirtualGrid {
@@ -63,7 +70,7 @@ pub fn virtual_grid(
 }
 
 /// Where the cells of a [`VirtualGrid`] are, for what handles the pointer of the box around it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GridCells {
     columns: usize,
     count: usize,
@@ -77,18 +84,69 @@ pub struct GridCells {
 impl GridCells {
     /// The cell at a point given from the top left corner of the grid; `None` past its cells.
     pub fn at(self, x: f32, y: f32) -> Option<usize> {
+        self.in_content(x, f64::from(y - BORDER_WIDTH) + self.scroll_y)
+    }
+
+    /// The cell `x` from the left edge of the grid and `y` from the top of its first row.
+    pub(crate) fn in_content(self, x: f32, y: f64) -> Option<usize> {
         let (width, height) = self.cell;
         let from_start = match self.direction {
             WritingDirection::Ltr => x - BORDER_WIDTH,
             WritingDirection::Rtl => self.inner - (x - BORDER_WIDTH),
         };
         let column = (from_start / width).floor();
-        let row = ((f64::from(y - BORDER_WIDTH) + self.scroll_y) / f64::from(height)).floor();
+        let row = (y / f64::from(height)).floor();
         if !(column >= 0.0 && column < self.columns as f32 && row >= 0.0 && row < self.count as f64) {
             return None;
         }
         let index = row as usize * self.columns + column as usize;
         (index < self.count).then_some(index)
+    }
+
+    /// The cells a rubber band dragged over the grid touches, as ranges in order.
+    pub fn under(self, band: &Band) -> Vec<Range<usize>> {
+        let border = f64::from(BORDER_WIDTH);
+        let (x, y, width, height) = band.rect();
+        let (left, right) = match self.direction {
+            WritingDirection::Ltr => (x - border, x + width - border),
+            WritingDirection::Rtl => {
+                let inner = f64::from(self.inner);
+                (inner - (x + width - border), inner - (x - border))
+            }
+        };
+        let (cell_width, cell_height) = (f64::from(self.cell.0), f64::from(self.cell.1));
+        let columns = crossed(left, right, cell_width, self.columns);
+        let rows = crossed(
+            y - border,
+            y + height - border,
+            cell_height,
+            self.count.div_ceil(self.columns),
+        );
+        let range = |rows: Range<usize>, columns: Range<usize>| {
+            let last = (rows.end.saturating_sub(1) * self.columns + columns.end).min(self.count);
+            (rows.start * self.columns + columns.start).min(last)..last
+        };
+        if columns.is_empty() || rows.is_empty() {
+            Vec::new()
+        } else if columns.len() == self.columns {
+            vec![range(rows, columns)]
+        } else {
+            rows.map(|row| range(row..row + 1, columns.clone()))
+                .filter(|cells| !cells.is_empty())
+                .collect()
+        }
+    }
+
+    pub(crate) fn columns(self) -> usize {
+        self.columns
+    }
+
+    pub(crate) fn count(self) -> usize {
+        self.count
+    }
+
+    pub(crate) fn direction(self) -> WritingDirection {
+        self.direction
     }
 }
 
@@ -144,6 +202,14 @@ impl VirtualGrid {
         self
     }
 
+    /// With `build_many`: a drag draws a rubber band and selects the cells it touches (see
+    /// [`VirtualList::rubber_band`]).
+    #[must_use]
+    pub fn rubber_band(mut self) -> Self {
+        self.list = self.list.rubber_band();
+        self
+    }
+
     /// Scrolls the least that shows the cell `index` whenever `request` differs from the number last used.
     #[must_use]
     pub fn scroll_to_item(mut self, request: u64, index: usize) -> Self {
@@ -162,6 +228,34 @@ impl VirtualGrid {
 
     /// Builds the grid; `cell(i)` makes the content of cell `i`.
     pub fn build<Msg: 'static>(self, cell: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
+        self.assemble(None, |_, holder| holder, cell)
+    }
+
+    /// Like `build`, for a grid of which any number of cells can be selected; presses and keys do what they do in
+    /// [`VirtualList::build_many`], and Left and Right go from cell to cell.
+    pub fn build_many<Msg: 'static>(
+        mut self,
+        state: &ListState,
+        cell: impl Fn(usize) -> Element<Msg>,
+        on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        if let Some(cursor) = state.chosen.cursor() {
+            self = self.scroll_to_item(state.reveal, cursor);
+        }
+        let places = ItemPlaces::Cells(self.cells());
+        let many = Many::new(&self.cx, &self.key, state, places, self.list.view());
+        let rubber_band = self.list.has_rubber_band();
+        let built = self.assemble(state.band(), |index, holder| many.item(index, holder), cell);
+        many.list(built, rubber_band, on_input)
+    }
+
+    /// `finish(i, node)` completes the node of cell `i`.
+    fn assemble<Msg: 'static>(
+        self,
+        band: Option<&Band>,
+        finish: impl Fn(usize, Element<Msg>) -> Element<Msg>,
+        cell: impl Fn(usize) -> Element<Msg>,
+    ) -> Element<Msg> {
         let (grow, basis) = match self.cell_width {
             CellWidth::Shared => (1.0, 0.0),
             CellWidth::Fixed => (0.0, self.fixed()),
@@ -176,7 +270,7 @@ impl VirtualGrid {
             cx,
             ..
         } = self;
-        list.build(|row| {
+        let line = |row: usize| {
             let first = row * columns;
             let end = (first + columns).min(count);
             let missing = (first + columns).saturating_sub(end);
@@ -190,7 +284,7 @@ impl VirtualGrid {
                 })
             });
             let cells = (first..end).map(|index| {
-                Element::new(format!("{key}-cell-{index}"), Role::Group)
+                let holder = Element::new(format!("{key}-cell-{index}"), Role::Group)
                     .state(State {
                         extent: Some(Box::new(Extent::Item(index))),
                         ..State::default()
@@ -205,8 +299,8 @@ impl VirtualGrid {
                         },
                         direction: FlexDirection::Column,
                         ..LayoutStyle::default()
-                    })
-                    .child(cell(index))
+                    });
+                finish(index, holder).child(cell(index))
             });
             Element::new(format!("{key}-line-{row}"), Role::Group)
                 .layout(LayoutStyle {
@@ -216,6 +310,7 @@ impl VirtualGrid {
                 })
                 .with_children(cells)
                 .with_children(rest)
-        })
+        };
+        list.build_slots(band, |row| (list.slot(row), line(row)))
     }
 }

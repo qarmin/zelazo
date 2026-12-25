@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use zelazo_app::{HTML_MIME, Key, Modifiers};
 use zelazo_example_gallery::{Gallery, Msg, PAGES, run, still};
 use zelazo_ir::CheckState;
@@ -273,9 +275,13 @@ fn the_grid_page_moves_its_selection_with_keys_and_picks_a_cell_with_a_click() {
     h.rect("photos-cell-0").unwrap();
     assert!(h.app().grid.visible.end > 0, "the rows in view are told");
     h.click("photos-cell-5").unwrap();
-    assert_eq!(h.app().grid.selection.selected(), Some(5));
     h.key(Key::Right).unwrap();
-    assert_eq!(h.app().grid.selection.selected(), Some(6));
+    assert_eq!(h.app().grid.photos.chosen.ranges(), [Range { start: 6, end: 7 }]);
+    let cell = h.rect("photos-cell-1").unwrap();
+    h.press_down((cell.x + 5.0, cell.y + 5.0)).unwrap();
+    h.drag_to(cell.x + cell.width + 5.0, cell.bottom() + 5.0).unwrap();
+    h.release((cell.x + cell.width + 5.0, cell.bottom() + 5.0)).unwrap();
+    assert_eq!(h.app().grid.photos.chosen.len(), 4, "two by two");
     h.assert_clean();
 }
 

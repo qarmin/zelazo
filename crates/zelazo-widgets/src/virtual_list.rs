@@ -1,7 +1,7 @@
 use std::fmt::Display;
 
 use zelazo_app::{Element, HeldRows, ViewCx};
-use zelazo_behavior::visible_rows;
+use zelazo_behavior::{ensure_visible, max_offset, visible_rows};
 use zelazo_ir::{
     BORDER_WIDTH, Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State,
     Style,
@@ -10,8 +10,10 @@ use zelazo_ir::{
 
 use crate::{
     fill::Height,
+    list_many::{ItemPlaces, ListInput, ListState, Many},
     row_heights::RowHeights,
     rows::RowBlock,
+    selection_band::{Band, band_among_rows},
     style::{boxed, token},
 };
 
@@ -30,6 +32,7 @@ pub struct VirtualList {
     goes_to: Option<f64>,
     keep_at_end: Option<u64>,
     holds_rows: bool,
+    rubber_band: bool,
     overscan: usize,
     reveal: Option<(u64, f64)>,
     /// Items per row and in all, when a row holds several items (`virtual_grid`): `on_visible` then counts items.
@@ -51,6 +54,7 @@ pub fn virtual_list(
         goes_to: None,
         keep_at_end: None,
         holds_rows: false,
+        rubber_band: false,
         key,
         name: name.into(),
         count,
@@ -80,6 +84,30 @@ impl VirtualList {
             self.goes_to = Some(y.max(0.0));
         }
         self.reveal = Some((request, y));
+        self
+    }
+
+    /// Scrolls the least that shows the whole row `row` whenever `request` differs from the number last used.
+    #[must_use]
+    pub fn scroll_to_row(self, request: u64, row: usize) -> Self {
+        let viewport = if matches!(self.height, Height::Px(_)) || self.cx.viewport(&self.key).is_some() {
+            f64::from(self.height.inner(&self.cx, &self.key))
+        } else {
+            0.0
+        };
+        let (row, total) = (row.min(self.count.saturating_sub(1)), self.total());
+        let offset = self.offset().clamp(0.0, max_offset(total, viewport));
+        let top = self.row_top(row);
+        let y = ensure_visible(offset, top, self.row_top(row + 1) - top, total, viewport);
+        self.scroll_to(request, y)
+    }
+
+    /// With `build_many`: a drag, also one that starts beside the items, draws a rubber band and selects what it
+    /// touches, with Ctrl or Shift besides what is selected; held at the edge it scrolls the list and Escape gives it
+    /// up. A press beside the items selects nothing.
+    #[must_use]
+    pub fn rubber_band(mut self) -> Self {
+        self.rubber_band = true;
         self
     }
 
@@ -160,10 +188,85 @@ impl VirtualList {
 
     /// Builds the list; `row(i)` makes the content of row `i`.
     pub fn build<Msg: 'static>(self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
-        self.build_slots(|index| {
-            let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
-            (Element::new(key, Role::Group), row(index))
-        })
+        self.build_slots(None, |index| (self.slot(index), row(index)))
+    }
+
+    /// Like `build`, for a list of which any number of rows can be selected, as in a file manager: a press or an arrow
+    /// selects one row, with Shift the rows from the last one, with Ctrl a press changes one row and an arrow only
+    /// moves the cursor, Space selects at it, Ctrl+A selects all and Ctrl+Shift+A none; Enter or a double click
+    /// activates. The list is one focus target and scrolls to the row the keys reached. A press on a control in a row
+    /// is the control's alone.
+    pub fn build_many<Msg: 'static>(
+        self,
+        state: &ListState,
+        row: impl Fn(usize) -> Element<Msg>,
+        on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        self.many(state, Self::slot, row, on_input)
+    }
+
+    /// `build_many` with the rows named as by `build_keyed`. The selection is of places: after a change of the order
+    /// the application tells it where the rows went (`ListState::items_moved`).
+    pub fn build_keyed_many<Msg: 'static, Id: Display>(
+        mut self,
+        state: &ListState,
+        id: impl Fn(usize) -> Id,
+        row: impl Fn(usize) -> Element<Msg>,
+        on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        if self.holds_rows {
+            self.hold_rows(&id);
+        }
+        self.many(state, |list, index| list.keyed_slot(&id(index)), row, on_input)
+    }
+
+    fn many<Msg: 'static>(
+        mut self,
+        state: &ListState,
+        slot: impl Fn(&Self, usize) -> Element<Msg>,
+        row: impl Fn(usize) -> Element<Msg>,
+        on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        if let Some(cursor) = state.chosen.cursor() {
+            self = self.scroll_to_row(state.reveal, cursor);
+        }
+        let places = match &self.heights {
+            Some(heights) => ItemPlaces::Heights(heights.clone()),
+            None => ItemPlaces::Rows {
+                count: self.count,
+                height: self.row_height,
+            },
+        };
+        let many = Many::new(&self.cx, &self.key, state, places, self.view());
+        let built = self.build_slots(state.band(), |index| (many.item(index, slot(&self, index)), row(index)));
+        many.list(built, self.rubber_band, on_input)
+    }
+
+    /// The offset the list is built for and how many whole rows it shows then.
+    pub(crate) fn view(&self) -> (f64, usize) {
+        let viewport = f64::from(self.height.inner(&self.cx, &self.key));
+        let offset = self.offset().clamp(0.0, max_offset(self.total(), viewport));
+        let page = match self.heights {
+            Some(_) => self.rows_with(0).len().saturating_sub(1),
+            None => (viewport / f64::from(self.row_height)).floor() as usize,
+        };
+        (offset, page.max(1))
+    }
+
+    pub(crate) fn has_rubber_band(&self) -> bool {
+        self.rubber_band
+    }
+
+    pub(crate) fn slot<Msg: 'static>(&self, index: usize) -> Element<Msg> {
+        let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
+        Element::new(key, Role::Group)
+    }
+
+    fn keyed_slot<Msg: 'static>(&self, id: &impl Display) -> Element<Msg> {
+        let key = NodeKey::formatted(format_args!("{}-row-{id}", self.key));
+        let mut style = Style::default().glides();
+        style.effects.motion = Some(token(motion::QUICK));
+        Element::new(key, Role::Group).style(style)
     }
 
     /// Like `build`, for rows that come and go or change their order: `id(i)` names what row `i` shows, no two rows the
@@ -177,12 +280,7 @@ impl VirtualList {
         if self.holds_rows {
             self.hold_rows(&id);
         }
-        self.build_slots(|index| {
-            let key = NodeKey::formatted(format_args!("{}-row-{}", self.key, id(index)));
-            let mut style = Style::default().glides();
-            style.effects.motion = Some(token(motion::QUICK));
-            (Element::new(key, Role::Group).style(style), row(index))
-        })
+        self.build_slots(None, |index| (self.keyed_slot(&id(index)), row(index)))
     }
 
     /// Scrolls on by how much the rows in view moved since the last build, unless the list goes somewhere anyway.
@@ -213,18 +311,22 @@ impl VirtualList {
     }
 
     /// `slot(i)` makes the node of row `i` and what goes into it.
-    fn build_slots<Msg: 'static>(&self, slot: impl Fn(usize) -> (Element<Msg>, Element<Msg>)) -> Element<Msg> {
+    pub(crate) fn build_slots<Msg: 'static>(
+        &self,
+        band: Option<&Band>,
+        slot: impl Fn(usize) -> (Element<Msg>, Element<Msg>),
+    ) -> Element<Msg> {
         let slot = |index| {
             let (row, content) = slot(index);
             let place = match self.items {
                 Some(_) => None,
                 None => Some(Box::new(Extent::Item(index))),
             };
-            let state = State {
-                extent: place,
-                ..State::default()
-            };
-            (row.state(state), content)
+            let row = row.map_node(|mut node| {
+                node.state.extent = place;
+                node
+            });
+            (row, content)
         };
         let visible = self.visible();
         // A filling list that was not laid out yet builds for a tall window: its rows in view are not known.
@@ -236,7 +338,7 @@ impl VirtualList {
             };
             self.cx.report_visible(&self.key, seen);
         }
-        let (block, slots) = if let Some(heights) = &self.heights {
+        let (block, mut slots): (_, Vec<_>) = if let Some(heights) = &self.heights {
             let (block, tops) = RowBlock::spanning(heights, visible.clone());
             let slots = visible
                 .zip(tops)
@@ -250,6 +352,14 @@ impl VirtualList {
                 .collect();
             (block, slots)
         };
+        let rows = slots.len();
+        slots.extend(band.map(|band| {
+            let inner = self.cx.viewport(&self.key);
+            let width = inner.map_or(0.0, |size| (size.width - 2.0 * BORDER_WIDTH).max(0.0));
+            let view = (width, self.height.inner(&self.cx, &self.key));
+            let key = format!("{}-band", self.key);
+            band_among_rows(key, band, &block, self.view().0, view, self.total())
+        }));
         let total = self
             .heights
             .as_ref()
@@ -263,7 +373,7 @@ impl VirtualList {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(NodeKey::joined(&self.key, "-rows"), slots));
+            .child(block.element_of_rows(NodeKey::joined(&self.key, "-rows"), slots, rows));
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             padding: Edges::all(BORDER_WIDTH),
