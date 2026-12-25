@@ -38,12 +38,26 @@ impl HarnessCore {
         let Some(late) = self.late_down.take_if(|late| rested(late)) else {
             return Ok(());
         };
-        if !self.handles(&late.key, EventKind::PointerDown) {
-            return Ok(());
+        self.keep_press_alive();
+        if self.hears_down(&late.key) {
+            self.down_told_at_rest = true;
+            self.sync_pointer();
         }
-        self.down_told_at_rest = true;
-        self.sync_pointer();
-        self.tell(&late.key, &late.down).map(drop)
+        self.tell_late_down(&late)
+    }
+
+    /// A node that left or was disabled under the finger hears neither the press nor its end.
+    pub(crate) fn tell_late_down(&mut self, late: &LateDown) -> Result<(), HarnessError> {
+        if self.hears_down(&late.key) {
+            return self.tell(&late.key, &late.down).map(drop);
+        }
+        self.runtime.forget_release();
+        Ok(())
+    }
+
+    fn hears_down(&self, key: &NodeKey) -> bool {
+        let enabled = self.runtime.node().find(key).is_some_and(|node| !node.state.disabled);
+        enabled && self.handles(key, EventKind::PointerDown)
     }
 
     /// The press turned out to be none for its node, which hears nothing of its end either.

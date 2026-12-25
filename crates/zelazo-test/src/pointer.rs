@@ -371,7 +371,7 @@ impl HarnessCore {
             self.offer_selection();
         }
         if let Some(late) = late_down {
-            self.tell(&late.key, &late.down)?;
+            self.tell_late_down(&late)?;
         }
         if let Some(late) = &late {
             self.ask_editor_menu(late, stood)?;

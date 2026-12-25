@@ -183,7 +183,7 @@ pub struct HarnessCore {
     pub(crate) drag_scroll: bool,
     pub(crate) pan: Option<crate::pan::Panning>,
     pub(crate) wheel_hold: Option<crate::wheel::WheelHold>,
-    /// The `PointerDown` of a finger that may still pan: told to its node only when the finger lifts as a tap.
+    /// The `PointerDown` of a finger that may still pan: told to its node once it is known to be no swipe.
     pub(crate) late_down: Option<crate::late_down::LateDown>,
     /// The node hears the press of the finger that may still pan, and looks pressed.
     pub(crate) down_told_at_rest: bool,
