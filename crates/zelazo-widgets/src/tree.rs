@@ -30,7 +30,7 @@ const LABEL_ROOM: f32 = 40.0;
 /// An expandable tree over any number of visible rows: the application flattens its hierarchy (see
 /// [`crate::flatten_tree`]) and only the rows on screen become nodes. Like the table it is one focus target: a press
 /// selects a row or, on the mark, expands it; the keys walk and open the hierarchy, and letters go to the row whose
-/// label starts with them.
+/// label starts with them. A closed branch over which something dragged (`Element::carries`) stays opens.
 pub struct TreeView<'a> {
     cx: &'a ViewCx,
     key: String,
@@ -153,7 +153,7 @@ impl TreeView<'_> {
             .clone()
             .map(|index| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
-                self.row(&block, index, shown, &icon)
+                self.row(&block, index, shown, &icon, &on_input)
             })
             .collect();
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
@@ -271,6 +271,7 @@ impl TreeView<'_> {
         index: usize,
         shown: Option<Shown>,
         icon: &impl Fn(usize, &TreeRow) -> Option<Element<Msg>>,
+        on_input: &Arc<dyn Fn(TreeInput) -> Msg + Send + Sync>,
     ) -> Element<Msg> {
         let Some(row) = self.rows.get(index) else {
             return Element::container(NodeKey::formatted(format_args!("{}-row-{index}", self.key)));
@@ -293,7 +294,7 @@ impl TreeView<'_> {
             }),
         );
         let (left, right) = sides(self.cx, self.mark_at(row.depth), 0.0);
-        Element::new(key, Role::TreeItem)
+        let element = Element::new(key, Role::TreeItem)
             .named(row.label.clone())
             .state(State {
                 selected,
@@ -328,6 +329,11 @@ impl TreeView<'_> {
                 Some(shown) => colored(Some(color::SURFACE), None).shown_as(shown),
                 None => colored(Some(color::SURFACE), None),
             })
-            .with_children(children)
+            .with_children(children);
+        if row.has_children && !row.expanded && !self.disabled {
+            element.on_drag_rest(on_input(TreeInput::Toggle(index)))
+        } else {
+            element
+        }
     }
 }

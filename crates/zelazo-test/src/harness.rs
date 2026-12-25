@@ -447,6 +447,7 @@ impl HarnessCore {
         }
         self.scroll_at_edge()?;
         self.end_crossing()?;
+        self.end_drag_rest()?;
         if self.dirty.any() || self.rendered.is_none() || self.animation_due() {
             let causes = self.causes_now();
             self.render_and_tell()?;

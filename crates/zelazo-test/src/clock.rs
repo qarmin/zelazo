@@ -43,7 +43,10 @@ impl HarnessCore {
         loop {
             let timer = self.runtime.next_timer_ms();
             let moving = self.next_flight_ms().into_iter().chain(self.next_edge_ms());
-            let frame = moving.chain(self.next_crossing_ms()).min();
+            let frame = moving
+                .chain(self.next_crossing_ms())
+                .chain(self.next_drag_rest_ms())
+                .min();
             let Some(due) = timer.into_iter().chain(frame).min().filter(|due| *due <= target) else {
                 break;
             };
@@ -57,6 +60,7 @@ impl HarnessCore {
                 drop(self.fly());
                 drop(self.scroll_at_edge());
                 drop(self.end_crossing());
+                drop(self.end_drag_rest());
                 applied += self.pump_tasks();
                 if timer != Some(due) {
                     continue;
@@ -73,6 +77,7 @@ impl HarnessCore {
         drop(self.fly());
         drop(self.scroll_at_edge());
         drop(self.end_crossing());
+        drop(self.end_drag_rest());
         let applied = applied + self.settle();
         self.show_published_video();
         applied

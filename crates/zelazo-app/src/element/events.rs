@@ -83,6 +83,15 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::DragOver)
     }
 
+    /// `msg` once, when something of the window that [`Element::carries`] has been over this node or something inside it
+    /// for [`crate::DRAG_REST_MS`]: what is closed opens, so that the thing can be let go inside. Of nested ones the innermost
+    /// hears it. It says nothing about where the thing can be dropped, so [`Element::on_drag_over`] of this node or of one
+    /// around it goes on as without it. `collapsing`, `tabs` and `tree_view` do this by themselves.
+    #[must_use]
+    pub fn on_drag_rest(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::DragRest)
+    }
+
     #[must_use]
     pub fn on_double_press(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::DoublePress)

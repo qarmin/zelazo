@@ -16,7 +16,8 @@ use crate::{
 type Pick<Msg> = Arc<dyn Fn(usize) -> Msg + Send + Sync>;
 
 /// A row of tabs over one panel that shows the content of the selected tab. The application keeps which tab is
-/// selected and builds only that tab's content; Left and Right on a focused tab select its neighbour.
+/// selected and builds only that tab's content; Left and Right on a focused tab select its neighbour. A tab over which something dragged
+/// (`Element::carries`) stays is selected too.
 pub struct Tabs<'a> {
     cx: &'a ViewCx,
     key: &'a str,
@@ -209,7 +210,14 @@ impl<'a> Tabs<'a> {
             .with_children(self.icon(key.as_str(), index))
             .child(Element::text(NodeKey::joined(key.as_str(), "-label"), label.to_owned()))
             .with_children(close.map(|close| Self::close_button(self.cx, key.as_str(), label, index, close)))
-            .on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press);
+            .on_event(
+                Handler::Map(Arc::new({
+                    let pick = Arc::clone(&pick);
+                    move |_| Some(pick(index))
+                })),
+                EventKind::Press,
+            );
+        let tab = if selected { tab } else { tab.on_drag_rest(pick(index)) };
         match close.map(Arc::clone) {
             Some(close) => tab.on_middle_press(move |_| close(index)),
             None => tab,

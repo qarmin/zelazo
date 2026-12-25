@@ -1,7 +1,7 @@
 //! What a node that `Element::carries` drags over the window: the nodes under the pointer that listen for it
 //! (`Element::on_drag_over`) hear it come, land and leave.
 
-use zelazo_app::{Carried, DragOver, EventData, Offered};
+use zelazo_app::{Carried, DRAG_REST_MS, DragOver, EventData, Offered};
 use zelazo_ir::{Cursor, EventKind, NodeKey};
 use zelazo_layout::Point;
 
@@ -22,6 +22,14 @@ pub(crate) struct Carry {
     over: Option<NodeKey>,
     /// That node wants nothing of this.
     refused: bool,
+    rest: Option<Rest>,
+}
+
+/// The node that wants to know when this stays over it (`Element::on_drag_rest`).
+struct Rest {
+    over: NodeKey,
+    /// `None` once it was told.
+    due_ms: Option<u64>,
 }
 
 impl HarnessCore {
@@ -39,6 +47,7 @@ impl HarnessCore {
                 scrolls: listens.contains(EventKind::DragScroll),
                 over: None,
                 refused: false,
+                rest: None,
             });
         }
         Ok(())
@@ -85,10 +94,10 @@ impl HarnessCore {
             y,
         });
         self.dirty.add(Reason::Pointer);
-        let mut target = self.carry_target(&from, point);
+        let mut target = self.carry_target(&from, point, EventKind::DragOver);
         if self.carry_leave(target.as_ref())? {
             // What was told may have changed the view.
-            target = self.carry_target(&from, point);
+            target = self.carry_target(&from, point, EventKind::DragOver);
         }
         let refused = if let Some(target) = &target {
             let offered = self.offered(from, target, point)?;
@@ -101,6 +110,7 @@ impl HarnessCore {
             carry.over = target;
             carry.refused = refused;
         }
+        self.watch_rest(point);
         self.runtime.sync_view();
         Ok(())
     }
@@ -117,7 +127,7 @@ impl HarnessCore {
             return Ok(false);
         };
         if let Some(to) = point
-            && (self.pointer != point || self.carry_target(&from, to) != over)
+            && (self.pointer != point || self.carry_target(&from, to, EventKind::DragOver) != over)
         {
             self.carry_move(to)?;
         }
@@ -161,9 +171,48 @@ impl HarnessCore {
         Ok(false)
     }
 
-    /// The nearest node at the point, or above it, that listens for what is dragged over it, outside of the node it
-    /// comes from.
-    fn carry_target(&mut self, from: &NodeKey, point: Point) -> Option<NodeKey> {
+    /// Counts from now for the node under the pointer that wants to know when this stays over it, unless it was that one
+    /// already.
+    fn watch_rest(&mut self, point: Point) {
+        let Some(from) = self.carry.as_ref().map(|carry| carry.from.clone()) else {
+            return;
+        };
+        let over = self.carry_target(&from, point, EventKind::DragRest);
+        let due_ms = Some(self.runtime.clock().now_ms().saturating_add(DRAG_REST_MS));
+        if let Some(carry) = &mut self.carry
+            && carry.rest.as_ref().map(|rest| &rest.over) != over.as_ref()
+        {
+            carry.rest = over.map(|over| Rest { over, due_ms });
+        }
+    }
+
+    pub(crate) fn next_drag_rest_ms(&self) -> Option<u64> {
+        self.carry.as_ref()?.rest.as_ref()?.due_ms
+    }
+
+    /// Tells the node that what is carried has stayed over it, once the clock is there.
+    pub(crate) fn end_drag_rest(&mut self) -> Result<(), HarnessError> {
+        let now = self.runtime.clock().now_ms();
+        let rest = self.carry.as_mut().and_then(|carry| carry.rest.as_mut());
+        let Some(rest) = rest.filter(|rest| rest.due_ms.is_some_and(|due| due <= now)) else {
+            return Ok(());
+        };
+        rest.due_ms = None;
+        let over = rest.over.clone();
+        if !self.handles(&over, EventKind::DragRest) {
+            return Ok(());
+        }
+        self.tell(&over, &EventData::DragRest)?;
+        self.runtime.sync_view();
+        // What opened may lie under the pointer now.
+        match self.pointer {
+            Some(point) => self.carry_move(point),
+            None => Ok(()),
+        }
+    }
+
+    /// The nearest node at the point, or above it, that listens for `kind`, outside of the node this comes from.
+    fn carry_target(&mut self, from: &NodeKey, point: Point, kind: EventKind) -> Option<NodeKey> {
         let top = self
             .layout()
             .ok()?
@@ -173,7 +222,7 @@ impl HarnessCore {
         let line = self.lineage(&top);
         line.into_iter()
             .take_while(|node| node.key != *from)
-            .filter(|node| node.listens.contains(EventKind::DragOver) && !node.state.disabled)
+            .filter(|node| node.listens.contains(kind) && !node.state.disabled)
             .last()
             .map(|node| node.key.clone())
     }

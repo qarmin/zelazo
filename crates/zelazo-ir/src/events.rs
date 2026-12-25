@@ -83,10 +83,12 @@ pub enum EventKind {
     DragCancel,
     /// The pointer button went down on the node or anything inside it, before the press does anything else.
     PressInside,
+    /// A node that carries has been over this one for a while: what is closed opens.
+    DragRest,
 }
 
 impl EventKind {
-    const ALL: [Self; 38] = [
+    const ALL: [Self; 39] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -125,6 +127,7 @@ impl EventKind {
         Self::PressedByMiddle,
         Self::DragCancel,
         Self::PressInside,
+        Self::DragRest,
     ];
 
     /// Changes how another event of the node comes about, and is never sent itself.
@@ -174,6 +177,7 @@ impl EventKinds {
                 | EventKind::KeyUp.bit()
                 | EventKind::Files.bit()
                 | EventKind::DragOver.bit()
+                | EventKind::DragRest.bit()
                 | EventKind::Pinch.bit()
                 | EventKind::WheelZoom.bit()
                 | EventKind::DragScroll.bit()
