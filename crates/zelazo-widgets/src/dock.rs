@@ -236,10 +236,11 @@ fn tab_key(key: &str, panel: &str) -> NodeKey {
     NodeKey::formatted(format_args!("{key}-tab-{panel}"))
 }
 
-/// Tells a tab moved to another place from one that stayed, for `ViewCx::reveal_on_request`.
+/// Tells a tab moved to another place, or in a row of another width, from one that stayed, for
+/// `ViewCx::reveal_on_request`.
 fn place_number(group: &GroupPlace) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (&group.path, group.active).hash(&mut hasher);
+    (&group.path, group.active, group.rect.width.to_bits()).hash(&mut hasher);
     hasher.finish()
 }
 
