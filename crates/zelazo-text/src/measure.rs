@@ -5,7 +5,7 @@ use std::{
 
 use zelazo_ir::{Node, Primitive, Size, TextContent, TextOverflow, Token};
 use zelazo_layout::{Available, Measure};
-use zelazo_theme::{TextAdvances, Theme, Typography};
+use zelazo_theme::{Theme, Typography};
 
 use crate::engine::TextEngine;
 
@@ -108,9 +108,10 @@ impl TextMeasure {
             let (width, height) = engine.measure(content, typography, width_limit, overflow);
             // Whole-pixel advances leave only the letter spacing as a fraction, which Chrome keeps in its 1/64 px
             // layout units; a whole pixel more would move whatever is centered around the text.
-            let width = match typography.advances {
-                TextAdvances::Fractional => width.ceil(),
-                TextAdvances::Pixel => (width * 64.0).ceil() / 64.0,
+            let width = if typography.advances.is_fractional() {
+                width.ceil()
+            } else {
+                (width * 64.0).ceil() / 64.0
             };
             Size {
                 width,

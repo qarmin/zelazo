@@ -22,7 +22,7 @@ pub use compose::{Base, LoadedChoice, SchemeVariant, load_choice, load_file};
 pub use controls::ControlSizes;
 pub use file::{Curve, ElevationDef, FORMAT_VERSION, FontFamily, Motion, Scheme, ThemeFile, Typography};
 pub use nested::Nested;
-pub use raster::{Lift, TextAdvances, TextCoverage, TextHinting, TextPosition, TextRaster};
+pub use raster::{AdvanceStep, Lift, TextAdvances, TextCoverage, TextHinting, TextPosition, TextRaster};
 pub use required::{CONTRAST_PAIRS, REQUIRED};
 pub use theme::{FocusRingLook, ResolvedStyle, Shadow, TextScale, Theme};
 pub use token::{Category, TokenRef, is_valid_name, parse_token};

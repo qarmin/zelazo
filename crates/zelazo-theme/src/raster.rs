@@ -104,9 +104,50 @@ pub enum TextAdvances {
     /// Each glyph's own advance and its kerning rounded to whole pixels on their own, letter spacing added as it
     /// is: how Chrome on Linux (`FreeType` without subpixel positioning) sets text.
     Pixel,
+    /// `Pixel` of a text drawn at another scale: whole multiples of what one pixel of layout became, so its glyphs
+    /// stand where the text was measured and its caret goes.
+    Stepped(AdvanceStep),
+}
+
+/// How many pixels a pixel of layout became; never of a theme, only of a scaled drawing.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AdvanceStep(pub f32);
+
+impl PartialEq for AdvanceStep {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_bits() == other.0.to_bits()
+    }
+}
+
+impl Eq for AdvanceStep {}
+
+impl std::hash::Hash for AdvanceStep {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.to_bits().hash(state);
+    }
 }
 
 impl TextAdvances {
+    /// What the advances are whole multiples of; `None` when they are as shaped.
+    pub fn step(self) -> Option<f32> {
+        match self {
+            Self::Fractional => None,
+            Self::Pixel => Some(1.0),
+            Self::Stepped(AdvanceStep(step)) => Some(step),
+        }
+    }
+
+    /// The advances of the same text drawn `factor` times larger.
+    #[must_use]
+    pub fn scaled(self, factor: f32) -> Self {
+        match self.step().map(|step| step * factor) {
+            None => Self::Fractional,
+            Some(1.0) => Self::Pixel,
+            Some(step) => Self::Stepped(AdvanceStep(step)),
+        }
+    }
+
     #[expect(
         clippy::trivially_copy_pass_by_ref,
         reason = "serde's skip_serializing_if hands over a reference"

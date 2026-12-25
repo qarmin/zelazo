@@ -9,14 +9,14 @@ use parley::{
     fontique::{Blob, Collection, CollectionOptions, FontInfoOverride, SourceCache},
 };
 use zelazo_ir::{TextAlign, TextOverflow, TextPlacement, WritingDirection};
-use zelazo_theme::{TextAdvances, Typography};
+use zelazo_theme::Typography;
 
 use crate::{
     cache::TextCache,
     carets::{CaretPlace, share},
     fonts::{EMBEDDED, family_css, map_generic_families},
     ink::GlyphBoxes,
-    pixel::{break_lines, collect_pixel, content_widths},
+    pixel::{Spacing, break_lines, collect_pixel, content_widths},
     quick::Quick,
     shaped::{ContentWidths, ShapedText, collect},
     style::StyleKey,
@@ -27,7 +27,11 @@ const FITS_SLACK: f32 = 0.01;
 
 /// With whole-pixel advances a text measures to 1/64 px and layout snaps the edges of its box to whole pixels, so the
 /// box it is painted in can be up to a pixel narrower than the width it asked for; that much more room keeps its lines.
-pub(crate) const SNAPPED_ROOM: f32 = 1.0 - 1.0 / 64.0;
+const SNAPPED_ROOM: f32 = 1.0 - 1.0 / 64.0;
+
+pub(crate) fn snapped_room(typography: &Typography) -> f32 {
+    typography.advances.step().map_or(0.0, |step| step * SNAPPED_ROOM)
+}
 
 /// The longest text, in bytes, whose lines are collected as soon as its widths are asked for.
 pub(crate) const SHAPED_AT_ONCE: usize = 256;
@@ -208,10 +212,7 @@ impl TextEngine {
         if aligned && let Some(found) = self.placed.get(&key, text) {
             return found;
         }
-        let room = match typography.advances {
-            TextAdvances::Fractional => wrap,
-            TextAdvances::Pixel => wrap + SNAPPED_ROOM,
-        };
+        let room = wrap + snapped_room(typography);
         let cut = self.cut(text, typography, room, placement.overflow);
         // Only one that is aligned is looked for above: most lines are whole and are kept as they were shaped.
         if !aligned
@@ -336,15 +337,15 @@ impl TextEngine {
                     WritingDirection::Rtl => BaseDirection::Rtl,
                 };
                 let mut layout = self.build_directed(text, typography, base);
-                let widths = match typography.advances {
-                    TextAdvances::Fractional => {
+                let widths = match Spacing::of(typography) {
+                    None => {
                         let measured = layout.calculate_content_widths();
                         ContentWidths {
                             min: measured.min,
                             max: measured.max,
                         }
                     }
-                    TextAdvances::Pixel => content_widths(&mut layout, text, typography.letter_spacing),
+                    Some(spacing) => content_widths(&mut layout, text, spacing),
                 };
                 self.widths.insert(style.clone(), text, widths);
                 Built {
@@ -407,9 +408,9 @@ pub(crate) fn lines(
     max_width: Option<f32>,
 ) -> ShapedText {
     layout.set_alignment(Alignment::Left, AlignmentOptions::default());
-    match typography.advances {
-        TextAdvances::Fractional => layout.break_all_lines(max_width),
-        TextAdvances::Pixel => break_lines(layout, text, typography.letter_spacing, max_width),
+    match Spacing::of(typography) {
+        None => layout.break_all_lines(max_width),
+        Some(spacing) => break_lines(layout, text, spacing, max_width),
     }
     collected(layout, text, typography, max_width)
 }
@@ -420,9 +421,9 @@ pub(crate) fn collected(
     typography: &Typography,
     max_width: Option<f32>,
 ) -> ShapedText {
-    match typography.advances {
-        TextAdvances::Fractional => collect(layout),
-        TextAdvances::Pixel => collect_pixel(layout, text, typography.letter_spacing, max_width),
+    match Spacing::of(typography) {
+        None => collect(layout),
+        Some(spacing) => collect_pixel(layout, text, spacing, max_width),
     }
 }
 

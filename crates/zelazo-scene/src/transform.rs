@@ -261,6 +261,7 @@ impl Op {
                     size: typography.size * factor,
                     line_height: typography.line_height * factor,
                     letter_spacing: typography.letter_spacing * factor,
+                    advances: typography.advances.scaled(factor),
                     ..typography.clone()
                 },
                 color: *color,

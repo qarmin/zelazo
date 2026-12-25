@@ -8,8 +8,8 @@ use zelazo_theme::{TextAdvances, Typography};
 
 use crate::{
     TextEngine,
-    engine::{SHAPED_AT_ONCE, SNAPPED_ROOM, collected},
-    pixel::{break_lines, pixel_line},
+    engine::{SHAPED_AT_ONCE, collected, snapped_room},
+    pixel::{Spacing, break_lines, pixel_line},
     style::StyleKey,
 };
 
@@ -29,9 +29,9 @@ pub(crate) fn line_steps<'a>(
     layout
         .lines()
         .enumerate()
-        .map(move |(index, line)| match typography.advances {
-            TextAdvances::Fractional => fractional_steps(&line),
-            TextAdvances::Pixel => pixel_line(&line, index, text, typography.letter_spacing).steps,
+        .map(move |(index, line)| match Spacing::of(typography) {
+            None => fractional_steps(&line),
+            Some(spacing) => pixel_line(&line, index, text, spacing).steps,
         })
 }
 
@@ -276,9 +276,9 @@ impl TextEngine {
         let layout = &mut self.built_in(text, &style, typography, direction).layout;
         let width = width.max(1.0);
         layout.set_alignment(Alignment::Left, AlignmentOptions::default());
-        match typography.advances {
-            TextAdvances::Fractional => layout.break_all_lines(Some(width)),
-            TextAdvances::Pixel => break_lines(layout, text, typography.letter_spacing, Some(width)),
+        match Spacing::of(typography) {
+            None => layout.break_all_lines(Some(width)),
+            Some(spacing) => break_lines(layout, text, spacing, Some(width)),
         }
         layout
     }
@@ -314,7 +314,7 @@ impl TextEngine {
 
 /// The typography a text is set with in an area of `direction`: `shape_rtl` never snaps advances to pixels.
 fn painted(typography: &Typography, direction: WritingDirection) -> Cow<'_, Typography> {
-    if direction == WritingDirection::Rtl && typography.advances == TextAdvances::Pixel {
+    if direction == WritingDirection::Rtl && !typography.advances.is_fractional() {
         Cow::Owned(Typography {
             advances: TextAdvances::Fractional,
             ..typography.clone()
@@ -326,8 +326,8 @@ fn painted(typography: &Typography, direction: WritingDirection) -> Cow<'_, Typo
 
 /// The width `shape_placed` breaks the lines of a text from the right at.
 fn room(typography: &Typography, width: f32, direction: WritingDirection) -> f32 {
-    if direction == WritingDirection::Rtl && typography.advances == TextAdvances::Pixel {
-        width + SNAPPED_ROOM
+    if direction == WritingDirection::Rtl && !typography.advances.is_fractional() {
+        width + snapped_room(typography)
     } else {
         width
     }
