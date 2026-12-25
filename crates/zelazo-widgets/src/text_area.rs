@@ -149,7 +149,7 @@ impl TextArea<'_> {
             }
             .text_align(self.align)
             .text_vertical(TextAlign::Start)
-            .text_overflow(TextOverflow::Wrap)
+            .text_overflow(TextOverflow::BreakWords)
         };
         let composing = shown.as_ref().is_some_and(|shown| shown.composed.is_some());
         let placeholder = (self.value.is_empty() && !composing)
@@ -390,7 +390,7 @@ mod tests {
         assert_eq!(node.state.value, Some(Value::Text("first\nsecond".into())));
         let text = node.find(&NodeKey::new("note-text")).expect("the text");
         let placement = text.style.effects.text.expect("a placement");
-        assert_eq!(placement.overflow, TextOverflow::Wrap);
+        assert_eq!(placement.overflow, TextOverflow::BreakWords);
         assert_eq!(placement.vertical, TextAlign::Start);
         let empty = text_area(&cx, "note", "Note", "")
             .placeholder("Write")

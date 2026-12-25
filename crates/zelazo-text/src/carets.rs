@@ -257,7 +257,7 @@ impl TextEngine {
                 break;
             }
             let room = room(typography, width, direction).max(1.0);
-            let shaped = self.shape_on(paragraph, &painted(typography, direction), Some(room), base);
+            let shaped = self.shape_breaking(paragraph, &painted(typography, direction), room, base);
             above += u32::try_from(shaped.lines.len()).unwrap_or(u32::MAX);
         }
         spans
@@ -313,15 +313,16 @@ impl TextEngine {
         spans
     }
 
-    /// The layout of `text` broken into lines at `width`, each from the left edge.
+    /// The layout of `text` broken into lines, and words that are wider, at `width`, each from the left edge.
     fn wrapped(&mut self, text: &str, typography: &Typography, width: f32, base: Base) -> &Layout<()> {
         let style = StyleKey::of(typography);
-        let layout = &mut self.built_on(text, &style, typography, base).layout;
         let width = width.max(1.0);
+        let words = self.words_at(text, typography, width, base);
+        let layout = &mut self.built_with(text, &style, typography, (base, words)).layout;
         layout.set_alignment(Alignment::Left, AlignmentOptions::default());
         match Spacing::of(typography) {
             None => layout.break_all_lines(Some(width)),
-            Some(spacing) => break_lines(layout, text, spacing, Some(width)),
+            Some(spacing) => break_lines(layout, text, spacing, Some(width), words),
         }
         layout
     }
@@ -340,7 +341,7 @@ impl TextEngine {
         let moved = base != Base::Own || align != TextAlign::Start || has_right_to_left(text);
         let starts: Option<Vec<f32>> = moved.then(|| {
             let room = width + snapped_room(typography);
-            let shaped = self.shape_on(text, &painted(typography, direction), Some(room), base);
+            let shaped = self.shape_breaking(text, &painted(typography, direction), room, base);
             let start = |line: &ShapedLine| line.x + ((width - line.width) * share).round();
             shaped.lines.iter().map(start).collect()
         });

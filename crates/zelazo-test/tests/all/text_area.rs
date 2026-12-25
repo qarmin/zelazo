@@ -210,6 +210,34 @@ fn a_letter_in_a_long_note_paints_only_its_line_again() {
     );
 }
 
+#[test]
+fn a_word_wider_than_the_area_goes_on_in_its_next_lines_with_the_caret_and_a_press_finds_it() {
+    let mut h = Harness::new(Note::default()).size(400, 300);
+    let word = "https_example_com_a_name_without_a_place_to_break_it";
+    h.type_text("note", &format!("see {word} now")).unwrap();
+    let area = h.rect("note").unwrap();
+    press(&mut h, Key::Home);
+    h.press_key(Key::Home, Modifiers::CTRL).unwrap();
+    let mut rows = Vec::new();
+    for caret in 0..=word.len() + 8 {
+        let at = h.ime_area().unwrap().unwrap();
+        assert!(
+            at.x >= area.x && at.right() <= area.right(),
+            "caret {caret} at {at:?} in {area:?}"
+        );
+        if rows.last() != Some(&at.y) {
+            rows.push(at.y);
+        }
+        h.advance(1000);
+        h.click(Selector::Point(at.x + at.width / 2.0, at.y + at.height / 2.0))
+            .unwrap();
+        assert_eq!(h.ime_area().unwrap(), Some(at), "a press at the caret {caret}");
+        press(&mut h, Key::Right);
+    }
+    assert!(rows.len() >= 4, "{rows:?}");
+    assert!(rows.is_sorted(), "{rows:?}");
+}
+
 /// The letters of the other lines are painted the same whatever the size of the picture they are painted from.
 #[test]
 fn a_letter_that_makes_the_last_line_the_widest_changes_no_pixel_of_the_lines_above() {

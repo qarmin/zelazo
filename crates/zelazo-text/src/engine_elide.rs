@@ -23,7 +23,7 @@ impl TextEngine {
         direction: WritingDirection,
     ) -> Option<Arc<str>> {
         let shown = match overflow {
-            TextOverflow::Wrap | TextOverflow::Clip | TextOverflow::Visible => return None,
+            TextOverflow::Wrap | TextOverflow::BreakWords | TextOverflow::Clip | TextOverflow::Visible => return None,
             TextOverflow::Ellipsis => self.elide(text, typography, room, direction),
             TextOverflow::EllipsisAfter(lines) => self.elide_lines(text, typography, Some(room), lines, direction),
             TextOverflow::EllipsisMiddle => self.elide_middle(text, typography, room, direction),

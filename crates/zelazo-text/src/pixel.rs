@@ -12,6 +12,7 @@ use zelazo_theme::Typography;
 
 use crate::{
     carets::Step,
+    engine::Words,
     shaped::{ContentWidths, FontFace, GlyphRun, PositionedGlyph, ShapedLine, ShapedText},
 };
 
@@ -286,28 +287,59 @@ struct Segment {
     hard: bool,
 }
 
-/// The pieces of `layout` that never break, as parley breaks it at every opportunity.
-fn segments(layout: &mut Layout<()>, text: &str, spacing: Spacing) -> Vec<Segment> {
+fn chars_in(text: &str, range: Range<usize>) -> u32 {
+    let chars = text.get(range).map_or(0, |part| part.chars().count());
+    u32::try_from(chars).unwrap_or(u32::MAX)
+}
+
+/// The pieces of `layout` that never break, as parley breaks it at every opportunity; one wider than `limit` comes in
+/// parts that are not.
+fn segments(layout: &mut Layout<()>, text: &str, spacing: Spacing, limit: Option<f32>) -> Vec<Segment> {
     layout.break_all_lines(Some(0.0));
-    layout
-        .lines()
-        .enumerate()
-        .map(|(index, line)| {
-            let placed = pixel_line(&line, index, text, spacing);
-            let chars = text.get(line.text_range()).map_or(0, |part| part.chars().count());
-            Segment {
-                chars: u32::try_from(chars).unwrap_or(u32::MAX),
-                width: placed.width,
-                full: placed.full,
-                hard: line.break_reason() == BreakReason::Explicit,
-            }
-        })
-        .collect()
+    let mut segments = Vec::new();
+    for (index, line) in layout.lines().enumerate() {
+        let placed = pixel_line(&line, index, text, spacing);
+        let mut segment = Segment {
+            chars: chars_in(text, line.text_range()),
+            width: placed.width,
+            full: placed.full,
+            hard: line.break_reason() == BreakReason::Explicit,
+        };
+        if let Some(limit) = limit.filter(|limit| placed.width > limit + SUM_SLACK) {
+            segments.extend(first_parts(placed.steps, text, limit, &mut segment));
+        }
+        segments.push(segment);
+    }
+    segments
+}
+
+/// The parts of a word that fill lines `limit` wide, at least a cluster each; `word` keeps what is left of it.
+fn first_parts(mut steps: Vec<Step>, text: &str, limit: f32, word: &mut Segment) -> Vec<Segment> {
+    steps.sort_by_key(|step| step.text.start);
+    let mut parts = Vec::new();
+    let (mut chars, mut x) = (0, 0.0);
+    for step in steps {
+        if chars > 0 && x + step.advance > limit + SUM_SLACK && !hangs(text, &step.text) {
+            word.chars = word.chars.saturating_sub(chars);
+            word.width -= x;
+            word.full -= x;
+            parts.push(Segment {
+                chars,
+                width: x,
+                full: x,
+                hard: false,
+            });
+            (chars, x) = (0, 0.0);
+        }
+        chars += chars_in(text, step.text);
+        x += step.advance;
+    }
+    parts
 }
 
 /// The narrowest and widest the text can be set; leaves `layout` broken at every hard line break.
 pub(crate) fn content_widths(layout: &mut Layout<()>, text: &str, spacing: Spacing) -> ContentWidths {
-    let min = segments(layout, text, spacing)
+    let min = segments(layout, text, spacing, None)
         .iter()
         .map(|segment| segment.width)
         .fold(0.0, f32::max);
@@ -326,15 +358,16 @@ enum Planned {
 }
 
 /// Breaks `layout` greedily so no line is wider than `width` once its advances are rounded, unless a single piece
-/// that never breaks is wider by itself.
-pub(crate) fn break_lines(layout: &mut Layout<()>, text: &str, spacing: Spacing, width: Option<f32>) {
+/// that never breaks is wider by itself; with `Words::Broken` such a piece is broken too.
+pub(crate) fn break_lines(layout: &mut Layout<()>, text: &str, spacing: Spacing, width: Option<f32>, words: Words) {
     let Some(width) = width else {
         layout.break_all_lines(None);
         return;
     };
     let mut plan = Vec::new();
     let (mut chars, mut x, mut empty) = (0, 0.0, true);
-    for segment in segments(layout, text, spacing) {
+    let limit = (words == Words::Broken).then_some(width);
+    for segment in segments(layout, text, spacing, limit) {
         // The sums here and in `collect_pixel` add the same advances in another order.
         if !empty && x + segment.width > width + SUM_SLACK {
             plan.push(Planned::Wrapped(chars));

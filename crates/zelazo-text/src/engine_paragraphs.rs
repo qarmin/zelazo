@@ -141,6 +141,24 @@ impl Joined {
     }
 }
 
+/// `text`, which [`splits`], out of its paragraphs as `shape` sets each.
+pub(super) fn joined(
+    engine: &mut TextEngine,
+    text: &str,
+    mut shape: impl FnMut(&mut TextEngine, &str) -> Arc<ShapedText>,
+) -> ShapedText {
+    let mut joined = Joined::new();
+    let mut start = 0;
+    for (paragraph, end) in paragraphs(text) {
+        let shaped = shape(engine, paragraph);
+        let ink = engine.extent(&shaped);
+        joined.add(&shaped, ink, start);
+        joined.end_line(end);
+        start += paragraph.len() + end;
+    }
+    joined.finish()
+}
+
 impl TextEngine {
     /// `text` wrapped at `max_width` out of its paragraphs; `None` when it has only one or has to be set whole.
     pub(super) fn shape_paragraphs(
@@ -154,16 +172,9 @@ impl TextEngine {
             return None;
         }
         let base = base.of_paragraphs(text);
-        let mut joined = Joined::new();
-        let mut start = 0;
-        for (paragraph, end) in paragraphs(text) {
-            let shaped = self.shape_on(paragraph, typography, max_width, base);
-            let ink = self.extent(&shaped);
-            joined.add(&shaped, ink, start);
-            joined.end_line(end);
-            start += paragraph.len() + end;
-        }
-        Some(Arc::new(joined.finish()))
+        Some(Arc::new(joined(self, text, |engine, paragraph| {
+            engine.shape_on(paragraph, typography, max_width, base)
+        })))
     }
 
     pub(super) fn widths_of_paragraphs(
@@ -186,7 +197,8 @@ impl TextEngine {
     }
 
     /// `chars + 1` places of `text` wrapped at `width` (hard line breaks start a line too). Chars that shape into
-    /// one cluster share its advance evenly, as in [`TextEngine::caret_offsets`]. The lines are aligned in the width as
+    /// one cluster share its advance evenly, as in [`TextEngine::caret_offsets`]. A word wider than `width` breaks, as
+    /// `TextOverflow::BreakWords` paints it. The lines are aligned in the width as
     /// `shape_placed` aligns them.
     pub fn wrapped_carets(
         &mut self,

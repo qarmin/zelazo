@@ -5,7 +5,7 @@ use std::{
 
 use parley::{
     Alignment, AlignmentOptions, BaseDirection, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext,
-    LineHeight, StyleProperty,
+    LineHeight, OverflowWrap, StyleProperty,
     fontique::{Blob, Collection, CollectionOptions, FontInfoOverride, SourceCache},
 };
 use zelazo_ir::{TextAlign, TextOverflow, TextPlacement, WritingDirection};
@@ -72,6 +72,8 @@ pub struct TextEngine {
     elided: TextCache<(StyleKey, u32, u16, Base), Arc<str>>,
     /// Texts set on another base than their own, by style, width and base.
     based: TextCache<(StyleKey, Option<u32>, Base), Arc<ShapedText>>,
+    /// Texts at a width that breaks their words too.
+    breaking: TextCache<(StyleKey, u32, Base), Arc<ShapedText>>,
     /// The last text built: its widths, its lines without a limit and its lines at a width come from one shaping.
     last: Option<Built>,
     quick: Quick,
@@ -81,6 +83,7 @@ pub struct TextEngine {
 pub(crate) struct Built {
     style: StyleKey,
     base: Base,
+    words: Words,
     text: Box<str>,
     pub(crate) layout: Layout<()>,
     widths: ContentWidths,
@@ -130,6 +133,7 @@ impl TextEngine {
             placed: TextCache::new(CACHE_LIMIT),
             elided: TextCache::new(CACHE_LIMIT),
             based: TextCache::new(CACHE_LIMIT),
+            breaking: TextCache::new(CACHE_LIMIT),
             last: None,
             quick: Quick::default(),
             glyph_boxes: GlyphBoxes::default(),
@@ -146,6 +150,7 @@ impl TextEngine {
         self.placed.end_frame();
         self.elided.end_frame();
         self.based.end_frame();
+        self.breaking.end_frame();
     }
 
     /// How many shaped texts the cache holds.
@@ -228,14 +233,17 @@ impl TextEngine {
         {
             return found;
         }
-        let one_line = !matches!(placement.overflow, TextOverflow::Wrap | TextOverflow::EllipsisAfter(_));
+        let one_line = !placement.overflow.wraps();
         let shown = match &cut {
             Some(shown) => shown,
             None if one_line => first_line(text),
             None => text,
         };
         let room = (!one_line).then_some(room);
-        let mut shaped = if rtl {
+        let mut shaped = if let (TextOverflow::BreakWords, Some(room)) = (placement.overflow, room) {
+            let direction = placement.direction.unwrap_or_default();
+            self.shape_breaking(shown, &painted(typography, direction), room, Base::in_area(direction))
+        } else if rtl {
             self.shape_rtl(shown, typography, room)
         } else {
             self.shape(shown, typography, room)
@@ -288,6 +296,10 @@ impl TextEngine {
         let painted = &*painted(typography, direction);
         let shaped = match overflow {
             TextOverflow::Wrap => self.shape_on(text, painted, width_limit, base),
+            TextOverflow::BreakWords => match width_limit {
+                Some(width) => self.shape_breaking(text, painted, width, base),
+                None => self.shape_on(text, painted, None, base),
+            },
             TextOverflow::EllipsisAfter(lines) => {
                 let shown = self.elide_lines(text, typography, width_limit, lines, direction);
                 self.shape_on(&shown, painted, width_limit, base)
@@ -296,9 +308,9 @@ impl TextEngine {
                 self.shape_on(first_line(text), painted, None, base)
             }
         };
-        let width = match (overflow, width_limit) {
-            (TextOverflow::Wrap | TextOverflow::EllipsisAfter(_), _) | (_, None) => shaped.width,
-            (_, Some(limit)) => shaped.width.min(limit),
+        let width = match width_limit {
+            Some(limit) if !overflow.wraps() => shaped.width.min(limit),
+            _ => shaped.width,
         };
         (width, shaped.height)
     }
@@ -347,11 +359,23 @@ impl TextEngine {
 
     /// `built` for a text set on `base`.
     pub(crate) fn built_on(&mut self, text: &str, style: &StyleKey, typography: &Typography, base: Base) -> &mut Built {
+        self.built_with(text, style, typography, (base, Words::Whole))
+    }
+
+    pub(crate) fn built_with(
+        &mut self,
+        text: &str,
+        style: &StyleKey,
+        typography: &Typography,
+        (base, words): (Base, Words),
+    ) -> &mut Built {
         let base = base.needed_by(text);
         let built = match self.last.take() {
-            Some(last) if last.style == *style && last.base == base && *last.text == *text => last,
+            Some(last) if last.style == *style && last.base == base && last.words == words && *last.text == *text => {
+                last
+            }
             _ => {
-                let mut layout = self.build_directed(text, typography, base.into());
+                let mut layout = self.build_directed(text, typography, base.into(), words);
                 let widths = match Spacing::of(typography) {
                     None => {
                         let measured = layout.calculate_content_widths();
@@ -366,6 +390,7 @@ impl TextEngine {
                 Built {
                     style: style.clone(),
                     base,
+                    words,
                     text: text.into(),
                     layout,
                     widths,
@@ -376,10 +401,16 @@ impl TextEngine {
     }
 
     pub(crate) fn build(&mut self, text: &str, typography: &Typography) -> Layout<()> {
-        self.build_directed(text, typography, BaseDirection::Auto)
+        self.build_directed(text, typography, BaseDirection::Auto, Words::Whole)
     }
 
-    pub(crate) fn build_directed(&mut self, text: &str, typography: &Typography, base: BaseDirection) -> Layout<()> {
+    pub(crate) fn build_directed(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        base: BaseDirection,
+        words: Words,
+    ) -> Layout<()> {
         // No font has a glyph for a tab: it is set as a space, which keeps every byte offset where it was.
         let spaced = text.contains('\t').then(|| text.replace('\t', " "));
         let text = spaced.as_deref().unwrap_or(text);
@@ -393,6 +424,10 @@ impl TextEngine {
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(f32::from(typography.weight))));
         builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(typography.line_height)));
         builder.push_default(StyleProperty::LetterSpacing(typography.letter_spacing));
+        // `pixel::break_lines` breaks the words of the other texts itself, out of pieces parley must not break.
+        if words == Words::Broken && Spacing::of(typography).is_none() {
+            builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
+        }
         if typography.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
@@ -413,6 +448,9 @@ pub(crate) use paragraphs::{paragraphs, splits};
 mod quick_path;
 #[path = "engine_rtl.rs"]
 mod rtl;
+#[path = "engine_words.rs"]
+mod words;
+pub(crate) use words::Words;
 
 const ELLIPSIS: &str = "\u{2026}";
 
@@ -423,10 +461,21 @@ pub(crate) fn lines(
     typography: &Typography,
     max_width: Option<f32>,
 ) -> ShapedText {
+    lines_with(layout, text, typography, max_width, Words::Whole)
+}
+
+/// `lines` of a `layout` built for `words`.
+fn lines_with(
+    layout: &mut Layout<()>,
+    text: &str,
+    typography: &Typography,
+    max_width: Option<f32>,
+    words: Words,
+) -> ShapedText {
     layout.set_alignment(Alignment::Left, AlignmentOptions::default());
     match Spacing::of(typography) {
         None => layout.break_all_lines(max_width),
-        Some(spacing) => break_lines(layout, text, spacing, max_width),
+        Some(spacing) => break_lines(layout, text, spacing, max_width, words),
     }
     collected(layout, text, typography, max_width)
 }
