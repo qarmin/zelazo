@@ -86,7 +86,8 @@ impl HarnessCore {
 
     /// The innermost box around the pressed node, or that node itself, that can scroll the way the pointer pulls it; for
     /// a node none of them scrolls, the box inside it: a list wrapped in what hears a rubber band. What is dragged in a
-    /// table beside its rows, a header, scrolls the rows sideways.
+    /// table beside its rows, a header, scrolls the rows sideways; the table itself dragged from its rows, by a rubber
+    /// band, every way.
     fn edge_target(&self, pressed: &NodeKey, point: Point) -> Option<Target> {
         let root = self.runtime.node();
         let mut lineage = self.lineage(pressed);
@@ -119,7 +120,11 @@ impl HarnessCore {
         if let Some(rows) = table.and_then(|table| table.children.iter().find(|child| scrolls_sideways(child)))
             && lineage.iter().all(|node| node.key != rows.key)
         {
-            let gone = point.x - self.press_start.as_ref()?.at.x;
+            let began = self.press_start.as_ref()?.at;
+            if node.role == Role::Table && layout.get(&rows.key).is_some_and(|rows| rows.rect.contains(began)) {
+                return pulled(rows);
+            }
+            let gone = point.x - began.x;
             return pulled(rows)
                 .map(|target| Target {
                     speed: (target.speed.0, 0.0),

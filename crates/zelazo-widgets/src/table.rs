@@ -10,10 +10,12 @@ use zelazo_ir::{
 use crate::{
     direction::sides,
     rows::RowBlock,
+    selection_band::{Band, band_among_rows},
     style::{colored, list_frame},
     table_state::{CellAt, SortOrder, TableColumn, TableInput},
 };
 
+mod band;
 mod columns;
 mod fit;
 mod header;
@@ -39,6 +41,8 @@ pub struct Table<'a> {
     reveal: Option<u64>,
     in_selection: Option<Box<dyn Fn(usize) -> bool + 'a>>,
     chosen: Option<&'a MultiSelection>,
+    /// The table hears a rubber band, and this one is held.
+    rubber_band: Option<Option<&'a Band>>,
     disabled: bool,
     rows: Rows,
     order: Option<&'a [usize]>,
@@ -86,6 +90,7 @@ pub fn table<'a>(
         reveal: None,
         in_selection: None,
         chosen: None,
+        rubber_band: None,
         disabled: false,
         rows: Rows {
             header: cx.controls().table_header,
@@ -171,6 +176,16 @@ impl<'a> Table<'a> {
     pub fn selects_many(mut self, chosen: &'a MultiSelection) -> Self {
         self.selected = chosen.cursor();
         self.chosen = Some(chosen);
+        self
+    }
+
+    /// With [`Self::selects_many`]: a drag from the rows or from below them draws a rubber band and selects the rows it
+    /// touches, with Ctrl or Shift besides what is selected; held at the edge it scrolls the rows and Escape gives it up.
+    /// `band` is the one held now ([`crate::TableState::band`]), the steps arrive as [`TableInput::Band`]. A press below
+    /// the rows selects nothing. A row that hears drags itself, to be carried somewhere, keeps them.
+    #[must_use]
+    pub fn rubber_band(mut self, band: Option<&'a Band>) -> Self {
+        self.rubber_band = Some(band);
         self
     }
 
@@ -284,7 +299,8 @@ impl<'a> Table<'a> {
         };
         let pointer = self.pointer_handler(scroll.x, scroll.y, Arc::clone(&on_input));
         let keys = self.key_handler(Arc::clone(&on_input));
-        Element::new(self.key, Role::Table)
+        let band = self.hears_band().then(|| self.band_handler(scroll));
+        let table = Element::new(self.key, Role::Table)
             .named(self.name)
             .state(State {
                 extent: Some(Box::new(Extent::Items {
@@ -299,23 +315,11 @@ impl<'a> Table<'a> {
             .on_event(pointer, EventKind::PointerDown)
             .on_key(keys)
             .child(header)
-            .child(body)
-    }
-
-    /// The row under the pointer and whether a press is down on it, shown with the theme's `-hover` and `-pressed`
-    /// colors; the rows themselves do not hear the pointer, the table does.
-    fn touched_row(&self, scroll_y: f64) -> Option<(usize, Shown)> {
-        if self.disabled {
-            return None;
+            .child(body);
+        match band {
+            Some(band) => band::heard(table, band, &on_input),
+            None => table,
         }
-        let (_, y) = self.cx.pointer_over(&self.key)?;
-        let row = self.rows.at(y - BORDER_WIDTH, scroll_y, self.count)?;
-        let shown = if self.cx.is_pressed(&self.key) {
-            Shown::Pressed
-        } else {
-            Shown::Hovered
-        };
-        Some((row, shown))
     }
 
     fn body<Msg: 'static>(
@@ -343,12 +347,19 @@ impl<'a> Table<'a> {
         self.cx
             .report_visible(&self.key, visible_rows(self.count, row, viewport, scroll_y, 0));
         let block = RowBlock::new(visible.start, self.rows.row).within(self.count);
-        let rows: Vec<Element<Msg>> = visible
+        let mut rows: Vec<Element<Msg>> = visible
             .map(|index| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
                 self.row(&block, index, cells, shown)
             })
             .collect();
+        let built = rows.len();
+        rows.extend(self.held_band().map(|band| {
+            let laid = self.cx.viewport(key.as_str()).map_or(0.0, |body| body.width);
+            let view = (laid.max(self.total_width()), self.rows_viewport());
+            let key = format!("{}-band", self.key);
+            band_among_rows(key, band, &block, scroll_y, view, self.count as f64 * row)
+        }));
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
@@ -362,7 +373,7 @@ impl<'a> Table<'a> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(NodeKey::joined(&self.key, "-rows"), rows));
+            .child(block.element_of_rows(NodeKey::joined(&self.key, "-rows"), rows, built));
         let body = Element::new(key, Role::Group)
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,

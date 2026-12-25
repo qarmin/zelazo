@@ -111,6 +111,34 @@ class Driver:
             fail(f"after the wheel only {len(shown)} rows are on the visible part of the table")
         print("ok     with a row selected, the wheel scrolls the rows and the screen shows them")
 
+    def selected_rows(self) -> list[int]:
+        rows = (
+            n
+            for n in self.call("tree")["nodes"]
+            if n["key"].startswith("files-row-") and n["key"].count("-") == ROW_KEY_DASHES
+        )
+        return [int(n["key"].rsplit("-", 1)[1]) for n in rows if n.get("state", {}).get("selected")]
+
+    def drag_band(self) -> None:
+        """A band over the rows selects those it touches, and held under the table it scrolls it."""
+        x, y = self.at(self.node("files-row-1")["rect"])
+        _, last = self.at(self.node("files-row-4")["rect"])
+        self.xdo("mousemove", "--window", self.window_id, str(x), str(y), "mousedown", "1")
+        for part in (0.3, 0.6, 1.0):
+            self.xdo("mousemove", "--window", self.window_id, str(int(x - 80 * part)), str(int(y + (last - y) * part)))
+            time.sleep(0.03)
+        wait(lambda: self.selected_rows() == [1, 2, 3, 4], "four rows under the band")
+        assert_screen_is_reference(self.call, self.work, "band")
+        body = self.node("files-body")["rect"]
+        below = int((body["y"] + body["height"] + 20) * self.scale)
+        self.xdo("mousemove", "--window", self.window_id, str(x), str(below))
+        wait(lambda: live.find_node(self.call, "files-row-1") is None, "the table to scroll under a band held below it")
+        self.xdo("mouseup", "1")
+        wait(lambda: live.find_node(self.call, "files-band") is None, "the band to go with the button")
+        self.xdo("key", "Home")
+        wait(lambda: self.selected_rows() == [0], "Home to select the first row alone")
+        print("ok     a rubber band selects rows and scrolls the table at its edge")
+
     def select_folder_and_press_end(self) -> None:
         fx, fy = self.at(self.node("folders-row-2")["rect"])
         self.click_at(fx + 40, fy)
@@ -144,6 +172,7 @@ def main(binary: str, work: str) -> None:
         )
         driver = Driver(call, work)
         driver.drag_grip()
+        driver.drag_band()
         driver.wheel_with_selected_row()
         driver.select_folder_and_press_end()
         if call("window")["missing_media"] != 0:

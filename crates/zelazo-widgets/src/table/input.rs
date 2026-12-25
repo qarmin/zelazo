@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use zelazo_app::{EventData, Handler, Key, Modifiers};
-use zelazo_ir::BORDER_WIDTH;
+use zelazo_behavior::SelectStep;
+use zelazo_ir::{BORDER_WIDTH, Shown};
 
 use super::Table;
 use crate::{
@@ -61,6 +62,7 @@ impl Table<'_> {
             .collect();
         let from_right = self.content_width_from_right();
         let (count, rows, many) = (self.count, self.rows, self.chosen.is_some());
+        let hears_band = self.hears_band();
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
                 return None;
@@ -73,8 +75,11 @@ impl Table<'_> {
                 let (column, ..) = shown.iter().find(under)?;
                 return Some(on_input(TableInput::Sort(*column)));
             }
-            let row = rows.at(y, scroll_y, count)?;
             let changes_selection = many && (press.modifiers.ctrl || press.modifiers.shift);
+            let Some(row) = rows.at(y, scroll_y, count) else {
+                let clears = hears_band && !changes_selection;
+                return clears.then(|| on_input(TableInput::Choose(SelectStep::Nothing)));
+            };
             Some(on_input(if press.clicks == 2 && !changes_selection {
                 TableInput::Activate(row)
             } else if many {
@@ -86,5 +91,21 @@ impl Table<'_> {
                 }
             }))
         }))
+    }
+
+    /// The row under the pointer and whether a press is down on it, shown with the theme's `-hover` and `-pressed`
+    /// colors; the rows themselves do not hear the pointer, the table does.
+    pub(super) fn touched_row(&self, scroll_y: f64) -> Option<(usize, Shown)> {
+        if self.disabled || self.held_band().is_some() {
+            return None;
+        }
+        let (_, y) = self.cx.pointer_over(&self.key)?;
+        let row = self.rows.at(y - BORDER_WIDTH, scroll_y, self.count)?;
+        let shown = if self.cx.is_pressed(&self.key) {
+            Shown::Pressed
+        } else {
+            Shown::Hovered
+        };
+        Some((row, shown))
     }
 }

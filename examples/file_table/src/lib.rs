@@ -278,6 +278,7 @@ impl App for FileTable {
             TABLE_HEIGHT,
         )
         .selects_many(&self.table.chosen)
+        .rubber_band(self.table.band())
         .sorted(self.table.sort)
         .reveal_selected(self.table.reveal)
         .hears_letters(true)

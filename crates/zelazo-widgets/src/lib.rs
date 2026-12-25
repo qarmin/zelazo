@@ -40,6 +40,7 @@ mod first_that_fits;
 mod floating;
 mod fuzzy;
 mod grip;
+mod held_band;
 mod icons;
 mod input_group;
 mod key_caps;
@@ -176,7 +177,7 @@ pub use split::{DIVIDER, Split, SplitView, split_view};
 pub use stepper::stepper;
 pub use table::{Table, table};
 pub use table_state::{
-    CellAt, MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput, TableOutcome, TableState, table_key,
+    CellAt, MIN_COLUMN_WIDTH, RowBand, SortOrder, TableColumn, TableInput, TableOutcome, TableState, table_key,
 };
 pub use tabs::{Tabs, tabs};
 pub use text::{caption, error_text, heading, hyperlink, label, link, muted, title};

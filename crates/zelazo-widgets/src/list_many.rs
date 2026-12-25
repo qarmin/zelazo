@@ -2,11 +2,12 @@
 
 use std::{mem, ops::Range, sync::Arc};
 
-use zelazo_app::{DragMove, Element, EventData, Handler, Key, Modifiers, ScrollOffset, ViewCx};
+use zelazo_app::{Element, EventData, Handler, Key, Modifiers, ScrollOffset, ViewCx};
 use zelazo_behavior::{GridSelection, MultiSelection, SelectStep};
 use zelazo_ir::{BORDER_WIDTH, EventKind, Extent, Role, Shown, tokens::color};
 
 use crate::{
+    held_band::{BandHold, BandStep},
     row_heights::RowHeights,
     select_steps::{pressed_step, reached_step, select_key},
     selection_band::Band,
@@ -36,16 +37,8 @@ pub enum ListOutcome {
 /// Where a rubber band was dragged to, over which list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BandMove {
-    drag: DragMove,
-    scroll: ScrollOffset,
+    step: BandStep,
     places: ItemPlaces,
-    ended: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct HeldBand {
-    band: Band,
-    before: MultiSelection,
 }
 
 /// What a list or a grid with many selected items needs from its application: the selection, the request counter that
@@ -54,7 +47,7 @@ struct HeldBand {
 pub struct ListState {
     pub chosen: MultiSelection,
     pub reveal: u64,
-    band: Option<HeldBand>,
+    band: BandHold,
 }
 
 impl ListState {
@@ -70,46 +63,26 @@ impl ListState {
                 self.chosen.apply(SelectStep::Cursor(index));
                 return ListOutcome::Activated(index);
             }
-            ListInput::Band(step) => self.move_band(&step),
-            ListInput::DropBand => {
-                if let Some(held) = self.band.take() {
-                    self.chosen = held.before;
+            ListInput::Band(BandMove { step, places }) => {
+                if step.drag.started {
+                    self.band.begin(step, &self.chosen);
                 }
+                self.band.follow(step, &mut self.chosen, |band| places.under(band));
             }
+            ListInput::DropBand => self.band.give_up(&mut self.chosen),
         }
         ListOutcome::Changed
     }
 
-    fn move_band(&mut self, step: &BandMove) {
-        if step.drag.started {
-            self.band = Some(HeldBand {
-                band: Band::started(step.drag, step.scroll),
-                before: self.chosen.clone(),
-            });
-        }
-        let Some(held) = &mut self.band else { return };
-        held.band.moved(step.drag, step.scroll);
-        self.chosen = held.before.clone();
-        if !held.band.additive {
-            self.chosen.apply(SelectStep::Nothing);
-        }
-        for items in step.places.under(&held.band) {
-            self.chosen.add(items);
-        }
-        if step.ended {
-            self.band = None;
-        }
-    }
-
     pub(crate) fn band(&self) -> Option<&Band> {
-        self.band.as_ref().map(|held| &held.band)
+        self.band.band()
     }
 
     /// The items stand elsewhere now, as after a sort: the selection follows them to where `place` says (`None` for one
     /// that is gone) and the cursor is scrolled into view.
     pub fn items_moved(&mut self, place: impl Fn(usize) -> Option<usize>) {
         self.chosen.moved(place);
-        self.band = None;
+        self.band.forget();
         self.reveal += 1;
     }
 }
@@ -204,7 +177,7 @@ impl<'a> Many<'a> {
         (built_at, page): (f64, usize),
     ) -> Self {
         let drawn_at = cx.scroll(key).y;
-        let touched = (state.band.is_none())
+        let touched = (state.band().is_none())
             .then(|| cx.pointer_over(key))
             .flatten()
             .and_then(|(x, y)| places.at(x, y, drawn_at))
@@ -265,10 +238,8 @@ impl<'a> Many<'a> {
         let (scroll, places, given_up) = (self.scroll, self.places, on_input(ListInput::DropBand));
         let step = move |drag, ended| {
             on_input(ListInput::Band(BandMove {
-                drag,
-                scroll,
+                step: BandStep { drag, scroll, ended },
                 places: places.clone(),
-                ended,
             }))
         };
         let step = Arc::new(step);

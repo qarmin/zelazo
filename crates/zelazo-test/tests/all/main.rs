@@ -177,6 +177,7 @@ mod steps;
 mod subtree_theme;
 mod system_theme;
 mod table;
+mod table_band;
 mod table_cells;
 mod table_columns;
 mod table_edge;

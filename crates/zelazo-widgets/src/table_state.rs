@@ -1,5 +1,14 @@
+use std::ops::Range;
+
 use zelazo_app::{Key, Modifiers};
 use zelazo_behavior::{MultiSelection, SelectStep, TypeAhead, starts_with};
+use zelazo_ir::BORDER_WIDTH;
+
+use crate::{
+    held_band::{BandHold, BandStep},
+    list_many::crossed,
+    selection_band::Band,
+};
 
 /// The narrowest a column can be dragged.
 pub const MIN_COLUMN_WIDTH: f32 = 32.0;
@@ -89,8 +98,34 @@ pub enum TableInput {
     DropColumn(usize),
     /// The drag of a header was given up (Escape, a finger taken away): the columns stand as before it.
     PutColumnBack,
+    /// A step of a rubber band over a table with [`crate::Table::rubber_band`].
+    Band(RowBand),
+    /// The band was given up: Escape, or a finger taken away.
+    DropBand,
     /// A letter typed at this time of the application's clock, of a table with [`crate::Table::hears_letters`].
     Letter { letter: char, at_ms: u64 },
+}
+
+/// Where a rubber band was dragged to over the rows of a table, as if the table had no header.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowBand {
+    pub(crate) step: BandStep,
+    pub(crate) count: usize,
+    pub(crate) row_height: f32,
+}
+
+impl RowBand {
+    /// It began on a row or below them, and not on a header that keeps its drag to itself.
+    fn begins(self) -> bool {
+        let drag = self.step.drag;
+        drag.started && drag.y - drag.dy >= BORDER_WIDTH
+    }
+
+    fn under(self, band: &Band) -> Range<usize> {
+        let (_, top, _, height) = band.rect();
+        let top = top - f64::from(BORDER_WIDTH);
+        crossed(top, top + height, f64::from(self.row_height), self.count)
+    }
 }
 
 /// What the application has to do after [`TableState::apply`]: re-sort its rows or open one.
@@ -124,6 +159,7 @@ pub struct TableState {
     typing: TypeAhead,
     /// The order before the header held now moved its column.
     order_before: Option<Vec<usize>>,
+    band: BandHold,
 }
 
 impl TableState {
@@ -132,6 +168,7 @@ impl TableState {
             typing: TypeAhead::default(),
             order: (0..columns.len()).collect(),
             order_before: None,
+            band: BandHold::default(),
             columns,
             sort: None,
             selected: None,
@@ -192,6 +229,11 @@ impl TableState {
         TableOutcome::Sorted { column, order }
     }
 
+    /// The rubber band held now, for [`crate::Table::rubber_band`].
+    pub fn band(&self) -> Option<&Band> {
+        self.band.band()
+    }
+
     fn choose(&mut self, step: SelectStep) {
         self.chosen.apply(step);
         self.selected = self.chosen.cursor();
@@ -204,6 +246,7 @@ impl TableState {
     /// row that is gone) and its cursor is scrolled into view.
     pub fn rows_moved(&mut self, place: impl Fn(usize) -> Option<usize>) {
         self.chosen.moved(place);
+        self.band.forget();
         self.selected = self.chosen.cursor();
         self.reveal += 1;
     }
@@ -211,6 +254,7 @@ impl TableState {
     /// Nothing is selected and the keys start anew, as when the table shows other rows.
     pub fn deselect(&mut self) {
         self.chosen = MultiSelection::default();
+        self.band.forget();
         self.selected = None;
     }
 
@@ -228,6 +272,19 @@ impl TableState {
             TableInput::Activate(row) => {
                 self.selected = Some(row);
                 TableOutcome::Activated(row)
+            }
+            TableInput::Band(rows) => {
+                if rows.begins() {
+                    self.band.begin(rows.step, &self.chosen);
+                }
+                self.band
+                    .follow(rows.step, &mut self.chosen, |band| vec![rows.under(band)]);
+                TableOutcome::Changed
+            }
+            TableInput::DropBand => {
+                self.band.give_up(&mut self.chosen);
+                self.selected = self.chosen.cursor();
+                TableOutcome::Changed
             }
             TableInput::Letter { letter, at_ms } => TableOutcome::Typed { letter, at_ms },
             TableInput::Sort(column) => self.sort(column),
