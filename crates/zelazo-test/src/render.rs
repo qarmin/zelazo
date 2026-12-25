@@ -88,6 +88,7 @@ impl HarnessCore {
             .chain(self.next_edge_ms())
             .chain(self.next_crossing_ms())
             .chain(self.next_drag_rest_ms())
+            .chain(self.next_press_rest_ms())
             .chain(self.next_overshoot_ms())
             .min()
     }

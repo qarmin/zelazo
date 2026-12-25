@@ -202,8 +202,8 @@ impl HarnessCore {
             return Ok(None);
         }
         // The press of a finger that waited to be a tap or a pan is a drag now, and comes before its first move.
-        if let Some((key, down)) = self.late_down.take() {
-            self.tell(&key, &down)?;
+        if let Some(late) = self.late_down.take() {
+            self.tell(&late.key, &late.down)?;
         }
         let (local_x, local_y, (width, height)) = self.local_and_size(&pressed, Point { x, y })?;
         let (dx, dy) = previous.map_or((0.0, 0.0), |from| (x - from.x, y - from.y));

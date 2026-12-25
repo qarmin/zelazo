@@ -78,7 +78,7 @@ impl HarnessCore {
     pub(crate) fn sync_pointer(&mut self) {
         self.crossing = None;
         // A finger that may still turn into a pan shows neither hover nor press: scrolling must not light rows up.
-        let undecided = self.pan_undecided();
+        let undecided = self.pan_undecided() && !self.down_told_at_rest;
         let (hover, pressed) = if undecided {
             (None, None)
         } else {
@@ -247,6 +247,7 @@ impl HarnessCore {
         self.text_drag = None;
         self.edge_scroll = None;
         self.late_down = None;
+        self.down_told_at_rest = false;
         self.late_focus = None;
         self.carry_cancel();
         self.press_modifiers = modifiers;
@@ -332,7 +333,7 @@ impl HarnessCore {
         };
         let down = EventData::PointerDown(press);
         if late {
-            self.late_down = Some((key.clone(), down));
+            self.tell_down_later(key, down);
             return Ok(());
         }
         self.tell(key, &down).map(drop)
@@ -369,8 +370,8 @@ impl HarnessCore {
         if self.tracker.pressed() == self.runtime.ui().focus.as_ref() {
             self.offer_selection();
         }
-        if let Some((key, down)) = late_down {
-            self.tell(&key, &down)?;
+        if let Some(late) = late_down {
+            self.tell(&late.key, &late.down)?;
         }
         if let Some(late) = &late {
             self.ask_editor_menu(late, stood)?;

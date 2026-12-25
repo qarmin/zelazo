@@ -352,6 +352,7 @@ impl<Msg> Element<Msg> {
     /// `msg` when the button that went down on this node goes up, wherever the pointer is then, or when the press is
     /// lost (the pointer leaves the window, the finger starts to scroll). With `on_pointer_down` this is a momentary
     /// control: a jog button moves while it is held and stops however the press ends. A click still follows.
+    /// A finger in a box that scrolls starts it once it rests, lifts or drags; one that swipes on starts and stops nothing.
     #[must_use]
     pub fn on_pointer_up(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::PointerUp)

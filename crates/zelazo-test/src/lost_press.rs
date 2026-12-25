@@ -29,7 +29,7 @@ impl HarnessCore {
     /// See [`HarnessCore::cancel_press`]; the message of the node whose drag this ended.
     pub(crate) fn take_press_away(&mut self) -> Option<AnyMsg> {
         self.pan = None;
-        self.late_down = None;
+        self.drop_late_down();
         self.late_focus = None;
         self.lose_press()
     }

@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use zelazo_app::{App, Driven, EventData, Modifiers, TextMetrics};
+use zelazo_app::{App, Driven, Modifiers, TextMetrics};
 use zelazo_ir::{Code, Node, NodeKey, Room, Severity, Size, WritingDirection};
 use zelazo_layout::{Layout, Point, Rect, content_size};
 use zelazo_raster_cpu::{CpuRenderer, Frame};
@@ -184,7 +184,9 @@ pub struct HarnessCore {
     pub(crate) pan: Option<crate::pan::Panning>,
     pub(crate) wheel_hold: Option<crate::wheel::WheelHold>,
     /// The `PointerDown` of a finger that may still pan: told to its node only when the finger lifts as a tap.
-    pub(crate) late_down: Option<(NodeKey, EventData)>,
+    pub(crate) late_down: Option<crate::late_down::LateDown>,
+    /// The node hears the press of the finger that may still pan, and looks pressed.
+    pub(crate) down_told_at_rest: bool,
     /// The caret and the focus a finger's press would give: they wait until the finger lifts as a tap, so that a swipe
     /// that starts on a text field scrolls the page instead of focusing the field and raising the keyboard.
     pub(crate) late_focus: Option<crate::press_focus::LateFocus>,
@@ -277,6 +279,7 @@ impl HarnessCore {
             pan: None,
             wheel_hold: None,
             late_down: None,
+            down_told_at_rest: false,
             late_focus: None,
             flight: None,
             edge_scroll: None,
@@ -448,6 +451,7 @@ impl HarnessCore {
         self.scroll_at_edge()?;
         self.end_crossing()?;
         self.end_drag_rest()?;
+        self.end_press_rest()?;
         if self.dirty.any() || self.rendered.is_none() || self.animation_due() {
             let causes = self.causes_now();
             self.render_and_tell()?;
