@@ -12,7 +12,8 @@ use crate::{rows::RowBlock, style::boxed};
 /// draws it with [`selection_band`] inside the node that hears them.
 ///
 /// A list that scrolls is wrapped in a plain box that listens (also for the keys of the list: a press goes to the
-/// innermost node that listens for anything), with [`Element::drag_scrolls_at_edges`] so that a band held
+/// innermost node that listens for anything), with [`Element::drag_yields_to_scroll`] so that a finger can still scroll
+/// the list and [`Element::drag_scrolls_at_edges`] so that a band held
 /// at the edge goes on; every step is told where the list is scrolled to then (`ViewCx::scroll`, read by the view and
 /// taken into the handlers), and [`scrolled_band`] draws it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

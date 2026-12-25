@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Space};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, Role, Size, State, Value, WritingDirection,
-    tokens::color,
+    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, PanAxis, Role, Size, State, Value,
+    WritingDirection, tokens::color,
 };
 
 use super::{GRIP, Table, body_key, columns::Place, fit::Fitted};
@@ -83,6 +83,7 @@ impl Table<'_> {
                         ..State::default()
                     })
                     .keeps_focus()
+                    .drags_along(PanAxis::Horizontal)
                     .drag_scrolls_at_edges()
                     .child(
                         Element::container(NodeKey::formatted(format_args!("{}-edge-{}", self.key, column.key)))
@@ -215,9 +216,12 @@ fn movable<Msg: 'static>(
         EventKind::DragCancel,
     ]
     .into_iter()
-    .fold(head.keeps_focus().drag_scrolls_at_edges(), |head, kind| {
-        head.on_event(Handler::Map(Arc::clone(&input)), kind)
-    })
+    .fold(
+        head.keeps_focus()
+            .drags_along(PanAxis::Horizontal)
+            .drag_scrolls_at_edges(),
+        |head, kind| head.on_event(Handler::Map(Arc::clone(&input)), kind),
+    )
 }
 
 /// The place the column at `at` takes with the pointer at `x`: it changes with a neighbour only when the pointer is over

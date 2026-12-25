@@ -27,6 +27,9 @@ pub enum Pan {
     /// The node's own drag (`EventKind::Drag`) goes along this axis only (a slider): a finger that moves across it
     /// scrolls the page instead.
     Along(PanAxis),
+    /// The node's own drag (`EventKind::Drag`) is a mouse's: a finger scrolls the box it is in or around, where there is
+    /// anything to scroll (a rubber band over a list).
+    Yields,
     /// The part a node around this one is dragged by (the thumb of a slider): that node is told that the button
     /// went down on the part, so what is dragged does not jump to the pointer.
     Grip,
@@ -71,6 +74,7 @@ impl Pan {
             Self::Grip => digest.tag(6),
             Self::Along(PanAxis::Horizontal) => digest.tag(7),
             Self::Along(PanAxis::Vertical) => digest.tag(8),
+            Self::Yields => digest.tag(9),
             Self::ScrollRows(rows) => {
                 digest.tag(2);
                 digest.float(*rows);

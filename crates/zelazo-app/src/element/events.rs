@@ -372,6 +372,15 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// The drag of this node (`on_drag`) is a mouse's: a finger that moves over it scrolls the page or the list, which a
+    /// drag that means something everywhere on it, a rubber band, would make impossible. Where nothing scrolls under the
+    /// finger it drags as a mouse does.
+    #[must_use]
+    pub fn drag_yields_to_scroll(mut self) -> Self {
+        self.node.pan = Pan::Yields;
+        self
+    }
+
     /// Pointer movement while the button that went down on this node is still held.
     #[must_use]
     pub fn on_drag(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {

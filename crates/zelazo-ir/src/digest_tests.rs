@@ -69,6 +69,7 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.capitalize = crate::Capitalize::Sentences),
         with(&|node| node.pan = crate::Pan::Scroll),
         with(&|node| node.pan = crate::Pan::Grip),
+        with(&|node| node.pan = crate::Pan::Yields),
         with(&|node| node.pan = crate::Pan::Along(crate::PanAxis::Horizontal)),
         with(&|node| node.pan = crate::Pan::Along(crate::PanAxis::Vertical)),
         with(&|node| node.reveal_focus = crate::RevealFocus::Nearest),

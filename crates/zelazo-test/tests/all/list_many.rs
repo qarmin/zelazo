@@ -295,6 +295,29 @@ fn the_selection_follows_the_items_to_their_new_places() {
 }
 
 #[test]
+fn a_finger_scrolls_a_list_with_a_band_and_draws_one_where_nothing_scrolls() {
+    let point = |x: f32, y: f32| Selector::Point(x, y);
+    for shown in [Shown::Rows, Shown::Grid] {
+        let mut h = harness(shown, 1000).drag_scrolls(true);
+        h.flick(point(100.0, 200.0), point(110.0, 50.0), 200).unwrap();
+        h.settle();
+        assert!(scrolled(&h) >= 140.0, "{shown:?}: {}", scrolled(&h));
+        assert!(chosen(&h).is_empty(), "{shown:?}");
+        h.advance(2000);
+        h.flick(point(100.0, 200.0), point(20.0, 200.0), 200).unwrap();
+        h.settle();
+        assert!(chosen(&h).is_empty(), "{shown:?}: nothing scrolls that way");
+        h.advance(2000);
+        h.click(point(100.0, 100.0)).unwrap();
+        assert_eq!(chosen(&h).len(), 1, "{shown:?}: a tap");
+        h.assert_clean();
+    }
+    let mut h = harness(Shown::Rows, 5).drag_scrolls(true);
+    drag(&mut h, (10.0, 10.0), (100.0, 60.0), Modifiers::NONE);
+    assert_eq!(chosen(&h), [0, 1, 2]);
+}
+
+#[test]
 fn random_input_finds_no_problem() {
     for shown in [Shown::Rows, Shown::Heights, Shown::Grid, Shown::FixedGrid] {
         let report = harness(shown, 200).explore(&Explore::new(1).steps(120)).unwrap();

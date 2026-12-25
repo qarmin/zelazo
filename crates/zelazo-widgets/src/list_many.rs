@@ -277,6 +277,7 @@ impl<'a> Many<'a> {
             .on_drop(move |drop| end(drop, true))
             .on_drag_cancel(given_up)
             .drag_scrolls_at_edges()
+            .drag_yields_to_scroll()
     }
 
     fn pressed<Msg: 'static>(

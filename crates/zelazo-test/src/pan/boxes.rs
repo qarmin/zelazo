@@ -47,7 +47,7 @@ impl HarnessCore {
     }
 
     /// Whether a finger that went by `by` from the press goes across the only way the pressed node is dragged, where
-    /// something scrolls that way. `None` where there is nothing to decide: a mouse, a drag under way, a node dragged any way.
+    /// something scrolls that way; any way counts as across for a node that yields to what scrolls. `None` where there is nothing to decide: a mouse, a drag under way, a node dragged any way.
     pub(super) fn drag_across(&self, pan: &Panning, (dx, dy): (f32, f32)) -> Option<bool> {
         if !self.drag_scroll || self.dragged {
             return None;
@@ -56,6 +56,7 @@ impl HarnessCore {
         let axis = match &self.runtime.node().find(pressed)?.pan {
             Pan::Along(axis) => *axis,
             Pan::Value(value) => value.axis,
+            Pan::Yields => return (!self.scrolling_boxes(pan.from).is_empty()).then_some(true),
             _ => return None,
         };
         let layout = self.hit_layout()?;
