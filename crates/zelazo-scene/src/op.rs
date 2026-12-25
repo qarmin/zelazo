@@ -51,8 +51,9 @@ pub enum Op {
     },
     Text {
         rect: Rect,
-        /// The width layout wrapped the text at, when `rect`, rounded to whole pixels, is not as wide: the text wraps
-        /// and elides at it, so it breaks where it was measured.
+        /// The width layout wrapped the text at, when `rect`, rounded to whole pixels, is not as wide, or with some
+        /// room for rounding when it is drawn at another scale: the text wraps and elides at it, so it breaks where it
+        /// was measured.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         wrap: Option<f32>,
         text: String,

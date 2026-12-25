@@ -10,6 +10,10 @@ use zelazo_theme::{Motion, Shadow, Typography};
 
 use crate::op::{Command, Op, Turning};
 
+/// The advances of a line set at another size add up to its width times the scale only to the last digits of an f32: a
+/// line as wide as its box would break or be cut. So much more room, as a share of the width, keeps it whole.
+const ROUNDING_ROOM: f32 = 1.0e-5;
+
 /// A point `p` goes to `p * scale + (x, y)`: moving and scaling, no turning or stretching.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Similarity {
@@ -22,6 +26,14 @@ impl Default for Similarity {
     fn default() -> Self {
         Self::IDENTITY
     }
+}
+
+/// `Op::Text::wrap` of a text in a box `width` wide drawn `factor` times larger.
+fn wrap_room(wrap: Option<f32>, width: f32, factor: f32) -> Option<f32> {
+    if factor.to_bits() == 1.0_f32.to_bits() {
+        return wrap;
+    }
+    Some(wrap.unwrap_or(width) * factor * (1.0 + ROUNDING_ROOM))
 }
 
 impl Similarity {
@@ -237,7 +249,7 @@ impl Op {
                 decoration,
                 ink,
             } => Self::Text {
-                wrap: wrap.map(|wrap| wrap * factor),
+                wrap: wrap_room(*wrap, at.width, factor),
                 ink: ink.map(|ink| ink.scaled(factor)),
                 raster: *raster,
                 decoration: *decoration,
