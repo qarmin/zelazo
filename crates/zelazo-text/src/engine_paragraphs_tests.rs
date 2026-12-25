@@ -3,7 +3,7 @@ use zelazo_theme::{FontFamily, TextAdvances};
 use super::*;
 use crate::engine::lines;
 
-const TEXTS: [&str; 14] = [
+const TEXTS: [&str; 17] = [
     "\n",
     "\n\n",
     "one line\n",
@@ -16,6 +16,9 @@ const TEXTS: [&str; 14] = [
     "123\nabc\n456, 7\n",
     "\u{1F600} emoji\n\u{4F60}\u{597D} CJK\n",
     "windows\r\nline ends\r\n",
+    "\r\n\r\nafter two empty ones, long enough to be wrapped in a narrow box\r\nand a line of unix\nlast",
+    "a lone\rcarriage return\r\nand its end\r",
+    "two of them\r\r\nin a row\n",
     "\u{5e9}\u{5dc}\u{5d5}\u{5dd}\nlatin\n\u{645}\u{631}",
     "a\u{2028}b\nc\u{85}\nd",
 ];

@@ -30,7 +30,10 @@ fn is_continuation(byte: u8) -> bool {
 /// How many chars start before byte offset `byte`; an offset inside a char or past the end counts whole chars.
 pub fn byte_to_char(text: &str, byte: usize) -> usize {
     let before = text.as_bytes().get(..byte).unwrap_or(text.as_bytes());
-    before.iter().filter(|&&byte| !is_continuation(byte)).count()
+    // Counted in bytes a block at a time, which the compiler turns into SIMD.
+    (before.chunks(u8::MAX.into()))
+        .map(|block| usize::from((block.iter()).map(|&byte| u8::from(!is_continuation(byte))).sum::<u8>()))
+        .sum()
 }
 
 /// The byte range of the word, the run of spaces or the punctuation around byte offset `byte`: what a double

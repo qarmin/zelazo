@@ -14,13 +14,34 @@ use crate::{
 };
 
 const PARAGRAPH_END: char = '\n';
+/// What Windows puts before the end of a paragraph; anywhere else it is a line break of its own.
+const BEFORE_END: char = '\r';
 
 /// Whether every paragraph of `text` can be set alone and come out as in the whole. The direction of a whole text
 /// follows its first letter, so one with letters from the right stays in one piece, as does one with other line breaks.
 fn splits(text: &str) -> bool {
-    text.contains(PARAGRAPH_END)
-        && !text.contains(['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'])
-        && !has_right_to_left(text)
+    text.contains(PARAGRAPH_END) && (is_plain(text) || has_only_these_ends(text) && !has_right_to_left(text))
+}
+
+/// ASCII with no line break but `\n`: every byte is looked at without stopping, which the compiler turns into SIMD.
+fn is_plain(text: &str) -> bool {
+    let odd = |byte: u8| !byte.is_ascii() | matches!(byte, b'\r' | b'\x0b' | b'\x0c');
+    !text.bytes().fold(false, |found, byte| found | odd(byte))
+}
+
+fn has_only_these_ends(text: &str) -> bool {
+    !text.contains(['\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'])
+        && (text.split(BEFORE_END).skip(1)).all(|after| after.starts_with(PARAGRAPH_END))
+}
+
+/// The paragraphs of a text that [`splits`], without the characters that end them, and how many those are.
+fn paragraphs(text: &str) -> impl Iterator<Item = (&str, usize)> {
+    text.split_inclusive(PARAGRAPH_END)
+        .chain(text.ends_with(PARAGRAPH_END).then_some(""))
+        .map(|paragraph| {
+            let bare = paragraph.trim_end_matches([BEFORE_END, PARAGRAPH_END]);
+            (bare, paragraph.len() - bare.len())
+        })
 }
 
 /// Where the top of a line stands: parley sums the heights of the lines above it in f64 and rounds the sum.
@@ -96,9 +117,9 @@ impl Joined {
         }));
     }
 
-    fn end_line(&mut self) {
+    fn end_line(&mut self, end: usize) {
         if let Some(line) = self.lines.last_mut() {
-            line.text.end += PARAGRAPH_END.len_utf8();
+            line.text.end += end;
         }
     }
 
@@ -131,14 +152,12 @@ impl TextEngine {
         }
         let mut joined = Joined::new();
         let mut start = 0;
-        for paragraph in text.split(PARAGRAPH_END) {
-            if start > 0 {
-                joined.end_line();
-            }
+        for (paragraph, end) in paragraphs(text) {
             let shaped = self.shape(paragraph, typography, max_width);
             let ink = self.extent(&shaped);
             joined.add(&shaped, ink, start);
-            start += paragraph.len() + PARAGRAPH_END.len_utf8();
+            joined.end_line(end);
+            start += paragraph.len() + end;
         }
         Some(Arc::new(joined.finish()))
     }
@@ -146,7 +165,7 @@ impl TextEngine {
     pub(super) fn widths_of_paragraphs(&mut self, text: &str, typography: &Typography) -> Option<ContentWidths> {
         splits(text).then(|| {
             let none = ContentWidths { min: 0.0, max: 0.0 };
-            text.split(PARAGRAPH_END).fold(none, |widest, paragraph| {
+            paragraphs(text).fold(none, |widest, (paragraph, _)| {
                 let widths = self.content_widths(paragraph, typography);
                 ContentWidths {
                     min: widest.min.max(widths.min),
@@ -174,13 +193,19 @@ impl TextEngine {
         let places: Arc<[CaretPlace]> = if direction == WritingDirection::Ltr && splits(text) {
             let mut places = Vec::with_capacity(text.len() + 1);
             let mut above = 0;
-            for paragraph in text.split(PARAGRAPH_END) {
+            for (paragraph, end) in paragraphs(text) {
                 let own = self.wrapped_carets(paragraph, typography, width, align, direction);
-                places.extend(own.iter().map(|place| CaretPlace {
+                let moved = |place: &CaretPlace| CaretPlace {
                     line: above + place.line,
                     ..*place
-                }));
-                above += own.last().map_or(0, |end| end.line) + 1;
+                };
+                places.extend(own.iter().map(moved));
+                if let Some(last) = own.last() {
+                    // Between the two characters of a line end the caret stands where it does before them.
+                    places.extend(std::iter::repeat_n(moved(last), end.saturating_sub(1)));
+                    above += last.line;
+                }
+                above += 1;
             }
             places.into()
         } else {
