@@ -30,7 +30,7 @@ selection = "#2c4a80"
 text_selected = "#e6e8ec"
 # Optional state variants: an interactive node under the pointer swaps color.X for color.X-hover or color.X-pressed when defined.
 accent-hover = "#6a9cff"
-accent-pressed = "#3f78e0"
+accent-pressed = "#427ce4"
 danger-hover = "#f26b69"
 danger-pressed = "#d94845"
 surface_variant-hover = "#2d323d"

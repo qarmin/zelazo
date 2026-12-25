@@ -153,9 +153,9 @@ fn hover_and_pressed_swap_the_colors_of_an_interactive_node_only() {
 fn a_part_of_a_control_takes_the_colors_of_the_state_of_the_nearest_node_that_hears_the_pointer() {
     let theme = Theme::dark();
     let (accent, hover, pressed) = (
-        Color::parse("#4f8cff").unwrap(),
-        Color::parse("#6a9cff").unwrap(),
-        Color::parse("#3f78e0").unwrap(),
+        theme.color["accent"],
+        theme.color["accent-hover"],
+        theme.color["accent-pressed"],
     );
     let mark = |key: &str, part: bool| {
         let style = Style {

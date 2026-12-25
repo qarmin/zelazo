@@ -428,3 +428,27 @@ fn the_high_contrast_theme_keeps_every_text_pair_above_seven_to_one() {
     }
     assert!(theme.focus_ring.width >= 3.0);
 }
+
+#[test]
+fn labels_stay_as_legible_under_the_pointer_as_at_rest() {
+    for which in zelazo_theme::Builtin::ALL {
+        let theme = Theme::builtin(*which);
+        for (text, background, least) in zelazo_theme::CONTRAST_PAIRS {
+            let (text, background) = (
+                zelazo_ir::tokens::short_name(text),
+                zelazo_ir::tokens::short_name(background),
+            );
+            for state in ["-hover", "-pressed"] {
+                let Some(shown) = theme.color.get(format!("{background}{state}").as_str()) else {
+                    continue;
+                };
+                let ratio = theme.color[text].contrast(*shown);
+                assert!(
+                    ratio >= least,
+                    "{}: {text} on {background}{state}: {ratio:.2}",
+                    theme.name
+                );
+            }
+        }
+    }
+}
