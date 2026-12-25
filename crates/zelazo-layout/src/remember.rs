@@ -12,7 +12,7 @@ use crate::{
     convert::to_taffy,
     engine::{Flat, RawBox, flatten, measure_leaf},
     measure::Measure,
-    measure_key::{MeasureKey, inside, key_of, remeasure_retyped},
+    measure_key::{MeasureKey, inside, key_of, remeasure_inheriting},
     result::{Layout, LayoutStats},
     shared::StylePool,
     tree::Tree,
@@ -418,10 +418,10 @@ fn update(
         if unknown || (may_differ && !same_room()) {
             tree.mark_dirty(id);
         }
-        let gives_other_typography = matches!(key, MeasureKey::Container(_)) && key != *kept_key;
+        let gives_other_look = matches!(key, MeasureKey::Container(_)) && key != *kept_key;
         *kept_key = key;
-        if gives_other_typography {
-            remeasure_retyped(flat, inside(flat, index), (kept_keys, ids), tree);
+        if gives_other_look {
+            remeasure_inheriting(flat, inside(flat, index), (kept_keys, ids), tree);
         }
     }
     not_finite.sort_unstable();

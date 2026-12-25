@@ -7,7 +7,7 @@ use zelazo_ir::{Code, Diagnostic, LayoutStyle, PlacedRun, Size, Splice};
 
 use crate::{
     engine::{Flat, RawBox, raw_box},
-    measure_key::{MeasureKey, key_of, remeasure_retyped},
+    measure_key::{MeasureKey, key_of, remeasure_inheriting},
     remember::{Remembered, shape_of, taffy_style},
 };
 
@@ -29,7 +29,7 @@ impl Remembered {
             return Err(cannot("the splice is not between the two trees"));
         }
         let regroup = self.regrouped(flat, splice)?;
-        let gave_typography = self.gives_typography();
+        let gave_look = self.gives_look();
         for run in &runs {
             for id in self.ids.get(run.run.at..run.old_end()).unwrap_or_default() {
                 self.tree.remove(*id);
@@ -49,16 +49,16 @@ impl Remembered {
         for (index, &id) in self.ids.iter().enumerate().skip(splice.at()) {
             self.tree.set_index(id, index);
         }
-        // A kept text may have come from under a node that gave it its typography, or got under one.
-        if gave_typography || self.gives_typography() {
-            remeasure_retyped(flat, 0..flat.len(), (&mut self.keys, &self.ids), &mut self.tree);
+        // A kept text may have come from under a node that gave it its typography or direction, or got under one.
+        if gave_look || self.gives_look() {
+            remeasure_inheriting(flat, 0..flat.len(), (&mut self.keys, &self.ids), &mut self.tree);
         }
         self.regroup(flat, &regroup);
         self.unsolve_orphans(flat);
         Ok(())
     }
 
-    fn gives_typography(&self) -> bool {
+    fn gives_look(&self) -> bool {
         self.keys
             .iter()
             .any(|key| matches!(key, MeasureKey::Container(Some(_))))

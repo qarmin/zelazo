@@ -6,7 +6,7 @@ use std::{
     },
 };
 
-use zelazo_ir::{NodeKey, Room, Size};
+use zelazo_ir::{NodeKey, Room, Size, WritingDirection};
 
 use super::ViewCx;
 use crate::Element;
@@ -141,7 +141,14 @@ impl ViewCx {
     /// its layout in every build. Its texts have the type of the theme where neither they nor a box inside the
     /// element names another: a typography given by a parent outside of it is not known here.
     pub fn measure<Msg>(&self, element: &Element<Msg>, room: Room) -> Option<Size<f32>> {
-        self.text_metrics.as_ref()?.tree_size(&element.node, &self.theme, room)
+        let metrics = self.text_metrics.as_ref()?;
+        let node = &element.node;
+        if self.direction() == WritingDirection::Rtl && node.style.effects.direction.is_none() {
+            let mut node = node.clone();
+            node.style.effects.direction = Some(WritingDirection::Rtl);
+            return metrics.tree_size(&node, &self.theme, room);
+        }
+        metrics.tree_size(node, &self.theme, room)
     }
 }
 

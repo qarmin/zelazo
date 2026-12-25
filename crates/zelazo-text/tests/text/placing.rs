@@ -144,14 +144,19 @@ fn a_text_that_does_not_fit_on_its_line_ends_in_an_ellipsis_or_is_left_to_be_cut
     );
     // The box a node asks for: one line, no wider than the room, and it gives way down to nothing.
     assert_eq!(
-        engine.measure(text, &body(), Some(60.0), TextOverflow::Ellipsis),
+        engine.measure(text, &body(), Some(60.0), TextOverflow::Ellipsis, WritingDirection::Ltr),
         (60.0, whole.height)
     );
     assert_eq!(
-        engine.measure(text, &body(), None, TextOverflow::Clip),
+        engine.measure(text, &body(), None, TextOverflow::Clip, WritingDirection::Ltr),
         (whole.width, whole.height)
     );
-    assert!(engine.measure(text, &body(), Some(60.0), TextOverflow::Wrap).1 > whole.height);
+    assert!(
+        engine
+            .measure(text, &body(), Some(60.0), TextOverflow::Wrap, WritingDirection::Ltr)
+            .1
+            > whole.height
+    );
 }
 
 #[test]

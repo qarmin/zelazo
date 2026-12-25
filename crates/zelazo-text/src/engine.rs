@@ -14,7 +14,7 @@ use zelazo_theme::Typography;
 use crate::{
     base::Base,
     cache::TextCache,
-    carets::{CaretPlace, share},
+    carets::{CaretPlace, painted, share},
     fonts::{EMBEDDED, family_css, map_generic_families},
     ink::GlyphBoxes,
     pixel::{Spacing, break_lines, collect_pixel, content_widths},
@@ -269,22 +269,25 @@ impl TextEngine {
         moved
     }
 
-    /// The size of the box a text node asks for: one line unless the text wraps.
+    /// The size of the box a text node painted in an area of `direction` asks for: one line unless the text wraps.
     pub fn measure(
         &mut self,
         text: &str,
         typography: &Typography,
         width_limit: Option<f32>,
         overflow: TextOverflow,
+        direction: WritingDirection,
     ) -> (f32, f32) {
+        let base = Base::in_area(direction);
+        let painted = &*painted(typography, direction);
         let shaped = match overflow {
-            TextOverflow::Wrap => self.shape(text, typography, width_limit),
+            TextOverflow::Wrap => self.shape_on(text, painted, width_limit, base),
             TextOverflow::EllipsisAfter(lines) => {
                 let shown = self.elide_lines(text, typography, width_limit, lines);
-                self.shape(&shown, typography, width_limit)
+                self.shape_on(&shown, painted, width_limit, base)
             }
             TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle | TextOverflow::Visible => {
-                self.shape(first_line(text), typography, None)
+                self.shape_on(first_line(text), painted, None, base)
             }
         };
         let width = match (overflow, width_limit) {
@@ -294,12 +297,17 @@ impl TextEngine {
         (width, shaped.height)
     }
 
-    /// The narrowest width that breaks at every opportunity and the widest that never breaks.
-    pub fn content_widths(&mut self, text: &str, typography: &Typography) -> ContentWidths {
-        self.content_widths_on(text, typography, Base::Own)
+    /// The narrowest width that breaks at every opportunity and the widest that never breaks, in an area of `direction`.
+    pub fn content_widths(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        direction: WritingDirection,
+    ) -> ContentWidths {
+        self.content_widths_on(text, &painted(typography, direction), Base::in_area(direction))
     }
 
-    /// `content_widths` of `text` set on `base`.
+    /// The content widths of `text` set on `base`.
     fn content_widths_on(&mut self, text: &str, typography: &Typography, base: Base) -> ContentWidths {
         let base = base.needed_by(text);
         let key = (StyleKey::of(typography), base);

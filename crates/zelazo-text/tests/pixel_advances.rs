@@ -112,9 +112,15 @@ fn no_wrapped_line_is_wider_than_the_width_it_wraps_at() {
             .split(' ')
             .map(|word| engine.shape(word, &typography, None).width)
             .fold(0.0, f32::max);
-        assert_eq!(engine.content_widths(PARAGRAPH, &typography).min, widest_word);
+        assert_eq!(
+            engine.content_widths(PARAGRAPH, &typography, WritingDirection::Ltr).min,
+            widest_word
+        );
         let whole = engine.shape(PARAGRAPH, &typography, None);
-        assert_eq!(engine.content_widths(PARAGRAPH, &typography).max, whole.width);
+        assert_eq!(
+            engine.content_widths(PARAGRAPH, &typography, WritingDirection::Ltr).max,
+            whole.width
+        );
         let first_width = widest_word.ceil();
         let steps = ((whole.width + 20.0 - first_width) / 7.0).ceil().max(0.0) as u32;
         for step in 0..steps {
@@ -291,7 +297,7 @@ fn a_text_that_ends_in_a_space_measures_with_it_as_with_fractional_advances() {
             bare.width
         );
         assert_eq!(
-            engine.content_widths(" as ", &typography).max,
+            engine.content_widths(" as ", &typography, WritingDirection::Ltr).max,
             spaced.width,
             "{advances:?}"
         );

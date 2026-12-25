@@ -3,11 +3,11 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use zelazo_ir::{Node, Primitive, Size, TextContent, TextOverflow, Token};
+use zelazo_ir::{Node, Primitive, Size, TextContent, TextOverflow, TextPlacement, Token, WritingDirection};
 use zelazo_layout::{Available, Measure};
 use zelazo_theme::{Theme, Typography};
 
-use crate::engine::TextEngine;
+use crate::{carets::painted, engine::TextEngine};
 
 /// One engine shared by layout (measuring) and painting (shaping), so both see the same cache and the same line breaks.
 #[derive(Clone, Default)]
@@ -93,22 +93,23 @@ impl TextMeasure {
         content: &str,
         typography: &Typography,
         (known_width, available): (Option<f32>, Available),
-        overflow: TextOverflow,
+        placement: TextPlacement,
     ) -> Size<f32> {
+        let (overflow, direction) = (placement.overflow, direction_of(placement));
         self.text.with(|engine| {
             let width_limit = match (known_width, available, overflow) {
                 (Some(width), _, _) | (None, Available::Definite(width), _) => Some(width),
                 (None, Available::MinContent, overflow) if overflow.wraps() => {
-                    Some(engine.content_widths(content, typography).min.ceil())
+                    Some(engine.content_widths(content, typography, direction).min.ceil())
                 }
                 // A line that is cut or ends in an ellipsis gives way to its neighbours down to nothing.
                 (None, Available::MinContent, _) => Some(0.0),
                 (None, Available::MaxContent, _) => None,
             };
-            let (width, height) = engine.measure(content, typography, width_limit, overflow);
+            let (width, height) = engine.measure(content, typography, width_limit, overflow, direction);
             // Whole-pixel advances leave only the letter spacing as a fraction, which Chrome keeps in its 1/64 px
             // layout units; a whole pixel more would move whatever is centered around the text.
-            let width = if typography.advances.is_fractional() {
+            let width = if painted(typography, direction).advances.is_fractional() {
                 width.ceil()
             } else {
                 (width * 64.0).ceil() / 64.0
@@ -125,8 +126,8 @@ impl Measure for TextMeasure {
     fn measure(&self, node: &Node, known: Size<Option<f32>>, available: Size<Available>) -> Size<f32> {
         let intrinsic = match (&node.kind, self.typography(node)) {
             (Primitive::Text(content), Some(typography)) => {
-                let overflow = node.style.effects.text.unwrap_or_default().overflow;
-                self.measure_text(text_of(content), &typography, (known.width, available.width), overflow)
+                let placement = node.style.effects.text.unwrap_or_default();
+                self.measure_text(text_of(content), &typography, (known.width, available.width), placement)
             }
             (Primitive::Polyline(line), _) => {
                 let (width, height) = line.extent();
@@ -144,12 +145,13 @@ impl Measure for TextMeasure {
         match (known.width, &node.kind, available.width) {
             (Some(width), _, _) => width,
             (None, Primitive::Text(content), Available::MinContent) => {
-                let wraps = node.style.effects.text.unwrap_or_default().overflow.wraps();
+                let placement = node.style.effects.text.unwrap_or_default();
                 match self.typography(node) {
                     // The widest line of a text broken at its narrowest width is that width.
-                    Some(typography) if wraps => self
-                        .text
-                        .with(|engine| engine.content_widths(text_of(content), &typography).min.ceil()),
+                    Some(typography) if placement.overflow.wraps() => self.text.with(|engine| {
+                        let widths = engine.content_widths(text_of(content), &typography, direction_of(placement));
+                        widths.min.ceil()
+                    }),
                     _ => 0.0,
                 }
             }
@@ -161,12 +163,13 @@ impl Measure for TextMeasure {
     /// says, so it is not shaped: a list of fixed rows lays out without shaping the rows nobody sees. A visible line
     /// reaches as far as it is long.
     fn measure_settled(&self, node: &Node, room: Size<f32>) -> Size<f32> {
-        let overflow = node.style.effects.text.unwrap_or_default().overflow;
+        let placement = node.style.effects.text.unwrap_or_default();
+        let (overflow, direction) = (placement.overflow, direction_of(placement));
         match (&node.kind, overflow, self.typography(node)) {
             (Primitive::Text(content), TextOverflow::Visible, Some(typography)) => {
                 let (width, height) = self
                     .text
-                    .with(|engine| engine.measure(text_of(content), &typography, None, overflow));
+                    .with(|engine| engine.measure(text_of(content), &typography, None, overflow, direction));
                 Size {
                     width: width.ceil(),
                     height: height.ceil(),
@@ -180,7 +183,7 @@ impl Measure for TextMeasure {
                 width: room.width,
                 height: self
                     .text
-                    .with(|engine| engine.measure("", &typography, None, overflow).1)
+                    .with(|engine| engine.measure("", &typography, None, overflow, WritingDirection::Ltr).1)
                     .ceil(),
             },
             _ => {
@@ -204,6 +207,11 @@ impl Measure for TextMeasure {
     fn reads_available_height(&self) -> bool {
         false
     }
+}
+
+/// Layout hands a text over with the direction it inherits.
+fn direction_of(placement: TextPlacement) -> WritingDirection {
+    placement.direction.unwrap_or_default()
 }
 
 fn text_of(content: &TextContent) -> &str {

@@ -181,8 +181,8 @@ fn carets_in_an_area_from_the_right_leave_the_whole_pixel_widths_of_a_text_alone
         ..mono()
     };
     let text = "three words here";
-    let widths = TextEngine::new().content_widths(text, &snapped);
+    let widths = TextEngine::new().content_widths(text, &snapped, WritingDirection::Ltr);
     let mut engine = TextEngine::new();
     engine.caret_offsets(text, &snapped, WritingDirection::Rtl);
-    assert_eq!(engine.content_widths(text, &snapped), widths);
+    assert_eq!(engine.content_widths(text, &snapped, WritingDirection::Ltr), widths);
 }

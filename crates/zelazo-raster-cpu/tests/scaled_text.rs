@@ -1,6 +1,6 @@
 //! A text painted on a display with more pixels breaks and is cut where layout measured it.
 
-use zelazo_ir::{TextDecoration, TextOverflow, TextPlacement};
+use zelazo_ir::{TextDecoration, TextOverflow, TextPlacement, WritingDirection};
 use zelazo_layout::Rect;
 use zelazo_scene::Op;
 use zelazo_text::SharedText;
@@ -16,7 +16,8 @@ fn painted(
     overflow: TextOverflow,
     scale: f32,
 ) -> (String, Vec<f32>) {
-    let (width, height) = text.with(|engine| engine.measure(content, typography, None, overflow));
+    let (width, height) =
+        text.with(|engine| engine.measure(content, typography, None, overflow, WritingDirection::Ltr));
     let op = Op::Text {
         ink: None,
         rect: Rect::new(3.0, 5.0, width.ceil(), height.ceil()),
