@@ -1,6 +1,9 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use zelazo_ir::{Dimension, Display, FlexDirection, Interaction, LayoutStyle, Node, NodeKey, Overflow, Size, Style};
+use zelazo_ir::{
+    Dimension, Display, Edges, FlexDirection, FocusRing, Interaction, LayoutStyle, Node, NodeKey, Overflow, Size,
+    Style, tokens::radius,
+};
 use zelazo_scene::Part;
 use zelazo_theme::Theme;
 
@@ -115,5 +118,58 @@ fn a_ring_over_the_content_follows_its_box_out_of_sight_and_among_rows_that_come
         }
         drop(frames.frame(root, &theme, &focus("list"), &at(0.0), "hidden"));
         assert_eq!(rings(&frames), count, "hidden: {hidden}");
+    }
+}
+
+#[test]
+fn a_ring_gained_out_of_sight_shows_when_its_box_comes_back_to_where_it_was() {
+    let theme = Arc::new(Theme::dark());
+    let mut frames = Frames::new();
+    // A list that paints nothing of its own: only the ring tells whether it was painted again.
+    let steps = [
+        (0.0, "nothing", 0),
+        (300.0, "nothing", 0),
+        (300.0, "list", 0),
+        (0.0, "list", 1),
+    ];
+    for (step, (offset, key, count)) in steps.into_iter().enumerate() {
+        let scroll = BTreeMap::from([(NodeKey::new("page"), (0.0, offset))]);
+        let note = format!("step {step}");
+        drop(frames.frame(page(1, Overflow::Visible), &theme, &focus(key), &scroll, &note));
+        let rings = drawn(&frames).iter().filter(|(_, part)| *part == Part::Focus).count();
+        assert_eq!(rings, count, "{note}");
+    }
+}
+
+#[test]
+fn a_ring_round_a_mark_follows_the_mark() {
+    let theme = Arc::new(Theme::dark());
+    let mut frames = Frames::new();
+    let control = |margin: f32, radius: &str| {
+        let mut mark = row("mark");
+        mark.layout.margin = Edges::all(margin);
+        mark.style.radius = Some(radius.into());
+        let mut control = boxed("control", (400.0, 200.0), Overflow::Visible).child(mark);
+        control.style.effects.focus_ring = Some(FocusRing::Mark);
+        Node::container("root").child(control)
+    };
+    for (step, (margin, radius)) in [
+        (0.0, radius::SM),
+        (12.0, radius::SM),
+        (12.0, radius::LG),
+        (3.0, radius::SM),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let note = format!("step {step}");
+        drop(frames.frame(
+            control(margin, radius),
+            &theme,
+            &focus("control"),
+            &BTreeMap::new(),
+            &note,
+        ));
+        position(&drawn(&frames), "control", Part::Focus);
     }
 }
