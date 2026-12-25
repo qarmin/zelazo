@@ -149,7 +149,7 @@ impl CpuRenderer {
         pass.stats.glyphs += glyphs;
         surface
             .canvas
-            .draw_pixels(&pixmap, (whole_x as i32 + left, whole_y as i32 + top));
+            .draw_glyph_pixels(&pixmap, (whole_x as i32 + left, whole_y as i32 + top));
         true
     }
 
@@ -268,7 +268,7 @@ impl CpuRenderer {
                 match self.sprites.get(key, &outline, (x - whole_x, y - whole_y)) {
                     Some((pixmap, at_x, at_y)) => surface
                         .canvas
-                        .draw_pixels(&pixmap, (whole_x as i32 + at_x, whole_y as i32 + at_y)),
+                        .draw_glyph_pixels(&pixmap, (whole_x as i32 + at_x, whole_y as i32 + at_y)),
                     None => surface
                         .canvas
                         .fill_path_at(&outline.path, (x, y), srgb(color), Fill::NonZero),

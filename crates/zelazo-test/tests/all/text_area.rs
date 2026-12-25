@@ -209,3 +209,15 @@ fn a_letter_in_a_long_note_paints_only_its_line_again() {
         "{painted} of a box 100 high, a line is {line}: {regions:?}"
     );
 }
+
+/// The letters of the other lines are painted the same whatever the size of the picture they are painted from.
+#[test]
+fn a_letter_that_makes_the_last_line_the_widest_changes_no_pixel_of_the_lines_above() {
+    let mut h = Harness::new(Note::default()).size(300, 200).scale(1.5);
+    h.type_text("note", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl").unwrap();
+    for _ in 0..12 {
+        h.assert_clean();
+        h.type_text("note", "m").unwrap();
+    }
+    h.assert_clean();
+}

@@ -162,6 +162,25 @@ impl Canvas {
         self.draw_image(pixmap, place, ImageQuality::Low);
     }
 
+    /// `draw_pixels` of a picture of glyphs, whose outermost pixels are clear, by filling whole tiles. `vello_cpu` rounds
+    /// the pixels of a tile an edge goes through in another way than those of one it fills, by up to one level: a text
+    /// that got wider or longer would look different where its letters stayed.
+    pub(crate) fn draw_glyph_pixels(&mut self, pixmap: &Arc<Pixmap>, (x, y): (i32, i32)) {
+        let tiles = |start: i32, length: u16| {
+            let end = start + i32::from(length);
+            let (first, last) = (start.div_euclid(TILE), (end + TILE - 1).div_euclid(TILE));
+            (f64::from(first * TILE), f64::from(last * TILE))
+        };
+        let ((left, right), (top, bottom)) = (tiles(x, pixmap.width()), tiles(y, pixmap.height()));
+        self.set_image_paint(pixmap, ImageQuality::Low);
+        self.ctx.set_transform(Affine::IDENTITY);
+        self.ctx
+            .set_paint_transform(Affine::translate((f64::from(x), f64::from(y))));
+        self.ctx.fill_rect(&KRect::new(left, top, right, bottom));
+        self.ctx.reset_paint_transform();
+        self.dirty = true;
+    }
+
     /// `pixmap` drawn through `place` (its pixels' space into the target's), all of it.
     pub(crate) fn draw_image(&mut self, pixmap: &Arc<Pixmap>, place: Affine, quality: ImageQuality) {
         let whole = KRect::new(0.0, 0.0, f64::from(pixmap.width()), f64::from(pixmap.height()));
