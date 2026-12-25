@@ -3,11 +3,12 @@
 
 use std::sync::Arc;
 
-use zelazo_ir::{TextAlign, WritingDirection, has_right_to_left};
+use zelazo_ir::{TextAlign, WritingDirection};
 use zelazo_theme::Typography;
 
 use super::TextEngine;
 use crate::{
+    base::Base,
     carets::CaretPlace,
     shaped::{ContentWidths, GlyphInk, GlyphRun, InkExtent, PositionedGlyph, ShapedLine, ShapedText},
     style::StyleKey,
@@ -17,10 +18,11 @@ const PARAGRAPH_END: char = '\n';
 /// What Windows puts before the end of a paragraph; anywhere else it is a line break of its own.
 const BEFORE_END: char = '\r';
 
-/// Whether every paragraph of `text` can be set alone and come out as in the whole. The direction of a whole text
-/// follows its first letter, so one with letters from the right stays in one piece, as does one with other line breaks.
-fn splits(text: &str) -> bool {
-    text.contains(PARAGRAPH_END) && (is_plain(text) || has_only_these_ends(text) && !has_right_to_left(text))
+/// Whether every paragraph of `text` can be set alone, on the base of the whole, and come out as in it: one with other
+/// line breaks stays in one piece. Only digits in a paragraph of their own differ, below an Arabic one in a style with
+/// letter spacing: alone they get it.
+pub(crate) fn splits(text: &str) -> bool {
+    text.contains(PARAGRAPH_END) && (is_plain(text) || has_only_these_ends(text))
 }
 
 /// ASCII with no line break but `\n`: every byte is looked at without stopping, which the compiler turns into SIMD.
@@ -35,7 +37,7 @@ fn has_only_these_ends(text: &str) -> bool {
 }
 
 /// The paragraphs of a text that [`splits`], without the characters that end them, and how many those are.
-fn paragraphs(text: &str) -> impl Iterator<Item = (&str, usize)> {
+pub(crate) fn paragraphs(text: &str) -> impl Iterator<Item = (&str, usize)> {
     text.split_inclusive(PARAGRAPH_END)
         .chain(text.ends_with(PARAGRAPH_END).then_some(""))
         .map(|paragraph| {
@@ -146,14 +148,16 @@ impl TextEngine {
         text: &str,
         typography: &Typography,
         max_width: Option<f32>,
+        base: Base,
     ) -> Option<Arc<ShapedText>> {
         if !splits(text) {
             return None;
         }
+        let base = base.of_paragraphs(text);
         let mut joined = Joined::new();
         let mut start = 0;
         for (paragraph, end) in paragraphs(text) {
-            let shaped = self.shape(paragraph, typography, max_width);
+            let shaped = self.shape_on(paragraph, typography, max_width, base);
             let ink = self.extent(&shaped);
             joined.add(&shaped, ink, start);
             joined.end_line(end);
@@ -162,11 +166,17 @@ impl TextEngine {
         Some(Arc::new(joined.finish()))
     }
 
-    pub(super) fn widths_of_paragraphs(&mut self, text: &str, typography: &Typography) -> Option<ContentWidths> {
+    pub(super) fn widths_of_paragraphs(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        base: Base,
+    ) -> Option<ContentWidths> {
         splits(text).then(|| {
+            let base = base.of_paragraphs(text);
             let none = ContentWidths { min: 0.0, max: 0.0 };
             paragraphs(text).fold(none, |widest, (paragraph, _)| {
-                let widths = self.content_widths(paragraph, typography);
+                let widths = self.content_widths_on(paragraph, typography, base);
                 ContentWidths {
                     min: widest.min.max(widths.min),
                     max: widest.max.max(widths.max),
@@ -186,15 +196,28 @@ impl TextEngine {
         align: TextAlign,
         direction: WritingDirection,
     ) -> Arc<[CaretPlace]> {
-        let style = (StyleKey::of(typography), width.to_bits(), align, direction);
+        self.carets_on(text, typography, width, (align, direction, Base::in_area(direction)))
+    }
+
+    /// `wrapped_carets` of `text` set on `base`.
+    fn carets_on(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        width: f32,
+        placed @ (align, direction, base): (TextAlign, WritingDirection, Base),
+    ) -> Arc<[CaretPlace]> {
+        let base = base.needed_by(text);
+        let style = (StyleKey::of(typography), width.to_bits(), align, direction, base);
         if let Some(found) = self.places.get(&style, text) {
             return found;
         }
-        let places: Arc<[CaretPlace]> = if direction == WritingDirection::Ltr && splits(text) {
+        let places: Arc<[CaretPlace]> = if splits(text) {
+            let base = base.of_paragraphs(text);
             let mut places = Vec::with_capacity(text.len() + 1);
             let mut above = 0;
             for (paragraph, end) in paragraphs(text) {
-                let own = self.wrapped_carets(paragraph, typography, width, align, direction);
+                let own = self.carets_on(paragraph, typography, width, (align, direction, base));
                 let moved = |place: &CaretPlace| CaretPlace {
                     line: above + place.line,
                     ..*place
@@ -209,7 +232,7 @@ impl TextEngine {
             }
             places.into()
         } else {
-            self.places_of_whole(text, typography, width, align, direction).into()
+            self.places_of_whole(text, typography, width, placed).into()
         };
         self.places.insert(style, text, Arc::clone(&places));
         places

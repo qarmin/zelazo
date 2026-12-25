@@ -16,6 +16,7 @@ system-fonts = ["parley/system", "dep:fontique"]
 fontique = { version = "0.14.0", default-features = false, features = ["std", "fontconfig-dlopen"], optional = true }
 # The version parley shapes with, so both paths set a label alike (not the newest, 0.16).
 harfrust = "0.16.2"
+icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_provider = { version = "2.4.0", features = ["logging"] }
 # The version parley finds line breaks with, so both paths break a label alike (not the newest, 2.4).
 icu_segmenter = { version = "~2.4.0", default-features = false, features = ["compiled_data"] }

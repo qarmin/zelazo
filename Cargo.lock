@@ -5433,6 +5433,7 @@ version = "0.1.0"
 dependencies = [
  "fontique",
  "harfrust",
+ "icu_properties",
  "icu_provider",
  "icu_segmenter",
  "parley",

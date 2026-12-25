@@ -12,6 +12,7 @@ use zelazo_ir::{TextAlign, TextOverflow, TextPlacement, WritingDirection};
 use zelazo_theme::Typography;
 
 use crate::{
+    base::Base,
     cache::TextCache,
     carets::{CaretPlace, share},
     fonts::{EMBEDDED, family_css, map_generic_families},
@@ -61,16 +62,16 @@ pub struct TextEngine {
     system: bool,
     layouts: LayoutContext<()>,
     pub(crate) shaped: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
-    widths: TextCache<StyleKey, ContentWidths>,
+    widths: TextCache<(StyleKey, Base), ContentWidths>,
     pub(crate) carets: TextCache<(StyleKey, WritingDirection), Arc<[f32]>>,
-    /// Where the carets of a wrapped text stand: by the style, the width, the alignment and the direction.
-    pub(crate) places: TextCache<(StyleKey, u32, TextAlign, WritingDirection), Arc<[CaretPlace]>>,
+    /// Where the carets of a wrapped text stand: by the style, the width, the alignment, the direction and the base.
+    pub(crate) places: TextCache<(StyleKey, u32, TextAlign, WritingDirection, Base), Arc<[CaretPlace]>>,
     /// Texts moved to their place in a box: by the style, the box and the placement.
     placed: TextCache<(StyleKey, [u32; 3], u16), Arc<ShapedText>>,
     /// What is left of a text that ends in an ellipsis at a width.
     elided: TextCache<(StyleKey, u32, u16), Arc<str>>,
-    /// Texts set right to left, by style and width.
-    rtl: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
+    /// Texts set on another base than their own, by style, width and base.
+    based: TextCache<(StyleKey, Option<u32>, Base), Arc<ShapedText>>,
     /// The last text built: its widths, its lines without a limit and its lines at a width come from one shaping.
     last: Option<Built>,
     quick: Quick,
@@ -79,7 +80,7 @@ pub struct TextEngine {
 
 pub(crate) struct Built {
     style: StyleKey,
-    direction: WritingDirection,
+    base: Base,
     text: Box<str>,
     pub(crate) layout: Layout<()>,
     widths: ContentWidths,
@@ -128,7 +129,7 @@ impl TextEngine {
             places: TextCache::new(CACHE_LIMIT),
             placed: TextCache::new(CACHE_LIMIT),
             elided: TextCache::new(CACHE_LIMIT),
-            rtl: TextCache::new(CACHE_LIMIT),
+            based: TextCache::new(CACHE_LIMIT),
             last: None,
             quick: Quick::default(),
             glyph_boxes: GlyphBoxes::default(),
@@ -144,7 +145,7 @@ impl TextEngine {
         self.places.end_frame();
         self.placed.end_frame();
         self.elided.end_frame();
-        self.rtl.end_frame();
+        self.based.end_frame();
     }
 
     /// How many shaped texts the cache holds.
@@ -158,7 +159,7 @@ impl TextEngine {
         if let Some(found) = self.shaped.get(&key, text) {
             return found;
         }
-        if let Some(joined) = self.shape_paragraphs(text, typography, max_width) {
+        if let Some(joined) = self.shape_paragraphs(text, typography, max_width, Base::Own) {
             self.shaped.insert(key, text, Arc::clone(&joined));
             return joined;
         }
@@ -295,13 +296,23 @@ impl TextEngine {
 
     /// The narrowest width that breaks at every opportunity and the widest that never breaks.
     pub fn content_widths(&mut self, text: &str, typography: &Typography) -> ContentWidths {
-        let style = StyleKey::of(typography);
-        if let Some(found) = self.widths.get(&style, text) {
+        self.content_widths_on(text, typography, Base::Own)
+    }
+
+    /// `content_widths` of `text` set on `base`.
+    fn content_widths_on(&mut self, text: &str, typography: &Typography, base: Base) -> ContentWidths {
+        let base = base.needed_by(text);
+        let key = (StyleKey::of(typography), base);
+        if let Some(found) = self.widths.get(&key, text) {
             return found;
         }
-        if let Some(widths) = self.widths_of_paragraphs(text, typography) {
-            self.widths.insert(style, text, widths);
+        if let Some(widths) = self.widths_of_paragraphs(text, typography, base) {
+            self.widths.insert(key, text, widths);
             return widths;
+        }
+        let style = key.0;
+        if base != Base::Own {
+            return self.built_on(text, &style, typography, base).widths;
         }
         if let Some((_, widths)) = self.quick(text, &style, typography) {
             return widths;
@@ -317,26 +328,16 @@ impl TextEngine {
 
     /// The layout of `text`, built now unless it is the one built last; building notes the content widths.
     pub(crate) fn built(&mut self, text: &str, style: &StyleKey, typography: &Typography) -> &mut Built {
-        self.built_in(text, style, typography, WritingDirection::Ltr)
+        self.built_on(text, style, typography, Base::Own)
     }
 
-    /// `built` for a text painted in an area of `direction`: from the right it is based right to left, else on its
-    /// first letter.
-    pub(crate) fn built_in(
-        &mut self,
-        text: &str,
-        style: &StyleKey,
-        typography: &Typography,
-        direction: WritingDirection,
-    ) -> &mut Built {
+    /// `built` for a text set on `base`.
+    pub(crate) fn built_on(&mut self, text: &str, style: &StyleKey, typography: &Typography, base: Base) -> &mut Built {
+        let base = base.needed_by(text);
         let built = match self.last.take() {
-            Some(last) if last.style == *style && last.direction == direction && *last.text == *text => last,
+            Some(last) if last.style == *style && last.base == base && *last.text == *text => last,
             _ => {
-                let base = match direction {
-                    WritingDirection::Ltr => BaseDirection::Auto,
-                    WritingDirection::Rtl => BaseDirection::Rtl,
-                };
-                let mut layout = self.build_directed(text, typography, base);
+                let mut layout = self.build_directed(text, typography, base.into());
                 let widths = match Spacing::of(typography) {
                     None => {
                         let measured = layout.calculate_content_widths();
@@ -347,10 +348,10 @@ impl TextEngine {
                     }
                     Some(spacing) => content_widths(&mut layout, text, spacing),
                 };
-                self.widths.insert(style.clone(), text, widths);
+                self.widths.insert((style.clone(), base), text, widths);
                 Built {
                     style: style.clone(),
-                    direction,
+                    base,
                     text: text.into(),
                     layout,
                     widths,
@@ -393,6 +394,7 @@ mod elide;
 mod hidden;
 #[path = "engine_paragraphs.rs"]
 mod paragraphs;
+pub(crate) use paragraphs::{paragraphs, splits};
 #[path = "engine_quick.rs"]
 mod quick_path;
 #[path = "engine_rtl.rs"]

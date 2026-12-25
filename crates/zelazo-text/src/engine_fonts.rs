@@ -98,7 +98,7 @@ impl TextEngine {
         self.places.clear();
         self.placed.clear();
         self.elided.clear();
-        self.rtl.clear();
+        self.based.clear();
         self.last = None;
         Ok(names)
     }

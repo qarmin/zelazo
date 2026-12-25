@@ -4,6 +4,7 @@ use zelazo_theme::Typography;
 
 use super::{TextEngine, lines};
 use crate::{
+    base::Base,
     quick::{Expected, SAMPLES, qualifies, sample_widths},
     shaped::{ContentWidths, ShapedText},
     style::StyleKey,
@@ -53,7 +54,7 @@ impl TextEngine {
         }
         let (shaped, widths) = self.quick.shape(style, text)?;
         let shaped = Arc::new(shaped);
-        self.widths.insert(style.clone(), text, widths);
+        self.widths.insert((style.clone(), Base::Own), text, widths);
         self.shaped.insert((style.clone(), None), text, Arc::clone(&shaped));
         Some((shaped, widths))
     }
