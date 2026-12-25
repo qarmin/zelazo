@@ -133,6 +133,37 @@ class Driver:
         worst, _share = self.screen_matches("dock-moved")
         print(f"ok     a tab dragged in the window lands in a new group (worst {worst})")
 
+    def check_rubber_band(self) -> None:
+        """A band dragged over the cells of the grid selects them, and held under the grid it scrolls it."""
+        call = self.call
+        self.click(self.rect("pages-tab-10"))
+        wait(lambda: live.find_node(call, "photos-cell-10") is not None, "the grid page")
+        first, last, grid = self.rect("photos-cell-1"), self.rect("photos-cell-10"), self.rect("photos")
+
+        def selected() -> list[str]:
+            nodes = call("tree")["nodes"]
+            cells = (n for n in nodes if n["key"].startswith("photos-cell-"))
+            return [n["key"].removeprefix("photos-cell-") for n in cells if n.get("state", {}).get("selected")]
+
+        subprocess.check_call(
+            ["xdotool", "mousemove", "--window", self.window_id, *self.at(first, 30, 30), "mousedown", "1"]
+        )
+        for part in (0.3, 0.6, 1.0):
+            x = first["x"] + 30 + (last["x"] - first["x"]) * part
+            y = first["y"] + 30 + (last["y"] - first["y"]) * part
+            subprocess.check_call(
+                ["xdotool", "mousemove", "--window", self.window_id, *self.at({"x": 0, "y": 0}, x, y)]
+            )
+            time.sleep(0.05)
+        wait(lambda: selected() == ["1", "2", "9", "10"], "two by two cells under the band")
+        worst, _share = self.screen_matches("rubber-band")
+        below = self.at(grid, 150, grid["height"] + 20)
+        subprocess.check_call(["xdotool", "mousemove", "--window", self.window_id, *below])
+        wait(lambda: live.find_node(call, "photos-cell-1") is None, "the grid to scroll under a band held below it")
+        subprocess.check_call(["xdotool", "mouseup", "1"])
+        wait(lambda: live.find_node(call, "photos-band") is None, "the band to go with the button")
+        print(f"ok     a rubber band selects cells and scrolls the grid at its edge (worst {worst})")
+
     def check_fade(self) -> None:
         call = self.call
         self.click(self.rect("pages-tab-0"))
@@ -193,6 +224,7 @@ def main(binary: str, work: str) -> None:
         driver.focus_window()
         driver.check_pages()
         driver.check_dock_drag()
+        driver.check_rubber_band()
         driver.check_fade()
         driver.check_next_frame()
         driver.check_primary_selection()
