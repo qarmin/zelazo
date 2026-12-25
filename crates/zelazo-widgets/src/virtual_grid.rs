@@ -248,7 +248,8 @@ impl VirtualGrid {
         let places = ItemPlaces::Cells(self.cells());
         let many = Many::new(&self.cx, &self.key, state, places, self.list.view());
         let rubber_band = self.list.has_rubber_band();
-        let built = self.assemble(state.band(), |index, holder| many.item(index, holder), cell);
+        let band = state.band(&self.cx, &self.key);
+        let built = self.assemble(band, |index, holder| many.item(index, holder), cell);
         many.list(built, rubber_band, on_input)
     }
 

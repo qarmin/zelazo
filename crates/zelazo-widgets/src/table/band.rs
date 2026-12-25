@@ -6,7 +6,7 @@ use zelazo_app::{DragMove, Element, ScrollOffset};
 
 use super::Table;
 use crate::{
-    held_band::BandStep,
+    held_band::{BandStep, held},
     selection_band::Band,
     table_state::{RowBand, TableInput},
 };
@@ -17,7 +17,7 @@ impl Table<'_> {
     }
 
     pub(super) fn held_band(&self) -> Option<&Band> {
-        self.rubber_band.flatten()
+        held(self.cx, &self.key, self.rubber_band.flatten()).filter(|_| self.hears_band())
     }
 
     /// A step of a drag of the table, or its end, as one over the rows alone.

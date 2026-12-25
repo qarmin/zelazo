@@ -244,7 +244,8 @@ impl VirtualList {
             },
         };
         let many = Many::new(&self.cx, &self.key, state, places, self.view());
-        let built = self.build_slots(state.band(), |index| (many.item(index, slot(&self, index)), row(index)));
+        let band = state.band(&self.cx, &self.key);
+        let built = self.build_slots(band, |index| (many.item(index, slot(&self, index)), row(index)));
         many.list(built, self.rubber_band, on_input)
     }
 

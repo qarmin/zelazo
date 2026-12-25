@@ -9,32 +9,45 @@ const HEADER: f32 = 30.0;
 const ROW: f32 = 20.0;
 const HEIGHT: f32 = 242.0;
 
+#[derive(Clone, Debug)]
+enum Msg {
+    Table(TableInput),
+    Loading(bool),
+}
+
 struct Files {
     table: TableState,
+    loading: bool,
     direction: WritingDirection,
     rows: usize,
     sorts: usize,
 }
 
 impl App for Files {
-    type Msg = TableInput;
+    type Msg = Msg;
 
-    fn update(&mut self, input: TableInput) -> Task<TableInput> {
-        if let TableOutcome::Sorted { .. } = self.table.apply(input) {
-            self.sorts += 1;
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Table(input) => {
+                if let TableOutcome::Sorted { .. } = self.table.apply(input) {
+                    self.sorts += 1;
+                }
+            }
+            Msg::Loading(loading) => self.loading = loading,
         }
         Task::none()
     }
 
-    fn view(&self, cx: &ViewCx) -> Element<TableInput> {
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
         cx.directed(self.direction, |cx| {
             let files = table(cx, "files", "Files", &self.table.columns, self.rows, HEIGHT)
                 .header_height(HEADER)
                 .row_height(ROW)
                 .selects_many(&self.table.chosen)
                 .rubber_band(self.table.band())
+                .disabled(self.loading)
                 .reveal_selected(self.table.reveal)
-                .build(|row, _| format!("file {row}"), |input| input);
+                .build(|row, _| format!("file {row}"), Msg::Table);
             column(cx, "page", Space::Md, [files])
         })
     }
@@ -44,6 +57,7 @@ fn harness_from(rows: usize, columns: usize, direction: WritingDirection) -> Har
     let columns = (0..columns).map(|at| TableColumn::new(format!("c{at}"), format!("C{at}"), 200.0));
     let files = Files {
         table: TableState::new(columns.collect()),
+        loading: false,
         direction,
         rows,
         sorts: 0,
@@ -137,6 +151,23 @@ fn a_band_at_the_edges_scrolls_both_ways_and_one_from_the_header_is_none() {
     h.rect("files-band").unwrap_err();
     assert_eq!((chosen(&h), scrolled(&h), h.app().sorts), (vec![], (0.0, 0.0), 1));
     h.release((60.0, HEADER + 261.0)).unwrap();
+    h.assert_clean();
+}
+
+#[test]
+fn a_band_is_gone_with_the_button_that_came_up_while_the_table_was_disabled() {
+    let mut h = harness(1000, 1);
+    drag(&mut h, (50.0, 25.0), (120.0, 61.0), Modifiers::NONE);
+    h.send(Msg::Loading(true));
+    h.frame().unwrap();
+    h.release((120.0, HEADER + 62.0)).unwrap();
+    h.rect("files-band").unwrap_err();
+    h.send(Msg::Loading(false));
+    h.frame().unwrap();
+    h.rect("files-band").unwrap_err();
+    drag(&mut h, (50.0, 105.0), (120.0, 121.0), Modifiers::NONE);
+    h.rect("files-band").unwrap();
+    assert_eq!(chosen(&h), [5, 6]);
     h.assert_clean();
 }
 

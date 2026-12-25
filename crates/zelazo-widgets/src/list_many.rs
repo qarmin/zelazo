@@ -7,7 +7,7 @@ use zelazo_behavior::{GridSelection, MultiSelection, SelectStep};
 use zelazo_ir::{BORDER_WIDTH, EventKind, Extent, Role, Shown, tokens::color};
 
 use crate::{
-    held_band::{BandHold, BandStep},
+    held_band::{BandHold, BandStep, held},
     row_heights::RowHeights,
     select_steps::{pressed_step, reached_step, select_key},
     selection_band::Band,
@@ -74,8 +74,8 @@ impl ListState {
         ListOutcome::Changed
     }
 
-    pub(crate) fn band(&self) -> Option<&Band> {
-        self.band.band()
+    pub(crate) fn band(&self, cx: &ViewCx, key: &str) -> Option<&Band> {
+        held(cx, key, self.band.band())
     }
 
     /// The items stand elsewhere now, as after a sort: the selection follows them to where `place` says (`None` for one
@@ -177,7 +177,7 @@ impl<'a> Many<'a> {
         (built_at, page): (f64, usize),
     ) -> Self {
         let drawn_at = cx.scroll(key).y;
-        let touched = (state.band().is_none())
+        let touched = (state.band(cx, key).is_none())
             .then(|| cx.pointer_over(key))
             .flatten()
             .and_then(|(x, y)| places.at(x, y, drawn_at))

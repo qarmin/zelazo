@@ -2,10 +2,16 @@
 
 use std::ops::Range;
 
-use zelazo_app::{DragMove, ScrollOffset};
+use zelazo_app::{DragMove, ScrollOffset, ViewCx};
 use zelazo_behavior::{MultiSelection, SelectStep};
 
 use crate::selection_band::Band;
+
+/// `band` while the button that draws it over the list `key` is down. A list that was disabled or gone when it came up
+/// heard nothing of that, so its state still has the band.
+pub(crate) fn held<'a>(cx: &ViewCx, key: &str, band: Option<&'a Band>) -> Option<&'a Band> {
+    band.filter(|_| cx.is_pressed(key))
+}
 
 /// A band and the selection it began with, which a band given up brings back.
 #[derive(Clone, Debug, Default, PartialEq)]
