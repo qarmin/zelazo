@@ -18,6 +18,8 @@ const Y_LABELS: f32 = 48.0;
 /// The width of a character of a label, a little more than most digits have.
 const LABEL_CHAR: f32 = 6.5;
 const X_LABELS: f32 = 20.0;
+/// Between the x axis and its labels, which keeps the first of them off the lowest y label beside it.
+const X_GAP: f32 = 2.0;
 /// The width of an x label, which is centred on its tick: half of the last one is right of the plot.
 const X_LABEL: f32 = 60.0;
 const LABEL: f32 = 16.0;
@@ -61,6 +63,7 @@ struct Room {
     label: f32,
     y_labels: f32,
     x_labels: f32,
+    x_gap: f32,
     x_label: f32,
     legend: f32,
     /// The height of one line of values under the pointer; more lines, in a narrow plot, make their box taller.
@@ -76,6 +79,7 @@ impl Room {
             label: cx.beside_text(LABEL),
             y_labels: (longest as f32 * char + 2.0 * cx.space(Space::Xs)).max(Y_LABELS),
             x_labels: cx.beside_text(X_LABELS),
+            x_gap: cx.beside_text(X_GAP),
             x_label: cx.beside_text(X_LABEL),
             legend: cx.beside_text(LEGEND),
             readout: cx.beside_text(READOUT),
@@ -169,9 +173,9 @@ pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], wi
                     justify: Justify::Center,
                     ..absolute(
                         x - room.x_label / 2.0,
-                        plot.1 + plot.3 + 2.0,
+                        plot.1 + plot.3 + room.x_gap,
                         room.x_label,
-                        room.x_labels - 2.0,
+                        room.x_labels - room.x_gap,
                     )
                 })
                 .child(
@@ -403,7 +407,12 @@ pub fn bar_chart<Msg>(
                 .layout(LayoutStyle {
                     justify: Justify::Center,
                     overflow_x: zelazo_ir::Overflow::Clip,
-                    ..absolute(plot.0 + slot * index as f32, bottom + 2.0, slot, room.x_labels - 2.0)
+                    ..absolute(
+                        plot.0 + slot * index as f32,
+                        bottom + room.x_gap,
+                        slot,
+                        room.x_labels - room.x_gap,
+                    )
                 })
                 .child(
                     Element::text(

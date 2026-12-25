@@ -200,7 +200,7 @@ fn a_line_of_very_small_or_very_large_numbers_is_drawn_and_labelled() {
 fn the_pointer_over_the_plot_shows_the_values_under_it_and_leaving_hides_them() {
     let mut h = Harness::new(dashboard(sample())).size(500, 280);
     assert!(h.rect("load-readout").is_err(), "nothing before the pointer comes");
-    let plot = h.rect("load-plot").unwrap();
+    let plot = h.rect("load-series-0").unwrap();
     // x = 60 of 0..=120 is in the middle of the plot.
     h.hover(Selector::Point(plot.x + plot.width / 2.0, plot.y + 20.0))
         .unwrap();
@@ -227,7 +227,7 @@ fn the_values_under_the_pointer_take_more_lines_in_a_narrow_chart() {
         width: 170.0,
     })
     .size(220, 280);
-    let plot = h.rect("load-plot").unwrap().center();
+    let plot = h.rect("load-series-0").unwrap().center();
     h.hover(Selector::Point(plot.x, plot.y)).unwrap();
     let (around, text) = (h.rect("load-readout").unwrap(), h.rect("load-readout-text").unwrap());
     assert!(text.height > 20.0, "the text fits on one line: {text:?}");
@@ -238,7 +238,7 @@ fn the_values_under_the_pointer_take_more_lines_in_a_narrow_chart() {
 #[test]
 fn a_finger_on_the_plot_reads_the_values_under_it_and_a_tap_there_is_no_error() {
     let mut h = Harness::new(dashboard(sample())).size(500, 280).drag_scrolls(true);
-    let plot = h.rect("load-plot").unwrap().center();
+    let plot = h.rect("load-series-0").unwrap().center();
     h.hover(Selector::Point(plot.x, plot.y)).unwrap();
     h.press_down(Selector::Point(plot.x, plot.y)).unwrap();
     assert!(h.text("load-readout-text").unwrap().starts_with("60: "));
@@ -280,4 +280,17 @@ fn only_a_view_that_asks_where_the_pointer_is_follows_it() {
     h.send(false);
     h.tree().unwrap();
     assert!(!h.runtime().view_reads_pointer(), "the page without the chart does not");
+}
+
+#[test]
+fn the_labels_under_the_x_axis_stand_further_from_it_with_a_larger_text() {
+    let mut h = Harness::new(dashboard(sample())).size(500, 280);
+    let gap = |h: &mut Harness<Dashboard>| {
+        let bottom = h.rect("load-series-0").unwrap().bottom();
+        h.rect("load-tick-x-0").unwrap().y - bottom
+    };
+    let normal = gap(&mut h);
+    h.set_text_scale(zelazo_theme::TextScale::new(2.0).unwrap());
+    h.frame().unwrap();
+    assert_eq!((normal, gap(&mut h)), (2.0, 4.0));
 }
