@@ -125,3 +125,11 @@ fn the_command_line_writes_a_picture_and_rejects_nonsense() {
     let bench = run(["--decode-bench", "--res", "360", "--frames", "2"].map(String::from)).unwrap();
     assert!(bench.contains("ms per frame"), "{bench}");
 }
+
+#[test]
+fn the_buttons_take_another_row_in_a_narrow_window() {
+    let videos = still_videos(MAX_CAMERAS, SMALL).unwrap();
+    let mut harness = Harness::new(Wall::new(4, SMALL)).size(288, 384).videos(videos);
+    harness.assert_clean();
+    assert!(harness.rect("show-9").unwrap().y > harness.rect("show-1").unwrap().y);
+}

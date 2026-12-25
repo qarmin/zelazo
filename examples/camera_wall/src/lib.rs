@@ -93,7 +93,11 @@ impl App for Wall {
                 };
                 button(cx, format!("show-{count}"), label).on_press(Msg::Show(count))
             }),
-        );
+        )
+        .map_node(|mut node| {
+            node.layout.wrap = true;
+            node
+        });
         let status = format!(
             "{} cameras, {}x{} MJPEG",
             self.shown, self.resolution.0, self.resolution.1
