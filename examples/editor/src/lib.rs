@@ -6,7 +6,7 @@ mod syntax;
 
 pub use cli::{USAGE, run};
 use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
-use zelazo_ir::{Edges, FlexDirection, LayoutStyle};
+use zelazo_ir::{Edges, FlexDirection, LayoutStyle, Overflow, RevealFocus};
 pub use zelazo_shell::cli::CliError;
 use zelazo_text_core::{Editor, sample};
 use zelazo_widgets::{
@@ -168,10 +168,13 @@ impl App for Notes {
             .flatten(),
         )
         .on_shortcut(|key, modifiers| find_shortcut(key, modifiers).map(Msg::Find));
-        let page = page.map_node(|mut node| {
-            node.layout.padding = Edges::all(cx.space(Space::Lg));
-            node
-        });
+        let page = page
+            .map_node(|mut node| {
+                node.layout.padding = Edges::all(cx.space(Space::Lg));
+                node.layout.overflow_y = Overflow::Scroll;
+                node
+            })
+            .reveals_focus(RevealFocus::Nearest);
         let menu = text_menu(cx, "text-menu", &self.menu, Msg::Menu);
         Element::container("window")
             .layout(LayoutStyle {

@@ -301,3 +301,37 @@ fn with_the_menu_open_tab_goes_into_it_and_escape_closes_it_instead_of_reaching_
         assert!(h.runtime().node().find(&"text-menu".into()).is_none());
     }
 }
+
+#[test]
+fn the_search_bar_fits_a_narrow_window_with_its_buttons_under_the_fields() {
+    for (width, scale) in [(760, 1.0), (440, 1.0), (360, 1.0), (260, 1.0), (360, 1.25)] {
+        let mut h = Harness::new(Notes::default()).size(width, 700).scale(scale);
+        h.type_text(EDITOR_KEY, "one two one").unwrap();
+        h.press_key(Key::Char('h'), Modifiers::CTRL).unwrap();
+        h.type_text("find-bar-text", "one").unwrap();
+        h.assert_clean();
+        let bar = h.rect("find-bar").unwrap();
+        let (field, close) = (h.rect("find-bar-text").unwrap(), h.rect("find-bar-close").unwrap());
+        assert!(
+            close.x + close.width <= bar.x + bar.width,
+            "{width}: {close:?} in {bar:?}"
+        );
+        assert!(field.width > 60.0, "{width}: {field:?}");
+        assert_eq!(
+            close.y > field.y + field.height,
+            width < 500,
+            "{width}: {close:?} beside {field:?}"
+        );
+    }
+}
+
+#[test]
+fn a_low_window_scrolls_the_page_when_the_search_bar_takes_its_room() {
+    let mut h = Harness::new(Notes::default()).size(514, 297);
+    h.press_key(Key::Char('h'), Modifiers::CTRL).unwrap();
+    h.type_text("find-bar-text", "one").unwrap();
+    h.assert_clean();
+    h.scroll("page", 0.0, 1000.0).unwrap();
+    let status = h.rect("status").unwrap();
+    assert!(status.y + status.height <= 297.0, "{status:?}");
+}
