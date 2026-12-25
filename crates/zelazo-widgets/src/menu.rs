@@ -166,7 +166,13 @@ pub(crate) fn context_menu_in<Msg: Clone + Send + Sync + 'static>(
     let items: Vec<MenuItem> = items.into_iter().map(Into::into).collect();
     let access_keys = access_keys(&items);
     let by_letter = Arc::clone(&on_pick);
-    let menu = menu_list(cx, key, corner_at(cx, at), &items, &on_pick)
+    let place = |layout: &mut LayoutStyle| {
+        layout.position = Position::Absolute;
+        layout.inset = corner_at(cx, at);
+    };
+    let menu = menu_list(cx, key, &items, place, &on_pick)
+        // Opened near an edge of the window, it moves in rather than out of sight.
+        .kept_in_window()
         .layer(layer)
         .on_press_outside(on_close)
         .on_key(move |key, modifiers| {
@@ -229,25 +235,18 @@ pub(crate) fn picked_by(access_keys: &[Option<char>], key: Key, modifiers: Modif
     position_of(access_keys, plain_letter(key, modifiers)?)
 }
 
-/// The menu itself, without what closes it: a press outside means another thing for a menu bar's title.
+/// The menu itself, neither placed nor with what closes it: a press outside means another thing for a menu bar's title.
 pub(crate) fn menu_list<Msg: 'static>(
     cx: &ViewCx,
     key: &str,
-    at: Edges<Option<f32>>,
     items: &[MenuItem],
+    place: impl FnOnce(&mut LayoutStyle),
     on_pick: &Arc<dyn Fn(usize) -> Msg + Send + Sync>,
 ) -> Element<Msg> {
-    let keys = PanelKeys::top(key);
-    let place = |layout: &mut LayoutStyle| {
-        layout.position = Position::Absolute;
-        layout.inset = at;
-    };
-    panel(cx, &keys, items, place, &mut |index, _, row| {
+    panel(cx, &PanelKeys::top(key), items, place, &mut |index, _, row| {
         let pick = Arc::clone(on_pick);
         row.on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press)
     })
-    // Opened near an edge of the window, it moves in rather than out of sight.
-    .kept_in_window()
 }
 
 /// The keys of one panel of a menu: the panel, its items and the lines between them.
