@@ -7,9 +7,10 @@ use zelazo_text_core::Editor;
 use zelazo_theme::{Color, TextScale};
 use zelazo_widgets::{
     Bar, CODE_ROW_HEIGHT, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date, DateInput,
-    DatePickerState, DropdownInput, DropdownState, EditorInput, MenuItem, Series, SpinBoxState, SpinInput, Time,
-    TimeInput, TimePickerState, apply_input, bar_chart, code_editor, color_picker, column, combo_box, context_menu,
-    date_picker, dropdown, key_caps, line_chart, row, spin_box, stepper, time_picker,
+    DatePickerState, DockInput, DockNode, DockState, DropdownInput, DropdownState, EditorInput, FloatingWindows,
+    MenuItem, Series, SpinBoxState, SpinInput, Split, Time, TimeInput, TimePickerState, WindowInput, apply_input,
+    bar_chart, code_editor, color_picker, column, combo_box, context_menu, date_picker, dock, dropdown,
+    floating_windows, key_caps, line_chart, row, spin_box, stepper, time_picker,
 };
 
 const SIZES: [&str; 5] = ["Small", "Medium", "Large", "Huge", "Vast"];
@@ -197,5 +198,84 @@ fn a_line_of_code_is_as_high_as_its_text_and_a_press_puts_the_caret_on_it() {
             .unwrap();
         let code = &h.app().editor;
         assert_eq!(code.selections().primary().head, "first\nsecond\n".len(), "at {scale}");
+    }
+}
+
+#[derive(Clone, Debug)]
+enum PanelMsg {
+    Dock(DockInput),
+    Window(WindowInput),
+}
+
+struct Panels {
+    dock: DockState,
+    windows: FloatingWindows,
+}
+
+impl App for Panels {
+    type Msg = PanelMsg;
+
+    fn update(&mut self, msg: PanelMsg) -> Task<PanelMsg> {
+        match msg {
+            PanelMsg::Dock(input) => self.dock.apply(input),
+            PanelMsg::Window(input) => self.windows.apply(input),
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<PanelMsg> {
+        let body = |key: &str| Element::container(format!("{key}-body"));
+        column(
+            cx,
+            "page",
+            Space::Md,
+            [
+                dock(
+                    cx,
+                    "dock",
+                    &self.dock,
+                    (600.0, 300.0),
+                    str::to_owned,
+                    body,
+                    PanelMsg::Dock,
+                ),
+                floating_windows(
+                    cx,
+                    "desk",
+                    &self.windows,
+                    (600.0, 300.0),
+                    str::to_owned,
+                    body,
+                    PanelMsg::Window,
+                ),
+            ],
+        )
+    }
+}
+
+#[test]
+fn the_titles_of_panels_and_windows_stay_in_their_bars() {
+    for scale in SCALES {
+        let split = DockNode::split(
+            Split::Horizontal,
+            0.5,
+            DockNode::tabs(["files"]),
+            DockNode::tabs(["main", "notes"]),
+        );
+        let mut windows = FloatingWindows::default();
+        windows.open("tools", 300.0);
+        let mut h = Harness::new(Panels {
+            dock: DockState::new(split),
+            windows,
+        })
+        .size(640, 680);
+        h.set_text_scale(TextScale::new(scale).expect("a scale"));
+        h.assert_clean();
+
+        let main = h.rect("dock-tab-main").unwrap();
+        let low_on_the_bar = Selector::Point(main.x + 2.0, main.bottom() - 2.0);
+        h.drag("dock-tab-files", low_on_the_bar).unwrap();
+        let joined = DockNode::tabs(["files", "main", "notes"]);
+        assert_eq!(h.app().dock.root, joined, "at {scale}");
     }
 }

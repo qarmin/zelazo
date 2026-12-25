@@ -144,9 +144,13 @@ impl<Msg: 'static> WindowView<'_, Msg> {
         self.window.options.resizable && !self.window.collapsed
     }
 
+    fn title_height(&self) -> f32 {
+        self.cx.line_box(TITLE_HEIGHT)
+    }
+
     fn laid_height(&self) -> f32 {
         let laid = self.cx.size(&self.card);
-        laid.map_or(TITLE_HEIGHT + MIN_BODY, |laid| laid.height)
+        laid.map_or(self.title_height() + MIN_BODY, |laid| laid.height)
     }
 
     fn moves(&self) -> impl Fn(zelazo_app::DragMove) -> Msg + Send + Sync + 'static {
@@ -202,7 +206,7 @@ impl<Msg: 'static> WindowView<'_, Msg> {
                 padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
                 size: Size {
                     width: Dimension::Auto,
-                    height: Dimension::Px(TITLE_HEIGHT),
+                    height: Dimension::Px(self.title_height()),
                 },
                 shrink: 0.0,
                 align_items: Align::Center,

@@ -88,6 +88,7 @@ pub fn dock<Msg: 'static>(
     let tabs = DockTabs::new(
         &groups,
         cx.direction(),
+        cx.line_box(DOCK_TAB_HEIGHT),
         |panel| tab_width(cx, &title(panel), CLOSE),
         |group| cx.scroll(bar_key(key, &group.path).as_str()).x as f32,
     );
@@ -263,7 +264,7 @@ fn tab_bar<Msg: 'static>(
             gap: TAB_GAP,
             size: Size {
                 width: Dimension::Auto,
-                height: Dimension::Px(DOCK_TAB_HEIGHT),
+                height: Dimension::Px(cx.line_box(DOCK_TAB_HEIGHT)),
             },
             shrink: 0.0,
             overflow_x: Overflow::ScrollHidden,
@@ -335,7 +336,7 @@ fn tab<Msg: 'static>(
             padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
             size: Size {
                 width: Dimension::Px(place.width),
-                height: Dimension::Px(DOCK_TAB_HEIGHT),
+                height: Dimension::Px(cx.line_box(DOCK_TAB_HEIGHT)),
             },
             shrink: 0.0,
             align_items: Align::Center,
@@ -378,7 +379,7 @@ fn tab<Msg: 'static>(
             let (x, y) = (left + drop.x, top + drop.y);
             let input = match drop_zone(&places.0, &places.1, &panel, x, y) {
                 Some((onto, zone)) => DockInput::Move { panel, onto, zone },
-                None if on_own_bar(&places.0, &panel, x, y) => DockInput::Activate(panel),
+                None if on_own_bar(&places.0, &places.1, &panel, x, y) => DockInput::Activate(panel),
                 None if places.2.contains(Point { x, y }) => DockInput::Cancel,
                 // Let go outside the dock: the panel goes into a window of its own.
                 None => DockInput::Undock(panel),

@@ -9,6 +9,7 @@ use zelazo_layout::{Point, Rect};
 
 use crate::dock_state::{DockZone, GroupPlace};
 
+/// In the theme's own size of text; a user's larger text makes the tabs higher.
 pub const DOCK_TAB_HEIGHT: f32 = 30.0;
 /// The narrowest and widest tab (Qt `QTabBar`, VS Code); a longer title ends in an ellipsis.
 pub const DOCK_TAB_WIDTHS: (f32, f32) = (64.0, 200.0);
@@ -25,14 +26,16 @@ const EDGE: f32 = 0.25;
 pub struct DockTabs {
     tabs: BTreeMap<String, Rect>,
     direction: WritingDirection,
+    height: f32,
 }
 
 impl DockTabs {
-    /// The tabs of `groups` side by side the way the text runs, `width` giving each panel's tab width and `scrolled` how
+    /// The tabs of `groups`, `height` high, side by side the way the text runs, `width` giving each panel's tab width and `scrolled` how
     /// far the row of a group is scrolled from its left end.
     pub fn new(
         groups: &[GroupPlace],
         direction: WritingDirection,
+        height: f32,
         width: impl Fn(&str) -> f32,
         scrolled: impl Fn(&GroupPlace) -> f32,
     ) -> Self {
@@ -48,18 +51,26 @@ impl DockTabs {
                     WritingDirection::Ltr => along,
                     WritingDirection::Rtl => row - along - width,
                 };
-                tabs.insert(
-                    panel.clone(),
-                    Rect::new(from + left, group.rect.y, width, DOCK_TAB_HEIGHT),
-                );
+                tabs.insert(panel.clone(), Rect::new(from + left, group.rect.y, width, height));
                 along += width + TAB_GAP;
             }
         }
-        Self { tabs, direction }
+        Self {
+            tabs,
+            direction,
+            height,
+        }
     }
 
     pub fn get(&self, panel: &str) -> Option<Rect> {
         self.tabs.get(panel).copied()
+    }
+
+    fn bar(&self, group: &GroupPlace) -> Rect {
+        Rect {
+            height: self.height.min(group.rect.height),
+            ..group.rect
+        }
     }
 
     /// Whether the middle of the tab of `panel` comes before `x`, the way the text runs.
@@ -83,17 +94,10 @@ pub(crate) fn tab_width(cx: &ViewCx, title: &str, close: f32) -> f32 {
     (text + room).ceil().clamp(DOCK_TAB_WIDTHS.0, DOCK_TAB_WIDTHS.1)
 }
 
-fn bar(group: &GroupPlace) -> Rect {
-    Rect {
-        height: DOCK_TAB_HEIGHT.min(group.rect.height),
-        ..group.rect
-    }
-}
-
 /// Whether `x`, `y` is on the row of tabs that has the tab of `panel`.
-pub(crate) fn on_own_bar(groups: &[GroupPlace], panel: &str, x: f32, y: f32) -> bool {
+pub(crate) fn on_own_bar(groups: &[GroupPlace], tabs: &DockTabs, panel: &str, x: f32, y: f32) -> bool {
     let own = groups.iter().find(|group| group.panels.iter().any(|p| p == panel));
-    own.is_some_and(|group| bar(group).contains(Point { x, y }))
+    own.is_some_and(|group| tabs.bar(group).contains(Point { x, y }))
 }
 
 /// Where a tab dropped at `x`, `y` (dock coordinates) lands: the group under the point, named by a panel of it
@@ -101,7 +105,7 @@ pub(crate) fn on_own_bar(groups: &[GroupPlace], panel: &str, x: f32, y: f32) -> 
 /// would stay in its place.
 pub fn drop_zone(groups: &[GroupPlace], tabs: &DockTabs, moving: &str, x: f32, y: f32) -> Option<(String, DockZone)> {
     let group = groups.iter().find(|group| group.rect.contains(Point { x, y }))?;
-    if bar(group).contains(Point { x, y }) {
+    if tabs.bar(group).contains(Point { x, y }) {
         return place_among(group, tabs, moving, x);
     }
     let onto = group.panels.iter().find(|panel| *panel != moving)?.clone();
@@ -155,7 +159,7 @@ pub(crate) fn preview(groups: &[GroupPlace], tabs: &DockTabs, onto: &str, zone: 
                 (middle - MARK / 2.0).min(last).max(whole.x),
                 tab.y,
                 MARK,
-                bar(group).height,
+                tabs.bar(group).height,
             )
         }
         DockZone::Left => Rect::new(whole.x, whole.y, half_w, whole.height),
@@ -188,7 +192,7 @@ mod tests {
             group(Rect::new(0.0, 0.0, 400.0, 200.0), &["a", "b", "c"]),
             group(Rect::new(406.0, 0.0, 200.0, 200.0), &["d"]),
         ];
-        let left = DockTabs::new(&groups, WritingDirection::Ltr, |_| 100.0, |_| 0.0);
+        let left = DockTabs::new(&groups, WritingDirection::Ltr, DOCK_TAB_HEIGHT, |_| 100.0, |_| 0.0);
         let at = |moving: &str, x: f32| drop_zone(&groups, &left, moving, x, 10.0);
         assert_eq!(at("a", 60.0), None, "its own place");
         assert_eq!(at("a", 140.0), None, "not past the middle of the next one");
@@ -199,7 +203,7 @@ mod tests {
         assert_eq!(at("d", 500.0), None, "alone in its group");
         assert_eq!(at("d", 403.0), None, "on the divider");
 
-        let right = DockTabs::new(&groups, WritingDirection::Rtl, |_| 100.0, |_| 0.0);
+        let right = DockTabs::new(&groups, WritingDirection::Rtl, DOCK_TAB_HEIGHT, |_| 100.0, |_| 0.0);
         assert_eq!(right.get("a"), Some(Rect::new(300.0, 0.0, 100.0, DOCK_TAB_HEIGHT)));
         let at = |moving: &str, x: f32| drop_zone(&groups, &right, moving, x, 10.0);
         assert_eq!(at("a", 240.0), Some(landing("b", DockZone::After)));
@@ -215,13 +219,13 @@ mod tests {
             group(Rect::new(0.0, 0.0, 150.0, 200.0), &["a", "b"]),
             group(Rect::new(156.0, 0.0, 200.0, 200.0), &["c"]),
         ];
-        let tabs = DockTabs::new(&groups, WritingDirection::Ltr, |_| 100.0, |_| 0.0);
+        let tabs = DockTabs::new(&groups, WritingDirection::Ltr, DOCK_TAB_HEIGHT, |_| 100.0, |_| 0.0);
         assert!(tabs.get("b").unwrap().contains(Point { x: 180.0, y: 10.0 }));
         assert_eq!(
             drop_zone(&groups, &tabs, "b", 180.0, 10.0),
             Some(landing("c", DockZone::Before))
         );
-        let scrolled = DockTabs::new(&groups, WritingDirection::Ltr, |_| 100.0, |_| 900.0);
+        let scrolled = DockTabs::new(&groups, WritingDirection::Ltr, DOCK_TAB_HEIGHT, |_| 100.0, |_| 900.0);
         assert_eq!(
             scrolled.get("b").map(Rect::right),
             Some(150.0),
@@ -233,7 +237,7 @@ mod tests {
     fn sizes_that_are_no_numbers_do_not_panic() {
         for size in [f32::NAN, f32::INFINITY, -5.0, 0.0] {
             let groups = [group(Rect::new(0.0, 0.0, size, size), &["a", "b"])];
-            let tabs = DockTabs::new(&groups, WritingDirection::Rtl, |_| 100.0, |_| 10.0);
+            let tabs = DockTabs::new(&groups, WritingDirection::Rtl, DOCK_TAB_HEIGHT, |_| 100.0, |_| 10.0);
             _ = drop_zone(&groups, &tabs, "a", 5.0, 5.0);
             _ = preview(&groups, &tabs, "b", DockZone::After);
         }
