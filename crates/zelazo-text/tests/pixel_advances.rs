@@ -297,3 +297,14 @@ fn a_text_that_ends_in_a_space_measures_with_it_as_with_fractional_advances() {
         );
     }
 }
+
+#[test]
+fn an_invisible_character_at_the_end_of_a_line_takes_no_room() {
+    let mut engine = TextEngine::new();
+    let typography = body(TextAdvances::Pixel, 0.0);
+    let bare = engine.shape("ab", &typography, None).width;
+    for mark in ['\u{200f}', '\u{200d}', '\u{2060}', '\u{feff}'] {
+        let marked = engine.shape(&format!("ab{mark}"), &typography, None).width;
+        assert!((marked - bare).abs() < 0.01, "{mark:?}: {marked} instead of {bare}");
+    }
+}

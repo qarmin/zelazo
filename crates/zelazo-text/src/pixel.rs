@@ -219,7 +219,9 @@ fn place_glyphs(
         } else {
             glyph.advance
         };
+        // A glyph set without an advance (an invisible mark is the glyph of a space) has none that kerning took away.
         let own = metrics
+            .filter(|_| kerned != 0.0)
             .and_then(|metrics| metrics.advance_width(GlyphId::new(glyph.id)))
             .unwrap_or(kerned);
         placed.push((glyph.id, along + glyph.x, glyph.y));
