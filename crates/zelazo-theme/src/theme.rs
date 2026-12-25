@@ -114,8 +114,11 @@ impl Theme {
 
     /// How much taller the user's larger text made a line of `type.body`; 0 for text at its own size or smaller.
     pub fn line_growth(&self) -> f32 {
+        if self.text_scale <= TextScale::ONE {
+            return 0.0;
+        }
         let line = (self.typography.get(short_name(typography::BODY))).map_or(0.0, |body| body.line_height);
-        (line - line / self.text_scale.0).max(0.0).round()
+        (line - line / self.text_scale.0).round()
     }
 
     /// `size` as much larger as the user's larger text, in even pixels, so that what was centred stays so.
