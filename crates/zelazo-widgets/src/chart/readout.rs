@@ -1,11 +1,14 @@
 use zelazo_app::Element;
 use zelazo_ir::{
-    Edges, LayoutStyle, NodeKey, Style,
+    Dimension, Edges, LayoutStyle, NodeKey, Size, Style,
     tokens::{color, radius},
 };
 
 use super::{LABEL_CHAR, Series, absolute, scale::reading};
 use crate::style::{boxed, colored};
+
+/// Of one line of values; more lines, in a narrow plot, make the label taller.
+const LABEL_HEIGHT: f32 = 22.0;
 
 pub(super) type Scale<'a> = (&'a dyn Fn(f64) -> f32, &'a dyn Fn(f64) -> f32);
 
@@ -72,7 +75,15 @@ pub(super) fn readout<Msg>(
         Element::container(NodeKey::formatted(format_args!("{key}-readout")))
             .layout(LayoutStyle {
                 padding: Edges::symmetric(2.0, 6.0),
-                ..absolute(left + label_left, top + 4.0, label_width, 22.0)
+                size: Size {
+                    width: Dimension::Px(label_width),
+                    height: Dimension::Auto,
+                },
+                min_size: Size {
+                    width: Dimension::Auto,
+                    height: Dimension::Px(LABEL_HEIGHT),
+                },
+                ..absolute(left + label_left, top + 4.0, label_width, LABEL_HEIGHT)
             })
             .style(boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM))
             .child(Element::text(NodeKey::formatted(format_args!("{key}-readout-text")), label).style(muted.clone())),

@@ -7,6 +7,7 @@ use zelazo_widgets::{Series, line_chart};
 
 struct Dashboard {
     series: Vec<Series>,
+    width: f32,
 }
 
 impl App for Dashboard {
@@ -17,8 +18,12 @@ impl App for Dashboard {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<()> {
-        Element::container("root").child(line_chart(cx, "load", "Load", &self.series, 480.0, 260.0))
+        Element::container("root").child(line_chart(cx, "load", "Load", &self.series, self.width, 260.0))
     }
+}
+
+fn dashboard(series: Vec<Series>) -> Dashboard {
+    Dashboard { series, width: 480.0 }
 }
 
 fn sample() -> Vec<Series> {
@@ -35,7 +40,7 @@ fn sample() -> Vec<Series> {
 
 #[test]
 fn every_series_is_a_polyline_inside_the_plot_with_round_ticks() {
-    let mut h = Harness::new(Dashboard { series: sample() }).size(500, 280);
+    let mut h = Harness::new(dashboard(sample())).size(500, 280);
     h.assert_clean();
     let tree = h.tree().unwrap();
     let series = h.runtime().node().find(&"load-series-0".into()).unwrap().clone();
@@ -69,7 +74,7 @@ fn every_series_is_a_polyline_inside_the_plot_with_round_ticks() {
 fn an_area_series_fills_down_to_the_bottom_of_the_plot_under_every_line() {
     let mut series = sample();
     series[0] = series[0].clone().area();
-    let mut h = Harness::new(Dashboard { series }).size(500, 280);
+    let mut h = Harness::new(dashboard(series)).size(500, 280);
     h.assert_clean();
     let area = h.runtime().node().find(&"load-area-0".into()).unwrap().clone();
     let Primitive::Polyline(outline) = &area.kind else {
@@ -169,6 +174,7 @@ fn a_line_of_very_small_or_very_large_numbers_is_drawn_and_labelled() {
     ] {
         let mut h = Harness::new(Dashboard {
             series: vec![Series::new("s", "color.accent", points)],
+            width: 480.0,
         })
         .size(500, 280);
         h.tree().unwrap();
@@ -192,7 +198,7 @@ fn a_line_of_very_small_or_very_large_numbers_is_drawn_and_labelled() {
 
 #[test]
 fn the_pointer_over_the_plot_shows_the_values_under_it_and_leaving_hides_them() {
-    let mut h = Harness::new(Dashboard { series: sample() }).size(500, 280);
+    let mut h = Harness::new(dashboard(sample())).size(500, 280);
     assert!(h.rect("load-readout").is_err(), "nothing before the pointer comes");
     let plot = h.rect("load-plot").unwrap();
     // x = 60 of 0..=120 is in the middle of the plot.
@@ -215,10 +221,23 @@ fn the_pointer_over_the_plot_shows_the_values_under_it_and_leaving_hides_them() 
 }
 
 #[test]
+fn the_values_under_the_pointer_take_more_lines_in_a_narrow_chart() {
+    let mut h = Harness::new(Dashboard {
+        series: sample(),
+        width: 170.0,
+    })
+    .size(220, 280);
+    let plot = h.rect("load-plot").unwrap().center();
+    h.hover(Selector::Point(plot.x, plot.y)).unwrap();
+    let (around, text) = (h.rect("load-readout").unwrap(), h.rect("load-readout-text").unwrap());
+    assert!(text.height > 20.0, "the text fits on one line: {text:?}");
+    assert!(around.y + around.height >= text.y + text.height, "{around:?} {text:?}");
+    h.assert_clean();
+}
+
+#[test]
 fn a_finger_on_the_plot_reads_the_values_under_it_and_a_tap_there_is_no_error() {
-    let mut h = Harness::new(Dashboard { series: sample() })
-        .size(500, 280)
-        .drag_scrolls(true);
+    let mut h = Harness::new(dashboard(sample())).size(500, 280).drag_scrolls(true);
     let plot = h.rect("load-plot").unwrap().center();
     h.hover(Selector::Point(plot.x, plot.y)).unwrap();
     h.press_down(Selector::Point(plot.x, plot.y)).unwrap();
