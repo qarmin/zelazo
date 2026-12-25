@@ -196,7 +196,10 @@ fn movable<Msg: 'static>(
     let (moved, dropped, pressed) = (Arc::clone(on_input), Arc::clone(on_input), Arc::clone(on_input));
     let input = move |data: &EventData| match data {
         EventData::Press => Some(pressed(TableInput::Sort(column))),
-        EventData::Drop(_) => Some(dropped(TableInput::DropColumn(column))),
+        EventData::Drop(drop) => Some(dropped(TableInput::DropColumn {
+            column,
+            on_header: (0.0..drop.width).contains(&drop.x) && (0.0..drop.height).contains(&drop.y),
+        })),
         EventData::DragCancel => Some(dropped(TableInput::PutColumnBack)),
         EventData::Drag(drag) => {
             let along = match direction {

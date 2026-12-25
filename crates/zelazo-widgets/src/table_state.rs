@@ -94,8 +94,9 @@ pub enum TableInput {
     /// The header of a table with [`crate::Table::reorderable`] is dragged and its column belongs at the place `to`
     /// among those shown, often the one it has.
     MoveColumn { column: usize, to: usize },
-    /// That header was let go after the pointer moved, maybe only by a jitter of the hand: a press sorts, a move does not.
-    DropColumn(usize),
+    /// That header was let go after the pointer moved, maybe only by a jitter of the hand: `on_header`, the pointer still
+    /// being on it, and with the column where it was this is a press and sorts, else it does not.
+    DropColumn { column: usize, on_header: bool },
     /// The drag of a header was given up (Escape, a finger taken away): the columns stand as before it.
     PutColumnBack,
     /// A step of a rubber band over a table with [`crate::Table::rubber_band`].
@@ -292,11 +293,11 @@ impl TableState {
                 self.move_column(column, to);
                 TableOutcome::Changed
             }
-            TableInput::DropColumn(column) => {
-                if self.order_before.take().is_some() {
-                    TableOutcome::Changed
-                } else {
+            TableInput::DropColumn { column, on_header } => {
+                if self.order_before.take().is_none() && on_header {
                     self.sort(column)
+                } else {
+                    TableOutcome::Changed
                 }
             }
             TableInput::PutColumnBack => {
@@ -373,10 +374,12 @@ mod tests {
         let mut state = TableState::new(vec![column("a"), column("b"), column("c")]);
         state.apply(TableInput::MoveColumn { column: 0, to: 2 });
         assert_eq!(state.order, [1, 2, 0]);
-        assert_eq!(state.apply(TableInput::DropColumn(0)), TableOutcome::Changed);
+        let drop = |on_header| TableInput::DropColumn { column: 0, on_header };
+        assert_eq!(state.apply(drop(true)), TableOutcome::Changed);
+        assert_eq!(state.apply(drop(false)), TableOutcome::Changed);
         assert_eq!(state.sort, None);
         assert!(matches!(
-            state.apply(TableInput::DropColumn(0)),
+            state.apply(drop(true)),
             TableOutcome::Sorted { column: 0, .. }
         ));
         state.apply(TableInput::MoveColumn { column: 7, to: 0 });
