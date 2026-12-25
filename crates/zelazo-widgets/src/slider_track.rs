@@ -128,16 +128,37 @@ impl Steps {
 
     /// `count` steps from `value`; the end of the range is a step from the last one before it.
     fn stepped(self, value: f64, count: f64) -> f64 {
+        let from = self.whole_steps(value, if count > 0.0 { f64::floor } else { f64::ceil });
+        self.on_step(from + count).clamp(self.min, self.max.max(self.min))
+    }
+
+    /// How many steps `value` is from the start, `round`ed when it lies between two.
+    fn whole_steps(self, value: f64, round: fn(f64) -> f64) -> f64 {
         let place = (value - self.min) / self.step;
         let nearest = place.round();
-        let from = if (place - nearest).abs() < ON_STEP {
+        if (place - nearest).abs() < ON_STEP {
             nearest
-        } else if count > 0.0 {
-            place.floor()
         } else {
-            place.ceil()
-        };
-        self.on_step(from + count).clamp(self.min, self.max.max(self.min))
+            round(place)
+        }
+    }
+
+    /// The step at `value` or the first one after it.
+    pub fn at_least(self, value: f64) -> f64 {
+        self.beside(value, f64::ceil)
+    }
+
+    /// The step at `value` or the last one before it.
+    pub fn at_most(self, value: f64) -> f64 {
+        self.beside(value, f64::floor)
+    }
+
+    fn beside(self, value: f64, round: fn(f64) -> f64) -> f64 {
+        let end = self.max.max(self.min);
+        if self.step <= 0.0 || value >= end {
+            return value.clamp(self.min, end);
+        }
+        self.on_step(self.whole_steps(value, round)).clamp(self.min, end)
     }
 
     /// The value `count` steps from the start, without the error of the last digit that adding fractions brings
