@@ -47,6 +47,7 @@ mod pointer_move;
 mod popup_sight;
 mod pose;
 mod pose_sweep;
+mod press_around;
 mod press_focus;
 mod press_start;
 mod primary;
