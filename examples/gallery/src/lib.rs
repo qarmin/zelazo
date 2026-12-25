@@ -220,7 +220,9 @@ impl Gallery {
                         .days_around()
                         .build(Msg::Date),
                     color_picker(cx, "color", "Color", &self.color, Msg::Color),
-                    time_picker(cx, "time", "Time", self.time.time).build(Msg::Time),
+                    time_picker(cx, "time", "Time", self.time.time)
+                        .max_width(fit::width(cx, f32::INFINITY))
+                        .build(Msg::Time),
                     color_button(cx, "accent", "Accent color", &self.accent, Msg::Accent),
                 ],
             )
@@ -248,7 +250,7 @@ impl Gallery {
             };
             themed.on_press(Msg::Theme(theme))
         });
-        row(cx, "themes", Space::Sm, buttons)
+        row_wrap(cx, "themes", Space::Sm, buttons)
     }
 
     fn chart(cx: &ViewCx) -> Vec<Element<Msg>> {
@@ -305,6 +307,7 @@ fn sideways(cx: &ViewCx, page: Vec<Element<Msg>>) -> Vec<Element<Msg>> {
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
                 gap: cx.space(Space::Md),
+                align_items: Align::Start,
                 overflow_x: Overflow::ScrollHidden,
                 ..LayoutStyle::default()
             })

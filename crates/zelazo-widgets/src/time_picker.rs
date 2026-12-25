@@ -13,8 +13,9 @@ use crate::{
 };
 
 const HOURS: u8 = 24;
-const HOUR_COLUMNS: usize = 8;
-const MINUTE_COLUMNS: usize = 6;
+/// How many hours stand in a row, the most that there is room for, and how many minutes: numbers that leave no row short.
+const HOUR_COLUMNS: [usize; 5] = [8, 6, 4, 3, 2];
+const MINUTE_COLUMNS: [usize; 4] = [6, 4, 3, 2];
 const DEFAULT_MINUTE_STEP: u8 = 5;
 const MINUTES: u8 = 60;
 const CELL_WIDTH: f32 = 44.0;
@@ -72,6 +73,7 @@ pub struct TimePicker<'a> {
     name: String,
     time: Time,
     minute_step: u8,
+    max_width: f32,
     disabled: bool,
 }
 
@@ -82,6 +84,7 @@ pub fn time_picker(cx: &ViewCx, key: impl Into<String>, name: impl Into<String>,
         name: name.into(),
         time,
         minute_step: DEFAULT_MINUTE_STEP,
+        max_width: f32::INFINITY,
         disabled: false,
     }
 }
@@ -93,6 +96,22 @@ impl TimePicker<'_> {
     pub fn minute_step(mut self, step: u8) -> Self {
         self.minute_step = step.clamp(1, MINUTES / 2);
         self
+    }
+
+    /// The most it may be wide, as on a phone: the hours and the minutes stand in more rows then. Without it a row holds
+    /// eight hours, which takes close to 400 units.
+    #[must_use]
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.max_width = width;
+        self
+    }
+
+    /// The first of `columns` that fits, or the last.
+    fn columns(&self, columns: &[usize]) -> usize {
+        let gap = self.cx.space(Space::Xs);
+        let room = self.max_width - 2.0 * self.cx.space(Space::Sm);
+        let fits = |count: &&usize| **count as f32 * (CELL_WIDTH + gap) - gap <= room;
+        columns.iter().find(fits).or(columns.last()).map_or(1, |count| *count)
     }
 
     #[must_use]
@@ -112,12 +131,19 @@ impl TimePicker<'_> {
             minutes.push(self.time.minute);
             minutes.sort_unstable();
         }
-        let hour_board = self.board("hour", &hours, self.time.hour, HOUR_COLUMNS, &on_input, TimeInput::Hour);
+        let hour_board = self.board(
+            "hour",
+            &hours,
+            self.time.hour,
+            self.columns(&HOUR_COLUMNS),
+            &on_input,
+            TimeInput::Hour,
+        );
         let minute_board = self.board(
             "minute",
             &minutes,
             self.time.minute,
-            MINUTE_COLUMNS,
+            self.columns(&MINUTE_COLUMNS),
             &on_input,
             TimeInput::Minute,
         );
@@ -197,6 +223,20 @@ mod tests {
         assert_eq!(Time::new(24, 0), None);
         assert_eq!(Time::new(7, 60), None);
         assert_eq!(Time::new(7, 5).map(|time| time.to_string()), Some("07:05".to_owned()));
+    }
+
+    #[test]
+    fn a_row_holds_what_fits_the_width_given() {
+        let cx = ViewCx::default();
+        let columns = |width| {
+            let picker = time_picker(&cx, "time", "Time", Time::default()).max_width(width);
+            (picker.columns(&HOUR_COLUMNS), picker.columns(&MINUTE_COLUMNS))
+        };
+        let gap = cx.space(Space::Xs);
+        let board = |count: f32| count * CELL_WIDTH + (count - 1.0) * gap + 2.0 * cx.space(Space::Sm);
+        assert_eq!(columns(f32::INFINITY), (8, 6));
+        assert_eq!((columns(board(8.0)), columns(board(8.0) - 1.0)), ((8, 6), (6, 6)));
+        assert_eq!((columns(board(6.0) - 1.0), columns(10.0)), ((4, 4), (2, 2)));
     }
 
     #[test]

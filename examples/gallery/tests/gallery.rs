@@ -25,6 +25,24 @@ fn every_page_is_clean_in_every_built_in_theme() {
 }
 
 #[test]
+fn every_page_fits_the_window_of_a_phone_or_scrolls_sideways() {
+    let mut told = Vec::new();
+    for width in [360, 420] {
+        for (page, title) in PAGES.iter().enumerate() {
+            let mut h = Harness::new(still()).size(width, 700).drag_scrolls(true);
+            h.send(Msg::Page(page));
+            let tree = h.tree().unwrap();
+            told.extend(
+                tree.diagnostics
+                    .iter()
+                    .map(|told| format!("{title} {width}: {}", told.message)),
+            );
+        }
+    }
+    assert!(told.is_empty(), "{told:#?}");
+}
+
+#[test]
 fn tabs_switch_pages_and_the_slider_drives_the_progress_bar() {
     let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
     let volume = h.rect("volume").unwrap();

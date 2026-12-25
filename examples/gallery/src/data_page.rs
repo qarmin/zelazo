@@ -2,9 +2,9 @@
 
 use zelazo_app::{ClipboardData, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, NodeKey, Size};
-use zelazo_widgets::{button, checkbox, column, flatten_tree, row, table, tree_view};
+use zelazo_widgets::{button, checkbox, column, flatten_tree, row_wrap, table, tree_view};
 
-use crate::{Gallery, Msg};
+use crate::{Gallery, Msg, fit};
 
 pub struct Folder {
     pub id: String,
@@ -90,7 +90,7 @@ impl Gallery {
             Space::Sm,
             [
                 planets,
-                row(cx, "planets-columns", Space::Md, shown),
+                row_wrap(cx, "planets-columns", Space::Md, shown),
                 button(cx, "planets-copy", "Copy the planet")
                     .secondary()
                     .disabled(self.table.selected.is_none())
@@ -109,7 +109,11 @@ impl Gallery {
                     ..LayoutStyle::default()
                 })
                 .child(Element::container("folders-box").layout(fixed(220.0)).child(tree))
-                .child(Element::container("planets-box").layout(fixed(320.0)).child(planets)),
+                .child(
+                    Element::container("planets-box")
+                        .layout(fixed(fit::width(cx, 320.0)))
+                        .child(planets),
+                ),
         ]
     }
 }

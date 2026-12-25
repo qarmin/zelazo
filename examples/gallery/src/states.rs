@@ -323,6 +323,7 @@ pub fn disabled_pickers(cx: &ViewCx) -> Vec<Element<Msg>> {
         .layout(LayoutStyle {
             gap: cx.space(Space::Lg),
             align_items: Align::Start,
+            wrap: true,
             ..LayoutStyle::default()
         }),
     ]
