@@ -124,7 +124,7 @@ impl CodeEditor<'_> {
             children.push(
                 Element::new(format!("{}-caret", self.key), Role::Caret)
                     .layout(absolute(
-                        self.text_left() + x,
+                        self.text_left() + self.caret_in_sight(x),
                         self.row_top(row),
                         CARET_WIDTH,
                         Some(self.row_height()),
