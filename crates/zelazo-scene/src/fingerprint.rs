@@ -116,9 +116,12 @@ impl Fingerprint {
             .float(f32::from(typography.weight))
             .float(typography.line_height)
             .float(typography.letter_spacing);
-        // Only an italic adds a byte, so the hashes of upright text stay what they were.
+        // Only an italic and advances on whole pixels add to it, so the hashes of other text stay what they were.
         if typography.italic {
             self.tag(1);
+        }
+        if let Some(step) = typography.advances.step() {
+            self.tag(2).float(step);
         }
         self
     }
@@ -126,6 +129,8 @@ impl Fingerprint {
 
 #[cfg(test)]
 mod tests {
+    use zelazo_theme::TextAdvances;
+
     use super::*;
 
     #[test]
@@ -168,7 +173,7 @@ mod tests {
             line_height: 20.0,
             letter_spacing: 0.0,
             italic: false,
-            advances: zelazo_theme::TextAdvances::Fractional,
+            advances: TextAdvances::Fractional,
         };
         let hash = |typography: &Typography| Fingerprint::new().typography(typography).finish();
         let changed = [
@@ -194,6 +199,14 @@ mod tests {
             },
             Typography {
                 italic: true,
+                ..base.clone()
+            },
+            Typography {
+                advances: TextAdvances::Pixel,
+                ..base.clone()
+            },
+            Typography {
+                advances: TextAdvances::Pixel.scaled(1.25),
                 ..base.clone()
             },
         ];
