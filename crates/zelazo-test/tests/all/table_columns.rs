@@ -101,3 +101,23 @@ fn a_hidden_column_has_no_nodes_and_the_next_takes_its_place() {
     assert_eq!(h.app().0.sort.map(|(column, _)| column), Some(2));
     h.assert_clean();
 }
+
+/// How far the head of a column is from the cells under it.
+fn head_off_cells(h: &mut Harness<Files>, column: &str) -> f32 {
+    let (head, _) = place(h, &format!("files-head-{column}"));
+    let (cell, _) = place(h, &format!("files-cell-0-{column}"));
+    (head - cell).abs()
+}
+
+#[test]
+fn the_header_stays_over_its_cells_when_the_table_can_scroll_less_than_it_was() {
+    let mut h = harness().size(220, 260);
+    h.scroll("files-body", 500.0, 0.0).unwrap();
+    h.advance(1000);
+    assert!(head_off_cells(&mut h, "kind") < 1.0, "scrolled to the end");
+    h.send(Msg::Hide(1));
+    assert!(head_off_cells(&mut h, "kind") < 1.0, "a column went");
+    h.resize(300, 260);
+    assert!(head_off_cells(&mut h, "kind") < 1.0, "the window grew");
+    h.assert_clean();
+}

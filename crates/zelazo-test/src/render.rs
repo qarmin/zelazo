@@ -17,8 +17,8 @@ use crate::{
     memory::{is_caret, nodes_of, stale_layout, update_nodes, validate, validation_marks},
     popup_sight::is_anchored,
     reveal::{
-        END_ROUNDS, PLACE_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts, kept_ends, next_step,
-        waiting_ranges,
+        CLAMP_ROUNDS, END_ROUNDS, PLACE_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts,
+        kept_ends, next_step, past_the_end, waiting_ranges,
     },
     tree::{DamageKind, FrameStats, Kept, damage_kind},
     window_stats::{StageClock, Stages},
@@ -140,6 +140,7 @@ impl HarnessCore {
         let mut end_rounds = 0;
         let mut start_rounds = 0;
         let mut place_rounds = 0;
+        let mut clamp_rounds = 0;
         let (layout, sources, viewports) = loop {
             let scroll = self.runtime.ui().scroll.iter();
             let scroll = scroll
@@ -229,6 +230,18 @@ impl HarnessCore {
                 revealed.extend(steps);
                 continue;
             }
+            // A view placed something by an offset its node cannot have any more, as the header of a table over its rows.
+            let mut past = past_the_end(&layout, self.runtime.ui());
+            past.retain(|(key, _)| self.runtime.view_reads_scroll_of(key));
+            if clamp_rounds < CLAMP_ROUNDS && !past.is_empty() {
+                clamp_rounds += 1;
+                drop((layout, laid.sources));
+                for (key, offset) in &past {
+                    self.runtime.ui_mut().settle_scroll(key, *offset);
+                }
+                self.rebuild_if_read(past.iter().map(|(key, _)| key));
+                continue;
+            }
             let reads_pan = self.runtime.view_reads_keyboard_pan();
             let pan = if reads_pan {
                 keyboard_pan(&layout, self.runtime.ui(), viewport.height)
@@ -307,7 +320,9 @@ impl HarnessCore {
             let ranges = waiting_ranges(&layout, self.runtime.ui());
             self.runtime.ui_mut().settle_places(&ranges);
         }
-        self.clamp_scroll_offsets(&layout);
+        for (key, offset) in past_the_end(&layout, self.runtime.ui()) {
+            self.runtime.ui_mut().settle_scroll(&key, offset);
+        }
         if let Some(fresh) = fresh {
             let same =
                 fresh.list == scene.list && fresh.diagnostics == scene.diagnostics && fresh.motions == scene.motions;
@@ -478,27 +493,5 @@ impl HarnessCore {
         }
         self.memory.seen = seen;
         Ok(())
-    }
-
-    /// Keeps every stored offset inside what its node can scroll now. Layout clamps when it draws, but an offset left
-    /// beyond the end (a "scroll to the end" request) would otherwise jump forward as soon as the content grows.
-    fn clamp_scroll_offsets(&mut self, layout: &Layout) {
-        let clamped: Vec<(zelazo_ir::NodeKey, zelazo_app::ScrollOffset)> = self
-            .runtime
-            .ui()
-            .scroll
-            .iter()
-            .filter_map(|(key, offset)| {
-                let max = layout.get(key)?.scroll_range();
-                let fitted = offset.within(zelazo_app::ScrollOffset {
-                    x: f64::from(max.width),
-                    y: f64::from(max.height),
-                });
-                (fitted != *offset).then(|| (key.clone(), fitted))
-            })
-            .collect();
-        for (key, offset) in clamped {
-            self.runtime.ui_mut().settle_scroll(&key, offset);
-        }
     }
 }

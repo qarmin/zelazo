@@ -20,6 +20,10 @@ pub(crate) const PLACE_ROUNDS: usize = 2;
 /// for a view that then builds other content.
 pub(crate) const START_ROUNDS: usize = 2;
 
+/// How many times one frame is laid out again for a view that reads an offset its node cannot scroll to any more: once
+/// for the end it has now, once more for a view that then builds shorter content.
+pub(crate) const CLAMP_ROUNDS: usize = 2;
+
 /// The part of a small box that the room of `RevealFocus::NearestWithRoom` takes at most.
 const MOST_ROOM: f32 = 1.0 / 3.0;
 
@@ -51,6 +55,21 @@ pub(crate) fn next_step(root: &Node, layout: &Layout, ui: &UiStore, revealed: u6
         .map_or(Reveal::Done(ui.focus_moves), |(key, offset)| {
             Reveal::Scroll(key, offset)
         })
+}
+
+/// The offsets beyond what their nodes can scroll now, and the ends they go back to. Layout clamps when it draws, but an
+/// offset left beyond the end (a "scroll to the end" request) would jump forward as soon as the content grows.
+pub(crate) fn past_the_end(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, ScrollOffset)> {
+    (ui.scroll.iter())
+        .filter_map(|(key, offset)| {
+            let max = layout.get(key)?.scroll_range();
+            let fitted = offset.within(ScrollOffset {
+                x: f64::from(max.width),
+                y: f64::from(max.height),
+            });
+            (fitted != *offset).then(|| (key.clone(), fitted))
+        })
+        .collect()
 }
 
 /// Where the nodes around those the view asked to show (`UiStore::reveals`) scroll to; one that is not laid out, or
