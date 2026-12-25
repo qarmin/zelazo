@@ -136,6 +136,7 @@ mod pointer_move;
 mod pointer_over;
 mod pointer_up;
 mod polyline;
+mod popup_anchor_gone;
 mod popup_edges;
 mod popup_motion;
 mod poses;

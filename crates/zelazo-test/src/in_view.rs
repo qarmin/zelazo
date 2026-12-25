@@ -14,7 +14,7 @@ use crate::{
 const IN_VIEW_ROUNDS: usize = 8;
 
 impl HarnessCore {
-    /// Makes the frame, tells the nodes that came into view in it or went out of it, and makes it again for what the
+    /// Makes the frame, tells the nodes that came into view in it or went out of it and closes the popups that went out of sight with their anchor, and makes it again for what the
     /// updates changed. Still `dirty` afterwards when that did not come to rest.
     pub(crate) fn render_and_tell(&mut self) -> Result<(), HarnessError> {
         for _ in 0..IN_VIEW_ROUNDS {
@@ -31,8 +31,10 @@ impl HarnessCore {
             let told = self.runtime.tell_in_view(seen);
             self.dirty.add_if(told, Reason::Message);
             self.memory.telling_seen = true;
+            let closed = self.close_unseen_popups();
             let typed = self.type_what_was_asked();
             self.memory.telling_seen = false;
+            closed?;
             typed?;
             if !self.dirty.any() && self.memory.seen.is_empty() {
                 break;

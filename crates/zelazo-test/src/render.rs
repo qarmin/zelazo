@@ -15,6 +15,7 @@ use crate::{
     in_view::{listens_for_view, seen_nodes},
     keyboard_pan::{PAN_ROUNDS, keyboard_pan},
     memory::{is_caret, nodes_of, stale_layout, update_nodes, validate, validation_marks},
+    popup_sight::is_anchored,
     reveal::{
         END_ROUNDS, PLACE_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts, kept_ends, next_step,
         waiting_ranges,
@@ -271,14 +272,17 @@ impl HarnessCore {
         let listening = &mut self.memory.listening_for_view;
         update_nodes(listening, &sources, marks, listens_for_view);
         let seen = seen_nodes(listening, &sources, &layout);
+        update_nodes(&mut self.memory.anchored, &sources, marks, is_anchored);
+        self.memory.popups.note(&self.memory.anchored, &sources, &layout);
         let validated = validation_marks(&self.memory.unpainted, &layout);
         let mut validation = validate(&mut self.memory.valid, &sources, &layout, validated, checked);
         let stale = || {
             self.memory.carets != nodes_of(&sources, is_caret)
                 || self.memory.listening_for_view != nodes_of(&sources, listens_for_view)
+                || self.memory.anchored != nodes_of(&sources, is_anchored)
         };
         if checked && stale() {
-            let message = "the carets or the nodes told of coming into view kept from the last frame are not those of \
+            let message = "the carets, the nodes told of coming into view or the anchored ones kept from the last frame are not those of \
                            the tree";
             validation.push(Diagnostic::new(Code::StaleMemory, message).hint("report the view that triggers it"));
         }

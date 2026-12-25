@@ -24,6 +24,9 @@ pub(crate) struct FrameMemory {
     pub listening_for_view: Vec<(usize, NodeKey)>,
     /// Which of them were in view in the last frame, until they are told.
     pub seen: Vec<(NodeKey, bool)>,
+    /// The nodes that float against an anchor, kept the same way, and which of them show.
+    pub anchored: Vec<(usize, NodeKey)>,
+    pub popups: crate::popup_sight::PopupSight,
     /// They are being told now: a frame made meanwhile tells nobody.
     pub telling_seen: bool,
     /// An update that heard of a scroll the last frame made may have changed the view that frame shows.

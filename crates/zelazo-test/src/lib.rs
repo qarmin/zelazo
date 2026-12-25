@@ -44,6 +44,7 @@ mod pinch;
 mod pointed_item;
 mod pointer;
 mod pointer_move;
+mod popup_sight;
 mod pose;
 mod pose_sweep;
 mod press_focus;

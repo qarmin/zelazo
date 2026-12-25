@@ -25,7 +25,8 @@ impl<Msg> Element<Msg> {
     }
 
     /// `msg` when the pointer button goes down anywhere outside this node and its children (empty space included),
-    /// before that press does anything else: how a popup closes.
+    /// before that press does anything else: how a popup closes. Also when a popup in this node ([`Element::anchored`]), or
+    /// this node itself, went out of sight because its anchor was scrolled away.
     #[must_use]
     pub fn on_press_outside(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::PressOutside)
