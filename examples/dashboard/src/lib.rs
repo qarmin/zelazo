@@ -11,7 +11,7 @@ use std::{collections::VecDeque, time::Duration};
 
 pub use cli::{run, still, usage};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::{Edges, FlexDirection, LayoutStyle, Track, tokens::color};
+use zelazo_ir::{Edges, FlexDirection, LayoutStyle, Overflow, RevealFocus, Track, tokens::color};
 pub use zelazo_shell::cli::CliError;
 use zelazo_widgets::{Series, caption, card, checkbox, grid, heading, line_chart, muted, progress_bar, title};
 
@@ -22,6 +22,8 @@ pub const TICK: Duration = Duration::from_millis(500);
 pub const HISTORY: usize = 240;
 pub const CHART_WIDTH: f32 = 760.0;
 pub const CHART_HEIGHT: f32 = 260.0;
+/// In a narrower window the page scrolls sideways instead.
+const MIN_CHART_WIDTH: f32 = 200.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
@@ -93,6 +95,17 @@ fn stat<Msg>(cx: &ViewCx, key: &str, label: &str, value: String, share: Option<f
     card(cx, key, parts)
 }
 
+/// What the window leaves between the padding of the page and of the card.
+fn chart_width(cx: &ViewCx) -> f32 {
+    let (window, _) = cx.window_size();
+    let room = window - 2.0 * (cx.space(Space::Lg) + cx.space(Space::Md));
+    if window > 0.0 {
+        room.clamp(MIN_CHART_WIDTH, CHART_WIDTH)
+    } else {
+        CHART_WIDTH
+    }
+}
+
 impl App for Dashboard {
     type Msg = Msg;
 
@@ -148,7 +161,7 @@ impl App for Dashboard {
                 Series::new("CPU %", color::ACCENT, self.series(|s| s.cpu)).area(),
                 Series::new("Memory %", color::WARNING, self.series(|s| s.memory)),
             ],
-            CHART_WIDTH,
+            chart_width(cx),
             CHART_HEIGHT,
         );
         Element::container("page")
@@ -156,8 +169,11 @@ impl App for Dashboard {
                 direction: FlexDirection::Column,
                 gap: cx.space(Space::Md),
                 padding: Edges::all(cx.space(Space::Lg)),
+                overflow_x: Overflow::Scroll,
+                overflow_y: Overflow::Scroll,
                 ..LayoutStyle::default()
             })
+            .reveals_focus(RevealFocus::Nearest)
             .with_children([
                 heading("title", "Dashboard"),
                 cards,

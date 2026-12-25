@@ -96,3 +96,11 @@ fn the_command_line_writes_a_picture() {
     std::fs::remove_dir_all(&dir).unwrap();
     run(["--bogus".to_owned()]).unwrap_err();
 }
+
+#[test]
+fn the_controls_wrap_in_a_narrow_window() {
+    let mut h = Harness::new(still(50)).size(360, 600);
+    h.assert_clean();
+    let counts = h.rect("counts").unwrap();
+    assert!(counts.x + counts.width <= 360.0, "{counts:?}");
+}

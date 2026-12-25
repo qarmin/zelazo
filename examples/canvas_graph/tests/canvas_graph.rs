@@ -34,6 +34,24 @@ fn dragging_a_card_moves_it_and_its_edges_follow() {
 }
 
 #[test]
+fn a_small_window_scrolls_to_every_card() {
+    let mut h = Harness::new(Editor::new(Graph::sample())).size(300, 320);
+    h.assert_clean();
+    let last = h.app().graph.nodes.last().unwrap().id;
+    h.scroll("board", 2_000.0, 2_000.0).unwrap();
+    let (card, board) = (
+        h.rect(format!("node-{last}").as_str()).unwrap(),
+        h.rect("board").unwrap(),
+    );
+    assert!(
+        card.x + card.width > board.x && card.x < board.x + board.width,
+        "{card:?} is out of {board:?}"
+    );
+    h.click("canvas").unwrap();
+    h.assert_clean();
+}
+
+#[test]
 fn a_port_then_a_node_makes_an_edge_and_delete_removes_a_node_with_its_edges() {
     let mut h = harness();
     let port = h.rect("node-3-out").unwrap();

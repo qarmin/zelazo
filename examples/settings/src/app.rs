@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, Edges, LayoutStyle, Size, Style, tokens::color};
+use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size, Style, tokens::color};
 use zelazo_widgets::{
     ElementExt, button, caption, card, checkbox, column, dialog, error_text, heading, muted, progress_bar, row,
     select_list, separator, spacer, switch, text_input,
@@ -60,6 +60,10 @@ pub struct Settings {
     /// One of `tr::LOCALES`.
     pub locale: String,
 }
+
+const SIDEBAR_WIDTH: f32 = 180.0;
+/// The narrowest window with room for the fields beside the sidebar.
+const SIDE_BY_SIDE: f32 = 480.0;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -150,17 +154,22 @@ impl App for Settings {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let layout = LayoutStyle {
+        let mut layout = LayoutStyle {
             gap: cx.space(Space::Lg),
             padding: Edges::all(cx.space(Space::Lg)),
             ..LayoutStyle::default()
         };
+        if is_narrow(cx) {
+            layout.direction = FlexDirection::Column;
+            layout.overflow_y = Overflow::Scroll;
+        }
         let mut root = Element::container("root")
             .layout(layout)
             .style(Style {
                 fill: Some(color::BACKGROUND.into()),
                 ..Style::default()
             })
+            .reveals_focus(RevealFocus::Nearest)
             .child(self.sidebar(cx))
             .child(self.content(cx));
         if self.dialog_open {
@@ -168,6 +177,12 @@ impl App for Settings {
         }
         root
     }
+}
+
+/// Whether the sidebar stands over the page instead of beside it.
+fn is_narrow(cx: &ViewCx) -> bool {
+    let (window, _) = cx.window_size();
+    window > 0.0 && window < SIDE_BY_SIDE
 }
 
 /// Changes the layout of an element after a widget built it.
@@ -201,7 +216,11 @@ impl Settings {
         );
         adjust(sidebar, |layout| {
             layout.size = Size {
-                width: Dimension::Px(180.0),
+                width: if is_narrow(cx) {
+                    Dimension::Auto
+                } else {
+                    Dimension::Px(SIDEBAR_WIDTH)
+                },
                 height: Dimension::Auto,
             };
             layout.shrink = 0.0;
@@ -217,7 +236,13 @@ impl Settings {
         adjust(card(cx, "content", [page]), |layout| {
             layout.grow = 1.0;
             layout.min_size.width = Dimension::Px(0.0);
+            if is_narrow(cx) {
+                layout.shrink = 0.0;
+            } else {
+                layout.overflow_y = Overflow::Scroll;
+            }
         })
+        .reveals_focus(RevealFocus::Nearest)
     }
 
     fn profile(&self, cx: &ViewCx) -> Element<Msg> {

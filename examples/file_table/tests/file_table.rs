@@ -206,3 +206,12 @@ fn several_files_stay_selected_when_the_table_is_sorted_again() {
     }
     h.assert_clean();
 }
+
+#[test]
+fn a_low_window_scrolls_the_page_to_its_end() {
+    let mut h = Harness::new(loaded(Source::Synthetic(1_000))).size(360, 300);
+    h.assert_clean();
+    h.scroll_at(100.0, 20.0, 0.0, 1_000.0).unwrap();
+    let status = h.rect("status").unwrap();
+    assert!(status.y + status.height <= 300.0, "{status:?}");
+}

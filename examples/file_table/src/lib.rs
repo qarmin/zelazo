@@ -9,7 +9,7 @@ use std::{fmt::Write as _, path::PathBuf, sync::Arc};
 
 pub use cli::{USAGE, loaded, run};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size};
+use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size};
 pub use zelazo_shell::cli::CliError;
 use zelazo_widgets::{
     SortOrder, TableColumn, TableInput, TableOutcome, TableState, TreeInput, TreeOutcome, TreeRow, TreeState, button,
@@ -335,8 +335,10 @@ impl App for FileTable {
                 direction: FlexDirection::Column,
                 gap: cx.space(Space::Md),
                 padding: Edges::all(cx.space(Space::Lg)),
+                overflow_y: Overflow::Scroll,
                 ..LayoutStyle::default()
             })
+            .reveals_focus(RevealFocus::Nearest)
             .with_children([
                 heading("title", "Files"),
                 toolbar,

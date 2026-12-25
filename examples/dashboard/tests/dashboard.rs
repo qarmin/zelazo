@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use zelazo_example_dashboard::{Dashboard, HISTORY, Msg, metrics::Sampler, run, still};
 use zelazo_ir::Primitive;
-use zelazo_test::Harness;
+use zelazo_test::{Harness, Key, Modifiers};
 
 fn points(h: &Harness<Dashboard>, key: &str) -> usize {
     match h.runtime().node().find(&key.into()).map(|node| &node.kind) {
@@ -20,6 +20,23 @@ fn two_minutes_of_readings_show_as_cards_and_chart_lines() {
     assert!(h.text("cpu-value").unwrap().ends_with(" %"));
     let first_x = h.text("history-tick-x-0-label");
     assert_eq!(first_x.as_deref(), Some("-120"), "the chart spans two minutes back");
+}
+
+#[test]
+fn a_small_window_shows_the_whole_chart_and_scrolls_to_the_rest() {
+    let mut h = Harness::new(still()).size(360, 300);
+    h.assert_clean();
+    let chart = h.rect("history").unwrap();
+    assert!(chart.x >= 0.0 && chart.x + chart.width <= 360.0, "{chart:?}");
+    h.press_key(Key::Tab, Modifiers::NONE).unwrap();
+    let pause = h.rect("pause").unwrap();
+    assert!(
+        pause.y >= 0.0 && pause.y + pause.height <= 300.0,
+        "{pause:?} is in sight with the focus"
+    );
+    h.click("pause").unwrap();
+    assert!(h.app().paused);
+    h.assert_clean();
 }
 
 #[test]

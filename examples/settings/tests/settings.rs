@@ -371,3 +371,23 @@ fn a_very_long_value_scrolls_in_its_field_and_does_not_widen_the_page() {
     h.type_text("email", &"w".repeat(200)).unwrap();
     h.assert_clean();
 }
+
+#[test]
+fn every_page_fits_a_phone_and_scrolls_in_a_low_window() {
+    for (page, state, last) in [
+        ("profile", "empty", "save"),
+        ("appearance", "default", "compact"),
+        ("about", "default", "about-license"),
+    ] {
+        for (width, height, scrolls) in [(360, 300, "root"), (720, 160, "content")] {
+            let mut h = harness(page, state).size(width, height);
+            h.assert_clean();
+            h.scroll(scrolls, 0.0, 1_000.0).unwrap();
+            let last = h.rect(last).unwrap();
+            assert!(
+                last.y >= 0.0 && last.y + last.height <= height as f32,
+                "{page} {width}x{height}: {last:?}"
+            );
+        }
+    }
+}

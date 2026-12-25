@@ -10,12 +10,12 @@ use std::{fmt::Write as _, time::Duration};
 pub use cli::{USAGE, run, still};
 use zelazo_app::{App, Element, Space, Task, ViewCx, WindowSpec};
 use zelazo_ir::{
-    Edges, FlexDirection, LayoutStyle, Style, Token, WindowId,
+    Edges, FlexDirection, LayoutStyle, Style, TextOverflow, Token, WindowId,
     tokens::{color, typography},
 };
 pub use zelazo_shell::cli::CliError;
 use zelazo_widgets::{
-    ElementExt, button, checkbox, column, heading, input_group, muted, row, text_input, virtual_list,
+    ElementExt, button, checkbox, column, heading, input_group, muted, row_wrap, text_input, virtual_list,
 };
 
 use crate::feed::{Feed, Level, Line};
@@ -195,11 +195,14 @@ impl App for LogViewer {
                     padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
                     ..LayoutStyle::default()
                 })
-                .style(Style {
-                    typography: Some(Token::new(typography::MONO)),
-                    foreground: level_color(level),
-                    ..Style::default()
-                })
+                .style(
+                    Style {
+                        typography: Some(Token::new(typography::MONO)),
+                        foreground: level_color(level),
+                        ..Style::default()
+                    }
+                    .text_overflow(TextOverflow::Ellipsis),
+                )
         });
         Element::container("page")
             .layout(LayoutStyle {
@@ -210,7 +213,7 @@ impl App for LogViewer {
             })
             .with_children([
                 heading("title", "Log"),
-                row(cx, "controls", Space::Md, controls),
+                row_wrap(cx, "controls", Space::Md, controls),
                 log,
                 muted("status", status),
             ])
@@ -239,10 +242,13 @@ impl App for LogViewer {
                     format!("count-{}", level.name().to_lowercase()),
                     format!("{}: {count}", level.name()),
                 )
-                .style(Style {
-                    foreground: level_color(level),
-                    ..Style::default()
-                })
+                .style(
+                    Style {
+                        foreground: level_color(level),
+                        ..Style::default()
+                    }
+                    .text_overflow(TextOverflow::Ellipsis),
+                )
             })
             .collect();
         children.push(button(cx, "close-counts", "Close").on_press(Msg::ShowCounts(false)));
