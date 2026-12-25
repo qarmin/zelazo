@@ -5,7 +5,7 @@ use std::{
     fmt::Write as _,
 };
 
-use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Overflow, Primitive, TextOverflow};
+use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Primitive, Size, TextOverflow};
 
 use crate::{
     engine::{Flat, RawBox},
@@ -16,7 +16,7 @@ use crate::{
 mod reach;
 mod start;
 
-use reach::furthest_out;
+use reach::{Open, furthest_out};
 pub(crate) use reach::{Reach, follow_all};
 pub(crate) use start::report_starts;
 
@@ -79,9 +79,12 @@ fn report_overflow(
     found: &mut Vec<Diagnostic>,
 ) {
     // A popup child (a higher layer) is meant to stand out of its parent, the way it escapes the parent's clip.
-    let horizontal = node.max_scroll.width > TOLERANCE && source.layout.overflow_x == Overflow::Visible;
-    let vertical = node.max_scroll.height > TOLERANCE && source.layout.overflow_y == Overflow::Visible;
-    if !horizontal && !vertical {
+    let open = Open::of(source);
+    let out = Size {
+        width: if open.across { node.max_scroll.width } else { 0.0 },
+        height: if open.down { node.max_scroll.height } else { 0.0 },
+    };
+    if out.width <= TOLERANCE && out.height <= TOLERANCE {
         return;
     }
     if matches!(source.kind, Primitive::Polyline(_))
@@ -103,7 +106,7 @@ fn report_overflow(
     }
     let mut message = format!(
         "the content of a {}x{} box extends {:.0}px to the right and {:.0}px below it, and the box neither clips nor scrolls",
-        node.rect.width, node.rect.height, node.max_scroll.width, node.max_scroll.height
+        node.rect.width, node.rect.height, out.width, out.height
     );
     if let Some((child, reach)) = culprit {
         let _ = write!(
@@ -135,8 +138,8 @@ fn report_overflow(
         diagnostic
             .at(&node.path)
             .hint(hint)
-            .with("overflow_x", DataValue::Float(f64::from(node.max_scroll.width)))
-            .with("overflow_y", DataValue::Float(f64::from(node.max_scroll.height))),
+            .with("overflow_x", DataValue::Float(f64::from(out.width)))
+            .with("overflow_y", DataValue::Float(f64::from(out.height))),
     );
 }
 
