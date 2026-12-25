@@ -112,3 +112,15 @@ fn a_picker_taller_than_the_window_is_cut_to_the_room_and_scrolls() {
     h.scroll("c-picker", 0.0, 60.0).unwrap();
     assert_eq!(h.runtime().ui().scroll.get(&"c-picker".into()).unwrap().y, 60.0);
 }
+
+#[test]
+fn a_press_on_what_hears_nothing_in_the_picker_leaves_it_open() {
+    let mut h = form((420, 640));
+    h.click("c-button").unwrap();
+    let (picker, label) = (h.rect("c-picker").unwrap(), h.rect("c-picker-channel-0-label").unwrap());
+    for (x, y) in [(picker.x + 3.0, picker.y + 3.0), (label.x + 4.0, label.y + 4.0)] {
+        h.click(Selector::Point(x, y)).unwrap();
+        assert!(h.app().color.open, "at {x}, {y}");
+    }
+    h.assert_clean();
+}

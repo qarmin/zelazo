@@ -44,6 +44,7 @@ impl App for Form {
                         label("city-label", "City"),
                         combo_box(cx, "city", "City", &self.options, &self.city)
                             .width_chars(12)
+                            .no_matches("No such city")
                             .build(Msg::City),
                     ],
                 ),
@@ -107,7 +108,7 @@ fn typing_filters_the_arrows_mark_and_enter_takes_the_option_with_the_caret_afte
     );
     typed(&mut h, "!");
     assert_eq!(h.app().city.text(), "Poznań!", "typing goes on after it");
-    assert!(h.rect("city-list").is_err(), "nothing matches that");
+    assert!(h.rect("city-option-1").is_err(), "nothing matches that");
     h.assert_clean();
 }
 
@@ -201,7 +202,7 @@ fn a_list_of_ten_thousand_builds_the_rows_in_view_and_follows_the_marked_one() {
     h.key(Key::Down).unwrap();
     inside(&mut h, "city-option-9992");
     typed(&mut h, "0");
-    assert!(h.rect("city-list").is_err(), "Item 99910 is not there");
+    assert!(h.rect("city-no-matches").is_ok(), "Item 99910 is not there");
     h.key(Key::Backspace).unwrap();
     h.key(Key::Backspace).unwrap();
     inside(&mut h, "city-option-999");
@@ -306,5 +307,17 @@ fn an_option_typed_in_full_is_taken_before_a_longer_one_that_begins_the_same() {
         typed(&mut h, "Apple");
         h.key(leave).unwrap();
         assert_eq!(h.app().city.text(), "Apple", "{leave:?}");
+    }
+}
+
+#[test]
+fn a_press_on_the_line_that_says_nothing_matches_changes_nothing() {
+    for part in ["city-no-matches", "city-no-matches-text"] {
+        let mut h = form(ComboOptions::new(CITIES));
+        h.focus("city").unwrap();
+        typed(&mut h, "xyz");
+        let row = h.rect(part).unwrap();
+        h.click(Selector::Point(row.x + 5.0, row.y + 5.0)).unwrap();
+        assert_eq!((focus(&h), h.app().city.is_open()), (Some("city"), true), "{part}");
     }
 }

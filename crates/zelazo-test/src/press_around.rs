@@ -2,12 +2,29 @@
 
 use zelazo_app::EventData;
 use zelazo_ir::{EventKind, Focusing, Node, NodeKey};
+use zelazo_layout::Point;
 
 use crate::{HarnessError, harness::HarnessCore};
 
 impl HarnessCore {
-    /// Tells every node that listens for presses outside it and does not hold `target`.
-    pub(crate) fn press_outside(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
+    /// The topmost node a press at `point` lands on: `target`, which hears it, or what lies in that; without a target the
+    /// blank part of a popup or of the page.
+    pub(crate) fn landed(&self, target: Option<&NodeKey>, point: Option<Point>) -> Option<NodeKey> {
+        let top = || self.hit_layout()?.hit_test(point?).map(|top| top.key.clone());
+        match (target, top()) {
+            (Some(target), Some(top)) if self.runtime.node().find(target)?.find(&top).is_some() => Some(top),
+            (Some(target), _) => Some(target.clone()),
+            (None, top) => top,
+        }
+    }
+
+    /// Tells every node that listens for presses outside it and does not hold `landed`, where a press that `target` hears
+    /// landed.
+    pub(crate) fn press_outside(
+        &mut self,
+        target: Option<&NodeKey>,
+        landed: Option<&NodeKey>,
+    ) -> Result<(), HarnessError> {
         let mut outside = Vec::new();
         let root = self.runtime.node();
         // A key of an on-screen keyboard types into the focused field: for the popup that holds the field it is
@@ -16,11 +33,11 @@ impl HarnessCore {
             .and_then(|key| root.find(key))
             .filter(|pressed| pressed.focusing == Focusing::Kept)
             .and(self.runtime.ui().focus.as_ref());
-        let owners = target.map_or_else(Vec::new, |key| owners_of(root, key));
+        let owners = landed.map_or_else(Vec::new, |key| owners_of(root, key));
         root.visit_indexed(|node, _| {
             let holds = |key: &NodeKey| node.find(key).is_some();
             if node.listens.contains(EventKind::PressOutside)
-                && !target.is_some_and(holds)
+                && !landed.is_some_and(holds)
                 && !typed_into.is_some_and(holds)
                 && !owners.iter().any(holds)
             {
@@ -30,15 +47,15 @@ impl HarnessCore {
         self.tell_those_left(outside, &EventData::PressOutside)
     }
 
-    /// Tells every node that listens for presses inside it and holds `target`, or the owner of a layer that does.
-    pub(crate) fn press_inside(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
-        let Some(target) = target else {
+    /// Tells every node that listens for presses inside it and holds `landed`, or the owner of a layer that does.
+    pub(crate) fn press_inside(&mut self, landed: Option<&NodeKey>) -> Result<(), HarnessError> {
+        let Some(landed) = landed else {
             return Ok(());
         };
         let root = self.runtime.node();
-        let owners = owners_of(root, target);
+        let owners = owners_of(root, landed);
         let mut inside: Vec<NodeKey> = Vec::new();
-        for held in std::iter::once(target).chain(&owners) {
+        for held in std::iter::once(landed).chain(&owners) {
             for node in root.lineage(held) {
                 if node.listens.contains(EventKind::PressInside) && !inside.contains(&node.key) {
                     inside.push(node.key.clone());

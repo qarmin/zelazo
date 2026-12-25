@@ -234,10 +234,11 @@ impl HarnessCore {
         self.close_hints(Reason::Pointer);
         self.commit_composition_on_press(aim.target.as_ref())?;
         let point = self.point_of(aim)?;
+        let landed = self.landed(aim.target.as_ref(), point);
         if !self.lands_on_keyboard(point)? {
-            self.press_outside(aim.target.as_ref())?;
+            self.press_outside(aim.target.as_ref(), landed.as_ref())?;
         }
-        self.press_inside(aim.target.as_ref())?;
+        self.press_inside(landed.as_ref())?;
         if let Some(point) = aim.point
             && self.grab_scroll_bar(point)?
         {
