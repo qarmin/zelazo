@@ -21,6 +21,8 @@ pub struct HeldRows {
     count: usize,
     /// The number, the name and the top of each built row, from the first on.
     built: Vec<(usize, String, f64)>,
+    /// What all rows were as high as, when they only change their heights together.
+    measure: Option<f32>,
 }
 
 /// What a build says of a list: its rows, and how far it scrolled the list to hold the ones in view.
@@ -35,7 +37,23 @@ impl HeldRows {
         top: impl Fn(usize) -> f64,
     ) -> Self {
         let built = built.map(|row| (row, id(row).to_string(), top(row))).collect();
-        Self { count, built }
+        Self {
+            count,
+            built,
+            measure: None,
+        }
+    }
+
+    /// These rows change their heights only all together, when `measure` changes: the height of each of them, or the size
+    /// of the user's text.
+    #[must_use]
+    pub fn measured_by(mut self, measure: f32) -> Self {
+        self.measure = Some(measure);
+        self
+    }
+
+    pub fn measure(&self) -> Option<f32> {
+        self.measure
     }
 
     /// How far a list of `count` rows now, scrolled to `offset`, has to scroll so that the first row that was in view
@@ -137,6 +155,23 @@ impl ViewCx {
         self.reads.fetch_add(1, Ordering::Relaxed);
         let mut asked = self.rows_asked.lock().unwrap_or_else(PoisonError::into_inner);
         asked.insert(self.key(key), (rows, by));
+    }
+
+    /// Where a list whose rows are all `row_height` high goes so that it goes on with the row it shows first, when they
+    /// had another height in its last build (the user's text got larger); `None` for one that stays where it is, as it
+    /// always does unless it `holds`. Ask in every build, and build for that offset.
+    pub fn hold_equal_rows(&self, key: &str, row_height: f32, holds: bool) -> Option<f64> {
+        let before = self.held_rows(key).and_then(HeldRows::measure);
+        let to = before
+            .filter(|before| holds && *before > 0.0 && before.to_bits() != row_height.to_bits())
+            .and_then(|before| {
+                let offset = self.scroll(key).y;
+                let to = (offset / f64::from(before) * f64::from(row_height)).round();
+                (to.is_finite() && offset > 0.0).then_some((offset, to))
+            });
+        let rows = HeldRows::default().measured_by(row_height);
+        self.hold_rows(key, rows, to.map_or(0.0, |(offset, to)| to - offset));
+        to.map(|(_, to)| to)
     }
 
     pub(crate) fn take_rows_asked(&self) -> BTreeMap<NodeKey, Ask> {

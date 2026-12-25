@@ -141,7 +141,10 @@ impl<'a> TreeView<'a> {
             self.max_left = laid.width - 2.0 * BORDER_WIDTH - MARK - LABEL_ROOM;
         }
         let on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync> = Arc::new(on_input);
-        let scroll = self.cx.scroll(&self.key);
+        let mut scroll = self.cx.scroll(&self.key);
+        if let Some(y) = self.cx.hold_equal_rows(&self.key, self.row_height, true) {
+            scroll.y = y;
+        }
         let row = f64::from(self.row_height);
         let viewport = f64::from(self.viewport());
         // Only for a new request: rebuilt after the user's wheel, the rows follow the offset, not the selection.

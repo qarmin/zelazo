@@ -227,7 +227,8 @@ impl VirtualGrid {
     }
 
     /// Builds the grid; `cell(i)` makes the content of cell `i`.
-    pub fn build<Msg: 'static>(self, cell: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
+    pub fn build<Msg: 'static>(mut self, cell: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
+        self.list.keep_first_row();
         self.assemble(None, |_, holder| holder, cell)
     }
 
@@ -242,6 +243,7 @@ impl VirtualGrid {
         if let Some(cursor) = state.chosen.cursor() {
             self = self.scroll_to_item(state.reveal, cursor);
         }
+        self.list.keep_first_row();
         let places = ItemPlaces::Cells(self.cells());
         let many = Many::new(&self.cx, &self.key, state, places, self.list.view());
         let rubber_band = self.list.has_rubber_band();

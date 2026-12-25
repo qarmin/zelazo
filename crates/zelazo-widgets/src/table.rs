@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, Space, ViewCx};
+use zelazo_app::{Element, ScrollOffset, Space, ViewCx};
 use zelazo_behavior::{MultiSelection, ensure_visible, visible_rows};
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
@@ -273,6 +273,16 @@ impl<'a> Table<'a> {
         self.build_with(|_, index| vec![row(index)], on_input)
     }
 
+    /// Where the rows are built for: on with the row they began with after all of them got another height.
+    fn scroll(&self) -> ScrollOffset {
+        let body = body_key(&self.key);
+        let mut scroll = self.cx.scroll(body.as_str());
+        if let Some(y) = self.cx.hold_equal_rows(body.as_str(), self.rows.row, true) {
+            scroll.y = y;
+        }
+        scroll
+    }
+
     fn build_with<Msg: 'static>(
         self,
         cells: impl Fn(&Self, usize) -> Vec<Element<Msg>>,
@@ -281,7 +291,7 @@ impl<'a> Table<'a> {
         let on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync> = Arc::new(on_input);
         let body = body_key(&self.key);
         self.cx.scrolls_with_text(body.as_str());
-        let scroll = self.cx.scroll(body.as_str());
+        let scroll = self.scroll();
         let fitted = self.fitted(&cells, scroll.y);
         let header = self.header(scroll.x as f32, fitted, &on_input);
         let body = self.body(&cells, self.touched_row(scroll.y));
@@ -328,7 +338,7 @@ impl<'a> Table<'a> {
         touched: Option<(usize, Shown)>,
     ) -> Element<Msg> {
         let key = body_key(&self.key);
-        let scroll = self.cx.scroll(key.as_str());
+        let scroll = self.scroll();
         let row = f64::from(self.rows.row);
         let viewport = f64::from(self.rows_viewport());
         // Only for a new request: rebuilt after the user's wheel, the rows follow the offset, not the selection.

@@ -1,12 +1,14 @@
 use std::fmt::Display;
 
-use zelazo_app::{Element, HeldRows, ViewCx};
+use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::{ensure_visible, max_offset, visible_rows};
 use zelazo_ir::{
     BORDER_WIDTH, Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State,
     Style,
     tokens::{color, motion, radius},
 };
+
+mod hold;
 
 use crate::{
     fill::Height,
@@ -187,7 +189,8 @@ impl VirtualList {
     }
 
     /// Builds the list; `row(i)` makes the content of row `i`.
-    pub fn build<Msg: 'static>(self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
+    pub fn build<Msg: 'static>(mut self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
+        self.keep_first_row();
         self.build_slots(None, |index| (self.slot(index), row(index)))
     }
 
@@ -197,11 +200,12 @@ impl VirtualList {
     /// activates. The list is one focus target and scrolls to the row the keys reached. A press on a control in a row
     /// is the control's alone.
     pub fn build_many<Msg: 'static>(
-        self,
+        mut self,
         state: &ListState,
         row: impl Fn(usize) -> Element<Msg>,
         on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
+        self.keep_first_row();
         self.many(state, Self::slot, row, on_input)
     }
 
@@ -215,7 +219,9 @@ impl VirtualList {
         on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
         if self.holds_rows {
-            self.hold_rows(&id);
+            self.hold_rows(&id, None);
+        } else {
+            self.keep_first_row();
         }
         self.many(state, |list, index| list.keyed_slot(&id(index)), row, on_input)
     }
@@ -278,30 +284,11 @@ impl VirtualList {
         row: impl Fn(usize) -> Element<Msg>,
     ) -> Element<Msg> {
         if self.holds_rows {
-            self.hold_rows(&id);
+            self.hold_rows(&id, None);
+        } else {
+            self.keep_first_row();
         }
         self.build_slots(None, |index| (self.keyed_slot(&id(index)), row(index)))
-    }
-
-    /// Scrolls on by how much the rows in view moved since the last build, unless the list goes somewhere anyway.
-    fn hold_rows<Id: Display>(&mut self, id: &impl Fn(usize) -> Id) {
-        let follows = self.goes_to.is_some()
-            || self
-                .keep_at_end
-                .is_some_and(|request| self.cx.keep_at_end_on_request(&self.key, request));
-        let offset = self.cx.scroll(&self.key).y;
-        let moved = match self.cx.held_rows(&self.key) {
-            Some(held) if !follows => held.shift(offset, self.count, id, |row| self.row_top(row)),
-            _ => 0.0,
-        };
-        let viewport = f64::from(self.height.inner(&self.cx, &self.key));
-        let to = (offset + moved).clamp(0.0, (self.total() - viewport).max(0.0));
-        let by = if moved == 0.0 { 0.0 } else { to - offset };
-        if by != 0.0 {
-            self.goes_to = Some(to);
-        }
-        let rows = HeldRows::new(self.count, self.visible(), id, |row| self.row_top(row));
-        self.cx.hold_rows(&self.key, rows, by);
     }
 
     fn row_top(&self, row: usize) -> f64 {

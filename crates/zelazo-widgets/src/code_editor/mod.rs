@@ -87,6 +87,10 @@ pub enum Indent {
 }
 
 pub fn code_editor<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, editor: &'a Editor) -> CodeEditor<'a> {
+    let mut scroll = cx.scroll(key);
+    if let Some(y) = cx.hold_equal_rows(key, cx.line_box(CODE_ROW_HEIGHT), true) {
+        scroll.y = y;
+    }
     CodeEditor {
         cx,
         editor,
@@ -94,7 +98,7 @@ pub fn code_editor<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, ed
         name: name.into(),
         height: Height::Fill,
         width: cx.viewport(key).map(|size| size.width),
-        scroll: cx.scroll(key),
+        scroll,
         caret: editor.buffer().position(editor.selections().primary().head),
         reveal: None,
         gutter: true,
