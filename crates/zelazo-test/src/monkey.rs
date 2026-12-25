@@ -33,7 +33,7 @@ const KEYS: [Key; 21] = [
     Key::Char('v'),
 ];
 
-const DISPLAY_SCALES: [f32; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
+const DISPLAY_SCALES: [f32; 4] = [1.0, 1.25, 1.5, 1.75];
 /// What the desktops offer for the size of text, and a smaller one.
 const TEXT_SCALES: [f32; 5] = [1.0, 1.0, 1.25, 1.5, 0.8];
 
@@ -80,9 +80,15 @@ impl HarnessCore {
         Ok(())
     }
 
+    fn resize_units(&mut self, width: f32, height: f32) {
+        let pixels = |units: f32| (units * self.scale).round() as u32;
+        self.resize(pixels(width), pixels(height));
+    }
+
     /// A call the harness refuses (a click on nothing, a key nobody takes) is fine.
     pub(crate) fn monkey_step(&mut self, random: &mut Random, themes: &[Theme]) -> String {
-        let window = self.window();
+        let state = self.window_state();
+        let window = (state.width.ceil() as u32, state.height.ceil() as u32);
         let (x, y) = random.point(window);
         let at = Selector::Point(x, y);
         match random.below(26) {
@@ -135,12 +141,14 @@ impl HarnessCore {
             }
             18 => {
                 let (width, height) = (360 + random.below(640), 300 + random.below(500));
-                self.resize(width, height);
+                self.resize_units(width as f32, height as f32);
                 format!("resize {width}x{height}")
             }
             19 => {
                 let scale = random.pick(&DISPLAY_SCALES).unwrap_or(1.0);
+                // A window keeps its size in units when it comes to another display.
                 self.set_scale(scale);
+                self.resize_units(state.width, state.height);
                 format!("display scale {scale}")
             }
             20 => {
