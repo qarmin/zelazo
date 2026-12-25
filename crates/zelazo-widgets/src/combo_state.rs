@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use crate::option_sections::{OptionSections, Section, section_of};
+
 /// How far Page Up and Page Down move in the list, in options.
 const PAGE_STEP: usize = 8;
 
@@ -27,6 +29,7 @@ pub struct ComboOptions {
     labels: Arc<[String]>,
     /// The labels in lower case, so that a key press does not convert a long list again.
     folded: Arc<[String]>,
+    sections: Arc<[Section]>,
     filter: ComboFilter,
     only_options: bool,
 }
@@ -37,9 +40,23 @@ impl ComboOptions {
         Self {
             folded: labels.iter().map(|label| label.to_lowercase()).collect(),
             labels,
+            sections: Arc::default(),
             filter: ComboFilter::default(),
             only_options: false,
         }
+    }
+
+    /// Options in sections, each under a muted title in the list that cannot be picked. While a text filters them the
+    /// section with the best match comes first.
+    pub fn in_sections(options: OptionSections) -> Self {
+        Self {
+            sections: options.sections.into(),
+            ..Self::new(options.labels)
+        }
+    }
+
+    pub(crate) fn sections(&self) -> &[Section] {
+        &self.sections
     }
 
     #[must_use]
@@ -78,7 +95,23 @@ impl ComboOptions {
             .filter_map(|(index, label)| Some((self.rank(label, &wanted)?, index)));
         let mut found: Vec<(Rank, usize)> = ranked.collect();
         found.sort_unstable();
-        found.into_iter().map(|(_, index)| index).collect()
+        let mut found: Vec<usize> = found.into_iter().map(|(_, index)| index).collect();
+        self.gather_sections(&mut found);
+        found
+    }
+
+    /// Puts options of the same section together, the sections in the order of their first ones.
+    fn gather_sections(&self, found: &mut [usize]) {
+        if self.sections.is_empty() {
+            return;
+        }
+        let mut places = vec![usize::MAX; self.sections.len()];
+        for (at, &option) in found.iter().enumerate() {
+            if let Some(place) = section_of(&self.sections, option).and_then(|section| places.get_mut(section)) {
+                *place = at.min(*place);
+            }
+        }
+        found.sort_by_key(|&option| section_of(&self.sections, option).and_then(|section| places.get(section)));
     }
 
     fn rank(&self, label: &str, wanted: &str) -> Option<Rank> {

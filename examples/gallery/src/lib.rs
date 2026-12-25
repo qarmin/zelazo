@@ -34,11 +34,11 @@ use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorButtonInput, ColorButtonState, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date,
     DateInput, DatePickerState, DockInput, DockState, DropdownInput, DropdownState, MenuBarInput, MenuBarState,
-    NumberInput, NumberSpec, NumberState, PaletteInput, PaletteState, RangeInput, RangeState, Series, Slice, Snack,
-    SnackEnd, SnackbarInput, Snackbars, SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TextMenuInput,
-    TextMenuState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button,
-    color_button, color_picker, column, date_picker, group_box, line_chart, muted, pie_chart, row, row_wrap, snackbar,
-    spinner, tabs, text_menu, time_picker,
+    NumberInput, NumberSpec, NumberState, OptionSections, PaletteInput, PaletteState, RangeInput, RangeState, Series,
+    Slice, Snack, SnackEnd, SnackbarInput, Snackbars, SpinBoxState, SpinInput, TableColumn, TableInput, TableState,
+    TextMenuInput, TextMenuState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState,
+    bar_chart, button, color_button, color_picker, column, date_picker, group_box, line_chart, muted, pie_chart, row,
+    row_wrap, snackbar, spinner, tabs, text_menu, time_picker,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -116,6 +116,7 @@ pub struct Gallery {
     pub split: f32,
     pub panes: [String; 2],
     pub fruit: DropdownState,
+    fruits: OptionSections,
     pub country: ComboState,
     countries: ComboOptions,
     pub dock: DockState,
@@ -165,6 +166,7 @@ impl Gallery {
                 selected: Some(0),
                 ..DropdownState::default()
             },
+            fruits: baskets::fruit_by_kind(),
             country: ComboState::new("Poland"),
             countries: countries::countries(),
             dock: first_dock(),
@@ -379,7 +381,7 @@ impl App for Gallery {
                     *note = text;
                 }
             }
-            Msg::Fruit(input) => drop(self.fruit.apply(input, &baskets::FRUIT)),
+            Msg::Fruit(input) => drop(self.fruit.apply(input, self.fruits.labels())),
             Msg::Country(input) => drop(self.country.apply(input, &self.countries)),
             Msg::Dock(input) => self.dock.apply(input),
             Msg::Menu(input) => {

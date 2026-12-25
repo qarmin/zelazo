@@ -6,7 +6,8 @@ use std::sync::Arc;
 use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
-    Align, Dimension, Edges, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size, State, WritingDirection,
+    Align, Dimension, Edges, Extent, Justify, Layer, LayoutStyle, NodeKey, Position, Role, Size, State,
+    WritingDirection,
     tokens::{color, elevation, motion, radius},
 };
 
@@ -16,6 +17,7 @@ use crate::{
     ext::ElementExt,
     field_look::FieldLook,
     icons::{Glyph, glyph},
+    option_sections::{OptionRow, option_rows, rows_to_reveal, title_row},
     style::{boxed, colored, token, veiled},
     text_input::text_input,
     virtual_list::virtual_list,
@@ -253,37 +255,50 @@ impl ComboBox<'_> {
     fn list<Msg: 'static>(&self, shown: &[usize], on_input: &OnInput<Msg>) -> Element<Msg> {
         let key = format!("{}-list", self.key);
         let marked = self.state.marked_in(shown, self.options);
+        let rows = option_rows(self.options.sections(), shown.iter().copied());
         let row_height = self.row_height();
-        let content = row_height * shown.len() as f32 + 2.0 * LIST_PADDING;
+        let content = row_height * rows.len() as f32 + 2.0 * LIST_PADDING;
         let height = content.min(row_height * MOST_ROWS_SHOWN + 2.0 * LIST_PADDING);
-        virtual_list(self.cx, key.as_str(), self.name.clone(), shown.len(), row_height)
+        virtual_list(self.cx, key.as_str(), self.name.clone(), rows.len(), row_height)
+            // A reader counts the options, not the titles between them.
+            .of_items(1, shown.len())
             .height(height)
-            .scroll_to(self.state.reveals(), self.reveal(&key, shown, marked, content, height))
-            .build(|row| {
-                let index = shown.get(row).copied().unwrap_or_default();
-                self.option(index, marked == Some(index), on_input)
+            .scroll_to(self.state.reveals(), self.reveal(&key, &rows, marked, content, height))
+            .build(|row| match rows.get(row) {
+                Some(&OptionRow::Option(index)) => {
+                    let titles = rows.iter().take(row).filter(|row| matches!(row, OptionRow::Title(_)));
+                    self.option(index, row - titles.count(), marked == Some(index), on_input)
+                }
+                Some(&OptionRow::Title(section)) => {
+                    title_row(self.key, self.options.sections(), section, self.row_layout())
+                }
+                None => Element::container(NodeKey::formatted(format_args!("{key}-none-{row}"))),
             })
     }
 
     /// The scroll at which the marked option shows, the top of the list without one.
-    fn reveal(&self, key: &str, shown: &[usize], marked: Option<usize>, content: f32, height: f32) -> f64 {
-        let Some(row) = marked.and_then(|marked| shown.iter().position(|&index| index == marked)) else {
-            return 0.0;
-        };
+    fn reveal(&self, key: &str, rows: &[OptionRow], marked: Option<usize>, content: f32, height: f32) -> f64 {
+        let row_height = self.row_height();
+        let padding = 2.0 * LIST_PADDING;
         // A list that was not laid out yet may be cut to the room in the window: one row is always there.
         let laid = self.cx.viewport(key).map(|size| size.height.min(height));
-        let row_height = self.row_height();
+        let viewport = laid.unwrap_or(row_height + padding);
+        let room = (viewport - padding) / row_height;
+        let Some((first, count)) = marked.and_then(|marked| rows_to_reveal(rows, marked, room)) else {
+            return 0.0;
+        };
         let y = ensure_visible(
             self.cx.scroll(key).y,
-            f64::from(row_height * row as f32),
-            f64::from(row_height + 2.0 * LIST_PADDING),
+            f64::from(row_height * first as f32),
+            f64::from(row_height * count as f32 + padding),
             f64::from(content),
-            f64::from(laid.unwrap_or(row_height + 2.0 * LIST_PADDING)),
+            f64::from(viewport),
         );
         y.min(f64::from(content - laid.unwrap_or(height)))
     }
 
-    fn option<Msg: 'static>(&self, index: usize, marked: bool, on_input: &OnInput<Msg>) -> Element<Msg> {
+    /// The option `index`, which is the one at `place` of those in the list.
+    fn option<Msg: 'static>(&self, index: usize, place: usize, marked: bool, on_input: &OnInput<Msg>) -> Element<Msg> {
         let label = self.options.labels().get(index).cloned().unwrap_or_default();
         let style = if marked {
             boxed(color::SURFACE_VARIANT, None, radius::SM)
@@ -295,6 +310,7 @@ impl ComboBox<'_> {
             .named(label.clone())
             .state(State {
                 selected: marked,
+                extent: Some(Box::new(Extent::Item(place))),
                 ..State::default()
             })
             .layout(self.row_layout())

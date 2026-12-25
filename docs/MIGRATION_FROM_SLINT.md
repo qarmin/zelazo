@@ -65,7 +65,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 |---|---|
 | `Button` (primary, enabled) | `button(cx, key, label).primary().disabled(b).on_press(msg)`; `.icon_only(icon)`, `.with_icon(icon)`; kinds `primary`, `secondary`, `ghost`, `danger` |
 | `CheckBox`, `Switch` | `checkbox(cx, key, label, checked).on_toggle(f)` (`checked` also takes `CheckState::Mixed`), `switch(..)` |
-| `ComboBox` | `dropdown(cx, key, name, &options, &DropdownState, width, on_input)` with `DropdownState::apply(input, &options)` in `update`, or `combo_box` where a long list is searched by typing |
+| `ComboBox` | `dropdown(cx, key, name, &options, &DropdownState, width, on_input)` with `DropdownState::apply(input, &options)` in `update`, or `combo_box` where a long list is searched by typing; `dropdown_in_sections` and `ComboOptions::in_sections` put the options under titles |
 | `LineEdit`, `TextEdit` | `text_input(cx, key, name, value).placeholder(..).build().on_input(f)` (at least `width_chars(20)` wide; `align`, `max_chars`), `text_area`; `input_group(cx, field)` for a prefix, a suffix, an icon or a clear button in the box of the field; the context menu Slint gives its fields is `with_text_menu(cx, field, Msg::TextMenu)` with one `text_menu` in the root of the window |
 | `SpinBox`, `Slider` | `spin_box` (whole numbers), `drag_value` (fractional ones too), `slider(key, name, value, range)` (`.vertical(height)` for `orientation: vertical`), `range_slider` for two values |
 | `ProgressIndicator`, `Spinner` | `progress_bar(key, name, 0.0..=1.0)`, `spinner`, `indeterminate_bar(key, name)` (a segment sliding along the bar on the window's clock) |

@@ -2,11 +2,17 @@
 
 use zelazo_app::{DragOver, Element, Space, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Size, tokens::color};
-use zelazo_widgets::{BadgeKind, badge, column, drag_picture, group_box, muted, row_wrap};
+use zelazo_widgets::{BadgeKind, OptionSections, badge, column, drag_picture, group_box, muted, row_wrap};
 
 use crate::{Msg, marks_page::MarkMsg};
 
 pub(crate) const FRUIT: [&str; 4] = ["Apple", "Pear", "Plum", "Cherry"];
+/// The same fruit, sorted into kinds.
+pub(crate) fn fruit_by_kind() -> OptionSections {
+    let (pomes, drupes) = FRUIT.split_at(2);
+    OptionSections::new([("Pome fruit", pomes.to_vec()), ("Stone fruit", drupes.to_vec())])
+}
+
 const NAMES: [&str; 2] = ["Morning", "Evening"];
 const WIDTH: f32 = 220.0;
 const HEIGHT: f32 = 92.0;
