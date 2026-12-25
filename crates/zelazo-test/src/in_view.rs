@@ -56,7 +56,7 @@ pub(crate) fn listens_for_view(node: &Node) -> bool {
 
 /// Whether something of the node is left by the boxes that clip it and the window, each larger by the node's margin on
 /// every side. Unlike `NodeLayout::clip` this sees a row of a list that is itself still below the edge of a page.
-fn is_in_view(index: usize, sources: &[&Node], layout: &Layout) -> Option<bool> {
+pub(crate) fn is_in_view(index: usize, sources: &[&Node], layout: &Layout) -> Option<bool> {
     let placed = layout.at(index)?;
     let margin = f32::from(sources.get(index)?.view_margin);
     if !placed.visible {

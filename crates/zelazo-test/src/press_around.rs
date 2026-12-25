@@ -49,7 +49,7 @@ impl HarnessCore {
     }
 
     /// Tells each node that the messages before did not remove.
-    fn tell_those_left(&mut self, keys: Vec<NodeKey>, event: &EventData) -> Result<(), HarnessError> {
+    pub(crate) fn tell_those_left(&mut self, keys: Vec<NodeKey>, event: &EventData) -> Result<(), HarnessError> {
         for key in keys {
             if self.runtime.node().find(&key).is_some() {
                 self.tell(&key, event)?;

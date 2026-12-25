@@ -1,7 +1,7 @@
 //! A popup whose anchor is scrolled out of sight is hidden with it, so it closes as by a press outside it.
 
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, Size};
+use zelazo_ir::{Anchor, Dimension, FlexDirection, Layer, LayoutStyle, NodeKey, Overflow, Size};
 use zelazo_test::Harness;
 use zelazo_widgets::{DropdownInput, DropdownState, MenuButtonInput, MenuButtonState, dropdown, menu_button};
 
@@ -93,4 +93,68 @@ fn the_list_of_a_dropdown_closes_the_same_way() {
     h.frame().unwrap();
     assert!(!h.app().fruit.open, "and stays closed when the field comes back");
     h.assert_clean();
+}
+
+/// A card that a press outside closes, with a field in a box that scrolls and suggestions under the field, which hear
+/// nothing of presses outside them.
+#[derive(Default)]
+struct Card {
+    closed: bool,
+}
+
+impl App for Card {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        self.closed = true;
+        Task::none()
+    }
+
+    fn view(&self, _cx: &ViewCx) -> Element<()> {
+        let sized = |height: f32| LayoutStyle {
+            direction: FlexDirection::Column,
+            size: Size {
+                width: Dimension::Px(200.0),
+                height: Dimension::Px(height),
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        };
+        let suggestions = Element::container("suggestions")
+            .layer(Layer::Popup)
+            .layout(sized(40.0))
+            .anchored(Anchor::default());
+        let body = Element::container("body")
+            .layout(LayoutStyle {
+                overflow_y: Overflow::Scroll,
+                ..sized(100.0)
+            })
+            .child(Element::container("field").layout(sized(20.0)).child(suggestions))
+            .child(Element::container("filler").layout(sized(1000.0)));
+        Element::container("card")
+            .layout(sized(150.0))
+            .child(body)
+            .on_press_outside(())
+    }
+}
+
+#[test]
+fn a_popup_scrolled_away_that_hears_no_press_outside_leaves_the_card_around_it_open() {
+    let mut h = Harness::new(Card::default()).size(320, 300);
+    h.frame().unwrap();
+    assert!(
+        h.layout()
+            .unwrap()
+            .get(&NodeKey::new("suggestions"))
+            .is_some_and(|placed| placed.visible)
+    );
+    h.scroll_at(20.0, 90.0, 0.0, 300.0).unwrap();
+    h.frame().unwrap();
+    assert!(
+        h.layout()
+            .unwrap()
+            .get(&NodeKey::new("suggestions"))
+            .is_some_and(|placed| !placed.visible)
+    );
+    assert!(!h.app().closed);
 }
