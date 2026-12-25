@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use zelazo_app::{Key, Modifiers};
-use zelazo_behavior::{TypeAhead, starts_with};
+use zelazo_behavior::{SelectStep, TypeAhead, starts_with};
 
 /// One visible row of a tree: the application's nodes flattened in display order, children only under an expanded
 /// parent (see [`flatten_tree`]).
@@ -19,6 +19,8 @@ pub struct TreeRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeInput {
     Select(usize),
+    /// The selection of a tree with [`crate::TreeView::selects_many`] changes.
+    Choose(SelectStep),
     /// Expand or collapse the row: its disclosure mark was pressed, or Left, Right or Space asked for it.
     Toggle(usize),
     /// Enter on the row, or a double click.
@@ -41,6 +43,11 @@ pub enum TreeOutcome {
 pub struct TreeState {
     pub expanded: BTreeSet<String>,
     pub selected: Option<String>,
+    /// Every selected row, for [`crate::TreeView::selects_many`]; `selected` is the one the keys go on from. A row that
+    /// disappears under its collapsed ancestor is taken out: nothing out of sight is meant by "the selected ones".
+    pub chosen: BTreeSet<String>,
+    /// Where a range grown with Shift starts.
+    pub anchor: Option<String>,
     pub reveal: u64,
     /// The letters typed so far of a label.
     pub typing: TypeAhead,
@@ -49,17 +56,98 @@ pub struct TreeState {
 impl TreeState {
     pub fn selected_row(&self, rows: &[TreeRow]) -> Option<usize> {
         let selected = self.selected.as_ref()?;
-        rows.iter().position(|row| &row.id == selected)
+        row_of(rows, selected)
+    }
+
+    fn choose(&mut self, step: SelectStep, rows: &[TreeRow]) {
+        let id = |row: usize| rows.get(row).map(|row| row.id.clone());
+        let anchor = || self.anchor.as_ref().and_then(|anchor| row_of(rows, anchor));
+        match step {
+            SelectStep::Only(row) => {
+                let Some(id) = id(row) else { return };
+                self.chosen.clear();
+                self.chosen.insert(id.clone());
+                self.start_at(id);
+            }
+            SelectStep::Toggle(row) => {
+                let Some(id) = id(row) else { return };
+                if !self.chosen.remove(&id) {
+                    self.chosen.insert(id.clone());
+                }
+                self.start_at(id);
+            }
+            SelectStep::Extend(row) => match anchor() {
+                Some(anchor) => {
+                    self.chosen = between(rows, anchor, row).map(|row| row.id.clone()).collect();
+                    self.go_to(id(row));
+                }
+                None => self.choose(SelectStep::Only(row), rows),
+            },
+            SelectStep::ExtendKeeping(row) => match anchor() {
+                Some(anchor) => {
+                    let adds = rows.get(anchor).is_some_and(|anchor| self.chosen.contains(&anchor.id));
+                    for row in between(rows, anchor, row) {
+                        if adds {
+                            self.chosen.insert(row.id.clone());
+                        } else {
+                            self.chosen.remove(&row.id);
+                        }
+                    }
+                    self.go_to(id(row));
+                }
+                None => self.choose(SelectStep::Toggle(row), rows),
+            },
+            SelectStep::Cursor(row) => self.go_to(id(row)),
+            SelectStep::All { count } => {
+                self.chosen = rows.iter().take(count).map(|row| row.id.clone()).collect();
+            }
+            SelectStep::Nothing => self.chosen.clear(),
+        }
+    }
+
+    fn start_at(&mut self, id: String) {
+        self.anchor = Some(id.clone());
+        self.go_to(Some(id));
+    }
+
+    fn go_to(&mut self, id: Option<String>) {
+        if id.is_some() {
+            self.selected = id;
+            self.reveal += 1;
+        }
+    }
+
+    /// The rows under `rows[index]` are about to disappear: what was at one of them goes to that row.
+    fn leave_children(&mut self, index: usize, rows: &[TreeRow]) {
+        let Some(row) = rows.get(index) else { return };
+        let inside = |id: &Option<String>| {
+            (id.as_ref().and_then(|id| row_of(rows, id))).is_some_and(|inner| is_inside(rows, index, inner))
+        };
+        if inside(&self.anchor) {
+            self.anchor = Some(row.id.clone());
+        }
+        if inside(&self.selected) {
+            self.go_to(Some(row.id.clone()));
+        }
+        if self.chosen.is_empty() {
+            return;
+        }
+        let children = rows.iter().skip(index + 1).take_while(|child| child.depth > row.depth);
+        let taken = children.filter(|child| self.chosen.remove(&child.id)).count();
+        if taken > 0 && self.chosen.is_empty() {
+            self.chosen.insert(row.id.clone());
+        }
     }
 
     /// `rows` are the ones the input refers to: the rows the tree showed when it was built.
     pub fn apply(&mut self, input: TreeInput, rows: &[TreeRow]) -> TreeOutcome {
         match input {
             TreeInput::Select(index) => {
-                if let Some(row) = rows.get(index) {
-                    self.selected = Some(row.id.clone());
-                    self.reveal += 1;
-                }
+                self.choose(SelectStep::Only(index), rows);
+                TreeOutcome::Changed
+            }
+            TreeInput::Choose(step) => {
+                self.choose(step, rows);
                 TreeOutcome::Changed
             }
             TreeInput::Letter { letter, at_ms } => {
@@ -74,15 +162,10 @@ impl TreeState {
                 let Some(row) = rows.get(index).filter(|row| row.has_children) else {
                     return TreeOutcome::Changed;
                 };
-                if !self.expanded.remove(&row.id) {
+                if self.expanded.remove(&row.id) {
+                    self.leave_children(index, rows);
+                } else {
                     self.expanded.insert(row.id.clone());
-                } else if self
-                    .selected_row(rows)
-                    .is_some_and(|selected| is_inside(rows, index, selected))
-                {
-                    // The selected row is about to disappear under its collapsed ancestor: select the ancestor.
-                    self.selected = Some(row.id.clone());
-                    self.reveal += 1;
                 }
                 TreeOutcome::Changed
             }
@@ -95,6 +178,15 @@ impl TreeState {
             },
         }
     }
+}
+
+fn row_of(rows: &[TreeRow], id: &str) -> Option<usize> {
+    rows.iter().position(|row| row.id == id)
+}
+
+/// The rows from one to the other, both of them too, whichever is first.
+fn between(rows: &[TreeRow], a: usize, b: usize) -> impl Iterator<Item = &TreeRow> {
+    rows.iter().take(a.max(b).saturating_add(1)).skip(a.min(b))
 }
 
 /// Whether row `inner` is a descendant of row `outer`.

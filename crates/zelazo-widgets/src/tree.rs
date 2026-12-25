@@ -1,4 +1,4 @@
-use std::{ops::Range, sync::Arc};
+use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
 use zelazo_app::{Element, EventData, Handler, Key, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
@@ -11,6 +11,7 @@ use crate::{
     direction::{onward, onward_and_back_keys, sides},
     icons::{Glyph, blank, glyph},
     rows::RowBlock,
+    select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
     tree_state::{TreeInput, TreeKeys, TreeRow, typed_letter},
 };
@@ -38,6 +39,7 @@ pub struct TreeView<'a> {
     rows: &'a [TreeRow],
     height: f32,
     selected: Option<usize>,
+    chosen: Option<&'a BTreeSet<String>>,
     reveal: Option<u64>,
     disabled: bool,
     row_height: f32,
@@ -60,6 +62,7 @@ pub fn tree_view<'a>(
         rows,
         height,
         selected: None,
+        chosen: None,
         reveal: None,
         disabled: false,
         row_height: cx.controls().tree_row,
@@ -68,7 +71,7 @@ pub fn tree_view<'a>(
     }
 }
 
-impl TreeView<'_> {
+impl<'a> TreeView<'a> {
     /// A disabled tree looks muted and ignores the pointer and the keys; it still scrolls.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -94,6 +97,15 @@ impl TreeView<'_> {
     #[must_use]
     pub fn selected(mut self, row: Option<usize>) -> Self {
         self.selected = row;
+        self
+    }
+
+    /// Any number of rows can be selected and these are, by id (`TreeState::chosen`); `selected` is the row the keys go
+    /// on from. Presses and keys do what they do in [`crate::Table::selects_many`] and arrive as [`TreeInput::Choose`];
+    /// Space selects then, and only Left, Right and the mark open and close a branch.
+    #[must_use]
+    pub fn selects_many(mut self, chosen: &'a BTreeSet<String>) -> Self {
+        self.chosen = Some(chosen);
         self
     }
 
@@ -168,6 +180,7 @@ impl TreeView<'_> {
             .child(block.element(NodeKey::joined(&self.key, "-rows"), built));
         let pointer = self.pointer_handler(scroll_y, visible, Arc::clone(&on_input));
         let keys = TreeKeys::new(self.rows, self.selected);
+        let (cursor, count, many) = (self.selected, self.rows.len(), self.chosen.is_some());
         let page = (viewport / row).floor() as usize;
         let clock = self.cx.clock().clone();
         let (onward_key, back_key) = onward_and_back_keys(self.cx);
@@ -175,6 +188,7 @@ impl TreeView<'_> {
             .named(self.name)
             .state(State {
                 disabled: self.disabled,
+                extent: many.then(|| Box::new(Extent::Items { count, many })),
                 ..State::default()
             })
             .layout(LayoutStyle {
@@ -192,6 +206,10 @@ impl TreeView<'_> {
             .style(list_frame())
             .on_event(pointer, EventKind::PointerDown)
             .on_key(move |key, modifiers| {
+                let chosen = many.then(|| select_key(key, modifiers, cursor, count)).flatten();
+                if let Some(step) = chosen {
+                    return Some(on_input(TreeInput::Choose(step)));
+                }
                 let at_ms = clock.now_ms();
                 let letter = || typed_letter(key, modifiers).map(|letter| TreeInput::Letter { letter, at_ms });
                 let key = match key {
@@ -199,7 +217,11 @@ impl TreeView<'_> {
                     _ if key == back_key => Key::Left,
                     _ => key,
                 };
-                keys.input(key, page).or_else(letter).map(|input| on_input(input))
+                let input = keys.input(key, page).map(|input| match input {
+                    TreeInput::Select(row) if many => TreeInput::Choose(reached_step(row, modifiers)),
+                    input => input,
+                });
+                input.or_else(letter).map(|input| on_input(input))
             })
             .child(content);
         match wanted {
@@ -240,7 +262,7 @@ impl TreeView<'_> {
             .iter()
             .map(|row| row.has_children.then(|| self.mark_at(row.depth)))
             .collect();
-        let (count, height) = (self.rows.len(), self.row_height);
+        let (count, height, many) = (self.rows.len(), self.row_height, self.chosen.is_some());
         // From the right the marks are measured from the right edge.
         let width = match self.cx.direction() {
             WritingDirection::Ltr => None,
@@ -257,10 +279,15 @@ impl TreeView<'_> {
                 .and_then(|built| marks.get(built).copied())
                 .flatten()
                 .is_some_and(|mark| x >= mark && x < mark + MARK);
-            Some(on_input(match (on_mark, press.clicks) {
-                (true, _) => TreeInput::Toggle(index),
-                (false, 2) => TreeInput::Activate(index),
-                (false, _) => TreeInput::Select(index),
+            let changes_selection = many && (press.modifiers.ctrl || press.modifiers.shift);
+            Some(on_input(if on_mark {
+                TreeInput::Toggle(index)
+            } else if press.clicks == 2 && !changes_selection {
+                TreeInput::Activate(index)
+            } else if many {
+                TreeInput::Choose(pressed_step(index, press.modifiers))
+            } else {
+                TreeInput::Select(index)
             }))
         }))
     }
@@ -276,7 +303,15 @@ impl TreeView<'_> {
         let Some(row) = self.rows.get(index) else {
             return Element::container(NodeKey::formatted(format_args!("{}-row-{index}", self.key)));
         };
-        let selected = self.selected == Some(index);
+        let at_cursor = self.selected == Some(index);
+        let selected = self.chosen.map_or(at_cursor, |chosen| chosen.contains(&row.id));
+        let marked = self.chosen.is_some_and(|chosen| {
+            at_cursor
+                && !(selected && chosen.len() == 1)
+                && self.cx.focused().is_some_and(|focused| focused.key == self.key)
+        });
+        let mut style = colored(Some(color::SURFACE), None);
+        style.border = marked.then(|| color::FOCUS_RING.into());
         let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
         let mut children = Vec::with_capacity(3);
         let mark_key = NodeKey::joined(key.as_str(), "-mark");
@@ -298,6 +333,7 @@ impl TreeView<'_> {
             .named(row.label.clone())
             .state(State {
                 selected,
+                current: at_cursor && self.chosen.is_some(),
                 expanded: row.has_children.then_some(row.expanded),
                 extent: Some(Box::new(Extent::Level(row.depth))),
                 ..State::default()
@@ -326,8 +362,8 @@ impl TreeView<'_> {
                 ..LayoutStyle::default()
             })
             .style(match shown {
-                Some(shown) => colored(Some(color::SURFACE), None).shown_as(shown),
-                None => colored(Some(color::SURFACE), None),
+                Some(shown) => style.shown_as(shown),
+                None => style,
             })
             .with_children(children);
         if row.has_children && !row.expanded && !self.disabled {

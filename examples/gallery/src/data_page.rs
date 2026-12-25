@@ -99,6 +99,7 @@ impl Gallery {
         );
         let tree = tree_view(cx, "folders", "Folders", &self.tree_rows, 260.0)
             .selected(self.tree.selected_row(&self.tree_rows))
+            .selects_many(&self.tree.chosen)
             .build(Msg::Tree);
         vec![
             Element::container("data")
