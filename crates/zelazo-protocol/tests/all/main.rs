@@ -6,6 +6,7 @@ mod find;
 mod frames;
 mod glide;
 mod ime;
+mod mcp;
 mod outline;
 mod paint;
 mod poses;
@@ -14,4 +15,5 @@ mod sample;
 mod screens;
 #[cfg(feature = "live")]
 mod set_node;
+mod sockets;
 mod windows;

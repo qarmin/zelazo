@@ -68,6 +68,7 @@ mod edge_scroll;
 mod elastic;
 mod enter;
 mod explore;
+mod explore_controls;
 mod explore_stuck;
 mod explore_unstable;
 mod fading_edges;
