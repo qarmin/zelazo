@@ -64,6 +64,7 @@ mod scroll_bar;
 mod selector;
 mod side_buttons;
 mod steps;
+mod stray_letter;
 mod strip;
 mod tape;
 mod tape_diff;

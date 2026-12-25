@@ -58,6 +58,7 @@ fn variants(base: &Node) -> Vec<Node> {
         }),
         with(&|node| node.focusing = crate::Focusing::ByPress),
         with(&|node| node.focusing = crate::Focusing::Kept),
+        with(&|node| node.focusing = crate::Focusing::ByTyping),
         with(&|node| node.hold_ms = std::num::NonZeroU32::new(800)),
         with(&|node| node.view_margin = 200),
         with(&|node| node.placement = crate::Placement::KeptInWindow),

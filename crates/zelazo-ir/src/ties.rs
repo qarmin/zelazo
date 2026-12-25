@@ -31,4 +31,7 @@ pub enum Focusing {
     /// A press leaves the focus where it is, and Tab passes the node by: a key of an on-screen keyboard, which types into
     /// the field that has the focus.
     Kept,
+    /// As `Whole`, and a letter typed where nothing takes it goes into this text field with the focus: the search of a
+    /// page.
+    ByTyping,
 }

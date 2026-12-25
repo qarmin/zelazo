@@ -283,6 +283,16 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// A letter typed anywhere in the window goes into this text field, which takes the focus with it, when neither the
+    /// focused node nor a shortcut wants it: the search of a page, as in a file manager. In a dialog or a popup only its
+    /// own fields get the letters typed there; of several fields the last one in the tree does. Space stays the key that
+    /// presses what is focused.
+    #[must_use]
+    pub fn focused_by_typing(mut self) -> Self {
+        self.node.focusing = Focusing::ByTyping;
+        self
+    }
+
     /// Layout moves this node the least it takes to lie inside the window; see [`zelazo_ir::Placement`].
     #[must_use]
     pub fn kept_in_window(mut self) -> Self {

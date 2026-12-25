@@ -170,7 +170,8 @@ impl App for LogViewer {
         let filter = text_input(cx, "filter", "Filter", self.typed.clone())
             .placeholder("text to look for")
             .build()
-            .on_input(Msg::Filter);
+            .on_input(Msg::Filter)
+            .focused_by_typing();
         let filter = input_group(cx, filter)
             .clear_button("Clear the filter", Msg::Filter(String::new()))
             .build();

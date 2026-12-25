@@ -212,6 +212,7 @@ mod tree_diff;
 mod tree_many;
 mod tree_outline;
 mod turned;
+mod typing_anywhere;
 mod undo;
 mod unwanted_press;
 mod vanished_press;

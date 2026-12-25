@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use zelazo_app::Key;
 use zelazo_example_log_viewer::{
     LIST_KEY, LogViewer, Msg,
     feed::{Feed, Level},
@@ -43,6 +44,16 @@ fn the_filter_and_the_level_switches_narrow_the_lines() {
     assert!(h.app().shown.iter().all(|&i| h.app().lines[i].level >= Level::Warn));
     assert_eq!(h.app().shown.len(), 2_300 / 23 * 3);
     h.assert_clean();
+}
+
+#[test]
+fn letters_typed_beside_the_filter_go_into_it() {
+    let mut h = Harness::new(still(2_300)).size(1000, 600);
+    h.click("level-debug").unwrap();
+    for letter in "upload".chars() {
+        h.key(Key::Char(letter)).unwrap();
+    }
+    assert_eq!(h.text("filter").as_deref(), Some("upload"));
 }
 
 #[test]
