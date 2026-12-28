@@ -17,13 +17,15 @@ const RECHECK: Duration = Duration::from_secs(1);
 pub(super) struct Visibility {
     occluded: bool,
     minimized: bool,
+    /// The application took the window off the screen (`WindowRequest::Visible`).
+    withdrawn: bool,
     checked: Option<Instant>,
 }
 
 impl Visibility {
     /// The system hides the whole window: nothing is drawn and its streams hear they are hidden.
     pub(super) fn hidden(&self) -> bool {
-        self.occluded || self.minimized
+        self.occluded || self.minimized || self.withdrawn
     }
 
     /// Reads the minimized state where the system can tell it; `true` when it changed.
@@ -43,6 +45,12 @@ impl<A: App> Handler<A> {
     pub(super) fn set_occluded(&mut self, occluded: bool) {
         let was = self.visibility.hidden();
         self.visibility.occluded = occluded;
+        self.visibility_changed(was);
+    }
+
+    pub(super) fn set_withdrawn(&mut self, withdrawn: bool) {
+        let was = self.visibility.hidden();
+        self.visibility.withdrawn = withdrawn;
         self.visibility_changed(was);
     }
 

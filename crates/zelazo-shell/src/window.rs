@@ -39,6 +39,7 @@ mod safe_area;
 mod shell;
 #[cfg(target_os = "android")]
 mod soft_text;
+mod tray;
 mod visibility;
 #[cfg(target_family = "wasm")]
 mod web;
@@ -67,6 +68,9 @@ pub(crate) enum ShellEvent {
     Preference(crate::preferences::Preference),
     /// The theme file of `WindowOptions::theme_file` changed and was loaded again.
     ThemeFile(Box<crate::theme_watch::Reloaded>),
+    /// The icon in the tray or an item of its menu was pressed.
+    #[cfg_attr(not(feature = "tray"), expect(dead_code, reason = "nothing in the tray to press"))]
+    Tray(zelazo_app::TrayPress),
     /// `dx serve --hotpatch` swapped changed functions into the process.
     #[cfg(feature = "hotpatch")]
     Patched,
@@ -145,6 +149,14 @@ struct Handler<A: App> {
     ime: Option<Rect>,
     pacing: pacing::Pacing,
     visibility: visibility::Visibility,
+    #[cfg(windows)]
+    taskbar: crate::taskbar::Taskbar,
+    /// The update after which the tray was last brought up to date.
+    tray_seen: Option<u64>,
+    #[cfg(all(feature = "tray", not(any(target_os = "android", target_family = "wasm"))))]
+    tray: Option<crate::tray::Tray>,
+    #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
+    tray_missing_told: bool,
     memory_check: Option<memory_check::MemoryCheck>,
     idle_trim: idle_trim::IdleTrim,
     /// The window the fields above belong to, and the other open windows.
@@ -382,6 +394,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             return;
         }
         self.apply_window_asks();
+        self.follow_tray();
         self.sync_windows(event_loop);
         self.wait_for_what_comes(event_loop);
         self.request_frames_of_other_windows();
@@ -401,7 +414,8 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             ShellEvent::TasksFinished
             | ShellEvent::Request(..)
             | ShellEvent::Preference(_)
-            | ShellEvent::ThemeFile(_) => None,
+            | ShellEvent::ThemeFile(_)
+            | ShellEvent::Tray(_) => None,
             #[cfg(feature = "hotpatch")]
             ShellEvent::Patched => None,
         };

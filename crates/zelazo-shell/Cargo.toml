@@ -38,6 +38,9 @@ wayland-csd = ["wayland", "winit/wayland-csd-adwaita"]
 # Follows the desktop's dark mode setting on Linux through the XDG desktop portal over D-Bus (zbus, the one AccessKit
 # uses). Off by default for the same reason as `accessibility`; winit reports the setting on Windows and macOS without it.
 system-preferences = ["dep:zbus", "dep:futures-lite"]
+# The icon in the tray `App::tray` asks for, with the system's own menu; pure Rust, on Linux over D-Bus (StatusNotifierItem).
+# Off by default: few applications live in the tray.
+tray = ["dep:tray-icon"]
 # Level 1 hot reload in development: connects to `dx serve --hotpatch` (dioxus-cli) and builds the views again after
 # every patch it applies. Off by default; it brings the devserver client of Dioxus.
 hotpatch = ["zelazo-app/hotpatch", "dep:dioxus-devtools", "dep:subsecond"]
@@ -84,6 +87,21 @@ jni-high = { version = "0.3.0", features = ["native-activity"] }
 # Android has no arboard backend; the clipboard feature is a no-op there and copy and paste stay inside the process.
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
+
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+tray-icon = { version = "0.25.1", default-features = false, features = ["ksni"], optional = true }
+
+# Notifications, sounds and the button in the taskbar (`windows_services.rs`, `taskbar.rs`).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 # Files with the copy or cut mark on the clipboard (`file_clipboard.rs`), which arboard cannot offer; both already come
 # with arboard there.

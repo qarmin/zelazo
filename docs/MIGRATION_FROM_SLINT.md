@@ -44,6 +44,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | Stop flag in an `Arc<AtomicBool>` | Unchanged: it belongs to the worker, the message only sets it |
 | `spawn_local`, async | The core has no async runtime; `Task::run` takes a blocking closure, an application may start its own runtime inside it |
 | Notification, sound, clipboard (separate crates) | `Task::notify`, `Task::play_sound`, `Task::copy_to_clipboard`, `Task::read_clipboard`, `Task::read_clipboard_data` (a copied picture as `image/png`) and `Task::copy_data_to_clipboard`, `Task::copy_files_to_clipboard`, `Task::start_file_drag` (files dragged out of the window, X11), `FileDialog` / `Task::pick_files`, `Task::share_text`, `Task::haptic`, `Task::open_url` (instead of the `open` crate) |
+| `SystemTrayIcon` | `App::tray`, declared from the state, with the cargo feature `tray` |
 
 ### Lists and tables
 
@@ -147,7 +148,6 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `.slint` DSL, designer, live preview of the DSL | No DSL | `just dev` hot reload, `--screen ID --png`, a theme reloaded live |
 | Native menu bar, system palette as values | `menu_bar` is drawn by the application; `ViewCx` has the color scheme only | `Os::current()`, `Task::follow_system_theme` |
 | `StyledText` (selectable rich text) | `rich_text` lays words out as nodes, with no selection across them | none yet (`TODO.md`) |
-| Tray icon | None | none yet |
 | Dragging files out of the window | `Task::start_file_drag` on X11 only (`EXTERNAL_DEPS.md` WI-12) | the file clipboard (`Task::copy_files_to_clipboard`) |
 | Android | `zelazo::android::run`, safe area, soft keyboard, Back as Escape | permissions, notifications and the document picker are not verified on a device (`TODO.md`) |
 | macOS | Not verified | |

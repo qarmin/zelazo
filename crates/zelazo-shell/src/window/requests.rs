@@ -16,7 +16,25 @@ impl<A: App> Handler<A> {
         }
     }
 
+    fn show_window(&mut self, visible: bool) {
+        let Some(gfx) = &self.gfx else {
+            return;
+        };
+        gfx.window.set_visible(visible);
+        #[cfg(windows)]
+        if visible {
+            let harness = self.session.harness();
+            let theme = harness.runtime().theme();
+            self.taskbar.show_again(&gfx.window, harness.text_engine(), theme);
+        }
+        self.set_withdrawn(!visible);
+    }
+
     fn do_window_request(&mut self, request: WindowRequest) {
+        if let WindowRequest::Visible(visible) = request {
+            self.show_window(visible);
+            return;
+        }
         let Some(gfx) = &self.gfx else {
             return;
         };
@@ -30,7 +48,17 @@ impl<A: App> Handler<A> {
             log::warn!("the window manager refused {request:?}: {error}");
         }
         match request {
-            WindowRequest::Drag | WindowRequest::Resize(_) => {}
+            WindowRequest::Drag | WindowRequest::Resize(_) | WindowRequest::Visible(_) => {}
+            #[cfg(windows)]
+            WindowRequest::Progress(progress) => self.taskbar.set_progress(window, progress),
+            #[cfg(windows)]
+            WindowRequest::Badge(count) => {
+                let harness = self.session.harness();
+                let theme = harness.runtime().theme();
+                self.taskbar.set_badge(window, count, harness.text_engine(), theme);
+            }
+            #[cfg(not(windows))]
+            WindowRequest::Progress(_) | WindowRequest::Badge(_) => {}
             WindowRequest::Minimize => window.set_minimized(true),
             WindowRequest::ToggleMaximize => window.set_maximized(!window.is_maximized()),
             WindowRequest::Maximize(maximized) => window.set_maximized(maximized),

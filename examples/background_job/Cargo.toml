@@ -1,0 +1,25 @@
+[package]
+name = "zelazo-example-background_job"
+version = "0.1.0"
+edition = "2024"
+description = "zelazo background job"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "background_job"
+path = "src/main.rs"
+
+[dependencies]
+log = "0.4.35"
+zelazo-app = { path = "../../crates/zelazo-app", version = "0.1.0" }
+zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
+zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0", features = ["tray"] }
+zelazo-test = { path = "../../crates/zelazo-test", version = "0.1.0" }
+zelazo-widgets = { path = "../../crates/zelazo-widgets", version = "0.1.0" }
+
+[build-dependencies]
+zelazo-build = { path = "../../crates/zelazo-build", version = "0.1.0" }

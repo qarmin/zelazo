@@ -110,6 +110,16 @@ impl<A: App> Harness<A> {
         self.runtime_unmarked().set_window_placement(placement);
     }
 
+    /// What the application shows in the tray now (see [`App::tray`]); a test reads its menu here.
+    pub fn tray(&mut self) -> Option<zelazo_app::TraySpec> {
+        self.runtime_unmarked().tray()
+    }
+
+    /// Presses the tray's icon or an item of its menu as the user does.
+    pub fn press_tray(&mut self, press: &zelazo_app::TrayPress) -> Result<(), HarnessError> {
+        Ok(self.runtime_mut().press_tray(press)?)
+    }
+
     fn runtime_unmarked(&mut self) -> &mut Runtime<A> {
         self.core
             .runtime

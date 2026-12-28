@@ -192,7 +192,17 @@ impl<A: App> Server<A> {
             Method::Poses => to_value(&self.poses(parse_params(params)?)?),
             Method::Explore => to_value(&self.explore(parse_params(params)?)?),
             Method::Frames => to_value(&self.frames(parse_params(params)?)?),
+            Method::Tray => to_value(&self.tray(&parse_params(params)?)?),
         }
+    }
+
+    fn tray(&mut self, params: &crate::schema::TrayParams) -> Result<crate::schema::TrayResult, RpcError> {
+        if let Some(press) = &params.press {
+            self.harness.press_tray(press)?;
+        }
+        Ok(crate::schema::TrayResult {
+            tray: self.harness.tray(),
+        })
     }
 
     fn ui(&mut self, params: crate::schema::UiParams) -> Result<Value, RpcError> {

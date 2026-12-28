@@ -187,6 +187,13 @@ impl Shell {
             ime: None,
             pacing,
             visibility: visibility::Visibility::default(),
+            #[cfg(windows)]
+            taskbar: crate::taskbar::Taskbar::default(),
+            tray_seen: None,
+            #[cfg(all(feature = "tray", not(any(target_os = "android", target_family = "wasm"))))]
+            tray: None,
+            #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
+            tray_missing_told: false,
             memory_check,
             idle_trim: idle_trim::IdleTrim::default(),
             gfx: None,

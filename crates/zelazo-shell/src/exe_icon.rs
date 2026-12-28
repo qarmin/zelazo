@@ -8,7 +8,7 @@ use winit::{
 };
 
 /// `zelazo_build::ICON_RESOURCE_ID`.
-const ICON_RESOURCE_ID: u16 = 1;
+pub(crate) const ICON_RESOURCE_ID: u16 = 1;
 /// The title bar's icon and the one of the taskbar and Alt+Tab, at 100%.
 const SMALL_SIDE: f64 = 16.0;
 const BIG_SIDE: f64 = 32.0;

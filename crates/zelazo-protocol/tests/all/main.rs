@@ -16,4 +16,5 @@ mod screens;
 #[cfg(feature = "live")]
 mod set_node;
 mod sockets;
+mod tray;
 mod windows;

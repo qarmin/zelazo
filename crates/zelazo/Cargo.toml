@@ -45,6 +45,8 @@ system-fonts = ["shell", "zelazo-shell/system-fonts", "zelazo-text/system-fonts"
 accessibility = ["shell", "zelazo-shell/accessibility"]
 file-portal = ["zelazo-app/file-portal"]
 system-preferences = ["shell", "zelazo-shell/system-preferences"]
+# The icon an application keeps in the tray (`App::tray`).
+tray = ["shell", "zelazo-shell/tray"]
 # An Android application: `zelazo::android` (`run` in `android_main`, the Java side of the system), the activity backend.
 android = ["shell", "zelazo-shell/android", "dep:jni-high"]
 hotpatch = ["shell", "zelazo-shell/hotpatch"]

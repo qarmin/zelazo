@@ -151,6 +151,7 @@ impl<A: App> Handler<A> {
                     self.session.harness_mut().set_text_scale(scale);
                 }
             }
+            ShellEvent::Tray(press) => self.tray_pressed(&press),
             ShellEvent::ThemeFile(reloaded) => match *reloaded {
                 Ok(choice) => self.session.harness_mut().set_theme_choice(choice),
                 Err(problems) => {

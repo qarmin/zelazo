@@ -20,6 +20,11 @@ impl WindowIcon {
         (pixels > 0 && rgba.len() == pixels.checked_mul(4)?).then_some(Self { rgba, width, height })
     }
 
+    #[cfg(all(feature = "tray", not(any(target_os = "android", target_family = "wasm"))))]
+    pub(crate) fn picture(&self) -> (&[u8], (u32, u32)) {
+        (&self.rgba, (self.width, self.height))
+    }
+
     fn to_winit(&self) -> Option<Icon> {
         Icon::from_rgba(self.rgba.clone(), self.width, self.height).ok()
     }
