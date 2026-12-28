@@ -1,0 +1,18 @@
+[package]
+name = "zelazo-build"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["Rafał Mikrut"]
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = "2.0.21"
+
+# Only for `examples/make_ico.rs`: a build script that uses this crate builds none of it.
+[dev-dependencies]
+zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0" }
+zelazo-svg = { path = "../zelazo-svg", version = "0.1.0" }

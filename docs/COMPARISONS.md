@@ -343,6 +343,8 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | multiple windows, undocking a panel into its own window | yes |
 | the window at run time: size, place, maximized, full screen, above the others, to the front, a mark in the taskbar (`Task::window`) | yes (Wayland allows only size, maximized and full screen) |
 | a question before the window closes (`App::close_requested`) | yes |
+| the icon and version information inside the Windows executable, the same icon in the title bar and the taskbar | yes (`zelazo-build`, without `rc.exe` or `windres`) |
+| tray icon; progress or a badge on the icon of the taskbar; one running instance | no (open decision 92) |
 | the size and place of the window for the next start (`WindowPlacement` of `App::on_close`), left out when its monitor is gone | yes (no place on Wayland) |
 | accessibility (AccessKit): roles, names, states, actions, which item of how many and the one the keys are at, per window; off at run time | yes (`accessibility` feature, off by default) |
 

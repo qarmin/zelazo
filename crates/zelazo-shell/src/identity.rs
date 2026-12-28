@@ -64,6 +64,14 @@ impl MonitorPlace {
 impl Identity<'_> {
     pub(crate) fn apply(self, mut attributes: WindowAttributes) -> WindowAttributes {
         if let Some(icon) = self.icon.and_then(WindowIcon::to_winit) {
+            #[cfg(windows)]
+            {
+                // Windows keeps a second icon for the taskbar and Alt+Tab, which winit sets apart.
+                attributes = winit::platform::windows::WindowAttributesExtWindows::with_taskbar_icon(
+                    attributes,
+                    Some(icon.clone()),
+                );
+            }
             attributes = attributes.with_window_icon(Some(icon));
         }
         if let Some((width, height)) = self.min_size {

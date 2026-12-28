@@ -53,6 +53,10 @@ impl<A: App> Handler<A> {
                 if self.options.unscaled {
                     self.keep_pixels(&mut inner_size_writer);
                 }
+                #[cfg(windows)]
+                if let (None, Some(gfx)) = (&self.options.icon, &self.gfx) {
+                    crate::exe_icon::show(&gfx.window, scale_factor);
+                }
                 self.session.set_scale(self.options.scale_of(scale_factor));
                 self.follow_monitor();
                 self.stale = true;

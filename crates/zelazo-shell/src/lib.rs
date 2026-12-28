@@ -27,6 +27,8 @@ mod clicks;
 mod control;
 mod decorations;
 mod desktop_services;
+#[cfg(windows)]
+mod exe_icon;
 #[cfg(all(
     feature = "clipboard",
     unix,

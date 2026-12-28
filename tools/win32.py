@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 
-def _library(name: str) -> Any:
+def library(name: str) -> Any:
     # The tools are type checked for Linux (pyproject.toml), where ctypes has no Windows names.
     return ctypes.WinDLL(name, use_last_error=True)  # pyrefly: ignore[missing-attribute]
 
@@ -19,10 +19,10 @@ def last_error() -> int:
     return ctypes.get_last_error()  # pyrefly: ignore[missing-attribute]
 
 
-user32 = _library("user32")
-gdi32 = _library("gdi32")
-kernel32 = _library("kernel32")
-shcore = _library("shcore")
+user32 = library("user32")
+gdi32 = library("gdi32")
+kernel32 = library("kernel32")
+shcore = library("shcore")
 
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)

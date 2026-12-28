@@ -107,6 +107,8 @@ impl Gfx {
             // Shown once the accessibility adapter is attached, which has to happen first.
             .with_visible(false);
         let attributes = identity.apply(attributes);
+        #[cfg(windows)]
+        let has_icon = attributes.window_icon.is_some();
         #[cfg(target_family = "wasm")]
         let attributes = winit::platform::web::WindowAttributesExtWebSys::with_append(attributes, true);
         let window = Arc::new(
@@ -114,6 +116,10 @@ impl Gfx {
                 .create_window(attributes)
                 .map_err(|error| ShellError::Window(error.to_string()))?,
         );
+        #[cfg(windows)]
+        if !has_icon {
+            crate::exe_icon::show(&window, window.scale_factor());
+        }
         if matches!(mode, WindowMode::Fixed | WindowMode::Borderless) {
             hold_size(&window, inner);
         }

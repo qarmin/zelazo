@@ -5025,6 +5025,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zelazo-build"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "zelazo-raster-cpu",
+ "zelazo-svg",
+]
+
+[[package]]
 name = "zelazo-example-benchmarks"
 version = "0.1.0"
 dependencies = [
@@ -5105,6 +5114,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "zelazo-app",
+ "zelazo-build",
  "zelazo-ir",
  "zelazo-protocol",
  "zelazo-shell",
