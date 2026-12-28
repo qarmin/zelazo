@@ -182,7 +182,9 @@ fn shadow_coverage(point: vec2<f32>, origin: vec2<f32>, size: vec2<f32>, radii: 
 }
 
 // Signed distance of `point` from the line through `a` and `b`, positive on the side of `inside`. The endpoints are
-// put in one order first, so the two triangles sharing a diagonal compute bit-identical values with opposite signs.
+// put in one order first, so the two triangles sharing a diagonal compute bit-identical values with opposite signs. Measured
+// from the nearer end, a point at a corner is exactly on every line through it, also where the graphics card fuses a product
+// with the sum: noise of either sign there gives the pixel to two triangles or to none.
 fn edge_distance(point: vec2<f32>, a: vec2<f32>, b: vec2<f32>, inside: vec2<f32>) -> vec2<f32> {
     var start = a;
     var end = b;
@@ -192,7 +194,8 @@ fn edge_distance(point: vec2<f32>, a: vec2<f32>, b: vec2<f32>, inside: vec2<f32>
     }
     let direction = end - start;
     let side = sign(direction.x * (inside.y - start.y) - direction.y * (inside.x - start.x));
-    let raw = direction.x * (point.y - start.y) - direction.y * (point.x - start.x);
+    let offset = point - select(start, end, distance(point, end) < distance(point, start));
+    let raw = direction.x * offset.y - direction.y * offset.x;
     return vec2<f32>(raw * side / max(length(direction), 1e-6), side);
 }
 
@@ -243,12 +246,20 @@ fn turn_coverage(offset: vec2<f32>, code: f32, arrives: bool, leaves: bool) -> T
     let before = offset.x * back.y - offset.y * back.x;
     let after = onward.x * offset.y - onward.y * offset.x;
     let convex = onward.x * back.y - onward.y * back.x >= 0.0;
+    // A pixel exactly at the corner belongs where one a little further down does, as the split along the diagonals has it.
+    let owned = select(offset, vec2<f32>(-1.0 / 1024.0, 1.0), all(offset == vec2<f32>(0.0)));
+    let owned_before = owned.x * back.y - owned.y * back.x;
+    let owned_after = onward.x * owned.y - onward.y * owned.x;
     var turn: Turn;
-    turn.is_inside = select(before >= 0.0 || after >= 0.0, before >= 0.0 && after >= 0.0, convex);
-    let nearer_onward = dot(offset, onward - back) > 0.0;
+    turn.is_inside = select(
+        owned_before >= 0.0 || owned_after >= 0.0,
+        owned_before >= 0.0 && owned_after >= 0.0,
+        convex,
+    );
+    let nearer_onward = dot(owned, onward - back) > 0.0;
     turn.is_foreign = select(
         !(arrives && !nearer_onward) && !(leaves && nearer_onward),
-        (arrives && before < 0.0) || (leaves && after < 0.0),
+        (arrives && owned_before < 0.0) || (leaves && owned_after < 0.0),
         turn.is_inside,
     );
     let shares = clamp(vec2<f32>(0.5 + before, 0.5 + after), vec2<f32>(0.0), vec2<f32>(1.0));

@@ -11,6 +11,9 @@ use zelazo_theme::Color;
 
 const SIZE: (u32, u32) = (220, 220);
 const CENTRE: [f32; 2] = [110.3, 109.6];
+/// Exactly in the middle of a pixel, on every diagonal that leaves a corner there: noise in the shader's sums (a graphics card
+/// that fuses them, not llvmpipe or WARP) must not give the pixel to two triangles or to none.
+const PIXEL_CENTRE: [f32; 2] = [110.5, 109.5];
 /// A slanted edge alone is up to a tenth of a pixel (25) off: its coverage is a ramp, not the share it cuts.
 const CLOSE: u8 = 44;
 /// For a single pixel of a shape: a diagonal that leaves a corner close beside an edge may still hide the edge from it.
@@ -69,7 +72,13 @@ fn shapes() -> Vec<(String, Points)> {
         for degrees in [3.0, 9.0, 17.0, 40.0, 60.0, 90.0, 95.0, 130.0, 170.0, 208.0, 300.0] {
             for coarse in [false, true] {
                 let name = format!("{degrees} from {from}, coarse {coarse}");
-                shapes.push((format!("slice {name}"), slice(from, degrees, 0.0, coarse)));
+                let plain = slice(from, degrees, 0.0, coarse);
+                let mut tip_on_pixel = plain.clone();
+                if let Some(tip) = tip_on_pixel.last_mut() {
+                    *tip = PIXEL_CENTRE;
+                }
+                shapes.push((format!("slice {name}"), plain));
+                shapes.push((format!("slice with its tip on a pixel's centre {name}"), tip_on_pixel));
                 shapes.push((format!("ring {name}"), slice(from, degrees, 60.0, coarse)));
             }
         }

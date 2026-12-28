@@ -111,6 +111,7 @@ float shadow_coverage(vec2 point, vec2 origin, vec2 size, vec4 radii, float sigm
 #endif
 
 #if defined(CLASS_TRIANGLE)
+// As in `scene/shader.wgsl`, which says why it measures from the nearer end.
 vec2 edge_distance(vec2 point, vec2 a, vec2 b, vec2 inside) {
     vec2 start = a;
     vec2 end = b;
@@ -120,7 +121,8 @@ vec2 edge_distance(vec2 point, vec2 a, vec2 b, vec2 inside) {
     }
     vec2 direction = end - start;
     float side = sign(direction.x * (inside.y - start.y) - direction.y * (inside.x - start.x));
-    float raw = direction.x * (point.y - start.y) - direction.y * (point.x - start.x);
+    vec2 offset = point - (distance(point, end) < distance(point, start) ? end : start);
+    float raw = direction.x * offset.y - direction.y * offset.x;
     return vec2(raw * side / max(length(direction), 1e-6), side);
 }
 
@@ -156,10 +158,16 @@ vec4 turn_coverage(vec2 offset, float code, bool arrives, bool leaves) {
     float before = offset.x * back.y - offset.y * back.x;
     float after = onward.x * offset.y - onward.y * offset.x;
     bool convex = onward.x * back.y - onward.y * back.x >= 0.0;
-    bool inside = convex ? before >= 0.0 && after >= 0.0 : before >= 0.0 || after >= 0.0;
-    bool nearer_onward = dot(offset, onward - back) > 0.0;
+    // A pixel exactly at the corner belongs where one a little further down does, as the split along the diagonals has it.
+    vec2 owned = offset == vec2(0.0) ? vec2(-1.0 / 1024.0, 1.0) : offset;
+    float owned_before = owned.x * back.y - owned.y * back.x;
+    float owned_after = onward.x * owned.y - onward.y * owned.x;
+    bool inside = convex
+        ? owned_before >= 0.0 && owned_after >= 0.0
+        : owned_before >= 0.0 || owned_after >= 0.0;
+    bool nearer_onward = dot(owned, onward - back) > 0.0;
     bool foreign = inside
-        ? (arrives && before < 0.0) || (leaves && after < 0.0)
+        ? (arrives && owned_before < 0.0) || (leaves && owned_after < 0.0)
         : !(arrives && !nearer_onward) && !(leaves && nearer_onward);
     float state = foreign ? FOREIGN : (inside ? INSIDE : OUTSIDE);
     vec2 shares = clamp(vec2(0.5 + before, 0.5 + after), vec2(0.0), vec2(1.0));
