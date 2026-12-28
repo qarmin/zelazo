@@ -30,13 +30,28 @@ fn is_continuation(byte: u8) -> bool {
 /// How many chars start before byte offset `byte`; an offset inside a char or past the end counts whole chars.
 pub fn byte_to_char(text: &str, byte: usize) -> usize {
     let before = text.as_bytes().get(..byte).unwrap_or(text.as_bytes());
-    before.iter().filter(|&&byte| !is_continuation(byte)).count()
+    // Counted in bytes a block at a time, which the compiler turns into SIMD.
+    (before.chunks(u8::MAX.into()))
+        .map(|block| usize::from((block.iter()).map(|&byte| u8::from(!is_continuation(byte))).sum::<u8>()))
+        .sum()
 }
 
 /// The byte range of the word, the run of spaces or the punctuation around byte offset `byte`: what a double
 /// click selects. Where two of them meet it is the word, else the punctuation: a press on the right half of a word's last
-/// char is nearest to the offset behind it.
+/// char is nearest to the offset behind it. It stays on its line, so an empty line has none.
 pub fn word_range(text: &str, byte: usize) -> std::ops::Range<usize> {
+    const BREAKS: [char; 2] = ['\n', '\r'];
+    let byte = byte.min(text.len());
+    let (before, after) = (text.get(..byte), text.get(byte..));
+    let start = before.and_then(|before| before.rfind(BREAKS)).map_or(0, |at| at + 1);
+    let end = after
+        .and_then(|after| after.find(BREAKS))
+        .map_or(text.len(), |at| byte + at);
+    let word = word_on_line(text.get(start..end).unwrap_or_default(), byte - start);
+    start + word.start..start + word.end
+}
+
+fn word_on_line(text: &str, byte: usize) -> std::ops::Range<usize> {
     let kind = |character: char| {
         if character.is_whitespace() {
             0
@@ -111,6 +126,19 @@ mod tests {
         );
         assert_eq!(word_range("a   b", 2), 1..4);
         assert_eq!(word_range("", 3), 0..0);
+    }
+
+    #[test]
+    fn a_word_range_stays_on_its_line() {
+        let text = "one  \n\n  two\r\n\n";
+        let around = |byte: usize| word_range(text, byte);
+        assert_eq!(around(4), 3..5, "spaces at the end of a line");
+        assert_eq!(around(5), 3..5, "the end of that line");
+        assert_eq!(around(6), 6..6, "an empty line");
+        assert_eq!(around(7), 7..9, "spaces at the start of a line");
+        assert_eq!(around(12), 9..12, "before the end of a line of Windows");
+        assert_eq!(around(14), 14..14, "the empty line under it");
+        assert_eq!(around(text.len()), 15..15, "the empty last line");
     }
 
     #[test]

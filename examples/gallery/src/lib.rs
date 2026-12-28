@@ -34,11 +34,11 @@ use zelazo_theme::{Builtin, Color, Theme};
 use zelazo_widgets::{
     Bar, ColorButtonInput, ColorButtonState, ColorInput, ColorPickerState, ComboInput, ComboOptions, ComboState, Date,
     DateInput, DatePickerState, DockInput, DockState, DropdownInput, DropdownState, MenuBarInput, MenuBarState,
-    NumberInput, NumberSpec, NumberState, PaletteInput, PaletteState, RangeInput, RangeState, Series, Slice, Snack,
-    SnackEnd, SnackbarInput, Snackbars, SpinBoxState, SpinInput, TableColumn, TableInput, TableState, TextMenuInput,
-    TextMenuState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState, bar_chart, button,
-    color_button, color_picker, column, date_picker, group_box, line_chart, muted, pie_chart, row, row_wrap, snackbar,
-    spinner, tabs, text_menu, time_picker,
+    NumberInput, NumberSpec, NumberState, OptionSections, PaletteInput, PaletteState, RangeInput, RangeState, Series,
+    Slice, Snack, SnackEnd, SnackbarInput, Snackbars, SpinBoxState, SpinInput, TableColumn, TableInput, TableState,
+    TextMenuInput, TextMenuState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState,
+    bar_chart, button, color_button, color_picker, column, date_picker, group_box, line_chart, muted, pie_chart, row,
+    row_wrap, snackbar, spinner, tabs, text_menu, time_picker,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -116,6 +116,7 @@ pub struct Gallery {
     pub split: f32,
     pub panes: [String; 2],
     pub fruit: DropdownState,
+    fruits: OptionSections,
     pub country: ComboState,
     countries: ComboOptions,
     pub dock: DockState,
@@ -165,6 +166,7 @@ impl Gallery {
                 selected: Some(0),
                 ..DropdownState::default()
             },
+            fruits: baskets::fruit_by_kind(),
             country: ComboState::new("Poland"),
             countries: countries::countries(),
             dock: first_dock(),
@@ -216,9 +218,13 @@ impl Gallery {
                     date_picker(cx, "date", "Date", self.date.shown)
                         .selected(self.date.selected)
                         .year_arrows()
+                        .week_numbers()
+                        .days_around()
                         .build(Msg::Date),
                     color_picker(cx, "color", "Color", &self.color, Msg::Color),
-                    time_picker(cx, "time", "Time", self.time.time).build(Msg::Time),
+                    time_picker(cx, "time", "Time", self.time.time)
+                        .max_width(fit::width(cx, f32::INFINITY))
+                        .build(Msg::Time),
                     color_button(cx, "accent", "Accent color", &self.accent, Msg::Accent),
                 ],
             )
@@ -246,7 +252,7 @@ impl Gallery {
             };
             themed.on_press(Msg::Theme(theme))
         });
-        row(cx, "themes", Space::Sm, buttons)
+        row_wrap(cx, "themes", Space::Sm, buttons)
     }
 
     fn chart(cx: &ViewCx) -> Vec<Element<Msg>> {
@@ -303,6 +309,7 @@ fn sideways(cx: &ViewCx, page: Vec<Element<Msg>>) -> Vec<Element<Msg>> {
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
                 gap: cx.space(Space::Md),
+                align_items: Align::Start,
                 overflow_x: Overflow::ScrollHidden,
                 ..LayoutStyle::default()
             })
@@ -374,7 +381,7 @@ impl App for Gallery {
                     *note = text;
                 }
             }
-            Msg::Fruit(input) => drop(self.fruit.apply(input, &baskets::FRUIT)),
+            Msg::Fruit(input) => drop(self.fruit.apply(input, self.fruits.labels())),
             Msg::Country(input) => drop(self.country.apply(input, &self.countries)),
             Msg::Dock(input) => self.dock.apply(input),
             Msg::Menu(input) => {

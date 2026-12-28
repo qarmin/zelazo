@@ -9,11 +9,12 @@ pub use cli::{USAGE, run};
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_behavior::History;
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, Effects, FlexDirection, LayoutStyle, Overflow, Position, Role, Size, Style,
+    Align, Cursor, Dimension, Edges, Effects, FlexDirection, LayoutStyle, Overflow, Position, RevealFocus, Role, Size,
+    Style,
     tokens::{color, elevation, motion, radius},
 };
 pub use zelazo_shell::cli::CliError;
-use zelazo_widgets::{ButtonKind, MenuItem, button, context_menu, heading, muted, row};
+use zelazo_widgets::{ButtonKind, MenuItem, button, context_menu, heading, muted, row_wrap};
 
 use crate::graph::{Graph, NODE_HEIGHT, NODE_WIDTH};
 
@@ -240,7 +241,7 @@ impl App for Editor {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let toolbar = row(
+        let toolbar = row_wrap(
             cx,
             "toolbar",
             Space::Sm,
@@ -354,7 +355,7 @@ impl App for Editor {
                     })
                     .on_drag(move |drag| Msg::Move(id, drag.dx, drag.dy))
                     .on_key(move |key, modifiers| card_key(id, key, modifiers))
-                    .child(Element::text(format!("node-{id}-title"), node.title.clone())),
+                    .child(Element::text(format!("node-{id}-title"), node.title.clone()).ellipsis()),
             );
             // A sibling on the canvas, not a child: it sits half outside the card on purpose.
             items.push(port);
@@ -390,6 +391,18 @@ impl App for Editor {
             }
             None => canvas,
         };
+        let board = Element::container("board")
+            .layout(LayoutStyle {
+                overflow_x: Overflow::Scroll,
+                overflow_y: Overflow::Scroll,
+                min_size: Size {
+                    width: Dimension::Px(0.0),
+                    height: Dimension::Px(0.0),
+                },
+                ..LayoutStyle::default()
+            })
+            .reveals_focus(RevealFocus::Nearest)
+            .child(canvas);
         Element::container("page")
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
@@ -400,7 +413,7 @@ impl App for Editor {
             .with_children([
                 heading("title", "Graph"),
                 toolbar,
-                canvas,
+                board,
                 muted("status", self.status()),
             ])
             .on_shortcut(history_key)

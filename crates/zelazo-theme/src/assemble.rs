@@ -60,6 +60,7 @@ pub fn assemble(file: ThemeFile) -> Result<Loaded, Diagnostics> {
         elevation,
         typography,
         motion: file.motion,
+        text_scale: crate::TextScale::ONE,
         nested: crate::Nested::default(),
     };
     check_required(&theme, &mut found);

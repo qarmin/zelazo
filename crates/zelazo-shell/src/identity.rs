@@ -20,6 +20,11 @@ impl WindowIcon {
         (pixels > 0 && rgba.len() == pixels.checked_mul(4)?).then_some(Self { rgba, width, height })
     }
 
+    #[cfg(all(feature = "tray", not(any(target_os = "android", target_family = "wasm"))))]
+    pub(crate) fn picture(&self) -> (&[u8], (u32, u32)) {
+        (&self.rgba, (self.width, self.height))
+    }
+
     fn to_winit(&self) -> Option<Icon> {
         Icon::from_rgba(self.rgba.clone(), self.width, self.height).ok()
     }
@@ -64,6 +69,14 @@ impl MonitorPlace {
 impl Identity<'_> {
     pub(crate) fn apply(self, mut attributes: WindowAttributes) -> WindowAttributes {
         if let Some(icon) = self.icon.and_then(WindowIcon::to_winit) {
+            #[cfg(windows)]
+            {
+                // Windows keeps a second icon for the taskbar and Alt+Tab, which winit sets apart.
+                attributes = winit::platform::windows::WindowAttributesExtWindows::with_taskbar_icon(
+                    attributes,
+                    Some(icon.clone()),
+                );
+            }
             attributes = attributes.with_window_icon(Some(icon));
         }
         if let Some((width, height)) = self.min_size {

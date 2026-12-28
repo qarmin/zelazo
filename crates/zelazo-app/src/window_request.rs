@@ -40,12 +40,31 @@ pub enum WindowRequest {
     /// Marks the window in the taskbar as waiting for the user (`true`), until it gets the focus or `false` takes the
     /// mark back; nothing while it has the focus.
     Attention(bool),
+    /// Takes the window off the screen and the taskbar (`false`), which an application that lives on in its tray does
+    /// instead of closing, or shows it again.
+    Visible(bool),
+    /// How far a long job is, on the window's button in the taskbar. Windows only.
+    Progress(TaskbarProgress),
+    /// A count on the window's button in the taskbar, such as unread messages; `None` and 0 take it away. Windows only.
+    Badge(Option<u32>),
     /// The window manager's menu of the window (move, resize, always on top) at this point of the window, in units of
     /// layout: a secondary press on the title bar.
     Menu {
         x: f32,
         y: f32,
     },
+}
+
+/// See [`WindowRequest::Progress`]; the fractions go from 0 to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum TaskbarProgress {
+    #[default]
+    None,
+    /// Something runs and nobody knows how long.
+    Indeterminate,
+    Running(f32),
+    Paused(f32),
+    Failed(f32),
 }
 
 /// An edge or a corner of the window a resize drags.

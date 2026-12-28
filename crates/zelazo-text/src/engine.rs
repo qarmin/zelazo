@@ -5,18 +5,19 @@ use std::{
 
 use parley::{
     Alignment, AlignmentOptions, BaseDirection, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext,
-    LineHeight, StyleProperty,
+    LineHeight, OverflowWrap, StyleProperty,
     fontique::{Blob, Collection, CollectionOptions, FontInfoOverride, SourceCache},
 };
 use zelazo_ir::{TextAlign, TextOverflow, TextPlacement, WritingDirection};
-use zelazo_theme::{TextAdvances, Typography};
+use zelazo_theme::Typography;
 
 use crate::{
+    base::Base,
     cache::TextCache,
-    carets::{CaretPlace, share},
+    carets::{CaretPlace, painted, share},
     fonts::{EMBEDDED, family_css, map_generic_families},
     ink::GlyphBoxes,
-    pixel::{break_lines, collect_pixel, content_widths},
+    pixel::{Spacing, break_lines, collect_pixel, content_widths},
     quick::Quick,
     shaped::{ContentWidths, ShapedText, collect},
     style::StyleKey,
@@ -27,7 +28,11 @@ const FITS_SLACK: f32 = 0.01;
 
 /// With whole-pixel advances a text measures to 1/64 px and layout snaps the edges of its box to whole pixels, so the
 /// box it is painted in can be up to a pixel narrower than the width it asked for; that much more room keeps its lines.
-pub(crate) const SNAPPED_ROOM: f32 = 1.0 - 1.0 / 64.0;
+const SNAPPED_ROOM: f32 = 1.0 - 1.0 / 64.0;
+
+pub(crate) fn snapped_room(typography: &Typography) -> f32 {
+    typography.advances.step().map_or(0.0, |step| step * SNAPPED_ROOM)
+}
 
 /// The longest text, in bytes, whose lines are collected as soon as its widths are asked for.
 pub(crate) const SHAPED_AT_ONCE: usize = 256;
@@ -57,16 +62,18 @@ pub struct TextEngine {
     system: bool,
     layouts: LayoutContext<()>,
     pub(crate) shaped: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
-    widths: TextCache<StyleKey, ContentWidths>,
+    widths: TextCache<(StyleKey, Base), ContentWidths>,
     pub(crate) carets: TextCache<(StyleKey, WritingDirection), Arc<[f32]>>,
-    /// Where the carets of a wrapped text stand: by the style, the width, the alignment and the direction.
-    pub(crate) places: TextCache<(StyleKey, u32, TextAlign, WritingDirection), Arc<[CaretPlace]>>,
+    /// Where the carets of a wrapped text stand: by the style, the width, the alignment, the direction and the base.
+    pub(crate) places: TextCache<(StyleKey, u32, TextAlign, WritingDirection, Base), Arc<[CaretPlace]>>,
     /// Texts moved to their place in a box: by the style, the box and the placement.
     placed: TextCache<(StyleKey, [u32; 3], u16), Arc<ShapedText>>,
-    /// What is left of a text that ends in an ellipsis at a width.
-    elided: TextCache<(StyleKey, u32, u16), Arc<str>>,
-    /// Texts set right to left, by style and width.
-    rtl: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
+    /// What is left of a text that ends in an ellipsis at a width, on a base.
+    elided: TextCache<(StyleKey, u32, u16, Base), Arc<str>>,
+    /// Texts set on another base than their own, by style, width and base.
+    based: TextCache<(StyleKey, Option<u32>, Base), Arc<ShapedText>>,
+    /// Texts at a width that breaks their words too.
+    breaking: TextCache<(StyleKey, u32, Base), Arc<ShapedText>>,
     /// The last text built: its widths, its lines without a limit and its lines at a width come from one shaping.
     last: Option<Built>,
     quick: Quick,
@@ -75,7 +82,8 @@ pub struct TextEngine {
 
 pub(crate) struct Built {
     style: StyleKey,
-    direction: WritingDirection,
+    base: Base,
+    words: Words,
     text: Box<str>,
     pub(crate) layout: Layout<()>,
     widths: ContentWidths,
@@ -96,72 +104,6 @@ impl TextEngine {
             }),
             false,
         )
-    }
-
-    /// The system's fonts as a fallback for characters the bundled ones lack (CJK, symbols): what a window shows.
-    /// The bundled fonts still win for every character they have, even over a system font of the same name.
-    #[cfg(feature = "system-fonts")]
-    pub fn with_system_fonts() -> Self {
-        // The direct dependency on fontique is what loads fontconfig at run time instead of linking it.
-        let collection = fontique::Collection::new(fontique::CollectionOptions {
-            shared: false,
-            system_fonts: true,
-        });
-        Self::with_collection(collection, true)
-    }
-
-    /// The same added fonts over the system's fonts.
-    #[cfg(feature = "system-fonts")]
-    pub fn with_system_fonts_like(&self) -> Self {
-        let mut engine = Self::with_system_fonts();
-        for blob in &self.added_data {
-            let names = engine.fonts.collection.register_fonts(blob.clone(), None);
-            for (family, _) in names {
-                if let Some(name) = engine.fonts.collection.family_name(family) {
-                    let name = name.to_owned();
-                    if !engine.added.contains(&name) {
-                        engine.added.push(name);
-                    }
-                }
-            }
-            engine.added_data.push(blob.clone());
-        }
-        engine
-    }
-
-    /// The bytes of every font added with `add_font`.
-    pub fn added_fonts(&self) -> Vec<Vec<u8>> {
-        self.added_data.iter().map(|blob| blob.data().to_vec()).collect()
-    }
-
-    /// Grows with every font added and with the system's fonts loaded: what was shaped before may shape to other
-    /// glyphs after.
-    pub fn fonts_revision(&self) -> usize {
-        self.added_data.len() + usize::from(self.system)
-    }
-
-    /// Puts the system's fonts behind the bundled and added ones, as `with_system_fonts_like` makes them: for a window
-    /// that loads them only once a text lacks a character, which saves a device whose texts never do the scan of
-    /// every font installed. False when the engine has them already or is built without them.
-    #[cfg_attr(
-        not(feature = "system-fonts"),
-        expect(
-            clippy::unused_self,
-            clippy::needless_pass_by_ref_mut,
-            reason = "an engine built without the system's fonts never loads them"
-        )
-    )]
-    pub fn load_system_fonts(&mut self) -> bool {
-        #[cfg(feature = "system-fonts")]
-        if !self.system {
-            *self = self.with_system_fonts_like();
-            return true;
-        }
-        false
-    }
-
-    pub fn uses_system_fonts(&self) -> bool {
-        self.system
     }
 
     fn with_collection(collection: Collection, system: bool) -> Self {
@@ -190,45 +132,12 @@ impl TextEngine {
             places: TextCache::new(CACHE_LIMIT),
             placed: TextCache::new(CACHE_LIMIT),
             elided: TextCache::new(CACHE_LIMIT),
-            rtl: TextCache::new(CACHE_LIMIT),
+            based: TextCache::new(CACHE_LIMIT),
+            breaking: TextCache::new(CACHE_LIMIT),
             last: None,
             quick: Quick::default(),
             glyph_boxes: GlyphBoxes::default(),
         }
-    }
-
-    /// Adds the fonts in `data` (a TTF, OTF or collection); their families are tried for characters the theme's family
-    /// lacks, before anything else. Returns the family names added. Shaped text cached so far is dropped.
-    pub fn add_font(&mut self, data: Vec<u8>) -> Result<Vec<String>, FontError> {
-        let blob = Blob::new(Arc::new(data));
-        let registered = self.fonts.collection.register_fonts(blob.clone(), None);
-        let mut names = Vec::new();
-        for (family, _) in registered {
-            if let Some(name) = self.fonts.collection.family_name(family) {
-                let name = name.to_owned();
-                if !self.added.contains(&name) && !names.contains(&name) {
-                    names.push(name);
-                }
-            }
-        }
-        if names.is_empty() {
-            return Err(FontError::NoFont);
-        }
-        self.added.extend(names.iter().cloned());
-        self.added_data.push(blob);
-        self.shaped.clear();
-        self.widths.clear();
-        self.carets.clear();
-        self.places.clear();
-        self.placed.clear();
-        self.elided.clear();
-        self.rtl.clear();
-        self.last = None;
-        Ok(names)
-    }
-
-    pub fn family_names(&mut self) -> Vec<String> {
-        self.fonts.collection.family_names().map(str::to_owned).collect()
     }
 
     /// Tells the caches a frame is over: what it shaped stays for the next one, and what no frame asked for since
@@ -240,7 +149,8 @@ impl TextEngine {
         self.places.end_frame();
         self.placed.end_frame();
         self.elided.end_frame();
-        self.rtl.end_frame();
+        self.based.end_frame();
+        self.breaking.end_frame();
     }
 
     /// How many shaped texts the cache holds.
@@ -254,7 +164,7 @@ impl TextEngine {
         if let Some(found) = self.shaped.get(&key, text) {
             return found;
         }
-        if let Some(joined) = self.shape_paragraphs(text, typography, max_width) {
+        if let Some(joined) = self.shape_paragraphs(text, typography, max_width, Base::Own) {
             self.shaped.insert(key, text, Arc::clone(&joined));
             return joined;
         }
@@ -308,28 +218,43 @@ impl TextEngine {
         if aligned && let Some(found) = self.placed.get(&key, text) {
             return found;
         }
-        let room = match typography.advances {
-            TextAdvances::Fractional => wrap,
-            TextAdvances::Pixel => wrap + SNAPPED_ROOM,
+        let room = wrap + snapped_room(typography);
+        let cut = self.cut(
+            text,
+            typography,
+            room,
+            placement.overflow,
+            placement.direction.unwrap_or_default(),
+        );
+        // Only one that is aligned is looked for above: most lines are whole and are kept as they were shaped.
+        if !aligned
+            && cut.is_some()
+            && let Some(found) = self.placed.get(&key, text)
+        {
+            return found;
+        }
+        let one_line = !placement.overflow.wraps();
+        let shown = match &cut {
+            Some(shown) => shown,
+            None if one_line => first_line(text),
+            None => text,
         };
-        let shaped = match placement.overflow {
-            _ if rtl => self.shape_rtl_placed(text, typography, room, placement.overflow),
-            TextOverflow::Wrap => self.shape(text, typography, Some(room)),
-            TextOverflow::Clip | TextOverflow::Visible => self.shape(first_line(text), typography, None),
-            TextOverflow::Ellipsis => {
-                let shown = self.elide(text, typography, room);
-                self.shape(&shown, typography, None)
-            }
-            TextOverflow::EllipsisAfter(lines) => {
-                let shown = self.elide_lines(text, typography, Some(room), lines);
-                self.shape(&shown, typography, Some(room))
-            }
-            TextOverflow::EllipsisMiddle => {
-                let shown = self.elide_middle(text, typography, room);
-                self.shape(&shown, typography, None)
-            }
+        let room = (!one_line).then_some(room);
+        let mut shaped = if let (TextOverflow::BreakWords, Some(room)) = (placement.overflow, room) {
+            let direction = placement.direction.unwrap_or_default();
+            self.shape_breaking(shown, &painted(typography, direction), room, Base::in_area(direction))
+        } else if rtl {
+            self.shape_rtl(shown, typography, room)
+        } else {
+            self.shape(shown, typography, room)
         };
+        if let Some(shown) = &cut {
+            shaped = Arc::new(shaped.cut_from(text, shown));
+        }
         if !aligned {
+            if cut.is_some() {
+                self.placed.insert(key, text, Arc::clone(&shaped));
+            }
             return shaped;
         }
         // Right to left, a line starts at the right edge.
@@ -358,40 +283,62 @@ impl TextEngine {
         moved
     }
 
-    /// The size of the box a text node asks for: one line unless the text wraps.
+    /// The size of the box a text node painted in an area of `direction` asks for: one line unless the text wraps.
     pub fn measure(
         &mut self,
         text: &str,
         typography: &Typography,
         width_limit: Option<f32>,
         overflow: TextOverflow,
+        direction: WritingDirection,
     ) -> (f32, f32) {
+        let base = Base::in_area(direction);
+        let painted = &*painted(typography, direction);
         let shaped = match overflow {
-            TextOverflow::Wrap => self.shape(text, typography, width_limit),
+            TextOverflow::Wrap => self.shape_on(text, painted, width_limit, base),
+            TextOverflow::BreakWords => match width_limit {
+                Some(width) => self.shape_breaking(text, painted, width, base),
+                None => self.shape_on(text, painted, None, base),
+            },
             TextOverflow::EllipsisAfter(lines) => {
-                let shown = self.elide_lines(text, typography, width_limit, lines);
-                self.shape(&shown, typography, width_limit)
+                let shown = self.elide_lines(text, typography, width_limit, lines, direction);
+                self.shape_on(&shown, painted, width_limit, base)
             }
             TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle | TextOverflow::Visible => {
-                self.shape(first_line(text), typography, None)
+                self.shape_on(first_line(text), painted, None, base)
             }
         };
-        let width = match (overflow, width_limit) {
-            (TextOverflow::Wrap | TextOverflow::EllipsisAfter(_), _) | (_, None) => shaped.width,
-            (_, Some(limit)) => shaped.width.min(limit),
+        let width = match width_limit {
+            Some(limit) if !overflow.wraps() => shaped.width.min(limit),
+            _ => shaped.width,
         };
         (width, shaped.height)
     }
 
-    /// The narrowest width that breaks at every opportunity and the widest that never breaks.
-    pub fn content_widths(&mut self, text: &str, typography: &Typography) -> ContentWidths {
-        let style = StyleKey::of(typography);
-        if let Some(found) = self.widths.get(&style, text) {
+    /// The narrowest width that breaks at every opportunity and the widest that never breaks, in an area of `direction`.
+    pub fn content_widths(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        direction: WritingDirection,
+    ) -> ContentWidths {
+        self.content_widths_on(text, &painted(typography, direction), Base::in_area(direction))
+    }
+
+    /// The content widths of `text` set on `base`.
+    fn content_widths_on(&mut self, text: &str, typography: &Typography, base: Base) -> ContentWidths {
+        let base = base.needed_by(text);
+        let key = (StyleKey::of(typography), base);
+        if let Some(found) = self.widths.get(&key, text) {
             return found;
         }
-        if let Some(widths) = self.widths_of_paragraphs(text, typography) {
-            self.widths.insert(style, text, widths);
+        if let Some(widths) = self.widths_of_paragraphs(text, typography, base) {
+            self.widths.insert(key, text, widths);
             return widths;
+        }
+        let style = key.0;
+        if base != Base::Own {
+            return self.built_on(text, &style, typography, base).widths;
         }
         if let Some((_, widths)) = self.quick(text, &style, typography) {
             return widths;
@@ -407,40 +354,43 @@ impl TextEngine {
 
     /// The layout of `text`, built now unless it is the one built last; building notes the content widths.
     pub(crate) fn built(&mut self, text: &str, style: &StyleKey, typography: &Typography) -> &mut Built {
-        self.built_in(text, style, typography, WritingDirection::Ltr)
+        self.built_on(text, style, typography, Base::Own)
     }
 
-    /// `built` for a text painted in an area of `direction`: from the right it is based right to left, else on its
-    /// first letter.
-    pub(crate) fn built_in(
+    /// `built` for a text set on `base`.
+    pub(crate) fn built_on(&mut self, text: &str, style: &StyleKey, typography: &Typography, base: Base) -> &mut Built {
+        self.built_with(text, style, typography, (base, Words::Whole))
+    }
+
+    pub(crate) fn built_with(
         &mut self,
         text: &str,
         style: &StyleKey,
         typography: &Typography,
-        direction: WritingDirection,
+        (base, words): (Base, Words),
     ) -> &mut Built {
+        let base = base.needed_by(text);
         let built = match self.last.take() {
-            Some(last) if last.style == *style && last.direction == direction && *last.text == *text => last,
+            Some(last) if last.style == *style && last.base == base && last.words == words && *last.text == *text => {
+                last
+            }
             _ => {
-                let base = match direction {
-                    WritingDirection::Ltr => BaseDirection::Auto,
-                    WritingDirection::Rtl => BaseDirection::Rtl,
-                };
-                let mut layout = self.build_directed(text, typography, base);
-                let widths = match typography.advances {
-                    TextAdvances::Fractional => {
+                let mut layout = self.build_directed(text, typography, base.into(), words);
+                let widths = match Spacing::of(typography) {
+                    None => {
                         let measured = layout.calculate_content_widths();
                         ContentWidths {
                             min: measured.min,
                             max: measured.max,
                         }
                     }
-                    TextAdvances::Pixel => content_widths(&mut layout, text, typography.letter_spacing),
+                    Some(spacing) => content_widths(&mut layout, text, spacing),
                 };
-                self.widths.insert(style.clone(), text, widths);
+                self.widths.insert((style.clone(), base), text, widths);
                 Built {
                     style: style.clone(),
-                    direction,
+                    base,
+                    words,
                     text: text.into(),
                     layout,
                     widths,
@@ -451,10 +401,16 @@ impl TextEngine {
     }
 
     pub(crate) fn build(&mut self, text: &str, typography: &Typography) -> Layout<()> {
-        self.build_directed(text, typography, BaseDirection::Auto)
+        self.build_directed(text, typography, BaseDirection::Auto, Words::Whole)
     }
 
-    pub(crate) fn build_directed(&mut self, text: &str, typography: &Typography, base: BaseDirection) -> Layout<()> {
+    pub(crate) fn build_directed(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        base: BaseDirection,
+        words: Words,
+    ) -> Layout<()> {
         // No font has a glyph for a tab: it is set as a space, which keeps every byte offset where it was.
         let spaced = text.contains('\t').then(|| text.replace('\t', " "));
         let text = spaced.as_deref().unwrap_or(text);
@@ -468,6 +424,10 @@ impl TextEngine {
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(f32::from(typography.weight))));
         builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(typography.line_height)));
         builder.push_default(StyleProperty::LetterSpacing(typography.letter_spacing));
+        // `pixel::break_lines` breaks the words of the other texts itself, out of pieces parley must not break.
+        if words == Words::Broken && Spacing::of(typography).is_none() {
+            builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
+        }
         if typography.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
@@ -475,14 +435,22 @@ impl TextEngine {
     }
 }
 
+#[path = "engine_fonts.rs"]
+mod added_fonts;
 #[path = "engine_elide.rs"]
 mod elide;
+#[path = "hidden.rs"]
+mod hidden;
 #[path = "engine_paragraphs.rs"]
 mod paragraphs;
+pub(crate) use paragraphs::{paragraphs, splits};
 #[path = "engine_quick.rs"]
 mod quick_path;
 #[path = "engine_rtl.rs"]
 mod rtl;
+#[path = "engine_words.rs"]
+mod words;
+pub(crate) use words::Words;
 
 const ELLIPSIS: &str = "\u{2026}";
 
@@ -493,10 +461,21 @@ pub(crate) fn lines(
     typography: &Typography,
     max_width: Option<f32>,
 ) -> ShapedText {
+    lines_with(layout, text, typography, max_width, Words::Whole)
+}
+
+/// `lines` of a `layout` built for `words`.
+fn lines_with(
+    layout: &mut Layout<()>,
+    text: &str,
+    typography: &Typography,
+    max_width: Option<f32>,
+    words: Words,
+) -> ShapedText {
     layout.set_alignment(Alignment::Left, AlignmentOptions::default());
-    match typography.advances {
-        TextAdvances::Fractional => layout.break_all_lines(max_width),
-        TextAdvances::Pixel => break_lines(layout, text, typography.letter_spacing, max_width),
+    match Spacing::of(typography) {
+        None => layout.break_all_lines(max_width),
+        Some(spacing) => break_lines(layout, text, spacing, max_width, words),
     }
     collected(layout, text, typography, max_width)
 }
@@ -507,9 +486,9 @@ pub(crate) fn collected(
     typography: &Typography,
     max_width: Option<f32>,
 ) -> ShapedText {
-    match typography.advances {
-        TextAdvances::Fractional => collect(layout),
-        TextAdvances::Pixel => collect_pixel(layout, text, typography.letter_spacing, max_width),
+    match Spacing::of(typography) {
+        None => collect(layout),
+        Some(spacing) => collect_pixel(layout, text, spacing, max_width),
     }
 }
 

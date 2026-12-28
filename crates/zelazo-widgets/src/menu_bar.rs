@@ -7,12 +7,12 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
-use zelazo_ir::{Edges, LayoutStyle, NodeKey, Role, Shown};
+use zelazo_ir::{Dimension, LayoutStyle, NodeKey, Role, Shown};
 
 use crate::{
     access_key::{alt_letter, position_of},
     button::button,
-    direction::{onward_and_back_keys, sides},
+    direction::{onward_and_back_keys, under},
     ext::ElementExt,
     menu::{MenuItem, access_keys, menu_list, picked_by},
 };
@@ -122,12 +122,12 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
     on_input: impl Fn(MenuBarInput) -> Msg + Send + Sync + 'static,
 ) -> Element<Msg> {
     let on_input: Arc<dyn Fn(MenuBarInput) -> Msg + Send + Sync> = Arc::new(on_input);
-    let (left, right) = sides(cx, Some(0.0), None);
-    let below = Edges {
-        top: Some(cx.controls().height),
-        bottom: None,
-        left,
-        right,
+    // The menu hangs on this box, so it is never lower than the title in it.
+    let slot = |title_key: &NodeKey| {
+        Element::container(NodeKey::joined(title_key.as_str(), "-slot")).map_node(|mut node| {
+            node.layout.min_size.height = Dimension::Px(cx.controls().height);
+            node
+        })
     };
     let titles = menus.iter().enumerate().map(|(index, menu)| {
         let open = state.open == Some(index);
@@ -147,7 +147,7 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         let opens = on_input(MenuBarInput::Toggle(index));
         let title = title.on_key(move |key, _| (key == Key::Down && !open).then(|| opens.clone()));
         if !open {
-            return Element::container(NodeKey::joined(title_key.as_str(), "-slot")).child(title);
+            return slot(&title_key).child(title);
         }
         // The open menu's title keeps the look of one under the pointer.
         if state.by_key {
@@ -160,8 +160,6 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
                     .as_str(),
             );
         }
-        let slot =
-            Element::container(NodeKey::joined(title_key.as_str(), "-slot")).child(title.shown_as(Shown::Hovered));
         let (pick, by_letter) = (Arc::clone(&on_input), Arc::clone(&on_input));
         let access_keys = access_keys(&menu.items);
         let on_pick: Arc<dyn Fn(usize) -> Msg + Send + Sync> =
@@ -169,13 +167,16 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         let list = menu_list(
             cx,
             NodeKey::joined(title_key.as_str(), "-menu").as_str(),
-            below,
             &menu.items,
+            |_| {},
             &on_pick,
-        );
+        )
+        .anchored(under(cx, 0.0).fit());
         let escape = on_input(MenuBarInput::Close);
         // The title is inside what a press outside means here, so pressing it again closes the menu once.
-        slot.child(list)
+        slot(&title_key)
+            .child(title.shown_as(Shown::Hovered))
+            .child(list)
             .on_press_outside(on_input(MenuBarInput::Close))
             .on_key(move |key, modifiers| {
                 if key == Key::Escape {

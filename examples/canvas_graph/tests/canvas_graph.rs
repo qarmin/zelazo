@@ -2,6 +2,7 @@ use zelazo_app::{Key, Modifiers};
 use zelazo_example_canvas_graph::{Editor, graph::Graph, run};
 use zelazo_ir::Primitive;
 use zelazo_test::{Harness, Selector};
+use zelazo_theme::TextScale;
 
 fn harness() -> Harness<Editor> {
     Harness::new(Editor::new(Graph::sample())).size(780, 600)
@@ -30,6 +31,24 @@ fn dragging_a_card_moves_it_and_its_edges_follow() {
         [before[0] + 40.0, before[1] + 25.0]
     );
     assert_eq!(h.cursor_at(moved.x + 20.0, moved.y + 10.0), zelazo_ir::Cursor::Move);
+    h.assert_clean();
+}
+
+#[test]
+fn a_small_window_scrolls_to_every_card() {
+    let mut h = Harness::new(Editor::new(Graph::sample())).size(300, 320);
+    h.assert_clean();
+    let last = h.app().graph.nodes.last().unwrap().id;
+    h.scroll("board", 2_000.0, 2_000.0).unwrap();
+    let (card, board) = (
+        h.rect(format!("node-{last}").as_str()).unwrap(),
+        h.rect("board").unwrap(),
+    );
+    assert!(
+        card.x + card.width > board.x && card.x < board.x + board.width,
+        "{card:?} is out of {board:?}"
+    );
+    h.click("canvas").unwrap();
     h.assert_clean();
 }
 
@@ -189,5 +208,12 @@ fn cards_are_moved_connected_and_deleted_without_a_pointer() {
         "the focused card, not the selected one"
     );
     assert_eq!(h.app().graph.nodes.len(), sample.nodes.len() - 1);
+    h.assert_clean();
+}
+
+#[test]
+fn a_title_in_a_larger_system_text_stays_in_its_card() {
+    let mut h = harness();
+    h.set_text_scale(TextScale::new(2.0).expect("a scale"));
     h.assert_clean();
 }

@@ -1,11 +1,13 @@
 use std::time::Duration;
 
+use zelazo_app::Key;
 use zelazo_example_log_viewer::{
     LIST_KEY, LogViewer, Msg,
     feed::{Feed, Level},
     run, still,
 };
 use zelazo_test::Harness;
+use zelazo_theme::TextScale;
 
 fn shown_lines(h: &mut Harness<LogViewer>) -> Vec<String> {
     let tree = h.tree().expect("a frame");
@@ -42,6 +44,16 @@ fn the_filter_and_the_level_switches_narrow_the_lines() {
     assert!(h.app().shown.iter().all(|&i| h.app().lines[i].level >= Level::Warn));
     assert_eq!(h.app().shown.len(), 2_300 / 23 * 3);
     h.assert_clean();
+}
+
+#[test]
+fn letters_typed_beside_the_filter_go_into_it() {
+    let mut h = Harness::new(still(2_300)).size(1000, 600);
+    h.click("level-debug").unwrap();
+    for letter in "upload".chars() {
+        h.key(Key::Char(letter)).unwrap();
+    }
+    assert_eq!(h.text("filter").as_deref(), Some("upload"));
 }
 
 #[test]
@@ -95,4 +107,24 @@ fn the_command_line_writes_a_picture() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
     run(["--bogus".to_owned()]).unwrap_err();
+}
+
+#[test]
+fn the_controls_wrap_in_a_narrow_window() {
+    let mut h = Harness::new(still(50)).size(360, 600);
+    h.assert_clean();
+    let counts = h.rect("counts").unwrap();
+    assert!(counts.x + counts.width <= 360.0, "{counts:?}");
+}
+
+#[test]
+fn a_line_of_a_larger_system_text_shows_whole() {
+    let mut h = Harness::new(still(2_300)).size(1000, 600);
+    for scale in [1.0, 1.5, 2.0] {
+        h.set_text_scale(TextScale::new(scale).expect("a scale"));
+        let theme = h.runtime().theme().clone();
+        let line = theme.typography["mono"].line_height;
+        let row = h.rect("line-2299").unwrap().y - h.rect("line-2298").unwrap().y;
+        assert!(line <= row, "at {scale}: a line of {line} in a row of {row}");
+    }
 }

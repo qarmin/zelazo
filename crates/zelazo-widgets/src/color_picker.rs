@@ -20,6 +20,8 @@ const PREVIEW: f32 = 56.0;
 const SWATCH: f32 = 24.0;
 const SWATCH_GAP: f32 = 4.0;
 const SLIDER_WIDTH: f32 = 200.0;
+const CHANNEL_LABEL: f32 = 14.0;
+const HEX_CHARS: u32 = 8;
 
 /// A palette to start from: neutrals, then hues around the wheel.
 pub const PALETTE: [Color; 16] = [
@@ -209,6 +211,7 @@ pub fn color_picker<Msg: 'static>(
     let hex_input = Arc::clone(&on_input);
     let hex = text_input(cx, &format!("{key}-hex"), "Hex", state.hex.clone())
         .placeholder("#rrggbb")
+        .width_chars(HEX_CHARS)
         .disabled(state.disabled)
         .invalid(read_hex(&state.hex).is_none())
         .build()
@@ -217,7 +220,7 @@ pub fn color_picker<Msg: 'static>(
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             gap: cx.space(Space::Xs),
-            size: Size {
+            min_size: Size {
                 width: Dimension::Px(SLIDER_WIDTH - cx.space(Space::Md)),
                 height: Dimension::Auto,
             },
@@ -253,7 +256,7 @@ pub fn color_picker<Msg: 'static>(
                     Element::text(NodeKey::formatted(format_args!("{key}-channel-{channel}-label")), label).layout(
                         LayoutStyle {
                             size: Size {
-                                width: Dimension::Px(14.0),
+                                width: Dimension::Px(cx.beside_text(CHANNEL_LABEL)),
                                 height: Dimension::Auto,
                             },
                             shrink: 0.0,

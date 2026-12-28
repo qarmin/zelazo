@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Space};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, Role, Size, State, Value, WritingDirection,
-    tokens::color,
+    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, PanAxis, Role, Size, State, Value,
+    WritingDirection, tokens::color,
 };
 
 use super::{GRIP, Table, body_key, columns::Place, fit::Fitted};
@@ -53,10 +53,15 @@ impl Table<'_> {
                     // The second press of a hand that trembles is still a double click and no drag.
                     EventData::Drag(drag) if drag.clicks == 2 => fitted?,
                     EventData::Drag(drag) => {
+                        let by = if drag.dx == 0.0 {
+                            to_resting_pointer(drag.x)
+                        } else {
+                            follow(drag.dx, drag.x, GRIP)
+                        };
                         width
                             + match direction {
-                                WritingDirection::Ltr => follow(drag.dx, drag.x, GRIP),
-                                WritingDirection::Rtl => -follow(drag.dx, drag.x, GRIP),
+                                WritingDirection::Ltr => by,
+                                WritingDirection::Rtl => -by,
                             }
                     }
                     EventData::SetValue(width) => *width as f32,
@@ -78,6 +83,8 @@ impl Table<'_> {
                         ..State::default()
                     })
                     .keeps_focus()
+                    .drags_along(PanAxis::Horizontal)
+                    .drag_scrolls_at_edges()
                     .child(
                         Element::container(NodeKey::formatted(format_args!("{}-edge-{}", self.key, column.key)))
                             .layout(LayoutStyle {
@@ -163,6 +170,11 @@ impl Table<'_> {
     }
 }
 
+/// How far the edge of a column goes to a pointer at `x` on it that rests: the table scrolled away under both.
+fn to_resting_pointer(x: f32) -> f32 {
+    x.min(0.0) + (x - GRIP).max(0.0)
+}
+
 /// The header of the column at the place `at` of those shown, which a press sorts by and a drag moves.
 fn movable<Msg: 'static>(
     head: Element<Msg>,
@@ -184,7 +196,10 @@ fn movable<Msg: 'static>(
     let (moved, dropped, pressed) = (Arc::clone(on_input), Arc::clone(on_input), Arc::clone(on_input));
     let input = move |data: &EventData| match data {
         EventData::Press => Some(pressed(TableInput::Sort(column))),
-        EventData::Drop(_) => Some(dropped(TableInput::DropColumn(column))),
+        EventData::Drop(drop) => Some(dropped(TableInput::DropColumn {
+            column,
+            on_header: (0.0..drop.width).contains(&drop.x) && (0.0..drop.height).contains(&drop.y),
+        })),
         EventData::DragCancel => Some(dropped(TableInput::PutColumnBack)),
         EventData::Drag(drag) => {
             let along = match direction {
@@ -204,9 +219,12 @@ fn movable<Msg: 'static>(
         EventKind::DragCancel,
     ]
     .into_iter()
-    .fold(head.keeps_focus(), |head, kind| {
-        head.on_event(Handler::Map(Arc::clone(&input)), kind)
-    })
+    .fold(
+        head.keeps_focus()
+            .drags_along(PanAxis::Horizontal)
+            .drag_scrolls_at_edges(),
+        |head, kind| head.on_event(Handler::Map(Arc::clone(&input)), kind),
+    )
 }
 
 /// The place the column at `at` takes with the pointer at `x`: it changes with a neighbour only when the pointer is over

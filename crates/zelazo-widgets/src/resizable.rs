@@ -82,15 +82,18 @@ impl<Msg: 'static> Resizable<Msg> {
     pub fn on_resize(self, map: impl Fn(Size<f32>) -> Msg + Send + Sync + 'static) -> Element<Msg> {
         let (asked, min, max, height_only) = (self.size, self.min, self.max, self.height_only);
         let size = within(asked, min, max);
-        let width = self.held_back.unwrap_or(size.width);
+        let held_back = self.held_back;
         let onward = match self.direction {
             WritingDirection::Ltr => 1.0,
             WritingDirection::Rtl => -1.0,
         };
         let resized = Arc::new(move |across: f32, along: f32| {
+            // One held back by its parent has no room to grow into, so only a smaller width is a new one.
+            let width = held_back.filter(|_| across < 0.0).unwrap_or(size.width);
+            let grown = if held_back.is_some() { across.min(0.0) } else { across };
             let next = within(
                 Size {
-                    width: width + across,
+                    width: width + grown,
                     height: size.height + along,
                 },
                 min,

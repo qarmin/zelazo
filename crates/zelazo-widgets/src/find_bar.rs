@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Modifiers, Space, ViewCx};
 use zelazo_ir::{
-    Align, CheckState, Edges, FlexDirection, LayoutStyle, NodeKey, Role,
+    Align, CheckState, Dimension, Edges, FlexDirection, Justify, LayoutStyle, Node, NodeKey, Role,
     tokens::{color, radius},
 };
 use zelazo_text_core::Editor;
@@ -113,6 +113,15 @@ pub fn find_bar_labeled<Msg: Clone + Send + Sync + 'static>(
     )
 }
 
+/// As wide as its text asks for where there is room, and narrower where there is not.
+fn narrowing(mut node: Node) -> Node {
+    if let Dimension::Px(_) = node.layout.min_size.width {
+        node.layout.size.width = node.layout.min_size.width;
+    }
+    node.layout.min_size.width = Dimension::Px(0.0);
+    node
+}
+
 struct Bar<'a, Msg> {
     cx: &'a ViewCx,
     key: &'a str,
@@ -142,6 +151,21 @@ impl<Msg: Clone + Send + Sync + 'static> Bar<'_, Msg> {
             .with_children(children)
     }
 
+    /// A field and its buttons: in one row, or where that is too wide, the buttons together under the field.
+    fn field_row(
+        &self,
+        names: [&str; 2],
+        field: Element<Msg>,
+        buttons: impl IntoIterator<Item = Element<Msg>>,
+    ) -> Element<Msg> {
+        let [row, side] = names;
+        self.row(row, [field, self.row(side, buttons)]).map_node(|mut node| {
+            node.layout.wrap = true;
+            node.layout.justify = Justify::End;
+            node
+        })
+    }
+
     fn find_row(&self, current: Option<usize>) -> Element<Msg> {
         let key = self.part("-text");
         self.cx.focus_on_request(key.as_str(), self.find.asked());
@@ -167,12 +191,13 @@ impl<Msg: Clone + Send + Sync + 'static> Bar<'_, Msg> {
         let field = input_group(self.cx, field)
             .suffix(self.standing(current))
             .build()
+            .map_node(narrowing)
             .grow();
         let query = &self.find.query;
-        self.row(
-            "-row",
+        self.field_row(
+            ["-row", "-buttons"],
+            field,
             [
-                field,
                 self.toggle(
                     "-case",
                     "Aa",
@@ -215,6 +240,7 @@ impl<Msg: Clone + Send + Sync + 'static> Bar<'_, Msg> {
             .placeholder(label)
             .width_chars(FIELD_CHARS)
             .build()
+            .map_node(narrowing)
             .on_input(move |text| on_input(FindInput::Replacement(text)))
             .on_key(move |key, modifiers| (key == Key::Enter && modifiers == Modifiers::NONE).then(|| replace.clone()))
             .grow();
@@ -224,10 +250,10 @@ impl<Msg: Clone + Send + Sync + 'static> Bar<'_, Msg> {
                 .disabled(self.count == 0)
                 .on_press(self.send(input))
         };
-        self.row(
-            "-replace-row",
+        self.field_row(
+            ["-replace-row", "-replace-buttons"],
+            field,
             [
-                field,
                 act("-replace", &self.labels.replace_one, FindInput::Replace),
                 act("-replace-all", &self.labels.replace_all, FindInput::ReplaceAll),
             ],

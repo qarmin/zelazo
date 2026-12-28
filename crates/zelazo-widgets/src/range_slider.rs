@@ -153,7 +153,8 @@ impl RangeSlider<'_> {
         self
     }
 
-    /// How near the thumbs come to each other; 0 by default, where they meet.
+    /// How near the thumbs come to each other, up to the next step where it is no whole number of them; 0 by default,
+    /// where they meet.
     #[must_use]
     pub fn least_gap(mut self, gap: f64) -> Self {
         self.least_gap = gap.max(0.0);
@@ -410,8 +411,8 @@ impl Thumbs {
     /// `value` for the thumb `end`, stopped by the other thumb; an end of the range wins over the gap.
     fn bounded(&self, end: RangeEnd, value: f64) -> f64 {
         match end {
-            RangeEnd::Low => value.min(self.high - self.least_gap).max(self.steps.min),
-            RangeEnd::High => value.max(self.low + self.least_gap).min(self.steps.max),
+            RangeEnd::Low => value.min(self.steps.at_most(self.high - self.least_gap)),
+            RangeEnd::High => value.max(self.steps.at_least(self.low + self.least_gap)),
         }
     }
 }

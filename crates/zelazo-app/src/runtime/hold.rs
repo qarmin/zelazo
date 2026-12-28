@@ -81,6 +81,11 @@ impl<A: App> Runtime<A> {
         }
     }
 
+    /// The node under the press never heard of it, so it does not hear of its end.
+    pub fn forget_release(&mut self) {
+        self.released_on_up = None;
+    }
+
     /// True while a press has been told to its node as a hold.
     pub fn hold_started(&self) -> bool {
         self.held.as_ref().is_some_and(|held| held.told > 0)

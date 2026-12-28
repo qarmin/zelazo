@@ -47,7 +47,7 @@ pub fn drag_value<'a>(
         state,
         spec,
         disabled: false,
-        min_width: MIN_WIDTH,
+        min_width: cx.beside_text(MIN_WIDTH),
     }
 }
 

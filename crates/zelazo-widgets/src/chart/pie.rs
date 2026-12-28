@@ -51,7 +51,7 @@ impl Slice {
 }
 
 /// A circle of the diameter `size` cut into `slices` clockwise from the top, beside a legend with their values and
-/// percents. `hole` is the part of the radius left empty in the middle: 0 is a pie, 0.6 a ring, whose middle shows the
+/// percents, or over it where there is no room. `hole` is the part of the radius left empty in the middle: 0 is a pie, 0.6 a ring, whose middle shows the
 /// sum or the slice under the pointer. Every slice is a node `<key>-slice-<index>` with its value as `state.value`.
 pub fn pie_chart<Msg>(cx: &ViewCx, key: &str, name: &str, slices: &[Slice], size: f32, hole: f32) -> Element<Msg> {
     let pie = Pie {
@@ -101,6 +101,11 @@ pub fn pie_chart<Msg>(cx: &ViewCx, key: &str, name: &str, slices: &[Slice], size
             gap: cx.space(Space::Lg),
             align_items: Align::Center,
             shrink: 0.0,
+            wrap: true,
+            max_size: zelazo_ir::Size {
+                width: zelazo_ir::Dimension::Percent(100.0),
+                height: zelazo_ir::Dimension::Auto,
+            },
             ..LayoutStyle::default()
         })
         .child(circle)

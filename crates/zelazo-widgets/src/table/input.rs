@@ -4,34 +4,14 @@ use std::sync::Arc;
 
 use zelazo_app::{EventData, Handler, Key, Modifiers};
 use zelazo_behavior::SelectStep;
-use zelazo_ir::BORDER_WIDTH;
+use zelazo_ir::{BORDER_WIDTH, Shown};
 
 use super::Table;
 use crate::{
+    select_steps::{pressed_step, reached_step, select_key},
     table_state::{TableInput, table_key},
     tree_state::typed_letter,
 };
-
-const SELECT_ALL: char = 'a';
-
-/// What a press on `row`, or Space with the cursor there, does to a selection of many rows.
-fn pressed(row: usize, modifiers: Modifiers) -> SelectStep {
-    match (modifiers.ctrl, modifiers.shift) {
-        (false, false) => SelectStep::Only(row),
-        (true, false) => SelectStep::Toggle(row),
-        (false, true) => SelectStep::Extend(row),
-        (true, true) => SelectStep::ExtendKeeping(row),
-    }
-}
-
-/// What a key that takes the cursor to `row` does to it.
-fn reached(row: usize, modifiers: Modifiers) -> SelectStep {
-    if modifiers.ctrl && !modifiers.shift {
-        SelectStep::Cursor(row)
-    } else {
-        pressed(row, modifiers)
-    }
-}
 
 impl Table<'_> {
     pub(super) fn key_handler<Msg: 'static>(
@@ -45,24 +25,15 @@ impl Table<'_> {
         let clock = self.cx.clock().clone();
         let page = (f64::from(self.rows_viewport()) / f64::from(self.rows.row)).floor() as usize;
         move |key, modifiers| {
+            let chosen = many.then(|| select_key(key, modifiers, cursor, count)).flatten();
+            if let Some(step) = chosen {
+                return Some(on_input(TableInput::Choose(step)));
+            }
             let input = match key {
                 Key::Enter => on_row.map(TableInput::Activate),
-                Key::Space if many => on_row.map(|row| TableInput::Choose(pressed(row, modifiers))),
-                Key::Char(letter)
-                    if many
-                        && modifiers.ctrl
-                        && !modifiers.is_command()
-                        && letter.eq_ignore_ascii_case(&SELECT_ALL) =>
-                {
-                    Some(TableInput::Choose(if modifiers.shift {
-                        SelectStep::Nothing
-                    } else {
-                        SelectStep::All { count }
-                    }))
-                }
                 _ => table_key(key, cursor, count, page).map(|row| {
                     if many {
-                        TableInput::Choose(reached(row, modifiers))
+                        TableInput::Choose(reached_step(row, modifiers))
                     } else {
                         TableInput::Select { row, modifiers }
                     }
@@ -91,6 +62,7 @@ impl Table<'_> {
             .collect();
         let from_right = self.content_width_from_right();
         let (count, rows, many) = (self.count, self.rows, self.chosen.is_some());
+        let hears_band = self.hears_band();
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
                 return None;
@@ -103,12 +75,15 @@ impl Table<'_> {
                 let (column, ..) = shown.iter().find(under)?;
                 return Some(on_input(TableInput::Sort(*column)));
             }
-            let row = rows.at(y, scroll_y, count)?;
             let changes_selection = many && (press.modifiers.ctrl || press.modifiers.shift);
+            let Some(row) = rows.at(y, scroll_y, count) else {
+                let clears = hears_band && !changes_selection;
+                return clears.then(|| on_input(TableInput::Choose(SelectStep::Nothing)));
+            };
             Some(on_input(if press.clicks == 2 && !changes_selection {
                 TableInput::Activate(row)
             } else if many {
-                TableInput::Choose(pressed(row, press.modifiers))
+                TableInput::Choose(pressed_step(row, press.modifiers))
             } else {
                 TableInput::Select {
                     row,
@@ -116,5 +91,21 @@ impl Table<'_> {
                 }
             }))
         }))
+    }
+
+    /// The row under the pointer and whether a press is down on it, shown with the theme's `-hover` and `-pressed`
+    /// colors; the rows themselves do not hear the pointer, the table does.
+    pub(super) fn touched_row(&self, scroll_y: f64) -> Option<(usize, Shown)> {
+        if self.disabled || self.held_band().is_some() {
+            return None;
+        }
+        let (_, y) = self.cx.pointer_over(&self.key)?;
+        let row = self.rows.at(y - BORDER_WIDTH, scroll_y, self.count)?;
+        let shown = if self.cx.is_pressed(&self.key) {
+            Shown::Pressed
+        } else {
+            Shown::Hovered
+        };
+        Some((row, shown))
     }
 }

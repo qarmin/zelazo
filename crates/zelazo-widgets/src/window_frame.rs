@@ -84,7 +84,7 @@ pub fn window_frame<Msg: 'static>(
             ..LayoutStyle::default()
         })
         .style(style)
-        .child(title_bar(title, frame.maximized, &on_input))
+        .child(title_bar(cx, title, frame.maximized, &on_input))
         .child(body)
         .with_children(
             (!frame.maximized)
@@ -104,7 +104,7 @@ fn fill_window(content: &mut LayoutStyle) {
     }
 }
 
-fn title_bar<Msg: 'static>(title: &str, maximized: bool, on_input: &OnInput<Msg>) -> Element<Msg> {
+fn title_bar<Msg: 'static>(cx: &ViewCx, title: &str, maximized: bool, on_input: &OnInput<Msg>) -> Element<Msg> {
     let label = Element::text(format!("{KEY}-title-text"), title.to_owned())
         .layout(LayoutStyle {
             grow: 1.0,
@@ -143,7 +143,7 @@ fn title_bar<Msg: 'static>(title: &str, maximized: bool, on_input: &OnInput<Msg>
             padding: Edges::symmetric(0.0, 4.0),
             size: Size {
                 width: Dimension::Auto,
-                height: Dimension::Px(FRAME_TITLE_HEIGHT),
+                height: Dimension::Px(cx.line_box(FRAME_TITLE_HEIGHT)),
             },
             shrink: 0.0,
             align_items: Align::Center,

@@ -3,16 +3,40 @@
 
 use std::collections::BTreeMap;
 
-use zelazo_ir::Layer;
+use zelazo_ir::{Layer, Node, Overflow};
 
 use crate::{engine::Flat, geometry::Rect, place::Traits, result::NodeLayout};
 
+/// The ways a box lets its content out: what it clips or scrolls does not overflow it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Open {
+    pub(super) across: bool,
+    pub(super) down: bool,
+}
+
+impl Open {
+    pub(super) fn of(node: &Node) -> Self {
+        Self {
+            across: node.layout.overflow_x == Overflow::Visible,
+            down: node.layout.overflow_y == Overflow::Visible,
+        }
+    }
+
+    /// How far a corner at `right` and `bottom` is beyond that of `outer`, by the ways that are open.
+    fn reach(self, right: f32, bottom: f32, outer: Rect) -> f32 {
+        let across = if self.across { right - outer.right() } else { f32::MIN };
+        let down = if self.down { bottom - outer.bottom() } else { f32::MIN };
+        across.max(down)
+    }
+}
+
 /// What makes a box overflow: its visible descendant in the base layer that reaches furthest beyond its right
-/// edge, or else its bottom edge (by index, with how far), and one meant to stand out (in a higher layer, or one
+/// edge, or else its bottom edge, where that is `open` (by index, with how far), and one meant to stand out (in a higher layer, or one
 /// that overhangs) that reaches beyond it, if any.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Reach {
     outer: Rect,
+    open: Open,
     pub(crate) base: Option<(usize, f32)>,
     pub(crate) lifted: Option<usize>,
 }
@@ -30,15 +54,14 @@ impl Weight {
     };
 }
 
-fn weigh(node: &NodeLayout, own: Traits, overhung: bool, outer: Rect) -> Weight {
+fn weigh(node: &NodeLayout, own: Traits, overhung: bool, (outer, open): (Rect, Open)) -> Weight {
     if !node.visible {
         return Weight::NONE;
     }
-    let reach = (node.rect.right() - outer.right()).max(node.rect.bottom() - outer.bottom());
-    let lifts = own.shows_overflow()
-        && (node.rect.right() + node.max_scroll.width - outer.right())
-            .max(node.rect.bottom() + node.max_scroll.height - outer.bottom())
-            > 0.5;
+    let (right, bottom) = (node.rect.right(), node.rect.bottom());
+    let reach = open.reach(right, bottom, outer);
+    let lifts =
+        own.shows_overflow() && open.reach(right + node.max_scroll.width, bottom + node.max_scroll.height, outer) > 0.5;
     if node.layer != Layer::Base || overhung {
         Weight {
             base: None,
@@ -60,18 +83,23 @@ fn beats(reach: f32, at: usize, best: Option<(usize, f32)>) -> bool {
 /// Descendants follow a node in `flat` while they are deeper. What it needs of each is in `traits`: their nodes
 /// are no longer in the cache.
 pub(crate) fn furthest_out(flat: &[Flat<'_>], (nodes, traits): (&[NodeLayout], &[Traits]), index: usize) -> Reach {
-    let (Some(depth), Some(outer)) = (
-        flat.get(index).map(|entry| entry.depth),
+    let (Some((depth, open)), Some(outer)) = (
+        flat.get(index).map(|entry| (entry.depth, Open::of(entry.node))),
         nodes.get(index).map(|node| node.rect),
     ) else {
         return Reach {
             outer: Rect::default(),
+            open: Open {
+                across: true,
+                down: true,
+            },
             base: None,
             lifted: None,
         };
     };
     let mut reach = Reach {
         outer,
+        open,
         base: None,
         lifted: None,
     };
@@ -100,7 +128,7 @@ pub(crate) fn furthest_out(flat: &[Flat<'_>], (nodes, traits): (&[NodeLayout], &
         if own.clips() {
             cut = Some(entry.depth);
         }
-        let weight = weigh(node, own, overhang.is_some(), outer);
+        let weight = weigh(node, own, overhang.is_some(), (outer, open));
         if weight.lifts && reach.lifted.is_none() {
             reach.lifted = Some(at);
         }
@@ -144,7 +172,8 @@ fn follow(
     changed: &[usize],
 ) -> Option<Reach> {
     let outer = nodes.get(index)?.rect;
-    if outer != reach.outer {
+    let open = Open::of(flat.get(index)?.node);
+    if outer != reach.outer || open != reach.open {
         return None;
     }
     let mut best = reach.base;
@@ -157,7 +186,7 @@ fn follow(
             break;
         };
         let weight = match place {
-            Some(overhung) => weigh(nodes.get(at)?, traits.get(at).copied()?, overhung, outer),
+            Some(overhung) => weigh(nodes.get(at)?, traits.get(at).copied()?, overhung, (outer, open)),
             None => Weight::NONE,
         };
         if reach.lifted == Some(at) && !weight.lifts {
@@ -194,6 +223,7 @@ fn follow(
     }
     Some(Reach {
         outer,
+        open,
         base: best,
         lifted: lifter,
     })

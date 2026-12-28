@@ -67,14 +67,14 @@ def main(binary: str, work: str) -> None:
         wait(lambda: on_screen() and all("upload" in n["text"] for n in on_screen()), "the filter to narrow the lines")
         print("ok     typing into the filter narrows the lines to 'upload'")
 
-        check_second_window(call, scale)
+        check_second_window(process, call, work, scale)
         check_pick(process, call, work, window_id, scale)
     finally:
         live.stop(process)
     print("log viewer e2e passed")
 
 
-def check_second_window(call: live.Call, scale: float) -> None:
+def check_second_window(process: subprocess.Popen[bytes], call: live.Call, work: str, scale: float) -> None:
     def counts_window() -> list[str]:
         found = subprocess.run(
             ["xdotool", "search", "--name", f"^{COUNTS_TITLE}$"], capture_output=True, text=True, check=False
@@ -100,6 +100,7 @@ def check_second_window(call: live.Call, scale: float) -> None:
         f"ok     `window` about the second window gives its own size and frames ({own['width']}x{own['height']}, "
         f"{own['presented_frames']} frames)"
     )
+    check_batch(process, work, own)
 
     box = next(n for n in call("tree", {"window": 1})["nodes"] if n["key"] == "close-counts")["rect"]
     x, y = int((box["x"] + box["width"] / 2) * scale), int((box["y"] + box["height"] / 2) * scale)
@@ -108,6 +109,28 @@ def check_second_window(call: live.Call, scale: float) -> None:
     if call("hello").get("windows"):
         fail("the closed window is still listed by hello")
     print("ok     a click through X in the second window closes it")
+
+
+def check_batch(process: subprocess.Popen[bytes], work: str, own: dict[str, Any]) -> None:
+    """Each request of a batch is about its own window: its counters, and the pixels its own renderer drew."""
+    batch = [
+        {"jsonrpc": "2.0", "id": 1, "method": "window", "params": {"window": 1}},
+        {"jsonrpc": "2.0", "id": 2, "method": "screenshot", "params": {"window": 1, "source": "window"}},
+        {"jsonrpc": "2.0", "id": 3, "method": "screenshot", "params": {"source": "window"}},
+    ]
+    with live.connect(work, "log_viewer", process, Path(work, "log_viewer.log")) as asking:
+        asking.sendall((json.dumps(batch) + "\n").encode())
+        answers = json.loads(asking.makefile("r", encoding="utf-8").readline())
+    failed = [answer["error"] for answer in answers if "error" in answer]
+    if failed:
+        fail(f"a batch about two windows: {failed}")
+    counters, second, main_window = (answer["result"] for answer in answers)
+    size = (own["width"], own["height"])
+    if (counters["width"], counters["height"]) != size or (second["width"], second["height"]) != size:
+        fail(f"a batch about the second window got {second['width']}x{second['height']} pixels, not {size}")
+    if main_window["width"] == second["width"]:
+        fail("a batch got the picture of one window for both")
+    print("ok     a batch gets the counters and the pixels of the window each of its requests names")
 
 
 def check_pick(process: subprocess.Popen[bytes], call: live.Call, work: str, window_id: str, scale: float) -> None:

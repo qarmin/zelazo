@@ -112,7 +112,7 @@ fn bad_derivations_are_reported() {
 #[test]
 fn with_accent_derives_the_colors_that_follow_the_accent() {
     for base in [Theme::dark(), Theme::light(), Theme::neon(), Theme::high_contrast()] {
-        for seed in ["#e5484d", "#30a46c", "#ffd60a", "#101040", "#ffffff"] {
+        for seed in ["#e5484d", "#30a46c", "#ffd60a", "#101040", "#ffffff", "#2b6be6"] {
             let accent = Color::parse(seed).unwrap();
             let themed = base.clone().with_accent(accent);
             assert_eq!(themed.color["accent"], accent);
@@ -124,6 +124,12 @@ fn with_accent_derives_the_colors_that_follow_the_accent() {
             );
             assert_ne!(themed.color["accent-hover"], accent, "{seed}");
             assert_ne!(themed.color["accent-pressed"], accent, "{seed}");
+            assert_ne!(themed.color["accent-pressed"], themed.color["accent-hover"], "{seed}");
+            assert!(
+                themed.color["accent-hover"].contrast(themed.color["on_accent"]) >= 4.5,
+                "{seed} on {} under the pointer",
+                base.name
+            );
             assert!(
                 themed.color["text_selected"].contrast(themed.color["selection"]) >= 3.0,
                 "{seed} {}",

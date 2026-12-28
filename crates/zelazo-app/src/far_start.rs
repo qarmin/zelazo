@@ -113,13 +113,14 @@ impl UiStore {
         let mut moved = Vec::new();
         for start in starts {
             if let Some(to) = self.far_start_step(start) {
-                let offset = self.scroll.entry(start.key.clone()).or_default();
+                let mut offset = self.scroll.get(&start.key).copied().unwrap_or_default();
                 let along = match start.axis {
                     StartAxis::Across => &mut offset.x,
                     StartAxis::Down => &mut offset.y,
                 };
                 moved.push((start.key.clone(), start.axis, to - *along));
                 *along = to;
+                self.settle_scroll(&start.key, offset);
             }
         }
         let mut before = std::mem::take(&mut self.far_starts.held);

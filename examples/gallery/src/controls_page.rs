@@ -6,12 +6,12 @@ use zelazo_ir::{
     tokens::{color, motion},
 };
 use zelazo_widgets::{
-    ElementExt, Span, button, checkbox, combo_box, drag_value, dropdown, input_group, link, muted, progress_bar,
-    radio_group, range_slider, rich_text, row, row_wrap, slider, spin_box, switch, text_input, with_text_menu,
-    with_tooltip,
+    ElementExt, Span, button, checkbox, combo_box, drag_value, dropdown_in_sections, input_group, link, muted,
+    progress_bar, radio_group, range_slider, rich_text, row, row_wrap, slider, spin_box, switch, text_input,
+    with_text_menu, with_tooltip,
 };
 
-use crate::{COPIES, Gallery, Msg, baskets::FRUIT};
+use crate::{COPIES, Gallery, Msg};
 
 /// The most characters of the name field.
 const NAME_CHARS: u32 = 40;
@@ -61,7 +61,7 @@ impl Gallery {
                 "choices",
                 Space::Sm,
                 [
-                    dropdown(cx, "fruit", "Fruit", &FRUIT, &self.fruit, 200.0, Msg::Fruit),
+                    dropdown_in_sections(cx, "fruit", "Fruit", &self.fruits, &self.fruit, 200.0, Msg::Fruit),
                     combo_box(cx, "country", "Country", &self.countries, &self.country)
                         .placeholder("a country")
                         .no_matches("No such country")

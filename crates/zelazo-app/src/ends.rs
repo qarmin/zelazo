@@ -122,7 +122,9 @@ impl UiStore {
     pub fn settle_ends(&mut self, ranges: &[(NodeKey, f64)]) {
         for (key, range) in ranges {
             if self.end_step(key, *range).is_some_and(|step| step.moves) {
-                self.scroll.entry(key.clone()).or_default().y = *range;
+                let mut to = self.scroll.get(key).copied().unwrap_or_default();
+                to.y = *range;
+                self.settle_scroll(key, to);
             }
             if let Some(end) = self.ends.get_mut(key) {
                 end.at = Some(*range);

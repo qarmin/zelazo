@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use zelazo_app::App;
 
 use crate::{
-    rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success},
+    rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, RpcError, failure, parse_line, success},
     schema::Method,
     server::Server,
 };
@@ -152,6 +152,11 @@ pub fn tools() -> Vec<Value> {
             json!({"text": {"type": "string"}}),
         ),
         tool(
+            Method::Tray,
+            "The icon the application keeps in the tray: its tooltip and its menu with the key of every item (null when it has none); press \"click\" presses the icon and {\"item\": \"quit\"} the item with that key, and the answer is the tray after it",
+            json!({"press": {"description": "\"click\" or {\"item\": key}"}}),
+        ),
+        tool(
             Method::Set,
             "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light or dark as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node (an empty patch only answers: the layout and style the view gave it); {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
             json!({"theme": {"type": "object"}, "node": {"type": "object"}, "reset_nodes": {"type": "boolean"}}),
@@ -174,17 +179,9 @@ impl<A: App> McpServer<A> {
     }
 
     pub fn handle_line(&mut self, line: &str) -> Option<String> {
-        let request: Value = match serde_json::from_str(line) {
-            Ok(value) => value,
-            Err(error) => {
-                return Some(
-                    failure(
-                        &Value::Null,
-                        &RpcError::new(PARSE_ERROR, format!("invalid JSON: {error}")),
-                    )
-                    .to_string(),
-                );
-            }
+        let request = match parse_line(line) {
+            Ok(request) => request,
+            Err(refused) => return Some(refused.to_string()),
         };
         let id = request.get("id").cloned();
         let Some(method) = request.get("method").and_then(Value::as_str) else {
@@ -271,7 +268,7 @@ mod tests {
     #[test]
     fn every_tool_has_a_prefixed_name_a_description_and_an_object_schema() {
         let list = tools();
-        assert_eq!(list.len(), 18);
+        assert_eq!(list.len(), 19);
         for entry in &list {
             assert!(entry["name"].as_str().is_some_and(|n| n.starts_with(TOOL_PREFIX)));
             assert!(entry["description"].as_str().is_some_and(|d| d.len() > 10));

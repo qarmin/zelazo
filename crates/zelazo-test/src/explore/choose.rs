@@ -192,6 +192,7 @@ fn node_action(random: &mut Random, plan: &Explore, key: NodeKey, kind: Kind, no
         Kind::Click => Action::Click { key },
         Kind::DoubleClick => Action::DoubleClick { key },
         Kind::ContextClick => Action::ContextClick { key },
+        Kind::Hold => Action::Hold { key },
         Kind::Hover => Action::Hover { key },
         Kind::Scroll => {
             let across = node

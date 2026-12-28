@@ -67,26 +67,15 @@ impl<A: App> Handler<A> {
         Some(result)
     }
 
-    /// Answers a control request in the window it is about (`params.window`, the main one without it), whichever
-    /// window the handler works on when it comes: its counters, painter, pointer and pixels are that window's. A
-    /// batch is about the main window; the server picks the window of each of its requests.
-    pub(super) fn answer_in_its_window(&mut self, line: &str, answer: &super::Answer) {
-        let id = window_asked(line).unwrap_or(WindowId::MAIN);
-        if self.in_window(id, |handler| handler.answer(line, answer)).is_none() {
-            // Not open here: the server answers with the windows that are.
-            self.answer(line, answer);
-        }
-    }
-
-    /// The requests that came while the main window's frame was with its render thread, once it is back; answered
-    /// here, with the main window's state in the handler, so each can trade in the window it is about.
-    pub(super) fn answer_waiting(&mut self) {
-        if self.gfx.as_ref().is_some_and(|gfx| gfx.link.busy()) {
-            return;
-        }
-        while let Some((line, answer)) = self.waiting.pop_front() {
-            self.answer_in_its_window(&line, &answer);
-        }
+    /// Whether a frame of an open window is with its render thread.
+    pub(super) fn is_painting(&self, id: WindowId) -> bool {
+        let gfx = if id == self.place_id {
+            self.gfx.as_ref()
+        } else {
+            let place = self.places.iter().find(|place| place.id == id);
+            place.and_then(|place| place.gfx.as_ref())
+        };
+        gfx.is_some_and(|gfx| gfx.link.busy())
     }
 
     /// Which open window a winit window is.
@@ -206,13 +195,4 @@ impl<A: App> Handler<A> {
             handler.request_frame_if_needed();
         });
     }
-}
-
-fn window_asked(line: &str) -> Option<WindowId> {
-    if !line.contains("\"window\"") {
-        return None;
-    }
-    let request = serde_json::from_str::<serde_json::Value>(line).ok()?;
-    let id = request.pointer("/params/window")?.as_u64()?;
-    u32::try_from(id).ok().map(WindowId)
 }

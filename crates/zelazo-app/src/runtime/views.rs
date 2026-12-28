@@ -6,9 +6,8 @@ use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, FocusPlace, NodeKey, Tr
 use super::{App, Runtime, repeats::first_difference};
 use crate::{
     cx::{FocusField, LaidReads, LaidSizes, starts_sentence},
-    element::{Built, ScrollRequest},
+    element::Built,
     event::EventData,
-    far_start::StartAxis,
     log::Source,
     ui::UiStore,
     view_builds::{BuildCause, ViewBuild},
@@ -84,11 +83,10 @@ impl<A: App> Runtime<A> {
     /// when that made the view build again, which means the layout has to be done once more.
     pub fn set_viewports(&mut self, viewports: LaidSizes) -> bool {
         let resized = self.cx.set_viewports(viewports);
-        // A reveal computed for the old size (or for no size yet) is computed again for the new one.
-        for key in &resized {
-            self.ui.scroll_requests.remove(key);
+        for (key, first) in &resized {
+            self.ui.repeat_scroll_request(key, *first);
         }
-        let Some(first) = resized.into_iter().next() else {
+        let Some((first, _)) = resized.into_iter().next() else {
             return false;
         };
         self.rebuild_for(BuildCause::Size, Some(first));
@@ -305,7 +303,7 @@ impl<A: App> Runtime<A> {
             let mut rows = self.cx.take_rows_asked();
             let sent = self.ui.scroll_places_asked(self.cx.take_places_asked(), &mut rows);
             let held = self.ui.rows_asked(rows);
-            let again = match self.apply_scroll_requests() {
+            let again = match self.ui.apply_scroll_requests(&self.built.scroll_requests) {
                 Some(moved) => (BuildCause::Scroll, Some(moved)),
                 None if sent => (BuildCause::ScrollPlace, None),
                 None if held => (BuildCause::KeptRows, None),
@@ -375,10 +373,6 @@ impl<A: App> Runtime<A> {
     fn focus_field(&self) -> Option<FocusField> {
         focus_field(&self.ui, &self.built.node)
     }
-
-    fn apply_scroll_requests(&mut self) -> Option<NodeKey> {
-        apply_scroll_requests(&mut self.ui, &self.built.scroll_requests)
-    }
 }
 
 /// The bytes of text the field of `key` holds; `None` for a node that holds none.
@@ -430,29 +424,4 @@ fn focus_field(ui: &UiStore, root: &zelazo_ir::Node) -> Option<FocusField> {
         mode: node.input_mode,
         capital,
     })
-}
-
-/// Moves the offsets a view's new scroll requests ask for; the first node that moved.
-fn apply_scroll_requests(
-    ui: &mut UiStore,
-    requests: &std::collections::BTreeMap<NodeKey, ScrollRequest>,
-) -> Option<NodeKey> {
-    let mut moved = None;
-    for (key, wanted) in requests {
-        if ui.scroll_requests.get(key) != Some(&wanted.request) {
-            ui.scroll_requests.insert(key.clone(), wanted.request);
-            let offset = ui.scroll.entry(key.clone()).or_default();
-            let before = *offset;
-            offset.y = wanted.y;
-            if let Some(x) = wanted.x {
-                offset.x = x;
-                ui.far_starts.sent_to(key, StartAxis::Across);
-            }
-            if *offset != before {
-                moved.get_or_insert_with(|| key.clone());
-            }
-            ui.far_starts.sent_to(key, StartAxis::Down);
-        }
-    }
-    moved
 }

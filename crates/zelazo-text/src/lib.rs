@@ -1,3 +1,4 @@
+mod base;
 mod cache;
 mod carets;
 mod changed_rows;

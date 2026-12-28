@@ -57,7 +57,7 @@ impl App for Page {
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Order(input) => {
-                if let Some(moved) = self.order.apply(input, ROW, self.rows.len()) {
+                if let Some(moved) = self.order.apply(input, self.rows.len()) {
                     moved.apply(&mut self.rows);
                 }
             }

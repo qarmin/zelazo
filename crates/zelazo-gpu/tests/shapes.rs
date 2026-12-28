@@ -86,7 +86,7 @@ fn polygons_on_the_gpu_match_the_reference_without_seams_between_triangles() {
         .expect("a reference frame");
     let result = compare(&reference.frame, &drawn, 24).expect("equal sizes");
     // Only the outline differs: the distance to the nearest edge against the CPU renderer's coverage, worst at sharp corners.
-    assert!(result.percent() < 0.1 && result.max_delta <= 64, "{result:?}");
+    assert!(result.percent() == 0.0 && result.max_delta <= 24, "{result:?}");
     // Inside the shapes every pixel is the reference's, up to rounding of the blend: a seam along a diagonal would show.
     for (x, y) in [
         (30, 130),

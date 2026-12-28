@@ -409,7 +409,21 @@ zelazo_ir::named_enum! {
         Poses => "poses",
         Explore => "explore",
         Frames => "frames",
+        Tray => "tray",
     }
+}
+
+/// `tray`: presses the icon (`"click"`) or an item (`{"item": "quit"}`), then answers what the tray shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TrayParams {
+    pub press: Option<zelazo_app::TrayPress>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TrayResult {
+    /// `null` when the application keeps nothing in the tray.
+    pub tray: Option<zelazo_app::TraySpec>,
 }
 
 /// `ui`: without `set` it answers the UI state (focus, carets, scroll offsets) in its own format; with `set` it puts

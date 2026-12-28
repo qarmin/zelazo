@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 
-def _library(name: str) -> Any:
+def library(name: str) -> Any:
     # The tools are type checked for Linux (pyproject.toml), where ctypes has no Windows names.
     return ctypes.WinDLL(name, use_last_error=True)  # pyrefly: ignore[missing-attribute]
 
@@ -19,10 +19,10 @@ def last_error() -> int:
     return ctypes.get_last_error()  # pyrefly: ignore[missing-attribute]
 
 
-user32 = _library("user32")
-gdi32 = _library("gdi32")
-kernel32 = _library("kernel32")
-shcore = _library("shcore")
+user32 = library("user32")
+gdi32 = library("gdi32")
+kernel32 = library("kernel32")
+shcore = library("shcore")
 
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
@@ -30,6 +30,7 @@ user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
 INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
 KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, KEYEVENTF_EXTENDEDKEY = 0x2, 0x4, 0x1
 MOUSEEVENTF_MOVE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x1, 0x2, 0x4
+MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP = 0x8, 0x10
 MOUSEEVENTF_WHEEL, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_VIRTUALDESK = 0x800, 0x8000, 0x4000
 WHEEL_DELTA = 120
 VK = {
@@ -44,8 +45,10 @@ VK = {
     "escape": 0x1B,
     "space": 0x20,
     "quote": 0xDE,
+    "down": 0x28,
+    "windows": 0x5B,
 }
-EXTENDED = {VK["ralt"], VK["home"], VK["end"]}
+EXTENDED = {VK["ralt"], VK["home"], VK["end"], VK["down"], VK["windows"]}
 SW_MINIMIZE, SW_MAXIMIZE, SW_RESTORE = 6, 3, 9
 SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW = 0x2, 0x1, 0x4, 0x40
 HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
@@ -237,6 +240,13 @@ def click(x: int, y: int, times: int = 1) -> None:
     for _ in range(times):
         press(down=True)
         press(down=False)
+
+
+def context_click(x: int, y: int) -> None:
+    move_mouse(x, y)
+    send(mouse_input(MOUSEEVENTF_RIGHTDOWN))
+    time.sleep(0.03)
+    send(mouse_input(MOUSEEVENTF_RIGHTUP))
 
 
 def wheel(delta: int) -> None:

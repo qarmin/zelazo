@@ -2,11 +2,42 @@
 
 use serde_json::{Value, json};
 use zelazo_app::{App, PointerButton};
+use zelazo_ir::WindowId;
+use zelazo_protocol::failure;
 
 use super::Session;
 
 impl<A: App> Session<A> {
-    pub(super) fn window_request(&mut self, request: &Value) -> Option<String> {
+    /// The window of `params.window` is the active one while it is answered, the main one without it.
+    pub(super) fn window_request(&mut self, request: &Value) -> Option<Value> {
+        // Not `self.harness_mut`, which would turn the wheel summed for the next frame now.
+        let before = self.server.harness_mut().active_window();
+        let asked = request
+            .pointer("/params/window")
+            .map(|id| self.server.select_window(id));
+        let id = match asked.transpose() {
+            Ok(id) => id.unwrap_or(WindowId::MAIN),
+            Err(error) => return request.get("id").map(|id| failure(id, &error)),
+        };
+        let answer = self.answer_window(request);
+        self.close_as_requested(id, request);
+        self.server.harness_mut().select_window(before);
+        answer
+    }
+
+    /// Closing a window besides the main one is the application's call, however it is asked.
+    fn close_as_requested(&mut self, id: WindowId, request: &Value) {
+        let is_set = |name: &str| request.pointer(name).and_then(Value::as_bool) == Some(true);
+        let (close, ask) = (is_set("/params/close"), is_set("/params/ask_close"));
+        if id == WindowId::MAIN {
+            self.close_requested |= close;
+            self.close_asked |= ask;
+        } else if close || ask {
+            self.harness_mut().close_window(id);
+        }
+    }
+
+    fn answer_window(&mut self, request: &Value) -> Option<Value> {
         let wanted = request.pointer("/params/debug_overlay").and_then(Value::as_bool);
         if let Some(on) = wanted {
             self.set_debug_overlay(on);
@@ -46,8 +77,6 @@ impl<A: App> Session<A> {
                 Err(error) => log::warn!("window system_accent: {error}"),
             }
         }
-        // A turn of the wheel as the window gets one, summed with the others until the next frame: what a
-        // fast mouse wheel does, which the protocol's `scroll` (one view per call) does not show.
         if let Some(size) = request.pointer("/params/resize") {
             let side = |name: &str| {
                 size.get(name)
@@ -65,12 +94,8 @@ impl<A: App> Session<A> {
         if let Some(fullscreen) = request.pointer("/params/fullscreen").and_then(Value::as_bool) {
             self.fullscreen_requested = Some(fullscreen);
         }
-        if request.pointer("/params/ask_close").and_then(Value::as_bool) == Some(true) {
-            self.close_asked = true;
-        }
-        if request.pointer("/params/close").and_then(Value::as_bool) == Some(true) {
-            self.close_requested = true;
-        }
+        // A turn of the wheel as the window gets one, summed with the others until the next frame: what a
+        // fast mouse wheel does, which the protocol's `scroll` (one view per call) does not show.
         if let Some(wheel) = request.pointer("/params/wheel") {
             let number = |name: &str| wheel.get(name).and_then(Value::as_f64).unwrap_or(0.0) as f32;
             self.pointer_moved(number("x"), number("y"));
@@ -91,7 +116,7 @@ impl<A: App> Session<A> {
             self.set_picking(pick);
         }
         let frames = request.pointer("/params/frames").and_then(Value::as_bool) == Some(true);
-        request.get("id").map(|id| self.window_answer(id, frames).to_string())
+        request.get("id").map(|id| self.window_answer(id, frames))
     }
 
     /// The window's counters; with `frames` also every frame shown since the last such answer.

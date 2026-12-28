@@ -307,6 +307,13 @@ fn every_registered_screen_is_photographed_in_every_theme_under_a_stable_name() 
         Err(HarnessError::InvalidName(_))
     ));
     assert_eq!(registry.len(), 2);
+    let form = |theme, (w, h)| Harness::new(Form::default()).theme(theme).size(w, h);
+    let mut twins = Registry::new();
+    twins.add(ScreenCase::new("a", "b__c", form)).unwrap();
+    assert!(
+        twins.add(ScreenCase::new("a__b", "c", form)).is_err(),
+        "both would be written to `a__b__c__dark.png`"
+    );
 
     let directory = temp_dir("capture");
     let manifest = registry

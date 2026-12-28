@@ -12,7 +12,7 @@ const SLOWED_TO: f32 = 0.1;
 
 pub(crate) struct PressStart {
     key: NodeKey,
-    at: Point,
+    pub at: Point,
     pub on_grip: bool,
     /// What the node showed as `State::value`.
     number: Option<f64>,

@@ -4,6 +4,7 @@
 
 mod codegen;
 mod pseudo;
+mod system;
 
 use std::{
     collections::BTreeSet,
@@ -13,6 +14,7 @@ use std::{
 pub use codegen::{IdError, MessageInfo, message_ids, messages, rust_constants};
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
 pub use pseudo::pseudo;
+pub use system::{closest_language, system_languages};
 use unic_langid::LanguageIdentifier;
 
 /// The locale that shows every text through [`pseudo()`].
@@ -121,6 +123,16 @@ impl Catalog {
             .ok_or_else(|| I18nError::UnknownLocale(tag.to_owned()))?;
         self.pseudo = false;
         Ok(())
+    }
+
+    /// Switches to the language of the catalog closest to those of the user (the first is the preferred one), such as
+    /// [`system_languages`]; to the fallback when the catalog has none of them. Returns the one it took.
+    pub fn set_closest_locale(&mut self, wanted: &[impl AsRef<str>]) -> &str {
+        let tags: Vec<&str> = self.locales.iter().map(|locale| locale.tag.as_str()).collect();
+        let closest = closest_language(wanted, &tags);
+        self.active = tags.iter().position(|tag| Some(*tag) == closest).unwrap_or(0);
+        self.pseudo = false;
+        self.locale()
     }
 
     pub fn locale(&self) -> &str {

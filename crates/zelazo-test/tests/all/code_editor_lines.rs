@@ -5,8 +5,8 @@ use std::ops::Range;
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
 use zelazo_ir::{NodeKey, Token};
 use zelazo_test::Harness;
-use zelazo_text_core::{Editor, Query, Selection, Selections};
-use zelazo_widgets::{EditorInput, Indent, apply_input, apply_read_only_input, code_editor};
+use zelazo_text_core::{Editor, Position, Query, Selection, Selections};
+use zelazo_widgets::{EditorInput, Indent, apply_input, apply_read_only_input, button, code_editor};
 
 #[derive(Default)]
 struct Code {
@@ -47,7 +47,12 @@ impl App for Code {
         if let Some(query) = &self.find {
             editor = editor.matches(self.editor.find(query));
         }
-        Element::container("page").child(editor.build(|input| input))
+        Element::container("page")
+            .child(editor.build(|input| input))
+            .with_children(
+                self.read_only
+                    .then(|| button(cx, "next", "Next").on_press(EditorInput::DragDone)),
+            )
     }
 }
 
@@ -203,6 +208,15 @@ fn found_places_are_marked_on_every_row_and_line_they_reach() {
     h.assert_clean();
 }
 
+fn spans(h: &Harness<Code>, key: &str) -> Vec<(usize, usize)> {
+    let node = h.runtime().node().find(&NodeKey::new(key));
+    let spans = node.map_or_default(|node| node.style.effects.text_spans.clone());
+    spans
+        .iter()
+        .map(|span| (span.start as usize, span.end as usize))
+        .collect()
+}
+
 #[test]
 fn a_syntax_colors_its_words_behind_tabs_and_in_wrapped_rows() {
     let colored = |h: &Harness<Code>, key: &str| -> Vec<String> {
@@ -211,9 +225,10 @@ fn a_syntax_colors_its_words_behind_tabs_and_in_wrapped_rows() {
             Some(zelazo_ir::Primitive::Text(zelazo_ir::TextContent::Literal(text))) => text.clone(),
             _ => String::new(),
         };
-        let spans = node.map_or_default(|node| node.style.effects.text_spans.clone());
-        let part = |span: &zelazo_ir::TextSpan| text.get(span.start as usize..span.end as usize).map(str::to_owned);
-        spans.iter().filter_map(part).collect()
+        spans(h, key)
+            .into_iter()
+            .filter_map(|(start, end)| text.get(start..end).map(str::to_owned))
+            .collect()
     };
     let h = open("\tlet ż = 1; let\nnone", 0..0, Code::default());
     assert_eq!(colored(&h, "ed-line-0"), ["let", "let"]);
@@ -241,6 +256,65 @@ fn a_syntax_colors_its_words_behind_tabs_and_in_wrapped_rows() {
         colored(&h, "ed-line-0").is_empty(),
         "the word is out of the part that is built"
     );
+}
+
+#[test]
+fn what_is_marked_and_colored_moves_with_the_composed_text_before_it() {
+    for wrap in [false, true] {
+        // The head of the selection, where the text is composed, is its start.
+        let mut h = open(
+            "a let\nlet",
+            6..6,
+            Code {
+                find: Some(Query::new("let")),
+                wrap,
+                ..Code::default()
+            },
+        );
+        h.send(EditorInput::Pointer {
+            position: Position { line: 0, column: 2 },
+            extend: true,
+        });
+        let marks = ["ed-match-0-0", "ed-sel-0-0", "ed-match-1-1"];
+        let before = marks.map(|mark| h.rect(mark).unwrap());
+        assert_eq!(spans(&h, "ed-line-0"), [(2, 5)]);
+        h.ime_preedit("let ż", None).unwrap();
+        let after = marks.map(|mark| h.rect(mark).unwrap());
+        let by = h.rect("ed-composition").unwrap().width;
+        assert!(by > 30.0, "{by}");
+        for (before, after) in before.iter().zip(&after).take(2) {
+            assert!((after.x - before.x - by).abs() < 0.01, "{before:?} {after:?} by {by}");
+            assert_eq!(after.width, before.width);
+        }
+        assert_eq!(after[2], before[2], "another line");
+        assert_eq!(
+            spans(&h, "ed-line-0"),
+            [(8, 11)],
+            "the composed text is no word of the code yet"
+        );
+        h.ime_preedit("", None).unwrap();
+        assert_eq!(marks.map(|mark| h.rect(mark).unwrap()), before);
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn tab_leads_out_of_a_read_only_text() {
+    let read_only = || Code {
+        read_only: true,
+        ..Code::default()
+    };
+    for selection in [0..0, 0..3] {
+        let mut h = open("a\nb", selection.clone(), read_only());
+        let focused = |h: &Harness<Code>| h.runtime().ui().focus.as_ref().is_some_and(|key| key.as_str() == "ed");
+        assert!(focused(&h));
+        h.key(Key::Tab).unwrap();
+        assert!(!focused(&h), "{selection:?}");
+        assert!(matches!(
+            h.key(Key::Escape),
+            Ok(zelazo_test::KeyOutcome::Ignored) | Err(_)
+        ));
+    }
 }
 
 #[test]

@@ -4,23 +4,12 @@
 use std::path::Path;
 
 use zelazo_example_gallery::{Msg, PAGES, still};
-use zelazo_gpu::verify::{Backend, Check, Drawing, Offscreen, Verdict};
+use zelazo_gpu::verify::{Backend, Check, Drawing, Offscreen};
 use zelazo_raster_cpu::Frame;
 use zelazo_test::Harness;
 use zelazo_theme::Theme;
 
 const WINDOW: (u32, u32) = (860, 620);
-const CHART_PAGE: usize = 3;
-
-/// The GPU parts a polygon between triangles, and a pixel at a corner where several meet is drawn by one of them, which
-/// knows only its own edges: a few pixels of a pie are up to half a pixel's coverage off.
-fn within_limits(page: usize, verdict: &Verdict) -> bool {
-    let corners_only = page == CHART_PAGE
-        && verdict.check == Check::Reference
-        && verdict.visible_percent <= 0.02
-        && verdict.close_percent <= 0.15;
-    verdict.passed() || corners_only
-}
 
 fn check_pages(backend: Backend) {
     if backend != Backend::Cpu && std::env::var_os("ZELAZO_NO_GPU").is_some() {
@@ -50,7 +39,7 @@ fn check_pages(backend: Backend) {
             };
             for check in Check::ALL {
                 let verdict = renderer.check(*check, drawing, &reference).expect("a verdict");
-                if !within_limits(page, &verdict) {
+                if !verdict.passed() {
                     let stem = format!("page{page}-{}-x{scale}-{backend}-{check}", theme.name);
                     verdict
                         .expected

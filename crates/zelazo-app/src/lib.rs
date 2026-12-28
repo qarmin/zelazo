@@ -24,8 +24,10 @@ mod runtime;
 #[cfg(feature = "mock")]
 mod scenario;
 mod scroll_places;
+mod scroll_request;
 mod task;
 mod timer;
+mod tray;
 mod ui;
 mod view_builds;
 mod web_url;
@@ -41,8 +43,9 @@ pub use dialog::{DialogError, FileDialog};
 pub use element::{Built, Element, ScrollRequest};
 pub use ends::SettledEnds;
 pub use event::{
-    Carried, DragMove, DragOver, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS, HOLD_REPEAT_EVERY_MS, Handler,
-    Hold, Key, Modifiers, Offered, Pinch, PointerButton, PointerMove, PointerPress, Slide, Wheel, role_accepts,
+    Carried, DRAG_REST_MS, DragMove, DragOver, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS,
+    HOLD_REPEAT_EVERY_MS, Handler, Hold, Key, Modifiers, Offered, Pinch, PointerButton, PointerMove, PointerPress,
+    Slide, Wheel, role_accepts,
 };
 pub use executor::{Completed, Executor, InlineExecutor, TaskPanic, ThreadPool, Waker};
 pub use far_start::{FarStart, StartAxis};
@@ -63,8 +66,9 @@ pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};
 pub use task::{Answer, Effect, Job, Task, TaskName, Typed, WindowPicture};
 pub use timer::TimerControl;
+pub use tray::{Tray, TrayError, TrayIcon, TrayItem, TrayItemSpec, TrayPress, TraySpec};
 pub use ui::{Composition, ScrollOffset, TextCursor, UI_FORMAT, UiStore};
 pub use view_builds::{BuildCause, ViewBuild};
 pub use web_url::{WebUrl, WebUrlError};
-pub use window_request::{FRAME_BODY_KEY, ResizeEdge, WindowPlacement, WindowRequest, WindowState};
+pub use window_request::{FRAME_BODY_KEY, ResizeEdge, TaskbarProgress, WindowPlacement, WindowRequest, WindowState};
 pub use zelazo_theme::ThemeChoice;

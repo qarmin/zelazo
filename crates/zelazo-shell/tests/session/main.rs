@@ -8,6 +8,7 @@ mod pick;
 mod pinch;
 mod spring;
 mod touch;
+mod windows;
 
 use app::{center, click, damaged, session};
 use zelazo_app::{Key, Modifiers};

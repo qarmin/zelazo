@@ -19,6 +19,7 @@ pub(crate) mod pixels;
 #[cfg(feature = "wgpu")]
 mod renderer;
 pub(crate) mod shapes;
+pub(crate) mod triangles;
 #[cfg(feature = "wgpu")]
 mod yuv;
 

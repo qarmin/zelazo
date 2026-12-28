@@ -20,6 +20,7 @@ use crate::{
     wall::WallClock,
 };
 
+mod answer;
 mod capture;
 mod cursor;
 mod events;
@@ -38,6 +39,7 @@ mod safe_area;
 mod shell;
 #[cfg(target_os = "android")]
 mod soft_text;
+mod tray;
 mod visibility;
 #[cfg(target_family = "wasm")]
 mod web;
@@ -66,6 +68,9 @@ pub(crate) enum ShellEvent {
     Preference(crate::preferences::Preference),
     /// The theme file of `WindowOptions::theme_file` changed and was loaded again.
     ThemeFile(Box<crate::theme_watch::Reloaded>),
+    /// The icon in the tray or an item of its menu was pressed.
+    #[cfg_attr(not(feature = "tray"), expect(dead_code, reason = "nothing in the tray to press"))]
+    Tray(zelazo_app::TrayPress),
     /// `dx serve --hotpatch` swapped changed functions into the process.
     #[cfg(feature = "hotpatch")]
     Patched,
@@ -124,9 +129,8 @@ struct Handler<A: App> {
     system_bars_light: Option<bool>,
     failure: Option<ShellError>,
     proxy: EventLoopProxy<ShellEvent>,
-    /// Control requests that arrived while a frame was with the render thread. They are answered after its
-    /// report, so the counters a controller reads never miss a frame that is about to appear.
-    waiting: VecDeque<(String, Answer)>,
+    /// Control requests not answered yet, in the order they came.
+    waiting: VecDeque<answer::Waiting>,
     /// `window` requests answered later: after the main window's next frame, or once a node was pointed at.
     parked: Vec<parked::Parked>,
     /// The pixel buffer of the last CPU frame, to be filled again.
@@ -145,6 +149,14 @@ struct Handler<A: App> {
     ime: Option<Rect>,
     pacing: pacing::Pacing,
     visibility: visibility::Visibility,
+    #[cfg(windows)]
+    taskbar: crate::taskbar::Taskbar,
+    /// The update after which the tray was last brought up to date.
+    tray_seen: Option<u64>,
+    #[cfg(all(feature = "tray", not(any(target_os = "android", target_family = "wasm"))))]
+    tray: Option<crate::tray::Tray>,
+    #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
+    tray_missing_told: bool,
     memory_check: Option<memory_check::MemoryCheck>,
     idle_trim: idle_trim::IdleTrim,
     /// The window the fields above belong to, and the other open windows.
@@ -231,36 +243,6 @@ impl<A: App> Handler<A> {
         if let Some(theme) = gfx.window.theme() {
             let scheme = crate::preferences::scheme_of(theme);
             self.session.harness_mut().set_system_scheme(Some(scheme));
-        }
-    }
-
-    fn answer(&mut self, line: &str, answer: &Answer) {
-        let overlay = self.session.debug_overlay();
-        // A request may move the application's clock (`hold`, `wait`, `clock`, a flick): the timers it passes come due
-        // even while a window owes a frame, and the window's clock goes on from there instead of back.
-        let held = self.session.release_timer_holds();
-        let of_window = capture::asked(line);
-        if of_window {
-            let overlay = self.session.overlay_list(Some(&[])).unwrap_or_default();
-            let drawn = self.capture(overlay);
-            self.session.set_window_frame(Some(drawn));
-        }
-        let reply = self.session.request(line);
-        if of_window {
-            self.session.set_window_frame(None);
-        }
-        self.resize_as_asked();
-        self.minimize_as_asked();
-        self.fullscreen_as_asked();
-        self.session.hold_timers_again(&held);
-        self.clock.set_frozen(self.session.clock_frozen());
-        self.clock.catch_up(self.session.harness().clock().now_ms());
-        self.stale |= overlay != self.session.debug_overlay();
-        // After `stale`, so a request that only changes the overlay waits for the frame that shows it. The controller
-        // may have hung up while its request waited; then nobody reads the answer.
-        let parked = parked::asked(line).is_some_and(|asked| self.park(answer, asked));
-        if !parked {
-            drop(answer.send(reply));
         }
     }
 }
@@ -412,6 +394,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             return;
         }
         self.apply_window_asks();
+        self.follow_tray();
         self.sync_windows(event_loop);
         self.wait_for_what_comes(event_loop);
         self.request_frames_of_other_windows();
@@ -431,7 +414,8 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             ShellEvent::TasksFinished
             | ShellEvent::Request(..)
             | ShellEvent::Preference(_)
-            | ShellEvent::ThemeFile(_) => None,
+            | ShellEvent::ThemeFile(_)
+            | ShellEvent::Tray(_) => None,
             #[cfg(feature = "hotpatch")]
             ShellEvent::Patched => None,
         };

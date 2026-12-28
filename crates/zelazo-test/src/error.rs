@@ -21,6 +21,8 @@ pub enum HarnessError {
     #[error(transparent)]
     Dispatch(#[from] DispatchError),
     #[error(transparent)]
+    Tray(#[from] zelazo_app::TrayError),
+    #[error(transparent)]
     Override(#[from] OverrideError),
     #[error(transparent)]
     Render(#[from] RenderError),

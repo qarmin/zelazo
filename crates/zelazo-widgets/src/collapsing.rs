@@ -17,7 +17,8 @@ const ENTER_DROP: f32 = 8.0;
 const OPEN_TURN: f32 = 90.0;
 
 /// A header with a chevron and `title`; pressing it sends `toggle` (the application flips `open`), and while `open`
-/// the `body` is shown under it, indented. The chevron turns and the body slides in from under the header.
+/// the `body` is shown under it, indented. The chevron turns and the body slides in from under the header. A closed one opens too when something dragged
+/// (`Element::carries`) stays over its header.
 pub fn collapsing<Msg: Clone + 'static>(
     cx: &ViewCx,
     key: &str,
@@ -46,7 +47,8 @@ pub fn collapsing<Msg: Clone + 'static>(
         )
         .child(Element::text(NodeKey::joined(key, "-title"), title.to_owned()))
         .state(expanded(open))
-        .on_press(toggle);
+        .on_press(toggle.clone());
+    let header = if open { header } else { header.on_drag_rest(toggle) };
     let mut section = Element::container(key.to_owned())
         .layout(LayoutStyle {
             direction: FlexDirection::Column,

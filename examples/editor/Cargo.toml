@@ -2,6 +2,7 @@
 name = "zelazo-example-editor"
 version = "0.1.0"
 edition = "2024"
+description = "zelazo editor"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -20,6 +21,9 @@ zelazo-shell = { path = "../../crates/zelazo-shell", version = "0.1.0" }
 zelazo-test = { path = "../../crates/zelazo-test", version = "0.1.0" }
 zelazo-text-core = { path = "../../crates/zelazo-text-core", version = "0.1.0" }
 zelazo-widgets = { path = "../../crates/zelazo-widgets", version = "0.1.0" }
+
+[build-dependencies]
+zelazo-build = { path = "../../crates/zelazo-build", version = "0.1.0", features = ["svg"] }
 
 [dev-dependencies]
 serde_json = "1.0.157"

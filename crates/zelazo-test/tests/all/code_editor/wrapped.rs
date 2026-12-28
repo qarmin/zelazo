@@ -81,6 +81,32 @@ fn the_caret_and_clicks_find_their_row_in_a_wrapped_line() {
 }
 
 #[test]
+fn the_caret_after_whitespace_that_hangs_past_a_full_row_stays_in_sight_at_its_edge() {
+    let mut h = wrapped("");
+    h.focus("ed").unwrap();
+    h.type_text("ed", &"word".repeat(3)).unwrap();
+    let mut before = 0.0;
+    for typed in 0..80 {
+        h.type_text("ed", if typed % 8 == 7 { "\t" } else { " " }).unwrap();
+        let tree = h.tree().unwrap();
+        let (editor_x, _, editor_w, _) = rect_of(&tree, "ed").unwrap();
+        let (caret_x, _, caret_w, _) = rect_of(&tree, "ed-caret").unwrap();
+        assert!(caret_x >= before, "never back while the row goes on");
+        assert!(
+            caret_x + caret_w <= editor_x + editor_w - 1.0,
+            "after {typed} at {caret_x} of {editor_w}"
+        );
+        before = caret_x;
+    }
+    h.type_text("ed", "x").unwrap();
+    let tree = h.tree().unwrap();
+    let (row_x, row_y, ..) = rect_of(&tree, "ed-line-0-1").unwrap();
+    let (caret_x, caret_y, ..) = rect_of(&tree, "ed-caret").unwrap();
+    assert_eq!(caret_y, row_y, "a word that does not fit starts the next row");
+    assert!((caret_x - row_x - CODE_CHAR_WIDTH).abs() < 1.0);
+}
+
+#[test]
 fn a_selection_across_rows_of_a_wrapped_line_is_drawn_on_each_row() {
     let mut h = wrapped(&"word ".repeat(40));
     h.focus("ed").unwrap();

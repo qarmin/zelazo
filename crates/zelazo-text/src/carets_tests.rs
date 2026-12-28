@@ -1,4 +1,4 @@
-use zelazo_ir::Token;
+use zelazo_ir::{TextPlacement, Token};
 use zelazo_theme::Theme;
 
 use super::*;

@@ -34,6 +34,7 @@ pub use scales::{Radius, Space};
 use crate::{
     clock::Clock,
     memo::MemoStore,
+    scroll_request::AppliedScroll,
     ui::{Composition, ScrollOffset, TextCursor, UiStore},
 };
 
@@ -136,7 +137,7 @@ pub struct ViewCx {
     scope: Option<Arc<str>>,
     pub(crate) scroll: Arc<BTreeMap<NodeKey, ScrollOffset>>,
     /// The last scroll request applied per node (see `Element::scroll_to`).
-    scroll_requests: Arc<BTreeMap<NodeKey, u64>>,
+    scroll_requests: Arc<BTreeMap<NodeKey, AppliedScroll>>,
     pub(crate) ends: Arc<crate::ends::Ends>,
     /// The nodes the build under way keeps at their end; shared by every clone.
     pub(crate) ends_asked: Arc<Mutex<BTreeMap<NodeKey, crate::ends::Ask>>>,
@@ -380,7 +381,7 @@ impl ViewCx {
     /// must place its content for the revealed position only then; afterwards the offset (and the user's wheel) rule.
     pub fn is_new_scroll_request(&self, key: &str, request: u64) -> bool {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.scroll_requests.get(&self.key(key)) != Some(&request)
+        self.scroll_requests.get(&self.key(key)).map(|last| last.request) != Some(request)
     }
 
     pub(crate) fn set_focus_field(&mut self, field: Option<FocusField>) {

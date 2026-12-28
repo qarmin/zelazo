@@ -55,6 +55,19 @@ impl ViewCx {
         self.controls
     }
 
+    /// The height of a box that holds a line of text and is `height` tall in the theme's own size of text: as much
+    /// taller as a line of the user's larger text is. For rows and fields of a fixed height; what grows with its
+    /// content needs none.
+    pub fn line_box(&self, height: f32) -> f32 {
+        height + self.theme().line_growth()
+    }
+
+    /// `size`, which stands beside text or holds a few letters across (a mark, a column of numbers), as much larger
+    /// as the user's larger text.
+    pub fn beside_text(&self, size: f32) -> f32 {
+        self.theme().beside_text(size)
+    }
+
     pub fn radius(&self, radius: Radius) -> f32 {
         self.radii.get(radius as usize).copied().unwrap_or(0.0)
     }

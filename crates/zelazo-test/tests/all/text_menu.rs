@@ -276,7 +276,8 @@ fn a_second_tap_on_the_caret_opens_the_menu_and_a_tap_beside_it_closes_it() {
 
 #[test]
 fn a_finger_that_scrolls_or_a_mouse_that_waits_opens_nothing() {
-    for mut h in [touch("one two"), named("one two")] {
+    for opened in [touch, named] {
+        let mut h = opened("one two");
         let text = h.rect("name-text").unwrap();
         let (x, y) = (text.x + 4.0, text.y + 5.0);
         h.press_down(Selector::Point(x, y)).unwrap();

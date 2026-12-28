@@ -14,7 +14,8 @@ use super::{
     instances::{AtlasFull, Resources},
     media::Media,
     pixels::{MediaKind, Pixels, level_of},
-    shapes::{PolygonCache, Triangle},
+    shapes::PolygonCache,
+    triangles::Triangle,
 };
 
 /// The atlas and the textures as `build` sees them for one round of one frame.

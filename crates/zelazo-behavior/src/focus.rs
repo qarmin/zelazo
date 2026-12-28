@@ -77,7 +77,7 @@ fn walk(root: &Node, place: Option<&FocusPlace>) -> (Vec<NodeKey>, Option<(usize
         }
         let hidden = in_hidden || node.layout.display == Display::Hidden;
         let before = order.len();
-        if !hidden && node.focusing == Focusing::Whole && is_focusable(node) {
+        if !hidden && matches!(node.focusing, Focusing::Whole | Focusing::ByTyping) && is_focusable(node) {
             order.push(node.key.clone());
         }
         match place {

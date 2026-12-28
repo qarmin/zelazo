@@ -2,6 +2,7 @@
 
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
 use zelazo_test::Harness;
+use zelazo_theme::TextScale;
 use zelazo_widgets::{ReorderInput, ReorderRow, ReorderState, label, reorder_list};
 
 const ROW: f32 = 40.0;
@@ -18,7 +19,7 @@ impl App for Layers {
     type Msg = ReorderInput;
 
     fn update(&mut self, input: ReorderInput) -> Task<ReorderInput> {
-        if let Some(moved) = self.order.apply(input, ROW, self.names.len()) {
+        if let Some(moved) = self.order.apply(input, self.names.len()) {
             moved.apply(&mut self.names);
             self.moves += 1;
         }
@@ -36,7 +37,9 @@ impl App for Layers {
             name: (*name).to_owned(),
             content: label(&format!("{name}-text"), *name),
         });
-        reorder_list(cx, "layers", "Layers", ROW, rows, &self.order, |input| input)
+        reorder_list(cx, "layers", "Layers", cx.line_box(ROW), rows, &self.order, |input| {
+            input
+        })
     }
 }
 
@@ -144,4 +147,22 @@ fn keys_carry_the_row_and_the_focus_stays_on_its_grip() {
     assert_eq!(h.app().names, ["hills", "trees", "sky", "house"]);
     h.press_key(Key::Up, Modifiers::ALT).unwrap();
     assert_eq!(h.app().moves, 4, "a chord belongs to the application");
+}
+
+#[test]
+fn a_row_of_a_larger_system_text_takes_the_place_it_is_dragged_over() {
+    let mut h = layers();
+    h.set_text_scale(TextScale::new(2.0).expect("a scale"));
+    h.assert_clean();
+    let row = top(&mut h, "hills") - top(&mut h, "sky");
+    assert!(row > ROW + 10.0, "the rows grew: {row}");
+    let (x, y) = grip(&mut h, "sky");
+    h.press_down("layers-grip-sky").unwrap();
+    h.drag_to(x, y + 0.4 * row).unwrap();
+    h.release((x, y + 0.4 * row)).unwrap();
+    assert_eq!(h.app().names[0], "sky", "not half way");
+    h.press_down("layers-grip-sky").unwrap();
+    h.drag_to(x, y + 2.0 * row).unwrap();
+    h.release((x, y + 2.0 * row)).unwrap();
+    assert_eq!(h.app().names, ["hills", "trees", "sky", "house"]);
 }

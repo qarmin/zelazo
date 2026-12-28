@@ -36,7 +36,7 @@ impl App for Page {
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Reorder(input) => self.moved += usize::from(self.layers.apply(input, ROW, LAYERS.len()).is_some()),
+            Msg::Reorder(input) => self.moved += usize::from(self.layers.apply(input, LAYERS.len()).is_some()),
             Msg::Dock(input) => self.dock.apply(input),
             Msg::Number(input) => drop(self.number.apply(input, &self.spec)),
             Msg::Table(input) => drop(self.table.apply(input)),

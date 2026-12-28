@@ -56,8 +56,10 @@ impl TextInk for ShapedInk<'_> {
         if corner(&old) != corner(&new) || cut_elsewhere || old.raster != new.raster || many_colors {
             return TextChange::Unknown;
         }
-        let same_color =
-            |at: u32, now: u32| glyph_color(old.color, old.spans, at) == glyph_color(new.color, new.spans, now);
+        let one_color = old.color == new.color && old.spans.is_empty() && new.spans.is_empty();
+        let same_color = |at: u32, now: u32| {
+            one_color || glyph_color(old.color, old.spans, at) == glyph_color(new.color, new.spans, now)
+        };
         let rows = self.text.with(|engine| {
             let texts = [&old, &new].map(|drawn| {
                 let box_size = (drawn.rect.width, drawn.rect.height, drawn.wrap);

@@ -134,8 +134,8 @@ impl ViewCx {
         metrics.selected_spans(text, &typography, chars, wrapped, self.direction)
     }
 
-    /// Where a caret stands in `text` wrapped at `width` as a text node of that width and alignment paints it: `chars + 1`
-    /// places `(x, line)`. `None` without a text engine or with no such typography token.
+    /// Where a caret stands in `text` wrapped at `width` as a text node of that width and alignment with
+    /// `TextOverflow::BreakWords` paints it: `chars + 1` places `(x, line)`. `None` without a text engine or with no such typography token.
     pub fn wrapped_carets(
         &self,
         text: &str,

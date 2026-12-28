@@ -9,6 +9,7 @@ mod pump;
 mod repeats;
 mod theme;
 mod timers;
+mod tray;
 mod views;
 mod windows;
 
@@ -32,6 +33,7 @@ use crate::{
     platform::{MemoryPlatform, Platform},
     task::{Answer, NamedTasks, Task, Ticket, Typed, WindowPicture},
     timer::Timer,
+    tray::Tray,
     window_request::{WindowPlacement, WindowState},
 };
 
@@ -67,6 +69,12 @@ pub trait App: 'static {
     fn window_view(&self, id: WindowId, cx: &ViewCx) -> Element<Self::Msg> {
         let _ = (id, cx);
         Element::container("window")
+    }
+
+    /// The icon to keep in the tray, asked after every update; `None` (the default) takes it away. A desktop window
+    /// shows it with the feature `tray`.
+    fn tray(&self) -> Option<Tray<Self::Msg>> {
+        None
     }
 
     /// The main window changed: its size, scale, focus, or whether it is maximized or fills the monitor (and once when

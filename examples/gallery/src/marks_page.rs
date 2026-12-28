@@ -138,7 +138,7 @@ impl Marks {
             MarkMsg::Online(online) => self.online = online,
             MarkMsg::Chord(input) => drop(self.chord.apply(input)),
             MarkMsg::Layers(input) => {
-                if let Some(moved) = self.layer_order.apply(input, LAYER_HEIGHT, self.layers.len()) {
+                if let Some(moved) = self.layer_order.apply(input, self.layers.len()) {
                     moved.apply(&mut self.layers);
                 }
             }
@@ -346,7 +346,7 @@ fn layers(cx: &ViewCx, marks: &Marks) -> Element<Msg> {
         cx,
         "layers",
         "Layers",
-        LAYER_HEIGHT,
+        cx.line_box(LAYER_HEIGHT),
         rows,
         &marks.layer_order,
         |input| Msg::Mark(MarkMsg::Layers(input)),

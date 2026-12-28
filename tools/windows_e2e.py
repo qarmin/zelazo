@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live
 import png_rgb
 import win32
+import windows_icons as icons
 from live import fail, wait
 
 TITLE = "zelazo editor"
@@ -36,6 +37,7 @@ SOFTWARE = "software"
 GLOW_REFUSAL = "used only on Linux"
 DEFAULT_DPI = 96
 WINDOW_AT = (100, 100)
+DISCARD_BUTTON = "discard-buttons-discard"
 # Windows 11 rounds a window's corners; at the client area's bottom corners the screen shows what lies behind.
 ROUNDED_CORNER = 8
 SCREEN_LAG = 10.0
@@ -162,13 +164,18 @@ class Editor:
         return counters
 
     def close(self) -> int:
-        self.window.release_top()
+        """The user's way out: the editor asks before it drops a text, and "Discard" answers it."""
+        self.window.bring_to_front()
         self.window.close()
+        wait(lambda: live.find_node(self.call, DISCARD_BUTTON) is not None, "the question about the unsaved text")
+        if self.process.poll() is not None:
+            fail("the window closed without waiting for the answer")
+        self.click(DISCARD_BUTTON)
         try:
             code = self.process.wait(timeout=15)
         except subprocess.TimeoutExpired:
             self.process.kill()
-            fail("the window did not end its process within 15 s of WM_CLOSE")
+            fail("the window did not end its process within 15 s of the answer to WM_CLOSE")
         finally:
             self.log.close()
         return code
@@ -211,6 +218,7 @@ def check_run(binary: str, work: Path, run: Run) -> None:
     editor = Editor(binary, work / run.name(), run)
     try:
         counters = checks.start(editor)
+        icons.window_shows(editor.window, binary)
         checks.idle(editor, counters)
         checks.typing(editor)
         checks.altgr(editor)
@@ -228,7 +236,7 @@ def check_run(binary: str, work: Path, run: Run) -> None:
     code = editor.close()
     if code != 0:
         fail(f"the editor exited with {code} after WM_CLOSE, see {editor.work / 'editor.log'}")
-    print("ok     close: WM_CLOSE ends the process with 0")
+    print("ok     close: WM_CLOSE asks about the text, the answer ends the process with 0")
 
 
 def check_glow_refused(binary: str, work: Path) -> None:
@@ -250,6 +258,7 @@ def main() -> None:
     if os.name != "nt":
         fail("this script drives the Windows desktop; on Linux run tools/test_window_xvfb.sh")
     binary, work = str(Path(sys.argv[1]).resolve()), Path(sys.argv[2])
+    icons.executable_has(binary, "zelazo editor")
     runs = [Run.parse(text) for text in (sys.argv[3:] or RUNS)]
     started = time.time()
     for run in runs:

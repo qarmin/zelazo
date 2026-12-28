@@ -27,6 +27,8 @@ mod clicks;
 mod control;
 mod decorations;
 mod desktop_services;
+#[cfg(windows)]
+mod exe_icon;
 #[cfg(all(
     feature = "clipboard",
     unix,
@@ -51,8 +53,12 @@ mod session;
 #[cfg(feature = "cpu")]
 mod soft;
 mod startup;
+#[cfg(windows)]
+mod taskbar;
 mod theme_watch;
 mod touch;
+#[cfg(all(feature = "tray", not(any(target_os = "android", target_family = "wasm"))))]
+mod tray;
 mod wall;
 #[cfg(target_family = "wasm")]
 mod web_clipboard;
@@ -65,6 +71,8 @@ mod wgpu_native;
 #[cfg(feature = "wgpu")]
 mod wgpu_painter;
 mod window;
+#[cfg(windows)]
+mod windows_services;
 
 pub use blink::BLINK_MS;
 pub use clicks::{ClickCounter, PressedWith};

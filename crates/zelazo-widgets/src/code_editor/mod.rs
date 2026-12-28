@@ -17,16 +17,18 @@ use crate::{
 
 mod colors;
 mod columns;
+mod composing;
 mod lines;
 mod long;
 mod selected;
 mod wrap;
 
-use columns::{Columns, expand_tabs, is_on_text, place, row_width, shown_whole, text_position};
+use columns::{Columns, Frame, expand_tabs, is_on_text, place, row_width, shown_whole, text_position};
 use long::LONG_LINE;
 use wrap::{Rows, row_step};
 
-/// Height of a line: the `line_height` of the `type.mono` token in the built-in themes.
+/// Height of a line: the `line_height` of the `type.mono` token in the built-in themes; a user's larger text makes it
+/// taller.
 pub const CODE_ROW_HEIGHT: f32 = 18.0;
 /// Advance of one column: 0.6 em of the embedded `JetBrains` Mono at the 13 px of `type.mono`. Columns are placed
 /// with the shaped text's own offsets; this is the width of a selected line break and the estimate used when the
@@ -85,6 +87,10 @@ pub enum Indent {
 }
 
 pub fn code_editor<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, editor: &'a Editor) -> CodeEditor<'a> {
+    let mut scroll = cx.scroll(key);
+    if let Some(y) = cx.hold_equal_rows(key, cx.line_box(CODE_ROW_HEIGHT), true) {
+        scroll.y = y;
+    }
     CodeEditor {
         cx,
         editor,
@@ -92,7 +98,7 @@ pub fn code_editor<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, ed
         name: name.into(),
         height: Height::Fill,
         width: cx.viewport(key).map(|size| size.width),
-        scroll: cx.scroll(key),
+        scroll,
         caret: editor.buffer().position(editor.selections().primary().head),
         reveal: None,
         gutter: true,
@@ -210,6 +216,7 @@ impl<'a> CodeEditor<'a> {
 
     /// What a key does to the lines of the text here, where that depends on how the editor is set up.
     fn line_key(&self) -> impl Fn(Key, zelazo_app::Modifiers) -> Option<EditorInput> + Send + Sync + 'static {
+        let read_only = self.read_only;
         let several = self.editor.selects_lines();
         let (indent, width) = (self.indent_text(), self.tab_width);
         let unit = match self.indent {
@@ -218,6 +225,7 @@ impl<'a> CodeEditor<'a> {
         };
         let mark = self.comment_mark.map(str::to_owned);
         move |key, modifiers| match key {
+            _ if read_only => None,
             // Else no key would lead out of an editor with selected lines. Without them Escape is the dialog's around it.
             Key::Escape if several => Some(EditorInput::Key(key, modifiers)),
             Key::Tab if several && modifiers.shift => Some(EditorInput::UnindentLines(width)),
@@ -228,52 +236,17 @@ impl<'a> CodeEditor<'a> {
         }
     }
 
+    fn row_height(&self) -> f32 {
+        self.cx.line_box(CODE_ROW_HEIGHT)
+    }
+
+    fn gutter_width(&self) -> f32 {
+        self.cx.beside_text(CODE_GUTTER_WIDTH)
+    }
+
     /// Where the text starts: after the line numbers when they are shown.
     fn text_left(&self) -> f32 {
-        if self.gutter { CODE_GUTTER_WIDTH + 8.0 } else { 8.0 }
-    }
-
-    /// What an input method is composing at the caret, in chars: how long it is and where its own cursor is.
-    fn composed(&self) -> Option<(&str, usize, usize)> {
-        let (text, cursor) = self.cx.composition(self.key)?;
-        let before = text.get(..cursor).map_or(0, |head| head.chars().count());
-        Some((text, text.chars().count(), before))
-    }
-
-    /// The line as it is in the buffer, and on the caret's line with the composed text put in at the caret: it is
-    /// shown there, but is not in the buffer until the input method commits it.
-    fn shown_line(&self, line: usize) -> String {
-        self.shown(line, self.editor.buffer().line_text(line))
-    }
-
-    /// `text` of `line` from the buffer as `shown_line` shows it.
-    fn shown(&self, line: usize, text: String) -> String {
-        let caret = self.caret;
-        let Some((composed, ..)) = self.composed().filter(|_| caret.line == line) else {
-            return text;
-        };
-        let at = text
-            .char_indices()
-            .nth(caret.column)
-            .map_or(text.len(), |(byte, _)| byte);
-        match text.split_at_checked(at) {
-            Some((head, tail)) => format!("{head}{composed}{tail}"),
-            None => text,
-        }
-    }
-
-    /// How many chars of the buffer a `shown_line` has: all but the composed text.
-    fn buffer_chars(&self, line: usize, shown: &str) -> usize {
-        let composed = self.composed().filter(|_| self.caret.line == line);
-        shown
-            .chars()
-            .count()
-            .saturating_sub(composed.map_or(0, |(_, length, _)| length))
-    }
-
-    /// The caret's column in `shown_line`: after the part of the composed text the input method's cursor passed.
-    fn shown_column(&self) -> usize {
-        self.caret.column + self.composed().map_or(0, |(.., before)| before)
+        if self.gutter { self.gutter_width() + 8.0 } else { 8.0 }
     }
 
     /// Where the columns of a line are: a short line shaped whole, a long one around the view, a wrapped one in rows
@@ -316,7 +289,7 @@ impl<'a> CodeEditor<'a> {
                 .as_ref(),
             self.shown_column(),
         );
-        let row = f64::from(CODE_ROW_HEIGHT);
+        let row = f64::from(self.row_height());
         let content = rows.count() as f64 * row;
         let top = (first + inside as u64) as f64 * row;
         let viewport = f64::from(self.height.inner(self.cx, self.key));
@@ -390,12 +363,13 @@ impl<'a> CodeEditor<'a> {
         }
         let row_count = usize::try_from(rows.count()).unwrap_or(usize::MAX);
         let viewport = f64::from(self.height.inner(self.cx, self.key));
-        let visible = visible_rows(row_count, f64::from(CODE_ROW_HEIGHT), viewport, self.scroll.y, OVERSCAN);
-        let seen = visible_rows(row_count, f64::from(CODE_ROW_HEIGHT), viewport, self.scroll.y, 0);
+        let row_height = self.row_height();
+        let visible = visible_rows(row_count, f64::from(row_height), viewport, self.scroll.y, OVERSCAN);
+        let seen = visible_rows(row_count, f64::from(row_height), viewport, self.scroll.y, 0);
         self.cx.report_visible(self.key, rows.lines_of(seen));
         let lines = rows.lines_of(visible.clone());
         let (top, bottom) = (rows.first_row(lines.start), rows.first_row(lines.end));
-        let block = RowBlock::new(usize::try_from(top).unwrap_or(usize::MAX), CODE_ROW_HEIGHT).within(row_count);
+        let block = RowBlock::new(usize::try_from(top).unwrap_or(usize::MAX), row_height).within(row_count);
         let shown: Vec<(usize, String)> = (lines.clone().zip(self.editor.buffer().line_texts(lines)))
             .map(|(line, text)| (line, self.shown(line, text)))
             .collect();
@@ -418,7 +392,7 @@ impl<'a> CodeEditor<'a> {
             .layout(LayoutStyle {
                 size: Size {
                     width: content_width,
-                    height: Dimension::Px(row_count as f32 * CODE_ROW_HEIGHT),
+                    height: Dimension::Px(row_count as f32 * row_height),
                 },
                 min_size: Size {
                     width: Dimension::Percent(100.0),
@@ -438,7 +412,7 @@ impl<'a> CodeEditor<'a> {
             padding: Edges::all(BORDER),
             overflow_x: if self.wrap { Overflow::Clip } else { Overflow::Scroll },
             overflow_y: Overflow::Scroll,
-            ..self.height.layout(CODE_ROW_HEIGHT)
+            ..self.height.layout(row_height)
         };
         let on_input = Arc::new(on_input);
         let (on_key, on_text, on_down, on_drag, on_drop) = (
@@ -448,13 +422,17 @@ impl<'a> CodeEditor<'a> {
             Arc::clone(&on_input),
             on_input,
         );
-        let (scroll, left) = (self.scroll, self.text_left());
+        let frame = Frame {
+            scroll: self.scroll,
+            left: self.text_left(),
+            row_height,
+        };
         let down_map = Arc::new((rows, offsets));
         let drag_map = Arc::clone(&down_map);
         let key_map = Arc::clone(&down_map);
         let (caret, goal) = (self.caret, self.editor.row_goal());
         let line_key = self.line_key();
-        let released = self.editor.is_released();
+        let (released, read_only) = (self.editor.is_released(), self.read_only);
         let editor = Element::new(self.key, Role::TextArea)
             .named(self.name.clone())
             .state(zelazo_ir::State {
@@ -465,7 +443,7 @@ impl<'a> CodeEditor<'a> {
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
             .child(content)
             .on_key(move |key, modifiers| {
-                if released && key == Key::Tab {
+                if (released || read_only) && key == Key::Tab {
                     return None;
                 }
                 if let Some(input) = line_key(key, modifiers) {
@@ -483,11 +461,11 @@ impl<'a> CodeEditor<'a> {
             .on_text(move |text| on_text(EditorInput::Text(text.to_owned())))
             .on_pointer_down(move |press| {
                 let (map, point) = ((&down_map.0, &*down_map.1), (press.x, press.y));
-                let position = text_position(scroll, map, left, point);
+                let position = text_position(frame, map, point);
                 on_down(match press.clicks {
                     _ if press.long_press => EditorInput::LongPress {
                         position,
-                        on_text: is_on_text(scroll, map, left, point),
+                        on_text: is_on_text(frame, map, point),
                     },
                     0 | 1 => EditorInput::Pointer {
                         position,
@@ -499,10 +477,9 @@ impl<'a> CodeEditor<'a> {
             })
             .on_drag(move |drag| {
                 on_drag(EditorInput::Drag(text_position(
-                    scroll,
+                    frame,
                     (&drag_map.0, &drag_map.1),
-                    left,
-                    shown_whole(&drag),
+                    shown_whole(frame, &drag),
                 )))
             })
             .on_drop(move |_| on_drop(EditorInput::DragDone))

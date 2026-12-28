@@ -32,6 +32,7 @@ pub trait Driven {
     fn sync_view(&mut self) -> bool;
     fn hold_started(&self) -> bool;
     fn release_held(&mut self, cancelled: bool) -> bool;
+    fn forget_release(&mut self);
     fn platform(&mut self) -> &mut dyn Platform;
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn focus_by_pointer(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
@@ -138,6 +139,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn release_held(&mut self, cancelled: bool) -> bool {
         Self::release_held(self, cancelled)
+    }
+
+    fn forget_release(&mut self) {
+        Self::forget_release(self);
     }
 
     fn platform(&mut self) -> &mut dyn Platform {

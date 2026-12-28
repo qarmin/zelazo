@@ -227,6 +227,23 @@ fn a_row_with_too_many_tabs_scrolls_and_shows_the_active_one() {
 }
 
 #[test]
+fn the_active_tab_stays_in_sight_when_its_group_gets_narrower() {
+    for direction in [WritingDirection::Ltr, WritingDirection::Rtl] {
+        let panels = DockNode::tabs(["files", "main", "notes"]);
+        let mut h = open(
+            DockNode::split(Split::Horizontal, 0.6, panels, DockNode::tabs(["log"])),
+            direction,
+        );
+        h.click("dock-tab-notes").unwrap();
+        for percent in [30.0, 20.0] {
+            h.set_value("dock-divider-", percent).unwrap();
+            h.advance(1000);
+            assert_eq!(shown(&mut h, "notes"), 1.0, "{direction:?} at {percent}");
+        }
+    }
+}
+
+#[test]
 fn of_two_tabs_activated_before_a_frame_the_second_is_in_sight() {
     let mut h = crowded(WritingDirection::Ltr);
     h.tree().unwrap();

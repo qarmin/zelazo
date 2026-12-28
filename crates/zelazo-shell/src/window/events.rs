@@ -53,6 +53,10 @@ impl<A: App> Handler<A> {
                 if self.options.unscaled {
                     self.keep_pixels(&mut inner_size_writer);
                 }
+                #[cfg(windows)]
+                if let (None, Some(gfx)) = (&self.options.icon, &self.gfx) {
+                    crate::exe_icon::show(&gfx.window, scale_factor);
+                }
                 self.session.set_scale(self.options.scale_of(scale_factor));
                 self.follow_monitor();
                 self.stale = true;
@@ -147,6 +151,7 @@ impl<A: App> Handler<A> {
                     self.session.harness_mut().set_text_scale(scale);
                 }
             }
+            ShellEvent::Tray(press) => self.tray_pressed(&press),
             ShellEvent::ThemeFile(reloaded) => match *reloaded {
                 Ok(choice) => self.session.harness_mut().set_theme_choice(choice),
                 Err(problems) => {
@@ -176,11 +181,7 @@ impl<A: App> Handler<A> {
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Commit(text)) => self.session.ime_commit(&text),
             ShellEvent::Request(line, answer) => {
-                if self.gfx.as_ref().is_some_and(|gfx| gfx.link.busy()) {
-                    self.waiting.push_back((line, answer));
-                } else {
-                    self.answer_in_its_window(&line, &answer);
-                }
+                self.take_request(&line, answer);
             }
             ShellEvent::Frame(_, report) => {
                 if let Some(gfx) = &mut self.gfx {

@@ -11,7 +11,7 @@ use zelazo_ir::{
 };
 
 use super::{
-    CARET_WIDTH, CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, COMPOSITION_LINE, CodeEditor,
+    CARET_WIDTH, CODE_CHAR_WIDTH, COMPOSITION_LINE, CodeEditor,
     columns::{Columns, expand_tabs, place, row_width},
     selected::Shown,
     wrap::Rows,
@@ -84,7 +84,7 @@ impl CodeEditor<'_> {
                 Element::text(key, text)
                     .layout(absolute(
                         self.text_left() + left,
-                        row_top(row),
+                        self.row_top(row),
                         width.ceil() + 4.0,
                         None,
                     ))
@@ -112,7 +112,7 @@ impl CodeEditor<'_> {
                         Element::new(numbered(format!("{}-{name}", self.key), part), Role::Group)
                             .layout(absolute(
                                 self.text_left() + left,
-                                row_top(row) + CODE_ROW_HEIGHT - thickness - 1.0,
+                                self.row_top(row) + self.row_height() - thickness - 1.0,
                                 right - left,
                                 Some(thickness),
                             ))
@@ -124,10 +124,10 @@ impl CodeEditor<'_> {
             children.push(
                 Element::new(format!("{}-caret", self.key), Role::Caret)
                     .layout(absolute(
-                        self.text_left() + x,
-                        row_top(row),
+                        self.text_left() + self.caret_in_sight(x),
+                        self.row_top(row),
                         CARET_WIDTH,
-                        Some(CODE_ROW_HEIGHT),
+                        Some(self.row_height()),
                     ))
                     .style(filled(color::ON_SURFACE))
                     .with_children(popup.take()),
@@ -136,7 +136,7 @@ impl CodeEditor<'_> {
         if self.gutter {
             children.push(self.gutter(line));
         }
-        let height = offsets.map_or(1, Columns::rows) as f32 * CODE_ROW_HEIGHT;
+        let height = offsets.map_or(1, Columns::rows) as f32 * self.row_height();
         Element::new(format!("{}-row-{line}", self.key), Role::Group)
             .layout(LayoutStyle {
                 position: Position::Absolute,
@@ -164,12 +164,12 @@ impl CodeEditor<'_> {
                 self.scroll.x as f32,
                 0.0,
                 self.text_left() - 2.0,
-                Some(CODE_ROW_HEIGHT),
+                Some(self.row_height()),
             ))
             .style(filled(color::SURFACE))
             .child(
                 Element::text(format!("{}-no-{line}", self.key), format!("{:>5}", line + 1))
-                    .layout(absolute(0.0, 0.0, CODE_GUTTER_WIDTH, None))
+                    .layout(absolute(0.0, 0.0, self.gutter_width(), None))
                     .style(mono(Some(color::ON_SURFACE_MUTED))),
             )
     }
@@ -184,15 +184,16 @@ impl CodeEditor<'_> {
         let here = self.matches.iter().enumerate().skip(first);
         here.take_while(|(_, range)| range.start < end)
             .flat_map(|(index, range)| {
-                let part = (range.start.max(start) - start, range.end.min(end) - start);
-                let parts = self.covered(shown, part).into_iter().enumerate();
+                let part = range.start.max(start) - start..range.end.min(end) - start;
+                let part = self.moved_by_composing(line, part);
+                let parts = self.covered(shown, (part.start, part.end)).into_iter().enumerate();
                 parts.map(move |(part, (row, left, right))| {
                     Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
                         .layout(absolute(
                             self.text_left() + left,
-                            row_top(row),
+                            self.row_top(row),
                             right - left,
-                            Some(CODE_ROW_HEIGHT),
+                            Some(self.row_height()),
                         ))
                         .style(faint(color::WARNING))
                 })
@@ -215,9 +216,9 @@ impl CodeEditor<'_> {
                 let from = selection.start().max(start);
                 let to = selection.end().min(end + usize::from(has_break));
                 (from < to).then(|| {
-                    let (first, last) = (from - start, (to - start).min(shown.chars));
-                    let break_width = if to - start > shown.chars { CODE_CHAR_WIDTH } else { 0.0 };
-                    let mut parts = self.covered(shown, (first, last));
+                    let part = self.moved_by_composing(line, from - start..to.min(end) - start);
+                    let break_width = if to > end { CODE_CHAR_WIDTH } else { 0.0 };
+                    let mut parts = self.covered(shown, (part.start, part.end));
                     if let Some(part) = parts.last_mut() {
                         part.2 += break_width;
                     }
@@ -225,9 +226,9 @@ impl CodeEditor<'_> {
                         Element::container(numbered(format!("{}-sel-{line}-{index}", self.key), part))
                             .layout(absolute(
                                 self.text_left() + left,
-                                row_top(row),
+                                self.row_top(row),
                                 right - left,
-                                Some(CODE_ROW_HEIGHT),
+                                Some(self.row_height()),
                             ))
                             .style(filled(color::SELECTION))
                     })
@@ -236,11 +237,11 @@ impl CodeEditor<'_> {
             .flatten()
             .collect()
     }
-}
 
-/// Where row `row` of a line starts in the line's node.
-fn row_top(row: usize) -> f32 {
-    row as f32 * CODE_ROW_HEIGHT
+    /// Where row `row` of a line starts in the line's node.
+    fn row_top(&self, row: usize) -> f32 {
+        row as f32 * self.row_height()
+    }
 }
 
 /// A key for the `part`-th piece of one thing: the plain key for the first, so a single piece keeps it.

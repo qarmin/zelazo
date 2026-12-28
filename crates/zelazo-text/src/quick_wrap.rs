@@ -29,6 +29,7 @@ pub(super) fn wrap(face: &Face, found: &[Glyph], text: &str, max_width: f32) -> 
         height: 0.0,
         lines: Vec::with_capacity(lines.len()),
         runs: Vec::with_capacity(lines.len()),
+        hidden: 0..0,
         glyph_ink: crate::shaped::GlyphInk::default(),
     };
     // parley sums the line heights in f64 and puts each line's top at the rounded sum.

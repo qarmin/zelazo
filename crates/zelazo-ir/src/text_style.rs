@@ -64,6 +64,9 @@ pub enum TextOverflow {
     /// One line that keeps its start and its end and drops the middle for an ellipsis where it would leave the box
     /// (Pango's `ELLIPSIZE_MIDDLE`): a long file name keeps its number and extension in sight.
     EllipsisMiddle,
+    /// It breaks into lines, and a word wider than the box goes on in the next line (CSS `overflow-wrap: break-word`):
+    /// for text a user types, which has nowhere else to go.
+    BreakWords,
 }
 
 impl TextOverflow {
@@ -76,19 +79,20 @@ impl TextOverflow {
             Self::Visible => 3,
             Self::EllipsisAfter(_) => 4,
             Self::EllipsisMiddle => 5,
+            Self::BreakWords => 6,
         }
     }
 
     /// Whether the text breaks into lines.
     pub const fn wraps(self) -> bool {
-        matches!(self, Self::Wrap | Self::EllipsisAfter(_))
+        matches!(self, Self::Wrap | Self::BreakWords | Self::EllipsisAfter(_))
     }
 
     /// The most lines shown; 0 for no limit.
     pub const fn max_lines(self) -> u8 {
         match self {
             Self::EllipsisAfter(lines) => lines.get(),
-            Self::Wrap | Self::Clip | Self::Ellipsis | Self::Visible | Self::EllipsisMiddle => 0,
+            Self::Wrap | Self::BreakWords | Self::Clip | Self::Ellipsis | Self::Visible | Self::EllipsisMiddle => 0,
         }
     }
 }

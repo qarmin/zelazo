@@ -3,13 +3,13 @@ use std::sync::Arc;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use zelazo_app::App;
-use zelazo_ir::Diagnostics;
+use zelazo_ir::{Diagnostics, WindowId};
 use zelazo_raster_cpu::Frame;
 use zelazo_scene::{Assets, DisplayList};
 use zelazo_test::{Harness, Registry, TreeDump};
 
 use crate::{
-    rpc::{INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, failure, success},
+    rpc::{INVALID_REQUEST, METHOD_NOT_FOUND, RpcError, answer_requests, failure, parse_line, success},
     schema::{
         ClockParams, ClockResult, HelloResult, LogEntryDto, LogParams, Method, PROTOCOL_FORMAT, ReplayParams,
         WINDOW_METHOD,
@@ -99,24 +99,15 @@ impl<A: App> Server<A> {
 
     /// One JSON-RPC message in, the response out. `None` for notifications, which get no answer.
     pub fn handle_line(&mut self, line: &str) -> Option<String> {
-        let response = match serde_json::from_str::<Value>(line) {
-            Err(error) => Some(failure(
-                &Value::Null,
-                &RpcError::new(PARSE_ERROR, format!("invalid JSON: {error}")),
-            )),
-            Ok(Value::Array(batch)) if batch.is_empty() => {
-                Some(failure(&Value::Null, &RpcError::new(INVALID_REQUEST, "an empty batch")))
-            }
-            Ok(Value::Array(batch)) => {
-                let answers: Vec<Value> = batch.iter().filter_map(|request| self.handle_value(request)).collect();
-                (!answers.is_empty()).then_some(Value::Array(answers))
-            }
-            Ok(request) => self.handle_value(&request),
+        let response = match parse_line(line) {
+            Ok(message) => answer_requests(&message, |request| self.handle_request(request)),
+            Err(refused) => Some(refused),
         };
         response.map(|value| value.to_string())
     }
 
-    fn handle_value(&mut self, request: &Value) -> Option<Value> {
+    /// Answers one request of a line; `None` for a notification.
+    pub fn handle_request(&mut self, request: &Value) -> Option<Value> {
         let id = request.get("id").cloned();
         let method = request.get("method").and_then(Value::as_str);
         let (Some(method), true) = (method, request.is_object()) else {
@@ -141,23 +132,29 @@ impl<A: App> Server<A> {
         self.call_method(method, params)
     }
 
+    /// Makes the window a request names in `params.window` the active one.
+    pub fn select_window(&mut self, window: &Value) -> Result<WindowId, RpcError> {
+        let id = window
+            .as_u64()
+            .and_then(|id| u32::try_from(id).ok())
+            .map(WindowId)
+            .ok_or_else(|| RpcError::invalid_params("`window` is the number of an open window"))?;
+        if !self.harness.select_window(id) {
+            let open: Vec<u32> = self.harness.windows().iter().map(|window| window.0).collect();
+            return Err(RpcError::invalid_params(format!("no open window {}", id.0))
+                .with_data(json!({"kind": "no_window", "windows": open})));
+        }
+        Ok(id)
+    }
+
     /// `params.window`, when there is one, picks the window the request is about for its length; without it the
     /// request is about the active window, which is the main one unless something chose another.
     pub fn call_method(&mut self, method: Method, mut params: Value) -> Result<Value, RpcError> {
         let Some(window) = params.as_object_mut().and_then(|params| params.remove("window")) else {
             return self.call_in_window(method, params);
         };
-        let id = window
-            .as_u64()
-            .and_then(|id| u32::try_from(id).ok())
-            .map(zelazo_ir::WindowId)
-            .ok_or_else(|| RpcError::invalid_params("`window` is the number of an open window"))?;
         let before = self.harness.active_window();
-        if !self.harness.select_window(id) {
-            let open: Vec<u32> = self.harness.windows().iter().map(|window| window.0).collect();
-            return Err(RpcError::invalid_params(format!("no open window {}", id.0))
-                .with_data(json!({"kind": "no_window", "windows": open})));
-        }
+        self.select_window(&window)?;
         let params = if params.as_object().is_some_and(serde_json::Map::is_empty) {
             Value::Null
         } else {
@@ -195,7 +192,17 @@ impl<A: App> Server<A> {
             Method::Poses => to_value(&self.poses(parse_params(params)?)?),
             Method::Explore => to_value(&self.explore(parse_params(params)?)?),
             Method::Frames => to_value(&self.frames(parse_params(params)?)?),
+            Method::Tray => to_value(&self.tray(&parse_params(params)?)?),
         }
+    }
+
+    fn tray(&mut self, params: &crate::schema::TrayParams) -> Result<crate::schema::TrayResult, RpcError> {
+        if let Some(press) = &params.press {
+            self.harness.press_tray(press)?;
+        }
+        Ok(crate::schema::TrayResult {
+            tray: self.harness.tray(),
+        })
     }
 
     fn ui(&mut self, params: crate::schema::UiParams) -> Result<Value, RpcError> {

@@ -6,7 +6,7 @@ use std::{
     },
 };
 
-use zelazo_ir::{NodeKey, Room, Size};
+use zelazo_ir::{NodeKey, Room, Size, WritingDirection};
 
 use super::ViewCx;
 use crate::Element;
@@ -80,17 +80,24 @@ impl ViewCx {
         self.laid.read_changed(sizes).next().is_some()
     }
 
-    /// Replaces the laid out sizes and returns the nodes whose size a view read and is new; empty when nothing has
-    /// to be built again.
-    pub(crate) fn set_viewports(&mut self, sizes: LaidSizes) -> Vec<NodeKey> {
+    /// Replaces the laid out sizes and returns the nodes whose size a view read and is new, and whether it had none
+    /// before; empty when nothing has to be built again.
+    pub(crate) fn set_viewports(&mut self, sizes: LaidSizes) -> Vec<(NodeKey, bool)> {
         if *self.laid.sizes == sizes {
             return Vec::new();
         }
         let mut changed: Vec<NodeKey> = self.laid.read_changed(&sizes).cloned().collect();
         changed.sort_unstable();
         changed.dedup();
-        self.laid.sizes = Arc::new(sizes);
+        let last = std::mem::replace(&mut self.laid.sizes, Arc::new(sizes));
+        let known = |key: &NodeKey| last.boxes.contains_key(key) || last.contents.contains_key(key);
         changed
+            .into_iter()
+            .map(|key| {
+                let first = !known(&key);
+                (key, first)
+            })
+            .collect()
     }
 
     /// How large the scrolling node with this key was in the last layout; `None` before the first one. A view that
@@ -134,7 +141,14 @@ impl ViewCx {
     /// its layout in every build. Its texts have the type of the theme where neither they nor a box inside the
     /// element names another: a typography given by a parent outside of it is not known here.
     pub fn measure<Msg>(&self, element: &Element<Msg>, room: Room) -> Option<Size<f32>> {
-        self.text_metrics.as_ref()?.tree_size(&element.node, &self.theme, room)
+        let metrics = self.text_metrics.as_ref()?;
+        let node = &element.node;
+        if self.direction() == WritingDirection::Rtl && node.style.effects.direction.is_none() {
+            let mut node = node.clone();
+            node.style.effects.direction = Some(WritingDirection::Rtl);
+            return metrics.tree_size(&node, &self.theme, room);
+        }
+        metrics.tree_size(node, &self.theme, room)
     }
 }
 
@@ -164,7 +178,7 @@ mod tests {
             cx.set_viewports(sizes(200.0, 900.0)).is_empty(),
             "nobody reads contents"
         );
-        assert_eq!(cx.set_viewports(sizes(300.0, 900.0)), [NodeKey::new("list")]);
+        assert_eq!(cx.set_viewports(sizes(300.0, 900.0)), [(NodeKey::new("list"), false)]);
     }
 
     #[test]
@@ -173,11 +187,11 @@ mod tests {
         assert!(cx.set_viewports(sizes(200.0, 100.0)).is_empty());
         assert_eq!(cx.content("list").map(|size| size.height), Some(100.0));
         assert!(cx.reads_other_viewports(&sizes(200.0, 400.0)));
-        assert_eq!(cx.set_viewports(sizes(200.0, 400.0)), [NodeKey::new("list")]);
+        assert_eq!(cx.set_viewports(sizes(200.0, 400.0)), [(NodeKey::new("list"), false)]);
         assert_eq!(cx.content("list").map(|size| size.height), Some(400.0));
         assert_eq!(
             cx.set_viewports(sizes(300.0, 500.0)),
-            [NodeKey::new("list")],
+            [(NodeKey::new("list"), false)],
             "a node whose box and content both changed is told once"
         );
     }

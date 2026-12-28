@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 
 use taffy::{geometry::Size as TaffySize, style::AvailableSpace};
-use zelazo_ir::{Code, Diagnostic, Diagnostics, MAX_DEPTH, Node, NodeKey, NodePath, Size, TreeChanges};
+use zelazo_ir::{
+    Code, Diagnostic, Diagnostics, MAX_DEPTH, Node, NodeKey, NodePath, Size, TreeChanges, WritingDirection,
+};
 
 pub(crate) use crate::geometry::Point;
 use crate::{
     answers::Asked,
     measure::{Available, Measure},
-    measure_key::retyped,
+    measure_key::as_measured,
     remember::{LayoutMemory, solve},
     result::Layout,
 };
@@ -17,6 +19,16 @@ pub(crate) struct Flat<'a> {
     pub(crate) parent: Option<usize>,
     pub(crate) child_index: usize,
     pub(crate) depth: usize,
+    /// The nearest node above that names a direction runs from the right.
+    pub(crate) under_rtl: bool,
+}
+
+/// Whether what is inside of `node` runs from the right.
+fn runs_from_right(node: &Node, under_rtl: bool) -> bool {
+    node.style
+        .effects
+        .direction
+        .map_or(under_rtl, |direction| direction == WritingDirection::Rtl)
 }
 
 #[derive(Clone, Copy)]
@@ -163,19 +175,20 @@ pub(crate) fn flatten<'a>(
         parent: None,
         child_index: 0,
         depth: 0,
+        under_rtl: false,
     });
     // The children still to visit of each node on the path down to the one visited last.
     let mut path = Vec::new();
     if !childless(0) {
         read(root);
-        path.push((0, root.children.iter().enumerate()));
+        path.push((0, runs_from_right(root, false), root.children.iter().enumerate()));
     }
     'walk: loop {
         let depth = path.len();
-        let Some((parent, children)) = path.last_mut() else {
+        let Some((parent, under_rtl, children)) = path.last_mut() else {
             break;
         };
-        let parent = Some(*parent);
+        let (parent, under_rtl) = (Some(*parent), *under_rtl);
         for (child_index, node) in children.by_ref() {
             let index = flat.len();
             flat.push(Flat {
@@ -183,11 +196,16 @@ pub(crate) fn flatten<'a>(
                 parent,
                 child_index,
                 depth,
+                under_rtl,
             });
             if !childless(index) {
                 read(node);
                 if !node.children.is_empty() {
-                    path.push((index, node.children.iter().enumerate()));
+                    path.push((
+                        index,
+                        runs_from_right(node, under_rtl),
+                        node.children.iter().enumerate(),
+                    ));
                     continue 'walk;
                 }
             }
@@ -230,8 +248,8 @@ pub(crate) fn measure_leaf(
     let Some((index, entry)) = context.and_then(|index| Some((index, flat.get(index)?))) else {
         return TaffySize::ZERO;
     };
-    let retyped = retyped(flat, index, entry.node);
-    let node = retyped.as_ref().unwrap_or(entry.node);
+    let completed = as_measured(flat, index, entry);
+    let node = completed.as_ref().unwrap_or(entry.node);
     // A child as wide as the inside of a box narrower than its padding is asked about with less than nothing, and a
     // negative answer fails an assertion of taffy.
     let known = Size {

@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::NodeKey;
-use zelazo_test::{Harness, HarnessError, KeptFrame, Reason};
+use zelazo_test::{DamageKind, Harness, HarnessError, KeptFrame, Reason};
+use zelazo_theme::Color;
 use zelazo_widgets::{button, column, label};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -212,4 +213,18 @@ fn a_row_that_passes_by_is_no_flicker_and_a_notice_that_flashes_is() {
     assert_eq!(flickered_in_log(passing), Vec::<String>::new());
     let flash = [LogMsg::Lines(3), LogMsg::Notice(true), LogMsg::Notice(false)];
     assert_eq!(flickered_in_log(flash), ["notice"]);
+}
+
+#[test]
+fn a_frame_of_another_window_background_alone_repaints_all_and_is_kept() {
+    let mut h = keeping(10);
+    let mut theme = h.runtime().theme().clone();
+    theme.color.insert("background".to_owned(), Color::rgb(200, 30, 30));
+    h.set_theme(theme);
+    let stats = h.stats().unwrap();
+    assert_eq!((stats.damage, stats.damage_area_percent), (DamageKind::Full, 100.0));
+    let kept = h.kept_frames().unwrap();
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    let picture = h.kept_picture(kept[1].number).unwrap();
+    assert_eq!(picture.pixel(199, 159), Some([200, 30, 30, 255]));
 }

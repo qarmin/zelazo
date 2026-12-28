@@ -1,5 +1,14 @@
+use std::ops::Range;
+
 use zelazo_app::{Key, Modifiers};
 use zelazo_behavior::{MultiSelection, SelectStep, TypeAhead, starts_with};
+use zelazo_ir::BORDER_WIDTH;
+
+use crate::{
+    held_band::{BandHold, BandStep},
+    list_many::crossed,
+    selection_band::Band,
+};
 
 /// The narrowest a column can be dragged.
 pub const MIN_COLUMN_WIDTH: f32 = 32.0;
@@ -40,13 +49,18 @@ impl TableColumn {
         self
     }
 
-    pub(crate) fn parts(&self) -> f32 {
-        if self.grow.is_finite() { self.grow.max(0.0) } else { 0.0 }
+    /// In `f64`, where neither the sum of the parts nor what one of them gets runs out of numbers.
+    pub(crate) fn parts(&self) -> f64 {
+        if self.grow.is_finite() {
+            f64::from(self.grow.max(0.0))
+        } else {
+            0.0
+        }
     }
 
     /// Its width where each part of what is left is `per_part` wide, whole so that its edge is sharp.
-    pub(crate) fn shown_width(&self, per_part: f32) -> f32 {
-        let more = self.parts() * per_part;
+    pub(crate) fn shown_width(&self, per_part: f64) -> f32 {
+        let more = (self.parts() * per_part) as f32;
         if more > 0.0 {
             (self.width + more).floor().max(self.width)
         } else {
@@ -76,16 +90,43 @@ pub enum TableInput {
     /// A column separator was dragged; `width` is already at least [`MIN_COLUMN_WIDTH`]. `per_part` is what each part
     /// of a column that [grows](TableColumn::grows) got in the last frame: [`TableState`] gives the columns before
     /// this one the width they were shown with, and they grow no more.
-    Resize { column: usize, width: f32, per_part: f32 },
+    Resize { column: usize, width: f32, per_part: f64 },
     /// The header of a table with [`crate::Table::reorderable`] is dragged and its column belongs at the place `to`
     /// among those shown, often the one it has.
     MoveColumn { column: usize, to: usize },
-    /// That header was let go after the pointer moved, maybe only by a jitter of the hand: a press sorts, a move does not.
-    DropColumn(usize),
+    /// That header was let go after the pointer moved, maybe only by a jitter of the hand: `on_header`, the pointer still
+    /// being on it, and with the column where it was this is a press and sorts, else it does not.
+    DropColumn { column: usize, on_header: bool },
     /// The drag of a header was given up (Escape, a finger taken away): the columns stand as before it.
     PutColumnBack,
+    /// A step of a rubber band over a table with [`crate::Table::rubber_band`].
+    Band(RowBand),
+    /// The band was given up: Escape, or a finger taken away.
+    DropBand,
     /// A letter typed at this time of the application's clock, of a table with [`crate::Table::hears_letters`].
     Letter { letter: char, at_ms: u64 },
+}
+
+/// Where a rubber band was dragged to over the rows of a table, as if the table had no header.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowBand {
+    pub(crate) step: BandStep,
+    pub(crate) count: usize,
+    pub(crate) row_height: f32,
+}
+
+impl RowBand {
+    /// It began on a row or below them, and not on a header that keeps its drag to itself.
+    fn begins(self) -> bool {
+        let drag = self.step.drag;
+        drag.started && drag.y - drag.dy >= BORDER_WIDTH
+    }
+
+    fn under(self, band: &Band) -> Range<usize> {
+        let (_, top, _, height) = band.rect();
+        let top = top - f64::from(BORDER_WIDTH);
+        crossed(top, top + height, f64::from(self.row_height), self.count)
+    }
 }
 
 /// What the application has to do after [`TableState::apply`]: re-sort its rows or open one.
@@ -119,6 +160,7 @@ pub struct TableState {
     typing: TypeAhead,
     /// The order before the header held now moved its column.
     order_before: Option<Vec<usize>>,
+    band: BandHold,
 }
 
 impl TableState {
@@ -127,6 +169,7 @@ impl TableState {
             typing: TypeAhead::default(),
             order: (0..columns.len()).collect(),
             order_before: None,
+            band: BandHold::default(),
             columns,
             sort: None,
             selected: None,
@@ -166,7 +209,7 @@ impl TableState {
     }
 
     /// The columns shown up to `column` keep the width they have where a part is `per_part` wide.
-    fn settle_widths(&mut self, column: usize, per_part: f32) {
+    fn settle_widths(&mut self, column: usize, per_part: f64) {
         let Some(place) = self.order.iter().position(|&shown| shown == column) else {
             return;
         };
@@ -187,6 +230,11 @@ impl TableState {
         TableOutcome::Sorted { column, order }
     }
 
+    /// The rubber band held now, for [`crate::Table::rubber_band`].
+    pub fn band(&self) -> Option<&Band> {
+        self.band.band()
+    }
+
     fn choose(&mut self, step: SelectStep) {
         self.chosen.apply(step);
         self.selected = self.chosen.cursor();
@@ -199,6 +247,7 @@ impl TableState {
     /// row that is gone) and its cursor is scrolled into view.
     pub fn rows_moved(&mut self, place: impl Fn(usize) -> Option<usize>) {
         self.chosen.moved(place);
+        self.band.forget();
         self.selected = self.chosen.cursor();
         self.reveal += 1;
     }
@@ -206,6 +255,7 @@ impl TableState {
     /// Nothing is selected and the keys start anew, as when the table shows other rows.
     pub fn deselect(&mut self) {
         self.chosen = MultiSelection::default();
+        self.band.forget();
         self.selected = None;
     }
 
@@ -224,17 +274,30 @@ impl TableState {
                 self.selected = Some(row);
                 TableOutcome::Activated(row)
             }
+            TableInput::Band(rows) => {
+                if rows.begins() {
+                    self.band.begin(rows.step, &self.chosen);
+                }
+                self.band
+                    .follow(rows.step, &mut self.chosen, |band| vec![rows.under(band)]);
+                TableOutcome::Changed
+            }
+            TableInput::DropBand => {
+                self.band.give_up(&mut self.chosen);
+                self.selected = self.chosen.cursor();
+                TableOutcome::Changed
+            }
             TableInput::Letter { letter, at_ms } => TableOutcome::Typed { letter, at_ms },
             TableInput::Sort(column) => self.sort(column),
             TableInput::MoveColumn { column, to } => {
                 self.move_column(column, to);
                 TableOutcome::Changed
             }
-            TableInput::DropColumn(column) => {
-                if self.order_before.take().is_some() {
-                    TableOutcome::Changed
-                } else {
+            TableInput::DropColumn { column, on_header } => {
+                if self.order_before.take().is_none() && on_header {
                     self.sort(column)
+                } else {
+                    TableOutcome::Changed
                 }
             }
             TableInput::PutColumnBack => {
@@ -311,10 +374,12 @@ mod tests {
         let mut state = TableState::new(vec![column("a"), column("b"), column("c")]);
         state.apply(TableInput::MoveColumn { column: 0, to: 2 });
         assert_eq!(state.order, [1, 2, 0]);
-        assert_eq!(state.apply(TableInput::DropColumn(0)), TableOutcome::Changed);
+        let drop = |on_header| TableInput::DropColumn { column: 0, on_header };
+        assert_eq!(state.apply(drop(true)), TableOutcome::Changed);
+        assert_eq!(state.apply(drop(false)), TableOutcome::Changed);
         assert_eq!(state.sort, None);
         assert!(matches!(
-            state.apply(TableInput::DropColumn(0)),
+            state.apply(drop(true)),
             TableOutcome::Sorted { column: 0, .. }
         ));
         state.apply(TableInput::MoveColumn { column: 7, to: 0 });

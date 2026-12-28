@@ -1,0 +1,19 @@
+[package]
+name = "zelazo-build"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["Rafał Mikrut"]
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# Icons from SVG files. Off by default, because an SVG renderer takes a build script several times longer to build; without
+# it a build script takes only `.ico` files and builds nothing besides `thiserror`.
+svg = ["dep:imagia"]
+
+[dependencies]
+imagia = { version = "0.4.1", default-features = false, features = ["std", "svg", "png"], optional = true }
+thiserror = "2.0.21"

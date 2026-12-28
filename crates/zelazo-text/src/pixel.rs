@@ -8,15 +8,39 @@ use skrifa::{
     instance::{LocationRef, NormalizedCoord, Size},
     metrics::GlyphMetrics,
 };
+use zelazo_theme::Typography;
 
 use crate::{
     carets::Step,
+    engine::Words,
     shaped::{ContentWidths, FontFace, GlyphRun, PositionedGlyph, ShapedLine, ShapedText},
 };
 
 /// `FreeType` keeps an advance in 26.6 fixed point and rounds it half up to whole pixels.
 pub(crate) fn pixel(advance: f32) -> f32 {
     ((advance * 64.0).round() / 64.0 + 0.5).floor()
+}
+
+/// What the advances of a text set on whole pixels are made of.
+#[derive(Clone, Copy)]
+pub(crate) struct Spacing {
+    letters: f32,
+    /// The pixel advances are rounded to; more than one of the display when the text is drawn larger than laid out.
+    step: f32,
+}
+
+impl Spacing {
+    /// `None` for a text set with the advances it is shaped with.
+    pub(crate) fn of(typography: &Typography) -> Option<Self> {
+        typography.advances.step().map(|step| Self {
+            letters: typography.letter_spacing,
+            step,
+        })
+    }
+
+    fn whole(self, advance: f32) -> f32 {
+        pixel(advance / self.step) * self.step
+    }
 }
 
 /// One line with its glyphs placed on whole-pixel advances.
@@ -39,14 +63,8 @@ struct Atom {
     last_kerning: f32,
 }
 
-pub(crate) fn pixel_line(line: &Line<'_, ()>, line_index: usize, text: &str, letter_spacing: f32) -> PixelLine {
-    placed_line(
-        line,
-        line_index,
-        text,
-        letter_spacing,
-        line.metrics().hanging_advance > 0.0,
-    )
+pub(crate) fn pixel_line(line: &Line<'_, ()>, line_index: usize, text: &str, spacing: Spacing) -> PixelLine {
+    placed_line(line, line_index, text, spacing, line.metrics().hanging_advance > 0.0)
 }
 
 /// `pixel_line`, its end whitespace also hanging when the whole line is wider than `width`, as parley lets it hang
@@ -55,17 +73,17 @@ fn pixel_line_in(
     line: &Line<'_, ()>,
     line_index: usize,
     text: &str,
-    letter_spacing: f32,
+    spacing: Spacing,
     width: Option<f32>,
 ) -> PixelLine {
-    let placed = pixel_line(line, line_index, text, letter_spacing);
+    let placed = pixel_line(line, line_index, text, spacing);
     match width {
-        Some(width) if placed.full > width + SUM_SLACK => placed_line(line, line_index, text, letter_spacing, true),
+        Some(width) if placed.full > width + SUM_SLACK => placed_line(line, line_index, text, spacing, true),
         _ => placed,
     }
 }
 
-fn placed_line(line: &Line<'_, ()>, line_index: usize, text: &str, letter_spacing: f32, wrapped: bool) -> PixelLine {
+fn placed_line(line: &Line<'_, ()>, line_index: usize, text: &str, spacing: Spacing, wrapped: bool) -> PixelLine {
     let baselines: Vec<(usize, f32)> = line
         .items()
         .filter_map(|item| match item {
@@ -94,7 +112,7 @@ fn placed_line(line: &Line<'_, ()>, line_index: usize, text: &str, letter_spacin
             .iter()
             .find(|(index, _)| *index == run.index())
             .map_or(line.metrics().baseline, |(_, baseline)| *baseline);
-        let (mut atoms, kerning) = atoms(&run, text, letter_spacing, last_ink);
+        let (mut atoms, kerning) = atoms(&run, text, spacing, last_ink);
         end_kerning += kerning;
         if run.is_rtl() {
             atoms.reverse();
@@ -143,7 +161,7 @@ fn placed_line(line: &Line<'_, ()>, line_index: usize, text: &str, letter_spacin
 
 /// The atoms of `run` in logical order (a ligature is one atom over several clusters) and the kerning the last inked
 /// glyph of the line, when it is in this run, leaves out.
-fn atoms(run: &Run<'_, ()>, text: &str, letter_spacing: f32, last_ink: Option<usize>) -> (Vec<Atom>, f32) {
+fn atoms(run: &Run<'_, ()>, text: &str, spacing: Spacing, last_ink: Option<usize>) -> (Vec<Atom>, f32) {
     let font = run.font();
     let font_ref = FontRef::from_index(font.data.as_ref(), font.index).ok();
     let coords: Vec<NormalizedCoord> = run
@@ -168,7 +186,7 @@ fn atoms(run: &Run<'_, ()>, text: &str, letter_spacing: f32, last_ink: Option<us
             atom.clusters.push(range);
             continue;
         }
-        let (glyphs, advance, last_kerning) = place_glyphs(&cluster, metrics.as_ref(), letter_spacing);
+        let (glyphs, advance, last_kerning) = place_glyphs(&cluster, metrics.as_ref(), spacing);
         atoms.push(Atom {
             hangs: trailing(&range),
             ends_line,
@@ -189,7 +207,7 @@ fn atoms(run: &Run<'_, ()>, text: &str, letter_spacing: f32, last_ink: Option<us
 fn place_glyphs(
     cluster: &Cluster<'_, ()>,
     metrics: Option<&GlyphMetrics<'_>>,
-    letter_spacing: f32,
+    spacing: Spacing,
 ) -> (Vec<(u32, f32, f32)>, f32, f32) {
     let shaped: Vec<_> = cluster.glyphs().collect();
     let mut placed = Vec::with_capacity(shaped.len());
@@ -198,19 +216,21 @@ fn place_glyphs(
     for (index, glyph) in shaped.iter().enumerate() {
         // parley adds the letter spacing to the last glyph of an atom; it is added back unrounded.
         let kerned = if index + 1 == shaped.len() {
-            glyph.advance - letter_spacing
+            glyph.advance - spacing.letters
         } else {
             glyph.advance
         };
+        // A glyph set without an advance (an invisible mark is the glyph of a space) has none that kerning took away.
         let own = metrics
+            .filter(|_| kerned != 0.0)
             .and_then(|metrics| metrics.advance_width(GlyphId::new(glyph.id)))
             .unwrap_or(kerned);
         placed.push((glyph.id, along + glyph.x, glyph.y));
-        last_kerning = pixel(kerned - own);
-        along += pixel(own) + last_kerning;
+        last_kerning = spacing.whole(kerned - own);
+        along += spacing.whole(own) + last_kerning;
     }
     if !shaped.is_empty() {
-        along += letter_spacing;
+        along += spacing.letters;
     }
     (placed, along, last_kerning)
 }
@@ -232,17 +252,12 @@ fn byte(at: usize) -> u32 {
 }
 
 /// `layout`, already broken into lines, as `collect` gives it with every glyph placed on whole-pixel advances.
-pub(crate) fn collect_pixel(
-    layout: &Layout<()>,
-    text: &str,
-    letter_spacing: f32,
-    max_width: Option<f32>,
-) -> ShapedText {
+pub(crate) fn collect_pixel(layout: &Layout<()>, text: &str, spacing: Spacing, max_width: Option<f32>) -> ShapedText {
     let mut lines = Vec::new();
     let mut runs = Vec::new();
     let mut width: f32 = 0.0;
     for (index, line) in layout.lines().enumerate() {
-        let placed = pixel_line_in(&line, index, text, letter_spacing, max_width);
+        let placed = pixel_line_in(&line, index, text, spacing, max_width);
         let metrics = line.metrics();
         width = width.max(placed.width);
         lines.push(ShapedLine {
@@ -259,6 +274,7 @@ pub(crate) fn collect_pixel(
         height: layout.height(),
         lines,
         runs,
+        hidden: 0..0,
         glyph_ink: crate::shaped::GlyphInk::default(),
     }
 }
@@ -271,33 +287,64 @@ struct Segment {
     hard: bool,
 }
 
-/// The pieces of `layout` that never break, as parley breaks it at every opportunity.
-fn segments(layout: &mut Layout<()>, text: &str, letter_spacing: f32) -> Vec<Segment> {
+fn chars_in(text: &str, range: Range<usize>) -> u32 {
+    let chars = text.get(range).map_or(0, |part| part.chars().count());
+    u32::try_from(chars).unwrap_or(u32::MAX)
+}
+
+/// The pieces of `layout` that never break, as parley breaks it at every opportunity; one wider than `limit` comes in
+/// parts that are not.
+fn segments(layout: &mut Layout<()>, text: &str, spacing: Spacing, limit: Option<f32>) -> Vec<Segment> {
     layout.break_all_lines(Some(0.0));
-    layout
-        .lines()
-        .enumerate()
-        .map(|(index, line)| {
-            let placed = pixel_line(&line, index, text, letter_spacing);
-            let chars = text.get(line.text_range()).map_or(0, |part| part.chars().count());
-            Segment {
-                chars: u32::try_from(chars).unwrap_or(u32::MAX),
-                width: placed.width,
-                full: placed.full,
-                hard: line.break_reason() == BreakReason::Explicit,
-            }
-        })
-        .collect()
+    let mut segments = Vec::new();
+    for (index, line) in layout.lines().enumerate() {
+        let placed = pixel_line(&line, index, text, spacing);
+        let mut segment = Segment {
+            chars: chars_in(text, line.text_range()),
+            width: placed.width,
+            full: placed.full,
+            hard: line.break_reason() == BreakReason::Explicit,
+        };
+        if let Some(limit) = limit.filter(|limit| placed.width > limit + SUM_SLACK) {
+            segments.extend(first_parts(placed.steps, text, limit, &mut segment));
+        }
+        segments.push(segment);
+    }
+    segments
+}
+
+/// The parts of a word that fill lines `limit` wide, at least a cluster each; `word` keeps what is left of it.
+fn first_parts(mut steps: Vec<Step>, text: &str, limit: f32, word: &mut Segment) -> Vec<Segment> {
+    steps.sort_by_key(|step| step.text.start);
+    let mut parts = Vec::new();
+    let (mut chars, mut x) = (0, 0.0);
+    for step in steps {
+        if chars > 0 && x + step.advance > limit + SUM_SLACK && !hangs(text, &step.text) {
+            word.chars = word.chars.saturating_sub(chars);
+            word.width -= x;
+            word.full -= x;
+            parts.push(Segment {
+                chars,
+                width: x,
+                full: x,
+                hard: false,
+            });
+            (chars, x) = (0, 0.0);
+        }
+        chars += chars_in(text, step.text);
+        x += step.advance;
+    }
+    parts
 }
 
 /// The narrowest and widest the text can be set; leaves `layout` broken at every hard line break.
-pub(crate) fn content_widths(layout: &mut Layout<()>, text: &str, letter_spacing: f32) -> ContentWidths {
-    let min = segments(layout, text, letter_spacing)
+pub(crate) fn content_widths(layout: &mut Layout<()>, text: &str, spacing: Spacing) -> ContentWidths {
+    let min = segments(layout, text, spacing, None)
         .iter()
         .map(|segment| segment.width)
         .fold(0.0, f32::max);
     layout.break_all_lines(None);
-    let max = collect_pixel(layout, text, letter_spacing, None).width;
+    let max = collect_pixel(layout, text, spacing, None).width;
     ContentWidths { min, max }
 }
 
@@ -311,15 +358,16 @@ enum Planned {
 }
 
 /// Breaks `layout` greedily so no line is wider than `width` once its advances are rounded, unless a single piece
-/// that never breaks is wider by itself.
-pub(crate) fn break_lines(layout: &mut Layout<()>, text: &str, letter_spacing: f32, width: Option<f32>) {
+/// that never breaks is wider by itself; with `Words::Broken` such a piece is broken too.
+pub(crate) fn break_lines(layout: &mut Layout<()>, text: &str, spacing: Spacing, width: Option<f32>, words: Words) {
     let Some(width) = width else {
         layout.break_all_lines(None);
         return;
     };
     let mut plan = Vec::new();
     let (mut chars, mut x, mut empty) = (0, 0.0, true);
-    for segment in segments(layout, text, letter_spacing) {
+    let limit = (words == Words::Broken).then_some(width);
+    for segment in segments(layout, text, spacing, limit) {
         // The sums here and in `collect_pixel` add the same advances in another order.
         if !empty && x + segment.width > width + SUM_SLACK {
             plan.push(Planned::Wrapped(chars));

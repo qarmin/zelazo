@@ -147,7 +147,7 @@ pub fn chord_field_labeled<Msg: Clone + Send + Sync + 'static>(
             gap: cx.space(Space::Sm),
             min_size: Size {
                 width: Dimension::Px(MIN_WIDTH),
-                height: Dimension::Px(HEIGHT),
+                height: Dimension::Px(cx.line_box(HEIGHT)),
             },
             shrink: 0.0,
             ..LayoutStyle::default()

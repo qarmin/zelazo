@@ -112,9 +112,15 @@ fn no_wrapped_line_is_wider_than_the_width_it_wraps_at() {
             .split(' ')
             .map(|word| engine.shape(word, &typography, None).width)
             .fold(0.0, f32::max);
-        assert_eq!(engine.content_widths(PARAGRAPH, &typography).min, widest_word);
+        assert_eq!(
+            engine.content_widths(PARAGRAPH, &typography, WritingDirection::Ltr).min,
+            widest_word
+        );
         let whole = engine.shape(PARAGRAPH, &typography, None);
-        assert_eq!(engine.content_widths(PARAGRAPH, &typography).max, whole.width);
+        assert_eq!(
+            engine.content_widths(PARAGRAPH, &typography, WritingDirection::Ltr).max,
+            whole.width
+        );
         let first_width = widest_word.ceil();
         let steps = ((whole.width + 20.0 - first_width) / 7.0).ceil().max(0.0) as u32;
         for step in 0..steps {
@@ -183,7 +189,7 @@ fn an_elided_line_fits_its_width() {
     let mut engine = TextEngine::new();
     let typography = body(TextAdvances::Pixel, 0.0);
     for width in [40.0, 75.0, 120.0] {
-        let shown = engine.elide(PARAGRAPH, &typography, width);
+        let shown = engine.elide(PARAGRAPH, &typography, width, WritingDirection::Ltr);
         assert!(shown.ends_with('\u{2026}'));
         assert!(
             engine.shape(&shown, &typography, None).width <= width,
@@ -291,9 +297,20 @@ fn a_text_that_ends_in_a_space_measures_with_it_as_with_fractional_advances() {
             bare.width
         );
         assert_eq!(
-            engine.content_widths(" as ", &typography).max,
+            engine.content_widths(" as ", &typography, WritingDirection::Ltr).max,
             spaced.width,
             "{advances:?}"
         );
+    }
+}
+
+#[test]
+fn an_invisible_character_at_the_end_of_a_line_takes_no_room() {
+    let mut engine = TextEngine::new();
+    let typography = body(TextAdvances::Pixel, 0.0);
+    let bare = engine.shape("ab", &typography, None).width;
+    for mark in ['\u{200f}', '\u{200d}', '\u{2060}', '\u{feff}'] {
+        let marked = engine.shape(&format!("ab{mark}"), &typography, None).width;
+        assert!((marked - bare).abs() < 0.01, "{mark:?}: {marked} instead of {bare}");
     }
 }

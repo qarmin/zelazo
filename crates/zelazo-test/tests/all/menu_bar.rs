@@ -2,6 +2,7 @@
 //! press outside closes them.
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
+use zelazo_ir::Dimension;
 use zelazo_test::{Harness, Selector};
 use zelazo_widgets::{Menu, MenuBarInput, MenuBarState, button, column, menu_bar};
 
@@ -15,6 +16,8 @@ enum Msg {
 struct Window {
     bar: MenuBarState,
     picked: Vec<(usize, usize)>,
+    /// What is above the bar and how high the bar is, when not as high as a control.
+    place: Option<(f32, f32)>,
 }
 
 fn menus() -> [Menu; 2] {
@@ -35,6 +38,14 @@ impl App for Window {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        if let Some((above, height)) = self.place {
+            let bar = menu_bar(cx, "bar", &menus(), self.bar, Msg::Bar).map_node(|mut node| {
+                node.layout.size.height = Dimension::Px(height);
+                node.layout.margin.top = above;
+                node
+            });
+            return Element::container("root").child(bar);
+        }
         column(
             cx,
             "root",
@@ -108,5 +119,26 @@ fn down_on_a_focused_title_opens_its_menu_and_down_or_tab_goes_into_it() {
         h.press_key(Key::Enter, Modifiers::NONE).unwrap();
         assert_eq!(h.app().picked, vec![(1, 0)]);
         assert_eq!(focus(&h).as_deref(), Some("bar-1"), "the menu gives the focus back");
+    }
+}
+
+#[test]
+fn a_menu_does_not_cover_its_title_in_a_low_a_high_or_a_bottom_bar() {
+    for (above, height) in [(0.0, 24.0), (0.0, 48.0), (268.0, 32.0)] {
+        let mut h = Harness::new(Window {
+            place: Some((above, height)),
+            ..Window::default()
+        })
+        .size(400, 300);
+        h.click("bar-0").unwrap();
+        let (title, menu) = (h.rect("bar-0").unwrap(), h.rect("bar-0-menu").unwrap());
+        assert!(
+            menu.y >= title.bottom() - 0.5 || menu.bottom() <= title.y + 0.5,
+            "{height} high, {above} down: {title:?} {menu:?}"
+        );
+        assert!(menu.y >= 0.0 && menu.bottom() <= 300.0, "{menu:?}");
+        h.click(Selector::Point(title.x + 5.0, title.bottom() - 1.0)).unwrap();
+        assert_eq!(h.app().bar.open, None, "the title closes its menu");
+        assert_eq!(h.app().picked, []);
     }
 }

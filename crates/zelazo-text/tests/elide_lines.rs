@@ -1,6 +1,6 @@
 use std::num::NonZeroU8;
 
-use zelazo_ir::{Dimension, LayoutStyle, Node, Size, TextOverflow, TextPlacement, Token};
+use zelazo_ir::{Dimension, LayoutStyle, Node, Size, TextOverflow, TextPlacement, Token, WritingDirection};
 use zelazo_layout::layout_window;
 use zelazo_text::{SharedText, TextEngine, TextMeasure};
 use zelazo_theme::{Theme, Typography};
@@ -22,7 +22,7 @@ fn a_wrapped_text_ends_in_an_ellipsis_after_its_last_allowed_line() {
     let all = engine.shape(PARAGRAPH, &body(), Some(width)).lines.len();
     assert!(all > 3, "{all} lines");
     for count in 1..=3 {
-        let shown = engine.elide_lines(PARAGRAPH, &body(), Some(width), lines(count));
+        let shown = engine.elide_lines(PARAGRAPH, &body(), Some(width), lines(count), WritingDirection::Ltr);
         assert!(shown.ends_with('\u{2026}'), "{shown}");
         let shaped = engine.shape(&shown, &body(), Some(width));
         assert_eq!(shaped.lines.len(), usize::from(count), "{shown}");
@@ -30,11 +30,20 @@ fn a_wrapped_text_ends_in_an_ellipsis_after_its_last_allowed_line() {
         assert!(PARAGRAPH.starts_with(shown.trim_end_matches('\u{2026}')));
     }
     let short = "Two words";
-    assert_eq!(&*engine.elide_lines(short, &body(), Some(width), lines(2)), short);
-    let exact = engine.elide_lines(PARAGRAPH, &body(), Some(width), lines(u8::try_from(all).unwrap()));
+    assert_eq!(
+        &*engine.elide_lines(short, &body(), Some(width), lines(2), WritingDirection::Ltr),
+        short
+    );
+    let exact = engine.elide_lines(
+        PARAGRAPH,
+        &body(),
+        Some(width),
+        lines(u8::try_from(all).unwrap()),
+        WritingDirection::Ltr,
+    );
     assert_eq!(&*exact, PARAGRAPH, "as many lines as allowed: nothing cut");
     assert_eq!(
-        &*engine.elide_lines("one\ntwo\nthree", &body(), None, lines(2)),
+        &*engine.elide_lines("one\ntwo\nthree", &body(), None, lines(2), WritingDirection::Ltr),
         "one\ntwo\u{2026}",
         "without a width the text's own lines count"
     );
@@ -45,13 +54,13 @@ fn a_word_wider_than_the_box_is_cut_with_an_ellipsis_on_its_line() {
     let mut engine = TextEngine::new();
     let width = 120.0;
     let text = format!("very long name {}.txt", "x".repeat(150));
-    let shown = engine.elide_lines(&text, &body(), Some(width), lines(2));
+    let shown = engine.elide_lines(&text, &body(), Some(width), lines(2), WritingDirection::Ltr);
     assert!(shown.ends_with('\u{2026}'), "{shown}");
     let shaped = engine.shape(&shown, &body(), Some(width));
     assert_eq!(shaped.lines.len(), 2, "{shown}");
     assert!(shaped.lines.iter().all(|line| line.width <= width), "{shown}");
     let first = format!("{}.txt", "y".repeat(150));
-    let shown = engine.elide_lines(&first, &body(), Some(width), lines(2));
+    let shown = engine.elide_lines(&first, &body(), Some(width), lines(2), WritingDirection::Ltr);
     let shaped = engine.shape(&shown, &body(), Some(width));
     assert_eq!(
         shaped.lines.len(),
@@ -70,7 +79,7 @@ fn a_word_wider_than_the_box_is_cut_with_an_ellipsis_on_its_line() {
         "{shown}"
     );
     let short = format!("{}.txt", "z".repeat(20));
-    let shown = engine.elide_lines(&short, &body(), Some(width), lines(3));
+    let shown = engine.elide_lines(&short, &body(), Some(width), lines(3), WritingDirection::Ltr);
     assert_eq!(
         shown.replace('\n', ""),
         short,

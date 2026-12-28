@@ -19,7 +19,7 @@ pub enum KeyOutcome<Msg> {
     Copied,
 }
 
-fn is_text_field(node: &Node) -> bool {
+pub(crate) fn is_text_field(node: &Node) -> bool {
     matches!(node.role, Role::TextInput | Role::TextArea)
 }
 
@@ -195,8 +195,11 @@ impl HarnessCore {
             | Key::PageUp
             | Key::PageDown
             | Key::Backspace
-            | Key::Delete
-            | Key::Char(_) => self.edit_key(key, modifiers),
+            | Key::Delete => self.edit_key(key, modifiers),
+            Key::Char(letter) => match self.edit_key(key, modifiers)? {
+                KeyOutcome::Ignored if self.stray_letter(letter, modifiers)?.is_some() => Ok(KeyOutcome::Edited),
+                outcome => Ok(outcome),
+            },
         }
     }
 

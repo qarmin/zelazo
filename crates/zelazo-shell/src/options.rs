@@ -222,7 +222,8 @@ pub struct WindowOptions {
     /// Ctrl + and Ctrl - leave the zoom alone and reach the application like other keys (Ctrl 0 too).
     pub no_zoom_keys: bool,
     /// The icon of the title bar and the taskbar (Windows, X11 and desktops that read it; Wayland takes it from the
-    /// desktop file that `app_id` names).
+    /// desktop file that `app_id` names). Without it a window on Windows shows the icon `zelazo-build` put into the
+    /// executable, which has a picture for every display scale.
     pub icon: Option<crate::WindowIcon>,
     /// The Wayland `app_id` and the X11 class and instance a desktop file and the taskbar match the window on.
     pub app_id: Option<String>,

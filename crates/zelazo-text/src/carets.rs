@@ -3,13 +3,15 @@
 use std::{borrow::Cow, ops::Range, sync::Arc};
 
 use parley::{Alignment, AlignmentOptions, Layout, Line};
-use zelazo_ir::{TextAlign, TextPlacement, WritingDirection, has_right_to_left};
+use zelazo_ir::{TextAlign, WritingDirection, has_right_to_left};
 use zelazo_theme::{TextAdvances, Typography};
 
 use crate::{
     TextEngine,
-    engine::{SHAPED_AT_ONCE, SNAPPED_ROOM, collected},
-    pixel::{break_lines, pixel_line},
+    base::Base,
+    engine::{SHAPED_AT_ONCE, collected, paragraphs, snapped_room, splits},
+    pixel::{Spacing, break_lines, pixel_line},
+    shaped::ShapedLine,
     style::StyleKey,
 };
 
@@ -29,9 +31,9 @@ pub(crate) fn line_steps<'a>(
     layout
         .lines()
         .enumerate()
-        .map(move |(index, line)| match typography.advances {
-            TextAdvances::Fractional => fractional_steps(&line),
-            TextAdvances::Pixel => pixel_line(&line, index, text, typography.letter_spacing).steps,
+        .map(move |(index, line)| match Spacing::of(typography) {
+            None => fractional_steps(&line),
+            Some(spacing) => pixel_line(&line, index, text, spacing).steps,
         })
 }
 
@@ -167,7 +169,7 @@ impl TextEngine {
         let lines_too = direction == WritingDirection::Ltr
             && text.len() <= SHAPED_AT_ONCE
             && self.shaped.get(&(style.clone(), None), text).is_none();
-        let layout = &mut self.built_in(text, &style, typography, direction).layout;
+        let layout = &mut self.built_on(text, &style, typography, Base::in_area(direction)).layout;
         let offsets: Arc<[f32]> = boundaries(only_line(layout, text, typography), text, layout.is_rtl()).into();
         if lines_too {
             let whole = Arc::new(collected(layout, text, typography, None));
@@ -177,12 +179,13 @@ impl TextEngine {
         offsets
     }
 
-    /// How wide the first line of `text` is up to each of its chars, whichever way they run: `chars + 1` widths.
-    pub(crate) fn widths_up_to(&mut self, text: &str, typography: &Typography) -> Arc<[f32]> {
-        if !has_right_to_left(text) {
+    /// How wide the first line of `text`, set on `base`, is up to each of its chars, whichever way they run:
+    /// `chars + 1` widths.
+    pub(crate) fn widths_up_to(&mut self, text: &str, typography: &Typography, base: Base) -> Arc<[f32]> {
+        if base == Base::Own && !has_right_to_left(text) {
             return self.caret_offsets(text, typography, WritingDirection::Ltr);
         }
-        let layout = &mut self.built(text, &StyleKey::of(typography), typography).layout;
+        let layout = &mut self.built_on(text, &StyleKey::of(typography), typography, base).layout;
         let steps = only_line(layout, text, typography).unwrap_or_default();
         let (placed, _) = placed_chars(steps, &CharIndex::of(text));
         let mut widths = vec![0.0; text.chars().count()];
@@ -198,19 +201,18 @@ impl TextEngine {
         std::iter::once(0.0).chain(up_to).collect()
     }
 
-    /// [`Self::wrapped_carets`] of a text set in one piece, worked out anew.
+    /// [`Self::wrapped_carets`] of a text set in one piece on a base, worked out anew.
     pub(crate) fn places_of_whole(
         &mut self,
         text: &str,
         typography: &Typography,
         width: f32,
-        align: TextAlign,
-        direction: WritingDirection,
+        (align, direction, base): (TextAlign, WritingDirection, Base),
     ) -> Vec<CaretPlace> {
-        let shift = self.line_shifts(text, typography, width, (align, direction));
+        let shift = self.line_shifts(text, typography, width, (align, direction, base));
         let width = room(typography, width, direction);
         let typography = &*painted(typography, direction);
-        let layout = self.wrapped(text, typography, width, direction);
+        let layout = self.wrapped(text, typography, width, base);
         let mut places = places(line_steps(layout, text, typography), text, layout.is_rtl());
         for place in &mut places {
             place.x += shift(place.line);
@@ -229,14 +231,55 @@ impl TextEngine {
         wrapped: Option<(f32, TextAlign)>,
         direction: WritingDirection,
     ) -> Vec<SelectedSpan> {
-        let shift = wrapped.map(|(width, align)| self.line_shifts(text, typography, width, (align, direction)));
+        let base = Base::in_area(direction);
+        if !splits(text) {
+            return self.spans_of_whole(text, typography, chars, wrapped, (direction, base));
+        }
+        let base = base.of_paragraphs(text);
+        let mut spans = Vec::new();
+        let (mut first, mut above) = (0, 0);
+        for (paragraph, end) in paragraphs(text) {
+            let count = paragraph.chars().count();
+            let within = chars.start.max(first)..chars.end.min(first + count);
+            if !within.is_empty() {
+                let within = within.start - first..within.end - first;
+                let own = self.spans_of_whole(paragraph, typography, &within, wrapped, (direction, base));
+                spans.extend(own.into_iter().map(|span| SelectedSpan {
+                    line: above + span.line,
+                    ..span
+                }));
+            }
+            first += count + end;
+            let Some((width, _)) = wrapped else {
+                break;
+            };
+            if first >= chars.end {
+                break;
+            }
+            let room = room(typography, width, direction).max(1.0);
+            let shaped = self.shape_breaking(paragraph, &painted(typography, direction), room, base);
+            above += u32::try_from(shaped.lines.len()).unwrap_or(u32::MAX);
+        }
+        spans
+    }
+
+    /// [`Self::selected_spans`] of a text set in one piece on a base.
+    pub(crate) fn spans_of_whole(
+        &mut self,
+        text: &str,
+        typography: &Typography,
+        chars: &Range<usize>,
+        wrapped: Option<(f32, TextAlign)>,
+        (direction, base): (WritingDirection, Base),
+    ) -> Vec<SelectedSpan> {
+        let shift = wrapped.map(|(width, align)| self.line_shifts(text, typography, width, (align, direction, base)));
         let wrap = wrapped.map(|(width, _)| room(typography, width, direction));
         let typography = &*painted(typography, direction);
         let layout: &Layout<()> = if let Some(width) = wrap {
-            self.wrapped(text, typography, width, direction)
+            self.wrapped(text, typography, width, base)
         } else {
             let style = StyleKey::of(typography);
-            let layout = &mut self.built_in(text, &style, typography, direction).layout;
+            let layout = &mut self.built_on(text, &style, typography, base).layout;
             layout.set_alignment(Alignment::Left, AlignmentOptions::default());
             layout.break_all_lines(None);
             layout
@@ -270,15 +313,16 @@ impl TextEngine {
         spans
     }
 
-    /// The layout of `text` broken into lines at `width`, each from the left edge.
-    fn wrapped(&mut self, text: &str, typography: &Typography, width: f32, direction: WritingDirection) -> &Layout<()> {
+    /// The layout of `text` broken into lines, and words that are wider, at `width`, each from the left edge.
+    fn wrapped(&mut self, text: &str, typography: &Typography, width: f32, base: Base) -> &Layout<()> {
         let style = StyleKey::of(typography);
-        let layout = &mut self.built_in(text, &style, typography, direction).layout;
         let width = width.max(1.0);
+        let words = self.words_at(text, typography, width, base);
+        let layout = &mut self.built_with(text, &style, typography, (base, words)).layout;
         layout.set_alignment(Alignment::Left, AlignmentOptions::default());
-        match typography.advances {
-            TextAdvances::Fractional => layout.break_all_lines(Some(width)),
-            TextAdvances::Pixel => break_lines(layout, text, typography.letter_spacing, Some(width)),
+        match Spacing::of(typography) {
+            None => layout.break_all_lines(Some(width)),
+            Some(spacing) => break_lines(layout, text, spacing, Some(width), words),
         }
         layout
     }
@@ -289,32 +333,31 @@ impl TextEngine {
         text: &str,
         typography: &Typography,
         width: f32,
-        (align, direction): (TextAlign, WritingDirection),
+        (align, direction, base): (TextAlign, WritingDirection, Base),
     ) -> impl Fn(u32) -> f32 + use<> {
         let from_right = direction == WritingDirection::Rtl;
         // Right-to-left lines let the space they were broken at hang out at the left.
-        let shaped = (from_right || align != TextAlign::Start || has_right_to_left(text)).then(|| {
-            let placement = TextPlacement {
-                align,
-                direction: Some(direction),
-                ..TextPlacement::default()
-            };
-            self.shape_placed(text, typography, (width, 0.0, None), placement)
+        let share = if from_right { 1.0 - share(align) } else { share(align) };
+        let moved = base != Base::Own || align != TextAlign::Start || has_right_to_left(text);
+        let starts: Option<Vec<f32>> = moved.then(|| {
+            let room = width + snapped_room(typography);
+            let shaped = self.shape_breaking(text, &painted(typography, direction), room, base);
+            let start = |line: &ShapedLine| line.x + ((width - line.width) * share).round();
+            shaped.lines.iter().map(start).collect()
         });
         // The line after a last line break has a caret, but no text to be shaped.
-        let share = if from_right { 1.0 - share(align) } else { share(align) };
         let empty = (width * share).round();
         move |line| {
-            shaped.as_ref().map_or(0.0, |shaped| {
-                shaped.lines.get(line as usize).map_or(empty, |line| line.x)
-            })
+            starts
+                .as_ref()
+                .map_or(0.0, |starts| starts.get(line as usize).copied().unwrap_or(empty))
         }
     }
 }
 
 /// The typography a text is set with in an area of `direction`: `shape_rtl` never snaps advances to pixels.
-fn painted(typography: &Typography, direction: WritingDirection) -> Cow<'_, Typography> {
-    if direction == WritingDirection::Rtl && typography.advances == TextAdvances::Pixel {
+pub(crate) fn painted(typography: &Typography, direction: WritingDirection) -> Cow<'_, Typography> {
+    if direction == WritingDirection::Rtl && !typography.advances.is_fractional() {
         Cow::Owned(Typography {
             advances: TextAdvances::Fractional,
             ..typography.clone()
@@ -326,8 +369,8 @@ fn painted(typography: &Typography, direction: WritingDirection) -> Cow<'_, Typo
 
 /// The width `shape_placed` breaks the lines of a text from the right at.
 fn room(typography: &Typography, width: f32, direction: WritingDirection) -> f32 {
-    if direction == WritingDirection::Rtl && typography.advances == TextAdvances::Pixel {
-        width + SNAPPED_ROOM
+    if direction == WritingDirection::Rtl && !typography.advances.is_fractional() {
+        width + snapped_room(typography)
     } else {
         width
     }

@@ -1,10 +1,10 @@
 use zelazo_app::Element;
 use zelazo_ir::{
-    Edges, LayoutStyle, NodeKey, Style,
+    Dimension, Edges, LayoutStyle, NodeKey, Size, Style,
     tokens::{color, radius},
 };
 
-use super::{LABEL_CHAR, Series, absolute, scale::reading};
+use super::{Room, Series, absolute, scale::reading};
 use crate::style::{boxed, colored};
 
 pub(super) type Scale<'a> = (&'a dyn Fn(f64) -> f32, &'a dyn Fn(f64) -> f32);
@@ -17,7 +17,7 @@ pub(super) fn readout<Msg>(
     (left, top, width, height): (f32, f32, f32, f32),
     (to_x, to_y): Scale<'_>,
     (x_ticks, y_ticks): (&[f64], &[f64]),
-    muted: &Style,
+    (muted, room): (&Style, Room),
 ) -> Vec<Element<Msg>> {
     // The readout sits on a reading of the first series, not between two.
     let x = series
@@ -62,7 +62,7 @@ pub(super) fn readout<Msg>(
             .style(colored(Some(color::ON_SURFACE_MUTED), None)),
     );
     let label = format!("{}: {}", reading(x, x_ticks), values.join(", "));
-    let label_width = (label.chars().count() as f32 * LABEL_CHAR + 16.0).min(width);
+    let label_width = (label.chars().count() as f32 * room.char + 16.0).min(width);
     let label_left = if at + 8.0 + label_width <= width {
         at + 8.0
     } else {
@@ -72,7 +72,15 @@ pub(super) fn readout<Msg>(
         Element::container(NodeKey::formatted(format_args!("{key}-readout")))
             .layout(LayoutStyle {
                 padding: Edges::symmetric(2.0, 6.0),
-                ..absolute(left + label_left, top + 4.0, label_width, 22.0)
+                size: Size {
+                    width: Dimension::Px(label_width),
+                    height: Dimension::Auto,
+                },
+                min_size: Size {
+                    width: Dimension::Auto,
+                    height: Dimension::Px(room.readout),
+                },
+                ..absolute(left + label_left, top + 4.0, label_width, room.readout)
             })
             .style(boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM))
             .child(Element::text(NodeKey::formatted(format_args!("{key}-readout-text")), label).style(muted.clone())),

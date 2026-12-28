@@ -35,8 +35,8 @@ fn cap<Msg>(cx: &ViewCx, key: &NodeKey, word: String) -> Element<Msg> {
         .layout(LayoutStyle {
             padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
             min_size: Size {
-                width: Dimension::Px(HEIGHT),
-                height: Dimension::Px(HEIGHT),
+                width: Dimension::Px(cx.line_box(HEIGHT)),
+                height: Dimension::Px(cx.line_box(HEIGHT)),
             },
             justify: Justify::Center,
             align_items: Align::Center,

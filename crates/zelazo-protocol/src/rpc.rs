@@ -57,6 +57,7 @@ impl From<HarnessError> for RpcError {
             HarnessError::Dispatch(_) => (DISPATCH_ERROR, "dispatch"),
             HarnessError::NotATextField(_) => (NOT_A_TEXT_FIELD, "not_a_text_field"),
             HarnessError::Render(_) => (RENDER_ERROR, "render"),
+            HarnessError::Tray(_) => (INVALID_PARAMS, "tray"),
             HarnessError::Override(_) => (INVALID_PARAMS, "invalid_patch"),
             HarnessError::NoKeptFrame { .. } => (INVALID_PARAMS, "no_kept_frame"),
             _ => (HARNESS_ERROR, "harness"),
@@ -71,6 +72,38 @@ pub fn success(id: &Value, result: &Value) -> Value {
 
 pub fn failure(id: &Value, error: &RpcError) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": error})
+}
+
+/// One line of JSON-RPC, a request or a batch of them; `Err` is the answer to one that is not JSON.
+pub fn parse_line(line: &str) -> Result<Value, Value> {
+    serde_json::from_str(line).map_err(|error| {
+        failure(
+            &Value::Null,
+            &RpcError::new(PARSE_ERROR, format!("invalid JSON: {error}")),
+        )
+    })
+}
+
+/// The requests of a line: those of a batch, or the one it is.
+pub fn requests(message: &Value) -> &[Value] {
+    match message {
+        Value::Array(batch) => batch,
+        single => std::slice::from_ref(single),
+    }
+}
+
+/// Answers a line with what `answer` says to each of its requests; `None` when they are all notifications.
+pub fn answer_requests(message: &Value, answer: impl FnMut(&Value) -> Option<Value>) -> Option<Value> {
+    let requests = requests(message);
+    if requests.is_empty() {
+        return Some(failure(&Value::Null, &RpcError::new(INVALID_REQUEST, "an empty batch")));
+    }
+    let mut answers: Vec<Value> = requests.iter().filter_map(answer).collect();
+    if message.is_array() {
+        (!answers.is_empty()).then_some(Value::Array(answers))
+    } else {
+        answers.pop()
+    }
 }
 
 #[cfg(test)]

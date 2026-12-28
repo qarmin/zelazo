@@ -360,7 +360,10 @@ pub fn run(command: Command) -> Result<String, CliError> {
             theme,
             window,
             debug_overlay,
-        } => gui(control, screen.as_deref(), theme, window, debug_overlay),
+        } => {
+            crate::tr::follow_system();
+            gui(control, screen.as_deref(), theme, window, debug_overlay)
+        }
         Command::Serve {
             mode,
             screen,

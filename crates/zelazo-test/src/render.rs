@@ -15,9 +15,10 @@ use crate::{
     in_view::{listens_for_view, seen_nodes},
     keyboard_pan::{PAN_ROUNDS, keyboard_pan},
     memory::{is_caret, nodes_of, stale_layout, update_nodes, validate, validation_marks},
+    popup_sight::is_anchored,
     reveal::{
-        END_ROUNDS, PLACE_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts, kept_ends, next_step,
-        waiting_ranges,
+        CLAMP_ROUNDS, END_ROUNDS, PLACE_ROUNDS, REVEAL_ROUNDS, Reveal, START_ROUNDS, asked_steps, far_starts,
+        kept_ends, next_step, past_the_end, waiting_ranges,
     },
     tree::{DamageKind, FrameStats, Kept, damage_kind},
     window_stats::{StageClock, Stages},
@@ -86,6 +87,8 @@ impl HarnessCore {
             .chain(self.next_flight_ms())
             .chain(self.next_edge_ms())
             .chain(self.next_crossing_ms())
+            .chain(self.next_drag_rest_ms())
+            .chain(self.next_press_rest_ms())
             .chain(self.next_overshoot_ms())
             .min()
     }
@@ -137,6 +140,7 @@ impl HarnessCore {
         let mut end_rounds = 0;
         let mut start_rounds = 0;
         let mut place_rounds = 0;
+        let mut clamp_rounds = 0;
         let (layout, sources, viewports) = loop {
             let scroll = self.runtime.ui().scroll.iter();
             let scroll = scroll
@@ -226,6 +230,18 @@ impl HarnessCore {
                 revealed.extend(steps);
                 continue;
             }
+            // A view placed something by an offset its node cannot have any more, as the header of a table over its rows.
+            let mut past = past_the_end(&layout, self.runtime.ui());
+            past.retain(|(key, _)| self.runtime.view_reads_scroll_of(key));
+            if clamp_rounds < CLAMP_ROUNDS && !past.is_empty() {
+                clamp_rounds += 1;
+                drop((layout, laid.sources));
+                for (key, offset) in &past {
+                    self.runtime.ui_mut().settle_scroll(key, *offset);
+                }
+                self.rebuild_if_read(past.iter().map(|(key, _)| key));
+                continue;
+            }
             let reads_pan = self.runtime.view_reads_keyboard_pan();
             let pan = if reads_pan {
                 keyboard_pan(&layout, self.runtime.ui(), viewport.height)
@@ -270,14 +286,17 @@ impl HarnessCore {
         let listening = &mut self.memory.listening_for_view;
         update_nodes(listening, &sources, marks, listens_for_view);
         let seen = seen_nodes(listening, &sources, &layout);
+        update_nodes(&mut self.memory.anchored, &sources, marks, is_anchored);
+        self.memory.popups.note(&self.memory.anchored, &sources, &layout);
         let validated = validation_marks(&self.memory.unpainted, &layout);
         let mut validation = validate(&mut self.memory.valid, &sources, &layout, validated, checked);
         let stale = || {
             self.memory.carets != nodes_of(&sources, is_caret)
                 || self.memory.listening_for_view != nodes_of(&sources, listens_for_view)
+                || self.memory.anchored != nodes_of(&sources, is_anchored)
         };
         if checked && stale() {
-            let message = "the carets or the nodes told of coming into view kept from the last frame are not those of \
+            let message = "the carets, the nodes told of coming into view or the anchored ones kept from the last frame are not those of \
                            the tree";
             validation.push(Diagnostic::new(Code::StaleMemory, message).hint("report the view that triggers it"));
         }
@@ -301,7 +320,9 @@ impl HarnessCore {
             let ranges = waiting_ranges(&layout, self.runtime.ui());
             self.runtime.ui_mut().settle_places(&ranges);
         }
-        self.clamp_scroll_offsets(&layout);
+        for (key, offset) in past_the_end(&layout, self.runtime.ui()) {
+            self.runtime.ui_mut().settle_scroll(&key, offset);
+        }
         if let Some(fresh) = fresh {
             let same =
                 fresh.list == scene.list && fresh.diagnostics == scene.diagnostics && fresh.motions == scene.motions;
@@ -393,7 +414,12 @@ impl HarnessCore {
         let had_previous = previous.is_some();
         let reusable =
             previous.filter(|previous| previous.background == background && previous.size == (self.width, self.height));
-        let reusable_missing = reusable.is_none();
+        // A new background or size repaints pixels no command covers, which the diff of the commands cannot see.
+        let damage = if had_previous && reusable.is_none() {
+            (DamageKind::Full, Vec::new())
+        } else {
+            damage_kind(changes.as_ref())
+        };
         stages.scene_us = clock.lap();
         let (frame, draw_stats) = match self.raster {
             Raster::OnDemand => (None, RenderStats::default()),
@@ -420,7 +446,7 @@ impl HarnessCore {
         };
         stages.raster_us = clock.lap();
         self.stages = stages;
-        let mut stats = frame_stats(&layout, changes.as_ref(), &draw_stats, (self.width, self.height));
+        let mut stats = frame_stats(&layout, &damage, &draw_stats, (self.width, self.height));
         stats.views = self.runtime.take_view_builds();
         stats.kept = Kept {
             changed_nodes: match &self.memory.unpainted {
@@ -434,11 +460,7 @@ impl HarnessCore {
             kept_commands,
             recycled_list,
         };
-        // A new background or size repaints pixels no command covers, which the diff of the commands cannot see.
-        if had_previous && reusable_missing {
-            self.note_damage((DamageKind::Full, Vec::new()));
-        }
-        self.note_damage(damage_kind(changes.as_ref()));
+        self.note_damage(damage);
         self.rendered = Some(Rendered {
             frame,
             layout,
@@ -471,34 +493,5 @@ impl HarnessCore {
         }
         self.memory.seen = seen;
         Ok(())
-    }
-
-    /// Keeps every stored offset inside what its node can scroll now. Layout clamps when it draws, but an offset left
-    /// beyond the end (a "scroll to the end" request) would otherwise jump forward as soon as the content grows.
-    fn clamp_scroll_offsets(&mut self, layout: &Layout) {
-        let clamped: Vec<(zelazo_ir::NodeKey, zelazo_app::ScrollOffset)> = self
-            .runtime
-            .ui()
-            .scroll
-            .iter()
-            .filter_map(|(key, offset)| {
-                let max = layout.get(key)?.scroll_range();
-                let fit = |value: f64, max: f32| {
-                    if value.is_finite() {
-                        value.clamp(0.0, f64::from(max.max(0.0)))
-                    } else {
-                        0.0
-                    }
-                };
-                let fitted = zelazo_app::ScrollOffset {
-                    x: fit(offset.x, max.width),
-                    y: fit(offset.y, max.height),
-                };
-                (fitted != *offset).then(|| (key.clone(), fitted))
-            })
-            .collect();
-        for (key, offset) in clamped {
-            self.runtime.ui_mut().scroll.insert(key, offset);
-        }
     }
 }

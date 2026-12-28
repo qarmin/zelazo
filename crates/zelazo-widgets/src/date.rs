@@ -148,6 +148,19 @@ impl Date {
         Weekday::ALL.get(after_monday).copied().unwrap_or_default()
     }
 
+    /// The number of its week by ISO 8601: weeks begin on Monday and belong to the year of their Thursday, so the first days of
+    /// January may be in week 52 or 53 and the last of December in week 1.
+    pub fn iso_week(self) -> u8 {
+        let days = self.days();
+        let thursday = Self::from_days(days - (days + 3).rem_euclid(7) + 3);
+        let new_year = Self {
+            month: 1,
+            day: 1,
+            ..thursday
+        };
+        ((thursday.days() - new_year.days()) / 7 + 1) as u8
+    }
+
     pub fn first_of_month(self) -> Self {
         Self { day: 1, ..self }
     }
@@ -199,6 +212,26 @@ mod tests {
         assert_eq!(date(2024, 1, 15).add_months(-13), date(2022, 12, 15));
         assert_eq!(date(2026, 12, 31).add_days(1), date(2027, 1, 1));
         assert_eq!(date(2026, 11, 13).to_string(), "2026-11-13");
+    }
+
+    #[test]
+    fn weeks_belong_to_the_year_of_their_thursday() {
+        let weeks = [
+            ((2026, 12, 25), 52),
+            ((2026, 12, 31), 53),
+            ((2027, 1, 3), 53),
+            ((2027, 1, 4), 1),
+            ((2024, 12, 30), 1),
+            ((2023, 1, 1), 52),
+            ((2021, 1, 1), 53),
+        ];
+        for ((year, month, day), week) in weeks {
+            assert_eq!(date(year, month, day).iso_week(), week, "{year}-{month}-{day}");
+        }
+        assert!(
+            (1..=53).contains(&date(i32::MAX, 12, 31).iso_week()),
+            "its Thursday is out of reach"
+        );
     }
 
     #[test]

@@ -182,3 +182,16 @@ fn parts_that_are_no_number_or_less_than_nothing_do_not_grow() {
         assert_eq!(shown(&mut h), [100.0, 80.0, INNER - 260.0, 80.0], "{parts}");
     }
 }
+
+#[test]
+fn parts_too_small_or_too_large_for_a_number_still_share_what_is_left() {
+    let rest = INNER - 360.0;
+    for parts in [1e-44, 3e38] {
+        let mut h = harness(Ltr, parts, 0.0);
+        assert_eq!(shown(&mut h), [100.0 + rest, 80.0, 100.0, 80.0], "{parts}");
+        let mut h = harness(Ltr, parts, parts);
+        let half = 100.0 + (rest / 2.0).floor();
+        assert_eq!(shown(&mut h), [half, 80.0, half, 80.0], "{parts}");
+        h.assert_clean();
+    }
+}

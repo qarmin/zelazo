@@ -3,7 +3,8 @@ use zelazo_app::{App, Element, Slide, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, PanAxis, PanValue, Size};
 use zelazo_test::{Harness, Selector};
 use zelazo_widgets::{
-    DrawerInput, DrawerSide, DrawerState, RangeInput, RangeState, column, drawer, range_slider, slider,
+    DrawerInput, DrawerSide, DrawerState, RangeInput, RangeState, TableColumn, TableInput, TableState, column, drawer,
+    range_slider, slider, table,
 };
 
 #[derive(Clone, Debug)]
@@ -13,6 +14,7 @@ enum Msg {
     Price(RangeInput),
     Slid(Slide),
     Drawer(DrawerInput),
+    Table(TableInput),
 }
 
 /// Controls in a page of 300 by 200 that scrolls up and down, and a drawer with a list of its own.
@@ -22,6 +24,7 @@ struct Page {
     price: RangeState,
     turned: f64,
     nav: DrawerState,
+    table: TableState,
 }
 
 impl Page {
@@ -32,6 +35,7 @@ impl Page {
             price: RangeState::new(20.0, 80.0),
             turned: 5.0,
             nav: DrawerState::new(DrawerSide::Left, 200.0),
+            table: TableState::new(["a", "b"].map(|key| TableColumn::new(key, key, 80.0)).into()),
         }
     }
 }
@@ -71,6 +75,7 @@ impl App for Page {
             Msg::Price(input) => drop(self.price.apply(input)),
             Msg::Slid(slide) => self.turned = slide.value,
             Msg::Drawer(input) => drop(self.nav.apply(input)),
+            Msg::Table(input) => drop(self.table.apply(input)),
         }
         Task::none()
     }
@@ -98,6 +103,10 @@ impl App for Page {
                 slider("height", "Height", self.height, 0.0..=100.0)
                     .vertical(100.0)
                     .on_change(Msg::Height),
+                table(cx, "table", "Table", &self.table.columns, 2, 120.0)
+                    .order(&self.table.order)
+                    .reorderable(true)
+                    .build(|row, column| format!("{row}:{column}"), Msg::Table),
                 filler("below", 400.0),
             ],
         );
@@ -138,6 +147,27 @@ fn a_finger_that_goes_up_from_a_slider_scrolls_the_page_and_changes_nothing() {
             (app.level, app.price, app.turned),
             (10.0, RangeState::new(20.0, 80.0), 5.0)
         );
+    }
+}
+
+#[test]
+fn a_finger_that_goes_up_from_the_header_of_a_table_scrolls_the_page() {
+    for part in ["table-head-a", "table-resize-a"] {
+        let mut ui = open(true);
+        let below = f64::from(ui.rect(part).unwrap().y) - 100.0;
+        ui.scroll("page", 0.0, below as f32).unwrap();
+        ui.advance(1000);
+        let (at, table) = (offset(&ui, "page"), ui.app().table.clone());
+        swipe(&mut ui, part, 5.0, -60.0);
+        assert_eq!(offset(&ui, "page"), at + 60.0, "{part}");
+        assert_eq!(ui.app().table, table, "{part}");
+        ui.advance(3000);
+        ui.scroll("page", 0.0, -60.0).unwrap();
+        ui.advance(1000);
+        let at = offset(&ui, "page");
+        swipe(&mut ui, part, 100.0, 5.0);
+        assert_ne!(ui.app().table, table, "{part}");
+        assert_eq!(offset(&ui, "page"), at, "{part}");
     }
 }
 

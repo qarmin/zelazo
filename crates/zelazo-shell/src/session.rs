@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use zelazo_app::{App, Key, Modifiers, PointerButton};
 use zelazo_gpu::PixelRect;
-use zelazo_protocol::{Server, WINDOW_METHOD};
+use zelazo_protocol::{Server, WINDOW_METHOD, answer_requests, parse_line};
 use zelazo_scene::{Assets, DisplayList};
 use zelazo_test::{DamageKind, Harness, HarnessError, Raster, WindowStats};
 use zelazo_theme::Color;
@@ -332,18 +332,24 @@ impl<A: App> Session<A> {
     /// One line of the control protocol. `window` is answered here, because only a window has these numbers;
     /// everything else is the same server a headless run has.
     pub fn request(&mut self, line: &str) -> Option<String> {
+        let answer = match parse_line(line) {
+            Ok(message) => answer_requests(&message, |request| self.answer(request)),
+            Err(refused) => Some(refused),
+        };
+        answer.map(|answer| answer.to_string())
+    }
+
+    /// Answers one request of a line.
+    pub(crate) fn answer(&mut self, request: &Value) -> Option<Value> {
         self.publish_stats();
-        let answer = match serde_json::from_str::<Value>(line) {
-            Ok(request) if request.get("method").and_then(Value::as_str) == Some(WINDOW_METHOD) => {
-                self.window_request(&request)
-            }
-            _ => {
-                // Before the request, so that a screenshot never catches the caret in its off half.
-                self.restart_blink();
-                self.client_spoke = true;
-                self.harness_mut();
-                self.server.handle_line(line)
-            }
+        let answer = if request.get("method").and_then(Value::as_str) == Some(WINDOW_METHOD) {
+            self.window_request(request)
+        } else {
+            // Before the request, so that a screenshot never catches the caret in its off half.
+            self.restart_blink();
+            self.client_spoke = true;
+            self.harness_mut();
+            self.server.handle_request(request)
         };
         self.deliver_tasks();
         answer

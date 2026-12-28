@@ -142,3 +142,28 @@ fn a_selection_over_a_break_means_lines() {
     assert!(!editor("a<b>\nc").selects_lines());
     assert!(!editor("a|b\nc").selects_lines());
 }
+
+#[test]
+fn lines_that_end_with_two_chars_keep_them_and_the_selection() {
+    let up = |text: &str| after(text, |editor| editor.move_lines(true));
+    let down = |text: &str| after(text, |editor| editor.move_lines(false));
+    assert_eq!(down("<one\r\n>two\r\nthree"), "two\r\n<one>\r\nthree");
+    assert_eq!(up("one\r\n<two\r\n>three"), "<two>\r\none\r\nthree");
+    assert_eq!(up("one\r\ntwo\r\nthr|ee"), "one\r\nthr|ee\r\ntwo");
+    let under = |text: &str| after(text, |editor| editor.duplicate_lines(false));
+    let over = |text: &str| after(text, |editor| editor.duplicate_lines(true));
+    assert_eq!(under("o|ne\r\ntwo"), "one\r\no|ne\r\ntwo");
+    assert_eq!(
+        over("one\r\nt|wo"),
+        "one\r\nt|wo\r\ntwo",
+        "the last line as the one above it"
+    );
+    assert_eq!(under("a|\r\nb\r\nc|"), "a\r\na|\r\nb\r\nc\r\nc|");
+    assert_eq!(under("on|e"), "one\non|e");
+    let enter = |text: &str| after(text, Editor::insert_line_break);
+    assert_eq!(enter("  one|\r\ntwo"), "  one\r\n  |\r\ntwo");
+    assert_eq!(enter("one\r\ntwo|"), "one\r\ntwo\r\n|");
+    assert_eq!(enter("a|\r\n  b|"), "a\r\n|\r\n  b\r\n  |");
+    let delete = |text: &str| after(text, Editor::delete_lines);
+    assert_eq!(delete("one\r\nt|wo\r\nthree"), "one\r\n|three");
+}

@@ -9,7 +9,7 @@ use zelazo_example_settings::{
 use zelazo_ir::NodeKey;
 use zelazo_raster_cpu::{Frame, compare};
 use zelazo_test::{Harness, Key, KeyOutcome, Manifest, sweep};
-use zelazo_theme::Theme;
+use zelazo_theme::{TextScale, Theme};
 
 fn harness(screen: &str, state: &str) -> Harness<Settings> {
     state_harness(screen, state, Theme::dark(), WINDOW)
@@ -369,5 +369,32 @@ fn a_failing_save_shows_the_error_and_a_retry_may_succeed() {
 fn a_very_long_value_scrolls_in_its_field_and_does_not_widen_the_page() {
     let mut h = harness("profile", "empty");
     h.type_text("email", &"w".repeat(200)).unwrap();
+    h.assert_clean();
+}
+
+#[test]
+fn every_page_fits_a_phone_and_scrolls_in_a_low_window() {
+    for (page, state, last) in [
+        ("profile", "empty", "save"),
+        ("appearance", "default", "compact"),
+        ("about", "default", "about-license"),
+    ] {
+        for (width, height, scrolls) in [(360, 300, "root"), (720, 160, "content")] {
+            let mut h = harness(page, state).size(width, height);
+            h.assert_clean();
+            h.scroll(scrolls, 0.0, 1_000.0).unwrap();
+            let last = h.rect(last).unwrap();
+            assert!(
+                last.y >= 0.0 && last.y + last.height <= height as f32,
+                "{page} {width}x{height}: {last:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_sidebar_holds_its_buttons_in_a_larger_system_text() {
+    let mut h = Harness::new(Settings::default()).size(720, 480);
+    h.set_text_scale(TextScale::new(2.0).expect("a scale"));
     h.assert_clean();
 }

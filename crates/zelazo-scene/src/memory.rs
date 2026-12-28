@@ -83,8 +83,9 @@ struct Kept {
     ink: u64,
     interaction: Interaction,
     nodes: Vec<Seen>,
-    /// Per node, painting it reported something, so it is painted every frame to report it again.
-    noisy: Vec<bool>,
+    /// Per node, it is painted every frame: painting it reported something, to be reported again, or it drew a focus
+    /// ring round its first child, whose box it has no part in.
+    restless: Vec<bool>,
     /// Per node, where the nodes under it end in tree order; of the tree `nodes` were last all looked at.
     ends: Vec<usize>,
     /// The paint order `commands` are in, and the layout's own list it was last found equal to.
@@ -207,7 +208,7 @@ impl SceneMemory {
             ink: ink.revision(),
             interaction: interaction.clone(),
             nodes: nodes.iter().map(unseen).collect(),
-            noisy: vec![false; nodes.len()],
+            restless: vec![false; nodes.len()],
             ends: Vec::new(),
             order: Vec::new(),
             order_of: None,
@@ -283,8 +284,8 @@ impl Kept {
                 run.run.at.min(self.nodes.len())..old_end.min(self.nodes.len()),
                 placed.iter().take(run.new_end()).skip(run.new_at).map(unseen),
             );
-            self.noisy.splice(
-                run.run.at.min(self.noisy.len())..old_end.min(self.noisy.len()),
+            self.restless.splice(
+                run.run.at.min(self.restless.len())..old_end.min(self.restless.len()),
                 std::iter::repeat_n(false, run.run.inserted),
             );
         }

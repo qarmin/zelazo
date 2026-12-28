@@ -1,4 +1,5 @@
-//! Windows floating in the page, driven by the keyboard alone.
+//! Windows floating in the page: the keyboard, and what a press does to their order and size.
+
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
 use zelazo_layout::Rect;
 use zelazo_test::Harness;
@@ -11,19 +12,21 @@ const AREA: (f32, f32) = (800.0, 600.0);
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
     Window(WindowInput),
-    Pressed,
+    Pressed(String),
 }
 
 struct Desk {
     windows: FloatingWindows,
+    pressed: Vec<String>,
 }
 
 impl App for Desk {
     type Msg = Msg;
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
-        if let Msg::Window(input) = msg {
-            self.windows.apply(input);
+        match msg {
+            Msg::Window(input) => self.windows.apply(input),
+            Msg::Pressed(key) => self.pressed.push(key),
         }
         Task::none()
     }
@@ -35,7 +38,7 @@ impl App for Desk {
             &self.windows,
             AREA,
             str::to_uppercase,
-            |key| button(cx, format!("{key}-button"), "Press").on_press(Msg::Pressed),
+            |key| button(cx, format!("{key}-button"), "Press").on_press(Msg::Pressed(key.to_owned())),
             Msg::Window,
         )
     }
@@ -47,7 +50,11 @@ fn desk(options: WindowOptions) -> Harness<Desk> {
         windows.open(key, 300.0);
         windows.set_options(key, options);
     }
-    let mut ui = Harness::new(Desk { windows }).size(800, 600);
+    let mut ui = Harness::new(Desk {
+        windows,
+        pressed: Vec::new(),
+    })
+    .size(800, 600);
     ui.frame().expect("a frame");
     ui
 }
@@ -145,4 +152,53 @@ fn a_window_that_neither_moves_nor_resizes_is_no_stop() {
         assert_eq!(focused(&mut ui), first);
         assert!(ui.tree().unwrap().deaf_tab_stops().is_empty());
     }
+}
+
+fn stacked(ui: &Harness<Desk>) -> Vec<String> {
+    ui.app().windows.keys().map(str::to_owned).collect()
+}
+
+/// `a` over the left half of the area, `b` over the right one, so that neither covers the other.
+fn side_by_side() -> Harness<Desk> {
+    let mut ui = desk(WindowOptions::default());
+    ui.drag("desk-b-title", (600.0, 40.0)).expect("the title is dragged");
+    ui
+}
+
+#[test]
+fn a_press_on_anything_in_a_window_raises_it_and_does_its_own_job() {
+    let mut ui = side_by_side();
+    assert_eq!(stacked(&ui), ["a", "b"]);
+    ui.click("a-button").unwrap();
+    assert_eq!(stacked(&ui), ["b", "a"]);
+    assert_eq!(ui.app().pressed, ["a"]);
+    ui.press_down("b-button").unwrap();
+    assert_eq!(stacked(&ui), ["a", "b"], "at the press");
+    ui.release("b-button").unwrap();
+    assert_eq!(ui.app().pressed, ["a", "b"]);
+    ui.click("desk-a-body").unwrap();
+    assert_eq!(stacked(&ui), ["b", "a"]);
+    ui.context_click("b-button").unwrap();
+    assert_eq!(stacked(&ui), ["a", "b"], "the right button too");
+    ui.click("desk-a-close").unwrap();
+    assert_eq!(stacked(&ui), ["b"]);
+    ui.assert_clean();
+}
+
+#[test]
+fn the_edge_of_a_window_cut_by_the_area_follows_the_pointer_from_where_it_is() {
+    let mut ui = desk(WindowOptions::default());
+    let grip = |ui: &mut Harness<Desk>| ui.rect("desk-b-resize-bottom").unwrap().center();
+    let at = grip(&mut ui);
+    ui.drag((at.x, at.y), (at.x, 580.0)).unwrap();
+    let title = ui.rect("desk-b-title").unwrap().center();
+    ui.drag((title.x, title.y), (title.x, title.y + 300.0)).unwrap();
+    let cut = ui.rect("desk-b").unwrap();
+    assert_eq!(cut.bottom(), AREA.1, "{cut:?}");
+    let at = grip(&mut ui);
+    ui.drag((at.x, at.y), (at.x, at.y - 40.0)).unwrap();
+    assert_eq!(ui.rect("desk-b").unwrap().bottom(), AREA.1 - 40.0);
+    ui.focus("desk-b-title").unwrap();
+    key(&mut ui, Key::Up, Modifiers::SHIFT);
+    assert_eq!(ui.rect("desk-b").unwrap().bottom(), AREA.1 - 56.0);
 }

@@ -3,11 +3,11 @@
 
 use zelazo_app::{Key, Modifiers};
 use zelazo_ir::{Code, Severity};
-use zelazo_theme::Theme;
+use zelazo_theme::{TextAdvances, TextScale, Theme};
 
 use crate::{harness::HarnessCore, random::Random, selector::Selector};
 
-const KEYS: [Key; 18] = [
+const KEYS: [Key; 21] = [
     Key::Tab,
     Key::Enter,
     Key::Space,
@@ -27,14 +27,26 @@ const KEYS: [Key; 18] = [
     // With Ctrl: undo and redo in a text field.
     Key::Char('z'),
     Key::Char('y'),
+    // Copy, cut and paste.
+    Key::Char('c'),
+    Key::Char('x'),
+    Key::Char('v'),
 ];
+
+const DISPLAY_SCALES: [f32; 4] = [1.0, 1.25, 1.5, 1.75];
+/// What the desktops offer for the size of text, and a smaller one.
+const TEXT_SCALES: [f32; 5] = [1.0, 1.0, 1.25, 1.5, 0.8];
+
+/// What an input method composes, step by step, and what it then puts in.
+const COMPOSED: [&str; 4] = ["", "に", "にほん", "ż"];
 
 const MODIFIERS: [Modifiers; 4] = [Modifiers::NONE, Modifiers::NONE, Modifiers::SHIFT, Modifiers::CTRL];
 
 impl HarnessCore {
-    /// Does `steps` random things a person could do (clicks, hovers, the wheel, keys, drags, pinches, waiting, resizing, a
-    /// new theme), the same ones for the same `seed`. `Err` tells the first step after which a frame reported an
-    /// error, a stale memory or a repaint that differs from a full render, with the steps that led to it.
+    /// Does `steps` random things, the same ones for the same `seed`: what a person could do (clicks, hovers, the wheel,
+    /// a finger, keys, an input method, drags, presses that are held or lost, pinches, waiting, resizing, leaving the window) and what the system may change under the application
+    /// (the theme, the scale of the display, the size of text). `Err` tells the first step after which a frame reported
+    /// an error, a stale memory or a repaint that differs from a full render, with the steps that led to it.
     pub fn monkey(&mut self, seed: u64, steps: usize) -> Result<(), String> {
         let themes: Vec<Theme> = zelazo_theme::Builtin::ALL
             .iter()
@@ -68,12 +80,18 @@ impl HarnessCore {
         Ok(())
     }
 
+    fn resize_units(&mut self, width: f32, height: f32) {
+        let pixels = |units: f32| (units * self.scale).round() as u32;
+        self.resize(pixels(width), pixels(height));
+    }
+
     /// A call the harness refuses (a click on nothing, a key nobody takes) is fine.
     pub(crate) fn monkey_step(&mut self, random: &mut Random, themes: &[Theme]) -> String {
-        let window = self.window();
+        let state = self.window_state();
+        let window = (state.width.ceil() as u32, state.height.ceil() as u32);
         let (x, y) = random.point(window);
         let at = Selector::Point(x, y);
-        match random.below(20) {
+        match random.below(26) {
             0..=5 => {
                 drop(self.click(at));
                 format!("click {x},{y}")
@@ -123,8 +141,57 @@ impl HarnessCore {
             }
             18 => {
                 let (width, height) = (360 + random.below(640), 300 + random.below(500));
-                self.resize(width, height);
+                self.resize_units(width as f32, height as f32);
                 format!("resize {width}x{height}")
+            }
+            19 => {
+                let scale = random.pick(&DISPLAY_SCALES).unwrap_or(1.0);
+                // A window keeps its size in units when it comes to another display.
+                self.set_scale(scale);
+                self.resize_units(state.width, state.height);
+                format!("display scale {scale}")
+            }
+            20 => {
+                let scale = random.pick(&TEXT_SCALES).unwrap_or(1.0);
+                self.set_text_scale(TextScale::new(scale).unwrap_or_default());
+                format!("text scale {scale}")
+            }
+            21 => {
+                let focused = random.below(2) == 0;
+                self.set_window_focused(focused);
+                format!("window focused: {focused}")
+            }
+            22 => {
+                let text = random.pick(&COMPOSED).unwrap_or_default();
+                if random.below(3) == 0 {
+                    drop(self.ime_commit(text));
+                    return format!("input method commits {text:?}");
+                }
+                drop(self.ime_preedit(text, Some((text.len(), text.len()))));
+                format!("input method composes {text:?}")
+            }
+            23 => match random.below(4) {
+                0 => {
+                    drop(self.release(at));
+                    format!("release {x},{y}")
+                }
+                1 => {
+                    self.cancel_press();
+                    "press taken away".to_owned()
+                }
+                2 => {
+                    self.pointer_leave();
+                    "pointer leaves the window".to_owned()
+                }
+                _ => {
+                    drop(self.press_down(at));
+                    format!("press held at {x},{y}")
+                }
+            },
+            24 => {
+                let finger = random.below(2) == 0;
+                self.set_drag_scrolls(finger);
+                format!("pointer is a finger: {finger}")
             }
             _ => {
                 let count = u32::try_from(themes.len()).unwrap_or(u32::MAX);
@@ -134,8 +201,16 @@ impl HarnessCore {
                 else {
                     return "no theme to set".to_owned();
                 };
-                self.set_theme(theme.clone());
-                format!("theme {}", theme.name)
+                let mut theme = theme.clone();
+                let whole_pixels = random.below(4) == 0;
+                if whole_pixels {
+                    for typography in theme.typography.values_mut() {
+                        typography.advances = TextAdvances::Pixel;
+                    }
+                }
+                let done = format!("theme {}, advances on whole pixels: {whole_pixels}", theme.name);
+                self.set_theme(theme);
+                done
             }
         }
     }

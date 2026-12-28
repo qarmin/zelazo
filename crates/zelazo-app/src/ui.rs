@@ -4,7 +4,7 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 use zelazo_ir::{FocusPlace, Interaction, Node, NodeKey, Value};
 
-use crate::runtime::ToldInView;
+use crate::{runtime::ToldInView, scroll_request::AppliedScroll};
 
 pub const UI_FORMAT: u32 = 1;
 
@@ -60,7 +60,7 @@ pub struct UiStore {
     pub text: BTreeMap<NodeKey, TextCursor>,
     /// The last scroll request applied per node (see `Element::scroll_to`); not part of the saved format.
     #[serde(skip)]
-    pub scroll_requests: BTreeMap<NodeKey, u64>,
+    pub(crate) scroll_requests: BTreeMap<NodeKey, AppliedScroll>,
     /// How many times the focus went to another node or to none: a change of focus between two frames shows here
     /// even when it came back to the same node. Also counted when the safe area changes while a node has the focus.
     #[serde(skip)]
@@ -145,10 +145,17 @@ impl Default for UiStore {
 
 impl ScrollOffset {
     /// This offset in a node that scrolls no further than `range`.
-    pub(crate) fn within(self, range: Self) -> Self {
+    pub fn within(self, range: Self) -> Self {
+        let fit = |value: f64, end: f64| {
+            if value.is_finite() {
+                value.clamp(0.0, end.max(0.0))
+            } else {
+                0.0
+            }
+        };
         Self {
-            x: self.x.clamp(0.0, range.x.max(0.0)),
-            y: self.y.clamp(0.0, range.y.max(0.0)),
+            x: fit(self.x, range.x),
+            y: fit(self.y, range.y),
         }
     }
 }
@@ -196,9 +203,10 @@ impl UiStore {
     /// Forgets everything about nodes that are no longer in the tree, and the carets of nodes that hold no text any more
     /// (a number that was typed over and shows as a value again), and returns how many entries went.
     pub fn retain_existing(&mut self, root: &Node) -> usize {
-        let tracked: Vec<&NodeKey> = self
+        let mut tracked: Vec<&NodeKey> = self
             .scroll
             .keys()
+            .chain(self.scroll_requests.keys())
             .chain(self.text.keys())
             .chain(self.focus.iter())
             .chain(self.hover.iter())
@@ -208,9 +216,8 @@ impl UiStore {
         if tracked.is_empty() {
             return 0;
         }
-        let mut distinct = tracked.clone();
-        distinct.sort_unstable();
-        distinct.dedup();
+        tracked.sort_unstable();
+        tracked.dedup();
         let mut alive: FxHashSet<NodeKey> = FxHashSet::default();
         let mut with_text: FxHashSet<NodeKey> = FxHashSet::default();
         let mut stack = vec![root];
@@ -223,7 +230,7 @@ impl UiStore {
                     with_text.insert(node.key.clone());
                 }
                 // All of them are there: the rest of the tree has nothing to say.
-                if alive.len() == distinct.len() {
+                if alive.len() == tracked.len() {
                     break;
                 }
             }
@@ -232,6 +239,7 @@ impl UiStore {
         }
         let before = self.entry_count();
         self.scroll.retain(|key, _| alive.contains(key));
+        self.forget_requests_of_gone(&alive);
         self.text.retain(|key, _| with_text.contains(key));
         self.focus = self.focus.take().filter(|key| alive.contains(key));
         self.hover = self.hover.take().filter(|key| alive.contains(key));
@@ -245,6 +253,7 @@ impl UiStore {
 
     fn entry_count(&self) -> usize {
         self.scroll.len()
+            + self.scroll_requests.len()
             + self.text.len()
             + usize::from(self.focus.is_some())
             + usize::from(self.hover.is_some())

@@ -113,6 +113,17 @@ impl Buffer {
         start..start + len
     }
 
+    /// What a new line under `line` is parted from it by: the break that ends `line`, for the last one that of the line
+    /// above it, or `\n` in a text of one line.
+    pub fn break_after(&self, line: usize) -> String {
+        let last = self.len_lines().saturating_sub(1);
+        if last == 0 {
+            return "\n".to_owned();
+        }
+        let line = line.min(last - 1);
+        self.slice(self.line_end(line)..self.line_start(line + 1))
+    }
+
     pub fn clamp(&self, index: usize) -> usize {
         index.min(self.len_chars())
     }
@@ -281,6 +292,17 @@ mod tests {
         let buffer = Buffer::new("a\r\nb");
         assert_eq!(buffer.line_text(0), "a");
         assert_eq!(buffer.line_len_chars(0), 1);
+    }
+
+    #[test]
+    fn a_new_line_gets_the_break_of_its_neighbor() {
+        let buffer = Buffer::new("a\r\nb\nc\u{2028}d");
+        let breaks: Vec<String> = (0..5).map(|line| buffer.break_after(line)).collect();
+        assert_eq!(breaks, ["\r\n", "\n", "\u{2028}", "\u{2028}", "\u{2028}"]);
+        assert_eq!(
+            (Buffer::new("a").break_after(0), Buffer::new("").break_after(3)),
+            ("\n".to_owned(), "\n".to_owned())
+        );
     }
 
     #[test]

@@ -52,9 +52,11 @@ fn glyph_box(slots: &mut Vec<Slot>, face: &FontFace, glyph: u32) -> Slot {
     if slots.len() <= at {
         slots.resize(at + 1, UNKNOWN);
     }
-    let found = glyph_path(face, glyph, MEASURED_AT, TextHinting::Off)
-        .ok()
-        .and_then(|path| points_box(&path.commands));
+    let found = match glyph_path(face, glyph, MEASURED_AT, TextHinting::Off) {
+        Ok(path) => points_box(&path.commands),
+        // Drawn all the same, or nobody would tell that it cannot be.
+        Err(_) => Some([0.0, -MEASURED_AT, MEASURED_AT, 0.0]),
+    };
     let whole = |value: f32| value.clamp(f32::from(i16::MIN + 1), f32::from(i16::MAX)) as i16;
     let slot = found.map_or(EMPTY, |[left, top, right, bottom]| {
         [
@@ -183,5 +185,16 @@ impl TextEngine {
             }
         }
         found.map(|corners| InkExtent { corners, above, below })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_glyph_that_cannot_be_drawn_keeps_a_place_for_who_tries_to() {
+        let broken = FontFace::from_bytes_for_tests(vec![0; 8]);
+        assert_ne!(glyph_box(&mut Vec::new(), &broken, 3), EMPTY);
     }
 }

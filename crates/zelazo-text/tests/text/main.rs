@@ -139,7 +139,7 @@ fn narrow_widths_wrap_into_more_lines_and_never_exceed_the_limit() {
 fn content_widths_bracket_every_wrapped_width() {
     let mut engine = TextEngine::new();
     let text = "short and a considerably longer word";
-    let widths = engine.content_widths(text, &body());
+    let widths = engine.content_widths(text, &body(), WritingDirection::Ltr);
     assert!(widths.min > 0.0 && widths.min < widths.max, "{widths:?}");
     let longest_word = engine.shape("considerably", &body(), None).width;
     assert!(

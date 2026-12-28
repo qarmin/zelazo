@@ -66,6 +66,52 @@ fn a_descendant_cut_by_an_inner_box_is_not_named_as_the_furthest_out() {
     );
 }
 
+/// A page that scrolls one way holds what reaches out of it the other way and, much further, the way it scrolls.
+#[test]
+fn a_box_that_scrolls_one_way_is_told_only_of_what_reaches_out_the_other_way() {
+    let page = |scrolls_down: bool, last: f32| {
+        let outer = sized("outer", 100.0, 100.0, |s| {
+            if scrolls_down {
+                s.overflow_y = Overflow::Scroll;
+            } else {
+                s.overflow_x = Overflow::Scroll;
+                s.direction = FlexDirection::Row;
+            }
+        });
+        let (long, out) = ((50.0, 900.0), (115.0, 30.0));
+        let turned = |(width, height): (f32, f32)| if scrolls_down { (width, height) } else { (height, width) };
+        let (long, out, last) = (turned(long), turned(out), turned((50.0, last)));
+        Node::container("root").child(
+            outer
+                .child(sized("long", long.0, long.1, |_| {}))
+                .child(sized("out", out.0, out.1, |_| {}))
+                .child(sized("last", last.0, last.1, |_| {})),
+        )
+    };
+    let measure = EstimateMeasure::default();
+    for scrolls_down in [true, false] {
+        let mut memory = LayoutMemory::default();
+        let mut before: Option<Node> = None;
+        for last in [30.0, 60.0, 90.0] {
+            let root = page(scrolls_down, last);
+            let changes = before
+                .as_ref()
+                .map_or(TreeChanges::All, |before| TreeChanges::between(before, &root));
+            let kept = layout_window_remembering(&root, WINDOW, &measure, &BTreeMap::new(), 0, &changes, &mut memory);
+            assert_eq!(named_by(&kept, "root/outer"), [DataValue::Text("out".to_owned())]);
+            let told = kept.diagnostics.iter().find(|told| told.code == Code::ContentOverflows);
+            let told = told.expect("a report");
+            let (x, y) = if scrolls_down { (15.0, 0.0) } else { (0.0, 15.0) };
+            assert_eq!(
+                (told.data.get("overflow_x"), told.data.get("overflow_y")),
+                (Some(&DataValue::Float(x)), Some(&DataValue::Float(y)))
+            );
+            assert_eq!(kept.diagnostics, layout_window(&root, WINDOW, &measure).diagnostics);
+            before = Some(root);
+        }
+    }
+}
+
 #[test]
 fn a_node_that_comes_deep_down_is_named_by_every_box_above_it_in_the_next_frame() {
     let pinned = |key: &str| {

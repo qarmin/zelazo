@@ -25,10 +25,18 @@ impl<Msg> Element<Msg> {
     }
 
     /// `msg` when the pointer button goes down anywhere outside this node and its children (empty space included),
-    /// before that press does anything else: how a popup closes.
+    /// before that press does anything else: how a popup closes. Also when a popup in this node ([`Element::anchored`]), or
+    /// this node itself, went out of sight because its anchor was scrolled away.
     #[must_use]
     pub fn on_press_outside(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::PressOutside)
+    }
+
+    /// `msg` when any pointer button goes down on this node or anything inside it, before that press does anything
+    /// else and whatever hears the press itself: how a card among others comes to the top.
+    #[must_use]
+    pub fn on_press_inside(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::PressInside)
     }
 
     /// `true` when the pointer comes onto this node or anything inside it, `false` when it leaves them all: moving
@@ -74,6 +82,15 @@ impl<Msg> Element<Msg> {
             _ => None,
         }));
         self.on_event(handler, EventKind::DragOver)
+    }
+
+    /// `msg` once, when something of the window that [`Element::carries`] has been over this node or something inside it
+    /// for [`crate::DRAG_REST_MS`]: what is closed opens, so that the thing can be let go inside. Of nested ones the innermost
+    /// hears it. It says nothing about where the thing can be dropped, so [`Element::on_drag_over`] of this node or of one
+    /// around it goes on as without it. `collapsing`, `tabs` and `tree_view` do this by themselves.
+    #[must_use]
+    pub fn on_drag_rest(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::DragRest)
     }
 
     #[must_use]
@@ -204,6 +221,7 @@ impl<Msg> Element<Msg> {
 
     /// Asks the framework to scroll this node to `y` (clamped to its content) whenever `request` differs from the last
     /// request it applied; a changing number is how a view says "reveal this again" without fighting the user's wheel.
+    /// A node that was gone and comes back goes there again, unless its content has a place (`ViewCx::scroll_place`).
     #[must_use]
     pub fn scroll_to(mut self, request: u64, y: f64) -> Self {
         self.scroll_to = Some(ScrollRequest { request, x: None, y });
@@ -335,6 +353,7 @@ impl<Msg> Element<Msg> {
     /// `msg` when the button that went down on this node goes up, wherever the pointer is then, or when the press is
     /// lost (the pointer leaves the window, the finger starts to scroll). With `on_pointer_down` this is a momentary
     /// control: a jog button moves while it is held and stops however the press ends. A click still follows.
+    /// A finger in a box that scrolls starts it once it rests, lifts or drags; one that swipes on starts and stops nothing.
     #[must_use]
     pub fn on_pointer_up(self, msg: Msg) -> Self {
         self.on_event(Handler::Fixed(msg), EventKind::PointerUp)
@@ -355,6 +374,15 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// The drag of this node (`on_drag`) is a mouse's: a finger that moves over it scrolls the page or the list, which a
+    /// drag that means something everywhere on it, a rubber band, would make impossible. Where nothing scrolls under the
+    /// finger it drags as a mouse does.
+    #[must_use]
+    pub fn drag_yields_to_scroll(mut self) -> Self {
+        self.node.pan = Pan::Yields;
+        self
+    }
+
     /// Pointer movement while the button that went down on this node is still held.
     #[must_use]
     pub fn on_drag(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {
@@ -367,7 +395,8 @@ impl<Msg> Element<Msg> {
 
     /// A drag from this node held near the edge of the box that scrolls it (or, without one, of the first scrolling box
     /// inside it), or past it, scrolls that box, faster the further it is, and the node hears `on_drag` as it moves under the pointer: a row carried to a place that is not
-    /// in view. Selecting text does it by itself.
+    /// in view. Selecting text does it by itself. A node beside the rows of a table (its header) scrolls them sideways, once
+    /// it is dragged towards that side.
     #[must_use]
     pub fn drag_scrolls_at_edges(mut self) -> Self {
         self.node.listens.insert(EventKind::DragScroll);

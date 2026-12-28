@@ -49,6 +49,22 @@ fn a_thumb_stops_at_the_other_one_or_at_the_gap() {
 }
 
 #[test]
+fn a_gap_that_is_no_whole_number_of_steps_keeps_the_thumbs_on_steps() {
+    let gapped = thumbs(2.0, 6.0, 1.5);
+    assert_eq!(
+        (gapped.bounded(RangeEnd::Low, 9.0), gapped.bounded(RangeEnd::High, 0.0)),
+        (4.0, 4.0)
+    );
+    let mut uneven = thumbs(8.0, 10.0, 0.5);
+    uneven.steps.step = 4.0;
+    assert_eq!(
+        (uneven.bounded(RangeEnd::Low, 10.0), uneven.bounded(RangeEnd::High, 0.0)),
+        (8.0, 10.0),
+        "the end of the range is a step too"
+    );
+}
+
+#[test]
 fn the_state_tells_both_values_when_one_changed() {
     let mut state = RangeState::new(2.0, 6.0);
     assert_eq!(

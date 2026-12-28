@@ -175,6 +175,7 @@ fn widgets() -> Vec<(&'static str, Build)> {
             "completion",
             Box::new(|cx, text| {
                 let query = CompletionQuery {
+                    field: "w".to_owned(),
                     word: text.to_owned(),
                     line: 0,
                     range: 0..text.chars().count(),

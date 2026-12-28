@@ -1,5 +1,6 @@
 //! Notifications, sounds and links through the programs a desktop already has; best effort, a missing program is
-//! silence. They are child processes, so no audio or D-Bus library is linked.
+//! silence. They are child processes, so no audio or D-Bus library is linked. Windows has calls of its own for the first two
+//! (`windows_services.rs`).
 
 use std::{
     path::PathBuf,
@@ -40,6 +41,8 @@ impl NotifySender {
 
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub(crate) fn notify(sender: &NotifySender, title: &str, body: &str) {
+    #[cfg(windows)]
+    crate::windows_services::notify(sender.name.as_deref().unwrap_or(DEFAULT_APP_NAME), title, body);
     if cfg!(target_os = "linux") {
         run_detached(Command::new("notify-send").args(sender.notify_send_args(title, body)));
     }
@@ -75,6 +78,8 @@ fn url_opener(url: &WebUrl) -> Command {
 }
 
 pub(crate) fn play_sound(sound: Sound) {
+    #[cfg(windows)]
+    crate::windows_services::play_sound(sound);
     if !cfg!(target_os = "linux") {
         return;
     }

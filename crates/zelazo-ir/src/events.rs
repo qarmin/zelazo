@@ -81,10 +81,14 @@ pub enum EventKind {
     PressedByMiddle,
     /// A drag of the node ended without a release: Escape, a finger the system or a second finger took away.
     DragCancel,
+    /// The pointer button went down on the node or anything inside it, before the press does anything else.
+    PressInside,
+    /// A node that carries has been over this one for a while: what is closed opens.
+    DragRest,
 }
 
 impl EventKind {
-    const ALL: [Self; 37] = [
+    const ALL: [Self; 39] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -122,6 +126,8 @@ impl EventKind {
         Self::PressedBySecondary,
         Self::PressedByMiddle,
         Self::DragCancel,
+        Self::PressInside,
+        Self::DragRest,
     ];
 
     /// Changes how another event of the node comes about, and is never sent itself.
@@ -171,6 +177,7 @@ impl EventKinds {
                 | EventKind::KeyUp.bit()
                 | EventKind::Files.bit()
                 | EventKind::DragOver.bit()
+                | EventKind::DragRest.bit()
                 | EventKind::Pinch.bit()
                 | EventKind::WheelZoom.bit()
                 | EventKind::DragScroll.bit()
@@ -188,10 +195,11 @@ impl EventKinds {
 
     /// Whether the node is a place for the keyboard focus by what it hears: as `interactive`, without what only follows
     /// the pointer over all that is in the node, or around it (a row that shows its buttons under the pointer, a popup
-    /// that a press beside it closes).
+    /// that a press beside it closes, a window that a press raises).
     pub const fn takes_focus(self) -> bool {
         let followed = EventKind::Hover.bit()
             | EventKind::PressOutside.bit()
+            | EventKind::PressInside.bit()
             | EventKind::MiddlePress.bit()
             | EventKind::NavPress.bit();
         Self::of_bits(self.bits() & !followed).interactive()

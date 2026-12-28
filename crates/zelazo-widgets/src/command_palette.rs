@@ -185,20 +185,21 @@ impl<Msg: Clone + Send + Sync + 'static> Palette<'_, Msg> {
     fn list(&self, found: &[Found]) -> Element<Msg> {
         let key = self.part("-list");
         let marked = self.state.marked_row(found);
-        let content = ROW_HEIGHT * found.len() as f32;
-        let height = content.min(ROW_HEIGHT * MOST_ROWS_SHOWN);
+        let row_height = self.cx.line_box(ROW_HEIGHT);
+        let content = row_height * found.len() as f32;
+        let height = content.min(row_height * MOST_ROWS_SHOWN);
         let shown = self
             .cx
             .viewport(key.as_str())
             .map_or(height, |size| size.height.min(height));
         let y = ensure_visible(
             self.cx.scroll(key.as_str()).y,
-            f64::from(ROW_HEIGHT) * marked as f64,
-            f64::from(ROW_HEIGHT),
+            f64::from(row_height) * marked as f64,
+            f64::from(row_height),
             f64::from(content),
             f64::from(shown),
         );
-        virtual_list(self.cx, key.as_str(), self.labels.name.clone(), found.len(), ROW_HEIGHT)
+        virtual_list(self.cx, key.as_str(), self.labels.name.clone(), found.len(), row_height)
             .height(height)
             .scroll_to(self.state.reveals(), y)
             .build(|row| {
@@ -265,7 +266,7 @@ impl<Msg: Clone + Send + Sync + 'static> Palette<'_, Msg> {
             direction: self.cx.row_direction(),
             size: Size {
                 width: Dimension::Auto,
-                height: Dimension::Px(ROW_HEIGHT),
+                height: Dimension::Px(self.cx.line_box(ROW_HEIGHT)),
             },
             padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
             gap: self.cx.space(Space::Sm),

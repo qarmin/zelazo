@@ -39,6 +39,26 @@ impl RowHeights {
         (self.top(index + 1) - self.top(index)) as f32
     }
 
+    /// The row at `y` of the content; `None` before the first and after the last one.
+    pub fn at(&self, y: f64) -> Option<usize> {
+        if !(y >= 0.0 && y < self.total()) {
+            return None;
+        }
+        self.tops.partition_point(|top| *top <= y).checked_sub(1)
+    }
+
+    /// The rows the span from `start` to `end` of the content crosses.
+    pub(crate) fn crossed(&self, start: f64, end: f64) -> Range<usize> {
+        let count = self.count();
+        let past = self.tops.partition_point(|top| *top < end).min(count);
+        let first = self
+            .tops
+            .get(1..)
+            .unwrap_or_default()
+            .partition_point(|bottom| *bottom <= start);
+        first.min(past)..past
+    }
+
     /// The rows on screen or within `overscan` rows of it, for a viewport `viewport` high scrolled to `offset`.
     pub fn visible(&self, viewport: f64, offset: f64, overscan: usize) -> Range<usize> {
         let count = self.count();

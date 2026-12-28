@@ -71,6 +71,11 @@ impl RowBlock {
         index.saturating_sub(self.first) as f32 * self.row_height + self.remainder
     }
 
+    /// Where a place of the whole content is inside the block.
+    pub fn place(&self, y: f64) -> f32 {
+        (y - f64::from(self.top)) as f32
+    }
+
     pub fn element<Msg: 'static>(&self, key: impl Into<NodeKey>, rows: Vec<Element<Msg>>) -> Element<Msg> {
         let count = rows.len();
         self.element_of_rows(key, rows, count)

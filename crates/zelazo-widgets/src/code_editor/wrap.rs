@@ -178,13 +178,22 @@ impl CodeEditor<'_> {
             .unwrap_or(CODE_CHAR_WIDTH)
     }
 
+    /// How wide the rows of wrapped lines can be.
+    fn row_room(&self) -> f32 {
+        self.width.unwrap_or(800.0) - 2.0 * BORDER - self.text_left() - super::SCROLLBAR_ROOM
+    }
+
+    /// Where a caret at `x` of its row is shown: behind whitespace that hangs past a wrapped row it stays at the edge.
+    pub(super) fn caret_in_sight(&self, x: f32) -> f32 {
+        if self.wrap { x.min(self.row_room().max(0.0)) } else { x }
+    }
+
     pub(super) fn rows(&self) -> Rows {
         if !self.wrap {
             return Rows::Lines(self.editor.buffer().len_lines());
         }
-        let view = self.width.unwrap_or(800.0) - 2.0 * BORDER - self.text_left() - super::SCROLLBAR_ROOM;
         let grid = WrapGrid {
-            columns: ((view / self.advance()).floor() as usize).max(1),
+            columns: ((self.row_room() / self.advance()).floor() as usize).max(1),
             tab: self.tab_width,
         };
         let wraps = self.editor.wraps(grid);

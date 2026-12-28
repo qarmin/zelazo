@@ -1,9 +1,12 @@
+use std::ops::Range;
+
 use zelazo_app::{HTML_MIME, Key, Modifiers};
 use zelazo_example_gallery::{Gallery, Msg, PAGES, run, still};
-use zelazo_ir::CheckState;
 use zelazo_test::{DesignLint, DesignRules, Harness, Selector};
 use zelazo_theme::Theme;
-use zelazo_widgets::{DockNode, PALETTE};
+use zelazo_widgets::PALETTE;
+
+mod dock;
 
 #[test]
 fn every_page_is_clean_in_every_built_in_theme() {
@@ -20,6 +23,24 @@ fn every_page_is_clean_in_every_built_in_theme() {
             );
         }
     }
+}
+
+#[test]
+fn every_page_fits_the_window_of_a_phone_or_scrolls_sideways() {
+    let mut told = Vec::new();
+    for width in [360, 420] {
+        for (page, title) in PAGES.iter().enumerate() {
+            let mut h = Harness::new(still()).size(width, 700).drag_scrolls(true);
+            h.send(Msg::Page(page));
+            let tree = h.tree().unwrap();
+            told.extend(
+                tree.diagnostics
+                    .iter()
+                    .map(|told| format!("{title} {width}: {}", told.message)),
+            );
+        }
+    }
+    assert!(told.is_empty(), "{told:#?}");
 }
 
 #[test]
@@ -89,44 +110,6 @@ fn the_column_grips_of_a_table_take_no_keyboard_focus() {
         .collect();
     assert!(focusable.contains(&"planets"), "{focusable:?}");
     assert!(!focusable.iter().any(|key| key.contains("-resize-")), "{focusable:?}");
-}
-
-#[test]
-fn a_dock_divider_with_the_focus_moves_by_the_arrow_keys() {
-    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
-    h.send(Msg::Page(5));
-    let fraction = |h: &Harness<Gallery>| match &h.app().dock.root {
-        DockNode::Split { fraction, .. } => *fraction,
-        DockNode::Tabs { .. } => f32::NAN,
-    };
-    h.focus("dock-divider-").unwrap();
-    h.key(Key::Right).unwrap();
-    assert!((fraction(&h) - 0.35).abs() < 1e-3, "{}", fraction(&h));
-    h.key(Key::Left).unwrap();
-    h.key(Key::Left).unwrap();
-    assert!((fraction(&h) - 0.25).abs() < 1e-3, "{}", fraction(&h));
-    h.key(Key::End).unwrap();
-    assert_eq!(fraction(&h), 0.9, "as far as the dock lets a split go");
-}
-
-#[test]
-fn the_view_menu_shows_which_panels_of_the_dock_are_open_and_switches_them() {
-    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
-    h.send(Msg::Page(5));
-    let notes = "menu-1-menu-item-3";
-    let checked = |h: &Harness<Gallery>| {
-        h.runtime()
-            .node()
-            .find(&notes.into())
-            .and_then(|item| item.state.checked)
-    };
-    for (before, after) in [(CheckState::On, CheckState::Off), (CheckState::Off, CheckState::On)] {
-        h.click("menu-1").unwrap();
-        assert_eq!(checked(&h), Some(before));
-        h.click(notes).unwrap();
-        assert_eq!(h.app().dock.contains("notes"), after == CheckState::On);
-    }
-    h.assert_clean();
 }
 
 #[test]
@@ -202,51 +185,6 @@ fn an_invalid_field_says_so_and_wears_the_danger_border() {
 }
 
 #[test]
-fn a_tab_let_go_outside_the_dock_opens_its_panel_in_a_window_and_closing_it_brings_the_panel_back() {
-    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
-    h.send(Msg::Page(5));
-    let dock = h.rect("dock").unwrap();
-    h.drag(
-        "dock-tab-notes",
-        Selector::Point(dock.x + 300.0, dock.y + dock.height + 40.0),
-    )
-    .unwrap();
-    let floating: Vec<_> = h
-        .app()
-        .dock
-        .floating
-        .iter()
-        .map(|f| (f.panel.clone(), f.window))
-        .collect();
-    assert_eq!(floating, [("notes".to_owned(), zelazo_widgets::FIRST_DOCK_WINDOW)]);
-    h.rect("dock-tab-notes").unwrap_err();
-    let window = zelazo_widgets::FIRST_DOCK_WINDOW;
-    assert!(h.windows().contains(&window), "{:?}", h.windows());
-    assert!(h.select_window(window));
-    h.rect("notes-text-0").unwrap();
-    h.assert_clean();
-    assert!(h.select_window(zelazo_ir::WindowId::MAIN));
-    assert!(h.close_window(window));
-    assert!(h.app().dock.floating.is_empty());
-    assert!(!h.windows().contains(&window));
-    let DockNode::Split { second, .. } = &h.app().dock.root else {
-        panic!("still split")
-    };
-    let DockNode::Split { first, .. } = second.as_ref() else {
-        panic!("still split")
-    };
-    assert_eq!(
-        first.as_ref(),
-        &DockNode::Tabs {
-            panels: vec!["main".into(), "notes".into()],
-            active: 1
-        },
-        "back in the group it left, shown"
-    );
-    h.assert_clean();
-}
-
-#[test]
 fn the_board_of_the_layout_page_zooms_in_on_a_double_press_and_out_on_the_button() {
     let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
     h.send(Msg::Page(4));
@@ -273,9 +211,13 @@ fn the_grid_page_moves_its_selection_with_keys_and_picks_a_cell_with_a_click() {
     h.rect("photos-cell-0").unwrap();
     assert!(h.app().grid.visible.end > 0, "the rows in view are told");
     h.click("photos-cell-5").unwrap();
-    assert_eq!(h.app().grid.selection.selected(), Some(5));
     h.key(Key::Right).unwrap();
-    assert_eq!(h.app().grid.selection.selected(), Some(6));
+    assert_eq!(h.app().grid.photos.chosen.ranges(), [Range { start: 6, end: 7 }]);
+    let cell = h.rect("photos-cell-1").unwrap();
+    h.press_down((cell.x + 5.0, cell.y + 5.0)).unwrap();
+    h.drag_to(cell.x + cell.width + 5.0, cell.bottom() + 5.0).unwrap();
+    h.release((cell.x + cell.width + 5.0, cell.bottom() + 5.0)).unwrap();
+    assert_eq!(h.app().grid.photos.chosen.len(), 4, "two by two");
     h.assert_clean();
 }
 
@@ -376,15 +318,9 @@ fn the_middle_of_the_ring_names_the_slice_under_the_pointer() {
     h.assert_clean();
 }
 
-/// A note faded on purpose, and labels under the pointer or pressed that the themes leave a little under the ratio
+/// A note faded on purpose, and the label of a pressed tab that the dark theme leaves a little under the ratio
 /// (`docs/TODO.md`).
-const FAINT: [&str; 5] = [
-    "fading",
-    "primary-hovered-label",
-    "danger-hovered-label",
-    "primary-pressed-label",
-    "tabs-pressed-tab-1-label",
-];
+const FAINT: [&str; 2] = ["fading", "tabs-pressed-tab-1-label"];
 
 #[test]
 fn every_text_of_the_light_and_dark_theme_can_be_read() {

@@ -106,6 +106,8 @@ pub struct ShapedText {
     pub height: f32,
     pub lines: Vec<ShapedLine>,
     pub runs: Vec<GlyphRun>,
+    /// The bytes of the text an ellipsis stands for, whose glyph has the first of them.
+    pub hidden: Range<u32>,
     /// What its glyphs' outlines cover, worked out the first time it is asked for (see `TextEngine::ink`).
     pub glyph_ink: GlyphInk,
 }
@@ -202,6 +204,7 @@ pub(crate) fn collect(layout: &Layout<()>) -> ShapedText {
         height: layout.height(),
         lines,
         runs,
+        hidden: 0..0,
         glyph_ink: GlyphInk::default(),
     }
 }

@@ -40,10 +40,8 @@ fn same_glyphs(old: &GlyphRun, new: &GlyphRun, same_color: &impl Fn(u32, u32) ->
         && old.font_size.to_bits() == new.font_size.to_bits()
         && old.glyphs.len() == new.glyphs.len()
         && old.glyphs.iter().zip(&new.glyphs).all(|(old, new)| {
-            old.id == new.id
-                && old.x.to_bits() == new.x.to_bits()
-                && old.y.to_bits() == new.y.to_bits()
-                && same_color(old.text, new.text)
+            let moved = (old.x.to_bits() ^ new.x.to_bits()) | (old.y.to_bits() ^ new.y.to_bits());
+            (old.id ^ new.id) | moved == 0 && same_color(old.text, new.text)
         })
 }
 

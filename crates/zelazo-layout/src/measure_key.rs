@@ -1,5 +1,5 @@
-//! What the room of a leaf depends on: its content and, for a text, the typography it is drawn in, its own or the one
-//! it inherits.
+//! What the room of a leaf depends on: its content and, for a text, the typography and the direction it is drawn in, its
+//! own or those it inherits.
 
 use std::{
     hash::{Hash, Hasher},
@@ -8,16 +8,16 @@ use std::{
 
 use rustc_hash::FxHasher;
 use taffy::NodeId;
-use zelazo_ir::{Node, Primitive, TextContent, Token};
+use zelazo_ir::{Node, Primitive, TextContent, Token, WritingDirection};
 
 use crate::{engine::Flat, tree::Tree};
 
 /// What the measuring of a leaf depends on, besides the style (see [`crate::Measure`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MeasureKey {
-    /// A node that is not measured, and the typography it gives the texts in it when it names one.
+    /// A node that is not measured, and the typography and direction it gives the texts in it when it names one.
     Container(Option<u64>),
-    /// A measured text: its content and typography.
+    /// A measured text: its content, typography and direction.
     Text(u64),
     /// Anything else that is measured: only the measuring knows what it reads, so it is asked again every frame
     /// unless [`crate::Measure::answers_from_the_node`].
@@ -36,26 +36,47 @@ fn inherited_typography<'a>(flat: &[Flat<'a>], index: usize) -> Option<&'a Token
     None
 }
 
-/// A text that inherits its typography with that typography as its own, as it is measured; `None` for a node that is
-/// measured as it stands.
-pub(crate) fn retyped(flat: &[Flat<'_>], index: usize, node: &Node) -> Option<Node> {
-    if !matches!(node.kind, Primitive::Text(_)) || node.style.typography.is_some() {
+/// The direction a text is painted in when its own placement does not say it (`zelazo_scene` finds the same).
+fn given_direction(entry: &Flat<'_>) -> Option<WritingDirection> {
+    let effects = &entry.node.style.effects;
+    match effects.text.and_then(|text| text.direction) {
+        Some(_) => None,
+        None => (effects.direction).or(entry.under_rtl.then_some(WritingDirection::Rtl)),
+    }
+}
+
+/// A text with the typography and the right-to-left direction it inherits as its own, as it is measured; `None` for a
+/// node that is measured as it stands.
+pub(crate) fn as_measured(flat: &[Flat<'_>], index: usize, entry: &Flat<'_>) -> Option<Node> {
+    if !matches!(entry.node.kind, Primitive::Text(_)) {
         return None;
     }
-    inherited_typography(flat, index).map(|typography| {
-        let mut node = node.clone();
-        node.style.typography = Some(typography.clone());
-        node
-    })
+    let typography = match entry.node.style.typography {
+        Some(_) => None,
+        None => inherited_typography(flat, index),
+    };
+    let direction = given_direction(entry).filter(|&direction| direction == WritingDirection::Rtl);
+    if typography.is_none() && direction.is_none() {
+        return None;
+    }
+    let mut node = entry.node.clone();
+    if typography.is_some() {
+        node.style.typography = typography.cloned();
+    }
+    if direction.is_some() {
+        node.style.effects.text.get_or_insert_default().direction = direction;
+    }
+    Some(node)
 }
 
 pub(crate) fn key_of(flat: &[Flat<'_>], index: usize, entry: &Flat<'_>) -> MeasureKey {
     match &entry.node.kind {
         Primitive::Container => {
-            let given = entry.node.style.typography.as_ref();
-            MeasureKey::Container(given.map(|typography| {
+            let style = &entry.node.style;
+            let given = (style.typography.as_ref(), style.effects.direction);
+            MeasureKey::Container((given != (None, None)).then(|| {
                 let mut hasher = FxHasher::default();
-                typography.hash(&mut hasher);
+                given.hash(&mut hasher);
                 hasher.finish()
             }))
         }
@@ -67,13 +88,12 @@ pub(crate) fn key_of(flat: &[Flat<'_>], index: usize, entry: &Flat<'_>) -> Measu
             }
             let own = entry.node.style.typography.as_ref();
             own.or_else(|| inherited_typography(flat, index)).hash(&mut hasher);
-            entry
-                .node
-                .style
-                .effects
-                .text
-                .map(|text| text.overflow)
-                .hash(&mut hasher);
+            let placement = entry.node.style.effects.text;
+            placement.map(|text| text.overflow).hash(&mut hasher);
+            let direction = placement
+                .and_then(|text| text.direction)
+                .or_else(|| given_direction(entry));
+            (direction == Some(WritingDirection::Rtl)).hash(&mut hasher);
             MeasureKey::Text(hasher.finish())
         }
         _ => MeasureKey::Always,
@@ -87,8 +107,8 @@ pub(crate) fn inside(flat: &[Flat<'_>], index: usize) -> Range<usize> {
     index + 1..index + 1 + count.count()
 }
 
-/// The texts of `range` whose inherited typography is another one now are measured again, marked or not.
-pub(crate) fn remeasure_retyped(
+/// The texts of `range` whose inherited typography or direction is another one now are measured again, marked or not.
+pub(crate) fn remeasure_inheriting(
     flat: &[Flat<'_>],
     range: Range<usize>,
     (keys, ids): (&mut [MeasureKey], &[NodeId]),

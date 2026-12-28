@@ -131,7 +131,7 @@ fn step<Msg>(cx: &ViewCx, key: &str, index: usize, (title, named): (String, bool
         gap: cx.space(Space::Sm),
         ..LayoutStyle::default()
     };
-    layout.min_size.width = Dimension::Px(DISC);
+    layout.min_size.width = Dimension::Px(cx.beside_text(DISC));
     layout.min_size.height = Dimension::Px(cx.controls().height);
     Element::new(
         key.clone(),
@@ -148,12 +148,12 @@ fn step<Msg>(cx: &ViewCx, key: &str, index: usize, (title, named): (String, bool
     })
     .layout(layout)
     .style(style)
-    .child(disc(&key, index, progress))
+    .child(disc(&key, index, progress, cx.beside_text(DISC)))
     .with_children(named.then(|| Element::text(NodeKey::joined(key.as_str(), "-label"), title).ellipsis()))
 }
 
 /// The number of a step in a circle, or a check once it is done.
-fn disc<Msg>(key: &NodeKey, index: usize, progress: Progress) -> Element<Msg> {
+fn disc<Msg>(key: &NodeKey, index: usize, progress: Progress, side: f32) -> Element<Msg> {
     let mut style = match progress {
         Progress::Done => boxed(color::ACCENT, None, radius::FULL),
         Progress::Here => boxed(color::SURFACE, Some(color::ACCENT), radius::FULL),
@@ -165,7 +165,7 @@ fn disc<Msg>(key: &NodeKey, index: usize, progress: Progress) -> Element<Msg> {
         Progress::Ahead => color::ON_SURFACE_MUTED,
     }));
     let mark = if progress == Progress::Done {
-        check(key)
+        check(key, side)
     } else {
         Element::text(NodeKey::joined(key.as_str(), "-number"), (index + 1).to_string()).style(Style {
             typography: Some(token(typography::CAPTION)),
@@ -174,7 +174,7 @@ fn disc<Msg>(key: &NodeKey, index: usize, progress: Progress) -> Element<Msg> {
     };
     Element::container(NodeKey::joined(key.as_str(), "-disc"))
         .layout(LayoutStyle {
-            size: px(DISC, DISC),
+            size: px(side, side),
             justify: Justify::Center,
             align_items: Align::Center,
             shrink: 0.0,
@@ -184,16 +184,19 @@ fn disc<Msg>(key: &NodeKey, index: usize, progress: Progress) -> Element<Msg> {
         .child(mark)
 }
 
-fn check<Msg>(key: &NodeKey) -> Element<Msg> {
+fn check<Msg>(key: &NodeKey, side: f32) -> Element<Msg> {
     let mut layout = LayoutStyle {
         position: Position::Absolute,
-        size: px(DISC, DISC),
+        size: px(side, side),
         ..LayoutStyle::default()
     };
     (layout.inset.left, layout.inset.top) = (Some(0.0), Some(0.0));
     Element::line(
         NodeKey::joined(key.as_str(), "-check"),
-        Polyline::new(CHECK.to_vec(), CHECK_WIDTH),
+        Polyline::new(
+            CHECK.map(|point| point.map(|at| at * side / DISC)).to_vec(),
+            CHECK_WIDTH,
+        ),
     )
     .layout(layout)
     .style(colored(None, Some(color::ON_ACCENT)))

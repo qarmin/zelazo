@@ -10,7 +10,8 @@ use crate::scene::{
     backdrop::{Job, backdrop_quad},
     big_glyphs::BigGlyph,
     pixels::MediaKind,
-    shapes::{Triangle, fill_triangles, segments},
+    shapes::{fill_triangles, segments},
+    triangles::Triangle,
 };
 
 pub(crate) const KIND_FILL: f32 = 0.0;

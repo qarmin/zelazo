@@ -1,7 +1,7 @@
 //! The application's decoder plugged into zelazo: frames shown from its own buffers and textures, which come back
 //! to its pools, and drawn by wgpu as the CPU reference draws them.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use zelazo_example_decoder_pool::{
     MAX_STREAMS, Msg, Player,
@@ -150,6 +150,18 @@ fn stats_tell_each_stream_its_frames_and_where_the_shown_one_lies() {
     assert!(stats.video_device.unwrap().renderer_textures);
 }
 
+/// Waits for the decoders instead of a fixed time: a busy machine decodes fewer pictures in it.
+fn reaches(published: &dyn Fn() -> u64, target: u64) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if published() >= target {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
 #[test]
 fn decoders_stop_while_their_stream_is_hidden_and_start_again_when_it_is_shown() {
     let videos = Videos::new();
@@ -162,9 +174,8 @@ fn decoders_stop_while_their_stream_is_hidden_and_start_again_when_it_is_shown()
     std::thread::sleep(Duration::from_millis(50));
     let published = |index| videos.stats().get(&source(index)).map_or(0, |stream| stream.published);
     let (shown_before, hidden_before) = (published(0), published(3));
-    std::thread::sleep(Duration::from_millis(300));
     assert!(
-        published(0) >= shown_before + 10,
+        reaches(&|| published(0), shown_before + 10),
         "{} -> {}",
         shown_before,
         published(0)
@@ -177,9 +188,8 @@ fn decoders_stop_while_their_stream_is_hidden_and_start_again_when_it_is_shown()
         panic!("stream 3 is shown now: {:?}", videos.showing(&source(3)));
     };
     assert!(width > 100 && height > 100, "{width}x{height}");
-    std::thread::sleep(Duration::from_millis(300));
     assert!(
-        published(3) >= hidden_before + 10,
+        reaches(&|| published(3), hidden_before + 10),
         "{} -> {}",
         hidden_before,
         published(3)

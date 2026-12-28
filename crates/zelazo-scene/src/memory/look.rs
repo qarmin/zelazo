@@ -6,12 +6,16 @@ use std::{
 };
 
 use rustc_hash::FxHasher;
-use zelazo_ir::{Diagnostics, Interaction, Marks, Node, NodeKey, Shown, set_indices};
+use zelazo_ir::{Diagnostics, FocusRing, Interaction, Marks, Node, NodeKey, Shown, set_indices};
 use zelazo_layout::NodeLayout;
 use zelazo_theme::Motion;
 
 use super::{Frame, Kept, Placement};
-use crate::{builder::Painter, fade::fade_under, op::Command};
+use crate::{
+    builder::Painter,
+    fade::fade_under,
+    op::{Command, Part},
+};
 
 /// Per node, where the nodes under it end in tree order.
 pub(super) fn subtree_ends(nodes: &[NodeLayout]) -> Vec<usize> {
@@ -40,8 +44,8 @@ fn owner_mark(source: &Node, placed: &NodeLayout) -> Option<u64> {
 
 impl Frame<'_> {
     /// In tree order, so a node knows whether what it inherits changed: which nodes have to be painted again.
-    /// `named` are the nodes whose place may be another: with them, only they, the marked ones, the ones that
-    /// reported something and what is under a node that hands down something else are looked at.
+    /// `named` are the nodes whose place may be another: with them, only they, the marked ones, the
+    /// `restless` ones and what is under a node that hands down something else are looked at.
     pub(super) fn find_changed(&mut self, kept: &mut Kept, marks: Marks<'_>, named: Option<&[usize]>) {
         let count = self.sources.len();
         let mut handed = vec![false; count];
@@ -57,7 +61,7 @@ impl Frame<'_> {
         if let Marks::Some(changed) = marks {
             wanted.extend(set_indices(changed));
         }
-        wanted.extend(set_indices(&kept.noisy));
+        wanted.extend(set_indices(&kept.restless));
         wanted.sort_unstable();
         wanted.dedup();
         let mut wanted = wanted.into_iter().peekable();
@@ -97,7 +101,7 @@ impl Frame<'_> {
         // a plain list scrolled past, out of sight): the same nothing again, without reading the node.
         if !marked
             && !above_changed
-            && !kept.noisy.get(index).copied().unwrap_or(true)
+            && !kept.restless.get(index).copied().unwrap_or(true)
             && kept.nodes.get(index).is_some_and(|seen| {
                 seen.drew_nothing()
                     && !seen.boxes
@@ -131,7 +135,7 @@ impl Frame<'_> {
             .then(|| placed.parent.and_then(|parent| kept.nodes.get(parent)))
             .flatten()
             .map(|parent| ((parent.text_style.clone(), parent.fade.clone()), parent.owner));
-        let noisy = kept.noisy.get(index).copied().unwrap_or(false);
+        let restless = kept.restless.get(index).copied().unwrap_or(false);
         let Some(seen) = kept.nodes.get_mut(index) else {
             return false;
         };
@@ -141,7 +145,7 @@ impl Frame<'_> {
         }
         seen.parent = placed.parent;
         // An unmarked node is the node it was, key and all.
-        let mut dirty = own_changed || noisy || (marks.changed(index) && seen.key != placed.key);
+        let mut dirty = own_changed || restless || (marks.changed(index) && seen.key != placed.key);
         let placement = Placement::of(placed);
         if placement != seen.placement {
             // Moved, shown before and after, from where nothing of it showed to where nothing does (a row scrolled
@@ -180,8 +184,8 @@ impl Frame<'_> {
         }
         if !placed.visible {
             // Out of the paint order, which is built again without what the node painted.
-            if let Some(noisy) = kept.noisy.get_mut(index) {
-                *noisy = false;
+            if let Some(restless) = kept.restless.get_mut(index) {
+                *restless = false;
             }
             if seen.motion != Motion::None {
                 Arc::make_mut(&mut kept.motions).remove(&seen.key);
@@ -240,9 +244,15 @@ impl Frame<'_> {
             let start = scratch.len();
             let rings = painter.rings.len();
             let own = painter.paint(source, &seen.text_style, placed, &seen.fade, &mut scratch, diagnostics);
-            if let Some(noisy) = kept.noisy.get_mut(index) {
-                *noisy = diagnostics.len() != reported;
+            seen.ringed = painter.rings.len() > rings;
+            // The ring reads the box of the first child, which moves and changes without the node.
+            let round_its_mark = source.style.effects.focus_ring == Some(FocusRing::Mark)
+                && (seen.ringed || scratch.iter().skip(start).any(|command| command.part == Part::Focus));
+            if let Some(restless) = kept.restless.get_mut(index) {
+                *restless = diagnostics.len() != reported || round_its_mark;
             }
+            // Painted for another reason than its place while the place was let be: what it drew now is of here.
+            seen.placement = Placement::of(placed);
             let motion = if own == Motion::None { seen.fade.motion } else { own };
             if self.fresh || motion != seen.motion || seen.key != placed.key {
                 if seen.motion != Motion::None && !self.fresh {
@@ -254,7 +264,6 @@ impl Frame<'_> {
                 seen.motion = motion;
                 seen.key = placed.key.clone();
             }
-            seen.ringed = painter.rings.len() > rings;
             self.resized |= scratch.len() - start != seen.count;
             painted.push((index, start));
         }
