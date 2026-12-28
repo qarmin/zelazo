@@ -67,6 +67,38 @@ def answer(probe: str, mode: str, directory: Path, actions: list[tuple[str, str]
     return out.decode("utf-8").splitlines()
 
 
+def powershell_children(process: subprocess.Popen[bytes]) -> list[int]:
+    query = (
+        f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={process.pid} AND Name=\"powershell.exe\"').ProcessId"
+    )
+    answered = subprocess.run(["powershell.exe", "-NoProfile", "-Command", query], capture_output=True, check=True)
+    return [int(pid) for pid in answered.stdout.split()]
+
+
+def killed(probe: str, directory: Path) -> None:
+    """An application that is killed takes its open chooser with it: nobody is left to answer it."""
+    title = "zelazo killed test"
+    process = subprocess.Popen([probe, "open", title, str(directory)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        wait(lambda: bool(win32.windows_titled(title, DIALOG_CLASS)), "the chooser to kill", timeout=CHOOSER_WITHIN)
+        children = powershell_children(process)
+        if not children:
+            fail("killed: the probe has no powershell.exe under it")
+    except BaseException:
+        kill_tree(process)
+        raise
+    process.kill()
+    process.communicate()
+    try:
+        wait(
+            lambda: not win32.windows_titled(title, DIALOG_CLASS), "the chooser to go with its application", timeout=5.0
+        )
+    except BaseException:
+        for pid in children:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, check=False)
+        raise
+
+
 def main() -> None:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -101,6 +133,9 @@ def main() -> None:
     if chosen:
         fail(f"cancel: chose {chosen}")
     print("ok     cancel: nothing chosen, exit code 0")
+
+    killed(probe, work)
+    print("ok     killed: the chooser closes with its application")
     print("windows dialog e2e passed")
 
 

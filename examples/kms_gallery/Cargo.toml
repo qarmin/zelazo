@@ -12,7 +12,8 @@ workspace = true
 name = "kms_gallery"
 path = "src/main.rs"
 
-[dependencies]
+# Elsewhere `main` only says that it needs Linux.
+[target.'cfg(target_os = "linux")'.dependencies]
 zelazo-example-gallery = { path = "../gallery", version = "0.1.0" }
 zelazo-kms = { path = "../../crates/zelazo-kms", version = "0.1.0" }
 zelazo-protocol = { path = "../../crates/zelazo-protocol", version = "0.1.0" }
