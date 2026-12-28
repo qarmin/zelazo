@@ -24,6 +24,7 @@ pub(crate) enum ResourceType {
     Icon = 3,
     IconGroup = 14,
     Version = 16,
+    Manifest = 24,
 }
 
 pub(crate) struct Resource {

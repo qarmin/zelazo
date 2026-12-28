@@ -1,14 +1,20 @@
 //! Icon files: taken apart into the resources of an executable, and made from pictures of several sizes.
 
-use crate::coff::{Resource, ResourceType, put16, put32};
+#[cfg(any(feature = "svg", test))]
+use crate::coff::put32;
+use crate::coff::{Resource, ResourceType, put16};
 
 const HEADER: usize = 6;
 const FILE_ENTRY: usize = 16;
 /// The part of an entry that a file and a resource share; then comes the offset (a file) or the id (a resource).
 const SHARED_ENTRY: usize = 12;
+#[cfg(any(feature = "svg", test))]
 const TYPE_ICON: u16 = 1;
+#[cfg(any(feature = "svg", test))]
 const BITS: u16 = 32;
+#[cfg(any(feature = "svg", test))]
 const MAX_SIDE: u32 = 256;
+#[cfg(any(feature = "svg", test))]
 const BITMAP_HEADER: u32 = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -22,14 +28,19 @@ pub enum IcoError {
 }
 
 /// One size of an icon.
+#[cfg(any(feature = "svg", test))]
 #[derive(Clone, Debug)]
-pub struct IconPicture {
+pub(crate) struct IconPicture {
     /// Both sides, in pixels.
     pub side: u32,
     /// RGBA, 8 bits each, row after row.
     pub rgba: Vec<u8>,
     /// The same picture as a PNG file, which is stored instead of the pixels: usual for 256, where it saves 200 KB.
     pub png: Option<Vec<u8>>,
+}
+
+pub(crate) fn is_ico(file: &[u8]) -> bool {
+    file.starts_with(&[0, 0, 1, 0])
 }
 
 pub(crate) fn resources(file: &[u8], group: u16) -> Result<Vec<Resource>, IcoError> {
@@ -69,7 +80,8 @@ pub(crate) fn resources(file: &[u8], group: u16) -> Result<Vec<Resource>, IcoErr
 }
 
 /// An `.ico` file with all the pictures.
-pub fn write_ico(pictures: &[IconPicture]) -> Result<Vec<u8>, IcoError> {
+#[cfg(any(feature = "svg", test))]
+pub(crate) fn write(pictures: &[IconPicture]) -> Result<Vec<u8>, IcoError> {
     let mut out = Vec::new();
     put16(&mut out, 0);
     put16(&mut out, TYPE_ICON);
@@ -97,6 +109,7 @@ pub fn write_ico(pictures: &[IconPicture]) -> Result<Vec<u8>, IcoError> {
 }
 
 /// A bitmap without its file header: BGRA from the bottom row up, then a mask of one bit a pixel.
+#[cfg(any(feature = "svg", test))]
 fn bitmap(picture: &IconPicture) -> Vec<u8> {
     let side = picture.side as usize;
     let mask_row = side.div_ceil(32) * 4;
@@ -141,7 +154,7 @@ mod tests {
 
     #[test]
     fn a_written_icon_comes_apart_into_its_pictures() {
-        let file = write_ico(&[picture(16, None), picture(256, Some(b"a png".to_vec()))]).unwrap();
+        let file = write(&[picture(16, None), picture(256, Some(b"a png".to_vec()))]).unwrap();
         let resources = resources(&file, 5).unwrap();
         let [small, large, group] = resources.as_slice() else {
             panic!("{} resources", resources.len());
@@ -170,10 +183,10 @@ mod tests {
 
     #[test]
     fn a_broken_file_is_an_error() {
-        let file = write_ico(&[picture(16, None)]).unwrap();
+        let file = write(&[picture(16, None)]).unwrap();
         assert_eq!(resources(b"\x89PNG\r\n", 1).err(), Some(IcoError::NotAnIcon));
         assert_eq!(resources(&file[..file.len() - 1], 1).err(), Some(IcoError::CutOff));
         assert_eq!(resources(&file[..10], 1).err(), Some(IcoError::CutOff));
-        assert_eq!(write_ico(&[picture(257, None)]), Err(IcoError::Picture));
+        assert_eq!(write(&[picture(257, None)]), Err(IcoError::Picture));
     }
 }

@@ -9,10 +9,11 @@ publish = false
 [lints]
 workspace = true
 
-[dependencies]
-thiserror = "2.0.21"
+[features]
+default = ["svg"]
+# Icons from SVG files. Without it a build script takes only `.ico` files and builds nothing besides `thiserror`.
+svg = ["dep:imagia"]
 
-# Only for `examples/make_ico.rs`: a build script that uses this crate builds none of it.
-[dev-dependencies]
-zelazo-raster-cpu = { path = "../zelazo-raster-cpu", version = "0.1.0" }
-zelazo-svg = { path = "../zelazo-svg", version = "0.1.0" }
+[dependencies]
+imagia = { version = "0.4.1", default-features = false, features = ["std", "svg", "png"], optional = true }
+thiserror = "2.0.21"

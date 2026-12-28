@@ -28,7 +28,6 @@ import windows_icons as icons
 from live import fail, wait
 
 TITLE = "zelazo editor"
-EDITOR_ICON = Path(__file__).resolve().parent.parent / "examples/editor/assets/icon.ico"
 EDGE_DELTA = 24
 MAX_WORST_DELTA = 72
 MAX_EDGE_SHARE = 1.0
@@ -219,7 +218,7 @@ def check_run(binary: str, work: Path, run: Run) -> None:
     editor = Editor(binary, work / run.name(), run)
     try:
         counters = checks.start(editor)
-        icons.window_shows(editor.window, EDITOR_ICON)
+        icons.window_shows(editor.window, binary)
         checks.idle(editor, counters)
         checks.typing(editor)
         checks.altgr(editor)

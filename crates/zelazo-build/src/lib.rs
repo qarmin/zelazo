@@ -6,24 +6,30 @@
 //! ```no_run
 //! // build.rs
 //! zelazo_build::WindowsResources::from_cargo()
-//!     .icon("assets/icon.ico")
+//!     .icon("assets/icon.svg")
 //!     .embed()
 //!     .expect("the resources of the executable");
 //! ```
 
 mod coff;
 mod ico;
+#[cfg(feature = "svg")]
+mod svg;
 mod version;
 
 use std::path::{Path, PathBuf};
 
-pub use ico::{IcoError, IconPicture, write_ico};
+use coff::{Resource, ResourceType};
+pub use ico::IcoError;
 use version::VersionInfo;
 
 /// The ordinal of the icon group. `zelazo-shell` looks for the same number (`exe_icon.rs`).
 pub const ICON_RESOURCE_ID: u16 = 1;
 
 const OBJECT_FILE: &str = "zelazo_resources.o";
+const MANIFEST: &[u8] = include_bytes!("app.manifest");
+/// `CREATEPROCESS_MANIFEST_RESOURCE_ID`: the manifest of a program, not of a library.
+const MANIFEST_ID: u16 = 1;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BuildError {
@@ -33,6 +39,10 @@ pub enum BuildError {
     Write { path: PathBuf, source: std::io::Error },
     #[error("{}: {source}", path.display())]
     Icon { path: PathBuf, source: IcoError },
+    #[error("{}: {reason}", path.display())]
+    Svg { path: PathBuf, reason: String },
+    #[error("{} is an SVG file: turn on the feature `svg` of zelazo-build or give an .ico file", path.display())]
+    SvgNotBuilt { path: PathBuf },
     #[error("cargo sets no {0}: call this from a build script")]
     NotABuildScript(&'static str),
     #[error("resources for the architecture {0} are not supported")]
@@ -44,6 +54,7 @@ pub enum BuildError {
 pub struct WindowsResources {
     icon: Option<PathBuf>,
     version: VersionInfo,
+    no_manifest: bool,
 }
 
 impl WindowsResources {
@@ -65,10 +76,12 @@ impl WindowsResources {
                 product: name,
                 copyright: String::new(),
             },
+            no_manifest: false,
         }
     }
 
-    /// An `.ico` file with every size it is shown at (`just icon FILE.svg FILE.ico` makes one).
+    /// An SVG file, drawn at every size Windows shows an icon at, or an `.ico` file, taken as it is; which one it is the content
+    /// says, not the name. An SVG needs the feature `svg` (on by default).
     #[must_use]
     pub fn icon(mut self, path: impl Into<PathBuf>) -> Self {
         self.icon = Some(path.into());
@@ -97,6 +110,14 @@ impl WindowsResources {
     #[must_use]
     pub fn copyright(mut self, text: impl Into<String>) -> Self {
         self.version.copyright = text.into();
+        self
+    }
+
+    /// Leaves out the application manifest (`src/app.manifest`: paths over 260 characters, UTF-8 as the code page of C libraries,
+    /// the scale of each monitor, the current look of system dialogs), for an application that links its own.
+    #[must_use]
+    pub fn without_manifest(mut self) -> Self {
+        self.no_manifest = true;
         self
     }
 
@@ -130,6 +151,7 @@ impl WindowsResources {
                 path: path.clone(),
                 source,
             })?;
+            let file = if ico::is_ico(&file) { file } else { drawn(path, &file)? };
             let icon = ico::resources(&file, ICON_RESOURCE_ID).map_err(|source| BuildError::Icon {
                 path: path.clone(),
                 source,
@@ -137,10 +159,43 @@ impl WindowsResources {
             resources.extend(icon);
         }
         resources.push(self.version.resource());
+        if !self.no_manifest {
+            resources.push(Resource {
+                kind: ResourceType::Manifest,
+                id: MANIFEST_ID,
+                data: MANIFEST.to_vec(),
+            });
+        }
         Ok(coff::object(machine, resources))
     }
 }
 
 fn cargo_variable(name: &'static str) -> Result<String, BuildError> {
     std::env::var(name).map_err(|_| BuildError::NotABuildScript(name))
+}
+
+/// The `.ico` file of an SVG.
+#[cfg(feature = "svg")]
+fn drawn(path: &Path, file: &[u8]) -> Result<Vec<u8>, BuildError> {
+    let pictures = svg::pictures(file).map_err(|error| BuildError::Svg {
+        path: path.to_owned(),
+        reason: error.to_string(),
+    })?;
+    ico::write(&pictures).map_err(|source| BuildError::Icon {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+#[cfg(not(feature = "svg"))]
+fn drawn(path: &Path, file: &[u8]) -> Result<Vec<u8>, BuildError> {
+    let path = path.to_owned();
+    Err(if file.trim_ascii_start().starts_with(b"<") {
+        BuildError::SvgNotBuilt { path }
+    } else {
+        BuildError::Icon {
+            path,
+            source: IcoError::NotAnIcon,
+        }
+    })
 }

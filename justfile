@@ -143,11 +143,6 @@ test-mutter:
 test-weston:
     tools/timed.sh test-weston tools/test_window_weston.sh
 
-# the `.ico` of an application from one SVG, every size drawn from the drawing: just icon examples/editor/assets/icon.svg examples/editor/assets/icon.ico
-[group('fix')]
-icon svg ico:
-    cargo run -q -p zelazo-build --example make_ico -- {{svg}} {{ico}}
-
 ## build time budget
 # end-to-end scenarios (tools/e2e/scenarios), each its own application in --stdio mode, N at a time: just e2e -j 8
 [group('test')]
