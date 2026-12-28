@@ -10,8 +10,8 @@ publish = false
 workspace = true
 
 [features]
-default = ["svg"]
-# Icons from SVG files. Without it a build script takes only `.ico` files and builds nothing besides `thiserror`.
+# Icons from SVG files. Off by default, because an SVG renderer takes a build script several times longer to build; without
+# it a build script takes only `.ico` files and builds nothing besides `thiserror`.
 svg = ["dep:imagia"]
 
 [dependencies]

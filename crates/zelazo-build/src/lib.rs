@@ -81,7 +81,7 @@ impl WindowsResources {
     }
 
     /// An SVG file, drawn at every size Windows shows an icon at, or an `.ico` file, taken as it is; which one it is the content
-    /// says, not the name. An SVG needs the feature `svg` (on by default).
+    /// says, not the name. An SVG needs the feature `svg` (off by default).
     #[must_use]
     pub fn icon(mut self, path: impl Into<PathBuf>) -> Self {
         self.icon = Some(path.into());
