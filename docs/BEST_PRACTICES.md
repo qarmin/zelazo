@@ -34,6 +34,7 @@ What `settings` does not show has a second reference: `examples/dashboard` (a mo
 - Keys, ids, names and settings keys are constants, not repeated literals; numbers with a meaning have a named constant. See [section 6](#6-code-style), "Typed, not stringly", and [`DECISIONS.md`](DECISIONS.md).
 - Errors are values shown to the user (a message, a diagnostic), not `unwrap` or a panic; `unwrap` only in tests. See `CliError` in [`cli.rs`](../examples/settings/src/cli.rs) and the failing save in [`tests/settings.rs`](../examples/settings/tests/settings.rs) (`a_failing_save_shows_the_error_and_a_retry_may_succeed`).
 - Every text the user sees goes through the translation layer; no hard-coded UI strings. See [`tr.rs`](../examples/settings/src/tr.rs) and [`locales/`](../examples/settings/locales), where the ids become Rust constants so that a misspelled id does not compile ([`build.rs`](../examples/settings/build.rs)).
+- The first start is in the language of the user: `catalog.set_closest_locale(&zelazo_i18n::system_languages())`, or `closest_language(&system_languages(), &["en", "pl"])` without a `Catalog`. Never read `LANG` and `LC_*` yourself: Windows and macOS do not set them, so the application would start in English on a Polish system. A language chosen in the settings goes before it, and pictures and tests name theirs.
 
 ### Addressability and debugging
 

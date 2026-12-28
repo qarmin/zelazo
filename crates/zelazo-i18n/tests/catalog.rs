@@ -59,3 +59,12 @@ fn the_pseudo_locale_shows_the_fallback_longer_and_marked() {
     assert!(catalog.locales().contains(&PSEUDO.to_owned()));
     assert!(Catalog::new("pl", "broken = {").is_err());
 }
+
+#[test]
+fn a_catalog_starts_in_the_language_of_the_user_or_in_its_fallback() {
+    let mut catalog = catalog();
+    assert_eq!(catalog.set_closest_locale(&["de-DE", "en-US", "pl-PL"]), "en");
+    assert_eq!(catalog.text("title"), "Settings");
+    assert_eq!(catalog.set_closest_locale(&["ja-JP"]), "pl");
+    assert_eq!(catalog.set_closest_locale(&[] as &[&str]), "pl");
+}

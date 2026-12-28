@@ -5,7 +5,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use zelazo_i18n::{Arg, Catalog, PSEUDO};
+use zelazo_i18n::{Arg, Catalog, PSEUDO, closest_language, system_languages};
 
 /// Constants for every message id, generated from `locales/pl.ftl` by `build.rs`.
 pub mod ids {
@@ -15,7 +15,8 @@ pub mod ids {
 pub const LOCALES: [&str; 3] = ["pl", "en", PSEUDO];
 
 /// The locale a new `Settings` starts in: `--locale` sets it once at start, before any application exists.
-static DEFAULT: AtomicUsize = AtomicUsize::new(0);
+static DEFAULT: AtomicUsize = AtomicUsize::new(NOT_CHOSEN);
+const NOT_CHOSEN: usize = usize::MAX;
 
 /// Returns false for a locale the example has no translations for.
 pub fn set_default_locale(tag: &str) -> bool {
@@ -24,6 +25,16 @@ pub fn set_default_locale(tag: &str) -> bool {
         DEFAULT.store(index, Ordering::Relaxed);
     }
     found.is_some()
+}
+
+/// Starts in the language of the system, unless `--locale` chose one. Only the window asks for it: pictures and tests
+/// must not depend on the machine.
+pub fn follow_system() {
+    if DEFAULT.load(Ordering::Relaxed) == NOT_CHOSEN
+        && let Some(tag) = closest_language(&system_languages(), &["pl", "en"])
+    {
+        set_default_locale(tag);
+    }
 }
 
 pub fn default_locale() -> &'static str {

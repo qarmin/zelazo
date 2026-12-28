@@ -11,5 +11,6 @@ workspace = true
 [dependencies]
 fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"
+sys-locale = "0.3.2"
 thiserror = "2.0.21"
-unic-langid = "0.9.6"
+unic-langid = { version = "0.9.6", features = ["likelysubtags"] }
