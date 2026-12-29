@@ -111,7 +111,7 @@ impl EguiRs {
             gap: cx.space(Space::Sm),
             padding: Edges::all(cx.space(Space::Md)),
             size: Size {
-                width: Dimension::Px(SIDE_WIDTH),
+                width: Dimension::Px(cx.beside_text(SIDE_WIDTH)),
                 height: Dimension::Percent(100.0),
             },
             shrink: 0.0,

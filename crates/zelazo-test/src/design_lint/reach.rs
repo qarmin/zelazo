@@ -2,7 +2,7 @@
 //! that scrolls shows every part of it in turn.
 
 use zelazo_ir::{EventKind, Layer, Node, NodeKey, Overflow, Position, Role};
-use zelazo_layout::{Axis, Layout, Rect};
+use zelazo_layout::{Axis, Layout, NodeLayout, Rect};
 
 /// Less than this is lost to rounding and anti-aliasing.
 pub(super) const SLACK: f32 = 1.0;
@@ -162,6 +162,16 @@ impl<'a> Survey<'a> {
             .any(|at| self.nodes.get(at).is_some_and(|node| node.state.disabled))
     }
 
+    /// The rows of the table whose header is at `index`, when they scroll across: the header goes with them.
+    fn rows_beside(&self, index: usize, axis: Axis) -> Option<&NodeLayout> {
+        let table = self.nodes.get(self.parent(index)?)?;
+        if axis != Axis::Horizontal || table.role != Role::Table {
+            return None;
+        }
+        let mut parts = table.children.iter().filter_map(|part| self.layout.get(&part.key));
+        parts.find(|part| part.scroll_range().width > SLACK)
+    }
+
     /// What of `rect`, drawn by the node at `index`, nobody can bring into sight.
     pub(super) fn lost(&self, index: usize, rect: Rect) -> Lost {
         let across = self.cut(index, rect, Axis::Horizontal);
@@ -220,19 +230,20 @@ impl<'a> Survey<'a> {
                 Axis::Vertical => holder.layout.overflow_y,
             };
             let (from, room) = (start_of(placed.rect, axis), length_of(placed.rect, axis));
-            let scrolls = match overflow {
-                Overflow::Scroll | Overflow::ScrollHidden => true,
+            let scrolled_by = match overflow {
+                Overflow::Scroll | Overflow::ScrollHidden => Some(placed),
                 Overflow::Clip => {
                     folded |= room <= FOLDED;
-                    MOVES_CONTENT.iter().any(|kind| holder.listens.contains(*kind))
+                    let moves = MOVES_CONTENT.iter().any(|kind| holder.listens.contains(*kind));
+                    moves.then_some(placed).or_else(|| self.rows_beside(parent, axis))
                 }
                 _ => continue,
             };
-            if scrolls {
+            if let Some(scrolled) = scrolled_by {
                 // What lies before the first place it scrolls to never shows.
                 let offset = match axis {
-                    Axis::Horizontal => placed.scroll.width,
-                    Axis::Vertical => placed.scroll.height,
+                    Axis::Horizontal => scrolled.scroll.width,
+                    Axis::Vertical => scrolled.scroll.height,
                 };
                 let first = (f64::from(from) - offset) as f32;
                 clip(&mut seen, (first, f32::INFINITY), Some(parent));

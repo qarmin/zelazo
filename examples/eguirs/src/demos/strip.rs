@@ -2,6 +2,8 @@ use zelazo_app::Element;
 use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Size, Style, tokens::color};
 use zelazo_widgets::label;
 
+/// Readable on the bright status colors of both themes.
+const INK: &str = "#101010";
 const HEIGHT: f32 = 300.0;
 const TOP: f32 = 50.0;
 const GOLD_SIZE: (f32, f32) = (120.0, 60.0);
@@ -12,7 +14,7 @@ fn cell<Msg: 'static>(key: &str, fill: &str, text: &str, layout: LayoutStyle) ->
         .layout(layout)
         .style(Style {
             fill: Some(fill.to_owned().into()),
-            foreground: Some(color::ON_SURFACE.into()),
+            foreground: Some(INK.into()),
             ..Style::default()
         })
         .child(label(&format!("{key}-text"), text.to_owned()))

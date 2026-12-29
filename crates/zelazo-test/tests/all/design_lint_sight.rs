@@ -341,6 +341,27 @@ fn a_page_under_an_opaque_sheet_is_work_for_nothing_and_under_a_dimmed_backdrop_
     assert_eq!(faults(move || covered("#10305080")), []);
 }
 
+#[test]
+fn a_page_whose_key_begins_the_key_of_the_sheet_is_not_taken_for_what_holds_it() {
+    let view = || {
+        let button = |n: usize| button(format!("button-{n}"), placed(10.0, n as f32 * 12.0, px(80.0, 10.0)));
+        let page = Element::container("page").with_children((0..10).map(button));
+        let sheet = Element::container("page-sheet")
+            .layer(Layer::Modal)
+            .style(Style {
+                fill: Some("#103050".into()),
+                ..Style::default()
+            })
+            .layout(placed(0.0, 0.0, px(300.0, 200.0)));
+        Element::container("root").with_children([page, sheet])
+    };
+    let found = faults(view);
+    assert!(
+        matches!(found.as_slice(), [DesignLint::HiddenWork { first, .. }] if first == "page"),
+        "{found:?}"
+    );
+}
+
 fn rows(count: usize) -> impl Iterator<Item = Element<()>> {
     (0..count).map(|row| button(format!("row-{row}"), px(80.0, 30.0)))
 }

@@ -189,6 +189,7 @@ impl<A: App> Runtime<A> {
         let theme = self.run_task(task);
         let us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         self.update_costs.add(us, &name, &source);
+        self.renames.note(&source, &name);
         if !self.kept_view || theme.is_some() {
             let update = self.updates;
             self.recent.push(RecentMessage { update, name, source });

@@ -195,6 +195,10 @@ impl State {
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Px(MENU_AREA.0),
+                    height: Dimension::Auto,
+                },
+                min_size: Size {
+                    width: Dimension::Auto,
                     height: Dimension::Px(MENU_AREA.1),
                 },
                 padding: Edges::all(cx.space(Space::Md)),

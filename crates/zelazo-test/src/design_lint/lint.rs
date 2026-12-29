@@ -3,7 +3,8 @@
 use std::fmt;
 
 use serde::Serialize;
-use zelazo_ir::{numberless, write_more};
+use zelazo_app::RenamedNode;
+use zelazo_ir::{EventKind, numberless, write_more};
 use zelazo_theme::Color;
 
 const MIB: f64 = 1024.0 * 1024.0;
@@ -39,6 +40,8 @@ pub enum DesignLint {
         ground: Color,
         ratio: f64,
         needed: f64,
+        /// The node whose `opacity` makes the text faint, when it could be read without it.
+        faded_by: Option<String>,
     },
     /// A picture of at least twice as many pixels in both directions as it is drawn with, in physical pixels: every
     /// one is decoded and kept in memory. Decode it smaller, or store a smaller file.
@@ -144,12 +147,38 @@ pub enum DesignLint {
     },
     /// A box that scrolls inside another that scrolls the same way: the wheel moves now one, now the other.
     NestedScroll { key: String, inside: String },
+    /// A node that comes back under another key when it is used, or again and again by itself: to the framework it is
+    /// a new one each time.
+    ChangingKey {
+        /// The key it has now.
+        key: String,
+        was: String,
+        times: u32,
+        message: String,
+        /// The event of the node itself that did it; `None` when the application did it by itself.
+        used: Option<EventKind>,
+        /// It or something in it can have the focus.
+        focusable: bool,
+    },
     /// Children built, laid out and kept though nearly all of them are out of sight.
     UnseenChildren {
         key: String,
         children: usize,
         in_sight: usize,
     },
+}
+
+impl From<RenamedNode> for DesignLint {
+    fn from(node: RenamedNode) -> Self {
+        Self::ChangingKey {
+            key: node.now.to_string(),
+            was: node.was.to_string(),
+            times: node.times,
+            message: node.message,
+            used: node.used,
+            focusable: node.focusable,
+        }
+    }
 }
 
 pub(super) type Shape = (std::mem::Discriminant<DesignLint>, String);
@@ -189,7 +218,16 @@ impl DesignLint {
             | Self::SqueezedScroll { key, .. }
             | Self::CutBox { key, .. }
             | Self::NestedScroll { key, .. }
+            | Self::ChangingKey { key, .. }
             | Self::UnseenChildren { key, .. } => key,
+        }
+    }
+
+    /// The other node a text is drawn over.
+    pub(super) fn under(&self) -> Option<&str> {
+        match self {
+            Self::OverlappingText { under, .. } => Some(under),
+            _ => None,
         }
     }
 
@@ -200,7 +238,15 @@ impl DesignLint {
             Self::CutText {
                 across, in_table: true, ..
             } if *across > 0.0 => LintLevel::Advice,
-            Self::NestedScroll { .. } => LintLevel::Advice,
+            // Faded on purpose, to say that it is not in use.
+            Self::LowContrast { faded_by: Some(_), .. }
+            // Nothing of the user's is lost with it, only transitions and work.
+            | Self::ChangingKey {
+                used: None,
+                focusable: false,
+                ..
+            }
+            | Self::NestedScroll { .. } => LintLevel::Advice,
             _ => LintLevel::Fault,
         }
     }
@@ -225,6 +271,7 @@ impl DesignLint {
             Self::SqueezedScroll { .. } => "squeezed scroll",
             Self::CutBox { .. } => "cut box",
             Self::NestedScroll { .. } => "nested scroll",
+            Self::ChangingKey { .. } => "changing key",
             Self::UnseenChildren { .. } => "unseen children",
         }
     }
@@ -267,6 +314,9 @@ impl DesignLint {
                 "let it shrink (`min_size` of 0) and scroll, or give what is in it less than a fixed size"
             }
             Self::NestedScroll { .. } => "let only one of them scroll that way",
+            Self::ChangingKey { .. } => {
+                "make the key of what the node is (a name, an id, its place), not of what it shows or of a counter"
+            }
             Self::UnseenChildren { .. } => "build only the rows in sight (`virtual_list`, `virtual_grid`, `Table`)",
         }
     }
@@ -285,10 +335,17 @@ impl fmt::Display for DesignLint {
                 ground,
                 ratio,
                 needed,
-            } => write!(
-                out,
-                "the text of {key} is {ink} on {ground}: a contrast of {ratio:.2}, needed {needed}"
-            ),
+                faded_by,
+            } => {
+                write!(
+                    out,
+                    "the text of {key} is {ink} on {ground}: a contrast of {ratio:.2}, needed {needed}"
+                )?;
+                match faded_by {
+                    Some(faded) => write!(out, ", because of the opacity of {faded}"),
+                    None => Ok(()),
+                }
+            }
             Self::OversizedPicture {
                 key,
                 source,
@@ -435,6 +492,29 @@ impl fmt::Display for DesignLint {
             ),
             Self::NestedScroll { key, inside } => {
                 write!(out, "{key} scrolls inside {inside}, which scrolls the same way")
+            }
+            Self::ChangingKey {
+                key,
+                was,
+                times,
+                message,
+                used,
+                focusable,
+            } => {
+                match used {
+                    Some(event) => write!(out, "{was} came back as {key} when it was used ({event:?}")?,
+                    None => write!(
+                        out,
+                        "{was} came back as {key} without the user doing anything, {times} times so far ("
+                    )?,
+                }
+                let joined = if used.is_some() { ", " } else { "" };
+                write!(out, "{joined}message {message})")?;
+                if *focusable {
+                    write!(out, ": it loses the focus, the caret and a drag each time")
+                } else {
+                    write!(out, ": it is a new node each time, so no transition of it runs")
+                }
             }
             Self::UnseenChildren {
                 key,

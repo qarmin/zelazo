@@ -4,7 +4,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use zelazo_app::{RecentMessage, Source};
+use zelazo_app::{RecentMessage, RenamedNode, Source};
 use zelazo_ir::NodeKey;
 
 use crate::{harness::HarnessCore, tree::DamageKind};
@@ -191,6 +191,11 @@ impl Causes {
 }
 
 impl HarnessCore {
+    /// The nodes that lost what the framework keeps for them because their keys changed (`DesignLint::ChangingKey`).
+    pub fn renamed_nodes(&self) -> Vec<RenamedNode> {
+        self.runtime.renamed_nodes()
+    }
+
     /// Why the last frame was drawn.
     pub fn frame_causes(&self) -> &FrameCauses {
         &self.causes.last

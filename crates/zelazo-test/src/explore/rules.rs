@@ -84,7 +84,9 @@ impl Problem {
                 let words = self.detail.split(MORE_LIKE_IT).next().unwrap_or_default();
                 // The words name the first of the rows, which is another one in the next step.
                 let words = key.map_or_else(|| words.to_owned(), |key| words.replace(key, ""));
-                (self.rule, key.map(numberless), numberless(&words))
+                // So are the colors a text has now, on a slider that fades it.
+                let words: Vec<&str> = words.split(' ').filter(|word| !word.starts_with('#')).collect();
+                (self.rule, key.map(numberless), numberless(&words.join(" ")))
             }
             _ => (self.rule, key.map(str::to_owned), self.detail.clone()),
         }

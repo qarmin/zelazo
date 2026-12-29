@@ -1,8 +1,8 @@
 //! How far the color of a text is from the one around its letters, measured in the frame.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, iter::successors};
 
-use zelazo_ir::Token;
+use zelazo_ir::{Node, Token};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::Frame;
 use zelazo_theme::Color;
@@ -31,17 +31,31 @@ impl HarnessCore {
             .filter_map(|(node, _)| Some((node, ink(node)?, self.needed(node, least))))
             .collect();
         let frame = self.frame()?;
-        let found = shown.into_iter().filter_map(|(node, ink, needed)| {
-            let ground = ground(frame, seen_part(node)?, scale)?;
-            let ink = over(ink, ground);
-            let ratio = ink.contrast(ground);
-            (ratio < needed).then(|| DesignLint::LowContrast {
+        let mut found = Vec::new();
+        for (node, ink, needed) in shown {
+            let Some(ground) = seen_part(node).and_then(|seen| ground(frame, seen, scale)) else {
+                continue;
+            };
+            let seen = over(ink, ground);
+            let ratio = seen.contrast(ground);
+            if ratio < needed {
+                found.push((node, ink, seen, ground, ratio, needed));
+            }
+        }
+        let root = self.runtime.node();
+        let found = found.into_iter().map(|(node, ink, seen, ground, ratio, needed)| {
+            let faded_by = faded_by(root, &node.idx).filter(|&(depth, _)| {
+                let ground = fill_within(&tree, node, depth).unwrap_or(ground);
+                solid(ink).contrast(ground) >= needed
+            });
+            DesignLint::LowContrast {
                 key: node.key.to_string(),
-                ink,
+                ink: seen,
                 ground,
                 ratio,
                 needed,
-            })
+                faded_by: faded_by.map(|(_, key)| key),
+            }
         });
         Ok(found.collect())
     }
@@ -66,6 +80,28 @@ fn disabled_nodes(tree: &TreeDump) -> Vec<bool> {
         disabled.push(node.state.disabled || above.unwrap_or_default());
     }
     disabled
+}
+
+/// The node at `idx` or the nearest above it that is drawn faint, and how deep it is.
+fn faded_by(root: &Node, idx: &[u32]) -> Option<(usize, String)> {
+    let mut around = (0..=idx.len())
+        .rev()
+        .filter_map(|depth| Some((depth, root.at_idx(idx.get(..depth)?)?)));
+    let (depth, faint) = around.find(|(_, node)| node.style.effects.opacity.is_some_and(|percent| percent < 100))?;
+    Some((depth, faint.key.to_string()))
+}
+
+/// The nearest fill under `node`, no higher than `depth`, as it would be without an opacity: it fades with the text.
+fn fill_within(tree: &TreeDump, node: &TreeNode, depth: usize) -> Option<Color> {
+    let around = successors(Some(node), |node| tree.nodes.get(node.parent?));
+    let mut fills = around
+        .take_while(|node| node.idx.len() >= depth)
+        .filter_map(|node| Color::parse(node.paint.as_ref()?.fill.as_ref()?).ok());
+    fills.find(|fill| fill.a > 0).map(solid)
+}
+
+const fn solid(color: Color) -> Color {
+    Color { a: u8::MAX, ..color }
 }
 
 fn ink(node: &TreeNode) -> Option<Color> {

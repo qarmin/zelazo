@@ -20,7 +20,7 @@ pub use self::{
     fit::{FitCase, Unfit},
     lint::{DesignLint, LintGroup, LintLevel},
 };
-use crate::{HarnessError, TreeNode, harness::HarnessCore, tree::WindowInfo};
+use crate::{HarnessError, TreeDump, TreeNode, harness::HarnessCore, tree::WindowInfo};
 
 /// A touch target smaller than this in either direction is hard to hit (Material asks 48 dp, Apple 44 pt).
 pub const MIN_TOUCH_TARGET: f32 = 44.0;
@@ -153,7 +153,7 @@ impl HarnessCore {
                 .nodes
                 .iter()
                 .filter(|node| node.z < cover.z && node.visible && node.on_screen)
-                .filter(|node| !cover.path.starts_with(&node.path) && !node.path.starts_with(&cover.path))
+                .filter(|node| !cover.idx.starts_with(&node.idx) && !node.idx.starts_with(&cover.idx))
                 .filter(|node| inside(node, cover))
                 .collect();
             if below.len() >= rules.min_hidden {
@@ -183,8 +183,30 @@ impl HarnessCore {
         }
         found.extend(self.oversized_pictures(rules.max_picture_waste)?);
         found.extend(self.out_of_sight());
+        self.leave_out_moving(&tree, &mut found);
+        let mut renamed = self.renamed_nodes();
+        renamed.retain(|renamed| tree.nodes.iter().any(|node| node.key == renamed.now));
+        found.extend(renamed.into_iter().map(DesignLint::from));
         found.retain(|lint| rules.advice || lint.level() == LintLevel::Fault);
         Ok(found)
+    }
+
+    /// Leaves out what is told of nodes on their way to another color or place, which is gone when they arrive: the
+    /// frame that ends a motion is looked at like any other.
+    fn leave_out_moving(&self, tree: &TreeDump, found: &mut Vec<DesignLint>) {
+        let moving = (self.rendered.as_ref()).map_or_else(Vec::new, |rendered| self.animation.0.moving(&rendered.list));
+        if moving.is_empty() || self.next_animation_ms().is_none() {
+            return;
+        }
+        let places: Vec<&[u32]> = (tree.nodes.iter())
+            .filter(|node| moving.contains(&node.key))
+            .map(|node| node.idx.as_slice())
+            .collect();
+        let moves = |key: &str| {
+            let node = tree.nodes.iter().find(|node| node.key.as_str() == key);
+            node.is_some_and(|node| places.iter().any(|place| node.idx.starts_with(place)))
+        };
+        found.retain(|lint| !moves(lint.key()) && !lint.under().is_some_and(moves));
     }
 
     /// What the layout and the text of the finished frame tell.

@@ -54,15 +54,22 @@ impl State {
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let glyphs = self.glyphs();
-        let list = virtual_grid(cx, "fb-list", "Characters", glyphs.len(), CELL_WIDTH, CELL_HEIGHT)
-            .fixed_width()
-            .height(LIST_HEIGHT)
-            .build(|index| {
-                let chr = glyphs.get(index).copied().unwrap_or(' ');
-                button(cx, format!("fb-{:x}", u32::from(chr)), chr.to_string())
-                    .ghost()
-                    .on_press(Msg::Copy(chr))
-            });
+        let list = virtual_grid(
+            cx,
+            "fb-list",
+            "Characters",
+            glyphs.len(),
+            CELL_WIDTH,
+            cx.line_box(CELL_HEIGHT),
+        )
+        .fixed_width()
+        .height(LIST_HEIGHT)
+        .build(|index| {
+            let chr = glyphs.get(index).copied().unwrap_or(' ');
+            button(cx, format!("fb-{:x}", u32::from(chr)), chr.to_string())
+                .ghost()
+                .on_press(Msg::Copy(chr))
+        });
         let status = self.copied.map_or_else(
             || format!("{} characters; click one to copy it", glyphs.len()),
             |chr| format!("{} characters; copied {chr} (U+{:04X})", glyphs.len(), u32::from(chr)),

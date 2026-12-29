@@ -11,7 +11,6 @@ mod shrink;
 mod stuck;
 mod suspect;
 mod tour;
-mod unstable;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -27,13 +26,13 @@ pub use report::{Evidence, ExploreReport, Step};
 pub use rules::{Problem, Rule};
 pub use shrink::{Shrunk, shrink, shrink_checked};
 use stuck::StuckValues;
-use unstable::UnstableKeys;
 use web_time::Instant;
 use zelazo_app::App;
 use zelazo_ir::{Code, NodeKey};
 
 use crate::{
-    HarnessError, design_lint::LintGroup, harness::Harness, random::Random, selector::Selector, tree::TreeDump,
+    DesignLint, DesignRules, HarnessError, LintGroup, LintLevel, harness::Harness, random::Random, selector::Selector,
+    tree::TreeDump,
 };
 
 impl<A: App> Harness<A> {
@@ -105,7 +104,7 @@ impl<A: App> Harness<A> {
         let mut screens = HashSet::new();
         let mut presses: HashMap<NodeKey, Presses> = HashMap::new();
         let mut stuck = StuckValues::default();
-        let mut unstable = UnstableKeys::default();
+        let mut renamed = HashSet::new();
         let mut tree = self.tree()?;
         let mut found = self.judge(None, &tree, &mut check)?;
         found.extend(refusal(plan, &tree));
@@ -126,6 +125,10 @@ impl<A: App> Harness<A> {
                 run.report.hits.entry(key.clone()).or_insert(0);
             }
             let new_screen = screens.insert(choose::screen_of(&choices));
+            if new_screen {
+                let unfit = self.fit_problems(step.checked_sub(1), plan)?;
+                run.add(unfit, || Ok(Evidence::default()))?;
+            }
             let round = tour::tour_length(&tree);
             let action = match given.and_then(|steps| steps.get(step)) {
                 Some(action) => action.clone(),
@@ -178,9 +181,7 @@ impl<A: App> Harness<A> {
                 let detail = "Tab, Shift+Tab and Escape with Tab all left the focus where it was".to_owned();
                 Problem::new(Some(step), Rule::KeyboardTrap, Some(key), detail)
             }));
-            if let Some(key) = action.node().filter(|_| taken) {
-                found.extend(unstable.note(step, key, (&tree, &after)));
-            }
+            found.extend(self.changing_key_problems(step, &mut renamed));
             found.extend(self.design_problems(Some(step), plan)?);
             run.report.steps.push(Step {
                 action,
@@ -269,7 +270,10 @@ impl<A: App> Harness<A> {
         let Some(rules) = &plan.design else {
             return Ok(Vec::new());
         };
-        let groups = LintGroup::of(self.design_lints(rules)?);
+        let mut lints = self.design_lints(rules)?;
+        // Told of with or without rules (`changing_key_problems`).
+        lints.retain(|lint| !matches!(lint, DesignLint::ChangingKey { .. }));
+        let groups = LintGroup::of(lints);
         Ok(groups
             .iter()
             .map(|group| {
@@ -277,6 +281,41 @@ impl<A: App> Harness<A> {
                 Problem::new(step, Rule::Design, node, group.to_string())
             })
             .collect())
+    }
+
+    /// What fits the screen the step before led to only at its size and in its language.
+    fn fit_problems(&mut self, step: Option<usize>, plan: &Explore) -> Result<Vec<Problem>, HarnessError> {
+        if !plan.fit {
+            return Ok(Vec::new());
+        }
+        let rules = plan.design.unwrap_or(DesignRules::desktop());
+        let unfit = self.unfit(&rules)?;
+        Ok(unfit
+            .iter()
+            .map(|found| {
+                let node = Some(NodeKey::new(found.group.lint.key()));
+                Problem::new(step, Rule::Design, node, found.to_string())
+            })
+            .collect())
+    }
+
+    /// Each place of the view once: the key of what is there is another one every time.
+    fn changing_key_problems(&self, step: usize, told: &mut HashSet<(NodeKey, usize)>) -> Vec<Problem> {
+        let mut faults = Vec::new();
+        for node in self.renamed_nodes() {
+            let place = (node.within.clone(), node.index);
+            let lint = DesignLint::from(node);
+            if lint.level() == LintLevel::Fault && told.insert(place) {
+                faults.push(lint);
+            }
+        }
+        LintGroup::of(faults)
+            .iter()
+            .map(|group| {
+                let node = Some(NodeKey::new(group.lint.key()));
+                Problem::new(Some(step), Rule::UnstableKey, node, group.to_string())
+            })
+            .collect()
     }
 
     fn judge(

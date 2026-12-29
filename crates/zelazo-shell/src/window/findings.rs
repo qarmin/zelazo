@@ -3,8 +3,9 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use zelazo_app::App;
-use zelazo_ir::{Code, Diagnostic, DiagnosticGroup, DiagnosticShape, Severity};
+use zelazo_app::{App, RenamedNode};
+use zelazo_ir::{Code, Diagnostic, DiagnosticGroup, DiagnosticShape, NodeKey, Severity};
+use zelazo_test::{DesignLint, LintLevel};
 
 use crate::{options::WindowOptions, session::Session};
 
@@ -20,12 +21,32 @@ pub(super) fn checks_memory(options: &WindowOptions) -> bool {
 pub(super) struct Findings {
     told: HashSet<DiagnosticShape>,
     lines: BTreeMap<Code, usize>,
+    /// The places in the view whose nodes keep changing their keys: the node around and which of its children.
+    renamed: HashSet<(NodeKey, usize)>,
 }
 
 impl Findings {
     /// The lines for the log about the frame just built; none for most frames, at the cost of a look at an empty list.
     pub(super) fn of_frame<A: App>(&mut self, session: &Session<A>) -> Vec<String> {
-        self.new_among(session.harness().known_diagnostics())
+        let mut lines = self.new_among(session.harness().known_diagnostics());
+        lines.extend(self.new_renamed(session.harness().renamed_nodes()));
+        lines
+    }
+
+    fn new_renamed(&mut self, renamed: Vec<RenamedNode>) -> Vec<String> {
+        let mut lines = Vec::new();
+        for node in renamed {
+            let place = (node.within.clone(), node.index);
+            if self.renamed.len() >= TOLD_OF_A_CODE || self.renamed.contains(&place) {
+                continue;
+            }
+            let lint = DesignLint::from(node);
+            if lint.level() == LintLevel::Fault {
+                self.renamed.insert(place);
+                lines.push(format!("{lint}; {}", lint.hint()));
+            }
+        }
+        lines
     }
 
     fn new_among<'a>(&mut self, found: impl Iterator<Item = &'a Diagnostic>) -> Vec<String> {
@@ -74,7 +95,7 @@ pub(super) fn warn(line: &str) {
 
 #[cfg(test)]
 mod tests {
-    use zelazo_ir::{NodeKey, NodePath};
+    use zelazo_ir::{EventKind, NodePath};
 
     use super::*;
 
@@ -97,6 +118,23 @@ mod tests {
         assert!(told(&mut findings, &rows).is_empty());
         assert!(told(&mut findings, &[dead_handler("row-77")]).is_empty(), "scrolled to");
         assert_eq!(told(&mut findings, &[dead_handler("title")]).len(), 1);
+    }
+
+    #[test]
+    fn a_control_that_changes_its_key_with_every_letter_is_told_of_once() {
+        let mut findings = Findings::default();
+        let typed = |letters: usize| RenamedNode {
+            within: NodeKey::new("form"),
+            index: 0,
+            was: NodeKey::new(format!("name-{letters}")),
+            now: NodeKey::new(format!("name-{}", letters + 1)),
+            times: 1,
+            message: "Typed".to_owned(),
+            used: Some(EventKind::Text),
+            focusable: true,
+        };
+        assert_eq!(findings.new_renamed(vec![typed(0)]).len(), 1);
+        assert!(findings.new_renamed(vec![typed(1)]).is_empty());
     }
 
     #[test]

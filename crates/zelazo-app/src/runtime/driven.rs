@@ -101,6 +101,7 @@ pub trait Driven {
     fn hold_timers_of(&mut self, id: WindowId, hold: bool);
     fn updates(&self) -> u64;
     fn messages_after(&self, update: u64) -> Vec<RecentMessage>;
+    fn renamed_nodes(&self) -> Vec<crate::RenamedNode>;
     /// `Runtime::dispatch`, the message erased.
     fn dispatch_any(&mut self, key: &NodeKey, data: &EventData) -> Result<AnyMsg, DispatchError>;
     /// `Runtime::send` of a message that holds the application's `App::Msg`; any other is dropped.
@@ -417,6 +418,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn messages_after(&self, update: u64) -> Vec<RecentMessage> {
         Self::messages_after(self, update)
+    }
+
+    fn renamed_nodes(&self) -> Vec<crate::RenamedNode> {
+        Self::renamed_nodes(self)
     }
 
     fn dispatch_any(&mut self, key: &NodeKey, data: &EventData) -> Result<AnyMsg, DispatchError> {

@@ -252,3 +252,13 @@ fn letters_go_to_the_row_whose_label_starts_with_them() {
         "a chord is no letter"
     );
 }
+
+#[test]
+fn a_name_longer_than_its_row_ends_in_an_ellipsis() {
+    let mut h = Harness::new(Browser::new()).size(70, 240);
+    let row = h.rect("files-row-0").unwrap();
+    let label = h.rect("files-row-0-label").unwrap();
+    assert!(label.right() <= row.right(), "{label:?} in {row:?}");
+    let lints = h.design_lints(&zelazo_test::DesignRules::desktop()).unwrap();
+    assert_eq!(lints, [], "a letter cut in two says nothing of the rest");
+}

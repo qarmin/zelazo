@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Overflow, Role, Size};
-use zelazo_test::{DesignRules, FitCase, Harness, TreeDump, Unfit};
+use zelazo_test::{DesignRules, Explore, FitCase, Harness, Rule, TreeDump, Unfit};
 use zelazo_widgets::{column, label, row};
 
 struct Page {
@@ -128,4 +128,24 @@ fn the_screen_is_put_back_as_it_was() {
     assert_eq!(h.slow_frames().frames, frames, "frames nobody saw are not counted");
     assert!(tree_of(&mut h) == tree, "the tree is the same");
     assert!(h.png().unwrap() == png, "the picture is the same");
+}
+
+#[test]
+fn the_explorer_tries_the_other_sizes_on_every_new_screen_when_asked() {
+    let explored = |plan: Explore| {
+        let mut h = Harness::new(Page { boxed: true }).size(400, 300);
+        let before = h.tree().expect("drawn");
+        let report = h
+            .explore(&plan.steps(6).blind_percent(0).keep_going())
+            .expect("explored");
+        assert_eq!(h.tree().expect("drawn").window, before.window);
+        let cases = report.warnings().filter(|warning| warning.rule == Rule::Design);
+        cases.map(|warning| warning.detail.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(explored(Explore::new(1)), [""; 0]);
+    let found = explored(Explore::new(1).fit());
+    assert!(
+        found.iter().any(|found| found.starts_with("with a text scale of")),
+        "{found:?}"
+    );
 }

@@ -36,6 +36,9 @@ pub struct Explore {
     /// Look at the design of every screen the run comes to, with a control under the pointer, pressed or open as the
     /// steps leave it; what it finds are warnings. Motion is reduced meanwhile: a text fading in has no color yet.
     pub design: Option<DesignRules>,
+    /// Look at every new screen also with larger text, in a smaller window and with longer texts, by the rules of
+    /// `design` or those of a desktop: a dialog that only fits as its author saw it.
+    pub fit: bool,
 }
 
 impl Explore {
@@ -54,6 +57,7 @@ impl Explore {
             step_ms: 0,
             max_seconds: None,
             design: None,
+            fit: false,
         }
     }
 
@@ -139,6 +143,13 @@ impl Explore {
     #[must_use]
     pub fn design(mut self, rules: impl Into<DesignRules>) -> Self {
         self.design = Some(rules.into());
+        self
+    }
+
+    /// See [`Explore::fit`]; about six more layouts for a screen with controls no screen before had.
+    #[must_use]
+    pub fn fit(mut self) -> Self {
+        self.fit = true;
         self
     }
 

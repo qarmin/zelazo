@@ -324,13 +324,8 @@ impl<'a> TreeView<'a> {
             (false, _) => blank(mark_key.as_str(), MARK),
         });
         children.extend(icon(index, row));
-        // One line, cut by the row: a long name wrapping would spill out of the row's fixed height.
-        children.push(
-            Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).layout(LayoutStyle {
-                shrink: 0.0,
-                ..LayoutStyle::default()
-            }),
-        );
+        // One line: a long name wrapping would spill out of the row's fixed height.
+        children.push(Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).ellipsis());
         let (left, right) = sides(self.cx, self.mark_at(row.depth), 0.0);
         let element = Element::new(key, Role::TreeItem)
             .named(row.label.clone())

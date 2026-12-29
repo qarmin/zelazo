@@ -388,6 +388,14 @@ impl ViewCx {
         FocusPlace::of_gone(key, &store.last.as_ref()?.node, new)
     }
 
+    /// Shows `look` the view that was handed over, without the subtrees the new one took out of it. Before `finish_view`.
+    pub(crate) fn with_last(&self, look: impl FnOnce(&Node)) {
+        let store = self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(last) = &store.last {
+            look(&last.node);
+        }
+    }
+
     /// Ends what `begin_view` began; how `built` differs from the view that was handed over.
     pub(crate) fn finish_view<Msg>(&self, built: &mut Built<Msg>) -> TreeChanges {
         self.memo

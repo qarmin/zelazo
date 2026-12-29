@@ -289,6 +289,7 @@ impl<A: App> Runtime<A> {
             self.build_views();
             self.build_other_windows();
         }
+        self.renames.looked();
         drop(building);
         let spent = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         self.view_us = self.view_us.saturating_add(spent);
@@ -316,6 +317,9 @@ impl<A: App> Runtime<A> {
                 && let Some(place) = self.cx.place_of_gone(place.key(), &built.node)
             {
                 self.ui.lost_focus = Some(place);
+            }
+            if self.renames.wants_a_look() {
+                self.cx.with_last(|last| self.renames.look(last, &built.node));
             }
             let changes = self.cx.finish_view(&mut built);
             self.overrides.apply(&mut built.node, &mut built.diagnostics);

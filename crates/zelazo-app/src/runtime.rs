@@ -152,6 +152,7 @@ pub struct Runtime<A: App> {
     /// Microseconds spent building views since the runtime was made.
     view_us: u64,
     view_builds: crate::view_builds::ViewBuilds,
+    renames: crate::renamed::Renames,
     update_costs: crate::update_costs::UpdateCosts,
     /// Where threads of the application's own send messages (see [`Inbox`]).
     inbox: Inbox<A::Msg>,
@@ -216,6 +217,7 @@ impl<A: App> Runtime<A> {
             changes: TreeChanges::All,
             view_us: 0,
             view_builds: crate::view_builds::ViewBuilds::default(),
+            renames: crate::renamed::Renames::default(),
             update_costs: crate::update_costs::UpdateCosts::default(),
             inbox: Inbox::new(),
             typed: VecDeque::new(),
@@ -436,6 +438,11 @@ impl<A: App> Runtime<A> {
     /// dozen are remembered.
     pub fn messages_after(&self, update: u64) -> Vec<crate::RecentMessage> {
         self.recent.after(update)
+    }
+
+    /// The nodes that came back under another key when they were used, or again and again by themselves.
+    pub fn renamed_nodes(&self) -> Vec<crate::RenamedNode> {
+        self.renames.told()
     }
 
     pub fn clock(&self) -> &Clock {
