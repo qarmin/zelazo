@@ -1,5 +1,5 @@
-//! A scrolling node with `Element::reveals_focus` scrolls to a node in it that just got the keyboard focus while
-//! hidden: a page above an on-screen keyboard brings the field out from under the keyboard. The nearest such node does
+//! A scrolling node scrolls to a node in it that just got the keyboard focus while hidden, as
+//! `Element::reveals_focus` says: a page above an on-screen keyboard brings the field out from under the keyboard. The nearest such node does
 //! the same for a node the view asks to show (`ViewCx::reveal_on_show`).
 use zelazo_app::{FarStart, ScrollOffset, StartAxis, UiStore};
 use zelazo_ir::{Node, NodeKey, Pan, REVEAL_ROOM, RevealFocus};
@@ -47,8 +47,10 @@ pub(crate) fn next_step(root: &Node, layout: &Layout, ui: &UiStore, revealed: u6
     };
     revealing_around(root, layout, target)
         .find_map(|mut around| {
-            if around.reveal == RevealFocus::NearestWithRoom && !ui.focus_visible {
-                around.reveal = RevealFocus::Nearest;
+            match around.reveal {
+                RevealFocus::ByKeyboard if !ui.focus_visible => return None,
+                RevealFocus::NearestWithRoom if !ui.focus_visible => around.reveal = RevealFocus::Nearest,
+                _ => {}
             }
             step_towards(target, &around, ui)
         })
@@ -138,22 +140,29 @@ struct Revealing<'a> {
     page: Option<f32>,
 }
 
-/// The nodes around `target` that reveal what is in them, the nearest first.
+/// The scrolling nodes around `target` that reveal what is in them, the nearest first. The page under a popup or a dialog
+/// stays where it is.
 fn revealing_around<'a>(
     root: &'a Node,
     layout: &'a Layout,
     target: &NodeLayout,
 ) -> impl Iterator<Item = Revealing<'a>> {
     let parent_of = |placed: &NodeLayout| placed.parent.and_then(|index| layout.nodes().get(index));
-    std::iter::successors(parent_of(target), move |placed| parent_of(placed)).filter_map(|placed| {
-        let node = root.at_idx(placed.path.idx())?;
-        let page = match node.pan {
-            Pan::ScrollPages(page) if page > 0.0 => Some(page),
-            _ => None,
-        };
-        let reveal = node.reveal_focus;
-        (reveal != RevealFocus::Off).then_some(Revealing { placed, reveal, page })
-    })
+    std::iter::successors(parent_of(target), move |placed| parent_of(placed))
+        .take_while(|placed| placed.layer == target.layer)
+        .filter_map(|placed| {
+            let range = placed.scroll_range();
+            if range.width <= 0.0 && range.height <= 0.0 {
+                return None;
+            }
+            let node = root.at_idx(placed.path.idx())?;
+            let page = match node.pan {
+                Pan::ScrollPages(page) if page > 0.0 => Some(page),
+                _ => None,
+            };
+            let reveal = node.reveal_focus;
+            (reveal != RevealFocus::Off).then_some(Revealing { placed, reveal, page })
+        })
 }
 
 /// The offset at which the node around `target` shows it, when that is not the one it is at.
@@ -211,7 +220,10 @@ fn shown_at(reveal: RevealFocus, offset: f64, max: f32, port: (f32, f32), span: 
     };
     let (low, high) = (f64::from(port.0) + room, f64::from(port.0 + port.1) - room);
     let (start, end) = (f64::from(span.0), f64::from(span.0 + span.1));
-    let wanted = if end > high {
+    let wanted = if start <= low && end >= high {
+        // It fills what can be seen already: a zoomed picture, a page of text read from the middle.
+        offset
+    } else if end > high {
         match reveal {
             RevealFocus::End => max,
             _ => offset + (end - high).min(start - low),
@@ -240,6 +252,11 @@ mod tests {
             shown_at(RevealFocus::Nearest, 0.0, 300.0, port, (50.0, 200.0)),
             50.0,
             "its start shows"
+        );
+        assert_eq!(
+            shown_at(RevealFocus::Nearest, 80.0, 300.0, port, (-50.0, 200.0)),
+            80.0,
+            "it fills the box"
         );
         assert_eq!(
             shown_at(RevealFocus::Nearest, 0.0, 30.0, port, (120.0, 20.0)),

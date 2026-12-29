@@ -190,7 +190,7 @@ impl Node {
             access_key: None,
             capitalize: Capitalize::None,
             pan: crate::Pan::Off,
-            reveal_focus: crate::RevealFocus::Off,
+            reveal_focus: crate::RevealFocus::ByKeyboard,
             view_margin: 0,
             children: Vec::new(),
         }

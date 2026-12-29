@@ -200,3 +200,38 @@ fn a_page_scrolled_away_from_the_focused_field_stays_until_the_focus_moves() {
         "focused again, it comes up again"
     );
 }
+
+/// A plain list of buttons that scrolls, with nothing said about the focus.
+struct Buttons;
+
+impl App for Buttons {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let mut scrolling = at(0.0, 0.0, 200.0, 100.0);
+        scrolling.overflow_y = Overflow::Scroll;
+        let buttons = (0..5).map(|index| {
+            let place = at(0.0, 45.0 * index as f32, 100.0, 40.0);
+            button(cx, format!("button-{index}"), "Go").on_press(()).layout(place)
+        });
+        Element::container("list").layout(scrolling).with_children(buttons)
+    }
+}
+
+#[test]
+fn a_box_that_scrolls_shows_what_the_keyboard_goes_to_and_stands_still_under_a_press() {
+    let mut ui = Harness::new(Buttons).size(200, 100);
+    let top = |ui: &mut Harness<Buttons>, key: &str| ui.rect(key).expect("laid out").y;
+    ui.click("button-2").unwrap();
+    assert_eq!(top(&mut ui, "button-2"), 90.0, "the press lands where the pointer is");
+    ui.key(zelazo_test::Key::Tab).unwrap();
+    assert_eq!(top(&mut ui, "button-3"), 60.0);
+    ui.key(zelazo_test::Key::Tab).unwrap();
+    assert_eq!(top(&mut ui, "button-4"), 60.0);
+    ui.focus("button-0").unwrap();
+    assert_eq!(top(&mut ui, "button-0"), 0.0);
+}
