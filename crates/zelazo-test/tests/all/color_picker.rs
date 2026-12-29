@@ -235,3 +235,11 @@ fn a_finger_that_drags_a_shade_in_a_page_that_scrolls_leaves_it_where_it_lifts()
     assert_eq!(h.app().0.state.hsv(), (0.0, 0.5, 128.0 / 255.0));
     h.assert_clean();
 }
+
+#[test]
+fn a_long_text_in_the_hex_field_moves_nothing() {
+    let mut h = harness().size(800, 480);
+    let before = h.rect("ink-summary").unwrap();
+    h.type_text("ink-hex", &"a very long text ".repeat(8)).unwrap();
+    assert_eq!(h.rect("ink-summary").unwrap(), before);
+}

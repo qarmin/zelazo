@@ -6,7 +6,7 @@ use zelazo_app::{DragMove, Element, EventData, Handler, Key, Modifiers, PointerP
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{Edges, EventKind, NodeKey, Role, Side, State, WritingDirection, tokens::color};
 
-use super::{Table, columns::Place, input::Spots};
+use super::{Table, columns::Place, header::fills, input::Spots};
 use crate::{
     cell_selection::{Cell, CellArea, CellAsk, CellKeys, CellSelection, CellSpan, CellStep, EditEnd},
     direction::onward_and_back_keys,
@@ -179,8 +179,7 @@ impl<'a> Table<'a> {
         }
         let keys = self.cell_keys();
         let ends = Arc::clone(on_input);
-        let field = field
-            .grow()
+        let field = fills(field)
             .on_key(move |key, modifiers| editor_key(&keys, key, modifiers).map(|end| ends(TableInput::EndEdit(end))))
             .on_blur(on_input(TableInput::EndEdit(EditEnd {
                 keep: true,

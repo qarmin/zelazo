@@ -3,8 +3,16 @@ use zelazo_behavior::{Direction, TextField, next_focus};
 use zelazo_ir::{Display, EventKind, Layer, Node, NodeKey, Role, Value};
 
 use crate::{
-    HarnessError, cause::Reason, clipboard::ClipboardKey, harness::HarnessCore, list_keys::list_role,
-    primary::is_secret, selector::Selector, undo::EditKind,
+    HarnessError,
+    cause::Reason,
+    clipboard::ClipboardKey,
+    harness::HarnessCore,
+    list_keys::list_role,
+    primary::is_secret,
+    render::Rendered,
+    reveal::{Reveal, next_step},
+    selector::Selector,
+    undo::EditKind,
 };
 
 /// What a key press did, so a test can assert on it instead of guessing.
@@ -300,14 +308,22 @@ impl HarnessCore {
         self.press_key(key, Modifiers::NONE)
     }
 
+    fn focus_waits_to_be_shown(&self) -> bool {
+        let step = |rendered: &Rendered| {
+            let (root, ui) = (self.runtime.node(), self.runtime.ui());
+            next_step(root, &rendered.layout, ui, self.memory.revealed)
+        };
+        matches!(self.rendered.as_ref().map(step), Some(Reveal::Scroll(..)))
+    }
+
     fn tab(&mut self, backwards: bool) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let direction = if backwards {
             Direction::Backward
         } else {
             Direction::Forward
         };
-        // The place the last Tab went to may still have to scroll into sight, which builds what comes after it.
-        if self.runtime.ui().focus_moves != self.memory.revealed {
+        // Only a scroll to the place the last Tab went to builds what comes after it.
+        if self.focus_waits_to_be_shown() {
             self.ensure_frame()?;
             self.dirty.add(Reason::Keyboard);
         }

@@ -208,6 +208,7 @@ pub fn color_picker<Msg: 'static>(
             radius: Some(token(radius::MD)),
             ..Style::default()
         });
+    let beside_preview = Dimension::Px(SLIDER_WIDTH - cx.space(Space::Md));
     let hex_input = Arc::clone(&on_input);
     let hex = text_input(cx, &format!("{key}-hex"), "Hex", state.hex.clone())
         .placeholder("#rrggbb")
@@ -215,13 +216,17 @@ pub fn color_picker<Msg: 'static>(
         .disabled(state.disabled)
         .invalid(read_hex(&state.hex).is_none())
         .build()
+        .map_node(|mut node| {
+            node.layout.max_size.width = beside_preview;
+            node
+        })
         .on_input(move |text| hex_input(ColorInput::Hex(text)));
     let summary = Element::container(NodeKey::joined(key, "-summary"))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             gap: cx.space(Space::Xs),
             min_size: Size {
-                width: Dimension::Px(SLIDER_WIDTH - cx.space(Space::Md)),
+                width: beside_preview,
                 height: Dimension::Auto,
             },
             ..LayoutStyle::default()

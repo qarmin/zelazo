@@ -30,7 +30,7 @@ pub struct CellAt<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TableSpot {
     Row(usize),
-    /// The header of the column, by its place in the columns given, or of none beside the last one.
+    /// The header of the column, by its place in the columns given, or of none beside the last one and none on the [titles of the rows](crate::TableColumn::titles_rows).
     Header(Option<usize>),
     /// Below the last row.
     Blank,

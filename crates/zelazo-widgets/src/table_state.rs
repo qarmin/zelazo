@@ -2,7 +2,7 @@ use zelazo_app::Key;
 use zelazo_behavior::{MultiSelection, SelectStep, TypeAhead, starts_with};
 
 use crate::{
-    cell_selection::{Cell, CellArea, CellSelection, CellStep, EditEnd},
+    cell_selection::{Cell, CellArea, CellSelection, CellSpan, CellStep, EditEnd},
     held_band::BandHold,
     selection_band::Band,
     table_column::{MIN_COLUMN_WIDTH, TableColumn},
@@ -210,8 +210,7 @@ impl TableState {
                     self.chosen.apply(SelectStep::Only(row));
                     self.selected = Some(row);
                 }
-                self.select_cell_for(menu);
-                TableOutcome::Menu(menu)
+                TableOutcome::Menu(self.menu_of_cells(menu))
             }
             TableInput::Toggle(_) => TableOutcome::Changed,
             TableInput::DropBand => {
@@ -284,15 +283,36 @@ impl TableState {
 }
 
 impl TableState {
-    /// A menu asked for on a cell that is not selected selects it, in a table whose cells are selected.
-    fn select_cell_for(&mut self, menu: TableMenu) {
-        let (TableSpot::Row(row), Some(column), true) = (menu.on, menu.column, menu.of_cells) else {
-            return;
-        };
-        let titles = self.columns.get(column).is_some_and(|column| column.titles);
-        if !titles && !self.area(row + 1).contains(Cell { row, column }) {
-            self.cells.step(CellStep::only(Cell { row, column }));
+    /// A menu asked for on what is not selected selects it, in a table whose cells are selected: the cell, or the row
+    /// whose title it is.
+    fn menu_of_cells(&mut self, mut menu: TableMenu) -> TableMenu {
+        if !menu.of_cells {
+            return menu;
         }
+        let is_title = |column: &usize| self.columns.get(*column).is_some_and(|column| column.titles);
+        let on_title = menu.column.is_some_and(|column| is_title(&column));
+        if let TableSpot::Header(column) = &mut menu.on {
+            *column = column.filter(|column| !is_title(column));
+        }
+        if on_title {
+            menu.column = None;
+        }
+        let of_row = || {
+            self.order
+                .iter()
+                .copied()
+                .find(|column| !is_title(column))
+                .filter(|_| on_title)
+        };
+        if let (TableSpot::Row(row), Some(column)) = (menu.on, menu.column.or_else(of_row))
+            && !self.area(row + 1).contains(Cell { row, column })
+        {
+            self.cells.step(CellStep {
+                span: on_title.then_some(CellSpan::Rows),
+                ..CellStep::only(Cell { row, column })
+            });
+        }
+        menu
     }
 }
 

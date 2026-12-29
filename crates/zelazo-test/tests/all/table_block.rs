@@ -5,8 +5,8 @@ use zelazo_ir::WritingDirection;
 use zelazo_layout::Rect;
 use zelazo_test::Harness;
 use zelazo_widgets::{
-    CellArea, CellAsk, ElementExt, FieldLook, TableColumn, TableInput, TableOutcome, TableState, button, column, table,
-    text_input,
+    CellArea, CellAsk, ElementExt, FieldLook, TableColumn, TableInput, TableOutcome, TableSpot, TableState, button,
+    column, table, text_input,
 };
 
 const ROWS: usize = 1000;
@@ -19,6 +19,7 @@ struct Sheet {
     typed: String,
     filters: Vec<String>,
     asked: Vec<CellAsk>,
+    menus: Vec<(TableSpot, Option<usize>)>,
     given_up: usize,
     direction: WritingDirection,
 }
@@ -44,6 +45,7 @@ impl Sheet {
             typed: String::new(),
             filters: vec![String::new(); columns + 1],
             asked: Vec::new(),
+            menus: Vec::new(),
             given_up: 0,
             direction: WritingDirection::Ltr,
         }
@@ -72,6 +74,7 @@ impl App for Sheet {
                     self.values[cell.row][cell.column] = std::mem::take(&mut self.typed);
                 }
                 TableOutcome::Edited { .. } => self.given_up += 1,
+                TableOutcome::Menu(menu) => self.menus.push((menu.on, menu.column)),
                 TableOutcome::Asked(ask) => self.asked.push(ask),
                 _ => {}
             },
@@ -89,6 +92,7 @@ impl App for Sheet {
                 .row_height(ROW)
                 .selects_cells(&self.table.cells)
                 .edits_cells(true)
+                .hears_menu(true)
                 .lines(true)
                 .reveal_selected(self.table.reveal)
                 .build_cells_under(
@@ -314,4 +318,35 @@ fn a_table_without_rows_scrolls_sideways_to_its_filters() {
     h.focus("filter-7").unwrap();
     let (table, field) = (rect(&mut h, "sheet"), rect(&mut h, "filter-7"));
     assert!(field.x + field.width <= table.x + table.width, "{field:?} in {table:?}");
+}
+
+#[test]
+fn a_menu_on_the_title_of_a_row_is_for_the_row_and_names_no_column() {
+    let mut h = harness(5);
+    h.context_click("sheet-cell-3-titles").unwrap();
+    let area = h.app().area();
+    assert_eq!((area.rows, area.columns.len()), (3..4, 5));
+    assert_eq!(h.app().menus, [(TableSpot::Row(3), None)]);
+    h.context_click("sheet-head-titles").unwrap();
+    h.context_click("sheet-cell-3-c2").unwrap();
+    assert_eq!(h.app().area().rows, 3..4, "it was selected already");
+    assert_eq!(
+        h.app().menus[1..],
+        [(TableSpot::Header(None), None), (TableSpot::Row(3), Some(2))]
+    );
+}
+
+#[test]
+fn a_field_is_no_wider_than_its_narrow_column() {
+    let mut h = harness(5);
+    h.send(Msg::Table(TableInput::Resize {
+        column: 2,
+        width: 60.0,
+        per_part: 0.0,
+    }));
+    h.click("sheet-cell-2-c2").unwrap();
+    h.key(Key::F(2)).unwrap();
+    for (field, cell) in [("value", "sheet-cell-2-c2"), ("filter-2", "sheet-under-c2")] {
+        assert_eq!(rect(&mut h, field).width, rect(&mut h, cell).width, "{field}");
+    }
 }

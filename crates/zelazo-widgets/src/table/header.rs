@@ -18,6 +18,14 @@ use crate::{
 
 const SORT_GLYPH: f32 = 12.0;
 
+/// A field as wide as the column it is in, however narrow: alone it asks for room for some characters.
+pub(super) fn fills<Msg>(field: Element<Msg>) -> Element<Msg> {
+    field.grow().map_node(|mut node| {
+        node.layout.min_size.width = Dimension::Px(0.0);
+        node
+    })
+}
+
 impl Table<'_> {
     pub(super) fn header<Msg: 'static>(
         &self,
@@ -186,7 +194,7 @@ impl Table<'_> {
         layout.inset.top = Some(self.rows.header);
         layout.overflow_x = Overflow::Clip;
         layout.align_items = Align::Center;
-        Element::container(key).layout(layout).child(field.grow())
+        Element::container(key).layout(layout).child(fills(field))
     }
 
     pub(super) fn grip_key(&self, column: &TableColumn) -> NodeKey {
