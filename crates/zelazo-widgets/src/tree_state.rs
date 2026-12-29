@@ -105,6 +105,16 @@ impl TreeState {
         }
     }
 
+    /// A row that is not selected is selected alone, and stays where it is under the menu that opens over it.
+    pub(crate) fn select_for_menu(&mut self, index: usize, rows: &[TreeRow]) {
+        let Some(row) = rows.get(index) else { return };
+        if self.selected.as_ref() != Some(&row.id) && !self.chosen.contains(&row.id) {
+            self.chosen = [row.id.clone()].into();
+            self.anchor = Some(row.id.clone());
+            self.selected = Some(row.id.clone());
+        }
+    }
+
     fn start_at(&mut self, id: String) {
         self.anchor = Some(id.clone());
         self.go_to(Some(id));

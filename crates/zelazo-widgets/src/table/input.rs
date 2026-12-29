@@ -2,15 +2,15 @@
 
 use std::sync::Arc;
 
-use zelazo_app::{EventData, Handler, Key, Modifiers};
+use zelazo_app::{EventData, Handler, Key, Modifiers, PointerPress, ScrollOffset};
 use zelazo_behavior::SelectStep;
 use zelazo_ir::{BORDER_WIDTH, Shown};
 
-use super::Table;
+use super::{Rows, Table};
 use crate::{
     direction::onward_and_back_keys,
     select_steps::{pressed_step, reached_step, select_key},
-    table_state::{TableInput, table_key},
+    table_state::{TableInput, TableSpot, table_key},
     tree_state::{TreeInput, TreeKeys, typed_letter},
 };
 
@@ -66,39 +66,43 @@ impl Table<'_> {
         }
     }
 
+    pub(super) fn spots(&self, scroll: ScrollOffset) -> Spots {
+        Spots {
+            columns: self
+                .shown()
+                .iter()
+                .map(|place| (place.index, place.start, place.start + place.width))
+                .collect(),
+            from_right: self.content_width_from_right(),
+            count: self.count,
+            rows: self.rows,
+            scroll,
+        }
+    }
+
     /// A press anywhere on the table: a header sorts, a row is selected (a double click activates it).
     pub(super) fn pointer_handler<Msg: 'static>(
         &self,
-        scroll_x: f64,
-        scroll_y: f64,
+        spots: Arc<Spots>,
         on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Handler<Msg> {
-        let shown: Vec<(usize, f32, f32)> = self
-            .shown()
-            .iter()
-            .map(|place| (place.index, place.start, place.start + place.width))
-            .collect();
-        let from_right = self.content_width_from_right();
-        let (count, rows, many) = (self.count, self.rows, self.selects_any_number());
-        let openers = self.openers(scroll_y);
+        let many = self.selects_any_number();
+        let openers = self.openers(spots.scroll.y);
         let hears_band = self.hears_band();
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
                 return None;
             };
-            let x = f64::from(press.x - BORDER_WIDTH) + scroll_x;
-            let x = from_right.map_or(x, |width| f64::from(width) - x);
-            let y = press.y - BORDER_WIDTH;
-            if y < rows.header {
-                let under = |&&(_, start, end): &&(usize, f32, f32)| x >= f64::from(start) && x < f64::from(end);
-                let (column, ..) = shown.iter().find(under)?;
-                return Some(on_input(TableInput::Sort(*column)));
-            }
             let changes_selection = many && (press.modifiers.ctrl || press.modifiers.shift);
-            let Some(row) = rows.at(y, scroll_y, count) else {
-                let clears = hears_band && !changes_selection;
-                return clears.then(|| on_input(TableInput::Choose(SelectStep::Nothing)));
+            let row = match spots.at(press) {
+                TableSpot::Header(column) => return column.map(|column| on_input(TableInput::Sort(column))),
+                TableSpot::Row(row) => row,
+                TableSpot::Blank => {
+                    let clears = hears_band && !changes_selection;
+                    return clears.then(|| on_input(TableInput::Choose(SelectStep::Nothing)));
+                }
             };
+            let x = spots.x(press);
             if openers.as_ref().is_some_and(|openers| openers.hit(row, x)) {
                 return Some(on_input(TableInput::Toggle(row)));
             }
@@ -129,5 +133,35 @@ impl Table<'_> {
             Shown::Hovered
         };
         Some((row, shown))
+    }
+}
+
+/// Where the columns and the rows of a table are, for the handlers of its presses.
+pub(super) struct Spots {
+    /// Its place in the columns of the application, where it begins and where it ends.
+    columns: Vec<(usize, f32, f32)>,
+    from_right: Option<f32>,
+    count: usize,
+    rows: Rows,
+    scroll: ScrollOffset,
+}
+
+impl Spots {
+    /// How far a press is from the edge the text runs from, in the scrolled content.
+    fn x(&self, press: &PointerPress) -> f64 {
+        let x = f64::from(press.x - BORDER_WIDTH) + self.scroll.x;
+        self.from_right.map_or(x, |width| f64::from(width) - x)
+    }
+
+    pub(super) fn at(&self, press: &PointerPress) -> TableSpot {
+        let (x, y) = (self.x(press), press.y - BORDER_WIDTH);
+        if y < self.rows.header {
+            let under = |&&(_, start, end): &&(usize, f32, f32)| x >= f64::from(start) && x < f64::from(end);
+            return TableSpot::Header(self.columns.iter().find(under).map(|&(column, ..)| column));
+        }
+        match self.rows.at(y, self.scroll.y, self.count) {
+            Some(row) => TableSpot::Row(row),
+            None => TableSpot::Blank,
+        }
     }
 }

@@ -14,7 +14,7 @@ use crate::{
     direction::sides,
     selection_band::Band,
     style::list_frame,
-    table_state::{CellAt, SortOrder, TableColumn, TableInput},
+    table_state::{CellAt, SortOrder, TableColumn, TableInput, TableMenu},
 };
 
 mod band;
@@ -53,6 +53,7 @@ pub struct Table<'a> {
     order: Option<&'a [usize]>,
     reorderable: bool,
     hears_letters: bool,
+    hears_menu: bool,
     /// The rows are the application's own, so nothing tells what of them belongs to a column.
     whole_rows: bool,
     tree: Option<Levels<'a>>,
@@ -106,6 +107,7 @@ pub fn table<'a>(
         order: None,
         reorderable: false,
         hears_letters: false,
+        hears_menu: false,
         whole_rows: false,
         tree: None,
     }
@@ -159,6 +161,14 @@ impl<'a> Table<'a> {
     #[must_use]
     pub fn hears_letters(mut self, hears: bool) -> Self {
         self.hears_letters = hears;
+        self
+    }
+
+    /// The other button of the mouse, a long press of a finger and the menu key ask for a menu
+    /// ([`TableInput::Menu`]); without it they go on to whatever is around the table.
+    #[must_use]
+    pub fn hears_menu(mut self, hears: bool) -> Self {
+        self.hears_menu = hears;
         self
     }
 
@@ -330,7 +340,9 @@ impl<'a> Table<'a> {
             shrink: 0.0,
             ..LayoutStyle::default()
         };
-        let pointer = self.pointer_handler(scroll.x, scroll.y, Arc::clone(&on_input));
+        let spots = Arc::new(self.spots(scroll));
+        let pointer = self.pointer_handler(Arc::clone(&spots), Arc::clone(&on_input));
+        let opens_menu = self.hears_menu && !self.disabled;
         let keys = self.key_handler(Arc::clone(&on_input));
         let band = self.hears_band().then(|| self.band_handler(scroll));
         let takes_rest = self.takes_rest;
@@ -352,6 +364,18 @@ impl<'a> Table<'a> {
             .child(header)
             .child(body);
         let table = if takes_rest { table.takes_rest() } else { table };
+        let table = if opens_menu {
+            let on_input = Arc::clone(&on_input);
+            table.on_context_menu(move |press| {
+                on_input(TableInput::Menu(TableMenu {
+                    on: spots.at(&press),
+                    x: press.window_x,
+                    y: press.window_y,
+                }))
+            })
+        } else {
+            table
+        };
         match band {
             Some(band) => band::heard(table, band, &on_input),
             None => table,

@@ -27,12 +27,12 @@ impl Table<'_> {
         let new_request = self
             .reveal
             .filter(|&request| self.cx.is_new_scroll_request(key.as_str(), request));
-        let wanted = new_request.zip(self.selected).map(|(request, selected)| {
-            let top = selected as f64 * row;
-            (
-                request,
-                ensure_visible(scroll.y, top, row, self.count as f64 * row, viewport),
-            )
+        // Met also with nothing selected: a row selected later for a menu is not to be scrolled to by an old request.
+        let wanted = new_request.map(|request| {
+            let content = self.count as f64 * row;
+            let shown = self.selected.map(|selected| selected as f64 * row);
+            let y = shown.map_or(scroll.y, |top| ensure_visible(scroll.y, top, row, content, viewport));
+            (request, y)
         });
         let scroll_y = wanted.map_or(scroll.y, |(_, y)| y);
         let visible = visible_rows(self.count, row, viewport, scroll_y, OVERSCAN);

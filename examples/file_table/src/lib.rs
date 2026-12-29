@@ -256,7 +256,7 @@ impl App for FileTable {
                 TableOutcome::Sorted { column, order } => self.sort(column, order),
                 TableOutcome::Activated(row) => self.opened = self.entry(row).map(|entry| entry.path.clone()),
                 TableOutcome::Typed { letter, at_ms } => self.go_to_path(letter, at_ms),
-                TableOutcome::Changed => {}
+                TableOutcome::Changed | TableOutcome::Menu(_) => {}
             },
         }
         Task::none()

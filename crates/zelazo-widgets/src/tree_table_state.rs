@@ -1,5 +1,5 @@
 use crate::{
-    table_state::{SortOrder, TableInput, TableOutcome, TableState},
+    table_state::{SortOrder, TableInput, TableMenu, TableOutcome, TableSpot, TableState},
     tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState},
 };
 
@@ -12,7 +12,7 @@ pub struct TreeTableState {
 }
 
 /// What the application has to do after [`TreeTableState::apply`], besides flattening its rows again.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TreeTableOutcome {
     Changed,
     /// Sort the children of every node.
@@ -21,6 +21,8 @@ pub enum TreeTableOutcome {
         order: SortOrder,
     },
     Activated(String),
+    /// Show the menu of what it is on.
+    Menu(TableMenu),
 }
 
 impl TreeTableState {
@@ -39,6 +41,12 @@ impl TreeTableState {
             TableInput::Toggle(row) => TreeInput::Toggle(row),
             TableInput::Activate(row) => TreeInput::Activate(row),
             TableInput::Letter { letter, at_ms } => TreeInput::Letter { letter, at_ms },
+            TableInput::Menu(menu) => {
+                if let TableSpot::Row(row) = menu.on {
+                    self.tree.select_for_menu(row, rows);
+                }
+                return TreeTableOutcome::Menu(menu);
+            }
             of_table => {
                 return match self.table.apply(of_table) {
                     TableOutcome::Sorted { column, order } => TreeTableOutcome::Sorted { column, order },

@@ -86,6 +86,24 @@ pub struct CellAt<'a> {
     pub key: &'a str,
 }
 
+/// What of a table is at a point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TableSpot {
+    Row(usize),
+    /// The header of the column, by its place in the columns given, or of none beside the last one.
+    Header(Option<usize>),
+    /// Below the last row.
+    Blank,
+}
+
+/// A menu asked for on a table: `x` and `y` are in the window, for a [`crate::context_menu`] that is a child of the root.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TableMenu {
+    pub on: TableSpot,
+    pub x: f32,
+    pub y: f32,
+}
+
 /// What the user did to a table; one message type for pointer, keys and header.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TableInput {
@@ -116,6 +134,8 @@ pub enum TableInput {
     Band(RowBand),
     /// The band was given up: Escape, or a finger taken away.
     DropBand,
+    /// A menu of a table with [`crate::Table::hears_menu`]. On a row that is not selected it selects that row first.
+    Menu(TableMenu),
     /// A letter typed at this time of the application's clock, of a table with [`crate::Table::hears_letters`].
     Letter { letter: char, at_ms: u64 },
 }
@@ -143,7 +163,7 @@ impl RowBand {
 }
 
 /// What the application has to do after [`TableState::apply`]: re-sort its rows or open one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TableOutcome {
     Changed,
     Sorted {
@@ -151,6 +171,8 @@ pub enum TableOutcome {
         order: SortOrder,
     },
     Activated(usize),
+    /// Show the menu of what it is on.
+    Menu(TableMenu),
     /// A letter of a row's name: the names are the application's, so it hands both to [`TableState::go_to_name`].
     Typed {
         letter: char,
@@ -294,6 +316,16 @@ impl TableState {
                 self.band
                     .follow(rows.step, &mut self.chosen, |band| vec![rows.under(band)]);
                 TableOutcome::Changed
+            }
+            TableInput::Menu(menu) => {
+                if let TableSpot::Row(row) = menu.on
+                    && self.selected != Some(row)
+                    && !self.chosen.contains(row)
+                {
+                    self.chosen.apply(SelectStep::Only(row));
+                    self.selected = Some(row);
+                }
+                TableOutcome::Menu(menu)
             }
             TableInput::Toggle(_) => TableOutcome::Changed,
             TableInput::DropBand => {
