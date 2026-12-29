@@ -212,6 +212,11 @@ const KEYBOARD_EVENTS: [EventKind; 8] = [
 ];
 
 impl TreeDump {
+    /// The node with this key; keys inside a scope have its name before them.
+    pub fn node(&self, key: &str) -> Option<&TreeNode> {
+        self.nodes.iter().find(|node| node.key.as_str() == key)
+    }
+
     /// Nodes Tab stops at that hear nothing a keyboard sends (only the pointer, a drag): the focus lands there and
     /// no key does anything. A node that listens to no input at all is a part of the control around it (a thumb of a
     /// range slider), whose keys go up to its parent.

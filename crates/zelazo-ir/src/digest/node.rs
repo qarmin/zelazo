@@ -45,7 +45,7 @@ impl Node {
                 | u64::from(*focusing as u8),
         );
         if let Some(ties) = ties {
-            for (place, tied) in [(5, &ties.forward_focus), (6, &ties.owner)] {
+            for (place, tied) in [(5, &ties.forward_focus), (6, &ties.owner), (7, &ties.scrolls_with)] {
                 if let Some(target) = tied {
                     digest.word(place << 32);
                     target.digest_into(&mut digest);

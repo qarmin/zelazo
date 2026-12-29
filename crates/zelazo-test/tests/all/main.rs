@@ -196,6 +196,7 @@ mod system_theme;
 mod table;
 mod table_align;
 mod table_band;
+mod table_block;
 mod table_cells;
 mod table_columns;
 mod table_edge;

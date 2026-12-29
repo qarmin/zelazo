@@ -162,14 +162,17 @@ impl<'a> Survey<'a> {
             .any(|at| self.nodes.get(at).is_some_and(|node| node.state.disabled))
     }
 
-    /// The rows of the table whose header is at `index`, when they scroll across: the header goes with them.
-    fn rows_beside(&self, index: usize, axis: Axis) -> Option<&NodeLayout> {
-        let table = self.nodes.get(self.parent(index)?)?;
-        if axis != Axis::Horizontal || table.role != Role::Table {
-            return None;
-        }
-        let mut parts = table.children.iter().filter_map(|part| self.layout.get(&part.key));
-        parts.find(|part| part.scroll_range().width > SLACK)
+    /// The scrolling node that takes what is in the node at `index` along (`Element::scrolls_with`), as the rows of a
+    /// table do its header, when it can scroll.
+    fn scroller_beside(&self, index: usize, axis: Axis) -> Option<&NodeLayout> {
+        let scroller = self
+            .nodes
+            .get(index)?
+            .scrolls_with()
+            .filter(|_| axis == Axis::Horizontal)?;
+        self.layout
+            .get(scroller)
+            .filter(|scroller| scroller.scroll_range().width > SLACK)
     }
 
     /// What of `rect`, drawn by the node at `index`, nobody can bring into sight.
@@ -235,7 +238,7 @@ impl<'a> Survey<'a> {
                 Overflow::Clip => {
                     folded |= room <= FOLDED;
                     let moves = MOVES_CONTENT.iter().any(|kind| holder.listens.contains(*kind));
-                    moves.then_some(placed).or_else(|| self.rows_beside(parent, axis))
+                    moves.then_some(placed).or_else(|| self.scroller_beside(parent, axis))
                 }
                 _ => continue,
             };

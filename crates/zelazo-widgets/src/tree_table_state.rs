@@ -1,5 +1,6 @@
 use crate::{
-    table_state::{SortOrder, TableInput, TableMenu, TableOutcome, TableSpot, TableState},
+    table_input::{SortOrder, TableInput, TableMenu, TableOutcome, TableSpot},
+    table_state::TableState,
     tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState},
 };
 

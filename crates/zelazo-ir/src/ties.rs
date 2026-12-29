@@ -16,6 +16,10 @@ pub struct Ties {
     /// it is no press outside of what holds the owner, so the popover the field is in stays open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<NodeKey>,
+    /// What is in this node goes sideways with that scrolling one (the header of a table with its rows): the keyboard focus
+    /// coming to a node in it scrolls that one sideways to show it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scrolls_with: Option<NodeKey>,
 }
 
 /// What a node that a press or a key can reach does with the keyboard focus.

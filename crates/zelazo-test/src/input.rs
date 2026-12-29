@@ -306,6 +306,11 @@ impl HarnessCore {
         } else {
             Direction::Forward
         };
+        // The place the last Tab went to may still have to scroll into sight, which builds what comes after it.
+        if self.runtime.ui().focus_moves != self.memory.revealed {
+            self.ensure_frame()?;
+            self.dirty.add(Reason::Keyboard);
+        }
         let place = self.runtime.ui().focus_place();
         let target = next_focus(self.runtime.node(), place.as_ref(), direction);
         match target {

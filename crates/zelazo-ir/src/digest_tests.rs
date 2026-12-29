@@ -49,13 +49,19 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| {
             node.ties = Some(Box::new(crate::Ties {
                 forward_focus: Some("n".into()),
-                owner: None,
+                ..crate::Ties::default()
             }));
         }),
         with(&|node| {
             node.ties = Some(Box::new(crate::Ties {
-                forward_focus: None,
                 owner: Some("n".into()),
+                ..crate::Ties::default()
+            }));
+        }),
+        with(&|node| {
+            node.ties = Some(Box::new(crate::Ties {
+                scrolls_with: Some("n".into()),
+                ..crate::Ties::default()
             }));
         }),
         with(&|node| node.focusing = crate::Focusing::ByPress),

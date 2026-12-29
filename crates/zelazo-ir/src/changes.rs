@@ -360,7 +360,7 @@ mod tests {
             Node {
                 ties: Some(Box::new(crate::Ties {
                     forward_focus: Some("other".into()),
-                    owner: None,
+                    ..crate::Ties::default()
                 })),
                 ..base.clone()
             },

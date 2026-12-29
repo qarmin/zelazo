@@ -8,7 +8,7 @@ use super::Table;
 use crate::{
     held_band::{BandStep, held},
     selection_band::Band,
-    table_state::{RowBand, TableInput},
+    table_input::{RowBand, TableInput},
 };
 
 impl Table<'_> {
@@ -27,7 +27,7 @@ impl Table<'_> {
     ) -> impl Fn(DragMove, bool) -> RowBand + Send + Sync + 'static {
         let (count, rows) = (self.count, self.rows);
         move |mut drag, ended| {
-            drag.y -= rows.header;
+            drag.y -= rows.head();
             RowBand {
                 step: BandStep { drag, scroll, ended },
                 count,

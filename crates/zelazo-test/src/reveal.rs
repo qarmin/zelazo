@@ -3,7 +3,7 @@
 //! the same for a node the view asks to show (`ViewCx::reveal_on_show`).
 use zelazo_app::{FarStart, ScrollOffset, StartAxis, UiStore};
 use zelazo_ir::{Node, NodeKey, Pan, REVEAL_ROOM, RevealFocus};
-use zelazo_layout::{Layout, NodeLayout};
+use zelazo_layout::{Layout, NodeLayout, Rect};
 
 /// How many times one frame is laid out again for a reveal: one per revealing node around the focused one.
 pub(crate) const REVEAL_ROUNDS: usize = 4;
@@ -138,6 +138,8 @@ struct Revealing<'a> {
     reveal: RevealFocus,
     /// It turns by pages of this many units (`Pan::ScrollPages`).
     page: Option<f32>,
+    /// What is looked at goes sideways with `placed` and stands in this box (`Element::scrolls_with`).
+    beside: Option<Rect>,
 }
 
 /// The scrolling nodes around `target` that reveal what is in them, the nearest first. The page under a popup or a dialog
@@ -151,17 +153,30 @@ fn revealing_around<'a>(
     std::iter::successors(parent_of(target), move |placed| parent_of(placed))
         .take_while(|placed| placed.layer == target.layer)
         .filter_map(|placed| {
+            let node = root.at_idx(placed.path.idx())?;
+            let scroller = node.scrolls_with().and_then(|key| layout.get(key));
+            let beside = scroller.is_some().then_some(placed.rect);
+            let placed = scroller.unwrap_or(placed);
             let range = placed.scroll_range();
-            if range.width <= 0.0 && range.height <= 0.0 {
+            if range.width <= 0.0 && (range.height <= 0.0 || beside.is_some()) {
                 return None;
             }
-            let node = root.at_idx(placed.path.idx())?;
+            let node = if beside.is_some() {
+                root.at_idx(placed.path.idx())?
+            } else {
+                node
+            };
             let page = match node.pan {
                 Pan::ScrollPages(page) if page > 0.0 => Some(page),
                 _ => None,
             };
             let reveal = node.reveal_focus;
-            (reveal != RevealFocus::Off).then_some(Revealing { placed, reveal, page })
+            (reveal != RevealFocus::Off).then_some(Revealing {
+                placed,
+                reveal,
+                page,
+                beside,
+            })
         })
 }
 
@@ -170,7 +185,7 @@ fn step_towards(target: &NodeLayout, around: &Revealing, ui: &UiStore) -> Option
     let placed = around.placed;
     let (range, lead) = (placed.scroll_range(), placed.lead);
     let current = ui.scroll.get(&placed.key).copied().unwrap_or_default();
-    let (port, seen) = (placed.rect, target.rect);
+    let (port, seen) = (around.beside.unwrap_or(placed.rect), target.rect);
     let axis = |offset: f64, max: f32, lead: f32, port: (f32, f32), span: (f32, f32)| {
         let shown = shown_at(around.reveal, offset, max, port, span);
         match around.page {
@@ -188,13 +203,17 @@ fn step_towards(target: &NodeLayout, around: &Revealing, ui: &UiStore) -> Option
         (port.x, port.width),
         (seen.x, seen.width),
     );
-    let y = axis(
-        current.y,
-        range.height,
-        lead.height,
-        (port.y, port.height),
-        (seen.y, seen.height),
-    );
+    let y = if around.beside.is_some() {
+        current.y
+    } else {
+        axis(
+            current.y,
+            range.height,
+            lead.height,
+            (port.y, port.height),
+            (seen.y, seen.height),
+        )
+    };
     let moves = (x - current.x).abs() > 0.5 || (y - current.y).abs() > 0.5;
     moves.then(|| (placed.key.clone(), ScrollOffset { x, y }))
 }

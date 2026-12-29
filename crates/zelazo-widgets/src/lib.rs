@@ -3,6 +3,8 @@ mod avatar;
 mod badge;
 mod breadcrumb;
 mod button;
+mod cell_selection;
+mod cells_text;
 mod chart;
 mod chord_field;
 mod code_editor;
@@ -78,6 +80,8 @@ mod split;
 mod stepper;
 mod style;
 mod table;
+mod table_column;
+mod table_input;
 mod table_state;
 mod tabs;
 mod text;
@@ -100,6 +104,8 @@ pub use avatar::avatar;
 pub use badge::{BadgeKind, badge, with_count};
 pub use breadcrumb::breadcrumb;
 pub use button::{Button, ButtonKind, button};
+pub use cell_selection::{Cell, CellArea, CellAsk, CellSelection, CellSpan, CellStep, EditEnd};
+pub use cells_text::{cells_from_text, cells_to_text};
 pub use chart::{Bar, LineChart, Series, Slice, bar_chart, line_chart, nice_ticks, pie_chart, sparkline, tick_label};
 pub use chord_field::{ChordInput, ChordLabels, ChordState, chord_field, chord_field_labeled};
 pub use code_editor::{
@@ -180,10 +186,9 @@ pub use spin_box::{SpinBox, SpinBoxState, SpinInput, spin_box};
 pub use split::{DIVIDER, Split, SplitView, split_view};
 pub use stepper::stepper;
 pub use table::{Table, table};
-pub use table_state::{
-    CellAt, MIN_COLUMN_WIDTH, RowBand, SortOrder, TableColumn, TableInput, TableMenu, TableOutcome, TableSpot,
-    TableState, table_key,
-};
+pub use table_column::{MIN_COLUMN_WIDTH, TableColumn};
+pub use table_input::{CellAt, RowBand, SortOrder, TableInput, TableMenu, TableOutcome, TableSpot};
+pub use table_state::{TableState, table_key};
 pub use tabs::{Tabs, tabs};
 pub use text::{caption, error_text, heading, hyperlink, label, link, muted, title};
 pub use text_area::{TextArea, text_area};

@@ -5,7 +5,10 @@ use zelazo_ir::{
 };
 use zelazo_theme::ControlSizes;
 
-use crate::style::{boxed, token};
+use crate::style::{boxed, colored, token};
+
+/// Over and under the text of a field in a cell, which the border of the cell takes.
+const IN_CELL: f32 = 3.0;
 
 /// How a field looks: its box, its text and where the text stands in the box. The default is the look of the
 /// bundled themes; an application with a design of its own gives every field its own.
@@ -42,6 +45,17 @@ impl FieldLook {
         Self {
             padding: Edges::symmetric(sizes.padding_y, cx.space(Space::Md)),
             height: sizes.height,
+            ..Self::default()
+        }
+    }
+
+    /// A field that fills a cell of a table: no box and no ring of its own, its text where that of the cell stood.
+    /// `row_height` is the table's.
+    pub fn in_cell(cx: &ViewCx, row_height: f32) -> Self {
+        Self {
+            style: colored(Some(color::SURFACE), None).focus_ring(zelazo_ir::FocusRing::Hidden),
+            padding: Edges::symmetric(IN_CELL, cx.space(Space::Sm)),
+            height: row_height,
             ..Self::default()
         }
     }

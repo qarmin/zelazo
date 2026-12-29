@@ -19,23 +19,22 @@ impl Table<'_> {
     /// wider than the table. Only for that column: measuring costs a layout of every cell in sight in every build.
     pub(super) fn fitted<Msg: 'static>(
         &self,
-        cells: &impl Fn(&Self, usize) -> Vec<Element<Msg>>,
+        cells: &impl Fn(&Self, usize, Option<usize>) -> Vec<Element<Msg>>,
         scroll_y: f64,
     ) -> Option<Fitted> {
         if self.disabled || self.whole_rows {
             return None;
         }
         let shown = self.shown();
-        let (at, place) = shown
+        let place = shown
             .iter()
-            .enumerate()
-            .find(|(_, place)| self.cx.is_hovered(self.grip_key(place.column).as_str()))?;
+            .find(|place| self.cx.is_hovered(self.grip_key(place.column).as_str()))?;
         let index = place.index;
         let viewport = f64::from(self.rows_viewport());
         let rows = visible_rows(self.count, f64::from(self.rows.row), viewport, scroll_y, 0);
         let title = self.natural_width(self.title_cell::<Msg>(place))?;
         let widest = rows
-            .filter_map(|row| self.natural_width(cells(self, row).into_iter().nth(at)?))
+            .filter_map(|row| self.natural_width(cells(self, row, Some(index)).pop()?))
             .fold(title, f32::max);
         let room = self.cx.viewport(body_key(&self.key).as_str());
         Some(Fitted {

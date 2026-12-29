@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Space};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, EventKind, Justify, LayoutStyle, NodeKey, Overflow, PanAxis, Role, Size, State, Value,
-    WritingDirection, tokens::color,
+    Align, Cursor, Dimension, Edges, EventKind, Justify, LayoutStyle, NodeKey, Overflow, PanAxis, Position, Role, Size,
+    State, Value, WritingDirection, tokens::color,
 };
 
 use super::{GRIP, Table, body_key, columns::Place, fit::Fitted};
@@ -12,7 +12,8 @@ use crate::{
     grip::follow,
     icons::{Glyph, glyph},
     style::colored,
-    table_state::{MIN_COLUMN_WIDTH, SortOrder, TableColumn, TableInput},
+    table_column::{MIN_COLUMN_WIDTH, TableColumn},
+    table_input::{SortOrder, TableInput},
 };
 
 const SORT_GLYPH: f32 = 12.0;
@@ -20,29 +21,47 @@ const SORT_GLYPH: f32 = 12.0;
 impl Table<'_> {
     pub(super) fn header<Msg: 'static>(
         &self,
-        scroll_x: f32,
+        under: impl Fn(&Place<'_>) -> Option<Element<Msg>>,
         fitted: Option<Fitted>,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Element<Msg> {
         let shown = self.shown();
+        let sight = self.sight();
+        // One more on each side, for the keyboard to go on to: the table then scrolls there.
+        let near = |at: usize| {
+            let seen = |place: &Place<'_>| sight.is_none_or(|sight| place.is_in(sight));
+            let around = at.saturating_sub(1)..(at + 2).min(shown.len());
+            shown.get(around).is_some_and(|around| around.iter().any(seen))
+        };
         let mut cells = Vec::with_capacity(shown.len() * 2);
+        let mut still = Vec::new();
         for (at, place) in shown.iter().enumerate() {
+            let below = under(place);
+            if !near(at) && !self.is_held(place, below.as_ref()) {
+                continue;
+            }
             let mut head = self.title_cell(place);
-            if self.reorderable && !self.disabled {
+            if self.reorderable && !self.disabled && !place.column.titles {
                 head = movable(head, &shown, at, self.cx.direction(), on_input);
             }
-            cells.push(head);
+            let below = below.map(|field| self.under_title(place, field));
+            let part = if place.frozen { &mut still } else { &mut cells };
+            part.extend([Some(head), below].into_iter().flatten());
         }
         let grips = if self.disabled { 0 } else { shown.len() };
         let per_part = self.per_part();
-        for &Place {
-            index,
-            column,
-            width,
-            start,
-            ..
-        } in shown.iter().take(grips)
-        {
+        for (at, place) in shown.iter().enumerate().take(grips) {
+            let &Place {
+                index,
+                column,
+                width,
+                start,
+                frozen,
+                ..
+            } = place;
+            if !near(at) && !self.is_held::<Msg>(place, None) {
+                continue;
+            }
             let on_input = Arc::clone(on_input);
             let direction = self.cx.direction();
             let fitted = fitted
@@ -75,7 +94,8 @@ impl Table<'_> {
                 }))
             };
             let resize: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(resize);
-            cells.push(
+            let part = if frozen { &mut still } else { &mut cells };
+            part.push(
                 Element::container(self.grip_key(column))
                     .layout(self.placed(start + width - GRIP / 2.0, GRIP, self.rows.header))
                     .cursor(Cursor::ColResize)
@@ -102,26 +122,71 @@ impl Table<'_> {
                     .on_event(Handler::Map(resize), EventKind::SetValue),
             );
         }
-        let scrolled = self.content_width_from_right().map_or(scroll_x, |content| {
-            let body = self.cx.viewport(body_key(&self.key).as_str());
-            content - body.map_or(content, |body| body.width) - scroll_x
-        });
-        let strip = Element::new(NodeKey::joined(&self.key, "-header-strip"), Role::Row)
-            .layout(self.placed(-scrolled, self.total_width() + GRIP, self.rows.header))
-            .with_children(cells);
-        Element::container(NodeKey::joined(&self.key, "-header"))
+        let body = body_key(&self.key);
+        let head = self.rows.head();
+        let strip = Element::new(NodeKey::joined(&self.key, "-header-strip"), Role::Row).with_children(cells);
+        let header = Element::container(NodeKey::joined(&self.key, "-header"))
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
-                    height: Dimension::Px(self.rows.header),
+                    height: Dimension::Px(head),
                 },
                 overflow_x: Overflow::Clip,
                 overflow_y: Overflow::Clip,
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .style(colored(Some(color::SURFACE_VARIANT), None))
-            .child(strip)
+            .style(colored(Some(color::SURFACE_VARIANT), None));
+        let (width, scrolled) = (self.total_width() + GRIP, self.scrolled_on());
+        if still.is_empty() {
+            return header
+                .scrolls_with(body)
+                .child(strip.layout(self.placed(-scrolled, width, head)));
+        }
+        // A box of their own for the titles that move, so that none shows beside or gets the focus under the others.
+        let edge = self.still_width();
+        let (left, right) = sides(self.cx, Some(edge), Some(0.0));
+        let moving = Element::container(NodeKey::joined(&self.key, "-header-moving"))
+            .layout(LayoutStyle {
+                position: Position::Absolute,
+                inset: Edges {
+                    top: Some(0.0),
+                    left,
+                    right,
+                    bottom: Some(0.0),
+                },
+                overflow_x: Overflow::Clip,
+                overflow_y: Overflow::Clip,
+                ..LayoutStyle::default()
+            })
+            .scrolls_with(body)
+            .child(strip.layout(self.placed(-scrolled - edge, width, head)));
+        let still = Element::new(NodeKey::joined(&self.key, "-header-still"), Role::Row)
+            .layout(self.placed(0.0, edge + GRIP / 2.0, head))
+            .with_children(still);
+        header.child(moving).child(still)
+    }
+
+    /// Whether a drag or the keyboard is at the header of a column, so that it has to stay while it is out of sight.
+    fn is_held<Msg>(&self, place: &Place<'_>, below: Option<&Element<Msg>>) -> bool {
+        let focused = || self.cx.focused().filter(|focused| focused.takes_text);
+        self.cx.is_pressed(self.grip_key(place.column).as_str())
+            || self.cx.is_pressed(self.head_key(place.column).as_str())
+            || below.is_some_and(|field| focused().is_some_and(|focused| field.node().key.as_str() == focused.key))
+    }
+
+    fn head_key(&self, column: &TableColumn) -> NodeKey {
+        NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key))
+    }
+
+    /// What the application has under the title of a column, as wide as the column.
+    fn under_title<Msg: 'static>(&self, place: &Place<'_>, field: Element<Msg>) -> Element<Msg> {
+        let key = NodeKey::formatted(format_args!("{}-under-{}", self.key, place.column.key));
+        let mut layout = self.placed(place.start, place.width, self.rows.under);
+        layout.inset.top = Some(self.rows.header);
+        layout.overflow_x = Overflow::Clip;
+        layout.align_items = Align::Center;
+        Element::container(key).layout(layout).child(field.grow())
     }
 
     pub(super) fn grip_key(&self, column: &TableColumn) -> NodeKey {
@@ -133,11 +198,12 @@ impl Table<'_> {
         let order = self
             .sort
             .and_then(|(sorted, order)| (sorted == place.index).then_some(order));
-        let key = NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key));
+        let key = self.head_key(column);
         let title_key = NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key));
         let title = Element::text(title_key, column.title.clone()).ellipsis();
+        // A title that stands still is no part of what scrolls, unlike the cells under it.
         let head = self
-            .cell_box(key, place, self.rows.header)
+            .cell_box(key, place, place.start, self.rows.header)
             .role(Role::ColumnHeader)
             .named(column.title.clone())
             .state(State {

@@ -378,6 +378,11 @@ impl Node {
         }
     }
 
+    /// The scrolling node what is in this one goes sideways with; see [`Ties::scrolls_with`].
+    pub fn scrolls_with(&self) -> Option<&NodeKey> {
+        self.ties.as_ref()?.scrolls_with.as_ref()
+    }
+
     /// The node this one was opened by; see [`Ties::owner`].
     pub const fn owner(&self) -> Option<&NodeKey> {
         match &self.ties {

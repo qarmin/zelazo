@@ -10,12 +10,44 @@ use zelazo_ir::{
 };
 
 use super::{OVERSCAN, Table, body_key};
-use crate::{rows::RowBlock, selection_band::band_among_rows, style::colored, table_state::TableInput};
+use crate::{
+    cell_selection::CellSpan, rows::RowBlock, selection_band::band_among_rows, style::colored, table_input::TableInput,
+};
+
+/// Where a request scrolls the rows to; sideways only for a cell that is to show.
+#[derive(Clone, Copy)]
+pub(super) struct NewPlace {
+    request: u64,
+    pub x: Option<f64>,
+    y: f64,
+}
 
 impl Table<'_> {
+    /// Where a new request to show what is selected scrolls the rows to. Only for a new one: rebuilt after the user's
+    /// wheel, the rows follow the offset, not the selection.
+    pub(super) fn new_place(&self) -> Option<NewPlace> {
+        let key = body_key(&self.key);
+        let request = self
+            .reveal
+            .filter(|&request| self.cx.is_new_scroll_request(key.as_str(), request))?;
+        // Met also with nothing selected: a row selected later for a menu is not to be scrolled to by an old request.
+        let scroll = self.scroll();
+        let row = f64::from(self.rows.row);
+        let (content, viewport) = (self.count as f64 * row, f64::from(self.rows_viewport()));
+        let selected = match self.cells {
+            Some(cells) if cells.selection.span() == CellSpan::Columns => None,
+            Some(cells) => cells.selection.cursor().map(|cell| cell.row),
+            None => self.selected,
+        };
+        let top = selected.map(|selected| selected as f64 * row);
+        let y = top.map_or(scroll.y, |top| ensure_visible(scroll.y, top, row, content, viewport));
+        let x = self.revealed_x(scroll.x);
+        Some(NewPlace { request, x, y })
+    }
+
     pub(super) fn body<Msg: 'static>(
         &self,
-        cells: &impl Fn(&Self, usize) -> Vec<Element<Msg>>,
+        cells: &impl Fn(&Self, usize, Option<usize>) -> Vec<Element<Msg>>,
         touched: Option<(usize, Shown)>,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Element<Msg> {
@@ -23,18 +55,8 @@ impl Table<'_> {
         let scroll = self.scroll();
         let row = f64::from(self.rows.row);
         let viewport = f64::from(self.rows_viewport());
-        // Only for a new request: rebuilt after the user's wheel, the rows follow the offset, not the selection.
-        let new_request = self
-            .reveal
-            .filter(|&request| self.cx.is_new_scroll_request(key.as_str(), request));
-        // Met also with nothing selected: a row selected later for a menu is not to be scrolled to by an old request.
-        let wanted = new_request.map(|request| {
-            let content = self.count as f64 * row;
-            let shown = self.selected.map(|selected| selected as f64 * row);
-            let y = shown.map_or(scroll.y, |top| ensure_visible(scroll.y, top, row, content, viewport));
-            (request, y)
-        });
-        let scroll_y = wanted.map_or(scroll.y, |(_, y)| y);
+        let wanted = self.new_place();
+        let scroll_y = wanted.map_or(scroll.y, |to| to.y);
         let visible = visible_rows(self.count, row, viewport, scroll_y, OVERSCAN);
         self.cx
             .report_visible(&self.key, visible_rows(self.count, row, viewport, scroll_y, 0));
@@ -56,7 +78,8 @@ impl Table<'_> {
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Px(self.total_width()),
-                    height: Dimension::Px(self.count as f32 * self.rows.row),
+                    // With no rows the titles still scroll sideways.
+                    height: Dimension::Px((self.count as f32 * self.rows.row).max(1.0)),
                 },
                 min_size: Size {
                     width: Dimension::Percent(100.0),
@@ -77,7 +100,8 @@ impl Table<'_> {
             })
             .child(content);
         match wanted {
-            Some((request, y)) => body.scroll_to(request, y),
+            Some(NewPlace { request, x: Some(x), y }) => body.scroll_to_point(request, x, y),
+            Some(NewPlace { request, y, .. }) => body.scroll_to(request, y),
             None => body,
         }
     }
@@ -86,7 +110,7 @@ impl Table<'_> {
         &self,
         block: &RowBlock,
         index: usize,
-        cells: &impl Fn(&Self, usize) -> Vec<Element<Msg>>,
+        cells: &impl Fn(&Self, usize, Option<usize>) -> Vec<Element<Msg>>,
         shown: Option<Shown>,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Element<Msg> {
@@ -128,7 +152,7 @@ impl Table<'_> {
                 Some(shown) => style.shown_as(shown),
                 None => style,
             })
-            .with_children(cells(self, index));
+            .with_children(cells(self, index, None));
         match level {
             Some(level) if level.has_children && !level.expanded && !self.disabled => {
                 row.on_drag_rest(on_input(TableInput::Toggle(index)))

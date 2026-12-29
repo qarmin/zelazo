@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use cells::Cells;
 use columns::Place;
 use levels::Levels;
 use zelazo_app::{Element, ScrollOffset, Space, ViewCx};
@@ -11,13 +12,16 @@ use zelazo_ir::{
 use zelazo_layout::SCROLL_BAR;
 
 use crate::{
+    cell_selection::CellArea,
     direction::sides,
     selection_band::Band,
     style::list_frame,
-    table_state::{CellAt, SortOrder, TableColumn, TableInput, TableMenu},
+    table_column::TableColumn,
+    table_input::{CellAt, SortOrder, TableInput, TableMenu},
 };
 
 mod band;
+mod cells;
 mod columns;
 mod fit;
 mod header;
@@ -57,22 +61,33 @@ pub struct Table<'a> {
     /// The rows are the application's own, so nothing tells what of them belongs to a column.
     whole_rows: bool,
     tree: Option<Levels<'a>>,
+    cells: Option<Cells<'a>>,
+    /// The selected cells, known once the table is built.
+    area: CellArea,
+    lines: bool,
 }
 
 /// The heights of a table's header and of each of its rows.
 #[derive(Clone, Copy)]
 struct Rows {
     header: f32,
+    /// What the application has under the titles.
+    under: f32,
     row: f32,
 }
 
 impl Rows {
+    /// How high all that is over the rows is.
+    fn head(self) -> f32 {
+        self.header + self.under
+    }
+
     /// The row at `y` below the table's border, or `None` over the header or below the last row.
     fn at(self, y: f32, scroll_y: f64, count: usize) -> Option<usize> {
-        if y < self.header {
+        if y < self.head() {
             return None;
         }
-        let row = ((f64::from(y - self.header) + scroll_y) / f64::from(self.row)).floor();
+        let row = ((f64::from(y - self.head()) + scroll_y) / f64::from(self.row)).floor();
         (row >= 0.0 && row < count as f64).then_some(row as usize)
     }
 }
@@ -102,6 +117,7 @@ pub fn table<'a>(
         takes_rest: false,
         rows: Rows {
             header: cx.controls().table_header,
+            under: 0.0,
             row: cx.controls().table_row,
         },
         order: None,
@@ -110,6 +126,9 @@ pub fn table<'a>(
         hears_menu: false,
         whole_rows: false,
         tree: None,
+        cells: None,
+        area: CellArea::default(),
+        lines: false,
     }
 }
 
@@ -239,7 +258,7 @@ impl<'a> Table<'a> {
     }
 
     fn rows_viewport(&self) -> f32 {
-        (self.height - self.rows.header - 2.0 * BORDER_WIDTH).max(self.rows.row)
+        (self.height - self.rows.head() - 2.0 * BORDER_WIDTH).max(self.rows.row)
     }
 
     /// `cell(row, column)` gives the text of a cell; `on_input` turns what the user did into the application's message.
@@ -265,25 +284,53 @@ impl<'a> Table<'a> {
         cell: impl Fn(usize, CellAt<'_>) -> Element<Msg>,
         on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        let shown = self.shown();
-        let cells = move |this: &Self, index: usize| {
-            shown
-                .iter()
+        self.build_cells_under(0.0, |_| None, cell, on_input)
+    }
+
+    /// Like [`Self::build_cells`], with a strip `height` high under the titles that stays put with them: `under` gives
+    /// what each column has there, such as the field that filters by it. The keyboard focus coming to one that is out
+    /// of sight scrolls the table sideways to it.
+    pub fn build_cells_under<Msg: 'static>(
+        mut self,
+        height: f32,
+        under: impl Fn(CellAt<'_>) -> Option<Element<Msg>>,
+        cell: impl Fn(usize, CellAt<'_>) -> Element<Msg>,
+        on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        let on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync> = Arc::new(on_input);
+        self.rows.under = height;
+        self.area = self.selected_area();
+        let (shown, sight, heard) = (self.shown(), self.sight(), Arc::clone(&on_input));
+        let cells = move |this: &Self, row: usize, only: Option<usize>| {
+            let in_sight = |place: &&Place<'_>| match (only, sight) {
+                (Some(only), _) => place.index == only,
+                (None, Some(sight)) => place.is_in(sight),
+                (None, None) => true,
+            };
+            let (still, moving): (Vec<_>, Vec<_>) = shown.iter().filter(in_sight).partition(|place| place.frozen);
+            // Those that stand still are drawn over the others.
+            moving
+                .into_iter()
+                .chain(still)
                 .map(|place| {
-                    let column = place.column;
-                    let key = NodeKey::formatted(format_args!("{}-cell-{index}-{}", this.key, column.key));
-                    let cell_box = this.cell_box(key, place, this.rows.row).role(Role::Cell);
-                    this.with_mark(cell_box, place, index).child(cell(
-                        index,
-                        CellAt {
-                            index: place.index,
-                            key: &column.key,
-                        },
-                    ))
+                    let at = CellAt {
+                        index: place.index,
+                        key: &place.column.key,
+                    };
+                    this.data_cell(place, row, cell(row, at), &heard)
                 })
                 .collect()
         };
-        self.build_with(cells, on_input)
+        self.build_with(
+            cells,
+            |place| {
+                under(CellAt {
+                    index: place.index,
+                    key: &place.column.key,
+                })
+            },
+            &on_input,
+        )
     }
 
     /// Like [`Self::build_cells`], with the whole content of each row in the application's hands: `row` gets the row
@@ -299,7 +346,7 @@ impl<'a> Table<'a> {
         on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
         self.whole_rows = true;
-        self.build_with(|_, index| vec![row(index)], on_input)
+        self.build_with(|_, index, _| vec![row(index)], |_| None, &(Arc::new(on_input) as _))
     }
 
     /// Where the rows are built for: on with the row they began with after all of them got another height.
@@ -314,16 +361,16 @@ impl<'a> Table<'a> {
 
     fn build_with<Msg: 'static>(
         self,
-        cells: impl Fn(&Self, usize) -> Vec<Element<Msg>>,
-        on_input: impl Fn(TableInput) -> Msg + Send + Sync + 'static,
+        cells: impl Fn(&Self, usize, Option<usize>) -> Vec<Element<Msg>>,
+        under: impl Fn(&Place<'_>) -> Option<Element<Msg>>,
+        on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
     ) -> Element<Msg> {
-        let on_input: Arc<dyn Fn(TableInput) -> Msg + Send + Sync> = Arc::new(on_input);
         let body = body_key(&self.key);
         self.cx.scrolls_with_text(body.as_str());
         let scroll = self.scroll();
         let fitted = self.fitted(&cells, scroll.y);
-        let header = self.header(scroll.x as f32, fitted, &on_input);
-        let body = self.body(&cells, self.touched_row(scroll.y), &on_input);
+        let header = self.header(under, fitted, on_input);
+        let body = self.body(&cells, self.touched_row(scroll.y), on_input);
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             size: Size {
@@ -341,14 +388,16 @@ impl<'a> Table<'a> {
             ..LayoutStyle::default()
         };
         let spots = Arc::new(self.spots(scroll));
-        let pointer = self.pointer_handler(Arc::clone(&spots), Arc::clone(&on_input));
+        let pointer = self.pointer_handler(Arc::clone(&spots), Arc::clone(on_input));
         let opens_menu = self.hears_menu && !self.disabled;
-        let keys = self.key_handler(Arc::clone(&on_input));
+        let keys = self.key_handler(Arc::clone(on_input));
+        let of_cells = self.cells.is_some();
         let band = self.hears_band().then(|| self.band_handler(scroll));
         let takes_rest = self.takes_rest;
-        let many = self.selects_any_number() || self.in_selection.is_some();
-        let table = Element::new(self.key, Role::Table)
-            .named(self.name)
+        let many = self.selects_any_number() || self.in_selection.is_some() || of_cells;
+        let drags = |table| self.with_cell_drag(table, &spots, on_input);
+        let table = Element::new(self.key.as_str(), Role::Table)
+            .named(self.name.as_str())
             .state(State {
                 extent: Some(Box::new(Extent::Items {
                     count: self.count,
@@ -363,12 +412,14 @@ impl<'a> Table<'a> {
             .on_key(keys)
             .child(header)
             .child(body);
-        let table = if takes_rest { table.takes_rest() } else { table };
+        let table = drags(if takes_rest { table.takes_rest() } else { table });
         let table = if opens_menu {
-            let on_input = Arc::clone(&on_input);
+            let on_input = Arc::clone(on_input);
             table.on_context_menu(move |press| {
                 on_input(TableInput::Menu(TableMenu {
                     on: spots.at(&press),
+                    column: spots.column(&press),
+                    of_cells,
                     x: press.window_x,
                     y: press.window_y,
                 }))
@@ -377,13 +428,13 @@ impl<'a> Table<'a> {
             table
         };
         match band {
-            Some(band) => band::heard(table, band, &on_input),
+            Some(band) => band::heard(table, band, on_input),
             None => table,
         }
     }
 
     /// A clipped box with room on the sides and its text centred vertically.
-    fn cell_box<Msg: 'static>(&self, key: NodeKey, place: &Place<'_>, height: f32) -> Element<Msg> {
+    fn cell_box<Msg: 'static>(&self, key: NodeKey, place: &Place<'_>, start: f32, height: f32) -> Element<Msg> {
         let room = self.cx.space(Space::Sm);
         let beside_bar = place.last && place.column.align == Justify::End;
         let (left, right) = sides(self.cx, room, if beside_bar { room + SCROLL_BAR } else { room });
@@ -398,7 +449,7 @@ impl<'a> Table<'a> {
             overflow_x: Overflow::Clip,
             overflow_y: Overflow::Clip,
             direction: self.cx.row_direction(),
-            ..self.placed(place.start, place.width, height)
+            ..self.placed(start, place.width, height)
         })
     }
 
