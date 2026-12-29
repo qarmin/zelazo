@@ -212,11 +212,9 @@ fn a_stream_shown_smaller_than_its_pictures_is_decoded_at_the_size_it_is_drawn_a
     };
     assert!(width < 1280 && height < 720, "{width}x{height}");
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    // The size told is the box or, once a frame came, the picture in it: as high, less wide.
     let expected = ((height * 1280).div_ceil(720), height);
-    assert!(
-        expected.0 < width,
-        "the box is wider than the picture: {width}x{height}"
-    );
+    assert!(harness.rect("tile-0").unwrap().width > expected.0 as f32);
     let size = || videos.latest(&source(0)).map(|frame| (frame.width(), frame.height()));
     while size() != Some(expected) && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(5));
