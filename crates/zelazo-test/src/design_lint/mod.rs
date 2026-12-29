@@ -1,15 +1,21 @@
-//! Checks of a built screen for what looks fine in a picture but costs something or is hard to use: work spent on
-//! what an opaque node hides, pressable nodes too small for a finger, text that hardly differs from what is under it, and
-//! pictures decoded far larger than they are drawn. A test runs them over the screens of an application:
-//! `assert!(ui.design_lints(&DesignRules::phone())?.is_empty())`.
+//! Checks of a built screen for what a user cannot read or use and for work done for nothing: text cut off or drawn over
+//! other text, controls nobody can reach, boxes that do not scroll, targets too small for a finger, faint text, hidden
+//! or unseen nodes, pictures decoded far larger than they are drawn. A test runs them over the screens of an
+//! application: `assert_eq!(ui.design_lints(&DesignRules::phone())?, [])`. They read one finished frame and cost nothing
+//! when nobody asks.
 
-use std::fmt;
+mod boxes;
+mod contrast;
+mod lint;
+mod oversized;
+mod reach;
+mod text;
 
-use zelazo_app::App;
 use zelazo_ir::{EventKind, Layer};
 use zelazo_theme::Color;
 
-use crate::{Harness, HarnessError, TreeNode};
+pub use self::lint::{DesignLint, LintGroup, LintLevel};
+use crate::{HarnessError, TreeNode, harness::HarnessCore, tree::WindowInfo};
 
 /// A touch target smaller than this in either direction is hard to hit (Material asks 48 dp, Apple 44 pt).
 pub const MIN_TOUCH_TARGET: f32 = 44.0;
@@ -17,10 +23,10 @@ pub const MIN_TOUCH_TARGET: f32 = 44.0;
 const MIN_HIDDEN: usize = 8;
 /// A covering node hides the window when it takes this share of its area.
 const COVERED_SHARE: f32 = 0.95;
+/// Ink with less opacity is hidden on purpose, or on its way in or out.
+const FAINT: u8 = 32;
 /// What a picture may keep in memory beyond the pixels it is drawn with: icons and thumbnails are not worth a report.
 pub const PICTURE_ALLOWANCE: usize = 1 << 20;
-
-const MIB: f64 = 1024.0 * 1024.0;
 
 /// WCAG 2 AA for text, and for large text: from 24 units, or 18.66 bold.
 pub const TEXT_CONTRAST: f64 = 4.5;
@@ -46,6 +52,8 @@ pub struct DesignRules {
     pub min_contrast: f64,
     /// Bytes a picture at least twice as large as it is drawn may waste; `usize::MAX` for a viewer that zooms in.
     pub max_picture_waste: usize,
+    /// Tell of what is often meant too ([`LintLevel::Advice`]).
+    pub advice: bool,
 }
 
 impl From<DesignFor> for DesignRules {
@@ -64,6 +72,7 @@ impl DesignRules {
             min_hidden: MIN_HIDDEN,
             min_contrast: 1.0,
             max_picture_waste: PICTURE_ALLOWANCE,
+            advice: false,
         }
     }
 
@@ -74,6 +83,7 @@ impl DesignRules {
             min_hidden: MIN_HIDDEN,
             min_contrast: TEXT_CONTRAST,
             max_picture_waste: PICTURE_ALLOWANCE,
+            advice: false,
         }
     }
 
@@ -84,92 +94,15 @@ impl DesignRules {
     }
 
     #[must_use]
+    pub const fn with_advice(mut self) -> Self {
+        self.advice = true;
+        self
+    }
+
+    #[must_use]
     pub const fn with_picture_waste(mut self, most: usize) -> Self {
         self.max_picture_waste = most;
         self
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum DesignLint {
-    /// An opaque node covers the window and this many visible nodes below it are still built, laid out and painted:
-    /// a screen under a full-window sheet is better left out of the view.
-    HiddenWork {
-        cover: String,
-        hidden: usize,
-        first: String,
-    },
-    /// A pressable node (not inside another pressable one) is smaller than the rule in one direction.
-    SmallTouchTarget { key: String, width: f32, height: f32 },
-    /// Text whose color is too close to the one around its letters, in the frame as it is drawn now. Disabled controls
-    /// are left out, as WCAG does, and so is text over a picture, which has no one color under it.
-    LowContrast {
-        key: String,
-        ink: Color,
-        ground: Color,
-        ratio: f64,
-        needed: f64,
-    },
-    /// A picture of at least twice as many pixels in both directions as it is drawn with, in physical pixels: every
-    /// one is decoded and kept in memory. Decode it smaller, or store a smaller file.
-    OversizedPicture {
-        key: String,
-        source: String,
-        size: (u32, u32),
-        drawn: (u32, u32),
-        /// Bytes kept beyond what the drawn size needs.
-        wasted: usize,
-    },
-}
-
-impl DesignLint {
-    /// The node it is about: the covering one for `HiddenWork`.
-    pub fn key(&self) -> &str {
-        match self {
-            Self::HiddenWork { cover: key, .. }
-            | Self::SmallTouchTarget { key, .. }
-            | Self::LowContrast { key, .. }
-            | Self::OversizedPicture { key, .. } => key,
-        }
-    }
-}
-
-impl fmt::Display for DesignLint {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::HiddenWork { cover, hidden, first } => write!(
-                out,
-                "{cover} covers the window and hides {hidden} built nodes (first: {first}); leave them out of the view while it is open"
-            ),
-            Self::LowContrast {
-                key,
-                ink,
-                ground,
-                ratio,
-                needed,
-            } => write!(
-                out,
-                "the text of {key} is {ink} on {ground}: a contrast of {ratio:.2}, needed {needed}"
-            ),
-            Self::OversizedPicture {
-                key,
-                source,
-                size,
-                drawn,
-                wasted,
-            } => write!(
-                out,
-                "{key} draws {source} of {} x {} pixels at {} x {}: {:.1} MiB kept for pixels nobody sees",
-                size.0,
-                size.1,
-                drawn.0,
-                drawn.1,
-                *wasted as f64 / MIB
-            ),
-            Self::SmallTouchTarget { key, width, height } => {
-                write!(out, "{key} is pressable and only {width:.0} x {height:.0} units")
-            }
-        }
     }
 }
 
@@ -183,6 +116,12 @@ fn pressable(node: &TreeNode) -> bool {
             .any(|kind| matches!(kind, EventKind::Press | EventKind::PointerDown))
 }
 
+/// The dimmed backdrop of a dialog: it keeps presses from the page, which is still seen through it.
+fn shows_through(node: &TreeNode) -> bool {
+    let fill = node.paint.as_ref().and_then(|paint| paint.fill.as_ref());
+    fill.is_some_and(|fill| Color::parse(fill).is_ok_and(|color| color.a < u8::MAX))
+}
+
 fn inside(inner: &TreeNode, outer: &TreeNode) -> bool {
     let (a, b) = (inner.rect, outer.rect);
     a.x >= b.x - 0.5
@@ -191,15 +130,15 @@ fn inside(inner: &TreeNode, outer: &TreeNode) -> bool {
         && a.y + a.height <= b.y + b.height + 0.5
 }
 
-impl<A: App> Harness<A> {
+impl HarnessCore {
     /// The lints of the screen as it is now; empty when it passes.
     pub fn design_lints(&mut self, rules: &DesignRules) -> Result<Vec<DesignLint>, HarnessError> {
-        let tree = self.tree()?;
-        let scale = tree.window.scale.max(f32::EPSILON);
-        let window_area = tree.window.width as f32 / scale * (tree.window.height as f32 / scale);
+        let tree = self.tree_painted()?;
+        let window_area = tree.window.area().width * tree.window.area().height;
         let mut found = Vec::new();
         let covers = tree.nodes.iter().filter(|node| {
             node.opaque
+                && !shows_through(node)
                 && node.visible
                 && node.layer != Layer::Base
                 && node.rect.width * node.rect.height >= window_area * COVERED_SHARE
@@ -238,6 +177,24 @@ impl<A: App> Harness<A> {
             found.extend(self.low_contrast(rules.min_contrast)?);
         }
         found.extend(self.oversized_pictures(rules.max_picture_waste)?);
+        found.extend(self.out_of_sight());
+        found.retain(|lint| rules.advice || lint.level() == LintLevel::Fault);
         Ok(found)
+    }
+
+    /// What the layout and the text of the finished frame tell.
+    fn out_of_sight(&self) -> Vec<DesignLint> {
+        let (Some(layout), Some(rendered)) = (self.hit_layout(), self.rendered.as_ref()) else {
+            return Vec::new();
+        };
+        let window = WindowInfo {
+            width: self.width,
+            height: self.height,
+            scale: self.scale,
+        };
+        let survey = reach::Survey::new(self.runtime.node(), layout, window.area());
+        let mut found = text::lints(&survey, &rendered.list, &self.text, self.scale);
+        found.extend(boxes::lints(&survey));
+        found
     }
 }

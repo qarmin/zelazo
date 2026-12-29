@@ -25,6 +25,7 @@ zelazo_ir::named_enum! {
         TapeMs => "--tape-ms",
         TapeStrip => "--tape-strip",
         Poses => "--poses",
+        Lint => "--lint",
         Stdio => "--stdio",
         Mcp => "--mcp",
         Gui => "--gui",
@@ -209,6 +210,8 @@ pub struct Common {
     pub stats: Option<PathBuf>,
     pub scene: Option<PathBuf>,
     pub poses: Option<PathBuf>,
+    /// What `--png` also checks the pictured screen for.
+    pub lint: Option<zelazo_test::DesignFor>,
     pub tape: Option<PathBuf>,
     pub tape_input: Option<String>,
     pub tape_ms: Option<u64>,
@@ -246,6 +249,7 @@ impl Common {
             Flag::Stats => self.stats = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Scene => self.scene = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Poses => self.poses = Some(PathBuf::from(value(arg, rest)?)),
+            Flag::Lint => self.lint = Some(parsed(arg, rest)?),
             Flag::Tape => self.tape = Some(PathBuf::from(value(arg, rest)?)),
             Flag::TapeInput => self.tape_input = Some(value(arg, rest)?),
             Flag::TapeMs => self.tape_ms = Some(parsed(arg, rest)?),
@@ -292,9 +296,10 @@ impl Common {
             ("--scene", self.scene.is_some()),
             ("--poses", self.poses.is_some()),
             ("--tape", self.tape.is_some()),
+            ("--lint", self.lint.is_some()),
         ];
         if let Some((flag, _)) = extras.iter().find(|(_, given)| *given && self.png.is_none()) {
-            return Err(CliError::Usage(format!("{flag} FILE goes with --png FILE")));
+            return Err(CliError::Usage(format!("{flag} goes with --png FILE")));
         }
         if self.tape.is_none() && (self.tape_input.is_some() || self.tape_ms.is_some()) {
             return Err(CliError::Usage(
@@ -336,6 +341,7 @@ impl Common {
                 stats: self.stats.clone(),
                 scene: self.scene.clone(),
                 poses: self.poses.clone(),
+                lint: self.lint,
                 tape: self.tape_request()?,
             })),
             _ => Err(CliError::Usage("choose --png FILE or one of --stdio, --mcp".to_owned())),
@@ -418,7 +424,7 @@ pub use ask_cli::{AskRequest, ask};
 #[path = "cli_picture.rs"]
 mod picture_cli;
 
-pub use picture_cli::{Picture, TAPE_MS, TapeRequest, motion_extras, picture};
+pub use picture_cli::{Picture, TAPE_MS, TapeRequest, lint, motion_extras, picture};
 
 #[path = "cli_film.rs"]
 mod film_cli;

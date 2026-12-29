@@ -6,7 +6,6 @@ mod cause;
 mod clicks;
 mod clipboard;
 mod clock;
-mod contrast;
 mod crossing;
 mod design_lint;
 mod edge_scroll;
@@ -38,7 +37,6 @@ mod modal_focus;
 mod monkey;
 mod overrides;
 mod overshoot;
-mod oversized;
 mod paint;
 mod pan;
 mod pinch;
@@ -92,7 +90,8 @@ pub use capture::{
 pub use cause::{FrameCauses, MessageCause, Reason};
 pub use clock::{FRAME_MS, Stillness};
 pub use design_lint::{
-    DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, PICTURE_ALLOWANCE, TEXT_CONTRAST,
+    DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, LintGroup, LintLevel, MIN_TOUCH_TARGET, PICTURE_ALLOWANCE,
+    TEXT_CONTRAST,
 };
 pub use error::HarnessError;
 pub use explore::{

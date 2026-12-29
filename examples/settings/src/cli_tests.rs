@@ -37,6 +37,7 @@ fn the_common_command_lines_parse() {
             stats: None,
             scene: None,
             poses: None,
+            lint: None,
             tape: None
         }
     );
@@ -70,6 +71,7 @@ fn unknown_screens_are_reported() {
             stats: None,
             scene: None,
             poses: None,
+            lint: None,
             tape: None,
         })
     };

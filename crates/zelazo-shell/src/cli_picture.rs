@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use zelazo_app::App;
 use zelazo_protocol::{InputDto, Method, PosesParams, SampleParams, SampleResult, Server};
-use zelazo_test::Harness;
+use zelazo_test::{DesignFor, DesignRules, Harness, LintGroup, LintLevel};
 
 use super::CliError;
 
@@ -21,6 +21,8 @@ pub struct Picture {
     pub scene: Option<PathBuf>,
     /// `<stem>.png` and `<stem>.json`: every interactive node hovered, pressed and focused (the protocol's `poses`).
     pub poses: Option<PathBuf>,
+    /// `--lint desktop|phone`: tells of what a user cannot read or use on the screen, and fails when there is any.
+    pub lint: Option<DesignFor>,
     pub tape: Option<TapeRequest>,
 }
 
@@ -32,6 +34,7 @@ impl From<&str> for Picture {
             stats: None,
             scene: None,
             poses: None,
+            lint: None,
             tape: None,
         }
     }
@@ -69,8 +72,37 @@ pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<Str
     if let Some(path) = &picture.scene {
         harness.save_scene(path)?;
     }
+    let told = picture.lint.map(|rules| lint(&mut harness, rules)).transpose()?;
     motion_extras(harness, picture.poses.as_deref(), picture.tape.as_ref())?;
-    Ok(format!("wrote {}", picture.png.display()))
+    let mut said = format!("wrote {}", picture.png.display());
+    if let Some(told) = told {
+        said.push('\n');
+        said.push_str(&told);
+    }
+    Ok(said)
+}
+
+/// What a user cannot read or use on the screen, one finding to a line, faults first: the output when all of it is advice,
+/// an error with a fault, so a script sees it in the exit code. For an application that writes its picture its own way.
+pub fn lint<A: App>(harness: &mut Harness<A>, rules: DesignFor) -> Result<String, CliError> {
+    let mut groups = LintGroup::of(harness.design_lints(&DesignRules::from(rules).with_advice())?);
+    groups.sort_by_key(|group| std::cmp::Reverse(group.lint.level()));
+    let line = |group: &LintGroup| match group.lint.level() {
+        LintLevel::Fault => format!("fault: {group}"),
+        LintLevel::Advice => format!("advice: {group}"),
+    };
+    let lines: Vec<String> = groups.iter().map(line).collect();
+    let faulty = groups
+        .first()
+        .is_some_and(|group| group.lint.level() == LintLevel::Fault);
+    if faulty {
+        return Err(CliError::App(lines.join("\n")));
+    }
+    Ok(if lines.is_empty() {
+        "nothing to tell of this screen".to_owned()
+    } else {
+        lines.join("\n")
+    })
 }
 
 /// The pose sheet (`<stem>.png`, `<stem>.json`) and the animation tape of the screen in `harness`, when asked for: for

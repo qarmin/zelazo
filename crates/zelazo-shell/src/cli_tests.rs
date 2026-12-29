@@ -50,6 +50,7 @@ fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
             stats: None,
             scene: None,
             poses: None,
+            lint: None,
             tape: None,
         })
     );
@@ -387,4 +388,44 @@ mod shrinking {
             Err(CliError::Usage(_))
         ));
     }
+}
+
+struct Cut;
+
+impl zelazo_app::App for Cut {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> zelazo_app::Task<()> {
+        zelazo_app::Task::none()
+    }
+
+    fn view(&self, _: &zelazo_app::ViewCx) -> zelazo_app::Element<()> {
+        let layout = zelazo_ir::LayoutStyle {
+            size: zelazo_ir::Size {
+                width: zelazo_ir::Dimension::Px(40.0),
+                height: zelazo_ir::Dimension::Px(20.0),
+            },
+            ..zelazo_ir::LayoutStyle::default()
+        };
+        let style = zelazo_ir::Style::default().text_overflow(zelazo_ir::TextOverflow::Clip);
+        zelazo_app::Element::container("root").child(
+            zelazo_app::Element::text("title", "A title too long for it")
+                .layout(layout)
+                .style(style),
+        )
+    }
+}
+
+#[test]
+fn lint_goes_with_a_picture_and_a_fault_is_a_failure() {
+    let Mode::Picture(asked) = common(&["--png", "a.png", "--lint", "phone"]).unwrap().mode().unwrap() else {
+        panic!("not a picture");
+    };
+    assert_eq!(asked.lint, Some(zelazo_test::DesignFor::Phone));
+    common(&["--lint", "phone"]).unwrap().mode().unwrap_err();
+    let mut harness = zelazo_test::Harness::new(Cut).size(200, 100);
+    let told = lint(&mut harness, zelazo_test::DesignFor::Desktop)
+        .unwrap_err()
+        .to_string();
+    assert!(told.starts_with("fault: the text of title"), "{told}");
 }

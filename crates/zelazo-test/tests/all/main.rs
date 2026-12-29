@@ -44,6 +44,7 @@ mod date_picker;
 mod date_picker_days;
 mod deep_stack;
 mod design_lint;
+mod design_lint_sight;
 mod diagnostics;
 mod dialog_fit;
 mod dialog_odd;

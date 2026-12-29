@@ -1,5 +1,5 @@
 use zelazo_app::{Element, Space, Task, ViewCx};
-use zelazo_widgets::{ElementExt, button, column, label, muted, row_wrap, text_input, virtual_list};
+use zelazo_widgets::{ElementExt, button, column, label, muted, row_wrap, text_input, virtual_grid};
 
 const RANGES: [std::ops::RangeInclusive<u32>; 6] = [
     0x21..=0x7e,
@@ -9,8 +9,8 @@ const RANGES: [std::ops::RangeInclusive<u32>; 6] = [
     0x2190..=0x21ff,
     0x2200..=0x22ff,
 ];
-const PER_ROW: usize = 12;
-const CELL: f32 = 32.0;
+const CELL_WIDTH: f32 = 44.0;
+const CELL_HEIGHT: f32 = 32.0;
 const LIST_HEIGHT: f32 = 260.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,20 +54,14 @@ impl State {
 
     pub fn view(&self, cx: &ViewCx) -> Element<Msg> {
         let glyphs = self.glyphs();
-        let list = virtual_list(cx, "fb-list", "Characters", glyphs.len().div_ceil(PER_ROW), CELL)
+        let list = virtual_grid(cx, "fb-list", "Characters", glyphs.len(), CELL_WIDTH, CELL_HEIGHT)
+            .fixed_width()
             .height(LIST_HEIGHT)
-            .of_items(PER_ROW, glyphs.len())
             .build(|index| {
-                row_wrap(
-                    cx,
-                    &format!("fb-row-{index}"),
-                    Space::Xs,
-                    glyphs.iter().skip(index * PER_ROW).take(PER_ROW).map(|&chr| {
-                        button(cx, format!("fb-{:x}", u32::from(chr)), chr.to_string())
-                            .ghost()
-                            .on_press(Msg::Copy(chr))
-                    }),
-                )
+                let chr = glyphs.get(index).copied().unwrap_or(' ');
+                button(cx, format!("fb-{:x}", u32::from(chr)), chr.to_string())
+                    .ghost()
+                    .on_press(Msg::Copy(chr))
             });
         let status = self.copied.map_or_else(
             || format!("{} characters; click one to copy it", glyphs.len()),

@@ -7,7 +7,8 @@ use zelazo_layout::Rect;
 use zelazo_raster_cpu::Frame;
 use zelazo_theme::Color;
 
-use crate::{DesignLint, HarnessError, LARGE_TEXT_CONTRAST, TreeDump, TreeNode, harness::HarnessCore};
+use super::{DesignLint, FAINT, LARGE_TEXT_CONTRAST};
+use crate::{HarnessError, TreeDump, TreeNode, harness::HarnessCore};
 
 const LARGE_SIZE: f32 = 24.0;
 const LARGE_BOLD_SIZE: f32 = 18.66;
@@ -68,7 +69,8 @@ fn disabled_nodes(tree: &TreeDump) -> Vec<bool> {
 }
 
 fn ink(node: &TreeNode) -> Option<Color> {
-    Color::parse(node.paint.as_ref()?.ink.as_ref()?).ok()
+    let ink = Color::parse(node.paint.as_ref()?.ink.as_ref()?).ok()?;
+    (ink.a >= FAINT).then_some(ink)
 }
 
 fn seen_part(node: &TreeNode) -> Option<Rect> {

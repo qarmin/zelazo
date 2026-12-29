@@ -6,6 +6,7 @@ mod find;
 mod frames;
 mod glide;
 mod ime;
+mod lints;
 mod mcp;
 mod outline;
 mod paint;

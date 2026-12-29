@@ -1,0 +1,394 @@
+//! What the checks of a screen find: each with its node, its numbers and what to do about it.
+
+use std::fmt;
+
+use serde::Serialize;
+use zelazo_theme::Color;
+
+const MIB: f64 = 1024.0 * 1024.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LintLevel {
+    /// Often meant (a long file name that ends in an ellipsis): told only when asked for (`DesignRules::with_advice`).
+    Advice,
+    /// Something a user cannot read or use, or work done for nothing.
+    Fault,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DesignLint {
+    /// An opaque node covers the window and this many visible nodes below it are still built, laid out and painted:
+    /// a screen under a full-window sheet is better left out of the view.
+    HiddenWork {
+        cover: String,
+        hidden: usize,
+        first: String,
+    },
+    /// A pressable node (not inside another pressable one) is smaller than the rule in one direction.
+    SmallTouchTarget { key: String, width: f32, height: f32 },
+    /// Text whose color is too close to the one around its letters, in the frame as it is drawn now. Disabled controls
+    /// are left out, as WCAG does, and so is text over a picture, which has no one color under it.
+    LowContrast {
+        key: String,
+        #[serde(serialize_with = "color_text")]
+        ink: Color,
+        #[serde(serialize_with = "color_text")]
+        ground: Color,
+        ratio: f64,
+        needed: f64,
+    },
+    /// A picture of at least twice as many pixels in both directions as it is drawn with, in physical pixels: every
+    /// one is decoded and kept in memory. Decode it smaller, or store a smaller file.
+    OversizedPicture {
+        key: String,
+        source: String,
+        size: (u32, u32),
+        drawn: (u32, u32),
+        /// Bytes kept beyond what the drawn size needs.
+        wasted: usize,
+    },
+    /// Letters of a text are cut off where no scrolling brings them back: by the text's own box, by a box above it that
+    /// clips, or by the window.
+    CutText {
+        key: String,
+        text: String,
+        /// The ink of the text.
+        size: (f32, f32),
+        /// How much of it is cut off, across and down.
+        across: f32,
+        down: f32,
+        /// What cuts it: the node itself, one above it, or the window when `None`.
+        by: Option<String>,
+        /// It is in a row or a header of a table, whose columns a user makes narrower.
+        in_table: bool,
+    },
+    /// Lines of a text that shows only its first one, with nothing that says there are more.
+    LinesLeftOut { key: String, text: String, lines: usize },
+    /// A text ends in an ellipsis and no tooltip of it or of what it is in says the whole.
+    ShortenedText {
+        key: String,
+        text: String,
+        /// Characters shown, of `whole`.
+        shown: usize,
+        whole: usize,
+        in_table: bool,
+    },
+    /// The letters of two texts are drawn over each other.
+    OverlappingText {
+        key: String,
+        text: String,
+        under: String,
+        under_text: String,
+        shared: (f32, f32),
+    },
+    /// A control that no scrolling brings into sight, or only a part too small to use.
+    OutOfReach {
+        key: String,
+        /// The share of it that can be seen, 0 for none.
+        seen: f32,
+        by: Option<String>,
+    },
+    /// A control without a size: nothing can press it.
+    EmptyControl { key: String, width: f32, height: f32 },
+    /// A control under something else of the same layer wherever it is pressed.
+    CoveredControl { key: String, by: String },
+    /// A popup or dialog that is larger than the window and does not scroll what the window cuts.
+    LargerThanWindow {
+        key: String,
+        size: (f32, f32),
+        window: (f32, f32),
+    },
+    /// A box that should scroll but has no limit of its own: it is as long as its content and is cut where that
+    /// leaves the window.
+    UnboundedScroll {
+        key: String,
+        length: f32,
+        /// How much of it is out of reach.
+        lost: f32,
+        by: Option<String>,
+    },
+    /// A box that scrolls inside another that scrolls the same way: the wheel moves now one, now the other.
+    NestedScroll { key: String, inside: String },
+    /// Children built, laid out and kept though nearly all of them are out of sight.
+    UnseenChildren {
+        key: String,
+        children: usize,
+        in_sight: usize,
+    },
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the signature serde calls")]
+fn color_text<S: serde::Serializer>(color: &Color, out: S) -> Result<S::Ok, S::Error> {
+    out.collect_str(color)
+}
+
+fn cutter(by: Option<&str>) -> &str {
+    by.unwrap_or("the window")
+}
+
+impl DesignLint {
+    /// The node it is about: the covering one for `HiddenWork`.
+    pub fn key(&self) -> &str {
+        match self {
+            Self::HiddenWork { cover: key, .. }
+            | Self::SmallTouchTarget { key, .. }
+            | Self::LowContrast { key, .. }
+            | Self::OversizedPicture { key, .. }
+            | Self::CutText { key, .. }
+            | Self::LinesLeftOut { key, .. }
+            | Self::ShortenedText { key, .. }
+            | Self::OverlappingText { key, .. }
+            | Self::OutOfReach { key, .. }
+            | Self::EmptyControl { key, .. }
+            | Self::CoveredControl { key, .. }
+            | Self::LargerThanWindow { key, .. }
+            | Self::UnboundedScroll { key, .. }
+            | Self::NestedScroll { key, .. }
+            | Self::UnseenChildren { key, .. } => key,
+        }
+    }
+
+    pub const fn level(&self) -> LintLevel {
+        match self {
+            // With nothing left of the text there is nothing to guess the rest from.
+            Self::ShortenedText { shown, in_table, .. } if *shown > 0 || *in_table => LintLevel::Advice,
+            Self::CutText {
+                across, in_table: true, ..
+            } if *across > 0.0 => LintLevel::Advice,
+            Self::NestedScroll { .. } => LintLevel::Advice,
+            _ => LintLevel::Fault,
+        }
+    }
+
+    /// Two or three words for a label over the node.
+    pub const fn label(&self) -> &'static str {
+        match self {
+            Self::HiddenWork { .. } => "hides built nodes",
+            Self::SmallTouchTarget { .. } => "small target",
+            Self::LowContrast { .. } => "low contrast",
+            Self::OversizedPicture { .. } => "oversized picture",
+            Self::CutText { .. } => "cut text",
+            Self::LinesLeftOut { .. } => "lines left out",
+            Self::ShortenedText { .. } => "shortened text",
+            Self::OverlappingText { .. } => "text over text",
+            Self::OutOfReach { .. } => "out of reach",
+            Self::EmptyControl { .. } => "no size",
+            Self::CoveredControl { .. } => "covered",
+            Self::LargerThanWindow { .. } => "larger than window",
+            Self::UnboundedScroll { .. } => "cannot scroll",
+            Self::NestedScroll { .. } => "nested scroll",
+            Self::UnseenChildren { .. } => "unseen children",
+        }
+    }
+
+    /// How it is mended most often.
+    pub const fn hint(&self) -> &'static str {
+        match self {
+            Self::HiddenWork { .. } => "leave the hidden nodes out of the view while the cover is open",
+            Self::SmallTouchTarget { .. } => "give it a larger size or more padding",
+            Self::LowContrast { .. } => {
+                "choose a color further from the one under it, in the theme when a token gave it"
+            }
+            Self::OversizedPicture { .. } => "decode it at the size it is drawn with, or store a smaller file",
+            Self::CutText { .. } => {
+                "give the box more room, let the text wrap, end it with `Element::ellipsis()`, or let the box scroll"
+            }
+            Self::LinesLeftOut { .. } => "let the text wrap, or join its lines",
+            Self::ShortenedText { .. } => "give it more room, or a tooltip with the whole text (`with_tooltip`)",
+            Self::OverlappingText { .. } => {
+                "put them side by side in a flex or grid container, or give the upper one a fill"
+            }
+            Self::OutOfReach { .. } => {
+                "let the box that cuts it scroll (`Overflow::Scroll`), let its row wrap, or leave it out of the view"
+            }
+            Self::EmptyControl { .. } => "give it a size or content, and `shrink: 0.0` where its row squeezes it",
+            Self::CoveredControl { .. } => "move one of them, or draw the control after what covers it",
+            Self::LargerThanWindow { .. } => {
+                "limit it to the window (`max_size` in percent) and let its content scroll"
+            }
+            Self::UnboundedScroll { .. } => {
+                "bound it: `grow: 1.0` with a zero height or `min_size`, in a parent that has a height itself"
+            }
+            Self::NestedScroll { .. } => "let only one of them scroll that way",
+            Self::UnseenChildren { .. } => "build only the rows in sight (`virtual_list`, `virtual_grid`, `Table`)",
+        }
+    }
+}
+
+impl fmt::Display for DesignLint {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::HiddenWork { cover, hidden, first } => write!(
+                out,
+                "{cover} covers the window and hides {hidden} built nodes (first: {first})"
+            ),
+            Self::LowContrast {
+                key,
+                ink,
+                ground,
+                ratio,
+                needed,
+            } => write!(
+                out,
+                "the text of {key} is {ink} on {ground}: a contrast of {ratio:.2}, needed {needed}"
+            ),
+            Self::OversizedPicture {
+                key,
+                source,
+                size,
+                drawn,
+                wasted,
+            } => write!(
+                out,
+                "{key} draws {source} of {} x {} pixels at {} x {}: {:.1} MiB kept for pixels nobody sees",
+                size.0,
+                size.1,
+                drawn.0,
+                drawn.1,
+                *wasted as f64 / MIB
+            ),
+            Self::SmallTouchTarget { key, width, height } => {
+                write!(out, "{key} is pressable and only {width:.0} x {height:.0} units")
+            }
+            Self::CutText {
+                key,
+                text,
+                size,
+                across,
+                down,
+                by,
+                ..
+            } => {
+                write!(out, "the text of {key} ({text:?}) is cut off by ")?;
+                match by {
+                    Some(by) if by == key => write!(out, "its own box")?,
+                    by => write!(out, "{}", cutter(by.as_deref()))?,
+                }
+                write!(out, ": ")?;
+                if *across > 0.0 {
+                    write!(out, "{across:.0} of {:.0} units across", size.0)?;
+                }
+                if *down > 0.0 {
+                    let joined = if *across > 0.0 { ", " } else { "" };
+                    write!(out, "{joined}{down:.0} of {:.0} units down", size.1)?;
+                }
+                Ok(())
+            }
+            Self::LinesLeftOut { key, text, lines } => write!(
+                out,
+                "{key} shows one line ({text:?}) of a text with {lines} more and nothing says so"
+            ),
+            Self::ShortenedText {
+                key,
+                text,
+                shown,
+                whole,
+                ..
+            } => write!(
+                out,
+                "{key} shows {shown} of {whole} characters of {text:?}, and no tooltip says the rest"
+            ),
+            Self::OverlappingText {
+                key,
+                text,
+                under,
+                under_text,
+                shared,
+            } => write!(
+                out,
+                "the text of {key} ({text:?}) is drawn over the text of {under} ({under_text:?}), {:.0} x {:.0} units of it",
+                shared.0, shared.1
+            ),
+            Self::OutOfReach { key, seen, by } => {
+                let by = cutter(by.as_deref());
+                if *seen > 0.0 {
+                    let percent = seen * 100.0;
+                    write!(
+                        out,
+                        "only {percent:.0}% of the control {key} can be brought into sight, {by} cuts the rest"
+                    )
+                } else {
+                    write!(out, "the control {key} cannot be brought into sight, {by} cuts it off")
+                }
+            }
+            Self::EmptyControl { key, width, height } => write!(
+                out,
+                "the control {key} is {width:.0} x {height:.0} units, so nothing can press it"
+            ),
+            Self::CoveredControl { key, by } => {
+                write!(out, "the control {key} is covered by {by} wherever it is pressed")
+            }
+            Self::LargerThanWindow { key, size, window } => write!(
+                out,
+                "{key} is {:.0} x {:.0} units in a window of {:.0} x {:.0}, and what is outside cannot be scrolled to",
+                size.0, size.1, window.0, window.1
+            ),
+            Self::UnboundedScroll { key, length, lost, by } => write!(
+                out,
+                "{key} should scroll but is {length:.0} units long, as long as its content, and {} cuts off {lost:.0}",
+                cutter(by.as_deref())
+            ),
+            Self::NestedScroll { key, inside } => {
+                write!(out, "{key} scrolls inside {inside}, which scrolls the same way")
+            }
+            Self::UnseenChildren {
+                key,
+                children,
+                in_sight,
+            } => write!(out, "{key} builds {children} children and shows {in_sight} of them"),
+        }
+    }
+}
+
+/// Findings that are one fault many times over: the same kind at nodes whose keys differ only in numbers, as in the
+/// rows of a table.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LintGroup {
+    /// The first of them.
+    #[serde(flatten)]
+    pub lint: DesignLint,
+    /// The keys of the others.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
+}
+
+impl LintGroup {
+    pub fn of(lints: Vec<DesignLint>) -> Vec<Self> {
+        let mut places = std::collections::HashMap::new();
+        let mut groups: Vec<Self> = Vec::new();
+        for lint in lints {
+            let shape = (std::mem::discriminant(&lint), numberless(lint.key()));
+            let place = *places.entry(shape).or_insert(groups.len());
+            match groups.get_mut(place) {
+                Some(group) => group.also.push(lint.key().to_owned()),
+                None => groups.push(Self { lint, also: Vec::new() }),
+            }
+        }
+        groups
+    }
+}
+
+impl fmt::Display for LintGroup {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "{}", self.lint)?;
+        if let Some(last) = self.also.last() {
+            write!(out, " (and {} more like it, up to {last})", self.also.len())?;
+        }
+        write!(out, "; {}", self.lint.hint())
+    }
+}
+
+/// The key with every run of digits as one mark.
+fn numberless(key: &str) -> String {
+    let mut shape = String::with_capacity(key.len());
+    for letter in key.chars() {
+        if !letter.is_ascii_digit() {
+            shape.push(letter);
+        } else if !shape.ends_with('#') {
+            shape.push('#');
+        }
+    }
+    shape
+}

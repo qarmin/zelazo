@@ -58,13 +58,13 @@ pub fn server() -> Server<Form> {
 }
 
 #[expect(clippy::needless_pass_by_value, reason = "call sites pass json! literals")]
-pub fn rpc(server: &mut Server<Form>, method: &str, params: Value) -> Value {
+pub fn rpc<A: App>(server: &mut Server<A>, method: &str, params: Value) -> Value {
     let line = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string();
     let answer = server.handle_line(&line).expect("a request with an id is answered");
     serde_json::from_str(&answer).expect("the answer is JSON")
 }
 
-pub fn result(server: &mut Server<Form>, method: &str, params: Value) -> Value {
+pub fn result<A: App>(server: &mut Server<A>, method: &str, params: Value) -> Value {
     let answer = rpc(server, method, params);
     assert!(answer.get("error").is_none(), "{method} failed: {answer}");
     answer.get("result").cloned().expect("a result")

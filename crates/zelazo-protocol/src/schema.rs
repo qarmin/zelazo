@@ -9,11 +9,13 @@ pub const PROTOCOL_FORMAT: u32 = 1;
 mod explore;
 mod frames;
 mod input;
+mod lints;
 mod screenshot;
 
 pub use explore::{ExploreParams, ExploreResult};
 pub use frames::{FramesParams, FramesResult};
 pub use input::{ButtonDto, InputDto, KeyDto, ModifiersDto, ValueDto};
+pub use lints::{LintDto, LintsParams, LintsResult};
 pub use screenshot::{ReferenceDiffDto, ScreenshotParams, ScreenshotResult, ScreenshotSource};
 
 /// Names a node: `{"key": "save"}`, `{"idx": [0, 1]}`, `{"point": {"x": 10, "y": 20}}`,
@@ -407,6 +409,7 @@ zelazo_ir::named_enum! {
         Diff => "diff",
         Sample => "sample",
         Poses => "poses",
+        Lints => "lints",
         Explore => "explore",
         Frames => "frames",
         Tray => "tray",

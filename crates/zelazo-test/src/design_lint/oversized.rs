@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use zelazo_layout::Rect;
 use zelazo_scene::{Assets, Command, Op, image_level};
 
-use crate::{DesignLint, HarnessError, harness::HarnessCore};
+use super::DesignLint;
+use crate::{HarnessError, harness::HarnessCore};
 
 const BYTES_PER_PIXEL: f64 = 4.0;
 

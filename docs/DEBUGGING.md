@@ -4,7 +4,24 @@ How to look into a zelazo application and how to keep a screen from changing unn
 
 ## Finding a bug
 
-The order that gave an answer fastest in the device application port (150 screens, pixel for pixel against the reference).
+### By symptom
+
+| what you see | open first |
+|---|---|
+| a text is cut, ends in `...`, lies over another text or is too faint | `--png a.png --lint desktop`, `lints` in the protocol ("What a user cannot read or reach" below); then `ZELAZO_TEXT_SCALE=1.5` and `--window` with a smaller size |
+| a control is missing, off the edge, or a press on it does nothing | `lints` (out of reach, covered, no size), then `covered_by` and `state.disabled` in `tree` (section 2) |
+| a list or page does not scroll | `lints`: `unbounded_scroll` says the box is as long as its content |
+| something stands in the wrong place or has the wrong size | `diagnostics` (`W-LAYOUT-003`, section 1), `set` with an empty patch for the layout the view gave it (section 2) |
+| a press works, but the screen does not change | `diff` and `messages` after the input (section 3), `W-APP-007`, `W-APP-009` |
+| a look is wrong only hovered, pressed or focused | `poses` (section 3) |
+| the frame is long, scrolling stutters | F12 or `ZELAZO_DEBUG_OVERLAY=1` for the stage that takes the time, `WindowOptions::slow_frame` for a log (section 7) |
+| the window draws while nothing happens | `causes` of `window` with `frames: true`, `tools/frame_pacing.py` (section 7) |
+| it flickers | `frames` with `keep` (section 4) |
+| it happens only sometimes | `explore`, `monkey` and `record` (section 5), `ZELAZO_CHECK_MEMORY=1` (section 1) |
+| the pixels are wrong and the tree is right | `screenshot {"source": "window"}` and `just replay` (section 6) |
+| only on one machine | the startup report (section 7) |
+
+The numbered sections are the order that gave an answer fastest in the device application port (150 screens, pixel for pixel against the reference).
 
 
 ### 1. What the framework already knows: diagnostics
@@ -35,6 +52,28 @@ When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed fro
 - "Where exactly does this text stand?": the `rect` of the text node; layout rounds rectangles to whole pixels, so a shift of 0.25 changes nothing, and 0.5 gives a whole pixel.
 - "Why is this box here, or this wide?": `set {"node": {"target": {"key": "pane"}, "patch": {}}}` answers with the layout and style the view gave it; with a guess in the patch (`{"layout": {"margin": {"right": 0}}}`) and `diff` after it the guess is checked without a rebuild.
 - "Do two widgets have the same key?": the selector returns `Ambiguous` with a list of keys.
+
+### What a user cannot read or reach
+
+`diagnostics` tells of a tree that is wrong by itself; the lints tell of a screen that is hard or impossible to use. They look at one finished frame, only when asked (2 to 16 ms for a gallery page of 100 to 500 nodes in a release build), so they cost nothing otherwise and never fail a test by themselves. Ways in: `--png FILE --lint desktop|phone` (prints them, exit 1 with a fault), `lints` in the protocol and `zelazo_lints` over MCP (typed: `kind`, `key`, numbers, `hint`), `Harness::design_lints` in a test, `--explore SEED --explore-design desktop` or `Explore::design` on every screen the explorer comes to. The same fault in every row of a list is one entry that names the other rows (`LintGroup`).
+
+| kind | meaning | usual cause |
+|---|---|---|
+| `cut_text` | letters are cut off, across or through the line, where no scrolling brings them back; `by` names what cuts them | `TextOverflow::Clip` or a box with `Overflow::Clip` that is too small, a row of a fixed height lower than its line |
+| `lines_left_out` | a text on one line has more lines and nothing says so | an error message with a line break in a label that does not wrap |
+| `shortened_text` | an ellipsis, and no tooltip (`Node::description`) on the text or around it says the whole; a fault when not one letter is left, else advice | no `with_tooltip` on a file name; a column squeezed to nothing by its neighbours |
+| `overlapping_text` | the ink of two texts meets with nothing opaque between them | absolute positions worked out for another font size, a label over a value |
+| `out_of_reach` | less than half of a control can be brought into sight | a row of buttons that neither wraps nor scrolls in a narrow window |
+| `empty_control` | a control without a size | an icon button whose picture has no size, `shrink` in a full row |
+| `covered_control` | every press on it lands on something else of its layer | a transparent box with a listener drawn after it |
+| `larger_than_window` | a popup or dialog beyond the window that does not scroll | a fixed size, a long list in a dialog |
+| `unbounded_scroll` | a box with `Overflow::Scroll` that is as long as its content and runs out of the window | a parent without a height; `grow: 1.0` without a zero height |
+| `nested_scroll` (advice) | a box that scrolls inside another that scrolls the same way | a list in a page that scrolls |
+| `unseen_children` | 300 children or more with fewer than one in ten in sight | a list built whole instead of `virtual_list` |
+| `hidden_work`, `oversized_picture` | nodes built under an opaque sheet; a picture decoded at twice the drawn pixels or more both ways, over 1 MiB for nothing (`with_picture_waste`) | the page still in the view under a full-window dialog; thumbnails decoded whole |
+| `low_contrast`, `small_touch_target` | text too close in color to what is painted under it, measured in the frame; with the `phone` rules controls below 44 units | an application's own colors, a hover color |
+
+What is meant is left alone: what is in a section folded to nothing, in a box whose content the application moves itself (it listens for a drag, a scroll or a pinch), covered by a popup or dialog, in a window of its own the user drags about, faded out or turned (`Style::translate`, `scale`, `rotate`). A text cut across in a table is advice, since the user sets the widths of its columns. Advice is told only when asked for (`with_advice`, `advice: true`; the command line always tells it).
 
 ### 3. What changed: `diff` after every input
 
@@ -98,6 +137,7 @@ Every application started through `zelazo_shell` (`run_app`) takes the same opti
 | `--png FILE --stats FILE.json` | also the frame's numbers (`stats.json`: nodes, commands, glyphs, solved and placed nodes, diagnostics) |
 | `--png FILE --scene FILE.json` | also the frame's display list with the pictures it draws, for `just replay` ("A frame drawn wrong" below) |
 | `--png FILE --poses STEM` | also `STEM.png` (a row per interactive node: at rest, hovered, pressed, focused) and `STEM.json` (what each pose changed and its faults) |
+| `--png FILE --lint desktop\|phone` | also what a user cannot read or reach on that screen, one finding to a line, exit 1 when there is a fault ("What a user cannot read or reach" above) |
 | `--png FILE --tape FILE.json [--tape-input JSON] [--tape-ms N] [--tape-strip FILE.png]` | also the animation as numbers after an input of the protocol (or what the screen does by itself): every moving node's place and colors each 16 ms for N ms (1000 by default), and with `--tape-strip` the moving part of the screen at each moment it changed, side by side; compared by `tape_diff` (`docs/DEBUGGING.md`, "Animations") |
 | `--stdio` | the control protocol (JSON-RPC, one request a line) on stdin and stdout |
 | `--headless --control SOCKET` | the same on a socket, without a window: the application lives on between the calls of a shell |
@@ -161,6 +201,7 @@ The startup report of every window (build, system, CPU, the variables above that
 | what is on the screen | `tree` (filters `within`, `interactive`, `text`, `visible` (not hidden), `on_screen` (not hidden and not scrolled or pushed out of the window); `paint: true` adds the colors of that frame); a node is named by key, by index, by point or by what the user sees (`{"find": {"text": ...}}`) |
 | what changed since I last looked | `diff` (sentences; `paint: true` for colors) |
 | what does the framework complain about | `diagnostics` |
+| what can a user not read or reach here | `lints` (`rules`: `desktop` or `phone`; `advice: true`) |
 | what did the frame cost | `stats` (nodes, commands, damage, `kept`: how much was taken from the frame before), in a window `window` (frames presented, bytes sent, paint and present time, `stages`: microseconds of view, layout, scene and CPU raster of the last frame, renderer and backend) |
 | what does it look like | `screenshot` (the CPU reference frame, without the overlay; `path` writes a file; `scene` also saves the frame for `just replay`) |
 | did the GPU draw that | `screenshot {"source": "window"}` in a window: the frame its renderer drew, read back from the graphics card, with `reference: {differing_pixels, visible_pixels, max_delta}` against the reference frame of the same moment |
@@ -264,8 +305,8 @@ A screenshot is the CPU frame, so it says nothing about what a GPU put on the sc
 | `sweep_poses` over every id | a look that is wrong only hovered, pressed or focused |
 | `tree().deaf_tab_stops()` over every id is empty | a Tab stop no key does anything on (it hears only the pointer or a drag); `examples/gallery/tests/gallery/main.rs` `every_tab_stop_of_every_page_hears_the_keyboard` |
 | `monkey(seed, steps)` | a panic, an incremental frame that differs from one made from scratch (`E-APP-005`, checked on every harness frame) |
-| `explore(&Explore::new(seed))` (`tests/explore.rs` in every example) | the same on controls a user can reach (shown, enabled, not covered, not `destructive`, not in `deny`), plus a focus on a hidden or disabled node, a modal with no way out, a never-working control, a check box, slider or field whose new value `update` forgets to store (`stuck_value`), a control whose key changes with what it shows and so loses the focus (`unstable_key`; all three warnings) and the application's own check (`explore_checked`); with `Explore::design(DesignFor::Desktop)` (or `Phone`, `--explore-design`) also the design lints of the next row after every step, as warnings, so text that cannot be read only under the pointer, pressed or in an open menu is found without posing it; `report.write(dir)` leaves `report.md` (problems, the steps before the first error, controls never hit), `steps.jsonl` and the tree and picture around the error; `shrink(build, &plan, &report.actions(), &error)` cuts the run to the steps the error needs and `harness.replay(&steps, &plan)` turns them into a regression test (`--explore-shrink` writes `shrunk.json` and that test) |
-| `design_lints(&DesignRules::desktop())`, `::phone()`, `.with_contrast(4.5)` | what looks fine in a picture and is hard to use: text too close in color to what is painted under it (measured in the frame, so also under the pointer, over a selection or in an application's own colors), pressable nodes too small for a finger, a screen built under an opaque sheet, a picture decoded at twice the drawn pixels or more in both directions that wastes over 1 MiB (`with_picture_waste` for another limit, `usize::MAX` in a viewer that zooms) | a new screen or theme |
+| `explore(&Explore::new(seed))` (`tests/explore.rs` in every example) | the same on controls a user can reach (shown, enabled, not covered, not `destructive`, not in `deny`), plus a focus on a hidden or disabled node, a modal with no way out, a never-working control, a check box, slider or field whose new value `update` forgets to store (`stuck_value`), a control whose key changes with what it shows and so loses the focus (`unstable_key`; all three warnings) and the application's own check (`explore_checked`); with `Explore::design(DesignFor::Desktop)` (or `Phone`, `--explore-design`) also the design lints after every step, as warnings, so text that cannot be read only under the pointer, pressed or in an open menu is found without posing it; `report.write(dir)` leaves `report.md` (problems, the steps before the first error, controls never hit), `steps.jsonl` and the tree and picture around the error; `shrink(build, &plan, &report.actions(), &error)` cuts the run to the steps the error needs and `harness.replay(&steps, &plan)` turns them into a regression test (`--explore-shrink` writes `shrunk.json` and that test) |
+| `design_lints(&DesignRules::desktop())`, `::phone()`, `.with_contrast(4.5)`, `.with_advice()` over every id is empty | what a user cannot read or use, on a new screen, theme, window size or translation: "What a user cannot read or reach" below |
 | drags from every scrolling box in four directions | content that moves where it must not |
 | every id under an open dialog or popup | a node under a modal that still reacts |
 | a recorded message log replayed (`record`, `replay`) | the bug it was recorded for, forever |
