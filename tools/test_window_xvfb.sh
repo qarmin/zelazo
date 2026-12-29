@@ -54,6 +54,10 @@ done
 echo "--- log viewer"
 env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1280x800x24" \
   python3 -I tools/log_viewer_e2e.py "$target/log_viewer" "$work/log-viewer"
+# Two windows painted by one thread, each with an OpenGL context of its own to make current in turn.
+echo "--- log viewer, ZELAZO_RENDERER=glow, ZELAZO_RENDER_THREAD=0"
+env -u WAYLAND_DISPLAY ZELAZO_RENDERER=glow ZELAZO_RENDER_THREAD=0 xvfb-run -a -s "-screen 0 1280x800x24" \
+  python3 -I tools/log_viewer_e2e.py "$target/log_viewer" "$work/log-viewer-glow-one-thread"
 # Live readings of this machine drive the window and its chart without input.
 echo "--- dashboard"
 env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1280x800x24" \

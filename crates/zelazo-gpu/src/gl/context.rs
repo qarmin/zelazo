@@ -250,12 +250,18 @@ impl<W> GlWindow<W> {
                 Ok(())
             }
             Binding::Current(context, thread) => {
-                self.binding = Binding::Current(context, thread);
-                if thread == here {
+                // Another window of this thread may have made its own context current since.
+                let bound = if thread != here {
+                    Err(GpuError::Gl("the context is current on another thread".to_owned()))
+                } else if context.is_current() {
                     Ok(())
                 } else {
-                    Err(GpuError::Gl("the context is current on another thread".to_owned()))
-                }
+                    context
+                        .make_current(&self.surface)
+                        .map_err(|error| GpuError::Gl(error.to_string()))
+                };
+                self.binding = Binding::Current(context, thread);
+                bound
             }
             Binding::Lost => Err(GpuError::Gl("the context was lost".to_owned())),
         }
