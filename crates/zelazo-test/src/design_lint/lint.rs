@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::Serialize;
 use zelazo_app::RenamedNode;
-use zelazo_ir::{EventKind, numberless, write_more};
+use zelazo_ir::{EventKind, Role, numberless, write_more};
 use zelazo_theme::Color;
 
 const MIB: f64 = 1024.0 * 1024.0;
@@ -102,8 +102,15 @@ pub enum DesignLint {
         seen: f32,
         by: Option<String>,
     },
-    /// A control without a size: nothing can press it.
-    EmptyControl { key: String, width: f32, height: f32 },
+    /// Something without a width or a height: a control nothing can press, a progress bar or a line nobody sees.
+    NoSize {
+        key: String,
+        role: Role,
+        /// It does something when it is pressed.
+        control: bool,
+        width: f32,
+        height: f32,
+    },
     /// A control under something else of the same layer wherever it is pressed.
     CoveredControl { key: String, by: String },
     /// A popup or dialog that is larger than the window and does not scroll what the window cuts.
@@ -211,7 +218,7 @@ impl DesignLint {
             | Self::ShortenedText { key, .. }
             | Self::OverlappingText { key, .. }
             | Self::OutOfReach { key, .. }
-            | Self::EmptyControl { key, .. }
+            | Self::NoSize { key, .. }
             | Self::CoveredControl { key, .. }
             | Self::LargerThanWindow { key, .. }
             | Self::UnboundedScroll { key, .. }
@@ -264,7 +271,7 @@ impl DesignLint {
             Self::ShortenedText { .. } => "shortened text",
             Self::OverlappingText { .. } => "text over text",
             Self::OutOfReach { .. } => "out of reach",
-            Self::EmptyControl { .. } => "no size",
+            Self::NoSize { .. } => "no size",
             Self::CoveredControl { .. } => "covered",
             Self::LargerThanWindow { .. } => "larger than window",
             Self::UnboundedScroll { .. } => "cannot scroll",
@@ -299,7 +306,9 @@ impl DesignLint {
             Self::OutOfReach { .. } => {
                 "let the box that cuts it scroll (`Overflow::Scroll`), let its row wrap, or leave it out of the view"
             }
-            Self::EmptyControl { .. } => "give it a size or content, and `shrink: 0.0` where its row squeezes it",
+            Self::NoSize { .. } => {
+                "give it a size or content, `Element::grow()` in a row, and `shrink: 0.0` where the row squeezes it"
+            }
             Self::CoveredControl { .. } => "move one of them, or draw the control after what covers it",
             Self::LargerThanWindow { .. } => {
                 "limit it to the window (`max_size` in percent) and let its content scroll"
@@ -431,10 +440,21 @@ impl fmt::Display for DesignLint {
                     write!(out, "the control {key} cannot be brought into sight, {by} cuts it off")
                 }
             }
-            Self::EmptyControl { key, width, height } => write!(
-                out,
-                "the control {key} is {width:.0} x {height:.0} units, so nothing can press it"
-            ),
+            Self::NoSize {
+                key,
+                role,
+                control,
+                width,
+                height,
+            } => {
+                let what = if *control { "control" } else { role.as_str() };
+                let so = if *control {
+                    "nothing can press it"
+                } else {
+                    "nobody sees it"
+                };
+                write!(out, "the {what} {key} is {width:.0} x {height:.0} units, so {so}")
+            }
             Self::CoveredControl { key, by } => {
                 write!(out, "the control {key} is covered by {by} wherever it is pressed")
             }

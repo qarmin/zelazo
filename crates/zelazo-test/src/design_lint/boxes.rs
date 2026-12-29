@@ -1,6 +1,6 @@
 //! Controls that cannot be used, and boxes that do not scroll as they should or hold far more than they show.
 
-use zelazo_ir::{Dimension, Display, EventKind, FlexDirection, Layer, NodeKey, Overflow};
+use zelazo_ir::{Dimension, Display, EventKind, FlexDirection, Layer, NodeKey, Overflow, Role};
 use zelazo_layout::{Axis, Layout, NodeLayout, Point, Rect};
 
 use super::{
@@ -71,8 +71,15 @@ pub(super) fn lints(survey: &Survey<'_>, texts: Vec<(usize, DesignLint)>) -> Vec
         .nodes()
         .iter()
         .enumerate()
-        .filter(|(index, placed)| placed.visible && is_control(survey, *index) && !survey.is_moved(*index))
-        .filter_map(|(index, placed)| Some((index, control(survey, index, placed)?)));
+        .filter(|(index, placed)| placed.visible && !survey.is_moved(*index))
+        .filter_map(|(index, placed)| {
+            let lint = if is_control(survey, index) {
+                control(survey, index, placed)
+            } else {
+                shown_as_nothing(survey, index, placed)
+            };
+            Some((index, lint?))
+        });
     let mut rest = Vec::new();
     for (index, lint) in texts.into_iter().chain(controls) {
         let because = match &lint {
@@ -138,15 +145,34 @@ fn is_control(survey: &Survey<'_>, index: usize) -> bool {
     })
 }
 
+fn no_size(survey: &Survey<'_>, index: usize, placed: &NodeLayout) -> Option<DesignLint> {
+    let (width, height) = (placed.rect.width, placed.rect.height);
+    (width < SLACK || height < SLACK).then(|| DesignLint::NoSize {
+        key: placed.key.to_string(),
+        role: survey.nodes.get(index).map_or(Role::Group, |node| node.role),
+        control: is_control(survey, index),
+        width,
+        height,
+    })
+}
+
+/// What says something only by being seen; a picture without a size is a diagnostic (`Code::ZeroSizedMedia`).
+fn shown_as_nothing(survey: &Survey<'_>, index: usize, placed: &NodeLayout) -> Option<DesignLint> {
+    let role = survey.nodes.get(index)?.role;
+    if !matches!(role, Role::ProgressBar | Role::Separator) {
+        return None;
+    }
+    no_size(survey, index, placed).filter(|_| !survey.lost(index, placed.rect).folded)
+}
+
 fn control(survey: &Survey<'_>, index: usize, placed: &NodeLayout) -> Option<DesignLint> {
     let (key, rect) = (placed.key.to_string(), placed.rect);
     let lost = survey.lost(index, rect);
     if lost.folded {
         return None;
     }
-    if rect.width < SLACK || rect.height < SLACK {
-        let (width, height) = (rect.width, rect.height);
-        return Some(DesignLint::EmptyControl { key, width, height });
+    if let Some(lint) = no_size(survey, index, placed) {
+        return Some(lint);
     }
     if lost.any() {
         let seen = lost.share_left(rect);

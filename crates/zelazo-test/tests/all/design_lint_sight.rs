@@ -289,7 +289,7 @@ fn a_control_without_a_size_or_under_another_is_reported() {
     assert!(
         matches!(
             found.as_slice(),
-            [DesignLint::EmptyControl { key: empty, .. }, DesignLint::CoveredControl { key, by }]
+            [DesignLint::NoSize { key: empty, .. }, DesignLint::CoveredControl { key, by }]
                 if empty == "empty" && key == "under" && by == "over"
         ),
         "{found:?}"

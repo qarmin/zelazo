@@ -71,7 +71,7 @@ A screen that is right for its author may not be for a user with larger text, a 
 | `broken_word` | a word of at most 24 letters is broken across lines, in a text that may break its words (`TextOverflow::BreakWords`) | a column squeezed by its neighbours: a long name beside a message |
 | `overlapping_text` | the ink of two texts meets with nothing opaque between them | absolute positions worked out for another font size, a label over a value |
 | `out_of_reach` | less than half of a control can be brought into sight | a row of buttons that neither wraps nor scrolls in a narrow window |
-| `empty_control` | a control without a size | an icon button whose picture has no size, `shrink` in a full row |
+| `no_size` | a control, a progress bar or a separating line without a width or a height | an icon button whose picture has no size, `shrink` in a full row, a progress bar in a row or a table cell without `grow` |
 | `covered_control` | every press on it lands on something else of its layer | a transparent box with a listener drawn after it |
 | `larger_than_window` | a popup or dialog beyond the window that does not scroll | a fixed size, a long list in a dialog |
 | `unbounded_scroll` | a box with `Overflow::Scroll` that is as long as its content and runs out of the window | a parent without a height; `grow: 1.0` without a zero height; a box around it without `min_size` 0 (`grown` names them); `Element::takes_rest` sets all of it |
