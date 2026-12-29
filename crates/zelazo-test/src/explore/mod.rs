@@ -274,13 +274,9 @@ impl<A: App> Harness<A> {
         let mut lints = self.design_lints(rules)?;
         // Told of with or without rules (`changing_key_problems`).
         lints.retain(|lint| !matches!(lint, DesignLint::ChangingKey { .. }));
-        let groups = LintGroup::of(lints);
-        Ok(groups
-            .iter()
-            .map(|group| {
-                let node = Some(NodeKey::new(group.lint.key()));
-                Problem::new(step, Rule::Design, node, group.to_string())
-            })
+        let groups = self.group_lints(lints);
+        Ok((groups.iter())
+            .map(|group| self.design_problem(step, group, group.to_string()))
             .collect())
     }
 
@@ -293,11 +289,14 @@ impl<A: App> Harness<A> {
         let unfit = self.unfit(&rules)?;
         Ok(unfit
             .iter()
-            .map(|found| {
-                let node = Some(NodeKey::new(found.group.lint.key()));
-                Problem::new(step, Rule::Design, node, found.to_string())
-            })
+            .map(|found| self.design_problem(step, &found.group, found.to_string()))
             .collect())
+    }
+
+    fn design_problem(&self, step: Option<usize>, group: &LintGroup, detail: String) -> Problem {
+        let key = NodeKey::new(group.lint.key());
+        let place = self.place_in_row(&key);
+        Problem::new(step, Rule::Design, Some(key), detail).in_row(place, group.lint.label())
     }
 
     /// Each place of the view once: the key of what is there is another one every time.
@@ -310,7 +309,7 @@ impl<A: App> Harness<A> {
                 faults.push(lint);
             }
         }
-        LintGroup::of(faults)
+        self.group_lints(faults)
             .iter()
             .map(|group| {
                 let node = Some(NodeKey::new(group.lint.key()));
@@ -331,7 +330,7 @@ impl<A: App> Harness<A> {
                 failures.push(found.clone());
             }
         }
-        let mut found = rules::framework(step, &failures);
+        let mut found = rules::framework(step, &failures, |key| self.place_in_row(key));
         found.extend(rules::ui(step, tree));
         found.extend(
             check(self.app())

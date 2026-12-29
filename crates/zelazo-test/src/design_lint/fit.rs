@@ -5,7 +5,7 @@ use std::{collections::HashSet, fmt};
 use serde::Serialize;
 use zelazo_theme::TextScale;
 
-use super::{DesignLint, DesignRules, LintGroup};
+use super::{DesignRules, LintGroup};
 use crate::{HarnessError, Raster, harness::HarnessCore, slow::log::SlowLog};
 
 /// Steps of the text size a desktop offers.
@@ -69,7 +69,8 @@ impl HarnessCore {
     /// sizes and of the rows in sight, as it does when a user resizes the window.
     pub fn unfit(&mut self, rules: &DesignRules) -> Result<Vec<Unfit>, HarnessError> {
         let rules = rules.of_fit();
-        let known = self.design_lints(&rules)?.iter().map(DesignLint::shape).collect();
+        let lints = self.design_lints(&rules)?;
+        let known = lints.iter().map(|lint| self.shape_of(lint)).collect();
         let (size, text_scale, raster) = ((self.width, self.height), self.runtime.text_scale(), self.raster);
         let ui = self.runtime.ui().clone();
         // What the cases cost is no frame of the window.
@@ -111,9 +112,10 @@ impl HarnessCore {
                 FitCase::LongerTexts => self.set_longer_texts(true),
             }
             let mut lints = self.design_lints(rules)?;
-            lints.retain(|lint| !known.contains(&lint.shape()));
-            known.extend(lints.iter().map(DesignLint::shape));
-            found.extend(LintGroup::of(lints).into_iter().map(|group| Unfit { case, group }));
+            lints.retain(|lint| !known.contains(&self.shape_of(lint)));
+            known.extend(lints.iter().map(|lint| self.shape_of(lint)));
+            let groups = self.group_lints(lints);
+            found.extend(groups.into_iter().map(|group| Unfit { case, group }));
             self.set_text_scale(text_scale);
             self.resize(size.0, size.1);
         }

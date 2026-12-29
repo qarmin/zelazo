@@ -1,7 +1,7 @@
 //! What to look at first when a screen is hard to use or slow.
 
 use zelazo_app::App;
-use zelazo_test::{DesignRules, LintGroup, LintLevel};
+use zelazo_test::{DesignRules, LintLevel};
 
 use super::Server;
 use crate::{
@@ -13,7 +13,7 @@ impl<A: App> Server<A> {
     pub(super) fn lints(&mut self, params: &LintsParams) -> Result<LintsResult, RpcError> {
         let mut rules = DesignRules::from(params.rules);
         rules.advice = params.advice;
-        let groups = LintGroup::of(self.harness.design_lints(&rules)?);
+        let groups = self.harness.grouped_design_lints(&rules)?;
         let mut lints: Vec<LintDto> = groups.into_iter().map(LintDto::from).collect();
         if params.fit {
             lints.extend(self.harness.unfit(&rules)?.into_iter().map(LintDto::from));

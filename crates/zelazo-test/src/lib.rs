@@ -102,7 +102,7 @@ pub use harness::{Harness, HarnessCore, Policy, Raster};
 pub use input::KeyOutcome;
 pub use kept_frames::{KeptFrame, MOST_KEPT_FRAMES};
 pub use last_look::SHOTS_VAR;
-pub use pose::{Pose, PoseFault, PoseLook};
+pub use pose::{Pose, PoseFault, PoseLook, Side};
 pub use pose_sweep::{PoseReport, PoseRow, PoseSweep};
 pub use profile::{Profile, StageCost};
 pub use selector::{Find, Selector};

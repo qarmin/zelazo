@@ -9,7 +9,8 @@ mod cause;
 mod contrast;
 mod fit;
 mod lint;
-mod oversized;
+mod pictures;
+mod place;
 mod reach;
 mod text;
 
@@ -181,7 +182,7 @@ impl HarnessCore {
         if rules.min_contrast > 1.0 {
             found.extend(self.low_contrast(rules.min_contrast)?);
         }
-        found.extend(self.oversized_pictures(rules.max_picture_waste)?);
+        found.extend(self.picture_lints(rules.max_picture_waste)?);
         found.extend(self.out_of_sight());
         self.leave_out_moving(&tree, &mut found);
         let mut renamed = self.renamed_nodes();

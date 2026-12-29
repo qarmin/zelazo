@@ -444,7 +444,7 @@ pub fn run(command: Command) -> Result<String, CliError> {
                 );
                 harness.save_scene(path)?;
             }
-            let told = if let Some(request) = lint {
+            let mut told = if let Some(request) = lint {
                 let mut harness = state_harness(screen, state, Theme::builtin(theme), window)?
                     .ok_or_else(|| CliError::UnknownScreen(id.clone()))?;
                 format!("\n{}", cli::lint(&mut harness, request)?)
@@ -454,7 +454,10 @@ pub fn run(command: Command) -> Result<String, CliError> {
             if poses.is_some() || tape.is_some() {
                 let harness = state_harness(screen, state, Theme::builtin(theme), window)?
                     .ok_or_else(|| CliError::UnknownScreen(id.clone()))?;
-                cli::motion_extras(harness, poses.as_deref(), tape.as_ref())?;
+                for fault in cli::motion_extras(harness, poses.as_deref(), tape.as_ref())? {
+                    told.push('\n');
+                    told.push_str(&fault);
+                }
             }
             Ok(format!(
                 "{id} ({theme}): {} diagnostics{told}",

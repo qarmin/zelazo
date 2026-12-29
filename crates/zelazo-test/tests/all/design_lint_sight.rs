@@ -39,6 +39,13 @@ fn lints_of(view: View) -> Vec<DesignLint> {
         .expect("the lints")
 }
 
+fn groups_of(view: View) -> Vec<LintGroup> {
+    Harness::new(Screen(view))
+        .size(WINDOW.0, WINDOW.1)
+        .grouped_design_lints(&DesignRules::desktop())
+        .expect("the lints")
+}
+
 fn at_scale(view: View, scale: f32) -> Vec<DesignLint> {
     Harness::new(Screen(view))
         .size((WINDOW.0 as f32 * scale) as u32, (WINDOW.1 as f32 * scale) as u32)
@@ -439,7 +446,7 @@ fn a_long_list_built_whole_and_a_scroll_in_a_scroll_are_reported() {
 
 #[test]
 fn the_same_fault_of_every_row_is_one_group_that_names_the_others() {
-    let found = lints_of(|| {
+    let groups = groups_of(|| {
         Element::container("root").with_children((0..4).map(|row| {
             button(
                 format!("row-{row}-delete"),
@@ -447,13 +454,41 @@ fn the_same_fault_of_every_row_is_one_group_that_names_the_others() {
             )
         }))
     });
-    let groups = LintGroup::of(found);
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].also, ["row-1-delete", "row-2-delete", "row-3-delete"]);
     assert_eq!(
         groups[0].to_string(),
         "the control row-0-delete cannot be brought into sight, the window cuts it off (and 3 more like it, up to row-3-delete); \
          let the box that cuts it scroll (`Overflow::Scroll`), let its row wrap, or leave it out of the view"
+    );
+}
+
+#[test]
+fn the_same_fault_of_rows_keyed_by_what_is_in_them_is_one_group_for_each_place_in_the_row() {
+    let groups = groups_of(|| {
+        let rows = ["anna", "berta", "celina"].iter().enumerate().map(|(index, name)| {
+            Element::new(format!("person-{name}"), Role::ListItem)
+                .named(*name)
+                .layout(placed(0.0, 40.0 * index as f32, px(300.0, 30.0)))
+                .with_children([
+                    button(format!("{name}-edit"), placed(400.0, 0.0, px(30.0, 30.0))),
+                    button(format!("{name}-delete"), placed(440.0, 0.0, px(30.0, 30.0))),
+                ])
+        });
+        let list = Element::new("people", Role::List).named("People");
+        list.layout(placed(0.0, 0.0, px(300.0, 200.0))).with_children(rows)
+    });
+    let told: Vec<(&str, &[String])> = groups
+        .iter()
+        .map(|group| (group.lint.key(), group.also.as_slice()))
+        .collect();
+    let others = |what: &str| [format!("berta-{what}"), format!("celina-{what}")];
+    assert_eq!(
+        told,
+        [
+            ("anna-edit", others("edit").as_slice()),
+            ("anna-delete", others("delete").as_slice())
+        ]
     );
 }
 

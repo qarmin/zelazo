@@ -53,6 +53,20 @@ pub enum DesignLint {
         /// Bytes kept beyond what the drawn size needs.
         wasted: usize,
     },
+    /// A picture or a film drawn wider or higher than its own shape: circles become eggs.
+    StretchedPicture {
+        key: String,
+        source: String,
+        size: (u32, u32),
+        drawn: (u32, u32),
+    },
+    /// A picture drawn over at least twice as many physical pixels as it has, in both directions.
+    BlurredPicture {
+        key: String,
+        source: String,
+        size: (u32, u32),
+        drawn: (u32, u32),
+    },
     /// Letters of a text are cut off where no scrolling brings them back: by the text's own box, by a box above it that
     /// clips, or by the window.
     CutText {
@@ -200,7 +214,7 @@ fn cutter(by: Option<&str>) -> &str {
 }
 
 impl DesignLint {
-    /// What the same fault has in every row of a list: its kind and the key without the numbers in it.
+    /// Its kind and the key without the numbers in it.
     pub(super) fn shape(&self) -> Shape {
         (std::mem::discriminant(self), numberless(self.key()))
     }
@@ -212,6 +226,8 @@ impl DesignLint {
             | Self::SmallTouchTarget { key, .. }
             | Self::LowContrast { key, .. }
             | Self::OversizedPicture { key, .. }
+            | Self::StretchedPicture { key, .. }
+            | Self::BlurredPicture { key, .. }
             | Self::CutText { key, .. }
             | Self::LinesLeftOut { key, .. }
             | Self::BrokenWord { key, .. }
@@ -253,6 +269,8 @@ impl DesignLint {
                 focusable: false,
                 ..
             }
+            // The only size there is, or a picture the user has zoomed into.
+            | Self::BlurredPicture { .. }
             | Self::NestedScroll { .. } => LintLevel::Advice,
             _ => LintLevel::Fault,
         }
@@ -265,6 +283,8 @@ impl DesignLint {
             Self::SmallTouchTarget { .. } => "small target",
             Self::LowContrast { .. } => "low contrast",
             Self::OversizedPicture { .. } => "oversized picture",
+            Self::StretchedPicture { .. } => "stretched picture",
+            Self::BlurredPicture { .. } => "blurred picture",
             Self::CutText { .. } => "cut text",
             Self::LinesLeftOut { .. } => "lines left out",
             Self::BrokenWord { .. } => "broken word",
@@ -292,6 +312,12 @@ impl DesignLint {
                 "choose a color further from the one under it, in the theme when a token gave it"
             }
             Self::OversizedPicture { .. } => "decode it at the size it is drawn with, or store a smaller file",
+            Self::StretchedPicture { .. } => {
+                "keep its shape with `Style::fit(MediaFit::Contain)` or `Cover`, or give the box the picture's proportions"
+            }
+            Self::BlurredPicture { .. } => {
+                "use a larger file or an SVG, or draw it smaller; `Style::pixelated()` keeps pixel art sharp"
+            }
             Self::CutText { .. } => {
                 "give the box more room, let the text wrap, end it with `Element::ellipsis()`, or let the box scroll"
             }
@@ -369,6 +395,26 @@ impl fmt::Display for DesignLint {
                 drawn.0,
                 drawn.1,
                 *wasted as f64 / MIB
+            ),
+            Self::StretchedPicture {
+                key,
+                source,
+                size,
+                drawn,
+            } => write!(
+                out,
+                "{key} draws {source} of {} x {} pixels out of shape, at {} x {}",
+                size.0, size.1, drawn.0, drawn.1
+            ),
+            Self::BlurredPicture {
+                key,
+                source,
+                size,
+                drawn,
+            } => write!(
+                out,
+                "{key} draws {source} of only {} x {} pixels at {} x {}, so it is blurred",
+                size.0, size.1, drawn.0, drawn.1
             ),
             Self::SmallTouchTarget { key, width, height } => {
                 write!(out, "{key} is pressable and only {width:.0} x {height:.0} units")
@@ -545,8 +591,8 @@ impl fmt::Display for DesignLint {
     }
 }
 
-/// Findings that are one fault many times over: the same kind at nodes whose keys differ only in numbers, as in the
-/// rows of a table.
+/// Findings that are one fault many times over: the same kind at the same place in the rows of a list, a table or a tree,
+/// or at nodes whose keys differ only in numbers.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LintGroup {
     /// The first of them.
@@ -555,22 +601,6 @@ pub struct LintGroup {
     /// The keys of the others.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<String>,
-}
-
-impl LintGroup {
-    pub fn of(lints: Vec<DesignLint>) -> Vec<Self> {
-        let mut places = std::collections::HashMap::new();
-        let mut groups: Vec<Self> = Vec::new();
-        for lint in lints {
-            let shape = lint.shape();
-            let place = *places.entry(shape).or_insert(groups.len());
-            match groups.get_mut(place) {
-                Some(group) => group.also.push(lint.key().to_owned()),
-                None => groups.push(Self { lint, also: Vec::new() }),
-            }
-        }
-        groups
-    }
 }
 
 impl fmt::Display for LintGroup {

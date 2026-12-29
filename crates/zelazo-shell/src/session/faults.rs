@@ -7,7 +7,7 @@ use web_time::Instant;
 use zelazo_app::App;
 use zelazo_layout::Rect;
 use zelazo_scene::Command;
-use zelazo_test::{DesignFor, DesignRules, HarnessError, LintGroup, Selector};
+use zelazo_test::{DesignFor, DesignRules, HarnessError, Selector};
 
 use super::Session;
 use crate::overlay::{fault, outline};
@@ -65,7 +65,7 @@ impl<A: App> Session<A> {
             DesignFor::Desktop
         };
         let harness = self.harness_mut();
-        let groups = LintGroup::of(harness.design_lints(&DesignRules::from(rules))?);
+        let groups = harness.grouped_design_lints(&DesignRules::from(rules))?;
         let mut marks = Vec::new();
         for group in &groups {
             let keys = std::iter::once(group.lint.key()).chain(group.also.iter().map(String::as_str));

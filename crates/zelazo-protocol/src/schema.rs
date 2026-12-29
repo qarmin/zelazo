@@ -181,7 +181,7 @@ pub struct PosesParams {
 pub struct PosesResult {
     /// How many node and pose pairs were looked at.
     pub visited: usize,
-    /// One line per fault: `<key> <pose>: {"kind": ...}`; empty is the pass condition.
+    /// One sentence per fault: `<key> <pose>: ...`; empty is the pass condition.
     pub problems: Vec<String>,
     /// What each pose changed, in sentences, and its faults; empty with `brief`.
     pub looks: Vec<PoseLook>,

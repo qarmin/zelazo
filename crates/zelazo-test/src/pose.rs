@@ -1,12 +1,15 @@
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt,
+};
 
 use serde::{Deserialize, Serialize};
 use zelazo_app::{ScrollOffset, TextCursor};
 use zelazo_behavior::is_focusable;
-use zelazo_ir::{Diagnostic, Layer, NodeKey};
+use zelazo_ir::{Diagnostic, DiagnosticGroup, Layer, NodeKey};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::Frame;
-use zelazo_scene::{FOCUS_RING_WIDTH, Op, Part};
+use zelazo_scene::{Command, DisplayList, FOCUS_RING_WIDTH, Op, Part};
 
 use crate::{HarnessError, cause::Reason, harness::HarnessCore, selector::Selector};
 
@@ -52,6 +55,73 @@ pub enum PoseFault {
     RingAfterPointer,
     /// A disabled node changed its look under the pointer.
     DisabledReacts,
+    /// Nothing on the screen says that the node has the keyboard focus: its ring is hidden or cut off whole, and
+    /// nothing else changed.
+    UnseenFocus,
+    /// A box that clips, or the window, cuts the focus ring off on these sides, and nothing else tells of the focus.
+    CutRing { sides: Vec<Side> },
+}
+
+/// A side of a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    Top,
+    Right,
+    Bottom,
+}
+
+impl fmt::Display for PoseFault {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Diagnostics { diagnostics } => {
+                write!(out, "new diagnostics")?;
+                for group in DiagnosticGroup::of(diagnostics) {
+                    write!(out, "; {group}")?;
+                }
+                Ok(())
+            }
+            Self::PaintsOutside {
+                by,
+                part,
+                painted,
+                allowed,
+            } => write!(
+                out,
+                "the {part:?} of {by} is painted at {:.0},{:.0} {:.0}x{:.0}, outside of the node with room for its ring \
+                 ({:.0},{:.0} {:.0}x{:.0}); keep what the pose changes inside the node",
+                painted.x,
+                painted.y,
+                painted.width,
+                painted.height,
+                allowed.x,
+                allowed.y,
+                allowed.width,
+                allowed.height
+            ),
+            Self::RingAfterPointer => write!(
+                out,
+                "a press of the pointer shows the focus ring, which is for the keyboard; focus the node by the press itself"
+            ),
+            Self::DisabledReacts => write!(
+                out,
+                "it is disabled and changes its look under the pointer; read `is_hovered` and `is_pressed` only while it is enabled"
+            ),
+            Self::UnseenFocus => write!(
+                out,
+                "nothing on the screen shows that the keyboard is at it; leave its focus ring on, or change its look while it is focused"
+            ),
+            Self::CutRing { sides } => {
+                let sides: Vec<String> = sides.iter().map(|side| format!("{side:?}").to_lowercase()).collect();
+                write!(
+                    out,
+                    "its focus ring is cut off at the {}; let the focus scroll the whole node into sight, or give the box that clips it room for the ring",
+                    sides.join(", ")
+                )
+            }
+        }
+    }
 }
 
 /// One node in one pose: what changed on the screen, in sentences, and what is wrong with it.
@@ -187,6 +257,10 @@ impl HarnessCore {
         if pose != Pose::Focused && has_ring && !had_ring {
             faults.push(PoseFault::RingAfterPointer);
         }
+        if pose == Pose::Focused {
+            let window = Rect::new(0.0, 0.0, self.width as f32, self.height as f32);
+            faults.extend(unseen_focus(&before_list, &after_list, window));
+        }
         let scale = self.scale;
         let ring_look = self.runtime.theme().focus_ring;
         let layout = self.layout()?;
@@ -290,6 +364,60 @@ impl HarnessCore {
         }
         keys
     }
+}
+
+/// Whether a user of the keyboard sees where the focus went: any change in sight tells it, but a ring only with its
+/// sides.
+fn unseen_focus(before: &DisplayList, after: &DisplayList, window: Rect) -> Option<PoseFault> {
+    let seen = |command: &Command| {
+        let bounds = command.bounds()?;
+        bounds.intersect(window).filter(|part| !part.is_empty())
+    };
+    let looks = |list: &DisplayList| -> HashSet<(NodeKey, Part, u64)> {
+        let others = list.commands.iter().filter(|command| !is_ring(command.part));
+        others
+            .filter(|command| seen(command).is_some())
+            .map(|command| (command.key.clone(), command.part, command.hash))
+            .collect()
+    };
+    if looks(before) != looks(after) {
+        return None;
+    }
+    let mut fewest: Option<Vec<Side>> = None;
+    for command in after.commands.iter().filter(|command| command.part == Part::Focus) {
+        let Some(part) = seen(command) else { continue };
+        let sides = cut_sides(command, part);
+        if fewest.as_ref().is_none_or(|fewest| sides.len() < fewest.len()) {
+            fewest = Some(sides);
+        }
+    }
+    match fewest {
+        Some(sides) if sides.is_empty() => None,
+        Some(sides) if sides.len() < 4 => Some(PoseFault::CutRing { sides }),
+        _ => Some(PoseFault::UnseenFocus),
+    }
+}
+
+fn is_ring(part: Part) -> bool {
+    matches!(part, Part::Focus | Part::FocusInner)
+}
+
+/// The sides whose line is not in the part that is seen, but for less than a pixel of it.
+fn cut_sides(ring: &Command, seen: Rect) -> Vec<Side> {
+    let (rect, line) = match &ring.op {
+        Op::Stroke { rect, width, .. } => (*rect, (width - 1.0).max(0.5)),
+        op => (op.rect(), 0.5),
+    };
+    [
+        (Side::Left, seen.x - rect.x),
+        (Side::Top, seen.y - rect.y),
+        (Side::Right, rect.right() - seen.right()),
+        (Side::Bottom, rect.bottom() - seen.bottom()),
+    ]
+    .into_iter()
+    .filter(|(_, lost)| *lost > line)
+    .map(|(side, _)| side)
+    .collect()
 }
 
 fn contains(outer: Rect, inner: Rect) -> bool {
