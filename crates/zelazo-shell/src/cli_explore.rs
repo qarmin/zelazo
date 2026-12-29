@@ -110,7 +110,7 @@ impl ExploreRequest {
 /// Explores `harness` as `request` asks and writes the report when asked; the summary is the output, and an error
 /// found makes it a failure, so a script sees it in the exit code. An application on live data needs `--live`.
 pub fn explore<A: App>(harness: Harness<A>, request: &ExploreRequest, data: Data) -> Result<String, CliError> {
-    run(harness, None, request, data)
+    run(with_fonts(harness), None, request, data)
 }
 
 /// `explore` for an application `build` can start again, which `--explore-shrink` needs: the first error is shrunk to
@@ -120,7 +120,13 @@ pub fn explore_shrinking<A: App>(
     request: &ExploreRequest,
     data: Data,
 ) -> Result<String, CliError> {
+    let build = || with_fonts(build());
     run(build(), Some(&build), request, data)
+}
+
+fn with_fonts<A: App>(mut harness: Harness<A>) -> Harness<A> {
+    crate::fonts::load_from_env(&mut harness);
+    harness
 }
 
 fn run<A: App>(

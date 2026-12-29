@@ -84,6 +84,12 @@ pub fn sources_from_env(value: Option<&OsStr>) -> Vec<FontSource> {
         .collect()
 }
 
+/// Adds the fonts `ZELAZO_FONTS` names, as a window does, so that a run without a window shows the same texts.
+pub fn load_from_env(harness: &mut HarnessCore) {
+    let sources = sources_from_env(std::env::var_os(FONTS_ENV).as_deref());
+    load(harness, &sources);
+}
+
 /// Adds the fonts to the harness; one that cannot be read or is no font is logged and skipped. Returns how many loaded.
 pub fn load(harness: &mut HarnessCore, sources: &[FontSource]) -> usize {
     let mut loaded = 0;

@@ -17,6 +17,11 @@ pub fn film<P: Production>(production: &P, request: &FilmRequest) -> Result<Stri
 
 /// Carries out `request` for an application that offers only the generic actions, built by `build` at 0 ms.
 pub fn film_plain<A: App>(build: impl Fn() -> Harness<A> + Sync, request: &FilmRequest) -> Result<String, CliError> {
+    let build = || {
+        let mut harness = build();
+        crate::fonts::load_from_env(&mut harness);
+        harness
+    };
     film(&Plain(build), request)
 }
 

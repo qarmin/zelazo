@@ -2,6 +2,7 @@ mod base;
 mod cache;
 mod carets;
 mod changed_rows;
+mod colored;
 mod decoration;
 mod engine;
 mod fonts;

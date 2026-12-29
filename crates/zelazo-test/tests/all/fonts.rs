@@ -100,3 +100,83 @@ fn a_text_added_after_everything_checked_before_is_checked() {
         assert_eq!(h.diagnostics().expect("diagnostics").has(Code::MissingGlyph), arrow);
     }
 }
+
+#[cfg(test)]
+mod picture_font {
+    const TABLE_RECORDS: usize = 12;
+    const RECORD: usize = 16;
+
+    fn number(bytes: &[u8], at: usize, len: usize) -> usize {
+        bytes[at..at + len]
+            .iter()
+            .fold(0, |value, byte| value << 8 | usize::from(*byte))
+    }
+
+    /// The font with `glyph` turned into a picture, as an emoji font has it: a layer of color (the shape of glyph 0) in a
+    /// `COLR` table and no outline. The table takes the place of `GPOS`.
+    pub fn with_a_picture_for(glyph: u16, font: &[u8]) -> Vec<u8> {
+        let mut font = font.to_vec();
+        let mut tables: Vec<[u8; RECORD]> = font[TABLE_RECORDS..]
+            .as_chunks::<RECORD>()
+            .0
+            .iter()
+            .take(number(&font, 4, 2))
+            .copied()
+            .collect();
+        let start = |tag: &[u8; 4]| {
+            let record = tables.iter().find(|record| record.starts_with(tag)).unwrap();
+            number(record, 8, 4)
+        };
+        let entry = if number(&font, start(b"head") + 50, 2) == 0 {
+            2
+        } else {
+            4
+        };
+        let place = start(b"loca") + usize::from(glyph) * entry;
+        font.copy_within(place + entry..place + 2 * entry, place);
+
+        let mut colr = vec![0, 0, 0, 1, 0, 0, 0, 14, 0, 0, 0, 20, 0, 1];
+        colr.extend(glyph.to_be_bytes());
+        colr.extend([0, 0, 0, 1, 0, 0, 0xFF, 0xFF]);
+        let spare = tables.iter().position(|record| record.starts_with(b"GPOS")).unwrap();
+        let mut record = *b"COLR\0\0\0\0\0\0\0\0\0\0\0\0";
+        record[8..12].copy_from_slice(&u32::try_from(font.len()).unwrap().to_be_bytes());
+        record[12..].copy_from_slice(&u32::try_from(colr.len()).unwrap().to_be_bytes());
+        tables[spare] = record;
+        tables.sort_unstable();
+        font[TABLE_RECORDS..TABLE_RECORDS + tables.len() * RECORD].copy_from_slice(&tables.concat());
+        font.extend(colr);
+        font
+    }
+}
+
+#[test]
+fn a_character_a_font_has_only_as_a_color_picture_is_told_of() {
+    let mut whole = Harness::new(Arrows).font(JETBRAINS_MONO_REGULAR.to_vec()).size(200, 60);
+    let drawn = whole.png().unwrap();
+    let typography = zelazo_theme::Theme::dark()
+        .typography(&zelazo_ir::Token::from("type.body"))
+        .unwrap();
+    let shaped = whole
+        .text_engine()
+        .with(|engine| engine.shape("\u{2191}", &typography, None));
+    let arrow = u16::try_from(shaped.runs[0].glyphs[0].id).unwrap();
+
+    let font = picture_font::with_a_picture_for(arrow, JETBRAINS_MONO_REGULAR);
+    let mut h = Harness::new(Arrows).font(font).size(200, 60);
+    let found = h.diagnostics().expect("diagnostics");
+    assert!(!found.has(Code::MissingGlyph), "the font has the character: {found:?}");
+    let told: Vec<_> = found
+        .iter()
+        .filter(|found| found.code == Code::GlyphUnavailable)
+        .collect();
+    let [told] = told.as_slice() else {
+        panic!("one text: {found:?}");
+    };
+    assert!(told.message.starts_with("\"label\" leaves 1 gaps"), "{}", told.message);
+    assert_ne!(
+        h.allow(Code::GlyphUnavailable).png().unwrap(),
+        drawn,
+        "the arrow is not drawn"
+    );
+}

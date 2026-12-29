@@ -29,7 +29,7 @@ pub struct GlyphPath {
 pub enum OutlineError {
     #[error("font file {face} index {index} cannot be read: {reason}")]
     BadFont { face: u64, index: u32, reason: String },
-    #[error("font file {face} has no glyph {glyph}")]
+    #[error("font file {face} has no outline of glyph {glyph}")]
     NoGlyph { face: u64, glyph: u32 },
     #[error("drawing glyph {glyph} of font file {face} failed: {reason}")]
     Draw { face: u64, glyph: u32, reason: String },

@@ -3,13 +3,17 @@ use std::collections::BTreeSet;
 use rustc_hash::FxHashSet;
 use zelazo_ir::{Code, DataValue, Diagnostic, Diagnostics, NodeKey};
 use zelazo_scene::{Command, DisplayList, Op, unshared};
-use zelazo_text::SharedText;
+use zelazo_text::{GlyphRun, SharedText};
 
 /// Glyph 0 is the font's box for "no such character"; it has an outline, so nothing else would notice it.
 const NOTDEF: u32 = 0;
 
-/// Texts of `list` that would show boxes because no bundled font has some of their characters. Shaping is cached, so
-/// this costs a lookup per text; both renderers draw the same shaped glyphs, so one check covers them.
+const NO_GLYPH_HINT: &str = "add a font that has them (`WindowOptions::fonts`, `TextEngine::add_font`, `ZELAZO_FONTS`; a window also asks the system's fonts), or use other characters (type.mono has arrows)";
+const ONLY_PICTURES_HINT: &str = "add a font with outlines of them, such as Noto Emoji without color (`WindowOptions::fonts`, `ZELAZO_FONTS`), which is asked before the system's fonts, or show a picture (`Element::image`)";
+
+/// Texts of `list` that would show boxes because no font has some of their characters, or gaps because a font has them
+/// only as color pictures. Shaping is cached, so this costs a lookup per text; both renderers draw the same shaped
+/// glyphs, so one check covers them.
 pub fn missing_glyphs(list: &DisplayList, text: &SharedText) -> Diagnostics {
     GlyphCheck::default().missing_glyphs(list, None, text, 0)
 }
@@ -89,13 +93,12 @@ impl GlyphCheck {
         }
         let shaped =
             text.with(|engine| engine.shape_placed(content, typography, (rect.width, rect.height, *wrap), *placement));
-        let missing = shaped
-            .runs
-            .iter()
+        let missing = (shaped.runs.iter())
             .flat_map(|run| &run.glyphs)
             .filter(|glyph| glyph.id == NOTDEF)
             .count();
-        if missing == 0 {
+        let pictures: usize = shaped.runs.iter().map(GlyphRun::only_pictures).sum();
+        if missing == 0 && pictures == 0 {
             self.complete.insert(command.hash);
             return;
         }
@@ -103,15 +106,32 @@ impl GlyphCheck {
             return;
         }
         let shown: String = content.chars().take(40).collect();
-        let message = format!(
-            "{:?} shows {missing} boxes: the fonts have no glyph for some characters of {shown:?}",
-            command.key.as_str()
-        );
-        found.push(
-        Diagnostic::new(Code::MissingGlyph, message)
-            .hint("add a font that has them (`WindowOptions::fonts`, `TextEngine::add_font`, `ZELAZO_FONTS`; a window also asks the system's fonts), or use other characters (type.mono has arrows)")
-            .with("node_key", DataValue::Text(command.key.to_string()))
-            .with("missing", DataValue::Int(i64::try_from(missing).unwrap_or(i64::MAX))),
-    );
+        let key = command.key.as_str();
+        if missing > 0 {
+            let message =
+                format!("{key:?} shows {missing} boxes: the fonts have no glyph for some characters of {shown:?}");
+            found.push(
+                Diagnostic::new(Code::MissingGlyph, message)
+                    .hint(NO_GLYPH_HINT)
+                    .with("node_key", DataValue::Text(key.to_owned()))
+                    .with("missing", count(missing)),
+            );
+        }
+        if pictures > 0 {
+            let message = format!(
+                "{key:?} leaves {pictures} gaps: the font has only color pictures of some characters of {shown:?}, and \
+                 only outlines are drawn"
+            );
+            found.push(
+                Diagnostic::new(Code::GlyphUnavailable, message)
+                    .hint(ONLY_PICTURES_HINT)
+                    .with("node_key", DataValue::Text(key.to_owned()))
+                    .with("missing", count(pictures)),
+            );
+        }
     }
+}
+
+fn count(glyphs: usize) -> DataValue {
+    DataValue::Int(i64::try_from(glyphs).unwrap_or(i64::MAX))
 }
