@@ -15,6 +15,11 @@ use super::{
 const OVERLAP_SHARE: f32 = 0.1;
 const OVERLAP_SIDE: f32 = 3.0;
 
+/// A longer run without a space is an address or an identifier, which has to break somewhere.
+const LONG_WORD: usize = 24;
+/// Hebrew: the alphabets written with spaces and whole words to a line, Latin, Greek, Cyrillic, come before it.
+const FIRST_OTHER_SCRIPT: char = '\u{590}';
+
 /// A text as it is drawn, in units of layout.
 struct Drawn<'a> {
     index: usize,
@@ -96,7 +101,13 @@ fn own_box_cut(command: &Command, ink: Rect, scale: f32) -> (f32, f32) {
     }
 }
 
-pub(super) fn lints(survey: &Survey<'_>, list: &DisplayList, text: &SharedText, scale: f32) -> Vec<DesignLint> {
+/// The findings with the index of the node each is about.
+pub(super) fn lints(
+    survey: &Survey<'_>,
+    list: &DisplayList,
+    text: &SharedText,
+    scale: f32,
+) -> Vec<(usize, DesignLint)> {
     let by_key: std::collections::HashMap<&NodeKey, usize> = survey
         .nodes
         .iter()
@@ -131,10 +142,17 @@ pub(super) fn lints(survey: &Survey<'_>, list: &DisplayList, text: &SharedText, 
             continue;
         };
         let ink = divided(ink, scale);
-        found.extend(cut(survey, command, (index, content, ink, scale)));
-        found.extend(shortened(survey, command, (index, content, &shaped)));
+        let mut tell = |lint: Option<DesignLint>| found.extend(lint.map(|lint| (index, lint)));
+        tell(cut(survey, command, (index, content, ink, scale)));
+        tell(shortened(survey, command, (index, content, &shaped)));
+        let room = divided(command.op.rect(), scale).width;
+        tell(broken_word(content, &shaped).map(|word| DesignLint::BrokenWord {
+            key: command.key.to_string(),
+            word: word.to_owned(),
+            room,
+        }));
         if !placement.overflow.wraps() {
-            found.extend(lines_left_out(command, content));
+            tell(lines_left_out(command, content));
         }
         let seen = command
             .clip
@@ -149,7 +167,44 @@ pub(super) fn lints(survey: &Survey<'_>, list: &DisplayList, text: &SharedText, 
         });
     }
     found.extend(overlapping(survey, list, drawn, scale));
+    found.extend(never_drawn(survey, list));
     found
+}
+
+/// The texts wholly out of reach: what no clip leaves anything of is not in the display list.
+fn never_drawn(survey: &Survey<'_>, list: &DisplayList) -> Vec<(usize, DesignLint)> {
+    let drawn: std::collections::HashSet<&NodeKey> = list.commands.iter().map(|command| &command.key).collect();
+    let nodes = survey.nodes.iter().zip(survey.layout.nodes()).enumerate();
+    nodes
+        .filter_map(|(index, (node, placed))| {
+            let Primitive::Text(content) = &node.kind else {
+                return None;
+            };
+            if !placed.visible
+                || content.is_blank()
+                || placed.rect.is_empty()
+                || drawn.contains(&node.key)
+                || survey.is_moved(index)
+                || survey.is_faded(index)
+            {
+                return None;
+            }
+            let lost = survey.lost(index, placed.rect);
+            if lost.folded || lost.share_left(placed.rect) > 0.0 {
+                return None;
+            }
+            let lint = DesignLint::CutText {
+                key: node.key.to_string(),
+                text: excerpt(literal(content)),
+                size: (placed.rect.width, placed.rect.height),
+                across: lost.across().min(placed.rect.width),
+                down: lost.down().min(placed.rect.height),
+                by: lost.by.map(|key| key.to_string()),
+                in_table: in_table(survey, index),
+            };
+            Some((index, lint))
+        })
+        .collect()
 }
 
 fn cut(
@@ -199,6 +254,25 @@ fn shortened(
     })
 }
 
+/// The first word a line ends inside of, letters of an alphabet on both sides of the break.
+fn broken_word<'a>(content: &'a str, shaped: &ShapedText) -> Option<&'a str> {
+    // Scripts further on break between any letters, or are joined.
+    let of_word = |letter: char| letter.is_alphabetic() && letter < FIRST_OTHER_SCRIPT;
+    let mut ends = shaped.lines.iter().map(|line| line.text.end);
+    ends.next_back();
+    ends.find_map(|end| {
+        let (before, after) = (content.get(..end)?, content.get(end..)?);
+        if !before.ends_with(of_word) || !after.starts_with(of_word) {
+            return None;
+        }
+        let start = before.rfind(char::is_whitespace).map_or(0, |at| at + 1);
+        let stop = after.find(char::is_whitespace).map_or(content.len(), |at| end + at);
+        content
+            .get(start..stop)
+            .filter(|word| word.chars().count() <= LONG_WORD)
+    })
+}
+
 /// A text on one line shows its first line only, and an ellipsis tells nothing of the others.
 fn lines_left_out(command: &Command, content: &str) -> Option<DesignLint> {
     let more = content
@@ -216,7 +290,12 @@ fn lines_left_out(command: &Command, content: &str) -> Option<DesignLint> {
 }
 
 /// Pairs of texts whose ink meets with nothing opaque painted between them.
-fn overlapping(survey: &Survey<'_>, list: &DisplayList, mut drawn: Vec<Drawn<'_>>, scale: f32) -> Vec<DesignLint> {
+fn overlapping(
+    survey: &Survey<'_>,
+    list: &DisplayList,
+    mut drawn: Vec<Drawn<'_>>,
+    scale: f32,
+) -> Vec<(usize, DesignLint)> {
     drawn.retain(|text| text.seen.is_some());
     drawn.sort_by(|a, b| a.ink.y.total_cmp(&b.ink.y));
     let mut found = Vec::new();
@@ -246,13 +325,14 @@ fn overlapping(survey: &Survey<'_>, list: &DisplayList, mut drawn: Vec<Drawn<'_>
             } else {
                 (lower, upper)
             };
-            found.push(DesignLint::OverlappingText {
+            let lint = DesignLint::OverlappingText {
                 key: over.key.to_string(),
                 text: excerpt(over.text),
                 under: under.key.to_string(),
                 under_text: excerpt(under.text),
                 shared: (shared.width, shared.height),
-            });
+            };
+            found.push((over.index, lint));
         }
     }
     found

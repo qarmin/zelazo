@@ -43,8 +43,8 @@ impl<A: App> Handler<A> {
         {
             gfx.drawn_media = Some(Arc::clone(media));
         }
-        if let Some(check) = &mut self.memory_check {
-            check.report(&mut self.session)?;
+        for line in self.findings.of_frame(&self.session) {
+            super::watch::say(&line);
         }
         // Right after the frame, when the layout it reads is already there.
         let ime = self.session.ime_area();

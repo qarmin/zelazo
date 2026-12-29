@@ -8,6 +8,8 @@ use zelazo_layout::{Axis, Layout, Rect};
 pub(super) const SLACK: f32 = 1.0;
 /// A clipping box this thin is closed on purpose: a folded section, a bar at nought percent.
 const FOLDED: f32 = 1.0;
+/// A subtree with less opacity than this is hidden on purpose, or on its way in or out.
+const FAINT_PERCENT: u8 = 12;
 /// What an application that moves the content of a clipping box itself listens for there: a map, a node editor.
 const MOVES_CONTENT: [EventKind; 4] = [EventKind::Scroll, EventKind::Drag, EventKind::Pinch, EventKind::Slide];
 
@@ -142,6 +144,16 @@ impl<'a> Survey<'a> {
                     .nodes
                     .get(at)
                     .is_some_and(|node| node.style.effects.transform.is_some())
+        })
+    }
+
+    /// Whether the node or one it is in is as good as transparent.
+    pub(super) fn is_faded(&self, index: usize) -> bool {
+        self.upwards(index).any(|at| {
+            self.nodes
+                .get(at)
+                .and_then(|node| node.style.effects.opacity)
+                .is_some_and(|percent| percent < FAINT_PERCENT)
         })
     }
 

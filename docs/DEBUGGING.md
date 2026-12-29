@@ -8,9 +8,10 @@ How to look into a zelazo application and how to keep a screen from changing unn
 
 | what you see | open first |
 |---|---|
-| a text is cut, ends in `...`, lies over another text or is too faint | `--png a.png --lint desktop`, `lints` in the protocol ("What a user cannot read or reach" below); `--fit` beside it also tries larger text, a smaller window and longer texts |
+| a text is cut, missing, ends in `...`, breaks inside its words, lies over another text or is too faint | `--lint desktop` (with `--png a.png` for the picture), `lints` in the protocol ("What a user cannot read or reach" below); `--fit` beside it also tries larger text, a smaller window and longer texts |
 | a control is missing, off the edge, or a press on it does nothing | `lints` (out of reach, covered, no size), then `covered_by` and `state.disabled` in `tree` (section 2) |
-| a list or page does not scroll | `lints`: `unbounded_scroll` says the box is as long as its content |
+| a list or page does not scroll, or what stands under it is gone | `lints`: `unbounded_scroll` says the box is as long as its content, which boxes around it miss a `min_size` of 0 and how much it pushed out |
+| the window says nothing and you suspect a fault | its log: every new `Diagnostic` is told there once ("What the log of a window says" below) |
 | something stands in the wrong place or has the wrong size | `diagnostics` (`W-LAYOUT-003`, section 1), `set` with an empty patch for the layout the view gave it (section 2) |
 | a press works, but the screen does not change | `diff` and `messages` after the input (section 3), `W-APP-007`, `W-APP-009` |
 | a look is wrong only hovered, pressed or focused | `poses` (section 3) |
@@ -56,27 +57,32 @@ When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed fro
 
 ### What a user cannot read or reach
 
-`diagnostics` tells of a tree that is wrong by itself; the lints tell of a screen that is hard or impossible to use. They look at one finished frame, only when asked (2 to 16 ms for a gallery page of 100 to 500 nodes in a release build), so they cost nothing otherwise and never fail a test by themselves. Ways in: F12 in a window (the faults outlined in red, looked for once the screen has rested for 300 ms and every 2 s while it does not; with the `phone` rules on Android), `--png FILE --lint desktop|phone` (prints them, exit 1 with a fault), `lints` in the protocol and `zelazo_lints` over MCP (typed: `kind`, `key`, numbers, `hint`), `Harness::design_lints` in a test, `--explore SEED --explore-design desktop` or `Explore::design` on every screen the explorer comes to. The same fault in every row of a list is one entry that names the other rows (`LintGroup`).
+`diagnostics` tells of a tree that is wrong by itself; the lints tell of a screen that is hard or impossible to use. They look at one finished frame, only when asked (2 to 16 ms for a gallery page of 100 to 500 nodes in a release build), so they cost nothing otherwise and never fail a test by themselves. Ways in: F12 in a window (the faults outlined in red, looked for once the screen has rested for 300 ms and every 2 s while it does not; with the `phone` rules on Android), `--lint desktop|phone` (prints them and the diagnostics, exit 1 with a fault or an error; `--png FILE` beside it writes the picture too), `lints` in the protocol and `zelazo_lints` over MCP (typed: `kind`, `key`, numbers, `hint`), `Harness::design_lints` in a test, `--explore SEED --explore-design desktop` or `Explore::design` on every screen the explorer comes to. The same fault in every row of a list is one entry that names the other rows (`LintGroup`), and what is out of sight only because of an unbounded list is counted with the list instead of told by itself.
 
-A screen that is right for its author may not be for a user with larger text, a smaller window or another language. `--png FILE --lint desktop --fit`, `lints` with `fit: true` and `Harness::unfit` lay the same screen out with text 1.25 and 1.5 times as large, in a window a quarter narrower and one a quarter lower (not below 320 x 240), and with every text accented and a third longer (`Harness::set_longer_texts`, no translations needed), and tell only what the screen as it is does not have, each fault once with the mildest case that breaks it: `fault with a text scale of 1.5: the text of files-title-modified ("Modified (UTC)") is cut off by files-head-modified`. The screen is put back afterwards, scroll offsets and focus included; the application hears of the window sizes and the rows in sight as when a user resizes the window. Texts in fields, texts colored in parts and numbers are not made longer.
+A screen that is right for its author may not be for a user with larger text, a smaller window or another language. `--lint desktop --fit`, `lints` with `fit: true` and `Harness::unfit` lay the same screen out with text 1.25 and 1.5 times as large, in a window a quarter narrower and one a quarter lower (not below 320 x 240), and with every text accented and a third longer (`Harness::set_longer_texts`, no translations needed), and tell only what the screen as it is does not have, each fault once with the mildest case that breaks it: `fault with a text scale of 1.5: the text of files-title-modified ("Modified (UTC)") is cut off by files-head-modified`. Motions are off meanwhile, so nothing is judged on its way to its place. The screen is put back afterwards, scroll offsets and focus included; the application hears of the window sizes and the rows in sight as when a user resizes the window. Texts in fields, texts colored in parts and numbers are not made longer.
 
 | kind | meaning | usual cause |
 |---|---|---|
-| `cut_text` | letters are cut off, across or through the line, where no scrolling brings them back; `by` names what cuts them | `TextOverflow::Clip` or a box with `Overflow::Clip` that is too small, a row of a fixed height lower than its line |
+| `cut_text` | letters, or the whole text, are cut off where no scrolling brings them back; `by` names what cuts them | `TextOverflow::Clip` or a box with `Overflow::Clip` that is too small, a row of a fixed height lower than its line |
 | `lines_left_out` | a text on one line has more lines and nothing says so | an error message with a line break in a label that does not wrap |
 | `shortened_text` | an ellipsis, and no tooltip (`Node::description`) on the text or around it says the whole; a fault when not one letter is left, else advice | no `with_tooltip` on a file name; a column squeezed to nothing by its neighbours |
+| `broken_word` | a word of at most 24 letters is broken across lines, in a text that may break its words (`TextOverflow::BreakWords`) | a column squeezed by its neighbours: a long name beside a message |
 | `overlapping_text` | the ink of two texts meets with nothing opaque between them | absolute positions worked out for another font size, a label over a value |
 | `out_of_reach` | less than half of a control can be brought into sight | a row of buttons that neither wraps nor scrolls in a narrow window |
 | `empty_control` | a control without a size | an icon button whose picture has no size, `shrink` in a full row |
 | `covered_control` | every press on it lands on something else of its layer | a transparent box with a listener drawn after it |
 | `larger_than_window` | a popup or dialog beyond the window that does not scroll | a fixed size, a long list in a dialog |
-| `unbounded_scroll` | a box with `Overflow::Scroll` that is as long as its content and runs out of the window | a parent without a height; `grow: 1.0` without a zero height |
+| `unbounded_scroll` | a box with `Overflow::Scroll` that is as long as its content and runs out of the window | a parent without a height; `grow: 1.0` without a zero height; a box around it without `min_size` 0 (`grown` names them) |
 | `nested_scroll` (advice) | a box that scrolls inside another that scrolls the same way | a list in a page that scrolls |
 | `unseen_children` | 300 children or more with fewer than one in ten in sight | a list built whole instead of `virtual_list` |
 | `hidden_work`, `oversized_picture` | nodes built under an opaque sheet; a picture decoded at twice the drawn pixels or more both ways, over 1 MiB for nothing (`with_picture_waste`) | the page still in the view under a full-window dialog; thumbnails decoded whole |
 | `low_contrast`, `small_touch_target` | text too close in color to what is painted under it, measured in the frame; with the `phone` rules controls below 44 units | an application's own colors, a hover color |
 
 What is meant is left alone: what is in a section folded to nothing, in a box whose content the application moves itself (it listens for a drag, a scroll or a pinch), covered by a popup or dialog, in a window of its own the user drags about, faded out or turned (`Style::translate`, `scale`, `rotate`). A text cut across in a table is advice, since the user sets the widths of its columns. Advice is told only when asked for (`with_advice`, `advice: true`; the command line always tells it).
+
+### What the log of a window says
+
+A window tells every `Diagnostic` of a warning or worse the first time it shows, as one line on `log` (on stderr when the application installed no logger). The same fault in many rows is one line that names how many (`DiagnosticGroup`), a node that reaches out of several boxes is told at the innermost, and after 8 different faults of one code the rest of that code is left out. `diagnostics` in the protocol always has the full list of the frame.
 
 ### Why a frame is slow
 
@@ -167,7 +173,7 @@ Every application started through `zelazo_shell` (`run_app`) takes the same opti
 | `--png FILE --stats FILE.json` | also the frame's numbers (`stats.json`: nodes, commands, glyphs, solved and placed nodes, diagnostics) |
 | `--png FILE --scene FILE.json` | also the frame's display list with the pictures it draws, for `just replay` ("A frame drawn wrong" below) |
 | `--png FILE --poses STEM` | also `STEM.png` (a row per interactive node: at rest, hovered, pressed, focused) and `STEM.json` (what each pose changed and its faults) |
-| `--png FILE --lint desktop\|phone` | also what a user cannot read or reach on that screen, one finding to a line, exit 1 when there is a fault ("What a user cannot read or reach" above) |
+| `--lint desktop\|phone` (alone or with `--png FILE`) | what a user cannot read or reach on that screen, and the diagnostics, one finding to a line, exit 1 when there is a fault ("What a user cannot read or reach" above) |
 | `--png FILE --tape FILE.json [--tape-input JSON] [--tape-ms N] [--tape-strip FILE.png]` | also the animation as numbers after an input of the protocol (or what the screen does by itself): every moving node's place and colors each 16 ms for N ms (1000 by default), and with `--tape-strip` the moving part of the screen at each moment it changed, side by side; compared by `tape_diff` (`docs/DEBUGGING.md`, "Animations") |
 | `--stdio` | the control protocol (JSON-RPC, one request a line) on stdin and stdout |
 | `--headless --control SOCKET` | the same on a socket, without a window: the application lives on between the calls of a shell |

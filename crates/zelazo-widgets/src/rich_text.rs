@@ -1,6 +1,7 @@
 use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{
     Align, Cursor, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Role, Size, Style, TextDecoration,
+    TextOverflow,
     tokens::{color, typography},
 };
 
@@ -124,16 +125,22 @@ pub fn rich_text<Msg: Clone>(cx: &ViewCx, key: &str, spans: &[Span<Msg>]) -> Ele
     };
     let children = groups.into_iter().enumerate().map(|(index, group)| {
         let group_key = NodeKey::formatted(format_args!("{key}-{index}"));
+        let longest = (0..group.len()).max_by_key(|&at| group.get(at).map_or(0, |piece| piece.word.len()));
         let words = group
             .iter()
             .enumerate()
-            .map(|(piece, part)| word(&group_key, piece, part));
+            .map(|(at, piece)| word(&group_key, (at, longest == Some(at)), piece));
         Element::container(group_key.clone())
             .layout(LayoutStyle {
                 direction: cx.row_direction(),
                 align_items: Align::Baseline,
                 padding: end,
                 shrink: 0.0,
+                // A word longer than the line breaks inside instead of reaching out of the paragraph.
+                max_size: Size {
+                    width: Dimension::Percent(100.0),
+                    height: Dimension::Auto,
+                },
                 ..LayoutStyle::default()
             })
             .with_children(words)
@@ -152,19 +159,36 @@ pub fn rich_text<Msg: Clone>(cx: &ViewCx, key: &str, spans: &[Span<Msg>]) -> Ele
         .with_children(children)
 }
 
-fn word<Msg: Clone>(group: &NodeKey, index: usize, piece: &Piece<'_, Msg>) -> Element<Msg> {
+fn word<Msg: Clone>(group: &NodeKey, (index, gives_way): (usize, bool), piece: &Piece<'_, Msg>) -> Element<Msg> {
     let key = NodeKey::formatted(format_args!("{group}-{index}"));
     let span = piece.span;
     let mut style = Style {
         typography: span.typography().map(token),
         foreground: span.muted.then(|| token(color::ON_SURFACE_MUTED)),
         ..Style::default()
+    }
+    .text_overflow(TextOverflow::BreakWords);
+    // The least width of a text is its longest piece without a place to break; a comma after it has no room to give.
+    let layout = if gives_way {
+        LayoutStyle {
+            min_size: Size {
+                width: Dimension::Px(0.0),
+                height: Dimension::Auto,
+            },
+            ..LayoutStyle::default()
+        }
+    } else {
+        LayoutStyle {
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        }
     };
     let Some(msg) = &span.link else {
-        return Element::text(key, piece.word).style(style);
+        return Element::text(key, piece.word).layout(layout).style(style);
     };
     style.foreground = Some(token(color::ACCENT));
     Element::text(key, piece.word)
+        .layout(layout)
         .role(Role::Link)
         .cursor(Cursor::Pointer)
         .style(style.text_decoration(TextDecoration::UNDERLINE))

@@ -4,7 +4,7 @@ use zelazo_app::{Element, ViewCx};
 use zelazo_behavior::{ensure_visible, max_offset, visible_rows};
 use zelazo_ir::{
     BORDER_WIDTH, Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Size, State,
-    Style,
+    Style, key_part,
     tokens::{color, motion, radius},
 };
 
@@ -296,7 +296,10 @@ impl VirtualList {
     }
 
     fn keyed_slot<Msg: 'static>(&self, id: &impl Display) -> Element<Msg> {
-        let key = NodeKey::formatted(format_args!("{}-row-{id}", self.key));
+        let mut key = NodeKey::formatted(format_args!("{}-row-{id}", self.key));
+        if !key.is_valid() {
+            key = NodeKey::formatted(format_args!("{}-row-{}", self.key, key_part(&id.to_string())));
+        }
         let mut style = Style::default();
         if self.glides {
             style = style.glides();
@@ -306,7 +309,8 @@ impl VirtualList {
     }
 
     /// Like `build`, for rows that come and go or change their order: `id(i)` names what row `i` shows, no two rows the
-    /// same, and a row whose place changed glides there. Its node is `{key}-row-{id}`. Rows that were not built (further
+    /// same, and a row whose place changed glides there. Its node is `{key}-row-{id}`, with [`key_part`] of a name that a key
+    /// may not hold. Rows that were not built (further
     /// out of sight than `overscan`) are at their place at once, as all of them are when the list is only scrolled.
     pub fn build_keyed<Msg: 'static, Id: Display>(
         mut self,

@@ -11,7 +11,7 @@ use zelazo_test::Harness;
 
 #[cfg(target_os = "android")]
 use super::soft_text;
-use super::{Handler, ShellEvent, idle_trim, memory_check, pacing, placement, visibility};
+use super::{Handler, ShellEvent, findings, idle_trim, pacing, placement, visibility};
 use crate::{
     control,
     options::{Renderer, ShellError, WindowOptions},
@@ -168,8 +168,7 @@ impl Shell {
         session.set_clock_frozen(options.frozen_clock || std::env::var("ZELAZO_CLOCK").as_deref() == Ok("frozen"));
         let mut clock = WallClock::start();
         clock.set_frozen(session.clock_frozen());
-        let memory_check = memory_check::MemoryCheck::wanted(&options);
-        session.harness_mut().check_memory(memory_check.is_some());
+        session.harness_mut().check_memory(findings::checks_memory(&options));
         let pacing = pacing::Pacing::new(options.max_frame_rate());
         let slow_watch = crate::slow_watch::SlowWatch::wanted(&options);
         let mut handler = Handler {
@@ -195,7 +194,7 @@ impl Shell {
             tray: None,
             #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
             tray_missing_told: false,
-            memory_check,
+            findings: findings::Findings::default(),
             slow_watch,
             idle_trim: idle_trim::IdleTrim::default(),
             gfx: None,

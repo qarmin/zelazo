@@ -84,21 +84,20 @@ impl ThemeArg {
             Self::File(path) => zelazo_theme::load_file(path)
                 .map(|loaded| loaded.choice)
                 .map_err(|problems| {
-                    CliError::Usage(format!("--theme {}: {}", path.display(), problems_text(&problems)))
+                    CliError::Usage(format!(
+                        "--theme {}: {}",
+                        path.display(),
+                        problems_text(problems.iter())
+                    ))
                 }),
         }
     }
 }
 
 /// Diagnostics one to a line, for a person at a terminal.
-fn problems_text(problems: &zelazo_ir::Diagnostics) -> String {
-    let lines: Vec<String> = problems
-        .iter()
-        .map(|problem| match &problem.hint {
-            Some(hint) => format!("{} {} ({hint})", problem.code, problem.message),
-            None => format!("{} {}", problem.code, problem.message),
-        })
-        .collect();
+fn problems_text<'a>(problems: impl IntoIterator<Item = &'a zelazo_ir::Diagnostic>) -> String {
+    let groups = zelazo_ir::DiagnosticGroup::of(problems);
+    let lines: Vec<String> = groups.iter().map(ToString::to_string).collect();
     lines.join("\n")
 }
 
@@ -300,12 +299,11 @@ impl Common {
             ("--scene", self.scene.is_some()),
             ("--poses", self.poses.is_some()),
             ("--tape", self.tape.is_some()),
-            ("--lint", self.lint.is_some()),
-            ("--fit", self.fit),
         ];
         if let Some((flag, _)) = extras.iter().find(|(_, given)| *given && self.png.is_none()) {
             return Err(CliError::Usage(format!("{flag} goes with --png FILE")));
         }
+        let pictured = self.png.is_some() || self.lint.is_some();
         if self.tape.is_none() && (self.tape_input.is_some() || self.tape_ms.is_some()) {
             return Err(CliError::Usage(
                 "--tape-input and --tape-ms go with --tape FILE".to_owned(),
@@ -314,11 +312,11 @@ impl Common {
         if self.headless {
             return self.headless_mode();
         }
-        if self.gui || (self.serve.is_none() && self.png.is_none()) {
-            let control = match (&self.control, &self.serve, &self.png) {
-                (Some(endpoint), None, None) => Some(Control::Socket(endpoint.clone())),
-                (None, Some(Serve::Lines), None) => Some(Control::Stdio),
-                (None, None, None) => None,
+        if self.gui || (self.serve.is_none() && !pictured) {
+            let control = match (&self.control, &self.serve, pictured) {
+                (Some(endpoint), None, false) => Some(Control::Socket(endpoint.clone())),
+                (None, Some(Serve::Lines), false) => Some(Control::Stdio),
+                (None, None, false) => None,
                 _ => {
                     return Err(CliError::Usage(
                         "--gui takes --stdio or --control SOCKET|127.0.0.1:PORT".to_owned(),
@@ -335,13 +333,13 @@ impl Common {
                 "--control and --debug-overlay are for the window".to_owned(),
             ));
         }
-        match (self.serve.clone(), &self.png) {
-            (Some(_), None) if self.still => Err(CliError::Usage(
+        match (self.serve.clone(), pictured) {
+            (Some(_), false) if self.still => Err(CliError::Usage(
                 "--still is for the window; a headless server moves as tests do".to_owned(),
             )),
-            (Some(serve), None) => Ok(Mode::Serve(serve)),
-            (_, Some(path)) if self.serve.is_none() => Ok(Mode::Picture(Picture {
-                png: path.clone(),
+            (Some(serve), false) => Ok(Mode::Serve(serve)),
+            (None, true) => Ok(Mode::Picture(Picture {
+                png: self.png.clone(),
                 tree: self.tree.clone(),
                 stats: self.stats.clone(),
                 scene: self.scene.clone(),

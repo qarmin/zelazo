@@ -157,6 +157,7 @@ mod read_only;
 mod reorder_list;
 mod resizable;
 mod reveal_focus;
+mod rich_text;
 mod right_to_left_fields;
 mod round_clip;
 mod row_hover;

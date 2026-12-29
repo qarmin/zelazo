@@ -3,6 +3,7 @@
 use std::fmt;
 
 use serde::Serialize;
+use zelazo_ir::{numberless, write_more};
 use zelazo_theme::Color;
 
 const MIB: f64 = 1024.0 * 1024.0;
@@ -66,6 +67,14 @@ pub enum DesignLint {
     },
     /// Lines of a text that shows only its first one, with nothing that says there are more.
     LinesLeftOut { key: String, text: String, lines: usize },
+    /// A text in so little room that a word goes on in the next line without a hyphen: a column squeezed by what is
+    /// beside it. An address or another long run without a space is left out, since it fits nowhere.
+    BrokenWord {
+        key: String,
+        word: String,
+        /// The width the text has.
+        room: f32,
+    },
     /// A text ends in an ellipsis and no tooltip of it or of what it is in says the whole.
     ShortenedText {
         key: String,
@@ -108,6 +117,10 @@ pub enum DesignLint {
         /// How much of it is out of reach.
         lost: f32,
         by: Option<String>,
+        /// The boxes around it that are as long as what is in them because they have no `min_size`, the outermost first.
+        grown: Vec<String>,
+        /// Controls and texts beside it that are out of reach only because of it, not told of one by one.
+        pushed_out: usize,
     },
     /// A box that scrolls inside another that scrolls the same way: the wheel moves now one, now the other.
     NestedScroll { key: String, inside: String },
@@ -145,6 +158,7 @@ impl DesignLint {
             | Self::OversizedPicture { key, .. }
             | Self::CutText { key, .. }
             | Self::LinesLeftOut { key, .. }
+            | Self::BrokenWord { key, .. }
             | Self::ShortenedText { key, .. }
             | Self::OverlappingText { key, .. }
             | Self::OutOfReach { key, .. }
@@ -178,6 +192,7 @@ impl DesignLint {
             Self::OversizedPicture { .. } => "oversized picture",
             Self::CutText { .. } => "cut text",
             Self::LinesLeftOut { .. } => "lines left out",
+            Self::BrokenWord { .. } => "broken word",
             Self::ShortenedText { .. } => "shortened text",
             Self::OverlappingText { .. } => "text over text",
             Self::OutOfReach { .. } => "out of reach",
@@ -203,6 +218,9 @@ impl DesignLint {
                 "give the box more room, let the text wrap, end it with `Element::ellipsis()`, or let the box scroll"
             }
             Self::LinesLeftOut { .. } => "let the text wrap, or join its lines",
+            Self::BrokenWord { .. } => {
+                "give it a least width (`min_size`), or let what squeezes it shrink, wrap or end in an ellipsis"
+            }
             Self::ShortenedText { .. } => "give it more room, or a tooltip with the whole text (`with_tooltip`)",
             Self::OverlappingText { .. } => {
                 "put them side by side in a flex or grid container, or give the upper one a fill"
@@ -287,6 +305,12 @@ impl fmt::Display for DesignLint {
                 out,
                 "{key} shows one line ({text:?}) of a text with {lines} more and nothing says so"
             ),
+            Self::BrokenWord { key, word, room } => {
+                write!(
+                    out,
+                    "the text of {key} is {room:.0} units wide and breaks inside the word {word:?}"
+                )
+            }
             Self::ShortenedText {
                 key,
                 text,
@@ -332,11 +356,31 @@ impl fmt::Display for DesignLint {
                 "{key} is {:.0} x {:.0} units in a window of {:.0} x {:.0}, and what is outside cannot be scrolled to",
                 size.0, size.1, window.0, window.1
             ),
-            Self::UnboundedScroll { key, length, lost, by } => write!(
-                out,
-                "{key} should scroll but is {length:.0} units long, as long as its content, and {} cuts off {lost:.0}",
-                cutter(by.as_deref())
-            ),
+            Self::UnboundedScroll {
+                key,
+                length,
+                lost,
+                by,
+                grown,
+                pushed_out,
+            } => {
+                let by = cutter(by.as_deref());
+                write!(
+                    out,
+                    "{key} should scroll but is {length:.0} units long, as long as its content, and {by} cuts off {lost:.0}"
+                )?;
+                if *pushed_out > 0 {
+                    write!(out, ", with {pushed_out} controls and texts beside it")?;
+                }
+                if grown.is_empty() {
+                    return Ok(());
+                }
+                write!(
+                    out,
+                    "; without a `min_size` of 0 no box shrinks below its content: {}",
+                    grown.join(", ")
+                )
+            }
             Self::NestedScroll { key, inside } => {
                 write!(out, "{key} scrolls inside {inside}, which scrolls the same way")
             }
@@ -381,21 +425,8 @@ impl fmt::Display for LintGroup {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(out, "{}", self.lint)?;
         if let Some(last) = self.also.last() {
-            write!(out, " (and {} more like it, up to {last})", self.also.len())?;
+            write_more(out, self.also.len(), Some(last))?;
         }
         write!(out, "; {}", self.lint.hint())
     }
-}
-
-/// The key with every run of digits as one mark.
-fn numberless(key: &str) -> String {
-    let mut shape = String::with_capacity(key.len());
-    for letter in key.chars() {
-        if !letter.is_ascii_digit() {
-            shape.push(letter);
-        } else if !shape.ends_with('#') {
-            shape.push('#');
-        }
-    }
-    shape
 }

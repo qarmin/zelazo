@@ -1,6 +1,6 @@
 //! Controls that cannot be used, and boxes that do not scroll as they should or hold far more than they show.
 
-use zelazo_ir::{EventKind, Layer, NodeKey};
+use zelazo_ir::{Dimension, Display, EventKind, FlexDirection, Layer, NodeKey, Overflow};
 use zelazo_layout::{Axis, Layout, NodeLayout, Point, Rect};
 
 use super::{
@@ -16,30 +16,115 @@ const SEEN_ONE_IN: usize = 10;
 /// Where in a control a press is tried, in shares of its box.
 const TRIED: [f32; 3] = [0.15, 0.5, 0.85];
 
-pub(super) fn lints(survey: &Survey<'_>) -> Vec<DesignLint> {
+/// The scroll boxes without a limit, and what is out of sight only because they push it there.
+#[derive(Default)]
+struct Unbounded {
+    boxes: Vec<usize>,
+    /// What cuts them, `None` for the window, with where the box is in the findings.
+    cut_by: Vec<(Option<String>, usize)>,
+}
+
+impl Unbounded {
+    fn holds(&self, survey: &Survey<'_>, index: usize) -> bool {
+        survey.upwards(index).any(|at| self.boxes.contains(&at))
+    }
+
+    /// The finding that explains why the node is cut off by `by`.
+    fn explains(&self, survey: &Survey<'_>, index: usize, by: Option<&str>) -> Option<usize> {
+        let same = |(cutter, _): &&(Option<String>, usize)| cutter.as_deref() == by;
+        let told = self.cut_by.iter().find(same).or_else(|| {
+            let held = self.holds(survey, index);
+            self.cut_by.first().filter(|_| held)
+        });
+        told.map(|(_, place)| *place)
+    }
+}
+
+/// The findings about boxes, and those of `texts` that they do not explain.
+pub(super) fn lints(survey: &Survey<'_>, texts: Vec<(usize, DesignLint)>) -> Vec<DesignLint> {
     let mut found = Vec::new();
-    let mut unbounded = Vec::new();
+    let mut unbounded = Unbounded::default();
     for (index, placed) in survey.layout.nodes().iter().enumerate() {
         if !placed.visible || survey.is_moved(index) {
             continue;
         }
         for axis in [Axis::Horizontal, Axis::Vertical] {
             if let Some(lint) = unbounded_scroll(survey, index, placed, axis) {
-                unbounded.push(index);
+                unbounded.boxes.push(index);
+                if let DesignLint::UnboundedScroll { by, .. } = &lint {
+                    unbounded.cut_by.push((by.clone(), found.len()));
+                }
                 found.push(lint);
             }
             found.extend(nested_scroll(survey, index, axis));
         }
         found.extend(larger_than_window(survey, index, placed));
-        found.extend(unseen_children(survey, index, placed));
-    }
-    let told = |index: usize| survey.upwards(index).any(|at| unbounded.contains(&at));
-    for (index, placed) in survey.layout.nodes().iter().enumerate() {
-        if placed.visible && is_control(survey, index) && !survey.is_moved(index) && !told(index) {
-            found.extend(control(survey, index, placed));
+        // A list in a box without a limit builds all of its rows because of that.
+        if !unbounded.holds(survey, index) {
+            found.extend(unseen_children(survey, index, placed));
         }
     }
+    let controls = survey
+        .layout
+        .nodes()
+        .iter()
+        .enumerate()
+        .filter(|(index, placed)| placed.visible && is_control(survey, *index) && !survey.is_moved(*index))
+        .filter_map(|(index, placed)| Some((index, control(survey, index, placed)?)));
+    let mut rest = Vec::new();
+    for (index, lint) in texts.into_iter().chain(controls) {
+        let because = match &lint {
+            DesignLint::CutText { by, .. } | DesignLint::OutOfReach { by, .. } => {
+                unbounded.explains(survey, index, by.as_deref())
+            }
+            _ => None,
+        };
+        match because.and_then(|place| found.get_mut(place)) {
+            Some(DesignLint::UnboundedScroll { pushed_out, .. }) => {
+                *pushed_out += usize::from(!unbounded.holds(survey, index));
+            }
+            _ => rest.push(lint),
+        }
+    }
+    found.extend(rest);
     found
+}
+
+/// The boxes between the one that cuts and the scroll box at `index` that have to be as long as their content, since
+/// their parents stack them along `axis` and they ask for no other least size.
+fn grown_around(survey: &Survey<'_>, index: usize, by: Option<&NodeKey>, axis: Axis) -> Vec<String> {
+    let mut grown: Vec<String> = Vec::new();
+    for at in survey.upwards(index).skip(1) {
+        let Some((node, holder)) = survey
+            .nodes
+            .get(at)
+            .zip(survey.parent(at).and_then(|at| survey.nodes.get(at)))
+        else {
+            break;
+        };
+        if Some(&node.key) == by {
+            break;
+        }
+        let layout = &node.layout;
+        let down = matches!(
+            holder.layout.direction,
+            FlexDirection::Column | FlexDirection::ColumnReverse
+        );
+        let overflow = match axis {
+            Axis::Horizontal => layout.overflow_x,
+            Axis::Vertical => layout.overflow_y,
+        };
+        if holder.layout.display == Display::Flex
+            && down == (axis == Axis::Vertical)
+            && overflow == Overflow::Visible
+            && along(axis, layout.size) == Dimension::Auto
+            && along(axis, layout.min_size) == Dimension::Auto
+        {
+            grown.push(node.key.to_string());
+        }
+    }
+    grown.reverse();
+    grown
 }
 
 /// A node a press does something on.
@@ -155,6 +240,8 @@ fn unbounded_scroll(survey: &Survey<'_>, index: usize, placed: &NodeLayout, axis
         key: placed.key.to_string(),
         length,
         lost: out,
+        grown: grown_around(survey, index, lost.by.as_ref(), axis),
+        pushed_out: 0,
         by: lost.by.map(|key| key.to_string()),
     })
 }

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use zelazo_app::App;
+use zelazo_ir::DiagnosticGroup;
 use zelazo_protocol::{InputDto, Method, PosesParams, SampleParams, SampleResult, Server};
 use zelazo_test::{DesignFor, DesignRules, Harness, LintGroup, LintLevel};
 
@@ -12,7 +13,8 @@ use super::CliError;
 /// The files `--png FILE [--tree FILE] [--scene FILE] [--poses STEM] [--tape FILE]` asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picture {
-    pub png: PathBuf,
+    /// `None` for `--lint` alone.
+    pub png: Option<PathBuf>,
     /// The tree of the pictured frame as JSON: what a comparison of two versions of a screen reads.
     pub tree: Option<PathBuf>,
     /// The numbers of the pictured frame (`stats.json`): commands, solved and placed nodes, diagnostics.
@@ -29,7 +31,7 @@ pub struct Picture {
 impl From<&str> for Picture {
     fn from(png: &str) -> Self {
         Self {
-            png: PathBuf::from(png),
+            png: Some(PathBuf::from(png)),
             tree: None,
             stats: None,
             scene: None,
@@ -70,7 +72,9 @@ const TAPE_STEP_MS: u64 = 16;
 /// the tape is not, since recording what moves by itself is what it is for.
 pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<String, CliError> {
     harness.set_still(true);
-    std::fs::write(&picture.png, harness.png()?)?;
+    if let Some(path) = &picture.png {
+        std::fs::write(path, harness.png()?)?;
+    }
     if let Some(path) = &picture.tree {
         std::fs::write(path, json_text(&harness.tree()?)?)?;
     }
@@ -80,17 +84,24 @@ pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<Str
     if let Some(path) = &picture.scene {
         harness.save_scene(path)?;
     }
-    let told = picture.lint.map(|request| lint(&mut harness, request)).transpose()?;
-    motion_extras(harness, picture.poses.as_deref(), picture.tape.as_ref())?;
-    let mut said = format!("wrote {}", picture.png.display());
-    if let Some(told) = told {
-        said.push('\n');
-        said.push_str(&told);
+    let mut said = Vec::new();
+    said.extend(picture.png.as_ref().map(|path| format!("wrote {}", path.display())));
+    match picture.lint {
+        Some(request) => said.push(lint(&mut harness, request)?),
+        None => said.extend(findings(&mut harness)?),
     }
-    Ok(said)
+    motion_extras(harness, picture.poses.as_deref(), picture.tape.as_ref())?;
+    Ok(said.join("\n"))
 }
 
-/// What a user cannot read or use on the screen, one finding to a line, faults first: the output when all of it is advice,
+/// What the framework itself finds wrong with the frame (`diagnostics`), one fault to a line.
+fn findings<A: App>(harness: &mut Harness<A>) -> Result<Vec<String>, CliError> {
+    let failures = harness.failures()?;
+    let groups = DiagnosticGroup::of(&failures);
+    Ok(groups.iter().map(|group| format!("fault: {group}")).collect())
+}
+
+/// What the framework finds wrong with the screen and what a user cannot read or use on it, one finding to a line, faults first: the output when all of it is advice,
 /// an error with a fault, so a script sees it in the exit code. For an application that writes its picture its own way.
 pub fn lint<A: App>(harness: &mut Harness<A>, request: LintRequest) -> Result<String, CliError> {
     let rules = DesignRules::from(request.rules);
@@ -100,10 +111,12 @@ pub fn lint<A: App>(harness: &mut Harness<A>, request: LintRequest) -> Result<St
         LintLevel::Fault => format!("fault: {group}"),
         LintLevel::Advice => format!("advice: {group}"),
     };
-    let mut lines: Vec<String> = groups.iter().map(line).collect();
-    let mut faulty = groups
-        .first()
-        .is_some_and(|group| group.lint.level() == LintLevel::Fault);
+    let mut lines = findings(harness)?;
+    let mut faulty = !lines.is_empty()
+        || groups
+            .first()
+            .is_some_and(|group| group.lint.level() == LintLevel::Fault);
+    lines.extend(groups.iter().map(line));
     if request.fit {
         let unfit = harness.unfit(&rules)?;
         faulty |= !unfit.is_empty();

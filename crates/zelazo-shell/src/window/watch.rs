@@ -4,7 +4,7 @@ use web_time::Instant;
 use zelazo_app::App;
 use zelazo_test::{FrameCauses, FrameEnd, Painted, SlowFrame};
 
-use super::{Handler, memory_check::warn};
+use super::{Handler, findings::warn};
 
 impl<A: App> Handler<A> {
     /// The frame the session made ended so.
@@ -65,7 +65,7 @@ impl<A: App> Handler<A> {
     }
 }
 
-fn say(line: &str) {
+pub(super) fn say(line: &str) {
     if std::env::var_os("ZELAZO_QUIET").is_none() {
         warn(line);
     }

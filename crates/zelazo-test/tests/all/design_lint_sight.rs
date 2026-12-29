@@ -457,3 +457,121 @@ fn a_window_the_user_drags_about_may_cover_and_leave_what_it_likes() {
     });
     assert_eq!(found, []);
 }
+
+#[test]
+fn a_column_so_narrow_that_words_break_is_reported_and_a_long_address_is_not() {
+    let column = |width: f32, text: &'static str| {
+        move || {
+            Element::container("root").child(
+                Element::container("column").layout(px(width, 180.0)).child(
+                    Element::text("said", text)
+                        .layout(LayoutStyle {
+                            min_size: Size {
+                                width: Dimension::Px(0.0),
+                                height: Dimension::Auto,
+                            },
+                            ..LayoutStyle::default()
+                        })
+                        .style(Style::default().text_overflow(TextOverflow::BreakWords)),
+                ),
+            )
+        }
+    };
+    let found = faults(column(40.0, "Yes, elsewhere"));
+    assert!(
+        matches!(found.as_slice(), [DesignLint::BrokenWord { key, word, room }] if key == "said" && word == "elsewhere" && *room <= 40.0),
+        "{found:?}"
+    );
+    assert_eq!(faults(column(90.0, "Yes, elsewhere")), []);
+    assert_eq!(
+        faults(column(90.0, "https://example.org/averylongaddress/withoutaspace")),
+        []
+    );
+}
+
+#[test]
+fn what_a_list_without_a_limit_pushes_out_is_counted_with_it_and_the_boxes_to_mend_are_named() {
+    let page = |min_height: Dimension| {
+        let grows = LayoutStyle {
+            direction: FlexDirection::Column,
+            grow: 1.0,
+            basis: Dimension::Px(0.0),
+            min_size: Size {
+                width: Dimension::Auto,
+                height: min_height,
+            },
+            ..LayoutStyle::default()
+        };
+        Element::container("root")
+            .layout(LayoutStyle {
+                direction: FlexDirection::Column,
+                overflow_y: Overflow::Clip,
+                ..LayoutStyle::default()
+            })
+            .child(
+                Element::container("page").layout(grows.clone()).with_children([
+                    Element::container("middle").layout(grows).child(
+                        Element::container("list")
+                            .layout(LayoutStyle {
+                                direction: FlexDirection::Column,
+                                overflow_y: Overflow::Scroll,
+                                shrink: 0.0,
+                                size: Size {
+                                    width: Dimension::Auto,
+                                    height: if min_height == Dimension::Auto {
+                                        Dimension::Auto
+                                    } else {
+                                        Dimension::Percent(100.0)
+                                    },
+                                },
+                                ..LayoutStyle::default()
+                            })
+                            .with_children(rows(20)),
+                    ),
+                    button("send", px(80.0, 30.0)),
+                    Element::text("status", "Connected"),
+                ]),
+            )
+    };
+    let found = faults(move || page(Dimension::Auto));
+    let [
+        DesignLint::UnboundedScroll {
+            key, grown, pushed_out, ..
+        },
+    ] = found.as_slice()
+    else {
+        panic!("{found:?}");
+    };
+    assert_eq!((key.as_str(), *pushed_out), ("list", 2), "{found:?}");
+    assert_eq!(grown, &["page", "middle"]);
+    assert_eq!(faults(move || page(Dimension::Px(0.0))), []);
+}
+
+#[test]
+fn a_text_wholly_out_of_sight_is_reported_like_one_cut_through() {
+    let found = faults(|| {
+        Element::container("root").child(
+            Element::container("card")
+                .layout(clipping(LayoutStyle {
+                    direction: FlexDirection::Column,
+                    ..px(200.0, 100.0)
+                }))
+                .with_children([
+                    button(
+                        "top",
+                        LayoutStyle {
+                            shrink: 0.0,
+                            ..px(80.0, 120.0)
+                        },
+                    ),
+                    Element::text("status", "Connected"),
+                ]),
+        )
+    });
+    assert!(
+        found
+            .iter()
+            .any(|lint| matches!(lint, DesignLint::CutText { key, .. } if key == "status")),
+        "{found:?}"
+    );
+}

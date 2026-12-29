@@ -25,10 +25,10 @@ mod capture;
 mod cursor;
 mod events;
 mod extra;
+mod findings;
 mod idle_trim;
 mod input;
 mod made;
-mod memory_check;
 mod pacing;
 mod paint;
 mod parked;
@@ -158,7 +158,7 @@ struct Handler<A: App> {
     tray: Option<crate::tray::Tray>,
     #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
     tray_missing_told: bool,
-    memory_check: Option<memory_check::MemoryCheck>,
+    findings: findings::Findings,
     slow_watch: crate::slow_watch::SlowWatch,
     idle_trim: idle_trim::IdleTrim,
     /// The window the fields above belong to, and the other open windows.

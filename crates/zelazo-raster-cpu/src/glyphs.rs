@@ -109,7 +109,7 @@ impl GlyphCheck {
         );
         found.push(
         Diagnostic::new(Code::MissingGlyph, message)
-            .hint("use characters the bundled fonts cover, or a typography whose font has them (type.mono has arrows)")
+            .hint("add a font that has them (`WindowOptions::fonts`, `TextEngine::add_font`, `ZELAZO_FONTS`; a window also asks the system's fonts), or use other characters (type.mono has arrows)")
             .with("node_key", DataValue::Text(command.key.to_string()))
             .with("missing", DataValue::Int(i64::try_from(missing).unwrap_or(i64::MAX))),
     );

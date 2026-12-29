@@ -3,7 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use zelazo_ir::{Code, DataValue, Diagnostic, Layer, LayoutStyle, Node, Overflow, Position, Primitive, Size};
+use zelazo_ir::{
+    Code, DataValue, Diagnostic, FURTHEST_OUT, Layer, LayoutStyle, Node, Overflow, Position, Primitive, Size,
+};
 
 use super::{Quality, TOLERANCE, shows_its_overflow};
 use crate::{
@@ -117,7 +119,7 @@ fn diagnostic(around: &NodeLayout, child: &NodeLayout, out: Size<f32>) -> Diagno
              `Align::Start`) and set overflow to clip or scroll: scrolling \
              reaches what lies before the start only in a reversed row or column",
         )
-        .with("furthest_out", DataValue::Text(child.key.as_str().to_owned()))
+        .with(FURTHEST_OUT, DataValue::Text(child.key.as_str().to_owned()))
         .with("overflow_left", DataValue::Float(f64::from(out.width)))
         .with("overflow_top", DataValue::Float(f64::from(out.height)))
 }

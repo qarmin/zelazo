@@ -45,7 +45,7 @@ fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
     assert_eq!(
         common(&["--png", "a.png", "--tree", "a.json"]).unwrap().mode().unwrap(),
         Mode::Picture(Picture {
-            png: "a.png".into(),
+            png: Some("a.png".into()),
             tree: Some("a.json".into()),
             stats: None,
             scene: None,
@@ -417,13 +417,16 @@ impl zelazo_app::App for Cut {
 }
 
 #[test]
-fn lint_goes_with_a_picture_and_a_fault_is_a_failure() {
+fn lint_looks_at_a_screen_with_or_without_a_picture_and_a_fault_is_a_failure() {
     let Mode::Picture(asked) = common(&["--png", "a.png", "--lint", "phone"]).unwrap().mode().unwrap() else {
         panic!("not a picture");
     };
     let rules = zelazo_test::DesignFor::Phone;
     assert_eq!(asked.lint, Some(LintRequest { rules, fit: false }));
-    common(&["--lint", "phone"]).unwrap().mode().unwrap_err();
+    let Mode::Picture(alone) = common(&["--lint", "phone"]).unwrap().mode().unwrap() else {
+        panic!("not a picture");
+    };
+    assert_eq!((alone.png, alone.lint), (None, asked.lint));
     common(&["--png", "a.png", "--fit"]).unwrap().mode().unwrap_err();
     let fit = common(&["--png", "a.png", "--lint", "phone", "--fit"]).unwrap();
     assert_eq!(fit.lint_request().unwrap(), Some(LintRequest { rules, fit: true }));

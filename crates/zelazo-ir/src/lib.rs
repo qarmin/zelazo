@@ -2,6 +2,7 @@ mod border;
 mod changes;
 mod corners;
 mod diagnostic;
+mod diagnostic_group;
 mod digest;
 mod document;
 mod events;
@@ -9,6 +10,7 @@ mod flags;
 mod image_source;
 mod interaction;
 mod key;
+mod key_part;
 mod layout;
 mod layout_repr;
 mod media;
@@ -31,6 +33,7 @@ mod walk;
 pub use border::{BorderOpening, Side};
 pub use changes::{Marks, PlacedRun, Run, Splice, TreeChanges};
 pub use diagnostic::{Code, DataValue, Diagnostic, Diagnostics, Severity, Step};
+pub use diagnostic_group::{DiagnosticGroup, DiagnosticShape, FURTHEST_OUT, MORE_LIKE_IT, numberless, write_more};
 pub use digest::Digest;
 pub use document::{Document, FORMAT_VERSION, FormatError, Window};
 pub use events::{EventKind, EventKinds};
@@ -38,6 +41,7 @@ pub use flags::set_indices;
 pub use image_source::ImageSource;
 pub use interaction::{FocusPlace, Interaction};
 pub use key::{KEY_SCOPE, MAX_KEY_LEN, NodeKey, NodePath, WindowId};
+pub use key_part::key_part;
 pub use layout::{
     Align, Dimension, Display, Edges, FlexDirection, GridPlace, Justify, LayoutStyle, Overflow, Position, Room, Size,
     Track,

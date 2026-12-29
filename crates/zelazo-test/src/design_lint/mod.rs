@@ -197,8 +197,7 @@ impl HarnessCore {
             scale: self.scale,
         };
         let survey = reach::Survey::new(self.runtime.node(), layout, window.area());
-        let mut found = text::lints(&survey, &rendered.list, &self.text, self.scale);
-        found.extend(boxes::lints(&survey));
-        found
+        let texts = text::lints(&survey, &rendered.list, &self.text, self.scale);
+        boxes::lints(&survey, texts)
     }
 }

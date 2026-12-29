@@ -5,7 +5,7 @@ use std::{
     fmt::Write as _,
 };
 
-use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Primitive, Size, TextOverflow};
+use zelazo_ir::{Code, DataValue, Diagnostic, FURTHEST_OUT, Layer, Node, Primitive, Size, TextOverflow};
 
 use crate::{
     engine::{Flat, RawBox},
@@ -121,7 +121,7 @@ fn report_overflow(
     }
     let diagnostic = Diagnostic::new(Code::ContentOverflows, message);
     let diagnostic = match culprit {
-        Some((child, _)) => diagnostic.with("furthest_out", DataValue::Text(child.key.as_str().to_owned())),
+        Some((child, _)) => diagnostic.with(FURTHEST_OUT, DataValue::Text(child.key.as_str().to_owned())),
         None => diagnostic,
     };
     let is_text = |node: &Node| matches!(node.kind, Primitive::Text(_));

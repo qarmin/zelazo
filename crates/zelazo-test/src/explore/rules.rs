@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use zelazo_ir::{Diagnostic, Layer, NodeKey};
+use zelazo_ir::{Diagnostic, DiagnosticGroup, Layer, MORE_LIKE_IT, NodeKey, numberless};
 
 use crate::tree::{TreeDump, TreeNode};
 
@@ -73,19 +73,28 @@ impl Problem {
             detail,
         }
     }
+
+    /// What it is told of once by. Faults of the framework and of the design are those of every row alike, and how many
+    /// rows have them changes from step to step.
+    pub(super) fn kind(&self) -> (Rule, Option<String>, String) {
+        let key = self.node.as_ref().map(NodeKey::as_str);
+        match self.rule {
+            Rule::DeadControl | Rule::UnreachableControl => (self.rule, key.map(str::to_owned), String::new()),
+            Rule::Framework | Rule::Design => {
+                let words = self.detail.split(MORE_LIKE_IT).next().unwrap_or_default();
+                // The words name the first of the rows, which is another one in the next step.
+                let words = key.map_or_else(|| words.to_owned(), |key| words.replace(key, ""));
+                (self.rule, key.map(numberless), numberless(&words))
+            }
+            _ => (self.rule, key.map(str::to_owned), self.detail.clone()),
+        }
+    }
 }
 
 pub(crate) fn framework(step: Option<usize>, failures: &[Diagnostic]) -> Vec<Problem> {
-    failures
-        .iter()
-        .map(|found| {
-            Problem::new(
-                step,
-                Rule::Framework,
-                None,
-                format!("{} {} at {:?}", found.code.as_str(), found.message, found.node),
-            )
-        })
+    DiagnosticGroup::of(failures)
+        .into_iter()
+        .map(|found| Problem::new(step, Rule::Framework, found.first.key().cloned(), found.to_string()))
         .collect()
 }
 

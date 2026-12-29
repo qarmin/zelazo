@@ -88,6 +88,8 @@ pub fn shrink_checked<A: App>(
 fn same(found: &Problem, target: &Problem) -> bool {
     let code = |problem: &Problem| problem.detail.split_whitespace().next().map(str::to_owned);
     found.rule == target.rule
-        && found.node == target.node
-        && (target.rule != Rule::Framework || code(found) == code(target))
+        && match target.rule {
+            Rule::Framework => code(found) == code(target),
+            _ => found.node == target.node,
+        }
 }

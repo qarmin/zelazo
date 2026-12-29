@@ -32,7 +32,9 @@ use web_time::Instant;
 use zelazo_app::App;
 use zelazo_ir::{Code, NodeKey};
 
-use crate::{HarnessError, harness::Harness, random::Random, selector::Selector, tree::TreeDump};
+use crate::{
+    HarnessError, design_lint::LintGroup, harness::Harness, random::Random, selector::Selector, tree::TreeDump,
+};
 
 impl<A: App> Harness<A> {
     /// Explores with `plan`; see [`Explore`]. `Err` only when the harness cannot draw a frame at all.
@@ -267,12 +269,12 @@ impl<A: App> Harness<A> {
         let Some(rules) = &plan.design else {
             return Ok(Vec::new());
         };
-        let found = self.design_lints(rules)?;
-        Ok(found
+        let groups = LintGroup::of(self.design_lints(rules)?);
+        Ok(groups
             .iter()
-            .map(|lint| {
-                let node = Some(NodeKey::new(lint.key()));
-                Problem::new(step, Rule::Design, node, lint.to_string())
+            .map(|group| {
+                let node = Some(NodeKey::new(group.lint.key()));
+                Problem::new(step, Rule::Design, node, group.to_string())
             })
             .collect())
     }
@@ -336,7 +338,7 @@ impl Presses {
 
 struct Run {
     report: ExploreReport,
-    seen: HashSet<(Rule, Option<NodeKey>, String)>,
+    seen: HashSet<(Rule, Option<String>, String)>,
     stop: bool,
     keep_going: bool,
 }
@@ -351,12 +353,7 @@ impl Run {
     ) -> Result<(), HarnessError> {
         let mut new_error = false;
         for problem in found {
-            let detail = if matches!(problem.rule, Rule::DeadControl | Rule::UnreachableControl) {
-                String::new()
-            } else {
-                problem.detail.clone()
-            };
-            if self.seen.insert((problem.rule, problem.node.clone(), detail)) {
+            if self.seen.insert(problem.kind()) {
                 new_error |= !problem.rule.is_warning();
                 self.report.problems.push(problem);
             }
