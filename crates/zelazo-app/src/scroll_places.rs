@@ -9,10 +9,13 @@ use std::{
 use serde::{Deserialize, Serialize};
 use zelazo_ir::NodeKey;
 
-use crate::{ScrollOffset, StartAxis, UiStore, ViewCx};
+use crate::{HeldRows, ScrollOffset, StartAxis, UiStore, ViewCx};
 
 /// How many places of contents that do not show are kept, of all nodes together: the oldest goes first.
 const PLACES_KEPT: usize = 1000;
+/// Of how many of them the heights of all rows are kept too, for a list that measures its rows; the others are guessed
+/// again and go on with the row that was in view.
+const HEIGHTS_KEPT: usize = 20;
 
 /// A place the content was too short for so far: a listing that comes in parts.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -40,6 +43,9 @@ struct Left {
     key: NodeKey,
     name: String,
     place: Place,
+    /// What a list that measures its rows knew of them.
+    #[serde(skip)]
+    rows: Option<HeldRows>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -51,16 +57,20 @@ pub(crate) struct ScrollPlaces {
 }
 
 impl ScrollPlaces {
-    fn take_left(&mut self, key: &NodeKey, name: &str) -> Option<Place> {
+    fn take_left(&mut self, key: &NodeKey, name: &str) -> Option<Left> {
         let index = self
             .left
             .iter()
             .position(|left| left.key == *key && left.name == name)?;
-        self.left.remove(index).map(|left| left.place)
+        self.left.remove(index)
     }
 
-    fn leave(&mut self, key: NodeKey, name: String, place: Place) {
-        self.left.push_back(Left { key, name, place });
+    fn leave(&mut self, left: Left) {
+        self.left.push_back(left);
+        let old = self.left.len().checked_sub(HEIGHTS_KEPT + 1);
+        if let Some(rows) = old.and_then(|old| self.left.get_mut(old)?.rows.as_mut()) {
+            rows.forget_tops();
+        }
         if self.left.len() > PLACES_KEPT {
             self.left.pop_front();
         }
@@ -88,17 +98,27 @@ impl UiStore {
             .collect();
         for (key, shown) in gone {
             let place = self.place_of(&key, shown.wait);
-            self.places.leave(key, shown.name, place);
+            let rows = self.measured_rows(&key);
+            self.places.leave(Left {
+                key,
+                name: shown.name,
+                place,
+                rows,
+            });
         }
         asked.retain(|key, _| !self.places.shown.contains_key(key));
         let sent = !asked.is_empty();
         for (key, name) in asked {
-            let place = self.places.take_left(&key, &name);
+            let left = self.places.take_left(&key, &name);
+            let place = left.as_ref().map(|left| left.place);
             // What was held for the last content says nothing about this one.
             self.ends.remove(&key);
             self.far_starts.forget(&key);
-            if let Some((_, by)) = rows.get_mut(&key) {
+            if let Some((held, by)) = rows.get_mut(&key) {
                 *by = 0.0;
+                if held.knows_tops() {
+                    *held = left.and_then(|left| left.rows).unwrap_or_default();
+                }
             }
             let wait = if let Some(Place::At(goal)) = place {
                 self.scroll.insert(key.clone(), goal);

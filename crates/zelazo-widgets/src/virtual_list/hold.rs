@@ -8,7 +8,7 @@ use super::VirtualList;
 
 impl VirtualList {
     /// Whether the list goes somewhere anyway, to where it was asked to or on with its end.
-    fn is_sent(&self) -> bool {
+    pub(super) fn is_sent(&self) -> bool {
         self.goes_to.is_some()
             || self
                 .keep_at_end

@@ -9,6 +9,7 @@ use zelazo_ir::{
 };
 
 mod hold;
+mod measured;
 
 use crate::{
     fill::Height,
@@ -37,6 +38,12 @@ pub struct VirtualList {
     rubber_band: bool,
     overscan: usize,
     reveal: Option<(u64, f64)>,
+    /// The last `scroll_to_row`: with `measure_rows` where the row is turns out only while the list is built.
+    reveal_row: Option<(u64, usize)>,
+    /// `row_height` is a guess and the height of each row comes from its content.
+    measures: bool,
+    /// Whether rows glide to a new place (`build_keyed`); they do not where all of them wrap anew.
+    glides: bool,
     /// Items per row and in all, when a row holds several items (`virtual_grid`): `on_visible` then counts items.
     items: Option<(usize, usize)>,
     /// Rows of different heights; `row_height` then only sizes the list when it fills an unsized parent.
@@ -64,6 +71,9 @@ pub fn virtual_list(
         height: Height::Fill,
         overscan: 2,
         reveal: None,
+        reveal_row: None,
+        measures: false,
+        glides: true,
         items: None,
         heights: None,
         cx: cx.clone(),
@@ -91,7 +101,13 @@ impl VirtualList {
 
     /// Scrolls the least that shows the whole row `row` whenever `request` differs from the number last used.
     #[must_use]
-    pub fn scroll_to_row(self, request: u64, row: usize) -> Self {
+    pub fn scroll_to_row(mut self, request: u64, row: usize) -> Self {
+        self.reveal_row = Some((request, row));
+        let y = self.offset_showing(row);
+        self.scroll_to(request, y)
+    }
+
+    fn offset_showing(&self, row: usize) -> f64 {
         let viewport = if matches!(self.height, Height::Px(_)) || self.cx.viewport(&self.key).is_some() {
             f64::from(self.height.inner(&self.cx, &self.key))
         } else {
@@ -100,8 +116,7 @@ impl VirtualList {
         let (row, total) = (row.min(self.count.saturating_sub(1)), self.total());
         let offset = self.offset().clamp(0.0, max_offset(total, viewport));
         let top = self.row_top(row);
-        let y = ensure_visible(offset, top, self.row_top(row + 1) - top, total, viewport);
-        self.scroll_to(request, y)
+        ensure_visible(offset, top, self.row_top(row + 1) - top, total, viewport)
     }
 
     /// With `build_many`: a drag, also one that starts beside the items, draws a rubber band and selects what it
@@ -153,6 +168,18 @@ impl VirtualList {
         self
     }
 
+    /// Every row is as high as its content at the width of the list (messages of a chat, a feed of cards), and
+    /// `row_height` is only the guess for the rows that were not in sight yet: the rows that come into sight are measured
+    /// before they are shown and the ones in view stay where they are when the guess was wrong. What the application
+    /// wants to know of the heights is not known before a row was seen; with heights known beforehand use `row_heights`.
+    /// What is in a row must not take the height of the list or a typography from outside of the row
+    /// (see [`ViewCx::measure`]).
+    #[must_use]
+    pub fn measure_rows(mut self) -> Self {
+        self.measures = true;
+        self
+    }
+
     /// The indexes of the rows `build` will ask for.
     pub fn visible(&self) -> std::ops::Range<usize> {
         self.rows_with(self.overscan)
@@ -190,7 +217,7 @@ impl VirtualList {
 
     /// Builds the list; `row(i)` makes the content of row `i`.
     pub fn build<Msg: 'static>(mut self, row: impl Fn(usize) -> Element<Msg>) -> Element<Msg> {
-        self.keep_first_row();
+        let row = self.settle_rows(None::<fn(usize) -> usize>, row);
         self.build_slots(None, |index| (self.slot(index), row(index)))
     }
 
@@ -205,7 +232,10 @@ impl VirtualList {
         row: impl Fn(usize) -> Element<Msg>,
         on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        self.keep_first_row();
+        if let Some(cursor) = state.chosen.cursor() {
+            self = self.scroll_to_row(state.reveal, cursor);
+        }
+        let row = self.settle_rows(None::<fn(usize) -> usize>, row);
         self.many(state, Self::slot, row, on_input)
     }
 
@@ -218,24 +248,20 @@ impl VirtualList {
         row: impl Fn(usize) -> Element<Msg>,
         on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        if self.holds_rows {
-            self.hold_rows(&id, None);
-        } else {
-            self.keep_first_row();
+        if let Some(cursor) = state.chosen.cursor() {
+            self = self.scroll_to_row(state.reveal, cursor);
         }
+        let row = self.settle_rows(Some(&id), row);
         self.many(state, |list, index| list.keyed_slot(&id(index)), row, on_input)
     }
 
     fn many<Msg: 'static>(
-        mut self,
+        self,
         state: &ListState,
         slot: impl Fn(&Self, usize) -> Element<Msg>,
         row: impl Fn(usize) -> Element<Msg>,
         on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        if let Some(cursor) = state.chosen.cursor() {
-            self = self.scroll_to_row(state.reveal, cursor);
-        }
         let places = match &self.heights {
             Some(heights) => ItemPlaces::Heights(heights.clone()),
             None => ItemPlaces::Rows {
@@ -271,8 +297,11 @@ impl VirtualList {
 
     fn keyed_slot<Msg: 'static>(&self, id: &impl Display) -> Element<Msg> {
         let key = NodeKey::formatted(format_args!("{}-row-{id}", self.key));
-        let mut style = Style::default().glides();
-        style.effects.motion = Some(token(motion::QUICK));
+        let mut style = Style::default();
+        if self.glides {
+            style = style.glides();
+            style.effects.motion = Some(token(motion::QUICK));
+        }
         Element::new(key, Role::Group).style(style)
     }
 
@@ -284,11 +313,7 @@ impl VirtualList {
         id: impl Fn(usize) -> Id,
         row: impl Fn(usize) -> Element<Msg>,
     ) -> Element<Msg> {
-        if self.holds_rows {
-            self.hold_rows(&id, None);
-        } else {
-            self.keep_first_row();
-        }
+        let row = self.settle_rows(Some(&id), row);
         self.build_slots(None, |index| (self.keyed_slot(&id(index)), row(index)))
     }
 

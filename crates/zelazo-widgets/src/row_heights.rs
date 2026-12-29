@@ -21,6 +21,11 @@ impl RowHeights {
         Self { tops: tops.into() }
     }
 
+    /// From where each row starts and, last, where the last one ends.
+    pub(crate) fn from_tops(tops: Arc<[f64]>) -> Self {
+        Self { tops }
+    }
+
     pub fn count(&self) -> usize {
         self.tops.len() - 1
     }
