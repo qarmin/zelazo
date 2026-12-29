@@ -2,7 +2,8 @@ use std::mem::replace;
 
 use zelazo_app::{Element, HintPoint, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style, WritingDirection,
+    Align, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style, TextOverflow,
+    WritingDirection,
     tokens::{color, elevation, motion, radius, typography},
 };
 
@@ -13,6 +14,10 @@ use crate::{
 
 const TOOLTIP_HEIGHT: f32 = 24.0;
 const GAP: f32 = 4.0;
+/// The text of a hint that would be wider goes on in the next line.
+const WIDEST_TEXT: f32 = 480.0;
+/// From the first and the last of several lines to the edge of the hint; one alone stands in the middle of its height.
+const LINES_FROM_EDGE: f32 = 2.0;
 /// Of an element higher than this the hint stands at the pointer: its edge may be far away.
 const TALL: f32 = 64.0;
 /// Of an element wider than this it begins near the pointer.
@@ -26,25 +31,31 @@ const POINTER_HEIGHT: f32 = 20.0;
 /// the keyboard has moved the focus to it, above everything else; see [`ViewCx::shows_hint`]. The box around both
 /// stands where the element would alone, also when that is placed in its parent or takes the rest of it. The element may be anything:
 /// a disabled button (why it is), a label, a box around other controls; under one that is wide or high (a row across the
-/// window, a picture) the hint stands by the pointer. `key` names the nodes of the hint.
+/// window, a picture) the hint stands by the pointer. A long text is broken into lines. `key` names the nodes of the hint.
 pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: impl Into<String>) -> Element<Msg> {
     let text = text.into();
-    let hint = |text: &str| {
-        Element::text(NodeKey::joined(key, "-tooltip-text"), text.to_owned()).style(Style {
+    hinted(cx, key, element, &text, |text| {
+        let layout = LayoutStyle {
+            min_size: Size {
+                width: Dimension::Auto,
+                height: Dimension::Px(cx.line_box(TOOLTIP_HEIGHT)),
+            },
+            max_size: Size {
+                width: Dimension::Px(cx.window_size().0.min(WIDEST_TEXT)),
+                height: Dimension::Auto,
+            },
+            padding: Edges::symmetric(LINES_FROM_EDGE, cx.space(Space::Sm)),
+            align_items: Align::Center,
+            ..LayoutStyle::default()
+        };
+        let caption = Style {
             typography: Some(token(typography::CAPTION)),
             ..Style::default()
-        })
-    };
-    let layout = LayoutStyle {
-        size: Size {
-            width: Dimension::Auto,
-            height: Dimension::Px(cx.line_box(TOOLTIP_HEIGHT)),
-        },
-        padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
-        align_items: Align::Center,
-        ..LayoutStyle::default()
-    };
-    hinted(cx, key, element, &text, |text| (layout, hint(text)))
+        };
+        let text = Element::text(NodeKey::joined(key, "-tooltip-text"), text.to_owned())
+            .style(caption.text_overflow(TextOverflow::BreakWords));
+        (layout, text)
+    })
 }
 
 /// [`with_tooltip`] with a view of its own in the hint, built only while it shows: a name with the keys of its

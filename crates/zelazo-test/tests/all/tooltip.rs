@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Align, Dimension, Edges, Layer, LayoutStyle, Position, Size};
-use zelazo_test::Harness;
+use zelazo_test::{DesignRules, Harness};
 use zelazo_widgets::{button, column, label, with_rich_tooltip, with_tooltip};
 
 struct Toolbar;
@@ -321,4 +321,43 @@ fn a_tooltip_leaves_its_element_where_it_is_without_one() {
         PLACED.map(|key| (key, h.rect(key).unwrap()))
     };
     assert_eq!(rects(true), rects(false));
+}
+
+struct LongHint;
+
+impl App for LongHint {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let path = "/home/someone/".to_owned() + &"a folder with a long name/".repeat(8) + &"unbroken".repeat(12);
+        column(
+            cx,
+            "page",
+            Space::Md,
+            [with_tooltip(cx, "file", label("file", "file"), path)],
+        )
+    }
+}
+
+#[test]
+fn a_long_hint_wraps_and_stays_in_the_window() {
+    for width in [1000, 240] {
+        let mut h = Harness::new(LongHint).size(width, 400);
+        h.hover("file").unwrap();
+        h.advance(500);
+        let hint = h.rect("file-tooltip").unwrap();
+        let text = h.rect("file-tooltip-text").unwrap();
+        assert!(hint.x >= 0.0 && hint.x + hint.width <= width as f32, "{hint:?}");
+        assert!(
+            text.height > 30.0 && text.bottom() <= hint.bottom(),
+            "{text:?} in {hint:?}"
+        );
+        let lints = h.design_lints(&DesignRules::desktop()).unwrap();
+        assert_eq!(lints, []);
+        h.assert_clean();
+    }
 }
