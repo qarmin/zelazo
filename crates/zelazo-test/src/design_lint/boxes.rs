@@ -4,6 +4,7 @@ use zelazo_ir::{Dimension, Display, EventKind, FlexDirection, Layer, NodeKey, Ov
 use zelazo_layout::{Axis, Layout, NodeLayout, Point, Rect};
 
 use super::{
+    cause::{cut_together, squeezed_scroll},
     lint::DesignLint,
     reach::{SLACK, Survey},
 };
@@ -58,6 +59,7 @@ pub(super) fn lints(survey: &Survey<'_>, texts: Vec<(usize, DesignLint)>) -> Vec
             }
             found.extend(nested_scroll(survey, index, axis));
         }
+        found.extend(squeezed_scroll(survey, index, placed));
         found.extend(larger_than_window(survey, index, placed));
         // A list in a box without a limit builds all of its rows because of that.
         if !unbounded.holds(survey, index) {
@@ -83,10 +85,10 @@ pub(super) fn lints(survey: &Survey<'_>, texts: Vec<(usize, DesignLint)>) -> Vec
             Some(DesignLint::UnboundedScroll { pushed_out, .. }) => {
                 *pushed_out += usize::from(!unbounded.holds(survey, index));
             }
-            _ => rest.push(lint),
+            _ => rest.push((index, lint)),
         }
     }
-    found.extend(rest);
+    found.extend(cut_together(survey, rest));
     found
 }
 

@@ -157,3 +157,47 @@ fn a_window_counts_all_it_did_for_a_frame_and_nothing_for_one_shown_again() {
     assert_eq!((told.updates, told.blame), (2, Stage::Update), "{told}");
     assert_eq!(ui.count_frame(None, FrameEnd::Shown, causes), 0);
 }
+
+struct Follows;
+
+impl App for Follows {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let focused = cx.focused().map_or_else(String::new, |focused| focused.key.to_string());
+        let buttons = (0..30).map(|index| {
+            Element::new(format!("button-{index}"), zelazo_ir::Role::Button)
+                .named("Press")
+                .width(60.0)
+                .height(20.0)
+                .on_press(())
+        });
+        Element::container("root")
+            .layout(LayoutStyle {
+                wrap: true,
+                ..LayoutStyle::default()
+            })
+            .child(Element::text("focused", focused))
+            .with_children(buttons)
+    }
+}
+
+/// The explorer goes round a new screen with Tab, thirty presses without a frame between them.
+#[test]
+fn what_the_explorer_does_between_frames_is_no_cost_of_a_frame() {
+    let mut ui = Harness::new(Follows).size(400, 300);
+    ui.set_frame_budget_us(0);
+    ui.explore(&zelazo_test::Explore::new(1).steps(3)).expect("no problem");
+    let found = ui.take_slow_frames();
+    assert!(!found.slowest.is_empty());
+    let most = found
+        .slowest
+        .iter()
+        .map(|frame| frame.views.iter().map(|build| build.count).sum::<u64>())
+        .max();
+    assert!(most < Some(8), "{found:?}");
+}

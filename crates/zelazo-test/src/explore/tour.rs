@@ -25,6 +25,13 @@ impl HarnessCore {
     /// Shift+Tab, and Escape followed by Tab (WCAG 2.1.2). A code editor that indents with Tab and lets Shift+Tab out
     /// is no trap; the tour ends there.
     pub(crate) fn tab_tour(&mut self, presses: usize) -> Option<NodeKey> {
+        let trap = self.tour(presses);
+        // No hand presses Tab so often within one frame.
+        self.forget_spent();
+        trap
+    }
+
+    fn tour(&mut self, presses: usize) -> Option<NodeKey> {
         for _ in 0..presses {
             let before = self.runtime.ui().focus.clone();
             if !self.keeps_focus_through(&[(Key::Tab, Modifiers::NONE)]) {

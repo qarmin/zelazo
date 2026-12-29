@@ -78,7 +78,9 @@ fn seen_part(node: &TreeNode) -> Option<Rect> {
         Some(clip) => node.rect.intersect(clip)?,
         None => node.rect,
     };
-    (seen.height >= node.rect.height * READABLE_SHARE).then_some(seen)
+    // Across, a few letters are enough; one is about as wide as half the line is high.
+    let letters = node.rect.width.min(node.rect.height);
+    (seen.height >= node.rect.height * READABLE_SHARE && seen.width >= letters).then_some(seen)
 }
 
 /// The most frequent color in `rect`, when it takes enough of it.

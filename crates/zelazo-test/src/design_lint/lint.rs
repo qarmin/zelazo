@@ -122,6 +122,26 @@ pub enum DesignLint {
         /// Controls and texts beside it that are out of reach only because of it, not told of one by one.
         pushed_out: usize,
     },
+    /// A box that scrolls what it has no room for though the window has room: a box around it does not grow.
+    SqueezedScroll {
+        key: String,
+        /// How high it is, and what is in it.
+        room: f32,
+        content: f32,
+        /// The box that leaves room empty, how much, and the one in it that does not take it.
+        inside: String,
+        empty: f32,
+        still: String,
+    },
+    /// A box that reaches past what cuts it, with several texts and controls in it that are cut off only because of that.
+    CutBox {
+        key: String,
+        /// How much of it is out of reach.
+        lost: f32,
+        by: Option<String>,
+        cut: usize,
+        first: String,
+    },
     /// A box that scrolls inside another that scrolls the same way: the wheel moves now one, now the other.
     NestedScroll { key: String, inside: String },
     /// Children built, laid out and kept though nearly all of them are out of sight.
@@ -166,6 +186,8 @@ impl DesignLint {
             | Self::CoveredControl { key, .. }
             | Self::LargerThanWindow { key, .. }
             | Self::UnboundedScroll { key, .. }
+            | Self::SqueezedScroll { key, .. }
+            | Self::CutBox { key, .. }
             | Self::NestedScroll { key, .. }
             | Self::UnseenChildren { key, .. } => key,
         }
@@ -200,6 +222,8 @@ impl DesignLint {
             Self::CoveredControl { .. } => "covered",
             Self::LargerThanWindow { .. } => "larger than window",
             Self::UnboundedScroll { .. } => "cannot scroll",
+            Self::SqueezedScroll { .. } => "squeezed scroll",
+            Self::CutBox { .. } => "cut box",
             Self::NestedScroll { .. } => "nested scroll",
             Self::UnseenChildren { .. } => "unseen children",
         }
@@ -235,6 +259,12 @@ impl DesignLint {
             }
             Self::UnboundedScroll { .. } => {
                 "bound it: `grow: 1.0` with a zero height or `min_size`, in a parent that has a height itself"
+            }
+            Self::SqueezedScroll { .. } => {
+                "give the box that does not grow `grow: 1.0`, or the scrolling one a size or `max_size` when it is meant to be short"
+            }
+            Self::CutBox { .. } => {
+                "let it shrink (`min_size` of 0) and scroll, or give what is in it less than a fixed size"
             }
             Self::NestedScroll { .. } => "let only one of them scroll that way",
             Self::UnseenChildren { .. } => "build only the rows in sight (`virtual_list`, `virtual_grid`, `Table`)",
@@ -381,6 +411,28 @@ impl fmt::Display for DesignLint {
                     grown.join(", ")
                 )
             }
+            Self::SqueezedScroll {
+                key,
+                room,
+                content,
+                inside,
+                empty,
+                still,
+            } => write!(
+                out,
+                "{key} is {room:.0} units high and scrolls {content:.0}, while {empty:.0} units of {inside} stay empty because {still} does not grow"
+            ),
+            Self::CutBox {
+                key,
+                lost,
+                by,
+                cut,
+                first,
+            } => write!(
+                out,
+                "{key} reaches {lost:.0} units out of {}, which cuts off {cut} texts and controls in it (first: {first})",
+                cutter(by.as_deref())
+            ),
             Self::NestedScroll { key, inside } => {
                 write!(out, "{key} scrolls inside {inside}, which scrolls the same way")
             }

@@ -5,6 +5,7 @@
 //! when nobody asks.
 
 mod boxes;
+mod cause;
 mod contrast;
 mod fit;
 mod lint;

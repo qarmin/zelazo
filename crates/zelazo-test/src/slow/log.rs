@@ -169,6 +169,14 @@ impl HarnessCore {
         (held > least_us).then_some(told)
     }
 
+    /// Leaves out of the next frame what the updates and views since the last one cost.
+    pub(crate) fn forget_spent(&mut self) {
+        self.runtime.take_update_costs();
+        self.runtime.take_view_builds();
+        self.updates_pending = UpdateCosts::default();
+        self.views_reported_us = self.runtime.view_us();
+    }
+
     /// The stages of the frame counted last; zeros when a frame made before was only shown again.
     pub fn counted_stages(&self) -> Stages {
         self.slow.counted.stages
