@@ -78,6 +78,14 @@ pub(super) struct Spent {
 }
 
 impl SlowLog {
+    /// For frames nobody sees, which are not counted.
+    pub(crate) fn apart() -> Self {
+        Self {
+            by_window: true,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn spend(&mut self, stages: Stages, updates: UpdateCosts, views: &[ViewBuild]) {
         self.spent.stages.add(stages);
         self.spent.updates.then(updates);

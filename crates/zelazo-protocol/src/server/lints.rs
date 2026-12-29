@@ -14,12 +14,13 @@ impl<A: App> Server<A> {
         let mut rules = DesignRules::from(params.rules);
         rules.advice = params.advice;
         let groups = LintGroup::of(self.harness.design_lints(&rules)?);
+        let mut lints: Vec<LintDto> = groups.into_iter().map(LintDto::from).collect();
+        if params.fit {
+            lints.extend(self.harness.unfit(&rules)?.into_iter().map(LintDto::from));
+        }
         Ok(LintsResult {
-            faults: groups
-                .iter()
-                .filter(|group| group.lint.level() == LintLevel::Fault)
-                .count(),
-            lints: groups.into_iter().map(LintDto::from).collect(),
+            faults: lints.iter().filter(|lint| lint.level == LintLevel::Fault).count(),
+            lints,
         })
     }
 

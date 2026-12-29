@@ -103,8 +103,8 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Lints,
-            "What a user cannot read or use on the screen as it is now: text cut off, squeezed to an ellipsis or drawn over other text, controls that are out of reach, covered or without a size, a popup larger than the window, a box that should scroll and cannot, long lists built whole, faint text, oversized pictures; with rules phone also controls too small for a finger. Each with its node, numbers, what cuts or covers it and a hint; the same fault in every row of a list is one entry (also names the others). faults 0 is the pass condition; advice adds what is often meant (an ellipsis without a tooltip, a scroll inside a scroll)",
-            json!({"rules": {"type": "string", "enum": ["desktop", "phone"]}, "advice": {"type": "boolean"}}),
+            "What a user cannot read or use on the screen as it is now: text cut off, squeezed to an ellipsis or drawn over other text, controls that are out of reach, covered or without a size, a popup larger than the window, a box that should scroll and cannot, long lists built whole, faint text, oversized pictures; with rules phone also controls too small for a finger. Each with its node, numbers, what cuts or covers it and a hint; the same fault in every row of a list is one entry (also names the others). faults 0 is the pass condition; advice adds what is often meant (an ellipsis without a tooltip, a scroll inside a scroll); fit also tries text 1.25 and 1.5 times as large, a window a quarter narrower and lower, and texts a third longer, and adds what breaks only then, each with its case (the screen is put back afterwards)",
+            json!({"rules": {"type": "string", "enum": ["desktop", "phone"]}, "advice": {"type": "boolean"}, "fit": {"type": "boolean"}}),
         ),
         tool(
             Method::SlowFrames,

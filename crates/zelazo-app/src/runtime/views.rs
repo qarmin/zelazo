@@ -154,6 +154,15 @@ impl<A: App> Runtime<A> {
         self.rebuild_from_nothing();
     }
 
+    /// Shows the texts of the active window as a longer language would have them ([`zelazo_ir::pseudo_tree`]), to see
+    /// what the layout does with them.
+    pub fn set_longer_texts(&mut self, longer: bool) {
+        if self.overrides.longer_texts != longer {
+            self.overrides.longer_texts = longer;
+            self.rebuild_from_nothing();
+        }
+    }
+
     /// A view remembered from before carries the changes set on its nodes from outside, so when those change the
     /// whole view is built.
     pub(super) fn rebuild_from_nothing(&mut self) {

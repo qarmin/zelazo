@@ -119,6 +119,8 @@ pub enum DesignLint {
     },
 }
 
+pub(super) type Shape = (std::mem::Discriminant<DesignLint>, String);
+
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "the signature serde calls")]
 fn color_text<S: serde::Serializer>(color: &Color, out: S) -> Result<S::Ok, S::Error> {
     out.collect_str(color)
@@ -129,6 +131,11 @@ fn cutter(by: Option<&str>) -> &str {
 }
 
 impl DesignLint {
+    /// What the same fault has in every row of a list: its kind and the key without the numbers in it.
+    pub(super) fn shape(&self) -> Shape {
+        (std::mem::discriminant(self), numberless(self.key()))
+    }
+
     /// The node it is about: the covering one for `HiddenWork`.
     pub fn key(&self) -> &str {
         match self {
@@ -359,7 +366,7 @@ impl LintGroup {
         let mut places = std::collections::HashMap::new();
         let mut groups: Vec<Self> = Vec::new();
         for lint in lints {
-            let shape = (std::mem::discriminant(&lint), numberless(lint.key()));
+            let shape = lint.shape();
             let place = *places.entry(shape).or_insert(groups.len());
             match groups.get_mut(place) {
                 Some(group) => group.also.push(lint.key().to_owned()),

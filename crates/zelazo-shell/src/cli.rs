@@ -26,6 +26,7 @@ zelazo_ir::named_enum! {
         TapeStrip => "--tape-strip",
         Poses => "--poses",
         Lint => "--lint",
+        Fit => "--fit",
         Stdio => "--stdio",
         Mcp => "--mcp",
         Gui => "--gui",
@@ -212,6 +213,8 @@ pub struct Common {
     pub poses: Option<PathBuf>,
     /// What `--png` also checks the pictured screen for.
     pub lint: Option<zelazo_test::DesignFor>,
+    /// `--lint` also looks for what fits only as it is pictured: larger text, a smaller window, longer texts.
+    pub fit: bool,
     pub tape: Option<PathBuf>,
     pub tape_input: Option<String>,
     pub tape_ms: Option<u64>,
@@ -250,6 +253,7 @@ impl Common {
             Flag::Scene => self.scene = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Poses => self.poses = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Lint => self.lint = Some(parsed(arg, rest)?),
+            Flag::Fit => self.fit = true,
             Flag::Tape => self.tape = Some(PathBuf::from(value(arg, rest)?)),
             Flag::TapeInput => self.tape_input = Some(value(arg, rest)?),
             Flag::TapeMs => self.tape_ms = Some(parsed(arg, rest)?),
@@ -297,6 +301,7 @@ impl Common {
             ("--poses", self.poses.is_some()),
             ("--tape", self.tape.is_some()),
             ("--lint", self.lint.is_some()),
+            ("--fit", self.fit),
         ];
         if let Some((flag, _)) = extras.iter().find(|(_, given)| *given && self.png.is_none()) {
             return Err(CliError::Usage(format!("{flag} goes with --png FILE")));
@@ -341,7 +346,7 @@ impl Common {
                 stats: self.stats.clone(),
                 scene: self.scene.clone(),
                 poses: self.poses.clone(),
-                lint: self.lint,
+                lint: self.lint_request()?,
                 tape: self.tape_request()?,
             })),
             _ => Err(CliError::Usage("choose --png FILE or one of --stdio, --mcp".to_owned())),
@@ -374,6 +379,14 @@ impl Common {
             ),
             None => Ok(None),
         }
+    }
+
+    /// The checks `--lint desktop|phone [--fit]` asks for.
+    pub fn lint_request(&self) -> Result<Option<LintRequest>, CliError> {
+        if self.fit && self.lint.is_none() {
+            return Err(CliError::Usage("--fit goes with --lint desktop|phone".to_owned()));
+        }
+        Ok(self.lint.map(|rules| LintRequest { rules, fit: self.fit }))
     }
 
     /// The options of a window as the command line asks for it: `--window-mode` and `--unscaled`. The rest is the
@@ -424,7 +437,7 @@ pub use ask_cli::{AskRequest, ask};
 #[path = "cli_picture.rs"]
 mod picture_cli;
 
-pub use picture_cli::{Picture, TAPE_MS, TapeRequest, lint, motion_extras, picture};
+pub use picture_cli::{LintRequest, Picture, TAPE_MS, TapeRequest, lint, motion_extras, picture};
 
 #[path = "cli_film.rs"]
 mod film_cli;

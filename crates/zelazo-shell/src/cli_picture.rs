@@ -22,7 +22,7 @@ pub struct Picture {
     /// `<stem>.png` and `<stem>.json`: every interactive node hovered, pressed and focused (the protocol's `poses`).
     pub poses: Option<PathBuf>,
     /// `--lint desktop|phone`: tells of what a user cannot read or use on the screen, and fails when there is any.
-    pub lint: Option<DesignFor>,
+    pub lint: Option<LintRequest>,
     pub tape: Option<TapeRequest>,
 }
 
@@ -38,6 +38,14 @@ impl From<&str> for Picture {
             tape: None,
         }
     }
+}
+
+/// What `--lint desktop|phone [--fit]` looks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LintRequest {
+    pub rules: DesignFor,
+    /// Also what fits only as the screen is pictured (`Harness::unfit`).
+    pub fit: bool,
 }
 
 /// What `--tape FILE [--tape-input JSON] [--tape-ms N] [--tape-strip FILE]` records: the screen's animation as numbers
@@ -72,7 +80,7 @@ pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<Str
     if let Some(path) = &picture.scene {
         harness.save_scene(path)?;
     }
-    let told = picture.lint.map(|rules| lint(&mut harness, rules)).transpose()?;
+    let told = picture.lint.map(|request| lint(&mut harness, request)).transpose()?;
     motion_extras(harness, picture.poses.as_deref(), picture.tape.as_ref())?;
     let mut said = format!("wrote {}", picture.png.display());
     if let Some(told) = told {
@@ -84,17 +92,23 @@ pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<Str
 
 /// What a user cannot read or use on the screen, one finding to a line, faults first: the output when all of it is advice,
 /// an error with a fault, so a script sees it in the exit code. For an application that writes its picture its own way.
-pub fn lint<A: App>(harness: &mut Harness<A>, rules: DesignFor) -> Result<String, CliError> {
-    let mut groups = LintGroup::of(harness.design_lints(&DesignRules::from(rules).with_advice())?);
+pub fn lint<A: App>(harness: &mut Harness<A>, request: LintRequest) -> Result<String, CliError> {
+    let rules = DesignRules::from(request.rules);
+    let mut groups = LintGroup::of(harness.design_lints(&rules.with_advice())?);
     groups.sort_by_key(|group| std::cmp::Reverse(group.lint.level()));
     let line = |group: &LintGroup| match group.lint.level() {
         LintLevel::Fault => format!("fault: {group}"),
         LintLevel::Advice => format!("advice: {group}"),
     };
-    let lines: Vec<String> = groups.iter().map(line).collect();
-    let faulty = groups
+    let mut lines: Vec<String> = groups.iter().map(line).collect();
+    let mut faulty = groups
         .first()
         .is_some_and(|group| group.lint.level() == LintLevel::Fault);
+    if request.fit {
+        let unfit = harness.unfit(&rules)?;
+        faulty |= !unfit.is_empty();
+        lines.extend(unfit.iter().map(|found| format!("fault {found}")));
+    }
     if faulty {
         return Err(CliError::App(lines.join("\n")));
     }

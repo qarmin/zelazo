@@ -8,7 +8,7 @@ How to look into a zelazo application and how to keep a screen from changing unn
 
 | what you see | open first |
 |---|---|
-| a text is cut, ends in `...`, lies over another text or is too faint | `--png a.png --lint desktop`, `lints` in the protocol ("What a user cannot read or reach" below); then `ZELAZO_TEXT_SCALE=1.5` and `--window` with a smaller size |
+| a text is cut, ends in `...`, lies over another text or is too faint | `--png a.png --lint desktop`, `lints` in the protocol ("What a user cannot read or reach" below); `--fit` beside it also tries larger text, a smaller window and longer texts |
 | a control is missing, off the edge, or a press on it does nothing | `lints` (out of reach, covered, no size), then `covered_by` and `state.disabled` in `tree` (section 2) |
 | a list or page does not scroll | `lints`: `unbounded_scroll` says the box is as long as its content |
 | something stands in the wrong place or has the wrong size | `diagnostics` (`W-LAYOUT-003`, section 1), `set` with an empty patch for the layout the view gave it (section 2) |
@@ -57,6 +57,8 @@ When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed fro
 ### What a user cannot read or reach
 
 `diagnostics` tells of a tree that is wrong by itself; the lints tell of a screen that is hard or impossible to use. They look at one finished frame, only when asked (2 to 16 ms for a gallery page of 100 to 500 nodes in a release build), so they cost nothing otherwise and never fail a test by themselves. Ways in: F12 in a window (the faults outlined in red, looked for once the screen has rested for 300 ms and every 2 s while it does not; with the `phone` rules on Android), `--png FILE --lint desktop|phone` (prints them, exit 1 with a fault), `lints` in the protocol and `zelazo_lints` over MCP (typed: `kind`, `key`, numbers, `hint`), `Harness::design_lints` in a test, `--explore SEED --explore-design desktop` or `Explore::design` on every screen the explorer comes to. The same fault in every row of a list is one entry that names the other rows (`LintGroup`).
+
+A screen that is right for its author may not be for a user with larger text, a smaller window or another language. `--png FILE --lint desktop --fit`, `lints` with `fit: true` and `Harness::unfit` lay the same screen out with text 1.25 and 1.5 times as large, in a window a quarter narrower and one a quarter lower (not below 320 x 240), and with every text accented and a third longer (`Harness::set_longer_texts`, no translations needed), and tell only what the screen as it is does not have, each fault once with the mildest case that breaks it: `fault with a text scale of 1.5: the text of files-title-modified ("Modified (UTC)") is cut off by files-head-modified`. The screen is put back afterwards, scroll offsets and focus included; the application hears of the window sizes and the rows in sight as when a user resizes the window. Texts in fields, texts colored in parts and numbers are not made longer.
 
 | kind | meaning | usual cause |
 |---|---|---|

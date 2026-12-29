@@ -421,11 +421,17 @@ fn lint_goes_with_a_picture_and_a_fault_is_a_failure() {
     let Mode::Picture(asked) = common(&["--png", "a.png", "--lint", "phone"]).unwrap().mode().unwrap() else {
         panic!("not a picture");
     };
-    assert_eq!(asked.lint, Some(zelazo_test::DesignFor::Phone));
+    let rules = zelazo_test::DesignFor::Phone;
+    assert_eq!(asked.lint, Some(LintRequest { rules, fit: false }));
     common(&["--lint", "phone"]).unwrap().mode().unwrap_err();
+    common(&["--png", "a.png", "--fit"]).unwrap().mode().unwrap_err();
+    let fit = common(&["--png", "a.png", "--lint", "phone", "--fit"]).unwrap();
+    assert_eq!(fit.lint_request().unwrap(), Some(LintRequest { rules, fit: true }));
     let mut harness = zelazo_test::Harness::new(Cut).size(200, 100);
-    let told = lint(&mut harness, zelazo_test::DesignFor::Desktop)
-        .unwrap_err()
-        .to_string();
+    let desktop = LintRequest {
+        rules: zelazo_test::DesignFor::Desktop,
+        fit: true,
+    };
+    let told = lint(&mut harness, desktop).unwrap_err().to_string();
     assert!(told.starts_with("fault: the text of title"), "{told}");
 }

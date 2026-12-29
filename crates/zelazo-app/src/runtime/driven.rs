@@ -84,6 +84,8 @@ pub trait Driven {
     fn set_system_accent(&mut self, accent: Option<Color>);
     fn set_reduced_motion(&mut self, reduced: bool);
     fn set_text_scale(&mut self, scale: TextScale);
+    fn text_scale(&self) -> TextScale;
+    fn set_longer_texts(&mut self, longer: bool);
     fn take_typed(&mut self) -> Option<Typed>;
     fn take_tree_changes(&mut self) -> TreeChanges;
     fn settle(&mut self, timeout: Duration) -> usize;
@@ -346,6 +348,14 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_text_scale(&mut self, scale: TextScale) {
         Self::set_text_scale(self, scale);
+    }
+
+    fn text_scale(&self) -> TextScale {
+        Self::text_scale(self)
+    }
+
+    fn set_longer_texts(&mut self, longer: bool) {
+        Self::set_longer_texts(self, longer);
     }
 
     fn take_typed(&mut self) -> Option<Typed> {

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use zelazo_ir::{Code, DataValue, Diagnostic, Diagnostics, Node, NodeKey};
+use zelazo_ir::{Code, DataValue, Diagnostic, Diagnostics, Node, NodeKey, pseudo_tree};
 
 /// The fields of a node that can be changed from outside. The key, the role, the events and the children belong
 /// to the view: changing them would break the handlers the view attached.
@@ -73,6 +73,7 @@ fn patched(node: &mut Node, patch: &Value) -> Result<(), String> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Overrides {
     patches: BTreeMap<NodeKey, Vec<Value>>,
+    pub(crate) longer_texts: bool,
 }
 
 impl Overrides {
@@ -117,6 +118,9 @@ impl Overrides {
     /// Applies every patch to a freshly built view. A node the view no longer has keeps its patches for when it
     /// comes back; a patch that no longer fits its node is reported and left out.
     pub(crate) fn apply(&self, root: &mut Node, diagnostics: &mut Diagnostics) {
+        if self.longer_texts {
+            pseudo_tree(root);
+        }
         for (key, patches) in &self.patches {
             let Some(node) = root.find_mut(key) else {
                 continue;

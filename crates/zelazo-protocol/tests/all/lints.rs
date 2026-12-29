@@ -55,3 +55,18 @@ fn lints_name_the_node_the_numbers_and_the_other_rows_with_the_same_fault() {
     let refused = rpc(&mut server, "lints", json!({"rules": "watch"}));
     assert!(refused["error"].is_object(), "{refused}");
 }
+
+#[test]
+fn with_fit_each_fault_of_another_size_names_its_case() {
+    let mut server = Server::new(Harness::new(Rows).size(500, 200));
+    assert_eq!(result(&mut server, "lints", json!({}))["faults"], json!(0));
+    let told = result(&mut server, "lints", json!({"fit": true}));
+    assert_eq!(told["faults"], json!(1), "{told}");
+    let lint = &told["lints"][0];
+    assert_eq!(
+        lint["case"],
+        json!({"change": "window", "width": 375.0, "height": 200.0})
+    );
+    assert_eq!(lint["key"], json!("row-0-delete"));
+    assert_eq!(lint["also"], json!(["row-1-delete", "row-2-delete"]));
+}

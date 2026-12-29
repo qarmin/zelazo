@@ -91,8 +91,8 @@ pub use capture::{
 pub use cause::{FrameCauses, MessageCause, Reason};
 pub use clock::{FRAME_MS, Stillness};
 pub use design_lint::{
-    DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, LintGroup, LintLevel, MIN_TOUCH_TARGET, PICTURE_ALLOWANCE,
-    TEXT_CONTRAST,
+    DesignFor, DesignLint, DesignRules, FitCase, LARGE_TEXT_CONTRAST, LintGroup, LintLevel, MIN_TOUCH_TARGET,
+    PICTURE_ALLOWANCE, TEXT_CONTRAST, Unfit,
 };
 pub use error::HarnessError;
 pub use explore::{

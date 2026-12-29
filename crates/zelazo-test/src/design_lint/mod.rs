@@ -6,6 +6,7 @@
 
 mod boxes;
 mod contrast;
+mod fit;
 mod lint;
 mod oversized;
 mod reach;
@@ -14,7 +15,10 @@ mod text;
 use zelazo_ir::{EventKind, Layer};
 use zelazo_theme::Color;
 
-pub use self::lint::{DesignLint, LintGroup, LintLevel};
+pub use self::{
+    fit::{FitCase, Unfit},
+    lint::{DesignLint, LintGroup, LintLevel},
+};
 use crate::{HarnessError, TreeNode, harness::HarnessCore, tree::WindowInfo};
 
 /// A touch target smaller than this in either direction is hard to hit (Material asks 48 dp, Apple 44 pt).

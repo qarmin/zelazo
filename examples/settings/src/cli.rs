@@ -3,9 +3,9 @@ use std::path::PathBuf;
 use zelazo_protocol::{McpServer, Server, serve_lines, serve_mcp};
 use zelazo_shell::{
     Control, Shell, WindowOptions,
-    cli::{self, AskRequest, Common, ExploreRequest, Serve, TapeRequest},
+    cli::{self, AskRequest, Common, ExploreRequest, LintRequest, Serve, TapeRequest},
 };
-use zelazo_test::{DesignFor, Harness, HarnessError};
+use zelazo_test::{Harness, HarnessError};
 use zelazo_theme::{Builtin, Theme};
 
 use crate::{
@@ -86,14 +86,14 @@ pub enum Command {
         stats: Option<PathBuf>,
         scene: Option<PathBuf>,
         poses: Option<PathBuf>,
-        lint: Option<DesignFor>,
+        lint: Option<LintRequest>,
         tape: Option<TapeRequest>,
     },
 }
 
 pub const USAGE: &str = "usage:
   settings --list
-  settings --screen <screen>__<state> [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH] [--scale S] [--png FILE] [--tree FILE] [--stats FILE] [--scene FILE] [--poses STEM] [--lint desktop|phone] [--tape FILE [--tape-input JSON] [--tape-ms N]]
+  settings --screen <screen>__<state> [--theme dark|light|neon|high_contrast] [--locale pl|en|pseudo] [--window WxH] [--scale S] [--png FILE] [--tree FILE] [--stats FILE] [--scene FILE] [--poses STEM] [--lint desktop|phone [--fit]] [--tape FILE [--tape-input JSON] [--tape-ms N]]
   settings ... [--latency MS] [--fail-rate 0..1]    delay and share of errors of the save service, for every mode below
   settings --capture-all DIR [--window WxH] [--scale S]    every state in every theme, also at S pixels a unit
   settings --explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]... [--explore-only KEY]... [--screen <screen>__<state>] [--theme NAME] [--window WxH]
@@ -169,14 +169,14 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, CliError
             ));
         }
     };
-    let (window, png, tree, stats, scene, poses, lint) = (
+    let lint = common.lint_request()?;
+    let (window, png, tree, stats, scene, poses) = (
         common.size.unwrap_or(WINDOW),
         common.png,
         common.tree,
         common.stats,
         common.scene,
         common.poses,
-        common.lint,
     );
     let serve = match (common.serve, common.control) {
         (None, None) => None,
@@ -444,10 +444,10 @@ pub fn run(command: Command) -> Result<String, CliError> {
                 );
                 harness.save_scene(path)?;
             }
-            let told = if let Some(rules) = lint {
+            let told = if let Some(request) = lint {
                 let mut harness = state_harness(screen, state, Theme::builtin(theme), window)?
                     .ok_or_else(|| CliError::UnknownScreen(id.clone()))?;
-                format!("\n{}", cli::lint(&mut harness, rules)?)
+                format!("\n{}", cli::lint(&mut harness, request)?)
             } else {
                 String::new()
             };
