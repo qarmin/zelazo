@@ -5,8 +5,9 @@ screen shows must be those of the reference CPU frame, and an idle or minimized 
 The script takes over the mouse and keyboard for about a minute per run; the desktop must be unlocked.
 
 usage: python -I tools/windows_e2e.py EDITOR_EXE WORK_DIR [RUN ...]
-       RUN is RENDERER[:WGPU_BACKEND][:THREAD], for example gpu:dx12:1 cpu glow, where the renderer `software` is wgpu
-       on a software adapter only (WARP, ZELAZO_GPU_SOFTWARE=1); without runs every one is checked.
+       RUN is RENDERER[:BACKEND][:THREAD], for example gpu:dx12:1 cpu glow glow:gles3, where BACKEND is WGPU_BACKEND, for
+       glow and cpu-gl ZELAZO_GL_API, and the renderer `software` is wgpu on a software adapter only (WARP,
+       ZELAZO_GPU_SOFTWARE=1); without runs every one is checked.
 """
 
 import base64
@@ -31,10 +32,24 @@ TITLE = "zelazo editor"
 EDGE_DELTA = 24
 MAX_WORST_DELTA = 72
 MAX_EDGE_SHARE = 1.0
-RUNS = ("auto::1", "gpu:dx12:0", "gpu:vulkan:1", "gpu:gl:1", "software::1", "cpu::1", "cpu::0")
+RUNS = (
+    "auto::1",
+    "gpu:dx12:0",
+    "gpu:vulkan:1",
+    "gpu:gl:1",
+    "glow::1",
+    "glow::0",
+    "glow:gles3:1",
+    "cpu-gl::1",
+    "software::1",
+    "cpu::1",
+    "cpu::0",
+)
 # The renderer of a run that draws with wgpu on a software adapter only (WARP), as a remote desktop or a VM without a GPU.
 SOFTWARE = "software"
-GLOW_REFUSAL = "used only on Linux"
+# The renderers that draw through glow, in a context of WGL, and what the window says of each level.
+GLOW = ("glow", "cpu-gl")
+GL_API_NAMES = {"": "OpenGL 3.3", "gl": "OpenGL 3.3", "gles3": "OpenGL ES 3.0", "gles2": "OpenGL ES 2.0"}
 DEFAULT_DPI = 96
 WINDOW_AT = (100, 100)
 DISCARD_BUTTON = "discard-buttons-discard"
@@ -66,10 +81,10 @@ class Run:
             env["ZELAZO_RENDERER"] = "gpu"
             env["ZELAZO_GPU_SOFTWARE"] = "1"
         env["ZELAZO_RENDER_THREAD"] = "1" if self.thread else "0"
+        env.pop("WGPU_BACKEND", None)
+        env.pop("ZELAZO_GL_API", None)
         if self.backend:
-            env["WGPU_BACKEND"] = self.backend
-        else:
-            env.pop("WGPU_BACKEND", None)
+            env["ZELAZO_GL_API" if self.renderer in GLOW else "WGPU_BACKEND"] = self.backend
         return env
 
 
@@ -213,7 +228,7 @@ def check_run(binary: str, work: Path, run: Run) -> None:
     import windows_e2e_checks as checks  # noqa: PLC0415 - the checks import this module's Editor
 
     print(
-        f"--- ZELAZO_RENDERER={run.renderer} WGPU_BACKEND={run.backend or '(auto)'} ZELAZO_RENDER_THREAD={int(run.thread)}"
+        f"--- ZELAZO_RENDERER={run.renderer} backend={run.backend or '(auto)'} ZELAZO_RENDER_THREAD={int(run.thread)}"
     )
     editor = Editor(binary, work / run.name(), run)
     try:
@@ -239,18 +254,6 @@ def check_run(binary: str, work: Path, run: Run) -> None:
     print("ok     close: WM_CLOSE asks about the text, the answer ends the process with 0")
 
 
-def check_glow_refused(binary: str, work: Path) -> None:
-    """Glow draws through EGL, which Windows has not: asking for it must end the window with that reason, not a panic."""
-    env = dict(os.environ, ZELAZO_RENDERER="glow")
-    work.mkdir(parents=True, exist_ok=True)
-    finished = subprocess.run([binary, "--gui"], env=env, capture_output=True, text=True, timeout=60, check=False)
-    output = finished.stdout + finished.stderr
-    (work / "glow.log").write_text(output, encoding="utf-8")
-    if finished.returncode == 0 or GLOW_REFUSAL not in output or "panicked" in output:
-        fail(f"ZELAZO_RENDERER=glow ended with {finished.returncode}, see {work / 'glow.log'}")
-    print(f"ok     glow: refused with exit code {finished.returncode} and the reason")
-
-
 def main() -> None:
     # The console's code page (cp1250 on a Polish Windows) cannot print the typed text.
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -263,8 +266,6 @@ def main() -> None:
     started = time.time()
     for run in runs:
         check_run(binary, work, run)
-    if not sys.argv[3:]:
-        check_glow_refused(binary, work)
     print(f"windows e2e passed: {len(runs)} runs in {time.time() - started:.0f} s")
 
 

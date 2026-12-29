@@ -33,13 +33,13 @@ pub enum Renderer {
     Auto,
     /// The display list drawn by wgpu; opening the window fails when no graphics adapter can be used.
     Gpu,
-    /// The display list drawn by glow (through EGL: OpenGL ES 3.0, OpenGL 3.3, or OpenGL ES 2.0 where there is
-    /// nothing newer; `ZELAZO_GL_API=gles3|gl|gles2` picks one), for devices whose driver wgpu cannot use; opening
-    /// the window fails when no such context can be made.
+    /// The display list drawn by glow (through EGL on Linux and the BSDs, WGL on Windows: OpenGL ES 3.0, OpenGL 3.3,
+    /// or OpenGL ES 2.0 where there is nothing newer, on Windows 3.3 first; `ZELAZO_GL_API=gles3|gl|gles2` picks
+    /// one), for devices whose driver wgpu cannot use; opening the window fails when no such context can be made.
     Glow,
     /// The frame of the reference CPU renderer, written into the window's pixel buffer: pixel for pixel what screenshots show.
     Cpu,
-    /// The frame of the reference CPU renderer, its changed regions uploaded to an OpenGL texture (glow, through EGL)
+    /// The frame of the reference CPU renderer, its changed regions uploaded to an OpenGL texture (glow)
     /// and shown from there: the reference's pixels, and the compositor gets a GPU buffer instead of a pixel buffer it
     /// copies whole on every frame (weston's g2d renderer on i.MX does).
     CpuGl,
@@ -88,7 +88,8 @@ fn wanted_name() -> Option<String> {
 /// directory.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum GlProgramCache {
-    /// `zelazo/gl-programs` in the user's cache directory (`XDG_CACHE_HOME`, else `~/.cache`); off without one.
+    /// `zelazo/gl-programs` in the user's cache directory (`XDG_CACHE_HOME`, else `~/.cache`; on Windows
+    /// `%LOCALAPPDATA%`); off without one.
     #[default]
     User,
     Off,
@@ -105,15 +106,22 @@ impl GlProgramCache {
             _ => self.clone(),
         };
         match chosen {
-            Self::User => {
-                let home = || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache"));
-                let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(home)?;
-                Some(cache.join("zelazo").join("gl-programs"))
-            }
+            Self::User => Some(user_cache()?.join("zelazo").join("gl-programs")),
             Self::Off => None,
             Self::At(directory) => Some(directory),
         }
     }
+}
+
+#[cfg(all(feature = "glow", windows))]
+fn user_cache() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+}
+
+#[cfg(all(feature = "glow", not(windows)))]
+fn user_cache() -> Option<PathBuf> {
+    let home = || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache"));
+    std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(home)
 }
 
 zelazo_ir::named_enum! {

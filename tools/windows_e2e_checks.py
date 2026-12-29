@@ -9,7 +9,7 @@ from typing import Any
 import live
 import win32
 from live import fail, wait
-from windows_e2e import DEFAULT_DPI, SOFTWARE, Editor
+from windows_e2e import DEFAULT_DPI, GL_API_NAMES, GLOW, SOFTWARE, Editor
 
 MIN_LINES_AFTER_ADD = 1000
 NOTCH = 120
@@ -39,6 +39,10 @@ def start(editor: Editor) -> dict[str, Any]:
     print(f"       renderer {counters['renderer']}, {counters['backend']}, scale {counters['scale']}")
     if editor.run.renderer == "auto" and not counters["backend"].startswith("Dx12"):
         fail(f"without a choice the window draws with {counters['backend']}, DirectX 12 comes first on Windows")
+    if editor.run.renderer in GLOW:
+        level, backend = GL_API_NAMES[editor.run.backend], counters["backend"]
+        if not (backend.startswith(f"{level} renderer") and backend.endswith("through WGL")):
+            fail(f"the window draws with {backend}, the run asked for {level} through WGL")
     if editor.run.renderer == SOFTWARE and "(Cpu)" not in counters["backend"]:
         fail(f"ZELAZO_GPU_SOFTWARE=1 drew with {counters['backend']}, not with a software adapter")
     return counters

@@ -1,33 +1,42 @@
-//! OpenGL contexts through EGL: one that presents to a window and one without a window, for tests and screenshots.
+//! The OpenGL context that presents to a window, made through EGL on Linux and the BSDs and through WGL on Windows; the
+//! two are `platform`, and `headless` has the one without a window, for tests and screenshots.
 
-use std::{
-    ffi::CStr,
-    num::NonZeroU32,
-    path::{Path, PathBuf},
-    sync::{Condvar, Mutex, PoisonError},
-    thread::ThreadId,
-};
+use std::{num::NonZeroU32, path::Path, thread::ThreadId};
 
 use glow::HasContext;
 use glutin::{
-    api::egl::{
-        config::Config,
-        context::{NotCurrentContext, PossiblyCurrentContext},
-        device::Device,
-        display::Display,
-        surface::Surface,
-    },
-    config::{Api, ConfigSurfaceTypes, ConfigTemplateBuilder, GlConfig},
+    config::{Api, ConfigSurfaceTypes, ConfigTemplateBuilder},
     context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentGlContext, Version},
     display::GlDisplay,
-    surface::{GlSurface, PbufferSurface, Rect, SurfaceAttributesBuilder, WindowSurface},
+    surface::{GlSurface, SurfaceAttributesBuilder, WindowSurface},
 };
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawWindowHandle};
 
 use super::{DmaBufImporter, GlLevel};
 use crate::{error::GpuError, rects::PixelRect};
 
-/// What EGL is asked for to get a context of `level`.
+#[cfg(not(windows))]
+mod egl;
+#[cfg(windows)]
+mod wgl;
+
+#[cfg(not(windows))]
+mod headless;
+#[cfg(windows)]
+#[path = "context/no_headless.rs"]
+mod headless;
+
+#[cfg(not(windows))]
+use self::egl as platform;
+use self::platform::{Config, Display, GpuOf, NotCurrentContext, PossiblyCurrentContext, Surface};
+#[cfg(windows)]
+use self::wgl as platform;
+pub use self::{
+    headless::GlHeadless,
+    platform::{PLATFORM_API, warm_up},
+};
+
+/// What the platform is asked for to get a context of `level`.
 fn api(level: GlLevel) -> (Api, ContextApi) {
     match level {
         GlLevel::Gles3 => (Api::GLES3, ContextApi::Gles(Some(Version::new(3, 0)))),
@@ -60,34 +69,14 @@ fn config(
     // SAFETY: the window handle in the template, when there is one, belongs to a window the caller keeps alive.
     let configs = unsafe { display.find_configs(template.build()) }.map_err(text)?;
     configs
-        .min_by_key(|config| {
-            (
-                config.num_samples(),
-                config.alpha_size(),
-                config.depth_size(),
-                config.stencil_size(),
-            )
-        })
+        .min_by_key(platform::rank)
         .ok_or_else(|| "no framebuffer configuration fits".to_owned())
 }
 
 fn functions(display: &Display, level: GlLevel) -> glow::Context {
-    // OpenGL ES 2.0 has program binaries only as an extension, whose functions take the same arguments.
-    let extension = |name: &CStr| match name.to_bytes() {
-        b"glGetProgramBinary" => Some(c"glGetProgramBinaryOES"),
-        b"glProgramBinary" => Some(c"glProgramBinaryOES"),
-        _ => None,
-    };
     // SAFETY: a context of `display` is current on this thread, so the names resolve to its functions.
-    unsafe {
-        glow::Context::from_loader_function_cstr(|name| {
-            let name = extension(name).filter(|_| level == GlLevel::Gles2).unwrap_or(name);
-            display.get_proc_address(name)
-        })
-    }
+    unsafe { glow::Context::from_loader_function_cstr(|name| platform::proc_address(display, level, name)) }
 }
-mod gpu_of;
-use self::gpu_of::{GpuOf, display_render_node};
 
 /// Version, renderer and vendor as the driver names them.
 fn describe(gl: &glow::Context) -> String {
@@ -104,65 +93,6 @@ fn describe(gl: &glow::Context) -> String {
 
 fn whole(value: u32) -> NonZeroU32 {
     NonZeroU32::new(value).unwrap_or(NonZeroU32::MIN)
-}
-
-/// An EGL display `warm_up` initialized, with the handle it was made from: kept for the life of the process, since
-/// dropping the last reference to one may terminate it.
-struct Warm {
-    display: Display,
-    /// Read right away: Mesa answers `EGL_DEVICE_EXT` with no device once the display is gotten again.
-    render_node: Option<PathBuf>,
-    _native: Box<dyn Send>,
-}
-static WARMED: Mutex<Vec<Warm>> = Mutex::new(Vec::new());
-/// Warm-ups started and not finished: a context waits for them rather than ask EGL for the display meanwhile.
-#[expect(clippy::mutex_atomic, reason = "a context waits for it on the condvar")]
-static WARMING: Mutex<usize> = Mutex::new(0);
-static WARMED_ONE: Condvar = Condvar::new();
-
-fn wait_for_warm_up() {
-    let mut running = WARMING.lock().unwrap_or_else(PoisonError::into_inner);
-    while *running > 0 {
-        running = WARMED_ONE.wait(running).unwrap_or_else(PoisonError::into_inner);
-    }
-}
-
-fn warmed() {
-    let mut running = WARMING.lock().unwrap_or_else(PoisonError::into_inner);
-    *running = running.saturating_sub(1);
-    WARMED_ONE.notify_all();
-}
-
-/// Loads EGL and the driver and initializes the EGL display of `display` on another thread. On a weak device that
-/// takes tens of milliseconds, which the application's first view and layout can use: `GlWindow::new` later gets
-/// the same, already initialized display (EGL hands out one per native display), or waits for this to finish.
-pub fn warm_up<D: HasDisplayHandle + Send + 'static>(display: D) {
-    *WARMING.lock().unwrap_or_else(PoisonError::into_inner) += 1;
-    // Without the thread the window's context starts EGL itself, as it would anyway.
-    let spawned = std::thread::Builder::new()
-        .name("zelazo-egl-warm-up".to_owned())
-        .spawn(move || {
-            if let Ok(handle) = display.display_handle().map(|handle| handle.as_raw()) {
-                // SAFETY: the handle is of `display`, which is kept with the EGL display made from it.
-                if let Ok(egl) = unsafe { Display::new(handle) } {
-                    let warm = Warm {
-                        render_node: display_render_node(&egl),
-                        display: egl,
-                        _native: Box::new(display),
-                    };
-                    WARMED.lock().unwrap_or_else(PoisonError::into_inner).push(warm);
-                }
-            }
-            warmed();
-            // The thread stays: when it ends, Vivante's EGL (i.MX6) gives a thread other than the main one no
-            // display any more, and the render thread makes its context with this display.
-            loop {
-                std::thread::park();
-            }
-        });
-    if spawned.is_err() {
-        warmed();
-    }
 }
 
 enum Binding {
@@ -213,11 +143,11 @@ impl<W: HasWindowHandle + HasDisplayHandle> GlWindow<W> {
         level: GlLevel,
     ) -> Result<(glow::Context, PossiblyCurrentContext, Surface<WindowSurface>, GpuOf), String> {
         let (api, context_api) = api(level);
-        wait_for_warm_up();
         let raw_display = window.display_handle().map_err(text)?.as_raw();
         let raw_window = window.window_handle().map_err(text)?.as_raw();
-        // SAFETY: the handle is of the display `window` lives on, and the window is kept as long as what is made here.
-        let display = unsafe { Display::new(raw_display) }.map_err(text)?;
+        // SAFETY: the handles are of `window` and the display it lives on, and the window is kept as long as what is
+        // made here.
+        let display = unsafe { platform::open(raw_display, raw_window) }?;
         let config = config(&display, api, ConfigSurfaceTypes::WINDOW, Some(raw_window))?;
         let attributes = ContextAttributesBuilder::new()
             .with_context_api(context_api)
@@ -231,6 +161,7 @@ impl<W: HasWindowHandle + HasDisplayHandle> GlWindow<W> {
         // SAFETY: as above, the window outlives the surface (the field order of `GlWindow`).
         let surface = unsafe { display.create_window_surface(&config, &attributes) }.map_err(text)?;
         let context = context.make_current(&surface).map_err(text)?;
+        platform::pace(&surface, &context);
         let gl = functions(&display, level);
         let device = GpuOf::of(&display, &gl);
         Ok((gl, context, surface, device))
@@ -312,12 +243,12 @@ impl<W> GlWindow<W> {
         &self.description
     }
 
-    /// What imports a decoder's DMA-BUF frames into this context; `None` where EGL or the driver cannot.
+    /// What imports a decoder's DMA-BUF frames into this context; `None` where the platform or the driver cannot.
     pub const fn dma_buf_importer(&self) -> Option<DmaBufImporter> {
         self.device.importer
     }
 
-    /// The DRM render node of the GPU the context draws on, where EGL tells it.
+    /// The DRM render node of the GPU the context draws on, where the platform tells it.
     pub fn render_node(&self) -> Option<&Path> {
         self.device.render_node.as_deref()
     }
@@ -346,112 +277,7 @@ impl<W> GlWindow<W> {
     /// shown; `None` means any of them.
     pub fn present(&self, damage: Option<&[PixelRect]>) -> Result<(), GpuError> {
         let context = self.current()?;
-        let height = self.size.1;
-        let shown = match damage {
-            Some(regions) if !regions.is_empty() => {
-                // EGL counts rows from the bottom.
-                let rects: Vec<Rect> = regions
-                    .iter()
-                    .map(|region| {
-                        let bottom = height.saturating_sub(region.y.saturating_add(region.height));
-                        let side = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
-                        Rect::new(side(region.x), side(bottom), side(region.width), side(region.height))
-                    })
-                    .collect();
-                self.surface.swap_buffers_with_damage(context, &rects)
-            }
-            _ => self.surface.swap_buffers(context),
-        };
-        shown.map_err(|error| GpuError::Surface(error.to_string()))
-    }
-}
-
-/// An OpenGL context without a window, current on the thread that made it for as long as it lives: one per thread.
-pub struct GlHeadless {
-    gl: glow::Context,
-    level: GlLevel,
-    description: String,
-    device: GpuOf,
-    _context: PossiblyCurrentContext,
-    _surface: Surface<PbufferSurface>,
-}
-
-impl GlHeadless {
-    /// The first level the first EGL device gives a context of; a software device (llvmpipe) is enough.
-    pub fn new() -> Result<Self, GpuError> {
-        let mut errors = Vec::new();
-        for level in GlLevel::ALL {
-            match Self::with_window(level, (1, 1)) {
-                Ok(made) => return Ok(made),
-                Err(error) => errors.push(error.to_string()),
-            }
-        }
-        Err(GpuError::NoAdapter(errors.join("; ")))
-    }
-
-    /// A context of `level` with an offscreen buffer of `size` pixels standing in for the window
-    /// (`GlTarget::window`).
-    pub fn with_window(level: GlLevel, size: (u32, u32)) -> Result<Self, GpuError> {
-        let devices = Device::query_devices().map_err(|error| GpuError::NoAdapter(error.to_string()))?;
-        let mut errors = Vec::new();
-        for device in devices {
-            match Self::on(&device, size, level) {
-                Ok(made) => return Ok(made),
-                Err(error) => errors.push(format!("{}: {error}", level.name())),
-            }
-        }
-        if errors.is_empty() {
-            errors.push("EGL lists no device".to_owned());
-        }
-        Err(GpuError::NoAdapter(errors.join("; ")))
-    }
-
-    fn on(device: &Device, size: (u32, u32), level: GlLevel) -> Result<Self, String> {
-        let (api, context_api) = api(level);
-        // SAFETY: no display handle is passed, so there is nothing to keep alive.
-        let display = unsafe { Display::with_device(device, None) }.map_err(text)?;
-        let config = config(&display, api, ConfigSurfaceTypes::PBUFFER, None)?;
-        let attributes = ContextAttributesBuilder::new()
-            .with_context_api(context_api)
-            .build(None);
-        // SAFETY: the attributes name no window.
-        let context = unsafe { display.create_context(&config, &attributes) }.map_err(text)?;
-        let attributes = SurfaceAttributesBuilder::<PbufferSurface>::new().build(whole(size.0), whole(size.1));
-        // SAFETY: a pbuffer needs nothing from the caller.
-        let surface = unsafe { display.create_pbuffer_surface(&config, &attributes) }.map_err(text)?;
-        let context = context.make_current(&surface).map_err(text)?;
-        let gl = functions(&display, level);
-        Ok(Self {
-            description: describe(&gl),
-            device: GpuOf::of(&display, &gl),
-            gl,
-            level,
-            _context: context,
-            _surface: surface,
-        })
-    }
-
-    pub const fn gl(&self) -> &glow::Context {
-        &self.gl
-    }
-
-    /// What the context was asked to be; the driver may give a newer one, which is then used as this.
-    pub const fn level(&self) -> GlLevel {
-        self.level
-    }
-
-    /// What imports a decoder's DMA-BUF frames into this context; `None` where EGL or the driver cannot.
-    pub const fn dma_buf_importer(&self) -> Option<DmaBufImporter> {
-        self.device.importer
-    }
-
-    /// The DRM render node of the GPU the context draws on, where EGL tells it.
-    pub fn render_node(&self) -> Option<&Path> {
-        self.device.render_node.as_deref()
-    }
-
-    /// Version, renderer and vendor, for logs.
-    pub fn describe(&self) -> &str {
-        &self.description
+        platform::present(&self.surface, context, self.size.1, damage)
+            .map_err(|error| GpuError::Surface(error.to_string()))
     }
 }

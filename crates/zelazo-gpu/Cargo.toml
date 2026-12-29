@@ -10,7 +10,7 @@ publish = false
 default = ["wgpu", "glow"]
 # The wgpu renderers (Vulkan, Metal, DX12, GL through wgpu).
 wgpu = ["dep:wgpu", "dep:pollster"]
-# The OpenGL renderers through glow and EGL, for devices whose driver wgpu cannot use.
+# The OpenGL renderers through glow (EGL, on Windows WGL), for devices whose driver wgpu cannot use.
 glow = ["dep:glow", "dep:glutin", "dep:raw-window-handle"]
 
 [dependencies]
@@ -38,6 +38,10 @@ wgpu = { version = "31.0.1", optional = true, default-features = false, features
 
 [target.'cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))'.dependencies]
 glutin = { version = "0.32.3", optional = true, default-features = false, features = ["egl", "x11", "wayland"] }
+raw-window-handle = { version = "0.6.2", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+glutin = { version = "0.32.3", optional = true, default-features = false, features = ["wgl"] }
 raw-window-handle = { version = "0.6.2", optional = true }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

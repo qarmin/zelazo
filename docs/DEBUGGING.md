@@ -118,10 +118,10 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 | `ZELAZO_LAYOUT_MEMORY=0` | every frame is laid out and built from scratch, nothing is kept from the frame before | a frame looks stale: if the symptom goes away, it is a bug of the frame memory in the framework (report it with `record`) |
 | `ZELAZO_CHECK_MEMORY=1` | a window compares every frame with one laid out and built from scratch, as every harness frame in tests does: a difference is `E-APP-005` in the frame's diagnostics and a warning in the log, once per message (`WindowOptions::check_memory`); the view is checked too (`W-APP-007`, `W-APP-009`, `W-APP-010`); costs a frame from scratch and a second view each time | a frame in a window looks stale and no test reproduces it: leave it on while clicking through, then send the message log (`record`) |
 | `ZELAZO_RENDERER=cpu\|cpu-gl\|gpu\|wgpu\|glow` | what draws the window: the CPU reference frame (through the window's pixel buffer, or with `cpu-gl` as an OpenGL texture), wgpu, or OpenGL through glow | a bug shows only in the window: the first split is CPU against GPU, the second wgpu against glow; `cpu-gl` against `cpu` splits the raster from the way to the screen |
-| `ZELAZO_GL_API=gles3\|gl\|gles2` | the glow path draws at that level of OpenGL only (by default it tries them in that order) | reproducing on a desktop what a device with OpenGL ES 2.0 draws |
+| `ZELAZO_GL_API=gles3\|gl\|gles2` | the glow path draws at that level of OpenGL only (by default it tries them in that order, on Windows `gl` first) | reproducing on a desktop what a device with OpenGL ES 2.0 draws |
 | `ZELAZO_DMABUF=whole` | the glow path imports a decoder's DMA-BUF frames whole first (one external image the driver converts, `samplerExternalOES`) and plane by plane only where that fails | a hardware decoder's frames look wrong or are copied through RAM on a device: compare the two ways the driver offers (`stats.window.imported_frames`) |
-| `ZELAZO_PARTIAL_PRESENT=0` | the glow path copies and swaps whole frames instead of the damaged rectangles | stale rectangles on screen: a driver that misreports the age of its buffers |
-| `ZELAZO_GL_PROGRAM_CACHE=0\|<dir>` | the glow path compiles every program (`0` or `off`) or keeps the linked ones in `<dir>` instead of `~/.cache/zelazo/gl-programs` (`WindowOptions::gl_program_cache`) | a driver suspected of loading a stale binary; a device where only `/tmp` may be written |
+| `ZELAZO_PARTIAL_PRESENT=0` | the glow path copies and swaps whole frames instead of the damaged rectangles (always so on Windows: WGL has neither damage nor buffer age) | stale rectangles on screen: a driver that misreports the age of its buffers |
+| `ZELAZO_GL_PROGRAM_CACHE=0\|<dir>` | the glow path compiles every program (`0` or `off`) or keeps the linked ones in `<dir>` instead of `~/.cache/zelazo/gl-programs`, on Windows `%LOCALAPPDATA%\zelazo\gl-programs` (`WindowOptions::gl_program_cache`) | a driver suspected of loading a stale binary; a device where only `/tmp` may be written |
 | `ZELAZO_RENDER_THREAD=0` | paint and present on the window's thread | a bug that may be a race between the window and the render thread |
 | `ZELAZO_DEBUG_OVERLAY=1` | the overlay from the start | as `--debug-overlay` |
 | `ZELAZO_CARET_BLINK=0` | the caret is steady (`WindowOptions::caret_blink: CaretBlink::Steady` in code) | comparing the window's pixels with a screenshot |
@@ -286,7 +286,7 @@ A screenshot is the CPU frame, so it says nothing about what a GPU put on the sc
 The X server of `just test-window` is not the device's compositor. a check run on the device itself runs the gallery fullscreen under the device's own Wayland compositor and checks what only it decides: the window gets the output's size, its own picture (read back from the GPU) has that size, taps arrive, an idle window presents nothing and a close ends the process. Its output on the i.MX6:
 
 ```
-ok     the first frame came (OpenGL ES 3.0 renderer on OpenGL ES 3.1 V6.4.11.p4.1190909 on Vivante GC2000+ (Vivante Corporation), an EGL window surface, gpu)
+ok     the first frame came (OpenGL ES 3.0 renderer on OpenGL ES 3.1 V6.4.11.p4.1190909 on Vivante GC2000+ (Vivante Corporation), through EGL, gpu)
 ok     fullscreen at the output's 1024x1280
 ok     the window's own picture is 1024x1280 with 157 colors in its top rows
 ok     a tap flips the switch, and the window presents it

@@ -11,13 +11,13 @@ use crate::gl::DmaBufImporter;
 
 /// What the context needs to import DMA-BUFs and where its GPU is, read while it is current.
 #[derive(Clone, Default)]
-pub(super) struct GpuOf {
-    pub(super) importer: Option<DmaBufImporter>,
-    pub(super) render_node: Option<PathBuf>,
+pub(in crate::gl::context) struct GpuOf {
+    pub(in crate::gl::context) importer: Option<DmaBufImporter>,
+    pub(in crate::gl::context) render_node: Option<PathBuf>,
 }
 
 impl GpuOf {
-    pub(super) fn of(display: &Display, gl: &glow::Context) -> Self {
+    pub(in crate::gl::context) fn of(display: &Display, gl: &glow::Context) -> Self {
         // SAFETY: the context is current on this thread.
         let renderer = unsafe { gl.get_parameter_string(glow::RENDERER) };
         let software = ["llvmpipe", "softpipe", "swrast"]
@@ -49,7 +49,7 @@ impl GpuOf {
 
 /// The DRM render node of the device behind `display`. Not glutin's `Display::device`: it asserts on a display
 /// without a device (Mesa on Xvfb), which panics a debug build (`EXTERNAL_DEPS.md` EN-13).
-pub(super) fn display_render_node(display: &Display) -> Option<PathBuf> {
+pub(in crate::gl::context) fn display_render_node(display: &Display) -> Option<PathBuf> {
     const EGL_EXTENSIONS: i32 = 0x3055;
     const EGL_DEVICE_EXT: i32 = 0x322C;
     const EGL_DRM_RENDER_NODE_FILE_EXT: i32 = 0x3377;
