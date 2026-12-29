@@ -145,7 +145,7 @@ impl Table<'_> {
                 selected: order.is_some(),
                 ..State::default()
             })
-            .child(Element::text(title_key, column.title.clone()));
+            .child(Element::text(title_key, column.title.clone()).ellipsis());
         let Some(order) = order else {
             return head;
         };

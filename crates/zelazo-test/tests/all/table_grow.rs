@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::WritingDirection::{self, Ltr, Rtl};
-use zelazo_test::Harness;
+use zelazo_test::{DesignLint, DesignRules, Harness};
 use zelazo_widgets::{TableColumn, TableInput, TableState, label, table};
 
 const KEYS: [&str; 4] = ["name", "size", "path", "kind"];
@@ -194,4 +194,27 @@ fn parts_too_small_or_too_large_for_a_number_still_share_what_is_left() {
         assert_eq!(shown(&mut h), [half, 80.0, half, 80.0], "{parts}");
         h.assert_clean();
     }
+}
+
+#[test]
+fn a_title_too_long_for_its_column_ends_in_an_ellipsis_on_one_line() {
+    let long = Files {
+        table: TableState::new(vec![
+            TableColumn::new("name", "Name", 100.0),
+            TableColumn::new("modified", "Modified (UTC)", 60.0),
+        ]),
+        direction: Ltr,
+        whole_rows: false,
+    };
+    let mut h = opened(long);
+    let (short, title) = (
+        h.rect("files-title-name").unwrap(),
+        h.rect("files-title-modified").unwrap(),
+    );
+    assert_eq!((title.y, title.height), (short.y, short.height));
+    let lints = h.design_lints(&DesignRules::desktop().with_advice()).unwrap();
+    assert!(
+        matches!(lints.as_slice(), [DesignLint::ShortenedText { key, .. }] if key == "files-title-modified"),
+        "{lints:?}"
+    );
 }
