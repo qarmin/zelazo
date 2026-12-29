@@ -13,7 +13,7 @@ use crate::{
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
     tree_mark::{Marks, mark},
-    tree_state::{TreeInput, TreeKeys, TreeRow, branches, typed_letter},
+    tree_state::{TreeInput, TreeKeys, TreeMenu, TreeRow, branches, typed_letter},
 };
 
 /// The row at `y` in the tree's coordinates, or `None` below the last row.
@@ -40,6 +40,7 @@ pub struct TreeView<'a> {
     disabled: bool,
     row_height: f32,
     indent: f32,
+    hears_menu: bool,
 }
 
 pub fn tree_view<'a>(
@@ -61,6 +62,7 @@ pub fn tree_view<'a>(
         disabled: false,
         row_height: cx.controls().tree_row,
         indent: cx.controls().tree_indent,
+        hears_menu: false,
     }
 }
 
@@ -99,6 +101,14 @@ impl<'a> TreeView<'a> {
     #[must_use]
     pub fn selects_many(mut self, chosen: &'a BTreeSet<String>) -> Self {
         self.chosen = Some(chosen);
+        self
+    }
+
+    /// The other button of the mouse, a long press of a finger and the menu key ask for a menu ([`TreeInput::Menu`]);
+    /// without it they go on to whatever is around the tree.
+    #[must_use]
+    pub fn hears_menu(mut self, hears: bool) -> Self {
+        self.hears_menu = hears;
         self
     }
 
@@ -176,6 +186,8 @@ impl<'a> TreeView<'a> {
         let page = (viewport / row).floor() as usize;
         let clock = self.cx.clock().clone();
         let (onward_key, back_key) = onward_and_back_keys(self.cx);
+        let opens_menu = (self.hears_menu && !self.disabled).then(|| Arc::clone(&on_input));
+        let height = self.row_height;
         let tree = Element::new(self.key.as_str(), Role::Tree)
             .named(self.name)
             .state(State {
@@ -216,6 +228,16 @@ impl<'a> TreeView<'a> {
                 input.or_else(letter).map(|input| on_input(input))
             })
             .child(content);
+        let tree = match opens_menu {
+            Some(on_input) => tree.on_context_menu(move |press| {
+                on_input(TreeInput::Menu(TreeMenu {
+                    row: row_at(press.y, scroll_y, count, height),
+                    x: press.window_x,
+                    y: press.window_y,
+                }))
+            }),
+            None => tree,
+        };
         match wanted {
             Some((request, y)) => tree.scroll_to(request, y),
             None => tree,

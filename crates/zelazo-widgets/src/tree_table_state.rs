@@ -55,7 +55,8 @@ impl TreeTableState {
             }
         };
         match self.tree.apply(in_tree, rows) {
-            TreeOutcome::Changed => TreeTableOutcome::Changed,
+            // A table asks for its menu itself.
+            TreeOutcome::Changed | TreeOutcome::Menu(_) => TreeTableOutcome::Changed,
             TreeOutcome::Activated(id) => TreeTableOutcome::Activated(id),
         }
     }

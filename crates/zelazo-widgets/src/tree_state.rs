@@ -15,8 +15,17 @@ pub struct TreeRow {
     pub expanded: bool,
 }
 
+/// A menu asked for on a tree: `x` and `y` are in the window, for a [`crate::context_menu`] that is a child of the root.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TreeMenu {
+    /// `None` for the room below the rows.
+    pub row: Option<usize>,
+    pub x: f32,
+    pub y: f32,
+}
+
 /// What the user did to a tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TreeInput {
     Select(usize),
     /// The selection of a tree with [`crate::TreeView::selects_many`] changes.
@@ -25,6 +34,8 @@ pub enum TreeInput {
     Toggle(usize),
     /// Enter on the row, or a double click.
     Activate(usize),
+    /// A menu of a tree with [`crate::TreeView::hears_menu`]. On a row that is not selected it selects that row first.
+    Menu(TreeMenu),
     /// A letter typed at this time of the application's clock: the next row whose label starts with what was typed.
     Letter {
         letter: char,
@@ -32,10 +43,12 @@ pub enum TreeInput {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TreeOutcome {
     Changed,
     Activated(String),
+    /// Show the menu of what it is on.
+    Menu(TreeMenu),
 }
 
 /// Expanded nodes and the selection by id, plus the request counter that scrolls the selected row into view.
@@ -178,6 +191,12 @@ impl TreeState {
                     self.expanded.insert(row.id.clone());
                 }
                 TreeOutcome::Changed
+            }
+            TreeInput::Menu(menu) => {
+                if let Some(row) = menu.row {
+                    self.select_for_menu(row, rows);
+                }
+                TreeOutcome::Menu(menu)
             }
             TreeInput::Activate(index) => match rows.get(index) {
                 Some(row) => {

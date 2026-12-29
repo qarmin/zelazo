@@ -196,7 +196,7 @@ pub use time_picker::{Time, TimeInput, TimePicker, TimePickerState, time_picker}
 pub use toggle::{Checkbox, Switch, checkbox, switch};
 pub use tooltip::{with_rich_tooltip, with_tooltip};
 pub use tree::{TreeView, tree_view};
-pub use tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState, flatten_tree, tree_key};
+pub use tree_state::{TreeInput, TreeMenu, TreeOutcome, TreeRow, TreeState, flatten_tree, tree_key};
 pub use tree_table_state::{TreeTableOutcome, TreeTableState};
 pub use virtual_grid::{GridCells, VirtualGrid, virtual_grid};
 pub use virtual_list::{VirtualList, virtual_list};
