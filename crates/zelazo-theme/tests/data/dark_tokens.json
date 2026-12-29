@@ -23,7 +23,7 @@
     "focus_ring": "#7aa7ff",
     "ghost": "#00000000",
     "ghost-hover": "#ffffff14",
-    "ghost-pressed": "#ffffff26",
+    "ghost-pressed": "#ffffff1c",
     "info": "#4fb3ff",
     "on_accent": "#0b1020",
     "on_accent-disabled": "#9aa1ad",

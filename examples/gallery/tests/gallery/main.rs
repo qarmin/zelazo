@@ -318,9 +318,6 @@ fn the_middle_of_the_ring_names_the_slice_under_the_pointer() {
     h.assert_clean();
 }
 
-/// A note faded on purpose, and the label of a pressed tab that the dark theme leaves a little under the ratio
-/// (`docs/TODO.md`).
-const FAINT: [&str; 2] = ["fading", "tabs-pressed-tab-1-label"];
 /// Shows what a cut line looks like.
 const CUT: &str = "text-clip";
 
@@ -331,11 +328,7 @@ fn nothing_on_a_page_of_the_light_and_dark_theme_is_unreadable_or_out_of_reach()
             let mut h = Harness::new(still()).size(860, 2400).theme(theme.clone());
             h.send(Msg::Page(page));
             let lints = h.design_lints(&DesignRules::desktop()).unwrap();
-            let meant = |lint: &DesignLint| match lint {
-                DesignLint::LowContrast { key, .. } => FAINT.contains(&key.as_str()),
-                DesignLint::CutText { key, .. } => key == CUT,
-                _ => false,
-            };
+            let meant = |lint: &DesignLint| matches!(lint, DesignLint::CutText { key, .. } if key == CUT);
             let faults: Vec<String> = lints
                 .iter()
                 .filter(|lint| !meant(lint))

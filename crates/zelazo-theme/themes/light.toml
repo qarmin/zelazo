@@ -52,7 +52,7 @@ surface-selected-pressed = "#98b8ee"
 # What a control without a fill of its own (a ghost button) lies on: nothing at rest, a veil under the pointer.
 ghost = "#00000000"
 ghost-hover = "#0000000f"
-ghost-pressed = "#0000001f"
+ghost-pressed = "#00000017"
 
 [space]
 xs = 4

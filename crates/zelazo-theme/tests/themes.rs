@@ -452,3 +452,21 @@ fn labels_stay_as_legible_under_the_pointer_as_at_rest() {
         }
     }
 }
+
+#[test]
+fn a_muted_label_stays_legible_on_the_veil_of_a_bare_control() {
+    for which in zelazo_theme::Builtin::ALL {
+        let theme = Theme::builtin(*which);
+        for (veil, ground) in ["ghost-hover", "ghost-pressed"]
+            .into_iter()
+            .flat_map(|veil| ["background", "surface"].map(|ground| (veil, ground)))
+        {
+            let (over, under) = (theme.color[veil], theme.color[ground]);
+            let share = f32::from(over.a) / f32::from(u8::MAX);
+            let mix = |over: u8, under: u8| (f32::from(over) * share + f32::from(under) * (1.0 - share)).round() as u8;
+            let shown = Color::rgb(mix(over.r, under.r), mix(over.g, under.g), mix(over.b, under.b));
+            let ratio = theme.color["on_surface_muted"].contrast(shown);
+            assert!(ratio >= 4.5, "{}: on {veil} over {ground}: {ratio:.2}", theme.name);
+        }
+    }
+}
