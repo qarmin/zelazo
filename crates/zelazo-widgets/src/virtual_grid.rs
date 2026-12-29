@@ -301,6 +301,11 @@ impl VirtualGrid {
                             width: Dimension::Auto,
                             height: Dimension::Px(cell_height),
                         },
+                        // Else wide content makes its cell wider and pushes the last ones out of the row.
+                        min_size: Size {
+                            width: Dimension::Px(0.0),
+                            height: Dimension::Auto,
+                        },
                         direction: FlexDirection::Column,
                         ..LayoutStyle::default()
                     });
