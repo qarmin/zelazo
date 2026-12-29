@@ -160,6 +160,8 @@ struct Handler<A: App> {
     tray_missing_told: bool,
     findings: findings::Findings,
     slow_watch: crate::slow_watch::SlowWatch,
+    #[cfg(not(target_family = "wasm"))]
+    _stand_still: Option<crate::stand_still::StandStill>,
     idle_trim: idle_trim::IdleTrim,
     /// The window the fields above belong to, and the other open windows.
     place_id: zelazo_ir::WindowId,

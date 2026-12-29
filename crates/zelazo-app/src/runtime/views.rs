@@ -12,6 +12,7 @@ use crate::{
     ui::UiStore,
     update_costs::UpdateCosts,
     view_builds::{BuildCause, ViewBuild},
+    work_monitor::{Work, WorkMonitor},
 };
 
 /// How often telling the application the rows in view may change them again within one rebuild.
@@ -137,6 +138,11 @@ impl<A: App> Runtime<A> {
     /// What the view of the active window was built for since this was last asked.
     pub fn take_view_builds(&mut self) -> Vec<ViewBuild> {
         self.view_builds.take()
+    }
+
+    /// From now on `monitor` knows which update or view runs, for a thread that watches it.
+    pub fn monitor_work(&mut self, monitor: Option<WorkMonitor>) {
+        self.monitor = monitor;
     }
 
     /// What the updates since `take_update_costs` cost so far.
@@ -282,6 +288,7 @@ impl<A: App> Runtime<A> {
         }
         let started = web_time::Instant::now();
         let building = crate::memo::Building::start();
+        let running = self.monitor.as_ref().map(|monitor| monitor.begin(Work::View));
         self.build_views();
         self.build_other_windows();
         if self.nest_new_palettes() {
@@ -290,6 +297,7 @@ impl<A: App> Runtime<A> {
             self.build_other_windows();
         }
         self.renames.looked();
+        drop(running);
         drop(building);
         let spent = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         self.view_us = self.view_us.saturating_add(spent);

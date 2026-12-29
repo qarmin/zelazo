@@ -34,6 +34,7 @@ mod update_costs;
 mod view_builds;
 mod web_url;
 mod window_request;
+mod work_monitor;
 
 pub use chord::{ChordError, KeyChord};
 pub use clipboard_files::{
@@ -75,4 +76,5 @@ pub use update_costs::{UpdateCost, UpdateCosts};
 pub use view_builds::{BuildCause, ViewBuild};
 pub use web_url::{WebUrl, WebUrlError};
 pub use window_request::{FRAME_BODY_KEY, ResizeEdge, TaskbarProgress, WindowPlacement, WindowRequest, WindowState};
+pub use work_monitor::{RunningWork, Work, WorkGuard, WorkMonitor};
 pub use zelazo_theme::ThemeChoice;

@@ -67,6 +67,11 @@ impl SlowWatch {
         }
     }
 
+    /// `ZELAZO_SLOW_FRAME=0` silences all that is told of time.
+    pub(crate) fn is_on(&self) -> bool {
+        self.threshold != Duration::MAX
+    }
+
     pub(crate) fn threshold_us(&self) -> u64 {
         u64::try_from(self.threshold.as_micros()).unwrap_or(u64::MAX)
     }
@@ -109,7 +114,7 @@ impl SlowWatch {
             Reason::Window,
             Reason::Clock,
         ];
-        if causes.reasons.iter().any(|reason| by_user.contains(reason)) || self.threshold == Duration::MAX {
+        if causes.reasons.iter().any(|reason| by_user.contains(reason)) || !self.is_on() {
             return None;
         }
         let waste = &mut self.waste;

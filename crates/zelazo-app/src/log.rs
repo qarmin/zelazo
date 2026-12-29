@@ -32,6 +32,18 @@ pub enum Source {
     Inbox,
 }
 
+impl std::fmt::Display for Source {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::Event { key, event } => return write!(out, "{event:?} of `{key}`"),
+            Self::Task => "the answer of a task",
+            Self::Direct => "sent directly",
+            Self::Timer => "a timer",
+            Self::Inbox => "a thread's `Inbox`",
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LogEntry<Msg> {

@@ -154,6 +154,8 @@ pub struct Runtime<A: App> {
     view_builds: crate::view_builds::ViewBuilds,
     renames: crate::renamed::Renames,
     update_costs: crate::update_costs::UpdateCosts,
+    /// Told of every update and view while it runs (`monitor_work`).
+    monitor: Option<crate::WorkMonitor>,
     /// Where threads of the application's own send messages (see [`Inbox`]).
     inbox: Inbox<A::Msg>,
     /// What updates asked to be typed into the focused node; whoever turns keys into events (the harness, and
@@ -219,6 +221,7 @@ impl<A: App> Runtime<A> {
             view_builds: crate::view_builds::ViewBuilds::default(),
             renames: crate::renamed::Renames::default(),
             update_costs: crate::update_costs::UpdateCosts::default(),
+            monitor: None,
             inbox: Inbox::new(),
             typed: VecDeque::new(),
             pictures: Vec::new(),

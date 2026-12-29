@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use zelazo_app::{BuildCause, Source, ViewBuild};
+use zelazo_app::{BuildCause, ViewBuild};
 
 use super::{FrameEnd, Painted, SlowFrame, Stage};
 
@@ -12,16 +12,6 @@ const MANY_NODES: usize = 2000;
 
 fn ms(micros: u64) -> String {
     format!("{:.1} ms", micros as f64 / MICROS_PER_MS)
-}
-
-fn source_name(source: &Source) -> String {
-    match source {
-        Source::Event { key, event } => format!("{event:?} of `{key}`"),
-        Source::Task => "the answer of a task".to_owned(),
-        Source::Direct => "sent directly".to_owned(),
-        Source::Timer => "a timer".to_owned(),
-        Source::Inbox => "a thread's `Inbox`".to_owned(),
-    }
 }
 
 fn build_name(build: &ViewBuild) -> String {
@@ -103,7 +93,7 @@ impl SlowFrame {
                     } else {
                         &slowest.message
                     };
-                    let from = source_name(&slowest.source);
+                    let from = slowest.source.to_string();
                     if self.updates > 1 {
                         format!(
                             "in `update` for {} messages, {} for the slowest, {name} ({from})",
@@ -229,7 +219,7 @@ mod tests {
             updates: 1,
             slowest_update: Some(UpdateCost {
                 message: "Load".to_owned(),
-                source: Source::Event {
+                source: zelazo_app::Source::Event {
                     key: "open".into(),
                     event: EventKind::Press,
                 },

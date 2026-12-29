@@ -17,7 +17,8 @@ How to look into a zelazo application and how to keep a screen from changing unn
 | a press works, but the screen does not change | `diff` and `messages` after the input (section 3), `W-APP-007`, `W-APP-009` |
 | a look is wrong only hovered, pressed or focused | `poses` (section 3) |
 | a field or button loses the focus or the caret while it is used, a drag breaks off, a color jumps instead of easing | `lints` after doing it: `changing_key`; a window tells it in its log |
-| the frame is long, scrolling stutters, the window stands still | `ZELAZO_SLOW_FRAME=20` and read the log, or `slow_frames` in the protocol ("Why a frame is slow" below); F12 for the numbers of every frame (section 7) |
+| the frame is long, scrolling stutters | `ZELAZO_SLOW_FRAME=20` and read the log, or `slow_frames` in the protocol ("Why a frame is slow" below); F12 for the numbers of every frame (section 7) |
+| the window hangs: it answers no press and does not redraw | its log after 2 s, or any request to it after 10 s (error -32010): both name the message whose `update` (or the `view`) has not come back ("A window that stands still" below) |
 | the window draws while nothing happens | the log (100 frames for nothing within 10 s are told with their cause), `unchanged` of `slow_frames`, `causes` of `window` with `frames: true`, `tools/frame_pacing.py` (section 7) |
 | something about the screen is wrong and you do not know what | F12: what a user cannot read or reach is outlined in red with two words on it, and told on the panel |
 | it flickers | `frames` with `keep` (section 4) |
@@ -118,6 +119,16 @@ Ways in, all over the same numbers (`zelazo_test::SlowFrame`):
 | `present` | the display, the compositor or the driver held the frame | not the application; compare `ZELAZO_RENDERER` |
 
 Times depend on the machine, and a debug build is many times slower than a release one: judge a release build, and never make a test depend on them (a slow frame is a report, not a diagnostic).
+
+### A window that stands still
+
+A lock another thread holds or an endless loop in `update` or `view` keeps the window's thread for good, and the line about a slow frame would come only when the frame is done. So another thread watches, and logs while it lasts, after 2 s and again each time the wait has doubled:
+
+```text
+the window stands still: `update` for Load (Press of `open`) has not come back for 2 s; do the work in Task::run and take its result as a message, and wait there for no lock and no thread; `gdb -p 1234 -batch -ex bt` shows where it is
+```
+
+A request over the control protocol is answered after 10 s with error -32010 and the same facts instead of waiting for good. The thread sleeps while the window rests and wakes once in 2 s at most while it works; `ZELAZO_SLOW_FRAME=0` leaves it out. Work outside of `update` and `view` (a canvas painted on the window's thread, a call into the graphics driver) is not watched. An application with a runtime of its own watches with `Runtime::monitor_work` and `WorkMonitor`.
 
 ### 3. What changed: `diff` after every input
 

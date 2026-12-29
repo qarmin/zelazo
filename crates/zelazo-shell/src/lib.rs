@@ -53,6 +53,8 @@ mod session;
 mod slow_watch;
 #[cfg(feature = "cpu")]
 mod soft;
+#[cfg(not(target_family = "wasm"))]
+mod stand_still;
 mod startup;
 #[cfg(windows)]
 mod taskbar;
