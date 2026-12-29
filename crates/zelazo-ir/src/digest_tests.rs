@@ -40,6 +40,8 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.state.extent = Some(Box::new(Extent::Items { count: 3, many: true }))),
         with(&|node| node.state.extent = Some(Box::new(Extent::Item(3)))),
         with(&|node| node.state.extent = Some(Box::new(Extent::Level(3)))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Branch { at: 3, level: 0 }))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Branch { at: 0, level: 3 }))),
         with(&|node| node.listens = [EventKind::Press].into_iter().collect()),
         with(&|node| node.layer = Layer::Popup),
         with(&|node| node.cursor = Some(Cursor::Arrow)),

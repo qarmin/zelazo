@@ -1,0 +1,54 @@
+use crate::{
+    table_state::{SortOrder, TableInput, TableOutcome, TableState},
+    tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState},
+};
+
+/// The state of a table whose rows are a tree ([`crate::Table::tree`]): the columns and the sort are in `table`, the open
+/// rows and the selection, both by id, in `tree`. A sort or rows that come and go therefore keep the selection.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TreeTableState {
+    pub table: TableState,
+    pub tree: TreeState,
+}
+
+/// What the application has to do after [`TreeTableState::apply`], besides flattening its rows again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TreeTableOutcome {
+    Changed,
+    /// Sort the children of every node.
+    Sorted {
+        column: usize,
+        order: SortOrder,
+    },
+    Activated(String),
+}
+
+impl TreeTableState {
+    pub fn new(table: TableState) -> Self {
+        Self {
+            table,
+            tree: TreeState::default(),
+        }
+    }
+
+    /// `rows` are the ones the input refers to: the rows the table showed when it was built.
+    pub fn apply(&mut self, input: TableInput, rows: &[TreeRow]) -> TreeTableOutcome {
+        let in_tree = match input {
+            TableInput::Select { row, .. } => TreeInput::Select(row),
+            TableInput::Choose(step) => TreeInput::Choose(step),
+            TableInput::Toggle(row) => TreeInput::Toggle(row),
+            TableInput::Activate(row) => TreeInput::Activate(row),
+            TableInput::Letter { letter, at_ms } => TreeInput::Letter { letter, at_ms },
+            of_table => {
+                return match self.table.apply(of_table) {
+                    TableOutcome::Sorted { column, order } => TreeTableOutcome::Sorted { column, order },
+                    _ => TreeTableOutcome::Changed,
+                };
+            }
+        };
+        match self.tree.apply(in_tree, rows) {
+            TreeOutcome::Changed => TreeTableOutcome::Changed,
+            TreeOutcome::Activated(id) => TreeTableOutcome::Activated(id),
+        }
+    }
+}

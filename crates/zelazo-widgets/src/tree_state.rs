@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, ops::Range};
 
 use zelazo_app::{Key, Modifiers};
 use zelazo_behavior::{SelectStep, TypeAhead, starts_with};
@@ -187,6 +187,12 @@ fn row_of(rows: &[TreeRow], id: &str) -> Option<usize> {
 /// The rows from one to the other, both of them too, whichever is first.
 fn between(rows: &[TreeRow], a: usize, b: usize) -> impl Iterator<Item = &TreeRow> {
     rows.iter().take(a.max(b).saturating_add(1)).skip(a.min(b))
+}
+
+/// How deep each of the rows `built` that can be opened is, and `None` for a leaf.
+pub(crate) fn branches(rows: &[TreeRow], built: Range<usize>) -> Vec<Option<usize>> {
+    let rows = rows.get(built).unwrap_or_default();
+    rows.iter().map(|row| row.has_children.then_some(row.depth)).collect()
 }
 
 /// Whether row `inner` is a descendant of row `outer`.

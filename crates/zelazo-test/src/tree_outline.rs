@@ -132,6 +132,7 @@ fn push_state(line: &mut String, state: &State) {
         Some(Extent::Items { count, .. }) => push(line, format_args!("of {count} items")),
         Some(Extent::Item(at)) => push(line, format_args!("item {at}")),
         Some(Extent::Level(depth)) => push(line, format_args!("level {depth}")),
+        Some(Extent::Branch { at, level }) => push(line, format_args!("item {at} level {level}")),
         _ => {}
     }
     match state.checked {

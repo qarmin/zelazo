@@ -1,19 +1,19 @@
 use std::sync::Arc;
 
 use columns::Place;
+use levels::Levels;
 use zelazo_app::{Element, ScrollOffset, Space, ViewCx};
-use zelazo_behavior::{MultiSelection, ensure_visible, visible_rows};
+use zelazo_behavior::MultiSelection;
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow,
-    Position, Role, Shown, Size, State, WritingDirection, tokens::color,
+    Position, Role, Size, State, WritingDirection,
 };
 use zelazo_layout::SCROLL_BAR;
 
 use crate::{
     direction::sides,
-    rows::RowBlock,
-    selection_band::{Band, band_among_rows},
-    style::{colored, list_frame},
+    selection_band::Band,
+    style::list_frame,
     table_state::{CellAt, SortOrder, TableColumn, TableInput},
 };
 
@@ -22,6 +22,8 @@ mod columns;
 mod fit;
 mod header;
 mod input;
+mod levels;
+mod rows;
 
 /// Width of the grip on a column's right edge that a drag resizes it with.
 const GRIP: f32 = 7.0;
@@ -53,6 +55,7 @@ pub struct Table<'a> {
     hears_letters: bool,
     /// The rows are the application's own, so nothing tells what of them belongs to a column.
     whole_rows: bool,
+    tree: Option<Levels<'a>>,
 }
 
 /// The heights of a table's header and of each of its rows.
@@ -104,6 +107,7 @@ pub fn table<'a>(
         reorderable: false,
         hears_letters: false,
         whole_rows: false,
+        tree: None,
     }
 }
 
@@ -258,7 +262,8 @@ impl<'a> Table<'a> {
                 .map(|place| {
                     let column = place.column;
                     let key = NodeKey::formatted(format_args!("{}-cell-{index}-{}", this.key, column.key));
-                    this.cell_box(key, place, this.rows.row).role(Role::Cell).child(cell(
+                    let cell_box = this.cell_box(key, place, this.rows.row).role(Role::Cell);
+                    this.with_mark(cell_box, place, index).child(cell(
                         index,
                         CellAt {
                             index: place.index,
@@ -276,7 +281,8 @@ impl<'a> Table<'a> {
     /// is the table's: it carries the selection and hover colors and the `Row` role). The header still follows the
     /// columns' widths; the row's own layout decides where its parts sit (`ViewCx::row_direction` turns it round in a
     /// right-to-left area with the header; [`Self::shown_widths`] has the widths of columns that grow), and only the visible rows are built. A double click on the edge of a column
-    /// does not fit it here, since the table does not know which part of a row is in it.
+    /// does not fit it here, since the table does not know which part of a row is in it, and the marks and the indent of
+    /// a [tree](Self::tree) are the row's own.
     pub fn build_rows<Msg: 'static>(
         mut self,
         row: impl Fn(usize) -> Element<Msg>,
@@ -307,7 +313,7 @@ impl<'a> Table<'a> {
         let scroll = self.scroll();
         let fitted = self.fitted(&cells, scroll.y);
         let header = self.header(scroll.x as f32, fitted, &on_input);
-        let body = self.body(&cells, self.touched_row(scroll.y));
+        let body = self.body(&cells, self.touched_row(scroll.y), &on_input);
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             size: Size {
@@ -328,12 +334,13 @@ impl<'a> Table<'a> {
         let keys = self.key_handler(Arc::clone(&on_input));
         let band = self.hears_band().then(|| self.band_handler(scroll));
         let takes_rest = self.takes_rest;
+        let many = self.selects_any_number() || self.in_selection.is_some();
         let table = Element::new(self.key, Role::Table)
             .named(self.name)
             .state(State {
                 extent: Some(Box::new(Extent::Items {
                     count: self.count,
-                    many: self.chosen.is_some() || self.in_selection.is_some(),
+                    many,
                 })),
                 disabled: self.disabled,
                 ..State::default()
@@ -349,126 +356,6 @@ impl<'a> Table<'a> {
             Some(band) => band::heard(table, band, &on_input),
             None => table,
         }
-    }
-
-    fn body<Msg: 'static>(
-        &self,
-        cells: &impl Fn(&Self, usize) -> Vec<Element<Msg>>,
-        touched: Option<(usize, Shown)>,
-    ) -> Element<Msg> {
-        let key = body_key(&self.key);
-        let scroll = self.scroll();
-        let row = f64::from(self.rows.row);
-        let viewport = f64::from(self.rows_viewport());
-        // Only for a new request: rebuilt after the user's wheel, the rows follow the offset, not the selection.
-        let new_request = self
-            .reveal
-            .filter(|&request| self.cx.is_new_scroll_request(key.as_str(), request));
-        let wanted = new_request.zip(self.selected).map(|(request, selected)| {
-            let top = selected as f64 * row;
-            (
-                request,
-                ensure_visible(scroll.y, top, row, self.count as f64 * row, viewport),
-            )
-        });
-        let scroll_y = wanted.map_or(scroll.y, |(_, y)| y);
-        let visible = visible_rows(self.count, row, viewport, scroll_y, OVERSCAN);
-        self.cx
-            .report_visible(&self.key, visible_rows(self.count, row, viewport, scroll_y, 0));
-        let block = RowBlock::new(visible.start, self.rows.row).within(self.count);
-        let mut rows: Vec<Element<Msg>> = visible
-            .map(|index| {
-                let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
-                self.row(&block, index, cells, shown)
-            })
-            .collect();
-        let built = rows.len();
-        rows.extend(self.held_band().map(|band| {
-            let laid = self.cx.viewport(key.as_str()).map_or(0.0, |body| body.width);
-            let view = (laid.max(self.total_width()), self.rows_viewport());
-            let key = format!("{}-band", self.key);
-            band_among_rows(key, band, &block, scroll_y, view, self.count as f64 * row)
-        }));
-        let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
-            .layout(LayoutStyle {
-                size: Size {
-                    width: Dimension::Px(self.total_width()),
-                    height: Dimension::Px(self.count as f32 * self.rows.row),
-                },
-                min_size: Size {
-                    width: Dimension::Percent(100.0),
-                    height: Dimension::Auto,
-                },
-                shrink: 0.0,
-                ..LayoutStyle::default()
-            })
-            .child(block.element_of_rows(NodeKey::joined(&self.key, "-rows"), rows, built));
-        let body = Element::new(key, Role::Group)
-            .layout(LayoutStyle {
-                direction: FlexDirection::Column,
-                grow: 1.0,
-                basis: Dimension::Px(0.0),
-                overflow_x: Overflow::Scroll,
-                overflow_y: Overflow::Scroll,
-                ..LayoutStyle::default()
-            })
-            .child(content);
-        match wanted {
-            Some((request, y)) => body.scroll_to(request, y),
-            None => body,
-        }
-    }
-
-    fn row<Msg: 'static>(
-        &self,
-        block: &RowBlock,
-        index: usize,
-        cells: &impl Fn(&Self, usize) -> Vec<Element<Msg>>,
-        shown: Option<Shown>,
-    ) -> Element<Msg> {
-        let selected = match self.chosen {
-            Some(chosen) => chosen.contains(index),
-            None => self.selected == Some(index) || self.in_selection.as_ref().is_some_and(|chosen| chosen(index)),
-        };
-        let mut style = colored(Some(color::SURFACE), None);
-        style.border = self.shows_cursor_at(index).then(|| color::FOCUS_RING.into());
-        Element::new(NodeKey::formatted(format_args!("{}-row-{index}", self.key)), Role::Row)
-            .state(State {
-                selected,
-                current: self.chosen.is_some_and(|chosen| chosen.cursor() == Some(index)),
-                extent: Some(Box::new(Extent::Item(index))),
-                ..State::default()
-            })
-            .layout(LayoutStyle {
-                inset: Edges {
-                    top: Some(block.row_top(index)),
-                    left: Some(0.0),
-                    right: Some(0.0),
-                    bottom: None,
-                },
-                size: Size {
-                    width: Dimension::Auto,
-                    height: Dimension::Px(self.rows.row),
-                },
-                position: Position::Absolute,
-                direction: self.cx.row_direction(),
-                overflow_x: Overflow::Clip,
-                ..LayoutStyle::default()
-            })
-            .style(match shown {
-                Some(shown) => style.shown_as(shown),
-                None => style,
-            })
-            .with_children(cells(self, index))
-    }
-
-    /// Whether the row the keys go on from needs a mark of its own: a row selected alone is seen without one.
-    fn shows_cursor_at(&self, index: usize) -> bool {
-        self.chosen.is_some_and(|chosen| {
-            chosen.cursor() == Some(index)
-                && !(chosen.len() == 1 && chosen.contains(index))
-                && self.cx.focused().is_some_and(|focused| focused.key == self.key)
-        })
     }
 
     /// A clipped box with room on the sides and its text centred vertically.

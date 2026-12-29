@@ -95,6 +95,9 @@ pub enum TableInput {
     Choose(SelectStep),
     /// Enter on the selected row, or a double click on a row.
     Activate(usize),
+    /// A row of a table that is a [tree](crate::Table::tree) opens or closes; [`crate::TreeTableState`] does it, a
+    /// [`TableState`] alone does not know of levels.
+    Toggle(usize),
     /// A header was pressed.
     Sort(usize),
     /// A column separator was dragged; `width` is already at least [`MIN_COLUMN_WIDTH`]. `per_part` is what each part
@@ -292,6 +295,7 @@ impl TableState {
                     .follow(rows.step, &mut self.chosen, |band| vec![rows.under(band)]);
                 TableOutcome::Changed
             }
+            TableInput::Toggle(_) => TableOutcome::Changed,
             TableInput::DropBand => {
                 self.band.give_up(&mut self.chosen);
                 self.selected = self.chosen.cursor();

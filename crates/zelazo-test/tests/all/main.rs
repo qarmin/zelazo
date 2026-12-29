@@ -200,6 +200,7 @@ mod table_fit;
 mod table_grow;
 mod table_many;
 mod table_rest;
+mod table_tree;
 mod tabs;
 mod tabs_bar;
 mod tape;

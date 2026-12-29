@@ -382,6 +382,11 @@ impl Digest {
                 self.tag(5);
                 self.word(*depth as u64);
             }
+            Some(Extent::Branch { at, level }) => {
+                self.tag(6);
+                self.word(*at as u64);
+                self.word(*level as u64);
+            }
             Some(Extent::Number(limits)) => {
                 self.tag(1);
                 for number in limits.numbers() {

@@ -54,7 +54,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `GridView` | `virtual_grid`; cells that share the free width of a row, or with `.fixed_width()` keep theirs (a file manager); `build_many` with `ListState` when cells are selected |
 | Images in `ListView` rows loaded lazily when a row shows (`Image` with `source` from a callback) | `.on_visible(\|rows\| Msg::Visible(rows))` on the built `virtual_list`: `update` starts a `Task` that decodes thumbnails for the new range only and answers with `Msg::Thumb(index, image)`, stored with `SharedAssets::replace`; keep an LRU of decoded pictures (about 256 KB each at 256 px) and evict by distance from the range. |
 | `StandardListView` | `select_list` |
-| `StandardTableView` | `table` with `TableState` (widths, sort, selection from the application, one `TableInput` per action; several rows with `Table::selects_many` and `TableState::chosen`); a table that needs more is an application widget on `virtual_list` |
+| `StandardTableView` | `table` with `TableState` (widths, sort, selection from the application, one `TableInput` per action; several rows with `Table::selects_many` and `TableState::chosen`; rows that are a tree with `Table::tree` and `TreeTableState`); a table that needs more is an application widget on `virtual_list` |
 | `FilterModel`, `SortModel`, `MapModel` | Sort and filter in `update`, keep the index `Vec` the view reads; `ModelExt` chains disappear. A filter that runs on every key belongs in a `Task::run` with a generation number |
 | The `u64` in a model trick, batching `set_vec` | Not needed: rows are Rust structs, a model is a `Vec` |
 | `TreeView`-like custom lists | `tree_view` with `TreeState` |

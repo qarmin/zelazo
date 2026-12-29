@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
-use zelazo_app::{Element, EventData, Handler, Key, Space, ViewCx};
+use zelazo_app::{Element, EventData, Handler, Key, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
@@ -8,12 +8,12 @@ use zelazo_ir::{
 };
 
 use crate::{
-    direction::{onward, onward_and_back_keys, sides},
-    icons::{Glyph, blank, glyph},
+    direction::{onward_and_back_keys, sides},
     rows::RowBlock,
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
-    tree_state::{TreeInput, TreeKeys, TreeRow, typed_letter},
+    tree_mark::{Marks, mark},
+    tree_state::{TreeInput, TreeKeys, TreeRow, branches, typed_letter},
 };
 
 /// The row at `y` in the tree's coordinates, or `None` below the last row.
@@ -22,11 +22,7 @@ fn row_at(y: f32, scroll_y: f64, count: usize, height: f32) -> Option<usize> {
     (at >= 0.0 && at < count as f64).then_some(at.floor() as usize)
 }
 
-/// Width of the disclosure mark in front of a label; a press inside it expands or collapses the row.
-const MARK: f32 = 16.0;
 const OVERSCAN: usize = 2;
-/// What a deep row keeps of its label beside the mark when the indent would push it out of a narrow tree.
-const LABEL_ROOM: f32 = 40.0;
 
 /// An expandable tree over any number of visible rows: the application flattens its hierarchy (see
 /// [`crate::flatten_tree`]) and only the rows on screen become nodes. Like the table it is one focus target: a press
@@ -44,8 +40,6 @@ pub struct TreeView<'a> {
     disabled: bool,
     row_height: f32,
     indent: f32,
-    /// The farthest a mark goes right: the tree's last laid out width less the mark and `LABEL_ROOM`.
-    max_left: f32,
 }
 
 pub fn tree_view<'a>(
@@ -67,7 +61,6 @@ pub fn tree_view<'a>(
         disabled: false,
         row_height: cx.controls().tree_row,
         indent: cx.controls().tree_indent,
-        max_left: f32::INFINITY,
     }
 }
 
@@ -120,10 +113,9 @@ impl<'a> TreeView<'a> {
         (self.height - 2.0 * BORDER_WIDTH).max(self.row_height)
     }
 
-    /// How far the mark of a row stands from its start.
-    fn mark_at(&self, depth: usize) -> f32 {
-        let start = self.cx.space(Space::Xs);
-        (start + depth as f32 * self.indent).min(self.max_left.max(start))
+    fn marks(&self) -> Marks {
+        let laid = self.cx.viewport(&self.key);
+        Marks::new(self.cx, self.indent, laid.map(|laid| laid.width - 2.0 * BORDER_WIDTH))
     }
 
     pub fn build<Msg: 'static>(self, on_input: impl Fn(TreeInput) -> Msg + Send + Sync + 'static) -> Element<Msg> {
@@ -133,13 +125,10 @@ impl<'a> TreeView<'a> {
     /// Like [`Self::build`], with an element between the mark and the label of the rows `icon` gives one for (a
     /// folder icon); it gets the row index and the row, and the keys of what it builds must be unique in the window.
     pub fn build_icons<Msg: 'static>(
-        mut self,
+        self,
         icon: impl Fn(usize, &TreeRow) -> Option<Element<Msg>>,
         on_input: impl Fn(TreeInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        if let Some(laid) = self.cx.viewport(&self.key) {
-            self.max_left = laid.width - 2.0 * BORDER_WIDTH - MARK - LABEL_ROOM;
-        }
         let on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync> = Arc::new(on_input);
         let mut scroll = self.cx.scroll(&self.key);
         if let Some(y) = self.cx.hold_equal_rows(&self.key, self.row_height, true) {
@@ -258,13 +247,8 @@ impl<'a> TreeView<'a> {
         on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync>,
     ) -> Handler<Msg> {
         let first = built.start;
-        let marks: Vec<Option<f32>> = self
-            .rows
-            .get(built)
-            .unwrap_or_default()
-            .iter()
-            .map(|row| row.has_children.then(|| self.mark_at(row.depth)))
-            .collect();
+        let marks = self.marks();
+        let branches = branches(self.rows, built);
         let (count, height, many) = (self.rows.len(), self.row_height, self.chosen.is_some());
         // From the right the marks are measured from the right edge.
         let width = match self.cx.direction() {
@@ -279,9 +263,9 @@ impl<'a> TreeView<'a> {
             let x = width.map_or(press.x, |width| width - press.x) - BORDER_WIDTH;
             let on_mark = index
                 .checked_sub(first)
-                .and_then(|built| marks.get(built).copied())
+                .and_then(|built| branches.get(built).copied())
                 .flatten()
-                .is_some_and(|mark| x >= mark && x < mark + MARK);
+                .is_some_and(|depth| marks.hit(depth, x));
             let changes_selection = many && (press.modifiers.ctrl || press.modifiers.shift);
             Some(on_input(if on_mark {
                 TreeInput::Toggle(index)
@@ -317,16 +301,11 @@ impl<'a> TreeView<'a> {
         style.border = marked.then(|| color::FOCUS_RING.into());
         let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
         let mut children = Vec::with_capacity(3);
-        let mark_key = NodeKey::joined(key.as_str(), "-mark");
-        children.push(match (row.has_children, row.expanded) {
-            (true, true) => glyph(mark_key.as_str(), Glyph::ChevronDown, MARK),
-            (true, false) => glyph(mark_key.as_str(), onward(self.cx), MARK),
-            (false, _) => blank(mark_key.as_str(), MARK),
-        });
+        children.push(mark(self.cx, key.as_str(), row));
         children.extend(icon(index, row));
         // One line: a long name wrapping would spill out of the row's fixed height.
         children.push(Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).ellipsis());
-        let (left, right) = sides(self.cx, self.mark_at(row.depth), 0.0);
+        let (left, right) = sides(self.cx, self.marks().at(row.depth), 0.0);
         let element = Element::new(key, Role::TreeItem)
             .named(row.label.clone())
             .state(State {

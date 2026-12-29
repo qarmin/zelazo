@@ -11,6 +11,8 @@ pub(super) struct Place<'a> {
     pub width: f32,
     /// How far it begins from the edge the text runs from, inside the scrolled content.
     pub start: f32,
+    /// The marks of a tree are in it.
+    pub first: bool,
     /// The scroll bar of the rows lies over its far edge.
     pub last: bool,
 }
@@ -39,10 +41,14 @@ impl<'a> Table<'a> {
                     column,
                     width,
                     start,
+                    first: false,
                     last: false,
                 })
             })
             .collect();
+        if let Some(place) = places.first_mut() {
+            place.first = true;
+        }
         if let Some(place) = places.last_mut() {
             place.last = true;
         }

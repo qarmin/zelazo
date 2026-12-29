@@ -104,6 +104,9 @@ pub enum Extent {
     Item(usize),
     /// The node is an item of a tree at this depth, from 0.
     Level(usize),
+    /// The node is the item at the place `at` of what holds it and at this depth of the tree the items are, both from
+    /// 0: a row of a table whose rows are a tree.
+    Branch { at: usize, level: usize },
 }
 
 /// State the application declares; hover, focus and scroll live in the framework store and are added by the inspector.
