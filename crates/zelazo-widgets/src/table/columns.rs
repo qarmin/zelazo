@@ -11,6 +11,8 @@ pub(super) struct Place<'a> {
     pub width: f32,
     /// How far it begins from the edge the text runs from, inside the scrolled content.
     pub start: f32,
+    /// The scroll bar of the rows lies over its far edge.
+    pub last: bool,
 }
 
 impl<'a> Table<'a> {
@@ -27,7 +29,8 @@ impl<'a> Table<'a> {
     /// The columns from the first shown to the last.
     pub(super) fn shown(&self) -> Vec<Place<'a>> {
         let per_part = self.per_part();
-        self.columns_shown()
+        let mut places: Vec<Place<'a>> = self
+            .columns_shown()
             .scan(0.0, |end, (index, column)| {
                 let (start, width) = (*end, column.shown_width(per_part));
                 *end += width;
@@ -36,9 +39,14 @@ impl<'a> Table<'a> {
                     column,
                     width,
                     start,
+                    last: false,
                 })
             })
-            .collect()
+            .collect();
+        if let Some(place) = places.last_mut() {
+            place.last = true;
+        }
+        places
     }
 
     fn columns_shown(&self) -> impl Iterator<Item = (usize, &'a TableColumn)> + use<'a> {

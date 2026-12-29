@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
+use columns::Place;
 use zelazo_app::{Element, ScrollOffset, Space, ViewCx};
 use zelazo_behavior::{MultiSelection, ensure_visible, visible_rows};
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
-    Role, Shown, Size, State, WritingDirection, tokens::color,
+    Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow,
+    Position, Role, Shown, Size, State, WritingDirection, tokens::color,
 };
+use zelazo_layout::SCROLL_BAR;
 
 use crate::{
     direction::sides,
@@ -44,6 +46,7 @@ pub struct Table<'a> {
     /// The table hears a rubber band, and this one is held.
     rubber_band: Option<Option<&'a Band>>,
     disabled: bool,
+    takes_rest: bool,
     rows: Rows,
     order: Option<&'a [usize]>,
     reorderable: bool,
@@ -92,6 +95,7 @@ pub fn table<'a>(
         chosen: None,
         rubber_band: None,
         disabled: false,
+        takes_rest: false,
         rows: Rows {
             header: cx.controls().table_header,
             row: cx.controls().table_row,
@@ -209,6 +213,17 @@ impl<'a> Table<'a> {
         self
     }
 
+    /// As high as the room its column has left, like `Element::takes_rest`; the height given to [`table`] is only the
+    /// first guess, for a table that was not laid out yet.
+    #[must_use]
+    pub fn takes_rest(mut self) -> Self {
+        self.takes_rest = true;
+        if let Some(size) = self.cx.size(&self.key) {
+            self.height = size.height;
+        }
+        self
+    }
+
     fn rows_viewport(&self) -> f32 {
         (self.height - self.rows.header - 2.0 * BORDER_WIDTH).max(self.rows.row)
     }
@@ -243,15 +258,13 @@ impl<'a> Table<'a> {
                 .map(|place| {
                     let column = place.column;
                     let key = NodeKey::formatted(format_args!("{}-cell-{index}-{}", this.key, column.key));
-                    this.cell_box(key, place.start, place.width, this.rows.row)
-                        .role(Role::Cell)
-                        .child(cell(
-                            index,
-                            CellAt {
-                                index: place.index,
-                                key: &column.key,
-                            },
-                        ))
+                    this.cell_box(key, place, this.rows.row).role(Role::Cell).child(cell(
+                        index,
+                        CellAt {
+                            index: place.index,
+                            key: &column.key,
+                        },
+                    ))
                 })
                 .collect()
         };
@@ -299,7 +312,11 @@ impl<'a> Table<'a> {
             direction: FlexDirection::Column,
             size: Size {
                 width: Dimension::Percent(100.0),
-                height: Dimension::Px(self.height),
+                height: if self.takes_rest {
+                    Dimension::Auto
+                } else {
+                    Dimension::Px(self.height)
+                },
             },
             padding: Edges::all(BORDER_WIDTH),
             overflow_x: Overflow::Clip,
@@ -310,6 +327,7 @@ impl<'a> Table<'a> {
         let pointer = self.pointer_handler(scroll.x, scroll.y, Arc::clone(&on_input));
         let keys = self.key_handler(Arc::clone(&on_input));
         let band = self.hears_band().then(|| self.band_handler(scroll));
+        let takes_rest = self.takes_rest;
         let table = Element::new(self.key, Role::Table)
             .named(self.name)
             .state(State {
@@ -326,6 +344,7 @@ impl<'a> Table<'a> {
             .on_key(keys)
             .child(header)
             .child(body);
+        let table = if takes_rest { table.takes_rest() } else { table };
         match band {
             Some(band) => band::heard(table, band, &on_input),
             None => table,
@@ -453,14 +472,22 @@ impl<'a> Table<'a> {
     }
 
     /// A clipped box with room on the sides and its text centred vertically.
-    fn cell_box<Msg: 'static>(&self, key: NodeKey, start: f32, width: f32, height: f32) -> Element<Msg> {
+    fn cell_box<Msg: 'static>(&self, key: NodeKey, place: &Place<'_>, height: f32) -> Element<Msg> {
+        let room = self.cx.space(Space::Sm);
+        let beside_bar = place.last && place.column.align == Justify::End;
+        let (left, right) = sides(self.cx, room, if beside_bar { room + SCROLL_BAR } else { room });
         Element::container(key).layout(LayoutStyle {
-            padding: Edges::symmetric(0.0, self.cx.space(Space::Sm)),
+            padding: Edges {
+                left,
+                right,
+                ..Edges::default()
+            },
             align_items: Align::Center,
+            justify: place.column.align,
             overflow_x: Overflow::Clip,
             overflow_y: Overflow::Clip,
             direction: self.cx.row_direction(),
-            ..self.placed(start, width, height)
+            ..self.placed(place.start, place.width, height)
         })
     }
 

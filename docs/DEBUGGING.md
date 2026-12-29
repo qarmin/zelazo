@@ -11,6 +11,7 @@ How to look into a zelazo application and how to keep a screen from changing unn
 | a text is cut, missing, ends in `...`, breaks inside its words, lies over another text or is too faint | `--lint desktop` (with `--png a.png` for the picture), `lints` in the protocol ("What a user cannot read or reach" below); `--fit` beside it also tries larger text, a smaller window and longer texts |
 | a control is missing, off the edge, or a press on it does nothing | `lints` (out of reach, covered, no size), then `covered_by` and `state.disabled` in `tree` (section 2) |
 | a list or page does not scroll, or what stands under it is gone | `lints`: `unbounded_scroll` says the box is as long as its content, which boxes around it miss a `min_size` of 0 and how much it pushed out |
+| a page or list is squeezed into a few lines while the window below it is empty | `lints`: `squeezed_scroll` names the box around it that does not grow |
 | the window says nothing and you suspect a fault | its log: every new `Diagnostic` is told there once ("What the log of a window says" below) |
 | something stands in the wrong place or has the wrong size | `diagnostics` (`W-LAYOUT-003`, section 1), `set` with an empty patch for the layout the view gave it (section 2) |
 | a press works, but the screen does not change | `diff` and `messages` after the input (section 3), `W-APP-007`, `W-APP-009` |
@@ -72,7 +73,9 @@ A screen that is right for its author may not be for a user with larger text, a 
 | `empty_control` | a control without a size | an icon button whose picture has no size, `shrink` in a full row |
 | `covered_control` | every press on it lands on something else of its layer | a transparent box with a listener drawn after it |
 | `larger_than_window` | a popup or dialog beyond the window that does not scroll | a fixed size, a long list in a dialog |
-| `unbounded_scroll` | a box with `Overflow::Scroll` that is as long as its content and runs out of the window | a parent without a height; `grow: 1.0` without a zero height; a box around it without `min_size` 0 (`grown` names them) |
+| `unbounded_scroll` | a box with `Overflow::Scroll` that is as long as its content and runs out of the window | a parent without a height; `grow: 1.0` without a zero height; a box around it without `min_size` 0 (`grown` names them); `Element::takes_rest` sets all of it |
+| `squeezed_scroll` | a box that scrolls down (at least 24 units hidden) though a column around it has at least 24 units left empty | a box between the two without `grow` (`still` names it); one with a height or a `max_size` anywhere on the way is short on purpose and left alone |
+| `cut_box` | a box that reaches past the window or past a clipping box, with cut texts and lost controls of at least three kinds in it, told once instead of one by one (`cut`, `first`) | a fixed height or width larger than a smaller window, a box that does not shrink |
 | `nested_scroll` (advice) | a box that scrolls inside another that scrolls the same way | a list in a page that scrolls |
 | `unseen_children` | 300 children or more with fewer than one in ten in sight | a list built whole instead of `virtual_list` |
 | `hidden_work`, `oversized_picture` | nodes built under an opaque sheet; a picture decoded at twice the drawn pixels or more both ways, over 1 MiB for nothing (`with_picture_waste`) | the page still in the view under a full-window dialog; thumbnails decoded whole |

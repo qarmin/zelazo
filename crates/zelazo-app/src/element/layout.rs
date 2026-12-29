@@ -1,6 +1,6 @@
 //! One-call changes of a node's layout, so a view does not build a whole `LayoutStyle` to grow a node or fix a size.
 
-use zelazo_ir::{Align, Dimension, Edges, TextOverflow};
+use zelazo_ir::{Align, Dimension, Edges, Size, TextOverflow};
 
 use super::Element;
 
@@ -9,6 +9,21 @@ impl<Msg> Element<Msg> {
     #[must_use]
     pub fn grow(mut self) -> Self {
         self.node.layout.grow = 1.0;
+        self
+    }
+
+    /// Takes the room the others leave in the parent's main direction and no more, whatever is in it: what does not fit
+    /// scrolls, wraps or is cut in here instead of pushing its neighbours out of the window. [`Self::grow`] alone keeps a
+    /// box at least as large as its content.
+    #[must_use]
+    pub fn takes_rest(mut self) -> Self {
+        let layout = &mut self.node.layout;
+        layout.grow = 1.0;
+        layout.basis = Dimension::Px(0.0);
+        layout.min_size = Size {
+            width: Dimension::Px(0.0),
+            height: Dimension::Px(0.0),
+        };
         self
     }
 

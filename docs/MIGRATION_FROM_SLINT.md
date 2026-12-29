@@ -85,7 +85,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 |---|---|
 | `VerticalLayout`, `HorizontalLayout` | `column(cx, key, Space::Md, children)`, `row(..)`: flexbox through taffy |
 | `GridLayout` | `grid(..)` (CSS grid through taffy) |
-| `horizontal-stretch`, `preferred-width`, `min-width` | `.grow()`, `.width(px)`, `.fill()`, `LayoutStyle::{size, min_size, grow, shrink}`; `.margin`, `.padding`, `.gap`, `.align_self` |
+| `horizontal-stretch`, `preferred-width`, `min-width` | `.grow()`, `.takes_rest()`, `.width(px)`, `.fill()`, `LayoutStyle::{size, min_size, grow, shrink}`; `.margin`, `.padding`, `.gap`, `.align_self` |
 | `x`, `y`, `width`, `height` of a `Rectangle` outside layouts (pixel-exact design) | `Position::Absolute` in a container: a small `at(rect)` helper that builds the `LayoutStyle`; mix absolute and flex freely (`BEST_PRACTICES.md`, "Pixel-exact layout") |
 | `Rectangle` fills its parent when alone; an element without size is 0x0 | Flexbox rules: a container sizes to its content unless it grows; `Element::fill()` and `grow()` do what the Slint stretch did |
 | `Text { overflow: elide; wrap: no-wrap }` | `Element::ellipsis()` or `Style::text_overflow(TextOverflow::Ellipsis)`; `EllipsisAfter(n)` for n lines; `Element::ellipsis_middle()` (`EllipsisMiddle`) keeps the start and the end; `Clip`, `Visible`; `BreakWords` wraps and breaks a word wider than the box, `Wrap` lets it stick out |

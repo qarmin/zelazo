@@ -21,7 +21,7 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 | `ui.allocate_rect`, `Painter`, `Shape`, `RichText`, `Galley` | There is no painter. Everything is nodes: containers with `Style` (`fill`, `border`, `radius`, `elevation`, gradients), `Element::polyline` / `Polyline` (lines, curves, check marks, with caps and dashes), `Element::image` and `SharedAssets` for bitmaps, `SvgSource` for icons, `rich_text`, `Style::text_*` for text. A custom GPU picture goes in through the video door (`WgpuPlanes`, `BEST_PRACTICES.md`) |
 | `ScrollArea`, `show_rows` | A container with `overflow_y: Overflow::Scroll`; `virtual_list` for rows (1 million tested, rows of different heights with `RowHeights`, or `.measure_rows()` for wrapped text); kinetic drag with `.drag_scrolls(None)`; `stick_to_bottom` is `ViewCx::keep_at_end(key)` or `VirtualList::keep_at_end` |
 | `egui_extras::Table`, `TableBuilder` | `table` with `TableState`, or a hand-made one on `virtual_list` |
-| `egui_plot` | `line_chart`, `bar_chart`, `Polyline` |
+| `egui_plot` | `line_chart` (`include_y` is `y_covers`, the axis formatters are `x_text` and `y_text`), `bar_chart`, `sparkline`, `Polyline` |
 | `egui_dock`, `egui_tiles` | `dock` with `DockState`, `split_view` |
 | `Window` with `resizable`, `collapsible`, `anchor` | `floating_windows` with `FloatingWindows` and `WindowOptions` (`anchor: Some(WindowAnchor { corner, margin })`) |
 | `Resize` | `resizable(cx, key, size, content).limits(min, max).on_resize(f)`; the application keeps the size |
@@ -77,7 +77,7 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 
 - **iced has the closest model.** `Message`, `Task`, `Subscription` and `Element<Message>` correspond to `Msg`, `Task<Msg>`, `Inbox` or `Task::timer` or `Task::stream`, and `Element<Msg>`; `.map(..)` is on both. What differs: every node needs a key, `container(..).style(closure)` becomes theme tokens, `operation::focus` becomes `Task::focus(key)`, and `on_focus`, `on_blur` and `cx.focused()` say where the focus is. Found while rebuilding the main screen of a chat client written with iced:
   - `pane_grid` is `dock`, `scrollable` over many rows is `virtual_list(..).measure_rows()` with `keep_at_end`, `rich_text` with links is `rich_text` with `Span::link`, `context_menu` of a row is `on_context_menu` with a menu in the state.
-  - `Length::Fill` shrinks below its content, `grow: 1.0` does not: a column that fills and holds a scrolling list needs `min_size` 0, or the input field below the list leaves the window. This is the mistake to look for first (`--lint desktop`).
+  - `Length::Fill` shrinks below its content, `grow: 1.0` does not: a column that fills and holds a scrolling list needs `min_size` 0 (`.takes_rest()` is `Length::Fill`), or the input field below the list leaves the window. This is the mistake to look for first (`--lint desktop`).
   - A name beside a wrapping text (a nick) needs a `max_size` and an ellipsis, or a long one squeezes the text to a letter a line.
 - **Qt / QML:** read the QML as the specification: sizes, colors and line metrics become theme tokens, anchors become flex containers or absolute rectangles, `Flickable` is `drag_scrolls`, signals are messages, `Q_PROPERTY` models are fields of the state.
 - **gpui, Xilem, Dioxus:** `COMPARISONS.md` has a table of the programming models.

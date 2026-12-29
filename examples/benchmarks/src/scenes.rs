@@ -297,6 +297,7 @@ fn chart(cx: &ViewCx, tick: u64) -> Element<Msg> {
         1000.0,
         520.0,
     )
+    .build()
 }
 
 /// The streams in a square grid that fills the page, each stretched over its cell with a label in

@@ -98,7 +98,7 @@ pub use avatar::avatar;
 pub use badge::{BadgeKind, badge, with_count};
 pub use breadcrumb::breadcrumb;
 pub use button::{Button, ButtonKind, button};
-pub use chart::{Bar, Series, Slice, bar_chart, line_chart, nice_ticks, pie_chart, tick_label};
+pub use chart::{Bar, LineChart, Series, Slice, bar_chart, line_chart, nice_ticks, pie_chart, sparkline, tick_label};
 pub use chord_field::{ChordInput, ChordLabels, ChordState, chord_field, chord_field_labeled};
 pub use code_editor::{
     CODE_CHAR_WIDTH, CODE_GUTTER_WIDTH, CODE_ROW_HEIGHT, CodeEditor, DEFAULT_TAB_WIDTH, Indent, code_editor,

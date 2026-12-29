@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use zelazo_app::{Key, Modifiers};
 use zelazo_behavior::{MultiSelection, SelectStep, TypeAhead, starts_with};
-use zelazo_ir::BORDER_WIDTH;
+use zelazo_ir::{BORDER_WIDTH, Justify};
 
 use crate::{
     held_band::{BandHold, BandStep},
@@ -28,6 +28,8 @@ pub struct TableColumn {
     pub width: f32,
     /// Its part of the width the columns leave empty, against those of the others; 0 keeps it at `width`.
     pub grow: f32,
+    /// Where its title and its cells stand.
+    pub align: Justify,
 }
 
 impl TableColumn {
@@ -37,7 +39,15 @@ impl TableColumn {
             title: title.into(),
             width,
             grow: 0.0,
+            align: Justify::Start,
         }
+    }
+
+    /// Its title and its cells stand at the far edge, so that the digits of numbers below each other line up.
+    #[must_use]
+    pub fn at_end(mut self) -> Self {
+        self.align = Justify::End;
+        self
     }
 
     /// Takes `parts` of the width that the columns of the table leave empty, beside what the others that grow take: the

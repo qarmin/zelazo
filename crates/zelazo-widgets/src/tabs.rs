@@ -92,7 +92,8 @@ impl<'a> Tabs<'a> {
         self.tab_list(&(Arc::new(map) as Pick<Msg>), Some(&(Arc::new(close) as Pick<Msg>)))
     }
 
-    /// Finishes the widget around `content`; pressing tab `i` sends `map(i)`.
+    /// Finishes the widget around `content`; pressing tab `i` sends `map(i)`. It is as high as its content; with
+    /// `Element::takes_rest` it takes the room its column has left, and so does the panel, whose content may scroll in it.
     pub fn on_select<Msg: 'static>(
         self,
         content: Element<Msg>,
@@ -152,6 +153,11 @@ impl<'a> Tabs<'a> {
                 padding: Edges::all(self.cx.space(Space::Lg)),
                 direction: FlexDirection::Column,
                 gap: self.cx.space(Space::Md),
+                grow: 1.0,
+                min_size: Size {
+                    width: Dimension::Auto,
+                    height: Dimension::Px(0.0),
+                },
                 ..LayoutStyle::default()
             })
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::MD))

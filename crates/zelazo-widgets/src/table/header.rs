@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use zelazo_app::{Element, EventData, Handler, Space};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, EventKind, LayoutStyle, NodeKey, Overflow, PanAxis, Role, Size, State, Value,
+    Cursor, Dimension, Edges, EventKind, Justify, LayoutStyle, NodeKey, Overflow, PanAxis, Role, Size, State, Value,
     WritingDirection, tokens::color,
 };
 
@@ -40,6 +40,7 @@ impl Table<'_> {
             column,
             width,
             start,
+            ..
         } in shown.iter().take(grips)
         {
             let on_input = Arc::clone(on_input);
@@ -128,45 +129,51 @@ impl Table<'_> {
     }
 
     pub(super) fn title_cell<Msg: 'static>(&self, place: &Place<'_>) -> Element<Msg> {
-        let &Place {
-            index,
-            column,
-            width,
-            start,
-        } = place;
-        let order = self.sort.and_then(|(sorted, order)| (sorted == index).then_some(order));
+        let column = place.column;
+        let order = self
+            .sort
+            .and_then(|(sorted, order)| (sorted == place.index).then_some(order));
         let key = NodeKey::formatted(format_args!("{}-head-{}", self.key, column.key));
         let title_key = NodeKey::formatted(format_args!("{}-title-{}", self.key, column.key));
+        let title = Element::text(title_key, column.title.clone()).ellipsis();
         let head = self
-            .cell_box(key, start, width, self.rows.header)
+            .cell_box(key, place, self.rows.header)
             .role(Role::ColumnHeader)
             .named(column.title.clone())
             .state(State {
                 selected: order.is_some(),
                 ..State::default()
-            })
-            .child(Element::text(title_key, column.title.clone()).ellipsis());
+            });
         let Some(order) = order else {
-            return head;
+            return head.child(title);
         };
-        let (left, right) = sides(self.cx, self.cx.space(Space::Xs), 0.0);
         let (chevron, description) = match order {
             SortOrder::Ascending => (Glyph::ChevronUp, "Sorted ascending"),
             SortOrder::Descending => (Glyph::ChevronDown, "Sorted descending"),
         };
-        let mark_key = format!("{}-sort-{}", self.key, column.key);
-        head.map_node(|node| node.described(description)).child(
-            Element::container(mark_key.as_str())
-                .child(glyph(&format!("{mark_key}-mark"), chevron, SORT_GLYPH))
-                .layout(LayoutStyle {
-                    margin: Edges {
-                        left,
-                        right,
-                        ..Edges::default()
-                    },
-                    ..LayoutStyle::default()
-                }),
-        )
+        let head = head.map_node(|node| node.described(description));
+        let gap = self.cx.space(Space::Xs);
+        // Before a title at the far edge, which stays in line with the cells under it.
+        if column.align == Justify::End {
+            head.child(self.sort_mark(column, chevron, (0.0, gap))).child(title)
+        } else {
+            head.child(title).child(self.sort_mark(column, chevron, (gap, 0.0)))
+        }
+    }
+
+    fn sort_mark<Msg: 'static>(&self, column: &TableColumn, chevron: Glyph, room: (f32, f32)) -> Element<Msg> {
+        let key = format!("{}-sort-{}", self.key, column.key);
+        let (left, right) = sides(self.cx, room.0, room.1);
+        Element::container(key.as_str())
+            .child(glyph(&format!("{key}-mark"), chevron, SORT_GLYPH))
+            .layout(LayoutStyle {
+                margin: Edges {
+                    left,
+                    right,
+                    ..Edges::default()
+                },
+                ..LayoutStyle::default()
+            })
     }
 }
 
