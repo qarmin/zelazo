@@ -143,9 +143,15 @@ impl ViewCx {
     pub fn measure<Msg>(&self, element: &Element<Msg>, room: Room) -> Option<Size<f32>> {
         let metrics = self.text_metrics.as_ref()?;
         let node = &element.node;
-        if self.direction() == WritingDirection::Rtl && node.style.effects.direction.is_none() {
+        let turned = self.direction() == WritingDirection::Rtl && node.style.effects.direction.is_none();
+        if turned || self.longer_texts {
             let mut node = node.clone();
-            node.style.effects.direction = Some(WritingDirection::Rtl);
+            if turned {
+                node.style.effects.direction = Some(WritingDirection::Rtl);
+            }
+            if self.longer_texts {
+                zelazo_ir::pseudo_tree(&mut node);
+            }
             return metrics.tree_size(&node, &self.theme, room);
         }
         metrics.tree_size(node, &self.theme, room)

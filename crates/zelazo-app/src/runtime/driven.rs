@@ -82,6 +82,7 @@ pub trait Driven {
     fn set_theme_choice(&mut self, choice: ThemeChoice);
     fn set_system_scheme(&mut self, scheme: Option<Scheme>);
     fn set_system_accent(&mut self, accent: Option<Color>);
+    fn reduced_motion(&self) -> bool;
     fn set_reduced_motion(&mut self, reduced: bool);
     fn set_text_scale(&mut self, scale: TextScale);
     fn text_scale(&self) -> TextScale;
@@ -340,6 +341,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_system_accent(&mut self, accent: Option<Color>) {
         Self::set_system_accent(self, accent);
+    }
+
+    fn reduced_motion(&self) -> bool {
+        Self::reduced_motion(self)
     }
 
     fn set_reduced_motion(&mut self, reduced: bool) {

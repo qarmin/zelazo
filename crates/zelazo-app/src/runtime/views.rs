@@ -159,6 +159,7 @@ impl<A: App> Runtime<A> {
     pub fn set_longer_texts(&mut self, longer: bool) {
         if self.overrides.longer_texts != longer {
             self.overrides.longer_texts = longer;
+            self.cx.longer_texts = longer;
             self.rebuild_from_nothing();
         }
     }

@@ -5,6 +5,8 @@ use crate::{Node, Primitive, Role, TextContent};
 const OPENS: char = '[';
 const CLOSES: char = ']';
 const PADDING: &str = "~";
+/// Longer padding is several words, or a paragraph would end in one that no line has room for.
+const PADDING_WORD: usize = 8;
 /// Fewer letters are a unit, a column of a clock or a letter that stands for an icon.
 const LEAST_LETTERS: usize = 3;
 
@@ -13,7 +15,13 @@ const LEAST_LETTERS: usize = 3;
 pub fn pseudo(text: &str) -> String {
     let accented: String = text.chars().map(accent).collect();
     let letters = text.chars().filter(|c| c.is_alphabetic()).count();
-    let padding = PADDING.repeat(letters.div_ceil(3));
+    let mut padding = String::new();
+    for at in 0..letters.div_ceil(3) {
+        if at > 0 && at % PADDING_WORD == 0 {
+            padding.push(' ');
+        }
+        padding.push_str(PADDING);
+    }
     format!("{OPENS}{accented}{padding}{CLOSES}")
 }
 
@@ -79,6 +87,7 @@ mod tests {
     fn pseudo_texts_are_bracketed_accented_and_longer() {
         assert_eq!(pseudo("Save"), "[Šávé~~]");
         assert_eq!(pseudo(""), "[]");
+        assert!(pseudo(&"word ".repeat(12)).ends_with(" ~~~~~~~~ ~~~~~~~~]"));
         assert!(pseudo("Settings").chars().count() >= "Settings".len() * 13 / 10);
     }
 

@@ -156,6 +156,8 @@ pub struct ViewCx {
     /// What a view asks for once, when a node shows; shared by every clone.
     asked: Arc<Asked>,
     text_metrics: Option<Arc<dyn TextMetrics>>,
+    /// The texts are shown as a longer language would have them once the view is built, which `measure` has to know.
+    pub(crate) longer_texts: bool,
     focus: Option<NodeKey>,
     /// The focus ring shows: the keyboard moved the focus (see `UiStore::focus_visible`).
     focus_visible: bool,
@@ -234,6 +236,7 @@ impl ViewCx {
             palettes: Arc::default(),
             asked: Arc::default(),
             text_metrics: None,
+            longer_texts: false,
             focus: None,
             focus_visible: false,
             menu_opener: None,

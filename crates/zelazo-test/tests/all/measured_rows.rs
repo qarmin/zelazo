@@ -1,7 +1,9 @@
 //! `VirtualList::measure_rows`: rows as high as their wrapped text, of which only the ones in sight are measured.
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
 use zelazo_layout::Rect;
-use zelazo_test::Harness;
+use zelazo_scene::Op;
+use zelazo_test::{DesignRules, Harness};
+use zelazo_theme::TextScale;
 use zelazo_widgets::{ListInput, ListState, virtual_list};
 
 const GUESS: f32 = 20.0;
@@ -193,6 +195,31 @@ fn each_conversation_comes_back_to_its_row() {
 }
 
 #[test]
+fn rows_may_have_names_that_no_key_may_hold() {
+    struct Channels;
+    impl App for Channels {
+        type Msg = ();
+
+        fn update(&mut self, (): ()) -> Task<()> {
+            Task::none()
+        }
+
+        fn view(&self, cx: &ViewCx) -> Element<()> {
+            let names = ["#linux", "##linux", "zażółć gęślą", "plain"];
+            let list = virtual_list(cx, "channels", "Channels", names.len(), GUESS).build_keyed(
+                |row| names.get(row).copied().unwrap_or_default(),
+                |row| Element::text(format!("name-{row}"), names.get(row).copied().unwrap_or_default()),
+            );
+            Element::container("root").child(list)
+        }
+    }
+    let mut ui = Harness::new(Channels).size(300, 200);
+    ui.assert_clean();
+    ui.rect("channels-row-plain")
+        .expect("a name that is a key stays as it is");
+}
+
+#[test]
 fn the_cursor_walks_over_rows_of_any_height() {
     let mut ui = open(Chat {
         selection: Some(ListState::default()),
@@ -205,4 +232,44 @@ fn the_cursor_walks_over_rows_of_any_height() {
         assert!(place.y >= 0.0 && place.y + place.height <= 400.0, "{row}: {place:?}");
     }
     check_rows(&mut ui);
+}
+
+#[test]
+fn a_larger_text_makes_the_rows_higher() {
+    for follows_end in [false, true] {
+        let mut ui = open(Chat {
+            follows_end,
+            ..chat(0..300)
+        });
+        assert_eq!(
+            ui.unfit(&DesignRules::desktop()).unwrap(),
+            [],
+            "at the end: {follows_end}"
+        );
+        ui.set_text_scale(TextScale::new(1.5).unwrap());
+        check_rows(&mut ui);
+    }
+}
+
+/// A row on its way to its place starts from where it was seen.
+#[test]
+fn rows_that_grow_at_the_end_of_the_list_glide_from_where_they_were() {
+    let mut ui = open(Chat {
+        follows_end: true,
+        ..chat(0..300)
+    });
+    ui.send(Msg::Said((0..300).collect()));
+    let before = y(&mut ui, 299);
+    ui.set_text_scale(TextScale::new(1.5).unwrap());
+    let after = y(&mut ui, 299);
+    let (list, _) = ui.display_list().expect("a display list");
+    let drawn = list.commands.iter().find_map(|command| match command.op {
+        Op::Text { rect, .. } if command.key.as_str() == "text-299" => Some(rect.y),
+        _ => None,
+    });
+    assert!(after < before, "the text is higher now: {before} {after}");
+    assert!(
+        drawn.is_some_and(|y| (after - 1.0..=before + 1.0).contains(&y)),
+        "from {before} to {after} by way of {drawn:?}"
+    );
 }

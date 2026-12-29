@@ -75,9 +75,13 @@ impl HarnessCore {
         // What the cases cost is no frame of the window.
         let slow = std::mem::replace(&mut self.slow, SlowLog::apart());
         self.set_raster(Raster::OnDemand);
+        // A row on its way to its new place is no fault, and the clock stands still.
+        let reduced_motion = self.runtime.reduced_motion();
+        self.set_reduced_motion(true);
 
         let found = self.unfit_cases(&rules, known);
 
+        self.set_reduced_motion(reduced_motion);
         *self.runtime.ui_mut() = ui;
         self.set_text_scale(text_scale);
         self.resize(size.0, size.1);
