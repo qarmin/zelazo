@@ -323,3 +323,20 @@ fn several_windows_on_one_hub_want_what_any_of_them_shows_and_each_takes_its_own
     assert!(!source.unseen(), "a closed window waits for nothing");
     assert_eq!(source.showing(), Showing::Hidden, "the window left hides it");
 }
+
+#[test]
+fn a_scaling_decoder_keeps_the_shape_of_its_picture_and_settles_on_one_size() {
+    let own = (1280, 720);
+    let visible = |width, height| Showing::Visible { width, height };
+    assert_eq!(visible(640, 500).decoded_size(own), Some((640, 360)));
+    assert_eq!(visible(2000, 360).decoded_size(own), Some((640, 360)));
+    assert_eq!(visible(2000, 1000).decoded_size(own), Some(own), "never enlarged");
+    assert_eq!(Showing::Hidden.decoded_size(own), None);
+    assert_eq!(Showing::Unknown.decoded_size(own), None);
+    for (width, height) in (1..1300).step_by(7).flat_map(|w| [(w, 300), (w, 719), (w, 1)]) {
+        let size = visible(width, height).decoded_size(own).unwrap();
+        assert!(size.0 <= width && size.1 <= height, "{width}x{height}: {size:?}");
+        let drawn = visible(size.0, size.1);
+        assert_eq!(drawn.decoded_size(own), Some(size), "{width}x{height}");
+    }
+}

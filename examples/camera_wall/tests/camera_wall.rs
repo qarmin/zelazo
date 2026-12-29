@@ -9,7 +9,7 @@ use zelazo_example_camera_wall::{
     decoder::{MjpegDecoder, MjpegOutput},
     grid, run, still_videos,
 };
-use zelazo_test::{DamageKind, Harness};
+use zelazo_test::{DamageKind, DesignRules, Harness};
 use zelazo_video::{Orientation, Rotation, Showing, Videos};
 
 const SMALL: (u32, u32) = (64, 36);
@@ -132,4 +132,17 @@ fn the_buttons_take_another_row_in_a_narrow_window() {
     let mut harness = Harness::new(Wall::new(4, SMALL)).size(288, 384).videos(videos);
     harness.assert_clean();
     assert!(harness.rect("show-9").unwrap().y > harness.rect("show-1").unwrap().y);
+}
+
+#[test]
+fn a_camera_keeps_its_shape_in_a_window_of_any_size() {
+    let videos = still_videos(MAX_CAMERAS, SMALL).unwrap();
+    for (width, height) in [(1280, 720), (900, 900), (1400, 500)] {
+        let mut harness = Harness::new(Wall::new(4, SMALL))
+            .size(width, height)
+            .videos(videos.clone());
+        let lints = harness.design_lints(&DesignRules::desktop()).unwrap();
+        let faults: Vec<String> = lints.iter().map(ToString::to_string).collect();
+        assert!(faults.is_empty(), "{width}x{height}: {faults:?}");
+    }
 }

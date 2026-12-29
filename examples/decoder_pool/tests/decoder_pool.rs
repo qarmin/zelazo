@@ -200,7 +200,7 @@ fn decoders_stop_while_their_stream_is_hidden_and_start_again_when_it_is_shown()
 }
 
 #[test]
-fn a_stream_shown_smaller_than_its_pictures_is_decoded_at_the_size_of_its_tile() {
+fn a_stream_shown_smaller_than_its_pictures_is_decoded_at_the_size_it_is_drawn_at() {
     let videos = Videos::new();
     let streams = Streams::start(&videos, 1, (1280, 720), 200.0, (true, false));
     let mut harness = Harness::new(Player::new(1, (1280, 720)))
@@ -212,11 +212,23 @@ fn a_stream_shown_smaller_than_its_pictures_is_decoded_at_the_size_of_its_tile()
     };
     assert!(width < 1280 && height < 720, "{width}x{height}");
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    let expected = ((height * 1280).div_ceil(720), height);
+    assert!(
+        expected.0 < width,
+        "the box is wider than the picture: {width}x{height}"
+    );
     let size = || videos.latest(&source(0)).map(|frame| (frame.width(), frame.height()));
-    while size() != Some((width, height)) && std::time::Instant::now() < deadline {
+    while size() != Some(expected) && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!(size(), Some((width, height)));
+    assert_eq!(size(), Some(expected), "the shape of the picture, not of its box");
+    harness.frame().unwrap();
+    let shown = videos.showing(&source(0));
+    assert_eq!(
+        shown.decoded_size((1280, 720)),
+        Some(expected),
+        "asked for again: {shown:?}"
+    );
     let made = streams.stats().buffers_made;
     std::thread::sleep(Duration::from_millis(100));
     assert!(
