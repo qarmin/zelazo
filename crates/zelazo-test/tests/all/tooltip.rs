@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::Layer;
+use zelazo_ir::{Align, Dimension, Edges, Layer, LayoutStyle, Position, Size};
 use zelazo_test::Harness;
 use zelazo_widgets::{button, column, label, with_rich_tooltip, with_tooltip};
 
@@ -216,4 +216,109 @@ fn a_rich_tooltip_holds_a_view_built_only_while_it_shows() {
     let save = tree.nodes.iter().find(|n| n.key.as_str() == "save").unwrap();
     assert_eq!(save.description.as_deref(), Some("Save to the disk"));
     h.assert_clean();
+}
+
+/// Boxes whose place their parent decides, with a tooltip each or without.
+struct Placed {
+    tips: bool,
+}
+
+const PLACED: [&str; 5] = ["pinned", "stretched", "rest", "half", "last"];
+
+impl App for Placed {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let boxed = |key: &'static str, layout: LayoutStyle| {
+            let element = Element::container(key).layout(layout);
+            if self.tips {
+                with_tooltip(cx, key, element, "What it is")
+            } else {
+                element
+            }
+        };
+        let pinned = |inset, size| LayoutStyle {
+            position: Position::Absolute,
+            inset,
+            size,
+            ..LayoutStyle::default()
+        };
+        let fixed = |width, height| Size {
+            width: Dimension::Px(width),
+            height: Dimension::Px(height),
+        };
+        let row = Element::container("row")
+            .layout(LayoutStyle {
+                size: fixed(300.0, 100.0),
+                ..LayoutStyle::default()
+            })
+            .child(boxed(
+                "pinned",
+                pinned(
+                    Edges {
+                        left: Some(30.0),
+                        bottom: Some(5.0),
+                        ..Edges::default()
+                    },
+                    fixed(50.0, 20.0),
+                ),
+            ))
+            .child(boxed(
+                "stretched",
+                pinned(
+                    Edges {
+                        top: Some(10.0),
+                        right: Some(10.0),
+                        bottom: Some(10.0),
+                        left: Some(10.0),
+                    },
+                    Size::default(),
+                ),
+            ))
+            .child(boxed(
+                "half",
+                LayoutStyle {
+                    size: Size {
+                        width: Dimension::Percent(50.0),
+                        height: Dimension::Percent(50.0),
+                    },
+                    ..LayoutStyle::default()
+                },
+            ))
+            .child(boxed(
+                "last",
+                LayoutStyle {
+                    size: fixed(40.0, 10.0),
+                    shrink: 0.0,
+                    align_self: Some(Align::End),
+                    ..LayoutStyle::default()
+                },
+            ));
+        let rest = LayoutStyle {
+            grow: 1.0,
+            basis: Dimension::Px(0.0),
+            min_size: fixed(0.0, 0.0),
+            ..LayoutStyle::default()
+        };
+        let column = Element::container("column")
+            .layout(LayoutStyle {
+                size: fixed(300.0, 80.0),
+                ..LayoutStyle::default()
+            })
+            .child(boxed("rest", rest));
+        Element::container("page").child(row).child(column)
+    }
+}
+
+#[test]
+fn a_tooltip_leaves_its_element_where_it_is_without_one() {
+    let rects = |tips| {
+        let mut h = Harness::new(Placed { tips }).size(400, 300);
+        PLACED.map(|key| (key, h.rect(key).unwrap()))
+    };
+    assert_eq!(rects(true), rects(false));
 }

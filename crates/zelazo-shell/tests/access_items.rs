@@ -6,8 +6,8 @@ use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_shell::access::{node_id, tree_update};
 use zelazo_test::Harness;
 use zelazo_widgets::{
-    Date, DateInput, DatePickerState, MenuItem, TableColumn, TableInput, TableState, TreeInput, TreeRow, TreeState, column,
-    context_menu, date_picker, label, select_list, table, tabs, tree_view, virtual_list,
+    Date, DateInput, DatePickerState, MenuItem, TableColumn, TableInput, TableState, TreeInput, TreeRow, TreeState,
+    column, context_menu, date_picker, label, select_list, table, tabs, tree_view, virtual_list,
 };
 
 const ROWS: usize = 10_000;

@@ -1,3 +1,5 @@
+use std::mem::replace;
+
 use zelazo_app::{Element, HintPoint, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style, WritingDirection,
@@ -21,7 +23,8 @@ const BEFORE_POINTER: f32 = 32.0;
 const POINTER_HEIGHT: f32 = 20.0;
 
 /// `element` with a short hint under it once the pointer has rested on it for [`zelazo_app::TOOLTIP_DELAY_MS`], or while
-/// the keyboard has moved the focus to it, above everything else; see [`ViewCx::shows_hint`]. The element may be anything:
+/// the keyboard has moved the focus to it, above everything else; see [`ViewCx::shows_hint`]. The box around both
+/// stands where the element would alone, also when that is placed in its parent or takes the rest of it. The element may be anything:
 /// a disabled button (why it is), a label, a box around other controls; under one that is wide or high (a row across the
 /// window, a picture) the hint stands by the pointer. `key` names the nodes of the hint.
 pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: impl Into<String>) -> Element<Msg> {
@@ -72,15 +75,15 @@ fn hinted<Msg>(
     let spot = cx
         .hint_point(element.node().key.as_str())
         .and_then(|point| spot(cx, point));
+    let mut place = LayoutStyle::default();
+    let element = element.map_node(|mut node| {
+        node.description = Some(Box::new(description.to_owned().into()));
+        place = take_place(&mut node.layout);
+        node
+    });
     let anchor = Element::container(NodeKey::joined(key, "-tooltip-anchor"))
-        .layout(LayoutStyle {
-            direction: FlexDirection::Column,
-            ..LayoutStyle::default()
-        })
-        .child(element.map_node(|mut node| {
-            node.description = Some(Box::new(description.to_owned().into()));
-            node
-        }));
+        .layout(place)
+        .child(element);
     if !shows {
         return anchor;
     }
@@ -103,6 +106,54 @@ fn hinted<Msg>(
                 .child(hint),
         ),
         None => anchor.child(hint),
+    }
+}
+
+/// The layout of a box around an element that stands where the element would alone: what it says of its place in its
+/// parent goes over to the box, which it then fills.
+fn take_place(layout: &mut LayoutStyle) -> LayoutStyle {
+    let LayoutStyle {
+        position,
+        inset,
+        grow,
+        shrink,
+        basis,
+        align_self,
+        grid,
+        ..
+    } = LayoutStyle::default();
+    let fills = layout.position == Position::Absolute || layout.grow > 0.0;
+    let place = LayoutStyle {
+        direction: FlexDirection::Column,
+        position: replace(&mut layout.position, position),
+        inset: replace(&mut layout.inset, inset),
+        grow: replace(&mut layout.grow, if fills { 1.0 } else { grow }),
+        shrink: replace(&mut layout.shrink, shrink),
+        basis: replace(&mut layout.basis, basis),
+        align_self: replace(&mut layout.align_self, align_self),
+        grid: replace(&mut layout.grid, grid),
+        size: Size {
+            width: share_of_parent(&mut layout.size.width),
+            height: share_of_parent(&mut layout.size.height),
+        },
+        ..LayoutStyle::default()
+    };
+    // A box that takes the rest of its parent may be smaller than what is in it.
+    if place.grow > 0.0 {
+        LayoutStyle {
+            min_size: layout.min_size,
+            ..place
+        }
+    } else {
+        place
+    }
+}
+
+/// A share of the parent is one of the box's parent, and the element is as large as the box.
+fn share_of_parent(size: &mut Dimension) -> Dimension {
+    match *size {
+        Dimension::Percent(_) => replace(size, Dimension::Percent(100.0)),
+        _ => Dimension::Auto,
     }
 }
 
