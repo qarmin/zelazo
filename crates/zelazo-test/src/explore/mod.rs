@@ -28,7 +28,7 @@ pub use shrink::{Shrunk, shrink, shrink_checked};
 use stuck::StuckValues;
 use web_time::Instant;
 use zelazo_app::App;
-use zelazo_ir::{Code, NodeKey};
+use zelazo_ir::{Code, NodeKey, Role};
 
 use crate::{
     DesignLint, DesignRules, HarnessError, LintGroup, LintLevel, harness::Harness, random::Random, selector::Selector,
@@ -170,6 +170,7 @@ impl<A: App> Harness<A> {
                         presses.refused += 1;
                         presses.refusal.clone_from(why);
                     }
+                    Done::Silent if holds_items(&tree, key) => {}
                     Done::Message | Done::Silent => {
                         presses.landed += 1;
                         presses.worked |= matches!(done, Done::Message) || !choose::looks_the_same(&tree, &after);
@@ -339,6 +340,12 @@ impl<A: App> Harness<A> {
         );
         Ok(found)
     }
+}
+
+/// Whether a press on the node may well land beside the items in it, where nothing has to happen.
+fn holds_items(tree: &TreeDump, key: &NodeKey) -> bool {
+    let node = tree.nodes.iter().find(|node| node.key == *key);
+    node.is_some_and(|node| matches!(node.role, Role::List | Role::Table | Role::Tree))
 }
 
 /// What became of the clicks on one control.

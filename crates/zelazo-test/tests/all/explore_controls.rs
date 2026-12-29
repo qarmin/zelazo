@@ -3,7 +3,7 @@
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, LayoutStyle, Position, Role, Size};
 use zelazo_test::{Explore, Harness, Problem, Rule};
-use zelazo_widgets::{ElementExt, button, column, label, text_input};
+use zelazo_widgets::{ElementExt, TreeInput, TreeRow, button, column, label, text_input, tree_view};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -68,6 +68,38 @@ fn a_dead_control_is_found_beside_a_field_that_loses_its_caret_to_it() {
         .map(zelazo_ir::NodeKey::as_str)
         .collect();
     assert_eq!(dead, ["nothing"]);
+}
+
+/// A tree with room for more rows than it has: its middle is empty.
+struct Short;
+
+impl App for Short {
+    type Msg = TreeInput;
+
+    fn update(&mut self, _: TreeInput) -> Task<TreeInput> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<TreeInput> {
+        let rows = [TreeRow {
+            id: "only".to_owned(),
+            label: "The only one".to_owned(),
+            depth: 0,
+            has_children: false,
+            expanded: false,
+        }];
+        let tree = tree_view(cx, "tree", "Tree", &rows, 180.0).build(|input| input);
+        column(cx, "root", Space::Md, [tree])
+    }
+}
+
+#[test]
+fn a_press_below_the_rows_of_a_tree_makes_it_no_dead_control() {
+    let mut h = Harness::new(Short).size(300, 200);
+    let report = h.explore(&Explore::new(4).steps(60).blind_percent(0)).unwrap();
+    let dead = report.warnings().find(|problem| problem.rule == Rule::DeadControl);
+    assert!(dead.is_none(), "{}", report.summary());
+    assert!(report.hits.values().sum::<u32>() > 10);
 }
 
 struct Glazed;
