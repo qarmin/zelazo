@@ -13,6 +13,7 @@ mod pictures;
 mod place;
 mod reach;
 mod text;
+mod words;
 
 use zelazo_ir::{EventKind, Layer};
 use zelazo_theme::Color;
