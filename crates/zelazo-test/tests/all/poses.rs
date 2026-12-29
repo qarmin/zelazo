@@ -337,3 +337,39 @@ fn a_fault_of_a_pose_is_told_in_words_with_what_mends_it() {
         .unwrap();
     assert!(corner.contains("cut off at the left, top; let"), "{corner}");
 }
+
+/// A box that scrolls to the focus of the control cut at its bottom, and a control that is there only while the box is
+/// at its top, as the rows of a list are only while they are in sight.
+struct Scrolling;
+
+impl App for Scrolling {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let control = |key: &'static str| Element::container(key).named(key).on_press(());
+        let scrolled = at(Element::container("box"), (20.0, 20.0), (200.0, 100.0)).map_node(|mut node| {
+            node.layout.overflow_y = Overflow::Scroll;
+            node
+        });
+        let at_top = (cx.scroll("box").y == 0.0).then(|| at(control("early"), (20.0, 150.0), (60.0, 24.0)));
+        let cut = at(control("cut"), (10.0, 90.0), (60.0, 24.0));
+        Element::container("root").with_children([scrolled.child(cut)].into_iter().chain(at_top))
+    }
+}
+
+#[test]
+fn a_sweep_visits_what_the_scroll_of_an_earlier_pose_took_away_for_a_while() {
+    let mut h = Harness::new(Scrolling).size(300, 200);
+    let report = h.sweep_poses(&PoseSweep {
+        poses: vec![Pose::Focused],
+        ..PoseSweep::default()
+    });
+    let seen: Vec<String> = (report.expect("a sweep").looks.iter())
+        .map(|look| look.key.to_string())
+        .collect();
+    assert_eq!(seen, ["cut", "early"]);
+}

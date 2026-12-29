@@ -205,8 +205,9 @@ impl HarnessCore {
             let mut posed = Vec::new();
             for pose in poses {
                 let (look, picture) = match self.look_with_picture(key, pose, pictures) {
-                    // What a pose before did (a page scrolled to the focus) may leave the node under another one.
-                    Err(HarnessError::Covered { .. }) => continue,
+                    // A pose may leave the node under another one or take it out of the view: a page, or a list of only
+                    // the rows in sight, scrolls to the focus.
+                    Err(HarnessError::Covered { .. } | HarnessError::NoSuchNode(_)) => continue,
                     looked => looked?,
                 };
                 looks.push(look);

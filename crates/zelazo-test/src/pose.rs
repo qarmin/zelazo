@@ -1,6 +1,7 @@
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fmt,
+    sync::Arc,
 };
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use zelazo_layout::Rect;
 use zelazo_raster_cpu::Frame;
 use zelazo_scene::{Command, DisplayList, FOCUS_RING_WIDTH, Op, Part};
 
-use crate::{HarnessError, cause::Reason, harness::HarnessCore, selector::Selector};
+use crate::{HarnessError, TreeDump, cause::Reason, harness::HarnessCore, selector::Selector};
 
 /// An interaction state a node is put in to see how it looks there, through the same input a user gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -145,6 +146,13 @@ struct Undo {
     scroll: BTreeMap<NodeKey, ScrollOffset>,
 }
 
+/// The frame before a pose, which the one after it is compared with.
+struct Before {
+    tree: TreeDump,
+    list: Arc<DisplayList>,
+    problems: Vec<Diagnostic>,
+}
+
 impl HarnessCore {
     /// The poses a node takes: an enabled interactive node is hovered and pressed, and focused when it takes focus;
     /// a disabled one is hovered and pressed to see that it does not react. Empty for a node nothing can reach.
@@ -198,9 +206,11 @@ impl HarnessCore {
         pose: Pose,
         picture: bool,
     ) -> Result<(PoseLook, Option<Frame>), HarnessError> {
-        let before_tree = self.tree_painted()?;
-        let before_list = self.shared_display_list()?;
-        let before_problems = self.failures()?;
+        let before = Before {
+            tree: self.tree_painted()?,
+            list: self.shared_display_list()?,
+            problems: self.failures()?,
+        };
         let ui = self.runtime.ui();
         let undo = Undo {
             focus: ui.focus.clone(),
@@ -208,6 +218,23 @@ impl HarnessCore {
             carets: ui.text.clone(),
             scroll: ui.scroll.clone(),
         };
+        let looked = self.posed_look(key, pose, before, picture);
+        self.undo_pose(undo)?;
+        looked
+    }
+
+    fn posed_look(
+        &mut self,
+        key: &NodeKey,
+        pose: Pose,
+        before: Before,
+        picture: bool,
+    ) -> Result<(PoseLook, Option<Frame>), HarnessError> {
+        let Before {
+            tree: before_tree,
+            list: before_list,
+            problems: before_problems,
+        } = before;
         let disabled = self.runtime.node().find(key).is_some_and(|node| node.state.disabled);
         self.pose(key, pose)?;
         let after_tree = self.tree_painted()?;
@@ -304,7 +331,6 @@ impl HarnessCore {
             .filter(|line| around.iter().any(|near| line.contains(&format!("({near})"))))
             .collect();
         let picture = if picture { Some(self.picture_of(key)?) } else { None };
-        self.undo_pose(undo)?;
         let look = PoseLook {
             key: key.clone(),
             pose,
@@ -326,7 +352,10 @@ impl HarnessCore {
         let ui = self.runtime.ui_mut();
         ui.focus_visible = undo.focus_visible;
         ui.text = undo.carets;
-        ui.scroll = undo.scroll;
+        let posed = std::mem::replace(&mut ui.scroll, undo.scroll);
+        let given_back = ui.scroll.clone();
+        let keys: BTreeSet<&NodeKey> = posed.keys().chain(given_back.keys()).collect();
+        self.rebuild_if_read(keys.into_iter().filter(|key| posed.get(*key) != given_back.get(*key)));
         self.dirty.add(Reason::Settings);
         Ok(())
     }
