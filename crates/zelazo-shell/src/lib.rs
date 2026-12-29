@@ -50,6 +50,7 @@ mod platform;
 mod preferences;
 mod render;
 mod session;
+mod slow_watch;
 #[cfg(feature = "cpu")]
 mod soft;
 mod startup;
@@ -81,7 +82,9 @@ pub use desktop_services::NotifySender;
 pub use fonts::FontSource;
 pub use frame_log::{FramePacing, FrameRecord};
 pub use identity::WindowIcon;
-pub use options::{CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrame, WheelStep, WindowMode, WindowOptions};
+pub use options::{
+    CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrameWatch, WheelStep, WindowMode, WindowOptions,
+};
 pub use overlay::{Made, lines as overlay_lines, overlay};
 pub use platform::{PlatformKind, SystemPlatform, platform_for};
 pub use session::{Paint, Scene, Session};

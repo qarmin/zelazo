@@ -11,12 +11,14 @@ mod frames;
 mod input;
 mod lints;
 mod screenshot;
+mod slow_frames;
 
 pub use explore::{ExploreParams, ExploreResult};
 pub use frames::{FramesParams, FramesResult};
 pub use input::{ButtonDto, InputDto, KeyDto, ModifiersDto, ValueDto};
 pub use lints::{LintDto, LintsParams, LintsResult};
 pub use screenshot::{ReferenceDiffDto, ScreenshotParams, ScreenshotResult, ScreenshotSource};
+pub use slow_frames::{SlowFramesParams, SlowFramesResult};
 
 /// Names a node: `{"key": "save"}`, `{"idx": [0, 1]}`, `{"point": {"x": 10, "y": 20}}`,
 /// `{"at": {"key": "chart", "x": 10, "y": 20}}` (a point of a node, from its top left corner) or
@@ -410,6 +412,7 @@ zelazo_ir::named_enum! {
         Sample => "sample",
         Poses => "poses",
         Lints => "lints",
+        SlowFrames => "slow_frames",
         Explore => "explore",
         Frames => "frames",
         Tray => "tray",

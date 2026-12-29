@@ -14,8 +14,9 @@ How to look into a zelazo application and how to keep a screen from changing unn
 | something stands in the wrong place or has the wrong size | `diagnostics` (`W-LAYOUT-003`, section 1), `set` with an empty patch for the layout the view gave it (section 2) |
 | a press works, but the screen does not change | `diff` and `messages` after the input (section 3), `W-APP-007`, `W-APP-009` |
 | a look is wrong only hovered, pressed or focused | `poses` (section 3) |
-| the frame is long, scrolling stutters | F12 or `ZELAZO_DEBUG_OVERLAY=1` for the stage that takes the time, `WindowOptions::slow_frame` for a log (section 7) |
-| the window draws while nothing happens | `causes` of `window` with `frames: true`, `tools/frame_pacing.py` (section 7) |
+| the frame is long, scrolling stutters, the window stands still | `ZELAZO_SLOW_FRAME=20` and read the log, or `slow_frames` in the protocol ("Why a frame is slow" below); F12 for the numbers of every frame (section 7) |
+| the window draws while nothing happens | the log (100 frames for nothing within 10 s are told with their cause), `unchanged` of `slow_frames`, `causes` of `window` with `frames: true`, `tools/frame_pacing.py` (section 7) |
+| something about the screen is wrong and you do not know what | F12: what a user cannot read or reach is outlined in red with two words on it, and told on the panel |
 | it flickers | `frames` with `keep` (section 4) |
 | it happens only sometimes | `explore`, `monkey` and `record` (section 5), `ZELAZO_CHECK_MEMORY=1` (section 1) |
 | the pixels are wrong and the tree is right | `screenshot {"source": "window"}` and `just replay` (section 6) |
@@ -55,7 +56,7 @@ When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed fro
 
 ### What a user cannot read or reach
 
-`diagnostics` tells of a tree that is wrong by itself; the lints tell of a screen that is hard or impossible to use. They look at one finished frame, only when asked (2 to 16 ms for a gallery page of 100 to 500 nodes in a release build), so they cost nothing otherwise and never fail a test by themselves. Ways in: `--png FILE --lint desktop|phone` (prints them, exit 1 with a fault), `lints` in the protocol and `zelazo_lints` over MCP (typed: `kind`, `key`, numbers, `hint`), `Harness::design_lints` in a test, `--explore SEED --explore-design desktop` or `Explore::design` on every screen the explorer comes to. The same fault in every row of a list is one entry that names the other rows (`LintGroup`).
+`diagnostics` tells of a tree that is wrong by itself; the lints tell of a screen that is hard or impossible to use. They look at one finished frame, only when asked (2 to 16 ms for a gallery page of 100 to 500 nodes in a release build), so they cost nothing otherwise and never fail a test by themselves. Ways in: F12 in a window (the faults outlined in red, looked for once the screen has rested for 300 ms and every 2 s while it does not; with the `phone` rules on Android), `--png FILE --lint desktop|phone` (prints them, exit 1 with a fault), `lints` in the protocol and `zelazo_lints` over MCP (typed: `kind`, `key`, numbers, `hint`), `Harness::design_lints` in a test, `--explore SEED --explore-design desktop` or `Explore::design` on every screen the explorer comes to. The same fault in every row of a list is one entry that names the other rows (`LintGroup`).
 
 | kind | meaning | usual cause |
 |---|---|---|
@@ -74,6 +75,33 @@ When a layout looks stale, run with `ZELAZO_LAYOUT_MEMORY=0` (frame computed fro
 | `low_contrast`, `small_touch_target` | text too close in color to what is painted under it, measured in the frame; with the `phone` rules controls below 44 units | an application's own colors, a hover color |
 
 What is meant is left alone: what is in a section folded to nothing, in a box whose content the application moves itself (it listens for a drag, a scroll or a pinch), covered by a popup or dialog, in a window of its own the user drags about, faded out or turned (`Style::translate`, `scale`, `rotate`). A text cut across in a table is advice, since the user sets the widths of its columns. Advice is told only when asked for (`with_advice`, `advice: true`; the command line always tells it).
+
+### Why a frame is slow
+
+Every frame is counted with what it cost, and the slowest are kept with the stage to blame, what it did and what mends it most often, as one sentence:
+
+```text
+a frame took 63.0 ms, 61.0 ms of it in `update` for Load (Press of `open`) (view 2.0 ms); drawn for message Load (event); the window answers nothing while `update` runs: do the work in Task::run and take its result as a message
+```
+
+Ways in, all over the same numbers (`zelazo_test::SlowFrame`):
+
+- A window says it by itself in the log (target `zelazo`, stderr without a logger) when a frame, or messages that brought no frame, took more than 250 ms of work, one line in 5 s at most; opening the window and waiting for the display do not count. `ZELAZO_SLOW_FRAME=20` tells of every frame that held the window for more than 20 ms, `0` of none; `WindowOptions::slow_frame` (`SlowFrameWatch { threshold, report }`) hands them to a function of the application instead.
+- `slow_frames` in the protocol (`zelazo_slow_frames` over MCP): with `anew: true`, do what is slow, then without; `lines` to read and `slowest` with the numbers. It counts what is over one refresh of the display (`budget_ms` changes that) and how many frames came out `unchanged`, built for nothing.
+- `--explore SEED` ends with the slowest frame of the run; `StepRecorder` explains a step of more than 500 ms; the F12 panel has how many frames were slow and what the worst was for; `Harness::take_slow_frames` in a test. Without a window the cost of painting is not in it, nor that of the harness's own checks.
+
+| blamed stage | meaning | mended most often by |
+|---|---|---|
+| `update` | the application's own code for a message, with the effects that run at once (reading the clipboard) | a task (`Task::run`, `Task::stream`) and its answer as a message |
+| `view` | building the view; the sentence says how many times and for what (for the size of a node the view read, which then changed) | results kept in the state instead of worked out in the view, `ViewCx::memo`, `virtual_list` |
+| `layout` | boxes worked out and placed, text shaped for the first time | fewer nodes (`virtual_list`), boxes of a fixed size around what changes |
+| `scene` | the display list and its difference from the last | fewer nodes changing their look at once |
+| `fonts` | the system's fonts read for a character the application's own lack, once | `WindowOptions::system_fonts_at_start`, a font of your own in `WindowOptions::fonts` |
+| `raster` | the CPU renderer | smaller repainted areas, no large blurs and shadows, a GPU renderer |
+| `paint` | the window's renderer: pictures, glyphs and shaders sent the first time | smaller pictures; compare `ZELAZO_RENDERER` |
+| `present` | the display, the compositor or the driver held the frame | not the application; compare `ZELAZO_RENDERER` |
+
+Times depend on the machine, and a debug build is many times slower than a release one: judge a release build, and never make a test depend on them (a slow frame is a report, not a diagnostic).
 
 ### 3. What changed: `diff` after every input
 
@@ -115,7 +143,7 @@ A video frame is saved converted to RGBA, so a fault of the YUV conversion does 
 
 ### 7. The window
 
-`--debug-overlay` (or `ZELAZO_DEBUG_OVERLAY=1`, in the protocol `window` with `debug_overlay`) shows the outlines of repainted regions, paint and present time, the time of each stage of the frame (`view`, `layout`, `scene`, `raster`) and the renderer counters (F12 toggles it in every window); the same stage times are `stages` in the `window` method and in `stats.window`, and `Harness::stages` in a test, so a slow frame names its slow stage before any profiler is started (a view that takes milliseconds wants `memo`, a layout that does wants fewer nodes solved - see `kept`; `last_paint_us` far above `layout + scene + raster` is the renderer or the driver). The stages are measured where the frame is built, so they are also right for a frame built while a control request was answered, which `last_paint_us` does not count, and `view` holds every view built since the frame before, which is before the paint began; `--gui --control SOCKET` gives the same protocol on a live window (agent clicks and mouse at once). The switches that change the render path when the bug is visible only in the window (`ZELAZO_RENDERER`, `ZELAZO_RENDER_THREAD`, `ZELAZO_GL_API`, `ZELAZO_PARTIAL_PRESENT`) are in the table of `docs/DEBUGGING.md`. `just test-window` runs real windows under Xvfb.
+`--debug-overlay` (or `ZELAZO_DEBUG_OVERLAY=1`, in the protocol `window` with `debug_overlay`) shows the outlines of repainted regions, paint and present time, the time of each stage of the frame (`update`, `view`, `layout`, `scene`, `fonts` in the protocol only, `raster`) and the renderer counters (F12 toggles it in every window); the same stage times are `stages` in the `window` method and in `stats.window`, and `Harness::stages` in a test, so a slow frame names its slow stage before any profiler is started (a view that takes milliseconds wants `memo`, a layout that does wants fewer nodes solved - see `kept`; `last_paint_us` far above `layout + scene + raster` is the renderer or the driver). The stages are measured where the frame is built, so they are also right for a frame built while a control request was answered, which `last_paint_us` does not count, and `update` and `view` hold every message taken and every view built since the frame before, which is before the paint began; a frame that is only shown again (the overlay, an uncovered window) has zeros; `--gui --control SOCKET` gives the same protocol on a live window (agent clicks and mouse at once). The switches that change the render path when the bug is visible only in the window (`ZELAZO_RENDERER`, `ZELAZO_RENDER_THREAD`, `ZELAZO_GL_API`, `ZELAZO_PARTIAL_PRESENT`) are in the table of `docs/DEBUGGING.md`. `just test-window` runs real windows under Xvfb.
 
 **A window that draws when it should not.** Every frame knows what it was drawn for (`FrameCauses` of `zelazo-test`): the reasons (`pointer`, `keyboard`, `scroll`, `message`, `view`, `transition`, `glide`, `spring`, `caret`, `media`, `settings`, `window`, `system`, `clock`), the messages the application took since the frame before by name and source (`Tick` of a `timer`, `Editor.Typed` of an `event`; never what they carry) and the keys of the nodes on their way. `python3 -I tools/frame_pacing.py --run target/release/app -- --ms 3000` leaves a window alone for three seconds and counts the causes of what it drew (`drawn for: transition loading 180, message Tick (timer) 3`); the same is `causes` in the `frames` of the `window` method, per frame and counted, the end of a `WindowOptions::frame_summary` line in a log, a line of the overlay, `causes` in `stats` and `Harness::frame_causes` in a test. A cause that changed no pixel is left out, unless something began to move.
 
@@ -181,7 +209,8 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 | `ZELAZO_CONTROL=SOCKET` | the window serves the control protocol on this Unix socket (or loopback port, `127.0.0.1:PORT`) when its options chose none (`WindowOptions::control`) | driving and reading any application's window (`tree`, `screenshot`, `input`), also one without a `--control` option, e.g. an application built on a library's example |
 | `ZELAZO_TRACE_INPUT=1` | every finger event on stderr with what is hovered, pressed and scrolled after it (`WindowOptions::trace_input`) | a touch screen where a press or a scroll goes to the wrong place |
 | `ZELAZO_OWN_DECORATIONS=1` / `0` | an application with `WindowOptions::own_decorations` draws its title bar and borders everywhere, or never | seeing on any desktop what its window looks like under GNOME or weston |
-| `ZELAZO_QUIET=1` | no startup report | |
+| `ZELAZO_SLOW_FRAME=ms` / `0` | every frame that held the window for longer is logged with its reason, or none; without it only those with more than 250 ms of work, seldom | a stutter: "Why a frame is slow" |
+| `ZELAZO_QUIET=1` | no startup report and nothing about slow or wasted frames | |
 | `ZELAZO_MESSAGE_LOG=1` / `0` | a window keeps the replayable message log (`log`, `record`) or drops it; by default only a window with a control socket keeps it, since the log holds every message for good (`Runtime::keep_log`) | a window without `--control` whose messages you want to record |
 | `ZELAZO_TEST_SHOTS=DIR` | every `Harness` of a test writes its last frame and tree into `DIR` when it is dropped, also in a test that failed | seeing the state a test ended in without changing the test |
 | `ZELAZO_GPU_SOFTWARE=1` | wgpu takes only a software adapter: WARP (Microsoft Basic Render Driver) under DirectX 12, lavapipe or llvmpipe elsewhere; the window's plan keeps only its last try, and the tests of `zelazo-gpu` compare on it | what a remote desktop or a virtual machine without a GPU shows, a broken driver ruled out; `the_software_switch_gives_a_software_adapter` checks the adapter's kind |
@@ -192,7 +221,7 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 
 The startup report of every window (build, system, CPU, the variables above that are set, every graphics backend tried with its error, the one used, what draws and why) is the first thing to read when the window misbehaves on a machine; it goes to the `log` crate under target `zelazo`, or to `WindowOptions::startup_report`.
 
-`WindowOptions::slow_frame` (`SlowFrame { threshold, report }`) hands every frame that took longer than the threshold from the first stage to the present to a function of the application, with the per-stage times of its `FrameRecord`: a stutter shows up in the application's own log without the control protocol. A producer whose frames are never drawn is found with `Videos::stats()` and `Videos::unseen(source)` polled from a thread (`onvif_manager/gui/src/debug.rs` is an example).
+A producer whose frames are never drawn is found with `Videos::stats()` and `Videos::unseen(source)` polled from a thread (`onvif_manager/gui/src/debug.rs` is an example).
 
 ### The protocol, by question
 
@@ -202,6 +231,7 @@ The startup report of every window (build, system, CPU, the variables above that
 | what changed since I last looked | `diff` (sentences; `paint: true` for colors) |
 | what does the framework complain about | `diagnostics` |
 | what can a user not read or reach here | `lints` (`rules`: `desktop` or `phone`; `advice: true`) |
+| why does it stutter | `slow_frames` (`anew: true` first, then do it, then ask) |
 | what did the frame cost | `stats` (nodes, commands, damage, `kept`: how much was taken from the frame before), in a window `window` (frames presented, bytes sent, paint and present time, `stages`: microseconds of view, layout, scene and CPU raster of the last frame, renderer and backend) |
 | what does it look like | `screenshot` (the CPU reference frame, without the overlay; `path` writes a file; `scene` also saves the frame for `just replay`) |
 | did the GPU draw that | `screenshot {"source": "window"}` in a window: the frame its renderer drew, read back from the graphics card, with `reference: {differing_pixels, visible_pixels, max_delta}` against the reference frame of the same moment |

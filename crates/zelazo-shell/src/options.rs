@@ -5,7 +5,7 @@ use std::{path::PathBuf, time::Duration};
 use zelazo_gpu::GpuError;
 use zelazo_test::HarnessError;
 
-use crate::{control::Control, frame_log::FrameRecord, platform::PlatformKind};
+use crate::{control::Control, platform::PlatformKind};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ShellError {
@@ -140,12 +140,12 @@ zelazo_ir::named_enum! {
     }
 }
 
-/// A frame that took longer than `threshold` from the first stage to the present is handed to `report`, for an
-/// application that keeps a log of its own: a window that stutters or stops drawing is found by its numbers.
+/// A frame (or messages that brought none) that held the window for longer than `threshold` is handed to `report`, with
+/// the stage to blame, a sentence and a hint: for an application that keeps a log of its own.
 #[derive(Clone, Copy, Debug)]
-pub struct SlowFrame {
+pub struct SlowFrameWatch {
     pub threshold: Duration,
-    pub report: fn(&FrameRecord, Duration),
+    pub report: fn(&zelazo_test::SlowFrame),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -212,8 +212,9 @@ pub struct WindowOptions {
     /// Gets the startup report (its lines and whether the start failed) instead of the `log` crate: for an
     /// application whose logger keeps only its own modules' info lines.
     pub startup_report: Option<fn(&[String], bool)>,
-    /// Reports every frame slower than the threshold, with the time it took in all.
-    pub slow_frame: Option<SlowFrame>,
+    /// Gets every frame slower than the threshold. Without it the window logs frames with more than 250 ms of work, one
+    /// line in five seconds at most; `ZELAZO_SLOW_FRAME=ms` sets the threshold and logs each, `0` logs none.
+    pub slow_frame: Option<SlowFrameWatch>,
     /// Logs (at info level) one line about the frames shown since the last one, this often: their count, the late
     /// ones and the cost of each stage; for a device whose frames cannot be watched from outside.
     pub frame_summary: Option<Duration>,

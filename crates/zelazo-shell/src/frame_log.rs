@@ -192,10 +192,11 @@ fn summary_line(records: &[FrameRecord]) -> Option<String> {
     };
     let uploaded: u64 = records.iter().map(|record| record.uploaded_bytes).sum();
     Some(format!(
-        "{} frames, {late} late, interval median {:.1} ms slowest {:.1} ms; ms avg/max: {} {} {} {} {} {}{gpu_text}; uploaded {} KiB; drawn for: {}",
+        "{} frames, {late} late, interval median {:.1} ms slowest {:.1} ms; ms avg/max: {} {} {} {} {} {} {}{gpu_text}; uploaded {} KiB; drawn for: {}",
         records.len(),
         ms(median as f64),
         ms(slowest as f64),
+        stage("update", &|record| record.stages.update_us),
         stage("view", &|record| record.stages.view_us),
         stage("layout", &|record| record.stages.layout_us),
         stage("scene", &|record| record.stages.scene_us),

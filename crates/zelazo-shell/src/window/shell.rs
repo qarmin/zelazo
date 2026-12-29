@@ -171,6 +171,7 @@ impl Shell {
         let memory_check = memory_check::MemoryCheck::wanted(&options);
         session.harness_mut().check_memory(memory_check.is_some());
         let pacing = pacing::Pacing::new(options.max_frame_rate());
+        let slow_watch = crate::slow_watch::SlowWatch::wanted(&options);
         let mut handler = Handler {
             session,
             options,
@@ -195,6 +196,7 @@ impl Shell {
             #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
             tray_missing_told: false,
             memory_check,
+            slow_watch,
             idle_trim: idle_trim::IdleTrim::default(),
             gfx: None,
             surface_released: false,

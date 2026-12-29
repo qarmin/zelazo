@@ -184,8 +184,11 @@ impl<A: App> Runtime<A> {
             self.log.push(self.clock.now_ms(), source.clone(), msg.clone());
         }
         let shown = self.kept_check.is_some().then(|| short_debug(&msg));
+        let started = Instant::now();
         let task = crate::hot::update(&mut self.app, msg);
         let theme = self.run_task(task);
+        let us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.update_costs.add(us, &name, &source);
         if !self.kept_view || theme.is_some() {
             let update = self.updates;
             self.recent.push(RecentMessage { update, name, source });

@@ -83,23 +83,37 @@ pub struct WindowStats {
     pub last_refusal: Option<String>,
 }
 
-/// Microseconds the last frame spent in each stage on the thread that builds it. `view_us` is every view built since
-/// the frame before, also those built for messages; a checked harness counts its from-scratch comparisons in
-/// `layout_us` and `scene_us`.
+/// Microseconds the last frame spent in each stage on the thread that builds it. `update_us` and `view_us` are every
+/// message taken and every view built since the frame before; what the checks of a checked harness cost is left out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stages {
+    /// The application's `update`, with the effects that run at once (the clipboard).
+    #[serde(default)]
+    pub update_us: u64,
     pub view_us: u64,
     pub layout_us: u64,
     /// The display list with its animations, the diff against the last list and the checks of the frame.
     pub scene_us: u64,
+    /// The system's fonts read for a character the others lack, once.
+    #[serde(default)]
+    pub fonts_us: u64,
     /// The CPU renderer; zero when only a GPU draws the list.
     pub raster_us: u64,
 }
 
 impl Stages {
     pub fn total_us(&self) -> u64 {
-        self.view_us + self.layout_us + self.scene_us + self.raster_us
+        self.update_us + self.view_us + self.layout_us + self.scene_us + self.fonts_us + self.raster_us
+    }
+
+    pub(crate) fn add(&mut self, other: Self) {
+        self.update_us += other.update_us;
+        self.view_us += other.view_us;
+        self.layout_us += other.layout_us;
+        self.scene_us += other.scene_us;
+        self.fonts_us += other.fonts_us;
+        self.raster_us += other.raster_us;
     }
 }
 
@@ -109,6 +123,14 @@ pub(crate) struct StageClock(web_time::Instant);
 impl StageClock {
     pub(crate) fn start() -> Self {
         Self(web_time::Instant::now())
+    }
+
+    /// Runs `check` as if it took no time: no window does it.
+    pub(crate) fn skip<T>(&mut self, check: impl FnOnce() -> T) -> T {
+        let started = web_time::Instant::now();
+        let checked = check();
+        self.0 += started.elapsed();
+        checked
     }
 
     pub(crate) fn lap(&mut self) -> u64 {

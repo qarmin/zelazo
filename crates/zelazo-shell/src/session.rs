@@ -11,11 +11,13 @@ use zelazo_video::Viewer;
 
 use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog};
 
+mod faults;
 mod files;
 mod ime;
 mod overlay_list;
 mod pick;
 mod pointer;
+mod slow;
 mod window_method;
 mod zoom;
 
@@ -85,6 +87,7 @@ pub struct Session<A: App> {
     zoom: zoom::Zoom,
     files: files::DraggedFiles,
     pick: pick::Pick,
+    faults: faults::Faults,
 }
 
 /// The input state of a window that is not the one the session works on now.
@@ -101,6 +104,7 @@ pub(crate) struct SessionPane {
     pending_move: Option<(f32, f32)>,
     fingers: crate::touch::Fingers,
     zoom: zoom::Zoom,
+    faults: faults::Faults,
 }
 
 impl<A: App> Session<A> {
@@ -117,10 +121,12 @@ impl<A: App> Session<A> {
         std::mem::swap(&mut self.pending_move, &mut pane.pending_move);
         std::mem::swap(&mut self.fingers, &mut pane.fingers);
         std::mem::swap(&mut self.zoom, &mut pane.zoom);
+        std::mem::swap(&mut self.faults, &mut pane.faults);
     }
 
     pub fn new(mut server: Server<A>) -> Self {
         server.set_in_window();
+        server.harness_mut().count_frames_by_window();
         Self {
             server,
             pointer: None,
@@ -148,6 +154,7 @@ impl<A: App> Session<A> {
             zoom: zoom::Zoom::default(),
             files: files::DraggedFiles::default(),
             pick: pick::Pick::default(),
+            faults: faults::Faults::default(),
         }
     }
 

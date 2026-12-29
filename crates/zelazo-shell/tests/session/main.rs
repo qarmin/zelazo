@@ -2,6 +2,7 @@
 
 mod app;
 mod crossing;
+mod faults;
 mod hints;
 mod moves;
 mod pick;

@@ -1,11 +1,11 @@
 //! From the session to the painter: the frame the window owes, and what the painter did with it.
 
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use web_time::Instant;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use zelazo_app::App;
-use zelazo_test::Reason;
+use zelazo_test::{FrameEnd, Painted, Reason};
 
 use super::Handler;
 use crate::{
@@ -112,7 +112,12 @@ impl<A: App> Handler<A> {
         if self.pacing.holds(Instant::now()) {
             return Ok(());
         }
+        let made = self.session.harness().frames_rendered();
         let Some(frame) = self.next_frame()? else {
+            if self.session.harness().frames_rendered() > made && !self.stale {
+                let causes = self.session.harness().frame_causes().clone();
+                self.watch_frame(None, FrameEnd::Unchanged, &causes);
+            }
             self.session.frames.asked_again(false);
             return Ok(());
         };
@@ -142,7 +147,14 @@ impl<A: App> Handler<A> {
                 viewer.mark_presented();
             }
             let now = Instant::now();
-            let stages = self.session.harness().stages();
+            let causes = self.session.frames.take_causes();
+            let painted = Painted {
+                paint_us: shown.paint_us,
+                present_us: shown.present_us,
+                uploaded_bytes: shown.bytes,
+            };
+            self.watch_frame(Some(painted), FrameEnd::Shown, &causes);
+            let stages = self.session.harness().counted_stages();
             let interval_us = self
                 .last_shown
                 .replace(now)
@@ -156,14 +168,8 @@ impl<A: App> Handler<A> {
                 present_us: shown.present_us,
                 gpu_us: shown.gpu_us,
                 uploaded_bytes: shown.bytes,
-                causes: self.session.frames.take_causes(),
+                causes,
             };
-            if let Some(slow) = self.options.slow_frame {
-                let took = Duration::from_micros(stages.total_us() + shown.paint_us + shown.present_us);
-                if took > slow.threshold {
-                    (slow.report)(&record, took);
-                }
-            }
             self.session.frames.push(record, self.options.frame_summary.is_some());
             if let Some(every) = self.options.frame_summary
                 && let Some(line) = self.session.frames.summary_due(every, now)

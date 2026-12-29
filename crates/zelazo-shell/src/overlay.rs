@@ -12,10 +12,14 @@ const DAMAGE: Color = Color::rgba(255, 0, 200, 230);
 /// The frame of the node pointed at (`window` with `pick`).
 const PICK: Color = Color::rgb(255, 140, 0);
 const PICK_WIDTH: f32 = 2.0;
+/// The frame of a node with a fault.
+const FAULT: Color = Color::rgb(230, 40, 40);
+const LEAST_MARK: f32 = 8.0;
 const PANEL: Color = Color::rgba(0, 0, 0, 200);
 const TEXT: Color = Color::rgb(240, 240, 240);
 /// Characters of a line that quotes something.
 const LONGEST_LINE: usize = 60;
+const LONGEST_FAULT: usize = 80;
 const MARGIN: f32 = 8.0;
 const PADDING: f32 = 6.0;
 /// More outlines than this say nothing a reader can use; the rest is left out.
@@ -38,6 +42,8 @@ pub struct Made {
     pub commands: usize,
     /// Why it was drawn (`FrameCauses`).
     pub causes: String,
+    /// Frames over a refresh of the display, and the longest of them (`SlowFrames`).
+    pub slow: String,
 }
 
 /// The lines of the panel, top to bottom.
@@ -59,7 +65,8 @@ pub fn lines(counters: &WindowStats, made: Option<Made>, damage: Option<&[Rect]>
             milliseconds(counters.slowest_paint_us)
         ),
         format!(
-            "view {}  layout {}  scene {}  raster {}",
+            "update {}  view {}  layout {}  scene {}  raster {}",
+            milliseconds(counters.stages.update_us),
             milliseconds(counters.stages.view_us),
             milliseconds(counters.stages.layout_us),
             milliseconds(counters.stages.scene_us),
@@ -80,6 +87,9 @@ pub fn lines(counters: &WindowStats, made: Option<Made>, damage: Option<&[Rect]>
         ));
         if !made.causes.is_empty() {
             lines.push(format!("drawn for: {}", shortened(&made.causes, LONGEST_LINE)));
+        }
+        if !made.slow.is_empty() {
+            lines.push(made.slow);
         }
     }
     if counters.renderer == RenderPath::Gpu {
@@ -114,6 +124,7 @@ pub fn overlay(
     counters: &WindowStats,
     made: Option<Made>,
     damage: Option<&[Rect]>,
+    faults: &[String],
     window: (u32, u32),
     typography: &Typography,
     engine: &SharedText,
@@ -134,7 +145,8 @@ pub fn overlay(
             },
         ));
     }
-    let lines = lines(counters, made, damage);
+    let mut lines = lines(counters, made, damage);
+    lines.extend(faults.iter().map(|line| shortened(line, LONGEST_FAULT)));
     let widest = engine.with(|engine| {
         lines
             .iter()
@@ -191,21 +203,69 @@ fn panel(key: &str, rect: Rect) -> Command {
     Command::new(NodeKey::new(key), Part::Fill, None, op)
 }
 
-/// A frame around `rect` with `label` above it, below it where there is no room above, or inside a node that leaves
+/// A node outlined over the frame.
+pub(crate) struct Mark {
+    /// What its commands are called.
+    pub(crate) name: String,
+    pub(crate) rect: Rect,
+    /// Nothing for one more node with the fault of another.
+    pub(crate) label: Option<String>,
+    pub(crate) color: Color,
+}
+
+/// The node pointed at.
+pub(crate) fn picked(rect: Rect, label: String) -> Mark {
+    Mark {
+        name: "pick".to_owned(),
+        rect,
+        label: Some(label),
+        color: PICK,
+    }
+}
+
+/// A node with a fault of `DesignLint`. One without a size or outside the window is marked where the window ends.
+pub(crate) fn fault(index: usize, rect: Rect, label: Option<String>, window: (u32, u32)) -> Mark {
+    let side = |start: f32, length: f32, end: f32| {
+        let from = start.clamp(0.0, (end - LEAST_MARK).max(0.0));
+        (
+            from,
+            (start + length).clamp(from + LEAST_MARK, end.max(from + LEAST_MARK)) - from,
+        )
+    };
+    let (x, width) = side(rect.x, rect.width, window.0 as f32);
+    let (y, height) = side(rect.y, rect.height, window.1 as f32);
+    Mark {
+        name: format!("overlay.lint.{index}"),
+        rect: Rect::new(x, y, width, height),
+        label,
+        color: FAULT,
+    }
+}
+
+/// A frame around a node with its label above it, below it where there is no room above, or inside a node that leaves
 /// room on neither side.
-pub(crate) fn outline(
-    rect: Rect,
-    label: String,
-    window: (u32, u32),
-    typography: &Typography,
-    engine: &SharedText,
-) -> DisplayList {
+pub(crate) fn outline(mark: Mark, window: (u32, u32), typography: &Typography, engine: &SharedText) -> Vec<Command> {
+    let Mark {
+        name,
+        rect,
+        label,
+        color,
+    } = mark;
     let (window_width, window_height) = (window.0 as f32, window.1 as f32);
     let frame = Op::Stroke {
         rect,
         radii: zelazo_scene::Radii::ZERO,
         width: PICK_WIDTH,
-        color: PICK,
+        color,
+    };
+    let mut commands = vec![Command::new(
+        NodeKey::new(format!("{name}.frame")),
+        Part::Border,
+        None,
+        frame,
+    )];
+    let Some(label) = label else {
+        return commands;
     };
     let width = engine
         .with(|engine| engine.shape(&label, typography, None).width)
@@ -227,9 +287,8 @@ pub(crate) fn outline(
         width,
         typography.line_height,
     );
-    DisplayList::from_iter([
-        Command::new(NodeKey::new("pick.frame"), Part::Border, None, frame),
-        panel("pick.plate", plate),
-        text(NodeKey::new("pick.label"), line, Some(plate), label, typography),
-    ])
+    commands.push(panel(&format!("{name}.plate"), plate));
+    let key = NodeKey::new(format!("{name}.label"));
+    commands.push(text(key, line, Some(plate), label, typography));
+    commands
 }

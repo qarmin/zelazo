@@ -219,6 +219,9 @@ pub struct HarnessCore {
     pub(crate) window_stats: Option<WindowStats>,
     pub(crate) stages: crate::window_stats::Stages,
     pub(crate) views_reported_us: u64,
+    /// The messages behind the frame being made.
+    pub(crate) updates_pending: zelazo_app::UpdateCosts,
+    pub(crate) slow: crate::slow::log::SlowLog,
     /// What the last frame left for the next one, and the count of font changes it must not survive.
     pub(crate) memory: crate::memory::FrameMemory,
     pub(crate) fonts_revision: u64,
@@ -302,6 +305,8 @@ impl HarnessCore {
             window_stats: None,
             stages: crate::window_stats::Stages::default(),
             views_reported_us: 0,
+            updates_pending: zelazo_app::UpdateCosts::default(),
+            slow: crate::slow::log::SlowLog::default(),
             memory: crate::memory::FrameMemory::default(),
             fonts_revision: 0,
             system_fonts_when_missing: false,
@@ -457,6 +462,7 @@ impl HarnessCore {
             self.render_and_tell()?;
             self.note_causes(causes);
             self.keep_changed_frame();
+            self.count_headless_frame();
         }
         if self.runtime.wants_window_picture() {
             self.give_window_picture()?;

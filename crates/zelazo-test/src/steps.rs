@@ -12,7 +12,7 @@ use std::{
 
 use zelazo_app::{App, Key};
 
-use crate::Harness;
+use crate::{FrameEnd, Harness};
 
 mod patterns;
 
@@ -139,6 +139,9 @@ impl StepRecorder {
                 self.group,
                 wall.as_millis()
             ));
+            if let Some(frame) = h.explain_frame(None, FrameEnd::Shown) {
+                self.log(&format!("{}:   its last frame: {frame}", self.group));
+            }
         }
         self.failures += usize::from(!ok);
         self.steps += 1;

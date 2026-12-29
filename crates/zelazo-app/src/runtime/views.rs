@@ -10,6 +10,7 @@ use crate::{
     event::EventData,
     log::Source,
     ui::UiStore,
+    update_costs::UpdateCosts,
     view_builds::{BuildCause, ViewBuild},
 };
 
@@ -138,6 +139,16 @@ impl<A: App> Runtime<A> {
         self.view_builds.take()
     }
 
+    /// What the updates since `take_update_costs` cost so far.
+    pub fn update_costs(&self) -> &UpdateCosts {
+        &self.update_costs
+    }
+
+    /// What the updates since this was last asked cost.
+    pub fn take_update_costs(&mut self) -> UpdateCosts {
+        std::mem::take(&mut self.update_costs)
+    }
+
     /// The application's code changed under it (a hot patch): every view is built anew, remembered subtrees too.
     pub fn code_changed(&mut self) {
         self.rebuild_from_nothing();
@@ -183,7 +194,10 @@ impl<A: App> Runtime<A> {
         // a frame builds a view whose focus went stale again first (`sync_view`), so the kept view is that one
         self.sync_view();
         let before = self.built.node.clone();
+        let spent = self.view_us;
         self.rebuild();
+        // A window without checks would not have built it.
+        self.view_us = spent;
         // a view that reads the clock may differ from one built earlier without any update (a timer that kept it)
         let same_time = kept.built_ms == self.clock.now_ms();
         if same_time && let Some(first) = first_difference(&before, &self.built.node) {

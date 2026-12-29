@@ -107,6 +107,11 @@ pub fn tools() -> Vec<Value> {
             json!({"rules": {"type": "string", "enum": ["desktop", "phone"]}, "advice": {"type": "boolean"}}),
         ),
         tool(
+            Method::SlowFrames,
+            "Why the window stutters: the frames that took longer than a refresh of the display, slowest first, each as a sentence with the stage to blame (update, view, layout, scene, fonts, raster, paint, present), the message, node or count behind it and what mends it, and with the numbers. Call it with anew: true, do what is slow, call it again without. unchanged counts frames built for nothing. Headless there is no window's renderer, so paint and present are missing and only the application's own cost is judged; a debug build is many times slower than a release build",
+            json!({"anew": {"type": "boolean"}, "budget_ms": {"type": "number"}}),
+        ),
+        tool(
             Method::Explore,
             "Acts the way a user can for steps (300) from seed: only controls that are shown, enabled, not covered and not marked destructive (and not in deny, and inside only when given), untried ones first; after every step checks the framework's invariants, a focus on a hidden or disabled node, a modal with no way out and the application's own check. passed with errors, warnings (a control that never does anything, an unmarked control that looks destructive, with design also text hard to read, controls too small for a finger and screens built under another), the steps before the first error and the controls never hit; report writes report.md, steps.jsonl and the tree and picture around the first error into a directory. On an application with live data live: true is required: no blind steps, unmarked destructive-looking controls are left alone and the first screen must have none unless allow_unmarked; step_ms paces the steps, max_seconds ends the run",
             json!({"seed": {"type": "integer"}, "steps": {"type": "integer"}, "deny": {"type": "array", "items": selector_schema()}, "only": {"type": "array", "items": selector_schema()}, "texts": {"type": "object", "description": "key of a field: values to type into it"}, "themes": {"type": "array", "items": {"type": "string", "enum": ["dark", "light", "neon", "high_contrast"]}}, "blind_percent": {"type": "integer"}, "keep_going": {"type": "boolean"}, "design": {"type": "string", "enum": ["desktop", "phone"]}, "live": {"type": "boolean"}, "allow_unmarked": {"type": "boolean"}, "step_ms": {"type": "integer"}, "max_seconds": {"type": "integer"}, "report": {"type": "string", "description": "a directory for the report"}}),
@@ -273,7 +278,7 @@ mod tests {
     #[test]
     fn every_tool_has_a_prefixed_name_a_description_and_an_object_schema() {
         let list = tools();
-        assert_eq!(list.len(), 20);
+        assert_eq!(list.len(), 21);
         for entry in &list {
             assert!(entry["name"].as_str().is_some_and(|n| n.starts_with(TOOL_PREFIX)));
             assert!(entry["description"].as_str().is_some_and(|d| d.len() > 10));

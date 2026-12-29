@@ -175,6 +175,7 @@ mod selector_at;
 mod shortcuts;
 mod side_buttons;
 mod sliders;
+mod slow_frames;
 mod snackbar;
 mod spin;
 mod spin_box;

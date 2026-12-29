@@ -4,6 +4,7 @@ use zelazo_app::App;
 use zelazo_ir::tokens::typography;
 use zelazo_layout::Rect;
 use zelazo_scene::DisplayList;
+use zelazo_test::SlowFrames;
 use zelazo_theme::Typography;
 
 use super::Session;
@@ -49,19 +50,36 @@ impl<A: App> Session<A> {
             nodes,
             commands,
             causes: harness.frame_causes().to_string(),
+            slow: slow_line(harness.slow_frames()),
         });
-        let list = overlay(
+        let mut list = DisplayList::from_iter(self.fault_marks());
+        let panel = overlay(
             &self.counters,
             made,
             damage.as_deref(),
+            self.fault_lines(),
             self.layout_size(),
             &self.overlay_type()?,
             &harness.text_engine(),
         );
+        list.commands.extend(panel.commands);
         Some(if scale.to_bits() == 1.0_f32.to_bits() {
             list
         } else {
             list.scaled(scale)
         })
     }
+}
+
+/// Empty while every frame came in time.
+fn slow_line(found: &SlowFrames) -> String {
+    found.slowest.first().map_or(String::new(), |worst| {
+        format!(
+            "slow {} of {}  worst {:.1} ms: {}",
+            found.over_budget,
+            found.frames,
+            worst.held_us() as f64 / 1000.0,
+            worst.blame
+        )
+    })
 }

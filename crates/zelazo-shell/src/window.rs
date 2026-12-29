@@ -41,6 +41,7 @@ mod shell;
 mod soft_text;
 mod tray;
 mod visibility;
+mod watch;
 #[cfg(target_family = "wasm")]
 mod web;
 #[cfg(target_family = "wasm")]
@@ -158,6 +159,7 @@ struct Handler<A: App> {
     #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
     tray_missing_told: bool,
     memory_check: Option<memory_check::MemoryCheck>,
+    slow_watch: crate::slow_watch::SlowWatch,
     idle_trim: idle_trim::IdleTrim,
     /// The window the fields above belong to, and the other open windows.
     place_id: zelazo_ir::WindowId,
@@ -237,7 +239,7 @@ impl<A: App> Handler<A> {
             harness.set_simd(simd);
         }
         self.session.set_scale(self.options.scale_of(gfx.window.scale_factor()));
-        self.pacing.follow_display(events::refresh_rate(&gfx.window));
+        self.follow_refresh_rate(events::refresh_rate(&gfx.window));
         // On Linux winit knows only the theme it was told to draw its own frame in; the portal says the setting there.
         #[cfg(not(target_os = "linux"))]
         if let Some(theme) = gfx.window.theme() {

@@ -41,9 +41,9 @@ impl MemoryCheck {
 
 #[expect(
     clippy::print_stderr,
-    reason = "without a logger a stale frame is reported to the terminal the application runs in"
+    reason = "without a logger what the window finds is reported to the terminal the application runs in"
 )]
-fn warn(line: &str) {
+pub(super) fn warn(line: &str) {
     if log::max_level() == log::LevelFilter::Off {
         eprintln!("[zelazo] {line}");
     } else {

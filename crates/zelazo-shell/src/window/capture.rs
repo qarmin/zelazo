@@ -15,6 +15,11 @@ pub(super) fn asked(request: &Value) -> bool {
         && request.pointer("/params/source").and_then(Value::as_str) == Some("window")
 }
 
+/// It wants the debug overlay over them.
+pub(super) fn with_overlay(request: &Value) -> bool {
+    request.pointer("/params/overlay").and_then(Value::as_bool) == Some(true)
+}
+
 impl<A: App> Handler<A> {
     /// What the painter drew for the state the application is in now: a frame the window still owes is shown first,
     /// so the picture and the reference frame it is compared with are of one moment, drawn from the same media.

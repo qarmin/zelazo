@@ -7,6 +7,7 @@ use winit::{
     event_loop::{ActiveEventLoop, ControlFlow},
 };
 use zelazo_app::App;
+use zelazo_test::FRAME_BUDGET_US;
 
 use super::{Handler, ShellEvent};
 use crate::preferences::Preference;
@@ -93,8 +94,17 @@ impl<A: App> Handler<A> {
 
     pub(super) fn follow_monitor(&mut self) {
         if let Some(gfx) = &self.gfx {
-            self.pacing.follow_display(refresh_rate(&gfx.window));
+            let rate = refresh_rate(&gfx.window);
+            self.follow_refresh_rate(rate);
         }
+    }
+
+    pub(super) fn follow_refresh_rate(&mut self, millihertz: Option<u32>) {
+        self.pacing.follow_display(millihertz);
+        let budget_us = millihertz
+            .filter(|&rate| rate > 0)
+            .map_or(FRAME_BUDGET_US, |rate| 1_000_000_000 / u64::from(rate));
+        self.session.set_frame_budget_us(budget_us);
     }
 
     pub(super) fn wait_for_what_comes(&mut self, event_loop: &ActiveEventLoop) {
@@ -106,6 +116,7 @@ impl<A: App> Handler<A> {
         self.session.deliver_files();
         // Timers that came due while the loop slept are delivered here; without any, the loop sleeps until an event.
         self.session.deliver_tasks();
+        self.watch_updates();
         // While a window owes a frame the timers are held and the frame's own event wakes the loop; a due timer would
         // only make it spin until the frame is shown.
         let wake = if self.session.timers_held() {
@@ -116,9 +127,16 @@ impl<A: App> Handler<A> {
                 .flatten()
                 .min()
         };
+        let faults_due = self.look_for_faults();
         let paced = self.pacing.due().filter(|_| self.pacing.waiting(Instant::now()));
         let deadline = wake.and_then(|at_ms| self.clock.deadline(at_ms));
-        let flow = match deadline.into_iter().chain(paced).chain(self.parked_until()).min() {
+        let flow = match deadline
+            .into_iter()
+            .chain(paced)
+            .chain(faults_due)
+            .chain(self.parked_until())
+            .min()
+        {
             Some(due) => ControlFlow::WaitUntil(due),
             None => ControlFlow::Wait,
         };

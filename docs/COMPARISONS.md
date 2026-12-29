@@ -157,7 +157,7 @@ Where zelazo is weaker: macOS is untested, there is no ecosystem (egui has `egui
 
 | | frame time and counters | what was repainted | GPU time |
 | --- | --- | --- | --- |
-| zelazo | `window` in the protocol: presented and lost frames, `stages`, `frames: true` for pacing and for what each frame was drawn for (messages, transitions by node, input), `views` in `stats` for what each view was built for; the F12 overlay; a startup log of every window | damage regions (CPU and GPU); idle is 0 frames | timestamp queries on wgpu and glow (`ZELAZO_GPU_TIME=1`); a screenshot of the window reads the GPU frame back with its distance from the reference |
+| zelazo | `window` in the protocol: presented and lost frames, `stages`, `frames: true` for pacing and for what each frame was drawn for (messages, transitions by node, input), `views` in `stats` for what each view was built for; the F12 overlay, which also outlines what a user cannot read or reach; a slow frame told in one sentence with the stage, the message or node behind it and a hint (the log, `ZELAZO_SLOW_FRAME`, `slow_frames`), frames built for nothing; a startup log of every window | damage regions (CPU and GPU); idle is 0 frames | timestamp queries on wgpu and glow (`ZELAZO_GPU_TIME=1`); a screenshot of the window reads the GPU frame back with its distance from the reference |
 | egui | none stock; debug options only in debug builds | full frame, no dirty rects | none |
 | iced | no public frame, dirty-rect or draw-call stats; the devtools are an external tool (comet) built from git | tiny-skia tracks it, but scrolling repaints nearly all | none |
 | gpui | a profiler, an overlay and an inspector ship in the core | whole window | no draw-call or GPU time counters without patching |
@@ -361,7 +361,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | headless screenshots, tree dump, control by key or index, JSON-RPC and MCP | yes |
 | record and replay of messages, random input, UI explorer, mock services, parallel end-to-end scenarios | yes |
 | screen comparison: reference screenshots, tree diff, frame colors, animation tapes, data_storer | yes |
-| checks of a screen for use: text cut off, over other text or shortened with no tooltip, controls out of reach, covered or without a size, popups larger than the window, boxes that cannot scroll, long lists built whole, contrast of the text as drawn, size of touch targets, work hidden under a sheet, pictures decoded far larger than drawn (`Harness::design_lints`, `--lint`, `lints` in the protocol; `Explore::design` looks after every step of the explorer) | yes |
+| checks of a screen for use: text cut off, over other text or shortened with no tooltip, controls out of reach, covered or without a size, popups larger than the window, boxes that cannot scroll, long lists built whole, contrast of the text as drawn, size of touch targets, work hidden under a sheet, pictures decoded far larger than drawn (`Harness::design_lints`, `--lint`, `lints` in the protocol, outlines in the window with F12; `Explore::design` looks after every step of the explorer) | yes |
 | a frame saved as a file (display list and pictures) and drawn again without its application: compared between the renderers whole, in parts and moved, cut down to the commands a fault needs, timed (`just replay`; the idea is GTK's `gtk4-rendernode-tool` and `testsuite/gsk/compare-render.c`) | yes |
 | films from a script: variants side by side, captions, MP4 (`--film`) | yes |
 
@@ -1097,7 +1097,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 
 **What exists**
 - Debug overlay (F12, `WindowOptions::debug_overlay`, `ZELAZO_DEBUG_OVERLAY=1`): outlines of repainted regions, paint/present time, per-stage times (view, layout, scene, raster), nodes changed/placed, commands kept, renderer counters; drawn as a separate display list by its own renderer (`crates/zelazo-shell/src/session.rs`, `crates/zelazo-shell/src/overlay.rs`).
-- `WindowStats` via protocol method `window` and `stats.window` (`crates/zelazo-test/src/window_stats.rs`): presented frames, uploaded bytes/regions, last/slowest paint us, present us, frame interval, backend, render thread, instances, glyphs, draw calls, atlas glyphs, textures, missing media, `stages {view_us, layout_us, scene_us, raster_us}`.
+- `WindowStats` via protocol method `window` and `stats.window` (`crates/zelazo-test/src/window_stats.rs`): presented frames, uploaded bytes/regions, last/slowest paint us, present us, frame interval, backend, render thread, instances, glyphs, draw calls, atlas glyphs, textures, missing media, `stages {update_us, view_us, layout_us, scene_us, fonts_us, raster_us}`.
 - `stats.json` per frame: nodes, commands, damage kind/regions/area %, `kept {changed_nodes, solved_nodes, placed_nodes, kept_commands}` (`crates/zelazo-test/src/render.rs`).
 - `SceneFrameStats` (`crates/zelazo-gpu/src/stats.rs`): drawn/skipped commands, instances, glyphs, instance bytes, draw calls, glyphs rasterized, atlas resets, textures, uploads.
 - Startup report: system, environment variables in effect (`crates/zelazo-shell/src/startup.rs`), every backend tried with the error, context/program timings.

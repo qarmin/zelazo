@@ -21,7 +21,7 @@ pub use schema::{
     LintDto, LintsParams, LintsResult, LogEntryDto, LogParams, Method, ModifiersDto, PROTOCOL_FORMAT, PosesParams,
     ReferenceDiffDto, RegionDto, ReplayParams, ReplayResult, SampleParams, SampleResult, ScreenDto, ScreenShotDto,
     ScreensParams, ScreensResult, ScreenshotParams, ScreenshotResult, ScreenshotSource, SelectorDto, SetParams,
-    ThemeDto, TreeParams, ValueDto, WINDOW_METHOD,
+    SlowFramesParams, SlowFramesResult, ThemeDto, TreeParams, ValueDto, WINDOW_METHOD,
 };
 pub use server::{Server, WindowFrame};
 pub use transport::{serve_lines, serve_mcp, serve_socket};

@@ -152,6 +152,16 @@ fn run<A: App>(
         report.shrunk = Some(zelazo_test::shrink(again, &plan, &report.actions(), &error)?);
     }
     let mut summary = report.summary();
+    let slow = harness.take_slow_frames();
+    if let Some(slowest) = slow.slowest.first() {
+        let _ = write!(
+            summary,
+            "\n{} of {} frames took longer than {:.1} ms without painting; the slowest: {slowest}",
+            slow.over_budget,
+            slow.frames,
+            slow.budget_us as f64 / 1000.0
+        );
+    }
     if let Some(dir) = &request.report {
         report.write(Path::new(dir))?;
         let _ = write!(summary, "\nreport written to {}", dir.display());

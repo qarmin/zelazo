@@ -32,6 +32,7 @@ impl StageCost {
 pub struct Profile {
     /// Steps that changed the screen; a step that left it as it was renders no frame and is not counted.
     pub frames: usize,
+    pub update: StageCost,
     pub view: StageCost,
     pub layout: StageCost,
     pub scene: StageCost,
@@ -50,6 +51,7 @@ impl fmt::Display for Profile {
         )?;
         writeln!(out, "stage    median      p95      max   (microseconds)")?;
         for (name, cost) in [
+            ("update", self.update),
             ("view", self.view),
             ("layout", self.layout),
             ("scene", self.scene),
@@ -85,6 +87,7 @@ impl<A: App> Harness<A> {
         let of = |pick: fn(&Stages) -> u64| StageCost::of(samples.iter().map(pick).collect());
         Ok(Profile {
             frames: samples.len(),
+            update: of(|stages| stages.update_us),
             view: of(|stages| stages.view_us),
             layout: of(|stages| stages.layout_us),
             scene: of(|stages| stages.scene_us),

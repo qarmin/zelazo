@@ -1,6 +1,7 @@
 //! Control requests: each is answered in the window it is about, once no frame of that window is with its render thread.
 
 use serde_json::Value;
+use web_time::Instant;
 use zelazo_app::App;
 use zelazo_ir::WindowId;
 use zelazo_protocol::{answer_requests, parse_line, requests};
@@ -65,6 +66,9 @@ impl<A: App> Handler<A> {
         let held = self.session.release_timer_holds();
         let of_window = capture::asked(request);
         if of_window {
+            if capture::with_overlay(request) {
+                self.find_faults(Instant::now());
+            }
             let overlay = self.session.overlay_list(Some(&[])).unwrap_or_default();
             let drawn = self.capture(overlay);
             self.session.set_window_frame(Some(drawn));

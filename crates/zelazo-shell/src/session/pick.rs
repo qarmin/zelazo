@@ -7,7 +7,7 @@ use zelazo_ir::NodeKey;
 use zelazo_scene::DisplayList;
 
 use super::Session;
-use crate::overlay::outline;
+use crate::overlay::{outline, picked};
 
 #[derive(Default)]
 pub(crate) struct Pick {
@@ -89,13 +89,12 @@ impl<A: App> Session<A> {
         let harness = self.harness();
         let role = harness.runtime().node().find(&key).map(|node| node.role);
         let label = format!("{key}  {}", role.map_or("", zelazo_ir::Role::as_str));
-        let list = outline(
-            rect,
-            label,
+        let commands = outline(
+            picked(rect, label),
             self.layout_size(),
             &self.overlay_type()?,
             &harness.text_engine(),
         );
-        Some(list.scaled(harness.scale_factor()))
+        Some(DisplayList::from_iter(commands).scaled(harness.scale_factor()))
     }
 }
