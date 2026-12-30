@@ -5429,6 +5429,7 @@ dependencies = [
  "zelazo-raster-cpu",
  "zelazo-scene",
  "zelazo-test",
+ "zelazo-widgets",
 ]
 
 [[package]]
