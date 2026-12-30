@@ -198,8 +198,8 @@ pub struct ViewCx {
     carried: Option<crate::Carried>,
     /// Set once a view asks what is dragged: only then does a step of the drag build it again.
     carried_read: Arc<AtomicBool>,
-    /// The nodes a view asks where the pointer is over: only a move over one of them builds the view again.
-    pointer_read: Arc<Mutex<BTreeSet<NodeKey>>>,
+    /// Only a move of the pointer over one of the nodes in it, of which a view asked where, builds the view again.
+    pointer_read: Arc<Mutex<pointer::PointerRead>>,
     /// The nodes whose scroll offset the build asked: only their scrolling builds the view again. Hashed: every text
     /// field asks for its own in every build, and a page has a thousand of them.
     scroll_read: Arc<Mutex<FxHashSet<NodeKey>>>,
@@ -337,7 +337,7 @@ impl ViewCx {
                 || self.typed_in != ui.typed_in
                 || self.composition != ui.composition);
         let pan = self.pan_read.load(Ordering::Relaxed) && self.keyboard_pan.to_bits() != ui.keyboard_pan.to_bits();
-        let pointer = self.reads_pointer() && self.pointer != ui.pointer;
+        let pointer = self.pointer_read_is_stale(ui);
         let pressed = self.pressed_read.load(Ordering::Relaxed) && self.pressed != ui.pressed;
         let carried = self.carried_read.load(Ordering::Relaxed) && self.carried != ui.carried;
         carried

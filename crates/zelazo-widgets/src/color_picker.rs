@@ -291,9 +291,8 @@ pub fn color_picker<Msg: 'static>(
     let palette_key = NodeKey::joined(key, "-palette");
     // The swatches do not hear the pointer, the palette does: the one under it is outlined.
     let pointed = (!state.disabled)
-        .then(|| cx.pointer_over(palette_key.as_str()))
-        .flatten()
-        .and_then(|(x, y)| swatch_at(x, y, step));
+        .then(|| cx.pointed_part(palette_key.as_str(), move |x, y| swatch_at(x, y, step)))
+        .flatten();
     let swatches = PALETTE.iter().enumerate().map(|(index, swatch)| {
         let outline = if pointed == Some(index) {
             color::ON_SURFACE

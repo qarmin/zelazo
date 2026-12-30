@@ -258,8 +258,10 @@ impl<'a> TreeView<'a> {
         if self.disabled {
             return None;
         }
-        let (_, y) = self.cx.pointer_over(&self.key)?;
-        let row = row_at(y, scroll_y, self.rows.len(), self.row_height)?;
+        let (count, height) = (self.rows.len(), self.row_height);
+        let row = self
+            .cx
+            .pointed_part(&self.key, move |_, y| row_at(y, scroll_y, count, height))?;
         let shown = if self.cx.is_pressed(&self.key) {
             Shown::Pressed
         } else {

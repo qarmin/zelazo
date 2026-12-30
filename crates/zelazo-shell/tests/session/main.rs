@@ -7,6 +7,7 @@ mod hints;
 mod moves;
 mod pick;
 mod pinch;
+mod rows;
 mod spring;
 mod touch;
 mod windows;

@@ -209,7 +209,7 @@ impl HarnessCore {
         Ok(layout.get(key).map(|placed| drawn_centre(layout, placed)))
     }
 
-    fn local(&mut self, key: &NodeKey, point: Point) -> Result<(f32, f32), HarnessError> {
+    pub(crate) fn local(&mut self, key: &NodeKey, point: Point) -> Result<(f32, f32), HarnessError> {
         self.local_and_size(key, point).map(|(x, y, _)| (x, y))
     }
 

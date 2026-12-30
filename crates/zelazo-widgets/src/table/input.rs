@@ -136,8 +136,10 @@ impl Table<'_> {
         if self.disabled || self.cells.is_some() || self.held_band().is_some() {
             return None;
         }
-        let (_, y) = self.cx.pointer_over(&self.key)?;
-        let row = self.rows.at(y - BORDER_WIDTH, scroll_y, self.count)?;
+        let (rows, count) = (self.rows, self.count);
+        let row = self
+            .cx
+            .pointed_part(&self.key, move |_, y| rows.at(y - BORDER_WIDTH, scroll_y, count))?;
         let shown = if self.cx.is_pressed(&self.key) {
             Shown::Pressed
         } else {

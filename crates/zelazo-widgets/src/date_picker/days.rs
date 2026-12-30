@@ -342,8 +342,10 @@ impl DatePicker<'_> {
         if self.disabled {
             return None;
         }
-        let (x, y) = self.cx.pointer_over(days_key)?;
-        let place = month.place_at(self.along()(x), y, self.day_cell())?;
+        let (along, cell) = (self.along(), self.day_cell());
+        let place = self
+            .cx
+            .pointed_part(days_key, move |x, y| month.place_at(along(x), y, cell))?;
         let shown = if self.cx.is_pressed(days_key) {
             Shown::Pressed
         } else {

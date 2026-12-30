@@ -35,6 +35,14 @@ impl HarnessCore {
                 self.dirty.add(Reason::Pointer);
             }
         }
+        if let Some(key) = self.runtime.ui().hover.clone()
+            && self.runtime.view_reads_pointer_over(&key)
+        {
+            self.runtime.ui_mut().pointer = self.local(&key, point).ok();
+            if self.runtime.sync_view() {
+                self.dirty.add(Reason::Pointer);
+            }
+        }
         // Where nothing is hovered (a list of plain texts, a scroll bar) the pointer still comes into what scrolls.
         if scroll_bars_follow_pointer(self.runtime.theme()) {
             let under = self.under_pointer(self.runtime.ui().hover.clone());

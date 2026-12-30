@@ -33,9 +33,7 @@ impl<A: App> Session<A> {
     pub(super) fn hover_at(&mut self, x: f32, y: f32) {
         // Most moves stay over the same node; only a change of the hovered node is worth a frame.
         let over = self.harness_mut().hovered_at(x, y).ok().flatten();
-        let runtime = self.harness().runtime();
-        let reads_pointer = over.as_ref().is_some_and(|key| runtime.view_reads_pointer_over(key));
-        let result = if over.as_ref() == self.harness().runtime().ui().hover.as_ref() && !reads_pointer {
+        let result = if over.as_ref() == self.harness().runtime().ui().hover.as_ref() {
             self.harness_mut().pointer_moved_within(x, y)
         } else {
             self.harness_mut().hover((x, y))

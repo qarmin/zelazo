@@ -298,14 +298,17 @@ fn reveal(cx: &ViewCx, list: &str, at: Option<usize>, rows: &[OptionRow]) -> f64
 
 /// The row under the pointer and whether a press is down on the list: the rows do not hear the pointer, the list does.
 fn touched_row(cx: &ViewCx, list: &str, scrolled: f32) -> Option<(usize, Shown)> {
-    let (_, y) = cx.pointer_over(list)?;
-    let row = (y + scrolled - LIST_PADDING) / row_height(cx);
+    let height = row_height(cx);
+    let row = cx.pointed_part(list, move |_, y| {
+        let row = (y + scrolled - LIST_PADDING) / height;
+        (row >= 0.0).then_some(row as usize)
+    })?;
     let shown = if cx.is_pressed(list) {
         Shown::Pressed
     } else {
         Shown::Hovered
     };
-    (row >= 0.0).then_some((row as usize, shown))
+    Some((row, shown))
 }
 
 #[cfg(test)]

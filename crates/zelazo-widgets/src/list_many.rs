@@ -288,9 +288,11 @@ impl<'a> Many<'a> {
     ) -> Self {
         let ScrollOffset { x, y: drawn_at } = cx.scroll(key);
         let touched = (state.band(cx, key).is_none())
-            .then(|| cx.pointer_over(key))
+            .then(|| {
+                let places = places.clone();
+                cx.pointed_part(key, move |x, y| places.at(x, y, drawn_at))
+            })
             .flatten()
-            .and_then(|(x, y)| places.at(x, y, drawn_at))
             .map(|index| {
                 let pressed = cx.is_pressed(key);
                 (index, if pressed { Shown::Pressed } else { Shown::Hovered })
