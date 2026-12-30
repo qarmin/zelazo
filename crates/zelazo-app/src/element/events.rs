@@ -257,7 +257,7 @@ impl<Msg> Element<Msg> {
     /// Takes over keyboard input: every key pressed while this node has focus becomes `map(key, modifiers)`, or nothing.
     /// The keys the focused node leaves go to the nearest node around it that wants them, except Enter, Space and Tab
     /// without Ctrl or Alt, and what a focused text field edits with (letters, Backspace, Delete, Left and Right, Ctrl+Z, ...): so a page
-    /// can have plain letters as its shortcuts.
+    /// can have plain letters as its shortcuts. Tab stops at a container that hears only keys when nothing in it is a Tab stop.
     #[must_use]
     pub fn on_key(self, map: impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
