@@ -113,10 +113,13 @@ impl CodeEditor<'_> {
             chars: columns,
             columns: offsets,
         };
-        let mut children = self.match_boxes(line, shown);
+        let matched = self.matched_parts(line);
+        let mut children = self.match_boxes(line, shown, &matched);
         let selected = self.selected_parts(line);
         children.extend(self.selection_boxes(line, shown, &selected));
-        let colored = self.colored(line, text, offsets, &selected);
+        let on_boxes = matched.into_iter().map(|(_, chars)| chars);
+        let on_boxes = on_boxes.chain(selected.iter().map(|part| part.chars.clone()));
+        let colored = self.colored(line, text, offsets, on_boxes.collect());
         for (row, text, left, width) in texts.into_iter().filter(|text| !text.1.is_empty()) {
             let key = match row {
                 0 => format!("{}-line-{line}", self.key),
@@ -216,25 +219,21 @@ impl CodeEditor<'_> {
     }
 
     /// A faint box behind each match that has a part on this line; the selection is drawn over the one it is on.
-    fn match_boxes<Msg: Clone + 'static>(&self, line: usize, shown: Shown<'_>) -> Vec<Element<Msg>> {
-        if self.matches.is_empty() {
-            return Vec::new();
-        }
-        let Range { start, end } = self.editor.buffer().line_range(line);
-        let first = self.matches.partition_point(|range| range.end <= start);
-        let here = self.matches.iter().enumerate().skip(first);
-        here.take_while(|(_, range)| range.start < end)
-            .flat_map(|(index, range)| {
-                let part = range.start.max(start) - start..range.end.min(end) - start;
-                let part = self.moved_by_composing(line, part);
-                let parts = self.covered(shown, (part.start, part.end)).into_iter().enumerate();
-                parts.map(move |(part, (row, left, right))| {
-                    Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
-                        .layout(self.behind(shown, row, (left, right)))
-                        .style(faint(color::WARNING))
-                })
+    fn match_boxes<Msg: Clone + 'static>(
+        &self,
+        line: usize,
+        shown: Shown<'_>,
+        matched: &[(usize, Range<usize>)],
+    ) -> Vec<Element<Msg>> {
+        let boxes = matched.iter().flat_map(|(index, part)| {
+            let parts = self.covered(shown, (part.start, part.end)).into_iter().enumerate();
+            parts.map(move |(part, (row, left, right))| {
+                Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
+                    .layout(self.behind(shown, row, (left, right)))
+                    .style(faint(color::WARNING))
             })
-            .collect()
+        });
+        boxes.collect()
     }
 
     /// One filled box per selection part on this line; a selected line break is drawn as one extra column.

@@ -1,4 +1,4 @@
-//! The colors a syntax gives stay readable in the selection.
+//! The colors a syntax gives stay readable in the selection and on what was found.
 
 use std::ops::Range;
 
@@ -18,13 +18,16 @@ const WORDS: [(&str, &str); 6] = [
     ("// why", color::ON_SURFACE_MUTED),
 ];
 
-struct Code(Editor);
+struct Code {
+    editor: Editor,
+    finds: bool,
+}
 
 impl App for Code {
     type Msg = EditorInput;
 
     fn update(&mut self, input: EditorInput) -> Task<EditorInput> {
-        apply_input(&mut self.0, input);
+        apply_input(&mut self.editor, input);
         Task::none()
     }
 
@@ -38,22 +41,33 @@ impl App for Code {
                 })
                 .collect()
         };
-        code_editor(cx, "ed", "Code", &self.0)
+        code_editor(cx, "ed", "Code", &self.editor)
             .height(180.0)
             .colors(colors)
+            .matches(if self.finds { [0..12, 12..34].into() } else { [].into() })
             .build(|input| input)
     }
 }
 
-fn harness() -> Harness<Code> {
+fn harness(finds: bool) -> Harness<Code> {
     let text = "\tlet a = Some text 12 wrong // why\nlet b";
-    Harness::new(Code(Editor::new(text))).size(500, 200)
+    Harness::new(Code {
+        editor: Editor::new(text),
+        finds,
+    })
+    .size(500, 200)
 }
 
 #[test]
 fn every_color_is_readable_in_the_selection_of_every_theme() {
     for theme in [Builtin::Dark, Builtin::Light, Builtin::Neon, Builtin::HighContrast] {
-        let mut h = harness().theme(Theme::builtin(theme));
+        let mut found = harness(true).theme(Theme::builtin(theme));
+        assert_eq!(
+            found.design_lints(&DesignRules::desktop()).unwrap(),
+            [],
+            "{theme:?}, found"
+        );
+        let mut h = harness(false).theme(Theme::builtin(theme));
         h.focus("ed").unwrap();
         h.press_key(Key::Char('a'), Modifiers::CTRL).unwrap();
         assert_eq!(h.design_lints(&DesignRules::desktop()).unwrap(), [], "{theme:?}");
@@ -63,7 +77,7 @@ fn every_color_is_readable_in_the_selection_of_every_theme() {
 
 #[test]
 fn only_the_selected_letters_of_a_colored_word_take_the_other_color() {
-    let mut h = harness();
+    let mut h = harness(false);
     h.focus("ed").unwrap();
     for _ in 0..3 {
         h.press_key(Key::Right, Modifiers::NONE).unwrap();

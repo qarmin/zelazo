@@ -10,7 +10,6 @@ use super::{
     CodeEditor,
     columns::{Columns, expand_tabs},
     long::LONG_LINE,
-    selected::SelectedPart,
 };
 use crate::style::selected_variant;
 
@@ -32,12 +31,13 @@ impl Colored {
 }
 
 impl CodeEditor<'_> {
+    /// `on_boxes` are the chars that lie on the box of the selection or of a match, in any order.
     pub(super) fn colored(
         &self,
         line: usize,
         text: &str,
         offsets: Option<&Columns>,
-        selected: &[SelectedPart],
+        on_boxes: Vec<Range<usize>>,
     ) -> Colored {
         let Some(colors) = &self.colors else {
             return Colored::default();
@@ -71,13 +71,12 @@ impl CodeEditor<'_> {
             }
         };
         let mut columns = shown_columns(text, tabs, &parts);
-        if !selected.is_empty() {
-            let selected = selected
-                .iter()
-                .map(|part| tabs.shown(part.chars.start)..tabs.shown(part.chars.end));
-            columns = parted(columns, &selected.collect::<Vec<_>>(), |color| {
-                selected_variant(self.cx, color)
-            });
+        if !on_boxes.is_empty() {
+            let on_boxes = joined(on_boxes).into_iter();
+            let on_boxes: Vec<_> = on_boxes
+                .map(|chars| tabs.shown(chars.start)..tabs.shown(chars.end))
+                .collect();
+            columns = parted(columns, &on_boxes, |color| selected_variant(self.cx, color));
         }
         let pieces = pieces.into_iter();
         Colored(
@@ -104,7 +103,21 @@ fn shown_columns(text: &str, tabs: &Tabs, parts: &[(Range<usize>, Token)]) -> Ve
     columns
 }
 
-/// `columns` with the parts of them in one of `selected`, which are in order, in the color `variant` gives.
+/// The same chars as ranges in order that do not overlap.
+fn joined(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    ranges.sort_unstable_by_key(|range| range.start);
+    ranges.dedup_by(|next, last| {
+        let joins = next.start <= last.end;
+        if joins {
+            last.end = last.end.max(next.end);
+        }
+        joins
+    });
+    ranges
+}
+
+/// `columns` with the parts of them in one of `selected`, which are in order and do not overlap, in the color `variant`
+/// gives.
 fn parted(
     columns: Vec<(Range<usize>, Token)>,
     selected: &[Range<usize>],
@@ -189,6 +202,12 @@ mod tests {
             [(2..3, true), (3..4, false), (4..6, true), (8..9, true), (9..10, false)]
         );
         assert_eq!(split(&[0..20, 20..21]), [(2..6, true), (8..10, true)]);
+    }
+
+    #[test]
+    fn a_match_inside_the_selection_is_one_range_with_it() {
+        assert_eq!(joined(vec![9..20, 0..5, 3..4, 5..6]), [0..6, 9..20]);
+        assert!(joined(Vec::new()).is_empty());
     }
 
     #[test]

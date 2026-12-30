@@ -27,6 +27,22 @@ pub(super) struct SelectedPart {
 }
 
 impl CodeEditor<'_> {
+    /// The parts of the matches on a line, each with the place of its match among all.
+    pub(super) fn matched_parts(&self, line: usize) -> Vec<(usize, Range<usize>)> {
+        if self.matches.is_empty() {
+            return Vec::new();
+        }
+        let Range { start, end } = self.editor.buffer().line_range(line);
+        let first = self.matches.partition_point(|range| range.end <= start);
+        let here = self.matches.iter().enumerate().skip(first);
+        here.take_while(|(_, range)| range.start < end)
+            .map(|(index, range)| {
+                let part = range.start.max(start) - start..range.end.min(end) - start;
+                (index, self.moved_by_composing(line, part))
+            })
+            .collect()
+    }
+
     pub(super) fn selected_parts(&self, line: usize) -> Vec<SelectedPart> {
         let mut ranged = self.editor.selections().iter().filter(|s| !s.is_caret()).peekable();
         if ranged.peek().is_none() {

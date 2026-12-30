@@ -200,7 +200,7 @@ impl<'a> CodeEditor<'a> {
     }
 
     /// Colors parts of the text, for a syntax: `colors` gets the number and the text of each line that is built and
-    /// answers with byte ranges of it, in order, and the color of each. The text between keeps its color. In the selection a color is the `-selected`
+    /// answers with byte ranges of it, in order, and the color of each. The text between keeps its color. In the selection and on a match a color is the `-selected`
     /// one of the theme, if it has that. It runs for
     /// the lines in view on every build of the view, so a lexer that must see the text from its start keeps what it
     /// found by `Editor::revision`. A line of over 200,000 characters is not asked about.
