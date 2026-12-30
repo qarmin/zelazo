@@ -2,12 +2,13 @@
 
 use std::{mem, ops::Range, sync::Arc};
 
-use zelazo_app::{Element, EventData, Handler, Key, Modifiers, ScrollOffset, ViewCx};
+use zelazo_app::{DragMove, DragOver, Element, EventData, Handler, Key, Modifiers, ScrollOffset, ViewCx};
 use zelazo_behavior::{GridSelection, MultiSelection, SelectStep};
-use zelazo_ir::{BORDER_WIDTH, EventKind, Extent, Role, Shown, tokens::color};
+use zelazo_ir::{BORDER_WIDTH, EventKind, Extent, NodeKey, Role, Shown, tokens::color};
 
 use crate::{
     held_band::{BandHold, BandStep, held},
+    list_carry::{Carried, CarryMove, CarryState, CarryStep, RowsMoved, within_reach},
     row_heights::RowHeights,
     select_steps::{pressed_step, reached_step, select_key},
     selection_band::Band,
@@ -29,6 +30,9 @@ pub enum ListInput {
     /// A menu of a list with [`crate::VirtualList::hears_menu`]. On an item that is not selected it selects that item
     /// first.
     Menu(ListMenu),
+    /// Rows of a list with [`crate::VirtualList::reorderable`] on their way, or something over a list with
+    /// [`crate::VirtualList::takes_dropped`].
+    Carry(CarryMove),
 }
 
 /// Where a menu of a list was asked for.
@@ -42,18 +46,43 @@ pub struct ListMenu {
 }
 
 /// What a list with many selected items listens to besides presses and keys.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Hears {
     pub rubber_band: bool,
     pub menu: bool,
+    pub carries: Carries,
+    pub takes: Option<Takes>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a drag of the items does.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Carries {
+    #[default]
+    Nothing,
+    /// Takes them to other places of the window.
+    Out,
+    /// And to another place among the items.
+    Within,
+}
+
+/// Whether a list takes what is carried from the node of this key.
+pub(crate) type Takes = Arc<dyn Fn(&NodeKey) -> bool + Send + Sync>;
+
+type OnInput<Msg> = Arc<dyn Fn(ListInput) -> Msg + Send + Sync>;
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum ListOutcome {
     Changed,
     Activated(usize),
     /// Show the menu of what is selected.
     Menu(ListMenu),
+    /// Do the same to the items ([`RowsMoved::apply`]); the selection has gone along already.
+    Moved(RowsMoved),
+    /// What the node `from` stands for was let go before the row `before`, or after the last one.
+    Dropped {
+        from: NodeKey,
+        before: usize,
+    },
 }
 
 /// Where a rubber band was dragged to, over which list.
@@ -70,6 +99,7 @@ pub struct ListState {
     pub chosen: MultiSelection,
     pub reveal: u64,
     band: BandHold,
+    carry: CarryState,
 }
 
 impl ListState {
@@ -98,8 +128,32 @@ impl ListState {
                 }
                 return ListOutcome::Menu(menu);
             }
+            ListInput::Carry(CarryMove(step)) => return self.carry(step),
         }
         ListOutcome::Changed
+    }
+
+    fn carry(&mut self, step: CarryStep) -> ListOutcome {
+        match self.carry.apply(step, &self.chosen) {
+            Carried::Nothing => ListOutcome::Changed,
+            Carried::Select(step) => self.apply(ListInput::Choose(step)),
+            Carried::Rows(moved) => {
+                self.items_moved(|row| Some(moved.place(row)));
+                ListOutcome::Moved(moved)
+            }
+            Carried::Dropped { from, before } => ListOutcome::Dropped { from, before },
+        }
+    }
+
+    /// The items being dragged, in order: what a `drag_picture` tells of and a place of the window is given, also while it
+    /// hears of the drop.
+    pub fn carried(&self) -> Vec<Range<usize>> {
+        self.carry.rows(&self.chosen)
+    }
+
+    /// The place between the rows where what is dragged would land.
+    pub(crate) fn gap(&self, cx: &ViewCx) -> Option<usize> {
+        self.carry.gap().filter(|_| cx.carried().is_some())
     }
 
     pub(crate) fn band(&self, cx: &ViewCx, key: &str) -> Option<&Band> {
@@ -142,6 +196,22 @@ impl ItemPlaces {
             }
             Self::Heights(heights) => heights.at(in_content),
             Self::Cells(cells) => cells.in_content(x, in_content),
+        }
+    }
+
+    /// The place between two rows nearest to `y` of a list scrolled to `scroll_y`; none in a grid.
+    fn gap(&self, y: f32, scroll_y: f64) -> Option<usize> {
+        let in_content = f64::from(y - BORDER_WIDTH) + scroll_y;
+        match self {
+            Self::Rows { count, height } => {
+                Some(((in_content / f64::from(*height)).round().max(0.0) as usize).min(*count))
+            }
+            Self::Heights(heights) => Some(match heights.at(in_content) {
+                Some(row) => row + usize::from(in_content >= f64::midpoint(heights.top(row), heights.top(row + 1))),
+                None if in_content < 0.0 => 0,
+                None => heights.count(),
+            }),
+            Self::Cells(_) => None,
         }
     }
 
@@ -193,7 +263,11 @@ pub(crate) struct Many<'a> {
     page: usize,
     focused: bool,
     touched: Option<(usize, Shown)>,
+    carried: Vec<Range<usize>>,
 }
+
+/// Of the rows on their way, in percent.
+const CARRIED_OPACITY: u8 = 45;
 
 impl<'a> Many<'a> {
     /// `built_at` is the offset the list is built for, `page` how many whole rows it shows.
@@ -213,7 +287,9 @@ impl<'a> Many<'a> {
                 let pressed = cx.is_pressed(key);
                 (index, if pressed { Shown::Pressed } else { Shown::Hovered })
             });
+        let carried = cx.carried().map_or_else(Vec::new, |_| state.carried());
         Self {
+            carried,
             focused: cx.focused().is_some_and(|focused| focused.key == key),
             state,
             places,
@@ -239,6 +315,9 @@ impl<'a> Many<'a> {
             if let Some((_, shown)) = shown {
                 node.style = mem::take(&mut node.style).shown_as(shown);
             }
+            if self.carried.iter().any(|rows| rows.contains(&index)) {
+                node.style.effects.opacity = Some(CARRIED_OPACITY);
+            }
             node
         })
     }
@@ -246,10 +325,10 @@ impl<'a> Many<'a> {
     pub(crate) fn list<Msg: 'static>(
         self,
         list: Element<Msg>,
-        hears: Hears,
+        hears: &Hears,
         on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        let on_input: Arc<dyn Fn(ListInput) -> Msg + Send + Sync> = Arc::new(on_input);
+        let on_input: OnInput<Msg> = Arc::new(on_input);
         let list = list
             .map_node(|mut node| {
                 node.style = list_frame();
@@ -258,11 +337,8 @@ impl<'a> Many<'a> {
                 }
                 node
             })
-            .on_event(
-                self.pressed(hears.rubber_band, Arc::clone(&on_input)),
-                EventKind::PointerDown,
-            )
-            .on_key(self.keys(Arc::clone(&on_input)));
+            .on_event(self.pressed(hears, Arc::clone(&on_input)), EventKind::PointerDown)
+            .on_key(self.keys(hears.carries == Carries::Within, Arc::clone(&on_input)));
         let list = if hears.menu {
             let (places, scroll_y, on_input) = (self.places.clone(), self.scroll.y, Arc::clone(&on_input));
             list.on_context_menu(move |press| {
@@ -275,6 +351,13 @@ impl<'a> Many<'a> {
         } else {
             list
         };
+        let list = match &hears.takes {
+            Some(takes) => self.taking(list, Arc::clone(takes), Arc::clone(&on_input)),
+            None => list,
+        };
+        if hears.carries != Carries::Nothing {
+            return self.carrying(list, hears.carries, on_input);
+        }
         if !hears.rubber_band {
             return list;
         }
@@ -294,11 +377,56 @@ impl<'a> Many<'a> {
             .drag_yields_to_scroll()
     }
 
-    fn pressed<Msg: 'static>(
-        &self,
-        rubber_band: bool,
-        on_input: Arc<dyn Fn(ListInput) -> Msg + Send + Sync>,
-    ) -> Handler<Msg> {
+    fn taking<Msg: 'static>(&self, list: Element<Msg>, takes: Takes, on_input: OnInput<Msg>) -> Element<Msg> {
+        let (places, scroll_y) = (self.places.clone(), self.scroll.y);
+        list.on_drag_over(move |drag| {
+            let step = match drag {
+                DragOver::Over(offered) if takes(&offered.from) => CarryStep::Offer(places.gap(offered.y, scroll_y)?),
+                DragOver::Dropped(offered) if takes(&offered.from) => CarryStep::Dropped {
+                    from: offered.from.clone(),
+                    gap: places.gap(offered.y, scroll_y)?,
+                },
+                DragOver::Over(_) | DragOver::Dropped(_) => return None,
+                DragOver::Left => CarryStep::OfferLeft,
+            };
+            Some(on_input(ListInput::Carry(CarryMove(step))))
+        })
+    }
+
+    fn carrying<Msg: 'static>(self, list: Element<Msg>, carries: Carries, on_input: OnInput<Msg>) -> Element<Msg> {
+        let (places, scroll_y) = (self.places, self.scroll.y);
+        let told = |step| on_input(ListInput::Carry(CarryMove(step)));
+        let (let_go, dropped, given_up) = (told(CarryStep::LetGo), on_input.clone(), told(CarryStep::GiveUp));
+        let list = list
+            .on_pointer_up(let_go)
+            .on_drag(move |drag: DragMove| {
+                let from = (drag.x - drag.dx, drag.y - drag.dy);
+                let at = (drag.x, drag.y);
+                on_input(ListInput::Carry(CarryMove(CarryStep::Drag {
+                    at,
+                    from: drag.started.then(|| (from, places.at(from.0, from.1, scroll_y))),
+                    gap: (carries == Carries::Within && within_reach(at, (drag.width, drag.height)))
+                        .then(|| places.gap(drag.y, scroll_y))
+                        .flatten(),
+                    count: places.count(),
+                })))
+            })
+            .on_drop(move |_| dropped(ListInput::Carry(CarryMove(CarryStep::Drop))))
+            .on_drag_cancel(given_up)
+            .carries()
+            .drag_yields_to_scroll();
+        if carries == Carries::Within {
+            list.drag_scrolls_at_edges()
+        } else {
+            list
+        }
+    }
+
+    fn pressed<Msg: 'static>(&self, hears: &Hears, on_input: OnInput<Msg>) -> Handler<Msg> {
+        let rubber_band = hears.rubber_band && hears.carries == Carries::Nothing;
+        // A press on one of them may begin to carry them all, so the others are let go with the button.
+        let held =
+            (hears.carries != Carries::Nothing && self.state.chosen.len() > 1).then(|| self.state.chosen.clone());
         let (places, scroll_y) = (self.places.clone(), self.scroll.y);
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
@@ -307,6 +435,9 @@ impl<'a> Many<'a> {
             let changes_selection = press.modifiers.ctrl || press.modifiers.shift;
             let input = match places.at(press.x, press.y, scroll_y) {
                 Some(index) if press.clicks == 2 && !changes_selection => ListInput::Activate(index),
+                Some(index) if !changes_selection && held.as_ref().is_some_and(|held| held.contains(index)) => {
+                    ListInput::Carry(CarryMove(CarryStep::Hold(index)))
+                }
                 Some(index) => ListInput::Choose(pressed_step(index, press.modifiers)),
                 None if rubber_band && !changes_selection => ListInput::Choose(SelectStep::Nothing),
                 None => return None,
@@ -317,12 +448,16 @@ impl<'a> Many<'a> {
 
     fn keys<Msg: 'static>(
         &self,
-        on_input: Arc<dyn Fn(ListInput) -> Msg + Send + Sync>,
+        reorders: bool,
+        on_input: OnInput<Msg>,
     ) -> impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static {
         let (places, cursor, page) = (self.places.clone(), self.state.chosen.cursor(), self.page);
         move |key, modifiers| {
             let count = places.count();
-            let input = if key == Key::Enter {
+            let input = if reorders && modifiers == Modifiers::ALT && matches!(key, Key::Up | Key::Down) {
+                let down = key == Key::Down;
+                ListInput::Carry(CarryMove(CarryStep::Nudge { down, count }))
+            } else if key == Key::Enter {
                 ListInput::Activate(cursor.filter(|&at| at < count)?)
             } else if let Some(step) = select_key(key, modifiers, cursor, count) {
                 ListInput::Choose(step)

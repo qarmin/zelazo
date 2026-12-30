@@ -1,6 +1,6 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, State, TextAlign, TextOverflow,
+    Align, CheckState, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, State, TextAlign, TextOverflow,
     tokens::{color, radius, typography},
 };
 
@@ -33,6 +33,7 @@ pub struct Button<'a> {
     align: TextAlign,
     ellipsis: bool,
     compact: bool,
+    toggled: Option<bool>,
 }
 
 pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) -> Button<'_> {
@@ -45,6 +46,7 @@ pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) ->
         align: TextAlign::Center,
         ellipsis: false,
         compact: false,
+        toggled: None,
     }
 }
 
@@ -109,6 +111,18 @@ impl Button<'_> {
         self
     }
 
+    /// A button that stays on until it is pressed again, such as shuffle in a player or bold in an editor: while `on` it
+    /// lies on the color of what is selected, and a screen reader is told of both. The label names what is on or off and
+    /// stays the same. A primary button would look as if it were on, so it becomes a secondary one.
+    #[must_use]
+    pub fn toggled(mut self, on: bool) -> Self {
+        self.toggled = Some(on);
+        if self.kind == ButtonKind::Primary {
+            self.kind = ButtonKind::Secondary;
+        }
+        self
+    }
+
     /// Where the label (and the icon before it) sits in the button: centered by default; `Start` or `End` make the
     /// label fill the button's width and take that edge, for a button that a panel stretches (a sidebar entry, a menu
     /// row).
@@ -144,6 +158,8 @@ impl Button<'_> {
 
     fn assemble_with<Msg>(self, icon: Option<Element<Msg>>, icon_only: bool) -> Element<Msg> {
         let style = match self.kind {
+            // Selected, the colors of the surface are those of a selected row.
+            _ if self.toggled == Some(true) => boxed(color::SURFACE, None, radius::SM),
             ButtonKind::Primary => filled(color::ACCENT, color::ON_ACCENT),
             ButtonKind::Danger => filled(color::DANGER, color::ON_DANGER),
             ButtonKind::Secondary => boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM),
@@ -211,6 +227,8 @@ impl Button<'_> {
             .named(self.label)
             .state(State {
                 disabled: self.disabled,
+                checked: self.toggled.map(CheckState::from),
+                selected: self.toggled == Some(true),
                 ..State::default()
             })
             .layout(layout)
@@ -272,6 +290,21 @@ mod tests {
         );
         assert!(node.listens.contains(EventKind::Press));
         assert_eq!(node.layout.min_size.height, Dimension::Px(cx.controls().height));
+    }
+
+    #[test]
+    fn a_toggled_button_says_so_and_lies_on_the_color_of_a_selection() {
+        let cx = ViewCx::default();
+        let node = |on| built(button(&cx, "bold", "Bold").toggled(on));
+        let (on, off) = (node(true), node(false));
+        assert_eq!(
+            (on.state.checked, off.state.checked),
+            (Some(CheckState::On), Some(CheckState::Off))
+        );
+        assert!(on.state.selected && !off.state.selected);
+        let fill = |node: &Node| node.style.fill.as_ref().map(|fill| fill.as_str().to_owned());
+        assert_eq!(fill(&on).as_deref(), Some(color::SURFACE));
+        assert_eq!(fill(&off).as_deref(), Some(color::SURFACE_VARIANT));
     }
 
     #[test]
