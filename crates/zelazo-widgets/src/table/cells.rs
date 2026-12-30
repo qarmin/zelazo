@@ -70,6 +70,12 @@ impl<'a> Table<'a> {
         cells.map(|place| place.index).collect()
     }
 
+    /// The cell with the field that is typed in: it is built also out of sight, or the field would lose the focus.
+    pub(super) fn edited(&self) -> Option<Cell> {
+        let edited = self.cells?.selection.edited()?;
+        (edited.row < self.count).then_some(edited)
+    }
+
     pub(super) fn selected_area(&self) -> CellArea {
         self.cells.map_or_else(CellArea::default, |cells| {
             cells.selection.area(self.count, &self.selectable())

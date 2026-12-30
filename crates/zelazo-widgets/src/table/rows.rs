@@ -65,13 +65,15 @@ impl Table<'_> {
         self.cx
             .report_visible(&self.key, visible_rows(self.count, row, viewport, scroll_y, 0));
         let block = RowBlock::new(visible.start, self.rows.row).within(self.count);
+        let built = visible.len();
+        let edited = (self.edited().map(|cell| cell.row)).filter(|row| !visible.contains(row));
         let mut rows: Vec<Element<Msg>> = visible
+            .chain(edited)
             .map(|index| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
                 self.row(&block, index, cells, shown, on_input)
             })
             .collect();
-        let built = rows.len();
         rows.extend(self.held_band().map(|band| {
             let laid = self.cx.viewport(key.as_str()).map_or(0.0, |body| body.width);
             let view = (laid.max(self.total_width()), self.rows_viewport());
@@ -139,7 +141,7 @@ impl Table<'_> {
             })
             .layout(LayoutStyle {
                 inset: Edges {
-                    top: Some(block.row_top(index)),
+                    top: Some(block.place(index as f64 * f64::from(self.rows.row))),
                     left: Some(0.0),
                     right: Some(0.0),
                     bottom: None,

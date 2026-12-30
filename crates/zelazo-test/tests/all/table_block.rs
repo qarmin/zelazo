@@ -352,3 +352,21 @@ fn a_field_is_no_wider_than_its_narrow_column() {
         assert_eq!(rect(&mut h, field).width, rect(&mut h, cell).width, "{field}");
     }
 }
+
+#[test]
+fn a_cell_scrolled_out_of_sight_is_still_typed_in() {
+    let mut h = harness(30);
+    h.click("sheet-cell-1-c1").unwrap();
+    h.key(Key::Char('n')).unwrap();
+    for (across, down) in [(0.0, 5000.0), (2000.0, 0.0)] {
+        h.scroll("sheet-body", across, down).unwrap();
+        h.key(Key::Char('o')).unwrap();
+        assert_eq!(focus(&h).as_deref(), Some("value"), "after {across}, {down}");
+    }
+    h.assert_clean();
+    h.key(Key::Enter).unwrap();
+    assert_eq!(h.app().values[1][1], "noo");
+    assert_eq!(h.app().cursor(), Some((2, 1)));
+    let (cursor, sheet) = (rect(&mut h, "sheet-cell-2-c1"), rect(&mut h, "sheet-body"));
+    assert!(sheet.intersect(cursor) == Some(cursor), "{cursor:?} in {sheet:?}");
+}

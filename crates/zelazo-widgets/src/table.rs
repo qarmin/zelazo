@@ -12,7 +12,7 @@ use zelazo_ir::{
 use zelazo_layout::SCROLL_BAR;
 
 use crate::{
-    cell_selection::CellArea,
+    cell_selection::{Cell, CellArea},
     direction::sides,
     selection_band::Band,
     style::list_frame,
@@ -303,10 +303,12 @@ impl<'a> Table<'a> {
         self.rows.under = height;
         self.area = self.selected_area();
         let (shown, sight, heard) = (self.shown(), self.sight(), Arc::clone(&on_input));
+        let edited = self.edited();
         let cells = move |this: &Self, row: usize, only: Option<usize>| {
+            let is_edited = |column: usize| edited == Some(Cell { row, column });
             let in_sight = |place: &&Place<'_>| match (only, sight) {
                 (Some(only), _) => place.index == only,
-                (None, Some(sight)) => place.is_in(sight),
+                (None, Some(sight)) => place.is_in(sight) || is_edited(place.index),
                 (None, None) => true,
             };
             let (still, moving): (Vec<_>, Vec<_>) = shown.iter().filter(in_sight).partition(|place| place.frozen);
