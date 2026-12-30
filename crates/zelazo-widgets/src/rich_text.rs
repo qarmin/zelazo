@@ -264,7 +264,7 @@ impl<'a, Msg: Clone> Laid<'a, Msg> {
 
     /// Where the parts stand; nothing before the text was laid out once.
     fn boxes(&self, cx: &ViewCx, key: &str, parts: &[Range<usize>]) -> Vec<(usize, [f32; 4])> {
-        let Some(width) = cx.size(key).map(|size| size.width) else {
+        let Some(width) = cx.wrap_width(key) else {
             return Vec::new();
         };
         let set = (typography::BODY, self.looks.as_slice());

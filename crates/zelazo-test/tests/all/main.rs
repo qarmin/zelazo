@@ -98,6 +98,7 @@ mod focus_fixup;
 mod focus_on_press;
 mod focus_on_show;
 mod fonts;
+mod fraction_width;
 mod frame_causes;
 mod gliding_rows;
 mod harness;

@@ -181,8 +181,8 @@ impl TextArea<'_> {
         });
         let wrap_width = self
             .cx
-            .viewport(self.key)
-            .map(|size| (size.width - look.padding.left - look.padding.right).max(1.0));
+            .wrap_width(self.key)
+            .map(|width| (width - look.padding.left - look.padding.right).max(1.0));
         let marks = match (&shown, wrap_width) {
             (Some(shown), Some(width)) => self.marks(shown, &look, (width, line_height)),
             _ => Vec::new(),

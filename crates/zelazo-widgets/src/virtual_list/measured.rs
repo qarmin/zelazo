@@ -56,7 +56,7 @@ impl VirtualList {
     ) -> Rows<Msg> {
         let mut made = Rows::new();
         let held = self.cx.held_rows(&self.key).cloned().unwrap_or_default();
-        let width = (self.cx.viewport(&self.key)).map(|size| (size.width - 2.0 * BORDER_WIDTH).max(0.0));
+        let width = (self.cx.wrap_width(&self.key)).map(|width| (width - 2.0 * BORDER_WIDTH).max(0.0));
         self.glides = held.measure() == width;
         let mut tops = held.tops_of(self.count, self.row_height, id);
         // The offset of a list that goes on with its end is left unread, or every new row would build the view again.

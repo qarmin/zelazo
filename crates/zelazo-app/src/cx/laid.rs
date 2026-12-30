@@ -19,6 +19,8 @@ pub struct LaidSizes {
     pub boxes: BTreeMap<NodeKey, Size<f32>>,
     /// How large the content of every scrolling node is: its box and what scrolls beyond it (`ViewCx::content`).
     pub contents: BTreeMap<NodeKey, Size<f32>>,
+    /// How wide the nodes of `boxes` are before their boxes are rounded to whole pixels (`ViewCx::wrap_width`).
+    pub wrap_widths: BTreeMap<NodeKey, f32>,
 }
 
 /// Which kinds of laid out sizes a view has read so far; a kind nobody reads need not be collected after a layout.
@@ -26,6 +28,7 @@ pub struct LaidSizes {
 pub struct LaidReads {
     pub boxes: bool,
     pub contents: bool,
+    pub wrap_widths: bool,
 }
 
 /// Boxes and contents are read apart: a virtual list follows its viewport and is not built again when what it
@@ -35,6 +38,7 @@ pub(super) struct Laid {
     sizes: Arc<LaidSizes>,
     boxes: Asked,
     contents: Asked,
+    wrap_widths: Asked,
 }
 
 /// Whose sizes of one kind the views asked for.
@@ -60,7 +64,7 @@ impl Asked {
     }
 
     /// The nodes asked for whose size is another in `new`; one the layout does not have changed nothing.
-    fn changed(&self, old: &BTreeMap<NodeKey, Size<f32>>, new: &BTreeMap<NodeKey, Size<f32>>) -> Vec<NodeKey> {
+    fn changed<T: PartialEq>(&self, old: &BTreeMap<NodeKey, T>, new: &BTreeMap<NodeKey, T>) -> Vec<NodeKey> {
         let nodes = self.nodes.lock().unwrap_or_else(PoisonError::into_inner);
         let is_new = |key: &&NodeKey| new.get(key).is_some_and(|size| old.get(key) != Some(size));
         nodes.iter().filter(is_new).cloned().collect()
@@ -86,12 +90,14 @@ impl Laid {
             sizes: Arc::clone(&self.sizes),
             boxes: anew(&self.boxes),
             contents: anew(&self.contents),
+            wrap_widths: anew(&self.wrap_widths),
         }
     }
 
     fn read_changed(&self, sizes: &LaidSizes) -> Vec<NodeKey> {
         let mut changed = self.boxes.changed(&self.sizes.boxes, &sizes.boxes);
         changed.extend(self.contents.changed(&self.sizes.contents, &sizes.contents));
+        changed.extend(self.wrap_widths.changed(&self.sizes.wrap_widths, &sizes.wrap_widths));
         changed
     }
 }
@@ -101,6 +107,7 @@ impl ViewCx {
         LaidReads {
             boxes: self.laid.boxes.is_ever(),
             contents: self.laid.contents.is_ever(),
+            wrap_widths: self.laid.wrap_widths.is_ever(),
         }
     }
 
@@ -119,7 +126,9 @@ impl ViewCx {
         changed.sort_unstable();
         changed.dedup();
         let last = std::mem::replace(&mut self.laid.sizes, Arc::new(sizes));
-        let known = |key: &NodeKey| last.boxes.contains_key(key) || last.contents.contains_key(key);
+        let known = |key: &NodeKey| {
+            last.boxes.contains_key(key) || last.contents.contains_key(key) || last.wrap_widths.contains_key(key)
+        };
         changed
             .into_iter()
             .map(|key| {
@@ -157,12 +166,28 @@ impl ViewCx {
         let key = self.key(key);
         self.laid.boxes.note(&key);
         let size = self.laid.sizes.boxes.get(&key).copied();
+        self.ask_to_measure(key);
+        size
+    }
+
+    /// How wide the node with this key was in the last layout before its box was rounded to whole pixels: the width
+    /// its texts wrap in, which `wrapped_carets` and `part_boxes` take to find the lines that are painted. The width of
+    /// `size` can be a fraction less and break a line earlier. Read like `size`, `None` when that is `None`.
+    pub fn wrap_width(&self, key: &str) -> Option<f32> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        let key = self.key(key);
+        self.laid.wrap_widths.note(&key);
+        let width = self.laid.sizes.wrap_widths.get(&key).copied();
+        self.ask_to_measure(key);
+        width
+    }
+
+    fn ask_to_measure(&self, key: NodeKey) {
         self.measured
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .asked
             .insert(key);
-        size
     }
 
     /// How large `element` would be in `room`, its margins included, before it is put anywhere: whether a row of
@@ -198,6 +223,7 @@ mod tests {
         LaidSizes {
             boxes: BTreeMap::from([(key.clone(), Size { width, height: 100.0 })]),
             contents: BTreeMap::from([(key, Size { width, height: content })]),
+            wrap_widths: BTreeMap::new(),
         }
     }
 

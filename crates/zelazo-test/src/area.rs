@@ -121,12 +121,13 @@ impl HarnessCore {
         let Some(typography) = self.typography_of_text(&text_key) else {
             return Ok(None);
         };
-        let Some(rect) = self.layout()?.get(&text_key).map(|placed| placed.rect) else {
+        let placed = self.layout()?.get(&text_key);
+        let Some((rect, width)) = placed.map(|placed| (placed.rect, placed.exact_width)) else {
             return Ok(None);
         };
         let (places, tops) = self.text.with(|engine| {
-            let places = engine.wrapped_carets(&value, &typography, rect.width, align, direction);
-            let tops = engine.line_tops(&value, &typography, (rect.width, align, direction));
+            let places = engine.wrapped_carets(&value, &typography, width, align, direction);
+            let tops = engine.line_tops(&value, &typography, (width, align, direction));
             (places, tops)
         });
         let places = places.iter().map(|place| (place.x, place.line)).collect();

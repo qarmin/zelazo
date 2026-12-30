@@ -45,7 +45,7 @@ pub(crate) struct Rendered {
 const VIEWPORT_ROUNDS: usize = 3;
 
 /// The laid out size of every node that scrolls and of every node the view measures, and how large the content of
-/// every scrolling node is: what `ViewCx::viewport`, `ViewCx::size` and `ViewCx::content` hand to the view. Only the
+/// every scrolling node is: what `ViewCx::viewport`, `ViewCx::size`, `ViewCx::wrap_width` and `ViewCx::content` hand to the view. Only the
 /// kinds some view has read: a view that reads one first is laid out again within the frame (`VIEWPORT_ROUNDS`).
 fn viewports(layout: &Layout, measured: &[NodeKey], reads: LaidReads) -> LaidSizes {
     // Collected and sorted at once: a map built from sorted pairs is filled in one pass instead of searched per key.
@@ -74,7 +74,18 @@ fn viewports(layout: &Layout, measured: &[NodeKey], reads: LaidReads) -> LaidSiz
     } else {
         BTreeMap::new()
     };
-    LaidSizes { boxes, contents }
+    let wrap_widths = if reads.wrap_widths {
+        let measured = measured.iter().filter_map(|key| layout.get(key));
+        let widths = (layout.scrolling().chain(measured)).map(|placed| (placed.key.clone(), placed.exact_width));
+        widths.collect()
+    } else {
+        BTreeMap::new()
+    };
+    LaidSizes {
+        boxes,
+        contents,
+        wrap_widths,
+    }
 }
 
 impl HarnessCore {

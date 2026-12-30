@@ -81,8 +81,8 @@ impl<A: App> Runtime<A> {
     }
 
     /// Tells the view how large its scrolling nodes, their contents and the nodes it measures came out of the layout
-    /// (see `ViewCx::viewport`, `ViewCx::content` and `ViewCx::size`). Returns true
-    /// when that made the view build again, which means the layout has to be done once more.
+    /// (see `ViewCx::viewport`, `ViewCx::content`, `ViewCx::size` and `ViewCx::wrap_width`). Returns true when that
+    /// made the view build again, which means the layout has to be done once more.
     pub fn set_viewports(&mut self, viewports: LaidSizes) -> bool {
         let resized = self.cx.set_viewports(viewports);
         for (key, first) in &resized {

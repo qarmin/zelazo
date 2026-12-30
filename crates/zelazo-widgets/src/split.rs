@@ -157,7 +157,7 @@ impl<Msg: 'static> SplitView<'_, Msg> {
         let cx = self.cx;
         let room = match self.split {
             Split::Horizontal => Some(Room::Narrowest),
-            Split::Vertical => cx.size(&self.key).map(|size| Room::Width(size.width)),
+            Split::Vertical => cx.wrap_width(&self.key).map(Room::Width),
         };
         let needs = |pane: &Element<Msg>| {
             let size = cx.measure(pane, room?)?;
