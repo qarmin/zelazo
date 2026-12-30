@@ -17,7 +17,38 @@ pub(super) struct Shown<'a> {
     pub(super) columns: Option<&'a Columns>,
 }
 
+/// What one selection selects of a line.
+pub(super) struct SelectedPart {
+    /// Its place among the selections that are no carets.
+    pub(super) selection: usize,
+    /// The chars of the line, as it is shown with the text being composed in it.
+    pub(super) chars: Range<usize>,
+    pub(super) has_break: bool,
+}
+
 impl CodeEditor<'_> {
+    pub(super) fn selected_parts(&self, line: usize) -> Vec<SelectedPart> {
+        let mut ranged = self.editor.selections().iter().filter(|s| !s.is_caret()).peekable();
+        if ranged.peek().is_none() {
+            return Vec::new();
+        }
+        let buffer = self.editor.buffer();
+        let Range { start, end } = buffer.line_range(line);
+        let break_length = usize::from(line + 1 < buffer.len_lines());
+        ranged
+            .enumerate()
+            .filter_map(|(index, selection)| {
+                let from = selection.start().max(start);
+                let to = selection.end().min(end + break_length);
+                (from < to).then(|| SelectedPart {
+                    selection: index,
+                    chars: self.moved_by_composing(line, from - start..to.min(end) - start),
+                    has_break: to > end,
+                })
+            })
+            .collect()
+    }
+
     /// The parts of the rows the columns `from..to` of a line cover: `(row, left, right)`, from left to right on a row.
     pub(super) fn covered(&self, line: Shown<'_>, (from, to): (usize, usize)) -> Vec<(usize, f64, f64)> {
         let plain = || spans(line.columns, (from, to), line.chars);

@@ -44,6 +44,12 @@ pub fn boxed(fill: &'static str, border: Option<&'static str>, radius: &'static 
     }
 }
 
+/// What the theme has for `color` in something selected.
+pub fn selected_variant(cx: &ViewCx, color: &Token) -> Option<Token> {
+    let variant = Token::new(format!("{}-selected", color.as_str()));
+    cx.theme().optional_color(&variant).is_some().then_some(variant)
+}
+
 /// A control that lies bare on what is under it, with a veil under the pointer: the look of a ghost button. A theme may
 /// leave the veil out (`color.ghost`), and then nothing is drawn.
 pub fn veiled(cx: &ViewCx) -> Style {

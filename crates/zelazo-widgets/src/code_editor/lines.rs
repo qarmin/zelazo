@@ -13,7 +13,7 @@ use zelazo_ir::{
 use super::{
     CARET_WIDTH, CODE_CHAR_WIDTH, COMPOSITION_LINE, CodeEditor,
     columns::{Columns, expand_tabs, place, row_width},
-    selected::Shown,
+    selected::{SelectedPart, Shown},
     wrap::Rows,
 };
 use crate::{rows::RowBlock, style::token};
@@ -114,8 +114,9 @@ impl CodeEditor<'_> {
             columns: offsets,
         };
         let mut children = self.match_boxes(line, shown);
-        children.extend(self.selection_boxes(line, shown));
-        let colored = self.colored(line, text, offsets);
+        let selected = self.selected_parts(line);
+        children.extend(self.selection_boxes(line, shown, &selected));
+        let colored = self.colored(line, text, offsets, &selected);
         for (row, text, left, width) in texts.into_iter().filter(|text| !text.1.is_empty()) {
             let key = match row {
                 0 => format!("{}-line-{line}", self.key),
@@ -237,35 +238,26 @@ impl CodeEditor<'_> {
     }
 
     /// One filled box per selection part on this line; a selected line break is drawn as one extra column.
-    fn selection_boxes<Msg: Clone + 'static>(&self, line: usize, shown: Shown<'_>) -> Vec<Element<Msg>> {
-        let mut ranged = self.editor.selections().iter().filter(|s| !s.is_caret()).peekable();
-        if ranged.peek().is_none() {
-            return Vec::new();
-        }
-        let buffer = self.editor.buffer();
-        let Range { start, end } = buffer.line_range(line);
-        let has_break = line + 1 < buffer.len_lines();
-        ranged
-            .enumerate()
-            .filter_map(|(index, selection)| {
-                let from = selection.start().max(start);
-                let to = selection.end().min(end + usize::from(has_break));
-                (from < to).then(|| {
-                    let part = self.moved_by_composing(line, from - start..to.min(end) - start);
-                    let break_width = if to > end { CODE_CHAR_WIDTH } else { 0.0 };
-                    let mut parts = self.covered(shown, (part.start, part.end));
-                    if let Some(part) = parts.last_mut() {
-                        part.2 += f64::from(break_width);
-                    }
-                    parts.into_iter().enumerate().map(move |(part, (row, left, right))| {
-                        Element::container(numbered(format!("{}-sel-{line}-{index}", self.key), part))
-                            .layout(self.behind(shown, row, (left, right)))
-                            .style(filled(color::SELECTION))
-                    })
-                })
+    fn selection_boxes<Msg: Clone + 'static>(
+        &self,
+        line: usize,
+        shown: Shown<'_>,
+        selected: &[SelectedPart],
+    ) -> Vec<Element<Msg>> {
+        let boxes = selected.iter().flat_map(|selected| {
+            let break_width = if selected.has_break { CODE_CHAR_WIDTH } else { 0.0 };
+            let mut parts = self.covered(shown, (selected.chars.start, selected.chars.end));
+            if let Some(part) = parts.last_mut() {
+                part.2 += f64::from(break_width);
+            }
+            let index = selected.selection;
+            parts.into_iter().enumerate().map(move |(part, (row, left, right))| {
+                Element::container(numbered(format!("{}-sel-{line}-{index}", self.key), part))
+                    .layout(self.behind(shown, row, (left, right)))
+                    .style(filled(color::SELECTION))
             })
-            .flatten()
-            .collect()
+        });
+        boxes.collect()
     }
 
     /// Where row `row` of a line starts in the line's node.

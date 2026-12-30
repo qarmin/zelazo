@@ -10,7 +10,9 @@ use super::{
     CodeEditor,
     columns::{Columns, expand_tabs},
     long::LONG_LINE,
+    selected::SelectedPart,
 };
+use crate::style::selected_variant;
 
 /// A longer line keeps one color: its whole text would go through the syntax in every frame.
 pub(super) const MOST_COLORED: usize = 200_000;
@@ -30,7 +32,13 @@ impl Colored {
 }
 
 impl CodeEditor<'_> {
-    pub(super) fn colored(&self, line: usize, text: &str, offsets: Option<&Columns>) -> Colored {
+    pub(super) fn colored(
+        &self,
+        line: usize,
+        text: &str,
+        offsets: Option<&Columns>,
+        selected: &[SelectedPart],
+    ) -> Colored {
         let Some(colors) = &self.colors else {
             return Colored::default();
         };
@@ -62,7 +70,15 @@ impl CodeEditor<'_> {
                 (&own, vec![(0, 0, expand_tabs(text, self.tab_width).0.into())])
             }
         };
-        let columns = shown_columns(text, tabs, &parts);
+        let mut columns = shown_columns(text, tabs, &parts);
+        if !selected.is_empty() {
+            let selected = selected
+                .iter()
+                .map(|part| tabs.shown(part.chars.start)..tabs.shown(part.chars.end));
+            columns = parted(columns, &selected.collect::<Vec<_>>(), |color| {
+                selected_variant(self.cx, color)
+            });
+        }
         let pieces = pieces.into_iter();
         Colored(
             pieces
@@ -86,6 +102,37 @@ fn shown_columns(text: &str, tabs: &Tabs, parts: &[(Range<usize>, Token)]) -> Ve
         columns.push((tabs.shown(start)..tabs.shown(chars), color.clone()));
     }
     columns
+}
+
+/// `columns` with the parts of them in one of `selected`, which are in order, in the color `variant` gives.
+fn parted(
+    columns: Vec<(Range<usize>, Token)>,
+    selected: &[Range<usize>],
+    variant: impl Fn(&Token) -> Option<Token>,
+) -> Vec<(Range<usize>, Token)> {
+    let mut parted = Vec::with_capacity(columns.len());
+    for (range, color) in columns {
+        let first = selected.partition_point(|selected| selected.end <= range.start);
+        let mut here = selected
+            .iter()
+            .skip(first)
+            .take_while(|it| it.start < range.end)
+            .peekable();
+        let Some(variant) = here.peek().and_then(|_| variant(&color)) else {
+            parted.push((range, color));
+            continue;
+        };
+        let mut at = range.start;
+        for selected in here {
+            let inside = selected.start.max(at)..selected.end.min(range.end);
+            parted.push((at..inside.start, color.clone()));
+            at = inside.end;
+            parted.push((inside, variant.clone()));
+        }
+        parted.push((at..range.end, color));
+    }
+    parted.retain(|(range, _)| !range.is_empty());
+    parted
 }
 
 /// The parts of `columns` that fall in `piece`, which shows the columns from `first`, as bytes of it.
@@ -125,6 +172,23 @@ mod tests {
             "a row in the middle"
         );
         assert!(colored("one two", &[0..2, 2..3], 4, "two").is_empty());
+    }
+
+    #[test]
+    fn a_colored_part_changes_its_color_where_it_is_selected() {
+        let color = Token::new("color.info");
+        let split = |selected: &[Range<usize>]| -> Vec<(Range<usize>, bool)> {
+            let columns = vec![(2..6, color.clone()), (8..10, color.clone())];
+            let variant = |_: &Token| Some(Token::new("color.info-selected"));
+            let parts = parted(columns, selected, variant).into_iter();
+            parts.map(|(range, shown)| (range, shown != color)).collect()
+        };
+        assert_eq!(split(&[0..2, 20..21]), [(2..6, false), (8..10, false)]);
+        assert_eq!(
+            split(&[0..3, 4..9]),
+            [(2..3, true), (3..4, false), (4..6, true), (8..9, true), (9..10, false)]
+        );
+        assert_eq!(split(&[0..20, 20..21]), [(2..6, true), (8..10, true)]);
     }
 
     #[test]

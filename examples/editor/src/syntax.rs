@@ -39,7 +39,7 @@ pub fn rust_colors(line: &str) -> Vec<(Range<usize>, Token)> {
 
 fn word_color(word: &str) -> Option<&'static str> {
     if KEYWORDS.contains(&word) {
-        Some(color::ACCENT)
+        Some(color::ACCENT_TEXT)
     } else {
         word.starts_with(char::is_uppercase).then_some(color::INFO)
     }
@@ -76,7 +76,7 @@ mod tests {
             .map(|(range, color)| (line.get(range).unwrap(), color))
             .collect();
         let expected = [
-            ("let", color::ACCENT),
+            ("let", color::ACCENT_TEXT),
             ("Some", color::INFO),
             (r#""a\"b""#, color::SUCCESS),
             ("12", color::WARNING),

@@ -24,6 +24,7 @@ mod chord_field;
 mod click_target;
 mod clipboard_data;
 mod code_editor;
+mod code_editor_colors;
 mod code_editor_lines;
 mod code_editor_menu;
 mod code_editor_odd;
