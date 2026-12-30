@@ -10,7 +10,7 @@ use zelazo_theme::Color as ThemeColor;
 use crate::{
     paths::{corner_pie, ring_corners, rounded_corners, srgb},
     renderer::Surface,
-    shadow::{render_shadow, tint},
+    shadow::render_shadow,
 };
 
 // A box of whole pixels with one whole radius is drawn as rectangles and four corners: a big rounded pane as one
@@ -90,8 +90,8 @@ pub(crate) fn draw_shadow(surface: &mut Surface<'_>, rect: Rect, radii: Radii, s
     let Some(bitmap) = render_shadow(rect, radii, shadow) else {
         return;
     };
-    if let Some(pixmap) = tint(&bitmap, shadow.color) {
-        surface.canvas.draw_pixels(&Arc::new(pixmap), (bitmap.x, bitmap.y));
+    if let Some((pixmap, at)) = bitmap.tinted(shadow.color, surface.region) {
+        surface.canvas.draw_pixels(&Arc::new(pixmap), at);
     }
 }
 

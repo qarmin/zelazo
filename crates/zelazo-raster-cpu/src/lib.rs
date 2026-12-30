@@ -39,7 +39,6 @@ pub use missing::{AssetCheck, missing_assets};
 pub use pictures::{GlyphImage, glyph_image, picture_origin};
 pub use renderer::{CpuRenderer, RenderStats, Rendered};
 pub use saved::{SavedAssets, SavedScene, SavedSceneError};
-pub use shadow::{ShadowBitmap, render_shadow};
 pub use text_bars::{TextBar, text_bars};
 pub use turned::TurnedPictures;
 pub use video::VideoScaling;

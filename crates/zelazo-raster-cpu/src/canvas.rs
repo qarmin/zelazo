@@ -15,7 +15,7 @@ use zelazo_layout::Rect;
 use crate::{clip::Clip, paths::rounded_corners};
 
 /// Side of the tiles `vello_cpu` rasterizes in.
-const TILE: i32 = 4;
+pub(crate) const TILE: i32 = 4;
 
 /// Which pixels along an edge of a picture are drawn.
 #[derive(Clone, Copy, Debug)]
