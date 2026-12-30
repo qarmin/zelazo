@@ -1,7 +1,7 @@
 //! The nodes of one line: its text, row by row when it wraps, the selection, the caret, the composed text and the
 //! line number.
 
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_app::Element;
 use zelazo_behavior::line_width;
@@ -24,25 +24,66 @@ const ACTIVE_SEGMENT_LINE: f32 = 2.0;
 const MATCH_OPACITY: u8 = 35;
 
 impl CodeEditor<'_> {
+    /// A line to build: its text (of a long one what is in view) and where its columns are, which is unknown only without
+    /// a text engine. A short line is shaped whole, a long one around the view, a wrapped one in the rows that fall into
+    /// the `shown` ones. `text` is what the buffer holds of a line short enough to copy.
+    pub(super) fn shaped(
+        &self,
+        line: usize,
+        text: Option<String>,
+        rows: &Rows,
+        shown: &Range<usize>,
+    ) -> (String, Option<Columns>) {
+        let long = if text.is_some() { None } else { self.long_text(line) };
+        if let (Some(long), Rows::Lines(_)) = (&long, rows) {
+            let long = self.long_line(long);
+            return (long.text.clone(), Some(Columns::Long(long)));
+        }
+        let text = match (&long, text) {
+            (Some(_), _) => String::new(),
+            (None, Some(text)) => self.shown(line, text),
+            (None, None) => self.shown_line(line),
+        };
+        let Rows::Wrapped(wraps, _) = rows else {
+            let columns = self.line_offsets(&text).map(Columns::Shaped);
+            return (text, columns);
+        };
+        let wrapped = self.wrapped_line(line, (&text, long.as_ref()), (rows, wraps.grid()), shown);
+        let text = match long {
+            Some(_) => wrapped.shaped_rows().map(|(_, text, _)| text).collect(),
+            None => text,
+        };
+        (text, Some(Columns::Wrapped(wrapped)))
+    }
+
+    /// Caret offsets of a line by its own chars; a tab is as wide as the spaces it is shown as.
+    fn line_offsets(&self, text: &str) -> Option<Arc<[f32]>> {
+        if !text.contains('\t') {
+            return self.cx.caret_offsets(text, self.typography);
+        }
+        let (shown, boundaries) = expand_tabs(text, self.tab_width);
+        let offsets = self.cx.caret_offsets(&shown, self.typography)?;
+        let last = offsets.last().copied().unwrap_or(0.0);
+        Some(
+            boundaries
+                .iter()
+                .map(|&boundary| offsets.get(boundary).copied().unwrap_or(last))
+                .collect(),
+        )
+    }
+
     /// The texts a line shows, `(row, text, left, width)`, and how many chars it has.
-    fn line_texts(&self, text: &str, offsets: Option<&Columns>) -> (usize, Vec<(usize, String, f32, f32)>) {
+    fn line_texts(&self, text: &str, offsets: Option<&Columns>) -> (usize, Vec<(usize, String, f64, f64)>) {
         match offsets {
             Some(Columns::Long(long)) => (
                 long.chars,
-                vec![(0, long.text.clone(), long.left(), line_width(&long.offsets))],
+                vec![(0, long.text.clone(), long.left(), line_width(&long.offsets).into())],
             ),
-            Some(Columns::Wrapped(wrapped)) => (
-                wrapped.rows.last().map_or(0, |row| row.chars.end),
-                wrapped
-                    .rows
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, row)| {
-                        let (text, offsets) = row.shaped.as_ref()?;
-                        Some((index, text.clone(), 0.0, line_width(offsets)))
-                    })
-                    .collect(),
-            ),
+            Some(Columns::Wrapped(wrapped)) => {
+                let rows = wrapped.shaped_rows();
+                let texts = rows.map(|(row, text, offsets)| (row, text.to_owned(), 0.0, line_width(offsets).into()));
+                (wrapped.chars, texts.collect())
+            }
             _ => {
                 let columns = text.chars().count();
                 (
@@ -83,9 +124,9 @@ impl CodeEditor<'_> {
             children.push(
                 Element::text(key, text)
                     .layout(absolute(
-                        self.text_left() + left,
-                        self.row_top(row),
-                        width.ceil() + 4.0,
+                        self.beside(left),
+                        self.row_top(offsets, row),
+                        width.ceil() as f32 + 4.0,
                         None,
                     ))
                     .style(colored.style(
@@ -109,13 +150,10 @@ impl CodeEditor<'_> {
                 for (name, range, thickness) in lines {
                     let parts = self.covered(shown, range);
                     children.extend(parts.into_iter().enumerate().map(|(part, (row, left, right))| {
+                        let (left, width) = self.across((left, right));
+                        let top = self.row_top(offsets, row) + self.row_height() - thickness - 1.0;
                         Element::new(numbered(format!("{}-{name}", self.key), part), Role::Group)
-                            .layout(absolute(
-                                self.text_left() + left,
-                                self.row_top(row) + self.row_height() - thickness - 1.0,
-                                right - left,
-                                Some(thickness),
-                            ))
+                            .layout(absolute(left, top, width, Some(thickness)))
                             .style(filled(color::ON_SURFACE))
                     }));
                 }
@@ -124,8 +162,8 @@ impl CodeEditor<'_> {
             children.push(
                 Element::new(format!("{}-caret", self.key), Role::Caret)
                     .layout(absolute(
-                        self.text_left() + self.caret_in_sight(x),
-                        self.row_top(row),
+                        self.beside(self.caret_in_sight(x)),
+                        self.row_top(offsets, row),
                         CARET_WIDTH,
                         Some(self.row_height()),
                     ))
@@ -136,12 +174,14 @@ impl CodeEditor<'_> {
         if self.gutter {
             children.push(self.gutter(line));
         }
-        let height = offsets.map_or(1, Columns::rows) as f32 * self.row_height();
+        let built = offsets.map_or(0..1, Columns::built_rows);
+        let first_row = usize::try_from(rows.first_row(line)).unwrap_or(usize::MAX);
+        let height = built.len() as f32 * self.row_height();
         Element::new(format!("{}-row-{line}", self.key), Role::Group)
             .layout(LayoutStyle {
                 position: Position::Absolute,
                 inset: Edges {
-                    top: Some(block.row_top(usize::try_from(rows.first_row(line)).unwrap_or(usize::MAX))),
+                    top: Some(block.row_top(first_row.saturating_add(built.start))),
                     left: Some(0.0),
                     right: Some(0.0),
                     bottom: None,
@@ -161,7 +201,7 @@ impl CodeEditor<'_> {
     fn gutter<Msg: Clone + 'static>(&self, line: usize) -> Element<Msg> {
         Element::container(format!("{}-gutter-{line}", self.key))
             .layout(absolute(
-                self.scroll.x as f32,
+                (self.scroll.x - self.side) as f32,
                 0.0,
                 self.text_left() - 2.0,
                 Some(self.row_height()),
@@ -189,12 +229,7 @@ impl CodeEditor<'_> {
                 let parts = self.covered(shown, (part.start, part.end)).into_iter().enumerate();
                 parts.map(move |(part, (row, left, right))| {
                     Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
-                        .layout(absolute(
-                            self.text_left() + left,
-                            self.row_top(row),
-                            right - left,
-                            Some(self.row_height()),
-                        ))
+                        .layout(self.behind(shown, row, (left, right)))
                         .style(faint(color::WARNING))
                 })
             })
@@ -220,16 +255,11 @@ impl CodeEditor<'_> {
                     let break_width = if to > end { CODE_CHAR_WIDTH } else { 0.0 };
                     let mut parts = self.covered(shown, (part.start, part.end));
                     if let Some(part) = parts.last_mut() {
-                        part.2 += break_width;
+                        part.2 += f64::from(break_width);
                     }
                     parts.into_iter().enumerate().map(move |(part, (row, left, right))| {
                         Element::container(numbered(format!("{}-sel-{line}-{index}", self.key), part))
-                            .layout(absolute(
-                                self.text_left() + left,
-                                self.row_top(row),
-                                right - left,
-                                Some(self.row_height()),
-                            ))
+                            .layout(self.behind(shown, row, (left, right)))
                             .style(filled(color::SELECTION))
                     })
                 })
@@ -239,8 +269,26 @@ impl CodeEditor<'_> {
     }
 
     /// Where row `row` of a line starts in the line's node.
-    fn row_top(&self, row: usize) -> f32 {
-        row as f32 * self.row_height()
+    fn row_top(&self, columns: Option<&Columns>, row: usize) -> f32 {
+        let first = columns.map_or(0, |columns| columns.built_rows().start);
+        row.saturating_sub(first) as f32 * self.row_height()
+    }
+
+    /// Where `x` of the text is in the line's node.
+    fn beside(&self, x: f64) -> f32 {
+        (f64::from(self.text_left()) + x - self.side) as f32
+    }
+
+    /// The left edge and the width in the line's node of what covers `left..right` of the text.
+    fn across(&self, (left, right): (f64, f64)) -> (f32, f32) {
+        let from = left.max(self.side - f64::from(self.text_left()));
+        (self.beside(from), (right - from).max(0.0) as f32)
+    }
+
+    /// The box behind the text from `left` to `right` in a row.
+    fn behind(&self, line: Shown<'_>, row: usize, across: (f64, f64)) -> LayoutStyle {
+        let (left, width) = self.across(across);
+        absolute(left, self.row_top(line.columns, row), width, Some(self.row_height()))
     }
 }
 

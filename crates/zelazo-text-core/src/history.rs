@@ -29,6 +29,7 @@ pub(crate) enum Change {
         before: Buffer,
         after: Buffer,
         lines: LineSplice,
+        /// Bytes of the text after it that are not shared with the one before.
         inserted: usize,
     },
 }

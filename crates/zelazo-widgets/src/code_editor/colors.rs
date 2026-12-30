@@ -1,20 +1,28 @@
 //! The colored parts of a line, from bytes of its text to bytes of the pieces it is shown as: rows of a wrapped line,
 //! the window of a long one, tabs as spaces.
 
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
 
 use zelazo_ir::{Style, Token};
+use zelazo_text_core::Tabs;
 
-use super::{CodeEditor, columns::Columns, long::Tabs};
+use super::{
+    CodeEditor,
+    columns::{Columns, expand_tabs},
+    long::LONG_LINE,
+};
 
-/// The colored parts of each piece of a line, by row.
+/// A longer line keeps one color: its whole text would go through the syntax in every frame.
+pub(super) const MOST_COLORED: usize = 200_000;
+
+/// The colored parts of each piece of a line, with its row.
 #[derive(Default)]
-pub(super) struct Colored(Vec<Vec<(Range<usize>, Token)>>);
+pub(super) struct Colored(Vec<(usize, Vec<(Range<usize>, Token)>)>);
 
 impl Colored {
     /// `style` with the colored parts of the piece shown in `row`.
     pub(super) fn style(&self, row: usize, style: Style) -> Style {
-        let parts = self.0.get(row).into_iter().flatten();
+        let parts = self.0.iter().filter(|(of, _)| *of == row).flat_map(|(_, parts)| parts);
         parts.fold(style, |style, (range, color)| {
             style.text_color(range.clone(), color.clone())
         })
@@ -26,34 +34,39 @@ impl CodeEditor<'_> {
         let Some(colors) = &self.colors else {
             return Colored::default();
         };
+        let chars = self.editor.buffer().line_len_chars(line);
+        let whole_line;
+        let text = if chars > MOST_COLORED {
+            return Colored::default();
+        } else if chars > LONG_LINE {
+            whole_line = self.shown_line(line);
+            &whole_line
+        } else {
+            text
+        };
         let parts = self.parts_of(colors, line, text);
         if parts.is_empty() {
             return Colored::default();
         }
         let own;
-        let (tabs, pieces): (&Tabs, Vec<(usize, Option<&str>)>) = match offsets {
-            Some(Columns::Long(long)) => (&long.tabs, vec![(long.first, Some(long.text.as_str()))]),
+        let (tabs, pieces): (&Tabs, Vec<(usize, usize, Cow<'_, str>)>) = match offsets {
+            Some(Columns::Long(long)) => (&long.tabs, vec![(0, long.first, long.text.as_str().into())]),
             Some(Columns::Wrapped(wrapped)) => {
-                let rows = wrapped.rows.iter();
-                let pieces = rows.map(|row| (row.first_shown, row.shaped.as_ref().map(|(text, _)| text.as_str())));
+                let rows = wrapped.shaped_rows();
+                let pieces = rows.map(|(row, text, _)| (row, wrapped.first_shown(row), text.into()));
                 (&wrapped.tabs, pieces.collect())
             }
-            _ => {
+            // A line shaped whole is shown with its tabs as spaces, one char to a column.
+            None | Some(Columns::Shaped(_)) => {
                 own = Tabs::of(text, self.tab_width);
-                (&own, vec![(0, None)])
+                (&own, vec![(0, 0, expand_tabs(text, self.tab_width).0.into())])
             }
         };
         let columns = shown_columns(text, tabs, &parts);
-        // A line shaped whole is shown with its tabs as spaces, one char to a column.
-        let whole = matches!(offsets, None | Some(Columns::Shaped(_)))
-            .then(|| super::columns::expand_tabs(text, self.tab_width).0);
+        let pieces = pieces.into_iter();
         Colored(
             pieces
-                .into_iter()
-                .map(|(first, piece)| match piece.or(whole.as_deref()) {
-                    Some(piece) => within(piece, first, &columns),
-                    None => Vec::new(),
-                })
+                .map(|(row, first, piece)| (row, within(&piece, first, &columns)))
                 .collect(),
         )
     }

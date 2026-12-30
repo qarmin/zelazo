@@ -9,7 +9,7 @@ use super::{
     columns::{Columns, expand_tabs, row_width, spans},
 };
 
-/// A line as it is shown: its text, how many chars it has and where their columns are.
+/// A line as it is shown: its text (of a long one the part in view), how many chars it has and where their columns are.
 #[derive(Clone, Copy)]
 pub(super) struct Shown<'a> {
     pub(super) text: &'a str,
@@ -19,7 +19,7 @@ pub(super) struct Shown<'a> {
 
 impl CodeEditor<'_> {
     /// The parts of the rows the columns `from..to` of a line cover: `(row, left, right)`, from left to right on a row.
-    pub(super) fn covered(&self, line: Shown<'_>, (from, to): (usize, usize)) -> Vec<(usize, f32, f32)> {
+    pub(super) fn covered(&self, line: Shown<'_>, (from, to): (usize, usize)) -> Vec<(usize, f64, f64)> {
         let plain = || spans(line.columns, (from, to), line.chars);
         if !has_right_to_left(line.text) {
             return plain();
@@ -34,11 +34,11 @@ impl CodeEditor<'_> {
     }
 
     /// `covered` by the text engine, for a line with right-to-left letters.
-    fn turning(&self, line: Shown<'_>, chars: Range<usize>) -> Option<Vec<(usize, f32, f32)>> {
-        let on_row = |row: usize, left: f32, text: &str, shown: Range<usize>| {
+    fn turning(&self, line: Shown<'_>, chars: Range<usize>) -> Option<Vec<(usize, f64, f64)>> {
+        let on_row = |row: usize, left: f64, text: &str, shown: Range<usize>| {
             let parts = self.cx.selected_spans(text, self.typography, &shown, None);
             let parts = parts.unwrap_or_else(|| self.straight(text, &shown)).into_iter();
-            parts.map(move |(_, from, to)| (row, left + from, left + to))
+            parts.map(move |(_, from, to)| (row, left + f64::from(from), left + f64::from(to)))
         };
         match line.columns? {
             Columns::Shaped(_) => {
@@ -52,16 +52,12 @@ impl CodeEditor<'_> {
                 Some(on_row(0, long.left(), &long.text, shown).collect())
             }
             Columns::Wrapped(wrapped) => {
-                let rows = wrapped.rows.iter().enumerate();
-                let shaped = rows.filter_map(|(index, row)| Some((index, row, &row.shaped.as_ref()?.0)));
-                Some(
-                    shaped
-                        .flat_map(|(index, row, text)| {
-                            let inside = |char: usize| wrapped.tabs.shown(char).saturating_sub(row.first_shown);
-                            on_row(index, 0.0, text, inside(chars.start)..inside(chars.end))
-                        })
-                        .collect(),
-                )
+                let parts = wrapped.shaped_rows().flat_map(|(row, text, _)| {
+                    let first = wrapped.first_shown(row);
+                    let inside = |char: usize| wrapped.tabs.shown(char).saturating_sub(first);
+                    on_row(row, 0.0, text, inside(chars.start)..inside(chars.end))
+                });
+                Some(parts.collect())
             }
         }
     }

@@ -6,7 +6,7 @@ use crate::row_heights::RowHeights;
 /// Up to here an `f32` holds every whole number.
 const EXACT_UP_TO: f64 = 16_777_216.0;
 
-/// The height of the node that holds all rows of a list, `exact` high together: not less than they take.
+/// The height (or the width) of the node that holds all rows of a list, `exact` high together: not less than they take.
 pub fn content_height(exact: f64) -> f32 {
     let height = exact as f32;
     if exact > EXACT_UP_TO && f64::from(height) < exact {
@@ -36,6 +36,7 @@ pub struct RowBlock {
     row_height: f32,
     /// Rows of the whole content, when the block may take room past its rows before its end.
     total: Option<usize>,
+    left: f32,
 }
 
 impl RowBlock {
@@ -51,6 +52,7 @@ impl RowBlock {
             first,
             row_height,
             total: None,
+            left: 0.0,
         }
     }
 
@@ -74,6 +76,7 @@ impl RowBlock {
             first: range.start,
             row_height: height / range.len().max(1) as f32,
             total: None,
+            left: 0.0,
         };
         (block, tops)
     }
@@ -83,6 +86,14 @@ impl RowBlock {
     #[must_use]
     pub fn within(mut self, total: usize) -> Self {
         self.total = Some(total);
+        self
+    }
+
+    /// Starts the block at `left` of the content, as rows scrolled far sideways need: what is inside counts from there.
+    /// Only a value an `f32` holds exactly.
+    #[must_use]
+    pub(crate) fn beside(mut self, left: f64) -> Self {
+        self.left = left as f32;
         self
     }
 
@@ -125,7 +136,7 @@ impl RowBlock {
                 position: Position::Absolute,
                 inset: Edges {
                     top: Some(self.top),
-                    left: Some(0.0),
+                    left: Some(self.left),
                     right: Some(0.0),
                     bottom: None,
                 },

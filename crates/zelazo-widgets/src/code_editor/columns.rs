@@ -1,7 +1,7 @@
 //! Where the columns of a line are: tabs shown as spaces, a column's x from the shaped offsets (or the mono
 //! estimate), and the text position under a point of the editor.
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_app::{DragMove, ScrollOffset};
 use zelazo_behavior::{line_width, nearest_boundary};
@@ -30,8 +30,16 @@ pub(super) enum Columns {
 impl Columns {
     pub(super) fn rows(&self) -> usize {
         match self {
-            Self::Wrapped(line) => line.rows.len(),
+            Self::Wrapped(line) => line.starts.len(),
             Self::Shaped(_) | Self::Long(_) => 1,
+        }
+    }
+
+    /// The rows of the line its node covers.
+    pub(super) fn built_rows(&self) -> Range<usize> {
+        match self {
+            Self::Wrapped(line) => line.built.clone(),
+            Self::Shaped(_) | Self::Long(_) => 0..1,
         }
     }
 }
@@ -58,55 +66,61 @@ pub(super) fn expand_tabs(text: &str, tab_width: usize) -> (String, Vec<usize>) 
 }
 
 /// The row of its line a caret before `column` stands in, and its x there.
-pub(super) fn place(columns: Option<&Columns>, column: usize) -> (usize, f32) {
+pub(super) fn place(columns: Option<&Columns>, column: usize) -> (usize, f64) {
     match columns {
-        Some(Columns::Wrapped(line)) => line.place(column),
+        Some(Columns::Wrapped(line)) => {
+            let (row, x) = line.place(column);
+            (row, x.into())
+        }
         _ => (0, column_x(columns, column)),
     }
 }
 
 /// How wide the first `chars` of a line are in a row of it.
-pub(super) fn row_width(columns: Option<&Columns>, row: usize, chars: usize) -> f32 {
+pub(super) fn row_width(columns: Option<&Columns>, row: usize, chars: usize) -> f64 {
     match columns {
-        Some(Columns::Wrapped(line)) => line.row_width(row),
-        Some(Columns::Shaped(offsets)) => line_width(offsets.get(..=chars).unwrap_or(offsets)),
+        Some(Columns::Wrapped(line)) => line.row_width(row).into(),
+        Some(Columns::Shaped(offsets)) => line_width(offsets.get(..=chars).unwrap_or(offsets)).into(),
         _ => column_x(columns, chars),
     }
 }
 
-/// The parts of the rows the columns `from..to` of a line cover: `(row, left, right)`, empty ones left out.
-pub(super) fn spans(columns: Option<&Columns>, (from, to): (usize, usize), chars: usize) -> Vec<(usize, f32, f32)> {
+/// The parts of the built rows the columns `from..to` of a line cover: `(row, left, right)`, empty ones left out.
+pub(super) fn spans(columns: Option<&Columns>, (from, to): (usize, usize), chars: usize) -> Vec<(usize, f64, f64)> {
+    let built = columns.map_or(0..1, Columns::built_rows);
     let ((first, left), (last, right)) = (place(columns, from), place(columns, to));
     if first == last {
         return vec![(first, left, right)];
     }
     let mut spans = vec![(first, left, row_width(columns, first, chars))];
-    spans.extend((first + 1..last).map(|row| (row, 0.0, row_width(columns, row, chars))));
+    let between = (first + 1).max(built.start)..last.min(built.end);
+    spans.extend(between.map(|row| (row, 0.0, row_width(columns, row, chars))));
     spans.push((last, 0.0, right));
-    spans.retain(|&(_, left, right)| right > left);
+    spans.retain(|(row, left, right)| right > left && built.contains(row));
     spans
 }
 
 /// Where a caret stands before `column` in its row; past the end of the line it stands at the end.
-pub(super) fn column_x(columns: Option<&Columns>, column: usize) -> f32 {
+pub(super) fn column_x(columns: Option<&Columns>, column: usize) -> f64 {
+    let estimate = column as f64 * f64::from(CODE_CHAR_WIDTH);
     match columns {
-        Some(Columns::Wrapped(line)) => line.place(column).1,
+        Some(Columns::Wrapped(line)) => line.place(column).1.into(),
         Some(Columns::Shaped(offsets)) => match **offsets {
-            [.., last] => offsets.get(column).copied().unwrap_or(last),
-            [] => column as f32 * CODE_CHAR_WIDTH,
+            [.., last] => offsets.get(column).copied().unwrap_or(last).into(),
+            [] => estimate,
         },
         Some(Columns::Long(line)) => line.x(column),
-        None => column as f32 * CODE_CHAR_WIDTH,
+        None => estimate,
     }
 }
 
 /// The column whose boundary is nearest to `x` in a row of the line.
-pub(super) fn column_at(columns: Option<&Columns>, row: usize, x: f32) -> usize {
+pub(super) fn column_at(columns: Option<&Columns>, row: usize, x: f64) -> usize {
     match columns {
-        Some(Columns::Wrapped(line)) => line.column_at(row, x),
-        Some(Columns::Shaped(offsets)) if !offsets.is_empty() => nearest_boundary(offsets, x),
+        Some(Columns::Wrapped(line)) => line.column_at(row, x as f32),
+        Some(Columns::Shaped(offsets)) if !offsets.is_empty() => nearest_boundary(offsets, x as f32),
         Some(Columns::Long(line)) => line.column_at(x),
-        _ => (x / CODE_CHAR_WIDTH).round().max(0.0) as usize,
+        _ => (x / f64::from(CODE_CHAR_WIDTH)).round().max(0.0) as usize,
     }
 }
 
@@ -140,21 +154,22 @@ fn row_at(frame: Frame, y: f32) -> u64 {
         .max(0.0) as u64
 }
 
+/// Where a point `x` from the editor's corner is in the text.
+fn text_x(frame: Frame, x: f32) -> f64 {
+    f64::from(x - BORDER - frame.left) + frame.scroll.x
+}
+
 /// Whether a point given as for `text_position` lies on the text of its row and not right of its end.
 pub(super) fn is_on_text(frame: Frame, (rows, offsets): (&Rows, &LineOffsets), (x, y): (f32, f32)) -> bool {
     let (line, inside) = rows.line_at(row_at(frame, y));
-    x - BORDER + frame.scroll.x as f32 - frame.left <= row_width(offsets.get(&line), inside, usize::MAX)
+    text_x(frame, x) <= row_width(offsets.get(&line), inside, usize::MAX)
 }
 
 /// The text position under a point given relative to the editor's corner; the nearest column boundary wins, and a
 /// point left of the text or above it is the first column or line. Past the end is clamped when it is applied.
 pub(super) fn text_position(frame: Frame, (rows, offsets): (&Rows, &LineOffsets), (x, y): (f32, f32)) -> TextPosition {
     let (line, inside) = rows.line_at(row_at(frame, y));
-    let column = column_at(
-        offsets.get(&line),
-        inside,
-        x - BORDER + frame.scroll.x as f32 - frame.left,
-    );
+    let column = column_at(offsets.get(&line), inside, text_x(frame, x));
     TextPosition { line, column }
 }
 
@@ -203,8 +218,8 @@ mod tests {
         let offsets = Columns::Shaped(Arc::from([0.0, 10.0, 10.0, 30.0]));
         assert_eq!(column_x(Some(&offsets), 3), 30.0);
         assert_eq!(column_x(Some(&offsets), 9), 30.0, "past the end is the end");
-        assert_eq!(column_x(None, 2), 2.0 * CODE_CHAR_WIDTH);
-        let at = |x: f32| column_at(Some(&offsets), 0, x);
+        assert_eq!(column_x(None, 2), 2.0 * f64::from(CODE_CHAR_WIDTH));
+        let at = |x: f64| column_at(Some(&offsets), 0, x);
         assert_eq!(
             (at(-5.0), at(4.0), at(6.0), at(19.0), at(21.0), at(99.0)),
             (0, 0, 1, 1, 3, 3)

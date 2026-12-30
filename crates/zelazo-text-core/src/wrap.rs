@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::buffer::Buffer;
+use crate::buffer::{Buffer, RopeSlice};
 
 /// The width of a row and of a tab, in shown columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +18,8 @@ fn breaks(chars: impl Iterator<Item = char>, grid: WrapGrid, mut on_break: impl 
     let (columns, tab) = (grid.columns.max(1), grid.tab.max(1));
     let (mut column, mut row_char, mut row_column) = (0, 0, 0);
     let mut after_space: Option<(usize, usize)> = None;
-    for (index, character) in chars.enumerate() {
+    // Not a `for`: this way the chars of a rope are walked a piece at a time.
+    chars.enumerate().for_each(|(index, character)| {
         let cells = if character == '\t' { tab - column % tab } else { 1 };
         let white = character.is_whitespace();
         if !white && index > row_char && column + cells - row_column > columns {
@@ -35,13 +36,13 @@ fn breaks(chars: impl Iterator<Item = char>, grid: WrapGrid, mut on_break: impl 
         if white {
             after_space = Some((index + 1, column));
         }
-    }
+    });
 }
 
-/// The char index each row of `text` after the first starts at.
-pub fn row_breaks(text: &str, grid: WrapGrid) -> Vec<usize> {
-    let mut found = Vec::new();
-    breaks(text.chars(), grid, |at| found.push(at));
+/// The char index each row of a line starts at, 0 for the first.
+pub fn row_starts(chars: impl Iterator<Item = char>, grid: WrapGrid) -> Vec<usize> {
+    let mut found = vec![0];
+    breaks(chars, grid, |at| found.push(at));
     found
 }
 
@@ -50,10 +51,18 @@ const UNCOUNTED: u32 = u32::MAX;
 /// Edits kept to bring the index up to date; past this many it is counted again.
 const MAX_SPLICES: usize = 1024;
 
-fn count_rows(buffer: &Buffer, line: usize, grid: WrapGrid) -> u32 {
+fn count_rows(chars: impl Iterator<Item = char>, grid: WrapGrid) -> u32 {
     let mut rows = 1u32;
-    breaks(buffer.line_chars(line), grid, |_| rows = rows.saturating_add(1));
+    breaks(chars, grid, |_| rows = rows.saturating_add(1));
     rows.min(UNCOUNTED - 1)
+}
+
+fn rows_of(line: RopeSlice<'_>, grid: WrapGrid) -> u32 {
+    // Most lines: a char takes a byte at least, and without tabs one column.
+    if line.len() <= grid.columns && !line.chunks().any(|chunk| chunk.contains('\t')) {
+        return 1;
+    }
+    count_rows(line.chunks().flat_map(str::chars), grid)
 }
 
 /// Lines `line..line + removed` of the text became `line..line + inserted`.
@@ -81,31 +90,32 @@ pub struct Wraps {
     revision: u64,
     /// The rows of each line.
     counts: Vec<u32>,
-    /// The first row of each line and, last, the number of rows.
+    /// The first row of every `LINES_A_START`-th line, which is enough to find any with a few additions.
     starts: Vec<u64>,
+    rows: u64,
 }
+
+const LINES_A_START: usize = 64;
 
 impl Wraps {
     fn of(buffer: &Buffer, grid: WrapGrid, revision: u64) -> Self {
-        let counts = (0..buffer.len_lines())
-            .map(|line| count_rows(buffer, line, grid))
-            .collect();
+        let counts = buffer.lines().map(|line| rows_of(line, grid)).collect();
         Self::with_counts(grid, revision, counts)
     }
 
     fn with_counts(grid: WrapGrid, revision: u64, counts: Vec<u32>) -> Self {
-        let mut starts = Vec::with_capacity(counts.len() + 1);
-        let mut row = 0u64;
-        for &count in &counts {
-            starts.push(row);
-            row += u64::from(count);
+        let mut starts = Vec::with_capacity(counts.len().div_ceil(LINES_A_START));
+        let mut rows = 0u64;
+        for lines in counts.chunks(LINES_A_START) {
+            starts.push(rows);
+            rows += lines.iter().copied().map(u64::from).sum::<u64>();
         }
-        starts.push(row);
         Self {
             grid,
             revision,
             counts,
             starts,
+            rows,
         }
     }
 
@@ -124,7 +134,7 @@ impl Wraps {
         }
         for (line, count) in counts.iter_mut().enumerate() {
             if *count == UNCOUNTED {
-                *count = count_rows(buffer, line, self.grid);
+                *count = count_rows(buffer.line_chars(line), self.grid);
             }
         }
         Some(Self::with_counts(self.grid, revision, counts))
@@ -135,19 +145,32 @@ impl Wraps {
     }
 
     pub fn rows(&self) -> u64 {
-        self.starts.last().copied().unwrap_or(0)
+        self.rows
     }
 
     /// The first row of `line`; past the last line the number of rows.
     pub fn first_row(&self, line: usize) -> u64 {
-        self.starts.get(line).copied().unwrap_or_else(|| self.rows())
+        let first = line / LINES_A_START;
+        let between = self.counts.get(first * LINES_A_START..line);
+        match (self.starts.get(first), between) {
+            (Some(start), Some(between)) => start + between.iter().copied().map(u64::from).sum::<u64>(),
+            _ => self.rows,
+        }
     }
 
     /// The line a row belongs to and the row's place in it; a row past the end is in the last line.
     pub fn line_at(&self, row: u64) -> (usize, u64) {
-        let line = self.starts.partition_point(|&start| start <= row).saturating_sub(1);
-        let line = line.min(self.starts.len().saturating_sub(2));
-        (line, row - self.first_row(line).min(row))
+        let first = self.starts.partition_point(|&start| start <= row).saturating_sub(1);
+        let mut line = first * LINES_A_START;
+        let mut inside = row - self.starts.get(first).copied().unwrap_or(0).min(row);
+        while let Some(&count) = self.counts.get(line)
+            && inside >= u64::from(count)
+            && line + 1 < self.counts.len()
+        {
+            inside -= u64::from(count);
+            line += 1;
+        }
+        (line, inside)
     }
 }
 
@@ -204,19 +227,23 @@ mod tests {
 
     const GRID: WrapGrid = WrapGrid { columns: 10, tab: 4 };
 
+    fn starts(text: &str) -> Vec<usize> {
+        row_starts(text.chars(), GRID)
+    }
+
     #[test]
     fn a_row_breaks_after_the_last_whitespace_that_fits_and_inside_a_word_longer_than_a_row() {
-        assert_eq!(row_breaks("short", GRID), Vec::<usize>::new());
-        assert_eq!(row_breaks("0123456789", GRID), Vec::<usize>::new());
-        assert_eq!(row_breaks("hello world again", GRID), [6, 12]);
-        assert_eq!(row_breaks("abcdefghijklmnopqrstuvwxy", GRID), [10, 20]);
-        assert_eq!(row_breaks("ab abcdefghijklmnop", GRID), [3, 13]);
+        assert_eq!(starts("short"), [0]);
+        assert_eq!(starts("0123456789"), [0]);
+        assert_eq!(starts("hello world again"), [0, 6, 12]);
+        assert_eq!(starts("abcdefghijklmnopqrstuvwxy"), [0, 10, 20]);
+        assert_eq!(starts("ab abcdefghijklmnop"), [0, 3, 13]);
     }
 
     #[test]
     fn whitespace_at_the_end_of_a_row_hangs_and_tabs_count_to_their_stop() {
-        assert_eq!(row_breaks("0123456789      x", GRID), [16]);
-        assert_eq!(row_breaks("a\t\tbcdefg", GRID), [3]);
+        assert_eq!(starts("0123456789      x"), [0, 16]);
+        assert_eq!(starts("a\t\tbcdefg"), [0, 3]);
     }
 
     #[test]
@@ -232,6 +259,26 @@ mod tests {
         assert_eq!(wraps.line_at(4), (2, 0));
         assert_eq!(wraps.line_at(7), (3, 2));
         assert_eq!(wraps.line_at(99), (3, 94));
+    }
+
+    #[test]
+    fn rows_of_many_lines_are_found_as_by_adding_them_up() {
+        let lines: Vec<String> = (0..200).map(|line| "ab\tc ".repeat(line * 7 % 11)).collect();
+        for count in [63, 64, 65, 128, 200] {
+            let wraps = Wraps::of(&Buffer::new(&lines[..count].join("\n")), GRID, 0);
+            let mut row = 0;
+            for (line, text) in lines[..count].iter().enumerate() {
+                assert_eq!(wraps.first_row(line), row, "{line} of {count}");
+                for inside in 0..starts(text).len() as u64 {
+                    assert_eq!(wraps.line_at(row + inside), (line, inside), "of {count}");
+                }
+                row += starts(text).len() as u64;
+            }
+            assert_eq!(
+                (wraps.first_row(count), wraps.first_row(999), wraps.rows()),
+                (row, row, row)
+            );
+        }
     }
 
     #[test]

@@ -15,7 +15,7 @@ impl CodeEditor<'_> {
         Some((text, text.chars().count(), before))
     }
 
-    fn composed_on(&self, line: usize) -> Option<(&str, usize, usize)> {
+    pub(super) fn composed_on(&self, line: usize) -> Option<(&str, usize, usize)> {
         self.composed().filter(|_| self.caret.line == line)
     }
 
@@ -34,15 +34,6 @@ impl CodeEditor<'_> {
             Some((head, tail)) => format!("{head}{composed}{tail}"),
             None => text,
         }
-    }
-
-    /// How many chars of the buffer a `shown_line` has: all but the composed text.
-    pub(super) fn buffer_chars(&self, line: usize, shown: &str) -> usize {
-        let composed = self.composed_on(line);
-        shown
-            .chars()
-            .count()
-            .saturating_sub(composed.map_or(0, |(_, length, _)| length))
     }
 
     /// Columns of a line in the buffer as columns of its `shown_line`.

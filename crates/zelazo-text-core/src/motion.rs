@@ -81,42 +81,30 @@ pub(crate) fn word_around(buffer: &Buffer, index: usize) -> std::ops::Range<usiz
     let Some(kind) = class_at(pivot) else {
         return index..index;
     };
-    let (mut start, mut end) = (pivot, pivot + 1);
-    while start > line_start && buffer.char_at(start - 1).is_some_and(|c| class(c) == kind) {
-        start -= 1;
-    }
-    while end < line_end && buffer.char_at(end).is_some_and(|c| class(c) == kind) {
-        end += 1;
-    }
-    start..end
+    let before = run(buffer.chars_before(pivot).take(pivot - line_start), kind);
+    let after = run(buffer.chars_from(pivot).take(line_end - pivot), kind);
+    pivot - before..pivot + after
+}
+
+/// How many of the first `chars` are of one class.
+fn run(chars: impl Iterator<Item = char>, kind: Class) -> usize {
+    chars.take_while(|&char| class(char) == kind).count()
 }
 
 pub(crate) fn word_left(buffer: &Buffer, index: usize) -> usize {
-    let mut at = index;
-    while at > 0 && buffer.char_at(at - 1).is_some_and(|c| class(c) == Class::Space) {
-        at -= 1;
+    let at = index - run(buffer.chars_before(index), Class::Space);
+    match buffer.chars_before(at).next().map(class) {
+        Some(kind) => at - run(buffer.chars_before(at), kind),
+        None => at,
     }
-    let Some(kind) = at.checked_sub(1).and_then(|i| buffer.char_at(i)).map(class) else {
-        return at;
-    };
-    while at > 0 && buffer.char_at(at - 1).is_some_and(|c| class(c) == kind) {
-        at -= 1;
-    }
-    at
 }
 
 pub(crate) fn word_right(buffer: &Buffer, index: usize) -> usize {
-    let length = buffer.len_chars();
-    let mut at = index;
-    if let Some(kind) = buffer.char_at(at).map(class) {
-        while at < length && buffer.char_at(at).is_some_and(|c| class(c) == kind) {
-            at += 1;
-        }
-    }
-    while at < length && buffer.char_at(at).is_some_and(|c| class(c) == Class::Space) {
-        at += 1;
-    }
-    at
+    let at = match buffer.char_at(index).map(class) {
+        Some(kind) => index + run(buffer.chars_from(index), kind),
+        None => index,
+    };
+    at + run(buffer.chars_from(at), Class::Space)
 }
 
 /// The new head for `motion` and the column to remember for the next vertical motion (`None` keeps the old one).

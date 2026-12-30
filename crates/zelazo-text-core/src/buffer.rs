@@ -1,6 +1,7 @@
 use std::ops::Range;
 
-use ropey::{LineType, Rope, RopeSlice};
+use ropey::{LineType, Rope};
+pub(crate) use ropey::{RopeSlice, iter::Chunks};
 
 const LINES: LineType = LineType::Unicode;
 
@@ -55,22 +56,51 @@ impl Buffer {
         self.rope.get_line(line, LINES).map_or_else(String::new, without_break)
     }
 
-    /// `line_text` of every line in `lines`, the rope walked once instead of looked up line by line.
-    pub fn line_texts(&self, lines: Range<usize>) -> impl Iterator<Item = String> + '_ {
+    /// `line_text` of every line in `lines`, the rope walked once instead of looked up line by line; `None` for a line
+    /// that takes more than `most` bytes, its break included, which is not copied.
+    pub fn line_texts(&self, lines: Range<usize>, most: usize) -> impl Iterator<Item = Option<String>> + '_ {
         let start = lines.start.min(self.len_lines());
         self.rope
             .lines_at(start, LINES)
-            .map(without_break)
-            .chain(std::iter::repeat_with(String::new))
+            .map(move |line| (line.len() <= most).then(|| without_break(line)))
+            .chain(std::iter::repeat_with(|| Some(String::new())))
             .take(lines.len())
+    }
+
+    /// The text of a line piece by piece, its line break included; nothing past the end.
+    pub(crate) fn line_chunks(&self, line: usize) -> impl Iterator<Item = &str> {
+        self.rope
+            .get_line(line, LINES)
+            .into_iter()
+            .flat_map(|slice| slice.chunks())
+    }
+
+    /// The text from the char `index` on, piece by piece.
+    pub(crate) fn chunks_from(&self, index: usize) -> Chunks<'_> {
+        let from = self.rope.char_to_byte_idx(self.clamp(index));
+        self.rope.slice(from..).chunks()
+    }
+
+    /// The chars from `index` on.
+    pub(crate) fn chars_from(&self, index: usize) -> impl Iterator<Item = char> + '_ {
+        self.rope.chars_at(self.rope.char_to_byte_idx(self.clamp(index)))
+    }
+
+    /// The chars before `index`, the nearest first.
+    pub(crate) fn chars_before(&self, index: usize) -> impl Iterator<Item = char> + '_ {
+        self.rope
+            .chars_at(self.rope.char_to_byte_idx(self.clamp(index)))
+            .reversed()
     }
 
     /// The chars of a line, its line break included; none past the end.
     pub fn line_chars(&self, line: usize) -> impl Iterator<Item = char> + '_ {
-        self.rope
-            .get_line(line, LINES)
-            .into_iter()
-            .flat_map(|slice| slice.chars())
+        self.line_chunks(line).flat_map(str::chars)
+    }
+
+    /// The lines with their line breaks, the rope walked once.
+    pub(crate) fn lines(&self) -> impl Iterator<Item = RopeSlice<'_>> {
+        self.rope.lines(LINES)
     }
 
     pub fn line_len_chars(&self, line: usize) -> usize {
@@ -195,6 +225,12 @@ impl Buffer {
     }
 }
 
+impl From<Rope> for Buffer {
+    fn from(rope: Rope) -> Self {
+        Self { rope }
+    }
+}
+
 /// The characters a line of a [`Buffer`] ends with.
 pub const fn is_line_break(char: char) -> bool {
     matches!(
@@ -262,10 +298,13 @@ mod tests {
             for range in [0..lines, 1..lines + 2, lines..lines + 1, 0..0] {
                 let one_by_one: Vec<String> = range.clone().map(|line| buffer.line_text(line)).collect();
                 assert_eq!(
-                    buffer.line_texts(range.clone()).collect::<Vec<_>>(),
+                    (buffer.line_texts(range.clone(), usize::MAX).flatten()).collect::<Vec<_>>(),
                     one_by_one,
                     "{text:?} {range:?}"
                 );
+                let short = buffer.line_texts(range.clone(), 100).map(|text| text.is_some());
+                let expected = one_by_one.iter().map(|text| text.len() <= 100);
+                assert!(short.eq(expected), "{range:?}");
             }
         }
     }

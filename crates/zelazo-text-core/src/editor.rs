@@ -4,8 +4,10 @@ use crate::{
     buffer::{Buffer, Edit, Position},
     find::{FindCache, Query},
     history::{Change, History, Kind},
+    long_lines::LongLines,
     motion::{self, Motion, next_grapheme, previous_grapheme},
     selection::{Selection, Selections},
+    tabs::Tabs,
     wrap::{LineSplice, WrapCache, WrapGrid, Wraps},
 };
 
@@ -33,6 +35,7 @@ pub struct Editor {
     preedit: Option<Preedit>,
     revision: u64,
     wraps: WrapCache,
+    long_lines: LongLines,
     found: FindCache,
     /// What `drag_caret` extends by: the word or line a double or triple click selected; chars without one.
     granular: Option<Granular>,
@@ -81,7 +84,18 @@ impl Editor {
         self.wraps.get(&self.buffer, grid, self.revision)
     }
 
-    /// Every match of `query` in the text, from the start; looked for again only after the text or the query changed.
+    /// Where the tabs of `line` put its chars; kept until the text changes, for lines too long to walk in every frame.
+    pub fn tabs(&self, line: usize, width: usize) -> Arc<Tabs> {
+        self.long_lines.tabs((&self.buffer, self.revision), line, width)
+    }
+
+    /// The char index each row of `line` starts at when it wraps on `grid`; kept as [`Self::tabs`] are.
+    pub fn row_starts(&self, line: usize, grid: WrapGrid) -> Arc<Vec<usize>> {
+        self.long_lines.row_starts((&self.buffer, self.revision), line, grid)
+    }
+
+    /// Every match of `query` in the text, from the start; looked for again only after the text or the query changed. Of
+    /// more than [`MOST_FOUND`](crate::MOST_FOUND) only so many.
     pub fn find(&self, query: &Query) -> Arc<[Range<usize>]> {
         self.found.get(&self.buffer, query, self.revision)
     }
@@ -397,14 +411,40 @@ impl Editor {
     }
 
     /// Makes the changes (in order, apart from each other, in places of the text before all of them) one undo step.
-    pub(crate) fn apply_changes(&mut self, kind: Kind, changes: &[(Range<usize>, String)], after: Selections) {
+    pub(crate) fn apply_changes(&mut self, kind: Kind, changes: &[(Range<usize>, impl AsRef<str>)], after: Selections) {
         self.preedit = None;
         self.granular = None;
         self.change(
             kind,
-            changes.iter().map(|(range, text)| (range.clone(), text.as_str())),
+            changes.iter().map(|(range, text)| (range.clone(), text.as_ref())),
             after,
         );
+    }
+
+    /// The text gets another one, different from it only `around` some chars, as one undo step.
+    pub(crate) fn replace_buffer(&mut self, new: Buffer, around: Range<usize>, after: Selections) {
+        self.preedit = None;
+        self.granular = None;
+        self.goal_column = None;
+        self.row_goal = None;
+        self.revision += 1;
+        let selections = std::mem::replace(&mut self.selections, after);
+        let before = std::mem::replace(&mut self.buffer, new);
+        let (line, removed) = before.lines_around(around);
+        let lines = LineSplice {
+            line,
+            removed,
+            inserted: (removed + self.buffer.len_lines()).saturating_sub(before.len_lines()),
+        };
+        self.wraps.note(lines);
+        let change = Change::Whole {
+            inserted: self.buffer.len_bytes(),
+            after: self.buffer.clone(),
+            before,
+            lines,
+        };
+        self.history
+            .record(Kind::Other, change, selections, self.selections.clone());
     }
 
     fn change<'a>(

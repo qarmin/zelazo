@@ -23,7 +23,7 @@ mod long;
 mod selected;
 mod wrap;
 
-use columns::{Columns, Frame, expand_tabs, is_on_text, place, row_width, shown_whole, text_position};
+use columns::{Columns, Frame, is_on_text, place, row_width, shown_whole, text_position};
 use long::LONG_LINE;
 use wrap::{Rows, row_step};
 
@@ -50,6 +50,10 @@ const MARGIN_COLUMNS: f32 = 2.0;
 /// Room wrapped rows leave for the vertical scroll bar drawn over the content.
 const SCROLLBAR_ROOM: f32 = 12.0;
 
+/// Lines scrolled sideways are built from a multiple of this many pixels on: near enough for an f32 to tell a fraction of
+/// a pixel at the end of any line.
+const SIDE_STEP: f64 = 65_536.0;
+
 /// A code editor view over an [`Editor`] the application owns: line numbers, optional soft wrapping, selections and
 /// the caret, and only the visible lines exist as nodes. It fills its parent unless `height` fixes its height.
 /// Everything the user does comes back as an [`EditorInput`], which `apply_input` applies to the editor.
@@ -62,6 +66,8 @@ pub struct CodeEditor<'a> {
     /// As laid out last time; unknown while the first frame is being built.
     width: Option<f32>,
     scroll: ScrollOffset,
+    /// The x of the content where the nodes of the lines start.
+    side: f64,
     caret: TextPosition,
     reveal: Option<u64>,
     gutter: bool,
@@ -101,6 +107,7 @@ pub fn code_editor<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, ed
         height: Height::Fill,
         width: cx.viewport(key).map(|size| size.width),
         scroll,
+        side: 0.0,
         caret: editor.buffer().position(editor.selections().primary().head),
         reveal: None,
         gutter: true,
@@ -195,7 +202,7 @@ impl<'a> CodeEditor<'a> {
     /// Colors parts of the text, for a syntax: `colors` gets the number and the text of each line that is built and
     /// answers with byte ranges of it, in order, and the color of each. The text between keeps its color. It runs for
     /// the lines in view on every build of the view, so a lexer that must see the text from its start keeps what it
-    /// found by `Editor::revision`.
+    /// found by `Editor::revision`. A line of over 200,000 characters is not asked about.
     #[must_use]
     pub fn colors(mut self, colors: impl Fn(usize, &str) -> Vec<(Range<usize>, Token)> + 'a) -> Self {
         self.colors = Some(Box::new(colors));
@@ -208,9 +215,7 @@ impl<'a> CodeEditor<'a> {
             Indent::Tab => "\t".to_owned(),
             Indent::Spaces => {
                 let caret = self.caret;
-                let line = self.editor.buffer().line_text(caret.line);
-                let (_, boundaries) = expand_tabs(&line, self.tab_width);
-                let column = boundaries.get(caret.column).copied().unwrap_or(0);
+                let column = self.editor.tabs(caret.line, self.tab_width).shown(caret.column);
                 " ".repeat(self.tab_width - column % self.tab_width)
             }
         }
@@ -253,46 +258,12 @@ impl<'a> CodeEditor<'a> {
         if self.gutter { self.gutter_width() + 8.0 } else { 8.0 }
     }
 
-    /// Where the columns of a line are: a short line shaped whole, a long one around the view, a wrapped one in rows
-    /// shaped where they fall into the `shown` rows.
-    fn line_columns(&self, line: usize, text: &str, rows: &Rows, shown: &std::ops::Range<usize>) -> Option<Columns> {
-        if let Rows::Wrapped(wraps, _) = rows {
-            return self
-                .wrapped_line(line, text, (rows, wraps.grid()), shown)
-                .map(Columns::Wrapped);
-        }
-        let chars = text.chars().count();
-        if chars > LONG_LINE {
-            return self.long_line(text, chars).map(Columns::Long);
-        }
-        self.line_offsets(text).map(Columns::Shaped)
-    }
-
-    /// Caret offsets of a line by its own chars; a tab is as wide as the spaces it is shown as.
-    fn line_offsets(&self, text: &str) -> Option<Arc<[f32]>> {
-        if !text.contains('\t') {
-            return self.cx.caret_offsets(text, self.typography);
-        }
-        let (shown, boundaries) = expand_tabs(text, self.tab_width);
-        let offsets = self.cx.caret_offsets(&shown, self.typography)?;
-        let last = offsets.last().copied().unwrap_or(0.0);
-        Some(
-            boundaries
-                .iter()
-                .map(|&boundary| offsets.get(boundary).copied().unwrap_or(last))
-                .collect(),
-        )
-    }
-
     fn reveal_offsets(&mut self, rows: &Rows) {
         let caret = self.caret;
         let first = rows.first_row(caret.line);
-        let shown = usize::try_from(first).unwrap_or(usize::MAX)..usize::MAX;
-        let (inside, caret_x) = place(
-            self.line_columns(caret.line, &self.shown_line(caret.line), rows, &shown)
-                .as_ref(),
-            self.shown_column(),
-        );
+        // Where the caret is across a wrapped line does not matter here, so no row is shaped for it.
+        let (_, columns) = self.shaped(caret.line, None, rows, &(0..0));
+        let (inside, caret_x) = place(columns.as_ref(), self.shown_column());
         let row = f64::from(self.row_height());
         let content = rows.count() as f64 * row;
         let top = (first + inside as u64) as f64 * row;
@@ -302,28 +273,22 @@ impl<'a> CodeEditor<'a> {
             self.scroll.x = 0.0;
         } else if let Some(width) = self.width {
             let viewport = (width - 2.0 * BORDER - self.text_left()).max(CODE_CHAR_WIDTH);
-            let margin = MARGIN_COLUMNS * CODE_CHAR_WIDTH;
+            let margin = f64::from(MARGIN_COLUMNS * CODE_CHAR_WIDTH);
             let start = (caret_x - margin).max(0.0);
-            self.scroll.x = ensure_visible(
-                self.scroll.x,
-                f64::from(start),
-                f64::from(2.0 * margin),
-                f64::MAX,
-                f64::from(viewport),
-            )
-            .round();
+            self.scroll.x = ensure_visible(self.scroll.x, start, 2.0 * margin, f64::MAX, f64::from(viewport)).round();
         }
     }
 
     /// Width of the scrolled content: the longest built line, never less than what the current offset shows.
-    fn content_width(&self, lines: &[(usize, String)], offsets: &LineOffsets) -> f32 {
+    fn content_width(&self, lines: Range<usize>, offsets: &LineOffsets) -> f32 {
+        let text = self.editor.buffer();
         let longest = lines
-            .iter()
-            .map(|(line, text)| row_width(offsets.get(line), 0, self.buffer_chars(*line, text)))
-            .fold(0.0, f32::max);
-        let text_width = longest + MARGIN_COLUMNS * CODE_CHAR_WIDTH;
-        let shown = self.scroll.x as f32 + self.width.unwrap_or(0.0) - 2.0 * BORDER - self.text_left();
-        (self.text_left() + text_width.max(shown)).ceil()
+            .map(|line| row_width(offsets.get(&line), 0, text.line_len_chars(line)))
+            .fold(0.0, f64::max);
+        let text_width = longest + f64::from(MARGIN_COLUMNS * CODE_CHAR_WIDTH);
+        let left = f64::from(self.text_left());
+        let shown = self.scroll.x + f64::from(self.width.unwrap_or(0.0) - 2.0 * BORDER) - left;
+        content_height((left + text_width.max(shown)).ceil())
     }
 
     /// `on_input` turns what the user did into the application's message; keys the editor does not take are not sent
@@ -365,6 +330,7 @@ impl<'a> CodeEditor<'a> {
         {
             self.reveal_offsets(&rows);
         }
+        self.side = (self.scroll.x / SIDE_STEP).floor() * SIDE_STEP;
         let row_count = usize::try_from(rows.count()).unwrap_or(usize::MAX);
         let viewport = f64::from(self.height.inner(self.cx, self.key));
         let row_height = self.row_height();
@@ -372,21 +338,25 @@ impl<'a> CodeEditor<'a> {
         let seen = visible_rows(row_count, f64::from(row_height), viewport, self.scroll.y, 0);
         self.cx.report_visible(self.key, rows.lines_of(seen));
         let lines = rows.lines_of(visible.clone());
-        let (top, bottom) = (rows.first_row(lines.start), rows.first_row(lines.end));
-        let block = RowBlock::new(usize::try_from(top).unwrap_or(usize::MAX), row_height).within(row_count);
-        let shown: Vec<(usize, String)> = (lines.clone().zip(self.editor.buffer().line_texts(lines)))
-            .map(|(line, text)| (line, self.shown(line, text)))
-            .collect();
-        let offsets: Arc<LineOffsets> = Arc::new(
-            shown
-                .iter()
-                .filter_map(|(line, text)| Some((*line, self.line_columns(*line, text, &rows, &visible)?)))
-                .collect(),
-        );
+        let texts = self.editor.buffer().line_texts(lines.clone(), LONG_LINE);
+        let mut offsets = LineOffsets::new();
+        let mut shown = Vec::with_capacity(lines.len());
+        for (line, text) in lines.clone().zip(texts) {
+            let (text, columns) = self.shaped(line, text, &rows, &visible);
+            offsets.extend(columns.map(|columns| (line, columns)));
+            shown.push((line, text));
+        }
+        let offsets = Arc::new(offsets);
+        let first_built = |line: usize| offsets.get(&line).map_or(0, |columns| columns.built_rows().start);
+        let last_built = |line: usize| offsets.get(&line).map_or(1, |columns| columns.built_rows().end);
+        let row_of = |line: usize| usize::try_from(rows.first_row(line)).unwrap_or(usize::MAX);
+        let top = row_of(lines.start) + first_built(lines.start);
+        let bottom = lines.clone().last().map_or(top, |line| row_of(line) + last_built(line));
+        let block = RowBlock::new(top, row_height).within(row_count).beside(self.side);
         let content_width = if self.wrap {
             Dimension::Percent(100.0)
         } else {
-            Dimension::Px(self.content_width(&shown, &offsets))
+            Dimension::Px(self.content_width(lines, &offsets))
         };
         let built: Vec<Element<Msg>> = shown
             .iter()
@@ -407,11 +377,7 @@ impl<'a> CodeEditor<'a> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element_of_rows(
-                format!("{}-rows", self.key),
-                built,
-                usize::try_from(bottom - top).unwrap_or(usize::MAX),
-            ));
+            .child(block.element_of_rows(format!("{}-rows", self.key), built, bottom.saturating_sub(top)));
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             padding: Edges::all(BORDER),
