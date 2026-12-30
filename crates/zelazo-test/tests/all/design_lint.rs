@@ -258,3 +258,21 @@ fn a_stop_of_the_keyboard_that_only_the_pointer_works_is_told() {
         [only("released", false), only("canvas", true)]
     );
 }
+
+#[test]
+fn texts_of_one_pair_of_colors_are_one_fault() {
+    let inks = vec![
+        ink("title", "#dddddd"),
+        ink("hours", "#dddddd"),
+        ink("place", "#cceecc"),
+    ];
+    let rules = DesignRules::phone().with_contrast(TEXT_CONTRAST);
+    let mut h = Harness::new(Inks(inks)).size(300, 300);
+    let groups = h.grouped_design_lints(&rules).expect("the lints");
+    let told: Vec<(&str, &[String])> = groups
+        .iter()
+        .filter(|group| matches!(group.lint, DesignLint::LowContrast { .. }))
+        .map(|group| (group.lint.key(), group.also.as_slice()))
+        .collect();
+    assert_eq!(told, [("title", &["hours".to_owned()][..]), ("place", &[][..])]);
+}

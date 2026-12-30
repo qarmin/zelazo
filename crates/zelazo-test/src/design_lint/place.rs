@@ -1,12 +1,24 @@
 //! Where in a row a node is, the same for every row: rows are often keyed by names from the data, so their keys have
 //! nothing in common to know one fault of all of them by.
 
-use std::fmt::Write as _;
+use std::{collections::HashMap, fmt::Write as _};
 
 use zelazo_ir::{Node, NodeKey, Role, numberless};
+use zelazo_theme::Color;
 
 use super::{DesignLint, DesignRules, LintGroup, lint::Shape};
 use crate::{HarnessError, harness::HarnessCore};
+
+/// The two colors of a text hard to read, and whether only fading makes it so: one change of a color puts all its texts
+/// right, whatever their keys.
+fn faint_colors(lint: &DesignLint) -> Option<(Color, Color, bool)> {
+    match lint {
+        DesignLint::LowContrast {
+            ink, ground, faded_by, ..
+        } => Some((*ink, *ground, faded_by.is_some())),
+        _ => None,
+    }
+}
 
 fn is_row(node: &Node) -> bool {
     matches!(node.role, Role::ListItem | Role::Row | Role::TreeItem)
@@ -41,10 +53,18 @@ impl HarnessCore {
     }
 
     pub(crate) fn group_lints(&self, lints: Vec<DesignLint>) -> Vec<LintGroup> {
-        let mut places = std::collections::HashMap::new();
+        let mut places = HashMap::new();
+        let mut colors = HashMap::new();
         let mut groups: Vec<LintGroup> = Vec::new();
         for lint in lints {
-            let place = *places.entry(self.shape_of(&lint)).or_insert(groups.len());
+            let pair = faint_colors(&lint);
+            let alike = pair.and_then(|pair| colors.get(&pair).copied());
+            let place = *places
+                .entry(self.shape_of(&lint))
+                .or_insert(alike.unwrap_or(groups.len()));
+            if let Some(pair) = pair {
+                colors.entry(pair).or_insert(place);
+            }
             match groups.get_mut(place) {
                 Some(group) => group.also.push(lint.key().to_owned()),
                 None => groups.push(LintGroup { lint, also: Vec::new() }),
