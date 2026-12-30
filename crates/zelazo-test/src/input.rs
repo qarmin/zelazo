@@ -144,6 +144,7 @@ impl HarnessCore {
     }
 
     pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        self.ensure_shown()?;
         self.held_modifiers = modifiers;
         self.close_hints(Reason::Keyboard);
         if let Some(taken_back) = self.key_takes_drag_back(key) {

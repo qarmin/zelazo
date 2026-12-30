@@ -9,6 +9,7 @@ impl HarnessCore {
     /// The key a selector names; a point resolves to the interactive node under it.
     pub fn resolve(&mut self, selector: impl Into<Selector>) -> Result<NodeKey, HarnessError> {
         let selector = selector.into();
+        self.ensure_shown()?;
         // A view that shows something for the focused node (an on-screen keyboard) is asked about as it is now.
         let built = self.runtime.sync_view();
         self.dirty.add_if(built, Reason::View);

@@ -1,6 +1,6 @@
 //! `ViewCx::focus_on_show`: a dialog that opens hands the keyboard focus to its first field, once per opening.
-use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_test::Harness;
+use zelazo_app::{App, Element, Key, Task, ViewCx};
+use zelazo_test::{Harness, KeyOutcome};
 use zelazo_widgets::button;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -95,4 +95,13 @@ fn a_request_for_a_node_not_in_the_view_yet_waits_for_it() {
     ui.frame().unwrap();
     assert_eq!(ui.runtime().ui().focus, Some("other".into()), "asked and answered once");
     ui.assert_clean();
+}
+
+#[test]
+fn a_key_and_a_click_before_any_frame_meet_the_view_of_the_window() {
+    let mut ui = Harness::new(Panes).size(800, 240);
+    assert!(matches!(ui.key(Key::Enter).unwrap(), KeyOutcome::Message(_)));
+    let mut ui = Harness::new(Panes).size(800, 240);
+    ui.settle();
+    assert!(ui.click("list").unwrap().is_some());
 }

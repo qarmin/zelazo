@@ -446,6 +446,15 @@ impl HarnessCore {
         self.media.places()
     }
 
+    /// Nobody presses anything in a window that has not shown yet: the view built before it knows no size of the window
+    /// and may be of another layout, without what the user of the test sees.
+    pub(crate) fn ensure_shown(&mut self) -> Result<(), HarnessError> {
+        if self.frames_rendered() == 0 {
+            self.ensure_frame()?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn ensure_frame(&mut self) -> Result<(), HarnessError> {
         self.follow_runtime();
         if self.pane_id == zelazo_ir::WindowId::MAIN {

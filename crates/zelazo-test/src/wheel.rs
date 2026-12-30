@@ -69,6 +69,7 @@ impl HarnessCore {
     /// Turns the wheel over a node that listens for it (`Element::on_wheel`), or scrolls a node by a wheel delta, never past its content, and tells the application when it listens.
     pub fn scroll(&mut self, selector: impl Into<Selector>, dx: f32, dy: f32) -> Result<(), HarnessError> {
         self.close_hints(Reason::Scroll);
+        self.show_focus_first()?;
         let key = self.resolve(selector)?;
         let centre = self.layout()?.get(&key).map(|placed| Point {
             x: placed.rect.x + placed.rect.width / 2.0,
@@ -95,6 +96,7 @@ impl HarnessCore {
     /// pointer scrolls up and down, a turn of `dy` moves what scrolls sideways along its text, and with Shift held it does so anywhere.
     pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
         self.close_hints(Reason::Scroll);
+        self.show_focus_first()?;
         let point = Point { x, y };
         let held = self.wheel_hold.take().filter(|hold| hold.lasts(self, point));
         let boxes = self.wheel_boxes(point)?;
@@ -126,6 +128,15 @@ impl HarnessCore {
             }
         }
         Ok(Some(key))
+    }
+
+    /// The next frame would bring a focus that moved since the last one into sight, and take back what the wheel does now.
+    fn show_focus_first(&mut self) -> Result<(), HarnessError> {
+        let ui = self.runtime.ui();
+        if ui.focus.is_some() && ui.focus_moves != self.memory.revealed {
+            self.ensure_frame()?;
+        }
+        Ok(())
     }
 
     /// The nodes under `point` that scroll or listen for the wheel, from the innermost outwards.
