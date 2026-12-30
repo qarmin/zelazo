@@ -80,6 +80,7 @@ mod explore_rows;
 mod explore_stuck;
 mod explore_unstable;
 mod fading_edges;
+mod field_keys;
 mod field_width;
 mod file_clipboard;
 mod file_drag;

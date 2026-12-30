@@ -5,7 +5,7 @@ use std::{
     sync::{Mutex, atomic::Ordering},
 };
 
-use zelazo_ir::NodeKey;
+use zelazo_ir::{Node, NodeKey};
 
 use super::ViewCx;
 
@@ -40,11 +40,20 @@ impl OnShow {
     }
 
     /// The nodes the build just done asked for that the build before did not; the next builds compare with this one.
-    fn end(&mut self) -> Vec<NodeKey> {
-        let asked = std::mem::take(&mut self.asked);
-        let new = asked.iter().filter(|ask| !self.last.contains(*ask));
-        let shown = new.map(|(key, _)| key.clone()).collect();
-        self.last = asked.into_iter().collect();
+    /// A request for a node that is not in the view waits for the build that has it.
+    fn end(&mut self, view: &Node) -> Vec<NodeKey> {
+        let mut shown = Vec::new();
+        let mut kept = BTreeSet::new();
+        for ask in std::mem::take(&mut self.asked) {
+            if !self.last.contains(&ask) {
+                if view.find(&ask.0).is_none() {
+                    continue;
+                }
+                shown.push(ask.0.clone());
+            }
+            kept.insert(ask);
+        }
+        self.last = kept;
         shown
     }
 }
@@ -54,12 +63,15 @@ fn ask_on_show(asked: &Mutex<OnShow>, key: NodeKey, request: u64) {
     asked.ask(key, request);
 }
 
-fn end_on_show(asked: &Mutex<OnShow>) -> Vec<NodeKey> {
-    asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner).end()
+fn end_on_show(asked: &Mutex<OnShow>, view: &Node) -> Vec<NodeKey> {
+    asked
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .end(view)
 }
 
 impl ViewCx {
-    /// Moves the keyboard focus to the node with this key on the first build that asks for it, as an HTML
+    /// Moves the keyboard focus to the node with this key on the first build that asks for it and has it, as an HTML
     /// `autofocus` or a dialog that focuses its first field: the field of a dialog that opens, the selected date of a
     /// calendar. The ring shows, unless a button is down just then. A build that stops asking forgets the key, so the next one that asks moves the focus again.
     pub fn focus_on_show(&self, key: &str) {
@@ -108,23 +120,23 @@ impl ViewCx {
     }
 
     /// The first node the build just done asked to focus that the build before did not ask.
-    pub(crate) fn end_focus_on_show(&self) -> Option<NodeKey> {
-        end_on_show(&self.asked.focus).into_iter().next()
+    pub(crate) fn end_focus_on_show(&self, view: &Node) -> Option<NodeKey> {
+        end_on_show(&self.asked.focus, view).into_iter().next()
     }
 
     /// The fields the build just done asked to select that the build before did not ask.
-    pub(crate) fn end_select_on_show(&self) -> Vec<NodeKey> {
-        end_on_show(&self.asked.select)
+    pub(crate) fn end_select_on_show(&self, view: &Node) -> Vec<NodeKey> {
+        end_on_show(&self.asked.select, view)
     }
 
     /// The fields the build just done asked to put the caret at the end of that the build before did not ask.
-    pub(crate) fn end_caret_to_end_on_show(&self) -> Vec<NodeKey> {
-        end_on_show(&self.asked.caret_end)
+    pub(crate) fn end_caret_to_end_on_show(&self, view: &Node) -> Vec<NodeKey> {
+        end_on_show(&self.asked.caret_end, view)
     }
 
     /// The nodes the build just done asked to bring into sight that the build before did not ask.
-    pub(crate) fn end_reveal_on_show(&self) -> Vec<NodeKey> {
-        end_on_show(&self.asked.reveal)
+    pub(crate) fn end_reveal_on_show(&self, view: &Node) -> Vec<NodeKey> {
+        end_on_show(&self.asked.reveal, view)
     }
 
     /// Whether the last build still asked to bring this node into sight.

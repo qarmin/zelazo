@@ -242,8 +242,8 @@ impl HarnessCore {
     }
 
     /// A focused node that handles `Key` events owns the keyboard: its message, when the handler wants this key.
-    /// A key it does not want goes up to the nearest ancestor that does, except Enter, Space and Tab, which keep
-    /// their own meaning for the focused node. With nothing focused, or focus outside the topmost open popup or
+    /// A key it does not want goes up to the nearest ancestor that does, except Enter, Space and Tab
+    /// (without Ctrl or Alt), which keep their own meaning for the focused node, and the keys a text field edits with. With nothing focused, or focus outside the topmost open popup or
     /// dialog, that one gets the key. Escape closes an open menu before the focused node or a dialog around it hears it.
     fn key_handled_by_focused(
         &mut self,
@@ -259,7 +259,9 @@ impl HarnessCore {
         let layer = self.top_layer_with_keys();
         let target = match self.runtime.ui().focus.clone() {
             Some(focus) => {
-                let bubbles = !matches!(key, Key::Enter | Key::Space | Key::Tab);
+                let chord = modifiers.ctrl || modifiers.is_command();
+                let own = matches!(key, Key::Enter | Key::Space | Key::Tab) && !chord;
+                let bubbles = !own && !self.field_takes(key, modifiers);
                 let chain = ancestors_and_self(self.runtime.node(), &focus);
                 let handler = chain
                     .iter()

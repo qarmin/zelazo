@@ -368,7 +368,7 @@ impl<A: App> Runtime<A> {
             self.give_focus_back();
         }
         // A node that cannot take the focus (gone, disabled) leaves it where it is.
-        if let Some(key) = self.cx.end_focus_on_show() {
+        if let Some(key) = self.cx.end_focus_on_show(&self.built.node) {
             // Asked while the button is down, it is the press that gives the focus (a thumb of a range slider).
             drop(if self.ui.pressed.is_some() {
                 self.focus_by_pointer(&key)
@@ -378,16 +378,16 @@ impl<A: App> Runtime<A> {
         }
         self.ui.ends_asked(self.cx.take_ends_asked());
         self.ui.far_starts_asked(self.cx.take_far_starts_asked());
-        let reveals = self.cx.end_reveal_on_show();
+        let reveals = self.cx.end_reveal_on_show(&self.built.node);
         // Of several builds before a frame only the last says what shows: a tab selected and left again does not.
         self.ui.reveals.retain(|key| self.cx.asks_to_reveal(key));
         self.ui.reveals.extend(reveals);
-        for key in self.cx.end_select_on_show() {
+        for key in self.cx.end_select_on_show(&self.built.node) {
             if let Some(length) = text_length(&self.built.node, &key) {
                 self.ui.set_caret(&key, length, 0);
             }
         }
-        for key in self.cx.end_caret_to_end_on_show() {
+        for key in self.cx.end_caret_to_end_on_show(&self.built.node) {
             if let Some(length) = text_length(&self.built.node, &key) {
                 self.ui.set_caret(&key, length, length);
             }

@@ -11,6 +11,7 @@ mod design_lint;
 mod edge_scroll;
 mod error;
 mod explore;
+mod field_keys;
 mod file_drag;
 mod files;
 mod find;
