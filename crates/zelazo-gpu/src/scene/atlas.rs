@@ -50,6 +50,7 @@ pub(crate) struct Slot {
     pub colored: bool,
 }
 
+#[cfg(feature = "glow")]
 impl Slot {
     /// The texels it takes of the atlas.
     pub fn texels(&self) -> (u32, u32) {
