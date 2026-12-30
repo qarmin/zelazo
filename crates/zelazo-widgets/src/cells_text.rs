@@ -1,7 +1,8 @@
 //! Blocks of cells as the text spreadsheets put on the clipboard and take from it.
 
 /// The cells of `rows`, each a line of cells set apart by tabs. A cell with a tab, a line break or a quote at its
-/// start is put in quotes, as spreadsheets do.
+/// start is put in quotes, as spreadsheets do. A last row of one empty cell ends with a line break, or nobody could tell
+/// it is there.
 pub fn cells_to_text<Row>(rows: impl IntoIterator<Item = Row>) -> String
 where
     Row: IntoIterator<Item: AsRef<str>>,
@@ -24,6 +25,9 @@ where
                 text.push_str(cell);
             }
         }
+    }
+    if text.ends_with('\n') {
+        text.push('\n');
     }
     text
 }
@@ -72,6 +76,18 @@ mod tests {
         let text = cells_to_text(cells);
         assert_eq!(text, "a\t\"two\nlines\"\t\n\"\"\"q\"\" x\"\ta \"b\"\t\"tab\there\"");
         assert_eq!(cells_from_text(&text), cells);
+    }
+
+    #[test]
+    fn an_empty_cell_under_others_comes_back() {
+        for cells in [
+            vec![["a"], [""]],
+            vec![[""], [""]],
+            vec![["a\n"], [""], [""]],
+            vec![[""]],
+        ] {
+            assert_eq!(cells_from_text(&cells_to_text(&cells)), cells);
+        }
     }
 
     #[test]
