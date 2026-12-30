@@ -134,6 +134,8 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 
 `valgrind --tool=callgrind` works in the container (perf does not): `ZELAZO_RENDERER=cpu xvfb-run -a valgrind --tool=callgrind target/rdebug/benchmarks --seconds 30 --only buttons_spot --csv` in the background, `callgrind_control -z` after about 14 s zeroes the counters so the dump has only the steady state, then `callgrind_annotate --inclusive=yes`. The `rdebug` profile keeps the symbols.
 
+`tools/data_storer`: the colors and the opacity of a node in the `attrs` of `<screen>.elements.json` (`TreeNode::paint` has them, the file has only tokens), the history of one screen over many snapshots, a filter for screens whose tree changed and whose pixels did not.
+
 ## Perf scenarios
 
 - `Harness::scenario` or a `Scenario` trait: the groups, phases and the table of phase descriptions are written by hand in each application; a declarative scenario (a list of steps as data) could run both in the harness and through the control socket from one definition, so the window script is not written a second time in Python.
