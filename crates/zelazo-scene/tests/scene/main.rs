@@ -79,6 +79,50 @@ fn a_styled_card_paints_shadow_fill_and_border_in_that_order() {
 }
 
 #[test]
+fn a_picture_is_cut_to_its_own_round_corners_also_where_a_box_around_it_cuts_it() {
+    let picture = |radius: &str| {
+        Node::image("cover", "cover")
+            .layout(with(|s| {
+                s.size = px(80.0, 80.0);
+                s.shrink = 0.0;
+            }))
+            .style(Style {
+                radius: Some(Token::new(radius.to_owned())),
+                ..Style::default()
+            })
+    };
+    let clip_of = |root: &Node| {
+        let built = scene(root);
+        let command = built.list.commands.iter().find(|c| c.part == Part::Content).unwrap();
+        (command.clip, command.clip_radii)
+    };
+    let whole = Rect::new(0.0, 0.0, 80.0, 80.0);
+    assert_eq!(
+        clip_of(&column([picture("radius.md")])),
+        (Some(whole), zelazo_scene::Radii::all(6.0))
+    );
+    assert_eq!(
+        clip_of(&column([picture("radius.full")])).1,
+        zelazo_scene::Radii::all(40.0)
+    );
+    let cut = Node::container("box")
+        .layout(with(|s| {
+            s.size = px(80.0, 50.0);
+            s.overflow_x = Overflow::Clip;
+            s.overflow_y = Overflow::Clip;
+            s.shrink = 0.0;
+        }))
+        .child(picture("radius.md"));
+    assert_eq!(
+        clip_of(&column([cut])),
+        (
+            Some(Rect::new(0.0, 0.0, 80.0, 50.0)),
+            zelazo_scene::Radii::new([6.0, 6.0, 0.0, 0.0])
+        )
+    );
+}
+
+#[test]
 fn each_corner_takes_its_own_radius_and_the_shadow_and_border_follow_it() {
     let menu_item = card("item", 100.0, 50.0);
     let style = menu_item

@@ -30,6 +30,17 @@ impl Radii {
         }
     }
 
+    /// The rounder of the two at every corner.
+    #[must_use]
+    pub fn max(self, other: Self) -> Self {
+        Self {
+            top_left: self.top_left.max(other.top_left),
+            top_right: self.top_right.max(other.top_right),
+            bottom_right: self.bottom_right.max(other.bottom_right),
+            bottom_left: self.bottom_left.max(other.bottom_left),
+        }
+    }
+
     /// `radius` on the corners `rounds` marks, clockwise from the top left; the others square.
     pub fn only(radius: f32, rounds: [bool; 4]) -> Self {
         let [top_left, top_right, bottom_right, bottom_left] = rounds;

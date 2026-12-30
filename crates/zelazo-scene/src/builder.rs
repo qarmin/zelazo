@@ -328,7 +328,31 @@ fn paint_node(
         _ => (rect, radii),
     });
     let clip_radii = crate::fade::clip_corners(clip, round);
+    let picture = matches!(
+        source.kind,
+        Primitive::Image(_) | Primitive::Video(_) | Primitive::Canvas(_)
+    );
+    // Drawn as a rectangle, a picture gets its round corners from a clip of its own.
+    let (content_clip, content_radii) = if picture && !radii.is_square() {
+        let own = match clip {
+            Some(_) => placed.clip.and_then(|clip| clip.intersect(rect)).unwrap_or(rect),
+            None => rect,
+        };
+        let (own, whole) = (fade.clip(Some(own)), fade.clip(Some(rect)).unwrap_or(rect));
+        let most = whole.width.min(whole.height) / 2.0;
+        let own_radii = radii.map(|radius| (radius * fade.transform.scale).min(most));
+        let corners = crate::fade::clip_corners(own, Some((whole, own_radii)));
+        let above = crate::fade::clip_corners(own, round);
+        (own, corners.max(above))
+    } else {
+        (clip, clip_radii)
+    };
     let mut push = |part: Part, op: Op| {
+        let (clip, clip_radii) = if part == Part::Content {
+            (content_clip, content_radii)
+        } else {
+            (clip, clip_radii)
+        };
         let op = if fade.transform.is_identity() {
             op
         } else {
