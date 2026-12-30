@@ -15,6 +15,9 @@ use crate::{
 /// Corners of a box: left, top, right, bottom.
 pub type Corners = [f32; 4];
 
+/// How far each glyph of a text of at most so many reaches is not looked at, since no window cuts much off it.
+const SHORT_TEXT: usize = 64;
+
 /// The size glyph boxes are measured at; a box at another size is this one scaled.
 const MEASURED_AT: f32 = 1000.0;
 
@@ -190,6 +193,7 @@ impl TextEngine {
         let mut found = None;
         let (mut above, mut below) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
         let (mut before, mut after, mut back) = (0.0_f32, 0.0_f32, 0.0_f32);
+        let long = shaped.runs.iter().map(|run| run.glyphs.len()).sum::<usize>() > SHORT_TEXT;
         for run in &shaped.runs {
             let slots = self.glyph_boxes.of_face(&run.face);
             let scale = run.font_size / MEASURED_AT;
@@ -197,14 +201,18 @@ impl TextEngine {
                 [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
             let mut furthest = f32::NEG_INFINITY;
             for glyph in &run.glyphs {
-                furthest = furthest.max(glyph.x);
-                back = back.max(furthest - glyph.x);
+                if long {
+                    furthest = furthest.max(glyph.x);
+                    back = back.max(furthest - glyph.x);
+                }
                 let [x0, y0, x1, y1] = glyph_box(slots, &run.face, glyph.id).map(f32::from);
                 if x0 > x1 {
                     continue;
                 }
-                before = before.max(-x0 * scale);
-                after = after.max(x1 * scale);
+                if long {
+                    before = before.max(-x0 * scale);
+                    after = after.max(x1 * scale);
+                }
                 left = left.min(x0 * scale + glyph.x);
                 top = top.min(y0 * scale + glyph.y);
                 right = right.max(x1 * scale + glyph.x);
@@ -216,6 +224,12 @@ impl TextEngine {
                 above = above.max(baseline - top);
                 below = below.max(bottom - baseline);
             }
+        }
+        if let Some([left, _, right, _]) = found.filter(|_| !long) {
+            // No glyph reaches further than the text is wide, its own bearings aside.
+            let largest = shaped.runs.iter().map(|run| run.font_size).fold(0.0, f32::max);
+            let whole = right - left + largest;
+            (before, after, back) = (whole, whole, whole);
         }
         found.map(|corners| InkExtent {
             corners,

@@ -118,7 +118,7 @@ pub struct ShapedText {
 pub struct GlyphInk(std::sync::OnceLock<Option<InkExtent>>);
 
 /// The box the outlines of a text cover (left, top, right, bottom), and how far those of any line reach above and
-/// below its baseline and those of any glyph before and after its origin.
+/// below its baseline and at most those of any glyph before and after its origin.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct InkExtent {
     pub corners: [f32; 4],

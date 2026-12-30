@@ -58,7 +58,7 @@ pub struct TextMeasure {
     text: SharedText,
     theme: Arc<Theme>,
     /// The last token looked up: layout measures a text several times and neighbouring texts mostly share a token.
-    last: RefCell<Option<(Option<Token>, Option<Typography>)>>,
+    last: RefCell<Option<(Option<Token>, Option<Arc<Typography>>)>>,
 }
 
 impl TextMeasure {
@@ -70,20 +70,21 @@ impl TextMeasure {
         }
     }
 
-    fn typography(&self, node: &Node) -> Option<Typography> {
+    fn typography(&self, node: &Node) -> Option<Arc<Typography>> {
         let token = &node.style.typography;
         let mut last = self.last.borrow_mut();
         let known = last.as_ref().filter(|(known, _)| known == token);
         let mut typography = if let Some((_, typography)) = known {
             typography.clone()
         } else {
-            let found = self.theme.typography_of(token.as_ref()).ok();
+            let found = self.theme.typography_of(token.as_ref()).ok().map(Arc::new);
             *last = Some((token.clone(), found.clone()));
             found
         };
-        // The scene tells of a typography the theme has not.
-        if let Some(whole) = &mut typography {
-            self.theme.set_parts(whole, &node.style.effects.text_spans, drop);
+        let spans = &node.style.effects.text_spans;
+        if let Some(whole) = typography.as_mut().filter(|_| !spans.is_empty()) {
+            // The scene tells of a typography the theme has not.
+            self.theme.set_parts(Arc::make_mut(whole), spans, drop);
         }
         typography
     }
