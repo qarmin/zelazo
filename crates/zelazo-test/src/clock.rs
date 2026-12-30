@@ -36,6 +36,10 @@ impl HarnessCore {
     /// ticks three times in `advance(3000)`. It stops at every frame of a glide too, so the application hears each
     /// step of a sliding value and a timer sees the list where it is at that moment.
     pub fn advance(&mut self, milliseconds: u64) -> usize {
+        // A window draws a change before time passes: an entrance or a transition begins with that frame.
+        if milliseconds > 0 {
+            drop(self.ensure_frame());
+        }
         let target = self.runtime.clock().now_ms().saturating_add(milliseconds);
         let mut applied = 0;
         // A timer that comes due at the same moment again and again (a zero delay re-armed) cannot hold the clock.

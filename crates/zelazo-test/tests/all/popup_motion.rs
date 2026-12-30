@@ -106,3 +106,12 @@ fn waiting_until_still_shows_a_menu_opened_after_a_frame_whole() {
     assert_eq!(menu_alpha(&mut h), Some(255));
     assert_eq!(h.next_animation_ms(), None);
 }
+
+#[test]
+fn time_that_passes_right_after_a_message_is_time_of_the_entrance() {
+    let mut h = Harness::new(Page::default()).size(300, 200);
+    h.display_list().unwrap();
+    h.send(Msg::Open);
+    h.advance(400);
+    assert_eq!(menu_alpha(&mut h), Some(255));
+}
