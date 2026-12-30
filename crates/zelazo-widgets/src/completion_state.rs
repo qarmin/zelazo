@@ -36,6 +36,11 @@ impl Suggestion {
     }
 }
 
+/// A longer word before the caret of a code editor is not completed.
+const LONGEST_WORD: usize = 200;
+/// How many chars around the caret `words_around` reads at most, where the lines are very long.
+const MOST_AROUND: usize = 200_000;
+
 /// The part of a word before the caret, which suggestions are asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompletionQuery {
@@ -78,20 +83,27 @@ impl CompletionQuery {
             return None;
         }
         let Position { line, column } = editor.buffer().position(selection.head);
-        let before: String = editor.buffer().line_text(line).chars().take(column).collect();
-        Self::before(key, &before, line, editor.history().is_typing(), is_word)
+        // Only the end of what is before the caret: the line may be of any length.
+        let near = column.min(LONGEST_WORD + 1);
+        let before = editor.buffer().slice(selection.head - near..selection.head);
+        let word = last_word(&before, is_word)?;
+        (word.chars().count() <= LONGEST_WORD).then(|| Self::of(key, word, line, column, editor.history().is_typing()))
     }
 
     fn before(field: &str, head: &str, line: usize, typed: bool, is_word: impl Fn(char) -> bool) -> Option<Self> {
-        let word = head.rsplit(|char| !is_word(char)).next()?;
-        let end = head.chars().count();
-        Some(Self {
+        let word = last_word(head, is_word)?;
+        Some(Self::of(field, word, line, head.chars().count(), typed))
+    }
+
+    /// `word` that ends before the char `end`.
+    fn of(field: &str, word: &str, line: usize, end: usize, typed: bool) -> Self {
+        Self {
             field: field.to_owned(),
             word: word.to_owned(),
             line,
             range: end - word.chars().count()..end,
             typed,
-        })
+        }
     }
 
     /// Those of `options` that have the letters of the word in their order (as [`fuzzy_match`]), the best first.
@@ -124,6 +136,10 @@ impl CompletionQuery {
     }
 }
 
+fn last_word(text: &str, is_word: impl Fn(char) -> bool) -> Option<&str> {
+    text.rsplit(|char| !is_word(char)).next()
+}
+
 /// The words with the letters of the query in their order, in the lines of the editor at most `reach` lines from its own,
 /// each once and not the one being typed: what completes names in a text of any language. They come in alphabetical
 /// order, for [`CompletionQuery::matching`]. A large document is not read whole for every letter.
@@ -135,10 +151,21 @@ pub fn words_around(
 ) -> Vec<Suggestion> {
     let buffer = editor.buffer();
     let last = query.line.saturating_add(reach);
-    let text = buffer.slice(buffer.line_start(query.line.saturating_sub(reach))..buffer.line_end(last));
+    let caret = buffer.line_start(query.line) + query.range.end;
+    let lines = buffer.line_start(query.line.saturating_sub(reach))..buffer.line_end(last);
+    let near = caret.saturating_sub(MOST_AROUND / 2)..caret.saturating_add(MOST_AROUND / 2);
+    let text = buffer.slice(lines.start.max(near.start)..lines.end.min(near.end));
+    let mut found = text.split(|char| !is_word(char) || is_line_break(char));
+    // A word the limit cuts is no word of the text.
+    if lines.start < near.start {
+        found.next();
+    }
+    if lines.end > near.end {
+        found.next_back();
+    }
     // This runs for every letter typed: the words are counted where they stand and only the found ones are copied.
     let mut words = HashMap::<&str, usize>::new();
-    for word in text.split(|char| !is_word(char) || is_line_break(char)) {
+    for word in found {
         if !word.is_empty() && has_letters(&query.word, word) {
             *words.entry(word).or_default() += 1;
         }
@@ -319,6 +346,17 @@ mod tests {
         assert_eq!(words("RT", 1), ["print"]);
         assert_eq!(words("pri", 0), Vec::<String>::new());
         assert_eq!(words("", usize::MAX), ["far", "let", "pri", "print"]);
+    }
+
+    #[test]
+    fn of_a_very_long_line_only_the_words_near_the_caret_count_and_none_is_cut() {
+        let mut editor = Editor::new(&("start ".to_owned() + &"abcdefg ".repeat(100_000) + "a"));
+        editor.move_caret(zelazo_text_core::Motion::DocumentEnd, false);
+        let end = editor.buffer().len_chars();
+        let query = CompletionQuery::of("note", "a", 0, end, true);
+        let words = words_around(&editor, &query, 9, is_word_char);
+        let words: Vec<_> = words.iter().map(|word| word.insert.as_str()).collect();
+        assert_eq!(words, ["abcdefg"]);
     }
 
     #[test]
