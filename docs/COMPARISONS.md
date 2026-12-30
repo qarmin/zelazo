@@ -7,7 +7,7 @@ How zelazo compares with the toolkits it was measured against. Every row compare
 | evidence | what it is | where |
 | --- | --- | --- |
 | spike | one cargo project per toolkit that implements the same scenarios (`idle`, `video`, `list`, `editor`, `widgets`) from one contract (`spikes/SPEC.md`), with the notes of whoever wrote it: `REPORT.md` (measurements, strengths, weaknesses), `WIDGETS.md` (what is stock), `TESTING.md`, `DEBUG.md`, `LIVE.md` (hot reload) | `spikes/{egui,iced,gpui,rune}/`; `spikes/slint/` has only the code (the `ui` and `idle` scenarios), `spikes/floor/` is raw wgpu and softbuffer, the cost of having nothing on top |
-| measurement | raw results of the spikes and of the benchmarks of zelazo | `spikes/results/` (JSON, PNG, `compile.tsv`), `spikes/results-gpu/` (a real GPU), `benchmarks/results/*.csv`, rendered into `docs/results/DIFFERENCES_PERFORMANCE.md` |
+| measurement | raw results of the spikes and of the benchmarks of zelazo | `spikes/results/` (JSON, PNG, `compile.tsv`), `spikes/results-gpu/` (a real GPU), `benchmarks/results/*.csv`, all three ignored by git and so only on the machine that measured; the benchmarks are rendered into `docs/results/DIFFERENCES_PERFORMANCE.md` |
 | source | the crate sources of the pinned version, read for a fact that no run shows (`egui-0.37.0/src/context.rs:2128` is that crate, file and line) | `~/.cargo/registry/src/index.crates.io-*/`, versions in the table below |
 | zelazo | the code, the tests (named by the test function and its file) and the examples of this repository | `crates/`, `examples/` |
 
