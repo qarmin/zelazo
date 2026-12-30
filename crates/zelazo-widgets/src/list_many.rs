@@ -26,12 +26,34 @@ pub enum ListInput {
     Band(BandMove),
     /// The band was given up: Escape, or a finger taken away.
     DropBand,
+    /// A menu of a list with [`crate::VirtualList::hears_menu`]. On an item that is not selected it selects that item
+    /// first.
+    Menu(ListMenu),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Where a menu of a list was asked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ListMenu {
+    /// `None` beside the items.
+    pub item: Option<usize>,
+    /// In the window, for a `context_menu` that is a child of the root.
+    pub x: f32,
+    pub y: f32,
+}
+
+/// What a list with many selected items listens to besides presses and keys.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Hears {
+    pub rubber_band: bool,
+    pub menu: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ListOutcome {
     Changed,
     Activated(usize),
+    /// Show the menu of what is selected.
+    Menu(ListMenu),
 }
 
 /// Where a rubber band was dragged to, over which list.
@@ -70,6 +92,12 @@ impl ListState {
                 self.band.follow(step, &mut self.chosen, |band| places.under(band));
             }
             ListInput::DropBand => self.band.give_up(&mut self.chosen),
+            ListInput::Menu(menu) => {
+                if let Some(item) = menu.item.filter(|&item| !self.chosen.contains(item)) {
+                    self.chosen.apply(SelectStep::Only(item));
+                }
+                return ListOutcome::Menu(menu);
+            }
         }
         ListOutcome::Changed
     }
@@ -218,7 +246,7 @@ impl<'a> Many<'a> {
     pub(crate) fn list<Msg: 'static>(
         self,
         list: Element<Msg>,
-        rubber_band: bool,
+        hears: Hears,
         on_input: impl Fn(ListInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
         let on_input: Arc<dyn Fn(ListInput) -> Msg + Send + Sync> = Arc::new(on_input);
@@ -230,9 +258,24 @@ impl<'a> Many<'a> {
                 }
                 node
             })
-            .on_event(self.pressed(rubber_band, Arc::clone(&on_input)), EventKind::PointerDown)
+            .on_event(
+                self.pressed(hears.rubber_band, Arc::clone(&on_input)),
+                EventKind::PointerDown,
+            )
             .on_key(self.keys(Arc::clone(&on_input)));
-        if !rubber_band {
+        let list = if hears.menu {
+            let (places, scroll_y, on_input) = (self.places.clone(), self.scroll.y, Arc::clone(&on_input));
+            list.on_context_menu(move |press| {
+                on_input(ListInput::Menu(ListMenu {
+                    item: places.at(press.x, press.y, scroll_y),
+                    x: press.window_x,
+                    y: press.window_y,
+                }))
+            })
+        } else {
+            list
+        };
+        if !hears.rubber_band {
             return list;
         }
         let (scroll, places, given_up) = (self.scroll, self.places, on_input(ListInput::DropBand));

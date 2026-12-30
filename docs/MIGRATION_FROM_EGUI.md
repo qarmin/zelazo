@@ -79,5 +79,9 @@ egui is immediate mode: one function draws a screen and changes state in the sam
   - `pane_grid` is `dock`, `scrollable` over many rows is `virtual_list(..).measure_rows()` with `keep_at_end`, `rich_text` with links is `rich_text` with `Span::link`, `context_menu` of a row is `on_context_menu` with a menu in the state (`Table::hears_menu` in a table).
   - `Length::Fill` shrinks below its content, `grow: 1.0` does not: a column that fills and holds a scrolling list needs `min_size` 0 (`.takes_rest()` is `Length::Fill`), or the input field below the list leaves the window. This is the mistake to look for first (`--lint desktop`).
   - A name beside a wrapping text (a nick) needs a `max_size` and an ellipsis, or a long one squeezes the text to a letter a line.
+- **A mail program (GTK, Qt or a web page)**, rebuilt with three panes:
+  - The list of messages is `virtual_list(..).build_keyed_many` with `ListState` (selection, `items_moved`), its context menu `hears_menu(true)`; one, two or three panes come from `cx.window_size()` in `view`, no breakpoints to register.
+  - Moving to trash with "Undo" is `Snackbars` with an action; marking as read after a while is `Task::timer` under one name, which the next message replaces.
+  - `cx.viewport(key)` answers only for a node that scrolls, `cx.size(key)` for any.
 - **Qt / QML:** read the QML as the specification: sizes, colors and line metrics become theme tokens, anchors become flex containers or absolute rectangles, `Flickable` is `drag_scrolls`, signals are messages, `Q_PROPERTY` models are fields of the state.
 - **gpui, Xilem, Dioxus:** `COMPARISONS.md` has a table of the programming models.

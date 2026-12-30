@@ -102,7 +102,9 @@ pub fn big_table(cx: &ViewCx, fixtures: &Fixtures, height: f32) -> Element<Msg> 
 }
 
 pub fn big_tree(cx: &ViewCx, fixtures: &Fixtures, height: f32) -> Element<Msg> {
-    tree_view(cx, TREE, "A big tree", fixtures.tree(), height).build(|_| Msg::Ignore)
+    tree_view(cx, TREE, "A big tree", fixtures.tree())
+        .height(height)
+        .build(|_| Msg::Ignore)
 }
 
 pub fn fade(tick: u64) -> Element<Msg> {

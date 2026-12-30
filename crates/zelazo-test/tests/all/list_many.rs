@@ -5,7 +5,7 @@ use zelazo_behavior::SelectStep;
 use zelazo_ir::{Extent, Role, WritingDirection};
 use zelazo_test::{Explore, Harness, Selector};
 use zelazo_widgets::{
-    ListInput, ListOutcome, ListState, RowHeights, button, column, label, virtual_grid, virtual_list,
+    ListInput, ListMenu, ListOutcome, ListState, RowHeights, button, column, label, virtual_grid, virtual_list,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,6 +35,7 @@ struct Page {
     list: ListState,
     opened: Option<usize>,
     pressed: Option<usize>,
+    menu: Option<ListMenu>,
 }
 
 const HEIGHT: f32 = 242.0;
@@ -44,11 +45,11 @@ impl App for Page {
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::List(input) => {
-                if let ListOutcome::Activated(index) = self.list.apply(input) {
-                    self.opened = Some(index);
-                }
-            }
+            Msg::List(input) => match self.list.apply(input) {
+                ListOutcome::Activated(index) => self.opened = Some(index),
+                ListOutcome::Menu(menu) => self.menu = Some(menu),
+                ListOutcome::Changed => {}
+            },
             Msg::Button(index) => self.pressed = Some(index),
         }
         Task::none()
@@ -63,11 +64,13 @@ impl Page {
     fn items(&self, cx: &ViewCx) -> Element<Msg> {
         let list = virtual_list(cx, "items", "Items", self.count, 24.0)
             .height(HEIGHT)
-            .rubber_band();
+            .rubber_band()
+            .hears_menu(true);
         let grid = |width| {
             virtual_grid(cx, "items", "Items", self.count, width, 50.0)
                 .height(HEIGHT)
                 .rubber_band()
+                .hears_menu(true)
         };
         let text = |index: usize| label(&format!("text-{index}"), format!("Item {index}"));
         let items = match self.shown {
@@ -111,6 +114,7 @@ fn harness_from(shown: Shown, count: usize, direction: WritingDirection) -> Harn
         list: ListState::default(),
         opened: None,
         pressed: None,
+        menu: None,
     };
     let mut h = Harness::new(page).size(302, 320);
     h.settle();
@@ -315,6 +319,33 @@ fn a_finger_scrolls_a_list_with_a_band_and_draws_one_where_nothing_scrolls() {
     let mut h = harness(Shown::Rows, 5).drag_scrolls(true);
     drag(&mut h, (10.0, 10.0), (100.0, 60.0), Modifiers::NONE);
     assert_eq!(chosen(&h), [0, 1, 2]);
+}
+
+#[test]
+fn a_menu_selects_the_item_it_is_on_and_keeps_a_selection_it_is_in() {
+    for shown in [Shown::Rows, Shown::Heights, Shown::Grid] {
+        let mut h = harness(shown, 20);
+        let item = |h: &Harness<Page>| h.app().menu.and_then(|menu| menu.item);
+        h.context_click("text-2").unwrap();
+        assert_eq!((item(&h), chosen(&h)), (Some(2), vec![2]), "{shown:?}");
+        h.click_with("text-4", Modifiers::SHIFT).unwrap();
+        h.context_click("text-4").unwrap();
+        assert_eq!((item(&h), chosen(&h)), (Some(4), vec![2, 3, 4]), "{shown:?}");
+        let (menu, at) = (h.app().menu.expect("a menu"), h.rect("text-4").unwrap());
+        assert!(
+            menu.y >= at.y && menu.y <= at.bottom(),
+            "{shown:?}: {menu:?} not on {at:?}"
+        );
+        h.click("text-1").unwrap();
+        h.press_key(Key::ContextMenu, Modifiers::NONE).unwrap();
+        assert_eq!(item(&h), Some(1), "{shown:?}: the key asks for the selected one");
+        assert!(h.app().opened.is_none());
+        h.assert_clean();
+    }
+    let mut h = harness(Shown::Rows, 2);
+    h.click("text-0").unwrap();
+    h.context_click(Selector::Point(100.0, 200.0)).unwrap();
+    assert_eq!((h.app().menu.map(|menu| menu.item), chosen(&h)), (Some(None), vec![0]));
 }
 
 #[test]

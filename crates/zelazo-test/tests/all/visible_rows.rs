@@ -137,7 +137,8 @@ impl App for Folders {
                 expanded: false,
             })
             .collect();
-        let tree = zelazo_widgets::tree_view(cx, "tree", "Tree", &rows, 200.0)
+        let tree = zelazo_widgets::tree_view(cx, "tree", "Tree", &rows)
+            .height(200.0)
             .build(|_| Msg::Toggle)
             .on_visible(Msg::Visible);
         column(cx, "page", Space::Md, [tree])

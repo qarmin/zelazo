@@ -29,7 +29,7 @@ impl App for Lists {
             Space::Md,
             [
                 table(cx, "table", "Table", &columns, 3, 120.0).build(|row, _| format!("row {row}"), |_| ()),
-                tree_view(cx, "tree", "Tree", &rows, 80.0).build(|_| ()),
+                tree_view(cx, "tree", "Tree", &rows).height(80.0).build(|_| ()),
                 button(cx, "other", "Other").on_press(()),
             ],
         )

@@ -13,7 +13,7 @@ mod measured;
 
 use crate::{
     fill::Height,
-    list_many::{ItemPlaces, ListInput, ListState, Many},
+    list_many::{Hears, ItemPlaces, ListInput, ListState, Many},
     row_heights::RowHeights,
     rows::RowBlock,
     selection_band::{Band, band_among_rows},
@@ -35,7 +35,7 @@ pub struct VirtualList {
     goes_to: Option<f64>,
     keep_at_end: Option<u64>,
     holds_rows: bool,
-    rubber_band: bool,
+    hears: Hears,
     overscan: usize,
     reveal: Option<(u64, f64)>,
     /// The last `scroll_to_row`: with `measure_rows` where the row is turns out only while the list is built.
@@ -63,7 +63,7 @@ pub fn virtual_list(
         goes_to: None,
         keep_at_end: None,
         holds_rows: false,
-        rubber_band: false,
+        hears: Hears::default(),
         key,
         name: name.into(),
         count,
@@ -124,7 +124,15 @@ impl VirtualList {
     /// up. A press beside the items selects nothing.
     #[must_use]
     pub fn rubber_band(mut self) -> Self {
-        self.rubber_band = true;
+        self.hears.rubber_band = true;
+        self
+    }
+
+    /// With `build_many`: the other button of the mouse, a long press of a finger and the menu key ask for a menu
+    /// ([`ListInput::Menu`]); without it they go on to whatever is around the list.
+    #[must_use]
+    pub fn hears_menu(mut self, hears: bool) -> Self {
+        self.hears.menu = hears;
         self
     }
 
@@ -272,7 +280,7 @@ impl VirtualList {
         let many = Many::new(&self.cx, &self.key, state, places, self.view());
         let band = state.band(&self.cx, &self.key);
         let built = self.build_slots(band, |index| (many.item(index, slot(&self, index)), row(index)));
-        many.list(built, self.rubber_band, on_input)
+        many.list(built, self.hears, on_input)
     }
 
     /// The offset the list is built for and how many whole rows it shows then.
@@ -286,8 +294,8 @@ impl VirtualList {
         (offset, page.max(1))
     }
 
-    pub(crate) fn has_rubber_band(&self) -> bool {
-        self.rubber_band
+    pub(crate) fn hears(&self) -> Hears {
+        self.hears
     }
 
     pub(crate) fn slot<Msg: 'static>(&self, index: usize) -> Element<Msg> {

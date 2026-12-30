@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
-use zelazo_app::{Element, EventData, Handler, Key, ViewCx};
+use zelazo_app::{Element, EventData, Handler, Key, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
@@ -9,6 +9,7 @@ use zelazo_ir::{
 
 use crate::{
     direction::{onward_and_back_keys, sides},
+    fill::Height,
     rows::RowBlock,
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
@@ -27,13 +28,13 @@ const OVERSCAN: usize = 2;
 /// An expandable tree over any number of visible rows: the application flattens its hierarchy (see
 /// [`crate::flatten_tree`]) and only the rows on screen become nodes. Like the table it is one focus target: a press
 /// selects a row or, on the mark, expands it; the keys walk and open the hierarchy, and letters go to the row whose
-/// label starts with them. A closed branch over which something dragged (`Element::carries`) stays opens.
+/// label starts with them. It fills its parent; `height` fixes the height instead. A closed branch over which something dragged (`Element::carries`) stays opens.
 pub struct TreeView<'a> {
     cx: &'a ViewCx,
     key: String,
     name: String,
     rows: &'a [TreeRow],
-    height: f32,
+    height: Height,
     selected: Option<usize>,
     chosen: Option<&'a BTreeSet<String>>,
     reveal: Option<u64>,
@@ -48,14 +49,13 @@ pub fn tree_view<'a>(
     key: impl Into<String>,
     name: impl Into<String>,
     rows: &'a [TreeRow],
-    height: f32,
 ) -> TreeView<'a> {
     TreeView {
         cx,
         key: key.into(),
         name: name.into(),
         rows,
-        height,
+        height: Height::Fill,
         selected: None,
         chosen: None,
         reveal: None,
@@ -67,6 +67,13 @@ pub fn tree_view<'a>(
 }
 
 impl<'a> TreeView<'a> {
+    /// A fixed height in pixels, border included, instead of filling the parent.
+    #[must_use]
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Height::Px(height);
+        self
+    }
+
     /// A disabled tree looks muted and ignores the pointer and the keys; it still scrolls.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -120,7 +127,7 @@ impl<'a> TreeView<'a> {
     }
 
     fn viewport(&self) -> f32 {
-        (self.height - 2.0 * BORDER_WIDTH).max(self.row_height)
+        self.height.inner(self.cx, &self.key).max(self.row_height)
     }
 
     fn marks(&self) -> Marks {
@@ -197,15 +204,10 @@ impl<'a> TreeView<'a> {
             })
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
-                size: Size {
-                    width: Dimension::Percent(100.0),
-                    height: Dimension::Px(self.height),
-                },
                 padding: Edges::all(BORDER_WIDTH),
                 overflow_x: Overflow::Clip,
                 overflow_y: Overflow::Scroll,
-                shrink: 0.0,
-                ..LayoutStyle::default()
+                ..self.height.layout(self.row_height)
             })
             .style(list_frame())
             .on_event(pointer, EventKind::PointerDown)
@@ -324,7 +326,17 @@ impl<'a> TreeView<'a> {
         let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
         let mut children = Vec::with_capacity(3);
         children.push(mark(self.cx, key.as_str(), row));
-        children.extend(icon(index, row));
+        let gap = self.cx.space(Space::Xs);
+        children.extend(icon(index, row).map(|icon| {
+            icon.map_node(|mut node| {
+                node.layout.shrink = 0.0;
+                match self.cx.direction() {
+                    WritingDirection::Ltr => node.layout.margin.right += gap,
+                    WritingDirection::Rtl => node.layout.margin.left += gap,
+                }
+                node
+            })
+        }));
         // One line: a long name wrapping would spill out of the row's fixed height.
         children.push(Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).ellipsis());
         let (left, right) = sides(self.cx, self.marks().at(row.depth), 0.0);

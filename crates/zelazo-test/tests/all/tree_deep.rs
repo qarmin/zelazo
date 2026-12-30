@@ -21,7 +21,7 @@ impl App for Deep {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<TreeInput> {
-        let tree = tree_view(cx, "deep", "Deep", &self.rows, 340.0).build_icons(
+        let tree = tree_view(cx, "deep", "Deep", &self.rows).height(340.0).build_icons(
             |index, row| {
                 (!row.has_children).then(|| {
                     Element::container(format!("deep-icon-{index}")).layout(LayoutStyle {

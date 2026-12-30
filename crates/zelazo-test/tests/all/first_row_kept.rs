@@ -73,7 +73,7 @@ impl App for Page {
             Shown::Grid => virtual_grid(cx, "list", "Grid", COUNT * 2, 190.0, height)
                 .height(HEIGHT)
                 .build(text),
-            Shown::Tree => tree_view(cx, "list", "Tree", &self.rows, HEIGHT).build(|_| ()),
+            Shown::Tree => tree_view(cx, "list", "Tree", &self.rows).height(HEIGHT).build(|_| ()),
             Shown::Table => table(cx, "list", "Table", &self.table.columns, COUNT, HEIGHT)
                 .build(|row, _| format!("Row {row}"), |_| ()),
             Shown::Code => code_editor(cx, "list", "Code", &self.code).height(HEIGHT).build(|_| ()),

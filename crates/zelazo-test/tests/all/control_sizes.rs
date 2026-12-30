@@ -153,7 +153,7 @@ impl App for Rows {
                 expanded: false,
             })
             .collect();
-        let mut tree = tree_view(cx, "tree", "Tree", &rows, 300.0).selected(self.tree);
+        let mut tree = tree_view(cx, "tree", "Tree", &rows).height(300.0).selected(self.tree);
         if let Some(height) = self.row_height {
             grid = grid.row_height(height);
             tree = tree.row_height(height);

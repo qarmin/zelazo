@@ -84,7 +84,8 @@ impl App for Page {
                     .build(|row, _| format!("folder {row}"), Msg::Table),
             ],
             Shown::Tree => vec![
-                tree_view(cx, "tree", "Tree", &rows, 200.0)
+                tree_view(cx, "tree", "Tree", &rows)
+                    .height(200.0)
                     .selected(Some(self.row))
                     .build(Msg::Tree),
             ],

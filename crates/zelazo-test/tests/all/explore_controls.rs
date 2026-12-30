@@ -88,7 +88,7 @@ impl App for Short {
             has_children: false,
             expanded: false,
         }];
-        let tree = tree_view(cx, "tree", "Tree", &rows, 180.0).build(|input| input);
+        let tree = tree_view(cx, "tree", "Tree", &rows).height(180.0).build(|input| input);
         column(cx, "root", Space::Md, [tree])
     }
 }

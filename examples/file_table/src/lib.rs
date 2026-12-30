@@ -296,7 +296,8 @@ impl App for FileTable {
             },
             Msg::Table,
         );
-        let folders = tree_view(cx, TREE_KEY, "Folders", &self.tree_rows, TABLE_HEIGHT)
+        let folders = tree_view(cx, TREE_KEY, "Folders", &self.tree_rows)
+            .height(TABLE_HEIGHT)
             .selected(self.tree.selected_row(&self.tree_rows))
             .reveal_selected(self.tree.reveal)
             .build(Msg::Folder);

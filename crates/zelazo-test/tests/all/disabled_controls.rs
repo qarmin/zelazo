@@ -44,7 +44,8 @@ impl App for Controls {
                 table(cx, "table", "Table", &columns, 3, 100.0)
                     .disabled(self.disabled)
                     .build(|row, _| format!("row {row}"), |_| "table"),
-                tree_view(cx, "tree", "Tree", &rows, 60.0)
+                tree_view(cx, "tree", "Tree", &rows)
+                    .height(60.0)
                     .disabled(self.disabled)
                     .build(|_| "tree"),
             ],

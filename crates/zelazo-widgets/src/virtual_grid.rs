@@ -211,6 +211,13 @@ impl VirtualGrid {
         self
     }
 
+    /// With `build_many`: a menu can be asked for (see [`VirtualList::hears_menu`]).
+    #[must_use]
+    pub fn hears_menu(mut self, hears: bool) -> Self {
+        self.list = self.list.hears_menu(hears);
+        self
+    }
+
     /// Scrolls the least that shows the cell `index` whenever `request` differs from the number last used.
     #[must_use]
     pub fn scroll_to_item(mut self, request: u64, index: usize) -> Self {
@@ -247,10 +254,10 @@ impl VirtualGrid {
         self.list.keep_first_row();
         let places = ItemPlaces::Cells(self.cells());
         let many = Many::new(&self.cx, &self.key, state, places, self.list.view());
-        let rubber_band = self.list.has_rubber_band();
+        let hears = self.list.hears();
         let band = state.band(&self.cx, &self.key);
         let built = self.assemble(band, |index, holder| many.item(index, holder), cell);
-        many.list(built, rubber_band, on_input)
+        many.list(built, hears, on_input)
     }
 
     /// `finish(i, node)` completes the node of cell `i`.

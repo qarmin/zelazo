@@ -229,6 +229,7 @@ mod tree_deep;
 mod tree_diff;
 mod tree_many;
 mod tree_outline;
+mod tree_room;
 mod turned;
 mod typing_anywhere;
 mod undo;

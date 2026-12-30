@@ -41,7 +41,8 @@ impl App for Browser {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<TreeInput> {
-        let tree = tree_view(cx, "files", "Files", &self.rows, 240.0)
+        let tree = tree_view(cx, "files", "Files", &self.rows)
+            .height(240.0)
             .selected(self.tree.selected_row(&self.rows))
             .selects_many(&self.tree.chosen)
             .reveal_selected(self.tree.reveal)

@@ -153,7 +153,7 @@ pub use input_group::{InputGroup, input_group};
 pub use key_caps::key_caps;
 pub use layout::{card, column, grid, group_box, row, row_wrap, separator, spacer};
 pub use list::{SelectList, select_list};
-pub use list_many::{BandMove, ListInput, ListOutcome, ListState};
+pub use list_many::{BandMove, ListInput, ListMenu, ListOutcome, ListState};
 pub use menu::{MenuItem, context_menu};
 pub use menu_bar::{Menu, MenuBarInput, MenuBarState, menu_bar};
 pub use menu_button::{MenuButton, MenuButtonInput, MenuButtonState, menu_button};
