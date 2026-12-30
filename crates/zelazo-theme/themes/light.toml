@@ -47,6 +47,7 @@ on_surface-disabled = "@color.on_surface_muted"
 surface-disabled = "@color.background"
 border-disabled = "@color.surface_variant"
 surface-selected = "@color.selection"
+on_surface_muted-selected = "#3e4653"
 surface-selected-hover = "#a9c5f5"
 surface-selected-pressed = "#98b8ee"
 # What a control without a fill of its own (a ghost button) lies on: nothing at rest, a veil under the pointer.

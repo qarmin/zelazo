@@ -110,6 +110,7 @@ impl Problem {
                 let words: Vec<&str> = words.split(' ').filter(|word| !word.starts_with('#')).collect();
                 (self.rule, key.map(numberless), numberless(&words.join(" ")))
             }
+            Rule::UnmarkedDestructive => (self.rule, key.map(numberless), self.detail.clone()),
             _ => (self.rule, key.map(str::to_owned), self.detail.clone()),
         }
     }

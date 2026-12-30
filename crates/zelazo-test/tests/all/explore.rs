@@ -224,6 +224,33 @@ fn on_mock_data_an_unmarked_destructive_control_is_a_warning_and_is_pressed() {
     assert!(h.app().deleted);
 }
 
+struct Rows;
+
+impl App for Rows {
+    type Msg = usize;
+
+    fn update(&mut self, _: usize) -> Task<usize> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<usize> {
+        let rows = (0..5).map(|row| button(cx, format!("row-{row}-bin"), "Delete").on_press(row));
+        column(cx, "root", Space::Md, rows)
+    }
+}
+
+#[test]
+fn one_unmarked_control_of_every_row_is_one_warning() {
+    let report = Harness::new(Rows)
+        .size(400, 300)
+        .explore(&Explore::new(1).steps(10))
+        .unwrap();
+    let told = report
+        .warnings()
+        .filter(|problem| problem.rule == Rule::UnmarkedDestructive);
+    assert_eq!(told.count(), 1, "{}", report.summary());
+}
+
 #[test]
 fn only_keeps_the_explorer_inside_the_named_nodes_and_step_ms_paces_it() {
     let mut h = Harness::new(Service::default()).size(400, 300);

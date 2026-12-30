@@ -51,6 +51,21 @@ fn built_in_themes_load_without_warnings() {
 }
 
 #[test]
+fn muted_text_can_be_read_on_a_selected_row_of_every_built_in_theme() {
+    for which in zelazo_theme::Builtin::ALL {
+        let theme = Theme::builtin(*which);
+        let color = |name: &str| theme.color.get(name).copied();
+        let text = color("on_surface_muted-selected")
+            .or_else(|| color("on_surface_muted"))
+            .unwrap();
+        for fill in ["surface-selected", "surface-selected-hover", "surface-selected-pressed"] {
+            let contrast = text.contrast(color(fill).unwrap());
+            assert!(contrast >= 4.5, "{which:?} {fill}: {contrast:.2}");
+        }
+    }
+}
+
+#[test]
 fn motion_is_off_unless_a_style_asks_for_it() {
     let theme = Theme::dark();
     assert_eq!(theme.default_motion(), Motion::None);

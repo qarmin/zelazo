@@ -217,8 +217,10 @@ fn covered(survey: &Survey<'_>, index: usize, placed: &NodeLayout) -> Option<Nod
     });
     // A window in the window can be moved off what it covers, and out from under what covers it.
     let moves_apart = survey.movable_around(index) != survey.movable_around(over.index);
-    ((over.layer, over.lift) == (placed.layer, placed.lift) && !scrolls_from_under && !moves_apart)
-        .then(|| over.key.clone())
+    // A dialog over a dialog: the lower one waits for the answer to the upper one.
+    let modal = over.layer == Layer::Modal && over.rect.intersect(survey.window) == Some(survey.window);
+    let same_level = (over.layer, over.lift) == (placed.layer, placed.lift);
+    (same_level && !modal && !scrolls_from_under && !moves_apart).then(|| over.key.clone())
 }
 
 /// The node that hears a press at `point`, when it is neither the control, nor in it, nor what the control is in.

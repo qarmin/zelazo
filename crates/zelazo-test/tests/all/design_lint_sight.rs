@@ -328,6 +328,30 @@ fn what_a_dialog_covers_is_not_reported_and_a_dialog_larger_than_the_window_is()
 }
 
 #[test]
+fn a_dialog_that_asks_over_another_dialog_does_not_cover_controls_by_mistake() {
+    let sheet = |key: &'static str, control: Element<()>| {
+        Element::container(key)
+            .layer(Layer::Modal)
+            .style(Style {
+                fill: Some("#00000080".into()),
+                ..Style::default()
+            })
+            .layout(placed(0.0, 0.0, px(300.0, 200.0)))
+            .on_press(())
+            .role(Role::Dialog)
+            .named(key)
+            .child(control)
+    };
+    let found = faults(move || {
+        Element::container("root").with_children([
+            sheet("form", button("send", placed(20.0, 20.0, px(80.0, 30.0)))),
+            sheet("question", button("yes", placed(120.0, 100.0, px(80.0, 30.0)))),
+        ])
+    });
+    assert_eq!(found, []);
+}
+
+#[test]
 fn a_page_under_an_opaque_sheet_is_work_for_nothing_and_under_a_dimmed_backdrop_it_is_seen() {
     let covered = |fill: &'static str| {
         let page = (0..10).map(|n| button(format!("button-{n}"), placed(10.0, n as f32 * 12.0, px(80.0, 10.0))));

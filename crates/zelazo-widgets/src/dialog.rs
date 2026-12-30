@@ -234,13 +234,18 @@ pub fn dialog_buttons_labeled<Msg: Clone>(
             ..LayoutStyle::default()
         })
         .with_children(buttons.into_iter().map(|(which, msg)| {
-            button(
+            let button = button(
                 cx,
                 NodeKey::joined(key, &format!("-{}", which.id())).as_str(),
                 label(which),
             )
             .kind(which.kind())
-            .on_press(msg)
+            .on_press(msg);
+            if which == DialogButton::Discard {
+                button.destructive()
+            } else {
+                button
+            }
         }))
 }
 
@@ -250,6 +255,14 @@ mod tests {
 
     use super::*;
     use crate::text::muted;
+
+    #[test]
+    fn only_the_button_that_throws_work_away_is_marked_destructive() {
+        let buttons = [(DialogButton::Discard, 0u8), (DialogButton::Cancel, 1)];
+        let row = dialog_buttons(&ViewCx::default(), "d", Some(ButtonOrder::AffirmativeLast), buttons).build();
+        let marked: Vec<bool> = row.node.children.iter().map(|button| button.destructive).collect();
+        assert_eq!(marked, [true, false]);
+    }
 
     #[test]
     fn buttons_sort_by_the_order_of_the_system_and_keep_their_own_order_otherwise() {
