@@ -225,11 +225,15 @@ impl CpuRenderer {
         let Some(shown) = clip.map_or(Some(page), |clip| clip.intersect(page)) else {
             return;
         };
-        let runs = self
-            .text
-            .with(|engine| engine.runs_between(&shaped, shown.y - rect.y, shown.bottom() - rect.y));
-        for run in runs {
-            for glyph in &run.glyphs {
+        let window = [
+            shown.x - rect.x,
+            shown.y - rect.y,
+            shown.right() - rect.x,
+            shown.bottom() - rect.y,
+        ];
+        let runs = self.text.with(|engine| engine.glyphs_within(&shaped, window));
+        for (run, glyphs) in runs {
+            for glyph in glyphs {
                 let color = glyph_color(color, spans, glyph.text);
                 let Some(outline) =
                     self.outlines

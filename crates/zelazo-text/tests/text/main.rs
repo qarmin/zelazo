@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Node, Size, Token, WritingDirection};
 use zelazo_layout::layout_window;
-use zelazo_text::{OutlineCache, OutlineError, PathCommand, SharedText, TextEngine, TextMeasure, glyph_path};
+use zelazo_text::{
+    OutlineCache, OutlineError, PathCommand, PositionedGlyph, SharedText, TextEngine, TextMeasure, glyph_path,
+};
 use zelazo_theme::{FontFamily, TextHinting, Theme, Typography};
 
 mod placing;
@@ -393,5 +395,52 @@ fn runs_between_two_heights_hold_every_glyph_with_ink_there_and_few_others() {
         assert!(others <= 4, "{needed:?} in {lines:?}");
     }
     let blank = engine.shape(" \n ", &body(), None);
+    assert_eq!(engine.glyphs_within(&blank, [0.0, 0.0, 100.0, 100.0]).count(), 0);
     assert!(engine.runs_between(&blank, 0.0, 100.0).is_empty());
+}
+
+#[test]
+fn glyphs_within_a_window_hold_every_glyph_with_ink_there_and_few_others() {
+    let mut engine = TextEngine::new();
+    for text in [
+        "ĄjW\u{301}\u{302} fĳ ".repeat(2000),
+        "ab \u{5e9}\u{5dc}\u{5d5}\u{5dd} cd ".repeat(2000),
+    ] {
+        let shaped = engine.shape(&text, &body(), None);
+        for left in [
+            -50.0,
+            0.0,
+            777.5,
+            shaped.width / 2.0,
+            shaped.width - 60.0,
+            shaped.width + 90.0,
+        ] {
+            let (right, bottom) = (left + 120.0, shaped.height);
+            let found: Vec<&[PositionedGlyph]> = (engine.glyphs_within(&shaped, [left, 0.0, right, bottom]))
+                .map(|(_, glyphs)| glyphs)
+                .collect();
+            let holds = |glyph: &PositionedGlyph| {
+                found
+                    .iter()
+                    .any(|shown| shown.as_ptr_range().contains(&std::ptr::from_ref(glyph)))
+            };
+            for run in &shaped.runs {
+                for glyph in &run.glyphs {
+                    let Ok(path) = glyph_path(&run.face, glyph.id, run.font_size, TextHinting::Off) else {
+                        continue;
+                    };
+                    let shows = path.commands.iter().any(|command| match *command {
+                        PathCommand::MoveTo(x, _)
+                        | PathCommand::LineTo(x, _)
+                        | PathCommand::QuadTo(.., x, _)
+                        | PathCommand::CurveTo(.., x, _) => (left..right).contains(&(x + glyph.x)),
+                        PathCommand::Close => false,
+                    });
+                    assert!(!shows || holds(glyph), "{glyph:?} is not found from {left}");
+                }
+            }
+            let count: usize = found.iter().map(|glyphs| glyphs.len()).sum();
+            assert!(count < 80, "{count} glyphs from {left}");
+        }
+    }
 }

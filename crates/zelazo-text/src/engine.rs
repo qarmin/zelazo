@@ -302,7 +302,11 @@ impl TextEngine {
             }
             TextOverflow::Visible => self.shape_on(text, painted, None, base),
             TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle => {
-                self.shape_on(first_line(text), painted, None, base)
+                let line = match width_limit {
+                    Some(limit) => self.start_past(first_line(text), painted, limit, base),
+                    None => first_line(text),
+                };
+                self.shape_on(line, painted, None, base)
             }
         };
         let width = match width_limit {

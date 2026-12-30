@@ -36,9 +36,15 @@ pub(super) fn glyph_at(
     (key, x, y)
 }
 
-/// The part of `shaped`, a text whose box starts at `top`, whose lines reach into `visible`.
-pub(super) fn visible_runs<'a>(text: &SharedText, shaped: &'a ShapedText, top: f32, visible: Rect) -> &'a [GlyphRun] {
-    text.with(|engine| engine.runs_between(shaped, visible.y - top, visible.bottom() - top))
+/// The glyphs of `shaped`, a text whose box starts at `origin`, that reach into `visible`, by run.
+pub(super) fn visible_glyphs<'a>(
+    text: &SharedText,
+    shaped: &'a ShapedText,
+    (x, y): (f32, f32),
+    visible: Rect,
+) -> impl Iterator<Item = (&'a GlyphRun, &'a [PositionedGlyph])> + use<'a> {
+    let window = [visible.x - x, visible.y - y, visible.right() - x, visible.bottom() - y];
+    text.with(|engine| engine.glyphs_within(shaped, window))
 }
 
 /// Every glyph `build_one` asks the atlas for when it builds `list` for `window`, in the order it asks.
@@ -66,8 +72,8 @@ pub(crate) fn text_glyphs(
         };
         let shaped =
             text.with(|engine| engine.shape_placed(content, typography, (rect.width, rect.height, *wrap), *placement));
-        for run in visible_runs(text, &shaped, rect.y, visible) {
-            for glyph in &run.glyphs {
+        for (run, glyphs) in visible_glyphs(text, &shaped, (rect.x, rect.y), visible) {
+            for glyph in glyphs {
                 let (key, _, _) = glyph_at(run, glyph, (rect.x, rect.y), *raster);
                 each(key, &run.face, run.font_size);
             }

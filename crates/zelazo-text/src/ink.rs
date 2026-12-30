@@ -8,7 +8,7 @@ use crate::{
     decoration::decoration_bars,
     engine::TextEngine,
     outline::{PathCommand, glyph_path},
-    shaped::{FontFace, GlyphRun, InkExtent, ShapedText},
+    shaped::{FontFace, GlyphRun, InkExtent, PositionedGlyph, ShapedText},
 };
 
 /// Corners of a box: left, top, right, bottom.
@@ -159,19 +159,50 @@ impl TextEngine {
         shown.get(..end).unwrap_or_default()
     }
 
+    /// The runs of `runs_between` for a window (left, top, right, bottom) on the text's box, each with the glyphs that
+    /// may leave ink in it: a line of a megabyte costs what the window shows of it.
+    pub fn glyphs_within<'a>(
+        &mut self,
+        shaped: &'a ShapedText,
+        [left, top, right, bottom]: Corners,
+    ) -> impl Iterator<Item = (&'a GlyphRun, &'a [PositionedGlyph])> + use<'a> {
+        let [mut first, mut last] = [f32::NEG_INFINITY, f32::INFINITY];
+        if let Some(InkExtent {
+            before, after, back, ..
+        }) = self.extent(shaped)
+        {
+            first = left - after - SNAPPED - back;
+            last = right + before + SNAPPED + back;
+        }
+        self.runs_between(shaped, top, bottom).iter().map(move |run| {
+            // Not quite in order, which `back` makes up for: every glyph before the one found starts before `first`
+            // and `back` more, every glyph from `end` on after `last` and `back` less.
+            let start = run.glyphs.partition_point(|glyph| glyph.x < first);
+            let shown = run.glyphs.get(start..).unwrap_or_default();
+            let end = shown.partition_point(|glyph| glyph.x <= last);
+            (run, shown.get(..end).unwrap_or_default())
+        })
+    }
+
     pub(crate) fn glyphs_ink(&mut self, shaped: &ShapedText) -> Option<InkExtent> {
         let mut found = None;
         let (mut above, mut below) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        let (mut before, mut after, mut back) = (0.0_f32, 0.0_f32, 0.0_f32);
         for run in &shaped.runs {
             let slots = self.glyph_boxes.of_face(&run.face);
             let scale = run.font_size / MEASURED_AT;
             let [mut left, mut top, mut right, mut bottom] =
                 [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+            let mut furthest = f32::NEG_INFINITY;
             for glyph in &run.glyphs {
+                furthest = furthest.max(glyph.x);
+                back = back.max(furthest - glyph.x);
                 let [x0, y0, x1, y1] = glyph_box(slots, &run.face, glyph.id).map(f32::from);
                 if x0 > x1 {
                     continue;
                 }
+                before = before.max(-x0 * scale);
+                after = after.max(x1 * scale);
                 left = left.min(x0 * scale + glyph.x);
                 top = top.min(y0 * scale + glyph.y);
                 right = right.max(x1 * scale + glyph.x);
@@ -184,7 +215,14 @@ impl TextEngine {
                 below = below.max(bottom - baseline);
             }
         }
-        found.map(|corners| InkExtent { corners, above, below })
+        found.map(|corners| InkExtent {
+            corners,
+            above,
+            below,
+            before,
+            after,
+            back,
+        })
     }
 }
 

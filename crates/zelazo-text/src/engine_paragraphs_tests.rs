@@ -210,7 +210,11 @@ fn the_ink_of_paragraphs_is_that_of_the_text_measured_whole() {
                 let (Some(kept), Some(measured)) = (kept, measured) else {
                     continue;
                 };
-                let numbers = |ink: InkExtent| ink.corners.into_iter().chain([ink.above, ink.below]);
+                let numbers = |ink: InkExtent| {
+                    ink.corners
+                        .into_iter()
+                        .chain([ink.above, ink.below, ink.before, ink.after, ink.back])
+                };
                 assert!(
                     numbers(kept).zip(numbers(measured)).all(|(a, b)| (a - b).abs() < 0.01),
                     "{text:?} at {width:?}: {kept:?} is not {measured:?}"
