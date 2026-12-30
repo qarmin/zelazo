@@ -30,6 +30,7 @@ tokens! {
         ON_SURFACE_MUTED => "on_surface_muted",
         ACCENT => "accent",
         ON_ACCENT => "on_accent",
+        ACCENT_TEXT => "accent_text",
         SECONDARY => "secondary",
         ON_SECONDARY => "on_secondary",
         BORDER => "border",
@@ -111,6 +112,6 @@ mod tests {
         assert_eq!(typography::BODY, "type.body");
         assert_eq!(motion::QUICK, "motion.quick");
         assert_eq!(short_name(radius::FULL), "full");
-        assert_eq!(color::REQUIRED.len(), 21);
+        assert_eq!(color::REQUIRED.len(), 22);
     }
 }

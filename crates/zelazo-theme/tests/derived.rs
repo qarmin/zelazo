@@ -135,6 +135,11 @@ fn with_accent_derives_the_colors_that_follow_the_accent() {
                 "{seed} {}",
                 base.name
             );
+            assert!(
+                themed.color["accent_text-selected"].contrast(themed.color["selection"]) >= 4.5,
+                "a link in a selected row, {seed} {}",
+                base.name
+            );
             assert_eq!(themed.space, base.space);
         }
     }

@@ -77,8 +77,8 @@ Reported by mykrut (its `docs/EXTERNAL_DEPS.md` and comments in its code, where 
 
 Found by writing a mail program, a Git client, a music player, a database browser and a kanban board with zelazo:
 
-- A link of a `rich_text` in a selected row is hard to read: the themes have no `accent-selected`, and the accent has a contrast of 2.7 (dark) and 3.1 (light) on `selection`. The variant would also change the fill of every primary button in a selected row, so a token of its own for links may be the better way.
 - A link wrapped over two lines has its focus ring around its first piece only.
+- A `rich_text` is shaped by parley, about 0.1 ms for a paragraph of 200 letters in several looks: the short way plain labels have (`crates/zelazo-text/src/quick.rs`) knows no parts. It shows only where hundreds of them change at once.
 - `selectable_text`: a selection dragged past the edge of the page that scrolls it does not scroll the page.
 - `tree_view`: a label cut by an ellipsis has no tooltip with the whole text; the lints advise one, and an application cannot add it to a row.
 - A visible or wrapped line of 1 MB takes about 0.35 s to shape once, on the window thread, and one with `TextOverflow::Clip` is shaped whole too (`TextEngine::shape_placed`).

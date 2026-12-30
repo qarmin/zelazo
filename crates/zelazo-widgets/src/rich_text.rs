@@ -9,8 +9,8 @@ use zelazo_ir::{
 
 use crate::style::token;
 
-const ACCENT_HOVER: &str = "color.accent-hover";
-const ACCENT_PRESSED: &str = "color.accent-pressed";
+const LINK_HOVER: &str = "color.accent_text-hover";
+const LINK_PRESSED: &str = "color.accent_text-pressed";
 
 /// One run of a [`rich_text`]: its letters share a look.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,14 +119,14 @@ impl<Msg> Span<Msg> {
         };
         if self.link.is_some() {
             let shown = if cx.is_pressed(key.as_str()) {
-                ACCENT_PRESSED
+                LINK_PRESSED
             } else if cx.is_hovered(key.as_str()) {
-                ACCENT_HOVER
+                LINK_HOVER
             } else {
-                color::ACCENT
+                color::ACCENT_TEXT
             };
             let known = |name: &&'static str| cx.theme().optional_color(&token(name)).is_some();
-            let shown = Some(shown).filter(known).unwrap_or(color::ACCENT);
+            let shown = Some(shown).filter(known).unwrap_or(color::ACCENT_TEXT);
             look.color.get_or_insert_with(|| token(shown));
             look.underline = true;
         }
@@ -331,7 +331,7 @@ mod tests {
         assert_eq!(
             text.style.effects.text_spans,
             [
-                TextSpan::new(8..14).color(color::ACCENT).underline(),
+                TextSpan::new(8..14).color(color::ACCENT_TEXT).underline(),
                 TextSpan::new(21..24).typography(typography::STRONG).line_through(),
             ]
         );

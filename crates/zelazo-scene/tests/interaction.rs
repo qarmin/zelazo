@@ -326,6 +326,37 @@ fn the_parts_of_a_text_take_the_colors_of_a_selected_row() {
 }
 
 #[test]
+fn a_link_in_a_selected_row_stays_readable_under_the_pointer() {
+    let mut theme = Theme::dark();
+    let link = |theme: &Theme, token: &str| {
+        let mut words = Node::text("words", "a link");
+        words.style.effects.text_spans = vec![TextSpan::new(0..6).color(token)];
+        let on = State {
+            selected: true,
+            ..State::default()
+        };
+        let row = card("row", 100.0, 30.0).state(on).with_children([words]);
+        let scene = scene_with(&row, &zelazo_ir::Interaction::default(), theme);
+        scene.list.commands.iter().find_map(|command| match &command.op {
+            Op::Text { spans, .. } => spans[0].color,
+            _ => None,
+        })
+    };
+    let at_rest = theme.color["accent_text-selected"];
+    for token in [
+        "color.accent_text",
+        "color.accent_text-hover",
+        "color.accent_text-pressed",
+    ] {
+        assert_eq!(link(&theme, token), Some(at_rest), "{token}");
+    }
+    let lit = Color::parse("#00ff00").unwrap();
+    theme.color.insert("accent_text-selected-hover".into(), lit);
+    assert_eq!(link(&theme, "color.accent_text-hover"), Some(lit));
+    assert_eq!(link(&theme, "color.accent_text-pressed"), Some(at_rest));
+}
+
+#[test]
 fn a_node_shown_as_focused_has_the_ring_wherever_the_focus_is_unless_it_hides_the_ring() {
     let theme = Theme::dark();
     let posed = |key: &str, style: Style| {

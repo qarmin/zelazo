@@ -7,6 +7,8 @@ use zelazo_theme::{Color, Theme};
 use crate::inherit::TextStyle;
 
 const SELECTED: &str = "selected";
+const HOVER: &str = "hover";
+const PRESSED: &str = "pressed";
 
 /// The node whose hover and press a part shows: the nearest ancestor that hears the pointer or is shown in a state.
 pub(super) fn owner<'t>(
@@ -84,19 +86,31 @@ pub(super) fn with_interaction<'s>(
     let pointer = if !interactive || !pointer_lights {
         None
     } else if shown == Some(Shown::Pressed) || is_on(&interaction.pressed) {
-        Some("pressed")
+        Some(PRESSED)
     } else if shown == Some(Shown::Hovered) || is_on(&interaction.hover) {
-        Some("hover")
+        Some(HOVER)
     } else {
         None
     };
     with_variants(style, theme, selected, pointer, border_only)
 }
 
-/// The color a part of a text names, inside a selected node its `-selected` variant. Not the `-disabled` one: that of an
-/// accent is meant for the fill of a button and would hide the letters.
+/// The color a part of a text names, inside a selected node its `-selected` variant (`accent_text-selected-hover` or
+/// `accent_text-selected` for `accent_text-hover`). Not the `-disabled` one: that of an accent is meant for the fill of a
+/// button and would hide the letters.
 pub(crate) fn part_color(token: &Token, theme: &Theme, selected: bool) -> Result<Color, Diagnostic> {
-    let variant = variant_of(token, theme, selected.then_some(SELECTED));
+    if !selected {
+        return theme.color(token);
+    }
+    let under_pointer = token
+        .as_str()
+        .rsplit_once('-')
+        .filter(|(_, state)| [HOVER, PRESSED].contains(state));
+    let variant = match under_pointer {
+        Some((base, state)) => variant_of(&Token::new(base.to_owned()), theme, Some(SELECTED))
+            .map(|base| variant_of(&base, theme, Some(state)).unwrap_or(base)),
+        None => variant_of(token, theme, Some(SELECTED)),
+    };
     theme.color(variant.as_ref().unwrap_or(token))
 }
 

@@ -448,3 +448,21 @@ fn the_tickets_of_the_queue_glide_when_the_first_is_taken_and_when_they_turn_rou
     assert!(h.app().marks.queue.waiting.is_empty());
     h.assert_clean();
 }
+
+#[test]
+fn a_song_is_carried_by_the_pointer_and_by_the_keys_and_the_modes_stay_pressed_in() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.send(Msg::Page(PAGES.iter().position(|page| *page == "Marks").unwrap()));
+    h.frame().unwrap();
+    let box_ = h.rect("playlist-box").unwrap();
+    h.scroll("gallery-scroll", 0.0, box_.y - 100.0).unwrap();
+    h.click("playlist-shuffle").unwrap();
+    assert!(h.app().marks.playlist.shuffles && h.app().marks.playlist.repeats);
+    h.click("playlist-title-Prelude").unwrap();
+    h.press_key(Key::Down, Modifiers::ALT).unwrap();
+    assert_eq!(h.app().marks.playlist.songs[..3], ["Nocturne", "Prelude", "Waltz"]);
+    h.assert_clean();
+    h.drag("playlist-title-Waltz", "playlist-title-Nocturne").unwrap();
+    assert_eq!(h.app().marks.playlist.songs[..3], ["Nocturne", "Waltz", "Prelude"]);
+    h.assert_clean();
+}

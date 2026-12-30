@@ -51,16 +51,16 @@ fn built_in_themes_load_without_warnings() {
 }
 
 #[test]
-fn muted_text_can_be_read_on_a_selected_row_of_every_built_in_theme() {
+fn muted_text_and_links_can_be_read_on_a_selected_row_of_every_built_in_theme() {
     for which in zelazo_theme::Builtin::ALL {
         let theme = Theme::builtin(*which);
         let color = |name: &str| theme.color.get(name).copied();
-        let text = color("on_surface_muted-selected")
-            .or_else(|| color("on_surface_muted"))
-            .unwrap();
-        for fill in ["surface-selected", "surface-selected-hover", "surface-selected-pressed"] {
-            let contrast = text.contrast(color(fill).unwrap());
-            assert!(contrast >= 4.5, "{which:?} {fill}: {contrast:.2}");
+        for name in ["on_surface_muted", "accent_text"] {
+            let text = color(&format!("{name}-selected")).or_else(|| color(name)).unwrap();
+            for fill in ["surface-selected", "surface-selected-hover", "surface-selected-pressed"] {
+                let contrast = text.contrast(color(fill).unwrap());
+                assert!(contrast >= 4.5, "{which:?} {name} on {fill}: {contrast:.2}");
+            }
         }
     }
 }
