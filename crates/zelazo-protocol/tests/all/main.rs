@@ -1,6 +1,7 @@
 //! The integration tests of the protocol as one program: an edit of the crate relinks one test binary.
 
 mod common;
+mod drags;
 mod explore;
 mod find;
 mod frames;

@@ -160,6 +160,7 @@ impl<A: App> Server<A> {
                     .harness
                     .button_down(Selector::from(target), other.into(), Modifiers::NONE)?,
             }),
+            InputDto::DragOver { target } => self.harness.drag_over(Selector::from(target)).map(|()| message(None))?,
             InputDto::Pose { target, pose } => self
                 .harness
                 .pose(Selector::from(target), pose)

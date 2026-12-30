@@ -114,6 +114,11 @@ pub enum InputDto {
         #[serde(default, skip_serializing_if = "ButtonDto::is_primary")]
         button: ButtonDto,
     },
+    /// The pointer moved over the target with the button of `PressDown` still held, so that what is dragged can be
+    /// looked at half way; `Release` over the target lets go.
+    DragOver {
+        target: SelectorDto,
+    },
     /// The target hovered, held down in its middle or focused as Tab focuses it; it stays so until `pointer_leave`
     /// or the next input.
     Pose {
