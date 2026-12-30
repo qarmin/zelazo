@@ -134,8 +134,9 @@ impl Editor {
 
     /// Replaces the whole text and forgets the undo log; the caret goes to the start.
     pub fn set_text(&mut self, text: &str) {
-        let limit = self.history.limit();
+        let (limit, revision) = (self.history.limit(), self.revision);
         *self = Self::new(text);
+        self.revision = revision + 1;
         self.set_undo_limit(limit);
     }
 
