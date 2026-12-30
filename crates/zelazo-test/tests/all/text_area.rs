@@ -2,7 +2,7 @@
 //! lines with Up, Down and a click, and a long note scrolls with the caret.
 
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::{Dimension, Size, TextAlign};
+use zelazo_ir::{Code, Dimension, Size, TextAlign};
 use zelazo_test::{Harness, KeyOutcome, Selector};
 use zelazo_widgets::{ElementExt, text_area};
 
@@ -248,4 +248,19 @@ fn a_letter_that_makes_the_last_line_the_widest_changes_no_pixel_of_the_lines_ab
         h.type_text("note", "m").unwrap();
     }
     h.assert_clean();
+}
+
+#[test]
+fn a_text_too_long_to_lay_out_is_not_put_in_and_a_warning_says_so() {
+    let mut h = Harness::new(Note::default());
+    h.type_text("note", "short").expect("typed");
+    h.type_text("note", &"some words\n".repeat(1_600_000)).expect("tried");
+    assert_eq!(h.app().text, "short");
+    let failures = h.failures().expect("a frame");
+    assert!(
+        matches!(&*failures, [only] if only.code == Code::FieldTooLong),
+        "{failures:?}"
+    );
+    h.type_text("note", "er").expect("typed");
+    assert_eq!(h.app().text, "shorter");
 }

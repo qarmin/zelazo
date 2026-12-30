@@ -14,7 +14,8 @@ const CARET_WIDTH: f32 = 1.0;
 
 /// A text field of several lines: the text wraps at the width of the box, Enter starts a new line, and a text
 /// longer than the box scrolls down with the caret. The application owns the text, as with [`text_input`]
-/// (`on_input` reports every change; Enter does not submit).
+/// (`on_input` reports every change; Enter does not submit). The whole text is laid out, so what the user puts in stops
+/// at 16 MiB (`W-APP-011`); a document belongs in a [`code_editor`](crate::code_editor()).
 ///
 /// [`text_input`]: crate::text_input()
 pub struct TextArea<'a> {

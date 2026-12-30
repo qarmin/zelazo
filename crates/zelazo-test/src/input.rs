@@ -1,6 +1,6 @@
 use zelazo_app::{AnyMsg, EventData, Key, Modifiers};
 use zelazo_behavior::{Direction, TextField, next_focus};
-use zelazo_ir::{Display, EventKind, Layer, Node, NodeKey, Role, Value};
+use zelazo_ir::{Code, Diagnostic, Display, EventKind, Layer, Node, NodeKey, Role, Value};
 
 use crate::{
     HarnessError,
@@ -48,6 +48,9 @@ pub(crate) fn ancestors_and_self(root: &Node, key: &NodeKey) -> Vec<NodeKey> {
     path.reverse();
     path
 }
+
+/// Bytes. The whole text of a plain field is laid out, which takes about a hundred times as much memory for one line.
+const MOST_IN_A_FIELD: usize = 16 * 1024 * 1024;
 
 impl HarnessCore {
     /// Focuses a text field and types `text` into it as if a keyboard did, one change event for the whole string.
@@ -131,6 +134,14 @@ impl HarnessCore {
             // Moving the caret and selecting are fine in a read-only field; a change to the text is undone.
             field = before;
             changed = false;
+        } else if changed && field.text().len() > MOST_IN_A_FIELD.max(before.text().len()) {
+            field = before;
+            changed = false;
+            let message = format!("a text put in {key} would make it longer than {MOST_IN_A_FIELD} bytes");
+            self.runtime.report(
+                Diagnostic::new(Code::FieldTooLong, message)
+                    .hint("the field is as it was; a code_editor takes texts of any length"),
+            );
         } else if changed && !secret {
             self.text_history.record(key, &before, &field, kind);
         }

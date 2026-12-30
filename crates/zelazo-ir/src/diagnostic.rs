@@ -106,6 +106,7 @@ codes! {
     UnsafeUrl => ("W-APP-008", State, Warning, "Task::open_url was given an address that is not http, https or mailto"),
     StaleMemo => ("W-APP-009", State, Warning, "a subtree ViewCx::memo kept would be built otherwise now: its deps miss something it shows"),
     ViewNotRepeatable => ("W-APP-010", State, Warning, "the view built twice in a row from the same state differs"),
+    FieldTooLong => ("W-APP-011", State, Warning, "a text put in a plain text field would make it too long to lay out, so the field stays as it was"),
     RepaintMismatch => ("E-RENDER-003", Render, Error, "repainting only the damaged regions gave different pixels than a full render"),
     MissingGlyph => ("W-RENDER-004", Render, Warning, "the fonts have no glyph for a character of the text, a box is drawn instead"),
     UntintedMask => ("W-RENDER-005", Render, Warning, "an image of one color that is there to be tinted is drawn as a picture, so it stays white"),
