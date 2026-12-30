@@ -300,7 +300,7 @@ impl<'a> Many<'a> {
         let carried = cx.carried().map_or_else(Vec::new, |_| state.carried());
         Self {
             carried,
-            focused: cx.focused().is_some_and(|focused| focused.key == key),
+            focused: cx.is_focused(key),
             state,
             places,
             scroll: ScrollOffset { x, y: built_at },

@@ -98,6 +98,7 @@ mod floating_windows;
 mod focus_fixup;
 mod focus_on_press;
 mod focus_on_show;
+mod focus_reads;
 mod fonts;
 mod fraction_width;
 mod frame_causes;

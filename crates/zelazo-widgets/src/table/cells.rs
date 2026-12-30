@@ -149,7 +149,7 @@ impl<'a> Table<'a> {
             style = style.part();
         }
         if cursor {
-            let focused = edited || self.cx.focused().is_some_and(|focused| focused.key == self.key);
+            let focused = edited || self.cx.is_focused(&self.key);
             let ring = if focused {
                 color::FOCUS_RING
             } else {

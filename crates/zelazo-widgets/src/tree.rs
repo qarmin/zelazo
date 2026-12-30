@@ -324,11 +324,9 @@ impl<'a> TreeView<'a> {
         };
         let at_cursor = self.selected == Some(index);
         let selected = self.chosen.map_or(at_cursor, |chosen| chosen.contains(&row.id));
-        let marked = self.chosen.is_some_and(|chosen| {
-            at_cursor
-                && !(selected && chosen.len() == 1)
-                && self.cx.focused().is_some_and(|focused| focused.key == self.key)
-        });
+        let marked = self
+            .chosen
+            .is_some_and(|chosen| at_cursor && !(selected && chosen.len() == 1) && self.cx.is_focused(&self.key));
         let mut style = colored(Some(color::SURFACE), None);
         style.border = marked.then(|| color::FOCUS_RING.into());
         let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));

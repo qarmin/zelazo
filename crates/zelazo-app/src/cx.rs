@@ -13,6 +13,7 @@ use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
 mod apart;
 mod direction;
+mod focus;
 mod laid;
 mod on_show;
 mod palettes;
@@ -183,8 +184,8 @@ pub struct ViewCx {
     text: Arc<BTreeMap<NodeKey, TextCursor>>,
     typed_in: Option<NodeKey>,
     composition: Option<Composition>,
-    /// Set once a view reads the focus or a caret: only then do their changes build the view again.
-    focus_read: Arc<AtomicBool>,
+    /// Only what changes of the focus and the carets of the nodes in it builds the view again.
+    focus_read: Arc<Mutex<focus::FocusRead>>,
     hover: Option<NodeKey>,
     pressed: Option<NodeKey>,
     hover_since_ms: u64,
@@ -322,15 +323,8 @@ impl ViewCx {
     /// What the store has another value of now than the view that asked about it was built from, and the node it is
     /// about.
     pub(crate) fn stale_input(&self, ui: &UiStore) -> Option<(BuildCause, Option<NodeKey>)> {
-        let focus = self.focus_read.load(Ordering::Relaxed)
-            && (self.focus != ui.focus
-                || self.focus_visible != ui.focus_visible
-                || self.menu_opener.as_ref() != ui.menu_opener()
-                || *self.text != ui.text
-                || self.typed_in != ui.typed_in
-                || self.composition != ui.composition);
-        if focus {
-            return Some((BuildCause::Focus, ui.focus.clone()));
+        if let Some(key) = self.stale_focus(ui) {
+            return Some((BuildCause::Focus, Some(key)));
         }
         if self.pan_read.load(Ordering::Relaxed) && self.keyboard_pan.to_bits() != ui.keyboard_pan.to_bits() {
             return Some((BuildCause::Keyboard, None));
@@ -400,10 +394,6 @@ impl ViewCx {
 
     pub(crate) fn set_focus_field(&mut self, field: Option<FocusField>) {
         self.focus_field = field;
-    }
-
-    pub(crate) fn reads_focus(&self) -> bool {
-        self.focus_read.load(Ordering::Relaxed)
     }
 
     /// The same context for another theme; what is known about scrolling and sizes stays.
@@ -499,6 +489,6 @@ mod tests {
         let shown = format!("{cx:?}");
         assert!(shown.starts_with("ViewCx { theme: \"dark\", focus: None"), "{shown}");
         assert!(shown.ends_with(", .. }"), "{shown}");
-        assert!(!cx.focus_read.load(Ordering::Relaxed));
+        assert!(!cx.reads_focus());
     }
 }

@@ -185,8 +185,6 @@ impl Table<'_> {
             (None, Some(chosen)) => chosen.len(),
             (None, None) => return false,
         };
-        self.selected == Some(index)
-            && !(selected == 1 && self.is_selected(index))
-            && self.cx.focused().is_some_and(|focused| focused.key == self.key)
+        self.selected == Some(index) && !(selected == 1 && self.is_selected(index)) && self.cx.is_focused(&self.key)
     }
 }

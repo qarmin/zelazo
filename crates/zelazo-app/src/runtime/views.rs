@@ -110,8 +110,8 @@ impl<A: App> Runtime<A> {
         changed
     }
 
-    /// Builds the view again when it shows the focus, a caret or what the pointer does and they changed since it was built; the shell calls
-    /// this before a frame. Returns whether it did.
+    /// Builds the view again when it shows the focus, a caret or what the pointer does and they changed since it was
+    /// built; the shell calls this before a frame. Returns whether it did.
     pub fn sync_view(&mut self) -> bool {
         let Some((cause, key)) = self.cx.stale_input(&self.ui) else {
             return false;
