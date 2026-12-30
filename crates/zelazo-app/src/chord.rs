@@ -84,6 +84,7 @@ impl FromStr for KeyChord {
         let text = text.trim();
         let (mods, key) = match text.strip_suffix("++") {
             Some(rest) => (rest, "+"),
+            None if text == "+" => ("", "+"),
             None => text.rsplit_once('+').unwrap_or(("", text)),
         };
         let key = key.trim();
@@ -148,6 +149,7 @@ mod tests {
         assert!(chord("Alt+Left").modifiers.alt);
         assert_eq!(chord("Ctrl+,").key, Key::Char(','));
         assert_eq!(chord("Ctrl++").key, Key::Char('+'));
+        assert_eq!(chord("+"), KeyChord::new(Key::Char('+'), Modifiers::NONE));
         assert_eq!(chord("esc").key, Key::Escape);
         assert_eq!(chord("Super+Del").key, Key::Delete);
         for text in [
