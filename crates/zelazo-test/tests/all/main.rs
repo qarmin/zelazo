@@ -52,6 +52,7 @@ mod design_lint_fit;
 mod design_lint_moving;
 mod design_lint_no_size;
 mod design_lint_pictures;
+mod design_lint_reach;
 mod design_lint_sight;
 mod diagnostics;
 mod dialog_fit;
