@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use zelazo_app::App;
+use zelazo_app::{App, debug_up_to};
 use zelazo_ir::{Diagnostics, WindowId};
 use zelazo_raster_cpu::Frame;
 use zelazo_scene::{Assets, DisplayList};
@@ -22,6 +22,9 @@ mod lints;
 mod observe;
 mod poses;
 mod screens;
+
+/// How much of a message an answer shows.
+const MOST_MESSAGE_CHARS: usize = 10_000;
 
 fn parse_params<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
     let params = if params.is_null() { json!({}) } else { params };
@@ -274,7 +277,7 @@ impl<A: App> Server<A> {
                 seq: entry.seq,
                 time_ms: entry.time_ms,
                 source: format!("{:?}", entry.source),
-                message: format!("{:?}", entry.msg),
+                message: debug_up_to(&entry.msg, MOST_MESSAGE_CHARS),
             })
             .collect()
     }

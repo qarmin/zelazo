@@ -10,7 +10,7 @@ use super::{App, PictureAnswer, Runtime};
 use crate::{
     Task, UpdateRecord, WebUrl,
     inbox::Inbox,
-    log::Source,
+    log::{Source, debug_up_to},
     recent::{RecentMessage, message_name},
     task::{Answer, Effect, Ticket},
     timer::{self, Timer, TimerClock},
@@ -44,23 +44,7 @@ impl Delivered {
 const SHOWN_MESSAGE_CHARS: usize = 120;
 
 fn short_debug(msg: &impl std::fmt::Debug) -> String {
-    struct Limited(String);
-    impl std::fmt::Write for Limited {
-        fn write_str(&mut self, text: &str) -> std::fmt::Result {
-            let room = SHOWN_MESSAGE_CHARS.saturating_sub(self.0.chars().count());
-            self.0.extend(text.chars().take(room));
-            if text.chars().nth(room).is_some() {
-                Err(std::fmt::Error)
-            } else {
-                Ok(())
-            }
-        }
-    }
-    let mut shown = Limited(String::new());
-    if std::fmt::Write::write_fmt(&mut shown, format_args!("{msg:?}")).is_err() {
-        shown.0.push_str("...");
-    }
-    shown.0
+    debug_up_to(msg, SHOWN_MESSAGE_CHARS)
 }
 
 impl<A: App> Runtime<A> {

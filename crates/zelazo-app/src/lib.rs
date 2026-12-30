@@ -58,7 +58,8 @@ pub use held_rows::HeldRows;
 pub use hints::{HintPoint, NEXT_TOOLTIP_DELAY_MS, TOOLTIP_DELAY_MS};
 pub use inbox::{Inbox, Sender};
 pub use log::{
-    LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,
+    LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, debug_up_to,
+    message_log_wanted,
 };
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
 pub use parcel::Parcel;
