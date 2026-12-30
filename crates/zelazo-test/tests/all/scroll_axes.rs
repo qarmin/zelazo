@@ -3,6 +3,7 @@
 //! wheel, also when every drag scrolls (a touch screen).
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Overflow, Size, WritingDirection};
+use zelazo_layout::Rect;
 use zelazo_test::{Harness, Selector};
 
 struct Page;
@@ -240,4 +241,16 @@ fn a_wheel_over_a_row_that_scrolls_sideways_scrolls_the_page_around_it_also_at_i
         "the row does not take what the page left"
     );
     assert_eq!(ui.scroll_at(150.0, 40.0, 30.0, 0.0).unwrap(), Some("row".into()));
+}
+
+#[test]
+fn the_tree_tells_a_clip_of_one_axis_by_the_window_along_the_other() {
+    let mut ui = Harness::new(Page).size(320, 160);
+    let tree = ui.tree().unwrap();
+    let clip = tree
+        .nodes
+        .iter()
+        .find(|node| node.key.as_str() == "row_1")
+        .and_then(|row| row.clip);
+    assert_eq!(clip, Some(Rect::new(0.0, 0.0, 320.0, 120.0)));
 }

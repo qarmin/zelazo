@@ -59,24 +59,17 @@ Level 1, without a restart: `just examples/hot hotpatch` runs `dx serve --hot-pa
 ## Pitfalls that already cost time
 
 - GPU tests in one process take one shared device (`Gpu::shared_headless`): creating devices on several threads at once sometimes crashed in the Vulkan loader and its validation layer (lavapipe, 1 in 40 runs under load; backtrace: `create_bind_group_layout` in `wgpu_core::Device::new` in `libVkLayer_khronos_validation`).
-
-- The control socket serves one connection at a time: a tool that keeps the connection open (the first version of `hot_restart.py`) blocks every other client. Connect per request.
-
-- A scroll offset kept out of range (a request "to the end") jumped by a whole screen when the content grew; after every layout the harness stores offsets clamped to what the node can really scroll.
-- The padding of a text node was skipped when drawing (text in the corner of the frame); now the text stands inside the padding.
+- The control socket serves one connection at a time: a tool that keeps the connection open blocks every other client. Connect per request.
 - Window tests under Xvfb without a window manager must give the window the keyboard (`xdotool windowfocus`), otherwise typed text does not arrive.
-
 - A widget that reveals something (`reveal_caret`, `reveal_selected`, `scroll_to`) may build content for the revealed position only on a new request (`ViewCx::is_new_scroll_request`). Otherwise after the wheel the layout shows the user's offset while the rows are built around the caret: empty space until a click.
 - Comparing a screen with the reference frame will not detect missing content: both come from the same display list. Missing rows are checked in `tree`.
-
 - A position in long content does not fit in f32 (above 16.7 million px the step is 2 px, at 200 million 16 px). Scroll offsets are f64, and a widget with millions of rows puts them in `RowBlock` (an f32 block, the rest in row offsets), never `top: index as f32 * height`.
-
 - **`rustfmt` changes text.** Scripts that replace code fragments by text stop matching after `just fix`; read the current file before editing.
 - **`cargo test` stops at the first failing test file**, so the following files do not run; `cargo nextest run --no-fail-fast` (what `just test` uses) runs them all. After a change of looks refresh the references and only then read everything.
 - **vello_cpu:** its output depends on more than the scene (tile position, clip edges, the SIMD level: `EXTERNAL_DEPS.md` VC-1, VC-13), so the CPU renderer always uses the `Reference` level, repaints a region from a full-size context with only the output cut, and does not intersect a command's clip with the region; curves are flattened at 0.25 px, so round corners are drawn as arcs of line segments (VC-15); a `Pixmap` written through its byte slice needs `recompute_may_have_transparency` (VC-17); lines (`Polyline`) go through `zelazo_scene::Capsule::coverage`, the same function as the GPU's shader, not through a stroker; a conic gradient needs `Extend::Repeat` (VC-16).
 - **Parley/fontique:** the SemiBold file is named "Noto Sans SemiBold" and without overriding the family weight 600 takes Regular; `Blob` has a global id counter, so fonts are shared through `LazyLock`; `default-features = false` disables fontconfig (C).
 - **Taffy:** `AlignItems` is a struct with constants (`FLEX_START`), `min_size` uses `LengthPercentageAuto`, text measurement through `compute_leaf_layout`; Taffy descends the tree recursively, so the IR has a depth limit of 48 (serde_json has a limit of 128 levels).
-- **A clip with one unbounded axis** (`overflow_x = Clip`, `overflow_y = Visible`) exists in `NodeLayout.clip`; every renderer must clamp it to the surface.
+- **A clip with one unbounded axis** (`overflow_x = Clip`, `overflow_y = Visible`) exists in `NodeLayout.clip`; every renderer must clamp it to the surface; `tree` tells the window's side instead (`Rect::told_within`).
 - **Tests in dev mode:** the workspace crates are unoptimized, pixel loops are slow; hence O3 for `zelazo-raster-cpu`.
 - **`cargo-zigbuild`** version 0.20 did not link aarch64 tests (the `--fix-cortex-a53-843419` flag); 0.24 works. Keep the tools up to date.
 - **No time assertions in tests.** Under qemu (aarch64) tests are many times slower, so thresholds in milliseconds fail for no reason; check the structure (the number of built nodes), and measure time with a separate benchmark.
@@ -93,7 +86,6 @@ Level 1, without a restart: `just examples/hot hotpatch` runs `dx serve --hot-pa
 - **Glyphs on the GPU match the CPU within one level.** Both renderers put a glyph's origin on the same grid (`zelazo_text::glyph_origin`, a quarter pixel across, whole pixels down) and fill the same outline with vello_cpu, then pass the coverage through the same `TextCoverage` table; a renderer that placed glyphs at other fractions would differ by up to a quarter of coverage, and twice that after the `Fuller` curve. A larger difference in text means a real bug (a shift, a wrong glyph, a key without the `TextRaster`).
 - **An sRGB surface spoils colour blending:** the display list has colours already encoded and they are blended without linearization, as the CPU does. The window picks a non-sRGB surface format, 8 bits a channel where offered, configured with the `Srgb` color space, and when there is none, it switches to showing the CPU frame. Never leave the color space `Auto`: for `Rgba16Float` (which Mesa on GNOME Wayland lists before `Bgra8Unorm`) wgpu then picks linear scRGB wherever the compositor offers it, and encoded colours would show far too light; a readback (`screenshot` with `source: "window"`) cannot see that, only the compositor interprets the color space.
 - **`Dimension::Percent` is 0-100**, not a fraction; a percentage of the window root has no reference, so the root must be `Auto`.
-- **A slow `sweep`** was a result of the same optimization problem, not of the test.
 - **A performance change measured headless only can lose frames in a window.** The window's thread shares the allocator with the threads that free the last view and paint, so a faster layout once made `card_spot_2000` lose a fifth of its frames in a window while it gained headless. Measure both: headless per scenario (`Harness::stages`, every scenario, not only the ones the change is for: a cache that helped cards slowed the wheel scenarios) and in a window, `ZELAZO_RENDERER=cpu xvfb-run -a -s "-screen 0 1700x1000x24" target/rdebug/benchmarks --csv --seconds 3 --only ...`, the same list of scenarios A-B several times (a window's numbers depend on the scenarios run before in the process).
 
 ## Working rules

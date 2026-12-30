@@ -313,7 +313,7 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                 access_key: source.access_key,
                 listens: source.listens.iter().collect(),
                 rect: placed.rect,
-                clip: placed.clip,
+                clip: placed.clip.map(|clip| clip.told_within(window)),
                 layer: placed.layer,
                 cursor: source.cursor,
                 visible: placed.visible,
