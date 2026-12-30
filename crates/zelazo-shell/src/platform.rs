@@ -1,5 +1,11 @@
 use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound, WebUrl};
 
+#[cfg(all(
+    feature = "clipboard",
+    unix,
+    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+))]
+use crate::file_clipboard::Selection;
 use crate::{control::Control, desktop_services::NotifySender, options::WindowOptions};
 
 /// How long a `Haptic::Buzz` runs.
@@ -35,6 +41,12 @@ pub struct SystemPlatform {
         not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
     ))]
     files: crate::file_clipboard::FileClipboard,
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    large: crate::file_clipboard::LargeTexts,
     fallback: MemoryPlatform,
     sender: NotifySender,
 }
@@ -60,6 +72,12 @@ impl SystemPlatform {
                 not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
             ))]
             files: crate::file_clipboard::FileClipboard::default(),
+            #[cfg(all(
+                feature = "clipboard",
+                unix,
+                not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+            ))]
+            large: crate::file_clipboard::LargeTexts::default(),
             fallback: MemoryPlatform::default(),
             sender: NotifySender::default(),
         }
@@ -116,6 +134,14 @@ impl Platform for SystemPlatform {
         if let Some(text) = crate::web_clipboard::text() {
             return Some(text).filter(|text| !text.is_empty());
         }
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if let Some(text) = self.large.get(Selection::Clipboard) {
+            return Some(text);
+        }
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
             #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
@@ -127,6 +153,14 @@ impl Platform for SystemPlatform {
     }
 
     fn primary_selection(&mut self) -> Option<String> {
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if let Some(text) = self.large.get(Selection::Primary) {
+            return Some(text);
+        }
         #[cfg(all(
             feature = "clipboard",
             unix,
@@ -151,6 +185,9 @@ impl Platform for SystemPlatform {
         ))]
         {
             use arboard::SetExtLinux;
+            if self.large.set(Selection::Primary, text, &mut self.files) {
+                return;
+            }
             let stored = self.connected().is_some_and(|system| {
                 system
                     .set()
@@ -220,8 +257,11 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        if self.files.set_data(formats) {
-            return;
+        {
+            self.large.forget(Selection::Clipboard);
+            if self.files.set_data(formats) {
+                return;
+            }
         }
         let text = formats.iter().find_map(ClipboardData::as_text);
         // Elsewhere (Windows, macOS) arboard takes HTML with its text and nothing else as bytes.
@@ -256,8 +296,11 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        if self.files.set(files) {
-            return;
+        {
+            self.large.forget(Selection::Clipboard);
+            if self.files.set(files) {
+                return;
+            }
         }
         // Elsewhere (Windows, macOS) arboard puts the list there as a copy: the cut mark is lost.
         #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
@@ -329,6 +372,14 @@ impl Platform for SystemPlatform {
             Ok(()) => return,
             Err(error) => log::warn!("clipboard: {error}"),
         }
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if self.large.set(Selection::Clipboard, text, &mut self.files) {
+            return;
+        }
         #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
         #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
@@ -387,6 +438,27 @@ mod tests {
         assert_eq!(there.clipboard_text().as_deref(), Some("copied"));
         there.set_primary_selection("newer");
         assert_eq!(here.primary_selection().as_deref(), Some("newer"));
+    }
+
+    /// Needs an X server, as the test above. More than one X11 request holds, which arboard does not send in pieces; the
+    /// other client is not a second `SystemPlatform`, since arboard shares its content within a process.
+    #[cfg(all(feature = "clipboard", target_os = "linux"))]
+    #[test]
+    #[ignore = "needs an X display"]
+    fn x11_text_larger_than_a_request_reaches_another_client_and_gives_way_to_a_newer_one() {
+        let (mut here, mut other) = (SystemPlatform::new(), crate::file_clipboard::FileClipboard::default());
+        let wanted = ["UTF8_STRING".to_owned()];
+        let copied = "za\u{17c}\u{f3}\u{142}\u{107}\n".repeat(2_000_000);
+        here.set_clipboard_text(&copied);
+        let got = other.data(&wanted).expect("the other client gets the text");
+        assert!(got.bytes == copied.as_bytes(), "the same text elsewhere");
+        assert!(here.clipboard_text().as_ref() == Some(&copied), "and here");
+        here.set_clipboard_text("small");
+        assert_eq!(here.clipboard_text().as_deref(), Some("small"));
+        assert_eq!(other.data(&wanted).unwrap().bytes, b"small");
+        here.set_clipboard_text(&copied);
+        assert!(other.set_data(&[ClipboardData::text("newer")]));
+        assert_eq!(here.clipboard_text().as_deref(), Some("newer"));
     }
 
     #[test]

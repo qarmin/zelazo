@@ -15,6 +15,56 @@ const X11_DISPLAY: &str = "DISPLAY";
 
 pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
 
+/// A text from this size on goes out through the X11 thread of this module: arboard puts a whole text into one request,
+/// so other clients get nothing past the 16 MiB a server takes, and its thread panics at 512 MiB. Smaller ones stay with
+/// arboard, which hands them to a clipboard manager when the application ends.
+const LARGE_TEXT: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Selection {
+    Clipboard,
+    Primary,
+}
+
+/// The large texts this process put on the selections of X11.
+#[derive(Default)]
+pub(crate) struct LargeTexts {
+    clipboard: Option<x11::OwnText>,
+    primary: Option<x11::OwnText>,
+}
+
+impl LargeTexts {
+    fn slot(&mut self, selection: Selection) -> &mut Option<x11::OwnText> {
+        match selection {
+            Selection::Clipboard => &mut self.clipboard,
+            Selection::Primary => &mut self.primary,
+        }
+    }
+
+    /// What this process copied, read without a way through the server.
+    pub(crate) fn get(&mut self, selection: Selection) -> Option<String> {
+        self.slot(selection).as_ref().and_then(x11::OwnText::get)
+    }
+
+    /// Something else goes to the selection now.
+    pub(crate) fn forget(&mut self, selection: Selection) {
+        *self.slot(selection) = None;
+    }
+
+    /// False when the text is not large or the desktop's clipboard is not that of X11. A large text X11 refuses is not
+    /// left to arboard either, whose thread it would end.
+    pub(crate) fn set(&mut self, selection: Selection, text: &str, clipboard: &mut FileClipboard) -> bool {
+        self.forget(selection);
+        if text.len() < LARGE_TEXT || !matches!(clipboard.connected(), FileClipboard::X11) {
+            return false;
+        }
+        *self.slot(selection) = x11::set_text(selection, text)
+            .inspect_err(|error| log::warn!("clipboard: {error}"))
+            .ok();
+        true
+    }
+}
+
 /// The way to the desktop's clipboard, found on first use.
 #[derive(Default)]
 pub(crate) enum FileClipboard {

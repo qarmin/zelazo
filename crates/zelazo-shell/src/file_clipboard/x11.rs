@@ -2,7 +2,10 @@
 //! thread with its own connection and a hidden window that owns `CLIPBOARD` and answers requests until another
 //! client takes it over, large content in pieces (`INCR`); reading asks the owner for its targets and then for the richest file format.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::{Arc, Weak},
+    time::{Duration, Instant},
+};
 
 use x11rb::{
     COPY_DEPTH_FROM_PARENT, CURRENT_TIME, NONE,
@@ -19,7 +22,7 @@ use x11rb::{
 };
 use zelazo_app::{ClipboardData, ClipboardFiles};
 
-use super::{Error, read, read_data};
+use super::{Error, Selection, read, read_data};
 
 x11rb::atom_manager! {
     Atoms: AtomsCookie {
@@ -84,6 +87,13 @@ impl Hidden {
         Ok(self.connection.intern_atom(false, name.as_bytes())?.reply()?.atom)
     }
 
+    fn selection(&self, selection: Selection) -> Atom {
+        match selection {
+            Selection::Clipboard => self.atoms.CLIPBOARD,
+            Selection::Primary => AtomEnum::PRIMARY.into(),
+        }
+    }
+
     fn name(&self, atom: Atom) -> Option<String> {
         let reply = self.connection.get_atom_name(atom).ok()?.reply().ok()?;
         String::from_utf8(reply.name).ok()
@@ -103,21 +113,64 @@ impl Hidden {
     }
 }
 
+/// What a selection holds: each target with its bytes.
+pub(super) type Served = Vec<(Atom, Arc<[u8]>)>;
+
+/// A text a thread of this process hands out; the thread is what keeps it in memory.
+pub(super) struct OwnText {
+    text: Weak<[u8]>,
+    selection: Selection,
+    window: Window,
+}
+
+impl OwnText {
+    /// `None` once another client took the selection over; the server is asked, since the thread learns of it later.
+    pub(super) fn get(&self) -> Option<String> {
+        let text = self.text.upgrade()?;
+        let hidden = Hidden::open().ok()?;
+        let selection = hidden.selection(self.selection);
+        let owner = hidden.connection.get_selection_owner(selection).ok()?.reply().ok()?;
+        (owner.owner == self.window).then(|| String::from_utf8(text.to_vec()).ok())?
+    }
+}
+
 pub(super) fn set(formats: &[ClipboardData]) -> Result<(), Error> {
     let hidden = Hidden::open()?;
-    let mut served = Vec::new();
+    let mut served = Served::new();
     for format in formats {
+        let bytes: Arc<[u8]> = format.bytes.as_slice().into();
         if format.as_text().is_some() {
-            served.push((hidden.atoms.UTF8_STRING, format.bytes.clone()));
+            served.push((hidden.atoms.UTF8_STRING, Arc::clone(&bytes)));
         }
-        served.push((hidden.atom(&format.mime)?, format.bytes.clone()));
+        served.push((hidden.atom(&format.mime)?, bytes));
     }
-    let clipboard = hidden.atoms.CLIPBOARD;
+    own(hidden, Selection::Clipboard, served)
+}
+
+pub(super) fn set_text(selection: Selection, text: &str) -> Result<OwnText, Error> {
+    let hidden = Hidden::open()?;
+    let bytes: Arc<[u8]> = text.as_bytes().into();
+    let own_text = OwnText {
+        text: Arc::downgrade(&bytes),
+        selection,
+        window: hidden.window,
+    };
+    let served = vec![
+        (hidden.atoms.UTF8_STRING, Arc::clone(&bytes)),
+        (hidden.atom(zelazo_app::TEXT_MIME)?, bytes),
+    ];
+    own(hidden, selection, served)?;
+    Ok(own_text)
+}
+
+/// Takes the selection over and starts the thread that hands `served` out.
+fn own(hidden: Hidden, selection: Selection, served: Served) -> Result<(), Error> {
+    let selection = hidden.selection(selection);
     hidden
         .connection
-        .set_selection_owner(hidden.window, clipboard, CURRENT_TIME)?;
-    if hidden.connection.get_selection_owner(clipboard)?.reply()?.owner != hidden.window {
-        return Err("another client kept the X11 clipboard".into());
+        .set_selection_owner(hidden.window, selection, CURRENT_TIME)?;
+    if hidden.connection.get_selection_owner(selection)?.reply()?.owner != hidden.window {
+        return Err("another client kept the X11 selection".into());
     }
     std::thread::Builder::new()
         .name("zelazo-clipboard".to_owned())
@@ -134,12 +187,12 @@ pub(super) struct Sending {
     to: Window,
     property: Atom,
     target: Atom,
-    bytes: Vec<u8>,
+    bytes: Arc<[u8]>,
     sent: usize,
 }
 
 /// Answers requests for the content until another client owns the clipboard.
-fn serve(hidden: &Hidden, served: &[(Atom, Vec<u8>)]) -> Result<(), Error> {
+fn serve(hidden: &Hidden, served: &[(Atom, Arc<[u8]>)]) -> Result<(), Error> {
     let limit = hidden.connection.maximum_request_bytes().saturating_sub(REQUEST_HEADER);
     let mut sending = Vec::new();
     let mut ends_at = None;
@@ -197,7 +250,7 @@ fn watch_properties(hidden: &Hidden, of: Window, mask: EventMask) -> Result<(), 
 /// Content that does not fit into one request goes in pieces when there is a `sending` to remember it in.
 pub(super) fn answer(
     hidden: &Hidden,
-    served: &[(Atom, Vec<u8>)],
+    served: &[(Atom, Arc<[u8]>)],
     limit: usize,
     request: &SelectionRequestEvent,
     sending: Option<&mut Vec<Sending>>,
@@ -241,7 +294,7 @@ pub(super) fn answer(
                 to: request.requestor,
                 property,
                 target: *target,
-                bytes: bytes.clone(),
+                bytes: Arc::clone(bytes),
                 sent: 0,
             });
             true
