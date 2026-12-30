@@ -54,15 +54,19 @@ impl TableState {
         self.order.contains(&column)
     }
 
-    /// Hides a column or brings it back, before the shown ones that come after it in `columns`. The last one shown
-    /// stays: a table without columns has no header to bring them back from.
+    /// Hides a column or brings it back, before the shown ones that come after it in `columns`; titles of rows and columns
+    /// that stand still come back among their like. The last one shown stays: a table without columns has no header to
+    /// bring them back from.
     pub fn show(&mut self, column: usize, shown: bool) {
         if shown == self.shows(column) || column >= self.columns.len() {
             return;
         }
         if shown {
-            let titles = |column: usize| self.columns.get(column).is_some_and(|column| column.titles);
-            let place = self.order.iter().position(|&other| !titles(other) && other > column);
+            let rank = |index: usize| {
+                let column = self.columns.get(index);
+                (column.map(|column| (!column.titles, !column.frozen)), index)
+            };
+            let place = self.order.iter().position(|&other| rank(other) > rank(column));
             self.order.insert(place.unwrap_or(self.order.len()), column);
         } else if self.order.len() > 1 {
             self.order.retain(|&other| other != column);
@@ -129,11 +133,14 @@ impl TableState {
     }
 
     /// The rows stand elsewhere now, as after a sort: the selection follows them to where `place` says (`None` for a
-    /// row that is gone) and its cursor is scrolled into view.
+    /// row that is gone) and its cursor is scrolled into view. Of selected cells, which would not stand together any more,
+    /// the one of the cursor stays, and it goes on being edited.
     pub fn rows_moved(&mut self, place: impl Fn(usize) -> Option<usize>) {
+        self.cells.moved(&place);
         self.chosen.moved(place);
         self.band.forget();
-        self.selected = self.chosen.cursor();
+        let of_cells = self.cells.cursor().map(|cell| cell.row);
+        self.selected = of_cells.or_else(|| self.chosen.cursor());
         self.reveal += 1;
     }
 
@@ -376,6 +383,39 @@ mod tests {
         ));
         state.apply(TableInput::MoveColumn { column: 7, to: 0 });
         assert_eq!(state.order, [1, 2, 0]);
+    }
+
+    #[test]
+    fn a_column_that_stands_still_comes_back_among_those() {
+        let column = |key: &str| TableColumn::new(key, key, 50.0);
+        let columns = vec![
+            column("a"),
+            column("b").frozen(),
+            column("c").frozen(),
+            column("n").titles_rows(),
+        ];
+        let mut state = TableState::new(columns);
+        state.order = vec![3, 1, 2, 0];
+        for column in [3, 2, 1] {
+            state.show(column, false);
+            state.show(column, true);
+            assert_eq!(state.order, [3, 1, 2, 0], "column {column}");
+        }
+    }
+
+    #[test]
+    fn the_cell_being_edited_goes_along_with_its_row() {
+        let mut state = TableState::new(vec![TableColumn::new("a", "A", 50.0)]);
+        let cell = |row| Cell { row, column: 0 };
+        state.apply(TableInput::EditCell {
+            cell: cell(2),
+            typed: None,
+        });
+        state.rows_moved(|row| Some(9 - row));
+        assert_eq!((state.cells.edited(), state.selected), (Some(cell(7)), Some(7)));
+        assert_eq!(state.area(10).rows, 7..8);
+        state.rows_moved(|_| None);
+        assert_eq!((state.cells.cursor(), state.selected), (None, None));
     }
 
     #[test]

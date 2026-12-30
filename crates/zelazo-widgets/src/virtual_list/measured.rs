@@ -12,6 +12,9 @@ use crate::row_heights::RowHeights;
 /// How often the rows in sight are looked up again after some of them turned out to have another height than guessed.
 /// Rows higher than the guess leave fewer in sight and settle at once; lower ones let more in.
 const MAX_ROUNDS: usize = 16;
+/// After so many the guess is far off, a few rows let in at a time would not fill the list, and twice as many more are
+/// measured each time.
+const NEAR_ROUNDS: usize = 4;
 
 /// Heights nearer to each other than this many pixels are the same one, summed up differently.
 const SAME_HEIGHT: f64 = 0.01;
@@ -59,7 +62,7 @@ impl VirtualList {
         // The offset of a list that goes on with its end is left unread, or every new row would build the view again.
         let offset = (!self.is_sent()).then(|| self.cx.scroll(&self.key).y);
         let viewport = f64::from(self.height.inner(&self.cx, &self.key));
-        for _ in 0..MAX_ROUNDS {
+        for round in 0..MAX_ROUNDS {
             self.heights = Some(RowHeights::from_tops(Arc::clone(&tops)));
             if let Some(offset) = offset {
                 let moved = held.shift(offset, self.count, id, |row| self.row_top(row));
@@ -76,7 +79,7 @@ impl VirtualList {
                 break; // the first layout tells how wide the rows are
             };
             let mut heights = BTreeMap::new();
-            for index in self.visible() {
+            for index in self.rows_with(self.overscan + rows_further(round)) {
                 if made.contains_key(&index) {
                     continue;
                 }
@@ -109,6 +112,10 @@ impl VirtualList {
         self.goes_to = None;
         self.offset_showing(row)
     }
+}
+
+fn rows_further(round: usize) -> usize {
+    round.checked_sub(NEAR_ROUNDS).map_or(0, |far| 1 << far)
 }
 
 /// The tops after the rows in `heights` got those heights; `None` when they had them.

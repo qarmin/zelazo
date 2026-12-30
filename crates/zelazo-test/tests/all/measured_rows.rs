@@ -312,3 +312,46 @@ fn the_rows_stay_in_sight_with_the_first_press_and_after_a_resize() {
     ui.click("chat-row-2").unwrap();
     assert_eq!(faded(&mut ui), 0);
 }
+
+struct Low {
+    from_end: bool,
+}
+
+const FAR_TOO_HIGH: f32 = 1000.0;
+const LOW_ROWS: usize = 100_000;
+
+impl App for Low {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let mut list = virtual_list(cx, LIST, "Low", LOW_ROWS, FAR_TOO_HIGH)
+            .measure_rows()
+            .overscan(0);
+        if self.from_end {
+            list = list.keep_at_end(0);
+        }
+        Element::container("root").child(list.build(|row| Element::text(format!("low-{row}"), row.to_string())))
+    }
+}
+
+#[test]
+fn rows_much_lower_than_the_guess_fill_the_list_all_the_same() {
+    for from_end in [false, true] {
+        let mut ui = Harness::new(Low { from_end }).size(300, 2000);
+        ui.frame().unwrap();
+        let mut y = |row: usize| {
+            let rect = ui.rect(format!("{LIST}-row-{row}"));
+            rect.unwrap_or_else(|_| panic!("no row {row}, from the end: {from_end}"))
+        };
+        let (nearest, step) = if from_end { (LOW_ROWS - 1, -1) } else { (0, 1) };
+        let height = y(nearest).height;
+        let across = (1990.0 / height) as usize;
+        assert!(across > 50);
+        let furthest = nearest.checked_add_signed(step * across as isize).unwrap();
+        assert_eq!((y(furthest).y - y(nearest).y).abs(), across as f32 * height);
+    }
+}

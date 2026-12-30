@@ -220,6 +220,21 @@ impl CellSelection {
         Some(edited)
     }
 
+    /// The cursor goes along with its row to where `place` says, alone of the block it was a corner of.
+    pub(crate) fn moved(&mut self, place: impl Fn(usize) -> Option<usize>) {
+        let Some(cursor) = self.cursor else {
+            return;
+        };
+        let Some(row) = place(cursor.row) else {
+            self.clear();
+            return;
+        };
+        let whole_columns = self.anchor.filter(|_| self.span == CellSpan::Columns);
+        let column = whole_columns.map_or(cursor.column, |anchor| anchor.column);
+        self.cursor = Some(Cell { row, ..cursor });
+        self.anchor = Some(Cell { row, column });
+    }
+
     /// Nothing is selected and nothing edited, as when the table shows other rows.
     pub fn clear(&mut self) {
         *self = Self {

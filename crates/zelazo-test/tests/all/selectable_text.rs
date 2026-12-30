@@ -156,3 +156,38 @@ fn the_focus_a_closed_menu_gives_back_draws_no_ring_around_the_text() {
     let (list, _) = ui.display_list().unwrap();
     assert!(list.commands.iter().all(|command| command.part != Part::Focus));
 }
+
+#[derive(Clone)]
+struct Changing(&'static str);
+
+impl App for Changing {
+    type Msg = &'static str;
+
+    fn update(&mut self, msg: &'static str) -> Task<&'static str> {
+        self.0 = msg;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<&'static str> {
+        Element::container("root").child(selectable_text(cx, "said", &[Span::plain(self.0)]))
+    }
+}
+
+#[test]
+fn a_text_that_changes_while_a_part_of_it_is_selected_keeps_a_selection_it_has() {
+    let mut ui = Harness::new(Changing("abcdefgh")).size(300, 100);
+    ui.assert_clean();
+    let text = ui.rect("said-text").unwrap();
+    let (from, to) = ((text.x + 1.0, text.y + 5.0), (text.x + 25.0, text.y + 5.0));
+    ui.press_at(from, Modifiers::NONE, 1).unwrap();
+    ui.drag_to(to.0, to.1).unwrap();
+    ui.release(to).unwrap();
+    for said in ["a", "\u{17a}\u{f3}", "", "abcdefghijk"] {
+        ui.send(said);
+        ui.frame().unwrap();
+        ui.assert_clean();
+        ui.press_key(Key::Char('c'), Modifiers::CTRL).unwrap();
+        ui.press_key(Key::Right, Modifiers::SHIFT).unwrap();
+        ui.assert_clean();
+    }
+}
