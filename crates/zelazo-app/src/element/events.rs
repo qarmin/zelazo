@@ -393,7 +393,9 @@ impl<Msg> Element<Msg> {
         self
     }
 
-    /// Pointer movement while the button that went down on this node is still held.
+    /// Pointer movement while the button that went down on this node is still held. The node stays in the view under its
+    /// key until the release: when it is gone, or came back under another key, the nearest node around it that hears drags
+    /// gets the rest. What is shown at the place the drag has reached is therefore another node, drawn beside this one.
     #[must_use]
     pub fn on_drag(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {

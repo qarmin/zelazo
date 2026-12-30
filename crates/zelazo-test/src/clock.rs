@@ -161,6 +161,8 @@ impl HarnessCore {
 
     /// Waits for the running tasks, 10 s at most (1 s in a window). Where that was not enough (an application that asks
     /// its service again and again), it waits only 50 ms from then on, until a call finds all of them done.
+    /// The clock stands still meanwhile: a list or a dialog that comes in is not yet to be seen in a picture; `advance`
+    /// brings it in.
     pub fn settle(&mut self) -> usize {
         self.dirty.add(Reason::Clock);
         let applied = self.runtime.settle(self.task_wait.limit());

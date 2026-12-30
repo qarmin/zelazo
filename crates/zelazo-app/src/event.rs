@@ -140,7 +140,9 @@ pub struct DragMove {
     /// `x` and `y` for a value that is to be set finely: what the pointer goes while Shift is held counts a tenth, and how
     /// far this fell behind the pointer stays until the release. Without Shift the same as `x` and `y`.
     pub slowed: (f32, f32),
-    /// How far `slowed` is from where the button went down.
+    /// How far `slowed` is from where the button went down in the window: what a box scrolled meanwhile does not count.
+    /// `x - way.0` of the first step is the place in the node the button went down on, and `x` less that is how far the
+    /// drag went in what scrolls with the node.
     pub way: (f32, f32),
     /// The number the node showed (`State::value`) when the button went down.
     pub began: Option<f64>,

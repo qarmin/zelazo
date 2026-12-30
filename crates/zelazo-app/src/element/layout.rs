@@ -92,7 +92,7 @@ impl<Msg> Element<Msg> {
     }
 
     /// Text that does not fit ends in an ellipsis on one line: the node may shrink below its text's width, which a
-    /// flex row would not allow otherwise.
+    /// flex row would not allow otherwise. `style` and `layout` called after it take it back, as they replace everything.
     #[must_use]
     pub fn ellipsis(mut self) -> Self {
         self.node.style = std::mem::take(&mut self.node.style).text_overflow(TextOverflow::Ellipsis);
