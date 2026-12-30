@@ -179,14 +179,19 @@ Order of work for a change in a screen, cheapest first:
 
 1. **Logic**: a pure `state.update(msg)` test without a harness.
 2. **The screen over a fake backend**: `harness(group, id, &backend)`, `click("key")`, `type_text`, `backend.take_sent()`, `ui.text("key")`. No tokio, no waiting; `ui.advance(ms)` for timers.
-3. **The classes**: every registry id has no diagnostics and a name on every clickable node; `Harness::monkey` and `Harness::explore` with a check of the application's state; `sweep_poses` for hover, press, focus and disabled. These find the bugs a hand-written test does not think of, so they run for every new screen.
+3. **The classes**, for every new screen, since they find what a hand-written test does not think of:
+   - Every registry id has no diagnostics and a name on every clickable node: overflows, a missing glyph (a keyboard layout without a font), nodes an agent cannot find.
+   - Random input (`Harness::monkey`): a panic, an incremental frame different from the one computed from scratch.
+   - The explorer (`Harness::explore(&Explore::new(seed))`, `explore_checked` with a check of the application's state): the same, and what shows only after a user's path: a focus left on a hidden or disabled control, a modal with no way out, a keyboard trap (a Tab tour on every new screen), a control that never does anything, whatever the check reports. Mark controls that delete or change the device with `Element::destructive`; the explorer leaves them and everything in them alone.
+   - Every registry id swept through the poses (`ui.sweep_poses(&PoseSweep::default())`, `report.problems()` empty): a widget that looks wrong only hovered, held or focused, a pressed look that leaves its box, a disabled button that lights up. States of the application (disabled, checked, in error, a dialog open) are ids of their own, so each widget is seen in every interaction state of every application state. `PoseSweep { pictures: true, .. }` with `report.write(dir, id)` leaves a sheet per screen to look at (a row per node: at rest, hovered, pressed, focused).
 4. **Look at the picture**: `just shot --screen ID` and read the PNG; the loop from a change to an image takes about a second. Golden screenshots are refreshed only deliberately (`UPDATE_GOLDEN=1`) and after looking at the file.
 5. **Compare with the previous version with data_storer**: `just screens`. It renders the screens of the base branch and of the working tree, uploads both and gets back a pixel comparison, a tree comparison (a node moved, a text changed), the frame numbers and the animation tapes. Run it before a merge and attach the link to the merge request. A difference with no intention behind it is a regression; an intended one is described in the commit. `data_storer` is found through `DATA_STORER` (host and port), otherwise `127.0.0.1:8787` and the docker gateway; the address is never written into the repository. When there is no server, `just compare_screens REF` leaves the same report locally in `tmp/visual/compare/`.
 6. **The window on a device or under Xvfb** only when asked: `just test-window`, `just test-aarch64`.
-
 7. **A full scenario with the numbers** (`StepRecorder`, `tools/perf`, `docs/WORKFLOW.md` "Perf scenarios"): every application has an automatic walk through all its screens on the mock with large data (`just perf`, and `just perf-window` for the real window), which writes the time of every step with the stages of its frame. It needs nothing from the user, so it runs in a loop of an agent or in the night, and it finds what a small list never shows (a blocking sort, a per-frame scan of a long list, a layout of a huge tree). Add a step whenever a slow interaction is found.
 
-A test that waits for real time is a test that is wrong: use the application clock. A test that touches the user's files, configuration or clipboard is wrong too: set `XDG_CONFIG_HOME` to a temporary directory and `ZELAZO_PLATFORM=memory`. Explorer and monkey runs press Delete on focused nodes, so an application that works on real files needs a guard (a path outside the test directory is refused in `cfg(test)`).
+A selector by what is visible (`Find::text("Save").within("dialog")`) reads better than a key and catches a caption change; a key is more reliable for nodes without text. An assertion on `before.diff(&after).lines()` checks the whole effect of an input in one comparison.
+
+A test that waits for real time is a test that is wrong: use the application clock. A test that touches the user's files, configuration or clipboard is wrong too: set `XDG_CONFIG_HOME` to a temporary directory and `ZELAZO_PLATFORM=memory`.
 
 A bug is fixed with a test that fails first: reproduce it as a scenario, a screen id or a harness test, then fix.
 
@@ -428,23 +433,7 @@ A design in pixels (a port from another toolkit, a fixed-size panel) is built fr
 - A look that only a held node has and that the `-pressed` variants of its colors cannot give (a key of an on-screen keyboard dimmed with its text and shown larger in a bubble over itself): `cx.is_pressed("key-5")` in the view. Only a view that asks is built again when a press goes down or up. `Harness::pose(.., Pose::Pressed)` presses for real, so the pose shows it too; a still picture with no pointer (a gallery of states) passes the held key to the widget itself.
 - Animations in screenshots stand on the first frame (the "still" flag), and device data (disks, volume) comes from a fixed "reference device", so that two screenshots of the same id are identical.
 
-### Tests that paid off
-
-| test | what it catches |
-|---|---|
-| a screen over a fake backend (`harness(group, id, &backend)`, `backend.take_sent()`, `backend.update(..)`, `published(&mut ui)`) | a wrong intent, state not drawn, a click through a cover |
-| pure widget logic (`state.update(msg)`, without a harness) | rules of a form, keyboard, menu |
-| every registry id: no diagnostics and a name on every clickable node | overflows, a missing glyph (e.g. a keyboard layout without a font), nodes that an agent cannot find |
-| random input (`Harness::monkey`) | a panic, an incremental frame different from the one computed from scratch |
-| the explorer (`Harness::explore(&Explore::new(seed))`, `explore_checked` with a check of the application's state) | the same, and what only shows after a user's path: a focus left on a hidden or disabled control, a modal with no way out, a keyboard trap (a Tab tour on every new screen), a diagnostic in a state no screen id covers, a control that never does anything (a warning), whatever the check reports (a service that answered with an error); mark controls that delete or change the device with `Element::destructive` and the explorer leaves them and everything in them alone |
-| every registry id swept through the poses (`ui.sweep_poses(&PoseSweep::default())`, `report.problems()` empty) | a widget that looks wrong only hovered, held or focused: a ring where the design has none, a pressed look that leaves its box, a disabled button that lights up, a diagnostic that appears only in that state |
-| screenshot against reference and tree against baseline (`docs/DEBUGGING.md`) | appearance and structure |
-
-States that belong to the application (disabled, checked, in error, a dialog open) come from the screen registry: each is its own id, and the sweep runs over every id, so each widget is seen in every interaction state of every application state. `PoseSweep { pictures: true, .. }` with `report.write(dir, id)` leaves a sheet per screen (a row per node: at rest, hovered, pressed, focused) to look at instead of clicking through the application by hand.
-
-A selector by what is visible (`Find::text("Save").within("dialog")`) reads better than a key and catches a caption change; a key is more reliable for nodes without text. An assertion on `before.diff(&after).lines()` checks the whole effect of an input in one comparison.
-
-#### Pitfalls from a ported file manager
+### Pitfalls from a ported file manager
 
 - **Timers and other threads in tests.** `Task::after` and `Task::timer` do not fire in `settle()`; move the clock with `ui.advance(ms)`. What another thread sends (a file watcher, a worker through an `Inbox`) arrives in real time, so wait with `ui.wait_until(timeout, |app| condition)` instead of a loop of your own: it advances the clock 10 ms and sleeps 10 ms between looks.
 - **Nothing may change by accident.** `ui.assert_no_visual_change(|ui| ui.hover("key").unwrap())` compares the frame before and after an input pixel by pixel; follow an input that starts a transition with `ui.advance(..)` inside the closure. A node that only listens to the wheel (`on_scroll`) is not lit by the pointer (no `-hover` or `-pressed` colors); any other listener lights its fill.
@@ -529,12 +518,11 @@ mimalloc = "0.1"
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 ```
 
-Measured in a window on the CPU renderer (Xvfb, 2026-11-21): `cost_slider` 442-461 to 612-645 fps, `cost_checkbox` 486-489 to 625-642, `card_spot_500` 284-296 to 352-353, `ui_spot_5000` 204-207 to 249-250, `ui_full_1000` 123 to 139-141, `card_full_500` 80 to 90-93, `ui_spot_20000` 59 to 66, `card_spot_2000` 65 to 66. It costs memory: peak RSS in a release build (2026-11-23) went 53 to 97 MiB for `cost_slider`, 69 to 106 for `card_spot_500`, 80 to 131 for `ui_spot_5000`, while the frames rose 16-26%. mimalloc is C compiled statically by `cc`, so a cross build for a device needs a C compiler for the target (the one its linker comes from). Measure it on the device before keeping it. `just benchmark` runs zelazo with both allocators (`zelazo-mimalloc`, the benchmarks binary with its `mimalloc` feature) and `docs/results/DIFFERENCES_PERFORMANCE.md` has a table "zelazo by allocator", so a change that shifts the gap shows in the next run.
+Measured in a window on the CPU renderer (Xvfb): `cost_slider` 442-461 to 612-645 fps, `cost_checkbox` 486-489 to 625-642, `card_spot_500` 284-296 to 352-353, `ui_spot_5000` 204-207 to 249-250, `ui_full_1000` 123 to 139-141, `card_full_500` 80 to 90-93, `ui_spot_20000` 59 to 66, `card_spot_2000` 65 to 66. It costs memory: peak RSS in a release build went 53 to 97 MiB for `cost_slider`, 69 to 106 for `card_spot_500`, 80 to 131 for `ui_spot_5000`, while the frames rose 16-26%. mimalloc is C compiled statically by `cc`, so a cross build for a device needs a C compiler for the target (the one its linker comes from). Measure it on the device before keeping it. `just benchmark` runs zelazo with both allocators (`zelazo-mimalloc`, the benchmarks binary with its `mimalloc` feature) and `docs/results/DIFFERENCES_PERFORMANCE.md` has a table "zelazo by allocator", so a change that shifts the gap shows in the next run.
 
-### What is not there yet
+### Text past its box
 
-Open work is in `docs/TODO.md`. Text is drawn whole wherever its shaped glyphs reach past its box (stacked marks, overhangs, italics), except a line with `TextOverflow::Clip`, which is cut at its box.
-
+Text is drawn whole wherever its shaped glyphs reach past its box (stacked marks, overhangs, italics), except a line with `TextOverflow::Clip`, which is cut at its box.
 
 ## 11. Checklist for a new application
 
