@@ -129,6 +129,6 @@ pub use tree::{DamageKind, FrameStats, Kept, Paint, ScrollInfo, TREE_FORMAT, Tre
 pub use tree_diff::{TreeChange, TreeDiff};
 pub use tree_filter::TreeFilter;
 pub use video_stats::{FrameMemory, ProducerStats, ShownFrame, VideoDevice, VideoStreamStats};
-pub use whole_screen::{ScreenCheck, check_screen};
+pub use whole_screen::{ScreenCheck, check_screen, check_screen_fit};
 pub use window_stats::{RenderPath, Stages, WindowStats};
 pub use zelazo_app::{DragMove, Key, Modifiers};
