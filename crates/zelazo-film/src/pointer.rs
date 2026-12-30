@@ -31,8 +31,10 @@ const BLACK: [f32; 3] = [16.0; 3];
 fn target<A>(step: &Step<A>) -> Option<(&str, bool)> {
     match &step.action {
         Action::Generic(Generic::Press { target }) => Some((target, true)),
-        Action::Generic(Generic::Type { target, .. } | Generic::Scroll { target, .. }) => Some((target, false)),
-        Action::Generic(Generic::Caption { .. }) | Action::App(_) => None,
+        Action::Generic(
+            Generic::Type { target, .. } | Generic::Replace { target, .. } | Generic::Scroll { target, .. },
+        ) => Some((target, false)),
+        Action::Generic(Generic::Caption { .. } | Generic::Key { .. }) | Action::App(_) => None,
     }
 }
 

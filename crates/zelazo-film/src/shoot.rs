@@ -153,6 +153,8 @@ fn act<P: Production>(
         Generic::Caption { .. } => Ok(()),
         Generic::Press { target } => harness.click(target.as_str()).map(drop),
         Generic::Type { target, text } => harness.type_text(target.as_str(), text),
+        Generic::Replace { target, text } => harness.set_value(target.as_str(), text.as_str()),
+        Generic::Key { chord } => harness.press_key(chord.key, chord.modifiers).map(drop),
         Generic::Scroll { target, dx, dy } => harness.rect(target.as_str()).and_then(|rect| {
             harness
                 .scroll_at(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0, *dx, *dy)

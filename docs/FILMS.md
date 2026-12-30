@@ -52,10 +52,12 @@ Generic actions, which every application has:
 | --- | --- | --- |
 | `caption` | `text` | the text under the film from now on, `""` hides it; the bar exists when any step has a caption |
 | `press` | `target` | a click on the node with that key |
-| `type` | `target`, `text` | text typed into the node |
+| `type` | `target`, `text` | text typed into the node, after what it holds |
+| `replace` | `target`, `text` | the text of the field replaced by `text` |
+| `key` | `chord` | a key pressed as written in a menu (`Ctrl+A`, `Enter`, `F5`); the focused node gets it |
 | `scroll` | `target`, `dx`, `dy` | a wheel turned over the middle of the node, in pixels |
 
-With `cursor = true` every film shows a pointer: an arrow that glides to the middle of the node of the next `press`, `type` or `scroll` during the 300 ms before it, stays there, and a ring that opens for 350 ms where a `press` happened. It is drawn on the frame of the variant before the crop, so `scale` enlarges it too; an application's own actions do not move it, and a target that does not exist yet at that moment is not approached.
+With `cursor = true` every film shows a pointer: an arrow that glides to the middle of the node of the next `press`, `type`, `replace` or `scroll` during the 300 ms before it, stays there, and a ring that opens for 350 ms where a `press` happened. It is drawn on the frame of the variant before the crop, so `scale` enlarges it too; an application's own actions do not move it, and a target that does not exist yet at that moment is not approached.
 
 Any other `action` is the application's own; an unknown name or field is an error naming the step.
 

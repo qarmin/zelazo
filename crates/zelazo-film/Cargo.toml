@@ -21,3 +21,4 @@ zelazo-test = { path = "../zelazo-test", version = "0.1.0" }
 
 [dev-dependencies]
 zelazo-raster-cpu = { path = "../zelazo-raster-cpu" }
+zelazo-widgets = { path = "../zelazo-widgets" }
