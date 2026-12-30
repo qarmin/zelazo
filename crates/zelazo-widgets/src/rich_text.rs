@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, LayoutStyle, NodeKey, Position, Role, Size, State, Style, TextAlign, TextOverflow,
-    TextSpan, Token, Value,
+    Cursor, Dimension, Edges, FocusRing, LayoutStyle, NodeKey, Position, Role, Size, State, Style, TextAlign,
+    TextOverflow, TextSpan, Token, Value,
     tokens::{color, typography},
 };
 
@@ -192,6 +192,7 @@ pub fn selectable_text<Msg: Clone>(cx: &ViewCx, key: &str, spans: &[Span<Msg>]) 
             ..State::default()
         })
         .skipped_by_tab()
+        .style(Style::default().focus_ring(FocusRing::Hidden))
         .layout(full_width())
         .with_children(marks)
         .child(shown)

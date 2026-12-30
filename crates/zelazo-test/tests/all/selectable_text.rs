@@ -2,6 +2,7 @@
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Size};
 use zelazo_layout::Rect;
+use zelazo_scene::Part;
 use zelazo_test::{DesignRules, Harness};
 use zelazo_widgets::{Span, button, column, selectable_text};
 
@@ -146,4 +147,12 @@ fn shift_and_the_arrows_move_the_end_of_the_selection_and_plain_arrows_are_not_t
     assert_eq!(copied(&mut ui).as_deref(), Some("and"));
     ui.press_key(Key::Up, Modifiers::SHIFT).unwrap();
     assert!(copied(&mut ui).is_some_and(|text| text.ends_with('\n') && text.len() > 10));
+}
+
+#[test]
+fn the_focus_a_closed_menu_gives_back_draws_no_ring_around_the_text() {
+    let mut ui = page();
+    ui.focus("said").unwrap();
+    let (list, _) = ui.display_list().unwrap();
+    assert!(list.commands.iter().all(|command| command.part != Part::Focus));
 }
