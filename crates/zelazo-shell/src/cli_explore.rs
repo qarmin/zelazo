@@ -125,7 +125,7 @@ pub fn explore_shrinking<A: App>(
 }
 
 fn with_fonts<A: App>(mut harness: Harness<A>) -> Harness<A> {
-    crate::fonts::load_from_env(&mut harness);
+    crate::preferences::apply_environment(&mut harness);
     harness
 }
 

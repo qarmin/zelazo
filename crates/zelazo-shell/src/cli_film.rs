@@ -19,7 +19,7 @@ pub fn film<P: Production>(production: &P, request: &FilmRequest) -> Result<Stri
 pub fn film_plain<A: App>(build: impl Fn() -> Harness<A> + Sync, request: &FilmRequest) -> Result<String, CliError> {
     let build = || {
         let mut harness = build();
-        crate::fonts::load_from_env(&mut harness);
+        crate::preferences::apply_environment(&mut harness);
         harness
     };
     film(&Plain(build), request)

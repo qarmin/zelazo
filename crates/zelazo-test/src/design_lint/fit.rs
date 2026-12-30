@@ -5,7 +5,7 @@ use std::{collections::HashSet, fmt};
 use serde::Serialize;
 use zelazo_theme::TextScale;
 
-use super::{DesignRules, LintGroup};
+use super::{DesignLint, DesignRules, LintGroup};
 use crate::{HarnessError, Raster, harness::HarnessCore, slow::log::SlowLog};
 
 /// Steps of the text size a desktop offers.
@@ -46,7 +46,13 @@ pub struct Unfit {
 
 impl fmt::Display for Unfit {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(out, "{}: {}", self.case, self.group)
+        write!(out, "{}: {}", self.case, self.group)?;
+        match (self.case, &self.group.lint) {
+            (FitCase::TextScale { .. }, DesignLint::CutText { down, .. }) if *down > 0.0 => {
+                write!(out, "; a height in units grows with the text as `cx.line_box(height)`")
+            }
+            _ => Ok(()),
+        }
     }
 }
 

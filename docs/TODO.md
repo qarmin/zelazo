@@ -79,6 +79,7 @@ Found by writing a mail program, a Git client, a music player, a database browse
 
 - A link wrapped over two lines has its focus ring around its first piece only.
 - A `rich_text` is shaped by parley, about 0.1 ms for a paragraph of 200 letters in several looks: the short way plain labels have (`crates/zelazo-text/src/quick.rs`) knows no parts. It shows only where hundreds of them change at once.
+- `--fit` (`HarnessCore::unfit`) tells only design faults: a diagnostic that comes with larger text, a smaller window or longer texts (`W-LAYOUT-003`, a field higher than its fixed row) is seen only by a run at that size (`ZELAZO_TEXT_SCALE=1.5`).
 - `selectable_text`: a selection dragged past the edge of the page that scrolls it does not scroll the page.
 - `tree_view`: a label cut by an ellipsis has no tooltip with the whole text; the lints advise one, and an application cannot add it to a row.
 - A visible or wrapped line of 1 MB takes about 0.35 s to shape once, on the window thread, and one with `TextOverflow::Clip` is shaped whole too (`TextEngine::shape_placed`).

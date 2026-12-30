@@ -446,7 +446,7 @@ impl Common {
 /// Serves the control protocol without a window: on stdin and stdout until stdin ends, at an endpoint until the
 /// process is killed.
 pub fn serve<A: App>(mut server: Server<A>, how: Serve) -> Result<(), CliError> {
-    crate::fonts::load_from_env(server.harness_mut());
+    crate::preferences::apply_environment(server.harness_mut());
     let (input, output) = (|| io::stdin().lock(), || io::stdout().lock());
     match how {
         Serve::Lines => serve_lines(&mut server, input(), output())?,

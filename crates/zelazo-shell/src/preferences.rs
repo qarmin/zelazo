@@ -59,6 +59,14 @@ pub(crate) fn scheme_of(theme: winit::window::Theme) -> Scheme {
     }
 }
 
+/// What the environment says of a run without a window, so that it shows the texts a window would.
+pub(crate) fn apply_environment(harness: &mut zelazo_test::HarnessCore) {
+    crate::fonts::load_from_env(harness);
+    if let Some(scale) = forced_text_scale() {
+        harness.set_text_scale(scale);
+    }
+}
+
 /// `ZELAZO_TEXT_SCALE=1.25`: the size of text forced whatever the system says.
 pub(crate) fn forced_text_scale() -> Option<TextScale> {
     let text = std::env::var("ZELAZO_TEXT_SCALE").ok()?;

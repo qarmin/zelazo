@@ -99,6 +99,11 @@ fn what_fits_only_as_it_was_made_is_told_with_the_mildest_case_that_breaks_it() 
         ],
         "{found:#?}"
     );
+    let grows: Vec<bool> = found
+        .iter()
+        .map(|found| found.to_string().contains("cx.line_box(height)"))
+        .collect();
+    assert_eq!(grows, [true, true, false, false], "{found:#?}");
 }
 
 #[test]

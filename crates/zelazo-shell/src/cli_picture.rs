@@ -76,7 +76,7 @@ const TAPE_STEP_MS: u64 = 16;
 /// frame when they were asked for; says where. The picture, tree, numbers and poses are still (`ViewCx::still`);
 /// the tape is not, since recording what moves by itself is what it is for.
 pub fn picture<A: App>(mut harness: Harness<A>, picture: &Picture) -> Result<String, CliError> {
-    crate::fonts::load_from_env(&mut harness);
+    crate::preferences::apply_environment(&mut harness);
     harness.set_still(true);
     if let Some(path) = &picture.png {
         std::fs::write(path, harness.png()?)?;
