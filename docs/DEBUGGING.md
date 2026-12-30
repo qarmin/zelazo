@@ -18,6 +18,7 @@ How to look into a zelazo application and how to keep a screen from changing unn
 | a look is wrong only hovered, pressed or focused | `poses` (section 3) |
 | a field or button loses the focus or the caret while it is used, a drag breaks off, a color jumps instead of easing | `lints` after doing it: `changing_key`; a window tells it in its log |
 | the frame is long, scrolling stutters | `ZELAZO_SLOW_FRAME=20` and read the log, or `slow_frames` in the protocol ("Why a frame is slow" below); F12 for the numbers of every frame (section 7) |
+| somebody saw a stutter, and it does not come again when you look | have them run it with `--session FILE` or `ZELAZO_SESSION=FILE` ("A whole session in a file" below) |
 | the window hangs: it answers no press and does not redraw | its log after 2 s, or any request to it after 10 s (error -32010): both name the message whose `update` (or the `view`) has not come back ("A window that stands still" below) |
 | the window draws while nothing happens | the log (100 frames for nothing within 10 s are told with their cause), `unchanged` of `slow_frames`, `causes` of `window` with `frames: true`, `tools/frame_pacing.py` (section 7) |
 | something about the screen is wrong and you do not know what | F12: what a user cannot read or reach is outlined in red with two words on it, and told on the panel |
@@ -122,6 +123,12 @@ Ways in, all over the same numbers (`zelazo_test::SlowFrame`):
 
 Times depend on the machine, and a debug build is many times slower than a release one: judge a release build, and never make a test depend on them (a slow frame is a report, not a diagnostic).
 
+### A whole session in a file
+
+`--session FILE` (`ZELAZO_SESSION=FILE` for any application, `WindowOptions::session_file`, `window {"session": "FILE"}` and `null` to end it in one that runs) writes down everything the window did while somebody used it: a JSON line for each message with what `update` took for it, for each frame with what it was drawn for, and in full (`SlowFrame`) for each that took longer than a refresh of the display. When the window closes `FILE.txt` beside it says the slowest frames with their reasons, the messages by the time they cost, and what the frames were drawn for; `--session-summary FILE` prints the same for a session whose application was killed (and says it was cut off). Times are seconds since the start of the file, whose first line has the time of day.
+
+The file holds the first 120 characters of every message as `Debug` shows it, so also what was typed: only its owner can read it, and whoever sends it on should know. A file already there is kept once as `FILE.old`, and at 256 MiB the session ends while the window goes on. It is not the message log of `record` and `replay`, which has the whole messages and can be played again.
+
 ### A window that stands still
 
 A lock another thread holds or an endless loop in `update` or `view` keeps the window's thread for good, and the line about a slow frame would come only when the frame is done. So another thread watches, and logs while it lasts, after 2 s and again each time the wait has doubled:
@@ -203,6 +210,7 @@ Every application started through `zelazo_shell` (`run_app`) takes the same opti
 | `--gui --control SOCKET` | a real window that also answers the protocol on a Unix socket, or on a loopback TCP port given as `127.0.0.1:PORT` (Windows has no Unix sockets; port 0 takes a free one and prints `control: 127.0.0.1:N` on stderr): mouse and agent at once |
 | `--debug-overlay` | the window with the overlay on from the start (F12 toggles it in any window) |
 | `--still` | the window opens still (`ViewCx::still`): spinning lines and whatever the application animates by itself stand at their first frame, motions answering input still run; a `--png` picture is always still, its `--tape` is not (recording what moves is its point) |
+| `--session FILE`, `--session-summary FILE` | the window writes its messages and frames into the file; what such a file says, without a window ("A whole session in a file") |
 | `--theme NAME` | another theme of the application (`system` follows the desktop scheme, `system-accent` also its accent color) |
 | `--window WxH`, `--window-mode fixed\|borderless\|fullscreen`, `--unscaled` | size and kind of the window; `--unscaled` ignores the display's scale (a device with a fixed layout) |
 
@@ -239,6 +247,7 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 | `ZELAZO_TRACE_INPUT=1` | every finger event on stderr with what is hovered, pressed and scrolled after it (`WindowOptions::trace_input`) | a touch screen where a press or a scroll goes to the wrong place |
 | `ZELAZO_OWN_DECORATIONS=1` / `0` | an application with `WindowOptions::own_decorations` draws its title bar and borders everywhere, or never | seeing on any desktop what its window looks like under GNOME or weston |
 | `ZELAZO_SLOW_FRAME=ms` / `0` | every frame that held the window for longer is logged with its reason, or none; without it only those with more than 250 ms of work, seldom | a stutter: "Why a frame is slow" |
+| `ZELAZO_SESSION=FILE` | the window writes its messages and frames into the file, as `--session` | a stutter only somebody else sees: "A whole session in a file" |
 | `ZELAZO_QUIET=1` | no startup report and nothing about slow or wasted frames | |
 | `ZELAZO_MESSAGE_LOG=1` / `0` | a window keeps the replayable message log (`log`, `record`) or drops it; by default only a window with a control socket keeps it, since the log holds every message for good (`Runtime::keep_log`) | a window without `--control` whose messages you want to record |
 | `ZELAZO_TEST_SHOTS=DIR` | every `Harness` of a test writes its last frame and tree into `DIR` when it is dropped, also in a test that failed | seeing the state a test ended in without changing the test |
@@ -260,7 +269,7 @@ A producer whose frames are never drawn is found with `Videos::stats()` and `Vid
 | what changed since I last looked | `diff` (sentences; `paint: true` for colors) |
 | what does the framework complain about | `diagnostics` |
 | what can a user not read or reach here | `lints` (`rules`: `desktop` or `phone`; `advice: true`) |
-| why does it stutter | `slow_frames` (`anew: true` first, then do it, then ask) |
+| why does it stutter | `slow_frames` (`anew: true` first, then do it, then ask); every message and frame in a file: `window` with `session` |
 | what did the frame cost | `stats` (nodes, commands, damage, `kept`: how much was taken from the frame before), in a window `window` (frames presented, bytes sent, paint and present time, `stages`: microseconds of view, layout, scene and CPU raster of the last frame, renderer and backend) |
 | what does it look like | `screenshot` (the CPU reference frame, without the overlay; `path` writes a file; `scene` also saves the frame for `just replay`) |
 | did the GPU draw that | `screenshot {"source": "window"}` in a window: the frame its renderer drew, read back from the graphics card, with `reference: {differing_pixels, visible_pixels, max_delta}` against the reference frame of the same moment |

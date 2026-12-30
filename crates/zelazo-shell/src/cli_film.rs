@@ -37,6 +37,13 @@ impl Common {
             }
             return Some(Ok(Mode::Ask(ask.clone())));
         }
+        if let Some(path) = &self.session_summary {
+            return Some(if others || self.film.given() || self.explore.given() {
+                Err(CliError::Usage("--session-summary FILE runs alone".to_owned()))
+            } else {
+                Ok(Mode::SessionSummary(path.clone()))
+            });
+        }
         if self.film.given() {
             if others || self.explore.given() {
                 return Some(Err(CliError::Usage(

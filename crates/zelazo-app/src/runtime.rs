@@ -154,6 +154,8 @@ pub struct Runtime<A: App> {
     view_builds: crate::view_builds::ViewBuilds,
     renames: crate::renamed::Renames,
     update_costs: crate::update_costs::UpdateCosts,
+    /// Every update since somebody took them, while a session is written down.
+    update_records: Option<Vec<crate::UpdateRecord>>,
     /// Told of every update and view while it runs (`monitor_work`).
     monitor: Option<crate::WorkMonitor>,
     /// Where threads of the application's own send messages (see [`Inbox`]).
@@ -221,6 +223,7 @@ impl<A: App> Runtime<A> {
             view_builds: crate::view_builds::ViewBuilds::default(),
             renames: crate::renamed::Renames::default(),
             update_costs: crate::update_costs::UpdateCosts::default(),
+            update_records: None,
             monitor: None,
             inbox: Inbox::new(),
             typed: VecDeque::new(),

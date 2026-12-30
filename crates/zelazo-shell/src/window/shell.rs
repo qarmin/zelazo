@@ -164,6 +164,9 @@ impl Shell {
             session.harness_mut().set_still(true);
         }
         session.set_clock_frozen(options.frozen_clock || std::env::var("ZELAZO_CLOCK").as_deref() == Ok("frozen"));
+        if let Some(path) = options.session_file() {
+            session.begin_file(&path, &options.title);
+        }
         let mut clock = WallClock::start();
         clock.set_frozen(session.clock_frozen());
         session.harness_mut().check_memory(findings::checks_memory(&options));

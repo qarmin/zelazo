@@ -215,6 +215,10 @@ pub struct WindowOptions {
     /// Gets every frame slower than the threshold. Without it the window logs frames with more than 250 ms of work, one
     /// line in five seconds at most; `ZELAZO_SLOW_FRAME=ms` sets the threshold and logs each, `0` logs none.
     pub slow_frame: Option<SlowFrameWatch>,
+    /// Writes every message and every frame of the window into this file, a JSON line each, with the slowest told in
+    /// full, and a summary into `FILE.txt` when the window closes: a stutter a user saw is explained afterwards. The
+    /// file holds what the messages carry, so what was typed too. `ZELAZO_SESSION=FILE` does the same and wins.
+    pub session_file: Option<PathBuf>,
     /// Logs (at info level) one line about the frames shown since the last one, this often: their count, the late
     /// ones and the cost of each stage; for a device whose frames cannot be watched from outside.
     pub frame_summary: Option<Duration>,
@@ -360,6 +364,11 @@ impl WindowOptions {
             Ok(rate) => rate.parse().ok(),
             Err(_) => self.max_frame_rate,
         }
+    }
+
+    pub(crate) fn session_file(&self) -> Option<PathBuf> {
+        let asked = std::env::var_os(crate::session_file::SESSION_ENV).filter(|path| !path.is_empty());
+        asked.map(PathBuf::from).or_else(|| self.session_file.clone())
     }
 
     /// Pixels of the screen per unit of layout, given what the display reports.

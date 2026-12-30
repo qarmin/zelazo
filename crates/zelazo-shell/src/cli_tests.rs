@@ -457,3 +457,31 @@ fn an_application_with_a_look_of_its_own_is_shown_in_it() {
     let neon = common(&["--theme", "neon"]).unwrap().theme_of(&own).unwrap_err();
     assert!(neon.to_string().contains("only a light and a dark look"), "{neon}");
 }
+
+#[test]
+fn a_session_is_written_by_a_window_and_summed_up_without_one() {
+    let window = common(&["--session", "run.jsonl"]).unwrap();
+    assert!(matches!(window.mode().unwrap(), Mode::Window { .. }));
+    assert_eq!(window.window_options().session_file, Some(PathBuf::from("run.jsonl")));
+    for elsewhere in [
+        &["--png", "a.png"][..],
+        &["--stdio"],
+        &["--headless", "--control", "/tmp/s"],
+    ] {
+        let args = [&["--session", "run.jsonl"], elsewhere].concat();
+        common(&args).unwrap().mode().unwrap_err();
+    }
+    let summary = common(&["--session-summary", "run.jsonl"]).unwrap();
+    assert_eq!(
+        summary.mode().unwrap(),
+        Mode::SessionSummary(PathBuf::from("run.jsonl"))
+    );
+    common(&["--session-summary", "run.jsonl", "--gui"])
+        .unwrap()
+        .mode()
+        .unwrap_err();
+    let error = session_summary(Path::new("/no/such/run.jsonl"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("/no/such/run.jsonl"), "{error}");
+}

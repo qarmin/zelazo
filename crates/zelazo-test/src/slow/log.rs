@@ -1,7 +1,7 @@
 //! The slowest frames since somebody last asked.
 
 use serde::{Deserialize, Serialize};
-use zelazo_app::{UpdateCosts, ViewBuild};
+use zelazo_app::{UpdateCosts, UpdateRecord, ViewBuild};
 
 use super::{FrameEnd, Painted, SlowFrame, Stage, held_us};
 use crate::{DamageKind, FrameCauses, HarnessCore, Kept, Raster, Stages};
@@ -167,6 +167,16 @@ impl HarnessCore {
             self.slow.found.keep(told.clone());
         }
         (held > least_us).then_some(told)
+    }
+
+    /// `Runtime::record_updates`, which through `runtime_mut` would ask for a frame.
+    pub fn record_updates(&mut self, on: bool) {
+        self.runtime.record_updates(on);
+    }
+
+    /// `Runtime::take_update_records`; asks for no frame either, so a window can take them before it sleeps.
+    pub fn take_update_records(&mut self) -> Vec<UpdateRecord> {
+        self.runtime.take_update_records()
     }
 
     /// Leaves out of the next frame what the updates and views since the last one cost.

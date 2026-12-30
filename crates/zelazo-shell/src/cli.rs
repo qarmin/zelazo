@@ -3,7 +3,11 @@
 //! An example reads its own options with its own enum and hands the rest here, so no example matches on flag text
 //! after parsing and none keeps its own copy of this.
 
-use std::{io, path::PathBuf, str::FromStr};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
 
 use zelazo_app::{App, ThemeChoice};
 use zelazo_ir::UnknownName;
@@ -38,6 +42,8 @@ zelazo_ir::named_enum! {
         WindowMode => "--window-mode",
         Unscaled => "--unscaled",
         Still => "--still",
+        Session => "--session",
+        SessionSummary => "--session-summary",
         Help => "--help",
         HelpShort => "-h",
     }
@@ -199,6 +205,8 @@ pub enum Mode {
     Film(FilmRequest),
     /// Requests to an application that already runs.
     Ask(AskRequest),
+    /// What a session written with `--session` says, for one whose window did not close by itself.
+    SessionSummary(PathBuf),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -230,6 +238,9 @@ pub struct Common {
     pub unscaled: bool,
     /// The window opens still (`ViewCx::still`); a picture is always still.
     pub still: bool,
+    /// The window writes its messages and frames here (`WindowOptions::session_file`).
+    pub session: Option<PathBuf>,
+    pub session_summary: Option<PathBuf>,
     pub help: bool,
     pub explore: ExploreRequest,
     pub film: FilmRequest,
@@ -270,6 +281,8 @@ impl Common {
             Flag::WindowMode => self.window_mode = parsed(arg, rest)?,
             Flag::Unscaled => self.unscaled = true,
             Flag::Still => self.still = true,
+            Flag::Session => self.session = Some(PathBuf::from(value(arg, rest)?)),
+            Flag::SessionSummary => self.session_summary = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Help | Flag::HelpShort => self.help = true,
         }
         Ok(true)
@@ -328,9 +341,9 @@ impl Common {
                 debug_overlay: self.debug_overlay,
             });
         }
-        if self.control.is_some() || self.debug_overlay {
+        if self.control.is_some() || self.debug_overlay || self.session.is_some() {
             return Err(CliError::Usage(
-                "--control and --debug-overlay are for the window".to_owned(),
+                "--control, --debug-overlay and --session are for the window".to_owned(),
             ));
         }
         match (self.serve.clone(), pictured) {
@@ -352,7 +365,8 @@ impl Common {
     }
 
     fn headless_mode(&self) -> Result<Mode, CliError> {
-        let alone = !self.gui && !self.debug_overlay && !self.still && self.png.is_none() && self.serve.is_none();
+        let for_window = self.gui || self.debug_overlay || self.still || self.session.is_some();
+        let alone = !for_window && self.png.is_none() && self.serve.is_none();
         match &self.control {
             Some(endpoint) if alone => Ok(Mode::Serve(Serve::At(endpoint.clone()))),
             _ => Err(CliError::Usage(
@@ -394,6 +408,7 @@ impl Common {
             mode: self.window_mode,
             unscaled: self.unscaled,
             still: self.still,
+            session_file: self.session.clone(),
             theme_file: match &self.theme {
                 Some(ThemeArg::File(path)) => Some(path.clone()),
                 _ => None,
@@ -439,6 +454,14 @@ pub fn serve<A: App>(mut server: Server<A>, how: Serve) -> Result<(), CliError> 
         Serve::At(endpoint) => serve_socket(&mut server, &endpoint, None)?,
     }
     Ok(())
+}
+
+/// What `--session-summary FILE` prints.
+pub fn session_summary(path: &Path) -> Result<String, CliError> {
+    let file = std::fs::File::open(path).map_err(|error| CliError::App(format!("{}: {error}", path.display())))?;
+    zelazo_test::SessionSummary::read(io::BufReader::new(file))
+        .map(|summary| summary.to_string())
+        .map_err(|error| CliError::App(format!("{}: {error}", path.display())))
 }
 
 #[path = "cli_explore.rs"]

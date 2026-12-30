@@ -50,6 +50,7 @@ mod platform;
 mod preferences;
 mod render;
 mod session;
+mod session_file;
 mod slow_watch;
 #[cfg(feature = "cpu")]
 mod soft;

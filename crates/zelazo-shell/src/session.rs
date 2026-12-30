@@ -9,7 +9,7 @@ use zelazo_test::{DamageKind, Harness, HarnessError, Raster, WindowStats};
 use zelazo_theme::Color;
 use zelazo_video::Viewer;
 
-use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog};
+use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog, session_file::SessionFile};
 
 mod faults;
 mod files;
@@ -88,6 +88,8 @@ pub struct Session<A: App> {
     files: files::DraggedFiles,
     pick: pick::Pick,
     faults: faults::Faults,
+    /// Where the session is written while somebody wants it (`begin_file`).
+    file: Option<SessionFile>,
 }
 
 /// The input state of a window that is not the one the session works on now.
@@ -155,6 +157,7 @@ impl<A: App> Session<A> {
             files: files::DraggedFiles::default(),
             pick: pick::Pick::default(),
             faults: faults::Faults::default(),
+            file: None,
         }
     }
 
@@ -196,7 +199,8 @@ impl<A: App> Session<A> {
         self.server.set_window_frame(frame);
     }
 
-    pub fn into_server(self) -> Server<A> {
+    pub fn into_server(mut self) -> Server<A> {
+        self.end_file();
         self.server
     }
 

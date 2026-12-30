@@ -3,6 +3,7 @@
 //! for or to log and never a diagnostic.
 
 pub(crate) mod log;
+pub(crate) mod session;
 mod tell;
 
 pub use log::{FRAME_BUDGET_US, SlowFrames};

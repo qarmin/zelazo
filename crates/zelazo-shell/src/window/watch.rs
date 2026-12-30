@@ -26,6 +26,7 @@ impl<A: App> Handler<A> {
     /// Before the loop sleeps: messages no window owes a frame for were taken for nothing anybody sees, but the window
     /// stood still all the same.
     pub(super) fn watch_updates(&mut self) {
+        self.session.write_updates();
         if self.session.timers_held() {
             return;
         }

@@ -108,7 +108,13 @@ pub use pose::{Pose, PoseFault, PoseLook, Side};
 pub use pose_sweep::{PoseReport, PoseRow, PoseSweep};
 pub use profile::{Profile, StageCost};
 pub use selector::{Find, Selector};
-pub use slow::{FRAME_BUDGET_US, FrameEnd, Heaviest, Painted, SlowFrame, SlowFrames, Stage};
+pub use slow::{
+    FRAME_BUDGET_US, FrameEnd, Heaviest, Painted, SlowFrame, SlowFrames, Stage,
+    session::{
+        SESSION_FORMAT, SessionError, SessionEvent, SessionFrame, SessionLine, SessionStart, SessionSummary,
+        SessionUpdate, SessionWindow,
+    },
+};
 pub use steps::{PhaseTexts, SLOW_STEP, STEPS_HEADER, StepRecorder};
 pub use strip::StripRecorder;
 pub use tape::{Look, TAPE_FORMAT, Tape, TapeFrame, TapeRecorder, Track};

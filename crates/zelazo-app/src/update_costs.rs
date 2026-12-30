@@ -1,6 +1,7 @@
 //! What the application's `update` cost: it runs on the window's thread, which draws and answers nothing meanwhile.
 
 use serde::{Deserialize, Serialize};
+use web_time::Instant;
 
 use crate::log::Source;
 
@@ -10,6 +11,18 @@ use crate::log::Source;
 pub struct UpdateCost {
     /// The message's variant without what it carries: `Save`, `Editor.Typed`.
     pub message: String,
+    pub source: Source,
+    pub us: u64,
+}
+
+/// One call of `update` for whoever writes a session down (`Runtime::record_updates`).
+#[derive(Clone, Debug)]
+pub struct UpdateRecord {
+    pub began: Instant,
+    /// As in `UpdateCost`.
+    pub message: String,
+    /// The start of the whole message as `Debug` shows it, with what it carries.
+    pub shown: String,
     pub source: Source,
     pub us: u64,
 }

@@ -77,6 +77,13 @@ impl<A: App> Session<A> {
                 Err(error) => log::warn!("window system_accent: {error}"),
             }
         }
+        // A path begins a new file, null ends the one being written.
+        match request.pointer("/params/session") {
+            Some(Value::String(path)) => self.begin_file(path.as_ref(), "asked for over the protocol"),
+            Some(Value::Null) => self.end_file(),
+            Some(other) => log::warn!("window session must be a path or null: {other}"),
+            None => {}
+        }
         if let Some(size) = request.pointer("/params/resize") {
             let side = |name: &str| {
                 size.get(name)

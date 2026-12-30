@@ -10,7 +10,7 @@ use crate::{
     event::EventData,
     log::Source,
     ui::UiStore,
-    update_costs::UpdateCosts,
+    update_costs::{UpdateCosts, UpdateRecord},
     view_builds::{BuildCause, ViewBuild},
     work_monitor::{Work, WorkMonitor},
 };
@@ -153,6 +153,17 @@ impl<A: App> Runtime<A> {
     /// What the updates since this was last asked cost.
     pub fn take_update_costs(&mut self) -> UpdateCosts {
         std::mem::take(&mut self.update_costs)
+    }
+
+    /// Keeps every update with the start of its message from now on, for `take_update_records`; whoever asks for it
+    /// takes them often, since they are kept until then.
+    pub fn record_updates(&mut self, on: bool) {
+        self.update_records = on.then(Vec::new);
+    }
+
+    /// The updates since this was last asked, oldest first; none unless `record_updates` asked for them.
+    pub fn take_update_records(&mut self) -> Vec<UpdateRecord> {
+        self.update_records.as_mut().map_or_default(std::mem::take)
     }
 
     /// The application's code changed under it (a hot patch): every view is built anew, remembered subtrees too.

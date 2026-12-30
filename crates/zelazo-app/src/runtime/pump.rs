@@ -8,7 +8,7 @@ use zelazo_theme::ThemeChoice;
 
 use super::{App, PictureAnswer, Runtime};
 use crate::{
-    Task, WebUrl,
+    Task, UpdateRecord, WebUrl,
     inbox::Inbox,
     log::Source,
     recent::{RecentMessage, message_name},
@@ -40,7 +40,7 @@ impl Delivered {
     }
 }
 
-/// How much of a message's `Debug` a report of `W-APP-007` shows: a message may carry a listing of 100k entries.
+/// How much of a message's `Debug` a report of `W-APP-007` and a written session show: a message may carry a listing of 100k entries.
 const SHOWN_MESSAGE_CHARS: usize = 120;
 
 fn short_debug(msg: &impl std::fmt::Debug) -> String {
@@ -184,7 +184,7 @@ impl<A: App> Runtime<A> {
         if self.keep_log {
             self.log.push(self.clock.now_ms(), source.clone(), msg.clone());
         }
-        let shown = self.kept_check.is_some().then(|| short_debug(&msg));
+        let shown = (self.kept_check.is_some() || self.update_records.is_some()).then(|| short_debug(&msg));
         let started = Instant::now();
         let running = self.monitor.as_ref().map(|monitor| {
             monitor.begin(Work::Update {
@@ -197,6 +197,15 @@ impl<A: App> Runtime<A> {
         drop(running);
         let us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         self.update_costs.add(us, &name, &source);
+        if let (Some(records), Some(shown)) = (&mut self.update_records, &shown) {
+            records.push(UpdateRecord {
+                began: started,
+                message: name.clone(),
+                shown: shown.clone(),
+                source: source.clone(),
+                us,
+            });
+        }
         self.renames.note(&source, &name);
         if !self.kept_view || theme.is_some() {
             let update = self.updates;

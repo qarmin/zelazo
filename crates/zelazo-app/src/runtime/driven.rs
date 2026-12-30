@@ -16,7 +16,7 @@ use crate::{
     recent::RecentMessage,
     task::{Typed, WindowPicture},
     ui::UiStore,
-    update_costs::UpdateCosts,
+    update_costs::{UpdateCosts, UpdateRecord},
     view_builds::{BuildCause, ViewBuild},
 };
 
@@ -46,6 +46,8 @@ pub trait Driven {
     fn take_view_builds(&mut self) -> Vec<ViewBuild>;
     fn update_costs(&self) -> &UpdateCosts;
     fn take_update_costs(&mut self) -> UpdateCosts;
+    fn record_updates(&mut self, on: bool);
+    fn take_update_records(&mut self) -> Vec<UpdateRecord>;
     fn code_changed(&mut self);
     fn windows(&self) -> Vec<WindowId>;
     fn active_window(&self) -> WindowId;
@@ -258,6 +260,14 @@ impl<A: App> Driven for Runtime<A> {
 
     fn take_update_costs(&mut self) -> UpdateCosts {
         Self::take_update_costs(self)
+    }
+
+    fn record_updates(&mut self, on: bool) {
+        Self::record_updates(self, on);
+    }
+
+    fn take_update_records(&mut self) -> Vec<UpdateRecord> {
+        Self::take_update_records(self)
     }
 
     fn view_us(&self) -> u64 {
