@@ -36,7 +36,9 @@ pub const CODE_ROW_HEIGHT: f32 = 18.0;
 pub const CODE_CHAR_WIDTH: f32 = 7.8;
 /// A tab reaches to the next multiple of this many columns unless `CodeEditor::tab_width` says otherwise.
 pub const DEFAULT_TAB_WIDTH: usize = 4;
+/// The width of the line numbers up to `GUTTER_DIGITS` digits; a longer document gets more.
 pub const CODE_GUTTER_WIDTH: f32 = 56.0;
+const GUTTER_DIGITS: u32 = 7;
 const CARET_WIDTH: f32 = 2.0;
 /// Thickness of the line under text an input method is composing.
 const COMPOSITION_LINE: f32 = 1.0;
@@ -241,7 +243,9 @@ impl<'a> CodeEditor<'a> {
     }
 
     fn gutter_width(&self) -> f32 {
-        self.cx.beside_text(CODE_GUTTER_WIDTH)
+        let digits = self.editor.buffer().len_lines().max(1).ilog10() + 1;
+        let more = digits.saturating_sub(GUTTER_DIGITS) as f32 * CODE_CHAR_WIDTH.ceil();
+        self.cx.beside_text(CODE_GUTTER_WIDTH + more)
     }
 
     /// Where the text starts: after the line numbers when they are shown.

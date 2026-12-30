@@ -83,6 +83,18 @@ fn typing_in_a_hundred_thousand_line_document_builds_only_what_is_visible() {
 }
 
 #[test]
+fn line_numbers_of_eight_digits_fit_beside_the_text() {
+    let mut h = Harness::new(Notes::with_text(&"\n".repeat(10_000_050))).size(760, 520);
+    h.focus(EDITOR_KEY).unwrap();
+    h.press_key(Key::End, Modifiers::CTRL).unwrap();
+    assert!(
+        h.tree().unwrap().node("editor-no-10000050").is_some(),
+        "the end of the text is in sight"
+    );
+    h.assert_clean();
+}
+
+#[test]
 fn the_status_line_follows_the_caret() {
     let mut h = harness();
     h.focus(EDITOR_KEY).unwrap();
