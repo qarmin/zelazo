@@ -85,7 +85,7 @@ egui is immediate mode: one function draws a screen and changes state in the sam
   - `cx.viewport(key)` answers only for a node that scrolls, `cx.size(key)` for any.
 - **A Git client**, rebuilt with a graph, a diff and staging:
   - The log is a `table` whose first cell holds the graph of its row as polylines: every row draws only the lines that cross it, so the graph scrolls with the rows and costs nothing out of sight. Lay the lanes out once, when the log is read.
-  - A diff is a `virtual_list` of lines with `TextOverflow::Visible` and `row_width` from the longest one, line numbers held in place by `cx.scroll(key).x`, changed words as `TextSpan`s with a fill; hunks and lines have their heights in `RowHeights`. A commit of 250,000 lines and a line of 1 MB scroll without a pause.
-  - Reading a commit is `Task::run(..).named("files")`, so walking through the log with an arrow key leaves only the last one to be read.
+  - A diff is a `virtual_list` of lines with `TextOverflow::Visible` and `row_width` from the longest one, line numbers held in place by `cx.scroll(key).x`, changed words as `TextSpan`s with a fill; hunks and lines have their heights in `RowHeights`. A commit of 250,000 lines scrolls without a pause; a line of 1 MB takes about a third of a second to shape the first time it is seen, then scrolls too.
+  - Reading a commit is `Task::run(..).named("files")`, so while the user walks through the log with an arrow key only the answer of the last one counts.
 - **Qt / QML:** read the QML as the specification: sizes, colors and line metrics become theme tokens, anchors become flex containers or absolute rectangles, `Flickable` is `drag_scrolls`, signals are messages, `Q_PROPERTY` models are fields of the state.
 - **gpui, Xilem, Dioxus:** `COMPARISONS.md` has a table of the programming models.
