@@ -287,9 +287,15 @@ impl<A: App> Harness<A> {
         // Told of with or without rules (`changing_key_problems`).
         lints.retain(|lint| !matches!(lint, DesignLint::ChangingKey { .. }));
         let groups = self.group_lints(lints);
-        Ok((groups.iter())
+        let mut problems: Vec<Problem> = (groups.iter())
             .map(|group| self.design_problem(step, group, group.to_string()))
-            .collect())
+            .collect();
+        let cuts = self.side_cuts()?;
+        problems.extend(
+            cuts.iter()
+                .map(|cut| Problem::new(step, Rule::Design, Some(NodeKey::new(&cut.key)), cut.to_string())),
+        );
+        Ok(problems)
     }
 
     /// What fits the screen the step before led to only at its size and in its language.
