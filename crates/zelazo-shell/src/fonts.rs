@@ -19,7 +19,7 @@ pub enum FontSource {
     Bytes(&'static [u8]),
     /// Read when the window opens.
     File(PathBuf),
-    /// Every `.ttf`, `.otf`, `.ttc` and `.otc` file of the directory, in name order.
+    /// Every `.ttf`, `.otf`, `.ttc` and `.otc` file of the directory and the ones inside it, in the order of their paths.
     Dir(PathBuf),
 }
 
@@ -48,30 +48,51 @@ impl FontSource {
         match self {
             Self::Bytes(bytes) => vec![("embedded font".to_owned(), Ok(bytes.to_vec()))],
             Self::File(path) => vec![(path.display().to_string(), std::fs::read(path))],
-            Self::Dir(path) => font_files(path).map_or_else(
-                |error| vec![(path.display().to_string(), Err(error))],
-                |files| {
-                    files
-                        .into_iter()
-                        .map(|file| (file.display().to_string(), std::fs::read(&file)))
-                        .collect()
-                },
-            ),
+            Self::Dir(path) => match font_files(path) {
+                Err(error) => vec![(path.display().to_string(), Err(error))],
+                Ok(files) if files.is_empty() => {
+                    let error = std::io::Error::new(std::io::ErrorKind::NotFound, "no font files in this directory");
+                    vec![(path.display().to_string(), Err(error))]
+                }
+                Ok(files) => files
+                    .into_iter()
+                    .map(|file| (file.display().to_string(), std::fs::read(&file)))
+                    .collect(),
+            },
         }
     }
 }
 
+/// Follows links to files but not to directories, which could lead back to where they stand.
 fn font_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| {
-            path.extension()
-                .and_then(OsStr::to_str)
-                .is_some_and(|ext| FONT_EXTENSIONS.iter().any(|known| known.eq_ignore_ascii_case(ext)))
-        })
-        .collect();
+    let mut files = Vec::new();
+    let mut inner = vec![dir.to_path_buf()];
+    while let Some(next) = inner.pop() {
+        let entries = match std::fs::read_dir(&next) {
+            Ok(entries) => entries,
+            Err(error) if next == dir => return Err(error),
+            Err(error) => {
+                log::warn!("fonts of {} not looked at: {error}", next.display());
+                continue;
+            }
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                inner.push(path);
+            } else if is_font_file(&path) {
+                files.push(path);
+            }
+        }
+    }
     files.sort();
     Ok(files)
+}
+
+fn is_font_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|ext| FONT_EXTENSIONS.iter().any(|known| known.eq_ignore_ascii_case(ext)))
 }
 
 /// The sources named by `ZELAZO_FONTS` (paths separated like `PATH`).
@@ -117,8 +138,8 @@ mod tests {
     #[test]
     fn a_directory_lists_only_font_files_in_name_order() {
         let dir = std::env::temp_dir().join(format!("zelazo-fonts-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        for name in ["b.TTF", "a.otf", "c.txt"] {
+        std::fs::create_dir_all(dir.join("noto")).unwrap();
+        for name in ["b.TTF", "a.otf", "c.txt", "noto/n.ttc"] {
             std::fs::write(dir.join(name), b"").unwrap();
         }
         let names: Vec<_> = font_files(&dir)
@@ -127,7 +148,7 @@ mod tests {
             .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(names, ["a.otf", "b.TTF"]);
+        assert_eq!(names, ["a.otf", "b.TTF", "n.ttc"]);
     }
 
     #[test]
