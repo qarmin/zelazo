@@ -110,11 +110,13 @@ impl TextMeasure {
             let (width, height) = engine.measure(content, typography, width_limit, overflow, direction);
             // Whole-pixel advances leave only the letter spacing as a fraction, which Chrome keeps in its 1/64 px
             // layout units; a whole pixel more would move whatever is centered around the text.
-            let width = if painted(typography, direction).advances.is_fractional() {
+            let whole = if painted(typography, direction).advances.is_fractional() {
                 width.ceil()
             } else {
                 (width * 64.0).ceil() / 64.0
             };
+            // Lines that fit into 25.3 units are not 26 wide: that would reach out of the box.
+            let width = width_limit.map_or(whole, |limit| whole.min(limit.max(width)));
             Size {
                 width,
                 height: height.ceil(),
