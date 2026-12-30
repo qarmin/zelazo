@@ -101,6 +101,21 @@ impl FrameCauses {
         self.add_moving(other.moving);
     }
 
+    /// `labels` without the nodes: over a whole session what moved is told by its kind, or a list that fades in row by
+    /// row would push everything else out.
+    pub(crate) fn kinds(&self) -> Vec<String> {
+        let messages = self.messages.iter().map(MessageCause::label);
+        let named = !self.messages.is_empty();
+        let reasons = self
+            .reasons
+            .iter()
+            .filter(|reason| !(named && **reason == Reason::Message));
+        let mut kinds: Vec<String> = reasons.map(ToString::to_string).chain(messages).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        kinds
+    }
+
     /// One short text per cause, to count them over many frames: `pointer`, `message Tick (timer)`, `transition save`.
     pub fn labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = Vec::new();

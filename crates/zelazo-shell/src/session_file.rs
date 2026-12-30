@@ -204,6 +204,14 @@ mod tests {
         session.into_server();
         let written = std::fs::read_to_string(beside(&path, ".txt")).unwrap();
         assert!(written.contains("Wait(30) (sent directly)"), "{written}");
+        assert!(
+            written.contains("        3  message\n"),
+            "the frames by their cause: {written}"
+        );
+        assert!(
+            !written.contains("Note("),
+            "a message that took no time has no line of its own: {written}"
+        );
         let kept = std::fs::read_to_string(beside(&path, ".old")).unwrap();
         assert_eq!(kept, "the one before");
         let whole = std::fs::read_to_string(&path).unwrap();

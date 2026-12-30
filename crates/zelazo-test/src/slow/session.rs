@@ -16,6 +16,8 @@ pub const SESSION_FORMAT: u32 = 1;
 const SLOWEST: usize = 10;
 /// The kinds of messages and causes of frames it shows.
 const NAMED: usize = 12;
+/// A message `update` took less for is not worth a line of its own.
+const LONG_US: u64 = 1000;
 const MICROS_PER_MS: f64 = 1000.0;
 const MS_PER_S: f64 = 1000.0;
 
@@ -122,6 +124,13 @@ struct Cost {
     longest_us: u64,
 }
 
+/// The frames drawn for one kind of cause.
+#[derive(Clone, Copy, Debug, Default)]
+struct Cause {
+    frames: u64,
+    unchanged: u64,
+}
+
 /// What a person reads of a session first; made line by line, so the file can be longer than the memory.
 #[derive(Clone, Debug, Default)]
 pub struct SessionSummary {
@@ -136,7 +145,7 @@ pub struct SessionSummary {
     slowest: Vec<(u64, SlowFrame)>,
     messages: BTreeMap<String, Cost>,
     longest: Vec<(u64, SessionUpdate)>,
-    causes: BTreeMap<String, u64>,
+    causes: BTreeMap<String, Cause>,
 }
 
 /// Puts `new` in its place among the `SLOWEST` with the largest `size`.
@@ -198,9 +207,12 @@ impl SessionSummary {
 
     fn count(&mut self, end: FrameEnd, causes: &FrameCauses) {
         self.frames += 1;
-        self.unchanged += u64::from(end == FrameEnd::Unchanged);
-        for label in causes.labels() {
-            *self.causes.entry(label).or_default() += 1;
+        let unchanged = u64::from(end == FrameEnd::Unchanged);
+        self.unchanged += unchanged;
+        for kind in causes.kinds() {
+            let cause = self.causes.entry(kind).or_default();
+            cause.frames += 1;
+            cause.unchanged += unchanged;
         }
     }
 
@@ -260,7 +272,14 @@ impl fmt::Display for SessionSummary {
             writeln!(f, "\nslowest frames, by the second they were done")?;
         }
         for (at_ms, frame) in &self.slowest {
-            writeln!(f, "{:>9.3}  {frame}", seconds(*at_ms))?;
+            writeln!(f, "{:>9.3}  {}", seconds(*at_ms), frame.message)?;
+        }
+        let mut hints: Vec<&str> = Vec::new();
+        for (_, frame) in &self.slowest {
+            if !hints.contains(&frame.hint.as_str()) {
+                hints.push(&frame.hint);
+                writeln!(f, "           {}: {}", frame.blame, frame.hint)?;
+            }
         }
         if !self.messages.is_empty() {
             writeln!(f, "\nmessages, by the time `update` took for all of a kind")?;
@@ -275,9 +294,12 @@ impl fmt::Display for SessionSummary {
                     ms(cost.longest_us)
                 )?;
             }
-            writeln!(f, "\nslowest messages, by the second they came")?;
         }
-        for (at_ms, update) in &self.longest {
+        let long: Vec<_> = self.longest.iter().filter(|(_, update)| update.us >= LONG_US).collect();
+        if !long.is_empty() {
+            writeln!(f, "\nmessages that took longest, by the second they came")?;
+        }
+        for (at_ms, update) in long {
             let (took, SessionUpdate { shown, source, .. }) = (ms(update.us), update);
             writeln!(f, "{:>9.3}  {took:.1} ms  {shown} ({source})", seconds(*at_ms))?;
         }
@@ -285,9 +307,13 @@ impl fmt::Display for SessionSummary {
             writeln!(f, "\nframes, by what they were drawn for")?;
         }
         let mut causes: Vec<_> = self.causes.iter().collect();
-        causes.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
-        for (label, count) in causes.iter().take(NAMED) {
-            writeln!(f, "{count:>9}  {label}")?;
+        causes.sort_by_key(|(_, cause)| std::cmp::Reverse(cause.frames));
+        for (kind, cause) in causes.iter().take(NAMED) {
+            write!(f, "{:>9}  {kind}", cause.frames)?;
+            match cause.unchanged {
+                0 => writeln!(f)?,
+                unchanged => writeln!(f, ", {unchanged} of them for nothing on the screen")?,
+            }
         }
         Ok(())
     }
