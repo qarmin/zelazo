@@ -61,10 +61,12 @@ pub(super) fn lints(
     index_of: impl Fn(&NodeKey) -> Option<usize>,
     scale: f32,
 ) -> Vec<(usize, DesignLint)> {
-    let covers: Vec<Cover<'_>> = (list.commands.iter())
+    let mut covers: Vec<Cover<'_>> = (list.commands.iter())
         .filter_map(|command| cover(command, index_of(&command.key)?, scale))
         .filter(|cover| !survey.is_moved(cover.index))
         .collect();
+    // An open popup is drawn last wherever it stands in the tree.
+    covers.sort_by_key(|cover| cover.index);
     let mut found: Vec<(usize, DesignLint)> = Vec::new();
     let mut tell = |index: usize, text: &str, cover: &Cover<'_>, hidden: Hidden| {
         let by_same = |(_, lint): &&mut (usize, DesignLint)| matches!(lint, DesignLint::CoveredText { by, .. } if by.as_str() == cover.key.as_str());

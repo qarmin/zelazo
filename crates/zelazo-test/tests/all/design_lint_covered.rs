@@ -240,3 +240,19 @@ fn a_column_kept_at_the_edge_while_the_rest_scrolls_covers_nothing_for_good() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_text_is_found_under_a_box_while_a_menu_from_an_earlier_part_of_the_page_is_open() {
+    let found = covered(&mut harness(|| {
+        let menu = opaque(placed("menu", (200.0, 100.0), (80.0, 60.0))).map_node(|mut node| {
+            node.layer = Layer::Popup;
+            node
+        });
+        Element::container("root").fill().with_children([
+            menu,
+            placed("line", (10.0, 10.0), (200.0, 30.0)).child(Element::text("total", "Total: 1234.56")),
+            opaque(placed("note", (60.0, 5.0), (120.0, 40.0))),
+        ])
+    }));
+    assert_eq!(found.len(), 1, "{found:?}");
+}
