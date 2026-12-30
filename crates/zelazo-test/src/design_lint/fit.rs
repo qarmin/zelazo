@@ -82,13 +82,14 @@ impl HarnessCore {
 
         let found = self.unfit_cases(&rules, known);
 
-        self.set_reduced_motion(reduced_motion);
         *self.runtime.ui_mut() = ui;
         self.set_text_scale(text_scale);
         self.resize(size.0, size.1);
         self.set_longer_texts(false);
+        // Drawn before anything may move again: what comes back would fade in, from a clock that stands still.
+        let restored = self.display_list().map(drop);
+        self.set_reduced_motion(reduced_motion);
         self.set_raster(raster);
-        let restored = self.tree();
         self.slow = slow;
         let found = found?;
         restored?;

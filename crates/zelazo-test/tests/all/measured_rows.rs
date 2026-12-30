@@ -251,6 +251,21 @@ fn a_larger_text_makes_the_rows_higher() {
     }
 }
 
+/// The rows that come back from a case are the ones that were there, and none of them appears anew.
+#[test]
+fn the_rows_are_there_whole_after_the_other_sizes_were_tried() {
+    for follows_end in [false, true] {
+        let mut ui = open(Chat {
+            follows_end,
+            ..chat(0..300)
+        });
+        let before = ui.png().unwrap();
+        ui.unfit(&DesignRules::desktop()).unwrap();
+        assert!(ui.png().unwrap() == before, "at the end: {follows_end}");
+        assert_eq!(ui.next_animation_ms(), None, "at the end: {follows_end}");
+    }
+}
+
 /// A row on its way to its place starts from where it was seen.
 #[test]
 fn rows_that_grow_at_the_end_of_the_list_glide_from_where_they_were() {

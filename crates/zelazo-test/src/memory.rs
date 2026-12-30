@@ -39,6 +39,8 @@ pub(crate) struct FrameMemory {
     /// The list of the frame before the last, handed to the scene to build the next list in (see
     /// `SceneMemory::recycle`); by then nothing else holds it.
     pub spare_list: Option<std::sync::Arc<zelazo_scene::DisplayList>>,
+    /// The list of a frame dropped since it was drawn (a resize, new fonts): what was on the screen until the next one.
+    pub dropped_list: Option<std::sync::Arc<zelazo_scene::DisplayList>>,
     /// The list at the display's scale, when that is not 1.
     pub scaled: crate::scaled_list::ScaledList,
 }
