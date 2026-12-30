@@ -3,7 +3,7 @@
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Overflow, Role, Size};
 use zelazo_test::{DesignRules, Harness, check_screen, check_screen_fit};
-use zelazo_widgets::{DropdownInput, DropdownState, column, dropdown};
+use zelazo_widgets::{ComboInput, ComboOptions, ComboState, DropdownInput, DropdownState, column, combo_box, dropdown};
 
 const FIELD_WIDTH: f32 = 160.0;
 
@@ -155,5 +155,40 @@ fn a_dropdown_with_a_very_long_value_is_whole_open_and_closed_in_a_small_window(
             whole.assert_whole();
             assert_eq!(whole.combos_opened, 1);
         }
+    }
+}
+
+struct LongCombo {
+    options: ComboOptions,
+    state: ComboState,
+}
+
+impl App for LongCombo {
+    type Msg = ComboInput;
+
+    fn update(&mut self, input: ComboInput) -> Task<ComboInput> {
+        self.state.apply(input, &self.options);
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<ComboInput> {
+        let combo = combo_box(cx, "fruit", "Fruit", &self.options, &self.state).build(|input| input);
+        column(cx, "page", Space::Md, [combo])
+    }
+}
+
+#[test]
+fn a_combo_box_with_a_very_long_value_is_whole_open_and_closed_in_a_small_window() {
+    for window in [(320, 200), (800, 600)] {
+        let what = format!("{window:?}");
+        let whole = check_screen_fit(&what, &DesignRules::desktop(), || {
+            Harness::new(LongCombo {
+                options: ComboOptions::new(["Short", LONGEST]),
+                state: ComboState::new(LONGEST),
+            })
+            .size(window.0, window.1)
+        });
+        whole.assert_whole();
+        assert_eq!(whole.combos_opened, 1);
     }
 }

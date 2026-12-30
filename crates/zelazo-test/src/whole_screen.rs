@@ -56,7 +56,7 @@ fn look(h: &mut HarnessCore, rules: &DesignRules, fit: bool, what: &str, into: &
     }
 }
 
-/// Looks over the screen `build` makes, then once more for every combo box in it, built anew and opened by a click.
+/// Looks over the screen `build` makes, then once more for every combo box (a dropdown or an editable box that says it can expand) in it, built anew and opened by a click.
 /// `what` names the screen in the lines of the report.
 fn check<H: DerefMut<Target = HarnessCore>>(
     what: &str,
@@ -71,7 +71,9 @@ fn check<H: DerefMut<Target = HarnessCore>>(
         Ok(tree) => tree
             .nodes
             .iter()
-            .filter(|node| node.role == Role::ComboBox && node.visible && node.on_screen)
+            .filter(|node| {
+                (node.role == Role::ComboBox || node.state.expanded == Some(false)) && node.visible && node.on_screen
+            })
             .map(|node| node.key.to_string())
             .collect(),
         Err(_) => Vec::new(),
