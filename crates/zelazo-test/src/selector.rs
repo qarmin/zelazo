@@ -122,6 +122,18 @@ impl From<&str> for Selector {
     }
 }
 
+impl From<&String> for Selector {
+    fn from(key: &String) -> Self {
+        Self::key(key.as_str())
+    }
+}
+
+impl From<String> for Selector {
+    fn from(key: String) -> Self {
+        Self::key(&key)
+    }
+}
+
 impl From<&NodeKey> for Selector {
     fn from(key: &NodeKey) -> Self {
         Self::Key(key.clone())

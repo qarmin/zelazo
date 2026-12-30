@@ -78,6 +78,32 @@ fn control_of(tree: &TreeDump, mut index: usize) -> Option<usize> {
 fn destructive_word(text: &str) -> Option<&'static str> {
     let lower = text.to_lowercase();
     lower
-        .split(|c: char| !c.is_alphanumeric())
+        .split_whitespace()
+        .filter(|part| !is_a_name(part))
+        .flat_map(|part| part.split(|c: char| !c.is_alphanumeric()))
         .find_map(|word| WORDS.iter().find(|&&known| known == word).copied())
+}
+
+/// Whether `part` is the name of a file or of something in code (`FORMAT.md`, `remove_all`), which asks for nothing.
+fn is_a_name(part: &str) -> bool {
+    part.trim_matches(|c: char| !c.is_alphanumeric()).contains(['.', '_'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_in_the_name_of_a_file_is_no_action() {
+        for (text, word) in [
+            ("Delete...", Some("delete")),
+            ("Format (quick)", Some("format")),
+            ("Remove/erase", Some("remove")),
+            ("Changes of docs/FORMAT.md", None),
+            ("remove_all", None),
+            ("Delete FORMAT.md.", Some("delete")),
+        ] {
+            assert_eq!(destructive_word(text), word, "{text}");
+        }
+    }
 }
