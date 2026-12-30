@@ -72,7 +72,9 @@ fn check<H: DerefMut<Target = HarnessCore>>(
             .nodes
             .iter()
             .filter(|node| {
-                (node.role == Role::ComboBox || node.state.expanded == Some(false)) && node.visible && node.on_screen
+                (node.role == Role::ComboBox || (node.role == Role::TextInput && node.state.expanded == Some(false)))
+                    && node.visible
+                    && node.on_screen
             })
             .map(|node| node.key.to_string())
             .collect(),
