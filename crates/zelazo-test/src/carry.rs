@@ -63,6 +63,12 @@ impl HarnessCore {
         self.carry.as_ref().is_some_and(|carry| carry.moving)
     }
 
+    /// The node under what is carried that takes it.
+    pub(crate) fn carried_over(&self) -> Option<&NodeKey> {
+        let carry = self.carry.as_ref().filter(|carry| carry.moving && !carry.refused)?;
+        carry.over.as_ref()
+    }
+
     /// The pointer's shape while something is carried: whether the node under it takes that.
     pub(crate) fn carry_cursor(&self) -> Option<Cursor> {
         let carry = self.carry.as_ref().filter(|carry| carry.moving)?;

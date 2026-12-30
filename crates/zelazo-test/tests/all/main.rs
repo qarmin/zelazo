@@ -17,6 +17,7 @@ mod caret_color;
 mod carried;
 mod carried_changes;
 mod carried_rest;
+mod carry_edges;
 mod changing_key;
 mod chart;
 mod chord_field;

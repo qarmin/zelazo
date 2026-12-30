@@ -160,6 +160,14 @@ impl ListState {
         held(cx, key, self.band.band())
     }
 
+    /// Nothing is selected and the keys start anew, as when the list shows other items.
+    pub fn deselect(&mut self) {
+        *self = Self {
+            reveal: self.reveal,
+            ..Self::default()
+        };
+    }
+
     /// The items stand elsewhere now, as after a sort: the selection follows them to where `place` says (`None` for one
     /// that is gone) and the cursor is scrolled into view.
     pub fn items_moved(&mut self, place: impl Fn(usize) -> Option<usize>) {

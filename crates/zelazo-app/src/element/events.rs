@@ -405,7 +405,8 @@ impl<Msg> Element<Msg> {
 
     /// A drag from this node held near the edge of the box that scrolls it (or, without one, of the first scrolling box
     /// inside it), or past it, scrolls that box, faster the further it is, and the node hears `on_drag` as it moves under the pointer: a row carried to a place that is not
-    /// in view. Selecting text does it by itself. A node beside the rows of a table (its header) scrolls them sideways, once
+    /// in view. Selecting text does it by itself. What is [carried](Self::carries) over another box that takes it scrolls that
+    /// one, asked for or not. A node beside the rows of a table (its header) scrolls them sideways, once
     /// it is dragged towards that side.
     #[must_use]
     pub fn drag_scrolls_at_edges(mut self) -> Self {

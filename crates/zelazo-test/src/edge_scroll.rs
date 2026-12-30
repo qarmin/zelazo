@@ -88,7 +88,14 @@ impl HarnessCore {
     /// a node none of them scrolls, the box inside it: a list wrapped in what hears a rubber band. What is dragged in a
     /// table beside its rows, a header, scrolls the rows sideways; the table itself dragged from its rows, by a rubber
     /// band, every way.
+    ///
+    /// What is carried pulls the boxes around what takes it under the pointer first, and the ones it came from only while
+    /// the pointer is over them or straight past an edge of theirs: elsewhere they would scroll unseen.
     fn edge_target(&self, pressed: &NodeKey, point: Point) -> Option<Target> {
+        let over = self.carried_over().map_or_else(Vec::new, |over| self.lineage(over));
+        if let Some(target) = over.iter().rev().find_map(|node| self.pulled(node, point)) {
+            return Some(target);
+        }
         let root = self.runtime.node();
         let mut lineage = self.lineage(pressed);
         if lineage.is_empty() && self.carry_scrolls() {
@@ -100,22 +107,7 @@ impl HarnessCore {
             return None;
         }
         let layout = self.hit_layout()?;
-        let pulled = |node: &Node| {
-            let placed = layout.get(&node.key)?;
-            let range = placed.scroll_range();
-            if range.width <= 0.0 && range.height <= 0.0 {
-                return None;
-            }
-            let point = layout.drawn(placed.index).map_or(point, |drawn| drawn.back(point));
-            let at = self.runtime.ui().scroll.get(&node.key).copied().unwrap_or_default();
-            let (dx, dy) = pull(placed.rect, point);
-            let speed = (able(dx, at.x, range.width), able(dy, at.y, range.height));
-            (speed != (0.0, 0.0)).then(|| Target {
-                key: node.key.clone(),
-                speed,
-                max: (range.width, range.height),
-            })
-        };
+        let pulled = |node: &Node| self.pulled(node, point);
         let table = lineage.iter().rev().find(|node| node.role == Role::Table);
         if let Some(rows) = table.and_then(|table| table.children.iter().find(|child| scrolls_sideways(child)))
             && lineage.iter().all(|node| node.key != rows.key)
@@ -141,6 +133,34 @@ impl HarnessCore {
                 }
             });
             inside
+        })
+    }
+
+    /// How the pointer at `point` pulls this box, if it can scroll that way.
+    fn pulled(&self, node: &Node, point: Point) -> Option<Target> {
+        let layout = self.hit_layout()?;
+        let placed = layout.get(&node.key)?;
+        let range = placed.scroll_range();
+        if range.width <= 0.0 && range.height <= 0.0 {
+            return None;
+        }
+        let point = layout.drawn(placed.index).map_or(point, |drawn| drawn.back(point));
+        let at = self.runtime.ui().scroll.get(&node.key).copied().unwrap_or_default();
+        let (mut dx, mut dy) = pull(placed.rect, point);
+        if self.carrying() {
+            let rect = placed.rect;
+            if point.y < rect.y || point.y > rect.bottom() {
+                dx = 0.0;
+            }
+            if point.x < rect.x || point.x > rect.right() {
+                dy = 0.0;
+            }
+        }
+        let speed = (able(dx, at.x, range.width), able(dy, at.y, range.height));
+        (speed != (0.0, 0.0)).then(|| Target {
+            key: node.key.clone(),
+            speed,
+            max: (range.width, range.height),
         })
     }
 }
