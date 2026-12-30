@@ -88,7 +88,6 @@ pub use identity::WindowIcon;
 pub use options::{
     CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrameWatch, WheelStep, WindowMode, WindowOptions,
 };
-pub use overlay::{Made, lines as overlay_lines, overlay};
 pub use platform::{PlatformKind, SystemPlatform, platform_for};
 pub use session::{Paint, Scene, Session};
 pub use touch::Finger;

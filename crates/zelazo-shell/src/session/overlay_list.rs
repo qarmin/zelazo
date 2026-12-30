@@ -8,7 +8,7 @@ use zelazo_test::SlowFrames;
 use zelazo_theme::Typography;
 
 use super::Session;
-use crate::overlay::{Made, overlay};
+use crate::overlay::{Faults, Made, overlay};
 
 impl<A: App> Session<A> {
     pub(super) fn overlay_for(&self, damage: Option<&[Rect]>) -> Option<DisplayList> {
@@ -53,11 +53,15 @@ impl<A: App> Session<A> {
             slow: slow_line(harness.slow_frames()),
         });
         let mut list = DisplayList::from_iter(self.fault_marks());
+        let marks: Vec<Rect> = list.commands.iter().map(|command| command.op.rect()).collect();
         let panel = overlay(
             &self.counters,
             made,
             damage.as_deref(),
-            self.fault_lines(),
+            &Faults {
+                lines: self.fault_lines(),
+                marks: &marks,
+            },
             self.layout_size(),
             &self.overlay_type()?,
             &harness.text_engine(),

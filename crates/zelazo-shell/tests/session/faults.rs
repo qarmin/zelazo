@@ -96,3 +96,34 @@ fn the_overlay_marks_controls_out_of_the_window_at_its_edge_until_they_are_back(
     assert!(session.look_for_faults(now).unwrap());
     assert!(marks(&session.paint().unwrap().overlay.unwrap()).is_empty());
 }
+
+#[test]
+fn the_panel_stands_where_it_hides_no_outline() {
+    let size = (1000, 700);
+    let mut session = Session::new(Server::new(Harness::new(Rows { left: 1100.0 }).size(size.0, size.1)));
+    session.set_debug_overlay(true);
+    let panel = |session: &mut Session<Rows>| {
+        let overlay = session.paint().unwrap().overlay.unwrap();
+        let panel = overlay
+            .commands
+            .iter()
+            .find(|command| command.key.as_str() == "overlay.panel");
+        let told = overlay
+            .commands
+            .iter()
+            .filter(|command| command.key.as_str().starts_with("overlay.lint."));
+        (
+            panel.unwrap().op.rect(),
+            told.map(|command| command.op.rect()).collect::<Vec<_>>(),
+        )
+    };
+    let (before, _) = panel(&mut session);
+    assert_eq!((before.right(), before.y), (992.0, 8.0));
+    session.look_for_faults(Instant::now()).unwrap();
+    let (after, told) = panel(&mut session);
+    assert!(told.len() > 2, "the frames and a label: {told:?}");
+    assert!(
+        told.iter().all(|mark| mark.intersect(after).is_none()),
+        "{after:?} over {told:?}"
+    );
+}

@@ -48,6 +48,17 @@ fn look_after(monitor: &WorkMonitor, first: Duration, tell: impl Fn(&RunningWork
     }
 }
 
+/// Where Yama (on by default in Ubuntu) says who may look into a process.
+const PTRACE_SCOPE: &str = "/proc/sys/kernel/yama/ptrace_scope";
+
+/// Any scope but 0 lets a debugger that did not start the process in only as root.
+fn debugger(scope: Option<&str>) -> &'static str {
+    match scope.map(str::trim) {
+        None | Some("0") => "gdb",
+        Some(_) => "sudo gdb",
+    }
+}
+
 fn told(running: &RunningWork) -> String {
     let advice = match running.work {
         Work::Update { .. } => {
@@ -56,7 +67,12 @@ fn told(running: &RunningWork) -> String {
         Work::View => "the view only reads the state: it waits for no lock, no file and no thread",
     };
     let trace = if cfg!(target_os = "linux") {
-        format!("; `gdb -p {} -batch -ex bt` shows where it is", std::process::id())
+        let scope = std::fs::read_to_string(PTRACE_SCOPE).ok();
+        format!(
+            "; `{} -p {} -batch -ex bt` shows where it is",
+            debugger(scope.as_deref()),
+            std::process::id()
+        )
     } else {
         String::new()
     };
@@ -99,6 +115,12 @@ mod tests {
         fn view(&self, _cx: &ViewCx) -> Element<Msg> {
             Element::container("root")
         }
+    }
+
+    #[test]
+    fn the_debugger_named_may_look_into_the_process() {
+        assert_eq!((debugger(None), debugger(Some("0\n"))), ("gdb", "gdb"));
+        assert_eq!(debugger(Some("1\n")), "sudo gdb");
     }
 
     #[test]
