@@ -2,7 +2,7 @@
 //! `application/x-kde-cutselection`) and content in formats of the application's, which arboard cannot offer: on Wayland through the data control protocol, else
 //! through X11 (also `XWayland` under GNOME, whose compositor has no data control).
 
-use zelazo_app::{ClipboardData, ClipboardFiles};
+use zelazo_app::{ClipboardData, ClipboardFiles, ClipboardRoute};
 
 mod wayland;
 mod x11;
@@ -12,6 +12,8 @@ pub(crate) use x11_drag::start as start_x11_drag;
 
 const WAYLAND_DISPLAY: &str = "WAYLAND_DISPLAY";
 const X11_DISPLAY: &str = "DISPLAY";
+/// The types of plain text in UTF-8, by their names on X11 and Wayland.
+const TEXTS: [&str; 3] = ["UTF8_STRING", zelazo_app::TEXT_MIME, "text/plain"];
 
 pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -59,7 +61,7 @@ impl LargeTexts {
             return false;
         }
         *self.slot(selection) = x11::set_text(selection, text)
-            .inspect_err(|error| log::warn!("clipboard: {error}"))
+            .inspect_err(|error| crate::startup::warn(&format!("clipboard: {error}")))
             .ok();
         true
     }
@@ -89,6 +91,15 @@ impl FileClipboard {
         self
     }
 
+    pub(crate) fn route(&mut self) -> ClipboardRoute {
+        match self.connected() {
+            Self::Wayland => ClipboardRoute::WaylandDataControl,
+            Self::X11 if std::env::var_os(WAYLAND_DISPLAY).is_some() => ClipboardRoute::Xwayland,
+            Self::X11 => ClipboardRoute::X11,
+            Self::Untried | Self::Absent => ClipboardRoute::Process,
+        }
+    }
+
     /// False when there is no desktop clipboard to hold files.
     pub(crate) fn set(&mut self, files: &ClipboardFiles) -> bool {
         self.set_data(&offers(files))
@@ -101,7 +112,8 @@ impl FileClipboard {
             Self::X11 => x11::set(formats),
             Self::Untried | Self::Absent => return false,
         };
-        done.inspect_err(|error| log::warn!("clipboard: {error}")).is_ok()
+        done.inspect_err(|error| crate::startup::warn(&format!("clipboard: {error}")))
+            .is_ok()
     }
 
     /// `None` when there is no desktop clipboard.
@@ -121,9 +133,21 @@ impl FileClipboard {
 impl FileClipboard {
     /// `None` when there is no desktop clipboard or it offers none of the `wanted` types.
     pub(crate) fn data(&mut self, wanted: &[String]) -> Option<ClipboardData> {
+        self.data_of(Selection::Clipboard, wanted)
+    }
+
+    pub(crate) fn text(&mut self, selection: Selection) -> Option<String> {
+        let data = self.data_of(selection, &TEXTS.map(str::to_owned))?;
+        Some(match String::from_utf8(data.bytes) {
+            Ok(text) => text,
+            Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+        })
+    }
+
+    fn data_of(&mut self, selection: Selection, wanted: &[String]) -> Option<ClipboardData> {
         let got = match self.connected() {
-            Self::Wayland => wayland::data(wanted),
-            Self::X11 => x11::data(wanted),
+            Self::Wayland => wayland::data(selection, wanted),
+            Self::X11 => x11::data(selection, wanted),
             Self::Untried | Self::Absent => return None,
         };
         got.inspect_err(|error| log::debug!("clipboard data: {error}"))
@@ -181,6 +205,11 @@ pub(crate) fn read(
         None
     };
     Ok(ClipboardFiles::from_uri_list(&list, cut.as_deref()))
+}
+
+#[cfg(test)]
+pub(crate) fn serve_slowly(selection: Selection, bytes: std::sync::Arc<[u8]>) {
+    x11::serve_slowly(selection, bytes, std::time::Duration::from_millis(60));
 }
 
 #[cfg(test)]

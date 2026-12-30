@@ -4,7 +4,8 @@ use web_time::Instant;
 use zelazo_app::App;
 use zelazo_test::{FrameCauses, FrameEnd, Painted, SlowFrame};
 
-use super::{Handler, findings::warn};
+use super::Handler;
+use crate::startup::warn;
 
 impl<A: App> Handler<A> {
     /// The frame the session made ended so.

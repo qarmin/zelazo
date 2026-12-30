@@ -144,6 +144,8 @@ impl<A: App> Session<A> {
             fields.insert("reduced_motion".to_owned(), harness.runtime().reduced_motion().into());
             fields.insert("text_scale".to_owned(), harness.runtime().text_scale().get().into());
             fields.insert("zoom".to_owned(), self.zoom().into());
+            let clipboard = serde_json::to_value(harness.runtime().clipboard_route()).unwrap_or(Value::Null);
+            fields.insert("clipboard".to_owned(), clipboard);
             fields.insert("picking".to_owned(), picking.into());
             if let Some(picked) = picked {
                 fields.insert("picked".to_owned(), picked);

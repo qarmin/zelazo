@@ -14,6 +14,7 @@ How to look into a zelazo application and how to keep a screen from changing unn
 | a page or list is squeezed into a few lines while the window below it is empty | `lints`: `squeezed_scroll` names the box around it that does not grow |
 | the window says nothing and you suspect a fault | its log: every new `Diagnostic` is told there once ("What the log of a window says" below) |
 | something stands in the wrong place or has the wrong size | `diagnostics` (`W-LAYOUT-003`, section 1), `set` with an empty patch for the layout the view gave it (section 2) |
+| what is copied does not reach another application, or a paste brings nothing | the log line `clipboard: ...` of the first copy or paste, which says the way it goes (Wayland, X11, X11 through XWayland, only this process), `clipboard` in the answer of `window`; `ZELAZO_PLATFORM` |
 | a press works, but the screen does not change | `diff` and `messages` after the input (section 3), `W-APP-007`, `W-APP-009` |
 | a look is wrong only hovered, pressed or focused | `poses` (section 3) |
 | a field or button loses the focus or the caret while it is used, a drag breaks off, a color jumps instead of easing | `lints` after doing it: `changing_key`; a window tells it in its log |
@@ -257,7 +258,7 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 | `UPDATE_GOLDEN=1` | golden screenshots of the framework's tests and stored animation tapes (`Tape::check_stored`) are written instead of compared | only deliberately, and after looking at the PNG |
 | `DATA_STORER=host:port` | where `just screens` uploads | |
 
-The startup report of every window (build, system, CPU, the variables above that are set, every graphics backend tried with its error, the one used, what draws and why) is the first thing to read when the window misbehaves on a machine; it goes to the `log` crate under target `zelazo`, or to `WindowOptions::startup_report`.
+The startup report of every window (build, system, CPU, the variables above that are set, every graphics backend tried with its error, the one used, what draws and why) is the first thing to read when the window misbehaves on a machine; it goes to the `log` crate under target `zelazo`, or to `WindowOptions::startup_report`. The way the clipboard goes follows it when something is first copied or pasted (`clipboard: X11 through XWayland, ...`): it is connected to only then.
 
 A producer whose frames are never drawn is found with `Videos::stats()` and `Videos::unseen(source)` polled from a thread (`onvif_manager/gui/src/debug.rs` is an example).
 

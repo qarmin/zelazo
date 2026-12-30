@@ -81,18 +81,6 @@ impl Findings {
     }
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "without a logger what the window finds is reported to the terminal the application runs in"
-)]
-pub(super) fn warn(line: &str) {
-    if log::max_level() == log::LevelFilter::Off {
-        eprintln!("[zelazo] {line}");
-    } else {
-        log::warn!(target: "zelazo", "{line}");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use zelazo_ir::{EventKind, NodePath};

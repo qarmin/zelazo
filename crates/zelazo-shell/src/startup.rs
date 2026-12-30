@@ -202,10 +202,18 @@ pub fn size_warning(asked: (u32, u32), scale: f64, got: (u32, u32)) -> Option<St
 /// without a logger they go to stderr, with `WindowOptions::startup_report` to that function. A failed start is a
 /// warning, the rest is info. `ZELAZO_QUIET` silences all of them.
 pub fn print(options: &WindowOptions, lines: &[String], failed: bool) {
+    tell(options.startup_report, lines, failed);
+}
+
+/// `WindowOptions::startup_report`.
+pub(crate) type Report = Option<fn(&[String], bool)>;
+
+/// `print` for what has no options at hand.
+pub(crate) fn tell(report: Report, lines: &[String], failed: bool) {
     if std::env::var_os("ZELAZO_QUIET").is_some() {
         return;
     }
-    if let Some(report) = options.startup_report {
+    if let Some(report) = report {
         report(lines, failed);
         return;
     }
@@ -229,4 +237,16 @@ fn to_stderr(lines: &[String]) {
         let _ = writeln!(out, "[zelazo] {line}");
     }
     eprint!("{out}");
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "without a logger what the window finds is reported to the terminal the application runs in"
+)]
+pub(crate) fn warn(line: &str) {
+    if log::max_level() == log::LevelFilter::Off {
+        eprintln!("[zelazo] {line}");
+    } else {
+        log::warn!(target: "zelazo", "{line}");
+    }
 }

@@ -5,7 +5,14 @@ use std::io::Read;
 use wl_clipboard_rs::{copy, paste};
 use zelazo_app::{ClipboardData, ClipboardFiles};
 
-use super::{Error, read, read_data};
+use super::{Error, Selection, read, read_data};
+
+fn kind(selection: Selection) -> paste::ClipboardType {
+    match selection {
+        Selection::Clipboard => paste::ClipboardType::Regular,
+        Selection::Primary => paste::ClipboardType::Primary,
+    }
+}
 
 /// Whether the compositor has the data control protocol; an empty clipboard still counts.
 pub(super) fn available() -> bool {
@@ -33,34 +40,32 @@ pub(super) fn set(formats: &[ClipboardData]) -> Result<(), Error> {
 }
 
 pub(super) fn get() -> Result<ClipboardFiles, Error> {
-    let Some(offered) = offered()? else {
+    let kind = paste::ClipboardType::Regular;
+    let Some(offered) = offered(kind)? else {
         return Ok(ClipboardFiles::default());
     };
-    read(&offered, fetch)
+    read(&offered, |mime| fetch(kind, mime))
 }
 
-pub(super) fn data(wanted: &[String]) -> Result<Option<ClipboardData>, Error> {
-    let Some(offered) = offered()? else {
+pub(super) fn data(selection: Selection, wanted: &[String]) -> Result<Option<ClipboardData>, Error> {
+    let kind = kind(selection);
+    let Some(offered) = offered(kind)? else {
         return Ok(None);
     };
-    read_data(&offered, wanted, fetch)
+    read_data(&offered, wanted, |mime| fetch(kind, mime))
 }
 
 /// The types the owner offers, `None` for an empty clipboard.
-fn offered() -> Result<Option<Vec<String>>, Error> {
-    match paste::get_mime_types_ordered(paste::ClipboardType::Regular, paste::Seat::Unspecified) {
+fn offered(kind: paste::ClipboardType) -> Result<Option<Vec<String>>, Error> {
+    match paste::get_mime_types_ordered(kind, paste::Seat::Unspecified) {
         Ok(offered) => Ok(Some(offered)),
         Err(paste::Error::ClipboardEmpty | paste::Error::NoSeats) => Ok(None),
         Err(error) => Err(error.into()),
     }
 }
 
-fn fetch(mime: &str) -> Result<Vec<u8>, Error> {
-    let (mut pipe, _) = paste::get_contents(
-        paste::ClipboardType::Regular,
-        paste::Seat::Unspecified,
-        paste::MimeType::Specific(mime),
-    )?;
+fn fetch(kind: paste::ClipboardType, mime: &str) -> Result<Vec<u8>, Error> {
+    let (mut pipe, _) = paste::get_contents(kind, paste::Seat::Unspecified, paste::MimeType::Specific(mime))?;
     let mut bytes = Vec::new();
     pipe.read_to_end(&mut bytes)?;
     Ok(bytes)

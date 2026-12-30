@@ -468,6 +468,10 @@ impl<A: App> Runtime<A> {
         self.platform.as_mut()
     }
 
+    pub fn clipboard_route(&self) -> Option<crate::ClipboardRoute> {
+        self.platform.clipboard_route()
+    }
+
     /// Swaps the in-memory platform a runtime starts with for another one, such as the system's.
     pub fn set_platform(&mut self, platform: Box<dyn Platform>) {
         self.platform = platform;
