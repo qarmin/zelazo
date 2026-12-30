@@ -83,5 +83,9 @@ egui is immediate mode: one function draws a screen and changes state in the sam
   - The list of messages is `virtual_list(..).build_keyed_many` with `ListState` (selection, `items_moved`), its context menu `hears_menu(true)`; one, two or three panes come from `cx.window_size()` in `view`, no breakpoints to register.
   - Moving to trash with "Undo" is `Snackbars` with an action; marking as read after a while is `Task::timer` under one name, which the next message replaces.
   - `cx.viewport(key)` answers only for a node that scrolls, `cx.size(key)` for any.
+- **A Git client**, rebuilt with a graph, a diff and staging:
+  - The log is a `table` whose first cell holds the graph of its row as polylines: every row draws only the lines that cross it, so the graph scrolls with the rows and costs nothing out of sight. Lay the lanes out once, when the log is read.
+  - A diff is a `virtual_list` of lines with `TextOverflow::Visible` and `row_width` from the longest one, line numbers held in place by `cx.scroll(key).x`, changed words as `TextSpan`s with a fill; hunks and lines have their heights in `RowHeights`. A commit of 250,000 lines and a line of 1 MB scroll without a pause.
+  - Reading a commit is `Task::run(..).named("files")`, so walking through the log with an arrow key leaves only the last one to be read.
 - **Qt / QML:** read the QML as the specification: sizes, colors and line metrics become theme tokens, anchors become flex containers or absolute rectangles, `Flickable` is `drag_scrolls`, signals are messages, `Q_PROPERTY` models are fields of the state.
 - **gpui, Xilem, Dioxus:** `COMPARISONS.md` has a table of the programming models.
