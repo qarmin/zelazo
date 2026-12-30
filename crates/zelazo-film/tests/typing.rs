@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Deserialize;
 use zelazo_app::{App, Element, Task, ViewCx};
@@ -25,7 +25,7 @@ impl App for Form {
     fn update(&mut self, msg: FormMsg) -> Task<FormMsg> {
         match msg {
             FormMsg::Edited(text) => self.text = text,
-            FormMsg::Submitted(text) => self.submitted.lock().unwrap().push(text),
+            FormMsg::Submitted(text) => self.submitted.lock().unwrap_or_else(PoisonError::into_inner).push(text),
         }
         Task::none()
     }
@@ -40,7 +40,9 @@ impl App for Form {
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
-enum NoAction {}
+enum NoAction {
+    Nothing,
+}
 
 struct Forms(Arc<Mutex<Vec<String>>>);
 
@@ -58,8 +60,8 @@ impl Production for Forms {
         Ok((Harness::new(form).size(240, 80), ()))
     }
 
-    fn act(&self, _: &mut Harness<Form>, (): &mut (), action: &NoAction) -> Result<(), String> {
-        match *action {}
+    fn act(&self, _: &mut Harness<Form>, (): &mut (), NoAction::Nothing: &NoAction) -> Result<(), String> {
+        Ok(())
     }
 }
 
@@ -97,7 +99,7 @@ fn script(text: &str) -> Script<(), NoAction> {
 fn a_field_is_replaced_and_a_key_is_pressed() {
     let submitted = Arc::default();
     zelazo_film::check(&Forms(Arc::clone(&submitted)), &script(SCRIPT)).unwrap();
-    assert_eq!(*submitted.lock().unwrap(), ["second"]);
+    assert_eq!(*submitted.lock().unwrap_or_else(PoisonError::into_inner), ["second"]);
 }
 
 #[test]
