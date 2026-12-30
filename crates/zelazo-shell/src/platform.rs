@@ -136,8 +136,13 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        if let Some(text) = self.large.get(Selection::Clipboard) {
-            return Some(text);
+        {
+            if let Some(text) = self.large.get(Selection::Clipboard) {
+                return Some(text);
+            }
+            if let Some(text) = self.wayland_text(Selection::Clipboard) {
+                return Some(text).filter(|text| !text.is_empty());
+            }
         }
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
@@ -163,8 +168,15 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        if let Some(text) = self.large.get(Selection::Primary) {
-            return Some(text);
+        {
+            if let Some(text) = self.large.get(Selection::Primary) {
+                return Some(text);
+            }
+            if let Some(text) = self.wayland_text(Selection::Primary) {
+                // A compositor without a primary selection leaves it to the memory of the process.
+                let text = Some(text).filter(|text| !text.is_empty());
+                return text.or_else(|| self.fallback.primary_selection());
+            }
         }
         #[cfg(all(
             feature = "clipboard",

@@ -136,12 +136,15 @@ impl FileClipboard {
         self.data_of(Selection::Clipboard, wanted)
     }
 
+    /// The text of a Wayland selection, `None` on any other way: arboard waits for good for an owner that stopped in the
+    /// middle of it, and the window with it.
+    pub(crate) fn wayland_text(&mut self, selection: Selection) -> Option<Result<String, Error>> {
+        matches!(self.connected(), Self::Wayland).then(|| wayland::text(selection).map(as_text))
+    }
+
     pub(crate) fn text(&mut self, selection: Selection) -> Option<String> {
         let data = self.data_of(selection, &TEXTS.map(str::to_owned))?;
-        Some(match String::from_utf8(data.bytes) {
-            Ok(text) => text,
-            Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
-        })
+        Some(as_text(data.bytes))
     }
 
     fn data_of(&mut self, selection: Selection, wanted: &[String]) -> Option<ClipboardData> {
@@ -153,6 +156,13 @@ impl FileClipboard {
         got.inspect_err(|error| log::debug!("clipboard data: {error}"))
             .ok()
             .flatten()
+    }
+}
+
+fn as_text(bytes: Vec<u8>) -> String {
+    match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
     }
 }
 

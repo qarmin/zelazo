@@ -87,6 +87,21 @@ impl SystemPlatform {
         self.files().text(selection)
     }
 
+    /// The text of a Wayland selection, empty when there is none; `None` where arboard is to be asked.
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    pub(super) fn wayland_text(&mut self, selection: Selection) -> Option<String> {
+        let text = self.files().wayland_text(selection)?;
+        let text = text.inspect_err(|error| match error.downcast_ref::<std::io::Error>() {
+            Some(error) => crate::startup::warn(&format!("clipboard: {error}")),
+            None => log::debug!("clipboard: {error}"),
+        });
+        Some(text.unwrap_or_default())
+    }
+
     /// The way for files, formats and large texts, told as that of arboard is.
     #[cfg(all(
         feature = "clipboard",
