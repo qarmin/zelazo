@@ -73,7 +73,7 @@ fn an_icon_keeps_its_size_and_a_distance_to_a_long_label() {
 fn a_label_the_tree_is_too_narrow_for_has_a_hint_of_the_whole() {
     let mut h = harness(3);
     let whole = h.text("tree-row-1-label").unwrap();
-    assert_eq!(h.design_lints(&DesignRules::desktop()).unwrap(), []);
+    assert_eq!(h.design_lints(&DesignRules::desktop().with_advice()).unwrap(), []);
     let narrow = h.rect("tree-row-1-label").unwrap();
     assert!(narrow.right() <= 200.0, "{narrow:?}");
     h.hover((60.0, narrow.y + 10.0)).unwrap();

@@ -125,6 +125,7 @@ mod key_events;
 mod keyboard_layer;
 mod larger_text;
 mod link;
+mod list_hints;
 mod list_many;
 mod list_reorder;
 mod marks;

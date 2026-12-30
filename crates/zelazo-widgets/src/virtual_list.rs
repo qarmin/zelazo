@@ -19,13 +19,14 @@ use crate::{
     rows::{RowBlock, content_height, scrolled_height},
     selection_band::band_among_rows,
     style::{boxed, token},
+    tooltip::with_whole_text,
 };
 
 /// A scrolling list of uniform rows of which only the visible ones exist as nodes: the view reads the scroll offset
 /// from the framework (`ViewCx::scroll`), so the application keeps no scroll state and a million rows cost as much as
 /// twenty. It fills its parent and shows as many rows as its laid out height holds (`ViewCx::viewport`); `height` fixes
 /// the height instead. Scroll it from code with `scroll_to`; `Element::on_visible` on the built list hears which rows
-/// are in view.
+/// are in view. A text of its rows that ends in an ellipsis has a hint with the whole of it.
 pub struct VirtualList {
     key: String,
     name: String,
@@ -487,6 +488,7 @@ impl VirtualList {
             .layout(layout)
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
             .child(content);
+        let list = with_whole_text(&self.cx, self.cx.rested_text(&self.key), list);
         match self.reveal {
             Some((request, y)) => list.scroll_to(request, y),
             None => list,

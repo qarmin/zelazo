@@ -243,16 +243,21 @@ fn shortened(
 ) -> Option<DesignLint> {
     let hidden = shaped.hidden.start as usize..shaped.hidden.end as usize;
     let left_out = content.get(hidden)?.trim().chars().count();
-    if left_out == 0 || told_whole(survey, index, content) || survey.has_hint_of_shortened(index) {
+    if left_out == 0 || told_whole(survey, index, content) {
         return None;
     }
     let whole = content.chars().count();
+    let (shown, in_table) = (whole.saturating_sub(left_out), in_table(survey, index));
+    // The list or tree around has the hint for all its texts and knows nothing of this one squeezed to nothing.
+    if (shown > 0 || in_table) && survey.has_hint_of_shortened(index) {
+        return None;
+    }
     Some(DesignLint::ShortenedText {
         key: command.key.to_string(),
         text: excerpt(content),
-        shown: whole.saturating_sub(left_out),
+        shown,
         whole,
-        in_table: in_table(survey, index),
+        in_table,
     })
 }
 
