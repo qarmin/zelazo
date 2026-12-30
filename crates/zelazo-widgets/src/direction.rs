@@ -1,7 +1,7 @@
 //! What points onward and back where the text runs from the right (`ViewCx::directed`).
 
 use zelazo_app::{Key, ViewCx};
-use zelazo_ir::{Align, Anchor, AnchorAlign, AnchorSide, Grid, GridPlace, WritingDirection};
+use zelazo_ir::{Anchor, AnchorAlign, AnchorSide, Grid, GridPlace, WritingDirection};
 
 use crate::icons::Glyph;
 
@@ -48,14 +48,6 @@ pub(crate) fn sides<T>(cx: &ViewCx, start: T, end: T) -> (T, T) {
     match cx.direction() {
         WritingDirection::Ltr => (start, end),
         WritingDirection::Rtl => (end, start),
-    }
-}
-
-/// The side of a column where the text begins.
-pub(crate) fn start(cx: &ViewCx) -> Align {
-    match cx.direction() {
-        WritingDirection::Ltr => Align::Start,
-        WritingDirection::Rtl => Align::End,
     }
 }
 

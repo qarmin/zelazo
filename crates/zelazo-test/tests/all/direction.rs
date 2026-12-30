@@ -1,7 +1,7 @@
 //! A right-to-left subtree: its rows start at the right and its text takes the direction.
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, LayoutStyle, Room, Size, Token, WritingDirection};
+use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Room, Size, Token, WritingDirection};
 use zelazo_scene::Op;
 use zelazo_test::Harness;
 use zelazo_text::TextEngine;
@@ -97,4 +97,57 @@ fn a_label_is_as_wide_as_it_is_painted_from_the_right_and_as_a_view_measures_it(
     let body = Theme::dark().typography(&Token::from("type.body")).unwrap();
     let painted = TextEngine::new().shape_rtl(KERNED, &body, None).width;
     assert!(label.width >= painted, "{} for {painted}", label.width);
+}
+
+/// Boxes narrower than the column they are in, one of them asking for the end of it.
+struct Boxes;
+
+impl App for Boxes {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let narrow = |key: &str| {
+            Element::container(key).layout(LayoutStyle {
+                size: Size {
+                    width: Dimension::Px(80.0),
+                    height: Dimension::Px(20.0),
+                },
+                ..LayoutStyle::default()
+            })
+        };
+        let list = Element::container("inner").layout(LayoutStyle {
+            direction: FlexDirection::Column,
+            ..LayoutStyle::default()
+        });
+        column(
+            cx,
+            "page",
+            Space::Sm,
+            [
+                narrow("first"),
+                narrow("last").align_self(Align::End),
+                list.child(narrow("deep")),
+            ],
+        )
+    }
+}
+
+#[test]
+fn a_column_starts_what_is_narrower_than_it_where_the_text_begins() {
+    let mut h = Harness::new(Boxes).size(300, 200);
+    let lefts = |h: &mut Harness<Boxes>| ["first", "last", "deep"].map(|key| h.rect(key).unwrap().x);
+    assert_eq!(lefts(&mut h), [0.0, 220.0, 0.0]);
+    h.set_direction(WritingDirection::Rtl);
+    assert_eq!(
+        lefts(&mut h),
+        [220.0, 0.0, 220.0],
+        "in a column under the one that turned too"
+    );
+    h.set_direction(WritingDirection::Ltr);
+    assert_eq!(lefts(&mut h), [0.0, 220.0, 0.0]);
+    h.assert_clean();
 }

@@ -43,7 +43,11 @@ fn solve(flat: &[Flat<'_>], width: Option<f32>, yields: Yields, measure: &dyn Me
     let mut ids = Vec::with_capacity(flat.len());
     for (index, entry) in flat.iter().enumerate() {
         let leaf = entry.node.kind.is_leaf_only();
-        let id = tree.add(to_taffy(&counted(entry.node, yields), None), leaf, index);
+        let id = tree.add(
+            to_taffy(&counted(entry.node, yields), None, entry.runs_from_right()),
+            leaf,
+            index,
+        );
         let parent = entry.parent.and_then(|parent| flat.get(parent).zip(ids.get(parent)));
         if let Some((_, &parent)) = parent.filter(|(above, _)| !above.node.kind.is_leaf_only()) {
             tree.append_child(parent, id);

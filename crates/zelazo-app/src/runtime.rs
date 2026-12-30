@@ -137,6 +137,7 @@ pub struct Runtime<A: App> {
     platform: Box<dyn Platform>,
     task_diagnostics: Diagnostics,
     overrides: Overrides,
+    direction: zelazo_ir::WritingDirection,
     /// Messages waiting for the clock, with the time they are due; in the order they were set.
     timers: Vec<Timer<A::Msg>>,
     /// The tasks a later update can cancel (see [`Task::named`]).
@@ -212,6 +213,7 @@ impl<A: App> Runtime<A> {
             platform: Box::new(MemoryPlatform::default()),
             task_diagnostics: Diagnostics::default(),
             overrides: Overrides::default(),
+            direction: zelazo_ir::WritingDirection::Ltr,
             timers: Vec::new(),
             named: NamedTasks::default(),
             wake_at: None,

@@ -469,6 +469,8 @@ mod explore_cli;
 
 pub use explore_cli::{Data, ExploreFlag, ExploreRequest, explore, explore_shrinking};
 
+pub use crate::preferences::apply_environment;
+
 #[path = "cli_ask.rs"]
 mod ask_cli;
 

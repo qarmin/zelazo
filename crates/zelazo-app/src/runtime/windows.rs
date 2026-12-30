@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};
-use zelazo_ir::{TreeChanges, WindowId};
+use zelazo_ir::{TreeChanges, WindowId, WritingDirection};
 use zelazo_theme::Theme;
 
 use super::{App, Runtime, hold::Held};
@@ -197,9 +197,13 @@ impl<A: App> Runtime<A> {
 
     /// The view of the active window.
     pub(super) fn view_of_active(&self) -> crate::element::Element<A::Msg> {
-        match self.windows.active {
-            WindowId::MAIN => crate::hot::view(&self.app, &self.cx),
-            id => crate::hot::window_view(&self.app, id, &self.cx),
+        let view = |cx: &crate::ViewCx| match self.windows.active {
+            WindowId::MAIN => crate::hot::view(&self.app, cx),
+            id => crate::hot::window_view(&self.app, id, cx),
+        };
+        match self.direction {
+            WritingDirection::Ltr => view(&self.cx),
+            WritingDirection::Rtl => self.cx.wholly_directed(WritingDirection::Rtl, view),
         }
     }
 

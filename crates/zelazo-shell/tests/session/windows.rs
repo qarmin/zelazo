@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use zelazo_app::{App, Element, Task, ViewCx, WindowSpec};
-use zelazo_ir::WindowId;
+use zelazo_ir::{LayoutStyle, WindowId};
 use zelazo_protocol::Server;
 use zelazo_shell::Session;
 use zelazo_test::Harness;
@@ -21,8 +21,8 @@ impl App for Paint {
         Task::none()
     }
 
-    fn view(&self, _: &ViewCx) -> Element<WindowId> {
-        Element::container("canvas")
+    fn view(&self, cx: &ViewCx) -> Element<WindowId> {
+        pair(cx, "canvas")
     }
 
     fn windows(&self) -> Vec<WindowSpec> {
@@ -30,13 +30,24 @@ impl App for Paint {
         tools.into_iter().collect()
     }
 
-    fn window_view(&self, _: WindowId, _: &ViewCx) -> Element<WindowId> {
-        Element::container("tools")
+    fn window_view(&self, _: WindowId, cx: &ViewCx) -> Element<WindowId> {
+        pair(cx, "tools")
     }
 
     fn window_closed(&self, id: WindowId) -> Option<WindowId> {
         Some(id)
     }
+}
+
+/// A row of two texts, named after the window.
+fn pair(cx: &ViewCx, key: &str) -> Element<WindowId> {
+    Element::container(key)
+        .layout(LayoutStyle {
+            direction: cx.row_direction(),
+            ..LayoutStyle::default()
+        })
+        .child(Element::text(format!("{key}-first"), "First"))
+        .child(Element::text(format!("{key}-second"), "Second"))
 }
 
 fn session() -> Session<Paint> {
@@ -91,4 +102,23 @@ fn each_request_of_a_batch_is_about_its_own_window() {
     assert_eq!(widths, [Some(200), Some(320), None, None], "{answer}");
     assert_eq!(answers[2]["result"]["nodes"][0]["key"], "tools");
     assert_eq!(answers[3]["error"]["code"], zelazo_protocol::INVALID_REQUEST);
+}
+
+#[test]
+fn the_direction_turns_every_window_and_back() {
+    let mut session = session();
+    let from_right = |session: &mut Session<Paint>| {
+        [(WindowId::MAIN, "canvas"), (TOOLS, "tools")].map(|(id, key)| {
+            let ui = session.harness_mut();
+            assert!(ui.select_window(id));
+            let [first, second] = ["first", "second"].map(|part| ui.rect(format!("{key}-{part}").as_str()).unwrap());
+            first.x > second.x
+        })
+    };
+    assert_eq!(from_right(&mut session), [false, false]);
+    let answer = window(&mut session, &json!({"direction": "rtl"}));
+    assert_eq!(answer["result"]["direction"], "rtl", "{answer}");
+    assert_eq!(from_right(&mut session), [true, true]);
+    window(&mut session, &json!({"direction": "ltr"}));
+    assert_eq!(from_right(&mut session), [false, false]);
 }

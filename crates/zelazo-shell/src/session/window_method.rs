@@ -63,6 +63,12 @@ impl<A: App> Session<A> {
                 None => log::warn!("window text_scale must be a number: {scale}"),
             }
         }
+        if let Some(direction) = request.pointer("/params/direction") {
+            match serde_json::from_value(direction.clone()) {
+                Ok(direction) => self.harness_mut().set_direction(direction),
+                Err(error) => log::warn!("window direction: {error}"),
+            }
+        }
         // The desktop's dark mode setting as the window would hear it: "light", "dark" or null for none.
         if let Some(scheme) = request.pointer("/params/system_scheme") {
             match serde_json::from_value::<Option<zelazo_theme::Scheme>>(scheme.clone()) {
@@ -143,6 +149,7 @@ impl<A: App> Session<A> {
             fields.insert("system_accent".to_owned(), accent.into());
             fields.insert("reduced_motion".to_owned(), harness.runtime().reduced_motion().into());
             fields.insert("text_scale".to_owned(), harness.runtime().text_scale().get().into());
+            fields.insert("direction".to_owned(), serde_json::json!(harness.runtime().direction()));
             fields.insert("zoom".to_owned(), self.zoom().into());
             let clipboard = serde_json::to_value(harness.runtime().clipboard_route()).unwrap_or(Value::Null);
             fields.insert("clipboard".to_owned(), clipboard);

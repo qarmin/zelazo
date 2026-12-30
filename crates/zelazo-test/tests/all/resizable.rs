@@ -31,10 +31,7 @@ impl App for Note {
             Element::container("page")
                 .layout(LayoutStyle {
                     direction: FlexDirection::Column,
-                    align_items: match self.direction {
-                        WritingDirection::Ltr => zelazo_ir::Align::Start,
-                        WritingDirection::Rtl => zelazo_ir::Align::End,
-                    },
+                    align_items: zelazo_ir::Align::Start,
                     size: Size {
                         width: Dimension::Percent(100.0),
                         height: Dimension::Percent(100.0),

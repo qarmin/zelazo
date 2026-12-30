@@ -3,7 +3,7 @@
 
 use std::{any::Any, sync::Arc, time::Duration};
 
-use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
+use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId, WritingDirection};
 use zelazo_theme::{Color, Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, DispatchError, Runtime, WindowSpec};
@@ -89,6 +89,8 @@ pub trait Driven {
     fn set_text_scale(&mut self, scale: TextScale);
     fn text_scale(&self) -> TextScale;
     fn set_longer_texts(&mut self, longer: bool);
+    fn set_direction(&mut self, direction: WritingDirection);
+    fn direction(&self) -> WritingDirection;
     fn take_typed(&mut self) -> Option<Typed>;
     fn take_tree_changes(&mut self) -> TreeChanges;
     fn settle(&mut self, timeout: Duration) -> usize;
@@ -372,6 +374,14 @@ impl<A: App> Driven for Runtime<A> {
 
     fn set_longer_texts(&mut self, longer: bool) {
         Self::set_longer_texts(self, longer);
+    }
+
+    fn set_direction(&mut self, direction: WritingDirection) {
+        Self::set_direction(self, direction);
+    }
+
+    fn direction(&self) -> WritingDirection {
+        Self::direction(self)
     }
 
     fn take_typed(&mut self) -> Option<Typed> {

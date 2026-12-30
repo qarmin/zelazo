@@ -9,7 +9,6 @@ use zelazo_theme::Color;
 
 use crate::{
     color_square::{SHADE_SCALE, from_hsv, hue_strip, shade_square, to_hsv},
-    direction::start,
     ext::ElementExt,
     slider::slider,
     style::{boxed, token},
@@ -338,7 +337,7 @@ pub fn color_picker<Msg: 'static>(
             direction: FlexDirection::Column,
             gap: cx.space(Space::Sm),
             padding: zelazo_ir::Edges::all(cx.space(Space::Md)),
-            align_items: start(cx),
+            align_items: Align::Start,
             ..LayoutStyle::default()
         })
         .state(zelazo_ir::State {

@@ -1,7 +1,7 @@
 //! Building the view: from the state, again for scroll requests and sizes the layout reports, and less often while a
 //! window is set up.
 
-use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, FocusPlace, NodeKey, TreeChanges, Value};
+use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, FocusPlace, NodeKey, TreeChanges, Value, WritingDirection};
 
 use super::{App, Runtime, repeats::first_difference};
 use crate::{
@@ -179,6 +179,19 @@ impl<A: App> Runtime<A> {
             self.cx.longer_texts = longer;
             self.rebuild_from_nothing();
         }
+    }
+
+    /// Which way the views of every window run where they do not say it themselves ([`crate::ViewCx::directed`]): an
+    /// application in a language written from the right, or any screen turned round to see what does not turn with it.
+    pub fn set_direction(&mut self, direction: WritingDirection) {
+        if self.direction != direction {
+            self.direction = direction;
+            self.rebuild_from_nothing();
+        }
+    }
+
+    pub fn direction(&self) -> WritingDirection {
+        self.direction
     }
 
     /// A view remembered from before carries the changes set on its nodes from outside, so when those change the

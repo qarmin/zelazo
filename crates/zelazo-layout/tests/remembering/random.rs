@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use zelazo_ir::{
     Dimension, Display, Edges, FlexDirection, Layer, LayoutStyle, Node, NodeKey, Overflow, Position, Size, Style,
+    WritingDirection,
 };
 
 pub(crate) struct Random(pub(crate) u64);
@@ -25,6 +26,7 @@ pub(crate) struct Spec {
     text: Option<String>,
     layout: LayoutStyle,
     typography: Option<&'static str>,
+    direction: Option<WritingDirection>,
     /// What placing reads besides the layout style: the layer, a border, a fill, an opacity and whether it overhangs.
     look: Look,
     children: Vec<Self>,
@@ -55,6 +57,7 @@ impl Spec {
             fill: self.look.fill.then(|| "color.surface".into()),
             ..Style::default()
         };
+        style.effects.direction = self.direction;
         style.effects.opacity = self.look.opacity;
         style.effects.border_width = self.look.wide_border.then_some(zelazo_ir::Px(3.0));
         let mut node = node.layout(self.layout.clone()).style(style);
@@ -219,6 +222,14 @@ fn random_typography(random: &mut Random) -> Option<&'static str> {
     pick(random, &[None, Some("type.body"), Some("type.title")]).flatten()
 }
 
+fn random_direction(random: &mut Random) -> Option<WritingDirection> {
+    pick(
+        random,
+        &[None, None, Some(WritingDirection::Ltr), Some(WritingDirection::Rtl)],
+    )
+    .flatten()
+}
+
 pub(crate) fn random_tree(random: &mut Random, next_key: &mut usize, depth: usize) -> Spec {
     *next_key += 1;
     let key = format!("n{next_key}");
@@ -231,6 +242,7 @@ pub(crate) fn random_tree(random: &mut Random, next_key: &mut usize, depth: usiz
             text: None,
             layout: random_layout(random),
             typography: random_typography(random),
+            direction: random_direction(random),
             look: random_look(random),
             children,
         };
@@ -240,6 +252,7 @@ pub(crate) fn random_tree(random: &mut Random, next_key: &mut usize, depth: usiz
         text: Some(random_text(random)),
         layout: random_layout(random),
         typography: random_typography(random),
+        direction: random_direction(random),
         look: random_look(random),
         children: Vec::new(),
     }
@@ -324,6 +337,7 @@ pub(crate) fn mutate(spec: &mut Spec, random: &mut Random, next_key: &mut usize)
         4 => {
             if let Some(node) = spec.nth(&mut at) {
                 node.typography = random_typography(random);
+                node.direction = random_direction(random);
             }
         }
         5 => {

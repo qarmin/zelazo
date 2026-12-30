@@ -24,6 +24,22 @@ impl ViewCx {
         element
     }
 
+    /// [`ViewCx::directed`] for the view of a window, whose root may have named its own direction.
+    pub(crate) fn wholly_directed<Msg>(
+        &self,
+        direction: WritingDirection,
+        build: impl FnOnce(&Self) -> Element<Msg>,
+    ) -> Element<Msg> {
+        let mut own = None;
+        let mut element = self.directed(direction, |cx| {
+            let element = build(cx);
+            own = element.node.style.effects.direction;
+            element
+        });
+        element.node.style.effects.direction = own.or(Some(direction));
+        element
+    }
+
     pub fn direction(&self) -> WritingDirection {
         self.direction
     }

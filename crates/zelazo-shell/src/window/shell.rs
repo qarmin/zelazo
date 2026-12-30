@@ -115,6 +115,9 @@ impl Shell {
         if let Some(scale) = crate::preferences::forced_text_scale() {
             session.harness_mut().set_text_scale(scale);
         }
+        if let Some(direction) = crate::preferences::forced_direction() {
+            session.harness_mut().set_direction(direction);
+        }
         #[cfg(feature = "hotpatch")]
         {
             dioxus_devtools::connect_subsecond();

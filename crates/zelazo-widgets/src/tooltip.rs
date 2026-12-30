@@ -175,11 +175,12 @@ fn spot(cx: &ViewCx, point: HintPoint) -> Option<LayoutStyle> {
     if !tall && !wide {
         return None;
     }
-    let x = match cx.direction() {
-        WritingDirection::Ltr if wide => (point.x - BEFORE_POINTER).max(0.0),
-        WritingDirection::Rtl if wide => (point.x + BEFORE_POINTER).min(point.width),
-        WritingDirection::Ltr => 0.0,
-        WritingDirection::Rtl => point.width,
+    // The box around the element may be wider than it, and the element stands where the box begins.
+    let (left, right) = match cx.direction() {
+        WritingDirection::Ltr if wide => (Some((point.x - BEFORE_POINTER).max(0.0)), None),
+        WritingDirection::Rtl if wide => (None, Some((point.width - point.x - BEFORE_POINTER).max(0.0))),
+        WritingDirection::Ltr => (Some(0.0), None),
+        WritingDirection::Rtl => (None, Some(0.0)),
     };
     let (y, height) = if tall {
         (point.y, POINTER_HEIGHT)
@@ -189,7 +190,8 @@ fn spot(cx: &ViewCx, point: HintPoint) -> Option<LayoutStyle> {
     Some(LayoutStyle {
         position: Position::Absolute,
         inset: Edges {
-            left: Some(x),
+            left,
+            right,
             top: Some(y),
             ..Edges::default()
         },

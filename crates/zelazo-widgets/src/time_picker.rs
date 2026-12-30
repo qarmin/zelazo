@@ -2,13 +2,13 @@ use std::{fmt, sync::Arc};
 
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Display, Edges, FlexDirection, Grid, LayoutStyle, NodeKey, Role, State, Track,
+    Align, Display, Edges, FlexDirection, Grid, LayoutStyle, NodeKey, Role, State, Track,
     tokens::{color, radius},
 };
 
 use crate::{
     button::{ButtonKind, button},
-    direction::{grid_cell, start},
+    direction::grid_cell,
     style::boxed,
 };
 
@@ -154,7 +154,7 @@ impl TimePicker<'_> {
                 direction: FlexDirection::Column,
                 gap: self.cx.space(Space::Sm),
                 padding: Edges::all(self.cx.space(Space::Sm)),
-                align_items: start(self.cx),
+                align_items: Align::Start,
                 ..LayoutStyle::default()
             })
             .state(State {
