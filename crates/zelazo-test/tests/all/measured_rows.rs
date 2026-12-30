@@ -273,3 +273,27 @@ fn rows_that_grow_at_the_end_of_the_list_glide_from_where_they_were() {
         "from {before} to {after} by way of {drawn:?}"
     );
 }
+
+/// They have no motion while they are measured, and had to fade in with the next build of the view.
+#[test]
+fn the_rows_stay_in_sight_with_the_first_press_and_after_a_resize() {
+    let mut ui = open(Chat {
+        selection: Some(ListState::default()),
+        ..chat(0..300)
+    });
+    let faded = |ui: &mut Harness<Chat>| {
+        let (list, _) = ui.display_list().expect("a display list");
+        let texts = list.commands.iter().filter_map(|command| match command.op {
+            Op::Text { color, .. } => Some(color.a),
+            _ => None,
+        });
+        texts.filter(|&alpha| alpha < 200).count()
+    };
+    assert_eq!(faded(&mut ui), 0);
+    ui.click("chat-row-1").unwrap();
+    assert_eq!(faded(&mut ui), 0);
+    ui.resize(260, 400);
+    assert_eq!(faded(&mut ui), 0);
+    ui.click("chat-row-2").unwrap();
+    assert_eq!(faded(&mut ui), 0);
+}

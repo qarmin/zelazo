@@ -382,7 +382,8 @@ impl HarnessCore {
         let placed = (&layout, self.scale);
         let ui = self.runtime.ui();
         let unseen = |key: &NodeKey| ui.unseen_scroll(key);
-        self.animation.1 = (self.animation.0).apply_in(&mut scene.list, &scene.motions, now, placed, &unseen);
+        let drawn = self.rendered.as_ref().map(|rendered| &*rendered.list);
+        self.animation.1 = (self.animation.0).apply_in(&mut scene.list, &scene.motions, now, placed, &unseen, drawn);
         let background = theme.color.get("background").copied().unwrap_or(Color::rgb(0, 0, 0));
         let previous = self.rendered.take();
         self.memory.spare_list = previous.as_ref().map(|previous| Arc::clone(&previous.list));

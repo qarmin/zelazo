@@ -9,6 +9,7 @@ mod fade;
 mod fingerprint;
 mod inherit;
 mod ink;
+mod last_look;
 mod levels;
 mod list;
 mod memory;
