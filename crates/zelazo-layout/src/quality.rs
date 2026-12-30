@@ -69,7 +69,9 @@ const TOLERANCE: f32 = 0.5;
 /// Whether the place of `node` can be reported at all: content beyond its box, or no size. A node for which this is
 /// false had nothing reported before and has nothing now, whatever moved it.
 pub(crate) fn may_report(node: &NodeLayout) -> bool {
-    node.max_scroll.width > TOLERANCE || node.max_scroll.height > TOLERANCE || node.rect.is_empty()
+    node.max_scroll.width > f64::from(TOLERANCE)
+        || node.max_scroll.height > f64::from(TOLERANCE)
+        || node.rect.is_empty()
 }
 
 fn report_overflow(
@@ -81,8 +83,8 @@ fn report_overflow(
     // A popup child (a higher layer) is meant to stand out of its parent, the way it escapes the parent's clip.
     let open = Open::of(source);
     let out = Size {
-        width: if open.across { node.max_scroll.width } else { 0.0 },
-        height: if open.down { node.max_scroll.height } else { 0.0 },
+        width: if open.across { node.max_scroll.width as f32 } else { 0.0 },
+        height: if open.down { node.max_scroll.height as f32 } else { 0.0 },
     };
     if out.width <= TOLERANCE && out.height <= TOLERANCE {
         return;

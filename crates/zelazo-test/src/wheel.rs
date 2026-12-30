@@ -43,7 +43,7 @@ impl WheelHold {
 struct WheelBox {
     key: NodeKey,
     /// How far it scrolls on each axis.
-    range: (f32, f32),
+    range: (f64, f64),
     from_right: bool,
     hears: bool,
 }
@@ -242,7 +242,7 @@ impl HarnessCore {
         &mut self,
         key: &NodeKey,
         by: (f32, f32),
-        max: (f32, f32),
+        max: (f64, f64),
     ) -> Result<Option<(f64, f64)>, HarnessError> {
         let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
         let (x, y) = self.moved(key, by, max);
@@ -267,13 +267,9 @@ impl HarnessCore {
     }
 
     /// Where `key` is scrolled after moving by `dx`, `dy`, kept between 0 and `max`.
-    fn moved(&self, key: &NodeKey, (dx, dy): (f32, f32), (max_x, max_y): (f32, f32)) -> (f64, f64) {
-        let clamp = |value: f64, max: f32| {
-            if value.is_finite() {
-                value.clamp(0.0, f64::from(max))
-            } else {
-                0.0
-            }
+    fn moved(&self, key: &NodeKey, (dx, dy): (f32, f32), (max_x, max_y): (f64, f64)) -> (f64, f64) {
+        let clamp = |value: f64, max: f64| {
+            if value.is_finite() { value.clamp(0.0, max) } else { 0.0 }
         };
         let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
         (

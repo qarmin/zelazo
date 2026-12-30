@@ -66,8 +66,8 @@ pub(crate) fn past_the_end(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, Scrol
         .filter_map(|(key, offset)| {
             let max = layout.get(key)?.scroll_range();
             let fitted = offset.within(ScrollOffset {
-                x: f64::from(max.width),
-                y: f64::from(max.height),
+                x: max.width,
+                y: max.height,
             });
             (fitted != *offset).then(|| (key.clone(), fitted))
         })
@@ -89,7 +89,7 @@ pub(crate) fn asked_steps(root: &Node, layout: &Layout, ui: &UiStore) -> Vec<(No
 /// How far the nodes a view keeps at their end scroll in this layout.
 pub(crate) fn kept_ends(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, f64)> {
     let ends = ui.kept_at_end();
-    ends.filter_map(|key| Some((key.clone(), f64::from(layout.get(key)?.scroll_range().height))))
+    ends.filter_map(|key| Some((key.clone(), layout.get(key)?.scroll_range().height)))
         .collect()
 }
 
@@ -98,8 +98,8 @@ pub(crate) fn waiting_ranges(layout: &Layout, ui: &UiStore) -> Vec<(NodeKey, Scr
     let range = |key: &NodeKey| {
         let range = layout.get(key)?.scroll_range();
         let range = ScrollOffset {
-            x: f64::from(range.width),
-            y: f64::from(range.height),
+            x: range.width,
+            y: range.height,
         };
         Some((key.clone(), range))
     };
@@ -114,7 +114,7 @@ pub(crate) fn far_starts(layout: &Layout, ui: &UiStore) -> Vec<FarStart> {
         FarStart {
             key: placed.key.clone(),
             axis,
-            range: f64::from(match axis {
+            range: (match axis {
                 StartAxis::Across => range.width,
                 StartAxis::Down => range.height,
             }),
@@ -186,12 +186,12 @@ fn step_towards(target: &NodeLayout, around: &Revealing, ui: &UiStore) -> Option
     let (range, lead) = (placed.scroll_range(), placed.lead);
     let current = ui.scroll.get(&placed.key).copied().unwrap_or_default();
     let (port, seen) = (around.beside.unwrap_or(placed.rect), target.rect);
-    let axis = |offset: f64, max: f32, lead: f32, port: (f32, f32), span: (f32, f32)| {
+    let axis = |offset: f64, max: f64, lead: f32, port: (f32, f32), span: (f32, f32)| {
         let shown = shown_at(around.reveal, offset, max, port, span);
         match around.page {
             Some(page) if (shown - offset).abs() > 0.5 => {
                 let start = offset + f64::from(span.0 - port.0);
-                page_of(start, f64::from(page), f64::from(lead)).clamp(0.0, f64::from(max))
+                page_of(start, f64::from(page), f64::from(lead)).clamp(0.0, max)
             }
             _ => shown,
         }
@@ -225,8 +225,7 @@ fn page_of(at: f64, page: f64, lead: f64) -> f64 {
 
 /// The offset along one axis at which a span `(start, length)` of the content, now at `offset`, shows inside the
 /// visible span `port`; the offset stays between 0 and `max`.
-fn shown_at(reveal: RevealFocus, offset: f64, max: f32, port: (f32, f32), span: (f32, f32)) -> f64 {
-    let max = f64::from(max);
+fn shown_at(reveal: RevealFocus, offset: f64, max: f64, port: (f32, f32), span: (f32, f32)) -> f64 {
     if max <= 0.0 {
         return offset;
     }

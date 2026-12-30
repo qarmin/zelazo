@@ -16,6 +16,8 @@ pub struct Grid {
     pub auto_rows: Vec<Track>,
     pub column: GridPlace,
     pub row: GridPlace,
+    /// Not of a grid, but as rare: [`LayoutStyle::scrolled_height`].
+    pub scrolled_height: Option<f64>,
 }
 
 static NO_GRID: Grid = Grid {
@@ -24,6 +26,7 @@ static NO_GRID: Grid = Grid {
     auto_rows: Vec::new(),
     column: GridPlace { start: None, span: 0 },
     row: GridPlace { start: None, span: 0 },
+    scrolled_height: None,
 };
 
 /// A `Grid` allocated only once something writes to it; an empty slot reads as the default grid.
@@ -99,6 +102,8 @@ pub(crate) struct LayoutStyleRepr {
     pub(crate) overflow_y: Overflow,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) aspect_ratio: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) scrolled_height: Option<f64>,
     /// Tracks of a grid (`display: grid`); rows beyond `rows` take the sizes of `auto_rows` in turn.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) columns: Vec<Track>,
@@ -142,6 +147,7 @@ impl From<LayoutStyleRepr> for LayoutStyle {
                 auto_rows: repr.auto_rows,
                 column: repr.grid_column,
                 row: repr.grid_row,
+                scrolled_height: repr.scrolled_height,
             }
             .into(),
         }
@@ -172,6 +178,7 @@ impl From<LayoutStyle> for LayoutStyleRepr {
             overflow_x: style.overflow_x,
             overflow_y: style.overflow_y,
             aspect_ratio: style.aspect_ratio,
+            scrolled_height: grid.scrolled_height,
             columns: grid.columns,
             rows: grid.rows,
             auto_rows: grid.auto_rows,

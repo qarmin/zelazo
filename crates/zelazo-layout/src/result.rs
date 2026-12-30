@@ -25,7 +25,7 @@ pub struct NodeLayout {
     pub clip: Option<Rect>,
     /// How far the content reaches beyond the box on each axis, zero when it fits; what scrolls of it is
     /// `NodeLayout::scroll_range`.
-    pub max_scroll: Size<f32>,
+    pub max_scroll: Size<f64>,
     /// Where its content is scrolled to, inside `max_scroll`: from the left and the top end of the content, also where
     /// that end lies before the box (`lead`). In f64, as a list of millions of rows is longer than an f32 counts pixels.
     pub scroll: Size<f64>,
@@ -71,7 +71,7 @@ pub struct ScrollBar {
     pub axis: Axis,
     pub track: Rect,
     pub thumb: Rect,
-    pub max: f32,
+    pub max: f64,
     /// How far the track stands from the node's edge; a press this far and 2 px more beside the track still grabs it.
     pub margin: f32,
 }
@@ -119,7 +119,7 @@ impl ScrollBar {
     }
 
     /// The scroll offset that puts the thumb's start at `along` (a position on the axis, in window pixels).
-    pub fn offset_at(&self, along: f32) -> f32 {
+    pub fn offset_at(&self, along: f32) -> f64 {
         let (start, room) = match self.axis {
             Axis::Vertical => (self.track.y, self.track.height - self.thumb.height),
             Axis::Horizontal => (self.track.x, self.track.width - self.thumb.width),
@@ -127,7 +127,7 @@ impl ScrollBar {
         if room <= 0.0 {
             return 0.0;
         }
-        ((along - start) / room).clamp(0.0, 1.0) * self.max
+        f64::from(((along - start) / room).clamp(0.0, 1.0)) * self.max
     }
 
     /// Where the thumb starts on the axis.
@@ -142,7 +142,7 @@ impl ScrollBar {
 impl NodeLayout {
     /// How far the node scrolls on each axis: `max_scroll` where the axis scrolls (`scrolls`), zero where it only
     /// clips its content or lets it show, so a wheel or a drag never moves a box that is not meant to scroll that way.
-    pub fn scroll_range(&self) -> Size<f32> {
+    pub fn scroll_range(&self) -> Size<f64> {
         crate::place::scroll_range(self.max_scroll, self.scrolls)
     }
 
@@ -168,11 +168,11 @@ impl NodeLayout {
                 rect.x + rect.width - margin - thickness
             };
             let track = Rect::new(x, rect.y + margin, thickness, length.max(0.0));
-            let thumb = (track.height * rect.height / (rect.height + self.max_scroll.height))
+            let thumb = (track.height * rect.height / (rect.height + self.max_scroll.height as f32))
                 .max(MIN_THUMB)
                 .min(track.height);
-            let start =
-                track.y + (track.height - thumb) * (self.scroll.height as f32 / self.max_scroll.height).clamp(0.0, 1.0);
+            let start = track.y
+                + (track.height - thumb) * ((self.scroll.height / self.max_scroll.height) as f32).clamp(0.0, 1.0);
             bars.push(ScrollBar {
                 axis: Axis::Vertical,
                 track,
@@ -190,11 +190,11 @@ impl NodeLayout {
                 length.max(0.0),
                 thickness,
             );
-            let thumb = (track.width * rect.width / (rect.width + self.max_scroll.width))
+            let thumb = (track.width * rect.width / (rect.width + self.max_scroll.width as f32))
                 .max(MIN_THUMB)
                 .min(track.width);
             let start =
-                track.x + (track.width - thumb) * (self.scroll.width as f32 / self.max_scroll.width).clamp(0.0, 1.0);
+                track.x + (track.width - thumb) * ((self.scroll.width / self.max_scroll.width) as f32).clamp(0.0, 1.0);
             bars.push(ScrollBar {
                 axis: Axis::Horizontal,
                 track,

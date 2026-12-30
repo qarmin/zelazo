@@ -19,7 +19,7 @@ const KINDS_OF_A_BOX: usize = 3;
 /// A box that scrolls down though a column around it has room left. One whose height is said anywhere on the way
 /// (a size, a `max_size`) is short on purpose.
 pub(super) fn squeezed_scroll(survey: &Survey<'_>, index: usize, placed: &NodeLayout) -> Option<DesignLint> {
-    let hidden = placed.scroll_range().height;
+    let hidden = placed.scroll_range().height as f32;
     if hidden < WORTH_TELLING {
         return None;
     }

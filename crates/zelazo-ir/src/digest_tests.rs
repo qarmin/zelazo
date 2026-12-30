@@ -152,6 +152,8 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.layout.overflow_y = crate::Overflow::Scroll),
         with(&|node| node.layout.aspect_ratio = Some(1.0)),
         with(&|node| node.layout.aspect_ratio = Some(2.0)),
+        with(&|node| node.layout.grid.scrolled_height = Some(0.0)),
+        with(&|node| node.layout.grid.scrolled_height = Some(6e9)),
         with(&|node| node.layout.grid.columns = vec![Track::Auto]),
         with(&|node| node.layout.grid.columns = vec![Track::Fr(1.0)]),
         with(&|node| node.layout.grid.rows = vec![Track::Auto]),

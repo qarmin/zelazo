@@ -10,7 +10,7 @@ use zelazo_ir::{
 use crate::{
     direction::{onward_and_back_keys, sides},
     fill::Height,
-    rows::RowBlock,
+    rows::{RowBlock, content_height, scrolled_height},
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
     tree_mark::{Marks, mark},
@@ -177,11 +177,12 @@ impl<'a> TreeView<'a> {
                 self.row(&block, index, shown, &icon, &on_input)
             })
             .collect();
+        let total = self.rows.len() as f64 * row;
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
-                    height: Dimension::Px(self.rows.len() as f32 * self.row_height),
+                    height: Dimension::Px(content_height(total)),
                 },
                 shrink: 0.0,
                 ..LayoutStyle::default()
@@ -207,7 +208,10 @@ impl<'a> TreeView<'a> {
                 padding: Edges::all(BORDER_WIDTH),
                 overflow_x: Overflow::Clip,
                 overflow_y: Overflow::Scroll,
-                ..self.height.layout(self.row_height)
+                ..self
+                    .height
+                    .layout(self.row_height)
+                    .with_scrolled_height(scrolled_height(total, BORDER_WIDTH))
             })
             .style(list_frame())
             .on_event(pointer, EventKind::PointerDown)

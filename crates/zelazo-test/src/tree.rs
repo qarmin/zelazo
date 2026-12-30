@@ -26,8 +26,8 @@ pub const TREE_FORMAT: u32 = 1;
 pub struct ScrollInfo {
     pub offset_x: f64,
     pub offset_y: f64,
-    pub max_x: f32,
-    pub max_y: f32,
+    pub max_x: f64,
+    pub max_y: f64,
 }
 
 /// Everything known about one node in one flat entry, so a reader never has to walk a hierarchy.

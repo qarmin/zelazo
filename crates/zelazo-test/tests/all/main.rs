@@ -105,6 +105,7 @@ mod held_rows_places;
 mod hold;
 mod hold_text;
 mod hover_bridge;
+mod huge_texts;
 mod in_view;
 mod inherited_look;
 mod inherited_type;

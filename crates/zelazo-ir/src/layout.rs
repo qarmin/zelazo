@@ -252,6 +252,20 @@ impl Default for LayoutStyle {
 }
 
 impl LayoutStyle {
+    /// On a box that scrolls down: the height of all it holds with its padding, for contents of which an `f32` size no
+    /// longer tells the pixel (above 16.7 million). It decides how far the box scrolls.
+    pub fn scrolled_height(&self) -> Option<f64> {
+        self.grid.scrolled_height
+    }
+
+    #[must_use]
+    pub fn with_scrolled_height(mut self, height: Option<f64>) -> Self {
+        if height != self.scrolled_height() {
+            self.grid.scrolled_height = height;
+        }
+        self
+    }
+
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -276,6 +290,9 @@ impl LayoutStyle {
             + inset(self.inset.bottom)
             + inset(self.inset.left)
             + inset(self.aspect_ratio)
+            + self
+                .scrolled_height()
+                .map_or(0.0, |height| if height.is_finite() { 0.0 } else { f32::NAN })
             + size(self.size)
             + size(self.min_size)
             + size(self.max_size)

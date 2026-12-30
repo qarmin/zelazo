@@ -212,7 +212,7 @@ fn covered(survey: &Survey<'_>, index: usize, placed: &NodeLayout) -> Option<Nod
     let scrolls_from_under = survey.upwards(index).any(|at| {
         survey.layout.at(at).is_some_and(|holder| {
             let range = holder.scroll_range();
-            range.width.max(range.height) > SLACK && !over.path.idx().starts_with(holder.path.idx())
+            range.width.max(range.height) > f64::from(SLACK) && !over.path.idx().starts_with(holder.path.idx())
         })
     });
     // A window in the window can be moved off what it covers, and out from under what covers it.
@@ -241,7 +241,7 @@ fn along<T>(axis: Axis, size: zelazo_ir::Size<T>) -> T {
 }
 
 fn unbounded_scroll(survey: &Survey<'_>, index: usize, placed: &NodeLayout, axis: Axis) -> Option<DesignLint> {
-    let scrolls = along(axis, placed.scrolls) && along(axis, placed.max_scroll) <= SLACK;
+    let scrolls = along(axis, placed.scrolls) && along(axis, placed.max_scroll) <= f64::from(SLACK);
     if !scrolls || survey.nodes.get(index)?.children.is_empty() {
         return None;
     }
@@ -281,7 +281,7 @@ fn nested_scroll(survey: &Survey<'_>, index: usize, axis: Axis) -> Option<Design
         survey
             .layout
             .at(at)
-            .is_some_and(|node| along(axis, node.scroll_range()) > SLACK)
+            .is_some_and(|node| along(axis, node.scroll_range()) > f64::from(SLACK))
     };
     if !ranges(index) {
         return None;

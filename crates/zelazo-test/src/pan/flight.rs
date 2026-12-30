@@ -119,7 +119,7 @@ impl HarnessCore {
         };
         let elastic = rest == Rest::Anywhere && crate::overshoot::is_elastic(self.runtime.node(), placed);
         let range = placed.scroll_range();
-        let max = (f64::from(range.width), f64::from(range.height));
+        let max = (range.width, range.height);
         let lead = placed.lead;
         let current = self.runtime.ui().scroll.get(&key).copied().unwrap_or_default();
         let speed = vx.hypot(vy);
@@ -167,8 +167,8 @@ impl HarnessCore {
         let (range, lead) = (placed.scroll_range(), placed.lead);
         let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
         let start_ms = self.runtime.clock().now_ms().saturating_add(WHEEL_REST_MS);
-        let axis = |position: f64, by: f64, max: f32, lead: f32| {
-            let (max, lead) = (f64::from(max), f64::from(lead));
+        let axis = |position: f64, by: f64, max: f64, lead: f32| {
+            let lead = f64::from(lead);
             let glide = page_after_wheel(position - lead, by, page, (-lead, max - lead), start_ms)?;
             (max > 0.0).then(|| glide.shifted(lead))
         };

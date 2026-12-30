@@ -194,7 +194,7 @@ fn push_place(line: &mut String, node: &TreeNode) {
         push(line, code);
     }
     let rect = node.rect;
-    let [x, y, width, height] = [rect.x, rect.y, rect.width, rect.height].map(short);
+    let [x, y, width, height] = [rect.x, rect.y, rect.width, rect.height].map(|value| short(f64::from(value)));
     push(line, format_args!("{x},{y} {width}x{height}"));
 }
 
@@ -211,15 +211,12 @@ fn push_scroll(line: &mut String, scroll: &ScrollInfo) {
     ];
     for (axis, offset, most) in ways {
         if most > 0.0 {
-            push(
-                line,
-                format_args!("scrolled {axis} {}/{}", short(offset as f32), short(most)),
-            );
+            push(line, format_args!("scrolled {axis} {}/{}", short(offset), short(most)));
         }
     }
 }
 
-fn short(value: f32) -> f32 {
+fn short(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 

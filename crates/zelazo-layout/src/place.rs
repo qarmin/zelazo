@@ -33,6 +33,8 @@ pub(crate) struct Traits {
     overhangs: bool,
     shows_overflow: bool,
     direction: Option<WritingDirection>,
+    /// Bits of `LayoutStyle::scrolled_height`.
+    scrolled_height: Option<u64>,
 }
 
 impl Traits {
@@ -41,6 +43,7 @@ impl Traits {
             overhangs: node.overhangs,
             shows_overflow: crate::quality::shows_its_overflow(node),
             direction: node.style.effects.direction,
+            scrolled_height: node.layout.scrolled_height().map(f64::to_bits),
             layer: node.layer,
             overflow_x: node.layout.overflow_x,
             overflow_y: node.layout.overflow_y,
@@ -132,21 +135,21 @@ impl Context {
     }
 }
 
-pub(crate) fn has_range(range: Size<f32>) -> bool {
+pub(crate) fn has_range(range: Size<f64>) -> bool {
     range.width > 0.0 || range.height > 0.0
 }
 
 /// How far a node scrolls: its overflow along the axes that scroll, none along those that only clip or show it.
-pub(crate) fn scroll_range(max_scroll: Size<f32>, scrolls: Size<bool>) -> Size<f32> {
+pub(crate) fn scroll_range(max_scroll: Size<f64>, scrolls: Size<bool>) -> Size<f64> {
     Size {
         width: if scrolls.width { max_scroll.width } else { 0.0 },
         height: if scrolls.height { max_scroll.height } else { 0.0 },
     }
 }
 
-fn clamp_scroll(offset: f64, max: f32) -> f64 {
+fn clamp_scroll(offset: f64, max: f64) -> f64 {
     if offset.is_finite() {
-        offset.clamp(0.0, f64::from(max.max(0.0)))
+        offset.clamp(0.0, max.max(0.0))
     } else {
         0.0
     }
@@ -192,7 +195,7 @@ struct Spot {
     rect: Rect,
     bridge: Option<Box<Rect>>,
     clip: Option<Rect>,
-    max_scroll: Size<f32>,
+    max_scroll: Size<f64>,
     scroll: Size<f64>,
     lead: Size<f32>,
     scrolls: Size<bool>,
@@ -349,13 +352,16 @@ fn spot(
         None
     };
     let mut max_scroll = Size {
-        width: round_f32(raw.max_scroll.width),
-        height: round_f32(raw.max_scroll.height),
+        width: f64::from(round_f32(raw.max_scroll.width)),
+        height: f64::from(round_f32(raw.max_scroll.height)),
     };
     if size != raw.size {
         // A box `Anchor::fit` or the window cut scrolls by what it lost.
-        max_scroll.width += (round(x + f64::from(raw.size.width)) - right) as f32;
-        max_scroll.height += (round(y + f64::from(raw.size.height)) - bottom) as f32;
+        max_scroll.width += round(x + f64::from(raw.size.width)) - right;
+        max_scroll.height += round(y + f64::from(raw.size.height)) - bottom;
+    }
+    if let Some(bits) = traits.scrolled_height {
+        max_scroll.height = round(f64::from_bits(bits) - f64::from(size.height)).max(0.0);
     }
     let scrolls = Size {
         width: matches!(traits.overflow_x, Overflow::Scroll | Overflow::ScrollHidden),

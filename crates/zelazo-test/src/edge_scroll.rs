@@ -62,7 +62,7 @@ impl HarnessCore {
         self.note_slide(&target.key);
         let from = self.runtime.ui().scroll.get(&target.key).copied().unwrap_or_default();
         let (dx, dy) = target.speed;
-        let to = |from: f64, speed: f32, max: f32| (from + f64::from(speed * elapsed)).clamp(0.0, f64::from(max));
+        let to = |from: f64, speed: f32, max: f64| (from + f64::from(speed * elapsed)).clamp(0.0, max);
         let (x, y) = (to(from.x, dx, target.max.0), to(from.y, dy, target.max.1));
         self.scroll_to(&target.key, x, y)?;
         self.drag_to(point.x, point.y)?;
@@ -173,12 +173,12 @@ struct Target {
     key: NodeKey,
     /// Pixels a second.
     speed: (f32, f32),
-    max: (f32, f32),
+    max: (f64, f64),
 }
 
 /// The speed that is left where the box is at its end that way.
-fn able(speed: f32, at: f64, max: f32) -> f32 {
-    let room = if speed < 0.0 { at > 0.0 } else { at < f64::from(max) };
+fn able(speed: f32, at: f64, max: f64) -> f32 {
+    let room = if speed < 0.0 { at > 0.0 } else { at < max };
     if room { speed } else { 0.0 }
 }
 

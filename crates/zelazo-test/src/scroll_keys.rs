@@ -42,7 +42,7 @@ impl Turn {
         Some(Self { across, onward, reach })
     }
 
-    fn range(self, placed: &NodeLayout) -> f32 {
+    fn range(self, placed: &NodeLayout) -> f64 {
         let range = placed.scroll_range();
         if self.across { range.width } else { range.height }
     }
@@ -55,7 +55,8 @@ impl Turn {
             placed.rect.height
         };
         let far = match (self.reach, page) {
-            (Reach::End, _) => self.range(placed),
+            // Not less than the range where an `f32` only comes near it; the box stops at its end.
+            (Reach::End, _) => (self.range(placed) as f32).next_up(),
             (_, Some(page)) => page,
             (Reach::Line, None) => LINE,
             (Reach::Page, None) => (length - KEPT_OF_PAGE).max(length / 2.0),

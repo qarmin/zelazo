@@ -11,7 +11,7 @@ use zelazo_text_core::{Editor, Position as TextPosition};
 use crate::{
     editor_input::{EditorInput, handles_key},
     fill::Height,
-    rows::RowBlock,
+    rows::{RowBlock, content_height, scrolled_height},
     style::boxed,
 };
 
@@ -392,11 +392,12 @@ impl<'a> CodeEditor<'a> {
             .iter()
             .map(|(line, text)| self.line(&block, &rows, (*line, text), offsets.get(line), &mut popup))
             .collect();
+        let height = row_count as f64 * f64::from(row_height);
         let content = Element::new(format!("{}-content", self.key), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: content_width,
-                    height: Dimension::Px(row_count as f32 * row_height),
+                    height: Dimension::Px(content_height(height)),
                 },
                 min_size: Size {
                     width: Dimension::Percent(100.0),
@@ -416,7 +417,10 @@ impl<'a> CodeEditor<'a> {
             padding: Edges::all(BORDER),
             overflow_x: if self.wrap { Overflow::Clip } else { Overflow::Scroll },
             overflow_y: Overflow::Scroll,
-            ..self.height.layout(row_height)
+            ..self
+                .height
+                .layout(row_height)
+                .with_scrolled_height(scrolled_height(height, BORDER))
         };
         let on_input = Arc::new(on_input);
         let (on_key, on_text, on_down, on_drag, on_drop) = (

@@ -11,7 +11,11 @@ use zelazo_ir::{
 
 use super::{OVERSCAN, Table, body_key};
 use crate::{
-    cell_selection::CellSpan, rows::RowBlock, selection_band::band_among_rows, style::colored, table_input::TableInput,
+    cell_selection::CellSpan,
+    rows::{RowBlock, content_height, scrolled_height},
+    selection_band::band_among_rows,
+    style::colored,
+    table_input::TableInput,
 };
 
 /// Where a request scrolls the rows to; sideways only for a cell that is to show.
@@ -74,12 +78,13 @@ impl Table<'_> {
             let key = format!("{}-band", self.key);
             band_among_rows(key, band, &block, (0.0, scroll_y), view, self.count as f64 * row)
         }));
+        let total = self.count as f64 * row;
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Px(self.total_width()),
                     // With no rows the titles still scroll sideways.
-                    height: Dimension::Px((self.count as f32 * self.rows.row).max(1.0)),
+                    height: Dimension::Px(content_height(total).max(1.0)),
                 },
                 min_size: Size {
                     width: Dimension::Percent(100.0),
@@ -96,7 +101,7 @@ impl Table<'_> {
                 basis: Dimension::Px(0.0),
                 overflow_x: Overflow::Scroll,
                 overflow_y: Overflow::Scroll,
-                ..LayoutStyle::default()
+                ..LayoutStyle::default().with_scrolled_height(scrolled_height(total, 0.0))
             })
             .child(content);
         match wanted {

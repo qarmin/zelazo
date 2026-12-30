@@ -16,7 +16,7 @@ use crate::{
     list_many::{Carries, Hears, ItemPlaces, ListInput, ListState, Many},
     list_marks::{GAP_LINE, Marks, gap_line},
     row_heights::RowHeights,
-    rows::RowBlock,
+    rows::{RowBlock, content_height, scrolled_height},
     selection_band::band_among_rows,
     style::{boxed, token},
 };
@@ -446,15 +446,12 @@ impl VirtualList {
             let at = self.row_top(gap).min(self.total() - f64::from(GAP_LINE)).max(0.0);
             gap_line(format!("{}-gap", self.key), block.place(at))
         }));
-        let total = self
-            .heights
-            .as_ref()
-            .map_or(self.count as f32 * self.row_height, |heights| heights.total() as f32);
+        let total = self.total();
         let content = Element::new(NodeKey::formatted(format_args!("{}-content", self.key)), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
-                    height: Dimension::Px(total),
+                    height: Dimension::Px(content_height(total)),
                 },
                 min_size: Size {
                     width: self.row_width.map_or(Dimension::Auto, Dimension::Px),
@@ -473,7 +470,10 @@ impl VirtualList {
                 Overflow::Clip
             },
             overflow_y: Overflow::Scroll,
-            ..self.height.layout(self.row_height)
+            ..self
+                .height
+                .layout(self.row_height)
+                .with_scrolled_height(scrolled_height(total, BORDER_WIDTH))
         };
         let list = Element::new(self.key.as_str(), Role::List)
             .named(self.name.as_str())

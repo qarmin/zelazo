@@ -64,7 +64,7 @@ impl HarnessCore {
         let layout = self.hit_layout()?;
         let scrolls_across = layout.hit_chain(pan.from).iter().any(|placed| {
             let range = placed.scroll_range();
-            along(axis, range.height, range.width) > 0.0
+            along(axis, range.height as f32, range.width as f32) > 0.0
         });
         scrolls_across.then(|| along(axis, dy, dx).abs() > along(axis, dx, dy).abs())
     }

@@ -65,8 +65,8 @@ fn viewports(layout: &Layout, measured: &[NodeKey], reads: LaidReads) -> LaidSiz
     let contents = if reads.contents {
         let contents = layout.scrolling().map(|placed| {
             let content = Size {
-                width: placed.rect.width + placed.max_scroll.width,
-                height: placed.rect.height + placed.max_scroll.height,
+                width: placed.rect.width + placed.max_scroll.width as f32,
+                height: placed.rect.height + placed.max_scroll.height as f32,
             };
             (placed.key.clone(), content)
         });

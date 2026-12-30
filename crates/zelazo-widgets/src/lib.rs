@@ -175,7 +175,7 @@ pub use reorder::{Moved, ReorderInput, ReorderRow, ReorderState, reorder_list, r
 pub use resizable::{RESIZE_GRIP, Resizable, resizable};
 pub use rich_text::{Span, rich_text, selectable_text};
 pub use row_heights::RowHeights;
-pub use rows::RowBlock;
+pub use rows::{RowBlock, content_height, scrolled_height};
 pub use segmented::{Segmented, segmented};
 pub use select_steps::{pressed_step, reached_step, select_key};
 pub use selection_band::{Band, scrolled_band, selection_band};

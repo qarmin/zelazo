@@ -49,7 +49,7 @@ fn short_debug(msg: &impl std::fmt::Debug) -> String {
         fn write_str(&mut self, text: &str) -> std::fmt::Result {
             let room = SHOWN_MESSAGE_CHARS.saturating_sub(self.0.chars().count());
             self.0.extend(text.chars().take(room));
-            if text.chars().count() > room {
+            if text.chars().nth(room).is_some() {
                 Err(std::fmt::Error)
             } else {
                 Ok(())

@@ -172,7 +172,7 @@ impl<'a> Survey<'a> {
             .filter(|_| axis == Axis::Horizontal)?;
         self.layout
             .get(scroller)
-            .filter(|scroller| scroller.scroll_range().width > SLACK)
+            .filter(|scroller| scroller.scroll_range().width > f64::from(SLACK))
     }
 
     /// What of `rect`, drawn by the node at `index`, nobody can bring into sight.

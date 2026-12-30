@@ -125,13 +125,13 @@ pub(crate) fn text_op(
 
 /// The box of a visible line grown by how far the line reaches past it, on the sides its alignment leaves it to, so
 /// the line stands where it would in the box and is drawn whole.
-fn grown_by(inner: Rect, reach: Size<f32>, placement: TextPlacement) -> Rect {
+fn grown_by(inner: Rect, reach: Size<f64>, placement: TextPlacement) -> Rect {
     let before = |align: TextAlign, past: f32| match align {
         TextAlign::Start => 0.0,
         TextAlign::Center => (past / 2.0).round(),
         TextAlign::End => past,
     };
-    let (across, down) = (reach.width.max(0.0), reach.height.max(0.0));
+    let (across, down) = (reach.width.max(0.0) as f32, reach.height.max(0.0) as f32);
     Rect::new(
         inner.x - before(placement.align, across),
         inner.y - before(placement.vertical, down),

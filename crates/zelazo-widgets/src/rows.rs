@@ -3,6 +3,26 @@ use zelazo_ir::{Dimension, Edges, LayoutStyle, NodeKey, Position, Role, Size};
 
 use crate::row_heights::RowHeights;
 
+/// Up to here an `f32` holds every whole number.
+const EXACT_UP_TO: f64 = 16_777_216.0;
+
+/// The height of the node that holds all rows of a list, `exact` high together: not less than they take.
+pub fn content_height(exact: f64) -> f32 {
+    let height = exact as f32;
+    if exact > EXACT_UP_TO && f64::from(height) < exact {
+        height.next_up()
+    } else {
+        height
+    }
+}
+
+/// `LayoutStyle::scrolled_height` of the box that scrolls that node, with a padding of `padding` round it: only where
+/// the node's own height does not tell the pixel.
+pub fn scrolled_height(exact: f64, padding: f32) -> Option<f64> {
+    let height = exact + 2.0 * f64::from(padding);
+    (height > EXACT_UP_TO).then_some(height)
+}
+
 /// The height of a block of rows grows in steps of this many rows.
 const ROWS_OF_ROOM: usize = 8;
 
