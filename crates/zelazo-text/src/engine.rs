@@ -193,8 +193,8 @@ impl TextEngine {
         shaped
     }
 
-    /// `text` as a text node paints it in a box `width` by `height`: wrapped at `wrap` (the width when `None`), or on
-    /// one line that is cut by whoever paints it or ends in an ellipsis, each line aligned across the box and all of
+    /// `text` as a text node paints it in a box `width` by `height`: wrapped at `wrap` (the width when `None`), in
+    /// the lines it has, or on one line that is cut by whoever paints it or ends in an ellipsis, each line aligned across the box and all of
     /// them down it. The default placement is `shape(text, typography, Some(width))` itself.
     pub fn shape_placed(
         &mut self,
@@ -229,13 +229,12 @@ impl TextEngine {
         {
             return found;
         }
-        let one_line = !placement.overflow.wraps();
         let shown = match &cut {
             Some(shown) => shown,
-            None if one_line => first_line(text),
+            None if placement.overflow.is_one_line() => first_line(text),
             None => text,
         };
-        let room = (!one_line).then_some(room);
+        let room = placement.overflow.wraps().then_some(room);
         let typography = &*hidden::of_shown(text, shown, typography);
         let mut shaped = if let (TextOverflow::BreakWords, Some(room)) = (placement.overflow, room) {
             let direction = placement.direction.unwrap_or_default();
@@ -280,7 +279,7 @@ impl TextEngine {
         moved
     }
 
-    /// The size of the box a text node painted in an area of `direction` asks for: one line unless the text wraps.
+    /// The size of the box a text node painted in an area of `direction` asks for.
     pub fn measure(
         &mut self,
         text: &str,
@@ -301,7 +300,8 @@ impl TextEngine {
                 let shown = self.elide_lines(text, typography, width_limit, lines, direction);
                 self.shape_on(&shown, &hidden::of_shown(text, &shown, painted), width_limit, base)
             }
-            TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle | TextOverflow::Visible => {
+            TextOverflow::Visible => self.shape_on(text, painted, None, base),
+            TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle => {
                 self.shape_on(first_line(text), painted, None, base)
             }
         };

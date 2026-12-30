@@ -55,8 +55,9 @@ pub enum TextOverflow {
     Clip,
     /// One line that ends in an ellipsis where it would leave the box.
     Ellipsis,
-    /// One line drawn whole however small its box: past its edges, above and below a box shorter than the line, as
-    /// Qt and egui paint a label; the box keeps its size and is not reported for it.
+    /// The lines the text has, none broken and all drawn whole however small their box: past its edges, above and
+    /// below a box shorter than they are, as Qt and egui paint a label; the box keeps its size and is not reported
+    /// for it. In a container that scrolls sideways it is a block of code (CSS `white-space: pre`).
     Visible,
     /// It breaks into lines, at most this many; the last one ends in an ellipsis when the text goes on (egui's
     /// `max_rows`, CSS `line-clamp`).
@@ -86,6 +87,11 @@ impl TextOverflow {
     /// Whether the text breaks into lines.
     pub const fn wraps(self) -> bool {
         matches!(self, Self::Wrap | Self::BreakWords | Self::EllipsisAfter(_))
+    }
+
+    /// Whether only the first line of the text is shown.
+    pub const fn is_one_line(self) -> bool {
+        matches!(self, Self::Clip | Self::Ellipsis | Self::EllipsisMiddle)
     }
 
     /// The most lines shown; 0 for no limit.

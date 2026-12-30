@@ -151,7 +151,7 @@ pub(super) fn lints(
             word: word.to_owned(),
             room,
         }));
-        if !placement.overflow.wraps() {
+        if placement.overflow.is_one_line() {
             tell(lines_left_out(command, content));
         }
         let seen = command

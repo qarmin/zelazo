@@ -1,9 +1,11 @@
 //! `TextOverflow::Visible`: one line drawn whole past a box too small for it, above and below a box shorter than the
 //! line and past its right edge, with no `W-LAYOUT-003` for it; other overflows keep the line to the box, also one
-//! elided in its middle.
+//! elided in its middle. Several lines stay as the text has them, a block of code in a box that scrolls sideways.
 
 use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::{Code, Dimension, LayoutStyle, Position, Size, Style, TextAlign, TextOverflow};
+use zelazo_ir::{
+    Align, Code, Dimension, FlexDirection, LayoutStyle, Overflow, Position, Size, Style, TextAlign, TextOverflow,
+};
 use zelazo_raster_cpu::Frame;
 use zelazo_test::Harness;
 
@@ -165,4 +167,59 @@ fn a_text_clamped_to_two_lines_is_two_lines_tall_and_draws_nothing_below_them() 
     assert!(inked(frame, 0..120, 0..40));
     assert!(!inked(frame, 0..200, 41..200), "nothing past the second line");
     h.assert_clean();
+}
+
+struct Block;
+
+impl App for Block {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let block = LayoutStyle {
+            direction: FlexDirection::Column,
+            size: Size {
+                width: Dimension::Px(120.0),
+                height: Dimension::Auto,
+            },
+            overflow_x: Overflow::Scroll,
+            ..LayoutStyle::default()
+        };
+        let unwrapped = Style::default().text_overflow(TextOverflow::Visible);
+        Element::container("root").child(
+            Element::container("column")
+                .layout(LayoutStyle {
+                    direction: FlexDirection::Column,
+                    align_items: Align::Start,
+                    ..LayoutStyle::default()
+                })
+                .child(
+                    Element::container("block").layout(block).child(
+                        Element::text("code", "short\na line much wider than its block is\nend").style(unwrapped),
+                    ),
+                )
+                .child(Element::text("one", "short")),
+        )
+    }
+}
+
+#[test]
+fn a_block_of_code_keeps_its_lines_and_scrolls_to_the_end_of_the_longest() {
+    let mut h = Harness::new(Block).size(300, 200);
+    h.assert_clean();
+    assert_eq!(h.design_lints(&zelazo_test::DesignRules::desktop()).unwrap(), []);
+    let (code, one) = (h.rect("code").unwrap(), h.rect("one").unwrap());
+    assert!((code.height - 3.0 * one.height).abs() <= 2.0, "{code:?} {one:?}");
+    let frame = h.frame().unwrap();
+    let third = (code.y + 2.0 * one.height) as u32;
+    assert!(
+        inked(frame, 0..30, third..third + one.height as u32),
+        "the third line is drawn"
+    );
+    h.scroll("block", 1000.0, 0.0).unwrap();
+    let moved = h.rect("code").unwrap();
+    assert!(moved.x < code.x - 50.0, "{moved:?}");
 }

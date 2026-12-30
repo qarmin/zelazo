@@ -154,7 +154,7 @@ fn moved_after_flow(source: &Node) -> bool {
     false
 }
 
-/// A text node whose line is meant to be drawn past its box (`TextOverflow::Visible`), as a popup stands out.
+/// A text node whose lines are meant to be drawn past its box (`TextOverflow::Visible`), as a popup stands out.
 pub(crate) fn shows_its_overflow(source: &Node) -> bool {
     matches!(source.kind, Primitive::Text(_))
         && source
