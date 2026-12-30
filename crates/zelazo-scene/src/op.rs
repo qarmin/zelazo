@@ -62,9 +62,9 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "TextPlacement::is_default")]
         placement: TextPlacement,
         color: Color,
-        /// Parts of `text` in other colors than `color`.
+        /// Parts of `text` in other colors than `color`, with lines or boxes of their own.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        spans: Vec<SpanColor>,
+        spans: Vec<SpanPaint>,
         #[serde(default, skip_serializing_if = "TextRaster::is_default")]
         raster: TextRaster,
         /// Lines under or through every line of `text`, in `color`.
@@ -164,22 +164,44 @@ pub struct Turning {
     pub spin: Spin,
 }
 
-/// The bytes `start..end` of a text command's text in `color`; a later span wins where two overlap.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// What the bytes `start..end` of a text command's text are painted with; for each a later span wins where two overlap.
+/// Their faces and sizes are in the typography of the command.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SpanColor {
+pub struct SpanPaint {
     pub start: u32,
     pub end: u32,
-    pub color: Color,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
+    /// The color of the box behind it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Color>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub underline: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub line_through: bool,
+}
+
+impl SpanPaint {
+    /// Whether something but its glyphs is drawn for it: a line or a box.
+    pub fn is_marked(&self) -> bool {
+        self.fill.is_some() || self.underline || self.line_through
+    }
+
+    /// Its colors, to fade them with the text.
+    pub(crate) fn colors(&mut self) -> impl Iterator<Item = &mut Color> {
+        self.color.iter_mut().chain(&mut self.fill)
+    }
 }
 
 /// The color of a glyph whose cluster starts at byte `at` of a text in `color` with `spans`.
-pub fn glyph_color(color: Color, spans: &[SpanColor], at: u32) -> Color {
+pub fn glyph_color(color: Color, spans: &[SpanPaint], at: u32) -> Color {
     spans
         .iter()
         .rev()
-        .find(|span| span.start <= at && at < span.end)
-        .map_or(color, |span| span.color)
+        .filter(|span| span.start <= at && at < span.end)
+        .find_map(|span| span.color)
+        .unwrap_or(color)
 }
 
 /// The box that holds every point of a line `width` wide, plus a pixel for antialiasing.
@@ -332,7 +354,14 @@ impl Op {
                     .tag(raster.coverage.tag())
                     .color(*color);
                 for span in spans {
-                    hasher.number(span.start).number(span.end).color(span.color);
+                    hasher.number(span.start).number(span.end);
+                    hasher.tag(u8::from(span.underline) | u8::from(span.line_through) << 1);
+                    for color in [span.color, span.fill] {
+                        hasher.tag(u8::from(color.is_some()));
+                        if let Some(color) = color {
+                            hasher.color(color);
+                        }
+                    }
                 }
                 // Only a decorated text, or one on whole pixels, adds a byte, so the hashes of others stay what they were.
                 if !decoration.is_none() {

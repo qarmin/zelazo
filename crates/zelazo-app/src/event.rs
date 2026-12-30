@@ -438,7 +438,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
                 | Role::Slider
         ),
         EventKind::Visible => matches!(role, Role::List | Role::Table),
-        EventKind::TextMenu => matches!(role, Role::TextInput | Role::TextArea),
+        EventKind::TextMenu => role.holds_caret(),
         _ => true,
     }
 }

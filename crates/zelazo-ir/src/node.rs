@@ -365,9 +365,10 @@ impl Node {
         self
     }
 
-    /// Whether a press or a hover over this node is its own: it listens, or hands a click on it to another node.
+    /// Whether a press or a hover over this node is its own: it listens, or hands a click on it to another node, or its
+    /// letters are selected.
     pub const fn hears_pointer(&self) -> bool {
-        self.listens.interactive() || self.forward_focus().is_some()
+        self.listens.interactive() || self.forward_focus().is_some() || matches!(self.role, Role::SelectableText)
     }
 
     /// The node a click here focuses instead; see [`Ties::forward_focus`].

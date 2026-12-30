@@ -1,7 +1,9 @@
 //! Which bytes of a text the glyphs of its shortened form stand for, so that a color or a line under a part of the text
 //! falls on that part also behind an ellipsis.
 
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
+
+use zelazo_theme::Typography;
 
 use super::ELLIPSIS;
 use crate::shaped::ShapedText;
@@ -42,6 +44,25 @@ fn sources(text: &str, shown: &str) -> (Vec<u32>, Range<u32>) {
         *end = place(text.len());
     }
     (sources, hidden.unwrap_or(place(next)..place(text.len())))
+}
+
+/// The typography of `shown`, which `text` was cut to: its parts stand where the bytes they are of do, and the ellipsis
+/// is set as the text itself.
+pub(super) fn of_shown<'a>(text: &str, shown: &str, typography: &'a Typography) -> Cow<'a, Typography> {
+    if typography.parts.is_empty() || text == shown {
+        return Cow::Borrowed(typography);
+    }
+    let (mut sources, hidden) = sources(text, shown);
+    let mut source = 0;
+    for (at, place) in sources.iter_mut().enumerate() {
+        if shown.is_char_boundary(at) {
+            let ellipsis = *place == hidden.start && shown.get(at..).is_some_and(|rest| rest.starts_with(ELLIPSIS));
+            source = if ellipsis { u32::MAX } else { *place };
+        }
+        *place = source;
+    }
+    let source = |at: usize| sources.get(at).copied().unwrap_or(u32::MAX);
+    Cow::Owned(typography.moved_parts(shown.len(), source))
 }
 
 impl ShapedText {

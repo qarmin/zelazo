@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use zelazo_theme::Typography;
 
-use super::{TextEngine, lines_with, paragraphs::joined, splits};
+use super::{TextEngine, lines_with, paragraphs::joined, splits_in};
 use crate::{base::Base, shaped::ShapedText, style::StyleKey};
 
 /// What becomes of a word wider than the width its text is broken at.
@@ -39,7 +39,7 @@ impl TextEngine {
         if let Some(found) = self.breaking.get(&key, text) {
             return found;
         }
-        let shaped = if splits(text) {
+        let shaped = if splits_in(text, typography) {
             let base = base.of_paragraphs(text);
             Arc::new(joined(self, text, |engine, paragraph| {
                 engine.shape_breaking(paragraph, typography, width, base)

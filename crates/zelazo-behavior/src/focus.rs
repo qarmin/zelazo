@@ -16,6 +16,7 @@ fn takes_focus_by_role(role: Role) -> bool {
             | Role::Switch
             | Role::TextInput
             | Role::TextArea
+            | Role::SelectableText
             | Role::Slider
             | Role::SpinButton
             | Role::ComboBox

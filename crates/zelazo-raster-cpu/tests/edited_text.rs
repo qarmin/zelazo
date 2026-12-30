@@ -3,7 +3,7 @@
 use zelazo_ir::{NodeKey, TextAlign, TextDecoration, TextOverflow, TextPlacement};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::{CpuRenderer, ShapedInk, compare};
-use zelazo_scene::{Command, Damage, Differ, DisplayList, NoAssets, Op, Part, SpanColor, TextInk};
+use zelazo_scene::{Command, Damage, Differ, DisplayList, NoAssets, Op, Part, SpanPaint, TextInk};
 use zelazo_text::SharedText;
 use zelazo_theme::{Color, TextRaster, Theme};
 
@@ -34,10 +34,11 @@ fn page(ink: &dyn TextInk, text: &str, change: impl FnOnce(&mut Op)) -> DisplayL
 fn red(start: u32, end: u32) -> impl FnOnce(&mut Op) {
     move |op| {
         if let Op::Text { spans, .. } = op {
-            spans.push(SpanColor {
+            spans.push(SpanPaint {
                 start,
                 end,
-                color: Color::rgb(255, 0, 0),
+                color: Some(Color::rgb(255, 0, 0)),
+                ..SpanPaint::default()
             });
         }
     }

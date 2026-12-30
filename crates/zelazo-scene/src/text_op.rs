@@ -12,7 +12,7 @@ use zelazo_theme::{Color, Theme, Typography};
 use crate::{
     builder::{default_token, text_of},
     ink::TextInk,
-    op::{Op, SpanColor},
+    op::{Op, SpanPaint},
 };
 
 /// The theme and what a node that names no color or typography of its own gets from it, looked up once per scene.
@@ -59,7 +59,7 @@ pub(crate) fn text_op(
     let color = style
         .foreground
         .or_else(|| default_token(defaults.foreground(), placed, found))?;
-    let typography = style
+    let mut typography = style
         .typography
         .clone()
         .or_else(|| default_token(defaults.typography(), placed, found))?;
@@ -80,21 +80,27 @@ pub(crate) fn text_op(
     } else {
         (inner, (exact.to_bits() != inner.width.to_bits()).then_some(exact))
     };
-    let spans = source
-        .style
-        .effects
-        .text_spans
-        .iter()
-        .filter(|span| span.start < span.end)
-        .filter_map(|span| {
-            let color = default_token(theme.color(&span.color), placed, found)?;
-            Some(SpanColor {
-                start: span.start,
-                end: span.end,
-                color,
-            })
-        })
-        .collect();
+    let mut spans = Vec::new();
+    for span in &source.style.effects.text_spans {
+        if span.start >= span.end {
+            continue;
+        }
+        let mut color = |token: &Option<Token>| default_token(theme.color(token.as_ref()?), placed, found);
+        let paint = SpanPaint {
+            start: span.start,
+            end: span.end,
+            color: color(&span.color),
+            fill: color(&span.fill),
+            underline: span.underline,
+            line_through: span.line_through,
+        };
+        if paint.color.is_some() || paint.is_marked() {
+            spans.push(paint);
+        }
+    }
+    theme.set_parts(&mut typography, &source.style.effects.text_spans, |unknown| {
+        default_token::<Typography>(Err(unknown), placed, found);
+    });
     let mut op = Op::Text {
         rect: inner,
         wrap,

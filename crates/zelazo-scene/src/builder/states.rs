@@ -74,7 +74,7 @@ pub(super) fn with_interaction<'s>(
     // editor does not change at all: lighting a whole page of text for a pointer that merely crosses it is noise.
     let (pointer_lights, border_only) = match source.role {
         _ if source.style.effects.lit_whole => (true, false),
-        Role::TextArea => (false, false),
+        Role::TextArea | Role::SelectableText => (false, false),
         Role::TextInput | Role::ComboBox | Role::SpinButton => (true, true),
         _ if target.is_some() || (shown.is_some() && source.forward_focus().is_some()) => (true, true),
         _ => (true, false),

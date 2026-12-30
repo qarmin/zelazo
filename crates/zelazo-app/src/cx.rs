@@ -72,6 +72,18 @@ pub trait TextMetrics: Send + Sync {
         None
     }
 
+    /// Where `parts` (byte ranges) of `text` stand in a text node `width` wide that breaks words: for each piece of a line
+    /// a part covers, which part it is and its left, top, right and bottom edge. `None` from metrics that do not know.
+    fn part_boxes(
+        &self,
+        _text: &str,
+        _typography: &Typography,
+        _parts: &[Range<u32>],
+        _placed: (f32, TextAlign, WritingDirection),
+    ) -> Option<Vec<(usize, [f32; 4])>> {
+        None
+    }
+
     /// How large a tree is in `room` with the type of `theme` (see `ViewCx::measure`). `None` from metrics that
     /// cannot lay out.
     fn tree_size(&self, _root: &Node, _theme: &Arc<Theme>, _room: Room) -> Option<Size<f32>> {

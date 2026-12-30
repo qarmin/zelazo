@@ -11,8 +11,8 @@ use rustc_hash::{FxHashMap, FxHasher};
 use vello_cpu::{Pixmap, peniko::Fill};
 use zelazo_ir::{TextDecoration, TextPlacement};
 use zelazo_layout::Rect;
-use zelazo_scene::{Radii, SpanColor, glyph_color};
-use zelazo_text::{ShapedText, decoration_bars, glyph_origin};
+use zelazo_scene::{SpanPaint, glyph_color};
+use zelazo_text::{ShapedText, glyph_origin};
 use zelazo_theme::{Color as ThemeColor, TextCoverage, TextRaster, Typography};
 
 use crate::{
@@ -21,6 +21,7 @@ use crate::{
     paths::srgb,
     pixel::{new_pixmap, premultiply_channel},
     renderer::{CpuRenderer, Pass, Surface},
+    text_bars::text_bars,
     text_runs::{Placed, too_big},
 };
 
@@ -126,7 +127,7 @@ impl CpuRenderer {
         surface: &mut Surface<'_>,
         (rect, shaped): (Rect, &ShapedText),
         raster: TextRaster,
-        (color, spans): (ThemeColor, &[SpanColor]),
+        (color, spans): (ThemeColor, &[SpanPaint]),
         pass: &mut Pass<'_>,
     ) -> bool {
         let (ink_width, ink_height) = self.text.with(|engine| engine.ink_size(shaped));
@@ -159,7 +160,7 @@ impl CpuRenderer {
         shaped: &ShapedText,
         (rect, whole): (Rect, (f32, f32)),
         raster: TextRaster,
-        (color, spans): (ThemeColor, &[SpanColor]),
+        (color, spans): (ThemeColor, &[SpanPaint]),
         pass: &mut Pass<'_>,
     ) -> Option<Vec<Placed>> {
         let mut placed = Vec::new();
@@ -200,21 +201,16 @@ impl CpuRenderer {
         surface: &mut Surface<'_>,
         (rect, wrap, placement, decoration): (Rect, Option<f32>, TextPlacement, TextDecoration),
         (text, typography, raster): (&str, &Typography, TextRaster),
-        (color, spans): (ThemeColor, &[SpanColor]),
+        (color, spans): (ThemeColor, &[SpanPaint]),
         pass: &mut Pass<'_>,
     ) {
         let shaped = self
             .text
             .with(|engine| engine.shape_placed(text, typography, (rect.width, rect.height, wrap), placement));
-        let bars = decoration_bars(&shaped, (rect.x, rect.y), decoration);
+        let bars = text_bars(&shaped, (rect.x, rect.y), decoration, (color, spans));
         let decorate = |surface: &mut Surface<'_>, under: bool| {
-            for bar in bars.iter().filter(|bar| bar.line.under_glyphs() == under) {
-                fill(
-                    surface,
-                    Rect::new(bar.x, bar.y, bar.width, bar.height),
-                    Radii::ZERO,
-                    color,
-                );
+            for bar in bars.iter().filter(|bar| bar.under == under) {
+                fill(surface, bar.rect, bar.radii, bar.color);
             }
         };
         decorate(surface, true);
@@ -285,18 +281,14 @@ fn run_key(
     shaped: &ShapedText,
     fraction: (f32, f32),
     raster: TextRaster,
-    (color, spans): (ThemeColor, &[SpanColor]),
+    (color, spans): (ThemeColor, &[SpanPaint]),
 ) -> u64 {
     let mut hasher = FxHasher::default();
     (fraction.0.to_bits(), fraction.1.to_bits(), raster).hash(&mut hasher);
     [color.r, color.g, color.b, color.a].hash(&mut hasher);
-    for span in spans {
-        (
-            span.start,
-            span.end,
-            [span.color.r, span.color.g, span.color.b, span.color.a],
-        )
-            .hash(&mut hasher);
+    for span in spans.iter().filter(|span| span.color.is_some()) {
+        let channels = span.color.map(|color| [color.r, color.g, color.b, color.a]);
+        (span.start, span.end, channels).hash(&mut hasher);
     }
     for run in &shaped.runs {
         (run.face.id, run.face.index, run.font_size.to_bits(), run.glyphs.len()).hash(&mut hasher);

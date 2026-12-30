@@ -31,7 +31,7 @@ pub struct Effects {
     /// How far below where its box sets it a text node draws its text (above for a negative value), the box staying
     /// where layout put it: a baseline that has to match another toolkit's to the pixel.
     pub text_shift: Option<Px>,
-    /// Parts of a text node's text in other colors than its foreground.
+    /// Parts of a text node's text with a look of their own.
     pub text_spans: Vec<TextSpan>,
     pub text_decoration: TextDecoration,
     /// How a video node puts a frame of another shape into its box; stretched over it without it.

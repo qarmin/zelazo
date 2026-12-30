@@ -1,11 +1,7 @@
-use std::{
-    borrow::Cow,
-    sync::{Arc, LazyLock},
-};
+use std::sync::{Arc, LazyLock};
 
 use parley::{
-    Alignment, AlignmentOptions, BaseDirection, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext,
-    LineHeight, OverflowWrap, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontWeight, Layout, LayoutContext,
     fontique::{Blob, Collection, CollectionOptions, FontInfoOverride, SourceCache},
 };
 use zelazo_ir::{TextAlign, TextOverflow, TextPlacement, WritingDirection};
@@ -15,7 +11,7 @@ use crate::{
     base::Base,
     cache::TextCache,
     carets::{CaretPlace, painted, share},
-    fonts::{EMBEDDED, family_css, map_generic_families},
+    fonts::{EMBEDDED, map_generic_families},
     ink::GlyphBoxes,
     pixel::{Spacing, break_lines, collect_pixel, content_widths},
     quick::Quick,
@@ -240,6 +236,7 @@ impl TextEngine {
             None => text,
         };
         let room = (!one_line).then_some(room);
+        let typography = &*hidden::of_shown(text, shown, typography);
         let mut shaped = if let (TextOverflow::BreakWords, Some(room)) = (placement.overflow, room) {
             let direction = placement.direction.unwrap_or_default();
             self.shape_breaking(shown, &painted(typography, direction), room, Base::in_area(direction))
@@ -302,7 +299,7 @@ impl TextEngine {
             },
             TextOverflow::EllipsisAfter(lines) => {
                 let shown = self.elide_lines(text, typography, width_limit, lines, direction);
-                self.shape_on(&shown, painted, width_limit, base)
+                self.shape_on(&shown, &hidden::of_shown(text, &shown, painted), width_limit, base)
             }
             TextOverflow::Clip | TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle | TextOverflow::Visible => {
                 self.shape_on(first_line(text), painted, None, base)
@@ -399,51 +396,19 @@ impl TextEngine {
         };
         self.last.insert(built)
     }
-
-    pub(crate) fn build(&mut self, text: &str, typography: &Typography) -> Layout<()> {
-        self.build_directed(text, typography, BaseDirection::Auto, Words::Whole)
-    }
-
-    pub(crate) fn build_directed(
-        &mut self,
-        text: &str,
-        typography: &Typography,
-        base: BaseDirection,
-        words: Words,
-    ) -> Layout<()> {
-        // No font has a glyph for a tab: it is set as a space, which keeps every byte offset where it was.
-        let spaced = text.contains('\t').then(|| text.replace('\t', " "));
-        let text = spaced.as_deref().unwrap_or(text);
-        let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, true);
-        builder.set_base_direction(base);
-        builder.push_default(StyleProperty::FontFamily(FontFamily::Source(Cow::Owned(family_css(
-            &typography.family,
-            &self.added,
-        )))));
-        builder.push_default(StyleProperty::FontSize(typography.size));
-        builder.push_default(StyleProperty::FontWeight(FontWeight::new(f32::from(typography.weight))));
-        builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(typography.line_height)));
-        builder.push_default(StyleProperty::LetterSpacing(typography.letter_spacing));
-        // `pixel::break_lines` breaks the words of the other texts itself, out of pieces parley must not break.
-        if words == Words::Broken && Spacing::of(typography).is_none() {
-            builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
-        }
-        if typography.italic {
-            builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
-        }
-        builder.build(text)
-    }
 }
 
 #[path = "engine_fonts.rs"]
 mod added_fonts;
+#[path = "engine_build.rs"]
+mod built;
 #[path = "engine_elide.rs"]
 mod elide;
 #[path = "hidden.rs"]
 mod hidden;
 #[path = "engine_paragraphs.rs"]
 mod paragraphs;
-pub(crate) use paragraphs::{paragraphs, splits};
+pub(crate) use paragraphs::{paragraphs, splits_in};
 #[path = "engine_quick.rs"]
 mod quick_path;
 #[path = "engine_rtl.rs"]

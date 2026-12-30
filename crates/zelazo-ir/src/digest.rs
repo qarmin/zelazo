@@ -333,7 +333,10 @@ impl Digest {
             self.tag(2);
             self.number(span.start);
             self.number(span.end);
-            self.token(Some(&span.color));
+            for token in [&span.color, &span.typography, &span.fill] {
+                self.token(token.as_ref());
+            }
+            self.tag(span.lines());
         }
     }
 

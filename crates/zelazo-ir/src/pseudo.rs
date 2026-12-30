@@ -1,6 +1,6 @@
 //! Texts as a longer language would have them, to see what a layout does with them before anybody translates it.
 
-use crate::{Node, Primitive, Role, TextContent};
+use crate::{Node, Primitive, TextContent};
 
 const OPENS: char = '[';
 const CLOSES: char = ']';
@@ -31,7 +31,7 @@ pub fn pseudo(text: &str) -> String {
 pub fn pseudo_tree(root: &mut Node) {
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
-        if matches!(node.role, Role::TextInput | Role::TextArea) {
+        if node.role.holds_caret() {
             continue;
         }
         let plain = node.style.effects.text_spans.is_empty();
@@ -82,6 +82,7 @@ fn accent(c: char) -> char {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Role;
 
     #[test]
     fn pseudo_texts_are_bracketed_accented_and_longer() {

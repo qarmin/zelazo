@@ -69,6 +69,16 @@ impl TextMetrics for EngineMetrics {
         )
     }
 
+    fn part_boxes(
+        &self,
+        text: &str,
+        typography: &Typography,
+        parts: &[Range<u32>],
+        placed: (f32, zelazo_ir::TextAlign, WritingDirection),
+    ) -> Option<Vec<(usize, [f32; 4])>> {
+        Some(self.0.with(|engine| engine.part_boxes(text, typography, parts, placed)))
+    }
+
     fn tree_size(&self, root: &Node, theme: &Arc<Theme>, room: Room) -> Option<Size<f32>> {
         content_size(root, room, &TextMeasure::new(self.0.clone(), Arc::clone(theme)))
     }

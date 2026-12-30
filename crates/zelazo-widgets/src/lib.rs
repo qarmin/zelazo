@@ -170,7 +170,7 @@ pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
 pub use range_slider::{RangeEnd, RangeInput, RangeSlider, RangeState, range_slider};
 pub use reorder::{Moved, ReorderInput, ReorderRow, ReorderState, reorder_list};
 pub use resizable::{RESIZE_GRIP, Resizable, resizable};
-pub use rich_text::{Span, rich_text};
+pub use rich_text::{Span, rich_text, selectable_text};
 pub use row_heights::RowHeights;
 pub use rows::RowBlock;
 pub use segmented::{Segmented, segmented};

@@ -68,6 +68,7 @@ fn typography(family: FontFamily, size: f32, weight: u16, italic: bool) -> Typog
         letter_spacing: 0.0,
         italic,
         advances: TextAdvances::Fractional,
+        parts: Vec::new(),
     }
 }
 

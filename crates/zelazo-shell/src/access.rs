@@ -39,6 +39,7 @@ fn role(role: Role) -> AccessRole {
         Role::Switch => AccessRole::Switch,
         Role::TextInput => AccessRole::TextInput,
         Role::TextArea => AccessRole::MultilineTextInput,
+        Role::SelectableText => AccessRole::Paragraph,
         Role::Slider => AccessRole::Slider,
         Role::SpinButton => AccessRole::SpinButton,
         Role::ComboBox => AccessRole::ComboBox,

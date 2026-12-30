@@ -28,7 +28,7 @@ pub enum KeyOutcome<Msg> {
 }
 
 pub(crate) fn is_text_field(node: &Node) -> bool {
-    matches!(node.role, Role::TextInput | Role::TextArea)
+    node.role.holds_caret()
 }
 
 /// The keys from `key` up to the root, nearest first; empty when `key` is not in the tree.
@@ -117,7 +117,7 @@ impl HarnessCore {
             Some(cursor) => TextField::with_cursor(value, cursor.caret, cursor.anchor),
             None => TextField::new(value),
         };
-        if role == Role::TextArea {
+        if matches!(role, Role::TextArea | Role::SelectableText) {
             field = field.multiline();
         }
         if let Some(max) = max_chars {
@@ -403,6 +403,11 @@ impl HarnessCore {
         let Some((focus, true)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
+        // Without a caret in sight the arrows belong to the page.
+        let moves = matches!(key, Key::Left | Key::Right | Key::Home | Key::End);
+        if moves && !modifiers.shift && self.focused_role() == Some(Role::SelectableText) {
+            return Ok(KeyOutcome::Ignored);
+        }
         self.column = None;
         let (extend, word) = (modifiers.shift, modifiers.ctrl);
         match key {

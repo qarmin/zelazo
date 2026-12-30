@@ -1,8 +1,9 @@
 use bytemuck::{Pod, Zeroable};
 use zelazo_ir::{MediaFit, Sampling};
 use zelazo_layout::Rect;
+use zelazo_raster_cpu::text_bars;
 use zelazo_scene::{Command, Op, glyph_color};
-use zelazo_text::{FontFace, SharedText, decoration_bars};
+use zelazo_text::{FontFace, SharedText};
 use zelazo_theme::Color;
 
 use crate::scene::{
@@ -326,18 +327,18 @@ pub(crate) fn build_one(
                 let clip = clip_array(Some(bounds));
                 let clip_radii = clip_corners(bounds, command);
                 let plain = premultiplied(*color);
-                let bars = decoration_bars(&shaped, (rect.x, rect.y), *decoration);
+                let bars = text_bars(&shaped, (rect.x, rect.y), *decoration, (*color, spans));
                 let decorate = |out: &mut Vec<Instance>, under: bool| {
-                    for bar in bars.iter().filter(|bar| bar.line.under_glyphs() == under) {
-                        let at = Rect::new(bar.x, bar.y, bar.width, bar.height);
+                    for bar in bars.iter().filter(|bar| bar.under == under) {
+                        let at = bar.rect;
                         if at.intersect(visible).is_some() {
                             out.push(Instance {
                                 bounds: rect_array(at),
                                 shape: rect_array(at),
                                 clip,
-                                color: plain,
+                                color: premultiplied(bar.color),
                                 params: [0.0, 0.0, KIND_FILL, 0.0],
-                                radii: [0.0; 4],
+                                radii: bar.radii.array(),
                                 clip_radii,
                             });
                         }

@@ -3,7 +3,7 @@ use zelazo_ir::{
     Size, Style, Token,
 };
 use zelazo_layout::{EstimateMeasure, Layout, Rect, layout_window};
-use zelazo_scene::{Op, Part, SpanColor, build_scene};
+use zelazo_scene::{Op, Part, SpanPaint, build_scene};
 use zelazo_theme::{Color, Theme};
 
 mod changes;
@@ -173,10 +173,11 @@ fn colored_parts_of_a_text_resolve_their_tokens_and_fade_with_the_text() {
     let accent = Theme::dark().color["accent"];
     assert_eq!(
         spans,
-        &[SpanColor {
+        &[SpanPaint {
             start: 1,
             end: 3,
-            color: accent
+            color: Some(accent),
+            ..SpanPaint::default()
         }],
         "an empty span is dropped, an unknown token reported"
     );
@@ -187,7 +188,7 @@ fn colored_parts_of_a_text_resolve_their_tokens_and_fade_with_the_text() {
     let Op::Text { spans, .. } = &faded.list.commands[0].op else {
         panic!("not text")
     };
-    assert_eq!(spans[0].color.a, 128);
+    assert_eq!(spans[0].color.map(|color| color.a), Some(128));
 }
 
 #[test]

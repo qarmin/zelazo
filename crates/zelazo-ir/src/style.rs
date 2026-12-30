@@ -286,7 +286,14 @@ impl Style {
     /// The bytes `range` of a text node's text in `color` instead of the foreground; see [`TextSpan`].
     #[must_use]
     pub fn text_color(mut self, range: std::ops::Range<usize>, color: impl Into<Token>) -> Self {
-        self.effects.text_spans.push(TextSpan::new(range, color));
+        self.effects.text_spans.push(TextSpan::new(range).color(color));
+        self
+    }
+
+    /// A part of a text node's text with a look of its own, over the ones added before; see [`TextSpan`].
+    #[must_use]
+    pub fn text_span(mut self, span: TextSpan) -> Self {
+        self.effects.text_spans.push(span);
         self
     }
 

@@ -180,6 +180,7 @@ mod scroll_request_gone;
 mod scroll_reversed;
 mod scrolled_motion;
 mod select_by_words;
+mod selectable_text;
 mod selected_text;
 mod selector_at;
 mod shortcuts;

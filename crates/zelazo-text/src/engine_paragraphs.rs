@@ -18,10 +18,16 @@ const PARAGRAPH_END: char = '\n';
 /// What Windows puts before the end of a paragraph; anywhere else it is a line break of its own.
 const BEFORE_END: char = '\r';
 
+/// Whether `text` is set one paragraph at a time: a text with parts of other faces is not, as the heights of its lines
+/// are not all the same.
+pub(crate) fn splits_in(text: &str, typography: &Typography) -> bool {
+    typography.parts.is_empty() && splits(text)
+}
+
 /// Whether every paragraph of `text` can be set alone, on the base of the whole, and come out as in it: one with other
 /// line breaks stays in one piece. Only digits in a paragraph of their own differ, below an Arabic one in a style with
 /// letter spacing: alone they get it.
-pub(crate) fn splits(text: &str) -> bool {
+fn splits(text: &str) -> bool {
     text.contains(PARAGRAPH_END) && (is_plain(text) || has_only_these_ends(text))
 }
 
@@ -168,7 +174,7 @@ impl TextEngine {
         max_width: Option<f32>,
         base: Base,
     ) -> Option<Arc<ShapedText>> {
-        if !splits(text) {
+        if !splits_in(text, typography) {
             return None;
         }
         let base = base.of_paragraphs(text);
@@ -183,7 +189,7 @@ impl TextEngine {
         typography: &Typography,
         base: Base,
     ) -> Option<ContentWidths> {
-        splits(text).then(|| {
+        splits_in(text, typography).then(|| {
             let base = base.of_paragraphs(text);
             let none = ContentWidths { min: 0.0, max: 0.0 };
             paragraphs(text).fold(none, |widest, (paragraph, _)| {
@@ -224,7 +230,7 @@ impl TextEngine {
         if let Some(found) = self.places.get(&style, text) {
             return found;
         }
-        let places: Arc<[CaretPlace]> = if splits(text) {
+        let places: Arc<[CaretPlace]> = if splits_in(text, typography) {
             let base = base.of_paragraphs(text);
             let mut places = Vec::with_capacity(text.len() + 1);
             let mut above = 0;

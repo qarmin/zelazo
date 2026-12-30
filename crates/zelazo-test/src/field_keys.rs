@@ -1,4 +1,5 @@
 use zelazo_app::{Key, Modifiers};
+use zelazo_ir::Role;
 
 use crate::HarnessCore;
 
@@ -23,7 +24,9 @@ impl HarnessCore {
             Key::Char(_) => edits && !modifiers.ctrl,
             Key::Backspace | Key::Delete => edits,
             Key::Insert => modifiers.ctrl || (modifiers.shift && edits),
-            Key::Left | Key::Right | Key::Home | Key::End => true,
+            Key::Left | Key::Right | Key::Home | Key::End => {
+                modifiers.shift || self.focused_role() != Some(Role::SelectableText)
+            }
             _ => self.area_step(key, modifiers).is_some(),
         }
     }

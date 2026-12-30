@@ -74,7 +74,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `GroupBox`, `Dialog` | `group_box`, `dialog(cx, key, title, body)`, `dialog_with_width`, `dialog_buttons` with `ButtonOrder` |
 | `ScrollView`, `Flickable` | A container with `LayoutStyle::overflow_y: Overflow::Scroll`; `.drag_scrolls(None)` makes the mouse and touch drag it with kinetic glide; `ViewCx::scroll(key)` reads the offset, `scroll_to(request, y)` sets it, `ViewCx::scroll_place(key, name)` keeps a place for each content |
 | `DatePicker`, `TimePicker` | `date_picker`, `time_picker`; also `color_picker`, `split_view`, `dock`, `drawer`, `menu_bar`, `snackbar`, `with_tooltip` |
-| `Text` | `label`, `heading`, `muted`, `caption`, `link`, `rich_text` or `Element::text` plus a `Style` with a typography token |
+| `Text` | `label`, `heading`, `muted`, `caption`, `link`, `rich_text`, `selectable_text` (`StyledText`) or `Element::text` plus a `Style` with a typography token |
 | `Image`, `@image-url`, `colorize` | `Element::image(key, source)` with `SharedAssets` for pictures that change at run time, SVG icons by `SvgSource::new(name, w, h)` (in the text color around them or `.colors()` for their own); `video` for streams |
 | `Path`, `Rectangle`, `Rectangle { drop-shadow-* }` | `Element::polyline` and `Polyline`, `line_chart`, `bar_chart`; a container with `Style` (`fill`, `border`, `radius`, `elevation`, gradients) |
 | `Palette`, `StyleMetrics` | Theme tokens: `cx.theme()`, `cx.space(Space::Md)`, `cx.controls()`, `cx.radius(..)` |
@@ -147,7 +147,6 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 |---|---|---|
 | `.slint` DSL, designer, live preview of the DSL | No DSL | `just dev` hot reload, `--screen ID --png`, a theme reloaded live |
 | Native menu bar, system palette as values | `menu_bar` is drawn by the application; `ViewCx` has the color scheme only | `Os::current()`, `Task::follow_system_theme` |
-| `StyledText` (selectable rich text) | `rich_text` lays words out as nodes, with no selection across them | none yet (`TODO.md`) |
 | Dragging files out of the window | `Task::start_file_drag` on X11 only (`EXTERNAL_DEPS.md` WI-12) | the file clipboard (`Task::copy_files_to_clipboard`) |
 | Android | `zelazo::android::run`, safe area, soft keyboard, Back as Escape | permissions, notifications and the document picker are not verified on a device (`TODO.md`) |
 | macOS | Not verified | |

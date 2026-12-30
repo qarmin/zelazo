@@ -137,24 +137,72 @@ impl TextPlacement {
     }
 }
 
-/// A color for the bytes `start..end` of a text node's text, over its foreground; a later span wins where two
-/// overlap. A glyph takes the color of the byte its cluster starts at.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// What the bytes `start..end` of a text node's text look like, over the look of the whole text; for each property a
+/// later span wins where two overlap. The text is still shaped, wrapped and elided as one. A glyph takes the look of
+/// the byte its cluster starts at.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextSpan {
     pub start: u32,
     pub end: u32,
-    pub color: Token,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Token>,
+    /// The family, the size, the weight and the slant; the letter spacing and the advances stay those of the text. One no
+    /// larger than the text keeps the lines as high as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typography: Option<Token>,
+    /// A box behind the letters, a little wider than them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Token>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub underline: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub line_through: bool,
 }
 
 impl TextSpan {
-    pub fn new(range: std::ops::Range<usize>, color: impl Into<Token>) -> Self {
+    pub fn new(range: std::ops::Range<usize>) -> Self {
         let byte = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
         Self {
             start: byte(range.start),
             end: byte(range.end),
-            color: color.into(),
+            ..Self::default()
         }
+    }
+
+    #[must_use]
+    pub fn color(mut self, color: impl Into<Token>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
+
+    #[must_use]
+    pub fn typography(mut self, typography: impl Into<Token>) -> Self {
+        self.typography = Some(typography.into());
+        self
+    }
+
+    #[must_use]
+    pub fn fill(mut self, fill: impl Into<Token>) -> Self {
+        self.fill = Some(fill.into());
+        self
+    }
+
+    #[must_use]
+    pub fn underline(mut self) -> Self {
+        self.underline = true;
+        self
+    }
+
+    #[must_use]
+    pub fn line_through(mut self) -> Self {
+        self.line_through = true;
+        self
+    }
+
+    /// A byte that tells apart which lines are drawn.
+    pub const fn lines(&self) -> u8 {
+        self.underline as u8 | (self.line_through as u8) << 1
     }
 }
 

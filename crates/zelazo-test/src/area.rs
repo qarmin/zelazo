@@ -3,6 +3,7 @@ use zelazo_app::{AnyMsg, Key, Modifiers};
 use zelazo_behavior::{byte_to_char, char_to_byte};
 use zelazo_ir::{Node, NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
+use zelazo_theme::Typography;
 
 use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer};
 
@@ -33,6 +34,8 @@ impl Column {
 pub(crate) struct Wrapped {
     value: String,
     places: Vec<(f32, u32)>,
+    /// Of every line, from the top of the text.
+    tops: Vec<f32>,
     line_height: f32,
     left: f32,
     top: f32,
@@ -55,8 +58,8 @@ impl Wrapped {
     }
 
     fn line_at(&self, point: Point) -> u32 {
-        let line = ((point.y - self.top) / self.line_height).floor().max(0.0) as u32;
-        line.min(self.last_line())
+        let above = self.tops.partition_point(|top| *top <= point.y - self.top);
+        u32::try_from(above.saturating_sub(1)).map_or(0, |line| line.min(self.last_line()))
     }
 
     /// Whether a window point lies past the end of the text of its line.
@@ -91,35 +94,46 @@ pub(crate) fn direction_of(root: &Node, key: &NodeKey) -> WritingDirection {
 }
 
 impl HarnessCore {
+    /// How the text node `key` is set, the parts of its text with faces of their own included.
+    pub(crate) fn typography_of_text(&self, key: &NodeKey) -> Option<Typography> {
+        let style = &self.runtime.node().find(key)?.style;
+        let theme = self.runtime.theme();
+        let mut typography = theme.typography_of(style.typography.as_ref()).ok()?;
+        theme.set_parts(&mut typography, &style.effects.text_spans, drop);
+        Some(typography)
+    }
+
     /// The wrapped lines of the text area `key`; `None` for any other node.
     pub(crate) fn wrapped(&mut self, key: &NodeKey) -> Result<Option<Wrapped>, HarnessError> {
         let Some(field) = self.runtime.node().find(key) else {
             return Ok(None);
         };
-        let (Role::TextArea, Some(Value::Text(value))) = (field.role, field.state.value.clone()) else {
+        let (Role::TextArea | Role::SelectableText, Some(Value::Text(value))) = (field.role, field.state.value.clone())
+        else {
             return Ok(None);
         };
-        let Some((text_key, token, _)) = pointer::first_text(field) else {
+        let Some((text_key, ..)) = pointer::first_text(field) else {
             return Ok(None);
         };
         let placement = field.find(&text_key).and_then(|text| text.style.effects.text);
         let align = placement.unwrap_or_default().align;
         let direction = direction_of(self.runtime.node(), &text_key);
-        let Ok(typography) = self.runtime.theme().typography(&token) else {
+        let Some(typography) = self.typography_of_text(&text_key) else {
             return Ok(None);
         };
         let Some(rect) = self.layout()?.get(&text_key).map(|placed| placed.rect) else {
             return Ok(None);
         };
-        let places = self
-            .text
-            .with(|engine| engine.wrapped_carets(&value, &typography, rect.width, align, direction))
-            .iter()
-            .map(|place| (place.x, place.line))
-            .collect();
+        let (places, tops) = self.text.with(|engine| {
+            let places = engine.wrapped_carets(&value, &typography, rect.width, align, direction);
+            let tops = engine.line_tops(&value, &typography, (rect.width, align, direction));
+            (places, tops)
+        });
+        let places = places.iter().map(|place| (place.x, place.line)).collect();
         Ok(Some(Wrapped {
             value,
             places,
+            tops,
             line_height: typography.line_height,
             left: rect.x,
             top: rect.y,
@@ -159,8 +173,11 @@ impl HarnessCore {
 
     /// What `key` means in the focused text area; `None` for any other node and key.
     pub(crate) fn area_step(&self, key: Key, modifiers: Modifiers) -> Option<AreaStep> {
-        if self.focused_role() != Some(Role::TextArea) {
-            return None;
+        match self.focused_role() {
+            Some(Role::TextArea) => {}
+            // Nobody sees its caret move, so it only takes the end of a selection along.
+            Some(Role::SelectableText) if modifiers.shift => {}
+            _ => return None,
         }
         match key {
             Key::Up => Some(AreaStep::Line { down: false }),

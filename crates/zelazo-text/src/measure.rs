@@ -73,18 +73,18 @@ impl TextMeasure {
     fn typography(&self, node: &Node) -> Option<Typography> {
         let token = &node.style.typography;
         let mut last = self.last.borrow_mut();
-        if let Some((known, typography)) = last.as_ref()
-            && known == token
-        {
-            return typography.clone();
+        let known = last.as_ref().filter(|(known, _)| known == token);
+        let mut typography = if let Some((_, typography)) = known {
+            typography.clone()
+        } else {
+            let found = self.theme.typography_of(token.as_ref()).ok();
+            *last = Some((token.clone(), found.clone()));
+            found
+        };
+        // The scene tells of a typography the theme has not.
+        if let Some(whole) = &mut typography {
+            self.theme.set_parts(whole, &node.style.effects.text_spans, drop);
         }
-        let body = || self.theme.typography(&Token::new("type.body"));
-        let typography = token
-            .as_ref()
-            .map_or_else(body, |token| self.theme.typography(token))
-            .or_else(|_| body())
-            .ok();
-        *last = Some((token.clone(), typography.clone()));
         typography
     }
 

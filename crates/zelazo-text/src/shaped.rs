@@ -188,8 +188,12 @@ pub(crate) fn collect(layout: &Layout<()>) -> ShapedText {
             width: metrics.advance - metrics.hanging_advance,
             text: line.text_range(),
         });
+        // A run whose parts differ only in the height of their lines comes in several items, each with the whole of it.
+        let mut last = None;
         for item in line.items() {
-            if let PositionedLayoutItem::GlyphRun(run) = item {
+            if let PositionedLayoutItem::GlyphRun(run) = item
+                && last.replace(run.run().index()) != Some(run.run().index())
+            {
                 runs.push(GlyphRun {
                     face: FontFace::of_run(run.run()),
                     font_size: run.run().font_size(),
@@ -278,6 +282,7 @@ mod tests {
                     letter_spacing,
                     italic: false,
                     advances: TextAdvances::Fractional,
+                    parts: Vec::new(),
                 };
                 for text in texts {
                     for width in [None, Some(60.0)] {

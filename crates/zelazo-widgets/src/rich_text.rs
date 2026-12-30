@@ -1,24 +1,25 @@
+use std::ops::Range;
+
 use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{
-    Align, Cursor, Dimension, Edges, FlexDirection, LayoutStyle, NodeKey, Role, Size, Style, TextDecoration,
-    TextOverflow,
+    Cursor, Dimension, Edges, LayoutStyle, NodeKey, Position, Role, Size, State, Style, TextAlign, TextOverflow,
+    TextSpan, Token, Value,
     tokens::{color, typography},
 };
 
 use crate::style::token;
 
-/// The width of the gap between two words, in ems of the body text.
-const WORD_GAP_EM: f32 = 0.22;
-const BODY_SIZE: f32 = 14.0;
+const ACCENT_HOVER: &str = "color.accent-hover";
+const ACCENT_PRESSED: &str = "color.accent-pressed";
 
-/// One run of a [`rich_text`] paragraph: its words share a look.
+/// One run of a [`rich_text`]: its letters share a look.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Span<Msg> {
     text: String,
     strong: bool,
     emphasis: bool,
     code: bool,
-    muted: bool,
+    look: TextSpan,
     link: Option<Msg>,
 }
 
@@ -29,7 +30,7 @@ impl<Msg> Span<Msg> {
             strong: false,
             emphasis: false,
             code: false,
-            muted: false,
+            look: TextSpan::default(),
             link: None,
         }
     }
@@ -49,7 +50,7 @@ impl<Msg> Span<Msg> {
         }
     }
 
-    /// Accent colored and underlined; pressing any word of it sends `msg`.
+    /// Accent colored and underlined; a press of it, or Enter while it has the focus, sends `msg`.
     pub fn link(text: impl Into<String>, msg: Msg) -> Self {
         Self {
             link: Some(msg),
@@ -70,12 +71,70 @@ impl<Msg> Span<Msg> {
     }
 
     #[must_use]
-    pub fn muted(mut self) -> Self {
-        self.muted = true;
+    pub fn muted(self) -> Self {
+        self.color(color::ON_SURFACE_MUTED)
+    }
+
+    #[must_use]
+    pub fn color(mut self, color: impl Into<Token>) -> Self {
+        self.look.color = Some(color.into());
         self
     }
 
-    fn typography(&self) -> Option<&'static str> {
+    /// A box of this color behind the letters: a mark of a highlighter, a name in a chat, a piece of code.
+    #[must_use]
+    pub fn fill(mut self, fill: impl Into<Token>) -> Self {
+        self.look.fill = Some(fill.into());
+        self
+    }
+
+    #[must_use]
+    pub fn underlined(mut self) -> Self {
+        self.look.underline = true;
+        self
+    }
+
+    #[must_use]
+    pub fn struck_out(mut self) -> Self {
+        self.look.line_through = true;
+        self
+    }
+
+    /// Another typography than the one of the text; a larger one makes its lines higher. It goes before `bold`, `italic`
+    /// and `code`.
+    #[must_use]
+    pub fn typography(mut self, typography: impl Into<Token>) -> Self {
+        self.look.typography = Some(typography.into());
+        self
+    }
+
+    fn look(&self, cx: &ViewCx, key: &NodeKey, range: Range<usize>) -> TextSpan {
+        let mut look = TextSpan {
+            typography: self
+                .look
+                .typography
+                .clone()
+                .or_else(|| self.own_typography().map(token)),
+            ..self.look.clone()
+        };
+        if self.link.is_some() {
+            let shown = if cx.is_pressed(key.as_str()) {
+                ACCENT_PRESSED
+            } else if cx.is_hovered(key.as_str()) {
+                ACCENT_HOVER
+            } else {
+                color::ACCENT
+            };
+            let known = |name: &&'static str| cx.theme().optional_color(&token(name)).is_some();
+            let shown = Some(shown).filter(known).unwrap_or(color::ACCENT);
+            look.color.get_or_insert_with(|| token(shown));
+            look.underline = true;
+        }
+        let TextSpan { start, end, .. } = TextSpan::new(range);
+        TextSpan { start, end, ..look }
+    }
+
+    fn own_typography(&self) -> Option<&'static str> {
         match (self.code, self.strong, self.emphasis) {
             (true, ..) => Some(typography::MONO),
             (false, true, true) => Some(typography::STRONG_EMPHASIS),
@@ -86,156 +145,193 @@ impl<Msg> Span<Msg> {
     }
 }
 
-/// A word, or the part of one that a span ends in.
-struct Piece<'a, Msg> {
-    word: &'a str,
-    span: &'a Span<Msg>,
-}
-
-/// Runs of different looks in one paragraph that wraps as a whole: the words of the spans flow in a wrapping row, and
-/// pieces that touch (a link followed by a full stop) stay together. Every word is a node of its own, so a long link
-/// is several `link` nodes with the same message, and there is no selection across words.
+/// Runs of different looks in one text, which wraps in the width of its parent as any other; a run may hold line breaks.
+/// The text is the node `{key}-text`, and the `n`th link, counted from 0, is a node of its own over its letters,
+/// `{key}-link-{n}`, which Tab stops at; one that goes on in the next line has a further node there,
+/// `{key}-link-{n}-{piece}`.
 pub fn rich_text<Msg: Clone>(cx: &ViewCx, key: &str, spans: &[Span<Msg>]) -> Element<Msg> {
-    let mut groups: Vec<Vec<Piece<Msg>>> = Vec::new();
-    let mut joined = false;
-    for span in spans {
-        if span.text.starts_with(char::is_whitespace) {
-            joined = false;
-        }
-        let mut words = span.text.split_whitespace().peekable();
-        while let Some(word) = words.next() {
-            match groups.last_mut() {
-                Some(group) if joined => group.push(Piece { word, span }),
-                _ => groups.push(vec![Piece { word, span }]),
-            }
-            joined = words.peek().is_none() && !span.text.ends_with(char::is_whitespace);
-        }
-    }
-    let gap = WORD_GAP_EM * BODY_SIZE;
-    let end = if cx.row_direction() == FlexDirection::RowReverse {
-        Edges {
-            left: gap,
-            ..Edges::all(0.0)
-        }
-    } else {
-        Edges {
-            right: gap,
-            ..Edges::all(0.0)
-        }
-    };
-    let children = groups.into_iter().enumerate().map(|(index, group)| {
-        let group_key = NodeKey::formatted(format_args!("{key}-{index}"));
-        let longest = (0..group.len()).max_by_key(|&at| group.get(at).map_or(0, |piece| piece.word.len()));
-        let words = group
-            .iter()
-            .enumerate()
-            .map(|(at, piece)| word(&group_key, (at, longest == Some(at)), piece));
-        Element::container(group_key.clone())
-            .layout(LayoutStyle {
-                direction: cx.row_direction(),
-                align_items: Align::Baseline,
-                padding: end,
-                shrink: 0.0,
-                // A word longer than the line breaks inside instead of reaching out of the paragraph.
-                max_size: Size {
-                    width: Dimension::Percent(100.0),
-                    height: Dimension::Auto,
-                },
-                ..LayoutStyle::default()
-            })
-            .with_children(words)
-    });
+    let laid = Laid::of(cx, key, spans);
+    let over = laid.links_over(cx, key);
     Element::container(key)
-        .layout(LayoutStyle {
-            direction: cx.row_direction(),
-            wrap: true,
-            align_items: Align::Baseline,
-            size: Size {
-                width: Dimension::Percent(100.0),
-                height: Dimension::Auto,
-            },
-            ..LayoutStyle::default()
-        })
-        .with_children(children)
+        .layout(full_width())
+        .child(laid.shown(key))
+        .with_children(over)
 }
 
-fn word<Msg: Clone>(group: &NodeKey, (index, gives_way): (usize, bool), piece: &Piece<'_, Msg>) -> Element<Msg> {
-    let key = NodeKey::formatted(format_args!("{group}-{index}"));
-    let span = piece.span;
-    let mut style = Style {
-        typography: span.typography().map(token),
-        foreground: span.muted.then(|| token(color::ON_SURFACE_MUTED)),
-        ..Style::default()
+/// A [`rich_text`] whose letters a user selects as in a text field that is only read: by dragging over them, a double or
+/// triple click, Shift with the arrows and Ctrl+A, and copies with Ctrl+C or the menu of [`with_text_menu`]. A press
+/// gives it the focus, Tab passes it by, and every other key is left to the nodes around it. The selection is of one such
+/// text, so paragraphs that are selected together are one text with line breaks.
+///
+/// [`with_text_menu`]: crate::with_text_menu()
+pub fn selectable_text<Msg: Clone>(cx: &ViewCx, key: &str, spans: &[Span<Msg>]) -> Element<Msg> {
+    let mut laid = Laid::of(cx, key, spans);
+    let selected = cx
+        .caret(key)
+        .map(|cursor| cursor.caret.min(cursor.anchor)..cursor.caret.max(cursor.anchor))
+        .filter(|selected| !selected.is_empty());
+    let boxes = selected.clone().map_or_default(|part| laid.boxes(cx, key, &[part]));
+    let marks = boxes.into_iter().enumerate().map(|(at, (_, edges))| {
+        Element::container(NodeKey::formatted(format_args!("{key}-selection-{at}")))
+            .layout(placed(edges))
+            .style(Style {
+                fill: Some(token(color::SELECTION)),
+                ..Style::default()
+            })
+    });
+    let marks: Vec<_> = marks.collect();
+    if let Some(selected) = selected.filter(|_| cx.theme().optional_color(&token(color::TEXT_SELECTED)).is_some()) {
+        laid.looks.push(TextSpan::new(selected).color(color::TEXT_SELECTED));
     }
-    .text_overflow(TextOverflow::BreakWords);
-    // The least width of a text is its longest piece without a place to break; a comma after it has no room to give.
-    let layout = if gives_way {
-        LayoutStyle {
-            min_size: Size {
-                width: Dimension::Px(0.0),
-                height: Dimension::Auto,
-            },
-            ..LayoutStyle::default()
+    let over = laid.links_over(cx, key);
+    let shown = laid.shown(key);
+    Element::new(key, Role::SelectableText)
+        .state(State {
+            read_only: true,
+            value: Some(Value::Text(laid.text)),
+            ..State::default()
+        })
+        .skipped_by_tab()
+        .layout(full_width())
+        .with_children(marks)
+        .child(shown)
+        .with_children(over)
+}
+
+fn full_width() -> LayoutStyle {
+    LayoutStyle {
+        size: Size {
+            width: Dimension::Percent(100.0),
+            height: Dimension::Auto,
+        },
+        ..LayoutStyle::default()
+    }
+}
+
+fn placed([left, top, right, bottom]: [f32; 4]) -> LayoutStyle {
+    LayoutStyle {
+        position: Position::Absolute,
+        inset: Edges {
+            left: Some(left),
+            top: Some(top),
+            right: None,
+            bottom: None,
+        },
+        size: Size {
+            width: Dimension::Px(right - left),
+            height: Dimension::Px(bottom - top),
+        },
+        ..LayoutStyle::default()
+    }
+}
+
+/// The runs put together: the text, the looks of its parts and its links.
+struct Laid<'a, Msg> {
+    text: String,
+    looks: Vec<TextSpan>,
+    links: Vec<(NodeKey, Range<usize>, &'a Msg)>,
+}
+
+impl<'a, Msg: Clone> Laid<'a, Msg> {
+    fn of(cx: &ViewCx, key: &str, spans: &'a [Span<Msg>]) -> Self {
+        let text: String = spans.iter().map(|span| span.text.as_str()).collect();
+        let mut looks = Vec::with_capacity(spans.len());
+        let mut links = Vec::new();
+        let mut start = 0;
+        for span in spans {
+            let range = start..start + span.text.len();
+            start = range.end;
+            let link_key = NodeKey::formatted(format_args!("{key}-link-{}", links.len()));
+            let look = span.look(cx, &link_key, range.clone());
+            if look != TextSpan::new(range.clone()) {
+                looks.push(look);
+            }
+            if let Some(msg) = &span.link {
+                links.push((link_key, range, msg));
+            }
         }
-    } else {
-        LayoutStyle {
-            shrink: 0.0,
-            ..LayoutStyle::default()
+        Self { text, looks, links }
+    }
+
+    fn shown(&self, key: &str) -> Element<Msg> {
+        let mut style = Style::default().text_overflow(TextOverflow::BreakWords);
+        style.effects.text_spans.clone_from(&self.looks);
+        Element::text(NodeKey::joined(key, "-text"), self.text.clone())
+            .layout(full_width())
+            .style(style)
+    }
+
+    /// Where the parts stand; nothing before the text was laid out once.
+    fn boxes(&self, cx: &ViewCx, key: &str, parts: &[Range<usize>]) -> Vec<(usize, [f32; 4])> {
+        let Some(width) = cx.size(key).map(|size| size.width) else {
+            return Vec::new();
+        };
+        let set = (typography::BODY, self.looks.as_slice());
+        cx.part_boxes(&self.text, set, parts, (width, TextAlign::Start))
+            .unwrap_or_default()
+    }
+
+    /// What hears the pointer and the keys over the letters of the links.
+    fn links_over(&self, cx: &ViewCx, key: &str) -> Vec<Element<Msg>> {
+        if self.links.is_empty() {
+            return Vec::new();
         }
-    };
-    let Some(msg) = &span.link else {
-        return Element::text(key, piece.word).layout(layout).style(style);
-    };
-    style.foreground = Some(token(color::ACCENT));
-    Element::text(key, piece.word)
-        .layout(layout)
-        .role(Role::Link)
-        .cursor(Cursor::Pointer)
-        .style(style.text_decoration(TextDecoration::UNDERLINE))
-        .on_press(msg.clone())
+        let parts: Vec<Range<usize>> = self.links.iter().map(|(_, range, _)| range.clone()).collect();
+        let boxes = self.boxes(cx, key, &parts);
+        let mut before = None;
+        let mut piece = 0;
+        let mut over = Vec::with_capacity(boxes.len());
+        for (part, edges) in boxes {
+            piece = if before.replace(part) == Some(part) {
+                piece + 1
+            } else {
+                0
+            };
+            let Some((link, range, msg)) = self.links.get(part) else {
+                continue;
+            };
+            let key = if piece == 0 {
+                link.clone()
+            } else {
+                NodeKey::formatted(format_args!("{link}-{piece}"))
+            };
+            let said = self.text.get(range.clone()).unwrap_or_default();
+            let link = Element::new(key, Role::Link)
+                .named(said.to_owned())
+                .cursor(Cursor::Pointer)
+                .layout(placed(edges))
+                .on_press((*msg).clone());
+            over.push(if piece == 0 { link } else { link.keeps_focus() });
+        }
+        over
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn texts(element: Element<u8>) -> Vec<Vec<String>> {
-        element
-            .build()
-            .node
-            .children
-            .iter()
-            .map(|group| {
-                group
-                    .children
-                    .iter()
-                    .map(|word| match &word.kind {
-                        zelazo_ir::Primitive::Text(zelazo_ir::TextContent::Literal(text)) => text.clone(),
-                        _ => String::new(),
-                    })
-                    .collect()
-            })
-            .collect()
-    }
-
     #[test]
-    fn words_flow_and_pieces_that_touch_stay_in_one_group() {
+    fn the_runs_are_one_text_whose_parts_have_their_looks() {
         let cx = ViewCx::default();
         let spans = [
             Span::plain("See the "),
             Span::link("manual", 1u8),
             Span::plain(", then "),
-            Span::strong("act"),
+            Span::strong("act").struck_out(),
             Span::plain("."),
         ];
+        let node = rich_text(&cx, "p", &spans).build().node;
+        let text = node.find(&NodeKey::new("p-text")).expect("the text");
         assert_eq!(
-            texts(rich_text(&cx, "p", &spans)),
-            vec![
-                vec!["See"],
-                vec!["the"],
-                vec!["manual", ","],
-                vec!["then"],
-                vec!["act", "."]
+            text.kind,
+            zelazo_ir::Primitive::Text(zelazo_ir::TextContent::Literal("See the manual, then act.".into()))
+        );
+        assert_eq!(
+            text.style.effects.text_spans,
+            [
+                TextSpan::new(8..14).color(color::ACCENT).underline(),
+                TextSpan::new(21..24).typography(typography::STRONG).line_through(),
             ]
         );
     }

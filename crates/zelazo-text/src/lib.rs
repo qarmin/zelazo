@@ -15,7 +15,7 @@ mod shaped;
 mod style;
 
 pub use carets::{CaretPlace, SelectedSpan};
-pub use decoration::{DecorationBar, DecorationLine, decoration_bars};
+pub use decoration::{DecorationBar, DecorationLine, PartBox, decoration_bars, part_bars};
 pub use engine::{FontError, TextEngine};
 pub use fonts::{
     EMBEDDED, EmbeddedFont, JETBRAINS_MONO_REGULAR, MONO_FAMILY, NOTO_SANS_REGULAR, NOTO_SANS_SEMIBOLD, SANS_FAMILY,

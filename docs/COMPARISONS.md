@@ -117,7 +117,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | a line across the window about its state, a page for an empty list | `banner` (read out by a screen reader), `status_page` | must write | must write | stock (`Alert::banner`, `Empty`) | ? |
 | a person or an account | `avatar` (a picture in a circle, or initials on a color of the name) | must write | must write | stock (`Avatar`, `AvatarGroup`) | ? |
 | steps of a process | `stepper` (a done step goes back) | must write | must write | stock (`Stepper`) | ? |
-| rich text, markdown | `rich_text` (words as nodes, no selection across them) | `RichText`; markdown third-party | `rich_text`, `markdown` | `TextView` | `Markdown` |
+| rich text, markdown | `rich_text`, `selectable_text` | `RichText`; markdown third-party | `rich_text`, `markdown` | `TextView` | `Markdown` |
 | image, SVG, canvas | `picture_box`, SVG assets, `Polyline` and shapes | stock | stock | stock | stock |
 | video (many streams) | `zelazo-video`: RGBA, NV12, I420, DMA-BUF planes | one texture per stream; `TextureHandle::set` allocates per update | `shader` widget works; `image::Handle` leaks | `RenderImage` BGRA copy per frame | NV12 modelled, no Linux import |
 | on-screen keyboard | yes (application-drawn, with a page that pans) | must write | must write | missing | missing |
@@ -320,7 +320,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 
 | feature | zelazo |
 | --- | --- |
-| rich text (bold, italic, code, links in one paragraph) | partial (`rich_text`: words as nodes in a wrapping row; no selection across words) |
+| rich text (bold, italic, code, links in one paragraph) | yes (`rich_text`: one shaped text with faces, sizes, colors, boxes and lines of its parts, links that Tab stops at; `selectable_text`: the same with selection and copying) |
 | shaping, wrapping, bidi, right-to-left areas | yes (parley, harfrust) |
 | ellipsis, line limit, clipping, ink drawn past the box | yes |
 | variable fonts, italic, system font fallback (CJK, symbols), own fonts | yes |

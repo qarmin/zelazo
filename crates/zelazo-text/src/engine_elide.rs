@@ -1,7 +1,7 @@
 //! Text cut short with an ellipsis: one line at its end (`TextOverflow::Ellipsis`) or in its middle
 //! (`TextOverflow::EllipsisMiddle`), or after a number of wrapped lines (`TextOverflow::EllipsisAfter`).
 
-use std::{num::NonZeroU8, sync::Arc};
+use std::{borrow::Cow, num::NonZeroU8, sync::Arc};
 
 use zelazo_ir::{TextOverflow, WritingDirection};
 use zelazo_theme::Typography;
@@ -11,6 +11,15 @@ use crate::{base::Base, carets::painted, style::StyleKey};
 
 /// The cache slot of a line elided in the middle; the other slots are the number of lines (0 for one line).
 const MIDDLE_SLOT: u16 = u16::MAX;
+
+/// The typography of what is left of a text from the byte `start` on.
+fn from_byte(typography: &Typography, start: usize) -> Cow<'_, Typography> {
+    if typography.parts.is_empty() {
+        Cow::Borrowed(typography)
+    } else {
+        Cow::Owned(typography.rest_from(start))
+    }
+}
 
 impl TextEngine {
     /// What `text` is shortened to in a box `room` wide; `None` for one that is shown whole or cut by whoever paints it.
@@ -50,7 +59,7 @@ impl TextEngine {
         let shown: Arc<str> = if whole {
             line.into()
         } else {
-            let room = width - self.shape(ELLIPSIS, typography, None).width;
+            let room = width - self.shape(ELLIPSIS, &typography.without_parts(), None).width;
             let offsets = self.widths_up_to(line, typography, base);
             // Offset `n` is where the text ends after `n` chars.
             let mut fits = offsets.partition_point(|offset| *offset <= room).saturating_sub(1);
@@ -88,7 +97,7 @@ impl TextEngine {
         let shown: Arc<str> = if line.len() == text.len() && whole_width <= width {
             line.into()
         } else {
-            let room = width - self.shape(ELLIPSIS, typography, None).width;
+            let room = width - self.shape(ELLIPSIS, &typography.without_parts(), None).width;
             // Offset `n` is where the line ends after `n` chars, so the chars from `n` on are `whole - offset` wide.
             let mut head = offsets
                 .partition_point(|offset| *offset <= room / 2.0)
@@ -168,7 +177,7 @@ impl TextEngine {
             first_line(text.get(start..).unwrap_or_default()).trim_end()
         );
         let tail = match width {
-            Some(width) => self.elide(&last, typography, width, direction),
+            Some(width) => self.elide(&last, &from_byte(typography, start), width, direction),
             None => last.into(),
         };
         let shown: Arc<str> = format!("{kept}{tail}").into();
@@ -187,7 +196,7 @@ impl TextEngine {
         (lines_left, direction): (usize, WritingDirection),
     ) -> Arc<str> {
         let word = text.get(wide.clone()).unwrap_or_default();
-        let offsets = self.widths_up_to(word, typography, Base::in_area(direction));
+        let offsets = self.widths_up_to(word, &from_byte(typography, wide.start), Base::in_area(direction));
         // Offset `n` is where the word ends after `n` chars; at least one char goes on the line so the rest gets shorter.
         let fits = offsets
             .partition_point(|offset| *offset <= width)
@@ -201,7 +210,7 @@ impl TextEngine {
         if rest.is_empty() {
             return text.into();
         }
-        let tail = self.elide_lines(rest, typography, Some(width), lines_left, direction);
+        let tail = self.elide_lines(rest, &from_byte(typography, cut), Some(width), lines_left, direction);
         format!("{head}\n{tail}").into()
     }
 }

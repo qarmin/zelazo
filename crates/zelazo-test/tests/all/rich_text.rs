@@ -1,56 +1,128 @@
-//! `rich_text`: words of several looks that flow as one text.
-use zelazo_app::{App, Element, Task, ViewCx};
+//! `rich_text`: runs of several looks in one text, and its links.
+use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Size};
+use zelazo_layout::Rect;
 use zelazo_test::{DesignRules, Harness};
 use zelazo_widgets::{Span, rich_text};
 
 const ADDRESS: &str = "https://example.org/a/very/long/address/without/any/place/to/break/because/it/is/one/word?and=nothing&breaks=1234567890123456789012345678901234567890";
 
-struct Page;
+#[derive(Clone, Debug, PartialEq)]
+struct Followed(&'static str);
+
+const NARROWER: Followed = Followed("narrower");
+
+struct Page {
+    spans: Vec<Span<Followed>>,
+    width: f32,
+    followed: Vec<Followed>,
+}
 
 impl App for Page {
-    type Msg = ();
+    type Msg = Followed;
 
-    fn update(&mut self, (): ()) -> Task<()> {
+    fn update(&mut self, link: Followed) -> Task<Followed> {
+        if link == NARROWER {
+            self.width = 120.0;
+        }
+        self.followed.push(link);
         Task::none()
     }
 
-    fn view(&self, cx: &ViewCx) -> Element<()> {
-        let spans = [Span::plain("see "), Span::link(ADDRESS, ()), Span::plain(", or ask")];
+    fn view(&self, cx: &ViewCx) -> Element<Followed> {
         Element::container("root").child(
             Element::container("column")
                 .layout(LayoutStyle {
                     size: Size {
-                        width: Dimension::Px(200.0),
+                        width: Dimension::Px(self.width),
                         height: Dimension::Auto,
                     },
                     ..LayoutStyle::default()
                 })
-                .child(rich_text(cx, "said", &spans)),
+                .child(rich_text(cx, "said", &self.spans)),
         )
     }
 }
 
+fn page(width: f32, spans: Vec<Span<Followed>>) -> Harness<Page> {
+    let followed = Vec::new();
+    let mut ui = Harness::new(Page { spans, width, followed }).size(400, 300);
+    ui.assert_clean();
+    assert_eq!(
+        ui.design_lints(&DesignRules::desktop()).expect("the harness takes it"),
+        []
+    );
+    ui
+}
+
+fn two_links(width: f32) -> Harness<Page> {
+    page(
+        width,
+        vec![
+            Span::plain("Read the "),
+            Span::link("manual of the whole thing", Followed("manual")),
+            Span::plain(", or "),
+            Span::link("ask", Followed("ask")).bold(),
+            Span::plain("."),
+        ],
+    )
+}
+
+fn link(ui: &mut Harness<Page>, key: &str) -> Rect {
+    ui.rect(key).unwrap_or_else(|error| panic!("{key}: {error}"))
+}
+
+fn press(ui: &mut Harness<Page>, x: f32, y: f32) {
+    ui.click((x, y)).expect("the harness takes it");
+}
+
 #[test]
 fn a_word_longer_than_the_line_breaks_inside_it() {
-    let mut ui = Harness::new(Page).size(400, 300);
-    ui.assert_clean();
-    assert_eq!(ui.design_lints(&DesignRules::desktop()).unwrap(), []);
-    let (see, address, or) = (
-        ui.rect("said-0").unwrap(),
-        ui.rect("said-1").unwrap(),
-        ui.rect("said-2").unwrap(),
-    );
-    assert!(
-        address.y >= see.y + see.height - 1.0,
-        "it starts on its own line: {address:?}"
-    );
-    assert!(
-        address.width <= 200.0 && address.height > 2.0 * see.height,
-        "{address:?}"
-    );
-    assert!(
-        or.y >= address.y + address.height - 1.0,
-        "the text goes on below it: {or:?}"
-    );
+    let spans = vec![
+        Span::plain("see "),
+        Span::link(ADDRESS, Followed("address")),
+        Span::plain(", or ask"),
+    ];
+    let mut ui = page(200.0, spans);
+    let text = link(&mut ui, "said-text");
+    let mut lowest = 0.0;
+    for piece in ["said-link-0", "said-link-0-1", "said-link-0-2"] {
+        let on_line = link(&mut ui, piece);
+        assert!(on_line.x >= 0.0 && on_line.right() <= 200.0, "{piece}: {on_line:?}");
+        assert_eq!(on_line.y, lowest, "{piece}: line by line");
+        lowest = on_line.bottom();
+    }
+    assert!(text.width <= 200.0 && text.height >= lowest, "{text:?}");
+}
+
+#[test]
+fn a_link_is_pressed_on_every_line_it_goes_through_and_nowhere_else() {
+    let mut ui = two_links(120.0);
+    let pieces = [link(&mut ui, "said-link-0"), link(&mut ui, "said-link-0-1")];
+    assert!(pieces[1].y > pieces[0].y && pieces[1].x < pieces[0].x, "{pieces:?}");
+    for piece in pieces {
+        press(&mut ui, piece.x + piece.width / 2.0, piece.y + piece.height / 2.0);
+    }
+    press(&mut ui, pieces[0].x - 10.0, pieces[0].y + 5.0);
+    assert_eq!(ui.app().followed, [Followed("manual"), Followed("manual")]);
+}
+
+#[test]
+fn tab_stops_once_at_every_link_and_enter_follows_it() {
+    let mut ui = two_links(120.0);
+    for _ in 0..2 {
+        ui.press_key(Key::Tab, Modifiers::NONE).unwrap();
+        ui.press_key(Key::Enter, Modifiers::NONE).unwrap();
+    }
+    assert_eq!(ui.app().followed, [Followed("manual"), Followed("ask")]);
+}
+
+#[test]
+fn the_links_follow_the_text_to_another_width() {
+    let mut ui = two_links(390.0);
+    let wide = link(&mut ui, "said-link-1");
+    assert!(ui.rect("said-link-0-1").is_err(), "one line");
+    ui.send(NARROWER);
+    let narrow = link(&mut ui, "said-link-1");
+    assert!(narrow.y > wide.y, "{wide:?} {narrow:?}");
 }
