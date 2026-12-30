@@ -159,7 +159,7 @@ Keep recipes thin: a recipe that grows beyond a few lines becomes a script in `t
 
 ## 6. Code style
 
-- Rust style from the skills `rust-style-guide` and `rust-setup`: files up to 500 lines, `unwrap` only in tests, errors with `thiserror`, no panic in the UI layer.
+- Rust style from the skills `project-style` and `project-setup`: files up to 500 lines, `unwrap` only in tests, errors with `thiserror`, no panic in the UI layer.
 - **Typed, not stringly.** Parse text once into an enum (`named_enum!`, `FromStr`), never `match` on a literal in the logic. Keys and ids are constants (`const SAVE: &str = "settings-save"`) built by a function when they repeat (`row_key(i)`), shared by the view and the tests. A key is global in the window: prefix it with the screen; a view shown twice (two panes of a file manager) is built with `cx.scoped("left", |cx| pane(cx))`, which prefixes every key in it and every key asked of that context, and `update` names such a node by `NodeKey::scoped("left", "name")`. Never use `-row-` in a child key of a `virtual_list`.
 - A key says which node it is, never what it shows or how often it changed: `cpu-load`, not `cpu-42`; `like`, not `like-true`. With another key it is another node, which has neither the focus nor the caret of the first (`changing_key` of the lints tells of it).
 - A key made from a name the user gives (a channel `#linux`, a file) goes through `zelazo_ir::key_part(name)`, which turns any text into a valid part of a key and different names into different parts; the rows of `build_keyed` and the tabs of a dock do it by themselves.
@@ -538,7 +538,7 @@ Open work is in `docs/TODO.md`. Text is drawn whole wherever its shaped glyphs r
 
 ## 11. Checklist for a new application
 
-1. `cargo new`, depend on `zelazo` with the features you need (section 2), copy `[lints]`, profiles and `rustfmt` from the `rust-setup` skill.
+1. `cargo new`, depend on `zelazo` with the features you need (section 2), copy `[lints]`, profiles and `rustfmt` from the `project-setup` skill.
 2. Write the `justfile` of section 5 and the `CLAUDE.md` of section 8.
 3. Write the model and the service traits first, with the mock and its delay profile; then the first screen over the fake backend, with a registry id.
 4. Add `--screen`, `--png`, `--stdio` through `cli::Common`; make `just shot` work.
