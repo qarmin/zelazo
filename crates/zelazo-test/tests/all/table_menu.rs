@@ -39,6 +39,7 @@ impl App for Files {
             files.tree_of_many(&self.rows, &state.tree)
         } else {
             files
+                .sorted(state.table.sort)
                 .selects_many(&state.table.chosen)
                 .reveal_selected(state.table.reveal)
         };
@@ -107,6 +108,19 @@ fn the_menu_key_asks_for_the_one_of_the_selected_row() {
     let menu = h.app().menu.unwrap();
     assert_eq!(menu.on, TableSpot::Row(2));
     assert!(menu.y > row.y && menu.y < row.bottom());
+}
+
+#[test]
+fn the_menu_key_in_a_sorted_table_is_for_its_row_and_on_a_title_for_the_column() {
+    let mut h = harness(false, 40);
+    h.click("files-head-size").unwrap();
+    h.click("files-row-2").unwrap();
+    h.key(Key::ContextMenu).unwrap();
+    assert_eq!(menu_on(&h), Some(TableSpot::Row(2)));
+    h.focus("files-head-name").unwrap();
+    h.key(Key::ContextMenu).unwrap();
+    assert_eq!(menu_on(&h), Some(TableSpot::Header(Some(0))));
+    assert_eq!(chosen(&h), [2]);
 }
 
 #[test]

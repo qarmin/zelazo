@@ -1,5 +1,7 @@
 use zelazo_ir::{Display, EventKind, FocusPlace, Focusing, Layer, Node, NodeKey, Role};
 
+use crate::headers::title_stop;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     Forward,
@@ -35,7 +37,7 @@ pub fn is_focusable(node: &Node) -> bool {
         && (takes_focus_by_role(node.role) || node.listens.takes_focus())
 }
 
-/// Focusable nodes in document order. A hidden subtree is skipped. While a modal is open, only its subtree counts:
+/// The Tab stops in document order: of the titles of a table only one. A hidden subtree is skipped. While a modal is open, only its subtree counts:
 /// focus cannot leave a dialog by tabbing, which is the usual accessibility rule for modals.
 pub fn focus_order(root: &Node) -> Vec<NodeKey> {
     walk(top_modal(root).unwrap_or(root), None).0
@@ -70,15 +72,22 @@ fn walk(root: &Node, place: Option<&FocusPlace>) -> (Vec<NodeKey>, Option<(usize
     let mut around = None;
     // How much of the stack is left once the node to stand behind was walked with all that is in it.
     let mut left_at = None;
-    let mut stack = vec![(root, false)];
-    while let Some((node, in_hidden)) = stack.pop() {
+    let mut stack = vec![(root, false, None)];
+    while let Some((node, in_hidden, title)) = stack.pop() {
         if left_at.is_some_and(|rest| stack.len() < rest) {
             left_at = None;
             around = Some((order.len(), order.len()));
         }
         let hidden = in_hidden || node.layout.display == Display::Hidden;
         let before = order.len();
+        let title = if node.role == Role::Table {
+            title_stop(node, place.map(FocusPlace::key))
+        } else {
+            title
+        };
+        let passed_by = node.role == Role::ColumnHeader && title.is_some_and(|stop| *stop != node.key);
         if !hidden
+            && !passed_by
             && matches!(node.focusing, Focusing::Whole | Focusing::ByTyping | Focusing::ByEnter)
             && is_focusable(node)
         {
@@ -91,7 +100,7 @@ fn walk(root: &Node, place: Option<&FocusPlace>) -> (Vec<NodeKey>, Option<(usize
             _ => {}
         }
         if !hidden || place.is_some() {
-            stack.extend(node.children.iter().rev().map(|child| (child, hidden)));
+            stack.extend(node.children.iter().rev().map(|child| (child, hidden, title)));
         }
     }
     if left_at.is_some() {

@@ -208,6 +208,7 @@ mod table_columns;
 mod table_edge;
 mod table_fit;
 mod table_grow;
+mod table_headers;
 mod table_many;
 mod table_menu;
 mod table_rest;

@@ -73,9 +73,9 @@ pub enum TableInput {
     /// A row of a table that is a [tree](crate::Table::tree) opens or closes; [`crate::TreeTableState`] does it, a
     /// [`crate::TableState`] alone does not know of levels.
     Toggle(usize),
-    /// A header was pressed.
+    /// A header was pressed, or Enter or Space on the one that has the focus.
     Sort(usize),
-    /// A column separator was dragged; `width` is already at least [`crate::MIN_COLUMN_WIDTH`]. `per_part` is what each part
+    /// A column separator was dragged, or an arrow with Shift pressed on the header; `width` is already at least [`crate::MIN_COLUMN_WIDTH`]. `per_part` is what each part
     /// of a column that [grows](crate::TableColumn::grows) got in the last frame: [`crate::TableState`] gives the columns before
     /// this one the width they were shown with, and they grow no more.
     Resize { column: usize, width: f32, per_part: f64 },
@@ -85,6 +85,9 @@ pub enum TableInput {
     /// That header was let go after the pointer moved, maybe only by a jitter of the hand: `on_header`, the pointer still
     /// being on it, and with the column where it was this is a press and sorts, else it does not.
     DropColumn { column: usize, on_header: bool },
+    /// An arrow with Alt on the header of a table with [`crate::Table::reorderable`]: its column goes to the place `to` among
+    /// those shown and stays there.
+    PutColumn { column: usize, to: usize },
     /// The drag of a header was given up (Escape, a finger taken away): the columns stand as before it.
     PutColumnBack,
     /// A step of a rubber band over a table with [`crate::Table::rubber_band`].

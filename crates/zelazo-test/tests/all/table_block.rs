@@ -160,7 +160,9 @@ fn arrows_walk_the_cells_and_shift_selects_a_block() {
     h.press_key(Key::Char('a'), Modifiers::CTRL).unwrap();
     assert_eq!(h.app().area().len(), ROWS * 5);
     h.key(Key::Tab).unwrap();
-    assert_eq!(focus(&h).as_deref(), Some("filter-1"), "Tab leaves the cells");
+    assert_eq!(focus(&h).as_deref(), Some("sheet-head-c1"), "Tab leaves the cells");
+    h.key(Key::Tab).unwrap();
+    assert_eq!(focus(&h).as_deref(), Some("filter-1"));
 }
 
 #[test]

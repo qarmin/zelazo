@@ -3,7 +3,7 @@ use std::sync::Arc;
 use zelazo_app::{Element, EventData, Handler, Space};
 use zelazo_ir::{
     Align, Cursor, Dimension, Edges, EventKind, Justify, LayoutStyle, NodeKey, Overflow, PanAxis, Position, Role, Size,
-    State, Value, WritingDirection, tokens::color,
+    State, Style, Value, WritingDirection, tokens::color,
 };
 
 use super::{GRIP, Table, body_key, columns::Place, fit::Fitted};
@@ -11,12 +11,15 @@ use crate::{
     direction::sides,
     grip::follow,
     icons::{Glyph, glyph},
-    style::colored,
+    style::{colored, veiled},
     table_column::{MIN_COLUMN_WIDTH, TableColumn},
     table_input::{SortOrder, TableInput},
 };
 
 const SORT_GLYPH: f32 = 12.0;
+const EDGE_LINE: f32 = 1.0;
+/// How far the line between two titles ends from the edges of the header.
+const EDGE_LINE_ROOM: f32 = 7.0;
 
 /// A field as wide as the column it is in, however narrow: alone it asks for room for some characters.
 pub(super) fn fills<Msg>(field: Element<Msg>) -> Element<Msg> {
@@ -36,26 +39,56 @@ impl Table<'_> {
         let shown = self.shown();
         let sight = self.sight();
         // One more on each side, for the keyboard to go on to: the table then scrolls there.
+        let focused = sight.and_then(|_| {
+            let focused = self.cx.focused()?;
+            shown
+                .iter()
+                .position(|place| self.head_key(place.column).as_str() == focused.key)
+        });
         let near = |at: usize| {
             let seen = |place: &Place<'_>| sight.is_none_or(|sight| place.is_in(sight));
+            if focused.is_some_and(|focused| at.abs_diff(focused) <= 1) {
+                return true;
+            }
             let around = at.saturating_sub(1)..(at + 2).min(shown.len());
             shown.get(around).is_some_and(|around| around.iter().any(seen))
         };
-        let mut cells = Vec::with_capacity(shown.len() * 2);
+        let mut cells = Vec::with_capacity(shown.len() * 3);
         let mut still = Vec::new();
+        let mut still_grips = Vec::new();
+        let (mut fields, mut still_fields) = (Vec::new(), Vec::new());
+        // Home and End go to the first and the last title.
+        let is_end = |at: usize| at == 0 || at + 1 == shown.len();
+        if !self.disabled {
+            for (_, place) in shown.iter().enumerate().filter(|&(at, _)| near(at)) {
+                let part = if place.frozen { &mut still } else { &mut cells };
+                part.push(self.edge_line(place));
+            }
+        }
         for (at, place) in shown.iter().enumerate() {
             let below = under(place);
-            if !near(at) && !self.is_held(place, below.as_ref()) {
+            let shows = near(at) || self.is_held(place, below.as_ref());
+            if !shows && !is_end(at) {
                 continue;
             }
             let mut head = self.title_cell(place);
-            if self.reorderable && !self.disabled && !place.column.titles {
-                head = movable(head, &shown, at, self.cx.direction(), on_input);
+            if !self.disabled && !place.column.titles {
+                head = self.pressable(head, &shown, at, on_input);
+                if self.reorderable {
+                    head = movable(head, &shown, at, self.cx.direction(), on_input);
+                }
             }
-            let below = below.map(|field| self.under_title(place, field));
-            let part = if place.frozen { &mut still } else { &mut cells };
-            part.extend([Some(head), below].into_iter().flatten());
+            let below = below.filter(|_| shows).map(|field| self.under_title(place, field));
+            let (titles, under) = if place.frozen {
+                (&mut still, &mut still_fields)
+            } else {
+                (&mut cells, &mut fields)
+            };
+            titles.push(head);
+            under.extend(below);
         }
+        cells.append(&mut fields);
+        still.append(&mut still_fields);
         let grips = if self.disabled { 0 } else { shown.len() };
         let per_part = self.per_part();
         for (at, place) in shown.iter().enumerate().take(grips) {
@@ -102,7 +135,7 @@ impl Table<'_> {
                 }))
             };
             let resize: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(resize);
-            let part = if frozen { &mut still } else { &mut cells };
+            let part = if frozen { &mut still_grips } else { &mut cells };
             part.push(
                 Element::container(self.grip_key(column))
                     .layout(self.placed(start + width - GRIP / 2.0, GRIP, self.rows.header))
@@ -114,17 +147,6 @@ impl Table<'_> {
                     .keeps_focus()
                     .drags_along(PanAxis::Horizontal)
                     .drag_scrolls_at_edges()
-                    .child(
-                        Element::container(NodeKey::formatted(format_args!("{}-edge-{}", self.key, column.key)))
-                            .layout(LayoutStyle {
-                                margin: Edges {
-                                    top: 7.0,
-                                    ..Edges::default()
-                                },
-                                ..self.placed((GRIP - 1.0) / 2.0, 1.0, self.rows.header - 14.0)
-                            })
-                            .style(colored(Some(color::BORDER), None)),
-                    )
                     .on_event(Handler::Map(Arc::clone(&resize)), EventKind::DoublePress)
                     .on_event(Handler::Map(Arc::clone(&resize)), EventKind::Drag)
                     .on_event(Handler::Map(resize), EventKind::SetValue),
@@ -149,7 +171,7 @@ impl Table<'_> {
         if still.is_empty() {
             return header
                 .scrolls_with(body)
-                .child(strip.layout(self.placed(-scrolled, width, head)));
+                .child(strip.layout(self.strip(-scrolled, width)));
         }
         // A box of their own for the titles that move, so that none shows beside or gets the focus under the others.
         let edge = self.still_width();
@@ -168,11 +190,40 @@ impl Table<'_> {
                 ..LayoutStyle::default()
             })
             .scrolls_with(body)
-            .child(strip.layout(self.placed(-scrolled - edge, width, head)));
+            .child(strip.layout(self.strip(-scrolled - edge, width)));
         let still = Element::new(NodeKey::joined(&self.key, "-header-still"), Role::Row)
-            .layout(self.placed(0.0, edge + GRIP / 2.0, head))
+            .layout(self.strip(0.0, edge + EDGE_LINE))
             .with_children(still);
-        header.child(moving).child(still)
+        // Half of the last one lies over the first title that moves.
+        let grips = Element::container(NodeKey::joined(&self.key, "-header-still-edges"))
+            .layout(self.strip(0.0, edge + GRIP / 2.0))
+            .with_children(still_grips);
+        header.child(still).child(moving).child(grips)
+    }
+
+    /// Where titles side by side stand; the direction tells the arrows which of them is next.
+    fn strip(&self, start: f32, width: f32) -> LayoutStyle {
+        LayoutStyle {
+            direction: self.cx.row_direction(),
+            ..self.placed(start, width, self.rows.head())
+        }
+    }
+
+    /// The line between two titles, under both of them for the focus ring of either to be whole.
+    fn edge_line<Msg>(&self, place: &Place<'_>) -> Element<Msg> {
+        let end = place.start + place.width;
+        let mut layout = self.placed(
+            end - EDGE_LINE / 2.0,
+            EDGE_LINE,
+            self.rows.header - 2.0 * EDGE_LINE_ROOM,
+        );
+        layout.inset.top = Some(EDGE_LINE_ROOM);
+        Element::container(NodeKey::formatted(format_args!(
+            "{}-edge-{}",
+            self.key, place.column.key
+        )))
+        .layout(layout)
+        .style(colored(Some(color::BORDER), None))
     }
 
     /// Whether a drag or the keyboard is at the header of a column, so that it has to stay while it is out of sight.
@@ -214,6 +265,14 @@ impl Table<'_> {
             .cell_box(key, place, place.start, self.rows.header)
             .role(Role::ColumnHeader)
             .named(column.title.clone())
+            .style(if self.disabled || column.titles {
+                Style::default()
+            } else {
+                Style {
+                    radius: None,
+                    ..veiled(self.cx)
+                }
+            })
             .state(State {
                 selected: order.is_some(),
                 ..State::default()
@@ -256,7 +315,7 @@ fn to_resting_pointer(x: f32) -> f32 {
     x.min(0.0) + (x - GRIP).max(0.0)
 }
 
-/// The header of the column at the place `at` of those shown, which a press sorts by and a drag moves.
+/// The header of the column at the place `at` of those shown, which a drag moves.
 fn movable<Msg: 'static>(
     head: Element<Msg>,
     shown: &[Place<'_>],
@@ -274,9 +333,8 @@ fn movable<Msg: 'static>(
         return head;
     };
     let widths: Vec<f32> = shown.iter().map(|place| place.width).collect();
-    let (moved, dropped, pressed) = (Arc::clone(on_input), Arc::clone(on_input), Arc::clone(on_input));
+    let (moved, dropped) = (Arc::clone(on_input), Arc::clone(on_input));
     let input = move |data: &EventData| match data {
-        EventData::Press => Some(pressed(TableInput::Sort(column))),
         EventData::Drop(drop) => Some(dropped(TableInput::DropColumn {
             column,
             on_header: (0.0..drop.width).contains(&drop.x) && (0.0..drop.height).contains(&drop.y),
@@ -293,19 +351,12 @@ fn movable<Msg: 'static>(
         _ => None,
     };
     let input: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> = Arc::new(input);
-    [
-        EventKind::Press,
-        EventKind::Drag,
-        EventKind::Drop,
-        EventKind::DragCancel,
-    ]
-    .into_iter()
-    .fold(
-        head.keeps_focus()
-            .drags_along(PanAxis::Horizontal)
-            .drag_scrolls_at_edges(),
-        |head, kind| head.on_event(Handler::Map(Arc::clone(&input)), kind),
-    )
+    [EventKind::Drag, EventKind::Drop, EventKind::DragCancel]
+        .into_iter()
+        .fold(
+            head.drags_along(PanAxis::Horizontal).drag_scrolls_at_edges(),
+            |head, kind| head.on_event(Handler::Map(Arc::clone(&input)), kind),
+        )
 }
 
 /// The place the column at `at` takes with the pointer at `x`: it changes with a neighbour only when the pointer is over

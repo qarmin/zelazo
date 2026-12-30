@@ -87,7 +87,7 @@ impl Table<'_> {
         }
     }
 
-    /// A press anywhere on the table: a header sorts, a row is selected (a double click activates it).
+    /// A press on the rows: one is selected (a double click activates it). The titles hear theirs themselves.
     pub(super) fn pointer_handler<Msg: 'static>(
         &self,
         spots: Arc<Spots>,
@@ -106,7 +106,7 @@ impl Table<'_> {
             }
             let changes_selection = many && (press.modifiers.ctrl || press.modifiers.shift);
             let row = match spots.at(press) {
-                TableSpot::Header(column) => return column.map(|column| on_input(TableInput::Sort(column))),
+                TableSpot::Header(_) => return None,
                 TableSpot::Row(row) => row,
                 TableSpot::Blank => {
                     let clears = hears_band && !changes_selection;

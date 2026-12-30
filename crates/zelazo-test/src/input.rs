@@ -173,6 +173,10 @@ impl HarnessCore {
             return Ok(KeyOutcome::FocusMoved(item));
         }
         if let Some((target, message)) = self.key_handled_by_focused(key, modifiers)? {
+            if focus.as_ref() == Some(&target) && self.is_on_title() {
+                // Its column may have gone out of sight: it was moved, or its edge was.
+                self.runtime.ui_mut().focus_moves += 1;
+            }
             self.key_presses.press(key, Some(target));
             return Ok(KeyOutcome::Message(message));
         }
@@ -192,7 +196,11 @@ impl HarnessCore {
 
     /// What a key means for the focused node when the application did not take it.
     fn unhandled_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
-        let listed = self.focused_role().and_then(|role| list_role(role, key));
+        let on_title = self.is_on_title();
+        let listed = (self
+            .focused_role()
+            .filter(|_| !on_title || self.title_takes(key, modifiers)))
+        .and_then(|role| list_role(role, key));
         match key {
             Key::ContextMenu => self.menu_key(),
             Key::F(10) if modifiers.shift => self.menu_key(),
@@ -200,6 +208,13 @@ impl HarnessCore {
             Key::Enter | Key::Space => self.activate_focused(key),
             _ if let Some(step) = self.area_step(key, modifiers) => self.move_in_area(step, modifiers.shift),
             _ if let Some(listed) = listed => self.move_in_list(listed),
+            Key::Down if self.title_takes(key, modifiers) => match self.table_under_title() {
+                Some(table) => {
+                    self.runtime.focus(&table)?;
+                    Ok(KeyOutcome::FocusMoved(table))
+                }
+                None => Ok(KeyOutcome::Ignored),
+            },
             Key::Char(letter) if let Some(typed) = self.typed_role(modifiers) => self.type_in_list(letter, typed),
             Key::Up
             | Key::Down
@@ -269,7 +284,7 @@ impl HarnessCore {
             Some(focus) => {
                 let chord = modifiers.ctrl || modifiers.is_command();
                 let own = matches!(key, Key::Enter | Key::Space | Key::Tab) && !chord;
-                let bubbles = !own && !self.field_takes(key, modifiers);
+                let bubbles = !own && !self.field_takes(key, modifiers) && !self.title_takes(key, modifiers);
                 let chain = ancestors_and_self(self.runtime.node(), &focus);
                 let handler = chain
                     .iter()

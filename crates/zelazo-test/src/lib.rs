@@ -19,6 +19,7 @@ mod fonts;
 mod frame_stats;
 mod grip;
 mod harness;
+mod header_keys;
 mod held_button;
 mod hover;
 mod ime;

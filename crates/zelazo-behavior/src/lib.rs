@@ -3,6 +3,7 @@ mod caret;
 mod focus;
 mod glide;
 mod grid;
+mod headers;
 mod history;
 mod multi_selection;
 mod press;
@@ -17,6 +18,7 @@ pub use caret::{byte_to_char, char_to_byte, line_width, nearest_boundary, word_r
 pub use focus::{Direction, entry_point, focus_order, is_focusable, next_focus, top_modal};
 pub use glide::{DECELERATION, Glide, MAX_SPEED, MIN_SPEED, PAGE_MS, SAMPLE_MS, SETTLE_MS, TAP_BLOCK_MS, Velocity};
 pub use grid::GridSelection;
+pub use headers::titles_beside;
 pub use history::History;
 pub use multi_selection::{MultiSelection, SelectStep};
 pub use press::PressTracker;

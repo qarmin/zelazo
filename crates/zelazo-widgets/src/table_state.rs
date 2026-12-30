@@ -244,6 +244,11 @@ impl TableState {
                 self.move_column(column, to);
                 TableOutcome::Changed
             }
+            TableInput::PutColumn { column, to } => {
+                self.move_column(column, to);
+                self.order_before = None;
+                TableOutcome::Changed
+            }
             TableInput::DropColumn { column, on_header } => {
                 if self.order_before.take().is_none() && on_header {
                     self.sort(column)

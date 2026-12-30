@@ -257,8 +257,7 @@ impl<'a> Table<'a> {
                     let first = Cell { row: 0, column: first };
                     Some(TableInput::AllCells { first, last })
                 }
-                TableSpot::Header(column) => column.map(TableInput::Sort),
-                TableSpot::Blank => None,
+                TableSpot::Header(_) | TableSpot::Blank => None,
                 TableSpot::Row(row) if on_titles => Some(TableInput::Cell(CellStep {
                     to: Cell { row, column: first },
                     extends,

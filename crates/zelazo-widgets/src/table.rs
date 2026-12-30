@@ -25,6 +25,7 @@ mod cells;
 mod columns;
 mod fit;
 mod header;
+mod header_keys;
 mod input;
 mod levels;
 mod rows;
@@ -36,7 +37,8 @@ const OVERSCAN: usize = 2;
 /// A table of text cells over any number of rows: only the visible rows exist as nodes, the header stays put while
 /// the rows scroll and follows them sideways. The table keeps no state: widths, sort and selection come from the
 /// application (see [`crate::TableState`]) and everything the user does arrives as one [`TableInput`]. The edge of a
-/// column is dragged to resize it, and a double click there makes it as wide as its title and its cells in sight.
+/// column is dragged to resize it, and a double click there makes it as wide as its title and its cells in sight. After the rows Tab stops once at the titles: the arrows walk them, Enter
+/// sorts, an arrow with Shift moves the edge of the column and Down goes back to the rows.
 pub struct Table<'a> {
     cx: &'a ViewCx,
     key: String,
@@ -167,8 +169,8 @@ impl<'a> Table<'a> {
         self
     }
 
-    /// A header dragged sideways takes its column along ([`TableInput::MoveColumn`]). A press on a header then sorts
-    /// when it is let go and not when it goes down.
+    /// A header dragged sideways takes its column along ([`TableInput::MoveColumn`]). So
+    /// does an arrow with Alt on the header that has the focus ([`TableInput::PutColumn`]).
     #[must_use]
     pub fn reorderable(mut self, reorderable: bool) -> Self {
         self.reorderable = reorderable;
