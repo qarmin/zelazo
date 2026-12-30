@@ -51,6 +51,11 @@ border-disabled = "#666666"
 surface-selected = "@color.selection"
 surface-selected-hover = "#2a4bb5"
 surface-selected-pressed = "#16297a"
+# States told by the color of letters or of a badge, in a selected row.
+danger-selected = "#ffcdcd"
+warning-selected = "#ffd370"
+success-selected = "#65f565"
+info-selected = "#b8ddff"
 # What a control without a fill of its own (a ghost button) lies on: nothing at rest, a veil under the pointer.
 ghost = "#00000000"
 ghost-hover = "#ffffff33"
