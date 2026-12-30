@@ -78,9 +78,9 @@ Reported by mykrut (its `docs/EXTERNAL_DEPS.md` and comments in its code, where 
 Found by writing a mail program, a Git client, a music player, a database browser and a kanban board with zelazo:
 
 - A link wrapped over two lines has its focus ring around its first piece only.
+- `table`: a cell of `Table::build` and a column title cut by an ellipsis have no hint with the whole text, as rows of a `tree_view` have (`TreeView::label`); a cell needs the room its column leaves beside a mark, and measuring every cell in every build must not cost a scrolled table.
 - A `rich_text` is shaped by parley, about 0.1 ms for a paragraph of 200 letters in several looks: the short way plain labels have (`crates/zelazo-text/src/quick.rs`) knows no parts. It shows only where hundreds of them change at once.
 - `selectable_text`: a selection dragged past the edge of the page that scrolls it does not scroll the page.
-- `tree_view`: a label cut by an ellipsis has no tooltip with the whole text; the lints advise one, and an application cannot add it to a row.
 - A visible or wrapped line of 1 MB takes about 0.35 s to shape once, on the window thread, and one with `TextOverflow::Clip` is shaped whole too (`TextEngine::shape_placed`).
 - A key in a line of 100 MB of a wrapped `code_editor` takes 0.75 s: its rows are looked for from its start, once for the index of the text (`Wraps`) and once for the line (`Editor::row_starts`). The rows before the changed one stay as they were.
 - While the find bar is open every key looks through the whole text again (about 5 ms for each 10 MB); only the lines an edit touched need it.
@@ -132,7 +132,7 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 
 ### Measuring
 
-`valgrind --tool=callgrind` works in the container (perf does not): `ZELAZO_RENDERER=cpu xvfb-run -a valgrind --tool=callgrind target/rdebug/benchmarks --seconds 30 --only buttons_spot --csv` in the background, `callgrind_control -z` after about 14 s zeroes the counters so the dump has only the steady state, then `callgrind_annotate --inclusive=yes`. The `rdebug` profile keeps the symbols.
+`perf record` and `perf stat -e instructions:u` work in the container on a program they start (not by attaching to one, and without call graphs); for those `valgrind --tool=callgrind`: `ZELAZO_RENDERER=cpu xvfb-run -a valgrind --tool=callgrind target/rdebug/benchmarks --seconds 30 --only buttons_spot --csv` in the background, `callgrind_control -z` after about 14 s zeroes the counters so the dump has only the steady state, then `callgrind_annotate --inclusive=yes`. The `rdebug` profile keeps the symbols.
 
 `tools/data_storer`: the colors and the opacity of a node in the `attrs` of `<screen>.elements.json` (`TreeNode::paint` has them, the file has only tokens), the history of one screen over many snapshots, a filter for screens whose tree changed and whose pixels did not.
 

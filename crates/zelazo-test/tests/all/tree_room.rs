@@ -1,8 +1,8 @@
 //! A tree takes the room of its parent, and the icons of its rows keep their size beside a long label.
 
-use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_app::{App, Element, TOOLTIP_DELAY_MS, Task, ViewCx};
 use zelazo_ir::{FlexDirection, LayoutStyle};
-use zelazo_test::Harness;
+use zelazo_test::{DesignRules, Harness};
 use zelazo_widgets::{TreeInput, TreeRow, tree_view};
 
 struct Page(Vec<TreeRow>);
@@ -61,4 +61,23 @@ fn an_icon_keeps_its_size_and_a_distance_to_a_long_label() {
     let (icon, label) = (h.rect("icon-0").unwrap(), h.rect("tree-row-0-label").unwrap());
     assert_eq!(icon.width, 16.0);
     assert!(label.x - icon.right() >= 4.0, "{icon:?} {label:?}");
+}
+
+#[test]
+fn a_label_the_tree_is_too_narrow_for_has_a_hint_of_the_whole() {
+    let mut h = harness(3);
+    let whole = h.text("tree-row-1-label").unwrap();
+    assert_eq!(h.design_lints(&DesignRules::desktop()).unwrap(), []);
+    let narrow = h.rect("tree-row-1-label").unwrap();
+    assert!(narrow.right() <= 200.0, "{narrow:?}");
+    h.hover((60.0, narrow.y + 10.0)).unwrap();
+    h.advance(TOOLTIP_DELAY_MS);
+    assert_eq!(h.text("tree-row-1-label-tooltip-text").unwrap(), whole);
+    h.resize(900, 300);
+    let below = h.rect("tree-row-2-label").unwrap().y + 10.0;
+    h.hover((60.0, below)).unwrap();
+    h.advance(TOOLTIP_DELAY_MS);
+    assert!(h.rect("tree-row-2-label-tooltip").is_err(), "all of it is shown");
+    assert!(h.rect("tree-row-2-label").unwrap().width > narrow.width);
+    h.assert_clean();
 }
