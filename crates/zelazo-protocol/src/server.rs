@@ -91,6 +91,7 @@ impl<A: App> Server<A> {
     /// Says that a window answers `WINDOW_METHOD` in front of this server, so `hello` lists it.
     pub fn set_in_window(&mut self) {
         self.in_window = true;
+        self.harness.wait_as_in_window();
     }
 
     pub fn harness(&self) -> &Harness<A> {

@@ -114,6 +114,11 @@ impl<A: App> Runtime<A> {
         changed
     }
 
+    /// Whether no task given to the executor is still at work.
+    pub fn tasks_done(&self) -> bool {
+        self.executor.pending() == 0
+    }
+
     /// Pumps until no task is left or `timeout` runs out; returns how many task messages were applied.
     pub fn settle(&mut self, timeout: Duration) -> usize {
         let deadline = Instant::now() + timeout;

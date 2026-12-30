@@ -222,6 +222,7 @@ mod tabs_bar;
 mod tape;
 mod task_focus;
 mod task_stream;
+mod task_wait;
 mod text_area;
 mod text_ink;
 mod text_keys;

@@ -94,6 +94,7 @@ pub trait Driven {
     fn take_typed(&mut self) -> Option<Typed>;
     fn take_tree_changes(&mut self) -> TreeChanges;
     fn settle(&mut self, timeout: Duration) -> usize;
+    fn tasks_done(&self) -> bool;
     fn pump(&mut self) -> usize;
     fn press_held(&mut self, key: Option<&NodeKey>);
     fn time_hold(&mut self, key: &NodeKey);
@@ -394,6 +395,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn settle(&mut self, timeout: Duration) -> usize {
         Self::settle(self, timeout)
+    }
+
+    fn tasks_done(&self) -> bool {
+        Self::tasks_done(self)
     }
 
     fn pump(&mut self) -> usize {

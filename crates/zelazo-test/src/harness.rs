@@ -218,6 +218,7 @@ pub struct HarnessCore {
     /// Color transitions, and when the next frame of the running ones is due on the clock.
     pub(crate) animation: (zelazo_scene::Animator, Option<u64>),
     pub(crate) frames: usize,
+    pub(crate) task_wait: crate::clock::TaskWait,
     pub(crate) raster: Raster,
     /// Each frame is compared with one from scratch (`E-APP-005`) even when the raster is not `Checked`.
     pub(crate) memory_checked: bool,
@@ -307,6 +308,7 @@ impl HarnessCore {
             kept_frames: None,
             animation: Default::default(),
             frames: 0,
+            task_wait: crate::clock::TaskWait::default(),
             raster: Raster::Checked,
             memory_checked: false,
             caret_hidden: false,
