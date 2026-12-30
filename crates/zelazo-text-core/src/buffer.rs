@@ -103,6 +103,11 @@ impl Buffer {
         self.rope.lines(LINES)
     }
 
+    /// The lines from `line` on, as [`Self::lines`]; none past the end.
+    pub(crate) fn lines_from(&self, line: usize) -> impl Iterator<Item = RopeSlice<'_>> {
+        self.rope.lines_at(line.min(self.len_lines()), LINES)
+    }
+
     pub fn line_len_chars(&self, line: usize) -> usize {
         if line >= self.len_lines() {
             return 0;

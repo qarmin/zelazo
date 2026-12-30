@@ -95,6 +95,10 @@ pub struct Wraps {
     rows: u64,
 }
 
+fn next_uncounted(counts: &[u32]) -> Option<usize> {
+    counts.iter().position(|&count| count == UNCOUNTED)
+}
+
 const LINES_A_START: usize = 64;
 
 impl Wraps {
@@ -132,9 +136,17 @@ impl Wraps {
         if counts.len() != buffer.len_lines() {
             return None;
         }
-        for (line, count) in counts.iter_mut().enumerate() {
-            if *count == UNCOUNTED {
-                *count = count_rows(buffer.line_chars(line), self.grid);
+        let mut at = 0;
+        while let Some(line) = counts.get(at..).and_then(next_uncounted).map(|next| at + next) {
+            at = line;
+            // The rope is walked once for lines that follow each other.
+            let new = counts.iter_mut().skip(line).take_while(|count| **count == UNCOUNTED);
+            for (count, text) in new.zip(buffer.lines_from(line)) {
+                *count = rows_of(text, self.grid);
+                at += 1;
+            }
+            if at == line {
+                return None;
             }
         }
         Some(Self::with_counts(self.grid, revision, counts))

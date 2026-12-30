@@ -52,6 +52,10 @@ opt-level = 3
 [profile.dev.package.zelazo-video]
 opt-level = 3
 
+# Finding, wrapping and editing walk the whole text, which in an editor can be hundreds of thousands of lines.
+[profile.dev.package.zelazo-text-core]
+opt-level = 3
+
 [profile.dev.package.zelazo-example-camera_wall]
 opt-level = 3
 
