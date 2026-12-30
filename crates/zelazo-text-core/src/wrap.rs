@@ -64,6 +64,16 @@ pub(crate) struct LineSplice {
     pub(crate) inserted: usize,
 }
 
+impl LineSplice {
+    pub(crate) fn inverse(self) -> Self {
+        Self {
+            line: self.line,
+            removed: self.inserted,
+            inserted: self.removed,
+        }
+    }
+}
+
 /// The wrapped rows of every line of a buffer.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Wraps {

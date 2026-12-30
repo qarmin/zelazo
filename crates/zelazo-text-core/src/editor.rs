@@ -3,11 +3,15 @@ use std::{ops::Range, sync::Arc};
 use crate::{
     buffer::{Buffer, Edit, Position},
     find::{FindCache, Query},
-    history::{History, Kind},
+    history::{Change, History, Kind},
     motion::{self, Motion, next_grapheme, previous_grapheme},
     selection::{Selection, Selections},
     wrap::{LineSplice, WrapCache, WrapGrid, Wraps},
 };
+
+/// A change of this many bytes, what it takes to remember its places included, is remembered as the whole text before
+/// and after it instead of edit by edit.
+const WHOLE_FROM: usize = 64 * 1024;
 
 /// Text the input method is composing; it is shown at the caret but is not part of the buffer until committed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -116,7 +120,16 @@ impl Editor {
 
     /// Replaces the whole text and forgets the undo log; the caret goes to the start.
     pub fn set_text(&mut self, text: &str) {
+        let limit = self.history.limit();
         *self = Self::new(text);
+        self.set_undo_limit(limit);
+    }
+
+    /// How many bytes of text the undo log may hold that are no longer in the text itself
+    /// ([`UNDO_LIMIT`](crate::UNDO_LIMIT) by default). Past it the oldest steps are forgotten; the newest never is, also
+    /// when it alone is larger.
+    pub fn set_undo_limit(&mut self, bytes: usize) {
+        self.history.set_limit(bytes);
     }
 
     /// Types `text` over every selection. Text with a line break is its own undo step, plain typing is merged with
@@ -312,18 +325,36 @@ impl Editor {
     }
 
     pub fn undo(&mut self) -> bool {
-        let Some((edits, restore)) = self.history.pop_undo() else {
+        let Some(step) = self.history.take_undo() else {
             return false;
         };
-        self.restore(&edits, restore);
+        match &step.change {
+            Change::Edits(edits) => {
+                for edit in edits.iter().rev() {
+                    self.replace_text(edit.at..edit.at + edit.inserted.chars().count(), &edit.removed);
+                }
+            }
+            Change::Whole { before, lines, .. } => self.restore_text(before, lines.inverse()),
+        }
+        self.restored(step.before.clone());
+        self.history.undone(step);
         true
     }
 
     pub fn redo(&mut self) -> bool {
-        let Some((edits, restore)) = self.history.pop_redo() else {
+        let Some(step) = self.history.take_redo() else {
             return false;
         };
-        self.restore(&edits, restore);
+        match &step.change {
+            Change::Edits(edits) => {
+                for edit in edits {
+                    self.replace_text(edit.at..edit.at + edit.removed.chars().count(), &edit.inserted);
+                }
+            }
+            Change::Whole { after, lines, .. } => self.restore_text(after, *lines),
+        }
+        self.restored(step.after.clone());
+        self.history.redone(step);
         true
     }
 
@@ -336,51 +367,112 @@ impl Editor {
         if end > 0 && self.buffer.char_at(end - 1) != Some('\n') {
             text.insert(0, '\n');
         }
-        let before = self.selections.clone();
-        let edit = self.replace_text(end..end, &text);
-        self.revision += 1;
-        self.history.record(Kind::Other, vec![edit], before.clone(), before);
+        let after = self.selections.clone();
+        self.apply_changes(Kind::Other, &[(end..end, text)], after);
     }
 
-    /// Every change of the buffer goes through here, so the wraps learn which lines it touched.
-    fn replace_text(&mut self, range: Range<usize>, text: &str) -> Edit {
+    /// Every change of the buffer goes through here or `change`, so the wraps learn which lines it touched.
+    fn replace_text(&mut self, range: Range<usize>, text: &str) {
         let (line, removed) = self.buffer.lines_around(range.clone());
         let lines = self.buffer.len_lines();
-        let edit = self.buffer.replace(range, text);
-        let inserted = (removed + self.buffer.len_lines()).saturating_sub(lines);
+        self.buffer.splice(range, text);
         self.wraps.note(LineSplice {
             line,
             removed,
-            inserted,
+            inserted: (removed + self.buffer.len_lines()).saturating_sub(lines),
         });
-        edit
+    }
+
+    fn restore_text(&mut self, text: &Buffer, lines: LineSplice) {
+        self.buffer = text.clone();
+        self.wraps.note(lines);
+    }
+
+    fn restored(&mut self, selections: Selections) {
+        self.preedit = None;
+        self.revision += 1;
+        self.selections = selections;
+        self.goal_column = None;
+        self.row_goal = None;
     }
 
     /// Makes the changes (in order, apart from each other, in places of the text before all of them) one undo step.
     pub(crate) fn apply_changes(&mut self, kind: Kind, changes: &[(Range<usize>, String)], after: Selections) {
-        let before = std::mem::replace(&mut self.selections, after);
         self.preedit = None;
-        self.revision += 1;
-        let edits = changes
-            .iter()
-            .rev()
-            .map(|(range, text)| self.replace_text(range.clone(), text))
-            .collect();
-        self.goal_column = None;
-        self.row_goal = None;
         self.granular = None;
-        self.history.record(kind, edits, before, self.selections.clone());
+        self.change(
+            kind,
+            changes.iter().map(|(range, text)| (range.clone(), text.as_str())),
+            after,
+        );
     }
 
-    fn restore(&mut self, edits: &[Edit], selections: Selections) {
-        self.preedit = None;
+    fn change<'a>(
+        &mut self,
+        kind: Kind,
+        changes: impl DoubleEndedIterator<Item = (Range<usize>, &'a str)> + Clone,
+        after: Selections,
+    ) {
+        let before = std::mem::replace(&mut self.selections, after);
         self.revision += 1;
-        for edit in edits {
-            self.replace_text(edit.at..edit.at + edit.removed.chars().count(), &edit.inserted);
-        }
-        self.selections = selections;
         self.goal_column = None;
         self.row_goal = None;
+        let (Some((first, _)), Some((last, _))) = (changes.clone().next(), changes.clone().next_back()) else {
+            return;
+        };
+        let size: usize = changes
+            .clone()
+            .map(|(range, text)| size_of::<Edit>() + range.len() + text.len())
+            .sum();
+        let change = if size < WHOLE_FROM {
+            Change::Edits(self.replace_remembered(changes))
+        } else {
+            self.replace_whole(first.start..last.end, changes)
+        };
+        self.history.record(kind, change, before, self.selections.clone());
+    }
+
+    fn replace_remembered<'a>(
+        &mut self,
+        changes: impl DoubleEndedIterator<Item = (Range<usize>, &'a str)>,
+    ) -> Vec<Edit> {
+        let edit = |(range, text): (Range<usize>, &str)| {
+            let edit = Edit {
+                at: self.buffer.clamp(range.start),
+                removed: self.buffer.slice(range.clone()),
+                inserted: text.to_owned(),
+            };
+            self.replace_text(range, text);
+            edit
+        };
+        changes.rev().map(edit).collect()
+    }
+
+    /// The changes, all of them within `around`.
+    fn replace_whole<'a>(
+        &mut self,
+        around: Range<usize>,
+        changes: impl DoubleEndedIterator<Item = (Range<usize>, &'a str)>,
+    ) -> Change {
+        let before = self.buffer.clone();
+        let (line, removed) = before.lines_around(around);
+        let mut inserted = 0;
+        for (range, text) in changes.rev() {
+            self.buffer.splice(range, text);
+            inserted += text.len();
+        }
+        let lines = LineSplice {
+            line,
+            removed,
+            inserted: (removed + self.buffer.len_lines()).saturating_sub(before.len_lines()),
+        };
+        self.wraps.note(lines);
+        Change::Whole {
+            before,
+            after: self.buffer.clone(),
+            lines,
+            inserted,
+        }
     }
 
     fn replace_each(&mut self, kind: Kind, mut ranges: Vec<Range<usize>>, text: &str) {
@@ -392,14 +484,7 @@ impl Editor {
         if text.is_empty() && ranges.iter().all(Range::is_empty) {
             return;
         }
-        let before = self.selections.clone();
-        self.revision += 1;
         let inserted = text.chars().count();
-        let edits = ranges
-            .iter()
-            .rev()
-            .map(|range| self.replace_text(range.clone(), text))
-            .collect();
         let mut shift = 0isize;
         let mut carets = Vec::with_capacity(ranges.len());
         for range in &ranges {
@@ -407,9 +492,7 @@ impl Editor {
             carets.push(Selection::caret(start + inserted));
             shift += inserted as isize - range.len() as isize;
         }
-        self.selections = Selections::from_vec(carets);
-        self.goal_column = None;
-        self.row_goal = None;
-        self.history.record(kind, edits, before, self.selections.clone());
+        let after = Selections::from_vec(carets);
+        self.change(kind, ranges.iter().map(|range| (range.clone(), text)), after);
     }
 }

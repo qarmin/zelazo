@@ -19,17 +19,7 @@ pub struct Edit {
     pub inserted: String,
 }
 
-impl Edit {
-    #[must_use]
-    pub fn inverse(&self) -> Self {
-        Self {
-            at: self.at,
-            removed: self.inserted.clone(),
-            inserted: self.removed.clone(),
-        }
-    }
-}
-
+/// The text. A clone shares all of it, and after a change of either what both still have in common.
 #[derive(Clone, Debug, Default)]
 pub struct Buffer {
     rope: Rope,
@@ -169,21 +159,27 @@ impl Buffer {
 
     /// Replaces `range` with `text` and returns the edit that records it; the range is clamped to the buffer.
     pub fn replace(&mut self, range: Range<usize>, text: &str) -> Edit {
+        let removed = self.slice(range.clone());
+        let at = self.splice(range, text);
+        Edit {
+            at,
+            removed,
+            inserted: text.to_owned(),
+        }
+    }
+
+    /// `replace` that remembers nothing; the char index it was done at.
+    pub(crate) fn splice(&mut self, range: Range<usize>, text: &str) -> usize {
         let end = self.clamp(range.end);
         let start = self.clamp(range.start).min(end);
         let bytes = self.byte_range(start..end);
-        let removed = self.rope.slice(bytes.clone()).to_string();
         if start < end {
             self.rope.remove(bytes.clone());
         }
         if !text.is_empty() {
             self.rope.insert(bytes.start, text);
         }
-        Edit {
-            at: start,
-            removed,
-            inserted: text.to_owned(),
-        }
+        start
     }
 
     fn byte_range(&self, chars: Range<usize>) -> Range<usize> {
@@ -196,11 +192,6 @@ impl Buffer {
 
     fn char_to_line(&self, index: usize) -> usize {
         self.rope.byte_to_line_idx(self.rope.char_to_byte_idx(index), LINES)
-    }
-
-    pub fn apply(&mut self, edit: &Edit) {
-        let end = edit.at + edit.removed.chars().count();
-        self.replace(edit.at..end, &edit.inserted);
     }
 }
 
@@ -306,11 +297,12 @@ mod tests {
     }
 
     #[test]
-    fn replace_returns_an_edit_that_undoes_itself() {
+    fn replace_returns_an_edit_that_can_undo_it() {
         let mut buffer = Buffer::new("hello world");
         let edit = buffer.replace(0..5, "goodbye");
         assert_eq!(buffer.text(), "goodbye world");
-        buffer.apply(&edit.inverse());
+        assert_eq!((edit.at, edit.inserted.as_str()), (0, "goodbye"));
+        buffer.replace(0..7, &edit.removed);
         assert_eq!(buffer.text(), "hello world");
     }
 
