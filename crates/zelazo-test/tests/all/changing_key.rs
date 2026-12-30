@@ -28,6 +28,12 @@ enum Screen {
     Field,
     /// A button with its state in the key.
     Toggle,
+    /// A button with a number in the key and in its label.
+    Counter,
+    /// A row and the button in it, both with the state in the key.
+    LikedRow,
+    /// A step of a wizard with the button to the next one, which has other things in it.
+    Wizard,
     Steady,
 }
 
@@ -98,6 +104,24 @@ impl App for Page {
                 ]
             }
             Screen::Toggle => vec![button(cx, format!("like-{}", self.liked), "Like").on_press(Msg::Like)],
+            Screen::Counter => {
+                vec![button(cx, format!("pressed-{tick}"), format!("Pressed {tick} times")).on_press(Msg::Tick)]
+            }
+            Screen::LikedRow => vec![row(
+                cx,
+                &format!("song-{}", self.liked),
+                Space::Sm,
+                [
+                    label(&format!("song-{}-name", self.liked), "Northern Letters"),
+                    button(cx, format!("like-{}", self.liked), "Like").on_press(Msg::Like),
+                ],
+            )],
+            Screen::Wizard => vec![row(
+                cx,
+                &format!("step-{tick}"),
+                Space::Sm,
+                [button(cx, format!("next-{tick}"), if tick == 0 { "Address" } else { "Pay" }).on_press(Msg::Tick)],
+            )],
             Screen::Steady => vec![label("cpu", format!("{tick}%")), close("close".to_owned())],
         };
         column(cx, "page", Space::Md, children)
@@ -105,10 +129,14 @@ impl App for Page {
 }
 
 fn opened(screen: Screen) -> Harness<Page> {
+    named(screen, "Ann")
+}
+
+fn named(screen: Screen, name: &str) -> Harness<Page> {
     let page = Page {
         screen,
         tick: 0,
-        name: "Ann".to_owned(),
+        name: name.to_owned(),
         liked: false,
     };
     Harness::new(page).size(400, 600)
@@ -202,4 +230,23 @@ fn a_button_with_its_state_in_its_key_is_a_fault_when_pressed() {
     assert_eq!(changing(&mut h), []);
     h.click(Selector::key("like-false")).expect("pressed");
     assert_eq!(changing(&mut h).len(), 1);
+}
+
+#[test]
+fn the_first_letter_in_an_empty_field_and_a_number_in_a_label_do_not_hide_it() {
+    let mut h = named(Screen::Field, "");
+    h.type_text(Selector::key("name-0"), "a").expect("typed");
+    assert_eq!(changing(&mut h).len(), 1);
+
+    let mut h = opened(Screen::Counter);
+    h.click(Selector::key("pressed-0")).expect("pressed");
+    assert_eq!(changing(&mut h).len(), 1);
+
+    let mut h = opened(Screen::LikedRow);
+    h.click(Selector::key("like-false")).expect("pressed");
+    assert_eq!(changing(&mut h).len(), 1);
+
+    let mut h = opened(Screen::Wizard);
+    h.click(Selector::key("next-0")).expect("pressed");
+    assert_eq!(changing(&mut h), [], "another step is another page");
 }

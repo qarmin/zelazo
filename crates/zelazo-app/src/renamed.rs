@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
-use zelazo_ir::{EventKind, Node, NodeKey, Primitive, TextContent, Value};
+use zelazo_ir::{EventKind, Node, NodeKey, Primitive, TextContent, Value, numberless};
 
 use crate::log::Source;
 
@@ -140,18 +140,21 @@ const fn is_use(event: EventKind) -> bool {
     )
 }
 
-/// The node `key` of `old` under its new key, when that is the only key that changed: with others changed too it is a
-/// page turned or a row that moved up.
+/// The node `key` of `old` under its new key, when everything else that changed its key still says the same: otherwise
+/// it is a page turned or a row that moved up.
 fn used_and_renamed<'a>(old: &Node, new: &'a Node, key: &NodeKey) -> Option<(Place, &'a Node)> {
     let mut found = None;
     let mut stack = vec![(old, new, None)];
     while let Some((before, after, place)) = stack.pop() {
-        if before.key != after.key {
-            if before.key != *key || !is_like(before, after) || said(before) != said(after) {
+        if before.key == *key && after.key != *key {
+            if !is_same_kind(before, after) || numberless_all(&said(before)) != numberless_all(&said(after)) {
                 return None;
             }
             found = place.map(|place| (place, after));
             continue;
+        }
+        if before.key != after.key && (!is_like(before, after) || said(before) != said(after)) {
+            return None;
         }
         // Moved out of the old view by a memo: the same nodes.
         if before.children.is_empty() {
@@ -164,6 +167,10 @@ fn used_and_renamed<'a>(old: &Node, new: &'a Node, key: &NodeKey) -> Option<(Pla
         stack.extend(children.map(|(index, (old, new))| (old, new, Some((after.key.clone(), index)))));
     }
     found.filter(|_| new.find(key).is_none())
+}
+
+fn numberless_all(texts: &[String]) -> Vec<String> {
+    texts.iter().map(|text| numberless(text)).collect()
 }
 
 /// The children of nodes kept from `old` that `new` has under another key and that are the same thing by all signs.
@@ -201,14 +208,18 @@ fn renamed_children<'a>(old: &Node, new: &'a Node) -> Vec<(Place, NodeKey, &'a N
     found
 }
 
-/// The same kind of thing down to the last node, whatever its texts and values are.
-fn is_like(old: &Node, new: &Node) -> bool {
+/// The same kind of thing by itself, whatever is in it: an empty field has other parts than one with letters.
+fn is_same_kind(old: &Node, new: &Node) -> bool {
     let same_kind = match (&old.kind, &new.kind) {
         (Primitive::Image(old), Primitive::Image(new)) => old == new,
         (old, new) => std::mem::discriminant(old) == std::mem::discriminant(new),
     };
-    same_kind
-        && (old.role, old.listens, old.layer) == (new.role, new.listens, new.layer)
+    same_kind && (old.role, old.listens, old.layer) == (new.role, new.listens, new.layer)
+}
+
+/// The same kind of thing down to the last node, whatever its texts and values are.
+fn is_like(old: &Node, new: &Node) -> bool {
+    is_same_kind(old, new)
         && old.children.len() == new.children.len()
         && old
             .children
