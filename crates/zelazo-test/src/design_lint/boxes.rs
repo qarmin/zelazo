@@ -6,7 +6,7 @@ use zelazo_layout::{Axis, Layout, NodeLayout, Point, Rect};
 use super::{
     cause::{cut_together, squeezed_scroll},
     lint::DesignLint,
-    reach::{SLACK, Survey},
+    reach::{SLACK, Survey, along},
 };
 
 /// A control with less of it in reach is told of.
@@ -95,6 +95,15 @@ pub(super) fn lints(survey: &Survey<'_>, texts: Vec<(usize, DesignLint)>) -> Vec
             _ => rest.push((index, lint)),
         }
     }
+    let covered: Vec<String> = (rest.iter())
+        .filter(|(_, lint)| matches!(lint, DesignLint::CoveredControl { .. }))
+        .map(|(_, lint)| lint.key().to_owned())
+        .collect();
+    let label_of_covered = |index: usize| {
+        let mut around = survey.upwards(index).filter_map(|at| survey.nodes.get(at));
+        around.any(|node| covered.iter().any(|key| key == node.key.as_str()))
+    };
+    rest.retain(|(index, lint)| !matches!(lint, DesignLint::CoveredText { .. }) || !label_of_covered(*index));
     found.extend(cut_together(survey, rest));
     found
 }
@@ -231,13 +240,6 @@ fn pressed_instead(survey: &Survey<'_>, index: usize, layout: &Layout, point: Po
     let landed = chain.iter().find(hears).or(chain.first())?;
     let path = landed.path.idx();
     (!path.starts_with(control) && !control.starts_with(path)).then_some(landed.index)
-}
-
-fn along<T>(axis: Axis, size: zelazo_ir::Size<T>) -> T {
-    match axis {
-        Axis::Horizontal => size.width,
-        Axis::Vertical => size.height,
-    }
 }
 
 fn unbounded_scroll(survey: &Survey<'_>, index: usize, placed: &NodeLayout, axis: Axis) -> Option<DesignLint> {

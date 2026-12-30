@@ -6,7 +6,7 @@ use zelazo_scene::{Command, DisplayList, Op, Part};
 use zelazo_text::{ShapedText, SharedText};
 
 use super::{
-    FAINT,
+    FAINT, covered,
     lint::DesignLint,
     reach::{SLACK, Survey},
 };
@@ -21,25 +21,25 @@ const LONG_WORD: usize = 24;
 const FIRST_OTHER_SCRIPT: char = '\u{590}';
 
 /// A text as it is drawn, in units of layout.
-struct Drawn<'a> {
-    index: usize,
+pub(super) struct Drawn<'a> {
+    pub(super) index: usize,
     /// Where it is in the display list.
     place: usize,
     key: &'a NodeKey,
-    text: &'a str,
-    ink: Rect,
+    pub(super) text: &'a str,
+    pub(super) ink: Rect,
     /// What of the ink the clips leave.
-    seen: Option<Rect>,
+    pub(super) seen: Option<Rect>,
 }
 
-fn literal(content: &TextContent) -> &str {
+pub(super) fn literal(content: &TextContent) -> &str {
     match content {
         TextContent::Literal(text) | TextContent::Message(text) => text,
         _ => "",
     }
 }
 
-fn divided(rect: Rect, scale: f32) -> Rect {
+pub(super) fn divided(rect: Rect, scale: f32) -> Rect {
     Rect::new(rect.x / scale, rect.y / scale, rect.width / scale, rect.height / scale)
 }
 
@@ -154,9 +154,9 @@ pub(super) fn lints(
         if placement.overflow.is_one_line() {
             tell(lines_left_out(command, content));
         }
-        let seen = command
-            .clip
-            .map_or(Some(ink), |clip| ink.intersect(divided(clip, scale)));
+        let own = (placement.overflow == TextOverflow::Clip).then(|| command.op.rect());
+        let seen =
+            (command.clip.into_iter().chain(own)).try_fold(ink, |seen, clip| seen.intersect(divided(clip, scale)));
         drawn.push(Drawn {
             index,
             place,
@@ -166,6 +166,8 @@ pub(super) fn lints(
             seen: seen.and_then(|seen| seen.intersect(survey.window)),
         });
     }
+    let index_of = |key: &NodeKey| by_key.get(key).copied();
+    found.extend(covered::lints(survey, list, &drawn, index_of, scale));
     found.extend(overlapping(survey, list, drawn, scale));
     found.extend(never_drawn(survey, list));
     found
@@ -339,7 +341,7 @@ fn overlapping(
 }
 
 /// A popup that moves with the pointer lies over whatever it comes to.
-fn floats_apart(survey: &Survey<'_>, one: usize, other: usize) -> bool {
+pub(super) fn floats_apart(survey: &Survey<'_>, one: usize, other: usize) -> bool {
     let layer = |index: usize| survey.layout.at(index).map(|node| (node.layer, node.lift));
     layer(one) != layer(other) || survey.movable_around(one) != survey.movable_around(other)
 }

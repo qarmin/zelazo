@@ -107,6 +107,20 @@ pub enum DesignLint {
         under_text: String,
         shared: (f32, f32),
     },
+    /// Letters of a text lie under something opaque of the same layer that is drawn after it.
+    CoveredText {
+        key: String,
+        text: String,
+        by: String,
+        /// The share of it that is hidden.
+        hidden: f32,
+        /// All of it and of the others, as a page laid over another does.
+        whole: bool,
+        /// The box that scrolls it and cannot scroll it out from under `by`.
+        scrolls: Option<String>,
+        /// Other texts under the same node.
+        more: usize,
+    },
     /// A control that no scrolling brings into sight, or only a part too small to use.
     OutOfReach {
         key: String,
@@ -227,6 +241,7 @@ impl DesignLint {
             | Self::BrokenWord { key, .. }
             | Self::ShortenedText { key, .. }
             | Self::OverlappingText { key, .. }
+            | Self::CoveredText { key, .. }
             | Self::OutOfReach { key, .. }
             | Self::NoSize { key, .. }
             | Self::CoveredControl { key, .. }
@@ -240,10 +255,10 @@ impl DesignLint {
         }
     }
 
-    /// The other node a text is drawn over.
+    /// The other node a text is drawn over or under.
     pub(super) fn under(&self) -> Option<&str> {
         match self {
-            Self::OverlappingText { under, .. } => Some(under),
+            Self::OverlappingText { under, .. } | Self::CoveredText { by: under, .. } => Some(under),
             _ => None,
         }
     }
@@ -265,6 +280,7 @@ impl DesignLint {
             }
             // The only size there is, or a picture the user has zoomed into.
             | Self::BlurredPicture { .. }
+            | Self::CoveredText { whole: true, .. }
             | Self::NestedScroll { .. } => LintLevel::Advice,
             _ => LintLevel::Fault,
         }
@@ -284,6 +300,7 @@ impl DesignLint {
             Self::BrokenWord { .. } => "broken word",
             Self::ShortenedText { .. } => "shortened text",
             Self::OverlappingText { .. } => "text over text",
+            Self::CoveredText { .. } => "covered text",
             Self::OutOfReach { .. } => "out of reach",
             Self::NoSize { .. } => "no size",
             Self::CoveredControl { .. } => "covered",
@@ -322,6 +339,12 @@ impl DesignLint {
             Self::ShortenedText { .. } => "give it more room, or a tooltip with the whole text (`with_tooltip`)",
             Self::OverlappingText { .. } => {
                 "put them side by side in a flex or grid container, or give the upper one a fill"
+            }
+            Self::CoveredText { scrolls: Some(_), .. } => {
+                "put what covers it beside the box that scrolls instead of over it, or leave as much room at the end of the content (`padding`)"
+            }
+            Self::CoveredText { .. } => {
+                "put them side by side in a flex or grid container, or give the upper one less room"
             }
             Self::OutOfReach { .. } => {
                 "let the box that cuts it scroll (`Overflow::Scroll`), let its row wrap, or leave it out of the view"

@@ -21,7 +21,8 @@ use std::{
 use action::Done;
 pub use action::{Action, Press};
 use choose::{Chooser, Scope};
-pub use plan::Explore;
+use plan::PROGRESS_EVERY;
+pub use plan::{Explore, ExploreProgress};
 pub use report::{Evidence, ExploreReport, Step};
 pub use rules::{Problem, Rule};
 pub use shrink::{Shrunk, shrink, shrink_checked};
@@ -111,7 +112,18 @@ impl<A: App> Harness<A> {
         found.extend(self.design_problems(None, plan)?);
         run.add(found, || Ok(Evidence::default()))?;
         let started = Instant::now();
-        for step in 0..given.map_or(plan.steps, <[Action]>::len) {
+        let mut told = started;
+        let steps = given.map_or(plan.steps, <[Action]>::len);
+        for step in 0..steps {
+            if let Some(progress) = plan.progress.filter(|_| told.elapsed() >= PROGRESS_EVERY) {
+                told = Instant::now();
+                progress(ExploreProgress {
+                    step,
+                    steps,
+                    screens: screens.len(),
+                    elapsed: started.elapsed(),
+                });
+            }
             let out_of_time = plan
                 .max_seconds
                 .is_some_and(|seconds| started.elapsed() >= Duration::from_secs(seconds));

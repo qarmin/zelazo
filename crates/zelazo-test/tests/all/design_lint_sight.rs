@@ -208,7 +208,7 @@ fn an_ellipsis_is_advice_until_nothing_is_left_and_a_tooltip_answers_it() {
 }
 
 #[test]
-fn texts_over_each_other_are_reported_and_a_filled_badge_over_a_text_is_not() {
+fn texts_over_each_other_are_reported_and_a_filled_badge_only_for_what_it_covers() {
     let found = lints_of(|| {
         Element::container("root").with_children([
             line("under", "Total amount", TextOverflow::Visible).layout(placed(10.0, 10.0, px(120.0, 20.0))),
@@ -219,8 +219,8 @@ fn texts_over_each_other_are_reported_and_a_filled_badge_over_a_text_is_not() {
         matches!(found.as_slice(), [DesignLint::OverlappingText { key, under, .. }] if key == "over" && under == "under"),
         "{found:?}"
     );
-    assert_eq!(
-        lints_of(|| {
+    let badge_at = |x: f32| {
+        faults(move || {
             Element::container("root").with_children([
                 line("under", "Total amount", TextOverflow::Visible).layout(placed(10.0, 10.0, px(120.0, 20.0))),
                 Element::container("badge")
@@ -228,12 +228,17 @@ fn texts_over_each_other_are_reported_and_a_filled_badge_over_a_text_is_not() {
                         fill: Some("#103050".into()),
                         ..Style::default()
                     })
-                    .layout(placed(40.0, 8.0, px(80.0, 26.0)))
+                    .layout(placed(x, 8.0, px(80.0, 26.0)))
                     .child(line("over", "12 345", TextOverflow::Visible)),
             ])
-        }),
-        []
+        })
+    };
+    let covers = badge_at(40.0);
+    assert!(
+        matches!(covers.as_slice(), [DesignLint::CoveredText { key, by, .. }] if key == "under" && by == "badge"),
+        "{covers:?}"
     );
+    assert_eq!(badge_at(110.0), []);
 }
 
 #[test]

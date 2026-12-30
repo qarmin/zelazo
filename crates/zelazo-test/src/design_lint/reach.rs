@@ -71,17 +71,24 @@ impl Lost {
     }
 }
 
-const fn start_of(rect: Rect, axis: Axis) -> f32 {
+pub(super) const fn start_of(rect: Rect, axis: Axis) -> f32 {
     match axis {
         Axis::Horizontal => rect.x,
         Axis::Vertical => rect.y,
     }
 }
 
-const fn length_of(rect: Rect, axis: Axis) -> f32 {
+pub(super) const fn length_of(rect: Rect, axis: Axis) -> f32 {
     match axis {
         Axis::Horizontal => rect.width,
         Axis::Vertical => rect.height,
+    }
+}
+
+pub(super) fn along<T>(axis: Axis, size: zelazo_ir::Size<T>) -> T {
+    match axis {
+        Axis::Horizontal => size.width,
+        Axis::Vertical => size.height,
     }
 }
 

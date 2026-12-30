@@ -127,6 +127,25 @@ impl fmt::Display for DesignLint {
                 "the text of {key} ({text:?}) is drawn over the text of {under} ({under_text:?}), {:.0} x {:.0} units of it",
                 shared.0, shared.1
             ),
+            Self::CoveredText {
+                key,
+                text,
+                by,
+                hidden,
+                scrolls,
+                more,
+                ..
+            } => {
+                write!(out, "the text of {key} ({text:?}) ")?;
+                match scrolls {
+                    Some(scrolls) => write!(out, "stays under {by} however far {scrolls} scrolls")?,
+                    None => write!(out, "is hidden under {by}, {:.0}% of it", hidden * 100.0)?,
+                }
+                if *more > 0 {
+                    write!(out, ", and {more} more under it")?;
+                }
+                Ok(())
+            }
             Self::OutOfReach { key, seen, by } => {
                 let by = cutter(by.as_deref());
                 if *seen > 0.0 {

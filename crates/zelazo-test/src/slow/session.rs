@@ -286,13 +286,11 @@ impl fmt::Display for SessionSummary {
             let mut kinds: Vec<_> = self.messages.iter().collect();
             kinds.sort_by_key(|(_, cost)| std::cmp::Reverse(cost.total_us));
             for (name, cost) in kinds.iter().take(NAMED) {
-                writeln!(
-                    f,
-                    "{:>9.1} ms  {name}, {} times, the longest {:.1} ms",
-                    ms(cost.total_us),
-                    cost.count,
-                    ms(cost.longest_us)
-                )?;
+                write!(f, "{:>9.1} ms  {name}", ms(cost.total_us))?;
+                if cost.count > 1 {
+                    write!(f, ", {} times, the longest {:.1} ms", cost.count, ms(cost.longest_us))?;
+                }
+                writeln!(f)?;
             }
         }
         let long: Vec<_> = self.longest.iter().filter(|(_, update)| update.us >= LONG_US).collect();

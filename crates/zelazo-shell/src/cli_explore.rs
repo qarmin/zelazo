@@ -7,7 +7,7 @@ use std::{
 };
 
 use zelazo_app::App;
-use zelazo_test::{DesignFor, Explore, Harness, Selector};
+use zelazo_test::{DesignFor, Explore, ExploreProgress, Harness, Selector};
 
 use super::{CliError, parsed, value};
 
@@ -103,8 +103,18 @@ impl ExploreRequest {
         plan.fit = self.fit;
         plan.live = self.live;
         plan.allow_unmarked = self.allow_unmarked;
+        plan.progress = Some(tell_progress);
         plan
     }
+}
+
+#[expect(clippy::print_stderr, reason = "a command line tool that works for minutes says so")]
+fn tell_progress(at: ExploreProgress) {
+    let seconds = at.elapsed.as_secs();
+    eprintln!(
+        "exploring: step {} of {}, {} screens, {seconds} s",
+        at.step, at.steps, at.screens
+    );
 }
 
 /// Explores `harness` as `request` asks and writes the report when asked; the summary is the output, and an error

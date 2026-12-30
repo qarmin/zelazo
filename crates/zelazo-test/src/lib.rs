@@ -99,7 +99,8 @@ pub use design_lint::{
 };
 pub use error::HarnessError;
 pub use explore::{
-    Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,
+    Action, Evidence, Explore, ExploreProgress, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink,
+    shrink_checked,
 };
 pub use harness::{Harness, HarnessCore, Policy, Raster};
 pub use input::KeyOutcome;

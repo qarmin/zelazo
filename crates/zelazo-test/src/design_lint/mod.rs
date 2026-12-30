@@ -7,6 +7,7 @@
 mod boxes;
 mod cause;
 mod contrast;
+mod covered;
 mod fit;
 mod lint;
 mod pictures;
