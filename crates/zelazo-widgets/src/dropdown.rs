@@ -196,6 +196,10 @@ impl<Label: AsRef<str>> Dropdown<'_, Label> {
                     width: Dimension::Px(self.list_width()),
                     height: Dimension::Auto,
                 },
+                max_size: Size {
+                    width: Dimension::Percent(100.0),
+                    height: Dimension::Auto,
+                },
                 direction: FlexDirection::Column,
                 padding: Edges::all(LIST_PADDING),
                 overflow_y: Overflow::Scroll,

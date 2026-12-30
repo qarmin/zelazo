@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Overflow, Role, Size};
-use zelazo_test::{DesignRules, Harness, check_screen};
+use zelazo_test::{DesignRules, Harness, check_screen, check_screen_fit};
 use zelazo_widgets::{DropdownInput, DropdownState, column, dropdown};
 
 const FIELD_WIDTH: f32 = 160.0;
@@ -108,4 +108,52 @@ fn a_registry_is_looked_over_in_every_theme_and_window() {
         all.problems
     );
     assert!(!all.problems.is_empty());
+}
+
+const LONGEST: &str = "A value from the data of the user that goes on and on and on, far past any field made for it, because nobody limited it";
+
+struct LongValues {
+    open: DropdownState,
+}
+
+impl App for LongValues {
+    type Msg = DropdownInput;
+
+    fn update(&mut self, input: DropdownInput) -> Task<DropdownInput> {
+        self.open.apply(input, &["Short", LONGEST]);
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<DropdownInput> {
+        let long = dropdown(
+            cx,
+            "long",
+            "Long",
+            &["Short", LONGEST],
+            &self.open,
+            FIELD_WIDTH,
+            |input| input,
+        );
+        column(cx, "page", Space::Md, [long])
+    }
+}
+
+#[test]
+fn a_dropdown_with_a_very_long_value_is_whole_open_and_closed_in_a_small_window() {
+    for picked in [0, 1] {
+        for window in [(320, 200), (800, 600)] {
+            let what = format!("picked {picked} {window:?}");
+            let whole = check_screen_fit(&what, &DesignRules::desktop(), || {
+                Harness::new(LongValues {
+                    open: DropdownState {
+                        selected: Some(picked),
+                        ..DropdownState::default()
+                    },
+                })
+                .size(window.0, window.1)
+            });
+            whole.assert_whole();
+            assert_eq!(whole.combos_opened, 1);
+        }
+    }
 }
