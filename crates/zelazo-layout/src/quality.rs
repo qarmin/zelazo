@@ -65,6 +65,8 @@ pub(crate) fn check_quality(
 /// How far content may reach beyond its box before it overflows: a line through the edge of its box reaches half
 /// its width beyond it.
 const TOLERANCE: f32 = 0.5;
+/// No more than this is lost or gained by rounding the edges of a box.
+const ROUNDED_AWAY: f32 = 1.0;
 
 /// Whether the place of `node` can be reported at all: content beyond its box, or no size. A node for which this is
 /// false had nothing reported before and has nothing now, whatever moved it.
@@ -106,6 +108,11 @@ fn report_overflow(
     if culprit.is_none() && (outermost.lifted.is_some() || moved_after_flow(source)) {
         return;
     }
+    let is_text = |node: &Node| matches!(node.kind, Primitive::Text(_));
+    // Sizes are fractions and boxes are drawn on whole units: a child as wide as its parent is drawn fits it.
+    if culprit.is_none() && !is_text(source) && out.width <= ROUNDED_AWAY && out.height <= ROUNDED_AWAY {
+        return;
+    }
     let mut message = format!(
         "the content of a {}x{} box extends {:.0}px to the right and {:.0}px below it, and the box neither clips nor scrolls",
         node.rect.width, node.rect.height, out.width, out.height
@@ -126,7 +133,6 @@ fn report_overflow(
         Some((child, _)) => diagnostic.with(FURTHEST_OUT, DataValue::Text(child.key.as_str().to_owned())),
         None => diagnostic,
     };
-    let is_text = |node: &Node| matches!(node.kind, Primitive::Text(_));
     let text_reaches_out = culprit
         .and_then(|(child, _)| source.find(&child.key))
         .map_or_else(|| source.children.iter().any(is_text), is_text);

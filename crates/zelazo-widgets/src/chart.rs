@@ -73,7 +73,10 @@ impl Room {
         let char = LABEL_CHAR * cx.theme().text_scale.get().max(1.0);
         let width = |labels: &[String]| {
             let longest = labels.iter().map(|label| label.chars().count()).max().unwrap_or(0);
-            longest as f32 * char + 2.0 * cx.space(Space::Xs)
+            let measured = labels
+                .iter()
+                .filter_map(|label| cx.text_width(label, typography::CAPTION));
+            measured.fold(longest as f32 * char, |widest, width| widest.max(width.ceil())) + 2.0 * cx.space(Space::Xs)
         };
         Self {
             char,

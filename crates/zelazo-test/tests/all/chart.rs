@@ -3,6 +3,7 @@
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::Primitive;
 use zelazo_test::{Harness, Selector};
+use zelazo_theme::TextScale;
 use zelazo_widgets::{Series, line_chart, sparkline};
 
 struct Dashboard {
@@ -393,5 +394,39 @@ fn a_sparkline_stays_in_its_box_and_tells_its_last_reading() {
             "{:?}",
             line.points
         );
+    }
+}
+
+#[test]
+fn the_labels_beside_the_axis_fit_for_every_size_of_the_text() {
+    let series = vec![Series::new("cpu", "color.accent", vec![(0.0, 0.0), (1.0, 100.0)])];
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        for text in ["100%", "MMWM", "W@W@W@W@W@"] {
+            let chart = Labelled {
+                series: series.clone(),
+                text,
+            };
+            let mut h = Harness::new(chart).size(700, 500);
+            h.set_text_scale(TextScale::new(scale).unwrap());
+            h.assert_clean();
+        }
+    }
+}
+
+struct Labelled {
+    series: Vec<Series>,
+    text: &'static str,
+}
+
+impl App for Labelled {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let chart = line_chart(cx, "load", "Load", &self.series, 600.0, 400.0).y_text(|_| self.text.to_owned());
+        Element::container("root").child(chart.build())
     }
 }

@@ -1,6 +1,7 @@
 //! A slider as wide as its place, whose value counts once it is let go: the seek bar of a player.
 
 use zelazo_app::{App, Element, Key, Slide, Space, Task, ViewCx};
+use zelazo_ir::Dimension;
 use zelazo_test::{Harness, Selector};
 use zelazo_widgets::{column, label, row, slider};
 
@@ -106,4 +107,42 @@ fn a_window_too_narrow_for_it_leaves_no_fault() {
     let mut h = Harness::new(Player::default()).size(70, 200);
     h.settle();
     assert!(h.rect("seek").unwrap().width >= 0.0);
+}
+
+struct Thirds;
+
+impl App for Thirds {
+    type Msg = f64;
+
+    fn update(&mut self, _: f64) -> Task<f64> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<f64> {
+        let part = |key: &str, element: Element<f64>| {
+            Element::container(key).child(element).map_node(|mut node| {
+                node.layout.grow = 1.0;
+                node.layout.basis = Dimension::Px(0.0);
+                node.layout.min_size.width = Dimension::Px(0.0);
+                node
+            })
+        };
+        let middle = slider("seek", "Position", 0.5, 0.0..=1.0).fills(cx).on_change(|at| at);
+        let parts = [
+            part("before", label("now", "0:00")),
+            part("middle", middle),
+            part("after", label("all", "9:59")),
+        ];
+        row(cx, "parts", Space::Sm, parts)
+    }
+}
+
+#[test]
+fn a_part_of_a_unit_left_over_is_no_content_out_of_the_box() {
+    let mut h = Harness::new(Thirds).size(600, 200);
+    for width in 380..400 {
+        h.resize(width, 200);
+        h.settle();
+        h.assert_clean();
+    }
 }
