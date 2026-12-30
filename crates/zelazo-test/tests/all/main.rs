@@ -190,6 +190,7 @@ mod selected_text;
 mod selector_at;
 mod shortcuts;
 mod side_buttons;
+mod size_reads;
 mod slider_fills;
 mod sliders;
 mod slow_frames;

@@ -321,6 +321,7 @@ impl ViewCx {
             focus_read: Arc::default(),
             pan_read: Arc::default(),
             window_read: Arc::default(),
+            laid: self.laid.for_a_build(),
             ..self.clone()
         }
     }

@@ -371,6 +371,10 @@ impl TextInput<'_> {
     /// Where a focused field must be scrolled so that its caret shows. The request number changes with the caret
     /// and the text, so wheel scrolling in between is left alone.
     fn reveal(&self, shown: &Shown, look: &FieldLook) -> Option<(u64, f32)> {
+        if shown.text.is_empty() {
+            // In sight in a field of any width, so the view is not built once more for the width of a new one.
+            return Some((0, 0.0));
+        }
         let offsets = self.cx.caret_offsets(&shown.text, look.typography.as_str())?;
         let width = self.cx.viewport(self.key)?.width;
         let index = byte_to_char(&shown.text, shown.caret).min(offsets.len().saturating_sub(1));
