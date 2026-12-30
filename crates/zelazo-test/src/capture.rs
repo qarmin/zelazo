@@ -10,7 +10,7 @@ use zelazo_raster_cpu::SavedScene;
 use zelazo_theme::Theme;
 
 use crate::{
-    HarnessError,
+    DesignRules, HarnessError, ScreenCheck, check_screen,
     explore::{Explore, ExploreReport},
     harness::{Harness, HarnessCore},
 };
@@ -47,6 +47,8 @@ pub trait Capture {
     fn shoot(&self, theme: &Theme, window: (u32, u32), scale: f32) -> Result<Captured, HarnessError>;
     /// Explores from this state (see `Harness::explore`).
     fn explore(&self, plan: &Explore, theme: &Theme, window: (u32, u32)) -> Result<ExploreReport, HarnessError>;
+    /// Looks the state over with [`check_screen`]: diagnostics, lints, what a clip cuts at the side, every combo box list open.
+    fn check(&self, rules: &DesignRules, theme: &Theme, window: (u32, u32)) -> ScreenCheck;
 }
 
 /// One state of one screen: a function that builds a harness already driven into that state (data loaded, a dialog open).
@@ -93,6 +95,14 @@ impl<A: App> Capture for ScreenCase<A> {
 
     fn explore(&self, plan: &Explore, theme: &Theme, window: (u32, u32)) -> Result<ExploreReport, HarnessError> {
         (self.build)(theme.clone(), window).explore(plan)
+    }
+
+    fn check(&self, rules: &DesignRules, theme: &Theme, window: (u32, u32)) -> ScreenCheck {
+        let what = format!(
+            "{}/{} {} {}x{}",
+            self.screen, self.state, theme.name, window.0, window.1
+        );
+        check_screen(&what, rules, || (self.build)(theme.clone(), window))
     }
 }
 
@@ -211,6 +221,20 @@ impl Registry {
                 Ok((case.screen().to_owned(), case.state().to_owned(), report))
             })
             .collect()
+    }
+
+    /// Looks every screen state over in every theme and window with [`check_screen`]; an empty `problems` means that
+    /// nothing is cut, covered, out of reach or unreadable in any of them, with every combo box list open too.
+    pub fn check_all(&self, rules: &DesignRules, themes: &[Theme], windows: &[(u32, u32)]) -> ScreenCheck {
+        let mut all = ScreenCheck::default();
+        for case in &self.cases {
+            for theme in themes {
+                for window in windows {
+                    all.append(case.check(rules, theme, *window));
+                }
+            }
+        }
+        all
     }
 
     /// Photographs every screen state in every theme at every scale (pixels a unit; `[1.0]` for the usual screen)

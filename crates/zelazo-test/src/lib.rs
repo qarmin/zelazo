@@ -64,6 +64,7 @@ mod scroll_bar;
 mod scroll_keys;
 mod selector;
 mod side_buttons;
+mod side_cuts;
 mod slow;
 mod steps;
 mod stray_letter;
@@ -84,6 +85,7 @@ mod video;
 mod video_stats;
 mod waiting;
 mod wheel;
+mod whole_screen;
 mod window_stats;
 mod windows;
 
@@ -110,6 +112,7 @@ pub use pose::{Pose, PoseFault, PoseLook, Side};
 pub use pose_sweep::{PoseReport, PoseRow, PoseSweep};
 pub use profile::{Profile, StageCost};
 pub use selector::{Find, Selector};
+pub use side_cuts::SideCut;
 pub use slow::{
     FRAME_BUDGET_US, FrameEnd, Heaviest, Painted, SlowFrame, SlowFrames, Stage,
     session::{
@@ -126,5 +129,6 @@ pub use tree::{DamageKind, FrameStats, Kept, Paint, ScrollInfo, TREE_FORMAT, Tre
 pub use tree_diff::{TreeChange, TreeDiff};
 pub use tree_filter::TreeFilter;
 pub use video_stats::{FrameMemory, ProducerStats, ShownFrame, VideoDevice, VideoStreamStats};
+pub use whole_screen::{ScreenCheck, check_screen};
 pub use window_stats::{RenderPath, Stages, WindowStats};
 pub use zelazo_app::{DragMove, Key, Modifiers};

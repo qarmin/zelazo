@@ -262,6 +262,7 @@ mod virtual_list;
 mod visible_rows;
 mod waiting;
 mod wheel_hold;
+mod whole_screen;
 mod wide_rows;
 mod window_frame;
 mod window_input;
