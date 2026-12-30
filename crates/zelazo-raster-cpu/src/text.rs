@@ -278,7 +278,11 @@ impl CpuRenderer {
         }
         let (clip, size) = (surface.canvas.clip().rect(), surface.size());
         let page = Rect::new(0.0, 0.0, size.0 as f32, size.1 as f32);
-        let Some(shown) = clip.map_or(Some(page), |clip| clip.intersect(page)) else {
+        let shown = [clip, surface.region]
+            .into_iter()
+            .flatten()
+            .try_fold(page, zelazo_layout::Rect::intersect);
+        let Some(shown) = shown else {
             return;
         };
         let window = [
@@ -304,7 +308,7 @@ impl CpuRenderer {
                     {
                         let at = (picture_origin(x) as i32 + left, picture_origin(y) as i32 + top);
                         let (width, height) = (f32::from(pixmap.width()), f32::from(pixmap.height()));
-                        if shows(Rect::new(at.0 as f32, at.1 as f32, width, height), clip, size) {
+                        if shows(Rect::new(at.0 as f32, at.1 as f32, width, height), shown) {
                             pass.stats.glyphs += 1;
                             surface.canvas.draw_glyph_pixels(&pixmap, at);
                         }
@@ -313,7 +317,7 @@ impl CpuRenderer {
                 };
                 let [left, top, right, bottom] = outline.bounds();
                 let inked = Rect::new(left + x, top + y, right - left, bottom - top);
-                if !shows(inked, clip, size) {
+                if !shows(inked, shown) {
                     continue;
                 }
                 pass.stats.glyphs += 1;
@@ -372,13 +376,9 @@ fn run_key(
     hasher.finish()
 }
 
-/// Whether ink within `inked` can reach a pixel of the surface inside `clip`: anti-aliasing reaches at most the pixel
-/// an edge is in, so a pixel of room on each side.
-pub(crate) fn shows(inked: Rect, clip: Option<Rect>, (width, height): (u32, u32)) -> bool {
+/// Whether ink within `inked` can reach a pixel of `shown`: anti-aliasing reaches at most the pixel an edge is in, so a
+/// pixel of room on each side.
+pub(crate) fn shows(inked: Rect, shown: Rect) -> bool {
     let room = Rect::new(inked.x - 1.0, inked.y - 1.0, inked.width + 2.0, inked.height + 2.0);
-    let surface = Rect::new(0.0, 0.0, width as f32, height as f32);
-    let meets = |other: Rect| {
-        room.x < other.right() && other.x < room.right() && room.y < other.bottom() && other.y < room.bottom()
-    };
-    meets(surface) && clip.is_none_or(meets)
+    room.x < shown.right() && shown.x < room.right() && room.y < shown.bottom() && shown.y < room.bottom()
 }

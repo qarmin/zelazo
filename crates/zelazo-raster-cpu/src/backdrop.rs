@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use vello_cpu::Pixmap;
+use vello_cpu::{Level, Pixmap};
 use zelazo_layout::Rect;
 use zelazo_scene::{DisplayList, MAX_BACKDROP_BLUR, Op, Radii, backdrop_reach};
 use zelazo_theme::Color as ThemeColor;
@@ -11,7 +11,7 @@ use zelazo_theme::Color as ThemeColor;
 use crate::{
     CpuRenderer,
     bounds::KeptBounds,
-    canvas::Canvas,
+    canvas::{Canvas, tiles_around},
     paths::rounded_corners,
     pixel::new_pixmap,
     renderer::{Pass, Surface, clear_region},
@@ -75,14 +75,52 @@ fn weights(sigma: f32, reach: i32) -> Vec<f32> {
         .collect()
 }
 
+/// Columns blurred down together: what the taps of so many read stays in the cache from row to row.
+const COLUMNS: usize = 64;
+
+/// Every sum grown by its pixels in the rows of the taps, each times the tap's weight, one tap after the other: four
+/// rows in one walk give the same bytes as one, with a quarter of the loads and stores.
+#[expect(clippy::inline_always, reason = "it takes the level of the caller only when inlined")]
+#[inline(always)]
+fn add_taps<'a>(sums: &mut [[f32; 4]], weights: &[f32], row_of: impl Fn(usize) -> &'a [[f32; 4]]) {
+    let sums = sums.as_flattened_mut();
+    let channels_of = |tap: usize| row_of(tap).as_flattened();
+    let (fours, rest) = weights.as_chunks::<4>();
+    for (at, [a, b, c, d]) in fours.iter().enumerate() {
+        let first = at * 4;
+        let rows = channels_of(first)
+            .iter()
+            .zip(channels_of(first + 1))
+            .zip(channels_of(first + 2))
+            .zip(channels_of(first + 3));
+        for (sum, (((one, two), three), four)) in sums.iter_mut().zip(rows) {
+            *sum = *sum + a * one + b * two + c * three + d * four;
+        }
+    }
+    for (at, weight) in rest.iter().enumerate() {
+        for (sum, channel) in sums.iter_mut().zip(channels_of(fours.len() * 4 + at)) {
+            *sum += weight * channel;
+        }
+    }
+}
+
 /// `under` (premultiplied, the whole frame) blurred over `shown`; pixels past the frame's edge repeat its edge.
 pub(crate) fn blurred(under: &Pixmap, shown: Area, blur: f32) -> Option<Pixmap> {
+    // Nothing here is a fused multiply-add, so the fastest level gives the bytes of every other.
+    fearless_simd::dispatch!(Level::new(), _simd => blurred_at_level(under, shown, blur))
+}
+
+#[expect(
+    clippy::inline_always,
+    reason = "it takes the level of the dispatch only when inlined"
+)]
+#[inline(always)]
+fn blurred_at_level(under: &Pixmap, shown: Area, blur: f32) -> Option<Pixmap> {
     let (sigma, reach) = kernel(blur);
     let weights = weights(sigma, reach);
     let total: f32 = weights.iter().sum();
     let (width, height) = (i32::from(under.width()), i32::from(under.height()));
     let texels = under.data_as_u8_slice().as_chunks::<4>().0;
-    let level = |sum: f32| round_level(sum / total);
     // Across: the rows the downward pass reads, the columns of `shown`.
     let (top, bottom) = ((shown.y as i32 - reach).max(0), (shown.y + shown.height) as i32 + reach);
     let bottom = bottom.min(height);
@@ -97,42 +135,30 @@ pub(crate) fn blurred(under: &Pixmap, shown: Area, blur: f32) -> Option<Pixmap> 
             let at = (y * width + x) as usize;
             *texel = texels.get(at).copied().unwrap_or_default().map(f32::from);
         }
-        for (column, pixel) in out.iter_mut().enumerate() {
-            let mut sums = [0.0_f32; 4];
-            let taps = padded.get(column..).unwrap_or_default();
-            for (weight, texel) in weights.iter().zip(taps) {
-                for (sum, channel) in sums.iter_mut().zip(texel) {
-                    *sum += weight * channel;
-                }
-            }
-            *pixel = sums.map(|sum| f32::from(level(sum)));
+        add_taps(out, &weights, |tap| padded.get(tap..).unwrap_or_default());
+        for channel in out.as_flattened_mut() {
+            *channel = whole_level(*channel / total) as f32;
         }
     }
     let mut out = new_pixmap(shown.width, shown.height)?;
     let last_row = rows.max(1) as i32 - 1;
-    let mut sums = vec![[0.0_f32; 4]; columns];
-    for (row, target) in (0..shown.height as i32).zip(
-        out.data_as_u8_slice_mut()
-            .as_chunks_mut::<4>()
-            .0
-            .chunks_exact_mut(columns.max(1)),
-    ) {
-        let y = shown.y as i32 + row;
-        sums.fill([0.0; 4]);
-        for (tap, weight) in (-reach..=reach).zip(&weights) {
-            // Rows past the frame repeat its edge, as the GPU's clamped loads do.
-            let from = ((y + tap).clamp(0, height - 1) - top).clamp(0, last_row) as usize;
-            let Some(source) = across.get(from * columns..(from + 1) * columns) else {
-                continue;
-            };
-            for (sum, texel) in sums.iter_mut().zip(source) {
-                for (total, channel) in sum.iter_mut().zip(texel) {
-                    *total += weight * channel;
-                }
+    let target = out.data_as_u8_slice_mut().as_chunks_mut::<4>().0;
+    let mut sums = [[0.0_f32; 4]; COLUMNS];
+    for left in (0..columns).step_by(COLUMNS) {
+        let wide = COLUMNS.min(columns - left);
+        let sums = sums.get_mut(..wide).unwrap_or_default();
+        for row in 0..shown.height as usize {
+            sums.fill([0.0; 4]);
+            add_taps(sums, &weights, |tap| {
+                // Rows past the frame repeat its edge, as the GPU's clamped loads do.
+                let y = (shown.y as i32 + row as i32 + tap as i32 - reach).clamp(0, height - 1);
+                let from = (y - top).clamp(0, last_row) as usize * columns + left;
+                across.get(from..from + wide).unwrap_or_default()
+            });
+            let start = row * columns + left;
+            for (pixel, sum) in target.iter_mut().skip(start).zip(&*sums) {
+                *pixel = sum.map(|channel| whole_level(channel / total) as u8);
             }
-        }
-        for (pixel, sum) in target.iter_mut().zip(&sums) {
-            *pixel = sum.map(level);
         }
     }
     out.recompute_may_have_transparency();
@@ -157,8 +183,14 @@ fn tinted(pixmap: &mut Pixmap, tint: ThemeColor) {
 /// `value.round()` clamped to a level, for a value of zero or more, without the `roundf` call baseline `x86_64` makes:
 /// the fraction left by truncation is exact below 2^23.
 fn round_level(value: f32) -> u8 {
-    let whole = value.min(255.0) as u32;
-    (whole + u32::from(value - whole as f32 >= 0.5)).min(255) as u8
+    whole_level(value) as u8
+}
+
+/// [`round_level`] as wide as the float, for loops over many.
+#[inline]
+fn whole_level(value: f32) -> i32 {
+    let whole = value.min(255.0) as i32;
+    (whole + i32::from(value - whole as f32 >= 0.5)).min(255)
 }
 
 /// `blurred`, the pixels of `shown`, painted in `rect` with its rounded corners, over what `surface` has there.
@@ -198,7 +230,11 @@ impl CpuRenderer {
             .clip()
             .rect()
             .map_or(Some(rect), |clip| clip.intersect(rect))
-            .and_then(|visible| surface.region.map_or(Some(visible), |region| visible.intersect(region)));
+            .and_then(|visible| {
+                surface
+                    .region
+                    .map_or(Some(visible), |region| tiles_around(region).intersect(visible))
+            });
         let Some(shown) = visible.and_then(|visible| Area::around(visible, size)) else {
             return;
         };
@@ -276,6 +312,51 @@ mod tests {
             red(19),
             red(20)
         );
+    }
+
+    /// The definition, a pixel at a time: across, a rounded level, then down.
+    fn plainly_blurred(under: &Pixmap, shown: Area, blur: f32) -> Vec<[u8; 4]> {
+        let (sigma, reach) = kernel(blur);
+        let weights = weights(sigma, reach);
+        let total: f32 = weights.iter().sum();
+        let texels = under.data_as_u8_slice().as_chunks::<4>().0;
+        let (width, height) = (i32::from(under.width()), i32::from(under.height()));
+        let mean = |texel: &dyn Fn(i32) -> [u8; 4]| {
+            let mut sums = [0.0_f32; 4];
+            for (tap, weight) in (-reach..=reach).zip(&weights) {
+                for (sum, channel) in sums.iter_mut().zip(texel(tap)) {
+                    *sum += weight * f32::from(channel);
+                }
+            }
+            sums.map(|sum| (sum / total).round().min(255.0) as u8)
+        };
+        let across = |x: i32, y: i32| {
+            mean(&|tap| texels[(y.clamp(0, height - 1) * width + (x + tap).clamp(0, width - 1)) as usize])
+        };
+        (shown.y as i32..(shown.y + shown.height) as i32)
+            .flat_map(|y| (shown.x as i32..(shown.x + shown.width) as i32).map(move |x| (x, y)))
+            .map(|(x, y)| mean(&|tap| across(x, y + tap)))
+            .collect()
+    }
+
+    #[test]
+    fn the_blur_in_blocks_gives_the_bytes_of_one_pixel_at_a_time() {
+        let mut under = Pixmap::new(150, 23);
+        let mut seed = 7_u32;
+        for byte in under.data_as_u8_slice_mut() {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *byte = (seed >> 24) as u8;
+        }
+        for (x, y, width, height) in [(0, 0, 150, 23), (3, 5, 130, 9), (149, 22, 1, 1), (40, 0, 64, 3)] {
+            let shown = Area { x, y, width, height };
+            for blur in [0.0, 0.4, 1.0, 2.5, 6.0] {
+                let quick = blurred(&under, shown, blur).unwrap();
+                assert!(
+                    quick.data_as_u8_slice().as_chunks::<4>().0 == plainly_blurred(&under, shown, blur),
+                    "{shown:?}, blur {blur}"
+                );
+            }
+        }
     }
 
     #[test]

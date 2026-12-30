@@ -1,12 +1,15 @@
-//! Random boxes, shadows, lines, scaled pictures and rounded clips at any fraction of a pixel: a repaint of a region gives the bytes of
+//! Random boxes, texts, shadows, lines, gradients, backdrops, scaled pictures and videos and rounded clips at any fraction of a pixel: a repaint of a region gives the bytes of
 //! a full render, and what comes or goes stays inside the regions `diff` reports.
 
-use zelazo_ir::{LineCap, MediaFit, NodeKey, Sampling};
+use zelazo_ir::{GradientShape, LineCap, MediaFit, NodeKey, Sampling, TextDecoration, TextPlacement};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::{CpuRenderer, Frame};
-use zelazo_scene::{Command, Damage, DisplayList, MemoryAssets, Op, Part, Radii, Rgba8Image, diff, polyline_bounds};
+use zelazo_scene::{
+    Command, Damage, DisplayList, MemoryAssets, NoAssets, Op, Part, Radii, Rgba8Image, diff, polyline_bounds,
+};
 use zelazo_text::SharedText;
-use zelazo_theme::{Color, Shadow};
+use zelazo_theme::{Color, Shadow, Theme};
+use zelazo_video::{PixelFormat, VideoFrame};
 
 use crate::BACKGROUND;
 
@@ -18,6 +21,8 @@ const PICTURES: [(&str, u32, u32); 4] = [
     ("photo", 311, 173),
     ("wide", 1920, 40),
 ];
+/// A grey frame, which is sampled from its levels when drawn small.
+const CAMERA: &str = "camera";
 
 struct Random(u64);
 
@@ -68,7 +73,7 @@ impl Random {
         let rect = self.rect();
         let radii = Radii::all(if self.below(3) == 0 { 0.0 } else { self.length(1, 20) });
         let color = self.color();
-        match self.below(7) {
+        match self.below(15) {
             5 | 6 => Op::Image {
                 rect,
                 source: self.one_of(&PICTURES).0.to_owned(),
@@ -76,6 +81,55 @@ impl Random {
                 tint: if self.below(2) == 0 { Color::white() } else { color },
                 sampling: self.one_of(&[Sampling::Linear, Sampling::Nearest]),
             },
+            7 => Op::Canvas {
+                rect,
+                source: self.one_of(&PICTURES).0.to_owned(),
+                tint: if self.below(2) == 0 { Color::white() } else { color },
+            },
+            8 | 9 => Op::Video {
+                rect,
+                source: self.one_of(&[PICTURES[0].0, PICTURES[2].0, CAMERA]).to_owned(),
+                fit: self.one_of(&[MediaFit::Fill, MediaFit::Contain, MediaFit::Cover]),
+                tint: if self.below(2) == 0 { Color::white() } else { color },
+                sampling: self.one_of(&[Sampling::Linear, Sampling::Nearest]),
+            },
+            10 => Op::Backdrop {
+                rect,
+                radii,
+                blur: self.length(0, 20),
+                tint: if self.below(2) == 0 { Color::white() } else { color },
+            },
+            11 => Op::Gradient {
+                rect,
+                radii,
+                stops: (0..2 + self.below(2)).map(|_| self.color()).collect(),
+                angle: self.length(0, 360),
+                shape: self.one_of(&[GradientShape::Linear, GradientShape::Radial, GradientShape::Conic]),
+            },
+            12 | 13 => {
+                let theme = if self.below(2) == 0 {
+                    Theme::dark()
+                } else {
+                    Theme::light()
+                };
+                let mut typography = theme.typography.get("body").cloned().expect("body style");
+                typography.size = self.length(6, 40);
+                let text: Vec<&str> = (0..=self.below(30))
+                    .map(|_| self.one_of(&["Quick", "żółw", "fjord", "a", "WAVE,"]))
+                    .collect();
+                Op::Text {
+                    rect,
+                    wrap: None,
+                    text: text.join(" "),
+                    typography,
+                    placement: TextPlacement::default(),
+                    color,
+                    spans: Vec::new(),
+                    raster: theme.text_raster,
+                    decoration: TextDecoration::NONE,
+                    ink: None,
+                }
+            }
             0 | 1 => Op::Fill { rect, radii, color },
             2 => Op::Stroke {
                 rect,
@@ -138,7 +192,10 @@ fn pictures() -> MemoryAssets {
             .collect();
         assets = assets.with(name, Rgba8Image { width, height, data });
     }
-    assets
+    let (width, height) = (400, 300);
+    let grey = (0..width * height).map(|_| random.below(256) as u8).collect();
+    let camera = VideoFrame::new(PixelFormat::Gray8, width, height, grey).expect("as many bytes as pixels");
+    assets.with_video(CAMERA, camera)
 }
 
 fn first_difference(a: &Frame, b: &Frame) -> Option<(u32, u32, [u8; 4], [u8; 4])> {
@@ -212,4 +269,35 @@ fn what_comes_or_goes_paints_only_inside_its_damage() {
         faults.len(),
         faults.iter().min_by_key(|f| f.len()).unwrap()
     );
+}
+
+#[test]
+fn a_small_region_over_a_long_text_draws_only_the_letters_in_it() {
+    let theme = Theme::light();
+    let rect = Rect::new(0.0, 0.0, 200.0, 5000.0);
+    let text = Op::Text {
+        rect,
+        wrap: None,
+        text: "Quick fjord ".repeat(500),
+        typography: theme.typography.get("body").cloned().unwrap(),
+        placement: TextPlacement::default(),
+        color: Color::rgb(0, 0, 0),
+        spans: Vec::new(),
+        raster: theme.text_raster,
+        decoration: TextDecoration::NONE,
+        ink: None,
+    };
+    let list = DisplayList::from_iter([Command::new(NodeKey::new("text"), Part::Content, None, text)]);
+    let mut renderer = CpuRenderer::new(SharedText::new());
+    let full = renderer.render(&list, WIDTH, HEIGHT, BACKGROUND, &NoAssets).unwrap();
+    let mut part = full.frame.clone();
+    let caret = Rect::new(50.0, 60.0, 2.0, 18.0);
+    let (_, stats) = renderer.repaint(&mut part, &list, &[caret], BACKGROUND, &NoAssets);
+    assert!(
+        full.stats.glyphs > 100 && stats.glyphs <= 6,
+        "{} and {}",
+        full.stats.glyphs,
+        stats.glyphs
+    );
+    assert_eq!(first_difference(&part, &full.frame), None);
 }

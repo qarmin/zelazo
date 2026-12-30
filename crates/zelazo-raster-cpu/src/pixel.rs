@@ -1,6 +1,6 @@
 //! Conversions between straight and premultiplied 8-bit colors with fixed integer or float steps, the same on every machine.
 
-use vello_cpu::Pixmap;
+use vello_cpu::{PixelMetadata, Pixmap, peniko::ImageAlphaType};
 
 pub(crate) fn premultiply_channel(channel: u8, alpha: u8) -> u8 {
     let product = u32::from(channel) * u32::from(alpha) + 128;
@@ -40,9 +40,13 @@ pub(crate) fn pixmap_from_bytes(width: u32, height: u32, data: &[u8]) -> Option<
     Some(pixmap)
 }
 
+/// A clear pixmap. Its memory comes zeroed from the system, which `Pixmap::new` writes itself, so the pages of a large
+/// one that nothing is drawn on cost nothing.
 pub(crate) fn new_pixmap(width: u32, height: u32) -> Option<Pixmap> {
     let (width, height) = (u16::try_from(width).ok()?, u16::try_from(height).ok()?);
-    (width > 0 && height > 0).then(|| Pixmap::new(width, height))
+    let bytes = usize::from(width) * usize::from(height) * 4;
+    let premultiplied = PixelMetadata::new(ImageAlphaType::AlphaPremultiplied, true);
+    (bytes > 0).then(|| Pixmap::from_parts(vec![0; bytes], width, height, premultiplied))
 }
 
 /// Fills a pixmap with one premultiplied color.
