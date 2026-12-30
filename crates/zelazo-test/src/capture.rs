@@ -10,7 +10,7 @@ use zelazo_raster_cpu::SavedScene;
 use zelazo_theme::Theme;
 
 use crate::{
-    DesignRules, HarnessError, ScreenCheck, check_screen,
+    DesignRules, HarnessError, ScreenCheck, check_screen, check_screen_fit,
     explore::{Explore, ExploreReport},
     harness::{Harness, HarnessCore},
 };
