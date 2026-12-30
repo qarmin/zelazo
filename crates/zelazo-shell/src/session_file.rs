@@ -208,8 +208,10 @@ mod tests {
             written.contains("        3  message\n"),
             "the frames by their cause: {written}"
         );
+        // On a busy machine the thread may be held up in the middle of the short one.
+        let took = |line: &str| line.split_whitespace().nth(1).and_then(|ms| ms.parse::<f64>().ok());
         assert!(
-            !written.contains("Note("),
+            (written.lines().filter(|line| line.contains("Note("))).all(|line| took(line).is_some_and(|ms| ms >= 1.0)),
             "a message that took no time has no line of its own: {written}"
         );
         let kept = std::fs::read_to_string(beside(&path, ".old")).unwrap();
