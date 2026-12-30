@@ -142,6 +142,15 @@ impl<A: App> Harness<A> {
         self.map(|core| core.size(width, height))
     }
 
+    /// The smallest window the application lets a user make (`WindowOptions::min_size`): `unfit` does not try smaller.
+    #[must_use]
+    pub fn least_window(self, width: u32, height: u32) -> Self {
+        self.map(|mut core| {
+            core.set_least_window(width, height);
+            core
+        })
+    }
+
     #[must_use]
     pub fn scale(self, scale: f32) -> Self {
         self.map(|core| core.scale(scale))

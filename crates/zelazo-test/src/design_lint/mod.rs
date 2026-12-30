@@ -19,6 +19,7 @@ mod words;
 use zelazo_ir::{EventKind, Focusing, Layer};
 use zelazo_theme::Color;
 
+pub(crate) use self::fit::LEAST_WINDOW;
 pub use self::{
     fit::{FitCase, Unfit},
     lint::{DesignLint, LintGroup, LintLevel},

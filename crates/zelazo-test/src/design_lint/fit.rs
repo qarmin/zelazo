@@ -13,7 +13,7 @@ use crate::{HarnessError, Raster, harness::HarnessCore, slow::log::SlowLog};
 const LARGER_TEXTS: [f32; 2] = [1.25, 1.5];
 const SMALLER_WINDOW: f32 = 0.75;
 /// Units a window is not made smaller than: no desktop application is used in less, and phones are about as wide.
-const LEAST_WINDOW: (f32, f32) = (320.0, 240.0);
+pub(crate) const LEAST_WINDOW: (f32, f32) = (320.0, 240.0);
 
 const LINE_BOX: &str = "; a height in units grows with the text as `cx.line_box(height)`";
 
@@ -159,11 +159,17 @@ impl HarnessCore {
             .collect())
     }
 
+    /// Tells `unfit` the smallest window the application lets a user make (`WindowOptions::min_size`), so that it does
+    /// not look at sizes the window cannot have.
+    pub fn set_least_window(&mut self, width: u32, height: u32) {
+        self.least_window = (width as f32, height as f32);
+    }
+
     fn fit_cases(&self) -> Vec<FitCase> {
         let now = self.runtime.text_scale().get();
         let (width, height) = (self.width as f32 / self.scale, self.height as f32 / self.scale);
-        let narrower = (width * SMALLER_WINDOW).max(LEAST_WINDOW.0).min(width);
-        let lower = (height * SMALLER_WINDOW).max(LEAST_WINDOW.1).min(height);
+        let narrower = (width * SMALLER_WINDOW).max(self.least_window.0).min(width);
+        let lower = (height * SMALLER_WINDOW).max(self.least_window.1).min(height);
         let texts = LARGER_TEXTS
             .iter()
             .map(|by| (now * by).min(TextScale::MAX))

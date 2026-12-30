@@ -220,6 +220,8 @@ pub struct HarnessCore {
     pub(crate) frames: usize,
     pub(crate) task_wait: crate::clock::TaskWait,
     pub(crate) raster: Raster,
+    /// The smallest window in units that `unfit` tries: the application's own `WindowOptions::min_size`.
+    pub(crate) least_window: (f32, f32),
     /// Each frame is compared with one from scratch (`E-APP-005`) even when the raster is not `Checked`.
     pub(crate) memory_checked: bool,
     /// The off half of a blinking caret: the view still has it, the frame does not draw it.
@@ -310,6 +312,7 @@ impl HarnessCore {
             frames: 0,
             task_wait: crate::clock::TaskWait::default(),
             raster: Raster::Checked,
+            least_window: crate::design_lint::LEAST_WINDOW,
             memory_checked: false,
             caret_hidden: false,
             window: zelazo_app::WindowState::default(),
