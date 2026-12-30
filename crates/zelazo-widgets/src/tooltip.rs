@@ -62,11 +62,11 @@ pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: im
 
 /// `element` with the whole of the text `rested` ([`ViewCx::rested_text`]) in it as its hint, when its box is too
 /// narrow for it.
-pub(crate) fn with_whole_text<Msg>(cx: &ViewCx, rested: Option<&NodeKey>, element: Element<Msg>) -> Element<Msg> {
-    let Some(key) = rested else {
-        return element;
-    };
-    let Some(whole) = element.node().find(key).and_then(|text| shortened(cx, text)) else {
+pub(crate) fn with_whole_text<Msg>(cx: &ViewCx, rested: Option<&str>, element: Element<Msg>) -> Element<Msg> {
+    // In a scope of its own within this one the text has its whole key already.
+    let names = rested.map(|key| [NodeKey::new(key), cx.key(key)]);
+    let found = (names.iter().flatten()).find_map(|key| Some((key, shortened(cx, element.node().find(key)?)?)));
+    let Some((key, whole)) = found else {
         return element;
     };
     element.map_node(|mut node| {

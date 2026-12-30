@@ -137,11 +137,12 @@ impl ViewCx {
     /// The text in the node `around` that the pointer has rested on as for [`Self::shows_hint`], one of a single line
     /// that ends in an ellipsis where it has to: what is around many texts asks once instead of measuring each of
     /// them. Whether anything of the text is hidden is not known here ([`Self::wrap_width`] and [`Self::text_width`]
-    /// tell). A node with a hint of its own between the two goes first; a text with one is named here too.
-    pub fn rested_text(&self, around: &str) -> Option<&NodeKey> {
+    /// tell). A node with a hint of its own between the two goes first; a text with one is named here too. In
+    /// [`ViewCx::scoped`] the text goes by its key in that subtree.
+    pub fn rested_text(&self, around: &str) -> Option<&str> {
         self.reads.fetch_add(1, Ordering::Relaxed);
         self.hints_asked().around_texts.insert(self.key(around));
-        self.hints.shown(self.now_ms)[0]
+        self.name_here(self.hints.shown(self.now_ms)[0]?)
     }
 
     fn hints_asked(&self) -> std::sync::MutexGuard<'_, crate::hints::HintsAsked> {
