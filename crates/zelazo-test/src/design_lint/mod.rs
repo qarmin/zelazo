@@ -16,7 +16,7 @@ mod reach;
 mod text;
 mod words;
 
-use zelazo_ir::{EventKind, Layer};
+use zelazo_ir::{EventKind, Focusing, Layer};
 use zelazo_theme::Color;
 
 pub use self::{
@@ -180,6 +180,17 @@ impl HarnessCore {
                     height,
                 });
             }
+        }
+        for node in tree.deaf_tab_stops() {
+            let source = self.runtime.node().at_idx(&node.idx);
+            let by_press = source.is_some_and(|source| source.focusing == Focusing::ByPress);
+            if by_press || !node.visible || !node.on_screen {
+                continue;
+            }
+            found.push(DesignLint::PointerOnly {
+                key: node.key.to_string(),
+                dragged: node.listens.contains(&EventKind::Drag),
+            });
         }
         if rules.min_contrast > 1.0 {
             found.extend(self.low_contrast(rules.min_contrast)?);

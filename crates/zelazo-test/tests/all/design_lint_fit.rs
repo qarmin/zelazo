@@ -62,7 +62,7 @@ impl App for Page {
             [
                 boxed("wide", 300.0, 20.0, "Remember this folder"),
                 boxed("tight", 150.0, 20.0, "Remember this folder"),
-                boxed("short", 34.0, 30.0, "Yes"),
+                boxed("short", if self.boxed { 34.0 } else { 60.0 }, 30.0, "Yes"),
                 tools,
                 list,
             ],
@@ -153,4 +153,39 @@ fn the_explorer_tries_the_other_sizes_on_every_new_screen_when_asked() {
         found.iter().any(|found| found.starts_with("with a text scale of")),
         "{found:?}"
     );
+}
+
+struct Bar;
+
+impl App for Bar {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _cx: &ViewCx) -> Element<()> {
+        let layout = LayoutStyle {
+            size: Size {
+                width: Dimension::Px(300.0),
+                height: Dimension::Px(22.0),
+            },
+            ..LayoutStyle::default()
+        };
+        let bar = Element::container("bar").layout(layout).child(label("status", "Ready"));
+        Element::container("root").child(bar)
+    }
+}
+
+#[test]
+fn what_grows_out_of_a_box_of_a_fixed_height_with_the_text_is_told() {
+    let mut h = Harness::new(Bar).size(400, 300);
+    h.assert_clean();
+    let found = h.unfit(&DesignRules::desktop()).unwrap();
+    assert_eq!(
+        told(&found),
+        [(FitCase::TextScale { scale: 1.25 }, "status")],
+        "{found:#?}"
+    );
+    assert!(found[0].to_string().contains("cx.line_box(height)"), "{}", found[0]);
 }

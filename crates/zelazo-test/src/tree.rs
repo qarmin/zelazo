@@ -219,7 +219,7 @@ impl TreeDump {
 
     /// Nodes Tab stops at that hear nothing a keyboard sends (only the pointer, a drag): the focus lands there and
     /// no key does anything. A node that listens to no input at all is a part of the control around it (a thumb of a
-    /// range slider), whose keys go up to its parent.
+    /// range slider), whose keys go up to its parent, and one with a caret has the keys of its role.
     pub fn deaf_tab_stops(&self) -> Vec<&TreeNode> {
         let hears = |node: &TreeNode| node.listens.iter().any(|kind| KEYBOARD_EVENTS.contains(kind));
         let parent_hears = |node: &TreeNode| {
@@ -229,7 +229,7 @@ impl TreeDump {
         };
         self.nodes
             .iter()
-            .filter(|node| node.focusable && !hears(node))
+            .filter(|node| node.focusable && !hears(node) && !node.role.holds_caret())
             .filter(|node| node.interactive || !parent_hears(node))
             .collect()
     }

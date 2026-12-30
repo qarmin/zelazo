@@ -19,12 +19,16 @@ impl fmt::Display for DesignLint {
             ),
             Self::LowContrast {
                 key,
+                part,
                 ink,
                 ground,
                 ratio,
                 needed,
                 faded_by,
             } => {
+                if let Some(part) = part {
+                    write!(out, "{part:?} in ")?;
+                }
                 write!(
                     out,
                     "the text of {key} is {ink} on {ground}: a contrast of {ratio:.2}, needed {needed}"
@@ -228,6 +232,13 @@ impl fmt::Display for DesignLint {
                 "{key} reaches {lost:.0} units out of {}, which cuts off {cut} texts and controls in it (first: {first})",
                 cutter(by.as_deref())
             ),
+            Self::ContentOut { key, found } => write!(out, "{key}: {found}"),
+            Self::PointerOnly { key, .. } => {
+                write!(
+                    out,
+                    "the keyboard focus stops at {key}, which only the pointer works: no key does anything there"
+                )
+            }
             Self::NestedScroll { key, inside } => {
                 write!(out, "{key} scrolls inside {inside}, which scrolls the same way")
             }

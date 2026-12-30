@@ -3,6 +3,7 @@
 use std::{collections::HashSet, fmt};
 
 use serde::Serialize;
+use zelazo_ir::{Code, DiagnosticGroup, NodeKey, Primitive};
 use zelazo_theme::TextScale;
 
 use super::{DesignLint, DesignRules, LintGroup};
@@ -13,6 +14,8 @@ const LARGER_TEXTS: [f32; 2] = [1.25, 1.5];
 const SMALLER_WINDOW: f32 = 0.75;
 /// Units a window is not made smaller than: no desktop application is used in less, and phones are about as wide.
 const LEAST_WINDOW: (f32, f32) = (320.0, 240.0);
+
+const LINE_BOX: &str = "; a height in units grows with the text as `cx.line_box(height)`";
 
 /// What was changed when something stopped fitting.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -48,9 +51,8 @@ impl fmt::Display for Unfit {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(out, "{}: {}", self.case, self.group)?;
         match (self.case, &self.group.lint) {
-            (FitCase::TextScale { .. }, DesignLint::CutText { down, .. }) if *down > 0.0 => {
-                write!(out, "; a height in units grows with the text as `cx.line_box(height)`")
-            }
+            (FitCase::TextScale { .. }, DesignLint::CutText { down, .. }) if *down > 0.0 => write!(out, "{LINE_BOX}"),
+            (FitCase::TextScale { .. }, DesignLint::ContentOut { .. }) => write!(out, "{LINE_BOX}"),
             _ => Ok(()),
         }
     }
@@ -75,7 +77,8 @@ impl HarnessCore {
     /// sizes and of the rows in sight, as it does when a user resizes the window.
     pub fn unfit(&mut self, rules: &DesignRules) -> Result<Vec<Unfit>, HarnessError> {
         let rules = rules.of_fit();
-        let lints = self.design_lints(&rules)?;
+        let mut lints = self.design_lints(&rules)?;
+        lints.extend(self.content_out(&[])?);
         let known = lints.iter().map(|lint| self.shape_of(lint)).collect();
         let (size, text_scale, raster) = ((self.width, self.height), self.runtime.text_scale(), self.raster);
         let ui = self.runtime.ui().clone();
@@ -119,6 +122,7 @@ impl HarnessCore {
                 FitCase::LongerTexts => self.set_longer_texts(true),
             }
             let mut lints = self.design_lints(rules)?;
+            lints.extend(self.content_out(&lints)?);
             lints.retain(|lint| !known.contains(&self.shape_of(lint)));
             known.extend(lints.iter().map(|lint| self.shape_of(lint)));
             let groups = self.group_lints(lints);
@@ -127,6 +131,32 @@ impl HarnessCore {
             self.resize(size.0, size.1);
         }
         Ok(found)
+    }
+
+    /// The boxes whose content reaches out of them, but for those around what one of `told` is about and for texts in a
+    /// box that cuts: of those a line may be higher than the box as long as its letters are whole, which `CutText` tells.
+    fn content_out(&mut self, told: &[DesignLint]) -> Result<Vec<DesignLint>, HarnessError> {
+        let mut failures = self.failures()?;
+        failures.retain(|found| found.code == Code::ContentOverflows);
+        let around: HashSet<&NodeKey> = told
+            .iter()
+            .flat_map(|lint| self.lineage(&NodeKey::new(lint.key())))
+            .map(|node| &node.key)
+            .collect();
+        let groups = DiagnosticGroup::of(&failures);
+        let layout = self.hit_layout();
+        let is_cut_text = |key: &NodeKey| {
+            let clipped = layout.and_then(|layout| layout.get(key)?.clip).is_some();
+            clipped && (self.runtime.node().find(key)).is_some_and(|node| matches!(node.kind, Primitive::Text(_)))
+        };
+        let nodes = groups.iter().filter_map(|group| Some((group.first.key()?, group)));
+        Ok(nodes
+            .filter(|(key, _)| !around.contains(key) && !is_cut_text(key))
+            .map(|(key, group)| DesignLint::ContentOut {
+                key: key.to_string(),
+                found: group.first.message.clone(),
+            })
+            .collect())
     }
 
     fn fit_cases(&self) -> Vec<FitCase> {

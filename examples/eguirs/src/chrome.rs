@@ -46,7 +46,7 @@ impl EguiRs {
         menu_bar(cx, "menu", &menus, self.menu, Msg::Menu).layout(LayoutStyle {
             size: Size {
                 width: Dimension::Auto,
-                height: Dimension::Px(MENU_BAR_HEIGHT),
+                height: Dimension::Px(cx.line_box(MENU_BAR_HEIGHT)),
             },
             shrink: 0.0,
             ..LayoutStyle::default()
@@ -80,6 +80,7 @@ impl EguiRs {
                 ButtonKind::Secondary
             };
             button(cx, format!("open-{}", demo.key()), demo.name())
+                .ellipsis()
                 .kind(kind)
                 .on_press(Msg::Toggle(demo))
         };

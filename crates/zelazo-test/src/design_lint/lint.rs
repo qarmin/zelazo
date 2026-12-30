@@ -32,6 +32,9 @@ pub enum DesignLint {
     /// are left out, as WCAG does, and so is text over a picture, which has no one color under it.
     LowContrast {
         key: String,
+        /// The words, when it is a part of the text with a color of its own.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        part: Option<String>,
         #[serde(serialize_with = "color_text")]
         ink: Color,
         #[serde(serialize_with = "color_text")]
@@ -178,6 +181,11 @@ pub enum DesignLint {
         cut: usize,
         first: String,
     },
+    /// What the framework tells of by itself on a screen that has it ([`Code::ContentOverflows`]), here of one that has it
+    /// only in another case ([`super::FitCase`]).
+    ///
+    /// [`Code::ContentOverflows`]: zelazo_ir::Code::ContentOverflows
+    ContentOut { key: String, found: String },
     /// A box that scrolls inside another that scrolls the same way: the wheel moves now one, now the other.
     NestedScroll { key: String, inside: String },
     /// A node that comes back under another key when it is used, or again and again by itself: to the framework it is
@@ -192,6 +200,12 @@ pub enum DesignLint {
         used: Option<EventKind>,
         /// It or something in it can have the focus.
         focusable: bool,
+    },
+    /// The keyboard focus stops at a node that works by the pointer alone.
+    PointerOnly {
+        key: String,
+        /// It is dragged: a surface to draw on or a handle, which often has another way for the keyboard.
+        dragged: bool,
     },
     /// Children built, laid out and kept though nearly all of them are out of sight.
     UnseenChildren {
@@ -249,8 +263,10 @@ impl DesignLint {
             | Self::UnboundedScroll { key, .. }
             | Self::SqueezedScroll { key, .. }
             | Self::CutBox { key, .. }
+            | Self::ContentOut { key, .. }
             | Self::NestedScroll { key, .. }
             | Self::ChangingKey { key, .. }
+            | Self::PointerOnly { key, .. }
             | Self::UnseenChildren { key, .. } => key,
         }
     }
@@ -281,6 +297,7 @@ impl DesignLint {
             // The only size there is, or a picture the user has zoomed into.
             | Self::BlurredPicture { .. }
             | Self::CoveredText { whole: true, .. }
+            | Self::PointerOnly { dragged: true, .. }
             | Self::NestedScroll { .. } => LintLevel::Advice,
             _ => LintLevel::Fault,
         }
@@ -308,8 +325,10 @@ impl DesignLint {
             Self::UnboundedScroll { .. } => "cannot scroll",
             Self::SqueezedScroll { .. } => "squeezed scroll",
             Self::CutBox { .. } => "cut box",
+            Self::ContentOut { .. } => "content out",
             Self::NestedScroll { .. } => "nested scroll",
             Self::ChangingKey { .. } => "changing key",
+            Self::PointerOnly { .. } => "pointer only",
             Self::UnseenChildren { .. } => "unseen children",
         }
     }
@@ -365,9 +384,13 @@ impl DesignLint {
             Self::CutBox { .. } => {
                 "let it shrink (`min_size` of 0) and scroll, or give what is in it less than a fixed size"
             }
+            Self::ContentOut { .. } => "let the box grow with what is in it, clip it or let it scroll",
             Self::NestedScroll { .. } => "let only one of them scroll that way",
             Self::ChangingKey { .. } => {
                 "make the key of what the node is (a name, an id, its place), not of what it shows or of a counter"
+            }
+            Self::PointerOnly { .. } => {
+                "hear a press with `Element::on_press`, which Enter and Space send too, or the keys with `on_key`; `keeps_focus()` takes it out of the way of Tab when another control does the same"
             }
             Self::UnseenChildren { .. } => "build only the rows in sight (`virtual_list`, `virtual_grid`, `Table`)",
         }

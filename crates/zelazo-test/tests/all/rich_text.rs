@@ -2,7 +2,7 @@
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
 use zelazo_ir::{Dimension, LayoutStyle, Size};
 use zelazo_layout::Rect;
-use zelazo_test::{DesignRules, Harness};
+use zelazo_test::{DesignLint, DesignRules, Harness};
 use zelazo_widgets::{Span, rich_text};
 
 const ADDRESS: &str = "https://example.org/a/very/long/address/without/any/place/to/break/because/it/is/one/word?and=nothing&breaks=1234567890123456789012345678901234567890";
@@ -125,4 +125,39 @@ fn the_links_follow_the_text_to_another_width() {
     ui.send(NARROWER);
     let narrow = link(&mut ui, "said-link-1");
     assert!(narrow.y > wide.y, "{wide:?} {narrow:?}");
+}
+
+#[test]
+fn a_part_too_close_in_color_to_what_is_under_it_is_told_with_its_words() {
+    let spans = vec![
+        Span::plain("Read "),
+        Span::plain("this").color("#22252b"),
+        Span::plain(" and "),
+        Span::plain("that").fill("#eeeeee"),
+        Span::plain(", not "),
+        Span::plain("these").fill("#eeeeee").color("#202020"),
+    ];
+    let followed = Vec::new();
+    let mut ui = Harness::new(Page {
+        spans,
+        width: 380.0,
+        followed,
+    })
+    .size(400, 300);
+    let lints = ui.design_lints(&DesignRules::desktop()).unwrap();
+    let parts: Vec<_> = lints
+        .iter()
+        .map(|lint| match lint {
+            DesignLint::LowContrast { part, .. } => part.as_deref(),
+            other => panic!("{other}"),
+        })
+        .collect();
+    assert_eq!(parts, [Some("this"), Some("that")]);
+    assert!(
+        lints[0]
+            .to_string()
+            .starts_with("\"this\" in the text of said-text is #22252b"),
+        "{}",
+        lints[0]
+    );
 }

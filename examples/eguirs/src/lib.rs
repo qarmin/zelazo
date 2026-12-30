@@ -241,7 +241,7 @@ impl EguiRs {
         let backend = if self.backend_open { BACKEND_WIDTH } else { 0.0 };
         (
             (width - cx.beside_text(SIDE_WIDTH) - backend).max(0.0),
-            (height - TOP_BAR_HEIGHT - MENU_BAR_HEIGHT).max(0.0),
+            (height - TOP_BAR_HEIGHT - cx.line_box(MENU_BAR_HEIGHT)).max(0.0),
         )
     }
 

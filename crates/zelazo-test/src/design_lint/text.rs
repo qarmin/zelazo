@@ -43,7 +43,7 @@ pub(super) fn divided(rect: Rect, scale: f32) -> Rect {
     Rect::new(rect.x / scale, rect.y / scale, rect.width / scale, rect.height / scale)
 }
 
-fn shaped_of(command: &Command, text: &SharedText) -> Option<(std::sync::Arc<ShapedText>, Option<Rect>)> {
+pub(super) fn shaped_of(command: &Command, text: &SharedText) -> Option<(std::sync::Arc<ShapedText>, Option<Rect>)> {
     let Op::Text {
         rect,
         wrap,

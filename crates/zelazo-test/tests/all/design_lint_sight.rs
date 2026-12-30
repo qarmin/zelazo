@@ -530,7 +530,8 @@ fn a_window_the_user_drags_about_may_cover_and_leave_what_it_likes() {
                 .with_children([
                     Element::container(format!("{key}-title"))
                         .layout(px(160.0, 20.0))
-                        .on_drag(|_| ()),
+                        .on_drag(|_| ())
+                        .keeps_focus(),
                     button(format!("{key}-close"), placed(100.0, 30.0, px(50.0, 30.0))),
                 ])
         };

@@ -5,7 +5,7 @@ use zelazo_ir::{Dimension, LayoutStyle, Size, Style};
 use zelazo_scene::{MemoryAssets, Rgba8Image};
 use zelazo_test::{DesignLint, DesignRules, Harness, TEXT_CONTRAST};
 use zelazo_theme::TextScale;
-use zelazo_widgets::{button, column, heading, label};
+use zelazo_widgets::{Span, button, column, heading, label, selectable_text};
 
 /// Texts of one ink each on a white or a gradient ground.
 struct Inks(Vec<Ink>);
@@ -218,4 +218,43 @@ fn a_picture_out_of_sight_or_in_an_empty_box_is_not_judged() {
     assert_eq!(after(1000.0).len(), 1);
     assert_eq!(after(1300.0), []);
     assert_eq!(oversized(vec![("empty", 0.0)], 1.0, DesignRules::desktop()), []);
+}
+
+struct Surfaces;
+
+impl App for Surfaces {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let boxed = |key: &str| Element::container(key).layout(sized(100.0, 40.0));
+        let parts = [
+            boxed("released").on_pointer_up(()),
+            boxed("pressed").on_press(()),
+            boxed("beside").on_pointer_up(()).keeps_focus(),
+            boxed("passed").on_pointer_up(()).skipped_by_tab(),
+            boxed("canvas").on_drag(|_| ()),
+        ];
+        column(cx, "root", Space::Md, parts).child(selectable_text(cx, "said", &[Span::plain("Text")]))
+    }
+}
+
+#[test]
+fn a_stop_of_the_keyboard_that_only_the_pointer_works_is_told() {
+    let mut h = Harness::new(Surfaces).size(300, 400);
+    let only = |key: &str, dragged| DesignLint::PointerOnly {
+        key: key.to_owned(),
+        dragged,
+    };
+    assert_eq!(
+        h.design_lints(&DesignRules::desktop()).unwrap(),
+        [only("released", false)]
+    );
+    assert_eq!(
+        h.design_lints(&DesignRules::desktop().with_advice()).unwrap(),
+        [only("released", false), only("canvas", true)]
+    );
 }
