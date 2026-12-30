@@ -344,6 +344,19 @@ impl EventData {
 pub enum Handler<Msg> {
     Fixed(Msg),
     Map(Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync>),
+    /// The second is asked where the first wants nothing of the event.
+    Either(Box<(Self, Self)>),
+}
+
+impl<Msg> Handler<Msg> {
+    /// This handler, and `other` for the events it wants nothing of.
+    #[must_use]
+    pub fn or(self, other: Self) -> Self {
+        match self {
+            Self::Fixed(_) => self,
+            Self::Map(_) | Self::Either(_) => Self::Either(Box::new((self, other))),
+        }
+    }
 }
 
 impl<Msg: Clone> Handler<Msg> {
@@ -352,6 +365,7 @@ impl<Msg: Clone> Handler<Msg> {
         match self {
             Self::Fixed(msg) => Some(msg.clone()),
             Self::Map(map) => map(data),
+            Self::Either(both) => both.0.call(data).or_else(|| both.1.call(data)),
         }
     }
 }
@@ -365,6 +379,10 @@ impl<Msg: 'static> Handler<Msg> {
                 let change = Arc::clone(change);
                 Handler::Map(Arc::new(move |data| map(data).map(|msg| change(msg))))
             }
+            Self::Either(both) => {
+                let (first, second) = *both;
+                Handler::Either(Box::new((first.map(change), second.map(change))))
+            }
         }
     }
 }
@@ -374,6 +392,7 @@ impl<Msg: Clone> Clone for Handler<Msg> {
         match self {
             Self::Fixed(msg) => Self::Fixed(msg.clone()),
             Self::Map(map) => Self::Map(Arc::clone(map)),
+            Self::Either(both) => Self::Either(both.clone()),
         }
     }
 }
@@ -383,6 +402,7 @@ impl<Msg: fmt::Debug> fmt::Debug for Handler<Msg> {
         match self {
             Self::Fixed(msg) => f.debug_tuple("Fixed").field(msg).finish(),
             Self::Map(_) => f.write_str("Map(..)"),
+            Self::Either(both) => f.debug_tuple("Either").field(&both.0).field(&both.1).finish(),
         }
     }
 }

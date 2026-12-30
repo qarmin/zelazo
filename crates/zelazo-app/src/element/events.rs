@@ -11,10 +11,17 @@ use crate::event::{
 };
 
 impl<Msg> Element<Msg> {
-    /// Attaches a handler and makes the node listen for the event, so the two can never disagree.
+    /// Attaches a handler and makes the node listen for the event, so the two can never disagree. A node that has one
+    /// for the event already asks the new one first and the old one where that wants nothing of it, so an application can
+    /// add a key to a list that has its own.
     #[must_use]
     pub fn on_event(mut self, handler: Handler<Msg>, kind: EventKind) -> Self {
         self.node.listens.insert(kind);
+        let earlier = self.handlers.iter().position(|(heard, _)| *heard == kind);
+        let handler = match earlier.map(|at| self.handlers.swap_remove(at).1) {
+            Some(earlier) => handler.or(earlier),
+            None => handler,
+        };
         self.handlers.push((kind, handler));
         self
     }
