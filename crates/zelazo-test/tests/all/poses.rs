@@ -373,3 +373,39 @@ fn a_sweep_visits_what_the_scroll_of_an_earlier_pose_took_away_for_a_while() {
         .collect();
     assert_eq!(seen, ["cut", "early"]);
 }
+
+/// A list whose first row runs out of its box, a fault that has nothing to do with the focus.
+struct Spilling;
+
+impl App for Spilling {
+    type Msg = Msg;
+
+    fn update(&mut self, _: Msg) -> Task<Msg> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let spilled = at(Element::container("spilled"), (0.0, 0.0), (60.0, 90.0));
+        let small = at(Element::container("small"), (10.0, 10.0), (60.0, 60.0)).child(spilled);
+        let far = at(
+            button(cx, "far", "Far").on_press(Msg::Save),
+            (10.0, 600.0),
+            (90.0, 36.0),
+        );
+        at(Element::container("page"), (0.0, 0.0), (300.0, 200.0))
+            .map_node(|mut node| {
+                node.layout.overflow_y = Overflow::Scroll;
+                node
+            })
+            .with_children([small, far])
+    }
+}
+
+#[test]
+fn a_fault_that_scrolled_along_with_the_focus_is_not_told_again() {
+    let mut ui = Harness::new(Spilling).size(300, 200);
+    ui.frame().unwrap();
+    assert_eq!(ui.failures().unwrap().len(), 1);
+    let look = ui.look_at("far", Pose::Focused).unwrap();
+    assert_eq!(look.faults, []);
+}

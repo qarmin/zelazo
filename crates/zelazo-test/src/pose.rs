@@ -240,10 +240,14 @@ impl HarnessCore {
         let after_tree = self.tree_painted()?;
         let after_list = self.shared_display_list()?;
         let mut faults = Vec::new();
+        // By shape: what scrolled along with the focus has the same faults elsewhere.
+        let known: HashSet<_> = (before_problems.iter())
+            .map(|problem| (problem.key(), problem.shape()))
+            .collect();
         let new_problems: Vec<Diagnostic> = self
             .failures()?
             .into_iter()
-            .filter(|problem| !before_problems.contains(problem))
+            .filter(|problem| !known.contains(&(problem.key(), problem.shape())))
             .collect();
         if !new_problems.is_empty() {
             faults.push(PoseFault::Diagnostics {
