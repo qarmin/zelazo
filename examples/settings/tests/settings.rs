@@ -398,3 +398,12 @@ fn the_sidebar_holds_its_buttons_in_a_larger_system_text() {
     h.set_text_scale(TextScale::new(2.0).expect("a scale"));
     h.assert_clean();
 }
+
+#[test]
+fn every_screen_state_is_whole_in_every_built_in_theme_also_with_larger_text_and_a_smaller_window() {
+    let themes: Vec<Theme> = zelazo_theme::Builtin::ALL.iter().map(|which| Theme::builtin(*which)).collect();
+    registry()
+        .unwrap()
+        .check_all_fit(&zelazo_test::DesignRules::desktop(), &themes, &[WINDOW])
+        .assert_whole();
+}
