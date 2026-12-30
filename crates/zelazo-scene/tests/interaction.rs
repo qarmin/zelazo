@@ -1,5 +1,6 @@
 use zelazo_ir::{
-    Dimension, Effects, FlexDirection, FocusRing, LayoutStyle, Node, NodeKey, Role, Shown, Size, State, Style, Token,
+    Dimension, Effects, FlexDirection, FocusRing, LayoutStyle, Node, NodeKey, Role, Shown, Size, State, Style,
+    TextSpan, Token,
 };
 use zelazo_layout::{EstimateMeasure, Layout, layout_window};
 use zelazo_scene::{ChangeKind, Damage, Op, Part, diff};
@@ -292,6 +293,36 @@ fn a_selected_node_takes_the_selected_variant_under_its_hover_and_disabled_ones(
         fill_color(&scene_with(&tree, &hovered, &theme), "picked"),
         selected_hover
     );
+}
+
+#[test]
+fn the_parts_of_a_text_take_the_colors_of_a_selected_row() {
+    let mut theme = Theme::dark();
+    let selected = Color::parse("#00ff00").unwrap();
+    theme.color.insert("danger-selected".into(), selected);
+    let row = |key: &str, state: State| {
+        let mut words = Node::text(format!("{key}-words"), "3 failed");
+        let part = TextSpan::new(0..1).color("color.danger");
+        words.style.effects.text_spans = vec![TextSpan {
+            fill: part.color.clone(),
+            ..part
+        }];
+        card(key, 100.0, 30.0).state(state).with_children([words])
+    };
+    let on = State {
+        selected: true,
+        ..State::default()
+    };
+    let tree = column([row("plain", State::default()), row("picked", on)]);
+    let scene = scene_with(&tree, &zelazo_ir::Interaction::default(), &theme);
+    for (key, wanted) in [("plain", theme.color["danger"]), ("picked", selected)] {
+        let words = NodeKey::new(format!("{key}-words"));
+        let parts = scene.list.commands.iter().find_map(|command| match &command.op {
+            Op::Text { spans, .. } if command.key == words => Some((spans[0].color, spans[0].fill)),
+            _ => None,
+        });
+        assert_eq!(parts, Some((Some(wanted), Some(wanted))), "{key}");
+    }
 }
 
 #[test]

@@ -10,7 +10,8 @@ use zelazo_layout::{NodeLayout, Rect};
 use zelazo_theme::{Color, Theme, Typography};
 
 use crate::{
-    builder::{default_token, text_of},
+    builder::{default_token, part_color, text_of},
+    inherit::TextStyle,
     ink::TextInk,
     op::{Op, SpanPaint},
 };
@@ -53,7 +54,7 @@ pub(crate) fn text_op(
     content: &TextContent,
     rect: Rect,
     (style, defaults): (&zelazo_theme::ResolvedStyle, &Defaults<'_>),
-    (placed, found, direction): (&NodeLayout, &mut Diagnostics, Option<zelazo_ir::WritingDirection>),
+    (placed, found, inherited): (&NodeLayout, &mut Diagnostics, &TextStyle),
 ) -> Option<Op> {
     let theme = defaults.theme;
     let color = style
@@ -73,7 +74,7 @@ pub(crate) fn text_op(
         (rect.height - padding.top - padding.bottom).max(0.0),
     );
     let mut placement = source.style.effects.text.unwrap_or_default();
-    placement.direction = placement.direction.or(direction);
+    placement.direction = placement.direction.or(inherited.direction);
     let exact = (placed.exact_width - padding.left - padding.right).max(0.0);
     let (inner, wrap) = if placement.overflow == TextOverflow::Visible {
         (grown_by(inner, placed.max_scroll, placement), None)
@@ -85,7 +86,9 @@ pub(crate) fn text_op(
         if span.start >= span.end {
             continue;
         }
-        let mut color = |token: &Option<Token>| default_token(theme.color(token.as_ref()?), placed, found);
+        let mut color = |token: &Option<Token>| {
+            default_token(part_color(token.as_ref()?, theme, inherited.selected), placed, found)
+        };
         let paint = SpanPaint {
             start: span.start,
             end: span.end,

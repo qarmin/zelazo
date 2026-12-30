@@ -32,6 +32,7 @@ use bars::{add_overlays, note_overlays};
 use content::content_op;
 pub(crate) use content::{default_token, text_of};
 use outline::{along_sides, open_at_top, radii_of, rounded_outline};
+pub(crate) use states::part_color;
 use states::{boxed_target, owner, with_interaction};
 
 pub const FOCUS_RING_WIDTH: f32 = 2.0;
@@ -518,7 +519,7 @@ fn paint_node(
         &style,
         &resolver.defaults,
         found,
-        (placed, text_style.direction),
+        (placed, text_style),
     ) {
         push(Part::Content, op);
     }

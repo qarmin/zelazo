@@ -74,6 +74,16 @@ Reported by mykrut (its `docs/EXTERNAL_DEPS.md` and comments in its code, where 
 - Verify: carrying by a finger (`Element::carries`) on a real touch screen, where a drag of such a node does not pan the list it is in, and in a real window at all: the harness and the window share the code, only the harness was tried.
 - Dragging to another window of the application (`Element::carries`): only the nodes of the window the drag began in hear it. `table`, `tree_view` and `virtual_grid` have neither `reorderable` nor `takes_dropped`. A carried node cannot be moved by the keyboard alone.
 
+Found by writing a mail program, a Git client, a music player, a database browser and a kanban board with zelazo:
+
+- A link of a `rich_text` in a selected row is hard to read: the themes have no `accent-selected`, and the accent has a contrast of 2.7 (dark) and 3.1 (light) on `selection`. The variant would also change the fill of every primary button in a selected row, so a token of its own for links may be the better way.
+- A link wrapped over two lines has its focus ring around its first piece only.
+- `selectable_text`: a selection dragged past the edge of the page that scrolls it does not scroll the page.
+- `tree_view`: a label cut by an ellipsis has no tooltip with the whole text; the lints advise one, and an application cannot add it to a row.
+- A visible or wrapped line of 1 MB takes about 0.35 s to shape once, on the window thread, and one with `TextOverflow::Clip` is shaped whole too (`TextEngine::shape_placed`).
+- The explorer takes a whole list for a destructive control when a row's content has a word such as "remove" (`crates/zelazo-test/src/explore/suspect.rs`); on live data the same guess holds back a row "Factory reset", so it needs a rule that tells content from an action.
+- `text_input` takes its key as `&str` while `table` and `button` take `Into`.
+
 ## The egui demo port (`examples/eguirs`)
 
 `examples/eguirs` rebuilds the demo of egui.rs (`egui_demo_lib` 0.38) to compare the two; run it with `just examples/run eguirs` or in a browser with `just web eguirs`. Missing, from the demos not yet ported: Misc Demos (the sections System font fallback, Colors (the alpha of a color, which `color_picker` does not have) and Ui Stack; Text layout has no raised runs; Custom Collapsing Header has no custom header, only a checkbox beside the body), Screenshot (`Task::window_picture` gives the pixels, `SharedAssets::replace` takes them for an image node), Extra Viewport (needs a second system window) and the rest of the group of tests (id, svg, tessellation); SVG Test can register its files with `SvgAssets::add_lazily`, Tessellation Test is specific to egui's tessellator. Gaps in zelazo that the ported ones showed: Text Layout lacks max rows, break anywhere, an overflow character, extra letter spacing, a line height and justify on a text node.
