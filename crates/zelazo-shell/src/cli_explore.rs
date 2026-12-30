@@ -19,6 +19,7 @@ zelazo_ir::named_enum! {
         Report => "--explore-report",
         Deny => "--explore-deny",
         Only => "--explore-only",
+        Blind => "--explore-blind",
         StepMs => "--explore-step-ms",
         MaxSeconds => "--explore-max-seconds",
         KeepGoing => "--explore-keep-going",
@@ -31,7 +32,7 @@ zelazo_ir::named_enum! {
 }
 
 /// What `--explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]... [--explore-only KEY]...
-/// [--explore-step-ms N] [--explore-max-seconds N] [--explore-keep-going]
+/// [--explore-blind PERCENT] [--explore-step-ms N] [--explore-max-seconds N] [--explore-keep-going]
 /// [--explore-design desktop|phone] [--explore-fit] [--live [--allow-unmarked]]` asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExploreRequest {
@@ -41,6 +42,8 @@ pub struct ExploreRequest {
     pub report: Option<PathBuf>,
     pub deny: Vec<String>,
     pub only: Vec<String>,
+    /// How many steps in a hundred act at a random point of the window (`Explore::blind_percent`).
+    pub blind_percent: Option<u32>,
     pub step_ms: u64,
     pub max_seconds: Option<u64>,
     pub keep_going: bool,
@@ -74,6 +77,7 @@ impl ExploreRequest {
             ExploreFlag::Report => self.report = Some(PathBuf::from(value(arg, rest)?)),
             ExploreFlag::Deny => self.deny.push(value(arg, rest)?),
             ExploreFlag::Only => self.only.push(value(arg, rest)?),
+            ExploreFlag::Blind => self.blind_percent = Some(parsed(arg, rest)?),
             ExploreFlag::StepMs => self.step_ms = parsed(arg, rest)?,
             ExploreFlag::MaxSeconds => self.max_seconds = Some(parsed(arg, rest)?),
             ExploreFlag::KeepGoing => self.keep_going = true,
@@ -96,6 +100,9 @@ impl ExploreRequest {
         plan.steps = self.steps.unwrap_or(plan.steps);
         plan.deny = self.deny.iter().map(|key| Selector::key(key)).collect();
         plan.only = self.only.iter().map(|key| Selector::key(key)).collect();
+        plan.blind_percent = self
+            .blind_percent
+            .map_or(plan.blind_percent, |percent| percent.min(100));
         plan.step_ms = self.step_ms;
         plan.max_seconds = self.max_seconds;
         plan.keep_going = self.keep_going;

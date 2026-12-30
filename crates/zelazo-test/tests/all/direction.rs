@@ -151,3 +151,33 @@ fn a_column_starts_what_is_narrower_than_it_where_the_text_begins() {
     assert_eq!(lefts(&mut h), [0.0, 220.0, 0.0]);
     h.assert_clean();
 }
+
+/// A text that says nothing of its direction, or in an area that says it runs from the left.
+struct Said(bool);
+
+impl App for Said {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        self.0 = true;
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let page = |_: &ViewCx| Element::container("page").child(Element::text("name", "Inbox"));
+        if self.0 {
+            cx.directed(WritingDirection::Ltr, page)
+        } else {
+            page(cx)
+        }
+    }
+}
+
+#[test]
+fn an_area_that_says_it_runs_from_the_left_paints_what_it_did() {
+    let mut h = Harness::new(Said(false)).size(300, 200);
+    let before = h.png().unwrap();
+    h.send(());
+    assert_eq!(h.png().unwrap(), before);
+    h.assert_clean();
+}

@@ -3,7 +3,7 @@
 use std::cell::OnceCell;
 
 use zelazo_ir::{
-    Diagnostic, Diagnostics, Node, Size, TextAlign, TextContent, TextOverflow, TextPlacement, Token,
+    Diagnostic, Diagnostics, Node, Size, TextAlign, TextContent, TextOverflow, TextPlacement, Token, WritingDirection,
     tokens::{color, typography},
 };
 use zelazo_layout::{NodeLayout, Rect};
@@ -74,7 +74,8 @@ pub(crate) fn text_op(
         (rect.height - padding.top - padding.bottom).max(0.0),
     );
     let mut placement = source.style.effects.text.unwrap_or_default();
-    placement.direction = placement.direction.or(inherited.direction);
+    // From the left is not said: the two are one picture and one hash, so they have to be equal too.
+    placement.direction = (placement.direction.or(inherited.direction)).filter(|way| *way == WritingDirection::Rtl);
     let exact = (placed.exact_width - padding.left - padding.right).max(0.0);
     let (inner, wrap) = if placement.overflow == TextOverflow::Visible {
         (grown_by(inner, placed.max_scroll, placement), None)
