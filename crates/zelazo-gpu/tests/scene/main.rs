@@ -5,10 +5,13 @@ mod atlas;
 mod backdrop;
 #[path = "../common/corners.rs"]
 mod common_corners;
+#[path = "../common/pictures.rs"]
+mod common_pictures;
 mod corners;
 mod fixture;
 mod images;
 mod levels;
+mod pictures;
 mod regions;
 mod round_clip;
 mod text_style;

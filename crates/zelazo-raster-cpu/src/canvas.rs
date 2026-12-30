@@ -232,6 +232,12 @@ impl Canvas {
         self.ctx.pop_clip();
     }
 
+    /// The context itself, for drawing the canvas has no operation for.
+    pub(crate) fn context(&mut self) -> &mut RenderContext {
+        self.dirty = true;
+        &mut self.ctx
+    }
+
     /// Rasterizes what was recorded onto `target` over what it holds and starts recording again.
     pub(crate) fn flush(&mut self, target: &mut Pixmap) {
         if !self.dirty {

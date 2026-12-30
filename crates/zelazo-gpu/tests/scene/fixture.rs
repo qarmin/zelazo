@@ -15,6 +15,8 @@ pub(crate) struct Bench {
     pub(crate) renderer: SceneRenderer,
     pub(crate) reference: CpuRenderer,
     pub(crate) assets: MemoryAssets,
+    /// What both renderers shape with.
+    pub(crate) text: SharedText,
 }
 
 pub(crate) fn bench() -> Option<Bench> {
@@ -26,8 +28,9 @@ pub(crate) fn bench() -> Option<Bench> {
     Some(Bench {
         target: OffscreenTarget::new(&gpu.device, SIZE.0, SIZE.1),
         renderer: SceneRenderer::new(&gpu.device, OffscreenTarget::FORMAT, text.clone()),
-        reference: CpuRenderer::new(text),
+        reference: CpuRenderer::new(text.clone()),
         assets: MemoryAssets::default(),
+        text,
         gpu,
     })
 }
@@ -54,7 +57,7 @@ impl Bench {
             .reference
             .render(list, SIZE.0, SIZE.1, BACKGROUND, &self.assets)
             .expect("a reference frame");
-        assert_eq!(reference.diagnostics.len(), 0);
+        assert!(reference.diagnostics.is_empty(), "{:?}", reference.diagnostics);
         (
             compare(&reference.frame, &drawn, tolerance).expect("equal sizes"),
             stats,

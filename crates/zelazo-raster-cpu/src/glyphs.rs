@@ -9,10 +9,10 @@ use zelazo_text::{GlyphRun, SharedText};
 const NOTDEF: u32 = 0;
 
 const NO_GLYPH_HINT: &str = "add a font that has them (`WindowOptions::fonts`, `TextEngine::add_font`, `ZELAZO_FONTS`; a window also asks the system's fonts), or use other characters (type.mono has arrows)";
-const ONLY_PICTURES_HINT: &str = "add a font with outlines of them, such as Noto Emoji without color (`WindowOptions::fonts`, `ZELAZO_FONTS`), which is asked before the system's fonts, or show a picture (`Element::image`)";
+const NO_PICTURE_HINT: &str = "use a smaller text or another font (`WindowOptions::fonts`, `ZELAZO_FONTS`), which is asked before the system's fonts, or show an image (`Element::image`)";
 
 /// Texts of `list` that would show boxes because no font has some of their characters, or gaps because a font has them
-/// only as color pictures. Shaping is cached, so this costs a lookup per text; both renderers draw the same shaped
+/// only as pictures that cannot be drawn. Shaping is cached, so this costs a lookup per text; both renderers draw the same shaped
 /// glyphs, so one check covers them.
 pub fn missing_glyphs(list: &DisplayList, text: &SharedText) -> Diagnostics {
     GlyphCheck::default().missing_glyphs(list, None, text, 0)
@@ -97,7 +97,7 @@ impl GlyphCheck {
             .flat_map(|run| &run.glyphs)
             .filter(|glyph| glyph.id == NOTDEF)
             .count();
-        let pictures: usize = shaped.runs.iter().map(GlyphRun::only_pictures).sum();
+        let pictures: usize = shaped.runs.iter().map(GlyphRun::undrawable_pictures).sum();
         if missing == 0 && pictures == 0 {
             self.complete.insert(command.hash);
             return;
@@ -119,12 +119,12 @@ impl GlyphCheck {
         }
         if pictures > 0 {
             let message = format!(
-                "{key:?} leaves {pictures} gaps: the font has only color pictures of some characters of {shown:?}, and \
-                 only outlines are drawn"
+                "{key:?} leaves {pictures} gaps: the font has some characters of {shown:?} only as pictures too large or \
+                 of a kind that is not drawn"
             );
             found.push(
                 Diagnostic::new(Code::GlyphUnavailable, message)
-                    .hint(ONLY_PICTURES_HINT)
+                    .hint(NO_PICTURE_HINT)
                     .with("node_key", DataValue::Text(key.to_owned()))
                     .with("missing", count(pictures)),
             );

@@ -135,8 +135,8 @@ pub(super) fn send_glyphs(gl: &glow::Context, level: GlLevel, texture: glow::Tex
     }
     for row in added.chunk_by(|(a, _), (b, _)| a.y == b.y) {
         let left = row.iter().map(|(slot, _)| slot.x).min().unwrap_or(0);
-        let right = row.iter().map(|(slot, _)| slot.x + slot.width).max().unwrap_or(0);
-        let height = row.iter().map(|(slot, _)| slot.height).max().unwrap_or(0);
+        let right = row.iter().map(|(slot, _)| slot.x + slot.texels().0).max().unwrap_or(0);
+        let height = row.iter().map(|(slot, _)| slot.texels().1).max().unwrap_or(0);
         let (Some((first, _)), width) = (row.first(), right - left) else {
             continue;
         };

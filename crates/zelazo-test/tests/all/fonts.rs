@@ -151,9 +151,9 @@ mod picture_font {
 }
 
 #[test]
-fn a_character_a_font_has_only_as_a_color_picture_is_told_of() {
+fn a_character_a_font_has_only_in_color_is_drawn_and_nothing_is_told() {
     let mut whole = Harness::new(Arrows).font(JETBRAINS_MONO_REGULAR.to_vec()).size(200, 60);
-    let drawn = whole.png().unwrap();
+    let outlined = whole.png().unwrap();
     let typography = zelazo_theme::Theme::dark()
         .typography(&zelazo_ir::Token::from("type.body"))
         .unwrap();
@@ -164,19 +164,50 @@ fn a_character_a_font_has_only_as_a_color_picture_is_told_of() {
 
     let font = picture_font::with_a_picture_for(arrow, JETBRAINS_MONO_REGULAR);
     let mut h = Harness::new(Arrows).font(font).size(200, 60);
-    let found = h.diagnostics().expect("diagnostics");
-    assert!(!found.has(Code::MissingGlyph), "the font has the character: {found:?}");
-    let told: Vec<_> = found
-        .iter()
-        .filter(|found| found.code == Code::GlyphUnavailable)
-        .collect();
-    let [told] = told.as_slice() else {
-        panic!("one text: {found:?}");
-    };
-    assert!(told.message.starts_with("\"label\" leaves 1 gaps"), "{}", told.message);
-    assert_ne!(
-        h.allow(Code::GlyphUnavailable).png().unwrap(),
-        drawn,
-        "the arrow is not drawn"
-    );
+    h.assert_clean();
+    let pictured = h.png().unwrap();
+    assert!(pictured != outlined, "the layer has the shape of another glyph");
+    let mut without = Harness::new(Switching(false)).size(200, 60);
+    assert!(pictured != without.png().unwrap());
+}
+
+struct Emoji(f32);
+
+impl App for Emoji {
+    type Msg = f32;
+
+    fn update(&mut self, size: f32) -> Task<f32> {
+        self.0 = size;
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<f32> {
+        let rows = (0..40).map(|row| Element::text(format!("row-{row}"), format!("Row {row} \u{f1000}\u{f0b02} done")));
+        Element::container("root").with_children([
+            Element::text("size", format!("{}", self.0)),
+            Element::container("list")
+                .layout(zelazo_ir::LayoutStyle {
+                    direction: zelazo_ir::FlexDirection::Column,
+                    overflow_y: zelazo_ir::Overflow::Scroll,
+                    ..zelazo_ir::LayoutStyle::default()
+                })
+                .height(120.0)
+                .with_children(rows),
+        ])
+    }
+}
+
+/// Every frame of a harness is compared with one drawn from scratch, so what a scroll or a theme leaves of a picture
+/// would be found.
+#[test]
+fn pictures_in_a_scrolled_list_are_repainted_whole() {
+    const LAYERS: &[u8] = include_bytes!("../../../zelazo-text/tests/fonts/TestGlyphs-Colr1.ttf");
+    let mut h = Harness::new(Emoji(1.0)).font(LAYERS.to_vec()).size(260, 160);
+    h.assert_clean();
+    for by in [3.0, 17.5, 200.25, -40.0] {
+        h.scroll("list", 0.0, by).unwrap();
+    }
+    h.send(2.0);
+    h.set_theme(zelazo_theme::Theme::light());
+    h.assert_clean();
 }

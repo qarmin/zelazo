@@ -12,14 +12,16 @@ use vello_cpu::{Pixmap, peniko::Fill};
 use zelazo_ir::{TextDecoration, TextPlacement};
 use zelazo_layout::Rect;
 use zelazo_scene::{SpanPaint, glyph_color};
-use zelazo_text::{ShapedText, glyph_origin};
+use zelazo_text::{FontFace, ShapedText, glyph_origin};
 use zelazo_theme::{Color as ThemeColor, TextCoverage, TextRaster, Typography};
 
 use crate::{
     boxes::fill,
     coverage::{CoverageRaster, RasterPath},
+    outlines::Shape,
     paths::srgb,
-    pixel::{new_pixmap, premultiply_channel},
+    pictures::{glyph_image, picture_origin},
+    pixel::{new_pixmap, pixmap_from_bytes, premultiply_channel},
     renderer::{CpuRenderer, Pass, Surface},
     text_bars::text_bars,
     text_runs::{Placed, too_big},
@@ -62,13 +64,55 @@ impl Sprites {
     }
 
     fn get(&mut self, key: SpriteKey, path: &RasterPath, fraction: (f32, f32)) -> Option<(Arc<Pixmap>, i32, i32)> {
+        self.kept_or(key, |sprites| sprites.make(path, fraction, key.6.coverage, key.7))
+    }
+
+    /// The picture a font has of a glyph, placed from whole pixels, the parts of it in the text's color in `color`.
+    fn picture(
+        &mut self,
+        face: &FontFace,
+        (glyph, size): (u32, f32),
+        color: [u8; 4],
+    ) -> Option<(Arc<Pixmap>, i32, i32)> {
+        let key = (
+            face.id,
+            face.index,
+            glyph,
+            size.to_bits(),
+            0,
+            0,
+            TextRaster::PLAIN,
+            color,
+        );
+        self.kept_or(key, |sprites| {
+            let [r, g, b, alpha] = color;
+            let mut image = glyph_image(face, glyph, size, [r, g, b])?;
+            if alpha < u8::MAX {
+                for channel in &mut image.pixels {
+                    *channel = premultiply_channel(*channel, alpha);
+                }
+            }
+            Some(Sprite {
+                pixmap: Arc::new(pixmap_from_bytes(image.width, image.height, &image.pixels)?),
+                left: image.left,
+                top: image.top,
+                used: sprites.pass,
+            })
+        })
+    }
+
+    fn kept_or(
+        &mut self,
+        key: SpriteKey,
+        make: impl FnOnce(&mut Self) -> Option<Sprite>,
+    ) -> Option<(Arc<Pixmap>, i32, i32)> {
         let pass = self.pass;
         if !self.kept.contains_key(&key) {
             if self.bytes > MAX_BYTES {
                 self.kept.clear();
                 self.bytes = 0;
             }
-            let made = self.make(path, fraction, key.6.coverage, key.7);
+            let made = make(self);
             self.bytes += made.as_ref().map_or(0, |sprite| bytes(&sprite.pixmap));
             self.kept.insert(key, made);
         }
@@ -167,13 +211,25 @@ impl CpuRenderer {
         for run in &shaped.runs {
             for glyph in &run.glyphs {
                 let color = glyph_color(color, spans, glyph.text);
-                let Some(outline) =
+                let Some(shape) =
                     self.outlines
                         .get(&run.face, (glyph.id, run.font_size, raster.hinting), &mut pass.found)
                 else {
                     continue;
                 };
                 let (x, y) = glyph_origin(rect.x + glyph.x, rect.y + glyph.y, raster.position);
+                let Shape::Outline(outline) = shape else {
+                    let color = [color.r, color.g, color.b, color.a];
+                    if let Some((pixmap, left, top)) = self.sprites.picture(&run.face, (glyph.id, run.font_size), color)
+                    {
+                        placed.push(Placed {
+                            pixmap,
+                            left: (picture_origin(x) - whole.0) as i32 + left,
+                            top: (picture_origin(y) - whole.1) as i32 + top,
+                        });
+                    }
+                    continue;
+                };
                 let (whole_x, whole_y) = (x.floor(), y.floor());
                 let key = (
                     run.face.id,
@@ -235,13 +291,26 @@ impl CpuRenderer {
         for (run, glyphs) in runs {
             for glyph in glyphs {
                 let color = glyph_color(color, spans, glyph.text);
-                let Some(outline) =
+                let Some(shape) =
                     self.outlines
                         .get(&run.face, (glyph.id, run.font_size, raster.hinting), &mut pass.found)
                 else {
                     continue;
                 };
                 let (x, y) = glyph_origin(rect.x + glyph.x, rect.y + glyph.y, raster.position);
+                let Shape::Outline(outline) = shape else {
+                    let color = [color.r, color.g, color.b, color.a];
+                    if let Some((pixmap, left, top)) = self.sprites.picture(&run.face, (glyph.id, run.font_size), color)
+                    {
+                        let at = (picture_origin(x) as i32 + left, picture_origin(y) as i32 + top);
+                        let (width, height) = (f32::from(pixmap.width()), f32::from(pixmap.height()));
+                        if shows(Rect::new(at.0 as f32, at.1 as f32, width, height), clip, size) {
+                            pass.stats.glyphs += 1;
+                            surface.canvas.draw_glyph_pixels(&pixmap, at);
+                        }
+                    }
+                    continue;
+                };
                 let [left, top, right, bottom] = outline.bounds();
                 let inked = Rect::new(left + x, top + y, right - left, bottom - top);
                 if !shows(inked, clip, size) {

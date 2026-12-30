@@ -5533,6 +5533,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
+ "skrifa",
  "thiserror 2.0.21",
  "vello_cpu",
  "zelazo-ir",

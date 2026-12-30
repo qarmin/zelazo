@@ -21,7 +21,7 @@ const float KIND_GLYPH = 3.0;
 const float KIND_MEDIA = 4.0;
 const float KIND_SEGMENT = 5.0;
 const float KIND_TRIANGLE = 6.0;
-const float KIND_GRADIENT = 7.0;
+const float KIND_GRADIENT = 8.0;
 
 // A whole number that came through a varying. From 2^23 on a float holds nothing but whole numbers, and adding a
 // half there would round to the even neighbour.
@@ -344,6 +344,17 @@ void main() {
     }
 #elif defined(CLASS_TRIANGLE)
     coverage = triangle_coverage(point, v_shape.xy, v_shape.zw, v_params.xy, v_radii, whole(v_params.w));
+#elif defined(CLASS_PICTURE)
+    // A glyph in color: red and green over blue and alpha, planes as large as the glyph.
+    vec2 texel = v_shape.xy + floor(point - v_bounds.xy) + vec2(0.5);
+    vec2 plane = vec2(whole(v_params.x), whole(v_params.y));
+    color *= vec4(
+        TEXTURE(u_atlas, texel / u_target.w).r,
+        TEXTURE(u_atlas, (texel + vec2(plane.x, 0.0)) / u_target.w).r,
+        TEXTURE(u_atlas, (texel + vec2(0.0, plane.y)) / u_target.w).r,
+        TEXTURE(u_atlas, (texel + plane) / u_target.w).r
+    );
+    coverage = 1.0;
 #elif defined(CLASS_SHADOW)
     float sigma = v_params.y;
     if (sigma > 0.0) {

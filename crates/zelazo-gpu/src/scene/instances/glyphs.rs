@@ -32,6 +32,7 @@ pub(super) fn glyph_at(
         step_x,
         step_y,
         raster,
+        ink: 0,
     };
     (key, x, y)
 }

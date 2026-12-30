@@ -5,6 +5,7 @@ use zelazo_ir::{TextDecoration, TextPlacement};
 use zelazo_theme::{TextHinting, TextPosition, TextRaster, Typography};
 
 use crate::{
+    colored::picture_box,
     decoration::decoration_bars,
     engine::TextEngine,
     outline::{PathCommand, glyph_path},
@@ -12,7 +13,7 @@ use crate::{
 };
 
 /// Corners of a box: left, top, right, bottom.
-type Corners = [f32; 4];
+pub type Corners = [f32; 4];
 
 /// The size glyph boxes are measured at; a box at another size is this one scaled.
 const MEASURED_AT: f32 = 1000.0;
@@ -43,7 +44,7 @@ impl GlyphBoxes {
     }
 }
 
-/// The box of `glyph` in `slots`, found from its outline the first time.
+/// The box of `glyph` in `slots`, found from its picture or outline the first time.
 fn glyph_box(slots: &mut Vec<Slot>, face: &FontFace, glyph: u32) -> Slot {
     let at = glyph as usize;
     if let Some(known) = slots.get(at).filter(|slot| **slot != UNKNOWN) {
@@ -52,11 +53,12 @@ fn glyph_box(slots: &mut Vec<Slot>, face: &FontFace, glyph: u32) -> Slot {
     if slots.len() <= at {
         slots.resize(at + 1, UNKNOWN);
     }
-    let found = match glyph_path(face, glyph, MEASURED_AT, TextHinting::Off) {
+    let outlined = || match glyph_path(face, glyph, MEASURED_AT, TextHinting::Off) {
         Ok(path) => points_box(&path.commands),
         // Drawn all the same, or nobody would tell that it cannot be.
         Err(_) => Some([0.0, -MEASURED_AT, MEASURED_AT, 0.0]),
     };
+    let found = picture_box(face, glyph, MEASURED_AT).unwrap_or_else(outlined);
     let whole = |value: f32| value.clamp(f32::from(i16::MIN + 1), f32::from(i16::MAX)) as i16;
     let slot = found.map_or(EMPTY, |[left, top, right, bottom]| {
         [
@@ -73,7 +75,7 @@ fn glyph_box(slots: &mut Vec<Slot>, face: &FontFace, glyph: u32) -> Slot {
 }
 
 /// Control points hold a curve, so their box holds the outline.
-fn points_box(commands: &[PathCommand]) -> Option<Corners> {
+pub(crate) fn points_box(commands: &[PathCommand]) -> Option<Corners> {
     let mut found: Option<Corners> = None;
     let mut add = |x: f32, y: f32| grow(&mut found, [x, y, x, y]);
     for command in commands {

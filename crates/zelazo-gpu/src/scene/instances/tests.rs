@@ -33,6 +33,7 @@ impl Resources for Fake {
             height: 10,
             left: 0,
             top: -10,
+            colored: false,
         }))
     }
 

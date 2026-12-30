@@ -6,6 +6,8 @@ mod atlas;
 mod backdrop;
 #[path = "../common/corners.rs"]
 mod common_corners;
+#[path = "../common/pictures.rs"]
+mod common_pictures;
 mod corners;
 #[cfg(target_os = "linux")]
 mod dmabuf;
@@ -14,6 +16,7 @@ mod frames;
 mod levels;
 mod native;
 mod oriented;
+mod pictures;
 mod regions;
 mod round_clip;
 #[path = "../common/strided.rs"]

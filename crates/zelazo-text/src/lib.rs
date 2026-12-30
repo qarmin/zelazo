@@ -15,6 +15,7 @@ mod shaped;
 mod style;
 
 pub use carets::{CaretPlace, SelectedSpan};
+pub use colored::{GlyphPicture, LARGEST_PICTURE, PlacedBitmap, picture_box, picture_of};
 pub use decoration::{DecorationBar, DecorationLine, PartBox, decoration_bars, part_bars};
 pub use engine::{FontError, TextEngine};
 pub use fonts::{

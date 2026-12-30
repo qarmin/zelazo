@@ -18,6 +18,8 @@ pub(crate) struct Bench {
     frame: GlFramePresenter,
     pub(crate) renderer: GlSceneRenderer,
     reference: CpuRenderer,
+    /// What both renderers shape with.
+    pub(crate) text: SharedText,
 }
 
 /// A context of every level, each with an offscreen buffer for a window; none where there is no EGL device.
@@ -44,7 +46,8 @@ pub(crate) fn benches() -> impl Iterator<Item = Bench> {
         Bench {
             frame: GlFramePresenter::new(gl, level).expect("the frame program"),
             renderer: GlSceneRenderer::new(gl, level, text.clone()).expect("the scene program"),
-            reference: CpuRenderer::new(text),
+            reference: CpuRenderer::new(text.clone()),
+            text,
             context,
         }
     })

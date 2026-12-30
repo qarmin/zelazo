@@ -3,10 +3,10 @@ use std::cell::RefCell;
 use etagere::{AllocId, Allocation, AtlasAllocator, Size, size2};
 use rustc_hash::{FxHashMap, FxHashSet};
 use zelazo_layout::Rect;
-use zelazo_raster_cpu::{CoverageRaster, RasterPath};
+use zelazo_raster_cpu::{CoverageRaster, GlyphImage, RasterPath, glyph_image, picture_origin};
 use zelazo_scene::DisplayList;
 use zelazo_text::{FontFace, GLYPH_STEPS, SharedText, glyph_path};
-use zelazo_theme::TextRaster;
+use zelazo_theme::{Color, TextRaster};
 
 use crate::scene::instances::text_glyphs;
 
@@ -27,6 +27,13 @@ pub(crate) struct GlyphKey {
     pub step_x: u32,
     pub step_y: u32,
     pub raster: TextRaster,
+    /// The color of a text a picture has parts in, as `ink_of` packs it; 0 for a glyph that is the same in any color.
+    pub ink: u32,
+}
+
+/// The color a picture is painted with, never 0.
+pub(crate) fn ink_of(color: Color) -> u32 {
+    u32::from_be_bytes([u8::MAX, color.r, color.g, color.b])
 }
 
 /// Where a rasterized glyph is in the atlas and where its bitmap sits relative to the glyph origin.
@@ -38,6 +45,17 @@ pub(crate) struct Slot {
     pub height: u32,
     pub left: i32,
     pub top: i32,
+    /// A picture in color: its four channels lie as a square of planes, red and green over blue and alpha, each `width`
+    /// by `height`. The atlas so has one texture and one kind of texel for all that is text.
+    pub colored: bool,
+}
+
+impl Slot {
+    /// The texels it takes of the atlas.
+    pub fn texels(&self) -> (u32, u32) {
+        let planes = 1 + u32::from(self.colored);
+        (self.width * planes, self.height * planes)
+    }
 }
 
 /// Glyph bitmaps wider or taller than this stay out of the atlas: `BigGlyphs` draws the part of them on screen.
@@ -50,22 +68,26 @@ pub(crate) enum Glyph {
     Blank,
     InAtlas(Slot),
     Big,
+    /// Parts of its picture have the color of the text: it is asked for again with `GlyphKey::ink`.
+    Inked,
 }
 
 /// A glyph rasterized for the atlas, or why it was not.
 pub(crate) enum Raster {
     Blank,
     Big,
+    Inked,
     Bitmap(Bitmap),
 }
 
-/// The coverage of one glyph as bytes, before it has a place in the atlas.
+/// The coverage of one glyph as bytes, or the planes of a picture, before it has a place in the atlas.
 pub(crate) struct Bitmap {
     pub width: u32,
     pub height: u32,
     pub left: i32,
     pub top: i32,
     pub alpha: Vec<u8>,
+    pub colored: bool,
 }
 
 thread_local! {
@@ -92,8 +114,54 @@ pub(crate) fn subpixel_shift(key: GlyphKey) -> (f32, f32) {
     )
 }
 
+/// The picture the font has of the glyph in color, with the parts in the text's color as `key` has it.
+pub(crate) fn image(face: &FontFace, size: f32, key: GlyphKey) -> Option<GlyphImage> {
+    let [_, r, g, b] = key.ink.to_be_bytes();
+    glyph_image(face, key.glyph, size, [r, g, b])
+}
+
+fn rasterize_picture(face: &FontFace, size: f32, key: GlyphKey) -> Raster {
+    let Some(image) = image(face, size, key) else {
+        return Raster::Blank;
+    };
+    if image.inked && key.ink == 0 {
+        return Raster::Inked;
+    }
+    let (width, height) = (image.width, image.height);
+    if 2 * width > BIG_GLYPH || 2 * height > BIG_GLYPH {
+        return Raster::Big;
+    }
+    let plane = |channel: usize| {
+        image
+            .pixels
+            .iter()
+            .copied()
+            .skip(channel)
+            .step_by(4)
+            .collect::<Vec<u8>>()
+    };
+    let row = width as usize;
+    let side_by_side = |[left, right]: [Vec<u8>; 2]| {
+        let rows = left.chunks_exact(row).zip(right.chunks_exact(row));
+        rows.flat_map(|(left, right)| left.iter().chain(right).copied())
+            .collect::<Vec<u8>>()
+    };
+    let (shift_x, shift_y) = subpixel_shift(key);
+    Raster::Bitmap(Bitmap {
+        width: 2 * width,
+        height: 2 * height,
+        left: image.left + picture_origin(shift_x) as i32,
+        top: image.top + picture_origin(shift_y) as i32,
+        alpha: [[0, 1], [2, 3]].map(|pair| side_by_side(pair.map(plane))).concat(),
+        colored: true,
+    })
+}
+
 /// Rasterizes the outline with the rasterizer the CPU renderer fills paths with, so both draw the same edges.
 pub(crate) fn rasterize(face: &FontFace, glyph: u32, size: f32, key: GlyphKey) -> Raster {
+    if face.has_picture(glyph, size) {
+        return rasterize_picture(face, size, key);
+    }
     let Some(path) = outline(face, glyph, size, key.raster) else {
         return Raster::Blank;
     };
@@ -115,6 +183,7 @@ pub(crate) fn rasterize(face: &FontFace, glyph: u32, size: f32, key: GlyphKey) -
         left: left as i32,
         top: top as i32,
         alpha,
+        colored: false,
     })
 }
 
@@ -272,11 +341,11 @@ impl Atlas {
         let used = self.round;
         let bitmap = match raster {
             Raster::Bitmap(bitmap) => bitmap,
-            Raster::Blank | Raster::Big => {
-                let glyph = if matches!(raster, Raster::Big) {
-                    Glyph::Big
-                } else {
-                    Glyph::Blank
+            Raster::Blank | Raster::Big | Raster::Inked => {
+                let glyph = match raster {
+                    Raster::Big => Glyph::Big,
+                    Raster::Inked => Glyph::Inked,
+                    _ => Glyph::Blank,
                 };
                 self.slots.insert(key, Placed { glyph, id: None, used });
                 return Lookup::Known(glyph);
@@ -290,13 +359,15 @@ impl Atlas {
             return Lookup::Full;
         };
         let corner = allocation.rectangle.min;
+        let planes = 1 + u32::from(bitmap.colored);
         let slot = Slot {
             x: u32::try_from(corner.x).unwrap_or(0),
             y: u32::try_from(corner.y).unwrap_or(0),
-            width: bitmap.width,
-            height: bitmap.height,
+            width: bitmap.width / planes,
+            height: bitmap.height / planes,
             left: bitmap.left,
             top: bitmap.top,
+            colored: bitmap.colored,
         };
         let placed = Placed {
             glyph: Glyph::InAtlas(slot),
@@ -359,6 +430,7 @@ mod tests {
             step_x,
             step_y: 0,
             raster: TextRaster::PLAIN,
+            ink: 0,
         };
         let mut atlas = Atlas::new(256);
         let Lookup::Added(slot, bitmap) = atlas.slot(key(0), &face, size) else {
@@ -387,6 +459,7 @@ mod tests {
             step_x: 0,
             step_y: 0,
             raster: TextRaster::PLAIN,
+            ink: 0,
         };
         let mut atlas = Atlas::new(256);
         assert!(matches!(atlas.slot(key, &face, size), Lookup::Known(Glyph::Blank)));
@@ -400,6 +473,7 @@ mod tests {
             step_x: 0,
             step_y: 0,
             raster: TextRaster::PLAIN,
+            ink: 0,
         };
         assert!(matches!(tiny.slot(key, &face, size), Lookup::Full));
         tiny.clear();
@@ -418,6 +492,7 @@ mod tests {
             step_x: 0,
             step_y: 0,
             raster: TextRaster::PLAIN,
+            ink: 0,
         };
         let mut atlas = Atlas::new(4096);
         assert!(matches!(atlas.slot(key, &face, size), Lookup::Known(Glyph::Big)));
