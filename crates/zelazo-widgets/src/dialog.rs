@@ -204,7 +204,8 @@ impl ButtonOrder {
 }
 
 /// The row of buttons at the foot of a dialog: `buttons` in the order of [`ButtonOrder::of_this_system`] (`order`
-/// overrides it), at the right edge, each keyed `{key}-ok`, `{key}-cancel` and so on and sending its message.
+/// overrides it), at the right edge, each keyed `{key}-ok`, `{key}-cancel` and so on and sending its message. Enter in a
+/// one-line field of the dialog presses the first that accepts (`Element::takes_enter`), never `Discard`.
 pub fn dialog_buttons<Msg: Clone>(
     cx: &ViewCx,
     key: &str,
@@ -225,6 +226,10 @@ pub fn dialog_buttons_labeled<Msg: Clone>(
     let order = order.unwrap_or_else(ButtonOrder::of_this_system);
     let mut buttons: Vec<_> = buttons.into_iter().collect();
     let first = order == ButtonOrder::AffirmativeFirst;
+    let default = buttons
+        .iter()
+        .map(|&(which, _)| which)
+        .find(|which| which.affirmative());
     buttons.sort_by_key(|(which, _)| which.affirmative() != first);
     Element::container(NodeKey::joined(key, "-buttons"))
         .layout(LayoutStyle {
@@ -243,6 +248,8 @@ pub fn dialog_buttons_labeled<Msg: Clone>(
             .on_press(msg);
             if which == DialogButton::Discard {
                 button.destructive()
+            } else if Some(which) == default {
+                button.takes_enter()
             } else {
                 button
             }

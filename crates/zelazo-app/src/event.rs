@@ -69,6 +69,10 @@ impl Modifiers {
         ctrl: true,
         ..Self::NONE
     };
+    pub const CTRL_SHIFT: Self = Self {
+        shift: true,
+        ..Self::CTRL
+    };
     pub const ALT: Self = Self {
         alt: true,
         ..Self::NONE

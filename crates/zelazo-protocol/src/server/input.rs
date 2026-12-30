@@ -218,6 +218,10 @@ impl<A: App> Server<A> {
                     messages: Vec::new(),
                     outcome: Some(format!("focus_moved:{key}")),
                 },
+                KeyOutcome::Scrolled(key) => InputResult {
+                    messages: Vec::new(),
+                    outcome: Some(format!("scrolled:{key}")),
+                },
                 KeyOutcome::Ignored => InputResult {
                     messages: Vec::new(),
                     outcome: Some("ignored".to_owned()),

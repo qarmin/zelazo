@@ -34,6 +34,13 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// No wider than this, however long its text is.
+    #[must_use]
+    pub fn max_width(mut self, px: f32) -> Self {
+        self.node.layout.max_size.width = Dimension::Px(px);
+        self
+    }
+
     /// A fixed height in pixels.
     #[must_use]
     pub fn height(mut self, px: f32) -> Self {

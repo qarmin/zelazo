@@ -30,6 +30,8 @@ pub struct VirtualList {
     name: String,
     count: usize,
     row_height: f32,
+    /// The rows are at least this wide, however narrow the list is.
+    row_width: Option<f32>,
     height: Height,
     /// Where the rows are built for when not where the list is scrolled to: a request of this build, the kept end.
     goes_to: Option<f64>,
@@ -68,6 +70,7 @@ pub fn virtual_list(
         name: name.into(),
         count,
         row_height,
+        row_width: None,
         height: Height::Fill,
         overscan: 2,
         reveal: None,
@@ -168,7 +171,18 @@ impl VirtualList {
         self
     }
 
+    /// The rows are `width` wide, or as wide as the list where that is more, and a narrower list scrolls sideways too:
+    /// lines of code, of a log or of a diff that do not wrap. The application says the width of the longest one, for a
+    /// font of equal letters `ViewCx::text_width` of one times their number. What should stay in sight while the rows go
+    /// sideways, such as line numbers, is moved by `ViewCx::scroll(key).x` in the row.
+    #[must_use]
+    pub fn row_width(mut self, width: f32) -> Self {
+        self.row_width = Some(width);
+        self
+    }
+
     /// Rows of the heights given instead of `row_height` each; the list then has as many rows as there are heights.
+    /// Rows that hold a line of text grow with the user's larger text: [`RowHeights::of_lines`].
     #[must_use]
     pub fn row_heights(mut self, heights: &RowHeights) -> Self {
         self.count = heights.count();
@@ -383,7 +397,12 @@ impl VirtualList {
             let width = inner.map_or(0.0, |size| (size.width - 2.0 * BORDER_WIDTH).max(0.0));
             let view = (width, self.height.inner(&self.cx, &self.key));
             let key = format!("{}-band", self.key);
-            band_among_rows(key, band, &block, self.view().0, view, self.total())
+            let across = if self.row_width.is_some() {
+                self.cx.scroll(&self.key).x
+            } else {
+                0.0
+            };
+            band_among_rows(key, band, &block, (across, self.view().0), view, self.total())
         }));
         let total = self
             .heights
@@ -395,6 +414,10 @@ impl VirtualList {
                     width: Dimension::Percent(100.0),
                     height: Dimension::Px(total),
                 },
+                min_size: Size {
+                    width: self.row_width.map_or(Dimension::Auto, Dimension::Px),
+                    height: Dimension::Auto,
+                },
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
@@ -402,7 +425,11 @@ impl VirtualList {
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             padding: Edges::all(BORDER_WIDTH),
-            overflow_x: Overflow::Clip,
+            overflow_x: if self.row_width.is_some() {
+                Overflow::Scroll
+            } else {
+                Overflow::Clip
+            },
             overflow_y: Overflow::Scroll,
             ..self.height.layout(self.row_height)
         };

@@ -7,6 +7,14 @@ use zelazo_ir::{Node, Primitive, TextContent, TextDecoration};
 use super::Element;
 
 impl<Msg> Element<Msg> {
+    /// The default button: Enter in a one-line field that does not hear `on_submit` presses it, the one nearest to the
+    /// field, which is in the same dialog or form. `dialog_buttons` marks its own.
+    #[must_use]
+    pub fn takes_enter(mut self) -> Self {
+        self.node.focusing = zelazo_ir::Focusing::ByEnter;
+        self
+    }
+
     /// The kind of text typed here; see [`zelazo_ir::Node::input_mode`].
     #[must_use]
     pub fn input_mode(mut self, mode: zelazo_ir::InputMode) -> Self {

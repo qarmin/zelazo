@@ -8,7 +8,7 @@ use std::{io, path::PathBuf, str::FromStr};
 use zelazo_app::{App, ThemeChoice};
 use zelazo_ir::UnknownName;
 use zelazo_protocol::{Endpoint, McpServer, Server, serve_lines, serve_mcp, serve_socket};
-use zelazo_theme::{Builtin, Theme};
+use zelazo_theme::{Builtin, Scheme, Theme};
 
 use crate::{Control, ShellError, WindowMode, WindowOptions};
 
@@ -407,6 +407,24 @@ impl Common {
         self.theme
             .as_ref()
             .map_or_else(|| Ok(Theme::dark().into()), ThemeArg::choice)
+    }
+
+    /// The theme asked for, of an application that has its own look in light and dark (`zelazo_theme::load_choice` of a
+    /// file with `[light]` and `[dark]`): `own` as the system prefers without `--theme` and with `--theme system`, its
+    /// one variant with `light` or `dark`. A theme without the application's tokens would leave parts of it unpainted, so
+    /// the other built-in ones are refused; a file is the user's own affair.
+    pub fn theme_of(&self, own: &ThemeChoice) -> Result<ThemeChoice, CliError> {
+        match &self.theme {
+            None | Some(ThemeArg::System) => Ok(own.clone()),
+            Some(ThemeArg::SystemAccent) => Ok(own.clone().following_accent()),
+            Some(ThemeArg::Builtin(Builtin::Light)) => Ok(own.pick(Some(Scheme::Light)).clone().into()),
+            Some(ThemeArg::Builtin(Builtin::Dark)) => Ok(own.pick(Some(Scheme::Dark)).clone().into()),
+            Some(ThemeArg::Builtin(other)) => Err(CliError::Usage(format!(
+                "--theme {}: this application has only a light and a dark look",
+                other.as_str()
+            ))),
+            Some(file @ ThemeArg::File(_)) => file.choice(),
+        }
     }
 }
 

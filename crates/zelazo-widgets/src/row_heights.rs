@@ -1,5 +1,7 @@
 use std::{ops::Range, sync::Arc};
 
+use zelazo_app::ViewCx;
+
 /// The heights of the rows of a `virtual_list` whose rows differ (a tag list with group headers): built once from all
 /// the heights, cheap to clone, and asked for a row's top by index and for the rows in view by binary search, so a
 /// million rows cost as much per frame as twenty.
@@ -7,6 +9,14 @@ use std::{ops::Range, sync::Arc};
 pub struct RowHeights {
     /// `tops[i]` is where row `i` starts and the last entry is the height of all of them.
     tops: Arc<[f64]>,
+    /// How much higher than in `tops` each row is.
+    grown: f64,
+}
+
+impl Default for RowHeights {
+    fn default() -> Self {
+        Self::new([])
+    }
 }
 
 impl RowHeights {
@@ -18,12 +28,23 @@ impl RowHeights {
                 sum
             }))
             .collect();
-        Self { tops: tops.into() }
+        Self::from_tops(tops.into())
+    }
+
+    /// Of rows that hold one line of text each: every one as much higher as the user's larger text needs, as
+    /// `ViewCx::line_box` makes one height. It costs nothing, so the state keeps the heights of the theme's own size of text
+    /// and the view calls this in every build.
+    #[must_use]
+    pub fn of_lines(&self, cx: &ViewCx) -> Self {
+        Self {
+            tops: Arc::clone(&self.tops),
+            grown: self.grown + f64::from(cx.line_box(0.0)),
+        }
     }
 
     /// From where each row starts and, last, where the last one ends.
     pub(crate) fn from_tops(tops: Arc<[f64]>) -> Self {
-        Self { tops }
+        Self { tops, grown: 0.0 }
     }
 
     pub fn count(&self) -> usize {
@@ -32,12 +53,29 @@ impl RowHeights {
 
     /// The height of all the rows together.
     pub fn total(&self) -> f64 {
-        self.tops.last().copied().unwrap_or(0.0)
+        self.start(self.count())
     }
 
     /// Where row `index` starts; the end of the last row for an index past it.
     pub fn top(&self, index: usize) -> f64 {
-        self.tops.get(index).copied().unwrap_or_else(|| self.total())
+        self.start(index.min(self.count()))
+    }
+
+    fn start(&self, index: usize) -> f64 {
+        self.tops.get(index).copied().unwrap_or(0.0) + index as f64 * self.grown
+    }
+
+    /// The first of the rows in `range` whose start `before` is not true of any more.
+    fn first_past(&self, mut range: Range<usize>, before: impl Fn(f64) -> bool) -> usize {
+        while range.start < range.end {
+            let middle = range.start + range.len() / 2;
+            if before(self.start(middle)) {
+                range.start = middle + 1;
+            } else {
+                range.end = middle;
+            }
+        }
+        range.start
     }
 
     pub fn height(&self, index: usize) -> f32 {
@@ -49,18 +87,14 @@ impl RowHeights {
         if !(y >= 0.0 && y < self.total()) {
             return None;
         }
-        self.tops.partition_point(|top| *top <= y).checked_sub(1)
+        self.first_past(0..self.tops.len(), |top| top <= y).checked_sub(1)
     }
 
     /// The rows the span from `start` to `end` of the content crosses.
     pub(crate) fn crossed(&self, start: f64, end: f64) -> Range<usize> {
         let count = self.count();
-        let past = self.tops.partition_point(|top| *top < end).min(count);
-        let first = self
-            .tops
-            .get(1..)
-            .unwrap_or_default()
-            .partition_point(|bottom| *bottom <= start);
+        let past = self.first_past(0..count, |top| top < end);
+        let first = self.first_past(1..count + 1, |bottom| bottom <= start) - 1;
         first.min(past)..past
     }
 
@@ -71,11 +105,8 @@ impl RowHeights {
             return 0..0;
         }
         let offset = offset.clamp(0.0, (self.total() - viewport).max(0.0));
-        let Some(starts) = self.tops.get(..count) else {
-            return 0..0;
-        };
-        let first = starts.partition_point(|top| *top <= offset).saturating_sub(1);
-        let end = starts.partition_point(|top| *top < offset + viewport.max(0.0));
+        let first = self.first_past(0..count, |top| top <= offset).saturating_sub(1);
+        let end = self.first_past(0..count, |top| top < offset + viewport.max(0.0));
         first.saturating_sub(overscan).min(count)..end.saturating_add(overscan).min(count)
     }
 }
@@ -97,6 +128,22 @@ mod tests {
             (0.0, 92.0, 212.0, 212.0)
         );
         assert_eq!(heights.height(1), 64.0);
+    }
+
+    #[test]
+    fn rows_of_lines_grow_with_the_text_of_the_user() {
+        let theme = zelazo_theme::Theme::dark();
+        let scale = zelazo_theme::TextScale::new(1.5).expect("a scale");
+        let cx = ViewCx::new(theme.with_text_scale(scale));
+        let grown = heights().of_lines(&cx);
+        let by = cx.line_box(0.0);
+        assert!(by > 0.0);
+        assert_eq!(grown.height(1), 64.0 + by);
+        assert_eq!(grown.total(), 212.0 + 5.0 * f64::from(by));
+        assert_eq!(grown.at(f64::from(28.0 + by)), Some(1));
+        assert_eq!(grown.crossed(0.0, f64::from(28.0 + by) + 1.0), 0..2);
+        assert_eq!(grown.visible(f64::from(28.0 + by), 0.0, 0), 0..1);
+        assert_eq!(heights().of_lines(&ViewCx::default()), heights());
     }
 
     #[test]

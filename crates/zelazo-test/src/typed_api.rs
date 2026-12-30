@@ -34,6 +34,7 @@ fn typed_outcome<A: App>(
         KeyOutcome::Message(msg) => KeyOutcome::Message(typed::<A>(msg)?),
         KeyOutcome::Ignored => KeyOutcome::Ignored,
         KeyOutcome::FocusMoved(key) => KeyOutcome::FocusMoved(key),
+        KeyOutcome::Scrolled(key) => KeyOutcome::Scrolled(key),
         KeyOutcome::Edited => KeyOutcome::Edited,
         KeyOutcome::CaretMoved => KeyOutcome::CaretMoved,
         KeyOutcome::Copied => KeyOutcome::Copied,

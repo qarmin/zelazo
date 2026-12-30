@@ -38,4 +38,7 @@ pub enum Focusing {
     /// As `Whole`, and a letter typed where nothing takes it goes into this text field with the focus: the search of a
     /// page.
     ByTyping,
+    /// As `Whole`, and Enter in a one-line field beside it that does not want Enter itself presses this button: the default
+    /// button of a dialog or of a form.
+    ByEnter,
 }

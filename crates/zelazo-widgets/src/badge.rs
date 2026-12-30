@@ -41,6 +41,7 @@ impl BadgeKind {
     }
 }
 
+/// As wide as its text; one that may hold a long name gets a `max_width` and then ends in an ellipsis.
 pub fn badge<Msg>(cx: &ViewCx, key: &str, text: impl Into<String>, kind: BadgeKind) -> Element<Msg> {
     let text = text.into();
     let (fill, ink) = kind.colors();
@@ -62,7 +63,7 @@ pub fn badge<Msg>(cx: &ViewCx, key: &str, text: impl Into<String>, kind: BadgeKi
             ..LayoutStyle::default()
         })
         .style(style)
-        .child(Element::text(NodeKey::joined(key, "-text"), text))
+        .child(Element::text(NodeKey::joined(key, "-text"), text).ellipsis())
 }
 
 /// `child` with a count on its upper corner (`<key>-count`), `99+` past 99; nothing at zero. `name` tells a screen

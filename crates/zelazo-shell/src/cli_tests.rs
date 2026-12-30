@@ -440,3 +440,20 @@ fn lint_looks_at_a_screen_with_or_without_a_picture_and_a_fault_is_a_failure() {
     let told = lint(&mut harness, desktop).unwrap_err().to_string();
     assert!(told.starts_with("fault: the text of title"), "{told}");
 }
+
+#[test]
+fn an_application_with_a_look_of_its_own_is_shown_in_it() {
+    let text = "format = 1\nname = \"own\"\n[light.color]\nmark = \"#101010\"\n[dark.color]\nmark = \"#f0f0f0\"\n";
+    let own = zelazo_theme::load_choice(text, None).unwrap().choice;
+    let mark = |args: &[&str], scheme| {
+        let choice = common(args).unwrap().theme_of(&own).unwrap();
+        let color = choice.pick(scheme).color(&zelazo_ir::Token::new("color.mark"));
+        color.unwrap().to_string()
+    };
+    let (light, dark) = (mark(&["--theme", "light"], None), mark(&["--theme", "dark"], None));
+    assert_ne!(light, dark);
+    assert_eq!(mark(&[], Some(zelazo_theme::Scheme::Light)), light);
+    assert_eq!(mark(&["--theme", "system"], None), dark);
+    let neon = common(&["--theme", "neon"]).unwrap().theme_of(&own).unwrap_err();
+    assert!(neon.to_string().contains("only a light and a dark look"), "{neon}");
+}

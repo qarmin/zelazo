@@ -60,6 +60,7 @@ mod report;
 mod reveal;
 mod scaled_list;
 mod scroll_bar;
+mod scroll_keys;
 mod selector;
 mod side_buttons;
 mod slow;

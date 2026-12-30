@@ -72,7 +72,7 @@ impl Table<'_> {
             let laid = self.cx.viewport(key.as_str()).map_or(0.0, |body| body.width);
             let view = (laid.max(self.total_width()), self.rows_viewport());
             let key = format!("{}-band", self.key);
-            band_among_rows(key, band, &block, scroll_y, view, self.count as f64 * row)
+            band_among_rows(key, band, &block, (0.0, scroll_y), view, self.count as f64 * row)
         }));
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {

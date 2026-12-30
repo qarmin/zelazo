@@ -23,6 +23,8 @@ pub enum KeyOutcome<Msg> {
     Message(Msg),
     Edited,
     CaretMoved,
+    /// Nothing wanted the key and this node scrolled by it.
+    Scrolled(NodeKey),
     /// Ctrl+C took the selection of a text field to the clipboard.
     Copied,
 }
@@ -177,7 +179,10 @@ impl HarnessCore {
         if let Some(action) = ClipboardKey::of(key, modifiers) {
             return self.clipboard_key(action);
         }
-        let outcome = self.unhandled_key(key, modifiers)?;
+        let outcome = match self.unhandled_key(key, modifiers)? {
+            KeyOutcome::Ignored => self.scroll_by_key(key, modifiers)?,
+            outcome => outcome,
+        };
         if matches!(outcome, KeyOutcome::CaretMoved) {
             self.offer_selection();
         }
@@ -195,15 +200,17 @@ impl HarnessCore {
             _ if let Some(step) = self.area_step(key, modifiers) => self.move_in_area(step, modifiers.shift),
             _ if let Some(listed) = listed => self.move_in_list(listed),
             Key::Char(letter) if let Some(typed) = self.typed_role(modifiers) => self.type_in_list(letter, typed),
-            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) => Ok(KeyOutcome::Ignored),
-            Key::Left
-            | Key::Right
-            | Key::Home
-            | Key::End
+            Key::Up
+            | Key::Down
             | Key::PageUp
             | Key::PageDown
-            | Key::Backspace
-            | Key::Delete => self.edit_key(key, modifiers),
+            | Key::Escape
+            | Key::Insert
+            | Key::PrintScreen
+            | Key::F(_) => Ok(KeyOutcome::Ignored),
+            Key::Left | Key::Right | Key::Home | Key::End | Key::Backspace | Key::Delete => {
+                self.edit_key(key, modifiers)
+            }
             Key::Char(letter) => match self.edit_key(key, modifiers)? {
                 KeyOutcome::Ignored if self.stray_letter(letter, modifiers)?.is_some() => Ok(KeyOutcome::Edited),
                 outcome => Ok(outcome),
@@ -393,10 +400,13 @@ impl HarnessCore {
         } else {
             (EventKind::Press, EventData::Press)
         };
-        if !self.runtime.handles(&focus, event) {
-            return Ok(KeyOutcome::Ignored);
+        if self.runtime.handles(&focus, event) {
+            return Ok(KeyOutcome::Message(self.dispatch(&focus, &data)?));
         }
-        Ok(KeyOutcome::Message(self.dispatch(&focus, &data)?))
+        match self.enter_button(&focus).filter(|_| key == Key::Enter) {
+            Some(button) => Ok(KeyOutcome::Message(self.dispatch(&button, &EventData::Press)?)),
+            None => Ok(KeyOutcome::Ignored),
+        }
     }
 
     fn edit_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {

@@ -204,7 +204,7 @@ impl<'a> Many<'a> {
         places: ItemPlaces,
         (built_at, page): (f64, usize),
     ) -> Self {
-        let drawn_at = cx.scroll(key).y;
+        let ScrollOffset { x, y: drawn_at } = cx.scroll(key);
         let touched = (state.band(cx, key).is_none())
             .then(|| cx.pointer_over(key))
             .flatten()
@@ -217,7 +217,7 @@ impl<'a> Many<'a> {
             focused: cx.focused().is_some_and(|focused| focused.key == key),
             state,
             places,
-            scroll: ScrollOffset { x: 0.0, y: built_at },
+            scroll: ScrollOffset { x, y: built_at },
             page,
             touched,
         }
