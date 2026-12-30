@@ -13,6 +13,9 @@ use crate::UiStore;
 /// What a view asked of where the pointer is over its nodes.
 #[derive(Default)]
 pub(super) struct PointerRead {
+    /// The nodes asked whether the pointer is over them.
+    hovered: BTreeSet<NodeKey>,
+    pressed: BTreeSet<NodeKey>,
     /// The nodes asked for the very place.
     places: BTreeSet<NodeKey>,
     parts: BTreeMap<NodeKey, Vec<PartRead>>,
@@ -42,17 +45,27 @@ impl ViewCx {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Whether the pointer in `ui` gives another answer to anything the view asked about it.
-    pub(super) fn pointer_read_is_stale(&self, ui: &UiStore) -> bool {
+    /// The node about which the pointer in `ui` gives the view another answer than it was built from.
+    pub(super) fn stale_pointer(&self, ui: &UiStore) -> Option<NodeKey> {
         let read = self.pointer_read();
+        let changed = |asked: &BTreeSet<NodeKey>, was: &Option<NodeKey>, is: &Option<NodeKey>| {
+            let nodes = is.iter().chain(was).filter(|_| was != is);
+            nodes.filter(|key| asked.contains(*key)).min().cloned()
+        };
         let on = |key: &NodeKey| ui.pointer.filter(|_| ui.hover.as_ref() == Some(key));
-        let is_other = |(key, parts): (&NodeKey, &Vec<PartRead>)| {
+        let other_part = |(key, parts): &(&NodeKey, &Vec<PartRead>)| {
             let at = on(key);
             parts
                 .iter()
                 .any(|read| at.and_then(|(x, y)| (read.part)(x, y)) != read.told)
         };
-        (!read.places.is_empty() && self.pointer != ui.pointer) || read.parts.iter().any(is_other)
+        changed(&read.hovered, &self.hover, &ui.hover)
+            .or_else(|| changed(&read.pressed, &self.pressed, &ui.pressed))
+            .or_else(|| {
+                let moved = ui.hover.as_ref().filter(|_| self.pointer != ui.pointer)?;
+                read.places.get(moved).cloned()
+            })
+            .or_else(|| read.parts.iter().find(other_part).map(|(key, _)| key.clone()))
     }
 
     /// Where the pointer is over the interactive node with this key, in its coordinates; `None` when it is not
@@ -85,17 +98,17 @@ impl ViewCx {
 
     /// Whether the pointer is over the interactive node with this key.
     pub fn is_hovered(&self, key: &str) -> bool {
-        self.hover_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
+        self.pointer_read().hovered.insert(self.key(key));
         self.hover.as_ref().is_some_and(|hovered| self.is_key_of(hovered, key))
     }
 
     /// Whether a press is down on the interactive node with this key: what a look the `-pressed` colors cannot give is
     /// drawn from (a key that shows its character larger over itself while held). A view that asks is built again when
-    /// a press goes down or up, one that never asks is not.
+    /// a press on that node goes down or up.
     pub fn is_pressed(&self, key: &str) -> bool {
-        self.pressed_read.store(true, Ordering::Relaxed);
         self.reads.fetch_add(1, Ordering::Relaxed);
+        self.pointer_read().pressed.insert(self.key(key));
         self.pressed
             .as_ref()
             .is_some_and(|pressed| self.is_key_of(pressed, key))

@@ -110,18 +110,18 @@ impl<A: App> Runtime<A> {
         changed
     }
 
-    /// Builds the view again when it shows the focus or a caret and they changed since it was built; the shell calls
+    /// Builds the view again when it shows the focus, a caret or what the pointer does and they changed since it was built; the shell calls
     /// this before a frame. Returns whether it did.
     pub fn sync_view(&mut self) -> bool {
-        let stale = self.cx.focus_is_stale(&self.ui);
-        if stale {
-            self.rebuild_for(BuildCause::Focus, self.ui.focus.clone());
-            // A field that came up in this build got its caret or selection after it.
-            if self.cx.focus_is_stale(&self.ui) {
-                self.rebuild_for(BuildCause::Focus, self.ui.focus.clone());
-            }
+        let Some((cause, key)) = self.cx.stale_input(&self.ui) else {
+            return false;
+        };
+        self.rebuild_for(cause, key);
+        // A field that came up in this build got its caret or selection after it.
+        if let Some((cause, key)) = self.cx.stale_input(&self.ui) {
+            self.rebuild_for(cause, key);
         }
-        stale
+        true
     }
 
     /// Builds the view again from the current state, theme and scroll offsets.

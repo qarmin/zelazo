@@ -156,6 +156,7 @@ mod photo_wall;
 mod picture_box;
 mod pointer_move;
 mod pointer_over;
+mod pointer_reads;
 mod pointer_up;
 mod polyline;
 mod popup_anchor_gone;

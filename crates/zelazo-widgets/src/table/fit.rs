@@ -25,9 +25,10 @@ impl Table<'_> {
         if self.disabled || self.whole_rows {
             return None;
         }
-        let shown = self.shown();
+        let (shown, sight) = (self.shown(), self.sight());
         let place = shown
             .iter()
+            .filter(|place| sight.is_none_or(|sight| place.is_in(sight)))
             .find(|place| self.cx.is_hovered(self.grip_key(place.column).as_str()))?;
         let index = place.index;
         let viewport = f64::from(self.rows_viewport());

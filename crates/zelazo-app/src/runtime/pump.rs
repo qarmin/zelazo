@@ -66,6 +66,9 @@ impl<A: App> Runtime<A> {
         let now = self.clock.now_ms();
         let woke = self.wakes_ms().is_some_and(|due| due <= now) || self.other_windows_due(now);
         if woke {
+            if let Some((cause, key)) = self.cx.stale_input(&self.ui) {
+                self.view_builds.next_is_for(cause, key);
+            }
             self.rebuild();
         }
         let mut applied = self.fire_timers() + usize::from(woke);
