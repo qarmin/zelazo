@@ -381,7 +381,9 @@ impl<A: App> Runtime<A> {
         self.cx.end_appearances();
         self.cx.end_measured();
         self.ui.retain_existing(&self.built.node);
-        self.ui.hints.retain(|key| self.cx.has_hint(key));
+        self.ui
+            .hints
+            .retain(|key| self.cx.hint_in(&self.built.node.lineage(key)).as_ref() == Some(key));
         if let Some(key) = &self.ui.focus
             && !can_hold_focus(&self.built.node, key)
         {

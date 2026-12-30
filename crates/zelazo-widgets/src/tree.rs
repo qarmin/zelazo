@@ -4,8 +4,7 @@ use zelazo_app::{Element, EventData, Handler, Key, Space, ViewCx};
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
-    Role, Shown, Size, State, WritingDirection,
-    tokens::{color, typography},
+    Role, Shown, Size, State, WritingDirection, tokens::color,
 };
 
 use crate::{
@@ -14,8 +13,8 @@ use crate::{
     rows::{RowBlock, content_height, scrolled_height},
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
-    tooltip::with_tooltip,
-    tree_mark::{MARK, Marks, mark},
+    tooltip::with_whole_text,
+    tree_mark::{Marks, mark},
     tree_state::{TreeInput, TreeKeys, TreeMenu, TreeRow, branches, typed_letter},
 };
 
@@ -30,7 +29,7 @@ const OVERSCAN: usize = 2;
 /// An expandable tree over any number of visible rows: the application flattens its hierarchy (see
 /// [`crate::flatten_tree`]) and only the rows on screen become nodes. Like the table it is one focus target: a press
 /// selects a row or, on the mark, expands it; the keys walk and open the hierarchy, and letters go to the row whose
-/// label starts with them. A label the tree is too narrow for ends in an ellipsis and a hint says the whole. It fills its parent; `height` fixes the height instead. A closed branch over which something dragged (`Element::carries`) stays opens.
+/// label starts with them. A label the tree is too narrow for ends in an ellipsis and a hint says the whole. It fills its parent; `height` fixes the height instead. A closed branch over which something dragged (`Element::carries`) rests is opened.
 pub struct TreeView<'a> {
     cx: &'a ViewCx,
     key: String,
@@ -246,6 +245,7 @@ impl<'a> TreeView<'a> {
             }),
             None => tree,
         };
+        let tree = with_whole_text(self.cx, self.cx.rested_text(&self.key), tree);
         match wanted {
             Some((request, y)) => tree.scroll_to(request, y),
             None => tree,
@@ -333,14 +333,9 @@ impl<'a> TreeView<'a> {
         let mut children = Vec::with_capacity(3);
         children.push(mark(self.cx, key.as_str(), row));
         let gap = self.cx.space(Space::Xs);
-        let mut before_label = self.marks().at(row.depth) + MARK;
         children.extend(icon(index, row).map(|icon| {
             icon.map_node(|mut node| {
                 node.layout.shrink = 0.0;
-                before_label += gap;
-                if let Dimension::Px(width) = node.layout.size.width {
-                    before_label += width;
-                }
                 match self.cx.direction() {
                     WritingDirection::Ltr => node.layout.margin.right += gap,
                     WritingDirection::Rtl => node.layout.margin.left += gap,
@@ -349,7 +344,7 @@ impl<'a> TreeView<'a> {
             })
         }));
         // One line: a long name wrapping would spill out of the row's fixed height.
-        children.push(self.label(&NodeKey::joined(key.as_str(), "-label"), &row.label, before_label));
+        children.push(Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).ellipsis());
         let (left, right) = sides(self.cx, self.marks().at(row.depth), 0.0);
         let element = Element::new(key, Role::TreeItem)
             .named(row.label.clone())
@@ -392,20 +387,6 @@ impl<'a> TreeView<'a> {
             element.on_drag_rest(on_input(TreeInput::Toggle(index)))
         } else {
             element
-        }
-    }
-    /// The label of a row, with a hint of the whole when the tree is too narrow for it.
-    fn label<Msg>(&self, key: &NodeKey, text: &str, before: f32) -> Element<Msg> {
-        let label = Element::text(key.clone(), text.to_owned()).ellipsis();
-        let room = self
-            .cx
-            .viewport(&self.key)
-            .map(|laid| laid.width - 2.0 * BORDER_WIDTH - before);
-        let width = self.cx.text_width(text, typography::BODY);
-        if room.zip(width).is_some_and(|(room, width)| width > room) {
-            with_tooltip(self.cx, key.as_str(), label, text)
-        } else {
-            label
         }
     }
 }

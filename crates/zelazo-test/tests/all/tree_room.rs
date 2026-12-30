@@ -16,7 +16,13 @@ impl App for Page {
 
     fn view(&self, cx: &ViewCx) -> Element<TreeInput> {
         let tree = tree_view(cx, "tree", "Tree", &self.0).build_icons(
-            |index, _| Some(Element::container(format!("icon-{index}")).width(16.0).height(16.0)),
+            |index, _| {
+                Some(
+                    Element::container(format!("icon-{index}"))
+                        .height(16.0)
+                        .child(Element::container(format!("in-{index}")).width(16.0)),
+                )
+            },
             |input| input,
         );
         Element::container("page")
@@ -72,6 +78,10 @@ fn a_label_the_tree_is_too_narrow_for_has_a_hint_of_the_whole() {
     assert!(narrow.right() <= 200.0, "{narrow:?}");
     h.hover((60.0, narrow.y + 10.0)).unwrap();
     h.advance(TOOLTIP_DELAY_MS);
+    assert!(
+        h.rect("tree-row-1-label-tooltip").is_ok(),
+        "the frame tells what is cut"
+    );
     assert_eq!(h.text("tree-row-1-label-tooltip-text").unwrap(), whole);
     h.resize(900, 300);
     let below = h.rect("tree-row-2-label").unwrap().y + 10.0;

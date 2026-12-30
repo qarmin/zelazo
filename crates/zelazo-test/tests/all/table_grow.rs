@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::WritingDirection::{self, Ltr, Rtl};
-use zelazo_test::{DesignLint, DesignRules, Harness};
+use zelazo_test::{DesignRules, Harness};
 use zelazo_widgets::{TableColumn, TableInput, TableState, label, table};
 
 const KEYS: [&str; 4] = ["name", "size", "path", "kind"];
@@ -213,8 +213,5 @@ fn a_title_too_long_for_its_column_ends_in_an_ellipsis_on_one_line() {
     );
     assert_eq!((title.y, title.height), (short.y, short.height));
     let lints = h.design_lints(&DesignRules::desktop().with_advice()).unwrap();
-    assert!(
-        matches!(lints.as_slice(), [DesignLint::ShortenedText { key, .. }] if key == "files-title-modified"),
-        "{lints:?}"
-    );
+    assert_eq!(lints, [], "a hint says the whole of it");
 }

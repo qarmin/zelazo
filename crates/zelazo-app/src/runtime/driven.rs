@@ -74,6 +74,7 @@ pub trait Driven {
     fn view_reads_keyboard_pan(&self) -> bool;
     fn view_reads_hints(&self) -> bool;
     fn hint_in(&self, line: &[&Node]) -> Option<NodeKey>;
+    fn tells_whole_text(&self, line: &[&Node]) -> bool;
     fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool;
     fn dismiss_hints(&mut self) -> bool;
     fn view_diagnostics(&self) -> &Diagnostics;
@@ -303,6 +304,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn hint_in(&self, line: &[&Node]) -> Option<NodeKey> {
         Self::hint_in(self, line)
+    }
+
+    fn tells_whole_text(&self, line: &[&Node]) -> bool {
+        Self::tells_whole_text(self, line)
     }
 
     fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool {

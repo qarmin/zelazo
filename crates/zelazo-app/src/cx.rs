@@ -192,8 +192,8 @@ pub struct ViewCx {
     pressed_read: Arc<AtomicBool>,
     hover_since_ms: u64,
     hints: crate::hints::Hints,
-    /// The nodes a view asks `shows_hint` of: only a pointer over them builds the view again.
-    hints_asked: Arc<Mutex<BTreeSet<NodeKey>>>,
+    /// Only a pointer over these builds the view again.
+    hints_asked: Arc<Mutex<crate::hints::HintsAsked>>,
     pointer: Option<(f32, f32)>,
     carried: Option<crate::Carried>,
     /// Set once a view asks what is dragged: only then does a step of the drag build it again.

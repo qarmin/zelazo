@@ -1,7 +1,9 @@
 //! When a node shows its hint: the pointer rests on it, or the keyboard brought the focus to it, and nothing was done
 //! since.
 
-use zelazo_ir::NodeKey;
+use std::collections::BTreeSet;
+
+use zelazo_ir::{Node, NodeKey, Primitive, TextOverflow};
 
 /// How long the pointer rests on a node before its hint shows: a pointer passing over shows nothing.
 pub const TOOLTIP_DELAY_MS: u64 = 500;
@@ -17,6 +19,42 @@ pub struct HintPoint {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+}
+
+/// What a view asked about hints.
+#[derive(Debug, Default)]
+pub(crate) struct HintsAsked {
+    /// The nodes with a hint of their own.
+    pub(crate) nodes: BTreeSet<NodeKey>,
+    /// Those that tell the whole of any shortened text in them.
+    pub(crate) around_texts: BTreeSet<NodeKey>,
+}
+
+impl HintsAsked {
+    pub(crate) fn any(&self) -> bool {
+        !self.nodes.is_empty() || !self.around_texts.is_empty()
+    }
+
+    /// The node whose hint belongs to the innermost of `line`.
+    pub(crate) fn hint_in(&self, line: &[&Node]) -> Option<NodeKey> {
+        let own = line.iter().rposition(|node| self.nodes.contains(&node.key));
+        let inside = line.get(own.map_or(0, |own| own + 1)..)?;
+        let key = self.text_in(inside).or_else(|| Some(&line.get(own?)?.key));
+        key.cloned()
+    }
+
+    /// The text at the end of `line` when something in `line` tells the whole of it.
+    pub(crate) fn text_in<'a>(&self, line: &[&'a Node]) -> Option<&'a NodeKey> {
+        let text = line.last().filter(|node| ends_in_ellipsis(node))?;
+        let told = line.iter().any(|node| self.around_texts.contains(&node.key));
+        told.then_some(&text.key)
+    }
+}
+
+fn ends_in_ellipsis(node: &Node) -> bool {
+    let overflow = node.style.effects.text.as_ref().map(|text| text.overflow);
+    matches!(node.kind, Primitive::Text(_))
+        && matches!(overflow, Some(TextOverflow::Ellipsis | TextOverflow::EllipsisMiddle))
 }
 
 /// Where hints are due, on the application's clock.

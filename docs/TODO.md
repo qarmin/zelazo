@@ -78,7 +78,6 @@ Reported by mykrut (its `docs/EXTERNAL_DEPS.md` and comments in its code, where 
 Found by writing a mail program, a Git client, a music player, a database browser and a kanban board with zelazo:
 
 - A link wrapped over two lines has its focus ring around its first piece only.
-- `table`: a cell of `Table::build` and a column title cut by an ellipsis have no hint with the whole text, as rows of a `tree_view` have (`TreeView::label`); a cell needs the room its column leaves beside a mark, and measuring every cell in every build must not cost a scrolled table.
 - A `rich_text` is shaped by parley, about 0.1 ms for a paragraph of 200 letters in several looks: the short way plain labels have (`crates/zelazo-text/src/quick.rs`) knows no parts. It shows only where hundreds of them change at once.
 - `selectable_text`: a selection dragged past the edge of the page that scrolls it does not scroll the page.
 - A visible or wrapped line of 1 MB takes about 0.35 s to shape once, on the window thread, and one with `TextOverflow::Clip` is shaped whole too (`TextEngine::shape_placed`).

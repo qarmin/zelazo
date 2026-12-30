@@ -193,6 +193,7 @@ mod selectable_text;
 mod selected_text;
 mod selector_at;
 mod shortcuts;
+mod shortened_hint;
 mod side_buttons;
 mod size_reads;
 mod slider_fills;

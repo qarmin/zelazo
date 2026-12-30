@@ -2,8 +2,8 @@ use std::mem::replace;
 
 use zelazo_app::{Element, HintPoint, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, FlexDirection, Layer, LayoutStyle, NodeKey, Position, Role, Size, Style, TextOverflow,
-    WritingDirection,
+    Align, Dimension, Edges, FlexDirection, Layer, LayoutStyle, Node, NodeKey, Position, Primitive, Role, Size, Style,
+    TextContent, TextOverflow, Token, WritingDirection,
     tokens::{color, elevation, motion, radius, typography},
 };
 
@@ -24,6 +24,8 @@ const TALL: f32 = 64.0;
 const WIDE: f32 = 240.0;
 /// How far before the pointer it then begins.
 const BEFORE_POINTER: f32 = 32.0;
+/// How much narrower than its text a box may be that shows it whole.
+const ROUNDING: f32 = 0.5;
 /// What the arrow of the pointer covers under its tip.
 const POINTER_HEIGHT: f32 = 20.0;
 
@@ -56,6 +58,38 @@ pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: im
             .style(caption.text_overflow(TextOverflow::BreakWords));
         (layout, text)
     })
+}
+
+/// `element` with the whole of the text `rested` ([`ViewCx::rested_text`]) in it as its hint, when its box is too
+/// narrow for it.
+pub(crate) fn with_whole_text<Msg>(cx: &ViewCx, rested: Option<&NodeKey>, element: Element<Msg>) -> Element<Msg> {
+    let Some(key) = rested else {
+        return element;
+    };
+    let Some(whole) = element.node().find(key).and_then(|text| shortened(cx, text)) else {
+        return element;
+    };
+    element.map_node(|mut node| {
+        if let Some(text) = node.find_mut(key) {
+            let alone = Element::<()>::container(key.clone()).map_node(|empty| replace(text, empty));
+            *text = with_tooltip(cx, key.as_str(), alone, whole).node().clone();
+        }
+        node
+    })
+}
+
+/// The whole of a text of one line that the last layout had no room for.
+fn shortened(cx: &ViewCx, text: &Node) -> Option<String> {
+    let Primitive::Text(TextContent::Literal(whole)) = &text.kind else {
+        return None;
+    };
+    let has_its_own = text.description.is_some();
+    if has_its_own {
+        return None;
+    }
+    let set_in = text.style.typography.as_ref().map_or(typography::BODY, Token::as_str);
+    let room = cx.wrap_width(text.key.as_str())?;
+    (cx.text_width(whole, set_in)? > room + ROUNDING).then(|| whole.clone())
 }
 
 /// [`with_tooltip`] with a view of its own in the hint, built only while it shows: a name with the keys of its

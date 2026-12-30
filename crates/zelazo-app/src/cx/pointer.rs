@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use zelazo_ir::NodeKey;
+use zelazo_ir::{Node, NodeKey};
 
 use super::{FRAME_MS, ViewCx};
 use crate::UiStore;
@@ -70,11 +70,24 @@ impl ViewCx {
         self.reads.fetch_add(1, Ordering::Relaxed);
         let key = self.key(key);
         let shows = self.hints.shown(self.now_ms).contains(&Some(&key));
+        self.hints_asked().nodes.insert(key);
+        shows
+    }
+
+    /// The text in the node `around` that the pointer has rested on as for [`Self::shows_hint`], one of a single line
+    /// that ends in an ellipsis where it has to: what is around many texts asks once instead of measuring each of
+    /// them. Whether anything of the text is hidden is not known here ([`Self::wrap_width`] and [`Self::text_width`]
+    /// tell). A node with a hint of its own between the two goes first; a text with one is named here too.
+    pub fn rested_text(&self, around: &str) -> Option<&NodeKey> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.hints_asked().around_texts.insert(self.key(around));
+        self.hints.shown(self.now_ms)[0]
+    }
+
+    fn hints_asked(&self) -> std::sync::MutexGuard<'_, crate::hints::HintsAsked> {
         self.hints_asked
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(key);
-        shows
     }
 
     /// Where on the node with this key the pointer rested when its hint came; `None` when the hint does not show, or
@@ -84,11 +97,7 @@ impl ViewCx {
     }
 
     pub(crate) fn reads_hints(&self) -> bool {
-        !self
-            .hints_asked
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_empty()
+        self.hints_asked().any()
     }
 
     /// When the view has to be built again for the hint the pointer rests on.
@@ -96,11 +105,13 @@ impl ViewCx {
         ui.hints.next_ms(self.now_ms)
     }
 
-    pub(crate) fn has_hint(&self, key: &NodeKey) -> bool {
-        self.hints_asked
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(key)
+    /// The node whose hint belongs to the innermost of `line`, the nodes from the root down to one.
+    pub(crate) fn hint_in(&self, line: &[&Node]) -> Option<NodeKey> {
+        self.hints_asked().hint_in(line)
+    }
+
+    pub(crate) fn tells_whole_text(&self, line: &[&Node]) -> bool {
+        self.hints_asked().text_in(line).is_some()
     }
 
     /// Whether the pointer has rested on this node for `delay_ms`; when it is there but not that long yet, the view

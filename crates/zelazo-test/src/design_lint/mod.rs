@@ -233,7 +233,7 @@ impl HarnessCore {
             height: self.height,
             scale: self.scale,
         };
-        let survey = reach::Survey::new(self.runtime.node(), layout, window.area());
+        let survey = reach::Survey::new(self.runtime.as_ref(), layout, window.area());
         let texts = text::lints(&survey, &rendered.list, &self.text, self.scale);
         boxes::lints(&survey, texts)
     }

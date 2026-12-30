@@ -1,6 +1,7 @@
 //! What of a node a user can bring into sight: the boxes above it that only clip and the window cut it for good, a box
 //! that scrolls shows every part of it in turn.
 
+use zelazo_app::Driven;
 use zelazo_ir::{EventKind, Layer, Node, NodeKey, Overflow, Position, Role};
 use zelazo_layout::{Axis, Layout, NodeLayout, Rect};
 
@@ -21,6 +22,7 @@ pub(super) struct Survey<'a> {
     pub(super) window: Rect,
     /// Whether the user drags the node about (a window in the window): what covers it now or where it is cut is up to them.
     movable: Vec<bool>,
+    runtime: &'a dyn Driven,
 }
 
 /// How much of a stretch is out of reach at either end, and the box that cuts it there (`None` for the window).
@@ -118,7 +120,8 @@ fn movable(nodes: &[&Node], layout: &Layout) -> Vec<bool> {
 }
 
 impl<'a> Survey<'a> {
-    pub(super) fn new(root: &'a Node, layout: &'a Layout, window: Rect) -> Self {
+    pub(super) fn new(runtime: &'a dyn Driven, layout: &'a Layout, window: Rect) -> Self {
+        let root = runtime.node();
         let nodes = root.preorder(layout.nodes().len());
         let movable = movable(&nodes, layout);
         Self {
@@ -126,7 +129,18 @@ impl<'a> Survey<'a> {
             layout,
             window,
             movable,
+            runtime,
         }
+    }
+
+    /// Whether the text at `index` gets a tooltip with the whole of it from a node it is in when it is shortened.
+    pub(super) fn has_hint_of_shortened(&self, index: usize) -> bool {
+        let mut line: Vec<&Node> = self
+            .upwards(index)
+            .filter_map(|at| self.nodes.get(at).copied())
+            .collect();
+        line.reverse();
+        self.runtime.tells_whole_text(&line)
     }
 
     /// The innermost node around the one at `index`, or itself, that the user drags about.

@@ -18,6 +18,7 @@ use crate::{
     style::list_frame,
     table_column::TableColumn,
     table_input::{CellAt, SortOrder, TableInput, TableMenu},
+    tooltip::with_whole_text,
 };
 
 mod band;
@@ -37,7 +38,8 @@ const OVERSCAN: usize = 2;
 /// A table of text cells over any number of rows: only the visible rows exist as nodes, the header stays put while
 /// the rows scroll and follows them sideways. The table keeps no state: widths, sort and selection come from the
 /// application (see [`crate::TableState`]) and everything the user does arrives as one [`TableInput`]. The edge of a
-/// column is dragged to resize it, and a double click there makes it as wide as its title and its cells in sight. After the rows Tab stops once at the titles: the arrows walk them, Enter
+/// column is dragged to resize it, and a double click there makes it as wide as its title and its cells in sight. A text of one line that a cell or a title is too narrow for
+/// ends in an ellipsis and a hint says the whole. After the rows Tab stops once at the titles: the arrows walk them, Enter
 /// sorts, an arrow with Shift moves the edge of the column and Down goes back to the rows.
 pub struct Table<'a> {
     cx: &'a ViewCx,
@@ -416,6 +418,7 @@ impl<'a> Table<'a> {
             .on_key(keys)
             .child(header)
             .child(body);
+        let table = with_whole_text(self.cx, self.cx.rested_text(&self.key), table);
         let table = drags(if takes_rest { table.takes_rest() } else { table });
         let table = if opens_menu {
             let on_input = Arc::clone(on_input);

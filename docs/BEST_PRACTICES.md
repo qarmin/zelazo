@@ -95,7 +95,7 @@ zelazo = { path = "../zelazo/crates/zelazo", version = "0.1.0", default-features
 
 ## 3. Layout of the repository
 
-A small application is one crate with `impl App` (`examples/editor`). Once screens or people multiply, split it as `BEST_PRACTICES.md` says:
+A small application is one crate with `impl App` (`examples/editor`). Once screens or people multiply, split it into layers (section 9):
 
 ```
 app/

@@ -243,7 +243,7 @@ fn shortened(
 ) -> Option<DesignLint> {
     let hidden = shaped.hidden.start as usize..shaped.hidden.end as usize;
     let left_out = content.get(hidden)?.trim().chars().count();
-    if left_out == 0 || told_whole(survey, index, content) {
+    if left_out == 0 || told_whole(survey, index, content) || survey.has_hint_of_shortened(index) {
         return None;
     }
     let whole = content.chars().count();

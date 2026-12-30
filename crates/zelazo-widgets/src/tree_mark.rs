@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// Width of the disclosure mark in front of a label; a press inside it expands or collapses the row.
-pub(crate) const MARK: f32 = 16.0;
+const MARK: f32 = 16.0;
 /// What a deep row keeps of its label beside the mark when the indent would push it out of a narrow tree.
 const LABEL_ROOM: f32 = 40.0;
 
