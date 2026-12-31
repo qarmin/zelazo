@@ -62,19 +62,46 @@ pub(crate) fn list_role(role: Role, key: Key) -> Option<(Role, Moving, Step)> {
 
 /// The item `key` enters an open menu at: the first for Down, Home and Tab, the last for Up, End and Shift+Tab.
 pub(crate) fn entry(menu: &Node, key: Key, shift: bool) -> Option<NodeKey> {
-    let usable = |item: &&Node| item.role == Role::MenuItem && !item.state.disabled;
+    let usable = |child| item_in(child, Role::MenuItem).filter(|item| !item.state.disabled);
     let item = match key {
-        Key::Tab if shift => menu.children.iter().rev().find(usable),
-        Key::Down | Key::Home | Key::Tab => menu.children.iter().find(usable),
-        Key::Up | Key::End => menu.children.iter().rev().find(usable),
+        Key::Tab if shift => menu.children.iter().rev().find_map(usable),
+        Key::Down | Key::Home | Key::Tab => menu.children.iter().find_map(usable),
+        Key::Up | Key::End => menu.children.iter().rev().find_map(usable),
         _ => None,
     };
     item.map(|item| item.key.clone())
 }
 
-/// The children of the node that has a child with this key.
-pub(crate) fn siblings_of<'a>(root: &'a Node, key: &NodeKey) -> Option<&'a [Node]> {
-    parent_of(root, key).map(|parent| parent.children.as_slice())
+/// The item of `role` that `child` of a list is, or that is alone in it but for its hint, as in `with_tooltip`.
+fn item_in(child: &Node, role: Role) -> Option<&Node> {
+    if child.role == role {
+        return Some(child);
+    }
+    if child.role != Role::Group {
+        return None;
+    }
+    let is_hint = |node: &Node| node.layer == Layer::Tooltip;
+    let holds_hint = |node: &Node| is_hint(node) || node.children.first().is_some_and(is_hint);
+    let mut own = child.children.iter().filter(|node| !holds_hint(node));
+    let only = own.next()?;
+    if own.next().is_some() {
+        None
+    } else {
+        item_in(only, role)
+    }
+}
+
+/// The node that lists the item with this key, and which of its children the item is or is in.
+fn list_of<'a>(root: &'a Node, key: &NodeKey, role: Role) -> Option<(&'a Node, usize)> {
+    let mut within = key;
+    loop {
+        let list = parent_of(root, within)?;
+        if item_in(list, role).is_none_or(|item| item.key != *key) {
+            let position = list.children.iter().position(|child| child.key == *within)?;
+            return Some((list, position));
+        }
+        within = &list.key;
+    }
 }
 
 fn parent_of<'a>(root: &'a Node, key: &NodeKey) -> Option<&'a Node> {
@@ -141,14 +168,14 @@ impl HarnessCore {
 
     /// The usable node of `role` that `step` leads to from its sibling `from`.
     pub(crate) fn neighbour(&self, from: &NodeKey, role: Role, step: Step) -> Option<NodeKey> {
-        let parent = parent_of(self.runtime.node(), from)?;
-        let (rows, step) = (&parent.children, step.among_children_of(parent));
+        let (list, position) = list_of(self.runtime.node(), from, role)?;
+        let step = step.among_children_of(list);
         if role == Role::ColumnHeader {
             return self.title_beside(from, step);
         }
-        let position = rows.iter().position(|row| row.key == *from)?;
-        let usable = |row: &Node| row.role == role && !row.state.disabled;
-        step_among(rows, position, step, usable).map(|row| row.key.clone())
+        let usable = |row: &Node| item_in(row, role).is_some_and(|item| !item.state.disabled);
+        let row = step_among(&list.children, position, step, usable)?;
+        item_in(row, role).map(|item| item.key.clone())
     }
 
     /// The kind of rows letters look for: the one with the focus, when no modifier makes the letter a shortcut.
@@ -172,18 +199,21 @@ impl HarnessCore {
             return Ok(KeyOutcome::Ignored);
         };
         let now_ms = self.runtime.clock().now_ms();
-        let Some(rows) = siblings_of(self.runtime.node(), &focus) else {
+        let Some((list, current)) = list_of(self.runtime.node(), &focus, role) else {
             return Ok(KeyOutcome::Ignored);
         };
-        let current = rows.iter().position(|row| row.key == focus);
+        let rows = &list.children;
+        let item = |row: usize| rows.get(row).and_then(|row| item_in(row, role));
         let starts = |row: usize, typed: &str| {
-            rows.get(row).is_some_and(|row| {
+            item(row).is_some_and(|row| {
                 let named = |name: &TextContent| matches!(name, TextContent::Literal(name) if starts_with(name, typed));
-                row.role == role && !row.state.disabled && row.name.as_ref().is_some_and(named)
+                !row.state.disabled && row.name.as_ref().is_some_and(named)
             })
         };
-        let found = self.type_ahead.letter(letter, now_ms, rows.len(), current, starts);
-        match found.and_then(|row| rows.get(row)).map(|row| row.key.clone()) {
+        let found = self
+            .type_ahead
+            .letter(letter, now_ms, rows.len(), Some(current), starts);
+        match found.and_then(item).map(|row| row.key.clone()) {
             Some(target) if target != focus => self.go_to_listed(target, moving),
             _ => Ok(KeyOutcome::Ignored),
         }

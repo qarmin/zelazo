@@ -159,3 +159,67 @@ fn the_middle_button_closes_the_tab_under_it() {
     assert_eq!(h.middle_click("files-tab-1").unwrap(), Some(Msg::Close(1)));
     assert_eq!(h.app().files, ["main.rs"]);
 }
+
+const LONG: &str = "minutes of the yearly meeting of the owners of the house, second version.txt";
+
+struct Documents {
+    current: usize,
+}
+
+impl App for Documents {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        if let Msg::Select(index) = msg {
+            self.current = index;
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Msg> {
+        let bar = tabs(cx, "files", ["notes.txt", LONG, "list.txt"], self.current)
+            .hints([Some("/home/jan/notes.txt"), None, None])
+            .widest_label(160.0)
+            .closable_bar(Msg::Select, Msg::Close);
+        column(cx, "root", Space::Md, [bar])
+    }
+}
+
+fn hint_of(h: &mut Harness<Documents>, tab: usize) -> Option<String> {
+    h.hover(format!("files-tab-{tab}").as_str()).expect("the tab");
+    h.advance(zelazo_app::TOOLTIP_DELAY_MS);
+    let key = format!("files-tab-{tab}-tooltip-text");
+    let tree = h.tree().expect("a tree");
+    let text = tree.nodes.iter().find(|n| n.key.as_str() == key);
+    text.and_then(|n| n.text.clone())
+}
+
+#[test]
+fn a_long_label_is_cut_and_said_whole_in_the_hint_of_its_tab() {
+    let mut h = Harness::new(Documents { current: 0 }).size(480, 200);
+    assert!(h.rect("files-tab-1-label").unwrap().width <= 160.0);
+    assert!(
+        h.rect("files-tab-2").unwrap().right() <= 480.0,
+        "the other tabs stay in sight"
+    );
+    assert_eq!(hint_of(&mut h, 0).as_deref(), Some("/home/jan/notes.txt"));
+    assert_eq!(hint_of(&mut h, 1).as_deref(), Some(LONG));
+    assert_eq!(hint_of(&mut h, 2), None);
+    h.assert_clean();
+}
+
+#[test]
+fn tabs_with_hints_are_still_neighbours_for_the_keyboard() {
+    let mut h = Harness::new(Documents { current: 0 }).size(480, 200);
+    h.focus("files-tab-0").unwrap();
+    h.key(Key::Right).unwrap();
+    assert_eq!(h.app().current, 1);
+    h.key(Key::End).unwrap();
+    assert_eq!(h.app().current, 2);
+    h.key(Key::Home).unwrap();
+    assert_eq!(h.app().current, 0);
+    assert!(hint_of(&mut h, 0).is_some());
+    h.focus("files-tab-0").unwrap();
+    h.key(Key::Right).unwrap();
+    assert_eq!(h.app().current, 1, "also from a tab whose hint shows");
+}
