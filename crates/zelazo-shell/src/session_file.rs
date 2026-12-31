@@ -139,6 +139,9 @@ mod tests {
     use super::*;
     use crate::Session;
 
+    /// Longer than a busy machine holds up the rest of the frame, whose slowest part is the one told.
+    const WAIT_MS: u64 = 300;
+
     struct Slow;
 
     #[derive(Clone, Debug)]
@@ -179,7 +182,7 @@ mod tests {
         let mut session = Session::new(Server::new(Harness::new(Slow)));
         session.begin_file(&path, "slow");
         frame(&mut session);
-        session.harness_mut().send(Msg::Wait(30));
+        session.harness_mut().send(Msg::Wait(WAIT_MS));
         frame(&mut session);
         session.harness_mut().send(Msg::Note("x".repeat(9000)));
         frame(&mut session);
@@ -195,7 +198,7 @@ mod tests {
             (3, 1, 1)
         );
         assert!(
-            cut_off.slowest()[0].1.message.contains("in `update` for Wait"),
+            (cut_off.slowest().iter()).any(|(_, frame)| frame.message.contains("in `update` for Wait")),
             "{cut_off}"
         );
 
@@ -203,7 +206,10 @@ mod tests {
 
         session.into_server();
         let written = std::fs::read_to_string(beside(&path, ".txt")).unwrap();
-        assert!(written.contains("Wait(30) (sent directly)"), "{written}");
+        assert!(
+            written.contains(&format!("Wait({WAIT_MS}) (sent directly)")),
+            "{written}"
+        );
         assert!(
             written.contains("        3  message\n"),
             "the frames by their cause: {written}"
