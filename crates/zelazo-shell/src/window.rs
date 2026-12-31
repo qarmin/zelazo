@@ -380,6 +380,17 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         }
     }
 
+    /// The windows go while the loop can still tell the system: tasks that run on are waited for after it, and until
+    /// then a window dropped later would stay on the screen, dead.
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        #[cfg(feature = "accessibility")]
+        {
+            self.access = None;
+        }
+        self.gfx = None;
+        self.places.clear();
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, winit: WindowId, event: WindowEvent) {
         match self.window_of(winit) {
             Some(zelazo_ir::WindowId::MAIN) | None => {
