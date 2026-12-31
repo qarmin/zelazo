@@ -1,5 +1,7 @@
 //! The application's icon in the tray, kept as `App::tray` says after every update. The menu is the system's own.
 
+use std::sync::Arc;
+
 use tray_icon::{
     Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
     menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
@@ -88,9 +90,9 @@ fn listen(proxy: &EventLoopProxy<ShellEvent>) {
         }
     }));
     let items = proxy.clone();
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         drop(items.send_event(ShellEvent::Tray(TrayPress::Item(event.id.0))));
-    }));
+    })));
 }
 
 fn icon(spec: &TraySpec, window: &WindowLook<'_>) -> Option<Icon> {

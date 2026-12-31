@@ -498,14 +498,12 @@ dependencies = [
 [[package]]
 name = "imagia"
 version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7d2a7edf72c3e47fb3f52bbd188cde4a479e2882f64ff6fcc25016761b2c492"
+source = "git+https://github.com/qarmin/rust-multimedia?branch=main#0cc8625ad8e91893ab72bb5e08d158a380e2e05a"
 dependencies = [
  "brotli-decompressor",
  "hashbrown 0.16.1",
  "libm",
  "miniz_oxide",
- "simd-adler32",
  "spin 0.10.1",
  "thiserror",
 ]
@@ -1313,11 +1311,3 @@ dependencies = [
  "log",
  "simd-adler32",
 ]
-
-[[patch.unused]]
-name = "jni-high"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "jni-high-macros"
-version = "0.2.0"
