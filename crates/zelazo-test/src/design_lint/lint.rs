@@ -124,6 +124,14 @@ pub enum DesignLint {
         /// Other texts under the same node.
         more: usize,
     },
+    /// Letters of a text stay under the scroll bar of the box they are in, which is drawn over its content.
+    UnderScrollBar {
+        key: String,
+        text: String,
+        /// The box whose bar it is.
+        scrolls: String,
+        shared: (f32, f32),
+    },
     /// A control that no scrolling brings into sight, or only a part too small to use.
     OutOfReach {
         key: String,
@@ -256,6 +264,7 @@ impl DesignLint {
             | Self::ShortenedText { key, .. }
             | Self::OverlappingText { key, .. }
             | Self::CoveredText { key, .. }
+            | Self::UnderScrollBar { key, .. }
             | Self::OutOfReach { key, .. }
             | Self::NoSize { key, .. }
             | Self::CoveredControl { key, .. }
@@ -318,6 +327,7 @@ impl DesignLint {
             Self::ShortenedText { .. } => "shortened text",
             Self::OverlappingText { .. } => "text over text",
             Self::CoveredText { .. } => "covered text",
+            Self::UnderScrollBar { .. } => "under scroll bar",
             Self::OutOfReach { .. } => "out of reach",
             Self::NoSize { .. } => "no size",
             Self::CoveredControl { .. } => "covered",
@@ -364,6 +374,9 @@ impl DesignLint {
             }
             Self::CoveredText { .. } => {
                 "put them side by side in a flex or grid container, or give the upper one less room"
+            }
+            Self::UnderScrollBar { .. } => {
+                "leave room for the bar at that edge: `padding` of the rows or of the box that scrolls"
             }
             Self::OutOfReach { .. } => {
                 "let the box that cuts it scroll (`Overflow::Scroll`), let its row wrap, or leave it out of the view"

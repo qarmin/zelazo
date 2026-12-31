@@ -150,6 +150,15 @@ impl fmt::Display for DesignLint {
                 }
                 Ok(())
             }
+            Self::UnderScrollBar {
+                key,
+                text,
+                scrolls,
+                shared: (width, height),
+            } => write!(
+                out,
+                "the text of {key} ({text:?}) stays under the scroll bar of {scrolls}, {width:.0} x {height:.0} units of it"
+            ),
             Self::OutOfReach { key, seen, by } => {
                 let by = cutter(by.as_deref());
                 if *seen > 0.0 {

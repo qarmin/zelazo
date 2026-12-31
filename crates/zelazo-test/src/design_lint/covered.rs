@@ -11,8 +11,8 @@ use super::{
 };
 
 /// Less of a text than this, as a share of its letters or in either direction, is a badge on a corner.
-const HIDDEN_SHARE: f32 = 0.1;
-const HIDDEN_SIDE: f32 = 3.0;
+pub(super) const HIDDEN_SHARE: f32 = 0.1;
+pub(super) const HIDDEN_SIDE: f32 = 3.0;
 /// A text with more of it hidden is as good as not there, which a page laid over another does on purpose.
 const WHOLE_SHARE: f32 = 0.95;
 /// Of a text out of sight only the box is known, which may be wider than its letters: the cover has to take this much.

@@ -77,6 +77,7 @@ A screen that is right for its author may not be for a user with larger text, a 
 | `broken_word` | a word of at most 24 letters is broken across lines, in a text that may break its words (`TextOverflow::BreakWords`) | a column squeezed by its neighbours: a long name beside a message |
 | `overlapping_text` | the ink of two texts meets with nothing opaque between them | absolute positions worked out for another font size, a label over a value |
 | `covered_text` | letters lie under an opaque box or a film of the same layer drawn after them (`by`, `hidden` of 1); with `scrolls` no scrolling takes them out from under it. Advice when the whole text is hidden, since a page may be laid over another | a badge or a neighbour that is wider than its place, a bar laid over the end of a list without `padding` as high at the end of it |
+| `under_scroll_bar` | a tenth of a text or more at the edge of a box that scrolls lies under its bar, which is drawn over the content | a number or a mark at the right end of the rows of a list without padding there |
 | `out_of_reach` | less than half of a control can be brought into sight | a row of buttons that neither wraps nor scrolls in a narrow window |
 | `no_size` | a control, a progress bar or a separating line without a width or a height | an icon button whose picture has no size, `shrink` in a full row, a progress bar in a row or a table cell without `grow` |
 | `covered_control` | every press on it lands on something else of its layer | a transparent box with a listener drawn after it |

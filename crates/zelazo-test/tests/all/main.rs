@@ -49,6 +49,7 @@ mod date_picker;
 mod date_picker_days;
 mod deep_stack;
 mod design_lint;
+mod design_lint_bar;
 mod design_lint_cause;
 mod design_lint_covered;
 mod design_lint_fit;

@@ -14,9 +14,11 @@ mod pictures;
 mod place;
 mod reach;
 mod text;
+mod under_bar;
 mod words;
 
 use zelazo_ir::{EventKind, Focusing, Layer};
+use zelazo_scene::scroll_bar_look;
 use zelazo_theme::Color;
 
 pub(crate) use self::fit::LEAST_WINDOW;
@@ -235,7 +237,8 @@ impl HarnessCore {
             scale: self.scale,
         };
         let survey = reach::Survey::new(self.runtime.as_ref(), layout, window.area());
-        let texts = text::lints(&survey, &rendered.list, &self.text, self.scale);
+        let bars = scroll_bar_look(self.runtime.theme());
+        let texts = text::lints(&survey, &rendered.list, &self.text, (self.scale, bars));
         boxes::lints(&survey, texts)
     }
 }

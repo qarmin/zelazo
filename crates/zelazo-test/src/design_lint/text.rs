@@ -1,7 +1,7 @@
 //! Text a user cannot read whole, and texts drawn over each other, measured from the ink of the glyphs.
 
 use zelazo_ir::{NodeKey, Primitive, Role, TextContent, TextOverflow};
-use zelazo_layout::Rect;
+use zelazo_layout::{Rect, ScrollBarLook};
 use zelazo_scene::{Command, DisplayList, Op, Part};
 use zelazo_text::{ShapedText, SharedText};
 
@@ -9,6 +9,7 @@ use super::{
     FAINT, covered,
     lint::DesignLint,
     reach::{SLACK, Survey},
+    under_bar,
 };
 
 /// Two texts overlap when they share at least this share of the smaller one's ink, and this much in both directions.
@@ -106,7 +107,7 @@ pub(super) fn lints(
     survey: &Survey<'_>,
     list: &DisplayList,
     text: &SharedText,
-    scale: f32,
+    (scale, bars): (f32, ScrollBarLook),
 ) -> Vec<(usize, DesignLint)> {
     let by_key: std::collections::HashMap<&NodeKey, usize> = survey
         .nodes
@@ -168,6 +169,7 @@ pub(super) fn lints(
     }
     let index_of = |key: &NodeKey| by_key.get(key).copied();
     found.extend(covered::lints(survey, list, &drawn, index_of, scale));
+    found.extend(under_bar::lints(survey, &drawn, bars));
     found.extend(overlapping(survey, list, drawn, scale));
     found.extend(never_drawn(survey, list));
     found
