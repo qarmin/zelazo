@@ -21,7 +21,7 @@ use crate::{rows::RowBlock, style::token};
 /// The line under the segment an input method converts now, thicker than the one under the rest (egui's widths).
 const ACTIVE_SEGMENT_LINE: f32 = 2.0;
 /// Percent: the marks of found places, faint enough for the text on them in every theme.
-const MATCH_OPACITY: u8 = 35;
+const MATCH_OPACITY: u8 = 24;
 
 impl CodeEditor<'_> {
     /// A line to build: its text (of a long one what is in view) and where its columns are, which is unknown only without
@@ -163,6 +163,7 @@ impl CodeEditor<'_> {
                 }
             }
             let (row, x) = place(offsets, self.shown_column());
+            let focused = self.cx.is_focused(self.key);
             children.push(
                 Element::new(format!("{}-caret", self.key), Role::Caret)
                     .layout(absolute(
@@ -171,7 +172,8 @@ impl CodeEditor<'_> {
                         CARET_WIDTH,
                         Some(self.row_height()),
                     ))
-                    .style(filled(color::ON_SURFACE))
+                    // The node stays without the focus: popups are placed by it.
+                    .style(if focused { filled(color::ON_SURFACE) } else { Style::default() })
                     .with_children(popup.take()),
             );
         }
