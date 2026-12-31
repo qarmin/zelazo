@@ -8,7 +8,7 @@ use zelazo_theme::ThemeChoice;
 
 use super::{App, PictureAnswer, Runtime};
 use crate::{
-    Task, UpdateRecord, WebUrl,
+    Task, Typed, UpdateRecord, WebUrl,
     inbox::Inbox,
     log::{Source, debug_up_to},
     recent::{RecentMessage, message_name},
@@ -256,7 +256,13 @@ impl<A: App> Runtime<A> {
                 }
                 Effect::Timer(name, control) => timer::control(&mut self.timers, &name, control, self.clock.now_ms()),
                 Effect::SetTheme(next) => theme = Some(*next),
-                Effect::Typed(typed) => self.typed.push_back(typed),
+                Effect::Typed(typed) => {
+                    // The node of the first of two requests in a row may be gone by the time the view is built.
+                    if let (Typed::Focus(_), Some(Typed::Focus(_))) = (&typed, self.typed.back()) {
+                        self.typed.pop_back();
+                    }
+                    self.typed.push_back(typed);
+                }
                 Effect::WindowPicture(answer) => self.pictures.push(PictureAnswer {
                     answer,
                     ticket: ticket.cloned(),
