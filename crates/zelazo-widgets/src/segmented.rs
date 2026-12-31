@@ -21,6 +21,7 @@ pub struct Segmented<'a> {
     options: Vec<String>,
     selected: usize,
     disabled: bool,
+    unavailable: Vec<usize>,
     equal: bool,
 }
 
@@ -41,6 +42,7 @@ pub fn segmented<'a>(
         options: options.into_iter().map(Into::into).collect(),
         selected,
         disabled: false,
+        unavailable: Vec::new(),
         equal: false,
     }
 }
@@ -49,6 +51,13 @@ impl Segmented<'_> {
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Options that cannot be chosen now while the others can; the keys go past them. Say near the control why.
+    #[must_use]
+    pub fn unavailable(mut self, options: impl IntoIterator<Item = usize>) -> Self {
+        self.unavailable = options.into_iter().collect();
         self
     }
 
@@ -92,13 +101,14 @@ impl Segmented<'_> {
 
     fn segment<Msg>(&self, index: usize, label: &str) -> Element<Msg> {
         let chosen = index == self.selected;
-        let mut style = match (chosen, self.disabled) {
+        let disabled = self.disabled || self.unavailable.contains(&index);
+        let mut style = match (chosen, disabled) {
             (true, false) => boxed(color::ACCENT, None, radius::SM),
             (true, true) => boxed(color::BORDER, None, radius::SM),
             (false, false) => veiled(self.cx),
             (false, true) => Style::default(),
         };
-        style.foreground = Some(token(match (chosen, self.disabled) {
+        style.foreground = Some(token(match (chosen, disabled) {
             (true, false) => color::ON_ACCENT,
             (false, false) => color::ON_SURFACE,
             (_, true) => color::ON_SURFACE_MUTED,
@@ -122,7 +132,7 @@ impl Segmented<'_> {
         Element::new(key, Role::RadioButton)
             .named(label)
             .state(State {
-                disabled: self.disabled,
+                disabled,
                 checked: Some(if chosen { CheckState::On } else { CheckState::Off }),
                 ..State::default()
             })

@@ -56,7 +56,7 @@ pub struct FindState {
     pub replacing: bool,
     pub query: Query,
     pub replacement: String,
-    /// How many times the bar was asked for: each takes the focus to its field, also when the bar is there already.
+    /// How many times the focus was wanted in the field of the bar, also while the bar is there already.
     asked: u64,
 }
 
@@ -107,13 +107,25 @@ impl FindState {
                     editor.set_selections(Selections::caret(end));
                 }
                 self.stay_or_go_on(editor);
+                self.leave_the_buttons(editor);
             }
-            FindInput::ReplaceAll => editor.replace_all(&self.query, &self.replacement),
+            FindInput::ReplaceAll => {
+                editor.replace_all(&self.query, &self.replacement);
+                self.leave_the_buttons(editor);
+            }
         }
         FindOutcome {
             changed: editor.revision() != revision,
             moved: *editor.selections() != selections,
             closed,
+        }
+    }
+
+    /// With nothing left to replace the pressed button is disabled: the focus would stay on it, where no key is heard,
+    /// not even the Escape of the bar.
+    fn leave_the_buttons(&mut self, editor: &Editor) {
+        if editor.find_after(&self.query, 0).is_none() {
+            self.asked += 1;
         }
     }
 

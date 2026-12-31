@@ -229,6 +229,9 @@ fn everything_is_replaced_from_the_bar_in_one_step() {
     h.click("find-bar-replace-all").unwrap();
     assert_eq!(h.app().editor.text(), "space, space, spaces");
     assert_eq!(h.text("find-bar-text-suffix").as_deref(), Some("No matches"));
+    h.key(Key::Escape).unwrap();
+    h.rect("find-bar")
+        .expect_err("the button that lost its use keeps the keys to itself");
     h.click("undo").unwrap();
     assert_eq!(h.app().editor.text(), "tab, Tab, tabs");
     h.assert_clean();
