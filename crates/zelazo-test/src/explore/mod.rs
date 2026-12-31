@@ -141,7 +141,7 @@ impl<A: App> Harness<A> {
                 let unfit = self.fit_problems(step.checked_sub(1), plan)?;
                 run.add(unfit, || Ok(Evidence::default()))?;
             }
-            let round = tour::tour_length(&tree);
+            let round = tour::tour_length(self.runtime.node(), &tree);
             let action = match given.and_then(|steps| steps.get(step)) {
                 Some(action) => action.clone(),
                 None if new_screen && round > 0 => Action::TabTour { presses: round },

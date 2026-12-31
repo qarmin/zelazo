@@ -339,6 +339,36 @@ fn a_control_that_keeps_the_focus_through_a_tab_is_a_keyboard_trap() {
     assert_eq!(trap.node.as_ref().map(zelazo_ir::NodeKey::as_str), Some("indenter"));
 }
 
+/// A page that hears keys of its own around the only control.
+struct Lone;
+
+impl App for Lone {
+    type Msg = Device;
+
+    fn update(&mut self, _: Device) -> Task<Device> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Device> {
+        Element::container("page")
+            .named("Page")
+            .on_key(|key, _| (key == zelazo_app::Key::Escape).then_some(Device::Count))
+            .child(button(cx, "stop", "Stop").on_press(Device::Open))
+    }
+}
+
+#[test]
+fn the_only_control_of_a_page_that_hears_keys_is_no_keyboard_trap() {
+    let mut h = Harness::new(Lone).size(300, 200);
+    h.focus("stop").unwrap();
+    let report = h.explore(&Explore::new(1).steps(5)).unwrap();
+    assert!(
+        report.problems.iter().all(|problem| problem.rule != Rule::KeyboardTrap),
+        "{}",
+        report.summary()
+    );
+}
+
 #[test]
 fn a_failure_shrinks_to_the_steps_it_needs_and_replays_from_json() {
     let plan = Explore::new(3).steps(150).blind_percent(0).deny("trap");

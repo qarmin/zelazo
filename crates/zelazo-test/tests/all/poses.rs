@@ -328,6 +328,16 @@ fn a_focus_nobody_sees_and_a_ring_cut_off_are_told_of() {
 }
 
 #[test]
+fn a_node_that_has_the_focus_already_is_compared_with_itself_without_it() {
+    let mut h = Harness::new(Focuses { padded: true }).size(300, 200);
+    h.focus("lit").unwrap();
+    let look = h.look_at("lit", Pose::Focused).unwrap();
+    assert_eq!(look.faults, []);
+    assert!(!look.lines.is_empty());
+    assert_eq!(h.runtime().ui().focus, Some(NodeKey::new("lit")));
+}
+
+#[test]
 fn a_fault_of_a_pose_is_told_in_words_with_what_mends_it() {
     let mut h = Harness::new(Focuses { padded: false }).size(300, 200);
     let problems = h.sweep_poses(&PoseSweep::default()).unwrap().problems();

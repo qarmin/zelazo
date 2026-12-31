@@ -146,7 +146,7 @@ struct Undo {
     scroll: BTreeMap<NodeKey, ScrollOffset>,
 }
 
-/// The frame before a pose, which the one after it is compared with.
+/// The frame before a pose, which the one after it is compared with; without the focus when the pose is about it.
 struct Before {
     tree: TreeDump,
     list: Arc<DisplayList>,
@@ -206,17 +206,22 @@ impl HarnessCore {
         pose: Pose,
         picture: bool,
     ) -> Result<(PoseLook, Option<Frame>), HarnessError> {
-        let before = Before {
-            tree: self.tree_painted()?,
-            list: self.shared_display_list()?,
-            problems: self.failures()?,
-        };
         let ui = self.runtime.ui();
         let undo = Undo {
             focus: ui.focus.clone(),
             focus_visible: ui.focus_visible,
             carets: ui.text.clone(),
             scroll: ui.scroll.clone(),
+        };
+        // A node that has the focus already would differ in nothing.
+        if pose == Pose::Focused && undo.focus.as_ref() == Some(key) {
+            self.runtime.blur();
+            self.dirty.add(Reason::Settings);
+        }
+        let before = Before {
+            tree: self.tree_painted()?,
+            list: self.shared_display_list()?,
+            problems: self.failures()?,
         };
         let looked = self.posed_look(key, pose, before, picture);
         self.undo_pose(undo)?;
