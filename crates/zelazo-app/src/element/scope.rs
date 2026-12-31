@@ -18,7 +18,10 @@ fn enter_node(node: &mut Node, scope: &str, kept: &[&MemoMark], depth: usize) {
     }
     enter(&mut node.key, scope);
     if let Some(ties) = &mut node.ties {
-        for tied in [&mut ties.forward_focus, &mut ties.owner].into_iter().flatten() {
+        for tied in [&mut ties.forward_focus, &mut ties.owner, &mut ties.scrolls_with]
+            .into_iter()
+            .flatten()
+        {
             enter(tied, scope);
         }
     }

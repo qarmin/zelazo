@@ -271,6 +271,16 @@ impl HarnessCore {
         self.let_go(None).map(drop)
     }
 
+    /// [`HarnessCore::drag_to`] over a node (its middle) or a point, the button still held: a drag seen on its way.
+    pub fn drag_over(&mut self, target: impl Into<Selector>) -> Result<(), HarnessError> {
+        let target = target.into();
+        let aim = self.aim(target.clone())?;
+        let point = self
+            .point_of(&aim)?
+            .ok_or_else(|| HarnessError::NoSuchNode(target.to_string()))?;
+        self.drag_to(point.x, point.y).map(drop)
+    }
+
     /// Presses at `from`, moves to `to` and releases there. A node named by key or index is touched in its centre.
     pub fn drag(&mut self, from: impl Into<Selector>, to: impl Into<Selector>) -> Result<(), HarnessError> {
         self.finger_down(from)?;

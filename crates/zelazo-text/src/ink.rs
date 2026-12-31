@@ -5,14 +5,18 @@ use zelazo_ir::{TextDecoration, TextPlacement};
 use zelazo_theme::{TextHinting, TextPosition, TextRaster, Typography};
 
 use crate::{
+    colored::picture_box,
     decoration::decoration_bars,
     engine::TextEngine,
     outline::{PathCommand, glyph_path},
-    shaped::{FontFace, GlyphRun, InkExtent, ShapedText},
+    shaped::{FontFace, GlyphRun, InkExtent, PositionedGlyph, ShapedText},
 };
 
 /// Corners of a box: left, top, right, bottom.
-type Corners = [f32; 4];
+pub type Corners = [f32; 4];
+
+/// How far each glyph of a text of at most so many reaches is not looked at, since no window cuts much off it.
+const SHORT_TEXT: usize = 64;
 
 /// The size glyph boxes are measured at; a box at another size is this one scaled.
 const MEASURED_AT: f32 = 1000.0;
@@ -43,7 +47,7 @@ impl GlyphBoxes {
     }
 }
 
-/// The box of `glyph` in `slots`, found from its outline the first time.
+/// The box of `glyph` in `slots`, found from its picture or outline the first time.
 fn glyph_box(slots: &mut Vec<Slot>, face: &FontFace, glyph: u32) -> Slot {
     let at = glyph as usize;
     if let Some(known) = slots.get(at).filter(|slot| **slot != UNKNOWN) {
@@ -52,11 +56,12 @@ fn glyph_box(slots: &mut Vec<Slot>, face: &FontFace, glyph: u32) -> Slot {
     if slots.len() <= at {
         slots.resize(at + 1, UNKNOWN);
     }
-    let found = match glyph_path(face, glyph, MEASURED_AT, TextHinting::Off) {
+    let outlined = || match glyph_path(face, glyph, MEASURED_AT, TextHinting::Off) {
         Ok(path) => points_box(&path.commands),
         // Drawn all the same, or nobody would tell that it cannot be.
         Err(_) => Some([0.0, -MEASURED_AT, MEASURED_AT, 0.0]),
     };
+    let found = picture_box(face, glyph, MEASURED_AT).unwrap_or_else(outlined);
     let whole = |value: f32| value.clamp(f32::from(i16::MIN + 1), f32::from(i16::MAX)) as i16;
     let slot = found.map_or(EMPTY, |[left, top, right, bottom]| {
         [
@@ -73,7 +78,7 @@ fn glyph_box(slots: &mut Vec<Slot>, face: &FontFace, glyph: u32) -> Slot {
 }
 
 /// Control points hold a curve, so their box holds the outline.
-fn points_box(commands: &[PathCommand]) -> Option<Corners> {
+pub(crate) fn points_box(commands: &[PathCommand]) -> Option<Corners> {
     let mut found: Option<Corners> = None;
     let mut add = |x: f32, y: f32| grow(&mut found, [x, y, x, y]);
     for command in commands {
@@ -159,18 +164,54 @@ impl TextEngine {
         shown.get(..end).unwrap_or_default()
     }
 
+    /// The runs of `runs_between` for a window (left, top, right, bottom) on the text's box, each with the glyphs that
+    /// may leave ink in it: a line of a megabyte costs what the window shows of it.
+    pub fn glyphs_within<'a>(
+        &mut self,
+        shaped: &'a ShapedText,
+        [left, top, right, bottom]: Corners,
+    ) -> impl Iterator<Item = (&'a GlyphRun, &'a [PositionedGlyph])> + use<'a> {
+        let [mut first, mut last] = [f32::NEG_INFINITY, f32::INFINITY];
+        if let Some(InkExtent {
+            before, after, back, ..
+        }) = self.extent(shaped)
+        {
+            first = left - after - SNAPPED - back;
+            last = right + before + SNAPPED + back;
+        }
+        self.runs_between(shaped, top, bottom).iter().map(move |run| {
+            // Not quite in order, which `back` makes up for: every glyph before the one found starts before `first`
+            // and `back` more, every glyph from `end` on after `last` and `back` less.
+            let start = run.glyphs.partition_point(|glyph| glyph.x < first);
+            let shown = run.glyphs.get(start..).unwrap_or_default();
+            let end = shown.partition_point(|glyph| glyph.x <= last);
+            (run, shown.get(..end).unwrap_or_default())
+        })
+    }
+
     pub(crate) fn glyphs_ink(&mut self, shaped: &ShapedText) -> Option<InkExtent> {
         let mut found = None;
         let (mut above, mut below) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        let (mut before, mut after, mut back) = (0.0_f32, 0.0_f32, 0.0_f32);
+        let long = shaped.runs.iter().map(|run| run.glyphs.len()).sum::<usize>() > SHORT_TEXT;
         for run in &shaped.runs {
             let slots = self.glyph_boxes.of_face(&run.face);
             let scale = run.font_size / MEASURED_AT;
             let [mut left, mut top, mut right, mut bottom] =
                 [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+            let mut furthest = f32::NEG_INFINITY;
             for glyph in &run.glyphs {
+                if long {
+                    furthest = furthest.max(glyph.x);
+                    back = back.max(furthest - glyph.x);
+                }
                 let [x0, y0, x1, y1] = glyph_box(slots, &run.face, glyph.id).map(f32::from);
                 if x0 > x1 {
                     continue;
+                }
+                if long {
+                    before = before.max(-x0 * scale);
+                    after = after.max(x1 * scale);
                 }
                 left = left.min(x0 * scale + glyph.x);
                 top = top.min(y0 * scale + glyph.y);
@@ -184,7 +225,20 @@ impl TextEngine {
                 below = below.max(bottom - baseline);
             }
         }
-        found.map(|corners| InkExtent { corners, above, below })
+        if let Some([left, _, right, _]) = found.filter(|_| !long) {
+            // No glyph reaches further than the text is wide, its own bearings aside.
+            let largest = shaped.runs.iter().map(|run| run.font_size).fold(0.0, f32::max);
+            let whole = right - left + largest;
+            (before, after, back) = (whole, whole, whole);
+        }
+        found.map(|corners| InkExtent {
+            corners,
+            above,
+            below,
+            before,
+            after,
+            back,
+        })
     }
 }
 

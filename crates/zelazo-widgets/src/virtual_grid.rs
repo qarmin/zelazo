@@ -8,6 +8,7 @@ use zelazo_ir::{
 
 use crate::{
     list_many::{ItemPlaces, ListInput, ListState, Many, crossed},
+    list_marks::Marks,
     selection_band::Band,
     virtual_list::{VirtualList, virtual_list},
 };
@@ -211,6 +212,21 @@ impl VirtualGrid {
         self
     }
 
+    /// With `build_many`: a menu can be asked for (see [`VirtualList::hears_menu`]).
+    #[must_use]
+    pub fn hears_menu(mut self, hears: bool) -> Self {
+        self.list = self.list.hears_menu(hears);
+        self
+    }
+
+    /// With `build_many`: a drag carries the selected cells out to other places of the window (see
+    /// [`VirtualList::carries_rows`]).
+    #[must_use]
+    pub fn carries_cells(mut self) -> Self {
+        self.list = self.list.carries_rows();
+        self
+    }
+
     /// Scrolls the least that shows the cell `index` whenever `request` differs from the number last used.
     #[must_use]
     pub fn scroll_to_item(mut self, request: u64, index: usize) -> Self {
@@ -247,10 +263,10 @@ impl VirtualGrid {
         self.list.keep_first_row();
         let places = ItemPlaces::Cells(self.cells());
         let many = Many::new(&self.cx, &self.key, state, places, self.list.view());
-        let rubber_band = self.list.has_rubber_band();
+        let hears = self.list.hears();
         let band = state.band(&self.cx, &self.key);
         let built = self.assemble(band, |index, holder| many.item(index, holder), cell);
-        many.list(built, rubber_band, on_input)
+        many.list(built, &hears, on_input)
     }
 
     /// `finish(i, node)` completes the node of cell `i`.
@@ -301,6 +317,11 @@ impl VirtualGrid {
                             width: Dimension::Auto,
                             height: Dimension::Px(cell_height),
                         },
+                        // Else wide content makes its cell wider and pushes the last ones out of the row.
+                        min_size: Size {
+                            width: Dimension::Px(0.0),
+                            height: Dimension::Auto,
+                        },
                         direction: FlexDirection::Column,
                         ..LayoutStyle::default()
                     });
@@ -315,6 +336,6 @@ impl VirtualGrid {
                 .with_children(cells)
                 .with_children(rest)
         };
-        list.build_slots(band, |row| (list.slot(row), line(row)))
+        list.build_slots(Marks { band, gap: None }, |row| (list.slot(row), line(row)))
     }
 }

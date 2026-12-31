@@ -92,7 +92,7 @@ struct Source {
     atoms: Atoms,
     root: Window,
     /// (atom, bytes) of every offered type, the URI list first.
-    served: Vec<(Atom, Vec<u8>)>,
+    served: super::x11::Served,
     limit: usize,
     time: Timestamp,
     asked: Atom,
@@ -112,7 +112,7 @@ fn offer(drag: &FileDrag) -> Result<Source, Error> {
     let mut offered = offers(&files);
     offered.sort_by_key(|offer| offer.mime != zelazo_app::URI_LIST_MIME);
     for offer in offered {
-        served.push((hidden.atom(&offer.mime)?, offer.bytes));
+        served.push((hidden.atom(&offer.mime)?, offer.bytes.into()));
     }
     let limit = hidden
         .connection

@@ -8,12 +8,13 @@ use zelazo_theme::ThemeChoice;
 
 use super::{App, PictureAnswer, Runtime};
 use crate::{
-    Task, WebUrl,
+    Task, Typed, UpdateRecord, WebUrl,
     inbox::Inbox,
-    log::Source,
+    log::{Source, debug_up_to},
     recent::{RecentMessage, message_name},
     task::{Answer, Effect, Ticket},
     timer::{self, Timer, TimerClock},
+    work_monitor::Work,
 };
 
 /// Longest chain of tasks that start tasks that `settle` follows before it gives up, so a loop cannot hang a test.
@@ -39,27 +40,11 @@ impl Delivered {
     }
 }
 
-/// How much of a message's `Debug` a report of `W-APP-007` shows: a message may carry a listing of 100k entries.
+/// How much of a message's `Debug` a report of `W-APP-007` and a written session show: a message may carry a listing of 100k entries.
 const SHOWN_MESSAGE_CHARS: usize = 120;
 
 fn short_debug(msg: &impl std::fmt::Debug) -> String {
-    struct Limited(String);
-    impl std::fmt::Write for Limited {
-        fn write_str(&mut self, text: &str) -> std::fmt::Result {
-            let room = SHOWN_MESSAGE_CHARS.saturating_sub(self.0.chars().count());
-            self.0.extend(text.chars().take(room));
-            if text.chars().count() > room {
-                Err(std::fmt::Error)
-            } else {
-                Ok(())
-            }
-        }
-    }
-    let mut shown = Limited(String::new());
-    if std::fmt::Write::write_fmt(&mut shown, format_args!("{msg:?}")).is_err() {
-        shown.0.push_str("...");
-    }
-    shown.0
+    debug_up_to(msg, SHOWN_MESSAGE_CHARS)
 }
 
 impl<A: App> Runtime<A> {
@@ -81,6 +66,9 @@ impl<A: App> Runtime<A> {
         let now = self.clock.now_ms();
         let woke = self.wakes_ms().is_some_and(|due| due <= now) || self.other_windows_due(now);
         if woke {
+            if let Some((cause, key)) = self.cx.stale_input(&self.ui) {
+                self.view_builds.next_is_for(cause, key);
+            }
             self.rebuild();
         }
         let mut applied = self.fire_timers() + usize::from(woke);
@@ -127,6 +115,11 @@ impl<A: App> Runtime<A> {
             self.keep_view();
         }
         changed
+    }
+
+    /// Whether no task given to the executor is still at work.
+    pub fn tasks_done(&self) -> bool {
+        self.executor.pending() == 0
     }
 
     /// Pumps until no task is left or `timeout` runs out; returns how many task messages were applied.
@@ -183,9 +176,29 @@ impl<A: App> Runtime<A> {
         if self.keep_log {
             self.log.push(self.clock.now_ms(), source.clone(), msg.clone());
         }
-        let shown = self.kept_check.is_some().then(|| short_debug(&msg));
+        let shown = (self.kept_check.is_some() || self.update_records.is_some()).then(|| short_debug(&msg));
+        let started = Instant::now();
+        let running = self.monitor.as_ref().map(|monitor| {
+            monitor.begin(Work::Update {
+                message: name.clone(),
+                source: source.clone(),
+            })
+        });
         let task = crate::hot::update(&mut self.app, msg);
         let theme = self.run_task(task);
+        drop(running);
+        let us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.update_costs.add(us, &name, &source);
+        if let (Some(records), Some(shown)) = (&mut self.update_records, &shown) {
+            records.push(UpdateRecord {
+                began: started,
+                message: name.clone(),
+                shown: shown.clone(),
+                source: source.clone(),
+                us,
+            });
+        }
+        self.renames.note(&source, &name);
         if !self.kept_view || theme.is_some() {
             let update = self.updates;
             self.recent.push(RecentMessage { update, name, source });
@@ -243,7 +256,13 @@ impl<A: App> Runtime<A> {
                 }
                 Effect::Timer(name, control) => timer::control(&mut self.timers, &name, control, self.clock.now_ms()),
                 Effect::SetTheme(next) => theme = Some(*next),
-                Effect::Typed(typed) => self.typed.push_back(typed),
+                Effect::Typed(typed) => {
+                    // The node of the first of two requests in a row may be gone by the time the view is built.
+                    if let (Typed::Focus(_), Some(Typed::Focus(_))) = (&typed, self.typed.back()) {
+                        self.typed.pop_back();
+                    }
+                    self.typed.push_back(typed);
+                }
                 Effect::WindowPicture(answer) => self.pictures.push(PictureAnswer {
                     answer,
                     ticket: ticket.cloned(),

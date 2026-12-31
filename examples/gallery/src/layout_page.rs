@@ -55,8 +55,9 @@ impl Gallery {
             direction: FlexDirection::Column,
             gap: cx.space(Space::Sm),
             padding: zelazo_ir::Edges::all(cx.space(Space::Md)),
-            // A long note widens its field.
+            // A long note widens its field, and larger text does not fit the height of the split.
             overflow_x: Overflow::Clip,
+            overflow_y: Overflow::Scroll,
             ..LayoutStyle::default()
         })
     }

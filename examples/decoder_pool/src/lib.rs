@@ -8,7 +8,7 @@ pub mod streams;
 
 pub use cli::{USAGE, run, still_videos};
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Size, Style, tokens::color};
+use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, MediaFit, Size, Style, tokens::color};
 pub use zelazo_shell::cli::CliError;
 use zelazo_widgets::{button, heading, muted, row};
 
@@ -75,6 +75,7 @@ impl App for Player {
                         Element::video(format!("tile-{index}"), source(index))
                             .named(format!("Stream {}", index + 1))
                             .layout(growing(FlexDirection::Row, 0.0))
+                            .style(Style::default().fit(MediaFit::Contain))
                     }))
             }));
         let toolbar = row(

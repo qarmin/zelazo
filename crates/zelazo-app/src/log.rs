@@ -32,6 +32,18 @@ pub enum Source {
     Inbox,
 }
 
+impl std::fmt::Display for Source {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::Event { key, event } => return write!(out, "{event:?} of `{key}`"),
+            Self::Task => "the answer of a task",
+            Self::Direct => "sent directly",
+            Self::Timer => "a timer",
+            Self::Inbox => "a thread's `Inbox`",
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LogEntry<Msg> {
@@ -145,6 +157,31 @@ impl<Msg: DeserializeOwned> MessageLog<Msg> {
     }
 }
 
+/// The `Debug` text of a message, cut with `...` after `most` chars: a pasted text may be hundreds of megabytes long.
+pub fn debug_up_to(msg: &impl std::fmt::Debug, most: usize) -> String {
+    struct Limited {
+        text: String,
+        room: usize,
+    }
+    impl std::fmt::Write for Limited {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            for char in text.chars() {
+                self.room = self.room.checked_sub(1).ok_or(std::fmt::Error)?;
+                self.text.push(char);
+            }
+            Ok(())
+        }
+    }
+    let mut shown = Limited {
+        text: String::new(),
+        room: most,
+    };
+    if std::fmt::Write::write_fmt(&mut shown, format_args!("{msg:?}")).is_err() {
+        shown.text.push_str("...");
+    }
+    shown.text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,5 +230,12 @@ mod tests {
             MessageLog::<Msg>::from_json(foreign),
             Err(LogError::Malformed(_))
         ));
+    }
+
+    #[test]
+    fn a_long_message_is_cut_and_a_short_one_whole() {
+        assert_eq!(debug_up_to(&Some("żółw"), 12), "Some(\"żółw\")");
+        assert_eq!(debug_up_to(&Some("żółw"), 11), "Some(\"żółw\"...");
+        assert_eq!(debug_up_to(&"x".repeat(1000), 4), "\"xxx...");
     }
 }

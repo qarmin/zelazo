@@ -5,10 +5,13 @@ mod atlas;
 mod backdrop;
 #[path = "../common/corners.rs"]
 mod common_corners;
+#[path = "../common/pictures.rs"]
+mod common_pictures;
 mod corners;
 mod fixture;
 mod images;
 mod levels;
+mod pictures;
 mod regions;
 mod round_clip;
 mod text_style;
@@ -17,7 +20,7 @@ mod turned;
 use fixture::*;
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::{Frame, compare};
-use zelazo_scene::{DisplayList, Op, SpanColor};
+use zelazo_scene::{DisplayList, Op, SpanPaint};
 use zelazo_theme::{Color, Shadow, TextCoverage, TextRaster};
 
 /// With `ZELAZO_GPU_SOFTWARE=1` every comparison here runs on the software adapter (WARP, lavapipe), the one a
@@ -294,7 +297,7 @@ fn text_matches_the_reference_hinted_or_not_with_either_coverage_and_reuses_the_
 fn colored_spans_of_a_text_match_the_reference_glyph_by_glyph() {
     let Some(mut bench) = bench() else { return };
     let red = Color::rgb(255, 40, 40);
-    let line = |spans: Vec<SpanColor>| {
+    let line = |spans: Vec<SpanPaint>| {
         list([(
             None,
             Op::Text {
@@ -313,15 +316,17 @@ fn colored_spans_of_a_text_match_the_reference_glyph_by_glyph() {
     };
     // "żół" and "ślą".
     let spans = vec![
-        SpanColor {
+        SpanPaint {
             start: 2,
             end: 8,
-            color: red,
+            color: Some(red),
+            ..SpanPaint::default()
         },
-        SpanColor {
+        SpanPaint {
             start: 13,
             end: 18,
-            color: Color::rgb(60, 220, 90),
+            color: Some(Color::rgb(60, 220, 90)),
+            ..SpanPaint::default()
         },
     ];
     let colored = line(spans);

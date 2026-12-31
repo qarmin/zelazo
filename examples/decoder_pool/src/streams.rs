@@ -1,7 +1,7 @@
 //! The decoder threads: each stream decodes at its frame rate into the window's GPU when the window draws with wgpu
 //! (and `--ram` does not say otherwise), else into RAM, and pushes the frame to its source. A stream the window does
 //! not show is not decoded: its thread sleeps until the window shows it again, and one shown smaller than its pictures
-//! is decoded at the size of its box, as a decoder with a scaler would.
+//! is decoded at the size it is drawn at, as a decoder with a scaler would.
 
 use std::{
     sync::{
@@ -13,7 +13,7 @@ use std::{
 };
 
 use zelazo_gpu::{WgpuDevice, wgpu};
-use zelazo_video::{Pool, Showing, Videos};
+use zelazo_video::{Pool, Videos};
 
 use crate::decoder::SyntheticDecoder;
 
@@ -114,8 +114,8 @@ fn play(
             next = Instant::now();
             continue;
         }
-        if let (false, Showing::Visible { width, height }) = (full_size, target.showing()) {
-            decoder.set_size((width.clamp(1, own.0), height.clamp(1, own.1)));
+        if let (false, Some(size)) = (full_size, target.showing().decoded_size(own)) {
+            decoder.set_size(size);
         }
         let device = videos
             .render_device()

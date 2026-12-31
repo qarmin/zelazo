@@ -406,3 +406,16 @@ fn a_very_long_line_is_built_only_around_the_view_and_a_click_lands_where_the_ca
     h.tree().unwrap();
     assert_eq!(h.runtime().ui().scroll[&"ed".into()].x, 0.0, "Home scrolls back");
 }
+
+#[test]
+fn the_caret_shows_only_while_the_editor_has_the_focus() {
+    let mut h = harness("one\ntwo");
+    let fill = |h: &mut Harness<Notes>| {
+        let caret = h.node_json("ed-caret").unwrap();
+        caret.pointer("/style/fill").is_some_and(|fill| !fill.is_null())
+    };
+    assert!(!fill(&mut h));
+    h.focus("ed").unwrap();
+    assert!(fill(&mut h));
+    h.assert_clean();
+}

@@ -1,149 +1,13 @@
-use std::ops::Range;
-
-use zelazo_app::{Key, Modifiers};
+use zelazo_app::Key;
 use zelazo_behavior::{MultiSelection, SelectStep, TypeAhead, starts_with};
-use zelazo_ir::BORDER_WIDTH;
 
 use crate::{
-    held_band::{BandHold, BandStep},
-    list_many::crossed,
+    cell_selection::{Cell, CellArea, CellSelection, CellSpan, CellStep, EditEnd},
+    held_band::BandHold,
     selection_band::Band,
+    table_column::{MIN_COLUMN_WIDTH, TableColumn},
+    table_input::{SortOrder, TableInput, TableMenu, TableOutcome, TableSpot},
 };
-
-/// The narrowest a column can be dragged.
-pub const MIN_COLUMN_WIDTH: f32 = 32.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SortOrder {
-    Ascending,
-    Descending,
-}
-
-/// One column: the key names its nodes, the width is what the application keeps and a drag changes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TableColumn {
-    pub key: String,
-    pub title: String,
-    /// How wide it is, or the least it is when it [grows](Self::grows).
-    pub width: f32,
-    /// Its part of the width the columns leave empty, against those of the others; 0 keeps it at `width`.
-    pub grow: f32,
-}
-
-impl TableColumn {
-    pub fn new(key: impl Into<String>, title: impl Into<String>, width: f32) -> Self {
-        Self {
-            key: key.into(),
-            title: title.into(),
-            width,
-            grow: 0.0,
-        }
-    }
-
-    /// Takes `parts` of the width that the columns of the table leave empty, beside what the others that grow take: the
-    /// name of a file is wide in a wide window. It ends for this column and for those before it when the user drags
-    /// its edge, so that the edge stays under the pointer; those after it go on sharing what is left.
-    #[must_use]
-    pub fn grows(mut self, parts: f32) -> Self {
-        self.grow = parts;
-        self
-    }
-
-    /// In `f64`, where neither the sum of the parts nor what one of them gets runs out of numbers.
-    pub(crate) fn parts(&self) -> f64 {
-        if self.grow.is_finite() {
-            f64::from(self.grow.max(0.0))
-        } else {
-            0.0
-        }
-    }
-
-    /// Its width where each part of what is left is `per_part` wide, whole so that its edge is sharp.
-    pub(crate) fn shown_width(&self, per_part: f64) -> f32 {
-        let more = (self.parts() * per_part) as f32;
-        if more > 0.0 {
-            (self.width + more).floor().max(self.width)
-        } else {
-            self.width
-        }
-    }
-}
-
-/// The column a cell of [`crate::Table::build_cells`] is in.
-#[derive(Clone, Copy, Debug)]
-pub struct CellAt<'a> {
-    pub index: usize,
-    pub key: &'a str,
-}
-
-/// What the user did to a table; one message type for pointer, keys and header.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TableInput {
-    /// A row was pressed or reached with the keys.
-    Select { row: usize, modifiers: Modifiers },
-    /// The selection of a table with [`crate::Table::selects_many`] changes.
-    Choose(SelectStep),
-    /// Enter on the selected row, or a double click on a row.
-    Activate(usize),
-    /// A header was pressed.
-    Sort(usize),
-    /// A column separator was dragged; `width` is already at least [`MIN_COLUMN_WIDTH`]. `per_part` is what each part
-    /// of a column that [grows](TableColumn::grows) got in the last frame: [`TableState`] gives the columns before
-    /// this one the width they were shown with, and they grow no more.
-    Resize { column: usize, width: f32, per_part: f64 },
-    /// The header of a table with [`crate::Table::reorderable`] is dragged and its column belongs at the place `to`
-    /// among those shown, often the one it has.
-    MoveColumn { column: usize, to: usize },
-    /// That header was let go after the pointer moved, maybe only by a jitter of the hand: `on_header`, the pointer still
-    /// being on it, and with the column where it was this is a press and sorts, else it does not.
-    DropColumn { column: usize, on_header: bool },
-    /// The drag of a header was given up (Escape, a finger taken away): the columns stand as before it.
-    PutColumnBack,
-    /// A step of a rubber band over a table with [`crate::Table::rubber_band`].
-    Band(RowBand),
-    /// The band was given up: Escape, or a finger taken away.
-    DropBand,
-    /// A letter typed at this time of the application's clock, of a table with [`crate::Table::hears_letters`].
-    Letter { letter: char, at_ms: u64 },
-}
-
-/// Where a rubber band was dragged to over the rows of a table, as if the table had no header.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RowBand {
-    pub(crate) step: BandStep,
-    pub(crate) count: usize,
-    pub(crate) row_height: f32,
-}
-
-impl RowBand {
-    /// It began on a row or below them, and not on a header that keeps its drag to itself.
-    fn begins(self) -> bool {
-        let drag = self.step.drag;
-        drag.started && drag.y - drag.dy >= BORDER_WIDTH
-    }
-
-    fn under(self, band: &Band) -> Range<usize> {
-        let (_, top, _, height) = band.rect();
-        let top = top - f64::from(BORDER_WIDTH);
-        crossed(top, top + height, f64::from(self.row_height), self.count)
-    }
-}
-
-/// What the application has to do after [`TableState::apply`]: re-sort its rows or open one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TableOutcome {
-    Changed,
-    Sorted {
-        column: usize,
-        order: SortOrder,
-    },
-    Activated(usize),
-    /// A letter of a row's name: the names are the application's, so it hands both to [`TableState::go_to_name`].
-    Typed {
-        letter: char,
-        at_ms: u64,
-    },
-}
 
 /// The state a table needs from its application, for applications that have nothing better: column widths, sort,
 /// selection and the request counter that scrolls a newly selected row into view.
@@ -155,6 +19,8 @@ pub struct TableState {
     /// Every selected row, for [`crate::Table::selects_many`]; `selected` is its cursor.
     pub chosen: MultiSelection,
     pub reveal: u64,
+    /// The selected cells, for [`crate::Table::selects_cells`]; `selected` is the row of their cursor.
+    pub cells: CellSelection,
     /// The columns shown, by their places in `columns`, from the first to the last; see [`crate::Table::order`].
     pub order: Vec<usize>,
     typing: TypeAhead,
@@ -164,10 +30,15 @@ pub struct TableState {
 }
 
 impl TableState {
+    /// The columns are shown in the order given, one with the titles of the rows before the others wherever it stands:
+    /// given last, it leaves the others the places they have in the application's data.
     pub fn new(columns: Vec<TableColumn>) -> Self {
+        let titles = |column: &usize| columns.get(*column).is_some_and(|column| column.titles);
+        let (mut order, others): (Vec<usize>, Vec<usize>) = (0..columns.len()).partition(titles);
+        order.extend(others);
         Self {
             typing: TypeAhead::default(),
-            order: (0..columns.len()).collect(),
+            order,
             order_before: None,
             band: BandHold::default(),
             columns,
@@ -175,6 +46,7 @@ impl TableState {
             selected: None,
             chosen: MultiSelection::default(),
             reveal: 0,
+            cells: CellSelection::default(),
         }
     }
 
@@ -182,14 +54,19 @@ impl TableState {
         self.order.contains(&column)
     }
 
-    /// Hides a column or brings it back, before the shown ones that come after it in `columns`. The last one shown
-    /// stays: a table without columns has no header to bring them back from.
+    /// Hides a column or brings it back, before the shown ones that come after it in `columns`; titles of rows and columns
+    /// that stand still come back among their like. The last one shown stays: a table without columns has no header to
+    /// bring them back from.
     pub fn show(&mut self, column: usize, shown: bool) {
         if shown == self.shows(column) || column >= self.columns.len() {
             return;
         }
         if shown {
-            let place = self.order.iter().position(|&other| other > column);
+            let rank = |index: usize| {
+                let column = self.columns.get(index);
+                (column.map(|column| (!column.titles, !column.frozen)), index)
+            };
+            let place = self.order.iter().position(|&other| rank(other) > rank(column));
             self.order.insert(place.unwrap_or(self.order.len()), column);
         } else if self.order.len() > 1 {
             self.order.retain(|&other| other != column);
@@ -198,13 +75,25 @@ impl TableState {
 
     fn move_column(&mut self, column: usize, to: usize) {
         if let Some(from) = self.order.iter().position(|&other| other == column) {
-            let to = to.min(self.order.len() - 1);
+            let to = self.place_among_its_kind(column, to);
             if from == to {
                 return;
             }
             self.order_before.get_or_insert_with(|| self.order.clone());
             self.order.remove(from);
             self.order.insert(to, column);
+        }
+    }
+
+    /// Columns that stand still stay before those that scroll.
+    fn place_among_its_kind(&self, column: usize, to: usize) -> usize {
+        let still = |column: usize| self.columns.get(column).is_some_and(|column| column.frozen);
+        let first = self.order.iter().take_while(|&&column| still(column)).count();
+        let last = self.order.len() - 1;
+        if still(column) {
+            to.min(first.saturating_sub(1))
+        } else {
+            to.min(last).max(first)
         }
     }
 
@@ -244,11 +133,14 @@ impl TableState {
     }
 
     /// The rows stand elsewhere now, as after a sort: the selection follows them to where `place` says (`None` for a
-    /// row that is gone) and its cursor is scrolled into view.
+    /// row that is gone) and its cursor is scrolled into view. Of selected cells, which would not stand together any more,
+    /// the one of the cursor stays, and it goes on being edited.
     pub fn rows_moved(&mut self, place: impl Fn(usize) -> Option<usize>) {
+        self.cells.moved(&place);
         self.chosen.moved(place);
         self.band.forget();
-        self.selected = self.chosen.cursor();
+        let of_cells = self.cells.cursor().map(|cell| cell.row);
+        self.selected = of_cells.or_else(|| self.chosen.cursor());
         self.reveal += 1;
     }
 
@@ -256,7 +148,42 @@ impl TableState {
     pub fn deselect(&mut self) {
         self.chosen = MultiSelection::default();
         self.band.forget();
+        self.cells.clear();
         self.selected = None;
+    }
+
+    /// The selected cells of a table of `count` rows with [`crate::Table::selects_cells`].
+    pub fn area(&self, count: usize) -> CellArea {
+        let titles = |column: &usize| self.columns.get(*column).is_some_and(|column| column.titles);
+        let columns: Vec<usize> = self.order.iter().copied().filter(|column| !titles(column)).collect();
+        self.cells.area(count, &columns)
+    }
+
+    /// The cursor of the cells went somewhere.
+    fn follow_cells(&mut self) {
+        self.selected = self.cells.cursor().map(|cell| cell.row);
+        self.reveal += 1;
+    }
+
+    fn end_edit(&mut self, end: EditEnd) -> TableOutcome {
+        let Some(cell) = self.cells.end_edit(end) else {
+            return TableOutcome::Changed;
+        };
+        if end.by_key {
+            self.follow_cells();
+        }
+        TableOutcome::Edited { cell, keep: end.keep }
+    }
+
+    fn step_cells(&mut self, step: CellStep) -> TableOutcome {
+        let edited = self.cells.edited();
+        self.cells.step(step);
+        self.follow_cells();
+        match edited {
+            // A press on another cell may be heard before the field learns that it lost the focus.
+            Some(cell) => TableOutcome::Edited { cell, keep: true },
+            None => TableOutcome::Changed,
+        }
     }
 
     /// A header pressed again reverses the order; another header sorts ascending by itself.
@@ -282,15 +209,51 @@ impl TableState {
                     .follow(rows.step, &mut self.chosen, |band| vec![rows.under(band)]);
                 TableOutcome::Changed
             }
+            TableInput::Menu(menu) => {
+                if let TableSpot::Row(row) = menu.on
+                    && self.selected != Some(row)
+                    && !self.chosen.contains(row)
+                {
+                    self.chosen.apply(SelectStep::Only(row));
+                    self.selected = Some(row);
+                }
+                TableOutcome::Menu(self.menu_of_cells(menu))
+            }
+            TableInput::Toggle(_) => TableOutcome::Changed,
             TableInput::DropBand => {
                 self.band.give_up(&mut self.chosen);
                 self.selected = self.chosen.cursor();
                 TableOutcome::Changed
             }
             TableInput::Letter { letter, at_ms } => TableOutcome::Typed { letter, at_ms },
+            TableInput::Cell(step) => self.step_cells(step),
+            TableInput::DragCells { to, begins } => {
+                // Not scrolled to: the drag scrolls at the edges by itself.
+                if self.cells.drag(to, begins) {
+                    self.selected = Some(to.row);
+                }
+                TableOutcome::Changed
+            }
+            TableInput::AllCells { first, last } => {
+                self.cells.select_all(first, last);
+                self.selected = Some(first.row);
+                TableOutcome::Changed
+            }
+            TableInput::EditCell { cell, typed } => {
+                self.cells.edit(cell, typed.is_some());
+                self.follow_cells();
+                TableOutcome::Edits { cell, typed }
+            }
+            TableInput::EndEdit(end) => self.end_edit(end),
+            TableInput::Ask(ask) => TableOutcome::Asked(ask),
             TableInput::Sort(column) => self.sort(column),
             TableInput::MoveColumn { column, to } => {
                 self.move_column(column, to);
+                TableOutcome::Changed
+            }
+            TableInput::PutColumn { column, to } => {
+                self.move_column(column, to);
+                self.order_before = None;
                 TableOutcome::Changed
             }
             TableInput::DropColumn { column, on_header } => {
@@ -331,6 +294,40 @@ impl TableState {
     }
 }
 
+impl TableState {
+    /// A menu asked for on what is not selected selects it, in a table whose cells are selected: the cell, or the row
+    /// whose title it is.
+    fn menu_of_cells(&mut self, mut menu: TableMenu) -> TableMenu {
+        if !menu.of_cells {
+            return menu;
+        }
+        let is_title = |column: &usize| self.columns.get(*column).is_some_and(|column| column.titles);
+        let on_title = menu.column.is_some_and(|column| is_title(&column));
+        if let TableSpot::Header(column) = &mut menu.on {
+            *column = column.filter(|column| !is_title(column));
+        }
+        if on_title {
+            menu.column = None;
+        }
+        let of_row = || {
+            self.order
+                .iter()
+                .copied()
+                .find(|column| !is_title(column))
+                .filter(|_| on_title)
+        };
+        if let (TableSpot::Row(row), Some(column)) = (menu.on, menu.column.or_else(of_row))
+            && !self.area(row + 1).contains(Cell { row, column })
+        {
+            self.cells.step(CellStep {
+                span: on_title.then_some(CellSpan::Rows),
+                ..CellStep::only(Cell { row, column })
+            });
+        }
+        menu
+    }
+}
+
 /// The row a key moves the selection to, or `None` for keys the table leaves alone.
 pub fn table_key(key: Key, selected: Option<usize>, count: usize, page: usize) -> Option<usize> {
     let last = count.checked_sub(1)?;
@@ -349,6 +346,8 @@ pub fn table_key(key: Key, selected: Option<usize>, count: usize, page: usize) -
 
 #[cfg(test)]
 mod tests {
+    use zelazo_app::Modifiers;
+
     use super::*;
 
     #[test]
@@ -384,6 +383,39 @@ mod tests {
         ));
         state.apply(TableInput::MoveColumn { column: 7, to: 0 });
         assert_eq!(state.order, [1, 2, 0]);
+    }
+
+    #[test]
+    fn a_column_that_stands_still_comes_back_among_those() {
+        let column = |key: &str| TableColumn::new(key, key, 50.0);
+        let columns = vec![
+            column("a"),
+            column("b").frozen(),
+            column("c").frozen(),
+            column("n").titles_rows(),
+        ];
+        let mut state = TableState::new(columns);
+        state.order = vec![3, 1, 2, 0];
+        for column in [3, 2, 1] {
+            state.show(column, false);
+            state.show(column, true);
+            assert_eq!(state.order, [3, 1, 2, 0], "column {column}");
+        }
+    }
+
+    #[test]
+    fn the_cell_being_edited_goes_along_with_its_row() {
+        let mut state = TableState::new(vec![TableColumn::new("a", "A", 50.0)]);
+        let cell = |row| Cell { row, column: 0 };
+        state.apply(TableInput::EditCell {
+            cell: cell(2),
+            typed: None,
+        });
+        state.rows_moved(|row| Some(9 - row));
+        assert_eq!((state.cells.edited(), state.selected), (Some(cell(7)), Some(7)));
+        assert_eq!(state.area(10).rows, 7..8);
+        state.rows_moved(|_| None);
+        assert_eq!((state.cells.cursor(), state.selected), (None, None));
     }
 
     #[test]

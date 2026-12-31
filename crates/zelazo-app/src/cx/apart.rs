@@ -25,8 +25,6 @@ impl ViewCx {
             asked: Arc::default(),
             pan_read: Arc::default(),
             focus_read: Arc::default(),
-            hover_read: Arc::default(),
-            pressed_read: Arc::default(),
             hints_asked: Arc::default(),
             carried_read: Arc::default(),
             pointer_read: Arc::default(),

@@ -14,3 +14,4 @@ fluent-syntax = "0.12.0"
 sys-locale = "0.3.2"
 thiserror = "2.0.21"
 unic-langid = { version = "0.9.6", features = ["likelysubtags"] }
+zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }

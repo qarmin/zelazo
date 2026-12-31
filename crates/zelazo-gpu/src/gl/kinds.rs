@@ -15,8 +15,8 @@ use crate::{
     scene::{
         batch::Batch,
         instances::{
-            Instance, KIND_FILL, KIND_GLYPH, KIND_GRADIENT, KIND_MEDIA, KIND_SEGMENT, KIND_SHADOW, KIND_STROKE,
-            KIND_TRIANGLE, kept::Changed,
+            Instance, KIND_FILL, KIND_GLYPH, KIND_GRADIENT, KIND_MEDIA, KIND_PICTURE, KIND_SEGMENT, KIND_SHADOW,
+            KIND_STROKE, KIND_TRIANGLE, kept::Changed,
         },
     },
 };
@@ -34,6 +34,7 @@ pub(super) enum Class {
     Media,
     Segment,
     Triangle,
+    Picture,
     Gradient,
 }
 
@@ -54,6 +55,8 @@ impl Class {
             Self::Segment
         } else if kind == KIND_TRIANGLE {
             Self::Triangle
+        } else if kind == KIND_PICTURE {
+            Self::Picture
         } else {
             debug_assert!(
                 kind <= KIND_STROKE || kind == KIND_GLYPH,
@@ -71,6 +74,7 @@ impl Class {
             Self::Media => "CLASS_MEDIA",
             Self::Segment => "CLASS_SEGMENT",
             Self::Triangle => "CLASS_TRIANGLE",
+            Self::Picture => "CLASS_PICTURE",
             Self::Gradient => "CLASS_GRADIENT",
         }
     }

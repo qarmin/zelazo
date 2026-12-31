@@ -1,14 +1,18 @@
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    fmt,
+    sync::Arc,
+};
 
 use serde::{Deserialize, Serialize};
 use zelazo_app::{ScrollOffset, TextCursor};
 use zelazo_behavior::is_focusable;
-use zelazo_ir::{Diagnostic, Layer, NodeKey};
+use zelazo_ir::{Diagnostic, DiagnosticGroup, Layer, NodeKey};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::Frame;
-use zelazo_scene::{FOCUS_RING_WIDTH, Op, Part};
+use zelazo_scene::{Command, DisplayList, FOCUS_RING_WIDTH, Op, Part};
 
-use crate::{HarnessError, cause::Reason, harness::HarnessCore, selector::Selector};
+use crate::{HarnessError, TreeDump, cause::Reason, harness::HarnessCore, selector::Selector};
 
 /// An interaction state a node is put in to see how it looks there, through the same input a user gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -52,6 +56,73 @@ pub enum PoseFault {
     RingAfterPointer,
     /// A disabled node changed its look under the pointer.
     DisabledReacts,
+    /// Nothing on the screen says that the node has the keyboard focus: its ring is hidden or cut off whole, and
+    /// nothing else changed.
+    UnseenFocus,
+    /// A box that clips, or the window, cuts the focus ring off on these sides, and nothing else tells of the focus.
+    CutRing { sides: Vec<Side> },
+}
+
+/// A side of a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    Top,
+    Right,
+    Bottom,
+}
+
+impl fmt::Display for PoseFault {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Diagnostics { diagnostics } => {
+                write!(out, "new diagnostics")?;
+                for group in DiagnosticGroup::of(diagnostics) {
+                    write!(out, "; {group}")?;
+                }
+                Ok(())
+            }
+            Self::PaintsOutside {
+                by,
+                part,
+                painted,
+                allowed,
+            } => write!(
+                out,
+                "the {part:?} of {by} is painted at {:.0},{:.0} {:.0}x{:.0}, outside of the node with room for its ring \
+                 ({:.0},{:.0} {:.0}x{:.0}); keep what the pose changes inside the node",
+                painted.x,
+                painted.y,
+                painted.width,
+                painted.height,
+                allowed.x,
+                allowed.y,
+                allowed.width,
+                allowed.height
+            ),
+            Self::RingAfterPointer => write!(
+                out,
+                "a press of the pointer shows the focus ring, which is for the keyboard; focus the node by the press itself"
+            ),
+            Self::DisabledReacts => write!(
+                out,
+                "it is disabled and changes its look under the pointer; read `is_hovered` and `is_pressed` only while it is enabled"
+            ),
+            Self::UnseenFocus => write!(
+                out,
+                "nothing on the screen shows that the keyboard is at it; leave its focus ring on, or change its look while it is focused"
+            ),
+            Self::CutRing { sides } => {
+                let sides: Vec<String> = sides.iter().map(|side| format!("{side:?}").to_lowercase()).collect();
+                write!(
+                    out,
+                    "its focus ring is cut off at the {}; let the focus scroll the whole node into sight, or give the box that clips it room for the ring",
+                    sides.join(", ")
+                )
+            }
+        }
+    }
 }
 
 /// One node in one pose: what changed on the screen, in sentences, and what is wrong with it.
@@ -73,6 +144,13 @@ struct Undo {
     focus_visible: bool,
     carets: BTreeMap<NodeKey, TextCursor>,
     scroll: BTreeMap<NodeKey, ScrollOffset>,
+}
+
+/// The frame before a pose, which the one after it is compared with; without the focus when the pose is about it.
+struct Before {
+    tree: TreeDump,
+    list: Arc<DisplayList>,
+    problems: Vec<Diagnostic>,
 }
 
 impl HarnessCore {
@@ -128,9 +206,6 @@ impl HarnessCore {
         pose: Pose,
         picture: bool,
     ) -> Result<(PoseLook, Option<Frame>), HarnessError> {
-        let before_tree = self.tree_painted()?;
-        let before_list = self.shared_display_list()?;
-        let before_problems = self.failures()?;
         let ui = self.runtime.ui();
         let undo = Undo {
             focus: ui.focus.clone(),
@@ -138,15 +213,46 @@ impl HarnessCore {
             carets: ui.text.clone(),
             scroll: ui.scroll.clone(),
         };
+        // A node that has the focus already would differ in nothing.
+        if pose == Pose::Focused && undo.focus.as_ref() == Some(key) {
+            self.runtime.blur();
+            self.dirty.add(Reason::Settings);
+        }
+        let before = Before {
+            tree: self.tree_painted()?,
+            list: self.shared_display_list()?,
+            problems: self.failures()?,
+        };
+        let looked = self.posed_look(key, pose, before, picture);
+        self.undo_pose(undo)?;
+        looked
+    }
+
+    fn posed_look(
+        &mut self,
+        key: &NodeKey,
+        pose: Pose,
+        before: Before,
+        picture: bool,
+    ) -> Result<(PoseLook, Option<Frame>), HarnessError> {
+        let Before {
+            tree: before_tree,
+            list: before_list,
+            problems: before_problems,
+        } = before;
         let disabled = self.runtime.node().find(key).is_some_and(|node| node.state.disabled);
         self.pose(key, pose)?;
         let after_tree = self.tree_painted()?;
         let after_list = self.shared_display_list()?;
         let mut faults = Vec::new();
+        // By shape: what scrolled along with the focus has the same faults elsewhere.
+        let known: HashSet<_> = (before_problems.iter())
+            .map(|problem| (problem.key(), problem.shape()))
+            .collect();
         let new_problems: Vec<Diagnostic> = self
             .failures()?
             .into_iter()
-            .filter(|problem| !before_problems.contains(problem))
+            .filter(|problem| !known.contains(&(problem.key(), problem.shape())))
             .collect();
         if !new_problems.is_empty() {
             faults.push(PoseFault::Diagnostics {
@@ -186,6 +292,10 @@ impl HarnessCore {
             .any(|command| command.part == Part::Focus && &command.key == key);
         if pose != Pose::Focused && has_ring && !had_ring {
             faults.push(PoseFault::RingAfterPointer);
+        }
+        if pose == Pose::Focused {
+            let window = Rect::new(0.0, 0.0, self.width as f32, self.height as f32);
+            faults.extend(unseen_focus(&before_list, &after_list, window));
         }
         let scale = self.scale;
         let ring_look = self.runtime.theme().focus_ring;
@@ -230,7 +340,6 @@ impl HarnessCore {
             .filter(|line| around.iter().any(|near| line.contains(&format!("({near})"))))
             .collect();
         let picture = if picture { Some(self.picture_of(key)?) } else { None };
-        self.undo_pose(undo)?;
         let look = PoseLook {
             key: key.clone(),
             pose,
@@ -252,7 +361,10 @@ impl HarnessCore {
         let ui = self.runtime.ui_mut();
         ui.focus_visible = undo.focus_visible;
         ui.text = undo.carets;
-        ui.scroll = undo.scroll;
+        let posed = std::mem::replace(&mut ui.scroll, undo.scroll);
+        let given_back = ui.scroll.clone();
+        let keys: BTreeSet<&NodeKey> = posed.keys().chain(given_back.keys()).collect();
+        self.rebuild_if_read(keys.into_iter().filter(|key| posed.get(*key) != given_back.get(*key)));
         self.dirty.add(Reason::Settings);
         Ok(())
     }
@@ -290,6 +402,60 @@ impl HarnessCore {
         }
         keys
     }
+}
+
+/// Whether a user of the keyboard sees where the focus went: any change in sight tells it, but a ring only with its
+/// sides.
+fn unseen_focus(before: &DisplayList, after: &DisplayList, window: Rect) -> Option<PoseFault> {
+    let seen = |command: &Command| {
+        let bounds = command.bounds()?;
+        bounds.intersect(window).filter(|part| !part.is_empty())
+    };
+    let looks = |list: &DisplayList| -> HashSet<(NodeKey, Part, u64)> {
+        let others = list.commands.iter().filter(|command| !is_ring(command.part));
+        others
+            .filter(|command| seen(command).is_some())
+            .map(|command| (command.key.clone(), command.part, command.hash))
+            .collect()
+    };
+    if looks(before) != looks(after) {
+        return None;
+    }
+    let mut fewest: Option<Vec<Side>> = None;
+    for command in after.commands.iter().filter(|command| command.part == Part::Focus) {
+        let Some(part) = seen(command) else { continue };
+        let sides = cut_sides(command, part);
+        if fewest.as_ref().is_none_or(|fewest| sides.len() < fewest.len()) {
+            fewest = Some(sides);
+        }
+    }
+    match fewest {
+        Some(sides) if sides.is_empty() => None,
+        Some(sides) if sides.len() < 4 => Some(PoseFault::CutRing { sides }),
+        _ => Some(PoseFault::UnseenFocus),
+    }
+}
+
+fn is_ring(part: Part) -> bool {
+    matches!(part, Part::Focus | Part::FocusInner)
+}
+
+/// The sides whose line is not in the part that is seen, but for less than a pixel of it.
+fn cut_sides(ring: &Command, seen: Rect) -> Vec<Side> {
+    let (rect, line) = match &ring.op {
+        Op::Stroke { rect, width, .. } => (*rect, (width - 1.0).max(0.5)),
+        op => (op.rect(), 0.5),
+    };
+    [
+        (Side::Left, seen.x - rect.x),
+        (Side::Top, seen.y - rect.y),
+        (Side::Right, rect.right() - seen.right()),
+        (Side::Bottom, rect.bottom() - seen.bottom()),
+    ]
+    .into_iter()
+    .filter(|(_, lost)| *lost > line)
+    .map(|(side, _)| side)
+    .collect()
 }
 
 fn contains(outer: Rect, inner: Rect) -> bool {

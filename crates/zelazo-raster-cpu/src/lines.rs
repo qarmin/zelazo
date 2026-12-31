@@ -8,6 +8,7 @@ use zelazo_scene::{Capsule, capsule_reach, line_capsules, polyline_bounds};
 use zelazo_theme::Color;
 
 use crate::{
+    canvas::tiles_around,
     pixel::{new_pixmap, premultiply},
     renderer::Surface,
 };
@@ -31,6 +32,11 @@ pub(crate) fn draw_line(
     let Some(area) = polyline_bounds(points, width)
         .intersect(extent)
         .and_then(|area| clip.map_or(Some(area), |clip| clip.intersect(area)))
+        .and_then(|area| {
+            surface
+                .region
+                .map_or(Some(area), |region| tiles_around(region).intersect(area))
+        })
     else {
         return;
     };

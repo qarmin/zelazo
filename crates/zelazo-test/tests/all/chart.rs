@@ -3,7 +3,8 @@
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::Primitive;
 use zelazo_test::{Harness, Selector};
-use zelazo_widgets::{Series, line_chart};
+use zelazo_theme::TextScale;
+use zelazo_widgets::{Series, line_chart, sparkline};
 
 struct Dashboard {
     series: Vec<Series>,
@@ -18,7 +19,7 @@ impl App for Dashboard {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<()> {
-        Element::container("root").child(line_chart(cx, "load", "Load", &self.series, self.width, 260.0))
+        Element::container("root").child(line_chart(cx, "load", "Load", &self.series, self.width, 260.0).build())
     }
 }
 
@@ -262,7 +263,7 @@ impl App for Pages {
 
     fn view(&self, cx: &ViewCx) -> Element<bool> {
         let page = if self.chart {
-            line_chart(cx, "load", "Load", &sample(), 480.0, 260.0)
+            line_chart(cx, "load", "Load", &sample(), 480.0, 260.0).build()
         } else {
             Element::text("other", "no chart here")
         };
@@ -293,4 +294,139 @@ fn the_labels_under_the_x_axis_stand_further_from_it_with_a_larger_text() {
     h.set_text_scale(zelazo_theme::TextScale::new(2.0).unwrap());
     h.frame().unwrap();
     assert_eq!((normal, gap(&mut h)), (2.0, 4.0));
+}
+
+struct Drawn<F>(F);
+
+impl<F: Fn(&ViewCx) -> Element<()> + 'static> App for Drawn<F> {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        Element::container("root").child((self.0)(cx))
+    }
+}
+
+/// A live chart keeps its scale from the first reading on, and says its values in the words of the application.
+#[test]
+fn an_axis_that_covers_a_range_shows_it_whatever_the_data_and_its_labels_are_the_applications() {
+    let mut h = Harness::new(Drawn(|cx: &ViewCx| {
+        let series = [Series::new(
+            "CPU",
+            "color.accent",
+            vec![(-2.0, 41.0), (-1.0, 44.0), (0.0, 43.0)],
+        )];
+        line_chart(cx, "load", "Load", &series, 480.0, 260.0)
+            .x_covers(-60.0, 0.0)
+            .y_covers(0.0, 100.0)
+            .x_text(|seconds| format!("{seconds} s"))
+            .y_text(|percent| format!("{percent:.0} per cent used"))
+            .build()
+    }))
+    .size(500, 280);
+    h.assert_clean();
+    let labels = |h: &mut Harness<_>, axis: &str| -> Vec<String> {
+        (0..20)
+            .filter_map(|i| h.text(&format!("load-tick-{axis}-{i}-label")))
+            .collect()
+    };
+    let (x, y) = (labels(&mut h, "x"), labels(&mut h, "y"));
+    assert_eq!(
+        (x.first().map(String::as_str), x.last().map(String::as_str)),
+        (Some("-60 s"), Some("0 s"))
+    );
+    assert_eq!(
+        (y.first().map(String::as_str), y.last().map(String::as_str)),
+        (Some("0 per cent used"), Some("100 per cent used"))
+    );
+    let plot = h.rect("load-series-0").unwrap();
+    h.hover(Selector::Point(plot.x + 5.0, plot.y + 20.0)).unwrap();
+    assert_eq!(
+        h.text("load-readout-text").as_deref(),
+        Some("-2 s: CPU 41 per cent used")
+    );
+    h.assert_clean();
+}
+
+#[test]
+fn bytes_have_round_ticks_in_a_binary_unit() {
+    const MIB: f64 = 1024.0 * 1024.0;
+    let mut h = Harness::new(Drawn(|cx: &ViewCx| {
+        let series = [Series::new("Read", "color.accent", vec![(0.0, 0.0), (1.0, 37.5 * MIB)])];
+        line_chart(cx, "load", "Load", &series, 480.0, 260.0)
+            .y_in_bytes("/s")
+            .build()
+    }))
+    .size(500, 280);
+    let y: Vec<String> = (0..20)
+        .filter_map(|i| h.text(&format!("load-tick-y-{i}-label")))
+        .collect();
+    assert_eq!(y, ["0 MiB/s", "10 MiB/s", "20 MiB/s", "30 MiB/s", "40 MiB/s"]);
+    let plot = h.rect("load-series-0").unwrap();
+    h.hover(Selector::Point(plot.x + plot.width - 5.0, plot.y + 20.0))
+        .unwrap();
+    assert_eq!(h.text("load-readout-text").as_deref(), Some("1: Read 37.5 MiB/s"));
+    h.assert_clean();
+}
+
+#[test]
+fn a_sparkline_stays_in_its_box_and_tells_its_last_reading() {
+    for values in [vec![], vec![5.0], vec![0.0, 100.0, f64::NAN, 250.0, 30.0]] {
+        let last = values.last().copied();
+        let mut h = Harness::new(Drawn(move |_: &ViewCx| {
+            sparkline("cpu", "CPU", values.clone(), "color.accent", Some((0.0, 100.0)))
+                .width(72.0)
+                .height(40.0)
+        }))
+        .size(100, 60);
+        h.assert_clean();
+        let node = h.runtime().node().find(&"cpu".into()).unwrap().clone();
+        assert_eq!(node.state.value, last.map(zelazo_ir::Value::Number));
+        let line = h.runtime().node().find(&"cpu-line".into()).unwrap().clone();
+        let Primitive::Polyline(line) = &line.kind else {
+            panic!("a polyline")
+        };
+        assert!(
+            line.points.iter().flatten().all(|at| (0.0..=1.0).contains(at)),
+            "{:?}",
+            line.points
+        );
+    }
+}
+
+#[test]
+fn the_labels_beside_the_axis_fit_for_every_size_of_the_text() {
+    let series = vec![Series::new("cpu", "color.accent", vec![(0.0, 0.0), (1.0, 100.0)])];
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        for text in ["100%", "MMWM", "W@W@W@W@W@"] {
+            let chart = Labelled {
+                series: series.clone(),
+                text,
+            };
+            let mut h = Harness::new(chart).size(700, 500);
+            h.set_text_scale(TextScale::new(scale).unwrap());
+            h.assert_clean();
+        }
+    }
+}
+
+struct Labelled {
+    series: Vec<Series>,
+    text: &'static str,
+}
+
+impl App for Labelled {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let chart = line_chart(cx, "load", "Load", &self.series, 600.0, 400.0).y_text(|_| self.text.to_owned());
+        Element::container("root").child(chart.build())
+    }
 }

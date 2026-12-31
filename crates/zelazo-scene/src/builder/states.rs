@@ -1,10 +1,14 @@
 use std::borrow::Cow;
 
-use zelazo_ir::{Interaction, Node, NodeKey, Role, Shown, Style, Token};
+use zelazo_ir::{Diagnostic, Interaction, Node, NodeKey, Role, Shown, Style, Token};
 use zelazo_layout::NodeLayout;
-use zelazo_theme::Theme;
+use zelazo_theme::{Color, Theme};
 
 use crate::inherit::TextStyle;
+
+const SELECTED: &str = "selected";
+const HOVER: &str = "hover";
+const PRESSED: &str = "pressed";
 
 /// The node whose hover and press a part shows: the nearest ancestor that hears the pointer or is shown in a state.
 pub(super) fn owner<'t>(
@@ -58,7 +62,7 @@ pub(super) fn with_interaction<'s>(
     interaction: &Interaction,
     theme: &Theme,
 ) -> Cow<'s, Style> {
-    let selected = inherited.selected.then_some("selected");
+    let selected = inherited.selected.then_some(SELECTED);
     if inherited.disabled {
         return with_variants(style, theme, selected, Some("disabled"), false);
     }
@@ -74,7 +78,7 @@ pub(super) fn with_interaction<'s>(
     // editor does not change at all: lighting a whole page of text for a pointer that merely crosses it is noise.
     let (pointer_lights, border_only) = match source.role {
         _ if source.style.effects.lit_whole => (true, false),
-        Role::TextArea => (false, false),
+        Role::TextArea | Role::SelectableText => (false, false),
         Role::TextInput | Role::ComboBox | Role::SpinButton => (true, true),
         _ if target.is_some() || (shown.is_some() && source.forward_focus().is_some()) => (true, true),
         _ => (true, false),
@@ -82,13 +86,38 @@ pub(super) fn with_interaction<'s>(
     let pointer = if !interactive || !pointer_lights {
         None
     } else if shown == Some(Shown::Pressed) || is_on(&interaction.pressed) {
-        Some("pressed")
+        Some(PRESSED)
     } else if shown == Some(Shown::Hovered) || is_on(&interaction.hover) {
-        Some("hover")
+        Some(HOVER)
     } else {
         None
     };
     with_variants(style, theme, selected, pointer, border_only)
+}
+
+/// The color a part of a text names, inside a selected node its `-selected` variant (`accent_text-selected-hover` or
+/// `accent_text-selected` for `accent_text-hover`). Not the `-disabled` one: that of an accent is meant for the fill of a
+/// button and would hide the letters.
+pub(crate) fn part_color(token: &Token, theme: &Theme, selected: bool) -> Result<Color, Diagnostic> {
+    if !selected {
+        return theme.color(token);
+    }
+    let under_pointer = token
+        .as_str()
+        .rsplit_once('-')
+        .filter(|(_, state)| [HOVER, PRESSED].contains(state));
+    let variant = match under_pointer {
+        Some((base, state)) => variant_of(&Token::new(base.to_owned()), theme, Some(SELECTED))
+            .map(|base| variant_of(&base, theme, Some(state)).unwrap_or(base)),
+        None => variant_of(token, theme, Some(SELECTED)),
+    };
+    theme.color(variant.as_ref().unwrap_or(token))
+}
+
+/// The token of `base` with the suffix of a state, when the theme has it.
+fn variant_of(base: &Token, theme: &Theme, suffix: Option<&str>) -> Option<Token> {
+    let candidate = Token::new(format!("{}-{}", base.as_str(), suffix?));
+    theme.optional_color(&candidate).is_some().then_some(candidate)
 }
 
 fn with_variants<'s>(
@@ -101,18 +130,10 @@ fn with_variants<'s>(
     if first.is_none() && then.is_none() {
         return style;
     }
-    let defined = |name: String| {
-        let candidate = Token::new(name);
-        theme.optional_color(&candidate).is_some().then_some(candidate)
-    };
     let variant = |token: Option<Token>, pointer: bool| {
         token.map(|base| {
-            let base = first
-                .and_then(|suffix| defined(format!("{}-{suffix}", base.as_str())))
-                .unwrap_or(base);
-            then.filter(|_| pointer)
-                .and_then(|suffix| defined(format!("{}-{suffix}", base.as_str())))
-                .unwrap_or(base)
+            let base = variant_of(&base, theme, first).unwrap_or(base);
+            variant_of(&base, theme, then.filter(|_| pointer)).unwrap_or(base)
         })
     };
     let mut style = style.into_owned();

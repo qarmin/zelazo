@@ -1,6 +1,6 @@
 //! One-call changes of a node's layout, so a view does not build a whole `LayoutStyle` to grow a node or fix a size.
 
-use zelazo_ir::{Align, Dimension, Edges, TextOverflow};
+use zelazo_ir::{Align, Dimension, Edges, Size, TextOverflow};
 
 use super::Element;
 
@@ -12,10 +12,32 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// Takes the room the others leave in the parent's main direction and no more, whatever is in it: what does not fit
+    /// scrolls, wraps or is cut in here instead of pushing its neighbours out of the window. [`Self::grow`] alone keeps a
+    /// box at least as large as its content.
+    #[must_use]
+    pub fn takes_rest(mut self) -> Self {
+        let layout = &mut self.node.layout;
+        layout.grow = 1.0;
+        layout.basis = Dimension::Px(0.0);
+        layout.min_size = Size {
+            width: Dimension::Px(0.0),
+            height: Dimension::Px(0.0),
+        };
+        self
+    }
+
     /// A fixed width in pixels.
     #[must_use]
     pub fn width(mut self, px: f32) -> Self {
         self.node.layout.size.width = Dimension::Px(px);
+        self
+    }
+
+    /// No wider than this, however long its text is.
+    #[must_use]
+    pub fn max_width(mut self, px: f32) -> Self {
+        self.node.layout.max_size.width = Dimension::Px(px);
         self
     }
 
@@ -70,7 +92,7 @@ impl<Msg> Element<Msg> {
     }
 
     /// Text that does not fit ends in an ellipsis on one line: the node may shrink below its text's width, which a
-    /// flex row would not allow otherwise.
+    /// flex row would not allow otherwise. `style` and `layout` called after it take it back, as they replace everything.
     #[must_use]
     pub fn ellipsis(mut self) -> Self {
         self.node.style = std::mem::take(&mut self.node.style).text_overflow(TextOverflow::Ellipsis);

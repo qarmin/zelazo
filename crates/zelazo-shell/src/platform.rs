@@ -1,6 +1,14 @@
-use zelazo_app::{ClipboardData, ClipboardFiles, Haptic, MemoryPlatform, Platform, Sound, WebUrl};
+use zelazo_app::{ClipboardData, ClipboardFiles, ClipboardRoute, Haptic, MemoryPlatform, Platform, Sound, WebUrl};
 
-use crate::{control::Control, desktop_services::NotifySender, options::WindowOptions};
+#[cfg(all(
+    feature = "clipboard",
+    unix,
+    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+))]
+use crate::file_clipboard::Selection;
+use crate::{control::Control, desktop_services::NotifySender, options::WindowOptions, startup::Report};
+
+mod desktop;
 
 /// How long a `Haptic::Buzz` runs.
 #[cfg(target_os = "android")]
@@ -20,6 +28,9 @@ pub enum PlatformKind {
     Memory,
 }
 
+/// The text always goes through the one clipboard there is, whose failure the log tells.
+const ONE_CLIPBOARD: bool = cfg!(any(target_os = "android", target_family = "wasm"));
+
 /// The main window was opened on X11 (also under `XWayland`), where files can be dragged out of it.
 pub(crate) static WINDOW_ON_X11: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -35,8 +46,16 @@ pub struct SystemPlatform {
         not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
     ))]
     files: crate::file_clipboard::FileClipboard,
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    large: crate::file_clipboard::LargeTexts,
+    route: Option<ClipboardRoute>,
     fallback: MemoryPlatform,
     sender: NotifySender,
+    report: Report,
 }
 
 enum Desktop {
@@ -60,8 +79,16 @@ impl SystemPlatform {
                 not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
             ))]
             files: crate::file_clipboard::FileClipboard::default(),
+            #[cfg(all(
+                feature = "clipboard",
+                unix,
+                not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+            ))]
+            large: crate::file_clipboard::LargeTexts::default(),
+            route: None,
             fallback: MemoryPlatform::default(),
             sender: NotifySender::default(),
+            report: None,
         }
     }
 
@@ -72,30 +99,10 @@ impl SystemPlatform {
         self
     }
 
-    /// False when texts stay in this process.
-    pub fn is_system(&mut self) -> bool {
-        self.connected().is_some()
-    }
-
-    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
-    fn connected(&mut self) -> Option<&mut arboard::Clipboard> {
-        if matches!(self.desktop, Desktop::Untried) {
-            self.desktop = arboard::Clipboard::new().map_or(Desktop::Absent, Desktop::Connected);
-        }
-        match &mut self.desktop {
-            Desktop::Connected(clipboard) => Some(clipboard),
-            Desktop::Untried | Desktop::Absent => None,
-        }
-    }
-
-    #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
-    #[expect(
-        clippy::unused_self,
-        clippy::needless_pass_by_ref_mut,
-        reason = "the same signature as with the clipboard"
-    )]
-    fn connected(&mut self) -> Option<&mut ()> {
-        None
+    /// What it finds out goes where the report of the window does.
+    fn reporting_to(mut self, report: Report) -> Self {
+        self.report = report;
+        self
     }
 }
 
@@ -106,20 +113,49 @@ impl Default for SystemPlatform {
 }
 
 impl Platform for SystemPlatform {
+    fn clipboard_route(&self) -> Option<ClipboardRoute> {
+        if ONE_CLIPBOARD {
+            Some(ClipboardRoute::System)
+        } else {
+            self.route
+        }
+    }
+
     fn clipboard_text(&mut self) -> Option<String> {
         #[cfg(target_os = "android")]
         match jni_high::android::clipboard::get_text() {
             Ok(text) => return text.filter(|text| !text.is_empty()),
-            Err(error) => log::warn!("clipboard: {error}"),
+            Err(error) => crate::startup::warn(&format!("clipboard: {error}")),
         }
         #[cfg(target_family = "wasm")]
         if let Some(text) = crate::web_clipboard::text() {
             return Some(text).filter(|text| !text.is_empty());
         }
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        {
+            if let Some(text) = self.large.get(Selection::Clipboard) {
+                return Some(text);
+            }
+            if let Some(text) = self.wayland_text(Selection::Clipboard) {
+                return Some(text).filter(|text| !text.is_empty());
+            }
+        }
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
             #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
-            Some(system) => system.get_text().ok().filter(|text| !text.is_empty()),
+            Some(system) => {
+                let text = system
+                    .get_text()
+                    .inspect_err(|error| log::debug!("clipboard: {error}"))
+                    .ok();
+                #[cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
+                let text = text.or_else(|| self.text_again(Selection::Clipboard));
+                text.filter(|text| !text.is_empty())
+            }
             #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             Some(()) => None,
             None => self.fallback.clipboard_text(),
@@ -132,10 +168,25 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
+        {
+            if let Some(text) = self.large.get(Selection::Primary) {
+                return Some(text);
+            }
+            if let Some(text) = self.wayland_text(Selection::Primary) {
+                // A compositor without a primary selection leaves it to the memory of the process.
+                let text = Some(text).filter(|text| !text.is_empty());
+                return text.or_else(|| self.fallback.primary_selection());
+            }
+        }
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
         if let Some(system) = self.connected() {
             use arboard::GetExtLinux;
             let selected = system.get().clipboard(arboard::LinuxClipboardKind::Primary).text();
-            if let Ok(text) = selected {
+            if let Some(text) = selected.ok().or_else(|| self.text_again(Selection::Primary)) {
                 return Some(text).filter(|text| !text.is_empty());
             }
         }
@@ -151,6 +202,9 @@ impl Platform for SystemPlatform {
         ))]
         {
             use arboard::SetExtLinux;
+            if self.set_large(Selection::Primary, text) {
+                return;
+            }
             let stored = self.connected().is_some_and(|system| {
                 system
                     .set()
@@ -190,7 +244,7 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        if let Some(files) = self.files.get() {
+        if let Some(files) = self.files().get() {
             return files;
         }
         match self.connected() {
@@ -208,7 +262,7 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        if let Some(data) = self.files.data(wanted) {
+        if let Some(data) = self.files().data(wanted) {
             return Some(data);
         }
         self.fallback.clipboard_data(wanted)
@@ -220,8 +274,11 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        if self.files.set_data(formats) {
-            return;
+        {
+            self.large.forget(Selection::Clipboard);
+            if self.files().set_data(formats) {
+                return;
+            }
         }
         let text = formats.iter().find_map(ClipboardData::as_text);
         // Elsewhere (Windows, macOS) arboard takes HTML with its text and nothing else as bytes.
@@ -234,12 +291,14 @@ impl Platform for SystemPlatform {
                 (None, Some(text)) => system.set_text(text),
                 (None, None) => {
                     let offered: Vec<&str> = formats.iter().map(|data| data.mime.as_str()).collect();
-                    log::warn!("the clipboard of this system takes only text and HTML, not {offered:?}");
+                    crate::startup::warn(&format!(
+                        "the clipboard of this system takes only text and HTML, not {offered:?}"
+                    ));
                     return;
                 }
             };
             if let Err(error) = stored {
-                log::warn!("clipboard data: {error}");
+                crate::startup::warn(&format!("clipboard data: {error}"));
             }
             return;
         }
@@ -256,8 +315,11 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        if self.files.set(files) {
-            return;
+        {
+            self.large.forget(Selection::Clipboard);
+            if self.files().set(files) {
+                return;
+            }
         }
         // Elsewhere (Windows, macOS) arboard puts the list there as a copy: the cut mark is lost.
         #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
@@ -327,7 +389,15 @@ impl Platform for SystemPlatform {
         #[cfg(target_os = "android")]
         match jni_high::android::clipboard::set_text(CLIPBOARD_LABEL, text) {
             Ok(()) => return,
-            Err(error) => log::warn!("clipboard: {error}"),
+            Err(error) => crate::startup::warn(&format!("clipboard: {error}")),
+        }
+        #[cfg(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        if self.set_large(Selection::Clipboard, text) {
+            return;
         }
         #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
         let stored = self.connected().is_some_and(|system| system.set_text(text).is_ok());
@@ -336,6 +406,7 @@ impl Platform for SystemPlatform {
         if !stored {
             // The desktop refused, so from now on this process is the only place the text is.
             self.desktop = Desktop::Absent;
+            self.goes_through(ClipboardRoute::Process);
             self.fallback.set_clipboard_text(text);
         }
     }
@@ -348,10 +419,12 @@ pub fn platform_for(options: &WindowOptions, control: Option<&Control>) -> Box<d
     if uses_memory(options.platform, env.as_deref(), control) {
         Box::new(MemoryPlatform::default())
     } else {
-        Box::new(SystemPlatform::new().with_sender(NotifySender {
+        let sender = NotifySender {
             name: options.app_name.clone().or_else(|| options.app_id.clone()),
             desktop_entry: options.app_id.clone(),
-        }))
+        };
+        let platform = SystemPlatform::new().with_sender(sender);
+        Box::new(platform.reporting_to(options.startup_report))
     }
 }
 
@@ -369,35 +442,4 @@ fn uses_memory(kind: PlatformKind, env: Option<&str>, control: Option<&Control>)
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use super::*;
-
-    /// Needs an X server: `env -u WAYLAND_DISPLAY xvfb-run -a cargo test -p zelazo-shell x11_primary -- --ignored`.
-    #[cfg(all(feature = "clipboard", target_os = "linux"))]
-    #[test]
-    #[ignore = "needs an X display"]
-    fn x11_primary_selection_goes_between_two_connections_and_leaves_the_clipboard_alone() {
-        let (mut here, mut there) = (SystemPlatform::new(), SystemPlatform::new());
-        assert!(here.is_system() && there.is_system());
-        here.set_clipboard_text("copied");
-        here.set_primary_selection("selected");
-        assert_eq!(there.primary_selection().as_deref(), Some("selected"));
-        assert_eq!(there.clipboard_text().as_deref(), Some("copied"));
-        there.set_primary_selection("newer");
-        assert_eq!(here.primary_selection().as_deref(), Some("newer"));
-    }
-
-    #[test]
-    fn an_agent_on_stdio_gets_the_memory_platform_unless_asked_otherwise() {
-        let socket = Control::Socket(zelazo_protocol::Endpoint::Unix(PathBuf::from("/tmp/app.sock")));
-        assert!(uses_memory(PlatformKind::Auto, None, Some(&Control::Stdio)));
-        assert!(!uses_memory(PlatformKind::Auto, None, None));
-        assert!(!uses_memory(PlatformKind::Auto, None, Some(&socket)));
-        assert!(!uses_memory(PlatformKind::System, None, Some(&Control::Stdio)));
-        assert!(!uses_memory(PlatformKind::Auto, Some("system"), Some(&Control::Stdio)));
-        assert!(uses_memory(PlatformKind::System, Some("memory"), None));
-        assert!(uses_memory(PlatformKind::Memory, Some("other"), None));
-    }
-}
+mod tests;

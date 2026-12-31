@@ -26,8 +26,8 @@ pub const TREE_FORMAT: u32 = 1;
 pub struct ScrollInfo {
     pub offset_x: f64,
     pub offset_y: f64,
-    pub max_x: f32,
-    pub max_y: f32,
+    pub max_x: f64,
+    pub max_y: f64,
 }
 
 /// Everything known about one node in one flat entry, so a reader never has to walk a hierarchy.
@@ -212,9 +212,14 @@ const KEYBOARD_EVENTS: [EventKind; 8] = [
 ];
 
 impl TreeDump {
+    /// The node with this key; keys inside a scope have its name before them.
+    pub fn node(&self, key: &str) -> Option<&TreeNode> {
+        self.nodes.iter().find(|node| node.key.as_str() == key)
+    }
+
     /// Nodes Tab stops at that hear nothing a keyboard sends (only the pointer, a drag): the focus lands there and
     /// no key does anything. A node that listens to no input at all is a part of the control around it (a thumb of a
-    /// range slider), whose keys go up to its parent.
+    /// range slider), whose keys go up to its parent, and one with a caret has the keys of its role.
     pub fn deaf_tab_stops(&self) -> Vec<&TreeNode> {
         let hears = |node: &TreeNode| node.listens.iter().any(|kind| KEYBOARD_EVENTS.contains(kind));
         let parent_hears = |node: &TreeNode| {
@@ -224,7 +229,7 @@ impl TreeDump {
         };
         self.nodes
             .iter()
-            .filter(|node| node.focusable && !hears(node))
+            .filter(|node| node.focusable && !hears(node) && !node.role.holds_caret())
             .filter(|node| node.interactive || !parent_hears(node))
             .collect()
     }
@@ -308,7 +313,7 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                 access_key: source.access_key,
                 listens: source.listens.iter().collect(),
                 rect: placed.rect,
-                clip: placed.clip,
+                clip: placed.clip.map(|clip| clip.told_within(window)),
                 layer: placed.layer,
                 cursor: source.cursor,
                 visible: placed.visible,

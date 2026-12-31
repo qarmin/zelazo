@@ -17,6 +17,11 @@ pub fn film<P: Production>(production: &P, request: &FilmRequest) -> Result<Stri
 
 /// Carries out `request` for an application that offers only the generic actions, built by `build` at 0 ms.
 pub fn film_plain<A: App>(build: impl Fn() -> Harness<A> + Sync, request: &FilmRequest) -> Result<String, CliError> {
+    let build = || {
+        let mut harness = build();
+        crate::preferences::apply_environment(&mut harness);
+        harness
+    };
     film(&Plain(build), request)
 }
 
@@ -31,6 +36,13 @@ impl Common {
                 )));
             }
             return Some(Ok(Mode::Ask(ask.clone())));
+        }
+        if let Some(path) = &self.session_summary {
+            return Some(if others || self.film.given() || self.explore.given() {
+                Err(CliError::Usage("--session-summary FILE runs alone".to_owned()))
+            } else {
+                Ok(Mode::SessionSummary(path.clone()))
+            });
         }
         if self.film.given() {
             if others || self.explore.given() {

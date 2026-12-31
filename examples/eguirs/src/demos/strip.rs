@@ -7,12 +7,12 @@ const TOP: f32 = 50.0;
 const GOLD_SIZE: (f32, f32) = (120.0, 60.0);
 const GREEN_WIDTH: f32 = 70.0;
 
-fn cell<Msg: 'static>(key: &str, fill: &str, text: &str, layout: LayoutStyle) -> Element<Msg> {
+fn cell<Msg: 'static>(key: &str, (fill, ink): (&str, &str), text: &str, layout: LayoutStyle) -> Element<Msg> {
     Element::container(key.to_owned())
         .layout(layout)
         .style(Style {
             fill: Some(fill.to_owned().into()),
-            foreground: Some(color::ON_SURFACE.into()),
+            foreground: Some(ink.to_owned().into()),
             ..Style::default()
         })
         .child(label(&format!("{key}-text"), text.to_owned()))
@@ -50,7 +50,7 @@ pub fn view<Msg: 'static>() -> Element<Msg> {
     let row = FlexDirection::Row;
     let blue = cell(
         "strip-blue",
-        color::INFO,
+        (color::INFO, color::ON_INFO),
         "width: 100%\nheight: 50px",
         exact(column, Dimension::Auto, Dimension::Px(TOP)),
     );
@@ -59,7 +59,7 @@ pub fn view<Msg: 'static>() -> Element<Msg> {
         .child(empty("strip-gap-1"))
         .child(cell(
             "strip-yellow",
-            color::WARNING,
+            (color::WARNING, color::ON_WARNING),
             "width: 50%\nheight: 1/3 of the red region",
             flex(column),
         ))
@@ -68,7 +68,7 @@ pub fn view<Msg: 'static>() -> Element<Msg> {
         .layout(flex(row))
         .child(cell(
             "strip-red",
-            color::DANGER,
+            (color::DANGER, color::ON_DANGER),
             "width: 50%\nheight: remaining",
             flex(column),
         ))
@@ -78,7 +78,7 @@ pub fn view<Msg: 'static>() -> Element<Msg> {
         .child(empty("strip-gold-gap"))
         .child(cell(
             "strip-gold",
-            color::WARNING,
+            (color::WARNING, color::ON_WARNING),
             "width: 120px\nheight: 60px",
             exact(column, Dimension::Auto, Dimension::Px(GOLD_SIZE.1)),
         ))
@@ -100,7 +100,7 @@ pub fn view<Msg: 'static>() -> Element<Msg> {
         .child(empty("strip-bottom-gap"))
         .child(cell(
             "strip-green",
-            color::SUCCESS,
+            (color::SUCCESS, color::ON_SUCCESS),
             "width: 70px\n\nheight: 50%, but at least 60px.",
             exact(column, Dimension::Px(GREEN_WIDTH), Dimension::Auto),
         ));

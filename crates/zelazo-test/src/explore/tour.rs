@@ -1,22 +1,17 @@
+use std::collections::HashSet;
+
 use zelazo_app::{Key, Modifiers};
-use zelazo_ir::NodeKey;
+use zelazo_behavior::focus_order;
+use zelazo_ir::{Node, NodeKey};
 
-use crate::{explore::rules::top_modal, harness::HarnessCore, tree::TreeDump};
+use crate::{harness::HarnessCore, tree::TreeDump};
 
-/// How many presses a Tab tour of `tree` takes: one more than the shown, enabled Tab stops of the top modal or the
-/// window, none when there are fewer than two (a lone stop keeps the focus by right).
-pub(crate) fn tour_length(tree: &TreeDump) -> usize {
-    let scope = top_modal(tree).map(|modal| modal.idx.as_slice());
-    let stops = tree
-        .nodes
-        .iter()
-        .filter(|node| {
-            node.focusable
-                && node.visible
-                && !node.state.disabled
-                && scope.is_none_or(|scope| node.idx.starts_with(scope))
-        })
-        .count();
+/// How many presses a Tab tour of `tree`, made of `root`, takes: one more than the shown Tab stops of the top modal or
+/// the window, none when there are fewer than two (a lone stop keeps the focus by right).
+pub(crate) fn tour_length(root: &Node, tree: &TreeDump) -> usize {
+    let order: HashSet<NodeKey> = focus_order(root).into_iter().collect();
+    let shown = tree.nodes.iter().filter(|node| node.visible);
+    let stops = shown.filter(|node| order.contains(&node.key)).count();
     if stops < 2 { 0 } else { stops + 1 }
 }
 
@@ -25,6 +20,13 @@ impl HarnessCore {
     /// Shift+Tab, and Escape followed by Tab (WCAG 2.1.2). A code editor that indents with Tab and lets Shift+Tab out
     /// is no trap; the tour ends there.
     pub(crate) fn tab_tour(&mut self, presses: usize) -> Option<NodeKey> {
+        let trap = self.tour(presses);
+        // No hand presses Tab so often within one frame.
+        self.forget_spent();
+        trap
+    }
+
+    fn tour(&mut self, presses: usize) -> Option<NodeKey> {
         for _ in 0..presses {
             let before = self.runtime.ui().focus.clone();
             if !self.keeps_focus_through(&[(Key::Tab, Modifiers::NONE)]) {

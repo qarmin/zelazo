@@ -9,6 +9,7 @@ mod fade;
 mod fingerprint;
 mod inherit;
 mod ink;
+mod last_look;
 mod levels;
 mod list;
 mod memory;
@@ -44,7 +45,7 @@ pub use list::{DisplayList, SceneStats};
 pub use memory::SceneMemory;
 pub use moves::shift_commands;
 pub use op::{
-    Command, MAX_BACKDROP_BLUR, Op, Part, SpanColor, Turning, backdrop_reach, glyph_color, polyline_bounds,
+    Command, MAX_BACKDROP_BLUR, Op, Part, SpanPaint, Turning, backdrop_reach, glyph_color, polyline_bounds,
     shadow_reach,
 };
 pub use radii::Radii;

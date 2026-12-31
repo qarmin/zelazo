@@ -109,7 +109,7 @@ impl HarnessCore {
             _ => (0.0, 0.0),
         };
         let current = self.runtime.ui().scroll.get(&key).copied().unwrap_or_default();
-        let axis = |position: f64, pull: &mut f32, delta: f32, max: f32| -> (f64, f32) {
+        let axis = |position: f64, pull: &mut f32, delta: f32, max: f64| -> (f64, f32) {
             if max <= 0.0 {
                 return (position, delta);
             }
@@ -121,7 +121,7 @@ impl HarnessCore {
                 delta -= taken;
             }
             let target = position + f64::from(delta);
-            let kept = target.clamp(0.0, f64::from(max));
+            let kept = target.clamp(0.0, max);
             *pull += (target - kept) as f32;
             (kept, 0.0)
         };

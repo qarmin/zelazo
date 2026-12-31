@@ -111,6 +111,13 @@ pub enum Generic {
     Press { target: String },
     /// `text` typed into the node with the key `target`.
     Type { target: String, text: String },
+    /// The text of the field with the key `target` replaced by `text`.
+    Replace { target: String, text: String },
+    /// A key pressed, written as in a menu (`Ctrl+A`, `Enter`, `F5`); the focused node gets it.
+    Key {
+        #[serde(deserialize_with = "chord")]
+        chord: zelazo_app::KeyChord,
+    },
     /// A wheel turned over the node with the key `target`, in pixels.
     Scroll {
         target: String,
@@ -121,7 +128,12 @@ pub enum Generic {
     },
 }
 
-const GENERIC_ACTIONS: [&str; 4] = ["caption", "press", "type", "scroll"];
+const GENERIC_ACTIONS: [&str; 6] = ["caption", "press", "type", "replace", "key", "scroll"];
+
+fn chord<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<zelazo_app::KeyChord, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    text.parse().map_err(serde::de::Error::custom)
+}
 
 #[derive(Debug)]
 pub enum Action<A> {

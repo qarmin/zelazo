@@ -4,13 +4,14 @@ use zelazo_app::{Element, Handler, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, EventKind, FlexDirection, ImageSource, LayoutStyle, NodeKey, Overflow, RevealFocus, Role,
     Size, State, Token,
-    tokens::{color, radius},
+    tokens::{color, radius, typography},
 };
 
 use crate::{
     fading_edges::fading_edges,
     icons::{Glyph, glyph},
     style::{boxed, veiled},
+    tooltip::with_tooltip,
 };
 
 type Pick<Msg> = Arc<dyn Fn(usize) -> Msg + Send + Sync>;
@@ -26,6 +27,8 @@ pub struct Tabs<'a> {
     disabled: bool,
     icons: Vec<Option<ImageSource>>,
     fades_into: Option<&'a str>,
+    hints: Vec<Option<String>>,
+    widest_label: Option<f32>,
 }
 
 /// The size of the icon before a tab's label.
@@ -49,6 +52,8 @@ pub fn tabs<'a>(
         disabled: false,
         icons: Vec::new(),
         fades_into: None,
+        hints: Vec::new(),
+        widest_label: None,
     }
 }
 
@@ -76,6 +81,22 @@ impl<'a> Tabs<'a> {
         self
     }
 
+    /// What the hint of each tab says, in the order of the tabs: the path of a file whose tab has only its name; `None`
+    /// or a missing entry leaves a tab without one.
+    #[must_use]
+    pub fn hints(mut self, hints: impl IntoIterator<Item = Option<impl Into<String>>>) -> Self {
+        self.hints = hints.into_iter().map(|hint| hint.map(Into::into)).collect();
+        self
+    }
+
+    /// Labels wider than `width` pixels are cut in their middle, so that one long name does not push the other tabs
+    /// away; a tab with such a label and no hint of its own says it whole in one.
+    #[must_use]
+    pub fn widest_label(mut self, width: f32) -> Self {
+        self.widest_label = Some(width);
+        self
+    }
+
     /// Only the row of tabs, with no panel under it, for tabs that switch something else (the files of an editor);
     /// pressing tab `i` sends `map(i)`.
     pub fn bar<Msg: 'static>(self, map: impl Fn(usize) -> Msg + Send + Sync + 'static) -> Element<Msg> {
@@ -92,7 +113,8 @@ impl<'a> Tabs<'a> {
         self.tab_list(&(Arc::new(map) as Pick<Msg>), Some(&(Arc::new(close) as Pick<Msg>)))
     }
 
-    /// Finishes the widget around `content`; pressing tab `i` sends `map(i)`.
+    /// Finishes the widget around `content`; pressing tab `i` sends `map(i)`. It is as high as its content; with
+    /// `Element::takes_rest` it takes the room its column has left, and so does the panel, whose content may scroll in it.
     pub fn on_select<Msg: 'static>(
         self,
         content: Element<Msg>,
@@ -152,6 +174,11 @@ impl<'a> Tabs<'a> {
                 padding: Edges::all(self.cx.space(Space::Lg)),
                 direction: FlexDirection::Column,
                 gap: self.cx.space(Space::Md),
+                grow: 1.0,
+                min_size: Size {
+                    width: Dimension::Auto,
+                    height: Dimension::Px(0.0),
+                },
                 ..LayoutStyle::default()
             })
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::MD))
@@ -208,7 +235,7 @@ impl<'a> Tabs<'a> {
             })
             .style(style)
             .with_children(self.icon(key.as_str(), index))
-            .child(Element::text(NodeKey::joined(key.as_str(), "-label"), label.to_owned()))
+            .child(self.label(key.as_str(), label))
             .with_children(close.map(|close| Self::close_button(self.cx, key.as_str(), label, index, close)))
             .on_event(
                 Handler::Map(Arc::new({
@@ -218,14 +245,34 @@ impl<'a> Tabs<'a> {
                 EventKind::Press,
             );
         let tab = if selected { tab } else { tab.on_drag_rest(pick(index)) };
-        match close.map(Arc::clone) {
+        let tab = match close.map(Arc::clone) {
             Some(close) => tab.on_middle_press(move |_| close(index)),
+            None => tab,
+        };
+        match self.hint(index, label) {
+            Some(hint) => with_tooltip(self.cx, key.as_str(), tab, hint),
             None => tab,
         }
     }
 }
 
 impl Tabs<'_> {
+    fn label<Msg>(&self, key: &str, label: &str) -> Element<Msg> {
+        let text = Element::text(NodeKey::joined(key, "-label"), label.to_owned());
+        match self.widest_label {
+            Some(widest) => text.ellipsis_middle().max_width(widest),
+            None => text,
+        }
+    }
+
+    fn hint(&self, index: usize, label: &str) -> Option<String> {
+        let own = self.hints.get(index).cloned().flatten();
+        own.or_else(|| {
+            let widest = self.widest_label?;
+            (self.cx.text_width(label, typography::BODY)? > widest).then(|| label.to_owned())
+        })
+    }
+
     fn icon<Msg>(&self, key: &str, index: usize) -> Option<Element<Msg>> {
         let source = self.icons.get(index)?.as_ref()?;
         Some(

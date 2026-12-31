@@ -138,7 +138,7 @@ The wgpu GL backend speaks GLES3, not GLES2: **Vivante GC2000 (i.MX6) gets no fr
 
 | frontend | renderers | API | default |
 | --- | --- | --- | --- |
-| zelazo | CPU (tiny-skia, reference), wgpu, glow (OpenGL ES 3.0, OpenGL 3.3, OpenGL ES 2.0 through EGL) | window plan: macOS Metal; Windows DX12, Vulkan, GL; Linux Vulkan, GL; a software adapter last, then glow, then the CPU renderer; `WGPU_BACKEND` replaces the wgpu list, `ZELAZO_RENDERER=glow` and `ZELAZO_GL_API` pick glow and its level; the startup log shows every attempt with its error | GPU, `ZELAZO_RENDERER=cpu` forces CPU |
+| zelazo | CPU (tiny-skia, reference), wgpu, glow (OpenGL ES 3.0, OpenGL 3.3, OpenGL ES 2.0 through EGL, on Windows through WGL) | window plan: macOS Metal; Windows DX12, Vulkan, GL; Linux Vulkan, GL; a software adapter last, then glow, then the CPU renderer; `WGPU_BACKEND` replaces the wgpu list, `ZELAZO_RENDERER=glow` and `ZELAZO_GL_API` pick glow and its level; the startup log shows every attempt with its error | GPU, `ZELAZO_RENDERER=cpu` forces CPU |
 | egui / eframe 0.37 | wgpu, glow | wgpu: as above; glow: OpenGL 2.1+/GL ES 2/WebGL | wgpu (since 0.34); glow requires disabling default features (#7886) |
 | iced 0.14 | wgpu, tiny-skia | wgpu: as above; tiny-skia: no GPU | wgpu with a CPU option |
 | Slint 1.18 | femtovg (GL), femtovg-wgpu, Skia (opengl, vulkan, metal, d3d), software; backends winit, linuxkms, qt, android-activity | GL ES 2 (femtovg), Vulkan/Metal/D3D/GL (Skia), no GPU (software) | winit + femtovg; embedded without windows via linuxkms |

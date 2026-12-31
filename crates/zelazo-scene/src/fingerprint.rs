@@ -123,6 +123,18 @@ impl Fingerprint {
         if let Some(step) = typography.advances.step() {
             self.tag(2).float(step);
         }
+        for part in &typography.parts {
+            self.tag(3).number(part.start).number(part.end);
+            match &part.family {
+                FontFamily::Sans => self.tag(0),
+                FontFamily::Mono => self.tag(1),
+                FontFamily::Named(name) => self.tag(2).text(name),
+            };
+            self.float(part.size)
+                .float(f32::from(part.weight))
+                .float(part.line_height)
+                .tag(u8::from(part.italic));
+        }
         self
     }
 }
@@ -174,6 +186,7 @@ mod tests {
             letter_spacing: 0.0,
             italic: false,
             advances: TextAdvances::Fractional,
+            parts: Vec::new(),
         };
         let hash = |typography: &Typography| Fingerprint::new().typography(typography).finish();
         let changed = [

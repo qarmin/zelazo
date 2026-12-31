@@ -8,7 +8,7 @@ use skrifa::{
 };
 use zelazo_theme::{TextHinting, TextPosition};
 
-use crate::shaped::FontFace;
+use crate::{colored::has_pictures, shaped::FontFace};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PathCommand {
@@ -29,7 +29,7 @@ pub struct GlyphPath {
 pub enum OutlineError {
     #[error("font file {face} index {index} cannot be read: {reason}")]
     BadFont { face: u64, index: u32, reason: String },
-    #[error("font file {face} has no glyph {glyph}")]
+    #[error("font file {face} has no outline of glyph {glyph}")]
     NoGlyph { face: u64, glyph: u32 },
     #[error("drawing glyph {glyph} of font file {face} failed: {reason}")]
     Draw { face: u64, glyph: u32, reason: String },
@@ -94,8 +94,12 @@ pub fn glyph_path(face: &FontFace, glyph: u32, size: f32, hinting: TextHinting) 
         index: face.index,
         reason: error.to_string(),
     })?;
-    let outline = font
-        .outline_glyphs()
+    let outlines = font.outline_glyphs();
+    if outlines.format().is_none() && has_pictures(&font) {
+        // What a font of pictures only has no picture of is blank, such as its space.
+        return Ok(GlyphPath::default());
+    }
+    let outline = outlines
         .get(GlyphId::new(glyph))
         .ok_or(OutlineError::NoGlyph { face: face.id, glyph })?;
     let draw_error = |error: skrifa::outline::DrawError| OutlineError::Draw {

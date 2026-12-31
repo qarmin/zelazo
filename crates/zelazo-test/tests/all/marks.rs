@@ -21,6 +21,7 @@ struct Window {
     step: usize,
     equal: bool,
     disabled: bool,
+    unavailable: Option<usize>,
 }
 
 const PATH: [&str; 3] = ["Home", "Projects", "A folder with a rather long name"];
@@ -41,7 +42,9 @@ impl App for Window {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Msg> {
-        let mut views = segmented(cx, "view", "View", ["List", "Columns", "Grid"], self.view).disabled(self.disabled);
+        let mut views = segmented(cx, "view", "View", ["List", "Columns", "Grid"], self.view)
+            .disabled(self.disabled)
+            .unavailable(self.unavailable);
         if self.equal {
             views = views.equal();
         }
@@ -112,6 +115,22 @@ fn a_disabled_choice_takes_no_click_and_no_focus() {
     h.key(Key::Tab).unwrap();
     assert_eq!(h.runtime().ui().focus.as_ref().map(NodeKey::as_str), Some("path-0"));
     assert_eq!(h.app().view, 0);
+}
+
+#[test]
+fn an_unavailable_segment_is_passed_by_the_keys_and_takes_no_click() {
+    let mut h = Harness::new(Window {
+        unavailable: Some(1),
+        ..Window::default()
+    })
+    .size(400, 300);
+    h.click("view-1").unwrap_err();
+    h.focus("view-0").unwrap();
+    h.press_key(Key::Right, Modifiers::NONE).unwrap();
+    assert_eq!(h.app().view, 2);
+    h.click("view-0").unwrap();
+    assert_eq!(h.app().view, 0);
+    h.assert_clean();
 }
 
 #[test]

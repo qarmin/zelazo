@@ -93,6 +93,10 @@ impl Baskets {
                     padding: Edges::all(cx.space(Space::Sm)),
                     size: Size {
                         width: Dimension::Px(WIDTH),
+                        height: Dimension::Auto,
+                    },
+                    min_size: Size {
+                        width: Dimension::Auto,
                         height: Dimension::Px(HEIGHT),
                     },
                     ..LayoutStyle::default()

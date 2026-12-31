@@ -69,7 +69,8 @@ impl App for Browser {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<TreeInput> {
-        let tree = tree_view(cx, "files", "Files", &self.rows, 200.0)
+        let tree = tree_view(cx, "files", "Files", &self.rows)
+            .height(200.0)
             .selected(self.state.selected_row(&self.rows))
             .reveal_selected(self.state.reveal)
             .build(|input| input);
@@ -251,4 +252,14 @@ fn letters_go_to_the_row_whose_label_starts_with_them() {
         Some("folder-0713"),
         "a chord is no letter"
     );
+}
+
+#[test]
+fn a_name_longer_than_its_row_ends_in_an_ellipsis() {
+    let mut h = Harness::new(Browser::new()).size(70, 240);
+    let row = h.rect("files-row-0").unwrap();
+    let label = h.rect("files-row-0-label").unwrap();
+    assert!(label.right() <= row.right(), "{label:?} in {row:?}");
+    let lints = h.design_lints(&zelazo_test::DesignRules::desktop()).unwrap();
+    assert_eq!(lints, [], "a letter cut in two says nothing of the rest");
 }

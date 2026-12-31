@@ -4,7 +4,9 @@ use web_time::Instant;
 use winit::window::Window;
 use zelazo_gpu::{
     Attempt, GpuError, PixelRect,
-    gl::{DmaBufImporter, GlDevice, GlFramePresenter, GlLevel, GlSceneRenderer, GlTarget, GlTimer, GlWindow},
+    gl::{
+        DmaBufImporter, GlDevice, GlFramePresenter, GlLevel, GlSceneRenderer, GlTarget, GlTimer, GlWindow, PLATFORM_API,
+    },
     merged_regions,
 };
 use zelazo_scene::NoAssets;
@@ -54,7 +56,7 @@ impl GlowPainter {
         for level in levels {
             let made = Self::at(window, text, level, scenes);
             attempts.push(Attempt {
-                backend: format!("{} through EGL", level.name()),
+                backend: format!("{} through {PLATFORM_API}", level.name()),
                 outcome: match &made {
                     Ok(painter) => Ok(format!("{} ({})", painter.context.describe(), painter.opening)),
                     Err(error) => Err(error.to_string()),
@@ -111,7 +113,7 @@ impl GlowPainter {
     /// The level drawn at, with the version, renderer and vendor of the context.
     pub fn describe(&self) -> String {
         format!(
-            "{} renderer on {}",
+            "{} renderer on {}, through {PLATFORM_API}",
             self.context.level().name(),
             self.context.describe()
         )

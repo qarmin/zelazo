@@ -75,7 +75,7 @@ impl Remembered {
             } else {
                 &default
             };
-            let taffy = taffy_style(index, style, viewport);
+            let taffy = taffy_style(index, entry, style, viewport);
             ids.push(self.tree.add(taffy, entry.node.kind.is_leaf_only(), index));
             styles.push(self.style_pool.share_clone(style));
         }

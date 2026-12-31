@@ -1,7 +1,7 @@
 //! The buttons of a mouse beside the main one, and the keys that ask for a context menu as the right one does.
 
 use zelazo_app::{AnyMsg, EventData, Modifiers, PointerButton, PointerPress};
-use zelazo_ir::{EventKind, NodeKey};
+use zelazo_ir::{EventKind, NodeKey, Role};
 use zelazo_layout::{Layout, Point, Rect};
 
 use crate::{
@@ -174,10 +174,10 @@ impl HarnessCore {
             return Ok(KeyOutcome::Ignored);
         };
         self.ensure_frame()?;
-        let selected = self.selected_within(&focus);
+        let (selected, on_title) = (self.selected_within(&focus), self.is_on_title());
         let Some(point) = self
             .hit_layout()
-            .and_then(|layout| menu_point(layout, &focus, &selected))
+            .and_then(|layout| menu_point(layout, &focus, &selected, on_title))
         else {
             return Ok(KeyOutcome::Ignored);
         };
@@ -195,7 +195,8 @@ impl HarnessCore {
         let mut selected = Vec::new();
         if let Some(node) = self.runtime.node().find(key) {
             node.visit_indexed(|inner, _| {
-                if inner.state.selected {
+                // The title a table is sorted by is no row of it.
+                if inner.state.selected && inner.role != Role::ColumnHeader {
                     selected.push(inner.key.clone());
                 }
             });
@@ -204,7 +205,9 @@ impl HarnessCore {
     }
 }
 
-fn menu_point(layout: &Layout, focus: &NodeKey, selected: &[NodeKey]) -> Option<Point> {
+/// Where the menu key asks for a menu: at the caret, on the selected row, in the middle of a large node or of a title, whose
+/// bottom edge is the first row's, and else under the control.
+fn menu_point(layout: &Layout, focus: &NodeKey, selected: &[NodeKey], on_title: bool) -> Option<Point> {
     let shown = |key: &NodeKey| -> Option<Rect> {
         let placed = layout.get(key).filter(|placed| placed.visible)?;
         placed
@@ -224,7 +227,7 @@ fn menu_point(layout: &Layout, focus: &NodeKey, selected: &[NodeKey]) -> Option<
         });
     }
     let control = shown(focus)?;
-    Some(if control.height > TALLEST_CONTROL {
+    Some(if on_title || control.height > TALLEST_CONTROL {
         Point {
             x: control.x + control.width / 2.0,
             y: control.y + control.height / 2.0,

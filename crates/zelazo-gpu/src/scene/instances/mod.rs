@@ -1,12 +1,13 @@
 use bytemuck::{Pod, Zeroable};
 use zelazo_ir::{MediaFit, Sampling};
 use zelazo_layout::Rect;
+use zelazo_raster_cpu::text_bars;
 use zelazo_scene::{Command, Op, glyph_color};
-use zelazo_text::{FontFace, SharedText, decoration_bars};
+use zelazo_text::{FontFace, SharedText};
 use zelazo_theme::Color;
 
 use crate::scene::{
-    atlas::{Glyph, GlyphKey},
+    atlas::{Glyph, GlyphKey, ink_of},
     backdrop::{Job, backdrop_quad},
     big_glyphs::BigGlyph,
     pixels::MediaKind,
@@ -21,7 +22,9 @@ pub(crate) const KIND_GLYPH: f32 = 3.0;
 pub(crate) const KIND_MEDIA: f32 = 4.0;
 pub(crate) const KIND_SEGMENT: f32 = 5.0;
 pub(crate) const KIND_TRIANGLE: f32 = 6.0;
-pub(crate) const KIND_GRADIENT: f32 = 7.0;
+/// A glyph in color: four planes of the atlas (`Slot::colored`), the width and height of one in the params.
+pub(crate) const KIND_PICTURE: f32 = 7.0;
+pub(crate) const KIND_GRADIENT: f32 = 8.0;
 
 /// A clip that cuts nothing, for commands without one.
 const UNCLIPPED: [f32; 4] = [-1.0e7, -1.0e7, 1.0e7, 1.0e7];
@@ -326,18 +329,18 @@ pub(crate) fn build_one(
                 let clip = clip_array(Some(bounds));
                 let clip_radii = clip_corners(bounds, command);
                 let plain = premultiplied(*color);
-                let bars = decoration_bars(&shaped, (rect.x, rect.y), *decoration);
+                let bars = text_bars(&shaped, (rect.x, rect.y), *decoration, (*color, spans));
                 let decorate = |out: &mut Vec<Instance>, under: bool| {
-                    for bar in bars.iter().filter(|bar| bar.line.under_glyphs() == under) {
-                        let at = Rect::new(bar.x, bar.y, bar.width, bar.height);
+                    for bar in bars.iter().filter(|bar| bar.under == under) {
+                        let at = bar.rect;
                         if at.intersect(visible).is_some() {
                             out.push(Instance {
                                 bounds: rect_array(at),
                                 shape: rect_array(at),
                                 clip,
-                                color: plain,
+                                color: premultiplied(bar.color),
                                 params: [0.0, 0.0, KIND_FILL, 0.0],
-                                radii: [0.0; 4],
+                                radii: bar.radii.array(),
                                 clip_radii,
                             });
                         }
@@ -345,12 +348,17 @@ pub(crate) fn build_one(
                 };
                 decorate(out, true);
                 let mut big = Vec::new();
-                for run in glyphs::visible_runs(text, &shaped, rect.y, visible) {
-                    for glyph in &run.glyphs {
-                        let (key, x, y) = glyph_at(run, glyph, (rect.x, rect.y), *raster);
-                        let found = match resources.glyph(key, &run.face, run.font_size)? {
+                for (run, glyphs) in glyphs::visible_glyphs(text, &shaped, (rect.x, rect.y), visible) {
+                    for glyph in glyphs {
+                        let (mut key, x, y) = glyph_at(run, glyph, (rect.x, rect.y), *raster);
+                        let mut found = resources.glyph(key, &run.face, run.font_size)?;
+                        if found == Glyph::Inked {
+                            key.ink = ink_of(glyph_color(*color, spans, glyph.text));
+                            found = resources.glyph(key, &run.face, run.font_size)?;
+                        }
+                        let found = match found {
                             Glyph::InAtlas(found) => found,
-                            Glyph::Blank => continue,
+                            Glyph::Blank | Glyph::Inked => continue,
                             Glyph::Big => {
                                 let (face, size) = (run.face.clone(), run.font_size);
                                 let color = glyph_color(*color, spans, glyph.text);
@@ -383,8 +391,12 @@ pub(crate) fn build_one(
                             bounds: rect_array(bounds),
                             shape: [found.x as f32, found.y as f32, 0.0, 0.0],
                             clip,
-                            color,
-                            params: [0.0, 0.0, KIND_GLYPH, 0.0],
+                            color: if found.colored { [color[3]; 4] } else { color },
+                            params: if found.colored {
+                                [found.width as f32, found.height as f32, KIND_PICTURE, 0.0]
+                            } else {
+                                [0.0, 0.0, KIND_GLYPH, 0.0]
+                            },
                             radii: [0.0; 4],
                             clip_radii,
                         });

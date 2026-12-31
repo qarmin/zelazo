@@ -98,7 +98,8 @@ impl App for Page {
                     &[Series::new("cpu", "color.accent", wave)],
                     480.0,
                     260.0,
-                ),
+                )
+                .build(),
                 bar_chart(
                     cx,
                     "bars",

@@ -45,7 +45,7 @@ pub(crate) struct Rendered {
 const VIEWPORT_ROUNDS: usize = 3;
 
 /// The laid out size of every node that scrolls and of every node the view measures, and how large the content of
-/// every scrolling node is: what `ViewCx::viewport`, `ViewCx::size` and `ViewCx::content` hand to the view. Only the
+/// every scrolling node is: what `ViewCx::viewport`, `ViewCx::size`, `ViewCx::wrap_width` and `ViewCx::content` hand to the view. Only the
 /// kinds some view has read: a view that reads one first is laid out again within the frame (`VIEWPORT_ROUNDS`).
 fn viewports(layout: &Layout, measured: &[NodeKey], reads: LaidReads) -> LaidSizes {
     // Collected and sorted at once: a map built from sorted pairs is filled in one pass instead of searched per key.
@@ -65,8 +65,8 @@ fn viewports(layout: &Layout, measured: &[NodeKey], reads: LaidReads) -> LaidSiz
     let contents = if reads.contents {
         let contents = layout.scrolling().map(|placed| {
             let content = Size {
-                width: placed.rect.width + placed.max_scroll.width,
-                height: placed.rect.height + placed.max_scroll.height,
+                width: placed.rect.width + placed.max_scroll.width as f32,
+                height: placed.rect.height + placed.max_scroll.height as f32,
             };
             (placed.key.clone(), content)
         });
@@ -74,7 +74,18 @@ fn viewports(layout: &Layout, measured: &[NodeKey], reads: LaidReads) -> LaidSiz
     } else {
         BTreeMap::new()
     };
-    LaidSizes { boxes, contents }
+    let wrap_widths = if reads.wrap_widths {
+        let measured = measured.iter().filter_map(|key| layout.get(key));
+        let widths = (layout.scrolling().chain(measured)).map(|placed| (placed.key.clone(), placed.exact_width));
+        widths.collect()
+    } else {
+        BTreeMap::new()
+    };
+    LaidSizes {
+        boxes,
+        contents,
+        wrap_widths,
+    }
 }
 
 impl HarnessCore {
@@ -111,6 +122,7 @@ impl HarnessCore {
         self.sync_pictures();
         static REMEMBER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         self.runtime.sync_view();
+        self.updates_pending.then(self.runtime.take_update_costs());
         let views_before = self.runtime.view_us();
         let mut stages = Stages {
             view_us: views_before - self.views_reported_us,
@@ -159,8 +171,11 @@ impl HarnessCore {
                 (replaced, _) => *replaced = None,
             }
             if checked {
-                let fresh = layout_window_scrolled(root, viewport, &measure, &scroll);
-                if let Some(stale) = stale_layout(&fresh, &layout) {
+                let stale = clock.skip(|| {
+                    let fresh = layout_window_scrolled(root, viewport, &measure, &scroll);
+                    stale_layout(&fresh, &layout)
+                });
+                if let Some(stale) = stale {
                     layout.diagnostics.push(stale);
                 }
             }
@@ -260,7 +275,8 @@ impl HarnessCore {
         self.views_reported_us = self.runtime.view_us();
         let views_in_rounds = self.views_reported_us - views_before;
         stages.view_us += views_in_rounds;
-        stages.layout_us = clock.lap().saturating_sub(views_in_rounds);
+        let updates_in_rounds = self.runtime.update_costs().total_us;
+        stages.layout_us = clock.lap().saturating_sub(views_in_rounds + updates_in_rounds);
         let root = self.runtime.node();
         let interaction = self.runtime.ui().interaction();
         let marks = self.memory.unpainted.marks(sources.len());
@@ -295,13 +311,13 @@ impl HarnessCore {
                 || self.memory.listening_for_view != nodes_of(&sources, listens_for_view)
                 || self.memory.anchored != nodes_of(&sources, is_anchored)
         };
-        if checked && stale() {
+        if checked && clock.skip(stale) {
             let message = "the carets, the nodes told of coming into view or the anchored ones kept from the last frame are not those of \
                            the tree";
             validation.push(Diagnostic::new(Code::StaleMemory, message).hint("report the view that triggers it"));
         }
         drop(sources);
-        let fresh = checked.then(|| build_scene_inked(root, &layout, &theme, &interaction, &ink));
+        let fresh = checked.then(|| clock.skip(|| build_scene_inked(root, &layout, &theme, &interaction, &ink)));
         // After the last round the sizes are kept only when that builds no view, or a view whose size depends on
         // what it builds would never settle.
         if !self.runtime.viewports_ask_for_a_view(&viewports) {
@@ -324,8 +340,9 @@ impl HarnessCore {
             self.runtime.ui_mut().settle_scroll(&key, offset);
         }
         if let Some(fresh) = fresh {
-            let same =
-                fresh.list == scene.list && fresh.diagnostics == scene.diagnostics && fresh.motions == scene.motions;
+            let same = clock.skip(|| {
+                fresh.list == scene.list && fresh.diagnostics == scene.diagnostics && fresh.motions == scene.motions
+            });
             if !same {
                 let message = format!(
                     "the scene kept from the last frame differs from a scene built from scratch{}",
@@ -354,15 +371,17 @@ impl HarnessCore {
             let (assets, scale) = (&self.assets, self.scale);
             let rename = |source: &str| assets.scaled_source(source, scale);
             let reference = checked.then(|| {
-                let mut reference = scene.list.scaled(scale);
-                reference.rename_images(rename);
-                reference
+                clock.skip(|| {
+                    let mut reference = scene.list.scaled(scale);
+                    reference.rename_images(rename);
+                    reference
+                })
             });
             let commands = std::mem::take(&mut scene.list.commands);
             let (scaled, used) = self.memory.scaled.scale(commands, scale, rename, spare);
             scene.list.commands = scaled;
             self.memory.scene.recycle_commands(used);
-            if reference.is_some_and(|reference| reference != scene.list) {
+            if clock.skip(|| reference.is_some_and(|reference| reference != scene.list)) {
                 let message = "the list kept at the display's scale differs from the list scaled from scratch";
                 scene
                     .diagnostics
@@ -374,7 +393,9 @@ impl HarnessCore {
         let placed = (&layout, self.scale);
         let ui = self.runtime.ui();
         let unseen = |key: &NodeKey| ui.unseen_scroll(key);
-        self.animation.1 = (self.animation.0).apply_in(&mut scene.list, &scene.motions, now, placed, &unseen);
+        let dropped = self.memory.dropped_list.take();
+        let drawn = (self.rendered.as_ref().map(|rendered| &*rendered.list)).or(dropped.as_deref());
+        self.animation.1 = (self.animation.0).apply_in(&mut scene.list, &scene.motions, now, placed, &unseen, drawn);
         let background = theme.color.get("background").copied().unwrap_or(Color::rgb(0, 0, 0));
         let previous = self.rendered.take();
         self.memory.spare_list = previous.as_ref().map(|previous| Arc::clone(&previous.list));
@@ -393,8 +414,14 @@ impl HarnessCore {
         let fonts = self.layout_epoch();
         let shown = previous.as_ref().map(|previous| &*previous.list);
         let missing = self.glyphs.missing_glyphs(&scene.list, shown, &self.text, fonts);
+        let mut fonts_clock = StageClock::start();
         if !missing.is_empty() && self.load_system_fonts_for_missing() {
-            return self.render_frame();
+            stages.fonts_us = fonts_clock.lap();
+            stages.scene_us = clock.lap().saturating_sub(stages.fonts_us);
+            self.render_frame()?;
+            self.stages.add(stages);
+            self.slow.spend(stages, zelazo_app::UpdateCosts::default(), &[]);
+            return Ok(());
         }
         diagnostics.extend(missing);
         // Nothing is painted then, and a GPU that draws the list instead cannot report what it lacks.
@@ -445,9 +472,13 @@ impl HarnessCore {
             }
         };
         stages.raster_us = clock.lap();
+        self.updates_pending.then(self.runtime.take_update_costs());
+        let updates = std::mem::take(&mut self.updates_pending);
+        stages.update_us = updates.total_us;
         self.stages = stages;
         let mut stats = frame_stats(&layout, &damage, &draw_stats, (self.width, self.height));
         stats.views = self.runtime.take_view_builds();
+        self.slow.spend(stages, updates, &stats.views);
         stats.kept = Kept {
             changed_nodes: match &self.memory.unpainted {
                 TreeChanges::None => 0,

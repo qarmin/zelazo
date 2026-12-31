@@ -9,12 +9,16 @@ pub const PROTOCOL_FORMAT: u32 = 1;
 mod explore;
 mod frames;
 mod input;
+mod lints;
 mod screenshot;
+mod slow_frames;
 
 pub use explore::{ExploreParams, ExploreResult};
 pub use frames::{FramesParams, FramesResult};
 pub use input::{ButtonDto, InputDto, KeyDto, ModifiersDto, ValueDto};
+pub use lints::{LintDto, LintsParams, LintsResult};
 pub use screenshot::{ReferenceDiffDto, ScreenshotParams, ScreenshotResult, ScreenshotSource};
+pub use slow_frames::{SlowFramesParams, SlowFramesResult};
 
 /// Names a node: `{"key": "save"}`, `{"idx": [0, 1]}`, `{"point": {"x": 10, "y": 20}}`,
 /// `{"at": {"key": "chart", "x": 10, "y": 20}}` (a point of a node, from its top left corner) or
@@ -177,7 +181,7 @@ pub struct PosesParams {
 pub struct PosesResult {
     /// How many node and pose pairs were looked at.
     pub visited: usize,
-    /// One line per fault: `<key> <pose>: {"kind": ...}`; empty is the pass condition.
+    /// One sentence per fault: `<key> <pose>: ...`; empty is the pass condition.
     pub problems: Vec<String>,
     /// What each pose changed, in sentences, and its faults; empty with `brief`.
     pub looks: Vec<PoseLook>,
@@ -407,6 +411,8 @@ zelazo_ir::named_enum! {
         Diff => "diff",
         Sample => "sample",
         Poses => "poses",
+        Lints => "lints",
+        SlowFrames => "slow_frames",
         Explore => "explore",
         Frames => "frames",
         Tray => "tray",

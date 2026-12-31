@@ -204,7 +204,8 @@ impl ButtonOrder {
 }
 
 /// The row of buttons at the foot of a dialog: `buttons` in the order of [`ButtonOrder::of_this_system`] (`order`
-/// overrides it), at the right edge, each keyed `{key}-ok`, `{key}-cancel` and so on and sending its message.
+/// overrides it), at the right edge, each keyed `{key}-ok`, `{key}-cancel` and so on and sending its message. Enter in a
+/// one-line field of the dialog presses the first that accepts (`Element::takes_enter`), never `Discard`.
 pub fn dialog_buttons<Msg: Clone>(
     cx: &ViewCx,
     key: &str,
@@ -225,6 +226,10 @@ pub fn dialog_buttons_labeled<Msg: Clone>(
     let order = order.unwrap_or_else(ButtonOrder::of_this_system);
     let mut buttons: Vec<_> = buttons.into_iter().collect();
     let first = order == ButtonOrder::AffirmativeFirst;
+    let default = buttons
+        .iter()
+        .map(|&(which, _)| which)
+        .find(|which| which.affirmative());
     buttons.sort_by_key(|(which, _)| which.affirmative() != first);
     Element::container(NodeKey::joined(key, "-buttons"))
         .layout(LayoutStyle {
@@ -234,13 +239,20 @@ pub fn dialog_buttons_labeled<Msg: Clone>(
             ..LayoutStyle::default()
         })
         .with_children(buttons.into_iter().map(|(which, msg)| {
-            button(
+            let button = button(
                 cx,
                 NodeKey::joined(key, &format!("-{}", which.id())).as_str(),
                 label(which),
             )
             .kind(which.kind())
-            .on_press(msg)
+            .on_press(msg);
+            if which == DialogButton::Discard {
+                button.destructive()
+            } else if Some(which) == default {
+                button.takes_enter()
+            } else {
+                button
+            }
         }))
 }
 
@@ -250,6 +262,14 @@ mod tests {
 
     use super::*;
     use crate::text::muted;
+
+    #[test]
+    fn only_the_button_that_throws_work_away_is_marked_destructive() {
+        let buttons = [(DialogButton::Discard, 0u8), (DialogButton::Cancel, 1)];
+        let row = dialog_buttons(&ViewCx::default(), "d", Some(ButtonOrder::AffirmativeLast), buttons).build();
+        let marked: Vec<bool> = row.node.children.iter().map(|button| button.destructive).collect();
+        assert_eq!(marked, [true, false]);
+    }
 
     #[test]
     fn buttons_sort_by_the_order_of_the_system_and_keep_their_own_order_otherwise() {

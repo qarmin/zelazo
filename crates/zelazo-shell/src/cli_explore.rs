@@ -7,7 +7,7 @@ use std::{
 };
 
 use zelazo_app::App;
-use zelazo_test::{DesignFor, Explore, Harness, Selector};
+use zelazo_test::{DesignFor, Explore, ExploreProgress, Harness, Selector};
 
 use super::{CliError, parsed, value};
 
@@ -19,10 +19,12 @@ zelazo_ir::named_enum! {
         Report => "--explore-report",
         Deny => "--explore-deny",
         Only => "--explore-only",
+        Blind => "--explore-blind",
         StepMs => "--explore-step-ms",
         MaxSeconds => "--explore-max-seconds",
         KeepGoing => "--explore-keep-going",
         Design => "--explore-design",
+        Fit => "--explore-fit",
         Shrink => "--explore-shrink",
         Live => "--live",
         AllowUnmarked => "--allow-unmarked",
@@ -30,8 +32,8 @@ zelazo_ir::named_enum! {
 }
 
 /// What `--explore SEED [--explore-steps N] [--explore-report DIR] [--explore-deny KEY]... [--explore-only KEY]...
-/// [--explore-step-ms N] [--explore-max-seconds N] [--explore-keep-going]
-/// [--explore-design desktop|phone] [--live [--allow-unmarked]]` asks for.
+/// [--explore-blind PERCENT] [--explore-step-ms N] [--explore-max-seconds N] [--explore-keep-going]
+/// [--explore-design desktop|phone] [--explore-fit] [--live [--allow-unmarked]]` asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExploreRequest {
     /// Set by `--explore`; the other options without it are a usage error.
@@ -40,11 +42,15 @@ pub struct ExploreRequest {
     pub report: Option<PathBuf>,
     pub deny: Vec<String>,
     pub only: Vec<String>,
+    /// How many steps in a hundred act at a random point of the window (`Explore::blind_percent`).
+    pub blind_percent: Option<u32>,
     pub step_ms: u64,
     pub max_seconds: Option<u64>,
     pub keep_going: bool,
     /// Warn of what is hard to read or to press on the screens the run comes to (`Explore::design`).
     pub design: Option<DesignFor>,
+    /// Also with larger text, in a smaller window and with longer texts (`Explore::fit`).
+    pub fit: bool,
     /// Shrink the first error to the steps it needs (`zelazo_test::shrink`); only where the application can start
     /// again (`explore_shrinking`).
     pub shrink: bool,
@@ -71,10 +77,12 @@ impl ExploreRequest {
             ExploreFlag::Report => self.report = Some(PathBuf::from(value(arg, rest)?)),
             ExploreFlag::Deny => self.deny.push(value(arg, rest)?),
             ExploreFlag::Only => self.only.push(value(arg, rest)?),
+            ExploreFlag::Blind => self.blind_percent = Some(parsed(arg, rest)?),
             ExploreFlag::StepMs => self.step_ms = parsed(arg, rest)?,
             ExploreFlag::MaxSeconds => self.max_seconds = Some(parsed(arg, rest)?),
             ExploreFlag::KeepGoing => self.keep_going = true,
             ExploreFlag::Design => self.design = Some(parsed(arg, rest)?),
+            ExploreFlag::Fit => self.fit = true,
             ExploreFlag::Shrink => self.shrink = true,
             ExploreFlag::Live => self.live = true,
             ExploreFlag::AllowUnmarked => self.allow_unmarked = true,
@@ -92,20 +100,34 @@ impl ExploreRequest {
         plan.steps = self.steps.unwrap_or(plan.steps);
         plan.deny = self.deny.iter().map(|key| Selector::key(key)).collect();
         plan.only = self.only.iter().map(|key| Selector::key(key)).collect();
+        plan.blind_percent = self
+            .blind_percent
+            .map_or(plan.blind_percent, |percent| percent.min(100));
         plan.step_ms = self.step_ms;
         plan.max_seconds = self.max_seconds;
         plan.keep_going = self.keep_going;
         plan.design = self.design.map(Into::into);
+        plan.fit = self.fit;
         plan.live = self.live;
         plan.allow_unmarked = self.allow_unmarked;
+        plan.progress = Some(tell_progress);
         plan
     }
+}
+
+#[expect(clippy::print_stderr, reason = "a command line tool that works for minutes says so")]
+fn tell_progress(at: ExploreProgress) {
+    let seconds = at.elapsed.as_secs();
+    eprintln!(
+        "exploring: step {} of {}, {} screens, {seconds} s",
+        at.step, at.steps, at.screens
+    );
 }
 
 /// Explores `harness` as `request` asks and writes the report when asked; the summary is the output, and an error
 /// found makes it a failure, so a script sees it in the exit code. An application on live data needs `--live`.
 pub fn explore<A: App>(harness: Harness<A>, request: &ExploreRequest, data: Data) -> Result<String, CliError> {
-    run(harness, None, request, data)
+    run(with_fonts(harness), None, request, data)
 }
 
 /// `explore` for an application `build` can start again, which `--explore-shrink` needs: the first error is shrunk to
@@ -115,7 +137,13 @@ pub fn explore_shrinking<A: App>(
     request: &ExploreRequest,
     data: Data,
 ) -> Result<String, CliError> {
+    let build = || with_fonts(build());
     run(build(), Some(&build), request, data)
+}
+
+fn with_fonts<A: App>(mut harness: Harness<A>) -> Harness<A> {
+    crate::preferences::apply_environment(&mut harness);
+    harness
 }
 
 fn run<A: App>(
@@ -152,6 +180,16 @@ fn run<A: App>(
         report.shrunk = Some(zelazo_test::shrink(again, &plan, &report.actions(), &error)?);
     }
     let mut summary = report.summary();
+    let slow = harness.take_slow_frames();
+    if let Some(slowest) = slow.slowest.first() {
+        let _ = write!(
+            summary,
+            "\n{} of {} frames took longer than {:.1} ms without painting; the slowest: {slowest}",
+            slow.over_budget,
+            slow.frames,
+            slow.budget_us as f64 / 1000.0
+        );
+    }
     if let Some(dir) = &request.report {
         report.write(Path::new(dir))?;
         let _ = write!(summary, "\nreport written to {}", dir.display());

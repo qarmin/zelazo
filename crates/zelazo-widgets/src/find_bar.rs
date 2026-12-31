@@ -5,7 +5,7 @@ use zelazo_ir::{
     Align, CheckState, Dimension, Edges, FlexDirection, Justify, LayoutStyle, Node, NodeKey, Role,
     tokens::{color, radius},
 };
-use zelazo_text_core::Editor;
+use zelazo_text_core::{Editor, MOST_FOUND};
 
 use crate::{
     button::button,
@@ -262,11 +262,15 @@ impl<Msg: Clone + Send + Sync + 'static> Bar<'_, Msg> {
 
     /// `3 of 17`, or only how many while none of them is selected.
     fn standing(&self, current: Option<usize>) -> String {
+        let count = match self.count {
+            MOST_FOUND => format!("{MOST_FOUND}+"),
+            count => count.to_string(),
+        };
         match (current, self.count) {
             _ if self.find.query.text.is_empty() => String::new(),
             (_, 0) => self.labels.no_matches.clone(),
-            (Some(current), count) => format!("{} {} {count}", current + 1, self.labels.of),
-            (None, count) => count.to_string(),
+            (Some(current), _) => format!("{} {} {count}", current + 1, self.labels.of),
+            (None, _) => count,
         }
     }
 

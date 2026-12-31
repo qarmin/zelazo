@@ -95,5 +95,6 @@ fn run_parsed(args: impl IntoIterator<Item = String>) -> Result<String, CliError
         Mode::Explore(request) => cli::explore_shrinking(harness, &request, cli::Data::Mock),
         Mode::Film(request) => cli::film_plain(harness, &request),
         Mode::Ask(request) => cli::ask(&request),
+        Mode::SessionSummary(path) => cli::session_summary(&path),
     }
 }

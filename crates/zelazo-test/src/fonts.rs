@@ -16,7 +16,7 @@ impl HarnessCore {
         self.renderer = CpuRenderer::new(text.clone());
         self.text = text;
         self.fonts_revision += 1;
-        self.rendered = None;
+        self.drop_frame();
         self.dirty.add(Reason::Settings);
     }
 
@@ -28,7 +28,7 @@ impl HarnessCore {
         }
         let names = self.text.with(|engine| engine.add_font(data))?;
         self.fonts_revision += 1;
-        self.rendered = None;
+        self.drop_frame();
         self.dirty.add(Reason::Settings);
         Ok(names)
     }
@@ -63,7 +63,7 @@ impl HarnessCore {
         }
         self.loaded_system_fonts = true;
         self.fonts_revision += 1;
-        self.rendered = None;
+        self.drop_frame();
         self.dirty.add(Reason::Settings);
         true
     }

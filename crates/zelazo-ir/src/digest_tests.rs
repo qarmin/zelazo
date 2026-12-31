@@ -40,6 +40,8 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.state.extent = Some(Box::new(Extent::Items { count: 3, many: true }))),
         with(&|node| node.state.extent = Some(Box::new(Extent::Item(3)))),
         with(&|node| node.state.extent = Some(Box::new(Extent::Level(3)))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Branch { at: 3, level: 0 }))),
+        with(&|node| node.state.extent = Some(Box::new(Extent::Branch { at: 0, level: 3 }))),
         with(&|node| node.listens = [EventKind::Press].into_iter().collect()),
         with(&|node| node.layer = Layer::Popup),
         with(&|node| node.cursor = Some(Cursor::Arrow)),
@@ -47,18 +49,25 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| {
             node.ties = Some(Box::new(crate::Ties {
                 forward_focus: Some("n".into()),
-                owner: None,
+                ..crate::Ties::default()
             }));
         }),
         with(&|node| {
             node.ties = Some(Box::new(crate::Ties {
-                forward_focus: None,
                 owner: Some("n".into()),
+                ..crate::Ties::default()
+            }));
+        }),
+        with(&|node| {
+            node.ties = Some(Box::new(crate::Ties {
+                scrolls_with: Some("n".into()),
+                ..crate::Ties::default()
             }));
         }),
         with(&|node| node.focusing = crate::Focusing::ByPress),
         with(&|node| node.focusing = crate::Focusing::Kept),
         with(&|node| node.focusing = crate::Focusing::ByTyping),
+        with(&|node| node.focusing = crate::Focusing::ByEnter),
         with(&|node| node.hold_ms = std::num::NonZeroU32::new(800)),
         with(&|node| node.view_margin = 200),
         with(&|node| node.placement = crate::Placement::KeptInWindow),
@@ -73,6 +82,7 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.pan = crate::Pan::Yields),
         with(&|node| node.pan = crate::Pan::Along(crate::PanAxis::Horizontal)),
         with(&|node| node.pan = crate::Pan::Along(crate::PanAxis::Vertical)),
+        with(&|node| node.reveal_focus = crate::RevealFocus::Off),
         with(&|node| node.reveal_focus = crate::RevealFocus::Nearest),
         with(&|node| node.reveal_focus = crate::RevealFocus::NearestWithRoom),
         with(&|node| node.reveal_focus = crate::RevealFocus::End),
@@ -142,6 +152,8 @@ fn variants(base: &Node) -> Vec<Node> {
         with(&|node| node.layout.overflow_y = crate::Overflow::Scroll),
         with(&|node| node.layout.aspect_ratio = Some(1.0)),
         with(&|node| node.layout.aspect_ratio = Some(2.0)),
+        with(&|node| node.layout.grid.scrolled_height = Some(0.0)),
+        with(&|node| node.layout.grid.scrolled_height = Some(6e9)),
         with(&|node| node.layout.grid.columns = vec![Track::Auto]),
         with(&|node| node.layout.grid.columns = vec![Track::Fr(1.0)]),
         with(&|node| node.layout.grid.rows = vec![Track::Auto]),

@@ -318,23 +318,23 @@ fn the_middle_of_the_ring_names_the_slice_under_the_pointer() {
     h.assert_clean();
 }
 
-/// A note faded on purpose, and the label of a pressed tab that the dark theme leaves a little under the ratio
-/// (`docs/TODO.md`).
-const FAINT: [&str; 2] = ["fading", "tabs-pressed-tab-1-label"];
+/// Shows what a cut line looks like.
+const CUT: &str = "text-clip";
 
 #[test]
-fn every_text_of_the_light_and_dark_theme_can_be_read() {
+fn nothing_on_a_page_of_the_light_and_dark_theme_is_unreadable_or_out_of_reach() {
     for theme in [Theme::dark(), Theme::light()] {
         for (page, name) in PAGES.iter().enumerate() {
             let mut h = Harness::new(still()).size(860, 2400).theme(theme.clone());
             h.send(Msg::Page(page));
             let lints = h.design_lints(&DesignRules::desktop()).unwrap();
-            let faint: Vec<String> = lints
+            let meant = |lint: &DesignLint| matches!(lint, DesignLint::CutText { key, .. } if key == CUT);
+            let faults: Vec<String> = lints
                 .iter()
-                .filter(|lint| !matches!(lint, DesignLint::LowContrast { key, .. } if FAINT.contains(&key.as_str())))
+                .filter(|lint| !meant(lint))
                 .map(ToString::to_string)
                 .collect();
-            assert!(faint.is_empty(), "{} {name}: {faint:?}", theme.name);
+            assert!(faults.is_empty(), "{} {name}: {faults:?}", theme.name);
         }
     }
 }
@@ -446,5 +446,23 @@ fn the_tickets_of_the_queue_glide_when_the_first_is_taken_and_when_they_turn_rou
         h.click("queue-serve").unwrap();
     }
     assert!(h.app().marks.queue.waiting.is_empty());
+    h.assert_clean();
+}
+
+#[test]
+fn a_song_is_carried_by_the_pointer_and_by_the_keys_and_the_modes_stay_pressed_in() {
+    let mut h: Harness<Gallery> = Harness::new(still()).size(860, 620);
+    h.send(Msg::Page(PAGES.iter().position(|page| *page == "Marks").unwrap()));
+    h.frame().unwrap();
+    let box_ = h.rect("playlist-box").unwrap();
+    h.scroll("gallery-scroll", 0.0, box_.y - 100.0).unwrap();
+    h.click("playlist-shuffle").unwrap();
+    assert!(h.app().marks.playlist.shuffles && h.app().marks.playlist.repeats);
+    h.click("playlist-title-Prelude").unwrap();
+    h.press_key(Key::Down, Modifiers::ALT).unwrap();
+    assert_eq!(h.app().marks.playlist.songs[..3], ["Nocturne", "Prelude", "Waltz"]);
+    h.assert_clean();
+    h.drag("playlist-title-Waltz", "playlist-title-Nocturne").unwrap();
+    assert_eq!(h.app().marks.playlist.songs[..3], ["Nocturne", "Waltz", "Prelude"]);
     h.assert_clean();
 }

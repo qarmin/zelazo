@@ -62,13 +62,14 @@ fn typographies() -> Vec<Typography> {
         letter_spacing: 0.0,
         italic: false,
         advances: TextAdvances::Fractional,
+        parts: Vec::new(),
     };
     let uneven = Typography {
         family: FontFamily::Mono,
         size: 13.0,
         line_height: 17.3,
         letter_spacing: 0.7,
-        ..sans
+        ..sans.clone()
     };
     let pixel = Typography {
         advances: TextAdvances::Pixel,

@@ -8,9 +8,9 @@ use std::{
 
 use rustc_hash::FxHasher;
 use taffy::NodeId;
-use zelazo_ir::{Node, Primitive, TextContent, Token, WritingDirection};
+use zelazo_ir::{LayoutStyle, Node, Primitive, TextContent, Token, WritingDirection};
 
-use crate::{engine::Flat, tree::Tree};
+use crate::{convert::across, engine::Flat, tree::Tree};
 
 /// What the measuring of a leaf depends on, besides the style (see [`crate::Measure`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,7 +107,27 @@ pub(crate) fn inside(flat: &[Flat<'_>], index: usize) -> Range<usize> {
     index + 1..index + 1 + count.count()
 }
 
-/// The texts of `range` whose inherited typography or direction is another one now are measured again, marked or not.
+/// A kept column starts its children at the other side when the area it is in turned round.
+pub(crate) fn turn(entry: &Flat<'_>, id: NodeId, tree: &mut Tree) {
+    let layout = &entry.node.layout;
+    let from_right = entry.runs_from_right();
+    let wanted = if layout.is_finite() {
+        across(layout, from_right)
+    } else {
+        across(&LayoutStyle::default(), from_right)
+    };
+    let kept = tree.style(id);
+    if kept.direction != wanted {
+        let style = taffy::Style {
+            direction: wanted,
+            ..kept.clone()
+        };
+        tree.set_style(id, style);
+    }
+}
+
+/// The texts of `range` whose inherited typography or direction is another one now are measured again, marked or not,
+/// and its columns start where they do now.
 pub(crate) fn remeasure_inheriting(
     flat: &[Flat<'_>],
     range: Range<usize>,
@@ -117,6 +137,7 @@ pub(crate) fn remeasure_inheriting(
     let texts = flat.iter().zip(keys).zip(ids).enumerate();
     for (at, ((entry, kept), &id)) in texts.take(range.end).skip(range.start) {
         if !matches!(kept, MeasureKey::Text(_)) {
+            turn(entry, id, tree);
             continue;
         }
         let key = key_of(flat, at, entry);

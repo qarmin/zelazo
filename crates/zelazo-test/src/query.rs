@@ -1,6 +1,6 @@
 //! Questions a test asks: which key a selector names, a node's state, place and text, the frame's diagnostics.
 
-use zelazo_ir::{Diagnostic, Diagnostics, NodeKey};
+use zelazo_ir::{Diagnostic, DiagnosticGroup, Diagnostics, NodeKey};
 use zelazo_layout::{Point, Rect};
 
 use crate::{cause::Reason, error::HarnessError, harness::HarnessCore, selector::Selector};
@@ -9,6 +9,7 @@ impl HarnessCore {
     /// The key a selector names; a point resolves to the interactive node under it.
     pub fn resolve(&mut self, selector: impl Into<Selector>) -> Result<NodeKey, HarnessError> {
         let selector = selector.into();
+        self.ensure_shown()?;
         // A view that shows something for the focused node (an on-screen keyboard) is asked about as it is now.
         let built = self.runtime.sync_view();
         self.dirty.add_if(built, Reason::View);
@@ -126,6 +127,12 @@ impl HarnessCore {
         Ok(all)
     }
 
+    /// The diagnostics of the last frame drawn and of the tasks, without drawing a new one.
+    pub fn known_diagnostics(&self) -> impl Iterator<Item = &Diagnostic> {
+        let frame = self.rendered.iter().flat_map(|rendered| rendered.diagnostics.iter());
+        frame.chain(self.runtime.task_diagnostics().iter())
+    }
+
     /// The diagnostics this test's policy treats as failures.
     pub fn failures(&mut self) -> Result<Vec<Diagnostic>, HarnessError> {
         let all = self.diagnostics()?;
@@ -141,17 +148,8 @@ impl HarnessCore {
         match self.failures() {
             Ok(found) if found.is_empty() => {}
             Ok(found) => {
-                let lines: Vec<String> = found
-                    .iter()
-                    .map(|d| {
-                        format!(
-                            "  {d}{}",
-                            d.hint
-                                .as_ref()
-                                .map_or(String::new(), |hint| format!("\n      hint: {hint}"))
-                        )
-                    })
-                    .collect();
+                let groups = DiagnosticGroup::of(&found);
+                let lines: Vec<String> = groups.iter().map(|group| format!("  {group}")).collect();
                 panic!("{} diagnostics fail this test:\n{}", found.len(), lines.join("\n"));
             }
             Err(error) => panic!("the frame could not be produced: {error}"),

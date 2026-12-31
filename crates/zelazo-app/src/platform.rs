@@ -36,6 +36,32 @@ impl ClipboardData {
     }
 }
 
+/// Where texts copied and pasted go, found when the clipboard is first used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClipboardRoute {
+    WaylandDataControl,
+    X11,
+    /// X11 on a Wayland desktop whose compositor has no data control protocol.
+    Xwayland,
+    /// The one way the operating system has (Windows, macOS, Android, a page).
+    System,
+    /// What is copied stays in this process.
+    Process,
+}
+
+impl ClipboardRoute {
+    pub const fn describe(self) -> &'static str {
+        match self {
+            Self::WaylandDataControl => "Wayland data control",
+            Self::X11 => "X11",
+            Self::Xwayland => "X11 through XWayland, as the Wayland compositor has no data control protocol",
+            Self::System => "the operating system's",
+            Self::Process => "the memory of this process, other applications neither see it nor fill it",
+        }
+    }
+}
+
 /// The way to the machine the application runs on (decision 21): what the framework asks of the system, today the
 /// clipboard, goes through it. The window backend brings the system's; headless runs and tests use
 /// [`MemoryPlatform`], so a test can never read or clobber what the user has copied.
@@ -43,6 +69,11 @@ pub trait Platform {
     fn clipboard_text(&mut self) -> Option<String>;
 
     fn set_clipboard_text(&mut self, text: &str);
+
+    /// Where the clipboard goes; `None` while it was not used, as the desktop's is connected to then.
+    fn clipboard_route(&self) -> Option<ClipboardRoute> {
+        None
+    }
 
     /// The primary selection of X11 and Wayland: the text selected last in any window, which a middle click pastes.
     /// `None` when nothing is selected or the platform has no such selection (the default).
@@ -185,6 +216,10 @@ impl MemoryPlatform {
 }
 
 impl Platform for MemoryPlatform {
+    fn clipboard_route(&self) -> Option<ClipboardRoute> {
+        Some(ClipboardRoute::Process)
+    }
+
     fn clipboard_text(&mut self) -> Option<String> {
         self.clipboard.clone()
     }

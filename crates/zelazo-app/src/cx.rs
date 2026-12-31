@@ -13,6 +13,7 @@ use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
 mod apart;
 mod direction;
+mod focus;
 mod laid;
 mod on_show;
 mod palettes;
@@ -32,6 +33,7 @@ use scales::scales;
 pub use scales::{Radius, Space};
 
 use crate::{
+    BuildCause,
     clock::Clock,
     memo::MemoStore,
     scroll_request::AppliedScroll,
@@ -69,6 +71,18 @@ pub trait TextMetrics: Send + Sync {
         _wrapped: Option<(f32, TextAlign)>,
         _direction: WritingDirection,
     ) -> Option<Vec<(u32, f32, f32)>> {
+        None
+    }
+
+    /// Where `parts` (byte ranges) of `text` stand in a text node `width` wide that breaks words: for each piece of a line
+    /// a part covers, which part it is and its left, top, right and bottom edge. `None` from metrics that do not know.
+    fn part_boxes(
+        &self,
+        _text: &str,
+        _typography: &Typography,
+        _parts: &[Range<u32>],
+        _placed: (f32, TextAlign, WritingDirection),
+    ) -> Option<Vec<(usize, [f32; 4])>> {
         None
     }
 
@@ -156,6 +170,8 @@ pub struct ViewCx {
     /// What a view asks for once, when a node shows; shared by every clone.
     asked: Arc<Asked>,
     text_metrics: Option<Arc<dyn TextMetrics>>,
+    /// The texts are shown as a longer language would have them once the view is built, which `measure` has to know.
+    pub(crate) longer_texts: bool,
     focus: Option<NodeKey>,
     /// The focus ring shows: the keyboard moved the focus (see `UiStore::focus_visible`).
     focus_visible: bool,
@@ -168,24 +184,20 @@ pub struct ViewCx {
     text: Arc<BTreeMap<NodeKey, TextCursor>>,
     typed_in: Option<NodeKey>,
     composition: Option<Composition>,
-    /// Set once a view reads the focus or a caret: only then do their changes build the view again.
-    focus_read: Arc<AtomicBool>,
+    /// Only what changes of the focus and the carets of the nodes in it builds the view again.
+    focus_read: Arc<Mutex<focus::FocusRead>>,
     hover: Option<NodeKey>,
-    /// Set once a view asks what is hovered: only then does the pointer moving between nodes build it again.
-    hover_read: Arc<AtomicBool>,
     pressed: Option<NodeKey>,
-    /// Set once a view asks what is pressed: only then does a press going down or up build it again.
-    pressed_read: Arc<AtomicBool>,
     hover_since_ms: u64,
     hints: crate::hints::Hints,
-    /// The nodes a view asks `shows_hint` of: only a pointer over them builds the view again.
-    hints_asked: Arc<Mutex<BTreeSet<NodeKey>>>,
+    /// Only a pointer over these builds the view again.
+    hints_asked: Arc<Mutex<crate::hints::HintsAsked>>,
     pointer: Option<(f32, f32)>,
     carried: Option<crate::Carried>,
     /// Set once a view asks what is dragged: only then does a step of the drag build it again.
     carried_read: Arc<AtomicBool>,
-    /// The nodes a view asks where the pointer is over: only a move over one of them builds the view again.
-    pointer_read: Arc<Mutex<BTreeSet<NodeKey>>>,
+    /// Only the pointer coming to, leaving, pressing or moving over one of the nodes in it builds the view again.
+    pointer_read: Arc<Mutex<pointer::PointerRead>>,
     /// The nodes whose scroll offset the build asked: only their scrolling builds the view again. Hashed: every text
     /// field asks for its own in every build, and a page has a thousand of them.
     scroll_read: Arc<Mutex<FxHashSet<NodeKey>>>,
@@ -234,6 +246,7 @@ impl ViewCx {
             palettes: Arc::default(),
             asked: Arc::default(),
             text_metrics: None,
+            longer_texts: false,
             focus: None,
             focus_visible: false,
             menu_opener: None,
@@ -245,9 +258,7 @@ impl ViewCx {
             composition: None,
             focus_read: Arc::default(),
             hover: None,
-            hover_read: Arc::default(),
             pressed: None,
-            pressed_read: Arc::default(),
             hover_since_ms: 0,
             hints: crate::hints::Hints::default(),
             hints_asked: Arc::default(),
@@ -300,37 +311,34 @@ impl ViewCx {
             // or a caret stops being built on every move of the pointer or the focus.
             pointer_read: Arc::default(),
             scroll_read: Arc::default(),
-            hover_read: Arc::default(),
             carried_read: Arc::default(),
-            pressed_read: Arc::default(),
             focus_read: Arc::default(),
             pan_read: Arc::default(),
             window_read: Arc::default(),
+            laid: self.laid.for_a_build(),
             ..self.clone()
         }
     }
 
-    /// Whether a view that looked at the focus, a caret or the hovered node was built from other values than the
-    /// store has now.
-    pub(crate) fn focus_is_stale(&self, ui: &UiStore) -> bool {
-        let focus = self.focus_read.load(Ordering::Relaxed)
-            && (self.focus != ui.focus
-                || self.focus_visible != ui.focus_visible
-                || self.menu_opener.as_ref() != ui.menu_opener()
-                || *self.text != ui.text
-                || self.typed_in != ui.typed_in
-                || self.composition != ui.composition);
-        let pan = self.pan_read.load(Ordering::Relaxed) && self.keyboard_pan.to_bits() != ui.keyboard_pan.to_bits();
-        let pointer = self.reads_pointer() && self.pointer != ui.pointer;
-        let pressed = self.pressed_read.load(Ordering::Relaxed) && self.pressed != ui.pressed;
-        let carried = self.carried_read.load(Ordering::Relaxed) && self.carried != ui.carried;
-        carried
-            || pointer
-            || focus
-            || pressed
-            || pan
-            || (self.reads_hints() && self.hints.shown(self.now_ms) != ui.hints.shown(self.clock.now_ms()))
-            || (self.hover_read.load(Ordering::Relaxed) && self.hover != ui.hover)
+    /// What the store has another value of now than the view that asked about it was built from, and the node it is
+    /// about.
+    pub(crate) fn stale_input(&self, ui: &UiStore) -> Option<(BuildCause, Option<NodeKey>)> {
+        if let Some(key) = self.stale_focus(ui) {
+            return Some((BuildCause::Focus, Some(key)));
+        }
+        if self.pan_read.load(Ordering::Relaxed) && self.keyboard_pan.to_bits() != ui.keyboard_pan.to_bits() {
+            return Some((BuildCause::Keyboard, None));
+        }
+        if self.carried_read.load(Ordering::Relaxed) && self.carried != ui.carried {
+            let carried = ui.carried.as_ref().or(self.carried.as_ref());
+            return Some((BuildCause::Pointer, carried.map(|carried| carried.from.clone())));
+        }
+        if let Some(key) = self.stale_pointer(ui) {
+            return Some((BuildCause::Pointer, Some(key)));
+        }
+        let (was, is) = (self.hints.shown(self.now_ms), ui.hints.shown(self.clock.now_ms()));
+        let hint = || is.into_iter().chain(was).flatten().next().cloned();
+        (self.reads_hints() && was != is).then(|| (BuildCause::Hint, hint()))
     }
 
     /// Whether the last build asked where this node is scrolled to, so scrolling it is worth building the view again.
@@ -386,10 +394,6 @@ impl ViewCx {
 
     pub(crate) fn set_focus_field(&mut self, field: Option<FocusField>) {
         self.focus_field = field;
-    }
-
-    pub(crate) fn reads_focus(&self) -> bool {
-        self.focus_read.load(Ordering::Relaxed)
     }
 
     /// The same context for another theme; what is known about scrolling and sizes stays.
@@ -485,6 +489,6 @@ mod tests {
         let shown = format!("{cx:?}");
         assert!(shown.starts_with("ViewCx { theme: \"dark\", focus: None"), "{shown}");
         assert!(shown.ends_with(", .. }"), "{shown}");
-        assert!(!cx.focus_read.load(Ordering::Relaxed));
+        assert!(!cx.reads_focus());
     }
 }

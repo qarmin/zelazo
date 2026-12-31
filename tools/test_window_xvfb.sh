@@ -11,7 +11,7 @@ for tool in xvfb-run xdotool import convert; do
 done
 profile=${WINDOW_E2E_PROFILE:-dev}
 cargo build --profile "$profile" -p zelazo-example-editor -p zelazo-example-camera_wall -p zelazo-example-file_table -p zelazo-example-log_viewer -p zelazo-example-dashboard -p zelazo-example-canvas_graph -p zelazo-example-gallery
-cargo build --profile "$profile" -p zelazo-shell --example clipboard_probe
+cargo build --profile "$profile" -p zelazo-shell --example clipboard_probe --example quit_probe
 work=tmp/window-e2e
 mkdir -p "$work"
 target="target/$([ "$profile" = dev ] && echo debug || echo "$profile")"
@@ -38,6 +38,8 @@ env -u WAYLAND_DISPLAY ZELAZO_RENDERER=glow ZELAZO_GL_API=gles2 xvfb-run -a -s "
 echo "--- window modes"
 env -u WAYLAND_DISPLAY ZELAZO_RENDERER=cpu WINIT_X11_SCALE_FACTOR=2 xvfb-run -a -s "-screen 0 1280x800x24" \
   python3 -I tools/window_mode_e2e.py "$target/editor" "$work/modes"
+echo "--- quitting while a task runs"
+env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1280x800x24" python3 -I tools/quit_e2e.py "$target/examples/quit_probe"
 # Live video: simulated MJPEG cameras on their own threads drive the window without input, with every renderer.
 for renderer in gpu glow cpu; do
   echo "--- camera wall, ZELAZO_RENDERER=$renderer"
@@ -54,6 +56,10 @@ done
 echo "--- log viewer"
 env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1280x800x24" \
   python3 -I tools/log_viewer_e2e.py "$target/log_viewer" "$work/log-viewer"
+# Two windows painted by one thread, each with an OpenGL context of its own to make current in turn.
+echo "--- log viewer, ZELAZO_RENDERER=glow, ZELAZO_RENDER_THREAD=0"
+env -u WAYLAND_DISPLAY ZELAZO_RENDERER=glow ZELAZO_RENDER_THREAD=0 xvfb-run -a -s "-screen 0 1280x800x24" \
+  python3 -I tools/log_viewer_e2e.py "$target/log_viewer" "$work/log-viewer-glow-one-thread"
 # Live readings of this machine drive the window and its chart without input.
 echo "--- dashboard"
 env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1280x800x24" \

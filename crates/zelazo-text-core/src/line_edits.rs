@@ -7,6 +7,7 @@ use crate::{
     buffer::Buffer,
     editor::Editor,
     history::Kind,
+    replace_many::{Follower, signed},
     selection::{Selection, Selections},
 };
 
@@ -49,61 +50,49 @@ impl Editor {
 
     /// Puts `unit` before every touched line that is not empty.
     pub fn indent_lines(&mut self, unit: &str) {
-        let changes = self.edited_lines(|buffer, line| {
-            let start = buffer.line_start(line);
-            (buffer.line_len_chars(line) > 0).then(|| (start..start, unit.to_owned()))
-        });
-        self.replace_ranges(&changes);
+        let buffer = self.buffer().clone();
+        let filled = self
+            .touched_lines()
+            .into_iter()
+            .flatten()
+            .filter(|&line| buffer.line_len_chars(line) > 0);
+        let starts = filled.map(|line| buffer.line_start(line));
+        self.replace_each_with(starts.map(|start| start..start), unit);
     }
 
     /// Takes a tab, or up to `width` spaces, from the start of every touched line.
     pub fn unindent_lines(&mut self, width: usize) {
-        let changes = self.edited_lines(|buffer, line| {
-            let start = buffer.line_start(line);
-            let taken = match buffer.char_at(start) {
+        let buffer = self.buffer().clone();
+        let indents = self.touched_lines().into_iter().flatten().filter_map(|line| {
+            let mut chars = buffer.line_chars(line).take(width).peekable();
+            let taken = match chars.peek() {
                 Some('\t') => 1,
-                _ => buffer
-                    .line_chars(line)
-                    .take(width)
-                    .take_while(|&char| char == ' ')
-                    .count(),
+                _ => chars.take_while(|&char| char == ' ').count(),
             };
-            (taken > 0).then(|| (start..start + taken, String::new()))
+            let start = buffer.line_start(line);
+            (taken > 0).then_some(start..start + taken)
         });
-        self.replace_ranges(&changes);
+        self.replace_each_with(indents, "");
     }
 
     /// Puts `mark` (such as `//`) and a space before the text of every touched line, all at one column, or takes
     /// them away where every line that is not blank has them.
     pub fn toggle_comment(&mut self, mark: &str) {
-        let lines: Vec<(usize, usize, String)> = self
-            .touched_lines()
-            .into_iter()
-            .flatten()
-            .filter_map(|line| {
-                let text = self.buffer().line_text(line);
-                let indent = text.chars().take_while(|char| char.is_whitespace()).count();
-                let code: String = text.chars().skip(indent).collect();
-                (!code.is_empty()).then(|| (self.buffer().line_start(line), indent, code))
-            })
-            .collect();
-        let marked = lines.iter().all(|(.., code)| code.starts_with(mark));
-        let column = lines.iter().map(|&(_, indent, _)| indent).min().unwrap_or(0);
-        let length = mark.chars().count();
-        let changes: Vec<Change> = lines
-            .into_iter()
-            .map(|(start, indent, code)| {
-                if marked {
-                    let spaced = code.chars().nth(length) == Some(' ');
-                    let at = start + indent;
-                    (at..at + length + usize::from(spaced), String::new())
-                } else {
-                    let at = start + column;
-                    (at..at, format!("{mark} "))
-                }
-            })
-            .collect();
-        self.replace_ranges(&changes);
+        let buffer = self.buffer().clone();
+        let lines = self.touched_lines().into_iter().flatten();
+        let lines = lines.filter_map(|line| Code::of(&buffer, line, mark));
+        let (mut marked, mut column) = (true, usize::MAX);
+        for code in lines.clone() {
+            marked &= code.mark > 0;
+            column = column.min(code.indent);
+        }
+        if marked {
+            let marks = lines.map(|code| code.start + code.indent..code.start + code.indent + code.mark);
+            self.replace_each_with(marks, "");
+        } else {
+            let places = lines.map(|code| code.start + column);
+            self.replace_each_with(places.map(|at| at..at), &format!("{mark} "));
+        }
     }
 
     /// The touched lines trade places with the line above them (`up`) or below; at the edge of the text they stay.
@@ -247,55 +236,53 @@ impl Editor {
         self.replace_ranges_selecting(&changes, Selections::from_vec(carets));
     }
 
-    fn edited_lines(&self, edit: impl Fn(&Buffer, usize) -> Option<Change>) -> Vec<Change> {
-        let lines = self.touched_lines().into_iter().flatten();
-        lines.filter_map(|line| edit(self.buffer(), line)).collect()
-    }
-
     /// Replaces every range (in order and apart from each other) as one undo step; the selections stay on their text.
-    pub fn replace_ranges(&mut self, changes: &[(Range<usize>, String)]) {
-        let selections = self
-            .selections()
-            .iter()
-            .map(|selection| {
-                // What is put in where a selection starts comes inside it, where a caret stands goes before it.
-                let start = follow(changes, selection.start(), selection.is_caret());
-                let end = follow(changes, selection.end(), true);
-                if selection.head < selection.anchor {
-                    Selection::new(end, start)
-                } else {
-                    Selection::new(start, end)
-                }
-            })
-            .collect();
+    pub fn replace_ranges(&mut self, changes: &[(Range<usize>, impl AsRef<str>)]) {
+        let mut followers: Vec<Follower> = self.selections().iter().map(Follower::new).collect();
+        for (range, text) in changes {
+            let length = text.as_ref().chars().count();
+            for follower in &mut followers {
+                follower.see(range, length);
+            }
+        }
+        let selections = followers.into_iter().map(Follower::end).collect();
         self.replace_ranges_selecting(changes, Selections::from_vec(selections));
     }
 
-    fn replace_ranges_selecting(&mut self, changes: &[Change], after: Selections) {
+    fn replace_ranges_selecting(&mut self, changes: &[(Range<usize>, impl AsRef<str>)], after: Selections) {
         if !changes.is_empty() {
             self.apply_changes(Kind::Other, changes, after);
         }
     }
 }
 
-/// Where the place `at` of the text before `changes` is after them; with `past`, one where text is put in goes behind it.
-fn follow(changes: &[Change], at: usize, past: bool) -> usize {
-    let mut shift = 0;
-    for (range, text) in changes {
-        let length = text.chars().count();
-        if range.end < at || (range.end == at && (past || !range.is_empty())) {
-            shift += signed(length) - signed(range.len());
-        } else if range.start < at {
-            // Inside what was replaced: as far into the new text as there is of it.
-            let inside = (at - range.start).min(length);
-            return range.start.saturating_add_signed(shift) + inside;
-        } else {
-            break;
-        }
-    }
-    at.saturating_add_signed(shift)
+/// Where the text of a line that is not blank starts.
+struct Code {
+    /// Of the line, in chars of the text.
+    start: usize,
+    indent: usize,
+    /// How long the comment mark there is, with the space behind it; 0 without one.
+    mark: usize,
 }
 
-fn signed(chars: usize) -> isize {
-    isize::try_from(chars).unwrap_or(isize::MAX)
+impl Code {
+    fn of(buffer: &Buffer, line: usize, mark: &str) -> Option<Self> {
+        let mut chars = buffer.line_chars(line).peekable();
+        let mut indent = 0;
+        while chars.next_if(|char| char.is_whitespace()).is_some() {
+            indent += 1;
+        }
+        chars.peek()?;
+        let marked = mark.chars().all(|char| chars.next() == Some(char));
+        let spaced = marked && chars.next() == Some(' ');
+        Some(Self {
+            start: buffer.line_start(line),
+            indent,
+            mark: if marked {
+                mark.chars().count() + usize::from(spaced)
+            } else {
+                0
+            },
+        })
+    }
 }

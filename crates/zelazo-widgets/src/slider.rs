@@ -1,8 +1,8 @@
 use std::{ops::RangeInclusive, sync::Arc};
 
-use zelazo_app::{DragMove, Element, EventData, Handler};
+use zelazo_app::{DragMove, Element, EventData, Handler, Slide, ViewCx};
 use zelazo_ir::{
-    EventKind, Extent, LayoutStyle, NodeKey, Role, State, Value,
+    Dimension, EventKind, Extent, LayoutStyle, NodeKey, Role, Size, State, Value,
     tokens::{color, radius},
 };
 
@@ -47,6 +47,8 @@ pub struct Slider {
     steps: Steps,
     length: f32,
     vertical: bool,
+    /// It takes the room its row leaves, `length` is what that was in the last layout.
+    fills: bool,
     fill: SliderFill,
     ticks: Option<f64>,
     thumb: ThumbShape,
@@ -62,6 +64,7 @@ pub fn slider(key: impl Into<String>, name: impl Into<String>, value: f64, range
         steps: Steps::over(&range),
         length: DEFAULT_LENGTH,
         vertical: false,
+        fills: false,
         fill: SliderFill::default(),
         ticks: None,
         thumb: ThumbShape::default(),
@@ -84,6 +87,16 @@ impl Slider {
     pub fn width(mut self, width: f32) -> Self {
         self.length = width;
         self.vertical = false;
+        self
+    }
+
+    /// As wide as the room its row has left (a seek bar of a player), or as its column, down to nothing. The view is built once more when
+    /// that changes ([`ViewCx::size`]).
+    #[must_use]
+    pub fn fills(mut self, cx: &ViewCx) -> Self {
+        self.length = cx.size(&self.key).map_or(DEFAULT_LENGTH, |size| size.width);
+        self.vertical = false;
+        self.fills = true;
         self
     }
 
@@ -136,6 +149,34 @@ impl Slider {
         self
     }
 
+    fn room(&self, track: &Track) -> LayoutStyle {
+        let size = track.size();
+        if !self.fills {
+            return LayoutStyle {
+                size,
+                shrink: 0.0,
+                ..LayoutStyle::default()
+            };
+        }
+        LayoutStyle {
+            size: Size {
+                width: Dimension::Auto,
+                ..size
+            },
+            min_size: Size {
+                width: Dimension::Px(0.0),
+                height: Dimension::Auto,
+            },
+            // In a column, where to grow is to grow taller.
+            max_size: Size {
+                width: Dimension::Auto,
+                height: size.height,
+            },
+            grow: 1.0,
+            ..LayoutStyle::default()
+        }
+    }
+
     /// The ends of the filled stretch, `None` without a fill.
     fn filled(&self, track: &Track, track_start: f32, thumb: f64) -> Option<(f32, f32)> {
         let end = track.center(thumb);
@@ -150,6 +191,19 @@ impl Slider {
     }
 
     pub fn on_change<Msg: 'static>(self, map: impl Fn(f64) -> Msg + Send + Sync + 'static) -> Element<Msg> {
+        self.build(false, move |slide| map(slide.value))
+    }
+
+    /// Like `on_change`, for a value that is to be used only once it is chosen, such as a place in a film: while the
+    /// button is held each value comes with `settled` false, and the last one again with `settled` true when it is let go.
+    /// A key, a step back by Escape and an accessibility action settle at once. The view shows the value either way.
+    pub fn on_slide<Msg: 'static>(self, map: impl Fn(Slide) -> Msg + Send + Sync + 'static) -> Element<Msg> {
+        self.build(true, map)
+    }
+
+    fn build<Msg: 'static>(self, tells_end: bool, map: impl Fn(Slide) -> Msg + Send + Sync + 'static) -> Element<Msg> {
+        let sliding = |value| Slide { value, settled: false };
+        let settled = |value| Slide { value, settled: true };
         let steps = self.steps;
         let value = steps.snap(self.value);
         let track = Track {
@@ -172,11 +226,12 @@ impl Slider {
         let handler: Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync> =
             Arc::new(move |data: &EventData| match data {
                 // On the thumb: it stays.
-                EventData::PointerDown(press) if press.on_grip => Some(map(value)),
-                EventData::PointerDown(press) => Some(map(at(press.x, press.y))),
-                EventData::Drag(drag) => Some(map(dragged(drag))),
-                EventData::Key { key, .. } => steps.key(*key, value).map(&map),
-                EventData::SetValue(value) => Some(map(steps.snap(*value))),
+                EventData::PointerDown(press) if press.on_grip => Some(map(sliding(value))),
+                EventData::PointerDown(press) => Some(map(sliding(at(press.x, press.y)))),
+                EventData::Drag(drag) => Some(map(sliding(dragged(drag)))),
+                EventData::Key { key, .. } => steps.key(*key, value).map(settled).map(&map),
+                EventData::SetValue(value) => Some(map(settled(steps.snap(*value)))),
+                EventData::PointerUp => Some(map(settled(value))),
                 _ => None,
             });
         let (track_color, fill_color, thumb_color) = match (self.disabled, self.look) {
@@ -197,6 +252,7 @@ impl Slider {
         let line = || track.line(part("-track"), (track_start, track_end), track_color);
         let thumb = || track.thumb(part("-thumb"), fraction, thumb_color).grip();
         let filled = self.filled(&track, track_start, fraction);
+        let room = self.room(&track);
         let slider = Element::new(self.key.as_str(), Role::Slider)
             .named(self.name)
             .state(State {
@@ -205,18 +261,19 @@ impl Slider {
                 disabled: self.disabled,
                 ..State::default()
             })
-            .layout(LayoutStyle {
-                size: track.size(),
-                shrink: 0.0,
-                ..LayoutStyle::default()
-            })
+            .layout(room)
             .style(focus_frame(radius::FULL))
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::PointerDown)
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Drag)
             .on_event(Handler::Map(Arc::clone(&handler)), EventKind::Key)
-            .on_event(Handler::Map(handler), EventKind::SetValue)
+            .on_event(Handler::Map(Arc::clone(&handler)), EventKind::SetValue)
             .drags_along(track.axis())
             .with_children(ticks);
+        let slider = if tells_end {
+            slider.on_event(Handler::Map(handler), EventKind::PointerUp)
+        } else {
+            slider
+        };
         // An array says how many come, so the list is made once: pages of a thousand sliders exist.
         match filled {
             Some(ends) => slider.with_children([line(), track.fill(part("-fill"), ends, fill_color), thumb()]),

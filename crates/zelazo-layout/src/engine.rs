@@ -23,6 +23,13 @@ pub(crate) struct Flat<'a> {
     pub(crate) under_rtl: bool,
 }
 
+impl Flat<'_> {
+    /// Whether its children run from the right; a leaf has none.
+    pub(crate) fn runs_from_right(&self) -> bool {
+        !self.node.kind.is_leaf_only() && runs_from_right(self.node, self.under_rtl)
+    }
+}
+
 /// Whether what is inside of `node` runs from the right.
 fn runs_from_right(node: &Node, under_rtl: bool) -> bool {
     node.style

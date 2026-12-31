@@ -243,7 +243,7 @@ fn check_key(node: &Node, at: &At<'_>, out: &mut Diagnostics) {
         out.push(
             Diagnostic::new(Code::InvalidKey, message)
                 .at(&at.path())
-                .hint("use a short stable id such as `save_button`"),
+                .hint("use a short stable id such as `save_button`, and `key_part(name)` for a name from the data (a file, a person)"),
         );
     }
 }

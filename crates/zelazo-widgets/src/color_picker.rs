@@ -9,7 +9,6 @@ use zelazo_theme::Color;
 
 use crate::{
     color_square::{SHADE_SCALE, from_hsv, hue_strip, shade_square, to_hsv},
-    direction::start,
     ext::ElementExt,
     slider::slider,
     style::{boxed, token},
@@ -208,6 +207,7 @@ pub fn color_picker<Msg: 'static>(
             radius: Some(token(radius::MD)),
             ..Style::default()
         });
+    let beside_preview = Dimension::Px(SLIDER_WIDTH - cx.space(Space::Md));
     let hex_input = Arc::clone(&on_input);
     let hex = text_input(cx, &format!("{key}-hex"), "Hex", state.hex.clone())
         .placeholder("#rrggbb")
@@ -215,13 +215,17 @@ pub fn color_picker<Msg: 'static>(
         .disabled(state.disabled)
         .invalid(read_hex(&state.hex).is_none())
         .build()
+        .map_node(|mut node| {
+            node.layout.max_size.width = beside_preview;
+            node
+        })
         .on_input(move |text| hex_input(ColorInput::Hex(text)));
     let summary = Element::container(NodeKey::joined(key, "-summary"))
         .layout(LayoutStyle {
             direction: FlexDirection::Column,
             gap: cx.space(Space::Xs),
             min_size: Size {
-                width: Dimension::Px(SLIDER_WIDTH - cx.space(Space::Md)),
+                width: beside_preview,
                 height: Dimension::Auto,
             },
             ..LayoutStyle::default()
@@ -287,9 +291,8 @@ pub fn color_picker<Msg: 'static>(
     let palette_key = NodeKey::joined(key, "-palette");
     // The swatches do not hear the pointer, the palette does: the one under it is outlined.
     let pointed = (!state.disabled)
-        .then(|| cx.pointer_over(palette_key.as_str()))
-        .flatten()
-        .and_then(|(x, y)| swatch_at(x, y, step));
+        .then(|| cx.pointed_part(palette_key.as_str(), move |x, y| swatch_at(x, y, step)))
+        .flatten();
     let swatches = PALETTE.iter().enumerate().map(|(index, swatch)| {
         let outline = if pointed == Some(index) {
             color::ON_SURFACE
@@ -333,7 +336,7 @@ pub fn color_picker<Msg: 'static>(
             direction: FlexDirection::Column,
             gap: cx.space(Space::Sm),
             padding: zelazo_ir::Edges::all(cx.space(Space::Md)),
-            align_items: start(cx),
+            align_items: Align::Start,
             ..LayoutStyle::default()
         })
         .state(zelazo_ir::State {

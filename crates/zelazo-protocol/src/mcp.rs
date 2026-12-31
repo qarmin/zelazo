@@ -58,9 +58,9 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Input,
-            "Click, context_click (the right button), middle_click, back_click, forward_click (the side buttons), drag, swipe (a finger: scrolls what is under it; drag and swipe with ms are a flick that glides on), hold (a long press of ms milliseconds), hover, press_down, release, focus, pose (pose: hovered, pressed or focused - the target held in that state until pointer_leave), type_text, set_value (a number for a slider or a number box, a text in place of what a field holds), key, key_up (only the node that got the key's press hears it), scroll, pointer_leave, ime_preedit or ime_commit; the result holds every message the application took because of it; type_text without a target types into what has the focus",
+            "Click, context_click (the right button), middle_click, back_click, forward_click (the side buttons), drag, swipe (a finger: scrolls what is under it; drag and swipe with ms are a flick that glides on), hold (a long press of ms milliseconds), hover, press_down, drag_over (the pointer moved over the target with the button of press_down held: a drag to look at half way), release, focus, pose (pose: hovered, pressed or focused - the target held in that state until pointer_leave), type_text, set_value (a number for a slider or a number box, a text in place of what a field holds), key, key_up (only the node that got the key's press hears it), scroll, pointer_leave, ime_preedit or ime_commit; the result holds every message the application took because of it; type_text without a target types into what has the focus",
             json!({
-                "action": {"type": "string", "enum": ["click", "context_click", "middle_click", "back_click", "forward_click", "drag", "swipe", "hold", "hover", "press_down", "release", "focus", "pose", "type_text", "set_value", "key", "key_up", "scroll", "pointer_leave", "ime_preedit", "ime_commit", "hover_files", "drop_files", "pinch"]},
+                "action": {"type": "string", "enum": ["click", "context_click", "middle_click", "back_click", "forward_click", "drag", "swipe", "hold", "hover", "press_down", "drag_over", "release", "focus", "pose", "type_text", "set_value", "key", "key_up", "scroll", "pointer_leave", "ime_preedit", "ime_commit", "hover_files", "drop_files", "pinch"]},
                 "target": selector_schema(),
                 "from": selector_schema(),
                 "to": selector_schema(),
@@ -100,6 +100,16 @@ pub fn tools() -> Vec<Value> {
             Method::Poses,
             "Puts every visible interactive node (or those within a selector) through hover, press and keyboard focus, one at a time, each taken back, and reports what each pose changed in sentences and what is wrong: new diagnostics, paint outside the node, a focus ring after a press, a disabled node that reacts. An empty problems list is the pass condition; path writes <path>.png (a row per node: at rest, then each pose) and <path>.json",
             json!({"within": selector_schema(), "poses": {"type": "array", "items": {"type": "string", "enum": ["hovered", "pressed", "focused"]}}, "path": {"type": "string"}, "brief": {"type": "boolean"}}),
+        ),
+        tool(
+            Method::Lints,
+            "What a user cannot read or use on the screen as it is now: text cut off, squeezed to an ellipsis or drawn over other text, controls that are out of reach, covered or without a size, a popup larger than the window, a box that should scroll and cannot, long lists built whole, faint text, oversized pictures; with rules phone also controls too small for a finger. Each with its node, numbers, what cuts or covers it and a hint; the same fault in every row of a list is one entry (also names the others). faults 0 is the pass condition; advice adds what is often meant (an ellipsis without a tooltip, a scroll inside a scroll); fit also tries text 1.25 and 1.5 times as large, a window a quarter narrower and lower, and texts a third longer, and adds what breaks only then, each with its case (the screen is put back afterwards)",
+            json!({"rules": {"type": "string", "enum": ["desktop", "phone"]}, "advice": {"type": "boolean"}, "fit": {"type": "boolean"}}),
+        ),
+        tool(
+            Method::SlowFrames,
+            "Why the window stutters: the frames that took longer than a refresh of the display, slowest first, each as a sentence with the stage to blame (update, view, layout, scene, fonts, raster, paint, present), the message, node or count behind it and what mends it, and with the numbers. Call it with anew: true, do what is slow, call it again without. unchanged counts frames built for nothing. Headless there is no window's renderer, so paint and present are missing and only the application's own cost is judged; a debug build is many times slower than a release build",
+            json!({"anew": {"type": "boolean"}, "budget_ms": {"type": "number"}}),
         ),
         tool(
             Method::Explore,
@@ -268,7 +278,7 @@ mod tests {
     #[test]
     fn every_tool_has_a_prefixed_name_a_description_and_an_object_schema() {
         let list = tools();
-        assert_eq!(list.len(), 19);
+        assert_eq!(list.len(), 21);
         for entry in &list {
             assert!(entry["name"].as_str().is_some_and(|n| n.starts_with(TOOL_PREFIX)));
             assert!(entry["description"].as_str().is_some_and(|d| d.len() > 10));

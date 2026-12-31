@@ -3,13 +3,12 @@
 # the base again, so drift of the machine during the run shows as a difference between the two base runs. Builds are
 # cached per commit in tmp/benchmark/builds; every run leaves its numbers and a report in tmp/benchmark/<run>/.
 # Only warns: whether a change is acceptable is a human decision.
-# usage: tools/stable_benchmark.sh REF [--quick]
+# usage: tools/stable_benchmark.sh REF [--quick] [--only SCENARIO]
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-ref=${1:?usage: tools/stable_benchmark.sh REF [--quick]}
+ref=${1:?usage: tools/stable_benchmark.sh REF [--quick] [--only SCENARIO]}
 shift
-quick=${1:-}
 base=$(git rev-parse --verify "$ref^{commit}")
 bench=tmp/benchmark
 mkdir -p "$bench/builds"
@@ -50,7 +49,7 @@ a=$(binary_for_base)
 b=$(binary_for_change)
 run="$bench/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$run"
-echo "--- A: $ref ($base)";   "$a" $quick > "$run/a1.jsonl"
-echo "--- B: working tree";   "$b" $quick > "$run/b.jsonl"
-echo "--- A again";           "$a" $quick > "$run/a2.jsonl"
+echo "--- A: $ref ($base)";   "$a" "$@" > "$run/a1.jsonl"
+echo "--- B: working tree";   "$b" "$@" > "$run/b.jsonl"
+echo "--- A again";           "$a" "$@" > "$run/a2.jsonl"
 python3 -I tools/benchmark_report.py "$run" "$ref" | tee "$run/report.md"

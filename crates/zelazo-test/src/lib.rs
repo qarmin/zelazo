@@ -6,12 +6,12 @@ mod cause;
 mod clicks;
 mod clipboard;
 mod clock;
-mod contrast;
 mod crossing;
 mod design_lint;
 mod edge_scroll;
 mod error;
 mod explore;
+mod field_keys;
 mod file_drag;
 mod files;
 mod find;
@@ -19,6 +19,7 @@ mod fonts;
 mod frame_stats;
 mod grip;
 mod harness;
+mod header_keys;
 mod held_button;
 mod hover;
 mod ime;
@@ -38,7 +39,6 @@ mod modal_focus;
 mod monkey;
 mod overrides;
 mod overshoot;
-mod oversized;
 mod paint;
 mod pan;
 mod pinch;
@@ -61,8 +61,11 @@ mod report;
 mod reveal;
 mod scaled_list;
 mod scroll_bar;
+mod scroll_keys;
 mod selector;
 mod side_buttons;
+mod side_cuts;
+mod slow;
 mod steps;
 mod stray_letter;
 mod strip;
@@ -82,6 +85,7 @@ mod video;
 mod video_stats;
 mod waiting;
 mod wheel;
+mod whole_screen;
 mod window_stats;
 mod windows;
 
@@ -92,20 +96,30 @@ pub use capture::{
 pub use cause::{FrameCauses, MessageCause, Reason};
 pub use clock::{FRAME_MS, Stillness};
 pub use design_lint::{
-    DesignFor, DesignLint, DesignRules, LARGE_TEXT_CONTRAST, MIN_TOUCH_TARGET, PICTURE_ALLOWANCE, TEXT_CONTRAST,
+    DesignFor, DesignLint, DesignRules, FitCase, LARGE_TEXT_CONTRAST, LintGroup, LintLevel, MIN_TOUCH_TARGET,
+    PICTURE_ALLOWANCE, TEXT_CONTRAST, Unfit,
 };
 pub use error::HarnessError;
 pub use explore::{
-    Action, Evidence, Explore, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink, shrink_checked,
+    Action, Evidence, Explore, ExploreProgress, ExploreReport, Press, Problem, Rule, Shrunk, Step, shrink,
+    shrink_checked,
 };
 pub use harness::{Harness, HarnessCore, Policy, Raster};
 pub use input::KeyOutcome;
 pub use kept_frames::{KeptFrame, MOST_KEPT_FRAMES};
 pub use last_look::SHOTS_VAR;
-pub use pose::{Pose, PoseFault, PoseLook};
+pub use pose::{Pose, PoseFault, PoseLook, Side};
 pub use pose_sweep::{PoseReport, PoseRow, PoseSweep};
 pub use profile::{Profile, StageCost};
 pub use selector::{Find, Selector};
+pub use side_cuts::SideCut;
+pub use slow::{
+    FRAME_BUDGET_US, FrameEnd, Heaviest, Painted, SlowFrame, SlowFrames, Stage,
+    session::{
+        SESSION_FORMAT, SessionError, SessionEvent, SessionFrame, SessionLine, SessionStart, SessionSummary,
+        SessionUpdate, SessionWindow,
+    },
+};
 pub use steps::{PhaseTexts, SLOW_STEP, STEPS_HEADER, StepRecorder};
 pub use strip::StripRecorder;
 pub use tape::{Look, TAPE_FORMAT, Tape, TapeFrame, TapeRecorder, Track};
@@ -115,5 +129,6 @@ pub use tree::{DamageKind, FrameStats, Kept, Paint, ScrollInfo, TREE_FORMAT, Tre
 pub use tree_diff::{TreeChange, TreeDiff};
 pub use tree_filter::TreeFilter;
 pub use video_stats::{FrameMemory, ProducerStats, ShownFrame, VideoDevice, VideoStreamStats};
+pub use whole_screen::{ScreenCheck, check_screen, check_screen_fit};
 pub use window_stats::{RenderPath, Stages, WindowStats};
 pub use zelazo_app::{DragMove, Key, Modifiers};

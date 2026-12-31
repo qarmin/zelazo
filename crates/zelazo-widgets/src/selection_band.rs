@@ -105,7 +105,7 @@ pub(crate) fn band_among_rows<Msg: 'static>(
     key: String,
     band: &Band,
     block: &RowBlock,
-    scroll_y: f64,
+    (scroll_x, scroll_y): (f64, f64),
     view: (f32, f32),
     content: f64,
 ) -> Element<Msg> {
@@ -117,8 +117,8 @@ pub(crate) fn band_among_rows<Msg: 'static>(
         .min(content.max(view_height))
         .max(top);
     let (left, right) = (
-        (x - border).clamp(0.0, view_width),
-        (x + width - border).clamp(0.0, view_width),
+        (x - border).clamp(scroll_x, scroll_x + view_width),
+        (x + width - border).clamp(scroll_x, scroll_x + view_width),
     );
     let (upper, lower) = (
         (y - border).clamp(top, bottom),

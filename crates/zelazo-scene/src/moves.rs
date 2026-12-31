@@ -13,7 +13,7 @@ use crate::{
     list::DisplayList,
     op::Command,
     sight::Scrolled,
-    transform::{Similarity, moved_clip},
+    transform::{Owner, Similarity, moved_clip},
 };
 
 /// Pixels two boxes may lie apart and still be in one place.
@@ -92,7 +92,7 @@ impl Moves {
                     .get(&owner.key)
                     .and_then(|before| Some((before.place?, owner.place?)))
                     .filter(|(old, new)| old != new)
-                    .map(|(old, new)| (shifted(old, scrolled, &owner.key), new))
+                    .map(|(old, new)| (left_from((old, new), scrolled, owner), new))
                     .filter(|(old, new)| !same_place(*old, *new));
                 let kept = match self.owners.get(&owner.key) {
                     Some(before) if travelled.is_some() || !before.target.same(owner.own) => Kept {
@@ -160,10 +160,24 @@ impl Moves {
     }
 }
 
-/// Where a box of the last frame is once the boxes around it were scrolled.
-fn shifted(old: Rect, scrolled: Option<&Scrolled<'_>>, key: &NodeKey) -> Rect {
-    let (x, y) = scrolled.map_or((0.0, 0.0), |scrolled| scrolled.moved(key));
-    Rect::new(old.x + x, old.y + y, old.width, old.height)
+/// Where a box of the last frame is once the boxes around it were scrolled, or where it was seen when that would be out
+/// of sight: a list that stays at its end while its rows grow is scrolled by as much as all of them grew.
+fn left_from((old, new): (Rect, Rect), scrolled: Option<&Scrolled<'_>>, owner: &Owner) -> Rect {
+    let (x, y) = scrolled.map_or((0.0, 0.0), |scrolled| scrolled.moved(&owner.key));
+    let carried = Rect::new(old.x + x, old.y + y, old.width, old.height);
+    // One that glides has no size here.
+    let in_sight = owner.clip_above.is_none_or(|clip| {
+        carried.x <= clip.right()
+            && carried.right() >= clip.x
+            && carried.y <= clip.bottom()
+            && carried.bottom() >= clip.y
+    });
+    let away = |from: Rect| (from.x - new.x).hypot(from.y - new.y);
+    if !in_sight && away(old) < away(carried) {
+        old
+    } else {
+        carried
+    }
 }
 
 /// Equal but for the rounding of a scroll offset.

@@ -57,10 +57,7 @@ impl PoseReport {
         self.looks
             .iter()
             .flat_map(|look| {
-                look.faults.iter().map(move |fault| {
-                    let what = serde_json::to_string(fault).unwrap_or_else(|_| format!("{fault:?}"));
-                    format!("{} {}: {what}", look.key, look.pose.as_str())
-                })
+                (look.faults.iter()).map(move |fault| format!("{} {}: {fault}", look.key, look.pose.as_str()))
             })
             .collect()
     }
@@ -139,7 +136,7 @@ fn paste(pixels: &mut [u8], width: u32, frame: &Frame, (left, top): (u32, u32)) 
 impl HarnessCore {
     /// Puts every node of the screen that can be reached (visible, not covered) through every pose it takes, one at
     /// a time on this screen, taking each pose back before the next, and reports what each pose changed and what is
-    /// wrong with it: new diagnostics, paint outside the node, a ring after a press, a disabled node that reacts.
+    /// wrong with it (`PoseFault`).
     pub fn sweep_poses(&mut self, options: &PoseSweep) -> Result<PoseReport, HarnessError> {
         let wanted: Vec<Pose> = if options.poses.is_empty() {
             Pose::ALL.to_vec()
@@ -207,7 +204,12 @@ impl HarnessCore {
             let idle = if pictures { Some(self.picture_of(key)?) } else { None };
             let mut posed = Vec::new();
             for pose in poses {
-                let (look, picture) = self.look_with_picture(key, pose, pictures)?;
+                let (look, picture) = match self.look_with_picture(key, pose, pictures) {
+                    // A pose may leave the node under another one or take it out of the view: a page, or a list of only
+                    // the rows in sight, scrolls to the focus.
+                    Err(HarnessError::Covered { .. } | HarnessError::NoSuchNode(_)) => continue,
+                    looked => looked?,
+                };
                 looks.push(look);
                 posed.extend(picture.map(|frame| (pose, frame)));
             }

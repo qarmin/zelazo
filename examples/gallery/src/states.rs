@@ -244,7 +244,8 @@ fn control(cx: &ViewCx, key: &str, control: Control, state: State) -> Element<Ms
                     has_children: parent,
                     expanded: parent,
                 });
-            tree_view(cx, key, "Tree", &rows, 2.0 * cx.controls().tree_row + 2.0)
+            tree_view(cx, key, "Tree", &rows)
+                .height(2.0 * cx.controls().tree_row + 2.0)
                 .selected(Some(1))
                 .disabled(disabled)
                 .build(|_| Msg::Shown)

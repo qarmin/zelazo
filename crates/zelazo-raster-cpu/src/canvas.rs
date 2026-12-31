@@ -15,7 +15,17 @@ use zelazo_layout::Rect;
 use crate::{clip::Clip, paths::rounded_corners};
 
 /// Side of the tiles `vello_cpu` rasterizes in.
-const TILE: i32 = 4;
+pub(crate) const TILE: i32 = 4;
+
+/// The tiles `region` touches and one more on every side. A picture cut there has the pixels of the whole picture in
+/// `region`: `vello_cpu` rounds the pixels of a tile an edge goes through in another way than those of one it fills.
+pub(crate) fn tiles_around(region: Rect) -> Rect {
+    let tile = TILE as f32;
+    let first = |from: f32| ((from / tile).floor() - 1.0) * tile;
+    let last = |to: f32| ((to / tile).ceil() + 1.0) * tile;
+    let (left, top) = (first(region.x), first(region.y));
+    Rect::new(left, top, last(region.right()) - left, last(region.bottom()) - top)
+}
 
 /// Which pixels along an edge of a picture are drawn.
 #[derive(Clone, Copy, Debug)]
@@ -230,6 +240,12 @@ impl Canvas {
         self.ctx.push_clip_path(path);
         self.draw_pixels(pixmap, at);
         self.ctx.pop_clip();
+    }
+
+    /// The context itself, for drawing the canvas has no operation for.
+    pub(crate) fn context(&mut self) -> &mut RenderContext {
+        self.dirty = true;
+        &mut self.ctx
     }
 
     /// Rasterizes what was recorded onto `target` over what it holds and starts recording again.

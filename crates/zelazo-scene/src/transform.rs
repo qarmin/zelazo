@@ -6,7 +6,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use zelazo_ir::NodeKey;
 use zelazo_layout::Rect;
-use zelazo_theme::{Motion, Shadow, Typography};
+use zelazo_theme::{Motion, Shadow};
 
 use crate::op::{Command, Op, Turning};
 
@@ -257,13 +257,7 @@ impl Op {
                 rect: t.rect(*at),
                 text: text.clone(),
                 placement: *placement,
-                typography: Typography {
-                    size: typography.size * factor,
-                    line_height: typography.line_height * factor,
-                    letter_spacing: typography.letter_spacing * factor,
-                    advances: typography.advances.scaled(factor),
-                    ..typography.clone()
-                },
+                typography: typography.scaled(factor),
                 color: *color,
             },
             Self::Image {

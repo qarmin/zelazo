@@ -136,6 +136,7 @@ impl App for Notes {
         );
         let mut editor = code_editor(cx, EDITOR_KEY, "Text", &self.editor)
             .reveal_caret(self.reveal)
+            .mark_caret_line(true)
             .wrap(self.wrap)
             .comment_mark("//");
         if self.find.open {

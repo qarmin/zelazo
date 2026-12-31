@@ -61,6 +61,9 @@ pub struct Typography {
     /// Set for every token by the theme's `text_advances`.
     #[serde(default, skip_serializing_if = "TextAdvances::is_fractional")]
     pub advances: TextAdvances,
+    /// Parts of the one text this sets that have another face or size; a token of a theme has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<crate::TypePart>,
 }
 
 fn default_weight() -> u16 {

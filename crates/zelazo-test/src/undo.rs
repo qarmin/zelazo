@@ -15,6 +15,8 @@ use zelazo_ir::{NodeKey, Value};
 use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome};
 
 const MAX_STEPS: usize = 100;
+/// Bytes the steps of a field may hold; past it the oldest go, the newest stays.
+const MOST_HELD: usize = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EditKind {
@@ -101,6 +103,10 @@ impl Step {
         }
     }
 
+    fn held(&self) -> usize {
+        self.removed.len() + self.inserted.len()
+    }
+
     /// Takes `next` in, when it goes on with what this step did; gives it back otherwise.
     fn join(&mut self, next: Self) -> Option<Self> {
         let goes_on = next.before == self.after;
@@ -151,9 +157,18 @@ struct Steps {
     redo: Vec<Step>,
 }
 
-#[derive(Default)]
 pub(crate) struct TextHistory {
     fields: BTreeMap<NodeKey, Steps>,
+    most_held: usize,
+}
+
+impl Default for TextHistory {
+    fn default() -> Self {
+        Self {
+            fields: BTreeMap::new(),
+            most_held: MOST_HELD,
+        }
+    }
 }
 
 impl TextHistory {
@@ -166,10 +181,11 @@ impl TextHistory {
             None => Some(step),
         };
         if let Some(step) = step {
-            if steps.undo.len() == MAX_STEPS {
-                steps.undo.remove(0);
-            }
             steps.undo.push(step);
+        }
+        let mut held: usize = steps.undo.iter().map(Step::held).sum();
+        while steps.undo.len() > 1 && (steps.undo.len() > MAX_STEPS || held > self.most_held) {
+            held -= steps.undo.remove(0).held();
         }
     }
 
@@ -305,6 +321,30 @@ mod tests {
         }
         assert_eq!(history.undo(&key, "").as_ref().map(text_of), Some(text.as_str()));
         assert_eq!(history.undo(&key, &text).as_ref().map(text_of), Some(""));
+    }
+
+    #[test]
+    fn steps_that_hold_too_much_go_from_the_oldest_and_the_newest_stays() {
+        let key = NodeKey::new("name");
+        let half = "x".repeat(500);
+        let mut history = TextHistory {
+            most_held: 2 * half.len(),
+            ..TextHistory::default()
+        };
+        let mut text = typed(&mut history, &key, "a");
+        for _ in 0..3 {
+            text = edited(&mut history, &key, &text, EditKind::Other, |field| field.insert(&half));
+        }
+        for _ in 0..2 {
+            text = history.undo(&key, &text).expect("a step that fits").text;
+        }
+        assert_eq!(text.len(), 1 + half.len());
+        assert_eq!(history.undo(&key, &text), None, "forgotten");
+
+        let whole = edited(&mut history, &key, &text, EditKind::Other, |field| {
+            field.insert(&half.repeat(3))
+        });
+        assert!(history.undo(&key, &whole).is_some_and(|back| back.text == text));
     }
 
     #[test]

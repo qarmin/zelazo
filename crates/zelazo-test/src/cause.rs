@@ -4,7 +4,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use zelazo_app::{RecentMessage, Source};
+use zelazo_app::{RecentMessage, RenamedNode, Source};
 use zelazo_ir::NodeKey;
 
 use crate::{harness::HarnessCore, tree::DamageKind};
@@ -101,6 +101,21 @@ impl FrameCauses {
         self.add_moving(other.moving);
     }
 
+    /// `labels` without the nodes: over a whole session what moved is told by its kind, or a list that fades in row by
+    /// row would push everything else out.
+    pub(crate) fn kinds(&self) -> Vec<String> {
+        let messages = self.messages.iter().map(MessageCause::label);
+        let named = !self.messages.is_empty();
+        let reasons = self
+            .reasons
+            .iter()
+            .filter(|reason| !(named && **reason == Reason::Message));
+        let mut kinds: Vec<String> = reasons.map(ToString::to_string).chain(messages).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        kinds
+    }
+
     /// One short text per cause, to count them over many frames: `pointer`, `message Tick (timer)`, `transition save`.
     pub fn labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = Vec::new();
@@ -191,6 +206,11 @@ impl Causes {
 }
 
 impl HarnessCore {
+    /// The nodes that lost what the framework keeps for them because their keys changed (`DesignLint::ChangingKey`).
+    pub fn renamed_nodes(&self) -> Vec<RenamedNode> {
+        self.runtime.renamed_nodes()
+    }
+
     /// Why the last frame was drawn.
     pub fn frame_causes(&self) -> &FrameCauses {
         &self.causes.last

@@ -3,7 +3,6 @@
 //! generated at build time, so a misspelled id does not compile.
 
 mod codegen;
-mod pseudo;
 mod system;
 
 use std::{
@@ -13,9 +12,9 @@ use std::{
 
 pub use codegen::{IdError, MessageInfo, message_ids, messages, rust_constants};
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
-pub use pseudo::pseudo;
 pub use system::{closest_language, system_languages};
 use unic_langid::LanguageIdentifier;
+pub use zelazo_ir::pseudo;
 
 /// The locale that shows every text through [`pseudo()`].
 pub const PSEUDO: &str = "pseudo";

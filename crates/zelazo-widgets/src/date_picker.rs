@@ -14,7 +14,7 @@ use self::choice::{Choice, YEAR};
 use crate::{
     button::{ButtonKind, button},
     date::{Date, MONTH_NAMES, Weekday},
-    direction::{backward, far_backward, far_onward, onward, start},
+    direction::{backward, far_backward, far_onward, onward},
     icons::{Glyph, glyph},
     style::boxed,
 };
@@ -312,7 +312,7 @@ impl<'a> DatePicker<'a> {
                 direction: FlexDirection::Column,
                 gap: self.cx.space(Space::Sm),
                 padding: Edges::all(self.cx.space(Space::Sm)),
-                align_items: start(self.cx),
+                align_items: Align::Start,
                 ..LayoutStyle::default()
             })
             .state(State {

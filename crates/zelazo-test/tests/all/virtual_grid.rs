@@ -221,3 +221,34 @@ fn cells_of_a_fixed_width_keep_it_and_leave_the_rest_of_the_row_empty() {
     }
     h.assert_clean();
 }
+
+struct WideNames;
+
+impl App for WideNames {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        virtual_grid(cx, "wall", "Wall", 20, 60.0, 30.0)
+            .fixed_width()
+            .build(|i| {
+                label(&format!("name{i}"), "Incomprehensibilities").map_node(|mut node| {
+                    node.layout.shrink = 0.0;
+                    node.overhangs = true;
+                    node
+                })
+            })
+    }
+}
+
+#[test]
+fn content_wider_than_its_cell_pushes_no_cell_out_of_the_row() {
+    let mut h = Harness::new(WideNames).size(300, 200);
+    for (index, x) in [(0, 0.0), (1, 60.0), (3, 180.0)] {
+        let cell = h.rect(format!("wall-cell-{index}").as_str()).unwrap();
+        assert_eq!((cell.x - h.rect("wall-cell-0").unwrap().x, cell.width), (x, 60.0));
+    }
+}

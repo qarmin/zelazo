@@ -1,11 +1,12 @@
 //! What a node shows inside its box, as an operation: a text, a picture, a line, a gradient or a canvas.
 
-use zelazo_ir::{Diagnostic, Diagnostics, Node, Primitive, TextContent, WritingDirection};
+use zelazo_ir::{Diagnostic, Diagnostics, Node, Primitive, TextContent};
 use zelazo_layout::{NodeLayout, Rect};
 use zelazo_theme::{Color, ResolvedStyle};
 
 use crate::{
     Radii,
+    inherit::TextStyle,
     op::{Op, Turning, polyline_bounds},
     text_op::{Defaults, text_op},
 };
@@ -17,11 +18,11 @@ pub(super) fn content_op(
     style: &ResolvedStyle,
     defaults: &Defaults<'_>,
     found: &mut Diagnostics,
-    (placed, direction): (&NodeLayout, Option<WritingDirection>),
+    (placed, inherited): (&NodeLayout, &TextStyle),
 ) -> Option<Op> {
     let theme = defaults.theme;
     match &source.kind {
-        Primitive::Text(content) => text_op(source, content, rect, (style, defaults), (placed, found, direction)),
+        Primitive::Text(content) => text_op(source, content, rect, (style, defaults), (placed, found, inherited)),
         Primitive::Image(picture) => Some(Op::Image {
             rect,
             source: picture.name().to_owned(),

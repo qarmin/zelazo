@@ -92,7 +92,7 @@ impl HarnessCore {
         else {
             return Ok(true);
         };
-        let offset = f64::from(bar.offset_at(along(point, grab.axis) - grab.grab));
+        let offset = bar.offset_at(along(point, grab.axis) - grab.grab);
         let current = self.runtime.ui().scroll.get(&grab.key).copied().unwrap_or_default();
         let (x, y) = match grab.axis {
             Axis::Vertical => (current.x, offset),

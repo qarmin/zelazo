@@ -63,7 +63,7 @@ pub fn pie_chart<Msg>(cx: &ViewCx, key: &str, name: &str, slices: &[Slice], size
         hole: hole.clamp(0.0, 0.95),
     };
     let probe = NodeKey::joined(key, "-probe");
-    let hovered = cx.pointer_over(probe.as_str()).and_then(|at| pie.slice_at(at));
+    let hovered = cx.pointed_part(probe.as_str(), pie.slice_finder());
     let circle = Element::container(NodeKey::joined(key, "-circle"))
         .layout(LayoutStyle {
             size: zelazo_ir::Size {
@@ -145,14 +145,18 @@ impl Pie<'_> {
         (self.size / 2.0 - LIFT).max(1.0)
     }
 
-    fn slice_at(&self, (x, y): (f32, f32)) -> Option<usize> {
-        let (dx, dy) = (x - self.size / 2.0, y - self.size / 2.0);
-        let distance = dx.hypot(dy);
-        if distance > self.radius() || distance < self.radius() * self.hole {
-            return None;
+    /// Tells the slice a point of the circle's box is on.
+    fn slice_finder(&self) -> impl Fn(f32, f32) -> Option<usize> + Send + Sync + use<> {
+        let (turns, middle, radius) = (self.turns.clone(), self.size / 2.0, self.radius());
+        let ring = radius * self.hole..=radius;
+        move |x, y| {
+            let (dx, dy) = (x - middle, y - middle);
+            if !ring.contains(&dx.hypot(dy)) {
+                return None;
+            }
+            let turn = (dy.atan2(dx) / TAU - TOP).rem_euclid(1.0);
+            turns.iter().position(|turns| turns.contains(&turn))
         }
-        let turn = (dy.atan2(dx) / TAU - TOP).rem_euclid(1.0);
-        self.turns.iter().position(|turns| turns.contains(&turn))
     }
 
     fn slice<Msg>(&self, index: usize, hovered: Option<usize>) -> Option<Element<Msg>> {
@@ -318,7 +322,7 @@ mod tests {
     fn the_pointer_finds_the_slice_clockwise_from_the_top() {
         let (cx, slices) = (ViewCx::default(), slices(&[1.0, 1.0, 1.0, 1.0]));
         let pie = pie(&cx, &slices, 0.5);
-        let at = |x, y| pie.slice_at((x, y));
+        let at = pie.slice_finder();
         assert_eq!((at(170.0, 40.0), at(170.0, 160.0)), (Some(0), Some(1)));
         assert_eq!((at(30.0, 160.0), at(30.0, 40.0)), (Some(2), Some(3)));
         assert_eq!(

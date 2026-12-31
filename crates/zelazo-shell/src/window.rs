@@ -25,10 +25,10 @@ mod capture;
 mod cursor;
 mod events;
 mod extra;
+mod findings;
 mod idle_trim;
 mod input;
 mod made;
-mod memory_check;
 mod pacing;
 mod paint;
 mod parked;
@@ -41,6 +41,7 @@ mod shell;
 mod soft_text;
 mod tray;
 mod visibility;
+mod watch;
 #[cfg(target_family = "wasm")]
 mod web;
 #[cfg(target_family = "wasm")]
@@ -157,7 +158,10 @@ struct Handler<A: App> {
     tray: Option<crate::tray::Tray>,
     #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
     tray_missing_told: bool,
-    memory_check: Option<memory_check::MemoryCheck>,
+    findings: findings::Findings,
+    slow_watch: crate::slow_watch::SlowWatch,
+    #[cfg(not(target_family = "wasm"))]
+    _stand_still: Option<crate::stand_still::StandStill>,
     idle_trim: idle_trim::IdleTrim,
     /// The window the fields above belong to, and the other open windows.
     place_id: zelazo_ir::WindowId,
@@ -237,7 +241,7 @@ impl<A: App> Handler<A> {
             harness.set_simd(simd);
         }
         self.session.set_scale(self.options.scale_of(gfx.window.scale_factor()));
-        self.pacing.follow_display(events::refresh_rate(&gfx.window));
+        self.follow_refresh_rate(events::refresh_rate(&gfx.window));
         // On Linux winit knows only the theme it was told to draw its own frame in; the portal says the setting there.
         #[cfg(not(target_os = "linux"))]
         if let Some(theme) = gfx.window.theme() {
@@ -374,6 +378,17 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
                 self.gfx = None;
             }
         }
+    }
+
+    /// The windows go while the loop can still tell the system: tasks that run on are waited for after it, and until
+    /// then a window dropped later would stay on the screen, dead.
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        #[cfg(feature = "accessibility")]
+        {
+            self.access = None;
+        }
+        self.gfx = None;
+        self.places.clear();
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, winit: WindowId, event: WindowEvent) {

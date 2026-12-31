@@ -17,6 +17,11 @@ macro_rules! roles {
         }
 
         impl Role {
+    /// Whether a node of this role holds a text with a caret and a selection of its own.
+    pub const fn holds_caret(self) -> bool {
+        matches!(self, Self::TextInput | Self::TextArea | Self::SelectableText)
+    }
+
             /// Every role, in the order of the table.
             pub const ALL: &'static [Self] = &[$(Self::$variant),+];
 
@@ -41,6 +46,7 @@ roles! {
     Switch => "switch",
     TextInput => "text_input",
     TextArea => "text_area",
+    SelectableText => "selectable_text",
     Slider => "slider",
     SpinButton => "spin_button",
     ComboBox => "combo_box",

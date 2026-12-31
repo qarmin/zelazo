@@ -158,12 +158,17 @@ impl App for Dashboard {
             "history",
             "Last two minutes",
             &[
-                Series::new("CPU %", color::ACCENT, self.series(|s| s.cpu)).area(),
-                Series::new("Memory %", color::WARNING, self.series(|s| s.memory)),
+                Series::new("CPU", color::ACCENT, self.series(|s| s.cpu)).area(),
+                Series::new("Memory", color::WARNING, self.series(|s| s.memory)),
             ],
             chart_width(cx),
             CHART_HEIGHT,
-        );
+        )
+        .x_covers(-(HISTORY as f64) * self.tick.as_secs_f64(), 0.0)
+        .y_covers(0.0, 100.0)
+        .x_text(|seconds| format!("{seconds} s"))
+        .y_text(|percent| format!("{percent:.0} %"))
+        .build();
         Element::container("page")
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,

@@ -56,7 +56,7 @@ pub struct FindState {
     pub replacing: bool,
     pub query: Query,
     pub replacement: String,
-    /// How many times the bar was asked for: each takes the focus to its field, also when the bar is there already.
+    /// How many times the focus was wanted in the field of the bar, also while the bar is there already.
     asked: u64,
 }
 
@@ -98,22 +98,20 @@ impl FindState {
             FindInput::Next => self.go_on(editor),
             FindInput::Previous => self.go_back(editor),
             FindInput::Replace => {
-                if self.current(editor).is_some() {
-                    let at = editor.selections().primary().start();
-                    editor.replace_ranges(&[(editor.selections().primary().range(), self.replacement.clone())]);
+                let selected = editor.selections().primary().range();
+                if editor.find_after(&self.query, selected.start).as_ref() == Some(&selected) {
+                    let at = selected.start;
+                    editor.replace_ranges(&[(selected, &self.replacement)]);
                     // From behind the new text: what was put in is not looked through again.
                     let end = at + self.replacement.chars().count();
                     editor.set_selections(Selections::caret(end));
                 }
                 self.stay_or_go_on(editor);
+                self.leave_the_buttons(editor);
             }
             FindInput::ReplaceAll => {
-                let matches = editor.find(&self.query);
-                let changes: Vec<_> = matches
-                    .iter()
-                    .map(|range| (range.clone(), self.replacement.clone()))
-                    .collect();
-                editor.replace_ranges(&changes);
+                editor.replace_all(&self.query, &self.replacement);
+                self.leave_the_buttons(editor);
             }
         }
         FindOutcome {
@@ -123,7 +121,15 @@ impl FindState {
         }
     }
 
-    /// Which match the selection of the editor is, from 0.
+    /// With nothing left to replace the pressed button is disabled: the focus would stay on it, where no key is heard,
+    /// not even the Escape of the bar.
+    fn leave_the_buttons(&mut self, editor: &Editor) {
+        if editor.find_after(&self.query, 0).is_none() {
+            self.asked += 1;
+        }
+    }
+
+    /// Which match the selection of the editor is, from 0; `None` also past those [`Editor::find`] lists.
     pub fn current(&self, editor: &Editor) -> Option<usize> {
         let selected = editor.selections().primary().range();
         let matches = editor.find(&self.query);
@@ -134,31 +140,31 @@ impl FindState {
     /// The first match that starts at the selection or after it, so it grows in place while its text is typed.
     fn stay_or_go_on(&self, editor: &mut Editor) {
         let from = editor.selections().primary().start();
-        self.select(editor, |matches| matches.partition_point(|range| range.start < from));
+        let place = editor.find_after(&self.query, from);
+        select(editor, place.or_else(|| editor.find_after(&self.query, 0)));
     }
 
     fn go_on(&self, editor: &mut Editor) {
-        let selection = editor.selections().primary();
-        self.select(editor, |matches| {
-            matches.partition_point(|range| range.start < selection.start() || *range == selection.range())
-        });
+        let selected = editor.selections().primary().range();
+        let here = editor.find_after(&self.query, selected.start);
+        let place = if here.as_ref() == Some(&selected) {
+            editor.find_after(&self.query, selected.end)
+        } else {
+            here
+        };
+        select(editor, place.or_else(|| editor.find_after(&self.query, 0)));
     }
 
     fn go_back(&self, editor: &mut Editor) {
         let from = editor.selections().primary().start();
-        self.select(editor, |matches| {
-            let before = matches.partition_point(|range| range.start < from);
-            before.checked_sub(1).unwrap_or(matches.len().saturating_sub(1))
-        });
+        let place = editor.find_before(&self.query, from);
+        select(editor, place.or_else(|| editor.find_before(&self.query, usize::MAX)));
     }
+}
 
-    /// Selects the match `pick` names; one past the last is the first again.
-    fn select(&self, editor: &mut Editor, pick: impl FnOnce(&[Range<usize>]) -> usize) {
-        let matches = editor.find(&self.query);
-        let found = matches.get(pick(&matches)).or_else(|| matches.first());
-        if let Some(range) = found {
-            editor.set_selections(Selections::single(Selection::new(range.start, range.end)));
-        }
+fn select(editor: &mut Editor, place: Option<Range<usize>>) {
+    if let Some(range) = place {
+        editor.set_selections(Selections::single(Selection::new(range.start, range.end)));
     }
 }
 

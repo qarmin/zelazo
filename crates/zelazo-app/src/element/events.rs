@@ -11,10 +11,17 @@ use crate::event::{
 };
 
 impl<Msg> Element<Msg> {
-    /// Attaches a handler and makes the node listen for the event, so the two can never disagree.
+    /// Attaches a handler and makes the node listen for the event, so the two can never disagree. A node that has one
+    /// for the event already asks the new one first and the old one where that wants nothing of it, so an application can
+    /// add a key to a list that has its own.
     #[must_use]
     pub fn on_event(mut self, handler: Handler<Msg>, kind: EventKind) -> Self {
         self.node.listens.insert(kind);
+        let earlier = self.handlers.iter().position(|(heard, _)| *heard == kind);
+        let handler = match earlier.map(|at| self.handlers.swap_remove(at).1) {
+            Some(earlier) => handler.or(earlier),
+            None => handler,
+        };
         self.handlers.push((kind, handler));
         self
     }
@@ -248,6 +255,9 @@ impl<Msg> Element<Msg> {
     }
 
     /// Takes over keyboard input: every key pressed while this node has focus becomes `map(key, modifiers)`, or nothing.
+    /// The keys the focused node leaves go to the nearest node around it that wants them, except Enter, Space and Tab
+    /// without Ctrl or Alt, and what a focused text field edits with (letters, Backspace, Delete, Left and Right, Ctrl+Z, ...): so a page
+    /// can have plain letters as its shortcuts. Tab stops at a container that hears only keys when nothing in it is a Tab stop.
     #[must_use]
     pub fn on_key(self, map: impl Fn(Key, Modifiers) -> Option<Msg> + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
@@ -383,7 +393,9 @@ impl<Msg> Element<Msg> {
         self
     }
 
-    /// Pointer movement while the button that went down on this node is still held.
+    /// Pointer movement while the button that went down on this node is still held. The node stays in the view under its
+    /// key until the release: when it is gone, or came back under another key, the nearest node around it that hears drags
+    /// gets the rest. What is shown at the place the drag has reached is therefore another node, drawn beside this one.
     #[must_use]
     pub fn on_drag(self, map: impl Fn(DragMove) -> Msg + Send + Sync + 'static) -> Self {
         let handler = Handler::Map(Arc::new(move |data: &EventData| match data {
@@ -395,7 +407,8 @@ impl<Msg> Element<Msg> {
 
     /// A drag from this node held near the edge of the box that scrolls it (or, without one, of the first scrolling box
     /// inside it), or past it, scrolls that box, faster the further it is, and the node hears `on_drag` as it moves under the pointer: a row carried to a place that is not
-    /// in view. Selecting text does it by itself. A node beside the rows of a table (its header) scrolls them sideways, once
+    /// in view. Selecting text does it by itself. What is [carried](Self::carries) over another box that takes it scrolls that
+    /// one, asked for or not. A node beside the rows of a table (its header) scrolls them sideways, once
     /// it is dragged towards that side.
     #[must_use]
     pub fn drag_scrolls_at_edges(mut self) -> Self {
@@ -429,9 +442,10 @@ impl<Msg> Element<Msg> {
         self
     }
 
-    /// When the keyboard focus moves to a node inside this scrolling node that it hides (below an on-screen keyboard
-    /// that made it shorter, or scrolled away), it scrolls by itself as `reveal` says. Only a change of focus does
-    /// it: a user scrolling the focused node away again is left alone.
+    /// When the focus moves to a node inside this scrolling node that it hides (below an on-screen keyboard that made
+    /// it shorter, or scrolled away), it scrolls by itself as `reveal` says; without this call only for the focus the
+    /// keyboard or the application moved. Only a change of focus does it: a user scrolling the focused node away
+    /// again is left alone.
     #[must_use]
     pub fn reveals_focus(mut self, reveal: zelazo_ir::RevealFocus) -> Self {
         self.node.reveal_focus = reveal;

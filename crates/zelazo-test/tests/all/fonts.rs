@@ -100,3 +100,114 @@ fn a_text_added_after_everything_checked_before_is_checked() {
         assert_eq!(h.diagnostics().expect("diagnostics").has(Code::MissingGlyph), arrow);
     }
 }
+
+#[cfg(test)]
+mod picture_font {
+    const TABLE_RECORDS: usize = 12;
+    const RECORD: usize = 16;
+
+    fn number(bytes: &[u8], at: usize, len: usize) -> usize {
+        bytes[at..at + len]
+            .iter()
+            .fold(0, |value, byte| value << 8 | usize::from(*byte))
+    }
+
+    /// The font with `glyph` turned into a picture, as an emoji font has it: a layer of color (the shape of glyph 0) in a
+    /// `COLR` table and no outline. The table takes the place of `GPOS`.
+    pub fn with_a_picture_for(glyph: u16, font: &[u8]) -> Vec<u8> {
+        let mut font = font.to_vec();
+        let mut tables: Vec<[u8; RECORD]> = font[TABLE_RECORDS..]
+            .as_chunks::<RECORD>()
+            .0
+            .iter()
+            .take(number(&font, 4, 2))
+            .copied()
+            .collect();
+        let start = |tag: &[u8; 4]| {
+            let record = tables.iter().find(|record| record.starts_with(tag)).unwrap();
+            number(record, 8, 4)
+        };
+        let entry = if number(&font, start(b"head") + 50, 2) == 0 {
+            2
+        } else {
+            4
+        };
+        let place = start(b"loca") + usize::from(glyph) * entry;
+        font.copy_within(place + entry..place + 2 * entry, place);
+
+        let mut colr = vec![0, 0, 0, 1, 0, 0, 0, 14, 0, 0, 0, 20, 0, 1];
+        colr.extend(glyph.to_be_bytes());
+        colr.extend([0, 0, 0, 1, 0, 0, 0xFF, 0xFF]);
+        let spare = tables.iter().position(|record| record.starts_with(b"GPOS")).unwrap();
+        let mut record = *b"COLR\0\0\0\0\0\0\0\0\0\0\0\0";
+        record[8..12].copy_from_slice(&u32::try_from(font.len()).unwrap().to_be_bytes());
+        record[12..].copy_from_slice(&u32::try_from(colr.len()).unwrap().to_be_bytes());
+        tables[spare] = record;
+        tables.sort_unstable();
+        font[TABLE_RECORDS..TABLE_RECORDS + tables.len() * RECORD].copy_from_slice(&tables.concat());
+        font.extend(colr);
+        font
+    }
+}
+
+#[test]
+fn a_character_a_font_has_only_in_color_is_drawn_and_nothing_is_told() {
+    let mut whole = Harness::new(Arrows).font(JETBRAINS_MONO_REGULAR.to_vec()).size(200, 60);
+    let outlined = whole.png().unwrap();
+    let typography = zelazo_theme::Theme::dark()
+        .typography(&zelazo_ir::Token::from("type.body"))
+        .unwrap();
+    let shaped = whole
+        .text_engine()
+        .with(|engine| engine.shape("\u{2191}", &typography, None));
+    let arrow = u16::try_from(shaped.runs[0].glyphs[0].id).unwrap();
+
+    let font = picture_font::with_a_picture_for(arrow, JETBRAINS_MONO_REGULAR);
+    let mut h = Harness::new(Arrows).font(font).size(200, 60);
+    h.assert_clean();
+    let pictured = h.png().unwrap();
+    assert!(pictured != outlined, "the layer has the shape of another glyph");
+    let mut without = Harness::new(Switching(false)).size(200, 60);
+    assert!(pictured != without.png().unwrap());
+}
+
+struct Emoji(f32);
+
+impl App for Emoji {
+    type Msg = f32;
+
+    fn update(&mut self, size: f32) -> Task<f32> {
+        self.0 = size;
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<f32> {
+        let rows = (0..40).map(|row| Element::text(format!("row-{row}"), format!("Row {row} \u{f1000}\u{f0b02} done")));
+        Element::container("root").with_children([
+            Element::text("size", format!("{}", self.0)),
+            Element::container("list")
+                .layout(zelazo_ir::LayoutStyle {
+                    direction: zelazo_ir::FlexDirection::Column,
+                    overflow_y: zelazo_ir::Overflow::Scroll,
+                    ..zelazo_ir::LayoutStyle::default()
+                })
+                .height(120.0)
+                .with_children(rows),
+        ])
+    }
+}
+
+/// Every frame of a harness is compared with one drawn from scratch, so what a scroll or a theme leaves of a picture
+/// would be found.
+#[test]
+fn pictures_in_a_scrolled_list_are_repainted_whole() {
+    const LAYERS: &[u8] = include_bytes!("../../../zelazo-text/tests/fonts/TestGlyphs-Colr1.ttf");
+    let mut h = Harness::new(Emoji(1.0)).font(LAYERS.to_vec()).size(260, 160);
+    h.assert_clean();
+    for by in [3.0, 17.5, 200.25, -40.0] {
+        h.scroll("list", 0.0, by).unwrap();
+    }
+    h.send(2.0);
+    h.set_theme(zelazo_theme::Theme::light());
+    h.assert_clean();
+}

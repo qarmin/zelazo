@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use zelazo_behavior::{char_to_byte, line_width, nearest_boundary, word_range};
-use zelazo_ir::{NodeKey, Role, Value, WritingDirection};
+use zelazo_ir::{NodeKey, Value, WritingDirection};
 use zelazo_layout::Point;
 
 use crate::{
@@ -60,13 +60,10 @@ impl HarnessCore {
         let Some(field) = self.runtime.node().find(key) else {
             return Ok(None);
         };
-        let (true, Some(Value::Text(value))) = (
-            matches!(field.role, Role::TextInput | Role::TextArea),
-            field.state.value.clone(),
-        ) else {
+        let (true, Some(Value::Text(value))) = (field.role.holds_caret(), field.state.value.clone()) else {
             return Ok(None);
         };
-        let Some((text_key, token, shown)) = first_text(field) else {
+        let Some((text_key, _, shown)) = first_text(field) else {
             return Ok(None);
         };
         // A field may show another glyph for each character (a masked password): carets stand between those.
@@ -75,7 +72,7 @@ impl HarnessCore {
         } else {
             value.clone()
         };
-        let Ok(typography) = self.runtime.theme().typography(&token) else {
+        let Some(typography) = self.typography_of_text(&text_key) else {
             return Ok(None);
         };
         let Some(left) = self.layout()?.get(&text_key).map(|placed| placed.rect.x) else {

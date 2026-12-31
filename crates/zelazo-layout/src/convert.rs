@@ -1,8 +1,8 @@
 use taffy::{
     geometry::{Line, Point, Rect, Size},
     style::{
-        AlignContent, AlignItems, Dimension, Display, FlexDirection, FlexWrap, GridPlacement, GridTemplateComponent,
-        LengthPercentage, LengthPercentageAuto, Overflow, Position, Style, TrackSizingFunction,
+        AlignContent, AlignItems, Dimension, Direction, Display, FlexDirection, FlexWrap, GridPlacement,
+        GridTemplateComponent, LengthPercentage, LengthPercentageAuto, Overflow, Position, Style, TrackSizingFunction,
     },
     style_helpers::{auto, fr, length, line, max_content, min_content, span},
 };
@@ -12,7 +12,7 @@ use zelazo_ir::{
 };
 
 /// `fill_viewport` makes an unsized root take the window size, like a window content area does.
-pub fn to_taffy(style: &LayoutStyle, fill_viewport: Option<zelazo_ir::Size<f32>>) -> Style {
+pub(crate) fn to_taffy(style: &LayoutStyle, fill_viewport: Option<zelazo_ir::Size<f32>>, from_right: bool) -> Style {
     let mut size = style.size;
     if let Some(viewport) = fill_viewport {
         if size.width == IrDimension::Auto {
@@ -58,6 +58,7 @@ pub fn to_taffy(style: &LayoutStyle, fill_viewport: Option<zelazo_ir::Size<f32>>
         align_self: style.align_self.map(align),
         justify_content: justify(style.justify),
         flex_direction: direction(style.direction),
+        direction: across(style, from_right),
         flex_wrap: if style.wrap { FlexWrap::Wrap } else { FlexWrap::NoWrap },
         flex_basis: dimension(style.basis),
         flex_grow: style.grow,
@@ -79,6 +80,18 @@ pub fn to_taffy(style: &LayoutStyle, fill_viewport: Option<zelazo_ir::Size<f32>>
         grid_row: place(style.grid.row),
         aspect_ratio: style.aspect_ratio.filter(|ratio| *ratio > 0.0),
         ..Style::default()
+    }
+}
+
+/// Where the children of a column start in an area that runs `from_right`. A row says it itself
+/// (`FlexDirection::RowReverse`), and what scrolls sideways counts its offset from the left.
+pub(crate) fn across(style: &LayoutStyle, from_right: bool) -> Direction {
+    let column = matches!(style.direction, IrDirection::Column | IrDirection::ColumnReverse);
+    let sideways = matches!(style.overflow_x, IrOverflow::Scroll | IrOverflow::ScrollHidden);
+    if from_right && column && style.display == IrDisplay::Flex && !sideways {
+        Direction::Rtl
+    } else {
+        Direction::Ltr
     }
 }
 
@@ -203,6 +216,7 @@ mod tests {
                     ..LayoutStyle::default()
                 },
                 None,
+                false,
             )
             .aspect_ratio
         };

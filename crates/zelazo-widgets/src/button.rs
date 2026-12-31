@@ -1,10 +1,13 @@
 use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, State, TextAlign, TextOverflow,
+    Align, CheckState, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, State, TextAlign, TextOverflow,
     tokens::{color, radius, typography},
 };
 
 use crate::style::{boxed, veiled};
+
+/// The height of a [`Button::compact`].
+const COMPACT: f32 = 22.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -29,6 +32,8 @@ pub struct Button<'a> {
     disabled: bool,
     align: TextAlign,
     ellipsis: bool,
+    compact: bool,
+    toggled: Option<bool>,
 }
 
 pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) -> Button<'_> {
@@ -40,6 +45,8 @@ pub fn button(cx: &ViewCx, key: impl Into<NodeKey>, label: impl Into<String>) ->
         disabled: false,
         align: TextAlign::Center,
         ellipsis: false,
+        compact: false,
+        toggled: None,
     }
 }
 
@@ -79,10 +86,40 @@ impl Button<'_> {
         self.kind(ButtonKind::Danger)
     }
 
+    /// Only as high as a line of text with a little room, for a button in a row of a list or in the head of a section,
+    /// where one of the theme's `space.control_height` would not fit. Not for a touch screen: it is too low for a finger.
+    #[must_use]
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
+    }
+
+    /// What the button is laid out with: its height, and the room above and below and beside its label.
+    fn sizes(&self) -> (f32, f32, f32) {
+        let sizes = self.cx.controls();
+        if self.compact {
+            (self.cx.line_box(COMPACT), 0.0, self.cx.space(Space::Sm))
+        } else {
+            (sizes.height, sizes.padding_y, self.cx.space(Space::Md))
+        }
+    }
+
     /// A disabled button ignores events and takes the theme's `-disabled` colors.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// A button that stays on until it is pressed again, such as shuffle in a player or bold in an editor: while `on` it
+    /// lies on the color of what is selected, and a screen reader is told of both. The label names what is on or off and
+    /// stays the same. A primary button would look as if it were on, so it becomes a secondary one.
+    #[must_use]
+    pub fn toggled(mut self, on: bool) -> Self {
+        self.toggled = Some(on);
+        if self.kind == ButtonKind::Primary {
+            self.kind = ButtonKind::Secondary;
+        }
         self
     }
 
@@ -108,7 +145,7 @@ impl Button<'_> {
     /// A square button that shows only `icon`, as a toolbar does; the label is the accessible name, so a screen reader
     /// and a test still find it by text, and the application adds a tooltip when the icon needs explaining.
     pub fn icon_only<Msg>(self, icon: Element<Msg>) -> Element<Msg> {
-        let height = self.cx.controls().height;
+        let (height, ..) = self.sizes();
         self.assemble_with(Some(icon), true).map_node(|mut node| {
             node.layout.min_size.width = Dimension::Px(height);
             node
@@ -121,6 +158,8 @@ impl Button<'_> {
 
     fn assemble_with<Msg>(self, icon: Option<Element<Msg>>, icon_only: bool) -> Element<Msg> {
         let style = match self.kind {
+            // Selected, the colors of the surface are those of a selected row.
+            _ if self.toggled == Some(true) => boxed(color::SURFACE, None, radius::SM),
             ButtonKind::Primary => filled(color::ACCENT, color::ON_ACCENT),
             ButtonKind::Danger => filled(color::DANGER, color::ON_DANGER),
             ButtonKind::Secondary => boxed(color::SURFACE_VARIANT, Some(color::BORDER), radius::SM),
@@ -130,17 +169,17 @@ impl Button<'_> {
                 style
             }
         };
-        let sizes = self.cx.controls();
+        let (height, above, beside) = self.sizes();
         let layout = LayoutStyle {
             direction: self.cx.row_direction(),
             padding: if icon_only {
-                Edges::all(sizes.padding_y)
+                Edges::all(above)
             } else {
-                Edges::symmetric(sizes.padding_y, self.cx.space(Space::Md))
+                Edges::symmetric(above, beside)
             },
             min_size: zelazo_ir::Size {
                 width: Dimension::Auto,
-                height: Dimension::Px(sizes.height),
+                height: Dimension::Px(height),
             },
             justify: match self.align {
                 TextAlign::Center => Justify::Center,
@@ -178,7 +217,7 @@ impl Button<'_> {
             // Also in a column, which stretches the button: its box is never narrower than the whole label.
             let whole = self.cx.text_width(&self.label, typography::BODY);
             if let Some(text) = whole {
-                layout.min_size.width = Dimension::Px(text + 2.0 * self.cx.space(Space::Md));
+                layout.min_size.width = Dimension::Px(text + 2.0 * beside);
             }
         }
         if self.disabled {
@@ -188,6 +227,8 @@ impl Button<'_> {
             .named(self.label)
             .state(State {
                 disabled: self.disabled,
+                checked: self.toggled.map(CheckState::from),
+                selected: self.toggled == Some(true),
                 ..State::default()
             })
             .layout(layout)
@@ -223,6 +264,14 @@ mod tests {
     }
 
     #[test]
+    fn a_compact_button_is_a_line_high_and_no_wider_than_its_label_needs() {
+        let cx = ViewCx::default();
+        let low = built(button(&cx, "stage", "Stage").compact());
+        assert_eq!(low.layout.min_size.height, Dimension::Px(COMPACT));
+        assert_eq!(low.layout.padding, Edges::symmetric(0.0, cx.space(Space::Sm)));
+    }
+
+    #[test]
     fn a_primary_button_is_accent_colored_with_a_named_label_child() {
         let cx = ViewCx::default();
         let node = built(button(&cx, "save", "Save"));
@@ -241,6 +290,21 @@ mod tests {
         );
         assert!(node.listens.contains(EventKind::Press));
         assert_eq!(node.layout.min_size.height, Dimension::Px(cx.controls().height));
+    }
+
+    #[test]
+    fn a_toggled_button_says_so_and_lies_on_the_color_of_a_selection() {
+        let cx = ViewCx::default();
+        let node = |on| built(button(&cx, "bold", "Bold").toggled(on));
+        let (on, off) = (node(true), node(false));
+        assert_eq!(
+            (on.state.checked, off.state.checked),
+            (Some(CheckState::On), Some(CheckState::Off))
+        );
+        assert!(on.state.selected && !off.state.selected);
+        let fill = |node: &Node| node.style.fill.as_ref().map(|fill| fill.as_str().to_owned());
+        assert_eq!(fill(&on).as_deref(), Some(color::SURFACE));
+        assert_eq!(fill(&off).as_deref(), Some(color::SURFACE_VARIANT));
     }
 
     #[test]

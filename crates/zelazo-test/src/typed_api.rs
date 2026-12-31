@@ -34,6 +34,7 @@ fn typed_outcome<A: App>(
         KeyOutcome::Message(msg) => KeyOutcome::Message(typed::<A>(msg)?),
         KeyOutcome::Ignored => KeyOutcome::Ignored,
         KeyOutcome::FocusMoved(key) => KeyOutcome::FocusMoved(key),
+        KeyOutcome::Scrolled(key) => KeyOutcome::Scrolled(key),
         KeyOutcome::Edited => KeyOutcome::Edited,
         KeyOutcome::CaretMoved => KeyOutcome::CaretMoved,
         KeyOutcome::Copied => KeyOutcome::Copied,
@@ -139,6 +140,15 @@ impl<A: App> Harness<A> {
     #[must_use]
     pub fn size(self, width: u32, height: u32) -> Self {
         self.map(|core| core.size(width, height))
+    }
+
+    /// The smallest window the application lets a user make (`WindowOptions::min_size`): `unfit` does not try smaller.
+    #[must_use]
+    pub fn least_window(self, width: u32, height: u32) -> Self {
+        self.map(|mut core| {
+            core.set_least_window(width, height);
+            core
+        })
     }
 
     #[must_use]

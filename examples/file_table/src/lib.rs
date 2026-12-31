@@ -256,7 +256,7 @@ impl App for FileTable {
                 TableOutcome::Sorted { column, order } => self.sort(column, order),
                 TableOutcome::Activated(row) => self.opened = self.entry(row).map(|entry| entry.path.clone()),
                 TableOutcome::Typed { letter, at_ms } => self.go_to_path(letter, at_ms),
-                TableOutcome::Changed => {}
+                _ => {}
             },
         }
         Task::none()
@@ -296,7 +296,8 @@ impl App for FileTable {
             },
             Msg::Table,
         );
-        let folders = tree_view(cx, TREE_KEY, "Folders", &self.tree_rows, TABLE_HEIGHT)
+        let folders = tree_view(cx, TREE_KEY, "Folders", &self.tree_rows)
+            .height(TABLE_HEIGHT)
             .selected(self.tree.selected_row(&self.tree_rows))
             .reveal_selected(self.tree.reveal)
             .build(Msg::Folder);

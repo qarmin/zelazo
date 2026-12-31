@@ -12,7 +12,7 @@ use crate::{
     convert::to_taffy,
     engine::{Flat, RawBox, flatten, measure_leaf},
     measure::Measure,
-    measure_key::{MeasureKey, inside, key_of, remeasure_inheriting},
+    measure_key::{MeasureKey, inside, key_of, remeasure_inheriting, turn},
     result::{Layout, LayoutStats},
     shared::StylePool,
     tree::Tree,
@@ -205,8 +205,8 @@ pub(crate) fn shape_of(entry: &Flat<'_>) -> Shape {
     }
 }
 
-pub(crate) fn taffy_style(index: usize, style: &LayoutStyle, viewport: Size<f32>) -> taffy::Style {
-    to_taffy(style, (index == 0).then_some(viewport))
+pub(crate) fn taffy_style(index: usize, entry: &Flat<'_>, style: &LayoutStyle, viewport: Size<f32>) -> taffy::Style {
+    to_taffy(style, (index == 0).then_some(viewport), entry.runs_from_right())
 }
 
 /// Solves the boxes into `memory`: from the tree it remembers when that has the shape of this one or can be
@@ -307,7 +307,7 @@ fn build(flat: &[Flat<'_>], viewport: Size<f32>, epoch: u64, not_finite: &mut Ve
             &default
         };
         let id = tree.add(
-            taffy_style(index, style, viewport),
+            taffy_style(index, entry, style, viewport),
             entry.node.kind.is_leaf_only(),
             index,
         );
@@ -398,10 +398,11 @@ fn update(
                 &default
             };
             if *style != **kept_style {
-                tree.set_style(id, taffy_style(index, style, viewport));
+                tree.set_style(id, taffy_style(index, entry, style, viewport));
                 *kept_style = style_pool.share_clone(style);
             }
         }
+        turn(entry, id, tree);
         let key = key_of(flat, index, entry);
         // A leaf that takes the room the one before it took (a counter going on, a clock, a turning arc of fixed
         // size) leaves every box as it is.

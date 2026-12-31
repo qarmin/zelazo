@@ -192,3 +192,56 @@ fn opacity_reaches_the_subtree_and_with_a_motion_the_whole_subtree_fades() {
     assert_eq!(h.next_animation_ms(), None);
     h.assert_clean();
 }
+
+/// Moves its colors only while the state says so, as a list whose rows move once they were measured.
+struct Late {
+    moves: bool,
+    fill: &'static str,
+}
+
+impl App for Late {
+    type Msg = (bool, &'static str);
+
+    fn update(&mut self, (moves, fill): Self::Msg) -> Task<Self::Msg> {
+        (self.moves, self.fill) = (moves, fill);
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<Self::Msg> {
+        Element::container("panel").style(Style {
+            fill: Some(self.fill.into()),
+            effects: Effects {
+                motion: self.moves.then(|| "motion.quick".into()),
+                ..Effects::default()
+            }
+            .into(),
+            ..Style::default()
+        })
+    }
+}
+
+#[test]
+fn what_was_drawn_already_does_not_appear_again_when_it_is_given_a_motion() {
+    let mut h = Harness::new(Late {
+        moves: false,
+        fill: "#ff0000",
+    })
+    .size(200, 40);
+    let shown = |h: &mut Harness<Late>| {
+        let (list, _) = h.display_list().expect("a display list");
+        list.commands.iter().find_map(|command| match command.op {
+            Op::Fill { color, .. } if command.key.as_str() == "panel" => Some((color.r, color.a)),
+            _ => None,
+        })
+    };
+    assert_eq!(shown(&mut h), Some((255, 255)));
+    h.send((true, "#ff0000"));
+    assert_eq!(shown(&mut h), Some((255, 255)));
+    assert_eq!(h.next_animation_ms(), None);
+    h.send((false, "#ff0000"));
+    assert_eq!(shown(&mut h), Some((255, 255)));
+    h.send((true, "#000000"));
+    assert_eq!(shown(&mut h), Some((255, 255)), "the new color comes from the old one");
+    h.advance(1000);
+    assert_eq!(shown(&mut h), Some((0, 255)));
+}

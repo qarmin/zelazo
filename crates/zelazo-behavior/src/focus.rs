@@ -1,5 +1,7 @@
 use zelazo_ir::{Display, EventKind, FocusPlace, Focusing, Layer, Node, NodeKey, Role};
 
+use crate::headers::title_stop;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     Forward,
@@ -16,6 +18,7 @@ fn takes_focus_by_role(role: Role) -> bool {
             | Role::Switch
             | Role::TextInput
             | Role::TextArea
+            | Role::SelectableText
             | Role::Slider
             | Role::SpinButton
             | Role::ComboBox
@@ -34,7 +37,7 @@ pub fn is_focusable(node: &Node) -> bool {
         && (takes_focus_by_role(node.role) || node.listens.takes_focus())
 }
 
-/// Focusable nodes in document order. A hidden subtree is skipped. While a modal is open, only its subtree counts:
+/// The Tab stops in document order: of the titles of a table only one. A hidden subtree is skipped. While a modal is open, only its subtree counts:
 /// focus cannot leave a dialog by tabbing, which is the usual accessibility rule for modals.
 pub fn focus_order(root: &Node) -> Vec<NodeKey> {
     walk(top_modal(root).unwrap_or(root), None).0
@@ -63,21 +66,50 @@ fn popup_around<'a>(root: &'a Node, place: &FocusPlace) -> Option<&'a Node> {
     None
 }
 
+fn is_stop(node: &Node) -> bool {
+    matches!(node.focusing, Focusing::Whole | Focusing::ByTyping | Focusing::ByEnter) && is_focusable(node)
+}
+
+/// A page with keys of its own, which it hears from what is focused in it: a stop at the page itself would be one more
+/// press of Tab with nothing to do there. With nothing in it to focus it is the only place to hear them from.
+fn hears_for_stops_inside(node: &Node) -> bool {
+    if node.role != Role::Group || !node.listens.hears_only_keys() {
+        return false;
+    }
+    let mut stack: Vec<&Node> = node.children.iter().collect();
+    while let Some(inside) = stack.pop() {
+        if inside.layout.display == Display::Hidden {
+            continue;
+        }
+        if is_stop(inside) {
+            return true;
+        }
+        stack.extend(inside.children.iter());
+    }
+    false
+}
+
 /// The focus order inside `root` and how many of it come before `place` and how many up to it, when it is where Tab can go.
 fn walk(root: &Node, place: Option<&FocusPlace>) -> (Vec<NodeKey>, Option<(usize, usize)>) {
     let mut order = Vec::new();
     let mut around = None;
     // How much of the stack is left once the node to stand behind was walked with all that is in it.
     let mut left_at = None;
-    let mut stack = vec![(root, false)];
-    while let Some((node, in_hidden)) = stack.pop() {
+    let mut stack = vec![(root, false, None)];
+    while let Some((node, in_hidden, title)) = stack.pop() {
         if left_at.is_some_and(|rest| stack.len() < rest) {
             left_at = None;
             around = Some((order.len(), order.len()));
         }
         let hidden = in_hidden || node.layout.display == Display::Hidden;
         let before = order.len();
-        if !hidden && matches!(node.focusing, Focusing::Whole | Focusing::ByTyping) && is_focusable(node) {
+        let title = if node.role == Role::Table {
+            title_stop(node, place.map(FocusPlace::key))
+        } else {
+            title
+        };
+        let passed_by = node.role == Role::ColumnHeader && title.is_some_and(|stop| *stop != node.key);
+        if !hidden && !passed_by && is_stop(node) && !hears_for_stops_inside(node) {
             order.push(node.key.clone());
         }
         match place {
@@ -87,7 +119,7 @@ fn walk(root: &Node, place: Option<&FocusPlace>) -> (Vec<NodeKey>, Option<(usize
             _ => {}
         }
         if !hidden || place.is_some() {
-            stack.extend(node.children.iter().rev().map(|child| (child, hidden)));
+            stack.extend(node.children.iter().rev().map(|child| (child, hidden, title)));
         }
     }
     if left_at.is_some() {
@@ -238,6 +270,25 @@ mod tests {
         assert_eq!(around(FocusPlace::Behind(key("name"))), pair("name", "b"));
         assert_eq!(around(FocusPlace::Behind(key("group"))), pair("b", "a"));
         assert_eq!(around(FocusPlace::Behind(key("root"))), pair("b", "a"), "all of it");
+    }
+
+    #[test]
+    fn a_page_that_hears_keys_is_a_stop_only_when_none_is_in_it() {
+        let page = |inside: Node| Node::container("page").listening(EventKind::Key).child(inside);
+        let around = |inside| keys(&focus_order(&Node::container("root").child(page(inside)))).join(" ");
+        assert_eq!(around(button("a")), "a");
+        assert_eq!(around(Node::text("label", "nothing to focus")), "page");
+        let off = State {
+            disabled: true,
+            ..State::default()
+        };
+        assert_eq!(around(button("a").state(off)), "page");
+        assert_eq!(
+            around(Node::container("inner").listening(EventKind::Key).child(button("a"))),
+            "a"
+        );
+        let title = page(button("close")).listening(EventKind::Drag);
+        assert_eq!(keys(&focus_order(&title)), ["page", "close"], "it is moved by the keys");
     }
 
     #[test]

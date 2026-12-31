@@ -11,7 +11,7 @@ use zelazo_test::Harness;
 
 #[cfg(target_os = "android")]
 use super::soft_text;
-use super::{Handler, ShellEvent, idle_trim, memory_check, pacing, placement, visibility};
+use super::{Handler, ShellEvent, findings, idle_trim, pacing, placement, visibility};
 use crate::{
     control,
     options::{Renderer, ShellError, WindowOptions},
@@ -102,8 +102,9 @@ impl Shell {
     ) -> Result<Handler<A>, ShellError> {
         self.warm_up(options.renderer);
         let control = options.control()?;
+        let monitor = zelazo_app::WorkMonitor::default();
         if let Some(control) = control.clone() {
-            control::serve(control, ask_through(self.event_loop.create_proxy()))?;
+            control::serve(control, ask_through(self.event_loop.create_proxy()), monitor.clone())?;
         }
         let mut session = Session::new(server);
         let proxy = self.event_loop.create_proxy();
@@ -113,6 +114,9 @@ impl Shell {
         }
         if let Some(scale) = crate::preferences::forced_text_scale() {
             session.harness_mut().set_text_scale(scale);
+        }
+        if let Some(direction) = crate::preferences::forced_direction() {
+            session.harness_mut().set_direction(direction);
         }
         #[cfg(feature = "hotpatch")]
         {
@@ -128,11 +132,8 @@ impl Shell {
         }
         #[cfg(feature = "glow")]
         zelazo_gpu::gl::set_program_cache(options.gl_program_cache.directory());
-        let mut font_sources = options.fonts.clone();
-        font_sources.extend(crate::fonts::sources_from_env(
-            std::env::var_os(crate::fonts::FONTS_ENV).as_deref(),
-        ));
-        crate::fonts::load(session.harness_mut(), &font_sources);
+        crate::fonts::load(session.harness_mut(), &options.fonts);
+        crate::fonts::load_from_env(session.harness_mut());
         #[cfg(feature = "system-fonts")]
         {
             let system_fonts = std::env::var("ZELAZO_SYSTEM_FONTS");
@@ -166,11 +167,19 @@ impl Shell {
             session.harness_mut().set_still(true);
         }
         session.set_clock_frozen(options.frozen_clock || std::env::var("ZELAZO_CLOCK").as_deref() == Ok("frozen"));
+        if let Some(path) = options.session_file() {
+            session.begin_file(&path, &options.title);
+        }
         let mut clock = WallClock::start();
         clock.set_frozen(session.clock_frozen());
-        let memory_check = memory_check::MemoryCheck::wanted(&options);
-        session.harness_mut().check_memory(memory_check.is_some());
+        session.harness_mut().check_memory(findings::checks_memory(&options));
         let pacing = pacing::Pacing::new(options.max_frame_rate());
+        let slow_watch = crate::slow_watch::SlowWatch::wanted(&options);
+        session.harness_mut().runtime_mut().monitor_work(Some(monitor.clone()));
+        #[cfg(not(target_family = "wasm"))]
+        let stand_still = slow_watch
+            .is_on()
+            .then(|| crate::stand_still::StandStill::watch(monitor, super::watch::say));
         let mut handler = Handler {
             session,
             options,
@@ -194,7 +203,10 @@ impl Shell {
             tray: None,
             #[cfg(not(all(feature = "tray", not(any(target_os = "android", target_family = "wasm")))))]
             tray_missing_told: false,
-            memory_check,
+            findings: findings::Findings::default(),
+            slow_watch,
+            #[cfg(not(target_family = "wasm"))]
+            _stand_still: stand_still,
             idle_trim: idle_trim::IdleTrim::default(),
             gfx: None,
             surface_released: false,

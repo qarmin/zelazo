@@ -54,6 +54,19 @@ impl Rect {
         (!result.is_empty()).then_some(result)
     }
 
+    /// This clip with the sides of `window` along an axis it does not restrict, for whoever reads the numbers.
+    #[must_use]
+    pub fn told_within(self, window: Self) -> Self {
+        let mut told = self;
+        if self.width >= UNBOUNDED {
+            (told.x, told.width) = (window.x, window.width);
+        }
+        if self.height >= UNBOUNDED {
+            (told.y, told.height) = (window.y, window.height);
+        }
+        told
+    }
+
     pub fn translated(self, dx: f32, dy: f32) -> Self {
         Self {
             x: self.x + dx,

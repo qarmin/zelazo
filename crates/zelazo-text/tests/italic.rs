@@ -14,6 +14,7 @@ fn style((family, weight): (FontFamily, u16), italic: bool, advances: TextAdvanc
         letter_spacing: 0.0,
         italic,
         advances,
+        parts: Vec::new(),
     }
 }
 

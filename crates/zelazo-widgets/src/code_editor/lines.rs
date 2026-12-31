@@ -1,19 +1,17 @@
 //! The nodes of one line: its text, row by row when it wraps, the selection, the caret, the composed text and the
 //! line number.
 
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use zelazo_app::Element;
 use zelazo_behavior::line_width;
-use zelazo_ir::{
-    Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, Style,
-    tokens::{color, typography},
-};
+use zelazo_ir::{Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, Style, tokens::color};
 
 use super::{
-    CARET_WIDTH, CODE_CHAR_WIDTH, COMPOSITION_LINE, CodeEditor,
+    CARET_WIDTH, COMPOSITION_LINE, CodeEditor,
     columns::{Columns, expand_tabs, place, row_width},
-    selected::Shown,
+    metrics::line_number,
+    selected::{SelectedPart, Shown},
     wrap::Rows,
 };
 use crate::{rows::RowBlock, style::token};
@@ -21,28 +19,71 @@ use crate::{rows::RowBlock, style::token};
 /// The line under the segment an input method converts now, thicker than the one under the rest (egui's widths).
 const ACTIVE_SEGMENT_LINE: f32 = 2.0;
 /// Percent: the marks of found places, faint enough for the text on them in every theme.
-const MATCH_OPACITY: u8 = 35;
+const MATCH_OPACITY: u8 = 24;
+/// The tint of the caret's line: `color::ON_SURFACE`, faint enough to stay behind a selection and a found place.
+const CARET_LINE: &str = "color.on_surface/6";
 
 impl CodeEditor<'_> {
+    /// A line to build: its text (of a long one what is in view) and where its columns are, which is unknown only without
+    /// a text engine. A short line is shaped whole, a long one around the view, a wrapped one in the rows that fall into
+    /// the `shown` ones. `text` is what the buffer holds of a line short enough to copy.
+    pub(super) fn shaped(
+        &self,
+        line: usize,
+        text: Option<String>,
+        rows: &Rows,
+        shown: &Range<usize>,
+    ) -> (String, Option<Columns>) {
+        let long = if text.is_some() { None } else { self.long_text(line) };
+        if let (Some(long), Rows::Lines(_)) = (&long, rows) {
+            let long = self.long_line(long);
+            return (long.text.clone(), Some(Columns::Long(long)));
+        }
+        let text = match (&long, text) {
+            (Some(_), _) => String::new(),
+            (None, Some(text)) => self.shown(line, text),
+            (None, None) => self.shown_line(line),
+        };
+        let Rows::Wrapped(wraps, _) = rows else {
+            let columns = self.line_offsets(&text).map(Columns::Shaped);
+            return (text, columns);
+        };
+        let wrapped = self.wrapped_line(line, (&text, long.as_ref()), (rows, wraps.grid()), shown);
+        let text = match long {
+            Some(_) => wrapped.shaped_rows().map(|(_, text, _)| text).collect(),
+            None => text,
+        };
+        (text, Some(Columns::Wrapped(wrapped)))
+    }
+
+    /// Caret offsets of a line by its own chars; a tab is as wide as the spaces it is shown as.
+    fn line_offsets(&self, text: &str) -> Option<Arc<[f32]>> {
+        if !text.contains('\t') {
+            return self.cx.caret_offsets(text, self.typography);
+        }
+        let (shown, boundaries) = expand_tabs(text, self.tab_width);
+        let offsets = self.cx.caret_offsets(&shown, self.typography)?;
+        let last = offsets.last().copied().unwrap_or(0.0);
+        Some(
+            boundaries
+                .iter()
+                .map(|&boundary| offsets.get(boundary).copied().unwrap_or(last))
+                .collect(),
+        )
+    }
+
     /// The texts a line shows, `(row, text, left, width)`, and how many chars it has.
-    fn line_texts(&self, text: &str, offsets: Option<&Columns>) -> (usize, Vec<(usize, String, f32, f32)>) {
+    fn line_texts(&self, text: &str, offsets: Option<&Columns>) -> (usize, Vec<(usize, String, f64, f64)>) {
         match offsets {
             Some(Columns::Long(long)) => (
                 long.chars,
-                vec![(0, long.text.clone(), long.left(), line_width(&long.offsets))],
+                vec![(0, long.text.clone(), long.left(), line_width(&long.offsets).into())],
             ),
-            Some(Columns::Wrapped(wrapped)) => (
-                wrapped.rows.last().map_or(0, |row| row.chars.end),
-                wrapped
-                    .rows
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, row)| {
-                        let (text, offsets) = row.shaped.as_ref()?;
-                        Some((index, text.clone(), 0.0, line_width(offsets)))
-                    })
-                    .collect(),
-            ),
+            Some(Columns::Wrapped(wrapped)) => {
+                let rows = wrapped.shaped_rows();
+                let texts = rows.map(|(row, text, offsets)| (row, text.to_owned(), 0.0, line_width(offsets).into()));
+                (wrapped.chars, texts.collect())
+            }
             _ => {
                 let columns = text.chars().count();
                 (
@@ -72,9 +113,13 @@ impl CodeEditor<'_> {
             chars: columns,
             columns: offsets,
         };
-        let mut children = self.match_boxes(line, shown);
-        children.extend(self.selection_boxes(line, shown));
-        let colored = self.colored(line, text, offsets);
+        let matched = self.matched_parts(line);
+        let mut children = self.match_boxes(line, shown, &matched);
+        let selected = self.selected_parts(line);
+        children.extend(self.selection_boxes(line, shown, &selected));
+        let on_boxes = matched.into_iter().map(|(_, chars)| chars);
+        let on_boxes = on_boxes.chain(selected.iter().map(|part| part.chars.clone()));
+        let colored = self.colored(line, text, offsets, on_boxes.collect());
         for (row, text, left, width) in texts.into_iter().filter(|text| !text.1.is_empty()) {
             let key = match row {
                 0 => format!("{}-line-{line}", self.key),
@@ -83,9 +128,9 @@ impl CodeEditor<'_> {
             children.push(
                 Element::text(key, text)
                     .layout(absolute(
-                        self.text_left() + left,
-                        self.row_top(row),
-                        width.ceil() + 4.0,
+                        self.beside(left),
+                        self.row_top(offsets, row),
+                        width.ceil() as f32 + 4.0,
                         None,
                     ))
                     .style(colored.style(
@@ -109,39 +154,44 @@ impl CodeEditor<'_> {
                 for (name, range, thickness) in lines {
                     let parts = self.covered(shown, range);
                     children.extend(parts.into_iter().enumerate().map(|(part, (row, left, right))| {
+                        let (left, width) = self.across((left, right));
+                        let top = self.row_top(offsets, row) + self.row_height() - thickness - 1.0;
                         Element::new(numbered(format!("{}-{name}", self.key), part), Role::Group)
-                            .layout(absolute(
-                                self.text_left() + left,
-                                self.row_top(row) + self.row_height() - thickness - 1.0,
-                                right - left,
-                                Some(thickness),
-                            ))
+                            .layout(absolute(left, top, width, Some(thickness)))
                             .style(filled(color::ON_SURFACE))
                     }));
                 }
             }
             let (row, x) = place(offsets, self.shown_column());
+            let focused = self.cx.is_focused(self.key);
             children.push(
                 Element::new(format!("{}-caret", self.key), Role::Caret)
                     .layout(absolute(
-                        self.text_left() + self.caret_in_sight(x),
-                        self.row_top(row),
+                        self.beside(self.caret_in_sight(x)),
+                        self.row_top(offsets, row),
                         CARET_WIDTH,
                         Some(self.row_height()),
                     ))
-                    .style(filled(color::ON_SURFACE))
+                    // The node stays without the focus: popups are placed by it.
+                    .style(if focused {
+                        filled(color::ON_SURFACE)
+                    } else {
+                        Style::default()
+                    })
                     .with_children(popup.take()),
             );
         }
         if self.gutter {
             children.push(self.gutter(line));
         }
-        let height = offsets.map_or(1, Columns::rows) as f32 * self.row_height();
-        Element::new(format!("{}-row-{line}", self.key), Role::Group)
+        let built = offsets.map_or(0..1, Columns::built_rows);
+        let first_row = usize::try_from(rows.first_row(line)).unwrap_or(usize::MAX);
+        let height = built.len() as f32 * self.row_height();
+        let row = Element::new(format!("{}-row-{line}", self.key), Role::Group)
             .layout(LayoutStyle {
                 position: Position::Absolute,
                 inset: Edges {
-                    top: Some(block.row_top(usize::try_from(rows.first_row(line)).unwrap_or(usize::MAX))),
+                    top: Some(block.row_top(first_row.saturating_add(built.start))),
                     left: Some(0.0),
                     right: Some(0.0),
                     bottom: None,
@@ -153,94 +203,108 @@ impl CodeEditor<'_> {
                 overflow_x: Overflow::Clip,
                 ..LayoutStyle::default()
             })
-            .with_children(children)
+            .with_children(children);
+        if self.marks(line) {
+            row.style(filled(CARET_LINE))
+        } else {
+            row
+        }
+    }
+
+    fn marks(&self, line: usize) -> bool {
+        self.caret_line && self.caret.line == line
     }
 
     /// The line number on an opaque strip that follows the horizontal scroll, so text slides under it; it is the last
     /// child of the row because later children are painted on top.
     fn gutter<Msg: Clone + 'static>(&self, line: usize) -> Element<Msg> {
+        let number = Element::text(format!("{}-no-{line}", self.key), line_number(line))
+            .layout(absolute(0.0, 0.0, self.gutter_width(), None))
+            .style(Style {
+                typography: Some(token(self.metrics.numbers)),
+                foreground: Some(token(color::ON_SURFACE_MUTED)),
+                ..Style::default()
+            });
+        let width = self.text_left() - 2.0;
+        let tint = self.marks(line).then(|| {
+            Element::container(format!("{}-gutter-tint", self.key))
+                .layout(absolute(0.0, 0.0, width, Some(self.row_height())))
+                .style(filled(CARET_LINE))
+        });
         Element::container(format!("{}-gutter-{line}", self.key))
             .layout(absolute(
-                self.scroll.x as f32,
+                (self.scroll.x - self.side) as f32,
                 0.0,
-                self.text_left() - 2.0,
+                width,
                 Some(self.row_height()),
             ))
             .style(filled(color::SURFACE))
-            .child(
-                Element::text(format!("{}-no-{line}", self.key), format!("{:>5}", line + 1))
-                    .layout(absolute(0.0, 0.0, self.gutter_width(), None))
-                    .style(mono(Some(color::ON_SURFACE_MUTED))),
-            )
+            .with_children(tint)
+            .child(number)
     }
 
     /// A faint box behind each match that has a part on this line; the selection is drawn over the one it is on.
-    fn match_boxes<Msg: Clone + 'static>(&self, line: usize, shown: Shown<'_>) -> Vec<Element<Msg>> {
-        if self.matches.is_empty() {
-            return Vec::new();
-        }
-        let Range { start, end } = self.editor.buffer().line_range(line);
-        let first = self.matches.partition_point(|range| range.end <= start);
-        let here = self.matches.iter().enumerate().skip(first);
-        here.take_while(|(_, range)| range.start < end)
-            .flat_map(|(index, range)| {
-                let part = range.start.max(start) - start..range.end.min(end) - start;
-                let part = self.moved_by_composing(line, part);
-                let parts = self.covered(shown, (part.start, part.end)).into_iter().enumerate();
-                parts.map(move |(part, (row, left, right))| {
-                    Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
-                        .layout(absolute(
-                            self.text_left() + left,
-                            self.row_top(row),
-                            right - left,
-                            Some(self.row_height()),
-                        ))
-                        .style(faint(color::WARNING))
-                })
+    fn match_boxes<Msg: Clone + 'static>(
+        &self,
+        line: usize,
+        shown: Shown<'_>,
+        matched: &[(usize, Range<usize>)],
+    ) -> Vec<Element<Msg>> {
+        let boxes = matched.iter().flat_map(|(index, part)| {
+            let parts = self.covered(shown, (part.start, part.end)).into_iter().enumerate();
+            parts.map(move |(part, (row, left, right))| {
+                Element::container(numbered(format!("{}-match-{line}-{index}", self.key), part))
+                    .layout(self.behind(shown, row, (left, right)))
+                    .style(faint(color::WARNING))
             })
-            .collect()
+        });
+        boxes.collect()
     }
 
     /// One filled box per selection part on this line; a selected line break is drawn as one extra column.
-    fn selection_boxes<Msg: Clone + 'static>(&self, line: usize, shown: Shown<'_>) -> Vec<Element<Msg>> {
-        let mut ranged = self.editor.selections().iter().filter(|s| !s.is_caret()).peekable();
-        if ranged.peek().is_none() {
-            return Vec::new();
-        }
-        let buffer = self.editor.buffer();
-        let Range { start, end } = buffer.line_range(line);
-        let has_break = line + 1 < buffer.len_lines();
-        ranged
-            .enumerate()
-            .filter_map(|(index, selection)| {
-                let from = selection.start().max(start);
-                let to = selection.end().min(end + usize::from(has_break));
-                (from < to).then(|| {
-                    let part = self.moved_by_composing(line, from - start..to.min(end) - start);
-                    let break_width = if to > end { CODE_CHAR_WIDTH } else { 0.0 };
-                    let mut parts = self.covered(shown, (part.start, part.end));
-                    if let Some(part) = parts.last_mut() {
-                        part.2 += break_width;
-                    }
-                    parts.into_iter().enumerate().map(move |(part, (row, left, right))| {
-                        Element::container(numbered(format!("{}-sel-{line}-{index}", self.key), part))
-                            .layout(absolute(
-                                self.text_left() + left,
-                                self.row_top(row),
-                                right - left,
-                                Some(self.row_height()),
-                            ))
-                            .style(filled(color::SELECTION))
-                    })
-                })
+    fn selection_boxes<Msg: Clone + 'static>(
+        &self,
+        line: usize,
+        shown: Shown<'_>,
+        selected: &[SelectedPart],
+    ) -> Vec<Element<Msg>> {
+        let boxes = selected.iter().flat_map(|selected| {
+            let break_width = if selected.has_break { self.advance() } else { 0.0 };
+            let mut parts = self.covered(shown, (selected.chars.start, selected.chars.end));
+            if let Some(part) = parts.last_mut() {
+                part.2 += f64::from(break_width);
+            }
+            let index = selected.selection;
+            parts.into_iter().enumerate().map(move |(part, (row, left, right))| {
+                Element::container(numbered(format!("{}-sel-{line}-{index}", self.key), part))
+                    .layout(self.behind(shown, row, (left, right)))
+                    .style(filled(color::SELECTION))
             })
-            .flatten()
-            .collect()
+        });
+        boxes.collect()
     }
 
     /// Where row `row` of a line starts in the line's node.
-    fn row_top(&self, row: usize) -> f32 {
-        row as f32 * self.row_height()
+    fn row_top(&self, columns: Option<&Columns>, row: usize) -> f32 {
+        let first = columns.map_or(0, |columns| columns.built_rows().start);
+        row.saturating_sub(first) as f32 * self.row_height()
+    }
+
+    /// Where `x` of the text is in the line's node.
+    fn beside(&self, x: f64) -> f32 {
+        (f64::from(self.text_left()) + x - self.side) as f32
+    }
+
+    /// The left edge and the width in the line's node of what covers `left..right` of the text.
+    fn across(&self, (left, right): (f64, f64)) -> (f32, f32) {
+        let from = left.max(self.side - f64::from(self.text_left()));
+        (self.beside(from), (right - from).max(0.0) as f32)
+    }
+
+    /// The box behind the text from `left` to `right` in a row.
+    fn behind(&self, line: Shown<'_>, row: usize, across: (f64, f64)) -> LayoutStyle {
+        let (left, width) = self.across(across);
+        absolute(left, self.row_top(line.columns, row), width, Some(self.row_height()))
     }
 }
 
@@ -281,12 +345,4 @@ fn faint(color: &'static str) -> Style {
     let mut style = filled(color);
     style.effects.opacity = Some(MATCH_OPACITY);
     style
-}
-
-fn mono(foreground: Option<&'static str>) -> Style {
-    Style {
-        typography: Some(token(typography::MONO)),
-        foreground: foreground.map(token),
-        ..Style::default()
-    }
 }

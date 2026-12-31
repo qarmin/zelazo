@@ -149,7 +149,11 @@ fn a_band_at_the_edges_scrolls_both_ways_and_one_from_the_header_is_none() {
     h.advance(1000);
     h.settle();
     h.rect("files-band").unwrap_err();
-    assert_eq!((chosen(&h), scrolled(&h), h.app().sorts), (vec![], (0.0, 0.0), 1));
+    assert_eq!(
+        (chosen(&h), scrolled(&h), h.app().sorts),
+        (vec![], (0.0, 0.0), 0),
+        "let go away from it"
+    );
     h.release((60.0, HEADER + 261.0)).unwrap();
     h.assert_clean();
 }

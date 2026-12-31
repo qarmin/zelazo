@@ -19,8 +19,15 @@ impl HarnessCore {
     pub fn resize(&mut self, width: u32, height: u32) {
         if (self.width, self.height) != (width, height) {
             (self.width, self.height) = (width, height);
-            self.rendered = None;
+            self.drop_frame();
             self.dirty.add(Reason::Window);
+        }
+    }
+
+    /// The next frame is painted from scratch; what the last one showed does not appear anew in it.
+    pub(crate) fn drop_frame(&mut self) {
+        if let Some(rendered) = self.rendered.take() {
+            self.memory.dropped_list = Some(rendered.list);
         }
     }
 
@@ -80,7 +87,7 @@ impl HarnessCore {
         let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
         if self.scale.to_bits() != scale.to_bits() {
             self.scale = scale;
-            self.rendered = None;
+            self.drop_frame();
             self.dirty.add(Reason::Window);
         }
     }
@@ -130,14 +137,14 @@ impl HarnessCore {
     /// How the CPU renderer scales video frames: a window on a CPU too slow for bilinear sampling picks nearest.
     pub fn set_video_scaling(&mut self, scaling: zelazo_raster_cpu::VideoScaling) {
         self.renderer.set_video_scaling(scaling);
-        self.rendered = None;
+        self.drop_frame();
         self.dirty.add(Reason::Settings);
     }
 
     /// The SIMD level the CPU renderer rasterizes with; the reference level unless a window opts into the fastest.
     pub fn set_simd(&mut self, simd: zelazo_raster_cpu::SimdLevel) {
         self.renderer.set_simd(simd);
-        self.rendered = None;
+        self.drop_frame();
         self.dirty.add(Reason::Settings);
     }
 
@@ -146,7 +153,7 @@ impl HarnessCore {
         if self.raster != raster {
             self.raster = raster;
             self.sync_view_checks();
-            self.rendered = None;
+            self.drop_frame();
             self.dirty.add(Reason::Settings);
         }
     }

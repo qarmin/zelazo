@@ -3,7 +3,7 @@
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_ir::{Extent, Role};
 use zelazo_test::{Explore, Harness, Selector};
-use zelazo_widgets::{TreeInput, TreeOutcome, TreeRow, TreeState, column, flatten_tree, tree_view};
+use zelazo_widgets::{TreeInput, TreeMenu, TreeOutcome, TreeRow, TreeState, column, flatten_tree, tree_view};
 
 struct Folder(&'static str, Vec<Self>);
 
@@ -12,6 +12,7 @@ struct Browser {
     tree: TreeState,
     rows: Vec<TreeRow>,
     opened: Option<String>,
+    menu: Option<TreeMenu>,
 }
 
 impl Browser {
@@ -30,18 +31,22 @@ impl App for Browser {
     type Msg = TreeInput;
 
     fn update(&mut self, input: TreeInput) -> Task<TreeInput> {
-        if let TreeOutcome::Activated(id) = self.tree.apply(input, &self.rows) {
-            self.opened = Some(id);
+        match self.tree.apply(input, &self.rows) {
+            TreeOutcome::Activated(id) => self.opened = Some(id),
+            TreeOutcome::Menu(menu) => self.menu = Some(menu),
+            TreeOutcome::Changed => {}
         }
         self.flatten();
         Task::none()
     }
 
     fn view(&self, cx: &ViewCx) -> Element<TreeInput> {
-        let tree = tree_view(cx, "files", "Files", &self.rows, 240.0)
+        let tree = tree_view(cx, "files", "Files", &self.rows)
+            .height(240.0)
             .selected(self.tree.selected_row(&self.rows))
             .selects_many(&self.tree.chosen)
             .reveal_selected(self.tree.reveal)
+            .hears_menu(true)
             .build(|input| input);
         column(cx, "page", Space::Md, [tree])
     }
@@ -67,6 +72,7 @@ fn harness(expanded: &[&str]) -> Harness<Browser> {
         },
         rows: Vec::new(),
         opened: None,
+        menu: None,
     };
     browser.flatten();
     Harness::new(browser).size(320, 300)
@@ -195,4 +201,27 @@ fn random_input_finds_no_problem() {
         assert!(report.passed(), "{}", report.summary());
         assert_eq!(harness(&["docs"]).monkey(seed, 200), Ok(()));
     }
+}
+
+#[test]
+fn a_menu_selects_the_row_it_is_on_and_keeps_a_selection_it_is_in() {
+    let mut h = harness(&["docs"]);
+    let row = |h: &Harness<Browser>| h.app().menu.and_then(|menu| menu.row);
+    h.context_click("files-row-1").unwrap();
+    assert_eq!((row(&h), chosen(&h)), (Some(1), vec!["cv"]));
+    h.click_with("files-row-3", Modifiers::SHIFT).unwrap();
+    h.context_click("files-row-2").unwrap();
+    assert_eq!((row(&h), chosen(&h)), (Some(2), vec!["cv", "plan", "music"]));
+    let menu = h.app().menu.expect("a menu");
+    let at = h.rect("files-row-2").unwrap();
+    assert!(menu.y > at.y && menu.y < at.bottom(), "{menu:?} not on {at:?}");
+    h.context_click("files-row-0").unwrap();
+    assert_eq!(chosen(&h), ["docs"]);
+    h.press_key(Key::ContextMenu, Modifiers::NONE).unwrap();
+    assert_eq!(row(&h), Some(0), "the key asks for the one of the selected row");
+    let tree = h.rect("files").unwrap();
+    h.context_click(Selector::Point(tree.x + 20.0, tree.bottom() - 10.0))
+        .unwrap();
+    assert_eq!((row(&h), chosen(&h)), (None, vec!["docs"]));
+    h.assert_clean();
 }

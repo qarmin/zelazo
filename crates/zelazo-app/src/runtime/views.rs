@@ -1,7 +1,7 @@
 //! Building the view: from the state, again for scroll requests and sizes the layout reports, and less often while a
 //! window is set up.
 
-use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, FocusPlace, NodeKey, TreeChanges, Value};
+use zelazo_ir::{Capitalize, Code, Diagnostic, EventKind, FocusPlace, NodeKey, TreeChanges, Value, WritingDirection};
 
 use super::{App, Runtime, repeats::first_difference};
 use crate::{
@@ -10,7 +10,9 @@ use crate::{
     event::EventData,
     log::Source,
     ui::UiStore,
+    update_costs::{UpdateCosts, UpdateRecord},
     view_builds::{BuildCause, ViewBuild},
+    work_monitor::{Work, WorkMonitor},
 };
 
 /// How often telling the application the rows in view may change them again within one rebuild.
@@ -79,8 +81,8 @@ impl<A: App> Runtime<A> {
     }
 
     /// Tells the view how large its scrolling nodes, their contents and the nodes it measures came out of the layout
-    /// (see `ViewCx::viewport`, `ViewCx::content` and `ViewCx::size`). Returns true
-    /// when that made the view build again, which means the layout has to be done once more.
+    /// (see `ViewCx::viewport`, `ViewCx::content`, `ViewCx::size` and `ViewCx::wrap_width`). Returns true when that
+    /// made the view build again, which means the layout has to be done once more.
     pub fn set_viewports(&mut self, viewports: LaidSizes) -> bool {
         let resized = self.cx.set_viewports(viewports);
         for (key, first) in &resized {
@@ -108,18 +110,18 @@ impl<A: App> Runtime<A> {
         changed
     }
 
-    /// Builds the view again when it shows the focus or a caret and they changed since it was built; the shell calls
-    /// this before a frame. Returns whether it did.
+    /// Builds the view again when it shows the focus, a caret or what the pointer does and they changed since it was
+    /// built; the shell calls this before a frame. Returns whether it did.
     pub fn sync_view(&mut self) -> bool {
-        let stale = self.cx.focus_is_stale(&self.ui);
-        if stale {
-            self.rebuild_for(BuildCause::Focus, self.ui.focus.clone());
-            // A field that came up in this build got its caret or selection after it.
-            if self.cx.focus_is_stale(&self.ui) {
-                self.rebuild_for(BuildCause::Focus, self.ui.focus.clone());
-            }
+        let Some((cause, key)) = self.cx.stale_input(&self.ui) else {
+            return false;
+        };
+        self.rebuild_for(cause, key);
+        // A field that came up in this build got its caret or selection after it.
+        if let Some((cause, key)) = self.cx.stale_input(&self.ui) {
+            self.rebuild_for(cause, key);
         }
-        stale
+        true
     }
 
     /// Builds the view again from the current state, theme and scroll offsets.
@@ -138,9 +140,58 @@ impl<A: App> Runtime<A> {
         self.view_builds.take()
     }
 
+    /// From now on `monitor` knows which update or view runs, for a thread that watches it.
+    pub fn monitor_work(&mut self, monitor: Option<WorkMonitor>) {
+        self.monitor = monitor;
+    }
+
+    /// What the updates since `take_update_costs` cost so far.
+    pub fn update_costs(&self) -> &UpdateCosts {
+        &self.update_costs
+    }
+
+    /// What the updates since this was last asked cost.
+    pub fn take_update_costs(&mut self) -> UpdateCosts {
+        std::mem::take(&mut self.update_costs)
+    }
+
+    /// Keeps every update with the start of its message from now on, for `take_update_records`; whoever asks for it
+    /// takes them often, since they are kept until then.
+    pub fn record_updates(&mut self, on: bool) {
+        self.update_records = on.then(Vec::new);
+    }
+
+    /// The updates since this was last asked, oldest first; none unless `record_updates` asked for them.
+    pub fn take_update_records(&mut self) -> Vec<UpdateRecord> {
+        self.update_records.as_mut().map_or_default(std::mem::take)
+    }
+
     /// The application's code changed under it (a hot patch): every view is built anew, remembered subtrees too.
     pub fn code_changed(&mut self) {
         self.rebuild_from_nothing();
+    }
+
+    /// Shows the texts of the active window as a longer language would have them ([`zelazo_ir::pseudo_tree`]), to see
+    /// what the layout does with them.
+    pub fn set_longer_texts(&mut self, longer: bool) {
+        if self.overrides.longer_texts != longer {
+            self.overrides.longer_texts = longer;
+            self.cx.longer_texts = longer;
+            self.rebuild_from_nothing();
+        }
+    }
+
+    /// Which way the views of every window run where they do not say it themselves ([`crate::ViewCx::directed`]): an
+    /// application in a language written from the right, or any screen turned round to see what does not turn with it.
+    pub fn set_direction(&mut self, direction: WritingDirection) {
+        if self.direction != direction {
+            self.direction = direction;
+            self.rebuild_from_nothing();
+        }
+    }
+
+    pub fn direction(&self) -> WritingDirection {
+        self.direction
     }
 
     /// A view remembered from before carries the changes set on its nodes from outside, so when those change the
@@ -183,7 +234,10 @@ impl<A: App> Runtime<A> {
         // a frame builds a view whose focus went stale again first (`sync_view`), so the kept view is that one
         self.sync_view();
         let before = self.built.node.clone();
+        let spent = self.view_us;
         self.rebuild();
+        // A window without checks would not have built it.
+        self.view_us = spent;
         // a view that reads the clock may differ from one built earlier without any update (a timer that kept it)
         let same_time = kept.built_ms == self.clock.now_ms();
         if same_time && let Some(first) = first_difference(&before, &self.built.node) {
@@ -258,6 +312,7 @@ impl<A: App> Runtime<A> {
         }
         let started = web_time::Instant::now();
         let building = crate::memo::Building::start();
+        let running = self.monitor.as_ref().map(|monitor| monitor.begin(Work::View));
         self.build_views();
         self.build_other_windows();
         if self.nest_new_palettes() {
@@ -265,6 +320,8 @@ impl<A: App> Runtime<A> {
             self.build_views();
             self.build_other_windows();
         }
+        self.renames.looked();
+        drop(running);
         drop(building);
         let spent = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         self.view_us = self.view_us.saturating_add(spent);
@@ -292,6 +349,9 @@ impl<A: App> Runtime<A> {
                 && let Some(place) = self.cx.place_of_gone(place.key(), &built.node)
             {
                 self.ui.lost_focus = Some(place);
+            }
+            if self.renames.wants_a_look() {
+                self.cx.with_last(|last| self.renames.look(last, &built.node));
             }
             let changes = self.cx.finish_view(&mut built);
             self.overrides.apply(&mut built.node, &mut built.diagnostics);
@@ -321,7 +381,9 @@ impl<A: App> Runtime<A> {
         self.cx.end_appearances();
         self.cx.end_measured();
         self.ui.retain_existing(&self.built.node);
-        self.ui.hints.retain(|key| self.cx.has_hint(key));
+        self.ui
+            .hints
+            .retain(|key| self.cx.hint_in(&self.built.node.lineage(key)).as_ref() == Some(key));
         if let Some(key) = &self.ui.focus
             && !can_hold_focus(&self.built.node, key)
         {
@@ -332,7 +394,7 @@ impl<A: App> Runtime<A> {
             self.give_focus_back();
         }
         // A node that cannot take the focus (gone, disabled) leaves it where it is.
-        if let Some(key) = self.cx.end_focus_on_show() {
+        if let Some(key) = self.cx.end_focus_on_show(&self.built.node) {
             // Asked while the button is down, it is the press that gives the focus (a thumb of a range slider).
             drop(if self.ui.pressed.is_some() {
                 self.focus_by_pointer(&key)
@@ -342,16 +404,16 @@ impl<A: App> Runtime<A> {
         }
         self.ui.ends_asked(self.cx.take_ends_asked());
         self.ui.far_starts_asked(self.cx.take_far_starts_asked());
-        let reveals = self.cx.end_reveal_on_show();
+        let reveals = self.cx.end_reveal_on_show(&self.built.node);
         // Of several builds before a frame only the last says what shows: a tab selected and left again does not.
         self.ui.reveals.retain(|key| self.cx.asks_to_reveal(key));
         self.ui.reveals.extend(reveals);
-        for key in self.cx.end_select_on_show() {
+        for key in self.cx.end_select_on_show(&self.built.node) {
             if let Some(length) = text_length(&self.built.node, &key) {
                 self.ui.set_caret(&key, length, 0);
             }
         }
-        for key in self.cx.end_caret_to_end_on_show() {
+        for key in self.cx.end_caret_to_end_on_show(&self.built.node) {
             if let Some(length) = text_length(&self.built.node, &key) {
                 self.ui.set_caret(&key, length, length);
             }

@@ -3,7 +3,7 @@
 
 use std::{any::Any, sync::Arc, time::Duration};
 
-use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId};
+use zelazo_ir::{Diagnostic, Diagnostics, EventKind, Node, NodeKey, TreeChanges, WindowId, WritingDirection};
 use zelazo_theme::{Color, Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, DispatchError, Runtime, WindowSpec};
@@ -16,6 +16,7 @@ use crate::{
     recent::RecentMessage,
     task::{Typed, WindowPicture},
     ui::UiStore,
+    update_costs::{UpdateCosts, UpdateRecord},
     view_builds::{BuildCause, ViewBuild},
 };
 
@@ -43,6 +44,10 @@ pub trait Driven {
     fn refresh(&mut self);
     fn rebuild_for(&mut self, cause: BuildCause, key: Option<NodeKey>);
     fn take_view_builds(&mut self) -> Vec<ViewBuild>;
+    fn update_costs(&self) -> &UpdateCosts;
+    fn take_update_costs(&mut self) -> UpdateCosts;
+    fn record_updates(&mut self, on: bool);
+    fn take_update_records(&mut self) -> Vec<UpdateRecord>;
     fn code_changed(&mut self);
     fn windows(&self) -> Vec<WindowId>;
     fn active_window(&self) -> WindowId;
@@ -69,6 +74,7 @@ pub trait Driven {
     fn view_reads_keyboard_pan(&self) -> bool;
     fn view_reads_hints(&self) -> bool;
     fn hint_in(&self, line: &[&Node]) -> Option<NodeKey>;
+    fn tells_whole_text(&self, line: &[&Node]) -> bool;
     fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool;
     fn dismiss_hints(&mut self) -> bool;
     fn view_diagnostics(&self) -> &Diagnostics;
@@ -79,11 +85,17 @@ pub trait Driven {
     fn set_theme_choice(&mut self, choice: ThemeChoice);
     fn set_system_scheme(&mut self, scheme: Option<Scheme>);
     fn set_system_accent(&mut self, accent: Option<Color>);
+    fn reduced_motion(&self) -> bool;
     fn set_reduced_motion(&mut self, reduced: bool);
     fn set_text_scale(&mut self, scale: TextScale);
+    fn text_scale(&self) -> TextScale;
+    fn set_longer_texts(&mut self, longer: bool);
+    fn set_direction(&mut self, direction: WritingDirection);
+    fn direction(&self) -> WritingDirection;
     fn take_typed(&mut self) -> Option<Typed>;
     fn take_tree_changes(&mut self) -> TreeChanges;
     fn settle(&mut self, timeout: Duration) -> usize;
+    fn tasks_done(&self) -> bool;
     fn pump(&mut self) -> usize;
     fn press_held(&mut self, key: Option<&NodeKey>);
     fn time_hold(&mut self, key: &NodeKey);
@@ -95,6 +107,7 @@ pub trait Driven {
     fn hold_timers_of(&mut self, id: WindowId, hold: bool);
     fn updates(&self) -> u64;
     fn messages_after(&self, update: u64) -> Vec<RecentMessage>;
+    fn renamed_nodes(&self) -> Vec<crate::RenamedNode>;
     /// `Runtime::dispatch`, the message erased.
     fn dispatch_any(&mut self, key: &NodeKey, data: &EventData) -> Result<AnyMsg, DispatchError>;
     /// `Runtime::send` of a message that holds the application's `App::Msg`; any other is dropped.
@@ -245,6 +258,22 @@ impl<A: App> Driven for Runtime<A> {
         Self::take_view_builds(self)
     }
 
+    fn update_costs(&self) -> &UpdateCosts {
+        Self::update_costs(self)
+    }
+
+    fn take_update_costs(&mut self) -> UpdateCosts {
+        Self::take_update_costs(self)
+    }
+
+    fn record_updates(&mut self, on: bool) {
+        Self::record_updates(self, on);
+    }
+
+    fn take_update_records(&mut self) -> Vec<UpdateRecord> {
+        Self::take_update_records(self)
+    }
+
     fn view_us(&self) -> u64 {
         Self::view_us(self)
     }
@@ -275,6 +304,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn hint_in(&self, line: &[&Node]) -> Option<NodeKey> {
         Self::hint_in(self, line)
+    }
+
+    fn tells_whole_text(&self, line: &[&Node]) -> bool {
+        Self::tells_whole_text(self, line)
     }
 
     fn point_at_hint(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool) -> bool {
@@ -329,12 +362,32 @@ impl<A: App> Driven for Runtime<A> {
         Self::set_system_accent(self, accent);
     }
 
+    fn reduced_motion(&self) -> bool {
+        Self::reduced_motion(self)
+    }
+
     fn set_reduced_motion(&mut self, reduced: bool) {
         Self::set_reduced_motion(self, reduced);
     }
 
     fn set_text_scale(&mut self, scale: TextScale) {
         Self::set_text_scale(self, scale);
+    }
+
+    fn text_scale(&self) -> TextScale {
+        Self::text_scale(self)
+    }
+
+    fn set_longer_texts(&mut self, longer: bool) {
+        Self::set_longer_texts(self, longer);
+    }
+
+    fn set_direction(&mut self, direction: WritingDirection) {
+        Self::set_direction(self, direction);
+    }
+
+    fn direction(&self) -> WritingDirection {
+        Self::direction(self)
     }
 
     fn take_typed(&mut self) -> Option<Typed> {
@@ -347,6 +400,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn settle(&mut self, timeout: Duration) -> usize {
         Self::settle(self, timeout)
+    }
+
+    fn tasks_done(&self) -> bool {
+        Self::tasks_done(self)
     }
 
     fn pump(&mut self) -> usize {
@@ -391,6 +448,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn messages_after(&self, update: u64) -> Vec<RecentMessage> {
         Self::messages_after(self, update)
+    }
+
+    fn renamed_nodes(&self) -> Vec<crate::RenamedNode> {
+        Self::renamed_nodes(self)
     }
 
     fn dispatch_any(&mut self, key: &NodeKey, data: &EventData) -> Result<AnyMsg, DispatchError> {

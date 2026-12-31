@@ -190,7 +190,7 @@ impl Node {
             access_key: None,
             capitalize: Capitalize::None,
             pan: crate::Pan::Off,
-            reveal_focus: crate::RevealFocus::Off,
+            reveal_focus: crate::RevealFocus::ByKeyboard,
             view_margin: 0,
             children: Vec::new(),
         }
@@ -365,9 +365,10 @@ impl Node {
         self
     }
 
-    /// Whether a press or a hover over this node is its own: it listens, or hands a click on it to another node.
+    /// Whether a press or a hover over this node is its own: it listens, or hands a click on it to another node, or its
+    /// letters are selected.
     pub const fn hears_pointer(&self) -> bool {
-        self.listens.interactive() || self.forward_focus().is_some()
+        self.listens.interactive() || self.forward_focus().is_some() || matches!(self.role, Role::SelectableText)
     }
 
     /// The node a click here focuses instead; see [`Ties::forward_focus`].
@@ -376,6 +377,11 @@ impl Node {
             Some(ties) => ties.forward_focus.as_ref(),
             None => None,
         }
+    }
+
+    /// The scrolling node what is in this one goes sideways with; see [`Ties::scrolls_with`].
+    pub fn scrolls_with(&self) -> Option<&NodeKey> {
+        self.ties.as_ref()?.scrolls_with.as_ref()
     }
 
     /// The node this one was opened by; see [`Ties::owner`].

@@ -3,7 +3,7 @@ use zelazo_ir::{
     Size, Style, Token,
 };
 use zelazo_layout::{EstimateMeasure, Layout, Rect, layout_window};
-use zelazo_scene::{Op, Part, SpanColor, build_scene};
+use zelazo_scene::{Op, Part, SpanPaint, build_scene};
 use zelazo_theme::{Color, Theme};
 
 mod changes;
@@ -76,6 +76,50 @@ fn a_styled_card_paints_shadow_fill_and_border_in_that_order() {
     assert_eq!(rect, Rect::new(0.0, 0.0, 100.0, 50.0));
     assert_eq!(radii, zelazo_scene::Radii::all(6.0));
     assert_eq!(color, Theme::dark().color["surface"]);
+}
+
+#[test]
+fn a_picture_is_cut_to_its_own_round_corners_also_where_a_box_around_it_cuts_it() {
+    let picture = |radius: &str| {
+        Node::image("cover", "cover")
+            .layout(with(|s| {
+                s.size = px(80.0, 80.0);
+                s.shrink = 0.0;
+            }))
+            .style(Style {
+                radius: Some(Token::new(radius.to_owned())),
+                ..Style::default()
+            })
+    };
+    let clip_of = |root: &Node| {
+        let built = scene(root);
+        let command = built.list.commands.iter().find(|c| c.part == Part::Content).unwrap();
+        (command.clip, command.clip_radii)
+    };
+    let whole = Rect::new(0.0, 0.0, 80.0, 80.0);
+    assert_eq!(
+        clip_of(&column([picture("radius.md")])),
+        (Some(whole), zelazo_scene::Radii::all(6.0))
+    );
+    assert_eq!(
+        clip_of(&column([picture("radius.full")])).1,
+        zelazo_scene::Radii::all(40.0)
+    );
+    let cut = Node::container("box")
+        .layout(with(|s| {
+            s.size = px(80.0, 50.0);
+            s.overflow_x = Overflow::Clip;
+            s.overflow_y = Overflow::Clip;
+            s.shrink = 0.0;
+        }))
+        .child(picture("radius.md"));
+    assert_eq!(
+        clip_of(&column([cut])),
+        (
+            Some(Rect::new(0.0, 0.0, 80.0, 50.0)),
+            zelazo_scene::Radii::new([6.0, 6.0, 0.0, 0.0])
+        )
+    );
 }
 
 #[test]
@@ -173,10 +217,11 @@ fn colored_parts_of_a_text_resolve_their_tokens_and_fade_with_the_text() {
     let accent = Theme::dark().color["accent"];
     assert_eq!(
         spans,
-        &[SpanColor {
+        &[SpanPaint {
             start: 1,
             end: 3,
-            color: accent
+            color: Some(accent),
+            ..SpanPaint::default()
         }],
         "an empty span is dropped, an unknown token reported"
     );
@@ -187,7 +232,7 @@ fn colored_parts_of_a_text_resolve_their_tokens_and_fade_with_the_text() {
     let Op::Text { spans, .. } = &faded.list.commands[0].op else {
         panic!("not text")
     };
-    assert_eq!(spans[0].color.a, 128);
+    assert_eq!(spans[0].color.map(|color| color.a), Some(128));
 }
 
 #[test]

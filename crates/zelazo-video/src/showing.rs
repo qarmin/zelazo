@@ -22,6 +22,28 @@ impl Showing {
         !matches!(self, Self::Hidden)
     }
 
+    /// The size to decode pictures of `own` size at: as large as they are drawn, in their own shape, never enlarged;
+    /// `None` when no window shows them. Decoding at the size of `Visible` as it stands squeezes the picture into the
+    /// box, since that is the size told before the first frame.
+    #[must_use]
+    pub fn decoded_size(self, own: (u32, u32)) -> Option<(u32, u32)> {
+        let Self::Visible { width, height } = self else {
+            return None;
+        };
+        let (own_width, own_height) = (u64::from(own.0), u64::from(own.1));
+        let (width, height) = (u64::from(width).max(1), u64::from(height).max(1));
+        if width >= own_width && height >= own_height {
+            return Some(own);
+        }
+        // Rounded up, so that the picture drawn from this size asks for the same size again.
+        let size = if width * own_height <= height * own_width {
+            (width, (width * own_height).div_ceil(own_width))
+        } else {
+            ((height * own_width).div_ceil(own_height), height)
+        };
+        Some((size.0 as u32, size.1 as u32))
+    }
+
     /// The larger of two boxes of one stream.
     #[must_use]
     pub fn larger(self, other: Self) -> Self {

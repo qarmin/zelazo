@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-imagia = { version = "0.4.1", default-features = false, features = ["std", "svg"] }
+imagia = { git = "https://github.com/qarmin/rust-multimedia", branch = "main", version = "0.4.1", default-features = false, features = ["std", "svg"] }
 thiserror = "2.0.21"
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }
 zelazo-scene = { path = "../zelazo-scene", version = "0.1.0" }

@@ -226,11 +226,7 @@ fn scrolling_is_clamped_to_the_content_and_reported_to_the_application() {
         .scroll
         .as_ref()
         .map_or_default(|s| s.max_y);
-    assert_eq!(
-        h.app().scrolled.1.to_bits(),
-        f64::from(max).to_bits(),
-        "never past the end"
-    );
+    assert_eq!(h.app().scrolled.1.to_bits(), max.to_bits(), "never past the end");
     h.scroll("scroller", 0.0, -99_999.0).unwrap();
     assert_eq!(h.app().scrolled.1, 0.0);
 }

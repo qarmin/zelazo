@@ -205,6 +205,11 @@ impl EventKinds {
         Self::of_bits(self.bits() & !followed).interactive()
     }
 
+    /// Whether keys are all it takes the focus for.
+    pub const fn hears_only_keys(self) -> bool {
+        self.contains(EventKind::Key) && !Self::of_bits(self.bits() & !EventKind::Key.bit()).takes_focus()
+    }
+
     /// Whether the pointer over the node lights it (the `-hover` and `-pressed` colors): only a node that a click or a
     /// value change answers does. A background that merely takes a drag, a pointer-down, a drop or a hover (a window's
     /// title bar, a canvas, a panel) stays as it is, and so does a list the pointer merely crosses.

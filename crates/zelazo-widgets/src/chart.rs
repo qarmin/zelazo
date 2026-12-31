@@ -1,13 +1,11 @@
-use std::sync::Arc;
-
+pub use line::{LineChart, line_chart};
 pub use pie::{Slice, pie_chart};
-use readout::readout;
 use scale::{axis_labels, extent, fraction};
 pub use scale::{nice_ticks, tick_label};
-use zelazo_app::{Element, Handler, Space, ViewCx};
+pub use spark::sparkline;
+use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::{
-    Align, Dimension, Edges, EventKind, FlexDirection, Justify, LayoutStyle, NodeKey, Position, Role, Size, Style,
-    Token,
+    Align, Dimension, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Position, Role, Size, Style, Token,
     tokens::{color, radius, typography},
 };
 
@@ -71,16 +69,22 @@ struct Room {
 }
 
 impl Room {
-    fn new(cx: &ViewCx, y_labels: &[String]) -> Self {
+    fn new(cx: &ViewCx, y_labels: &[String], x_labels: &[String]) -> Self {
         let char = LABEL_CHAR * cx.theme().text_scale.get().max(1.0);
-        let longest = y_labels.iter().map(|label| label.chars().count()).max().unwrap_or(0);
+        let width = |labels: &[String]| {
+            let longest = labels.iter().map(|label| label.chars().count()).max().unwrap_or(0);
+            let measured = labels
+                .iter()
+                .filter_map(|label| cx.text_width(label, typography::CAPTION));
+            measured.fold(longest as f32 * char, |widest, width| widest.max(width.ceil())) + 2.0 * cx.space(Space::Xs)
+        };
         Self {
             char,
             label: cx.beside_text(LABEL),
-            y_labels: (longest as f32 * char + 2.0 * cx.space(Space::Xs)).max(Y_LABELS),
+            y_labels: width(y_labels).max(Y_LABELS),
             x_labels: cx.beside_text(X_LABELS),
             x_gap: cx.beside_text(X_GAP),
-            x_label: cx.beside_text(X_LABEL),
+            x_label: width(x_labels).max(cx.beside_text(X_LABEL)),
             legend: cx.beside_text(LEGEND),
             readout: cx.beside_text(READOUT),
         }
@@ -102,196 +106,6 @@ fn absolute(left: f32, top: f32, width: f32, height: f32) -> LayoutStyle {
         },
         ..LayoutStyle::default()
     }
-}
-
-/// Lines over a grid with round ticks on both axes and a legend; every series is a polyline node, so the tree holds
-/// the drawn points and a test or an agent can read them.
-pub fn line_chart<Msg>(cx: &ViewCx, key: &str, name: &str, series: &[Series], width: f32, height: f32) -> Element<Msg> {
-    let points = || {
-        series
-            .iter()
-            .flat_map(|line| &line.points)
-            .filter(|(x, y)| x.is_finite() && y.is_finite())
-    };
-    let (x_min, x_max) = extent(points().map(|point| point.0));
-    let (y_min, y_max) = extent(points().map(|point| point.1));
-    let x_ticks = nice_ticks(x_min, x_max, 6);
-    let y_ticks = nice_ticks(y_min, y_max, 5);
-    let (x_low, x_high) = (
-        x_ticks.first().copied().unwrap_or(0.0),
-        x_ticks.last().copied().unwrap_or(1.0),
-    );
-    let (y_low, y_high) = (
-        y_ticks.first().copied().unwrap_or(0.0),
-        y_ticks.last().copied().unwrap_or(1.0),
-    );
-    let y_labels = axis_labels(&y_ticks);
-    let room = Room::new(cx, &y_labels);
-    let plot = (
-        room.y_labels,
-        room.legend,
-        (width - room.y_labels - room.x_label / 2.0).max(1.0),
-        (height - room.legend - room.x_labels).max(1.0),
-    );
-    let to_x = |x: f64| fraction(x, x_low, x_high) as f32 * plot.2;
-    let to_y = |y: f64| plot.3 - fraction(y, y_low, y_high) as f32 * plot.3;
-    let muted = Style {
-        foreground: Some(token(color::ON_SURFACE_MUTED)),
-        typography: Some(token(typography::CAPTION)),
-        ..Style::default()
-    };
-    let mut children = Vec::new();
-    for (index, (value, text)) in y_ticks.iter().zip(y_labels).enumerate() {
-        let y = plot.1 + to_y(*value);
-        children.push(
-            Element::container(NodeKey::formatted(format_args!("{key}-grid-y-{index}")))
-                .layout(absolute(plot.0, y, plot.2, 1.0))
-                .style(colored(Some(color::BORDER), None)),
-        );
-        children.push(
-            Element::container(NodeKey::formatted(format_args!("{key}-tick-y-{index}")))
-                .layout(LayoutStyle {
-                    justify: Justify::End,
-                    align_items: Align::Center,
-                    padding: Edges {
-                        right: cx.space(Space::Xs),
-                        ..Edges::default()
-                    },
-                    ..absolute(0.0, y - room.label / 2.0, room.y_labels, room.label)
-                })
-                .child(
-                    Element::text(NodeKey::formatted(format_args!("{key}-tick-y-{index}-label")), text)
-                        .style(muted.clone()),
-                ),
-        );
-    }
-    for (index, (value, text)) in x_ticks.iter().zip(axis_labels(&x_ticks)).enumerate() {
-        let x = plot.0 + to_x(*value);
-        children.push(
-            Element::container(NodeKey::formatted(format_args!("{key}-tick-x-{index}")))
-                .layout(LayoutStyle {
-                    justify: Justify::Center,
-                    ..absolute(
-                        x - room.x_label / 2.0,
-                        plot.1 + plot.3 + room.x_gap,
-                        room.x_label,
-                        room.x_labels - room.x_gap,
-                    )
-                })
-                .child(
-                    Element::text(NodeKey::formatted(format_args!("{key}-tick-x-{index}-label")), text)
-                        .style(muted.clone()),
-                ),
-        );
-    }
-    let mut legend = Vec::new();
-    // Every area under every line, so no area covers another series' line.
-    let mut lines = Vec::new();
-    for (index, line) in series.iter().enumerate() {
-        let points: Vec<[f32; 2]> = line
-            .points
-            .iter()
-            .filter(|(x, y)| x.is_finite() && y.is_finite())
-            .map(|(x, y)| [to_x(*x), to_y(*y)])
-            .collect();
-        if line.area
-            && let (Some(first), Some(last)) = (points.first(), points.last())
-        {
-            let mut outline = points.clone();
-            outline.extend([[last[0], plot.3], [first[0], plot.3]]);
-            children.push(
-                Element::polyline(NodeKey::formatted(format_args!("{key}-area-{index}")), outline, 0.0)
-                    .named(format!("{} area", line.name))
-                    .layout(absolute(plot.0, plot.1, plot.2, plot.3))
-                    .style(Style {
-                        fill: Some(Token::new(format!("{}/{AREA_OPACITY}", line.color.as_str()))),
-                        ..Style::default()
-                    }),
-            );
-        }
-        lines.push(
-            Element::polyline(
-                NodeKey::formatted(format_args!("{key}-series-{index}")),
-                points,
-                LINE_WIDTH,
-            )
-            .named(line.name.clone())
-            .layout(absolute(plot.0, plot.1, plot.2, plot.3))
-            .style(Style {
-                foreground: Some(line.color.clone()),
-                ..Style::default()
-            }),
-        );
-        legend.push(
-            Element::container(NodeKey::formatted(format_args!("{key}-legend-{index}")))
-                .layout(LayoutStyle {
-                    gap: cx.space(Space::Xs),
-                    align_items: Align::Center,
-                    ..LayoutStyle::default()
-                })
-                .child(
-                    Element::polyline(
-                        NodeKey::formatted(format_args!("{key}-legend-{index}-mark")),
-                        vec![[0.0, 5.0], [14.0, 5.0]],
-                        3.0,
-                    )
-                    .style(Style {
-                        foreground: Some(line.color.clone()),
-                        ..Style::default()
-                    }),
-                )
-                .child(
-                    Element::text(
-                        NodeKey::formatted(format_args!("{key}-legend-{index}-name")),
-                        line.name.clone(),
-                    )
-                    .style(muted.clone()),
-                ),
-        );
-    }
-    children.extend(lines);
-    let probe_key = format!("{key}-plot");
-    if let Some((px, _)) = cx.pointer_over(&probe_key) {
-        let along = f64::from(px / plot.2);
-        let at = x_low * (1.0 - along) + x_high * along;
-        children.extend(readout(
-            key,
-            series,
-            at,
-            (plot.0, plot.1, plot.2, plot.3),
-            (&to_x, &to_y),
-            (&x_ticks, &y_ticks),
-            (&muted, room),
-        ));
-    }
-    // Invisible and on top, so the pointer over the plot is over it: what the readout asks about.
-    children.push(
-        Element::new(probe_key, Role::Group)
-            .named(format!("{name} values"))
-            .layout(absolute(plot.0, plot.1, plot.2, plot.3))
-            .on_event(Handler::Map(Arc::new(|_| None)), EventKind::Hover),
-    );
-    children.push(
-        Element::container(NodeKey::formatted(format_args!("{key}-legend")))
-            .layout(LayoutStyle {
-                gap: cx.space(Space::Md),
-                align_items: Align::Center,
-                ..absolute(plot.0, 0.0, plot.2, room.legend - 4.0)
-            })
-            .with_children(legend),
-    );
-    Element::new(key, Role::Group)
-        .named(name)
-        .layout(LayoutStyle {
-            direction: FlexDirection::Column,
-            size: Size {
-                width: Dimension::Px(width),
-                height: Dimension::Px(height),
-            },
-            shrink: 0.0,
-            ..LayoutStyle::default()
-        })
-        .with_children(children)
 }
 
 /// One bar: a category and its value.
@@ -329,7 +143,7 @@ pub fn bar_chart<Msg>(
         ticks.last().copied().unwrap_or(1.0),
     );
     let y_labels = axis_labels(&ticks);
-    let room = Room::new(cx, &y_labels);
+    let room = Room::new(cx, &y_labels, &[]);
     let plot = (
         room.y_labels,
         room.label,
@@ -437,6 +251,8 @@ pub fn bar_chart<Msg>(
         .with_children(children)
 }
 
+mod line;
 mod pie;
 mod readout;
 mod scale;
+mod spark;

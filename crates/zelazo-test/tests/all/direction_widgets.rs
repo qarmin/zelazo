@@ -309,7 +309,8 @@ fn folders(state: &TreeState) -> Vec<TreeRow> {
 }
 
 fn tree(app: &Mirrored, cx: &ViewCx) -> Element<Msg> {
-    let tree = tree_view(cx, "tree", "Folders", &app.rows, 200.0)
+    let tree = tree_view(cx, "tree", "Folders", &app.rows)
+        .height(200.0)
         .selected(app.tree.selected_row(&app.rows))
         .build(Msg::Tree);
     column(cx, "page", Space::Md, [tree])

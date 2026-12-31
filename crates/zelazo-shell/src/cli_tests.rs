@@ -45,11 +45,12 @@ fn shared_options_parse_into_one_mode_and_bad_mixes_are_usage_errors() {
     assert_eq!(
         common(&["--png", "a.png", "--tree", "a.json"]).unwrap().mode().unwrap(),
         Mode::Picture(Picture {
-            png: "a.png".into(),
+            png: Some("a.png".into()),
             tree: Some("a.json".into()),
             stats: None,
             scene: None,
             poses: None,
+            lint: None,
             tape: None,
         })
     );
@@ -136,6 +137,7 @@ fn explore_takes_its_options_and_runs_alone() {
         "format",
         "--explore-design",
         "desktop",
+        "--explore-fit",
         "--live",
     ])
     .unwrap()
@@ -147,6 +149,7 @@ fn explore_takes_its_options_and_runs_alone() {
         (request.seed, request.steps, request.deny.len(), request.live),
         (Some(7), Some(40), 2, true)
     );
+    assert!(request.fit);
     assert_eq!(request.design, Some(zelazo_test::DesignFor::Desktop));
     common(&["--explore", "1", "--png", "a.png"])
         .unwrap()
@@ -387,4 +390,98 @@ mod shrinking {
             Err(CliError::Usage(_))
         ));
     }
+}
+
+struct Cut;
+
+impl zelazo_app::App for Cut {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> zelazo_app::Task<()> {
+        zelazo_app::Task::none()
+    }
+
+    fn view(&self, _: &zelazo_app::ViewCx) -> zelazo_app::Element<()> {
+        let layout = zelazo_ir::LayoutStyle {
+            size: zelazo_ir::Size {
+                width: zelazo_ir::Dimension::Px(40.0),
+                height: zelazo_ir::Dimension::Px(20.0),
+            },
+            ..zelazo_ir::LayoutStyle::default()
+        };
+        let style = zelazo_ir::Style::default().text_overflow(zelazo_ir::TextOverflow::Clip);
+        zelazo_app::Element::container("root").child(
+            zelazo_app::Element::text("title", "A title too long for it")
+                .layout(layout)
+                .style(style),
+        )
+    }
+}
+
+#[test]
+fn lint_looks_at_a_screen_with_or_without_a_picture_and_a_fault_is_a_failure() {
+    let Mode::Picture(asked) = common(&["--png", "a.png", "--lint", "phone"]).unwrap().mode().unwrap() else {
+        panic!("not a picture");
+    };
+    let rules = zelazo_test::DesignFor::Phone;
+    assert_eq!(asked.lint, Some(LintRequest { rules, fit: false }));
+    let Mode::Picture(alone) = common(&["--lint", "phone"]).unwrap().mode().unwrap() else {
+        panic!("not a picture");
+    };
+    assert_eq!((alone.png, alone.lint), (None, asked.lint));
+    common(&["--png", "a.png", "--fit"]).unwrap().mode().unwrap_err();
+    let fit = common(&["--png", "a.png", "--lint", "phone", "--fit"]).unwrap();
+    assert_eq!(fit.lint_request().unwrap(), Some(LintRequest { rules, fit: true }));
+    let mut harness = zelazo_test::Harness::new(Cut).size(200, 100);
+    let desktop = LintRequest {
+        rules: zelazo_test::DesignFor::Desktop,
+        fit: true,
+    };
+    let told = lint(&mut harness, desktop).unwrap_err().to_string();
+    assert!(told.starts_with("fault: the text of title"), "{told}");
+}
+
+#[test]
+fn an_application_with_a_look_of_its_own_is_shown_in_it() {
+    let text = "format = 1\nname = \"own\"\n[light.color]\nmark = \"#101010\"\n[dark.color]\nmark = \"#f0f0f0\"\n";
+    let own = zelazo_theme::load_choice(text, None).unwrap().choice;
+    let mark = |args: &[&str], scheme| {
+        let choice = common(args).unwrap().theme_of(&own).unwrap();
+        let color = choice.pick(scheme).color(&zelazo_ir::Token::new("color.mark"));
+        color.unwrap().to_string()
+    };
+    let (light, dark) = (mark(&["--theme", "light"], None), mark(&["--theme", "dark"], None));
+    assert_ne!(light, dark);
+    assert_eq!(mark(&[], Some(zelazo_theme::Scheme::Light)), light);
+    assert_eq!(mark(&["--theme", "system"], None), dark);
+    let neon = common(&["--theme", "neon"]).unwrap().theme_of(&own).unwrap_err();
+    assert!(neon.to_string().contains("only a light and a dark look"), "{neon}");
+}
+
+#[test]
+fn a_session_is_written_by_a_window_and_summed_up_without_one() {
+    let window = common(&["--session", "run.jsonl"]).unwrap();
+    assert!(matches!(window.mode().unwrap(), Mode::Window { .. }));
+    assert_eq!(window.window_options().session_file, Some(PathBuf::from("run.jsonl")));
+    for elsewhere in [
+        &["--png", "a.png"][..],
+        &["--stdio"],
+        &["--headless", "--control", "/tmp/s"],
+    ] {
+        let args = [&["--session", "run.jsonl"], elsewhere].concat();
+        common(&args).unwrap().mode().unwrap_err();
+    }
+    let summary = common(&["--session-summary", "run.jsonl"]).unwrap();
+    assert_eq!(
+        summary.mode().unwrap(),
+        Mode::SessionSummary(PathBuf::from("run.jsonl"))
+    );
+    common(&["--session-summary", "run.jsonl", "--gui"])
+        .unwrap()
+        .mode()
+        .unwrap_err();
+    let error = session_summary(Path::new("/no/such/run.jsonl"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("/no/such/run.jsonl"), "{error}");
 }

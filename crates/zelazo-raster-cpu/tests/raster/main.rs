@@ -1,7 +1,7 @@
 use zelazo_ir::NodeKey;
 use zelazo_layout::{Rect, UNBOUNDED};
 use zelazo_raster_cpu::{CpuRenderer, Frame};
-use zelazo_scene::{Command, DisplayList, NoAssets, Op, Part, Radii, SpanColor};
+use zelazo_scene::{Command, DisplayList, NoAssets, Op, Part, Radii, SpanPaint};
 use zelazo_text::SharedText;
 use zelazo_theme::{Color, Shadow, Theme};
 
@@ -296,10 +296,11 @@ fn a_span_paints_its_glyphs_in_its_own_color_and_the_rest_keeps_the_text_color()
         typography,
         color: Color::rgb(255, 255, 255),
         decoration: zelazo_ir::TextDecoration::NONE,
-        spans: vec![SpanColor {
+        spans: vec![SpanPaint {
             start: 1,
             end: 3,
-            color: RED,
+            color: Some(RED),
+            ..SpanPaint::default()
         }],
     };
     let frame = render(vec![command(Part::Content, None, op)], 128, 48).frame;

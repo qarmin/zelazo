@@ -147,9 +147,29 @@ pub(super) fn reading(value: f64, ticks: &[f64]) -> String {
     trimmed(value, decimals.max(1))
 }
 
+/// The largest binary unit of bytes that `most` holds at least one of.
+pub(super) fn byte_unit(most: f64) -> (f64, &'static str) {
+    let mut unit = (1.0, "B");
+    for name in ["KiB", "MiB", "GiB", "TiB", "PiB"] {
+        if most.abs() < unit.0 * 1024.0 {
+            break;
+        }
+        unit = (unit.0 * 1024.0, name);
+    }
+    unit
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bytes_are_told_in_the_largest_unit_they_fill() {
+        assert_eq!(byte_unit(1023.0), (1.0, "B"));
+        assert_eq!(byte_unit(1024.0), (1024.0, "KiB"));
+        assert_eq!(byte_unit(3.0e9).1, "GiB");
+        assert_eq!(byte_unit(1e40).1, "PiB");
+    }
 
     #[test]
     fn ticks_are_round_and_cover_the_data() {

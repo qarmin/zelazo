@@ -224,6 +224,33 @@ fn on_mock_data_an_unmarked_destructive_control_is_a_warning_and_is_pressed() {
     assert!(h.app().deleted);
 }
 
+struct Rows;
+
+impl App for Rows {
+    type Msg = usize;
+
+    fn update(&mut self, _: usize) -> Task<usize> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<usize> {
+        let rows = (0..5).map(|row| button(cx, format!("row-{row}-bin"), "Delete").on_press(row));
+        column(cx, "root", Space::Md, rows)
+    }
+}
+
+#[test]
+fn one_unmarked_control_of_every_row_is_one_warning() {
+    let report = Harness::new(Rows)
+        .size(400, 300)
+        .explore(&Explore::new(1).steps(10))
+        .unwrap();
+    let told = report
+        .warnings()
+        .filter(|problem| problem.rule == Rule::UnmarkedDestructive);
+    assert_eq!(told.count(), 1, "{}", report.summary());
+}
+
 #[test]
 fn only_keeps_the_explorer_inside_the_named_nodes_and_step_ms_paces_it() {
     let mut h = Harness::new(Service::default()).size(400, 300);
@@ -310,6 +337,36 @@ fn a_control_that_keeps_the_focus_through_a_tab_is_a_keyboard_trap() {
         .find(|problem| problem.rule == Rule::KeyboardTrap)
         .unwrap_or_else(|| panic!("{}", report.summary()));
     assert_eq!(trap.node.as_ref().map(zelazo_ir::NodeKey::as_str), Some("indenter"));
+}
+
+/// A page that hears keys of its own around the only control.
+struct Lone;
+
+impl App for Lone {
+    type Msg = Device;
+
+    fn update(&mut self, _: Device) -> Task<Device> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<Device> {
+        Element::container("page")
+            .named("Page")
+            .on_key(|key, _| (key == zelazo_app::Key::Escape).then_some(Device::Count))
+            .child(button(cx, "stop", "Stop").on_press(Device::Open))
+    }
+}
+
+#[test]
+fn the_only_control_of_a_page_that_hears_keys_is_no_keyboard_trap() {
+    let mut h = Harness::new(Lone).size(300, 200);
+    h.focus("stop").unwrap();
+    let report = h.explore(&Explore::new(1).steps(5)).unwrap();
+    assert!(
+        report.problems.iter().all(|problem| problem.rule != Rule::KeyboardTrap),
+        "{}",
+        report.summary()
+    );
 }
 
 #[test]

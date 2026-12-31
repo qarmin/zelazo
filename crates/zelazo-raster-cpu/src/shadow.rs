@@ -1,33 +1,90 @@
-use std::cell::RefCell;
+mod blur;
+
+use std::{cell::RefCell, ops::Range};
 
 use vello_cpu::Pixmap;
 use zelazo_layout::Rect;
 use zelazo_scene::{Radii, shadow_reach};
 use zelazo_theme::{Color, Shadow};
 
-use crate::{coverage::CoverageRaster, paths::rounded_corners, pixel::pixmap_from_bytes};
+use self::blur::{box_blur, box_width};
+use crate::{canvas::TILE, coverage::CoverageRaster, paths::rounded_corners, pixel::pixmap_from_bytes};
 
 thread_local! {
     static RASTER: RefCell<CoverageRaster> = RefCell::new(CoverageRaster::new());
 }
 
-/// Largest shadow bitmap in pixels; a larger one is almost certainly a wrong number.
+/// Largest shadow in pixels; a larger one is almost certainly a wrong number.
 const MAX_AREA: u64 = 16 * 1024 * 1024;
+
+/// The pixels of a shadow along one axis. Between its corners every one is the same, so only one of those is kept and
+/// stands for the `left_out` after it too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Span {
+    /// Where the shadow begins, in window pixels.
+    start: i32,
+    length: usize,
+    /// The one that repeats.
+    middle: usize,
+    left_out: usize,
+}
+
+impl Span {
+    /// `near` and `far` pixels at the ends hold a corner and what the blur mixes into it. Whole tiles are left out, so the
+    /// far edge of the shape falls on the same place of a tile as in the whole shadow.
+    fn new(start: i32, length: usize, near: usize, far: usize) -> Self {
+        let same = length.saturating_sub(near + far);
+        Self {
+            start,
+            length,
+            middle: near,
+            left_out: same.saturating_sub(1) / TILE as usize * TILE as usize,
+        }
+    }
+
+    fn kept(self) -> usize {
+        self.length - self.left_out
+    }
+
+    /// Which kept pixel stands for the one at `index`.
+    fn source(self, index: usize) -> usize {
+        if index <= self.middle {
+            index
+        } else {
+            index.saturating_sub(self.left_out).max(self.middle)
+        }
+    }
+
+    /// The pixels of the tiles between two edges in the window and of one more at each end, from the start of the shadow: the
+    /// tiles along the edge of a picture are rounded in another way than those inside it.
+    fn within(self, from: f32, to: f32) -> Range<usize> {
+        let index = |tile: i32| (tile * TILE - self.start).clamp(0, self.length as i32) as usize;
+        index((from as i32).div_euclid(TILE) - 1)..index((to.ceil() as i32 + TILE - 1).div_euclid(TILE) + 1)
+    }
+}
 
 /// A shadow's coverage as 8-bit alpha, positioned in window pixels.
 #[derive(Debug, PartialEq, Eq)]
-pub struct ShadowBitmap {
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    pub alpha: Vec<u8>,
+pub(crate) struct ShadowBitmap {
+    across: Span,
+    down: Span,
+    alpha: Vec<u8>,
 }
 
 /// Coverage of `rect` (its corners rounded by `radii`) moved by the shadow offset, grown by the spread and
 /// blurred. The blur is three integer box passes per axis, which approximates a Gaussian and gives the same bytes
 /// everywhere.
-pub fn render_shadow(rect: Rect, radii: Radii, shadow: &Shadow) -> Option<ShadowBitmap> {
+pub(crate) fn render_shadow(rect: Rect, radii: Radii, shadow: &Shadow) -> Option<ShadowBitmap> {
+    render_with(rect, radii, shadow, Span::new)
+}
+
+/// `span` takes the start, the length and the pixels to keep at both ends.
+fn render_with(
+    rect: Rect,
+    radii: Radii,
+    shadow: &Shadow,
+    span: impl Fn(i32, usize, usize, usize) -> Span,
+) -> Option<ShadowBitmap> {
     let reach = shadow_reach(shadow);
     let left = (rect.x + shadow.x - reach).floor();
     let top = (rect.y + shadow.y - reach).floor();
@@ -36,31 +93,79 @@ pub fn render_shadow(rect: Rect, radii: Radii, shadow: &Shadow) -> Option<Shadow
     if width < 1.0 || height < 1.0 || (width as u64) * (height as u64) > MAX_AREA {
         return None;
     }
-    let (width, height) = (width as u32, height as u32);
     let spread = shadow.spread;
-    let shape = Rect::new(
+    let mut shape = Rect::new(
         rect.x + shadow.x - spread - left,
         rect.y + shadow.y - spread - top,
         rect.width + 2.0 * spread,
         rect.height + 2.0 * spread,
     );
-    let mut alpha = coverage(width, height, shape, radii.grown(spread))?;
-    if shadow.blur > 0.0 {
-        box_blur(&mut alpha, width as usize, height as usize, box_width(shadow.blur));
+    let radii = radii.grown(spread);
+    let blur = (shadow.blur > 0.0).then(|| box_width(shadow.blur));
+    let corner = radii
+        .array()
+        .into_iter()
+        .fold(0.0, f32::max)
+        .min(shape.width.min(shape.height));
+    let mixed = corner + 3.0 * blur.map_or(0.0, |width| (width / 2) as f32) + 1.0;
+    let ends =
+        |from: f32, to: f32, length: f32| ((from + mixed).ceil() as usize, (length - to + mixed).ceil() as usize);
+    let (near, far) = ends(shape.x, shape.right(), width);
+    let across = span(left as i32, width as usize, near, far);
+    let (near, far) = ends(shape.y, shape.bottom(), height);
+    let down = span(top as i32, height as usize, near, far);
+    shape.width -= across.left_out as f32;
+    shape.height -= down.left_out as f32;
+    let mut alpha = coverage(across.kept() as u32, down.kept() as u32, shape, radii)?;
+    if let Some(box_width) = blur {
+        box_blur(&mut alpha, across.kept(), down.kept(), box_width);
     }
-    Some(ShadowBitmap {
-        x: left as i32,
-        y: top as i32,
-        width,
-        height,
-        alpha,
-    })
+    Some(ShadowBitmap { across, down, alpha })
 }
 
-/// Pixels of the shadow color with the bitmap as alpha, ready to be drawn as an image; `None` if the sizes disagree.
-pub fn tint(bitmap: &ShadowBitmap, color: Color) -> Option<Pixmap> {
+impl ShadowBitmap {
+    /// The pixels of the shadow in `area` (all of them without one) in its color, ready to be drawn as an image with the
+    /// top left corner at the point; `None` when there are none.
+    pub(crate) fn tinted(&self, color: Color, area: Option<Rect>) -> Option<(Pixmap, (i32, i32))> {
+        let (columns, rows) = match area {
+            Some(area) => (
+                self.across.within(area.x, area.right()),
+                self.down.within(area.y, area.bottom()),
+            ),
+            None => (0..self.across.length, 0..self.down.length),
+        };
+        let at = (
+            self.across.start + columns.start as i32,
+            self.down.start + rows.start as i32,
+        );
+        let size = (columns.len() as u32, rows.len() as u32);
+        if columns.is_empty() || rows.is_empty() {
+            return None;
+        }
+        let pixels = tints(color);
+        let mut data: Vec<u8> = Vec::with_capacity(columns.len() * rows.len() * 4);
+        let mut last: Option<usize> = None;
+        for row in rows {
+            let source = self.down.source(row);
+            if last == Some(source) {
+                data.extend_from_within(data.len() - columns.len() * 4..);
+                continue;
+            }
+            last = Some(source);
+            let kept = self.alpha.chunks_exact(self.across.kept()).nth(source)?;
+            data.extend(columns.clone().flat_map(|column| {
+                let coverage = kept.get(self.across.source(column)).copied().unwrap_or_default();
+                pixels.get(usize::from(coverage)).copied().unwrap_or_default()
+            }));
+        }
+        Some((pixmap_from_bytes(size.0, size.1, &data)?, at))
+    }
+}
+
+/// The premultiplied color at every coverage.
+fn tints(color: Color) -> [[u8; 4]; 256] {
     let channel = |value: u8, alpha: u32| ((u32::from(value) * alpha + 127) / 255).min(alpha) as u8;
-    let pixels: [[u8; 4]; 256] = std::array::from_fn(|coverage| {
+    std::array::from_fn(|coverage| {
         let alpha = (coverage as u32 * u32::from(color.a) + 127) / 255;
         [
             channel(color.r, alpha),
@@ -68,13 +173,7 @@ pub fn tint(bitmap: &ShadowBitmap, color: Color) -> Option<Pixmap> {
             channel(color.b, alpha),
             alpha as u8,
         ]
-    });
-    let data: Vec<u8> = bitmap
-        .alpha
-        .iter()
-        .flat_map(|&coverage| pixels.get(usize::from(coverage)).copied().unwrap_or_default())
-        .collect();
-    pixmap_from_bytes(bitmap.width, bitmap.height, &data)
+    })
 }
 
 fn coverage(width: u32, height: u32, shape: Rect, radii: Radii) -> Option<Vec<u8>> {
@@ -82,81 +181,6 @@ fn coverage(width: u32, height: u32, shape: Rect, radii: Radii) -> Option<Vec<u8
         return Some(vec![0; width as usize * height as usize]);
     };
     RASTER.with(|raster| raster.borrow_mut().render_path((width, height), &path))
-}
-
-/// Odd box width whose three passes have the variance of a Gaussian with sigma = blur / 2.
-fn box_width(blur: f32) -> usize {
-    ((blur * blur + 1.0).sqrt().round() as usize).max(1) | 1
-}
-
-fn box_blur(alpha: &mut [u8], width: usize, height: usize, box_width: usize) {
-    blur_rows(alpha, width, box_width);
-    let mut transposed = transpose(alpha, width, height);
-    blur_rows(&mut transposed, height, box_width);
-    alpha.copy_from_slice(&transpose(&transposed, height, width));
-}
-
-fn blur_rows(data: &mut [u8], row_len: usize, box_width: usize) {
-    let Some(divisor) = Divisor::new(box_width) else {
-        return;
-    };
-    let half = box_width / 2;
-    let mut padded = vec![0u8; row_len + 2 * half];
-    for row in data.chunks_exact_mut(row_len) {
-        for _ in 0..3 {
-            if let Some(middle) = padded.get_mut(half..half + row_len) {
-                middle.copy_from_slice(row);
-            }
-            box_pass(&padded, row, half, divisor);
-        }
-    }
-}
-
-/// One moving average over `2 * half + 1` samples of `padded` (the row with `half` zeros on both sides), rounded to
-/// nearest.
-fn box_pass(padded: &[u8], target: &mut [u8], half: usize, divisor: Divisor) {
-    let mut sum: u32 = padded.iter().take(2 * half).map(|&v| u32::from(v)).sum();
-    let rounding = divisor.value / 2;
-    let entering = padded.iter().skip(2 * half);
-    for ((out, &entering), &leaving) in target.iter_mut().zip(entering).zip(padded) {
-        sum += u32::from(entering);
-        *out = divisor.divide(sum + rounding) as u8;
-        sum -= u32::from(leaving);
-    }
-}
-
-/// Division by a box width above one as a multiplication by its rounded-up 2^64 reciprocal, which is exact for every
-/// u32 numerator (Lemire, Kaser, Kurz: "Faster Remainder by Direct Computation", 2019); `div` was most of a pass.
-#[derive(Clone, Copy)]
-struct Divisor {
-    value: u32,
-    reciprocal: u64,
-}
-
-impl Divisor {
-    fn new(value: usize) -> Option<Self> {
-        let value = u32::try_from(value).ok().filter(|&value| value > 1)?;
-        Some(Self {
-            value,
-            reciprocal: u64::MAX / u64::from(value) + 1,
-        })
-    }
-
-    fn divide(self, numerator: u32) -> u32 {
-        ((u128::from(self.reciprocal) * u128::from(numerator)) >> 64) as u32
-    }
-}
-
-fn transpose(data: &[u8], width: usize, height: usize) -> Vec<u8> {
-    let mut out = vec![0; width * height];
-    for (y, row) in data.chunks_exact(width).take(height).enumerate() {
-        for (x, &value) in row.iter().enumerate() {
-            if let Some(slot) = out.get_mut(x * height + y) {
-                *slot = value;
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -176,12 +200,16 @@ mod tests {
     }
 
     fn at(bitmap: &ShadowBitmap, x: i32, y: i32) -> u8 {
-        let (column, row) = ((x - bitmap.x) as usize, (y - bitmap.y) as usize);
-        bitmap
-            .alpha
-            .get(row * bitmap.width as usize + column)
-            .copied()
-            .unwrap_or(0)
+        let index = |span: Span, at: i32| {
+            usize::try_from(at - span.start)
+                .ok()
+                .filter(|&index| index < span.length)
+        };
+        let (Some(column), Some(row)) = (index(bitmap.across, x), index(bitmap.down, y)) else {
+            return 0;
+        };
+        let kept = bitmap.down.source(row) * bitmap.across.kept() + bitmap.across.source(column);
+        bitmap.alpha.get(kept).copied().unwrap_or(0)
     }
 
     #[test]
@@ -208,7 +236,7 @@ mod tests {
         let edge = at(&bitmap, 40, 60);
         assert!((100..=160).contains(&edge), "half way at the edge: {edge}");
         assert_eq!(bitmap.alpha.first().copied(), Some(0));
-        assert!(i64::from(bitmap.x) <= 40 - 8 && bitmap.width >= 40 + 16);
+        assert!(bitmap.across.start <= 40 - 8 && bitmap.across.length >= 40 + 16);
     }
 
     #[test]
@@ -243,62 +271,49 @@ mod tests {
     #[test]
     fn tinting_scales_the_color_by_coverage_and_alpha() {
         let bitmap = ShadowBitmap {
-            x: 0,
-            y: 0,
-            width: 2,
-            height: 1,
+            across: Span::new(3, 2, 1, 1),
+            down: Span::new(5, 1, 1, 0),
             alpha: vec![255, 0],
         };
-        let pixmap = tint(&bitmap, Color::rgba(255, 0, 0, 200)).unwrap();
+        let (pixmap, at) = bitmap.tinted(Color::rgba(255, 0, 0, 200), None).unwrap();
         assert_eq!(pixmap.data_as_u8_slice(), &[200, 0, 0, 200, 0, 0, 0, 0]);
+        assert_eq!(at, (3, 5));
+    }
+
+    /// Every pixel for itself.
+    fn whole(start: i32, length: usize, _: usize, _: usize) -> Span {
+        Span::new(start, length, length, 0)
     }
 
     #[test]
-    fn the_reciprocal_divides_exactly() {
-        for value in (3..=401).step_by(2) {
-            let divisor = Divisor::new(value).unwrap();
-            for numerator in 0..=257 * value as u32 {
-                assert_eq!(
-                    divisor.divide(numerator),
-                    numerator / value as u32,
-                    "{numerator} / {value}"
-                );
-            }
-        }
-        for value in [1001u32, 4095, 4097, 65_537, (1 << 24) - 1, u32::MAX] {
-            let divisor = Divisor::new(value as usize).unwrap();
-            for multiple in [1u32, 2, 255, 256, 4093, u32::MAX / value] {
-                let Some(exact) = value.checked_mul(multiple) else {
-                    continue;
-                };
-                for numerator in [exact - 1, exact, exact.saturating_add(1), u32::MAX] {
-                    assert_eq!(divisor.divide(numerator), numerator / value, "{numerator} / {value}");
+    fn the_sides_left_out_give_the_pixels_of_the_whole_shadow() {
+        let ink = Color::rgba(90, 40, 200, 170);
+        let uneven = Radii {
+            top_left: 0.0,
+            top_right: 30.0,
+            bottom_right: 5.5,
+            bottom_left: 12.0,
+        };
+        for (width, height) in [(300.0, 200.0), (260.25, 31.5), (18.0, 400.75), (90.0, 90.0)] {
+            for radii in [Radii::ZERO, Radii::all(12.0), Radii::all(999.0), uneven] {
+                for (blur, spread) in [(0.0, 0.0), (3.0, 1.0), (24.0, 0.0), (10.0, -4.0)] {
+                    let (rect, shadow) = (Rect::new(33.0, 21.5, width, height), shadow(blur, spread));
+                    let short = render_shadow(rect, radii, &shadow).unwrap();
+                    let all = render_with(rect, radii, &shadow, whole).unwrap();
+                    let case = format!("{width} x {height}, {radii:?}, blur {blur}, spread {spread}");
+                    for area in [None, Some(Rect::new(41.0, 30.0, 70.0, 95.0))] {
+                        let (short, all) = (short.tinted(ink, area), all.tinted(ink, area));
+                        let bytes = |drawn: &Option<(Pixmap, (i32, i32))>| {
+                            drawn
+                                .as_ref()
+                                .map(|(pixmap, at)| (pixmap.data_as_u8_slice().to_vec(), *at))
+                        };
+                        assert!(bytes(&short) == bytes(&all), "{case}, {area:?}");
+                    }
                 }
             }
         }
-        assert!(Divisor::new(1).is_none());
-    }
-
-    #[test]
-    fn rows_blur_as_three_rounded_moving_averages_with_zeros_outside() {
-        let row: Vec<u8> = (0..97u32).map(|i| (i * 7919 % 251) as u8).collect();
-        for box_width in [1usize, 3, 5, 9, 31, 95, 195] {
-            let mut expected = row.clone();
-            for _ in 0..3 {
-                let half = (box_width / 2) as isize;
-                expected = (0..expected.len() as isize)
-                    .map(|index| {
-                        let sum: u32 = (index - half..=index + half)
-                            .filter_map(|at| usize::try_from(at).ok().and_then(|at| expected.get(at)))
-                            .map(|&v| u32::from(v))
-                            .sum();
-                        ((sum + box_width as u32 / 2) / box_width as u32) as u8
-                    })
-                    .collect();
-            }
-            let mut blurred = [row.clone(), row.clone()].concat();
-            blur_rows(&mut blurred, row.len(), box_width);
-            assert_eq!(blurred, [expected.clone(), expected].concat(), "box width {box_width}");
-        }
+        let popup = render_shadow(Rect::new(0.0, 0.0, 500.0, 400.0), Radii::all(12.0), &shadow(24.0, 0.0)).unwrap();
+        assert!(popup.alpha.len() < 210 * 210, "{}", popup.alpha.len());
     }
 }

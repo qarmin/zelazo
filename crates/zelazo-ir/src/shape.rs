@@ -229,9 +229,36 @@ impl Polyline {
             return (0.0, 0.0);
         }
         let half = self.width.max(0.0) / 2.0;
-        self.points.iter().fold((0.0_f32, 0.0_f32), |(width, height), [x, y]| {
-            (width.max(x + half), height.max(y + half))
+        strokes(&self.points, &self.breaks).fold((0.0_f32, 0.0_f32), |extent, stroke| {
+            let last = stroke.len() - 1;
+            stroke
+                .iter()
+                .enumerate()
+                .fold(extent, |(width, height), (at, &[x, y])| {
+                    let next = match at {
+                        0 => stroke.get(1),
+                        _ if at == last => stroke.get(last - 1),
+                        _ => None,
+                    };
+                    // An end cut square reaches past its point only across the line, not along it.
+                    let (over_x, over_y) = match next {
+                        Some(next) if self.cap == LineCap::Butt && !self.closed => across([x, y], *next, half),
+                        _ => (half, half),
+                    };
+                    (width.max(x + over_x), height.max(y + over_y))
+                })
         })
+    }
+}
+
+/// How far a line `2 * half` wide from `from` to `to` reaches to the right of and below a square end at `from`.
+fn across(from: [f32; 2], to: [f32; 2], half: f32) -> (f32, f32) {
+    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+    let length = dx.hypot(dy);
+    if length > 0.0 {
+        (half * dy.abs() / length, half * dx.abs() / length)
+    } else {
+        (half, half)
     }
 }
 
@@ -441,6 +468,19 @@ mod tests {
         let gap = (circle[0][0] - circle[circle.len() - 1][0]).hypot(circle[0][1] - circle[circle.len() - 1][1]);
         assert!(circle.len() > 60 && gap > 1.0, "the last point is not the first again");
         assert_eq!(arc_points([1.0, 2.0], 0.0, 0.0, 90.0).len(), 2);
+    }
+
+    #[test]
+    fn a_square_end_takes_no_room_past_its_point() {
+        let down = |cap| Polyline {
+            cap,
+            ..Polyline::new(vec![[5.0, 0.0], [5.0, 26.0]], 2.0)
+        };
+        assert_eq!(down(LineCap::Butt).extent(), (6.0, 26.0));
+        assert_eq!(down(LineCap::Round).extent(), (6.0, 27.0));
+        let corner = Polyline::new(vec![[0.0, 0.0], [8.0, 0.0], [8.0, 9.0]], 2.0).butt();
+        assert_eq!(corner.extent(), (9.0, 9.0), "the corner keeps its round join");
+        assert_eq!(Polyline::new(vec![[3.0, 3.0]], 2.0).butt().extent(), (4.0, 4.0));
     }
 
     #[test]

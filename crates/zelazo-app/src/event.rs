@@ -69,6 +69,10 @@ impl Modifiers {
         ctrl: true,
         ..Self::NONE
     };
+    pub const CTRL_SHIFT: Self = Self {
+        shift: true,
+        ..Self::CTRL
+    };
     pub const ALT: Self = Self {
         alt: true,
         ..Self::NONE
@@ -136,7 +140,9 @@ pub struct DragMove {
     /// `x` and `y` for a value that is to be set finely: what the pointer goes while Shift is held counts a tenth, and how
     /// far this fell behind the pointer stays until the release. Without Shift the same as `x` and `y`.
     pub slowed: (f32, f32),
-    /// How far `slowed` is from where the button went down.
+    /// How far `slowed` is from where the button went down in the window: what a box scrolled meanwhile does not count.
+    /// `x - way.0` of the first step is the place in the node the button went down on, and `x` less that is how far the
+    /// drag went in what scrolls with the node.
     pub way: (f32, f32),
     /// The number the node showed (`State::value`) when the button went down.
     pub began: Option<f64>,
@@ -340,6 +346,19 @@ impl EventData {
 pub enum Handler<Msg> {
     Fixed(Msg),
     Map(Arc<dyn Fn(&EventData) -> Option<Msg> + Send + Sync>),
+    /// The second is asked where the first wants nothing of the event.
+    Either(Box<(Self, Self)>),
+}
+
+impl<Msg> Handler<Msg> {
+    /// This handler, and `other` for the events it wants nothing of.
+    #[must_use]
+    pub fn or(self, other: Self) -> Self {
+        match self {
+            Self::Fixed(_) => self,
+            Self::Map(_) | Self::Either(_) => Self::Either(Box::new((self, other))),
+        }
+    }
 }
 
 impl<Msg: Clone> Handler<Msg> {
@@ -348,6 +367,7 @@ impl<Msg: Clone> Handler<Msg> {
         match self {
             Self::Fixed(msg) => Some(msg.clone()),
             Self::Map(map) => map(data),
+            Self::Either(both) => both.0.call(data).or_else(|| both.1.call(data)),
         }
     }
 }
@@ -361,6 +381,10 @@ impl<Msg: 'static> Handler<Msg> {
                 let change = Arc::clone(change);
                 Handler::Map(Arc::new(move |data| map(data).map(|msg| change(msg))))
             }
+            Self::Either(both) => {
+                let (first, second) = *both;
+                Handler::Either(Box::new((first.map(change), second.map(change))))
+            }
         }
     }
 }
@@ -370,6 +394,7 @@ impl<Msg: Clone> Clone for Handler<Msg> {
         match self {
             Self::Fixed(msg) => Self::Fixed(msg.clone()),
             Self::Map(map) => Self::Map(Arc::clone(map)),
+            Self::Either(both) => Self::Either(both.clone()),
         }
     }
 }
@@ -379,6 +404,7 @@ impl<Msg: fmt::Debug> fmt::Debug for Handler<Msg> {
         match self {
             Self::Fixed(msg) => f.debug_tuple("Fixed").field(msg).finish(),
             Self::Map(_) => f.write_str("Map(..)"),
+            Self::Either(both) => f.debug_tuple("Either").field(&both.0).field(&both.1).finish(),
         }
     }
 }
@@ -438,7 +464,7 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
                 | Role::Slider
         ),
         EventKind::Visible => matches!(role, Role::List | Role::Table),
-        EventKind::TextMenu => matches!(role, Role::TextInput | Role::TextArea),
+        EventKind::TextMenu => role.holds_caret(),
         _ => true,
     }
 }

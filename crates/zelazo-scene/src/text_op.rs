@@ -3,16 +3,17 @@
 use std::cell::OnceCell;
 
 use zelazo_ir::{
-    Diagnostic, Diagnostics, Node, Size, TextAlign, TextContent, TextOverflow, TextPlacement, Token,
+    Diagnostic, Diagnostics, Node, Size, TextAlign, TextContent, TextOverflow, TextPlacement, Token, WritingDirection,
     tokens::{color, typography},
 };
 use zelazo_layout::{NodeLayout, Rect};
 use zelazo_theme::{Color, Theme, Typography};
 
 use crate::{
-    builder::{default_token, text_of},
+    builder::{default_token, part_color, text_of},
+    inherit::TextStyle,
     ink::TextInk,
-    op::{Op, SpanColor},
+    op::{Op, SpanPaint},
 };
 
 /// The theme and what a node that names no color or typography of its own gets from it, looked up once per scene.
@@ -53,13 +54,13 @@ pub(crate) fn text_op(
     content: &TextContent,
     rect: Rect,
     (style, defaults): (&zelazo_theme::ResolvedStyle, &Defaults<'_>),
-    (placed, found, direction): (&NodeLayout, &mut Diagnostics, Option<zelazo_ir::WritingDirection>),
+    (placed, found, inherited): (&NodeLayout, &mut Diagnostics, &TextStyle),
 ) -> Option<Op> {
     let theme = defaults.theme;
     let color = style
         .foreground
         .or_else(|| default_token(defaults.foreground(), placed, found))?;
-    let typography = style
+    let mut typography = style
         .typography
         .clone()
         .or_else(|| default_token(defaults.typography(), placed, found))?;
@@ -73,28 +74,37 @@ pub(crate) fn text_op(
         (rect.height - padding.top - padding.bottom).max(0.0),
     );
     let mut placement = source.style.effects.text.unwrap_or_default();
-    placement.direction = placement.direction.or(direction);
+    // From the left is not said: the two are one picture and one hash, so they have to be equal too.
+    placement.direction = (placement.direction.or(inherited.direction)).filter(|way| *way == WritingDirection::Rtl);
     let exact = (placed.exact_width - padding.left - padding.right).max(0.0);
     let (inner, wrap) = if placement.overflow == TextOverflow::Visible {
         (grown_by(inner, placed.max_scroll, placement), None)
     } else {
         (inner, (exact.to_bits() != inner.width.to_bits()).then_some(exact))
     };
-    let spans = source
-        .style
-        .effects
-        .text_spans
-        .iter()
-        .filter(|span| span.start < span.end)
-        .filter_map(|span| {
-            let color = default_token(theme.color(&span.color), placed, found)?;
-            Some(SpanColor {
-                start: span.start,
-                end: span.end,
-                color,
-            })
-        })
-        .collect();
+    let mut spans = Vec::new();
+    for span in &source.style.effects.text_spans {
+        if span.start >= span.end {
+            continue;
+        }
+        let mut color = |token: &Option<Token>| {
+            default_token(part_color(token.as_ref()?, theme, inherited.selected), placed, found)
+        };
+        let paint = SpanPaint {
+            start: span.start,
+            end: span.end,
+            color: color(&span.color),
+            fill: color(&span.fill),
+            underline: span.underline,
+            line_through: span.line_through,
+        };
+        if paint.color.is_some() || paint.is_marked() {
+            spans.push(paint);
+        }
+    }
+    theme.set_parts(&mut typography, &source.style.effects.text_spans, |unknown| {
+        default_token::<Typography>(Err(unknown), placed, found);
+    });
     let mut op = Op::Text {
         rect: inner,
         wrap,
@@ -116,13 +126,13 @@ pub(crate) fn text_op(
 
 /// The box of a visible line grown by how far the line reaches past it, on the sides its alignment leaves it to, so
 /// the line stands where it would in the box and is drawn whole.
-fn grown_by(inner: Rect, reach: Size<f32>, placement: TextPlacement) -> Rect {
+fn grown_by(inner: Rect, reach: Size<f64>, placement: TextPlacement) -> Rect {
     let before = |align: TextAlign, past: f32| match align {
         TextAlign::Start => 0.0,
         TextAlign::Center => (past / 2.0).round(),
         TextAlign::End => past,
     };
-    let (across, down) = (reach.width.max(0.0), reach.height.max(0.0));
+    let (across, down) = (reach.width.max(0.0) as f32, reach.height.max(0.0) as f32);
     Rect::new(
         inner.x - before(placement.align, across),
         inner.y - before(placement.vertical, down),

@@ -43,7 +43,7 @@ impl WheelHold {
 struct WheelBox {
     key: NodeKey,
     /// How far it scrolls on each axis.
-    range: (f32, f32),
+    range: (f64, f64),
     from_right: bool,
     hears: bool,
 }
@@ -69,6 +69,7 @@ impl HarnessCore {
     /// Turns the wheel over a node that listens for it (`Element::on_wheel`), or scrolls a node by a wheel delta, never past its content, and tells the application when it listens.
     pub fn scroll(&mut self, selector: impl Into<Selector>, dx: f32, dy: f32) -> Result<(), HarnessError> {
         self.close_hints(Reason::Scroll);
+        self.show_focus_first()?;
         let key = self.resolve(selector)?;
         let centre = self.layout()?.get(&key).map(|placed| Point {
             x: placed.rect.x + placed.rect.width / 2.0,
@@ -95,6 +96,7 @@ impl HarnessCore {
     /// pointer scrolls up and down, a turn of `dy` moves what scrolls sideways along its text, and with Shift held it does so anywhere.
     pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
         self.close_hints(Reason::Scroll);
+        self.show_focus_first()?;
         let point = Point { x, y };
         let held = self.wheel_hold.take().filter(|hold| hold.lasts(self, point));
         let boxes = self.wheel_boxes(point)?;
@@ -126,6 +128,15 @@ impl HarnessCore {
             }
         }
         Ok(Some(key))
+    }
+
+    /// The next frame would bring a focus that moved since the last one into sight, and take back what the wheel does now.
+    fn show_focus_first(&mut self) -> Result<(), HarnessError> {
+        let ui = self.runtime.ui();
+        if ui.focus.is_some() && ui.focus_moves != self.memory.revealed {
+            self.ensure_frame()?;
+        }
+        Ok(())
     }
 
     /// The nodes under `point` that scroll or listen for the wheel, from the innermost outwards.
@@ -231,7 +242,7 @@ impl HarnessCore {
         &mut self,
         key: &NodeKey,
         by: (f32, f32),
-        max: (f32, f32),
+        max: (f64, f64),
     ) -> Result<Option<(f64, f64)>, HarnessError> {
         let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
         let (x, y) = self.moved(key, by, max);
@@ -256,13 +267,9 @@ impl HarnessCore {
     }
 
     /// Where `key` is scrolled after moving by `dx`, `dy`, kept between 0 and `max`.
-    fn moved(&self, key: &NodeKey, (dx, dy): (f32, f32), (max_x, max_y): (f32, f32)) -> (f64, f64) {
-        let clamp = |value: f64, max: f32| {
-            if value.is_finite() {
-                value.clamp(0.0, f64::from(max))
-            } else {
-                0.0
-            }
+    fn moved(&self, key: &NodeKey, (dx, dy): (f32, f32), (max_x, max_y): (f64, f64)) -> (f64, f64) {
+        let clamp = |value: f64, max: f64| {
+            if value.is_finite() { value.clamp(0.0, max) } else { 0.0 }
         };
         let current = self.runtime.ui().scroll.get(key).copied().unwrap_or_default();
         (

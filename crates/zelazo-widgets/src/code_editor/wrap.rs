@@ -5,12 +5,12 @@ use std::{ops::Range, sync::Arc};
 
 use zelazo_app::{Key, Modifiers};
 use zelazo_behavior::{line_width, nearest_boundary};
-use zelazo_text_core::{Position as TextPosition, WrapGrid, Wraps, row_breaks};
+use zelazo_text_core::{Position as TextPosition, Tabs, WrapGrid, Wraps, row_starts};
 
 use super::{
-    BORDER, CODE_CHAR_WIDTH, CodeEditor, LineOffsets,
+    BORDER, CodeEditor, LineOffsets,
     columns::{column_at, place},
-    long::{Tabs, shown_text},
+    long::{LongText, shown_text},
 };
 
 /// How the rows the editor scrolls through map to lines.
@@ -90,7 +90,7 @@ pub(super) fn row_step(
         return None;
     }
     let (row, here_x) = place(Some(offsets.get(&caret.line)?), caret.column);
-    let x = goal.unwrap_or(here_x);
+    let x = goal.unwrap_or(here_x as f32);
     let here = rows.first_row(caret.line) + row as u64;
     let target = match key {
         Key::Up => here.checked_sub(1)?,
@@ -98,94 +98,110 @@ pub(super) fn row_step(
         _ => return None,
     };
     let (line, inside) = rows.line_at(target);
-    let column = column_at(Some(offsets.get(&line)?), inside, x);
+    let column = column_at(Some(offsets.get(&line)?), inside, x.into());
     Some((TextPosition { line, column }, x))
 }
 
-/// One row of a wrapped line: its chars, where its shown columns start, and its shaping when it is in view.
-#[derive(Debug)]
-pub(super) struct WrappedRow {
-    pub(super) chars: Range<usize>,
-    pub(super) first_shown: usize,
-    /// The row's text, tabs shown as spaces, and its caret offsets; `None` for a row out of view.
-    pub(super) shaped: Option<(String, Arc<[f32]>)>,
-}
+/// The text of a row, tabs shown as spaces, and its caret offsets.
+type ShapedRow = (String, Arc<[f32]>);
 
+/// A long wrapped line is built from a multiple of this many rows on, so what is inside its node stays where it is
+/// while it scrolls.
+const ROW_STEP: usize = 64;
+
+/// A line in rows, shaped only where they are in view.
 #[derive(Debug)]
 pub(super) struct WrappedLine {
     pub(super) advance: f32,
-    pub(super) tabs: Tabs,
-    pub(super) rows: Vec<WrappedRow>,
+    pub(super) tabs: Arc<Tabs>,
+    pub(super) chars: usize,
+    /// The char each row starts at.
+    pub(super) starts: Arc<Vec<usize>>,
+    /// The rows the node of the line covers: all, of a long line those around the view.
+    pub(super) built: Range<usize>,
+    /// The rows from the first built one on; `None` for one out of view.
+    pub(super) shaped: Vec<Option<ShapedRow>>,
 }
 
 impl WrappedLine {
-    /// A row of the line; one past the end is the last.
-    fn row(&self, row: usize) -> Option<&WrappedRow> {
-        self.rows.get(row).or(self.rows.last())
+    /// The chars of a row; of the last one for a row past the end.
+    fn chars_of(&self, row: usize) -> Range<usize> {
+        let row = row.min(self.starts.len().saturating_sub(1));
+        let start = self.starts.get(row).copied().unwrap_or(0);
+        start..self.starts.get(row + 1).copied().unwrap_or(self.chars)
     }
 
-    fn x_in(&self, row: &WrappedRow, column: usize) -> f32 {
-        let shown = self.tabs.shown(column.clamp(row.chars.start, row.chars.end)) - row.first_shown;
-        match &row.shaped {
-            Some((_, offsets)) => offsets.get(shown).or(offsets.last()).copied().unwrap_or(0.0),
+    /// The shown column a row starts at.
+    pub(super) fn first_shown(&self, row: usize) -> usize {
+        self.tabs.shown(self.chars_of(row).start)
+    }
+
+    fn offsets(&self, row: usize) -> Option<&[f32]> {
+        let row = row.min(self.starts.len().saturating_sub(1));
+        let (_, offsets) = self.shaped.get(row.checked_sub(self.built.start)?)?.as_ref()?;
+        Some(offsets)
+    }
+
+    /// The rows in view with their texts and offsets.
+    pub(super) fn shaped_rows(&self) -> impl Iterator<Item = (usize, &str, &[f32])> {
+        let rows = (self.built.start..).zip(&self.shaped);
+        rows.filter_map(|(row, shaped)| shaped.as_ref().map(|(text, offsets)| (row, text.as_str(), &**offsets)))
+    }
+
+    fn x_in(&self, row: usize, column: usize) -> f32 {
+        let chars = self.chars_of(row);
+        let shown = self.tabs.shown(column.clamp(chars.start, chars.end)) - self.tabs.shown(chars.start);
+        match self.offsets(row) {
+            Some(offsets) => offsets.get(shown).or(offsets.last()).copied().unwrap_or(0.0),
             None => shown as f32 * self.advance,
         }
     }
 
     /// The row a caret before `column` stands in, and its x there; at a break it starts the next row.
     pub(super) fn place(&self, column: usize) -> (usize, f32) {
-        let row = self
-            .rows
-            .partition_point(|row| row.chars.start <= column)
-            .saturating_sub(1);
-        (row, self.row(row).map_or(0.0, |found| self.x_in(found, column)))
+        let row = self.starts.partition_point(|&start| start <= column).saturating_sub(1);
+        (row, self.x_in(row, column))
     }
 
     pub(super) fn row_width(&self, row: usize) -> f32 {
-        self.row(row).map_or(0.0, |row| match &row.shaped {
-            Some((_, offsets)) => line_width(offsets),
-            None => self.x_in(row, row.chars.end),
-        })
+        match self.offsets(row) {
+            Some(offsets) => line_width(offsets),
+            None => self.x_in(row, self.chars_of(row).end),
+        }
     }
 
     /// The char boundary nearest to `x` in a row; a row that wraps ends before its last char, as the caret after it
     /// stands on the next row.
     pub(super) fn column_at(&self, row: usize, x: f32) -> usize {
-        let last = row + 1 >= self.rows.len();
-        let Some(row) = self.row(row) else {
-            return 0;
-        };
-        let shown = match &row.shaped {
-            Some((_, offsets)) if !offsets.is_empty() => nearest_boundary(offsets, x),
+        let chars = self.chars_of(row);
+        let shown = match self.offsets(row) {
+            Some(offsets) if !offsets.is_empty() => nearest_boundary(offsets, x),
             _ => (x / self.advance).round().max(0.0) as usize,
         };
-        let end = if last {
-            row.chars.end
+        let end = if row + 1 >= self.starts.len() {
+            chars.end
         } else {
-            row.chars.end.saturating_sub(1).max(row.chars.start)
+            chars.end.saturating_sub(1).max(chars.start)
         };
-        self.tabs.char_at(row.first_shown + shown).clamp(row.chars.start, end)
+        self.tabs
+            .char_at(self.tabs.shown(chars.start) + shown)
+            .clamp(chars.start, end)
     }
 }
 
 impl CodeEditor<'_> {
-    /// One column's advance in the editor's typography, the estimate without a text engine.
-    pub(super) fn advance(&self) -> f32 {
-        self.cx
-            .caret_offsets("0", self.typography)
-            .and_then(|offsets| offsets.get(1).copied())
-            .filter(|advance| *advance > 0.0)
-            .unwrap_or(CODE_CHAR_WIDTH)
-    }
-
     /// How wide the rows of wrapped lines can be.
     fn row_room(&self) -> f32 {
         self.width.unwrap_or(800.0) - 2.0 * BORDER - self.text_left() - super::SCROLLBAR_ROOM
     }
 
     /// Where a caret at `x` of its row is shown: behind whitespace that hangs past a wrapped row it stays at the edge.
-    pub(super) fn caret_in_sight(&self, x: f32) -> f32 {
-        if self.wrap { x.min(self.row_room().max(0.0)) } else { x }
+    pub(super) fn caret_in_sight(&self, x: f64) -> f64 {
+        if self.wrap {
+            x.min(self.row_room().max(0.0).into())
+        } else {
+            x
+        }
     }
 
     pub(super) fn rows(&self) -> Rows {
@@ -199,8 +215,11 @@ impl CodeEditor<'_> {
         let wraps = self.editor.wraps(grid);
         let line = self.caret.line;
         let added = self.composed().map_or(0, |_| {
-            let shown = row_breaks(&self.shown_line(line), grid).len() as u64 + 1;
-            shown.saturating_sub(wraps.first_row(line + 1) - wraps.first_row(line))
+            let shown = match self.long_text(line) {
+                Some(long) => long.row_starts(grid).len(),
+                None => row_starts(self.shown_line(line).chars(), grid).len(),
+            };
+            (shown as u64).saturating_sub(wraps.first_row(line + 1) - wraps.first_row(line))
         });
         Rows::Wrapped(wraps, Composing { line, added })
     }
@@ -209,38 +228,51 @@ impl CodeEditor<'_> {
     pub(super) fn wrapped_line(
         &self,
         line: usize,
-        text: &str,
+        (text, long): (&str, Option<&LongText<'_>>),
         (rows, grid): (&Rows, WrapGrid),
         shown: &Range<usize>,
-    ) -> Option<WrappedLine> {
-        let tabs = Tabs::of(text, self.tab_width);
-        let chars = text.chars().count();
-        let mut starts = vec![0];
-        starts.extend(row_breaks(text, grid));
-        let first_row = rows.first_row(line);
-        let mut rows = Vec::with_capacity(starts.len());
-        for (index, &start) in starts.iter().enumerate() {
-            let end = starts.get(index + 1).copied().unwrap_or(chars);
-            let span = (tabs.shown(start), tabs.shown(end));
-            let in_view = usize::try_from(first_row + index as u64).is_ok_and(|row| shown.contains(&row));
-            let shaped = if in_view {
-                let shown_text = shown_text(text, &tabs, span);
-                let offsets = self.cx.caret_offsets(&shown_text, self.typography)?;
-                Some((shown_text, offsets))
-            } else {
-                None
-            };
-            rows.push(WrappedRow {
-                chars: start..end,
-                first_shown: span.0,
-                shaped,
-            });
-        }
-        Some(WrappedLine {
-            advance: self.advance(),
+    ) -> WrappedLine {
+        let first_row = usize::try_from(rows.first_row(line)).unwrap_or(usize::MAX);
+        let inside = |row: usize| row.saturating_sub(first_row);
+        let (tabs, starts, chars) = match long {
+            Some(long) => (long.tabs(), long.row_starts(grid), long.chars),
+            None => (
+                Arc::new(Tabs::of(text, self.tab_width)),
+                Arc::new(row_starts(text.chars(), grid)),
+                text.chars().count(),
+            ),
+        };
+        let count = starts.len();
+        let in_view = inside(shown.start).min(count)..inside(shown.end).min(count);
+        let built = match long {
+            Some(_) => in_view.start / ROW_STEP * ROW_STEP..in_view.end,
+            None => 0..count,
+        };
+        let advance = self.advance();
+        let mut line = WrappedLine {
+            advance,
             tabs,
-            rows,
-        })
+            chars,
+            starts,
+            built: built.clone(),
+            shaped: Vec::new(),
+        };
+        let piece = |chars: Range<usize>| match long {
+            Some(long) => long.piece(chars),
+            None => text.chars().skip(chars.start).take(chars.len()).collect(),
+        };
+        let shape = |row: usize| {
+            let chars = line.chars_of(row);
+            let shown = shown_text(
+                piece,
+                &line.tabs,
+                (line.tabs.shown(chars.start), line.tabs.shown(chars.end)),
+            );
+            let offsets = self.offsets_or_grid(&shown, advance);
+            (shown, offsets)
+        };
+        line.shaped = built.map(|row| in_view.contains(&row).then(|| shape(row))).collect();
+        line
     }
 }
 
@@ -249,15 +281,14 @@ mod tests {
     use super::*;
 
     fn line() -> WrappedLine {
-        let row = |chars: Range<usize>, text: &str| WrappedRow {
-            first_shown: chars.start,
-            chars,
-            shaped: Some((text.to_owned(), (0..=text.len()).map(|i| i as f32 * 10.0).collect())),
-        };
+        let row = |text: &str| Some((text.to_owned(), (0..=text.len()).map(|i| i as f32 * 10.0).collect()));
         WrappedLine {
             advance: 10.0,
-            tabs: Tabs::of("", 4),
-            rows: vec![row(0..6, "hello "), row(6..11, "world")],
+            tabs: Arc::new(Tabs::of("", 4)),
+            chars: 11,
+            starts: Arc::new(vec![0, 6]),
+            built: 0..2,
+            shaped: vec![row("hello "), row("world")],
         }
     }
 

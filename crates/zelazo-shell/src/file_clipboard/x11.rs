@@ -2,7 +2,10 @@
 //! thread with its own connection and a hidden window that owns `CLIPBOARD` and answers requests until another
 //! client takes it over, large content in pieces (`INCR`); reading asks the owner for its targets and then for the richest file format.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::{Arc, Weak},
+    time::{Duration, Instant},
+};
 
 use x11rb::{
     COPY_DEPTH_FROM_PARENT, CURRENT_TIME, NONE,
@@ -19,7 +22,7 @@ use x11rb::{
 };
 use zelazo_app::{ClipboardData, ClipboardFiles};
 
-use super::{Error, read, read_data};
+use super::{Error, Selection, read, read_data};
 
 x11rb::atom_manager! {
     Atoms: AtomsCookie {
@@ -36,7 +39,7 @@ const ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
 const POLL_STEP: Duration = Duration::from_millis(2);
 /// How much of a large content goes at once.
 const PIECE: usize = 256 * 1024;
-/// How long pieces are still handed out after another client took the clipboard over.
+/// How long a client that took no piece since is waited for after another one took the clipboard over.
 const LAST_PIECES_TIMEOUT: Duration = Duration::from_secs(5);
 /// Room left in a request for the header of a property change.
 pub(super) const REQUEST_HEADER: usize = 64;
@@ -84,6 +87,13 @@ impl Hidden {
         Ok(self.connection.intern_atom(false, name.as_bytes())?.reply()?.atom)
     }
 
+    fn selection(&self, selection: Selection) -> Atom {
+        match selection {
+            Selection::Clipboard => self.atoms.CLIPBOARD,
+            Selection::Primary => AtomEnum::PRIMARY.into(),
+        }
+    }
+
     fn name(&self, atom: Atom) -> Option<String> {
         let reply = self.connection.get_atom_name(atom).ok()?.reply().ok()?;
         String::from_utf8(reply.name).ok()
@@ -103,27 +113,70 @@ impl Hidden {
     }
 }
 
+/// What a selection holds: each target with its bytes.
+pub(super) type Served = Vec<(Atom, Arc<[u8]>)>;
+
+/// A text a thread of this process hands out; the thread is what keeps it in memory.
+pub(super) struct OwnText {
+    text: Weak<[u8]>,
+    selection: Selection,
+    window: Window,
+}
+
+impl OwnText {
+    /// `None` once another client took the selection over; the server is asked, since the thread learns of it later.
+    pub(super) fn get(&self) -> Option<String> {
+        let text = self.text.upgrade()?;
+        let hidden = Hidden::open().ok()?;
+        let selection = hidden.selection(self.selection);
+        let owner = hidden.connection.get_selection_owner(selection).ok()?.reply().ok()?;
+        (owner.owner == self.window).then(|| String::from_utf8(text.to_vec()).ok())?
+    }
+}
+
 pub(super) fn set(formats: &[ClipboardData]) -> Result<(), Error> {
     let hidden = Hidden::open()?;
-    let mut served = Vec::new();
+    let mut served = Served::new();
     for format in formats {
+        let bytes: Arc<[u8]> = format.bytes.as_slice().into();
         if format.as_text().is_some() {
-            served.push((hidden.atoms.UTF8_STRING, format.bytes.clone()));
+            served.push((hidden.atoms.UTF8_STRING, Arc::clone(&bytes)));
         }
-        served.push((hidden.atom(&format.mime)?, format.bytes.clone()));
+        served.push((hidden.atom(&format.mime)?, bytes));
     }
-    let clipboard = hidden.atoms.CLIPBOARD;
+    own(hidden, Selection::Clipboard, served)
+}
+
+pub(super) fn set_text(selection: Selection, text: &str) -> Result<OwnText, Error> {
+    let hidden = Hidden::open()?;
+    let bytes: Arc<[u8]> = text.as_bytes().into();
+    let own_text = OwnText {
+        text: Arc::downgrade(&bytes),
+        selection,
+        window: hidden.window,
+    };
+    let served = vec![
+        (hidden.atoms.UTF8_STRING, Arc::clone(&bytes)),
+        (hidden.atom(zelazo_app::TEXT_MIME)?, bytes),
+    ];
+    own(hidden, selection, served)?;
+    Ok(own_text)
+}
+
+/// Takes the selection over and starts the thread that hands `served` out.
+fn own(hidden: Hidden, selection: Selection, served: Served) -> Result<(), Error> {
+    let selection = hidden.selection(selection);
     hidden
         .connection
-        .set_selection_owner(hidden.window, clipboard, CURRENT_TIME)?;
-    if hidden.connection.get_selection_owner(clipboard)?.reply()?.owner != hidden.window {
-        return Err("another client kept the X11 clipboard".into());
+        .set_selection_owner(hidden.window, selection, CURRENT_TIME)?;
+    if hidden.connection.get_selection_owner(selection)?.reply()?.owner != hidden.window {
+        return Err("another client kept the X11 selection".into());
     }
     std::thread::Builder::new()
         .name("zelazo-clipboard".to_owned())
         .spawn(move || {
             if let Err(error) = serve(&hidden, &served) {
-                log::warn!("clipboard: {error}");
+                crate::startup::warn(&format!("clipboard: {error}"));
             }
         })?;
     Ok(())
@@ -134,12 +187,12 @@ pub(super) struct Sending {
     to: Window,
     property: Atom,
     target: Atom,
-    bytes: Vec<u8>,
+    bytes: Arc<[u8]>,
     sent: usize,
 }
 
 /// Answers requests for the content until another client owns the clipboard.
-fn serve(hidden: &Hidden, served: &[(Atom, Vec<u8>)]) -> Result<(), Error> {
+fn serve(hidden: &Hidden, served: &[(Atom, Arc<[u8]>)]) -> Result<(), Error> {
     let limit = hidden.connection.maximum_request_bytes().saturating_sub(REQUEST_HEADER);
     let mut sending = Vec::new();
     let mut ends_at = None;
@@ -157,6 +210,7 @@ fn serve(hidden: &Hidden, served: &[(Atom, Vec<u8>)]) -> Result<(), Error> {
             Event::SelectionRequest(request) => answer(hidden, served, limit, &request, Some(&mut sending))?,
             Event::PropertyNotify(notify) if notify.state == Property::DELETE => {
                 send_piece(hidden, &mut sending, notify.window, notify.atom)?;
+                ends_at = ends_at.map(|_| Instant::now() + LAST_PIECES_TIMEOUT);
             }
             _ => {}
         }
@@ -197,7 +251,7 @@ fn watch_properties(hidden: &Hidden, of: Window, mask: EventMask) -> Result<(), 
 /// Content that does not fit into one request goes in pieces when there is a `sending` to remember it in.
 pub(super) fn answer(
     hidden: &Hidden,
-    served: &[(Atom, Vec<u8>)],
+    served: &[(Atom, Arc<[u8]>)],
     limit: usize,
     request: &SelectionRequestEvent,
     sending: Option<&mut Vec<Sending>>,
@@ -241,7 +295,7 @@ pub(super) fn answer(
                 to: request.requestor,
                 property,
                 target: *target,
-                bytes: bytes.clone(),
+                bytes: Arc::clone(bytes),
                 sent: 0,
             });
             true
@@ -270,32 +324,28 @@ pub(super) fn answer(
 
 pub(super) fn get() -> Result<ClipboardFiles, Error> {
     let hidden = Hidden::open()?;
-    let Some(offered) = offered(&hidden)? else {
+    let clipboard = hidden.atoms.CLIPBOARD;
+    let Some(offered) = offered(&hidden, clipboard)? else {
         return Ok(ClipboardFiles::default());
     };
-    read(&offered, |mime| convert(&hidden, hidden.atom(mime)?))
+    read(&offered, |mime| convert(&hidden, clipboard, hidden.atom(mime)?))
 }
 
-pub(super) fn data(wanted: &[String]) -> Result<Option<ClipboardData>, Error> {
+pub(super) fn data(selection: Selection, wanted: &[String]) -> Result<Option<ClipboardData>, Error> {
     let hidden = Hidden::open()?;
-    let Some(offered) = offered(&hidden)? else {
+    let selection = hidden.selection(selection);
+    let Some(offered) = offered(&hidden, selection)? else {
         return Ok(None);
     };
-    read_data(&offered, wanted, |mime| convert(&hidden, hidden.atom(mime)?))
+    read_data(&offered, wanted, |mime| convert(&hidden, selection, hidden.atom(mime)?))
 }
 
-/// The types the owner offers (its `TARGETS`), `None` when the clipboard has no owner.
-fn offered(hidden: &Hidden) -> Result<Option<Vec<String>>, Error> {
-    if hidden
-        .connection
-        .get_selection_owner(hidden.atoms.CLIPBOARD)?
-        .reply()?
-        .owner
-        == NONE
-    {
+/// The types the owner offers (its `TARGETS`), `None` when the selection has no owner.
+fn offered(hidden: &Hidden, selection: Atom) -> Result<Option<Vec<String>>, Error> {
+    if hidden.connection.get_selection_owner(selection)?.reply()?.owner == NONE {
         return Ok(None);
     }
-    let targets = convert(hidden, hidden.atoms.TARGETS)?;
+    let targets = convert(hidden, selection, hidden.atoms.TARGETS)?;
     Ok(Some(
         targets
             .as_chunks::<4>()
@@ -306,18 +356,18 @@ fn offered(hidden: &Hidden) -> Result<Option<Vec<String>>, Error> {
     ))
 }
 
-/// Asks the owner of the clipboard for `target` and returns what it put into the property.
-fn convert(hidden: &Hidden, target: Atom) -> Result<Vec<u8>, Error> {
-    let (clipboard, property) = (hidden.atoms.CLIPBOARD, hidden.atoms.ZELAZO_SELECTION);
+/// Asks the owner of `selection` for `target` and returns what it put into the property.
+fn convert(hidden: &Hidden, selection: Atom, target: Atom) -> Result<Vec<u8>, Error> {
+    let property = hidden.atoms.ZELAZO_SELECTION;
     hidden
         .connection
-        .convert_selection(hidden.window, clipboard, target, property, CURRENT_TIME)?;
+        .convert_selection(hidden.window, selection, target, property, CURRENT_TIME)?;
     hidden.connection.flush()?;
     let deadline = Instant::now() + ANSWER_TIMEOUT;
     loop {
         match hidden.event_until(deadline)? {
             None => return Err("the X11 clipboard owner did not answer".into()),
-            Some(Event::SelectionNotify(notify)) if notify.selection == clipboard => {
+            Some(Event::SelectionNotify(notify)) if notify.selection == selection => {
                 if notify.property == NONE {
                     return Err("the X11 clipboard owner refused the format".into());
                 }
@@ -360,66 +410,34 @@ fn pieces(hidden: &Hidden, property: Atom, mut deadline: Instant) -> Result<Vec<
     }
 }
 
+/// A text handed out with a pause before each piece, as a busy application does.
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use zelazo_app::ClipboardAction;
-
-    use super::{super::offers, *};
-
-    /// Needs an X server: `xvfb-run cargo test -p zelazo-shell x11_files -- --ignored`.
-    #[test]
-    #[ignore = "needs an X display"]
-    fn x11_files_set_by_one_connection_are_read_by_another_with_their_cut_mark() {
-        let cut = ClipboardFiles::new(
-            vec![PathBuf::from("/home/a b/\u{17c}.txt"), PathBuf::from("/tmp/c")],
-            ClipboardAction::Cut,
-        );
-        set(&offers(&cut)).unwrap();
-        assert_eq!(get().unwrap(), cut);
-        let copy = ClipboardFiles::new(vec![PathBuf::from("/d")], ClipboardAction::Copy);
-        set(&offers(&copy)).unwrap();
-        assert_eq!(get().unwrap(), copy, "the newer owner answers");
-        let many: Vec<PathBuf> = (0..40_000)
-            .map(|i| PathBuf::from(format!("/some/long/folder/file-{i}.txt")))
-            .collect();
-        let many = ClipboardFiles::new(many, ClipboardAction::Copy);
-        set(&offers(&many)).unwrap();
-        assert_eq!(get().unwrap(), many, "about a megabyte in one property");
-        let wanted = ["image/png".to_owned(), zelazo_app::URI_LIST_MIME.to_owned()];
-        let list = data(&wanted).unwrap().unwrap();
-        assert_eq!(
-            list.mime,
-            zelazo_app::URI_LIST_MIME,
-            "the first wanted type that is offered"
-        );
-        assert_eq!(list.bytes, many.uri_list().into_bytes());
-        assert_eq!(data(&wanted[..1]).unwrap(), None);
-    }
-
-    /// Needs an X server, as the test above.
-    #[test]
-    #[ignore = "needs an X display"]
-    fn x11_content_larger_than_a_request_goes_in_pieces_to_each_that_asks() {
-        let picture: Vec<u8> = (0..20_000_000_u32).map(|i| (i % 251) as u8).collect();
-        let formats = [
-            ClipboardData::new("image/png", picture),
-            ClipboardData::text("a picture"),
-        ];
-        let hidden = Hidden::open().unwrap();
-        assert!(formats[0].bytes.len() > hidden.connection.maximum_request_bytes());
-        set(&formats).unwrap();
-        let readers: Vec<_> = (0..3)
-            .map(|_| std::thread::spawn(|| data(&["image/png".to_owned()]).unwrap()))
-            .collect();
-        for reader in readers {
-            assert!(reader.join().unwrap().as_ref() == Some(&formats[0]), "the same bytes");
+pub(super) fn serve_slowly(selection: Selection, bytes: Arc<[u8]>, pause: Duration) {
+    let hidden = Hidden::open().unwrap();
+    let served = vec![(hidden.atoms.UTF8_STRING, bytes)];
+    let atom = hidden.selection(selection);
+    hidden
+        .connection
+        .set_selection_owner(hidden.window, atom, CURRENT_TIME)
+        .unwrap();
+    hidden.connection.sync().unwrap();
+    std::thread::spawn(move || {
+        let mut sending = Vec::new();
+        while let Ok(event) = hidden.connection.wait_for_event() {
+            match event {
+                Event::SelectionClear(_) => return,
+                Event::SelectionRequest(request) => {
+                    answer(&hidden, &served, PIECE, &request, Some(&mut sending)).unwrap();
+                }
+                Event::PropertyNotify(notify) if notify.state == Property::DELETE => {
+                    std::thread::sleep(pause);
+                    send_piece(&hidden, &mut sending, notify.window, notify.atom).unwrap();
+                }
+                _ => {}
+            }
         }
-        assert_eq!(
-            data(&[zelazo_app::TEXT_MIME.to_owned()]).unwrap().as_ref(),
-            Some(&formats[1])
-        );
-        assert_eq!(data(&["UTF8_STRING".to_owned()]).unwrap().unwrap().bytes, b"a picture");
-    }
+    });
 }
+
+#[cfg(test)]
+mod tests;

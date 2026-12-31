@@ -1,10 +1,10 @@
 //! `input` and `clipboard`: what a user does with the pointer, the keys and the clipboard.
 
-use zelazo_app::{App, PointerButton};
+use zelazo_app::{App, PointerButton, debug_up_to};
 use zelazo_ir::Value;
 use zelazo_test::{HarnessError, Key, KeyOutcome, Modifiers, Selector};
 
-use super::Server;
+use super::{MOST_MESSAGE_CHARS, Server};
 use crate::{
     rpc::RpcError,
     schema::{ButtonDto, ClipboardParams, ClipboardResult, InputDto, InputResult, KeyDto, ModifiersDto, ValueDto},
@@ -86,7 +86,9 @@ impl<A: App> Server<A> {
         let runtime = self.harness.runtime();
         if runtime.keeps_log() {
             let taken = runtime.log().entries.get(seen..).unwrap_or_default();
-            done.messages = taken.iter().map(|entry| format!("{:?}", entry.msg)).collect();
+            done.messages = (taken.iter())
+                .map(|entry| debug_up_to(&entry.msg, MOST_MESSAGE_CHARS))
+                .collect();
         }
         Ok(done)
     }
@@ -160,6 +162,7 @@ impl<A: App> Server<A> {
                     .harness
                     .button_down(Selector::from(target), other.into(), Modifiers::NONE)?,
             }),
+            InputDto::DragOver { target } => self.harness.drag_over(Selector::from(target)).map(|()| message(None))?,
             InputDto::Pose { target, pose } => self
                 .harness
                 .pose(Selector::from(target), pose)
@@ -217,6 +220,10 @@ impl<A: App> Server<A> {
                 KeyOutcome::FocusMoved(key) => InputResult {
                     messages: Vec::new(),
                     outcome: Some(format!("focus_moved:{key}")),
+                },
+                KeyOutcome::Scrolled(key) => InputResult {
+                    messages: Vec::new(),
+                    outcome: Some(format!("scrolled:{key}")),
                 },
                 KeyOutcome::Ignored => InputResult {
                     messages: Vec::new(),

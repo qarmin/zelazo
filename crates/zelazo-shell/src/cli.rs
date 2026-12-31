@@ -3,12 +3,16 @@
 //! An example reads its own options with its own enum and hands the rest here, so no example matches on flag text
 //! after parsing and none keeps its own copy of this.
 
-use std::{io, path::PathBuf, str::FromStr};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
 
 use zelazo_app::{App, ThemeChoice};
 use zelazo_ir::UnknownName;
 use zelazo_protocol::{Endpoint, McpServer, Server, serve_lines, serve_mcp, serve_socket};
-use zelazo_theme::{Builtin, Theme};
+use zelazo_theme::{Builtin, Scheme, Theme};
 
 use crate::{Control, ShellError, WindowMode, WindowOptions};
 
@@ -25,6 +29,8 @@ zelazo_ir::named_enum! {
         TapeMs => "--tape-ms",
         TapeStrip => "--tape-strip",
         Poses => "--poses",
+        Lint => "--lint",
+        Fit => "--fit",
         Stdio => "--stdio",
         Mcp => "--mcp",
         Gui => "--gui",
@@ -36,6 +42,8 @@ zelazo_ir::named_enum! {
         WindowMode => "--window-mode",
         Unscaled => "--unscaled",
         Still => "--still",
+        Session => "--session",
+        SessionSummary => "--session-summary",
         Help => "--help",
         HelpShort => "-h",
     }
@@ -82,21 +90,20 @@ impl ThemeArg {
             Self::File(path) => zelazo_theme::load_file(path)
                 .map(|loaded| loaded.choice)
                 .map_err(|problems| {
-                    CliError::Usage(format!("--theme {}: {}", path.display(), problems_text(&problems)))
+                    CliError::Usage(format!(
+                        "--theme {}: {}",
+                        path.display(),
+                        problems_text(problems.iter())
+                    ))
                 }),
         }
     }
 }
 
 /// Diagnostics one to a line, for a person at a terminal.
-fn problems_text(problems: &zelazo_ir::Diagnostics) -> String {
-    let lines: Vec<String> = problems
-        .iter()
-        .map(|problem| match &problem.hint {
-            Some(hint) => format!("{} {} ({hint})", problem.code, problem.message),
-            None => format!("{} {}", problem.code, problem.message),
-        })
-        .collect();
+fn problems_text<'a>(problems: impl IntoIterator<Item = &'a zelazo_ir::Diagnostic>) -> String {
+    let groups = zelazo_ir::DiagnosticGroup::of(problems);
+    let lines: Vec<String> = groups.iter().map(ToString::to_string).collect();
     lines.join("\n")
 }
 
@@ -198,6 +205,8 @@ pub enum Mode {
     Film(FilmRequest),
     /// Requests to an application that already runs.
     Ask(AskRequest),
+    /// What a session written with `--session` says, for one whose window did not close by itself.
+    SessionSummary(PathBuf),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -209,6 +218,10 @@ pub struct Common {
     pub stats: Option<PathBuf>,
     pub scene: Option<PathBuf>,
     pub poses: Option<PathBuf>,
+    /// What `--png` also checks the pictured screen for.
+    pub lint: Option<zelazo_test::DesignFor>,
+    /// `--lint` also looks for what fits only as it is pictured: larger text, a smaller window, longer texts.
+    pub fit: bool,
     pub tape: Option<PathBuf>,
     pub tape_input: Option<String>,
     pub tape_ms: Option<u64>,
@@ -225,6 +238,9 @@ pub struct Common {
     pub unscaled: bool,
     /// The window opens still (`ViewCx::still`); a picture is always still.
     pub still: bool,
+    /// The window writes its messages and frames here (`WindowOptions::session_file`).
+    pub session: Option<PathBuf>,
+    pub session_summary: Option<PathBuf>,
     pub help: bool,
     pub explore: ExploreRequest,
     pub film: FilmRequest,
@@ -246,6 +262,8 @@ impl Common {
             Flag::Stats => self.stats = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Scene => self.scene = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Poses => self.poses = Some(PathBuf::from(value(arg, rest)?)),
+            Flag::Lint => self.lint = Some(parsed(arg, rest)?),
+            Flag::Fit => self.fit = true,
             Flag::Tape => self.tape = Some(PathBuf::from(value(arg, rest)?)),
             Flag::TapeInput => self.tape_input = Some(value(arg, rest)?),
             Flag::TapeMs => self.tape_ms = Some(parsed(arg, rest)?),
@@ -263,6 +281,8 @@ impl Common {
             Flag::WindowMode => self.window_mode = parsed(arg, rest)?,
             Flag::Unscaled => self.unscaled = true,
             Flag::Still => self.still = true,
+            Flag::Session => self.session = Some(PathBuf::from(value(arg, rest)?)),
+            Flag::SessionSummary => self.session_summary = Some(PathBuf::from(value(arg, rest)?)),
             Flag::Help | Flag::HelpShort => self.help = true,
         }
         Ok(true)
@@ -294,8 +314,9 @@ impl Common {
             ("--tape", self.tape.is_some()),
         ];
         if let Some((flag, _)) = extras.iter().find(|(_, given)| *given && self.png.is_none()) {
-            return Err(CliError::Usage(format!("{flag} FILE goes with --png FILE")));
+            return Err(CliError::Usage(format!("{flag} goes with --png FILE")));
         }
+        let pictured = self.png.is_some() || self.lint.is_some();
         if self.tape.is_none() && (self.tape_input.is_some() || self.tape_ms.is_some()) {
             return Err(CliError::Usage(
                 "--tape-input and --tape-ms go with --tape FILE".to_owned(),
@@ -304,11 +325,11 @@ impl Common {
         if self.headless {
             return self.headless_mode();
         }
-        if self.gui || (self.serve.is_none() && self.png.is_none()) {
-            let control = match (&self.control, &self.serve, &self.png) {
-                (Some(endpoint), None, None) => Some(Control::Socket(endpoint.clone())),
-                (None, Some(Serve::Lines), None) => Some(Control::Stdio),
-                (None, None, None) => None,
+        if self.gui || (self.serve.is_none() && !pictured) {
+            let control = match (&self.control, &self.serve, pictured) {
+                (Some(endpoint), None, false) => Some(Control::Socket(endpoint.clone())),
+                (None, Some(Serve::Lines), false) => Some(Control::Stdio),
+                (None, None, false) => None,
                 _ => {
                     return Err(CliError::Usage(
                         "--gui takes --stdio or --control SOCKET|127.0.0.1:PORT".to_owned(),
@@ -320,22 +341,23 @@ impl Common {
                 debug_overlay: self.debug_overlay,
             });
         }
-        if self.control.is_some() || self.debug_overlay {
+        if self.control.is_some() || self.debug_overlay || self.session.is_some() {
             return Err(CliError::Usage(
-                "--control and --debug-overlay are for the window".to_owned(),
+                "--control, --debug-overlay and --session are for the window".to_owned(),
             ));
         }
-        match (self.serve.clone(), &self.png) {
-            (Some(_), None) if self.still => Err(CliError::Usage(
+        match (self.serve.clone(), pictured) {
+            (Some(_), false) if self.still => Err(CliError::Usage(
                 "--still is for the window; a headless server moves as tests do".to_owned(),
             )),
-            (Some(serve), None) => Ok(Mode::Serve(serve)),
-            (_, Some(path)) if self.serve.is_none() => Ok(Mode::Picture(Picture {
-                png: path.clone(),
+            (Some(serve), false) => Ok(Mode::Serve(serve)),
+            (None, true) => Ok(Mode::Picture(Picture {
+                png: self.png.clone(),
                 tree: self.tree.clone(),
                 stats: self.stats.clone(),
                 scene: self.scene.clone(),
                 poses: self.poses.clone(),
+                lint: self.lint_request()?,
                 tape: self.tape_request()?,
             })),
             _ => Err(CliError::Usage("choose --png FILE or one of --stdio, --mcp".to_owned())),
@@ -343,7 +365,8 @@ impl Common {
     }
 
     fn headless_mode(&self) -> Result<Mode, CliError> {
-        let alone = !self.gui && !self.debug_overlay && !self.still && self.png.is_none() && self.serve.is_none();
+        let for_window = self.gui || self.debug_overlay || self.still || self.session.is_some();
+        let alone = !for_window && self.png.is_none() && self.serve.is_none();
         match &self.control {
             Some(endpoint) if alone => Ok(Mode::Serve(Serve::At(endpoint.clone()))),
             _ => Err(CliError::Usage(
@@ -370,6 +393,14 @@ impl Common {
         }
     }
 
+    /// The checks `--lint desktop|phone [--fit]` asks for.
+    pub fn lint_request(&self) -> Result<Option<LintRequest>, CliError> {
+        if self.fit && self.lint.is_none() {
+            return Err(CliError::Usage("--fit goes with --lint desktop|phone".to_owned()));
+        }
+        Ok(self.lint.map(|rules| LintRequest { rules, fit: self.fit }))
+    }
+
     /// The options of a window as the command line asks for it: `--window-mode` and `--unscaled`. The rest is the
     /// application's: `WindowOptions { title, control, debug_overlay, ..common.window_options() }`.
     pub fn window_options(&self) -> WindowOptions {
@@ -377,6 +408,7 @@ impl Common {
             mode: self.window_mode,
             unscaled: self.unscaled,
             still: self.still,
+            session_file: self.session.clone(),
             theme_file: match &self.theme {
                 Some(ThemeArg::File(path)) => Some(path.clone()),
                 _ => None,
@@ -391,11 +423,30 @@ impl Common {
             .as_ref()
             .map_or_else(|| Ok(Theme::dark().into()), ThemeArg::choice)
     }
+
+    /// The theme asked for, of an application that has its own look in light and dark (`zelazo_theme::load_choice` of a
+    /// file with `[light]` and `[dark]`): `own` as the system prefers without `--theme` and with `--theme system`, its
+    /// one variant with `light` or `dark`. A theme without the application's tokens would leave parts of it unpainted, so
+    /// the other built-in ones are refused; a file is the user's own affair.
+    pub fn theme_of(&self, own: &ThemeChoice) -> Result<ThemeChoice, CliError> {
+        match &self.theme {
+            None | Some(ThemeArg::System) => Ok(own.clone()),
+            Some(ThemeArg::SystemAccent) => Ok(own.clone().following_accent()),
+            Some(ThemeArg::Builtin(Builtin::Light)) => Ok(own.pick(Some(Scheme::Light)).clone().into()),
+            Some(ThemeArg::Builtin(Builtin::Dark)) => Ok(own.pick(Some(Scheme::Dark)).clone().into()),
+            Some(ThemeArg::Builtin(other)) => Err(CliError::Usage(format!(
+                "--theme {}: this application has only a light and a dark look",
+                other.as_str()
+            ))),
+            Some(file @ ThemeArg::File(_)) => file.choice(),
+        }
+    }
 }
 
 /// Serves the control protocol without a window: on stdin and stdout until stdin ends, at an endpoint until the
 /// process is killed.
 pub fn serve<A: App>(mut server: Server<A>, how: Serve) -> Result<(), CliError> {
+    crate::preferences::apply_environment(server.harness_mut());
     let (input, output) = (|| io::stdin().lock(), || io::stdout().lock());
     match how {
         Serve::Lines => serve_lines(&mut server, input(), output())?,
@@ -405,10 +456,20 @@ pub fn serve<A: App>(mut server: Server<A>, how: Serve) -> Result<(), CliError> 
     Ok(())
 }
 
+/// What `--session-summary FILE` prints.
+pub fn session_summary(path: &Path) -> Result<String, CliError> {
+    let file = std::fs::File::open(path).map_err(|error| CliError::App(format!("{}: {error}", path.display())))?;
+    zelazo_test::SessionSummary::read(io::BufReader::new(file))
+        .map(|summary| summary.to_string())
+        .map_err(|error| CliError::App(format!("{}: {error}", path.display())))
+}
+
 #[path = "cli_explore.rs"]
 mod explore_cli;
 
 pub use explore_cli::{Data, ExploreFlag, ExploreRequest, explore, explore_shrinking};
+
+pub use crate::preferences::apply_environment;
 
 #[path = "cli_ask.rs"]
 mod ask_cli;
@@ -418,7 +479,12 @@ pub use ask_cli::{AskRequest, ask};
 #[path = "cli_picture.rs"]
 mod picture_cli;
 
-pub use picture_cli::{Picture, TAPE_MS, TapeRequest, motion_extras, picture};
+pub use picture_cli::{LintRequest, Picture, TAPE_MS, TapeRequest, lint, motion_extras, picture};
+
+#[path = "cli_screens.rs"]
+mod screens_cli;
+
+pub use screens_cli::{ScreenDefaults, Screens, ScreensFlag};
 
 #[path = "cli_film.rs"]
 mod film_cli;

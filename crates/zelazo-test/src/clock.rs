@@ -23,7 +23,38 @@ pub struct Stillness {
     pub applied_messages: usize,
 }
 
+/// How long `settle` waits for tasks on threads.
+#[derive(Debug)]
+pub(crate) struct TaskWait {
+    longest: Duration,
+    /// The last wait ended with a task still at work.
+    ran_out: bool,
+}
+
+impl Default for TaskWait {
+    fn default() -> Self {
+        Self {
+            longest: Duration::from_secs(10),
+            ran_out: false,
+        }
+    }
+}
+
+impl TaskWait {
+    const AGAIN: Duration = Duration::from_millis(50);
+    const IN_WINDOW: Duration = Duration::from_secs(1);
+
+    fn limit(&self) -> Duration {
+        if self.ran_out { Self::AGAIN } else { self.longest }
+    }
+}
+
 impl HarnessCore {
+    /// A window stands while a request of the control protocol waits for tasks, and hears of the late ones by itself.
+    pub fn wait_as_in_window(&mut self) {
+        self.task_wait.longest = TaskWait::IN_WINDOW;
+    }
+
     pub fn send(&mut self, msg: AnyMsg) {
         self.runtime.send_any(msg);
         self.typed_after_messages();
@@ -36,6 +67,10 @@ impl HarnessCore {
     /// ticks three times in `advance(3000)`. It stops at every frame of a glide too, so the application hears each
     /// step of a sliding value and a timer sees the list where it is at that moment.
     pub fn advance(&mut self, milliseconds: u64) -> usize {
+        // A window draws a change before time passes: an entrance or a transition begins with that frame.
+        if milliseconds > 0 {
+            drop(self.ensure_frame());
+        }
         let target = self.runtime.clock().now_ms().saturating_add(milliseconds);
         let mut applied = 0;
         // A timer that comes due at the same moment again and again (a zero delay re-armed) cannot hold the clock.
@@ -124,9 +159,14 @@ impl HarnessCore {
         applied
     }
 
+    /// Waits for the running tasks, 10 s at most (1 s in a window). Where that was not enough (an application that asks
+    /// its service again and again), it waits only 50 ms from then on, until a call finds all of them done.
+    /// The clock stands still meanwhile: a list or a dialog that comes in is not yet to be seen in a picture; `advance`
+    /// brings it in.
     pub fn settle(&mut self) -> usize {
         self.dirty.add(Reason::Clock);
-        let applied = self.runtime.settle(Duration::from_secs(10));
+        let applied = self.runtime.settle(self.task_wait.limit());
+        self.task_wait.ran_out = !self.runtime.tasks_done();
         self.apply_started_hold();
         self.typed_after_messages();
         applied

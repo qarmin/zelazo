@@ -1,6 +1,7 @@
 use std::ops::Range;
 
-use ropey::{LineType, Rope, RopeSlice};
+use ropey::{LineType, Rope};
+pub(crate) use ropey::{RopeSlice, iter::Chunks};
 
 const LINES: LineType = LineType::Unicode;
 
@@ -19,17 +20,7 @@ pub struct Edit {
     pub inserted: String,
 }
 
-impl Edit {
-    #[must_use]
-    pub fn inverse(&self) -> Self {
-        Self {
-            at: self.at,
-            removed: self.inserted.clone(),
-            inserted: self.removed.clone(),
-        }
-    }
-}
-
+/// The text. A clone shares all of it, and after a change of either what both still have in common.
 #[derive(Clone, Debug, Default)]
 pub struct Buffer {
     rope: Rope,
@@ -65,22 +56,56 @@ impl Buffer {
         self.rope.get_line(line, LINES).map_or_else(String::new, without_break)
     }
 
-    /// `line_text` of every line in `lines`, the rope walked once instead of looked up line by line.
-    pub fn line_texts(&self, lines: Range<usize>) -> impl Iterator<Item = String> + '_ {
+    /// `line_text` of every line in `lines`, the rope walked once instead of looked up line by line; `None` for a line
+    /// that takes more than `most` bytes, its break included, which is not copied.
+    pub fn line_texts(&self, lines: Range<usize>, most: usize) -> impl Iterator<Item = Option<String>> + '_ {
         let start = lines.start.min(self.len_lines());
         self.rope
             .lines_at(start, LINES)
-            .map(without_break)
-            .chain(std::iter::repeat_with(String::new))
+            .map(move |line| (line.len() <= most).then(|| without_break(line)))
+            .chain(std::iter::repeat_with(|| Some(String::new())))
             .take(lines.len())
+    }
+
+    /// The text of a line piece by piece, its line break included; nothing past the end.
+    pub(crate) fn line_chunks(&self, line: usize) -> impl Iterator<Item = &str> {
+        self.rope
+            .get_line(line, LINES)
+            .into_iter()
+            .flat_map(|slice| slice.chunks())
+    }
+
+    /// The text from the char `index` on, piece by piece.
+    pub(crate) fn chunks_from(&self, index: usize) -> Chunks<'_> {
+        let from = self.rope.char_to_byte_idx(self.clamp(index));
+        self.rope.slice(from..).chunks()
+    }
+
+    /// The chars from `index` on.
+    pub(crate) fn chars_from(&self, index: usize) -> impl Iterator<Item = char> + '_ {
+        self.rope.chars_at(self.rope.char_to_byte_idx(self.clamp(index)))
+    }
+
+    /// The chars before `index`, the nearest first.
+    pub(crate) fn chars_before(&self, index: usize) -> impl Iterator<Item = char> + '_ {
+        self.rope
+            .chars_at(self.rope.char_to_byte_idx(self.clamp(index)))
+            .reversed()
     }
 
     /// The chars of a line, its line break included; none past the end.
     pub fn line_chars(&self, line: usize) -> impl Iterator<Item = char> + '_ {
-        self.rope
-            .get_line(line, LINES)
-            .into_iter()
-            .flat_map(|slice| slice.chars())
+        self.line_chunks(line).flat_map(str::chars)
+    }
+
+    /// The lines with their line breaks, the rope walked once.
+    pub(crate) fn lines(&self) -> impl Iterator<Item = RopeSlice<'_>> {
+        self.rope.lines(LINES)
+    }
+
+    /// The lines from `line` on, as [`Self::lines`]; none past the end.
+    pub(crate) fn lines_from(&self, line: usize) -> impl Iterator<Item = RopeSlice<'_>> {
+        self.rope.lines_at(line.min(self.len_lines()), LINES)
     }
 
     pub fn line_len_chars(&self, line: usize) -> usize {
@@ -169,21 +194,27 @@ impl Buffer {
 
     /// Replaces `range` with `text` and returns the edit that records it; the range is clamped to the buffer.
     pub fn replace(&mut self, range: Range<usize>, text: &str) -> Edit {
+        let removed = self.slice(range.clone());
+        let at = self.splice(range, text);
+        Edit {
+            at,
+            removed,
+            inserted: text.to_owned(),
+        }
+    }
+
+    /// `replace` that remembers nothing; the char index it was done at.
+    pub(crate) fn splice(&mut self, range: Range<usize>, text: &str) -> usize {
         let end = self.clamp(range.end);
         let start = self.clamp(range.start).min(end);
         let bytes = self.byte_range(start..end);
-        let removed = self.rope.slice(bytes.clone()).to_string();
         if start < end {
             self.rope.remove(bytes.clone());
         }
         if !text.is_empty() {
             self.rope.insert(bytes.start, text);
         }
-        Edit {
-            at: start,
-            removed,
-            inserted: text.to_owned(),
-        }
+        start
     }
 
     fn byte_range(&self, chars: Range<usize>) -> Range<usize> {
@@ -197,10 +228,11 @@ impl Buffer {
     fn char_to_line(&self, index: usize) -> usize {
         self.rope.byte_to_line_idx(self.rope.char_to_byte_idx(index), LINES)
     }
+}
 
-    pub fn apply(&mut self, edit: &Edit) {
-        let end = edit.at + edit.removed.chars().count();
-        self.replace(edit.at..end, &edit.inserted);
+impl From<Rope> for Buffer {
+    fn from(rope: Rope) -> Self {
+        Self { rope }
     }
 }
 
@@ -271,10 +303,13 @@ mod tests {
             for range in [0..lines, 1..lines + 2, lines..lines + 1, 0..0] {
                 let one_by_one: Vec<String> = range.clone().map(|line| buffer.line_text(line)).collect();
                 assert_eq!(
-                    buffer.line_texts(range.clone()).collect::<Vec<_>>(),
+                    (buffer.line_texts(range.clone(), usize::MAX).flatten()).collect::<Vec<_>>(),
                     one_by_one,
                     "{text:?} {range:?}"
                 );
+                let short = buffer.line_texts(range.clone(), 100).map(|text| text.is_some());
+                let expected = one_by_one.iter().map(|text| text.len() <= 100);
+                assert!(short.eq(expected), "{range:?}");
             }
         }
     }
@@ -306,11 +341,12 @@ mod tests {
     }
 
     #[test]
-    fn replace_returns_an_edit_that_undoes_itself() {
+    fn replace_returns_an_edit_that_can_undo_it() {
         let mut buffer = Buffer::new("hello world");
         let edit = buffer.replace(0..5, "goodbye");
         assert_eq!(buffer.text(), "goodbye world");
-        buffer.apply(&edit.inverse());
+        assert_eq!((edit.at, edit.inserted.as_str()), (0, "goodbye"));
+        buffer.replace(0..7, &edit.removed);
         assert_eq!(buffer.text(), "hello world");
     }
 

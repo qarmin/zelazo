@@ -222,7 +222,7 @@ fn widgets() -> Vec<(&'static str, Build)> {
             name,
             Box::new(move |cx, text| {
                 let series = [Series::new(text, "#ff0000", points.clone()).area()];
-                line_chart(cx, "w", text, &series, 300.0, 200.0)
+                line_chart(cx, "w", text, &series, 300.0, 200.0).build()
             }),
         ));
         all.push((

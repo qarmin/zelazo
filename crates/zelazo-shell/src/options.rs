@@ -5,7 +5,7 @@ use std::{path::PathBuf, time::Duration};
 use zelazo_gpu::GpuError;
 use zelazo_test::HarnessError;
 
-use crate::{control::Control, frame_log::FrameRecord, platform::PlatformKind};
+use crate::{control::Control, platform::PlatformKind};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ShellError {
@@ -33,13 +33,13 @@ pub enum Renderer {
     Auto,
     /// The display list drawn by wgpu; opening the window fails when no graphics adapter can be used.
     Gpu,
-    /// The display list drawn by glow (through EGL: OpenGL ES 3.0, OpenGL 3.3, or OpenGL ES 2.0 where there is
-    /// nothing newer; `ZELAZO_GL_API=gles3|gl|gles2` picks one), for devices whose driver wgpu cannot use; opening
-    /// the window fails when no such context can be made.
+    /// The display list drawn by glow (through EGL on Linux and the BSDs, WGL on Windows: OpenGL ES 3.0, OpenGL 3.3,
+    /// or OpenGL ES 2.0 where there is nothing newer, on Windows 3.3 first; `ZELAZO_GL_API=gles3|gl|gles2` picks
+    /// one), for devices whose driver wgpu cannot use; opening the window fails when no such context can be made.
     Glow,
     /// The frame of the reference CPU renderer, written into the window's pixel buffer: pixel for pixel what screenshots show.
     Cpu,
-    /// The frame of the reference CPU renderer, its changed regions uploaded to an OpenGL texture (glow, through EGL)
+    /// The frame of the reference CPU renderer, its changed regions uploaded to an OpenGL texture (glow)
     /// and shown from there: the reference's pixels, and the compositor gets a GPU buffer instead of a pixel buffer it
     /// copies whole on every frame (weston's g2d renderer on i.MX does).
     CpuGl,
@@ -88,7 +88,8 @@ fn wanted_name() -> Option<String> {
 /// directory.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum GlProgramCache {
-    /// `zelazo/gl-programs` in the user's cache directory (`XDG_CACHE_HOME`, else `~/.cache`); off without one.
+    /// `zelazo/gl-programs` in the user's cache directory (`XDG_CACHE_HOME`, else `~/.cache`; on Windows
+    /// `%LOCALAPPDATA%`); off without one.
     #[default]
     User,
     Off,
@@ -105,15 +106,22 @@ impl GlProgramCache {
             _ => self.clone(),
         };
         match chosen {
-            Self::User => {
-                let home = || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache"));
-                let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(home)?;
-                Some(cache.join("zelazo").join("gl-programs"))
-            }
+            Self::User => Some(user_cache()?.join("zelazo").join("gl-programs")),
             Self::Off => None,
             Self::At(directory) => Some(directory),
         }
     }
+}
+
+#[cfg(all(feature = "glow", windows))]
+fn user_cache() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+}
+
+#[cfg(all(feature = "glow", not(windows)))]
+fn user_cache() -> Option<PathBuf> {
+    let home = || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache"));
+    std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(home)
 }
 
 zelazo_ir::named_enum! {
@@ -132,12 +140,12 @@ zelazo_ir::named_enum! {
     }
 }
 
-/// A frame that took longer than `threshold` from the first stage to the present is handed to `report`, for an
-/// application that keeps a log of its own: a window that stutters or stops drawing is found by its numbers.
+/// A frame (or messages that brought none) that held the window for longer than `threshold` is handed to `report`, with
+/// the stage to blame, a sentence and a hint: for an application that keeps a log of its own.
 #[derive(Clone, Copy, Debug)]
-pub struct SlowFrame {
+pub struct SlowFrameWatch {
     pub threshold: Duration,
-    pub report: fn(&FrameRecord, Duration),
+    pub report: fn(&zelazo_test::SlowFrame),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -204,8 +212,13 @@ pub struct WindowOptions {
     /// Gets the startup report (its lines and whether the start failed) instead of the `log` crate: for an
     /// application whose logger keeps only its own modules' info lines.
     pub startup_report: Option<fn(&[String], bool)>,
-    /// Reports every frame slower than the threshold, with the time it took in all.
-    pub slow_frame: Option<SlowFrame>,
+    /// Gets every frame slower than the threshold. Without it the window logs frames with more than 250 ms of work, one
+    /// line in five seconds at most; `ZELAZO_SLOW_FRAME=ms` sets the threshold and logs each, `0` logs none.
+    pub slow_frame: Option<SlowFrameWatch>,
+    /// Writes every message and every frame of the window into this file, a JSON line each, with the slowest told in
+    /// full, and a summary into `FILE.txt` when the window closes: a stutter a user saw is explained afterwards. The
+    /// file holds what the messages carry, so what was typed too. `ZELAZO_SESSION=FILE` does the same and wins.
+    pub session_file: Option<PathBuf>,
     /// Logs (at info level) one line about the frames shown since the last one, this often: their count, the late
     /// ones and the cost of each stage; for a device whose frames cannot be watched from outside.
     pub frame_summary: Option<Duration>,
@@ -351,6 +364,11 @@ impl WindowOptions {
             Ok(rate) => rate.parse().ok(),
             Err(_) => self.max_frame_rate,
         }
+    }
+
+    pub(crate) fn session_file(&self) -> Option<PathBuf> {
+        let asked = std::env::var_os(crate::session_file::SESSION_ENV).filter(|path| !path.is_empty());
+        asked.map(PathBuf::from).or_else(|| self.session_file.clone())
     }
 
     /// Pixels of the screen per unit of layout, given what the display reports.

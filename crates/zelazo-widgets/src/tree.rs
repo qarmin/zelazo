@@ -8,12 +8,14 @@ use zelazo_ir::{
 };
 
 use crate::{
-    direction::{onward, onward_and_back_keys, sides},
-    icons::{Glyph, blank, glyph},
-    rows::RowBlock,
+    direction::{onward_and_back_keys, sides},
+    fill::Height,
+    rows::{RowBlock, content_height, scrolled_height},
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
-    tree_state::{TreeInput, TreeKeys, TreeRow, typed_letter},
+    tooltip::with_whole_text,
+    tree_mark::{Marks, mark},
+    tree_state::{TreeInput, TreeKeys, TreeMenu, TreeRow, branches, typed_letter},
 };
 
 /// The row at `y` in the tree's coordinates, or `None` below the last row.
@@ -22,30 +24,25 @@ fn row_at(y: f32, scroll_y: f64, count: usize, height: f32) -> Option<usize> {
     (at >= 0.0 && at < count as f64).then_some(at.floor() as usize)
 }
 
-/// Width of the disclosure mark in front of a label; a press inside it expands or collapses the row.
-const MARK: f32 = 16.0;
 const OVERSCAN: usize = 2;
-/// What a deep row keeps of its label beside the mark when the indent would push it out of a narrow tree.
-const LABEL_ROOM: f32 = 40.0;
 
 /// An expandable tree over any number of visible rows: the application flattens its hierarchy (see
 /// [`crate::flatten_tree`]) and only the rows on screen become nodes. Like the table it is one focus target: a press
 /// selects a row or, on the mark, expands it; the keys walk and open the hierarchy, and letters go to the row whose
-/// label starts with them. A closed branch over which something dragged (`Element::carries`) stays opens.
+/// label starts with them. A label the tree is too narrow for ends in an ellipsis and a hint says the whole. It fills its parent; `height` fixes the height instead. A closed branch over which something dragged (`Element::carries`) rests is opened.
 pub struct TreeView<'a> {
     cx: &'a ViewCx,
     key: String,
     name: String,
     rows: &'a [TreeRow],
-    height: f32,
+    height: Height,
     selected: Option<usize>,
     chosen: Option<&'a BTreeSet<String>>,
     reveal: Option<u64>,
     disabled: bool,
     row_height: f32,
     indent: f32,
-    /// The farthest a mark goes right: the tree's last laid out width less the mark and `LABEL_ROOM`.
-    max_left: f32,
+    hears_menu: bool,
 }
 
 pub fn tree_view<'a>(
@@ -53,25 +50,31 @@ pub fn tree_view<'a>(
     key: impl Into<String>,
     name: impl Into<String>,
     rows: &'a [TreeRow],
-    height: f32,
 ) -> TreeView<'a> {
     TreeView {
         cx,
         key: key.into(),
         name: name.into(),
         rows,
-        height,
+        height: Height::Fill,
         selected: None,
         chosen: None,
         reveal: None,
         disabled: false,
         row_height: cx.controls().tree_row,
         indent: cx.controls().tree_indent,
-        max_left: f32::INFINITY,
+        hears_menu: false,
     }
 }
 
 impl<'a> TreeView<'a> {
+    /// A fixed height in pixels, border included, instead of filling the parent.
+    #[must_use]
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Height::Px(height);
+        self
+    }
+
     /// A disabled tree looks muted and ignores the pointer and the keys; it still scrolls.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -109,6 +112,14 @@ impl<'a> TreeView<'a> {
         self
     }
 
+    /// The other button of the mouse, a long press of a finger and the menu key ask for a menu ([`TreeInput::Menu`]);
+    /// without it they go on to whatever is around the tree.
+    #[must_use]
+    pub fn hears_menu(mut self, hears: bool) -> Self {
+        self.hears_menu = hears;
+        self
+    }
+
     /// Scrolls the selected row into view whenever `request` changes (see `Element::scroll_to`).
     #[must_use]
     pub fn reveal_selected(mut self, request: u64) -> Self {
@@ -117,13 +128,12 @@ impl<'a> TreeView<'a> {
     }
 
     fn viewport(&self) -> f32 {
-        (self.height - 2.0 * BORDER_WIDTH).max(self.row_height)
+        self.height.inner(self.cx, &self.key).max(self.row_height)
     }
 
-    /// How far the mark of a row stands from its start.
-    fn mark_at(&self, depth: usize) -> f32 {
-        let start = self.cx.space(Space::Xs);
-        (start + depth as f32 * self.indent).min(self.max_left.max(start))
+    fn marks(&self) -> Marks {
+        let laid = self.cx.viewport(&self.key);
+        Marks::new(self.cx, self.indent, laid.map(|laid| laid.width - 2.0 * BORDER_WIDTH))
     }
 
     pub fn build<Msg: 'static>(self, on_input: impl Fn(TreeInput) -> Msg + Send + Sync + 'static) -> Element<Msg> {
@@ -133,13 +143,10 @@ impl<'a> TreeView<'a> {
     /// Like [`Self::build`], with an element between the mark and the label of the rows `icon` gives one for (a
     /// folder icon); it gets the row index and the row, and the keys of what it builds must be unique in the window.
     pub fn build_icons<Msg: 'static>(
-        mut self,
+        self,
         icon: impl Fn(usize, &TreeRow) -> Option<Element<Msg>>,
         on_input: impl Fn(TreeInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
-        if let Some(laid) = self.cx.viewport(&self.key) {
-            self.max_left = laid.width - 2.0 * BORDER_WIDTH - MARK - LABEL_ROOM;
-        }
         let on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync> = Arc::new(on_input);
         let mut scroll = self.cx.scroll(&self.key);
         if let Some(y) = self.cx.hold_equal_rows(&self.key, self.row_height, true) {
@@ -171,11 +178,12 @@ impl<'a> TreeView<'a> {
                 self.row(&block, index, shown, &icon, &on_input)
             })
             .collect();
+        let total = self.rows.len() as f64 * row;
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Percent(100.0),
-                    height: Dimension::Px(self.rows.len() as f32 * self.row_height),
+                    height: Dimension::Px(content_height(total)),
                 },
                 shrink: 0.0,
                 ..LayoutStyle::default()
@@ -187,6 +195,8 @@ impl<'a> TreeView<'a> {
         let page = (viewport / row).floor() as usize;
         let clock = self.cx.clock().clone();
         let (onward_key, back_key) = onward_and_back_keys(self.cx);
+        let opens_menu = (self.hears_menu && !self.disabled).then(|| Arc::clone(&on_input));
+        let height = self.row_height;
         let tree = Element::new(self.key.as_str(), Role::Tree)
             .named(self.name)
             .state(State {
@@ -196,15 +206,13 @@ impl<'a> TreeView<'a> {
             })
             .layout(LayoutStyle {
                 direction: FlexDirection::Column,
-                size: Size {
-                    width: Dimension::Percent(100.0),
-                    height: Dimension::Px(self.height),
-                },
                 padding: Edges::all(BORDER_WIDTH),
                 overflow_x: Overflow::Clip,
                 overflow_y: Overflow::Scroll,
-                shrink: 0.0,
-                ..LayoutStyle::default()
+                ..self
+                    .height
+                    .layout(self.row_height)
+                    .with_scrolled_height(scrolled_height(total, BORDER_WIDTH))
             })
             .style(list_frame())
             .on_event(pointer, EventKind::PointerDown)
@@ -227,6 +235,17 @@ impl<'a> TreeView<'a> {
                 input.or_else(letter).map(|input| on_input(input))
             })
             .child(content);
+        let tree = match opens_menu {
+            Some(on_input) => tree.on_context_menu(move |press| {
+                on_input(TreeInput::Menu(TreeMenu {
+                    row: row_at(press.y, scroll_y, count, height),
+                    x: press.window_x,
+                    y: press.window_y,
+                }))
+            }),
+            None => tree,
+        };
+        let tree = with_whole_text(self.cx, self.cx.rested_text(&self.key), tree);
         match wanted {
             Some((request, y)) => tree.scroll_to(request, y),
             None => tree,
@@ -239,8 +258,10 @@ impl<'a> TreeView<'a> {
         if self.disabled {
             return None;
         }
-        let (_, y) = self.cx.pointer_over(&self.key)?;
-        let row = row_at(y, scroll_y, self.rows.len(), self.row_height)?;
+        let (count, height) = (self.rows.len(), self.row_height);
+        let row = self
+            .cx
+            .pointed_part(&self.key, move |_, y| row_at(y, scroll_y, count, height))?;
         let shown = if self.cx.is_pressed(&self.key) {
             Shown::Pressed
         } else {
@@ -258,13 +279,8 @@ impl<'a> TreeView<'a> {
         on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync>,
     ) -> Handler<Msg> {
         let first = built.start;
-        let marks: Vec<Option<f32>> = self
-            .rows
-            .get(built)
-            .unwrap_or_default()
-            .iter()
-            .map(|row| row.has_children.then(|| self.mark_at(row.depth)))
-            .collect();
+        let marks = self.marks();
+        let branches = branches(self.rows, built);
         let (count, height, many) = (self.rows.len(), self.row_height, self.chosen.is_some());
         // From the right the marks are measured from the right edge.
         let width = match self.cx.direction() {
@@ -279,9 +295,9 @@ impl<'a> TreeView<'a> {
             let x = width.map_or(press.x, |width| width - press.x) - BORDER_WIDTH;
             let on_mark = index
                 .checked_sub(first)
-                .and_then(|built| marks.get(built).copied())
+                .and_then(|built| branches.get(built).copied())
                 .flatten()
-                .is_some_and(|mark| x >= mark && x < mark + MARK);
+                .is_some_and(|depth| marks.hit(depth, x));
             let changes_selection = many && (press.modifiers.ctrl || press.modifiers.shift);
             Some(on_input(if on_mark {
                 TreeInput::Toggle(index)
@@ -308,30 +324,28 @@ impl<'a> TreeView<'a> {
         };
         let at_cursor = self.selected == Some(index);
         let selected = self.chosen.map_or(at_cursor, |chosen| chosen.contains(&row.id));
-        let marked = self.chosen.is_some_and(|chosen| {
-            at_cursor
-                && !(selected && chosen.len() == 1)
-                && self.cx.focused().is_some_and(|focused| focused.key == self.key)
-        });
+        let marked = self
+            .chosen
+            .is_some_and(|chosen| at_cursor && !(selected && chosen.len() == 1) && self.cx.is_focused(&self.key));
         let mut style = colored(Some(color::SURFACE), None);
         style.border = marked.then(|| color::FOCUS_RING.into());
         let key = NodeKey::formatted(format_args!("{}-row-{index}", self.key));
         let mut children = Vec::with_capacity(3);
-        let mark_key = NodeKey::joined(key.as_str(), "-mark");
-        children.push(match (row.has_children, row.expanded) {
-            (true, true) => glyph(mark_key.as_str(), Glyph::ChevronDown, MARK),
-            (true, false) => glyph(mark_key.as_str(), onward(self.cx), MARK),
-            (false, _) => blank(mark_key.as_str(), MARK),
-        });
-        children.extend(icon(index, row));
-        // One line, cut by the row: a long name wrapping would spill out of the row's fixed height.
-        children.push(
-            Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).layout(LayoutStyle {
-                shrink: 0.0,
-                ..LayoutStyle::default()
-            }),
-        );
-        let (left, right) = sides(self.cx, self.mark_at(row.depth), 0.0);
+        children.push(mark(self.cx, key.as_str(), row));
+        let gap = self.cx.space(Space::Xs);
+        children.extend(icon(index, row).map(|icon| {
+            icon.map_node(|mut node| {
+                node.layout.shrink = 0.0;
+                match self.cx.direction() {
+                    WritingDirection::Ltr => node.layout.margin.right += gap,
+                    WritingDirection::Rtl => node.layout.margin.left += gap,
+                }
+                node
+            })
+        }));
+        // One line: a long name wrapping would spill out of the row's fixed height.
+        children.push(Element::text(NodeKey::joined(key.as_str(), "-label"), row.label.clone()).ellipsis());
+        let (left, right) = sides(self.cx, self.marks().at(row.depth), 0.0);
         let element = Element::new(key, Role::TreeItem)
             .named(row.label.clone())
             .state(State {

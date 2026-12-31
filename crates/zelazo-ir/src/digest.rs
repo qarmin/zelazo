@@ -200,7 +200,7 @@ impl Digest {
             optional(inset.bottom),
             optional(inset.left),
             optional(*aspect_ratio),
-            0,
+            layout.scrolled_height().map_or(0, |height| !height.to_bits()),
         ];
         for [first, second] in words.as_chunks::<2>().0 {
             self.pair(*first, *second);
@@ -211,6 +211,7 @@ impl Digest {
             auto_rows,
             column,
             row,
+            scrolled_height: _,
         } = &**grid;
         // Most nodes have no grid at all: one word says so.
         let places = [column, row].map(|place| {
@@ -333,7 +334,10 @@ impl Digest {
             self.tag(2);
             self.number(span.start);
             self.number(span.end);
-            self.token(Some(&span.color));
+            for token in [&span.color, &span.typography, &span.fill] {
+                self.token(token.as_ref());
+            }
+            self.tag(span.lines());
         }
     }
 
@@ -381,6 +385,11 @@ impl Digest {
             Some(Extent::Level(depth)) => {
                 self.tag(5);
                 self.word(*depth as u64);
+            }
+            Some(Extent::Branch { at, level }) => {
+                self.tag(6);
+                self.word(*at as u64);
+                self.word(*level as u64);
             }
             Some(Extent::Number(limits)) => {
                 self.tag(1);

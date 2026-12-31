@@ -11,10 +11,15 @@ zelazo_ir::named_enum! {
     #[derive(PartialOrd, Ord, Serialize, Deserialize)]
     #[serde(rename_all = "snake_case")]
     pub enum BuildCause: "build cause" {
-        /// Something the view is made of changed: the state, the theme, the window, what the pointer is over.
+        /// Something the view is made of changed: the state, the theme, the window.
         State => "state",
         /// It shows the focus or a caret, and they moved.
         Focus => "focus",
+        /// The pointer came to the node, left it, pressed it or moved on it, and the view asked about that
+        /// (`ViewCx::is_hovered`, `is_pressed`, `pointer_over`, `pointed_part`, `carried`).
+        Pointer => "pointer",
+        /// The hint of the node came or went (`ViewCx::shows_hint`, `with_tooltip`).
+        Hint => "hint",
         /// `Element::scroll_to` moved the node, or the framework did and the view reads its offset (`ViewCx::scroll`).
         Scroll => "scroll",
         /// The node came back to where it was with this content (`ViewCx::scroll_place`).

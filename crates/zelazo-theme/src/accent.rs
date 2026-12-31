@@ -14,8 +14,23 @@ const HOVER_STEP_UNDER_WHITE: f32 = -0.035;
 const PRESSED_STEP_UNDER_WHITE: f32 = -0.08;
 const FOCUS_RING_STEP: f32 = 0.1;
 const SELECTION_SHARE: f32 = 0.35;
+const READABLE_CONTRAST: f64 = 4.5;
+const READABLE_STEP: f32 = 0.02;
+const READABLE_STEPS: usize = 50;
 const TEXT_ON_LIGHT: Color = Color::rgba(0x0b, 0x10, 0x20, 0xff);
 const TEXT_ON_DARK: Color = Color::rgba(0xff, 0xff, 0xff, 0xff);
+
+/// `text` moved by `step` in lightness until it can be read on `ground`, or as far as the lightness goes.
+fn readable(text: Color, ground: Color, step: f32) -> Color {
+    let mut shown = text;
+    for _ in 0..READABLE_STEPS {
+        if shown.contrast(ground) >= READABLE_CONTRAST {
+            break;
+        }
+        shown = lighter(shown, step);
+    }
+    shown
+}
 
 impl Theme {
     /// The theme with `accent` as its accent color: `accent-hover`, `accent-pressed`, `on_accent` (the more legible of
@@ -45,10 +60,21 @@ impl Theme {
         self.color
             .insert("accent-pressed".into(), lighter(accent, pressed_step));
         self.color.insert("on_accent".into(), on_accent);
+        self.color.insert("accent_text".into(), accent);
+        self.color
+            .insert("accent_text-hover".into(), lighter(accent, hover_step));
+        self.color
+            .insert("accent_text-pressed".into(), lighter(accent, pressed_step));
         self.color.insert("focus_ring".into(), lighter(accent, ring_step));
         if let Some(background) = self.color.get("background").copied() {
             let selection = mix(background, accent, SELECTION_SHARE);
             self.color.insert("selection".into(), selection);
+            let away = match self.scheme {
+                Scheme::Dark => READABLE_STEP,
+                Scheme::Light => -READABLE_STEP,
+            };
+            self.color
+                .insert("accent_text-selected".into(), readable(accent, selection, away));
             self.color.insert("surface-selected".into(), selection);
             self.color
                 .insert("surface-selected-hover".into(), lighter(selection, HOVER_STEP));

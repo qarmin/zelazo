@@ -1,5 +1,5 @@
 use zelazo_app::{AnyMsg, DispatchError, DragMove, EventData, Modifiers, PointerButton, PointerPress};
-use zelazo_ir::{Cursor, EventKind, Node, NodeKey, Primitive, Role, TextContent, Token};
+use zelazo_ir::{Cursor, EventKind, Node, NodeKey, Primitive, TextContent, Token};
 use zelazo_layout::Point;
 
 use crate::{HarnessError, cause::Reason, harness::HarnessCore, press_focus::LateFocus, selector::Selector};
@@ -51,7 +51,7 @@ impl HarnessCore {
             return cursor;
         }
         let chosen = |node: &Node| {
-            let edited = matches!(node.role, Role::TextInput | Role::TextArea) && !node.state.disabled;
+            let edited = node.role.holds_caret() && !node.state.disabled;
             node.cursor.or(edited.then_some(Cursor::Text))
         };
         let root = self.runtime.node();
@@ -209,7 +209,7 @@ impl HarnessCore {
         Ok(layout.get(key).map(|placed| drawn_centre(layout, placed)))
     }
 
-    fn local(&mut self, key: &NodeKey, point: Point) -> Result<(f32, f32), HarnessError> {
+    pub(crate) fn local(&mut self, key: &NodeKey, point: Point) -> Result<(f32, f32), HarnessError> {
         self.local_and_size(key, point).map(|(x, y, _)| (x, y))
     }
 

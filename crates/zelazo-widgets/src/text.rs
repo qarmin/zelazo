@@ -43,7 +43,7 @@ pub fn error_text<Msg>(key: &str, text: impl Into<TextContent>) -> Element<Msg> 
 }
 
 /// Underlined text in the accent color that sends `msg` when pressed (or Enter or Space while focused), with a hand
-/// cursor; the theme's `accent-hover` and `accent-pressed` show under the pointer. For a page
+/// cursor; the theme's `accent_text-hover` and `accent_text-pressed` show under the pointer. For a page
 /// on the web see [`hyperlink`].
 pub fn link<Msg>(key: &str, text: impl Into<TextContent>, msg: Msg) -> Element<Msg> {
     Element::text(key, text)
@@ -51,7 +51,7 @@ pub fn link<Msg>(key: &str, text: impl Into<TextContent>, msg: Msg) -> Element<M
         .cursor(Cursor::Pointer)
         .style(
             Style {
-                foreground: Some(token(color::ACCENT)),
+                foreground: Some(token(color::ACCENT_TEXT)),
                 ..Style::default()
             }
             .text_decoration(TextDecoration::UNDERLINE),

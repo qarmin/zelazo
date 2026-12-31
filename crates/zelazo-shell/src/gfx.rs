@@ -143,7 +143,7 @@ impl Gfx {
             return Err(GpuError::NoAdapter(not_built("glow")).into());
         }
         #[cfg(feature = "glow")]
-        if matches!(renderer, Renderer::Glow | Renderer::CpuGl) && threaded {
+        if matches!(renderer, Renderer::Glow | Renderer::CpuGl) && threaded && !cfg!(windows) {
             return Self::glow_on_render_thread(window, text, renderer == Renderer::Glow, proxy);
         }
         #[cfg(feature = "glow")]
@@ -233,7 +233,8 @@ impl Gfx {
         Self::soft(display, window, soft)
     }
 
-    /// Glow as asked, its context and programs made on the render thread while this one builds the first frame.
+    /// Glow as asked, its context and programs made on the render thread while this one builds the first frame. Not on
+    /// Windows, where winit hands the window's handle only to the window's own thread.
     #[cfg(feature = "glow")]
     fn glow_on_render_thread(
         window: Arc<Window>,
@@ -244,9 +245,7 @@ impl Gfx {
         let shared = Arc::clone(&window);
         let make = move || {
             let (painter, attempts) = GlowPainter::new(&shared, &text, on_gpu);
-            let backend = painter
-                .as_ref()
-                .map(|painter| format!("{}, an EGL window surface", painter.describe()));
+            let backend = painter.as_ref().map(GlowPainter::describe);
             let device = painter.as_ref().map_or_default(GlowPainter::render_device);
             let made = Made {
                 attempts,
@@ -281,7 +280,7 @@ impl Gfx {
 
     #[cfg(feature = "glow")]
     fn glow(window: Arc<Window>, painter: GlowPainter, soft: Soft, on_gpu: bool) -> Result<Self, ShellError> {
-        let backend = format!("{}, an EGL window surface", painter.describe());
+        let backend = painter.describe();
         let device = painter.render_device();
         let actual = window.inner_size();
         Ok(Self {

@@ -4,9 +4,11 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use super::{Room, Series, absolute, scale::reading};
+use super::{Room, Series, absolute};
 use crate::style::{boxed, colored};
 
+/// What stands for a value of x and of y.
+pub(super) type Texts<'a> = (&'a dyn Fn(f64) -> String, &'a dyn Fn(f64) -> String);
 pub(super) type Scale<'a> = (&'a dyn Fn(f64) -> f32, &'a dyn Fn(f64) -> f32);
 
 /// Under the pointer at data `x`: a vertical line, a dot on the nearest point of every series and their values.
@@ -16,7 +18,7 @@ pub(super) fn readout<Msg>(
     x: f64,
     (left, top, width, height): (f32, f32, f32, f32),
     (to_x, to_y): Scale<'_>,
-    (x_ticks, y_ticks): (&[f64], &[f64]),
+    (read_x, read_y): Texts<'_>,
     (muted, room): (&Style, Room),
 ) -> Vec<Element<Msg>> {
     // The readout sits on a reading of the first series, not between two.
@@ -51,7 +53,7 @@ pub(super) fn readout<Msg>(
                     ..Style::default()
                 }),
             );
-            values.push(format!("{} {}", line.name, reading(py, y_ticks)));
+            values.push(format!("{} {}", line.name, read_y(py)));
         }
     }
     let at = to_x(x).clamp(0.0, width);
@@ -61,7 +63,7 @@ pub(super) fn readout<Msg>(
             .layout(absolute(left + at, top, 1.0, height))
             .style(colored(Some(color::ON_SURFACE_MUTED), None)),
     );
-    let label = format!("{}: {}", reading(x, x_ticks), values.join(", "));
+    let label = format!("{}: {}", read_x(x), values.join(", "));
     let label_width = (label.chars().count() as f32 * room.char + 16.0).min(width);
     let label_left = if at + 8.0 + label_width <= width {
         at + 8.0

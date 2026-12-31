@@ -1,5 +1,5 @@
 use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::Code;
+use zelazo_ir::{Code, Dimension, Edges, LayoutStyle, Size, Style, TextOverflow};
 use zelazo_test::Harness;
 
 struct Name {
@@ -42,4 +42,48 @@ fn text_that_wraps_out_of_a_fixed_box_is_reported_with_the_ellipsis_hint_and_one
         .filter(|d| d.code == Code::ContentOverflows)
         .collect();
     assert!(overflows.is_empty(), "{overflows:?}");
+}
+
+/// A text that takes what a box of `0` units leaves beside a margin that is no whole number.
+struct Column(f32);
+
+impl App for Column {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let layout = LayoutStyle {
+            grow: 1.0,
+            basis: Dimension::Px(0.0),
+            min_size: Size {
+                width: Dimension::Px(0.0),
+                height: Dimension::Auto,
+            },
+            margin: Edges {
+                left: 25.2,
+                ..Edges::all(0.0)
+            },
+            ..LayoutStyle::default()
+        };
+        let text = Element::text(
+            "text",
+            "a_very_long_identifier_that_never_ends(); and some words after it",
+        )
+        .style(Style::default().text_overflow(TextOverflow::BreakWords))
+        .layout(layout);
+        Element::container("root").child(Element::container("side").width(self.0).child(text))
+    }
+}
+
+#[test]
+fn a_wrapped_text_is_never_wider_than_a_room_of_a_part_of_a_unit() {
+    for step in 0..100_u8 {
+        let width = 90.0 + 0.7 * f32::from(step);
+        let mut h = Harness::new(Column(width)).size(400, 600);
+        let found = h.tree().unwrap().diagnostics;
+        assert!(found.is_empty(), "in {width} units: {found:?}");
+    }
 }

@@ -58,7 +58,7 @@ pub struct TextMeasure {
     text: SharedText,
     theme: Arc<Theme>,
     /// The last token looked up: layout measures a text several times and neighbouring texts mostly share a token.
-    last: RefCell<Option<(Option<Token>, Option<Typography>)>>,
+    last: RefCell<Option<(Option<Token>, Option<Arc<Typography>>)>>,
 }
 
 impl TextMeasure {
@@ -70,21 +70,22 @@ impl TextMeasure {
         }
     }
 
-    fn typography(&self, node: &Node) -> Option<Typography> {
+    fn typography(&self, node: &Node) -> Option<Arc<Typography>> {
         let token = &node.style.typography;
         let mut last = self.last.borrow_mut();
-        if let Some((known, typography)) = last.as_ref()
-            && known == token
-        {
-            return typography.clone();
+        let known = last.as_ref().filter(|(known, _)| known == token);
+        let mut typography = if let Some((_, typography)) = known {
+            typography.clone()
+        } else {
+            let found = self.theme.typography_of(token.as_ref()).ok().map(Arc::new);
+            *last = Some((token.clone(), found.clone()));
+            found
+        };
+        let spans = &node.style.effects.text_spans;
+        if let Some(whole) = typography.as_mut().filter(|_| !spans.is_empty()) {
+            // The scene tells of a typography the theme has not.
+            self.theme.set_parts(Arc::make_mut(whole), spans, drop);
         }
-        let body = || self.theme.typography(&Token::new("type.body"));
-        let typography = token
-            .as_ref()
-            .map_or_else(body, |token| self.theme.typography(token))
-            .or_else(|_| body())
-            .ok();
-        *last = Some((token.clone(), typography.clone()));
         typography
     }
 
@@ -109,11 +110,13 @@ impl TextMeasure {
             let (width, height) = engine.measure(content, typography, width_limit, overflow, direction);
             // Whole-pixel advances leave only the letter spacing as a fraction, which Chrome keeps in its 1/64 px
             // layout units; a whole pixel more would move whatever is centered around the text.
-            let width = if painted(typography, direction).advances.is_fractional() {
+            let whole = if painted(typography, direction).advances.is_fractional() {
                 width.ceil()
             } else {
                 (width * 64.0).ceil() / 64.0
             };
+            // Lines that fit into 25.3 units are not 26 wide: that would reach out of the box.
+            let width = width_limit.map_or(whole, |limit| whole.min(limit.max(width)));
             Size {
                 width,
                 height: height.ceil(),

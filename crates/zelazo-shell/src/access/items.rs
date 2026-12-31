@@ -70,6 +70,9 @@ pub(super) fn places(dump: &TreeDump) -> Vec<Place> {
             Some(&Extent::Item(own)) => (at, place.at) = (Some(own), Some(own)),
             Some(&Extent::Items { count, many }) => (place.count, place.many) = (Some(count), many),
             Some(&Extent::Level(level)) => place.level = Some(level),
+            Some(&Extent::Branch { at: own, level }) => {
+                (at, place.at, place.level) = (Some(own), Some(own), Some(level));
+            }
             _ => {}
         }
         let holder = around

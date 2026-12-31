@@ -19,9 +19,9 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 | `ctx.request_repaint()`, `request_repaint_after` | Not needed: a message repaints, `Task::after`, `Task::timer` deliver time, animations (`motion`) wake the window only while they run; an animation that runs by itself reads `cx.still()` |
 | `ui.horizontal`, `ui.vertical`, `Grid`, `Layout` | `row`, `column`, `grid` (flexbox and CSS grid through taffy), `.grow()`, `.fill()`, `.width(px)`, `.gap`, `.padding`; absolute rectangles with `Position::Absolute` for a pixel-exact design |
 | `ui.allocate_rect`, `Painter`, `Shape`, `RichText`, `Galley` | There is no painter. Everything is nodes: containers with `Style` (`fill`, `border`, `radius`, `elevation`, gradients), `Element::polyline` / `Polyline` (lines, curves, check marks, with caps and dashes), `Element::image` and `SharedAssets` for bitmaps, `SvgSource` for icons, `rich_text`, `Style::text_*` for text. A custom GPU picture goes in through the video door (`WgpuPlanes`, `BEST_PRACTICES.md`) |
-| `ScrollArea`, `show_rows` | A container with `overflow_y: Overflow::Scroll`; `virtual_list` for rows (1 million tested, rows of different heights with `RowHeights`); kinetic drag with `.drag_scrolls(None)`; `stick_to_bottom` is `ViewCx::keep_at_end(key)` or `VirtualList::keep_at_end` |
-| `egui_extras::Table`, `TableBuilder` | `table` with `TableState`, or a hand-made one on `virtual_list` |
-| `egui_plot` | `line_chart`, `bar_chart`, `Polyline` |
+| `ScrollArea`, `show_rows` | A container with `overflow_y: Overflow::Scroll`; `virtual_list` for rows (1 million tested, rows of different heights with `RowHeights`, or `.measure_rows()` for wrapped text); kinetic drag with `.drag_scrolls(None)`; `stick_to_bottom` is `ViewCx::keep_at_end(key)` or `VirtualList::keep_at_end` |
+| `egui_extras::Table`, `TableBuilder` | `table` with `TableState` (`Table::tree` with `TreeTableState` when the rows open and close, `Table::selects_cells` and `Table::edits_cells` for a grid of values, see [`BEST_PRACTICES.md`](BEST_PRACTICES.md) section 10), or a hand-made one on `virtual_list` |
+| `egui_plot` | `line_chart` (`include_y` is `y_covers`, the axis formatters are `x_text` and `y_text`), `bar_chart`, `sparkline`, `Polyline` |
 | `egui_dock`, `egui_tiles` | `dock` with `DockState`, `split_view` |
 | `Window` with `resizable`, `collapsible`, `anchor` | `floating_windows` with `FloatingWindows` and `WindowOptions` (`anchor: Some(WindowAnchor { corner, margin })`) |
 | `Resize` | `resizable(cx, key, size, content).limits(min, max).on_resize(f)`; the application keeps the size |
@@ -75,6 +75,21 @@ egui is immediate mode: one function draws a screen and changes state in the sam
 
 ## Other toolkits
 
-- **iced has the closest model.** `Message`, `Task`, `Subscription` and `Element<Message>` correspond to `Msg`, `Task<Msg>`, `Inbox` or `Task::timer` or `Task::stream`, and `Element<Msg>`; `.map(..)` is on both. What differs: every node needs a key, `container(..).style(closure)` becomes theme tokens, `operation::focus` becomes `Task::focus(key)`, and `on_focus`, `on_blur` and `cx.focused()` say where the focus is.
+- **iced has the closest model.** `Message`, `Task`, `Subscription` and `Element<Message>` correspond to `Msg`, `Task<Msg>`, `Inbox` or `Task::timer` or `Task::stream`, and `Element<Msg>`; `.map(..)` is on both. What differs: every node needs a key, `container(..).style(closure)` becomes theme tokens, `operation::focus` becomes `Task::focus(key)`, and `on_focus`, `on_blur` and `cx.focused()` say where the focus is. Found while rebuilding the main screen of a chat client written with iced:
+  - `pane_grid` is `dock`, `scrollable` over many rows is `virtual_list(..).measure_rows()` with `keep_at_end`, `rich_text` with links is `rich_text` with `Span::link`, `context_menu` of a row is `on_context_menu` with a menu in the state (`Table::hears_menu` in a table).
+  - `Length::Fill` shrinks below its content, `grow: 1.0` does not: a column that fills and holds a scrolling list needs `min_size` 0 (`.takes_rest()` is `Length::Fill`), or the input field below the list leaves the window. This is the mistake to look for first (`--lint desktop`).
+  - A name beside a wrapping text (a nick) needs a `max_size` and an ellipsis, or a long one squeezes the text to a letter a line.
+- **A mail program (GTK, Qt or a web page)**, rebuilt with three panes:
+  - The list of messages is `virtual_list(..).build_keyed_many` with `ListState` (selection, `items_moved`), its context menu `hears_menu(true)`; one, two or three panes come from `cx.window_size()` in `view`, no breakpoints to register.
+  - Moving to trash with "Undo" is `Snackbars` with an action; marking as read after a while is `Task::timer` under one name, which the next message replaces.
+  - `cx.viewport(key)` answers only for a node that scrolls, `cx.size(key)` for any.
+- **A Git client**, rebuilt with a graph, a diff and staging:
+  - The log is a `table` whose first cell holds the graph of its row as polylines: every row draws only the lines that cross it, so the graph scrolls with the rows and costs nothing out of sight. Lay the lanes out once, when the log is read.
+  - A diff is a `virtual_list` of lines with `TextOverflow::Visible` and `row_width` from the longest one, line numbers held in place by `cx.scroll(key).x`, changed words as `TextSpan`s with a fill; hunks and lines have their heights in `RowHeights`. A commit of 250,000 lines scrolls without a pause; a line of 1 MB takes about a third of a second to shape the first time it is seen, then scrolls too.
+  - Reading a commit is `Task::run(..).named("files")`, so while the user walks through the log with an arrow key only the answer of the last one counts.
+- **A music player** (GTK or Qt), rebuilt from a phone's width to a wide window:
+  - The clock of the track is `Task::timer` under one name, set again in the message it sends and cancelled by a pause; a tick redraws the time and the seek bar and nothing else.
+  - Covers come from an `Assets` of the application (`SvgAssets::or(covers)`), decoded the first time they are drawn; the radius of the image node rounds them.
+  - Three layouts (a bar with a queue beside, a mini player with a page of its own, a tiny window) are three functions over one state, chosen by `cx.window_size()`.
 - **Qt / QML:** read the QML as the specification: sizes, colors and line metrics become theme tokens, anchors become flex containers or absolute rectangles, `Flickable` is `drag_scrolls`, signals are messages, `Q_PROPERTY` models are fields of the state.
 - **gpui, Xilem, Dioxus:** `COMPARISONS.md` has a table of the programming models.

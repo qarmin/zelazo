@@ -20,6 +20,7 @@ mod overrides;
 mod parcel;
 mod platform;
 mod recent;
+mod renamed;
 mod runtime;
 #[cfg(feature = "mock")]
 mod scenario;
@@ -29,9 +30,11 @@ mod task;
 mod timer;
 mod tray;
 mod ui;
+mod update_costs;
 mod view_builds;
 mod web_url;
 mod window_request;
+mod work_monitor;
 
 pub use chord::{ChordError, KeyChord};
 pub use clipboard_files::{
@@ -55,12 +58,14 @@ pub use held_rows::HeldRows;
 pub use hints::{HintPoint, NEXT_TOOLTIP_DELAY_MS, TOOLTIP_DELAY_MS};
 pub use inbox::{Inbox, Sender};
 pub use log::{
-    LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, message_log_wanted,
+    LOG_FORMAT, Live, LiveChange, LogEntry, LogError, MESSAGE_LOG_ENV, MessageLog, Source, debug_up_to,
+    message_log_wanted,
 };
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
 pub use parcel::Parcel;
-pub use platform::{ClipboardData, HTML_MIME, Haptic, MemoryPlatform, Os, Platform, Sound, TEXT_MIME};
+pub use platform::{ClipboardData, ClipboardRoute, HTML_MIME, Haptic, MemoryPlatform, Os, Platform, Sound, TEXT_MIME};
 pub use recent::RecentMessage;
+pub use renamed::RenamedNode;
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};
 #[cfg(feature = "mock")]
 pub use scenario::{SCENARIO_FORMAT, Scenario, ScenarioError, Step};
@@ -68,7 +73,9 @@ pub use task::{Answer, Effect, Job, Task, TaskName, Typed, WindowPicture};
 pub use timer::TimerControl;
 pub use tray::{Tray, TrayError, TrayIcon, TrayItem, TrayItemSpec, TrayPress, TraySpec};
 pub use ui::{Composition, ScrollOffset, TextCursor, UI_FORMAT, UiStore};
+pub use update_costs::{UpdateCost, UpdateCosts, UpdateRecord};
 pub use view_builds::{BuildCause, ViewBuild};
 pub use web_url::{WebUrl, WebUrlError};
 pub use window_request::{FRAME_BODY_KEY, ResizeEdge, TaskbarProgress, WindowPlacement, WindowRequest, WindowState};
+pub use work_monitor::{RunningWork, Work, WorkGuard, WorkMonitor};
 pub use zelazo_theme::ThemeChoice;

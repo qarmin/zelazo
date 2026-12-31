@@ -1,7 +1,10 @@
 //! The Misc Demos sections about text, a box to resize and a painted icon.
 
 use zelazo_app::{Element, Space, ViewCx};
-use zelazo_ir::{Align, Edges, Justify, LayoutStyle, Polyline, Size, Style, tokens::color};
+use zelazo_ir::{
+    Align, Edges, Justify, LayoutStyle, Polyline, Size, Style,
+    tokens::{color, typography},
+};
 use zelazo_widgets::{Span, column, label, muted, resizable, rich_text, row, row_wrap, slider};
 
 use super::canvas::{dot, sized, stroke};
@@ -56,7 +59,15 @@ pub fn layout_view<Msg: Clone>(cx: &ViewCx) -> Element<Msg> {
         Span::code("monospace"),
         Span::plain(" and "),
         Span::plain("weak").muted(),
-        Span::plain(" text, which wraps where the window ends."),
+        Span::plain(" text, "),
+        Span::plain("underlined").underlined(),
+        Span::plain(", "),
+        Span::plain("struck out").struck_out(),
+        Span::plain(", with a "),
+        Span::plain("background").fill(color::SURFACE_VARIANT),
+        Span::plain(" or "),
+        Span::plain("larger").typography(typography::HEADING),
+        Span::plain(", which wraps where the window ends."),
     ];
     rich_text(cx, "misc-mixed", &spans)
 }

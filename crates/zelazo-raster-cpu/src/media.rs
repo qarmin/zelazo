@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::HashMap, sync::Arc};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use vello_cpu::{Pixmap, kurbo::Affine, peniko::ImageQuality};
 use zelazo_ir::{MediaFit, Sampling};
@@ -9,9 +9,9 @@ use zelazo_video::{PixelFormat, VideoFrame};
 
 use crate::{
     boxes::fill,
-    canvas::Edges,
+    canvas::{Edges, tiles_around},
     missing::missing_asset,
-    pixel::pixmap_from_bytes,
+    pixel::new_pixmap,
     renderer::{Pass, Surface},
 };
 
@@ -106,7 +106,7 @@ impl Pictures {
             kept.used = self.pass;
             return Some(Arc::clone(&kept.pixmap));
         }
-        let pixmap = Arc::new(picture(&Pixels::of_image(image), tint)?);
+        let pixmap = Arc::new(picture(&Pixels::of_image(image), tint, None)?);
         let bytes = pixmap_bytes(&pixmap);
         if self.bytes + bytes > MAX_KEPT_BYTES {
             self.kept.clear();
@@ -127,10 +127,6 @@ fn pixmap_bytes(pixmap: &Pixmap) -> usize {
     pixmap.data_as_u8_slice().len()
 }
 
-fn picture(image: &Pixels<'_>, tint: ThemeColor) -> Option<Pixmap> {
-    pixmap_from_bytes(image.width, image.height, &premultiplied(image, tint, image.opaque)?)
-}
-
 /// `tint` multiplies every pixel of the image, as the GPU renderer's instance color does.
 pub(crate) fn draw_media(
     surface: &mut Surface<'_>,
@@ -139,7 +135,10 @@ pub(crate) fn draw_media(
     command: &Command,
     pass: &mut Pass<'_>,
 ) {
-    let pixmap = image.and_then(|image| picture(image, tint).map(Arc::new));
+    let pixmap = image.and_then(|image| {
+        let part = shown_part(surface, (rect, fit), (image.width, image.height));
+        picture(image, tint, part).map(Arc::new)
+    });
     draw_or_missing(surface, (rect, fit, sampling), pixmap.as_ref(), command, pass);
 }
 
@@ -252,28 +251,74 @@ fn is_whole(value: f32) -> bool {
     value.fract() == 0.0
 }
 
-/// Premultiplied RGBA of `image`: borrowed when that is the image itself, which an opaque (`opaque`) untinted one is.
-fn premultiplied<'a>(image: &Pixels<'a>, tint: ThemeColor, opaque: bool) -> Option<Cow<'a, [u8]>> {
-    let expected = u64::from(image.width) * u64::from(image.height) * 4;
-    if image.width == 0 || image.height == 0 || image.data.len() as u64 != expected {
+/// Columns and rows of a picture.
+type Part = (Range<usize>, Range<usize>);
+
+/// The pixels of a picture of `size` that show within the region repainted and the clip, with what sampling reads
+/// beside them; `None` for all of them.
+fn shown_part(surface: &Surface<'_>, (rect, fit): (Rect, MediaFit), size: (u32, u32)) -> Option<Part> {
+    /// Pixels of the picture beside those shown: bilinear sampling reads one, rounding may miss by another.
+    const BESIDE: f32 = 2.0;
+    let seen = match (
+        surface.region.map(tiles_around),
+        surface.canvas.clip().rect().map(tiles_around),
+    ) {
+        (Some(region), Some(clip)) => region.intersect(clip).unwrap_or_default(),
+        (region, clip) => region.or(clip)?,
+    };
+    let [x, y, width, height] = fit.place([rect.x, rect.y, rect.width, rect.height], size);
+    let along = |(start, length): (f32, f32), count: u32, (from, to): (f32, f32)| {
+        let texel = |at: f32| (at - start) * count as f32 / length;
+        // A cast takes what is below zero and no number to zero.
+        let first = (texel(from) - BESIDE).floor() as usize;
+        let end = (texel(to) + BESIDE).ceil() as usize;
+        first.min(count as usize)..end.min(count as usize)
+    };
+    Some((
+        along((x, width), size.0, (seen.x, seen.right())),
+        along((y, height), size.1, (seen.y, seen.bottom())),
+    ))
+}
+
+/// The pixels of `image` premultiplied and multiplied by `tint`, only those of `part` when there is one: a caret over a
+/// video or a chart does not convert all of it.
+fn picture(image: &Pixels<'_>, tint: ThemeColor, part: Option<Part>) -> Option<Pixmap> {
+    let (width, height) = (image.width as usize, image.height as usize);
+    let mut pixmap = new_pixmap(image.width, image.height)?;
+    if image.data.len() != pixmap.data_as_u8_slice().len() {
         return None;
     }
-    let untinted = [tint.r, tint.g, tint.b, tint.a] == [u8::MAX; 4];
+    let (columns, rows) = part.unwrap_or((0..width, 0..height));
     // Opaque pixels without a tint come out of the arithmetic below unchanged.
-    if untinted && opaque {
-        return Some(Cow::Borrowed(image.data));
-    }
+    let copied = image.opaque && tint == ThemeColor::white();
     let scale = |channel: u8, by: u8| (u32::from(channel) * u32::from(by) + 127) / 255;
-    let mut data = Vec::with_capacity(image.data.len());
-    for pixel in image.data.as_chunks::<4>().0 {
-        let [r, g, b, a] = *pixel;
-        let alpha = scale(a, tint.a);
-        for (channel, by) in [(r, tint.r), (g, tint.g), (b, tint.b)] {
-            data.push(((scale(channel, by) * alpha + 127) / 255) as u8);
+    let mut least_alpha = u8::MAX;
+    for row in rows {
+        let bytes = (row * width + columns.start) * 4..(row * width + columns.end) * 4;
+        let (Some(source), Some(target)) = (
+            image.data.get(bytes.clone()),
+            pixmap.data_as_u8_slice_mut().get_mut(bytes),
+        ) else {
+            continue;
+        };
+        if copied {
+            target.copy_from_slice(source);
+            continue;
         }
-        data.push(alpha as u8);
+        for (target, [r, g, b, a]) in target.as_chunks_mut::<4>().0.iter_mut().zip(source.as_chunks::<4>().0) {
+            let alpha = scale(*a, tint.a);
+            let channel = |channel: u8, by: u8| ((scale(channel, by) * alpha + 127) / 255) as u8;
+            *target = [
+                channel(*r, tint.r),
+                channel(*g, tint.g),
+                channel(*b, tint.b),
+                alpha as u8,
+            ];
+            least_alpha = least_alpha.min(alpha as u8);
+        }
     }
-    Some(Cow::Owned(data))
+    pixmap.set_may_have_transparency(least_alpha < u8::MAX);
+    Some(pixmap)
 }
 
 #[cfg(test)]

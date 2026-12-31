@@ -11,7 +11,6 @@ mod shrink;
 mod stuck;
 mod suspect;
 mod tour;
-mod unstable;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -22,17 +21,20 @@ use std::{
 use action::Done;
 pub use action::{Action, Press};
 use choose::{Chooser, Scope};
-pub use plan::Explore;
+use plan::PROGRESS_EVERY;
+pub use plan::{Explore, ExploreProgress};
 pub use report::{Evidence, ExploreReport, Step};
 pub use rules::{Problem, Rule};
 pub use shrink::{Shrunk, shrink, shrink_checked};
 use stuck::StuckValues;
-use unstable::UnstableKeys;
 use web_time::Instant;
 use zelazo_app::App;
-use zelazo_ir::{Code, NodeKey};
+use zelazo_ir::{Code, NodeKey, Role};
 
-use crate::{HarnessError, harness::Harness, random::Random, selector::Selector, tree::TreeDump};
+use crate::{
+    DesignLint, DesignRules, HarnessError, LintGroup, LintLevel, harness::Harness, random::Random, selector::Selector,
+    tree::TreeDump,
+};
 
 impl<A: App> Harness<A> {
     /// Explores with `plan`; see [`Explore`]. `Err` only when the harness cannot draw a frame at all.
@@ -103,14 +105,25 @@ impl<A: App> Harness<A> {
         let mut screens = HashSet::new();
         let mut presses: HashMap<NodeKey, Presses> = HashMap::new();
         let mut stuck = StuckValues::default();
-        let mut unstable = UnstableKeys::default();
+        let mut renamed = HashSet::new();
         let mut tree = self.tree()?;
         let mut found = self.judge(None, &tree, &mut check)?;
         found.extend(refusal(plan, &tree));
         found.extend(self.design_problems(None, plan)?);
         run.add(found, || Ok(Evidence::default()))?;
         let started = Instant::now();
-        for step in 0..given.map_or(plan.steps, <[Action]>::len) {
+        let mut told = started;
+        let steps = given.map_or(plan.steps, <[Action]>::len);
+        for step in 0..steps {
+            if let Some(progress) = plan.progress.filter(|_| told.elapsed() >= PROGRESS_EVERY) {
+                told = Instant::now();
+                progress(ExploreProgress {
+                    step,
+                    steps,
+                    screens: screens.len(),
+                    elapsed: started.elapsed(),
+                });
+            }
             let out_of_time = plan
                 .max_seconds
                 .is_some_and(|seconds| started.elapsed() >= Duration::from_secs(seconds));
@@ -124,7 +137,11 @@ impl<A: App> Harness<A> {
                 run.report.hits.entry(key.clone()).or_insert(0);
             }
             let new_screen = screens.insert(choose::screen_of(&choices));
-            let round = tour::tour_length(&tree);
+            if new_screen {
+                let unfit = self.fit_problems(step.checked_sub(1), plan)?;
+                run.add(unfit, || Ok(Evidence::default()))?;
+            }
+            let round = tour::tour_length(self.runtime.node(), &tree);
             let action = match given.and_then(|steps| steps.get(step)) {
                 Some(action) => action.clone(),
                 None if new_screen && round > 0 => Action::TabTour { presses: round },
@@ -165,6 +182,7 @@ impl<A: App> Harness<A> {
                         presses.refused += 1;
                         presses.refusal.clone_from(why);
                     }
+                    Done::Silent if holds_items(&tree, key) => {}
                     Done::Message | Done::Silent => {
                         presses.landed += 1;
                         presses.worked |= matches!(done, Done::Message) || !choose::looks_the_same(&tree, &after);
@@ -176,9 +194,7 @@ impl<A: App> Harness<A> {
                 let detail = "Tab, Shift+Tab and Escape with Tab all left the focus where it was".to_owned();
                 Problem::new(Some(step), Rule::KeyboardTrap, Some(key), detail)
             }));
-            if let Some(key) = action.node().filter(|_| taken) {
-                found.extend(unstable.note(step, key, (&tree, &after)));
-            }
+            found.extend(self.changing_key_problems(step, &mut renamed));
             found.extend(self.design_problems(Some(step), plan)?);
             run.report.steps.push(Step {
                 action,
@@ -267,14 +283,57 @@ impl<A: App> Harness<A> {
         let Some(rules) = &plan.design else {
             return Ok(Vec::new());
         };
-        let found = self.design_lints(rules)?;
-        Ok(found
+        let mut lints = self.design_lints(rules)?;
+        // Told of with or without rules (`changing_key_problems`).
+        lints.retain(|lint| !matches!(lint, DesignLint::ChangingKey { .. }));
+        let groups = self.group_lints(lints);
+        let mut problems: Vec<Problem> = (groups.iter())
+            .map(|group| self.design_problem(step, group, group.to_string()))
+            .collect();
+        let cuts = self.side_cuts()?;
+        problems.extend(
+            cuts.iter()
+                .map(|cut| Problem::new(step, Rule::Design, Some(NodeKey::new(&cut.key)), cut.to_string())),
+        );
+        Ok(problems)
+    }
+
+    /// What fits the screen the step before led to only at its size and in its language.
+    fn fit_problems(&mut self, step: Option<usize>, plan: &Explore) -> Result<Vec<Problem>, HarnessError> {
+        if !plan.fit {
+            return Ok(Vec::new());
+        }
+        let rules = plan.design.unwrap_or(DesignRules::desktop());
+        let unfit = self.unfit(&rules)?;
+        Ok(unfit
             .iter()
-            .map(|lint| {
-                let node = Some(NodeKey::new(lint.key()));
-                Problem::new(step, Rule::Design, node, lint.to_string())
-            })
+            .map(|found| self.design_problem(step, &found.group, found.to_string()))
             .collect())
+    }
+
+    fn design_problem(&self, step: Option<usize>, group: &LintGroup, detail: String) -> Problem {
+        let key = NodeKey::new(group.lint.key());
+        let place = self.place_in_row(&key);
+        Problem::new(step, Rule::Design, Some(key), detail).in_row(place, group.lint.label())
+    }
+
+    /// Each place of the view once: the key of what is there is another one every time.
+    fn changing_key_problems(&self, step: usize, told: &mut HashSet<(NodeKey, usize)>) -> Vec<Problem> {
+        let mut faults = Vec::new();
+        for node in self.renamed_nodes() {
+            let place = (node.within.clone(), node.index);
+            let lint = DesignLint::from(node);
+            if lint.level() == LintLevel::Fault && told.insert(place) {
+                faults.push(lint);
+            }
+        }
+        self.group_lints(faults)
+            .iter()
+            .map(|group| {
+                let node = Some(NodeKey::new(group.lint.key()));
+                Problem::new(Some(step), Rule::UnstableKey, node, group.to_string())
+            })
+            .collect()
     }
 
     fn judge(
@@ -289,7 +348,7 @@ impl<A: App> Harness<A> {
                 failures.push(found.clone());
             }
         }
-        let mut found = rules::framework(step, &failures);
+        let mut found = rules::framework(step, &failures, |key| self.place_in_row(key));
         found.extend(rules::ui(step, tree));
         found.extend(
             check(self.app())
@@ -298,6 +357,12 @@ impl<A: App> Harness<A> {
         );
         Ok(found)
     }
+}
+
+/// Whether a press on the node may well land beside the items in it, where nothing has to happen.
+fn holds_items(tree: &TreeDump, key: &NodeKey) -> bool {
+    let node = tree.nodes.iter().find(|node| node.key == *key);
+    node.is_some_and(|node| matches!(node.role, Role::List | Role::Table | Role::Tree))
 }
 
 /// What became of the clicks on one control.
@@ -336,7 +401,7 @@ impl Presses {
 
 struct Run {
     report: ExploreReport,
-    seen: HashSet<(Rule, Option<NodeKey>, String)>,
+    seen: HashSet<(Rule, Option<String>, String)>,
     stop: bool,
     keep_going: bool,
 }
@@ -351,12 +416,7 @@ impl Run {
     ) -> Result<(), HarnessError> {
         let mut new_error = false;
         for problem in found {
-            let detail = if matches!(problem.rule, Rule::DeadControl | Rule::UnreachableControl) {
-                String::new()
-            } else {
-                problem.detail.clone()
-            };
-            if self.seen.insert((problem.rule, problem.node.clone(), detail)) {
+            if self.seen.insert(problem.kind()) {
                 new_error |= !problem.rule.is_warning();
                 self.report.problems.push(problem);
             }

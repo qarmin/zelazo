@@ -137,6 +137,7 @@ pub struct Runtime<A: App> {
     platform: Box<dyn Platform>,
     task_diagnostics: Diagnostics,
     overrides: Overrides,
+    direction: zelazo_ir::WritingDirection,
     /// Messages waiting for the clock, with the time they are due; in the order they were set.
     timers: Vec<Timer<A::Msg>>,
     /// The tasks a later update can cancel (see [`Task::named`]).
@@ -152,6 +153,12 @@ pub struct Runtime<A: App> {
     /// Microseconds spent building views since the runtime was made.
     view_us: u64,
     view_builds: crate::view_builds::ViewBuilds,
+    renames: crate::renamed::Renames,
+    update_costs: crate::update_costs::UpdateCosts,
+    /// Every update since somebody took them, while a session is written down.
+    update_records: Option<Vec<crate::UpdateRecord>>,
+    /// Told of every update and view while it runs (`monitor_work`).
+    monitor: Option<crate::WorkMonitor>,
     /// Where threads of the application's own send messages (see [`Inbox`]).
     inbox: Inbox<A::Msg>,
     /// What updates asked to be typed into the focused node; whoever turns keys into events (the harness, and
@@ -206,6 +213,7 @@ impl<A: App> Runtime<A> {
             platform: Box::new(MemoryPlatform::default()),
             task_diagnostics: Diagnostics::default(),
             overrides: Overrides::default(),
+            direction: zelazo_ir::WritingDirection::Ltr,
             timers: Vec::new(),
             named: NamedTasks::default(),
             wake_at: None,
@@ -215,6 +223,10 @@ impl<A: App> Runtime<A> {
             changes: TreeChanges::All,
             view_us: 0,
             view_builds: crate::view_builds::ViewBuilds::default(),
+            renames: crate::renamed::Renames::default(),
+            update_costs: crate::update_costs::UpdateCosts::default(),
+            update_records: None,
+            monitor: None,
             inbox: Inbox::new(),
             typed: VecDeque::new(),
             pictures: Vec::new(),
@@ -436,6 +448,11 @@ impl<A: App> Runtime<A> {
         self.recent.after(update)
     }
 
+    /// The nodes that came back under another key when they were used, or again and again by themselves.
+    pub fn renamed_nodes(&self) -> Vec<crate::RenamedNode> {
+        self.renames.told()
+    }
+
     pub fn clock(&self) -> &Clock {
         &self.clock
     }
@@ -451,6 +468,10 @@ impl<A: App> Runtime<A> {
 
     pub fn platform(&mut self) -> &mut dyn Platform {
         self.platform.as_mut()
+    }
+
+    pub fn clipboard_route(&self) -> Option<crate::ClipboardRoute> {
+        self.platform.clipboard_route()
     }
 
     /// Swaps the in-memory platform a runtime starts with for another one, such as the system's.

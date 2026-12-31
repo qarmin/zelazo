@@ -83,7 +83,8 @@ impl App for Desk {
                 tabs(cx, "tabs", ["One", "Two"], self.tab)
                     .disabled(self.disabled)
                     .on_select(content, Msg::Tab),
-                tree_view(cx, "tree", "Tree", &rows, 100.0)
+                tree_view(cx, "tree", "Tree", &rows)
+                    .height(100.0)
                     .disabled(self.disabled)
                     .build(Msg::Tree),
             ],

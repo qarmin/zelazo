@@ -8,7 +8,7 @@
 
 mod blur;
 mod cache;
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+#[cfg(any(windows, all(unix, not(target_vendor = "apple"), not(target_os = "android"))))]
 mod context;
 mod dmabuf;
 mod external;
@@ -22,17 +22,17 @@ mod program;
 mod resources;
 mod scene;
 mod timer;
-#[cfg(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))))]
+#[cfg(not(any(windows, all(unix, not(target_vendor = "apple"), not(target_os = "android")))))]
 mod unavailable;
 mod vertices;
 mod yuv;
 
 use glow::HasContext;
 
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-pub use self::context::{GlHeadless, GlWindow, warm_up};
-#[cfg(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))))]
-pub use self::unavailable::{GlHeadless, GlWindow, warm_up};
+#[cfg(any(windows, all(unix, not(target_vendor = "apple"), not(target_os = "android"))))]
+pub use self::context::{GlHeadless, GlWindow, PLATFORM_API, warm_up};
+#[cfg(not(any(windows, all(unix, not(target_vendor = "apple"), not(target_os = "android")))))]
+pub use self::unavailable::{GlHeadless, GlWindow, PLATFORM_API, warm_up};
 pub use self::{
     cache::{program_cache, set_program_cache},
     dmabuf::DmaBufImporter,
@@ -61,8 +61,13 @@ pub enum GlLevel {
 }
 
 impl GlLevel {
-    /// In the order they are tried.
-    pub const ALL: [Self; 3] = [Self::Gles3, Self::Desktop, Self::Gles2];
+    /// In the order they are tried: OpenGL ES first where the drivers of small devices are, the desktop's own OpenGL
+    /// first on Windows, whose drivers offer OpenGL ES only as an extension.
+    pub const ALL: [Self; 3] = if cfg!(windows) {
+        [Self::Desktop, Self::Gles3, Self::Gles2]
+    } else {
+        [Self::Gles3, Self::Desktop, Self::Gles2]
+    };
 
     pub const fn name(self) -> &'static str {
         match self {

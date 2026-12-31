@@ -275,3 +275,32 @@ fn a_drag_after_a_triple_click_selects_whole_lines() {
     editor.drag_caret(at(0, 0));
     assert_eq!(editor.selected_text(), "a\nbb\n");
 }
+
+#[test]
+fn another_text_is_a_change_a_view_can_tell() {
+    let mut editor = Editor::new("one");
+    let first = editor.revision();
+    editor.set_text("two");
+    let second = editor.revision();
+    editor.insert("x");
+    let typed = editor.revision();
+    editor.set_text("three");
+    let mut seen = vec![first, second, typed, editor.revision()];
+    seen.dedup();
+    assert_eq!(seen.len(), 4, "{seen:?}");
+    assert!(seen.is_sorted());
+}
+
+#[test]
+fn an_undo_stops_where_the_application_ended_the_step() {
+    let mut editor = Editor::new("");
+    editor.insert("a");
+    editor.insert("b");
+    editor.end_undo_step();
+    editor.insert("c");
+    assert_eq!(editor.text(), "abc");
+    editor.undo();
+    assert_eq!(editor.text(), "ab");
+    editor.undo();
+    assert_eq!(editor.text(), "");
+}

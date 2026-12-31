@@ -19,7 +19,7 @@ fn two_minutes_of_readings_show_as_cards_and_chart_lines() {
     assert_eq!(points(&h, "history-series-1"), HISTORY);
     assert!(h.text("cpu-value").unwrap().ends_with(" %"));
     let first_x = h.text("history-tick-x-0-label");
-    assert_eq!(first_x.as_deref(), Some("-120"), "the chart spans two minutes back");
+    assert_eq!(first_x.as_deref(), Some("-120 s"), "the chart spans two minutes back");
 }
 
 #[test]

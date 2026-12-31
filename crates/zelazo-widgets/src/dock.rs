@@ -10,7 +10,7 @@ use std::{
 use zelazo_app::{Element, Key, Space, ViewCx};
 use zelazo_ir::{
     Align, Cursor, Dimension, Edges, Extent, FlexDirection, LayoutStyle, Limits, NodeKey, Overflow, PanAxis, Position,
-    RevealFocus, Role, Size, State, Style, TextOverflow, Token, Value,
+    RevealFocus, Role, Size, State, Style, TextOverflow, Token, Value, key_part,
     tokens::{color, radius, typography},
 };
 use zelazo_layout::{Point, Rect};
@@ -233,7 +233,7 @@ fn bar_key(key: &str, path: &str) -> NodeKey {
 }
 
 fn tab_key(key: &str, panel: &str) -> NodeKey {
-    NodeKey::formatted(format_args!("{key}-tab-{panel}"))
+    NodeKey::formatted(format_args!("{key}-tab-{}", key_part(panel)))
 }
 
 /// Tells a tab moved to another place, or in a row of another width, from one that stayed, for
@@ -311,20 +311,27 @@ fn tab<Msg: 'static>(
     } else {
         color::ON_SURFACE_MUTED
     }));
-    let close = Element::new(NodeKey::formatted(format_args!("{key}-close-{panel}")), Role::Button)
-        .named(format!("Close {title}"))
-        .layout(LayoutStyle {
-            size: Size {
-                width: Dimension::Px(CLOSE),
-                height: Dimension::Px(CLOSE),
-            },
-            shrink: 0.0,
-            justify: zelazo_ir::Justify::Center,
-            align_items: Align::Center,
-            ..LayoutStyle::default()
-        })
-        .child(glyph(&format!("{key}-close-{panel}-mark"), Glyph::Close, CLOSE_GLYPH))
-        .on_press(on_close(DockInput::Close(closed)));
+    let close = Element::new(
+        NodeKey::formatted(format_args!("{key}-close-{}", key_part(panel))),
+        Role::Button,
+    )
+    .named(format!("Close {title}"))
+    .layout(LayoutStyle {
+        size: Size {
+            width: Dimension::Px(CLOSE),
+            height: Dimension::Px(CLOSE),
+        },
+        shrink: 0.0,
+        justify: zelazo_ir::Justify::Center,
+        align_items: Align::Center,
+        ..LayoutStyle::default()
+    })
+    .child(glyph(
+        &format!("{key}-close-{}-mark", key_part(panel)),
+        Glyph::Close,
+        CLOSE_GLYPH,
+    ))
+    .on_press(on_close(DockInput::Close(closed)));
     Element::new(tab_key(key, panel), Role::Tab)
         .named(title.clone())
         .state(State {
@@ -348,21 +355,24 @@ fn tab<Msg: 'static>(
         .style(style)
         .cursor(Cursor::Move)
         .child(
-            Element::text(NodeKey::formatted(format_args!("{key}-tab-{panel}-label")), title)
-                .layout(LayoutStyle {
-                    min_size: Size {
-                        width: Dimension::Px(0.0),
-                        height: Dimension::Auto,
-                    },
-                    ..LayoutStyle::default()
-                })
-                .style(
-                    Style {
-                        typography: Some(token(typography::BODY)),
-                        ..Style::default()
-                    }
-                    .text_overflow(TextOverflow::Ellipsis),
-                ),
+            Element::text(
+                NodeKey::formatted(format_args!("{key}-tab-{}-label", key_part(panel))),
+                title,
+            )
+            .layout(LayoutStyle {
+                min_size: Size {
+                    width: Dimension::Px(0.0),
+                    height: Dimension::Auto,
+                },
+                ..LayoutStyle::default()
+            })
+            .style(
+                Style {
+                    typography: Some(token(typography::BODY)),
+                    ..Style::default()
+                }
+                .text_overflow(TextOverflow::Ellipsis),
+            ),
         )
         .child(close)
         .on_press(on_press(DockInput::Activate(pressed)))

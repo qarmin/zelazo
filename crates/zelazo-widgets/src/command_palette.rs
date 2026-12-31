@@ -286,5 +286,5 @@ fn lit(found: &Found, start: usize, length: usize, style: Style) -> Style {
         .iter()
         .map(|range| inside(range.start)..inside(range.end))
         .filter(|range| !range.is_empty())
-        .fold(style, |style, range| style.text_color(range, token(color::ACCENT)))
+        .fold(style, |style, range| style.text_color(range, token(color::ACCENT_TEXT)))
 }

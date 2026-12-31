@@ -60,8 +60,12 @@ fn weigh(node: &NodeLayout, own: Traits, overhung: bool, (outer, open): (Rect, O
     }
     let (right, bottom) = (node.rect.right(), node.rect.bottom());
     let reach = open.reach(right, bottom, outer);
-    let lifts =
-        own.shows_overflow() && open.reach(right + node.max_scroll.width, bottom + node.max_scroll.height, outer) > 0.5;
+    let lifts = own.shows_overflow()
+        && open.reach(
+            right + node.max_scroll.width as f32,
+            bottom + node.max_scroll.height as f32,
+            outer,
+        ) > 0.5;
     if node.layer != Layer::Base || overhung {
         Weight {
             base: None,

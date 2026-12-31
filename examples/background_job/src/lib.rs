@@ -167,6 +167,7 @@ mod tests {
     #[test]
     fn a_job_started_from_the_tray_ends_with_a_notification() {
         let mut h = Harness::new(BackgroundJob::default());
+        h.set_window_focused(false);
         h.press_tray(&TrayPress::Item("tray-start".to_owned())).unwrap();
         assert_eq!(
             h.take_window_requests(),

@@ -87,6 +87,28 @@ fn deep_views_do_not_overflow_the_stack() {
 }
 
 #[test]
+fn a_key_added_to_a_node_leaves_it_the_keys_it_had() {
+    use crate::event::{EventData, Key, Modifiers};
+    let list = Element::<u8>::container("list")
+        .on_key(|key, _| match key {
+            Key::Down => Some(1),
+            Key::Delete => Some(2),
+            _ => None,
+        })
+        .on_key(|key, _| (key == Key::Delete).then_some(3))
+        .map(|msg| msg * 10);
+    let built = list.build();
+    let handler = built.handlers.get(&(NodeKey::new("list"), EventKind::Key)).unwrap();
+    let told = |key| {
+        handler.call(&EventData::Key {
+            key,
+            modifiers: Modifiers::NONE,
+        })
+    };
+    assert_eq!([Key::Down, Key::Delete, Key::Up].map(told), [Some(10), Some(30), None]);
+}
+
+#[test]
 fn a_switch_without_a_handler_does_not_have_the_whole_view_checked() {
     let card = Element::<u8>::container("card").carries();
     let zoomed = Element::container("zoomed").wheel_zooms();

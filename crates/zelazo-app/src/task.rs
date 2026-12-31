@@ -213,7 +213,8 @@ impl<Msg: Send + 'static> Task<Msg> {
 
     /// Gives the keyboard focus to the node `key` of the view built after this update: the field of a dialog the
     /// update opened. A disabled node leaves the focus where it was; so does a key no node has, reported as the
-    /// warning `W-APP-006`.
+    /// warning `W-APP-006`. Of several requests in a row, from one update or from messages handled before the next
+    /// frame, only the last counts.
     pub fn focus(key: impl Into<NodeKey>) -> Self {
         Self {
             jobs: Vec::new(),

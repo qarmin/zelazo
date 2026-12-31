@@ -6,8 +6,8 @@ use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_shell::access::{node_id, tree_update};
 use zelazo_test::Harness;
 use zelazo_widgets::{
-    Date, DateInput, DatePickerState, MenuItem, TableColumn, TableInput, TableState, TreeInput, TreeRow, column,
-    context_menu, date_picker, label, select_list, table, tabs, tree_view, virtual_list,
+    Date, DateInput, DatePickerState, MenuItem, TableColumn, TableInput, TableState, TreeInput, TreeRow, TreeState,
+    column, context_menu, date_picker, label, select_list, table, tabs, tree_view, virtual_list,
 };
 
 const ROWS: usize = 10_000;
@@ -17,6 +17,7 @@ enum Shown {
     Table,
     Lists,
     Tree,
+    TableOfTree,
     Tabs,
     Menu,
     Days,
@@ -77,8 +78,14 @@ impl App for Page {
                     .build(|row| label(&format!("line-{row}"), format!("Line {row}"))),
                 select_list(cx, "short", "Short", ["One", "Two", "Three"], Some(1)).on_select(|_| Msg::Other),
             ],
+            Shown::TableOfTree => vec![
+                table(cx, "folders", "Folders", &self.table.columns, 0, 200.0)
+                    .tree(&rows, &TreeState::default())
+                    .build(|row, _| format!("folder {row}"), Msg::Table),
+            ],
             Shown::Tree => vec![
-                tree_view(cx, "tree", "Tree", &rows, 200.0)
+                tree_view(cx, "tree", "Tree", &rows)
+                    .height(200.0)
                     .selected(Some(self.row))
                     .build(Msg::Tree),
             ],
@@ -189,4 +196,14 @@ fn the_keys_in_a_month_tell_the_day_they_reached() {
     assert_eq!(day, Some(node_id(&"when-day-9".into())));
     assert_eq!(told(&mut h, "when-day-9").label(), Some("2026-12-09"));
     h.assert_clean();
+}
+
+#[test]
+fn a_row_of_a_table_that_is_a_tree_has_its_place_and_its_depth() {
+    let mut h = page(Shown::TableOfTree);
+    let row = told(&mut h, "folders-row-2");
+    assert_eq!((row.level(), row.position_in_set()), (Some(2), Some(2)));
+    assert_eq!(row.is_expanded(), None);
+    assert_eq!(told(&mut h, "folders-row-1").is_expanded(), Some(true));
+    assert_eq!(told(&mut h, "folders").size_of_set(), Some(3));
 }

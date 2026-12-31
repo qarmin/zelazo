@@ -267,6 +267,14 @@ impl<Msg> Element<Msg> {
         self
     }
 
+    /// What is in this node is placed by the sideways offset of the scrolling node `scroller`, as the header of a table is by
+    /// that of its rows: the keyboard focus coming to a node in it that is out of sight scrolls `scroller` sideways to it.
+    #[must_use]
+    pub fn scrolls_with(mut self, scroller: impl Into<NodeKey>) -> Self {
+        self.node.ties.get_or_insert_default().scrolls_with = Some(scroller.into());
+        self
+    }
+
     /// A press on this node leaves the keyboard focus where it is, and Tab passes it by; see [`Focusing::Kept`]. A press
     /// on it counts as one inside of the popup that holds the focused field: [`Self::skipped_by_tab`] only leaves the
     /// Tab order.

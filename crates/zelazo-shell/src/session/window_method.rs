@@ -63,6 +63,12 @@ impl<A: App> Session<A> {
                 None => log::warn!("window text_scale must be a number: {scale}"),
             }
         }
+        if let Some(direction) = request.pointer("/params/direction") {
+            match serde_json::from_value(direction.clone()) {
+                Ok(direction) => self.harness_mut().set_direction(direction),
+                Err(error) => log::warn!("window direction: {error}"),
+            }
+        }
         // The desktop's dark mode setting as the window would hear it: "light", "dark" or null for none.
         if let Some(scheme) = request.pointer("/params/system_scheme") {
             match serde_json::from_value::<Option<zelazo_theme::Scheme>>(scheme.clone()) {
@@ -76,6 +82,13 @@ impl<A: App> Session<A> {
                 Ok(color) => self.harness_mut().set_system_accent(color),
                 Err(error) => log::warn!("window system_accent: {error}"),
             }
+        }
+        // A path begins a new file, null ends the one being written.
+        match request.pointer("/params/session") {
+            Some(Value::String(path)) => self.begin_file(path.as_ref(), "asked for over the protocol"),
+            Some(Value::Null) => self.end_file(),
+            Some(other) => log::warn!("window session must be a path or null: {other}"),
+            None => {}
         }
         if let Some(size) = request.pointer("/params/resize") {
             let side = |name: &str| {
@@ -136,7 +149,10 @@ impl<A: App> Session<A> {
             fields.insert("system_accent".to_owned(), accent.into());
             fields.insert("reduced_motion".to_owned(), harness.runtime().reduced_motion().into());
             fields.insert("text_scale".to_owned(), harness.runtime().text_scale().get().into());
+            fields.insert("direction".to_owned(), serde_json::json!(harness.runtime().direction()));
             fields.insert("zoom".to_owned(), self.zoom().into());
+            let clipboard = serde_json::to_value(harness.runtime().clipboard_route()).unwrap_or(Value::Null);
+            fields.insert("clipboard".to_owned(), clipboard);
             fields.insert("picking".to_owned(), picking.into());
             if let Some(picked) = picked {
                 fields.insert("picked".to_owned(), picked);

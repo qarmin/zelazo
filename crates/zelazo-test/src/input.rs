@@ -1,10 +1,18 @@
 use zelazo_app::{AnyMsg, EventData, Key, Modifiers};
 use zelazo_behavior::{Direction, TextField, next_focus};
-use zelazo_ir::{Display, EventKind, Layer, Node, NodeKey, Role, Value};
+use zelazo_ir::{Code, Diagnostic, Display, EventKind, Layer, Node, NodeKey, Role, Value};
 
 use crate::{
-    HarnessError, cause::Reason, clipboard::ClipboardKey, harness::HarnessCore, list_keys::list_role,
-    primary::is_secret, selector::Selector, undo::EditKind,
+    HarnessError,
+    cause::Reason,
+    clipboard::ClipboardKey,
+    harness::HarnessCore,
+    list_keys::list_role,
+    primary::is_secret,
+    render::Rendered,
+    reveal::{Reveal, next_step},
+    selector::Selector,
+    undo::EditKind,
 };
 
 /// What a key press did, so a test can assert on it instead of guessing.
@@ -15,12 +23,14 @@ pub enum KeyOutcome<Msg> {
     Message(Msg),
     Edited,
     CaretMoved,
+    /// Nothing wanted the key and this node scrolled by it.
+    Scrolled(NodeKey),
     /// Ctrl+C took the selection of a text field to the clipboard.
     Copied,
 }
 
 pub(crate) fn is_text_field(node: &Node) -> bool {
-    matches!(node.role, Role::TextInput | Role::TextArea)
+    node.role.holds_caret()
 }
 
 /// The keys from `key` up to the root, nearest first; empty when `key` is not in the tree.
@@ -38,6 +48,9 @@ pub(crate) fn ancestors_and_self(root: &Node, key: &NodeKey) -> Vec<NodeKey> {
     path.reverse();
     path
 }
+
+/// Bytes. The whole text of a plain field is laid out, which takes about a hundred times as much memory for one line.
+const MOST_IN_A_FIELD: usize = 16 * 1024 * 1024;
 
 impl HarnessCore {
     /// Focuses a text field and types `text` into it as if a keyboard did, one change event for the whole string.
@@ -109,7 +122,7 @@ impl HarnessCore {
             Some(cursor) => TextField::with_cursor(value, cursor.caret, cursor.anchor),
             None => TextField::new(value),
         };
-        if role == Role::TextArea {
+        if matches!(role, Role::TextArea | Role::SelectableText) {
             field = field.multiline();
         }
         if let Some(max) = max_chars {
@@ -121,6 +134,14 @@ impl HarnessCore {
             // Moving the caret and selecting are fine in a read-only field; a change to the text is undone.
             field = before;
             changed = false;
+        } else if changed && field.text().len() > MOST_IN_A_FIELD.max(before.text().len()) {
+            field = before;
+            changed = false;
+            let message = format!("a text put in {key} would make it longer than {MOST_IN_A_FIELD} bytes");
+            self.runtime.report(
+                Diagnostic::new(Code::FieldTooLong, message)
+                    .hint("the field is as it was; a code_editor takes texts of any length"),
+            );
         } else if changed && !secret {
             self.text_history.record(key, &before, &field, kind);
         }
@@ -134,6 +155,7 @@ impl HarnessCore {
     }
 
     pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        self.ensure_shown()?;
         self.held_modifiers = modifiers;
         self.close_hints(Reason::Keyboard);
         if let Some(taken_back) = self.key_takes_drag_back(key) {
@@ -162,6 +184,10 @@ impl HarnessCore {
             return Ok(KeyOutcome::FocusMoved(item));
         }
         if let Some((target, message)) = self.key_handled_by_focused(key, modifiers)? {
+            if focus.as_ref() == Some(&target) && self.is_on_title() {
+                // Its column may have gone out of sight: it was moved, or its edge was.
+                self.runtime.ui_mut().focus_moves += 1;
+            }
             self.key_presses.press(key, Some(target));
             return Ok(KeyOutcome::Message(message));
         }
@@ -169,7 +195,10 @@ impl HarnessCore {
         if let Some(action) = ClipboardKey::of(key, modifiers) {
             return self.clipboard_key(action);
         }
-        let outcome = self.unhandled_key(key, modifiers)?;
+        let outcome = match self.unhandled_key(key, modifiers)? {
+            KeyOutcome::Ignored => self.scroll_by_key(key, modifiers)?,
+            outcome => outcome,
+        };
         if matches!(outcome, KeyOutcome::CaretMoved) {
             self.offer_selection();
         }
@@ -178,7 +207,11 @@ impl HarnessCore {
 
     /// What a key means for the focused node when the application did not take it.
     fn unhandled_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
-        let listed = self.focused_role().and_then(|role| list_role(role, key));
+        let on_title = self.is_on_title();
+        let listed = (self
+            .focused_role()
+            .filter(|_| !on_title || self.title_takes(key, modifiers)))
+        .and_then(|role| list_role(role, key));
         match key {
             Key::ContextMenu => self.menu_key(),
             Key::F(10) if modifiers.shift => self.menu_key(),
@@ -186,16 +219,25 @@ impl HarnessCore {
             Key::Enter | Key::Space => self.activate_focused(key),
             _ if let Some(step) = self.area_step(key, modifiers) => self.move_in_area(step, modifiers.shift),
             _ if let Some(listed) = listed => self.move_in_list(listed),
+            Key::Down if self.title_takes(key, modifiers) => match self.table_under_title() {
+                Some(table) => {
+                    self.runtime.focus(&table)?;
+                    Ok(KeyOutcome::FocusMoved(table))
+                }
+                None => Ok(KeyOutcome::Ignored),
+            },
             Key::Char(letter) if let Some(typed) = self.typed_role(modifiers) => self.type_in_list(letter, typed),
-            Key::Up | Key::Down | Key::Escape | Key::Insert | Key::PrintScreen | Key::F(_) => Ok(KeyOutcome::Ignored),
-            Key::Left
-            | Key::Right
-            | Key::Home
-            | Key::End
+            Key::Up
+            | Key::Down
             | Key::PageUp
             | Key::PageDown
-            | Key::Backspace
-            | Key::Delete => self.edit_key(key, modifiers),
+            | Key::Escape
+            | Key::Insert
+            | Key::PrintScreen
+            | Key::F(_) => Ok(KeyOutcome::Ignored),
+            Key::Left | Key::Right | Key::Home | Key::End | Key::Backspace | Key::Delete => {
+                self.edit_key(key, modifiers)
+            }
             Key::Char(letter) => match self.edit_key(key, modifiers)? {
                 KeyOutcome::Ignored if self.stray_letter(letter, modifiers)?.is_some() => Ok(KeyOutcome::Edited),
                 outcome => Ok(outcome),
@@ -234,8 +276,8 @@ impl HarnessCore {
     }
 
     /// A focused node that handles `Key` events owns the keyboard: its message, when the handler wants this key.
-    /// A key it does not want goes up to the nearest ancestor that does, except Enter, Space and Tab, which keep
-    /// their own meaning for the focused node. With nothing focused, or focus outside the topmost open popup or
+    /// A key it does not want goes up to the nearest ancestor that does, except Enter, Space and Tab
+    /// (without Ctrl or Alt), which keep their own meaning for the focused node, and the keys a text field edits with. With nothing focused, or focus outside the topmost open popup or
     /// dialog, that one gets the key. Escape closes an open menu before the focused node or a dialog around it hears it.
     fn key_handled_by_focused(
         &mut self,
@@ -251,7 +293,9 @@ impl HarnessCore {
         let layer = self.top_layer_with_keys();
         let target = match self.runtime.ui().focus.clone() {
             Some(focus) => {
-                let bubbles = !matches!(key, Key::Enter | Key::Space | Key::Tab);
+                let chord = modifiers.ctrl || modifiers.is_command();
+                let own = matches!(key, Key::Enter | Key::Space | Key::Tab) && !chord;
+                let bubbles = !own && !self.field_takes(key, modifiers) && !self.title_takes(key, modifiers);
                 let chain = ancestors_and_self(self.runtime.node(), &focus);
                 let handler = chain
                     .iter()
@@ -300,12 +344,25 @@ impl HarnessCore {
         self.press_key(key, Modifiers::NONE)
     }
 
+    fn focus_waits_to_be_shown(&self) -> bool {
+        let step = |rendered: &Rendered| {
+            let (root, ui) = (self.runtime.node(), self.runtime.ui());
+            next_step(root, &rendered.layout, ui, self.memory.revealed)
+        };
+        matches!(self.rendered.as_ref().map(step), Some(Reveal::Scroll(..)))
+    }
+
     fn tab(&mut self, backwards: bool) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let direction = if backwards {
             Direction::Backward
         } else {
             Direction::Forward
         };
+        // Only a scroll to the place the last Tab went to builds what comes after it.
+        if self.focus_waits_to_be_shown() {
+            self.ensure_frame()?;
+            self.dirty.add(Reason::Keyboard);
+        }
         let place = self.runtime.ui().focus_place();
         let target = next_focus(self.runtime.node(), place.as_ref(), direction);
         match target {
@@ -370,16 +427,24 @@ impl HarnessCore {
         } else {
             (EventKind::Press, EventData::Press)
         };
-        if !self.runtime.handles(&focus, event) {
-            return Ok(KeyOutcome::Ignored);
+        if self.runtime.handles(&focus, event) {
+            return Ok(KeyOutcome::Message(self.dispatch(&focus, &data)?));
         }
-        Ok(KeyOutcome::Message(self.dispatch(&focus, &data)?))
+        match self.enter_button(&focus).filter(|_| key == Key::Enter) {
+            Some(button) => Ok(KeyOutcome::Message(self.dispatch(&button, &EventData::Press)?)),
+            None => Ok(KeyOutcome::Ignored),
+        }
     }
 
     fn edit_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         let Some((focus, true)) = self.focused() else {
             return Ok(KeyOutcome::Ignored);
         };
+        // Without a caret in sight the arrows belong to the page.
+        let moves = matches!(key, Key::Left | Key::Right | Key::Home | Key::End);
+        if moves && !modifiers.shift && self.focused_role() == Some(Role::SelectableText) {
+            return Ok(KeyOutcome::Ignored);
+        }
         self.column = None;
         let (extend, word) = (modifiers.shift, modifiers.ctrl);
         match key {

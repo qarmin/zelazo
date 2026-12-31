@@ -17,6 +17,8 @@ use crate::{
 const GRIP: f32 = 16.0;
 /// Around the picture, so a pointer finds the grip easily.
 const GRIP_ROOM: f32 = 4.0;
+/// The same for a finger.
+const FINGER_ROOM: f32 = 12.0;
 
 /// A row that went from one place of the list to another, counted from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,6 +198,22 @@ pub fn reorder_list<Msg: Clone + Send + Sync + 'static>(
             ..LayoutStyle::default()
         })
         .with_children(shown)
+}
+
+/// The part of a row a finger takes it by in a list with [`crate::VirtualList::reorderable`], where a drag of the rest of
+/// the row scrolls; a mouse takes the row anywhere.
+pub fn row_grip<Msg: 'static>(key: impl Into<NodeKey>) -> Element<Msg> {
+    let key = key.into();
+    let picture = glyph(NodeKey::joined(key.as_str(), "-icon").as_str(), Glyph::Grip, GRIP);
+    Element::container(key)
+        .layout(LayoutStyle {
+            padding: Edges::all(FINGER_ROOM),
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        })
+        .cursor(Cursor::Grab)
+        .child(picture)
+        .grip()
 }
 
 fn shown_row<Msg: Clone + Send + Sync + 'static>(

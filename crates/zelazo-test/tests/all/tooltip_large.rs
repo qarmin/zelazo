@@ -89,6 +89,12 @@ fn it_stays_where_it_came_while_the_pointer_goes_on() {
 }
 
 #[test]
+fn from_the_right_it_ends_where_a_small_element_does() {
+    let (small, hint) = rested(&mut page(WritingDirection::Rtl), "small", 90.0, 10.0);
+    assert_eq!((small.right(), hint.right()), (WINDOW.0 as f32, small.right()));
+}
+
+#[test]
 fn from_the_right_it_ends_near_the_pointer() {
     let mut h = page(WritingDirection::Rtl);
     let (row, hint) = rested(&mut h, "row", 200.0, 10.0);

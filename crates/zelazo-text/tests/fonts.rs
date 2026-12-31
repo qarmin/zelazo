@@ -54,6 +54,7 @@ fn the_weight_of_a_variable_font_is_drawn_and_kept_apart_from_its_other_weights(
         letter_spacing: 0.0,
         italic: false,
         advances: TextAdvances::Fractional,
+        parts: Vec::new(),
     };
     // The ink of the glyph from its leftmost to its rightmost point.
     let mut drawn = |weight: u16, hinting: TextHinting| {

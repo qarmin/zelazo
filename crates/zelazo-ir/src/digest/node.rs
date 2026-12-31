@@ -42,10 +42,10 @@ impl Node {
                 | u64::from(cursor.map_or(255, |cursor| cursor as u8)) << 8
                 | u64::from(*capitalize as u8) << 5
                 | u64::from(*input_mode as u8) << 2
-                | u64::from(*focusing as u8),
+                | u64::from(*focusing as u8) << 32,
         );
         if let Some(ties) = ties {
-            for (place, tied) in [(5, &ties.forward_focus), (6, &ties.owner)] {
+            for (place, tied) in [(5, &ties.forward_focus), (6, &ties.owner), (7, &ties.scrolls_with)] {
                 if let Some(target) = tied {
                     digest.word(place << 32);
                     target.digest_into(&mut digest);

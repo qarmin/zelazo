@@ -24,8 +24,13 @@ impl<A: App> Runtime<A> {
 
     /// The innermost node with a hint of `line`, the nodes from the root down to one.
     pub fn hint_in(&self, line: &[&Node]) -> Option<NodeKey> {
-        let hinted = line.iter().rev().find(|node| self.cx.has_hint(&node.key));
-        hinted.map(|node| node.key.clone())
+        self.cx.hint_in(line)
+    }
+
+    /// Whether the text at the end of `line` gets a hint with the whole of it when it is shortened
+    /// ([`ViewCx::rested_text`]).
+    pub fn tells_whole_text(&self, line: &[&Node]) -> bool {
+        self.cx.tells_whole_text(line)
     }
 
     pub(super) fn hinted_around(&self, key: &NodeKey) -> Option<NodeKey> {

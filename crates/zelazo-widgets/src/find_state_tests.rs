@@ -116,3 +116,30 @@ fn the_shortcuts_are_the_usual_ones() {
     assert_eq!(find_shortcut(Key::F(3), shift), Some(FindInput::Previous));
     assert_eq!(find_shortcut(Key::Char('f'), Modifiers::NONE), None);
 }
+
+#[test]
+fn matches_past_the_listed_ones_are_gone_to_and_replaced_as_the_others() {
+    let many = zelazo_text_core::MOST_FOUND + 2000;
+    let mut editor = Editor::new(&"e.".repeat(many));
+    let mut find = looking_for("e");
+    assert_eq!(editor.find(&find.query).len(), zelazo_text_core::MOST_FOUND);
+    let end = 2 * many;
+    editor.set_selections(Selections::caret(end));
+    let mut go = |editor: &mut Editor, input| {
+        find.apply(editor, input);
+        selected(editor)
+    };
+    assert_eq!(go(&mut editor, FindInput::Previous), end - 2..end - 1);
+    assert_eq!(go(&mut editor, FindInput::Previous), end - 4..end - 3);
+    assert_eq!(go(&mut editor, FindInput::Next), end - 2..end - 1);
+    assert_eq!(go(&mut editor, FindInput::Next), 0..1);
+    assert_eq!(go(&mut editor, FindInput::Previous), end - 2..end - 1);
+    go(&mut editor, FindInput::Replacement("ab".to_owned()));
+    assert_eq!(go(&mut editor, FindInput::Replace), 0..1);
+    assert_eq!(editor.buffer().len_chars(), end + 1);
+    go(&mut editor, FindInput::ReplaceAll);
+    assert_eq!(editor.text(), "ab.".repeat(many));
+    editor.undo();
+    editor.undo();
+    assert_eq!(editor.text(), "e.".repeat(many));
+}

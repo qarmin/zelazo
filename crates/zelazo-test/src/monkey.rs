@@ -2,7 +2,7 @@
 //! from scratch (the harness compares the kept layout, scene and repaint in every frame).
 
 use zelazo_app::{Key, Modifiers};
-use zelazo_ir::{Code, Severity};
+use zelazo_ir::{Code, Severity, WritingDirection};
 use zelazo_theme::{TextAdvances, TextScale, Theme};
 
 use crate::{harness::HarnessCore, random::Random, selector::Selector};
@@ -45,7 +45,7 @@ const MODIFIERS: [Modifiers; 4] = [Modifiers::NONE, Modifiers::NONE, Modifiers::
 impl HarnessCore {
     /// Does `steps` random things, the same ones for the same `seed`: what a person could do (clicks, hovers, the wheel,
     /// a finger, keys, an input method, drags, presses that are held or lost, pinches, waiting, resizing, leaving the window) and what the system may change under the application
-    /// (the theme, the scale of the display, the size of text). `Err` tells the first step after which a frame reported
+    /// (the theme, the scale of the display, the size of text, the direction, another of its windows). `Err` tells the first step after which a frame reported
     /// an error, a stale memory or a repaint that differs from a full render, with the steps that led to it.
     pub fn monkey(&mut self, seed: u64, steps: usize) -> Result<(), String> {
         let themes: Vec<Theme> = zelazo_theme::Builtin::ALL
@@ -83,6 +83,40 @@ impl HarnessCore {
     fn resize_units(&mut self, width: f32, height: f32) {
         let pixels = |units: f32| (units * self.scale).round() as u32;
         self.resize(pixels(width), pixels(height));
+    }
+
+    /// What becomes of the window as a whole.
+    fn monkey_window(&mut self, random: &mut Random) -> String {
+        match random.below(8) {
+            0 => {
+                let windows = self.windows();
+                let count = u32::try_from(windows.len()).unwrap_or(u32::MAX);
+                let id = usize::try_from(random.below(count))
+                    .ok()
+                    .and_then(|index| windows.get(index))
+                    .copied()
+                    .unwrap_or_default();
+                self.select_window(id);
+                format!("window {id:?} of {count}")
+            }
+            1 => {
+                let direction = random
+                    .pick(&[WritingDirection::Ltr, WritingDirection::Rtl])
+                    .unwrap_or_default();
+                self.set_direction(direction);
+                format!("direction {direction:?}")
+            }
+            2 => {
+                let reduced = random.below(2) == 0;
+                self.set_reduced_motion(reduced);
+                format!("reduced motion: {reduced}")
+            }
+            other => {
+                let focused = other % 2 == 0;
+                self.set_window_focused(focused);
+                format!("window focused: {focused}")
+            }
+        }
     }
 
     /// A call the harness refuses (a click on nothing, a key nobody takes) is fine.
@@ -156,11 +190,7 @@ impl HarnessCore {
                 self.set_text_scale(TextScale::new(scale).unwrap_or_default());
                 format!("text scale {scale}")
             }
-            21 => {
-                let focused = random.below(2) == 0;
-                self.set_window_focused(focused);
-                format!("window focused: {focused}")
-            }
+            21 => self.monkey_window(random),
             22 => {
                 let text = random.pick(&COMPOSED).unwrap_or_default();
                 if random.below(3) == 0 {

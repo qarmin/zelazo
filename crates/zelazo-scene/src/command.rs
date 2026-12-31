@@ -8,6 +8,7 @@ use zelazo_layout::Rect;
 use zelazo_theme::Color;
 
 use crate::{
+    SpanPaint,
     fingerprint::Fingerprint,
     op::{Op, Part},
     paint::{self, Paint},
@@ -129,8 +130,8 @@ impl Command {
                 && before.a > 0
             {
                 let share = f32::from(changed.a) / f32::from(before.a);
-                for span in spans {
-                    span.color.a = (f32::from(span.color.a) * share).round().min(255.0) as u8;
+                for color in spans.iter_mut().flat_map(SpanPaint::colors) {
+                    color.a = (f32::from(color.a) * share).round().min(255.0) as u8;
                 }
             }
             self.rehash();

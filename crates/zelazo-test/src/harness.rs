@@ -69,6 +69,16 @@ impl TextMetrics for EngineMetrics {
         )
     }
 
+    fn part_boxes(
+        &self,
+        text: &str,
+        typography: &Typography,
+        parts: &[Range<u32>],
+        placed: (f32, zelazo_ir::TextAlign, WritingDirection),
+    ) -> Option<Vec<(usize, [f32; 4])>> {
+        Some(self.0.with(|engine| engine.part_boxes(text, typography, parts, placed)))
+    }
+
     fn tree_size(&self, root: &Node, theme: &Arc<Theme>, room: Room) -> Option<Size<f32>> {
         content_size(root, room, &TextMeasure::new(self.0.clone(), Arc::clone(theme)))
     }
@@ -208,7 +218,10 @@ pub struct HarnessCore {
     /// Color transitions, and when the next frame of the running ones is due on the clock.
     pub(crate) animation: (zelazo_scene::Animator, Option<u64>),
     pub(crate) frames: usize,
+    pub(crate) task_wait: crate::clock::TaskWait,
     pub(crate) raster: Raster,
+    /// The smallest window in units that `unfit` tries: the application's own `WindowOptions::min_size`.
+    pub(crate) least_window: (f32, f32),
     /// Each frame is compared with one from scratch (`E-APP-005`) even when the raster is not `Checked`.
     pub(crate) memory_checked: bool,
     /// The off half of a blinking caret: the view still has it, the frame does not draw it.
@@ -219,6 +232,9 @@ pub struct HarnessCore {
     pub(crate) window_stats: Option<WindowStats>,
     pub(crate) stages: crate::window_stats::Stages,
     pub(crate) views_reported_us: u64,
+    /// The messages behind the frame being made.
+    pub(crate) updates_pending: zelazo_app::UpdateCosts,
+    pub(crate) slow: crate::slow::log::SlowLog,
     /// What the last frame left for the next one, and the count of font changes it must not survive.
     pub(crate) memory: crate::memory::FrameMemory,
     pub(crate) fonts_revision: u64,
@@ -294,7 +310,9 @@ impl HarnessCore {
             kept_frames: None,
             animation: Default::default(),
             frames: 0,
+            task_wait: crate::clock::TaskWait::default(),
             raster: Raster::Checked,
+            least_window: crate::design_lint::LEAST_WINDOW,
             memory_checked: false,
             caret_hidden: false,
             window: zelazo_app::WindowState::default(),
@@ -302,6 +320,8 @@ impl HarnessCore {
             window_stats: None,
             stages: crate::window_stats::Stages::default(),
             views_reported_us: 0,
+            updates_pending: zelazo_app::UpdateCosts::default(),
+            slow: crate::slow::log::SlowLog::default(),
             memory: crate::memory::FrameMemory::default(),
             fonts_revision: 0,
             system_fonts_when_missing: false,
@@ -431,6 +451,15 @@ impl HarnessCore {
         self.media.places()
     }
 
+    /// Nobody presses anything in a window that has not shown yet: the view built before it knows no size of the window
+    /// and may be of another layout, without what the user of the test sees.
+    pub(crate) fn ensure_shown(&mut self) -> Result<(), HarnessError> {
+        if self.frames_rendered() == 0 {
+            self.ensure_frame()?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn ensure_frame(&mut self) -> Result<(), HarnessError> {
         self.follow_runtime();
         if self.pane_id == zelazo_ir::WindowId::MAIN {
@@ -457,6 +486,7 @@ impl HarnessCore {
             self.render_and_tell()?;
             self.note_causes(causes);
             self.keep_changed_frame();
+            self.count_headless_frame();
         }
         if self.runtime.wants_window_picture() {
             self.give_window_picture()?;

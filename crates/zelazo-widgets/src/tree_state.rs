@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, ops::Range};
 
 use zelazo_app::{Key, Modifiers};
 use zelazo_behavior::{SelectStep, TypeAhead, starts_with};
@@ -15,8 +15,17 @@ pub struct TreeRow {
     pub expanded: bool,
 }
 
+/// A menu asked for on a tree: `x` and `y` are in the window, for a [`crate::context_menu`] that is a child of the root.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TreeMenu {
+    /// `None` for the room below the rows.
+    pub row: Option<usize>,
+    pub x: f32,
+    pub y: f32,
+}
+
 /// What the user did to a tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TreeInput {
     Select(usize),
     /// The selection of a tree with [`crate::TreeView::selects_many`] changes.
@@ -25,6 +34,8 @@ pub enum TreeInput {
     Toggle(usize),
     /// Enter on the row, or a double click.
     Activate(usize),
+    /// A menu of a tree with [`crate::TreeView::hears_menu`]. On a row that is not selected it selects that row first.
+    Menu(TreeMenu),
     /// A letter typed at this time of the application's clock: the next row whose label starts with what was typed.
     Letter {
         letter: char,
@@ -32,10 +43,12 @@ pub enum TreeInput {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TreeOutcome {
     Changed,
     Activated(String),
+    /// Show the menu of what it is on.
+    Menu(TreeMenu),
 }
 
 /// Expanded nodes and the selection by id, plus the request counter that scrolls the selected row into view.
@@ -105,6 +118,16 @@ impl TreeState {
         }
     }
 
+    /// A row that is not selected is selected alone, and stays where it is under the menu that opens over it.
+    pub(crate) fn select_for_menu(&mut self, index: usize, rows: &[TreeRow]) {
+        let Some(row) = rows.get(index) else { return };
+        if self.selected.as_ref() != Some(&row.id) && !self.chosen.contains(&row.id) {
+            self.chosen = [row.id.clone()].into();
+            self.anchor = Some(row.id.clone());
+            self.selected = Some(row.id.clone());
+        }
+    }
+
     fn start_at(&mut self, id: String) {
         self.anchor = Some(id.clone());
         self.go_to(Some(id));
@@ -169,6 +192,12 @@ impl TreeState {
                 }
                 TreeOutcome::Changed
             }
+            TreeInput::Menu(menu) => {
+                if let Some(row) = menu.row {
+                    self.select_for_menu(row, rows);
+                }
+                TreeOutcome::Menu(menu)
+            }
             TreeInput::Activate(index) => match rows.get(index) {
                 Some(row) => {
                     self.selected = Some(row.id.clone());
@@ -187,6 +216,12 @@ fn row_of(rows: &[TreeRow], id: &str) -> Option<usize> {
 /// The rows from one to the other, both of them too, whichever is first.
 fn between(rows: &[TreeRow], a: usize, b: usize) -> impl Iterator<Item = &TreeRow> {
     rows.iter().take(a.max(b).saturating_add(1)).skip(a.min(b))
+}
+
+/// How deep each of the rows `built` that can be opened is, and `None` for a leaf.
+pub(crate) fn branches(rows: &[TreeRow], built: Range<usize>) -> Vec<Option<usize>> {
+    let rows = rows.get(built).unwrap_or_default();
+    rows.iter().map(|row| row.has_children.then_some(row.depth)).collect()
 }
 
 /// Whether row `inner` is a descendant of row `outer`.

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use zelazo_ir::{Diagnostic, Layer, NodeKey};
+use zelazo_ir::{Diagnostic, DiagnosticGroup, Layer, MORE_LIKE_IT, NodeKey, numberless};
 
 use crate::tree::{TreeDump, TreeNode};
 
@@ -53,6 +53,14 @@ impl Rule {
     }
 }
 
+/// Where in a row of a list, a table or a tree something is wrong, and what: the same for all rows, while what they say
+/// and their keys differ with the data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RowPlace {
+    pub path: String,
+    pub fault: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Problem {
@@ -62,6 +70,8 @@ pub struct Problem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<NodeKey>,
     pub detail: String,
+    #[serde(skip)]
+    pub(crate) place: Option<RowPlace>,
 }
 
 impl Problem {
@@ -71,20 +81,52 @@ impl Problem {
             rule,
             node,
             detail,
+            place: None,
+        }
+    }
+
+    pub(super) fn in_row(mut self, path: Option<String>, fault: &str) -> Self {
+        self.place = path.map(|path| RowPlace {
+            path,
+            fault: fault.to_owned(),
+        });
+        self
+    }
+
+    /// What it is told of once by. Faults of the framework and of the design are those of every row alike, and how many
+    /// rows have them changes from step to step.
+    pub(super) fn kind(&self) -> (Rule, Option<String>, String) {
+        if let Some(RowPlace { path, fault }) = &self.place {
+            return (self.rule, Some(path.clone()), fault.clone());
+        }
+        let key = self.node.as_ref().map(NodeKey::as_str);
+        match self.rule {
+            Rule::DeadControl | Rule::UnreachableControl => (self.rule, key.map(str::to_owned), String::new()),
+            Rule::Framework | Rule::Design => {
+                let words = self.detail.split(MORE_LIKE_IT).next().unwrap_or_default();
+                // The words name the first of the rows, which is another one in the next step.
+                let words = key.map_or_else(|| words.to_owned(), |key| words.replace(key, ""));
+                // So are the colors a text has now, on a slider that fades it.
+                let words: Vec<&str> = words.split(' ').filter(|word| !word.starts_with('#')).collect();
+                (self.rule, key.map(numberless), numberless(&words.join(" ")))
+            }
+            Rule::UnmarkedDestructive => (self.rule, key.map(numberless), self.detail.clone()),
+            _ => (self.rule, key.map(str::to_owned), self.detail.clone()),
         }
     }
 }
 
-pub(crate) fn framework(step: Option<usize>, failures: &[Diagnostic]) -> Vec<Problem> {
-    failures
-        .iter()
+pub(crate) fn framework(
+    step: Option<usize>,
+    failures: &[Diagnostic],
+    place_in_row: impl Fn(&NodeKey) -> Option<String>,
+) -> Vec<Problem> {
+    DiagnosticGroup::of(failures)
+        .into_iter()
         .map(|found| {
-            Problem::new(
-                step,
-                Rule::Framework,
-                None,
-                format!("{} {} at {:?}", found.code.as_str(), found.message, found.node),
-            )
+            let key = found.first.key();
+            Problem::new(step, Rule::Framework, key.cloned(), found.to_string())
+                .in_row(key.and_then(&place_in_row), found.first.code.as_str())
         })
         .collect()
 }

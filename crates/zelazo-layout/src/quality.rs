@@ -5,7 +5,7 @@ use std::{
     fmt::Write as _,
 };
 
-use zelazo_ir::{Code, DataValue, Diagnostic, Layer, Node, Primitive, Size, TextOverflow};
+use zelazo_ir::{Code, DataValue, Diagnostic, FURTHEST_OUT, Layer, Node, Primitive, Size, TextOverflow};
 
 use crate::{
     engine::{Flat, RawBox},
@@ -65,11 +65,15 @@ pub(crate) fn check_quality(
 /// How far content may reach beyond its box before it overflows: a line through the edge of its box reaches half
 /// its width beyond it.
 const TOLERANCE: f32 = 0.5;
+/// No more than this is lost or gained by rounding the edges of a box.
+const ROUNDED_AWAY: f32 = 1.0;
 
 /// Whether the place of `node` can be reported at all: content beyond its box, or no size. A node for which this is
 /// false had nothing reported before and has nothing now, whatever moved it.
 pub(crate) fn may_report(node: &NodeLayout) -> bool {
-    node.max_scroll.width > TOLERANCE || node.max_scroll.height > TOLERANCE || node.rect.is_empty()
+    node.max_scroll.width > f64::from(TOLERANCE)
+        || node.max_scroll.height > f64::from(TOLERANCE)
+        || node.rect.is_empty()
 }
 
 fn report_overflow(
@@ -81,8 +85,8 @@ fn report_overflow(
     // A popup child (a higher layer) is meant to stand out of its parent, the way it escapes the parent's clip.
     let open = Open::of(source);
     let out = Size {
-        width: if open.across { node.max_scroll.width } else { 0.0 },
-        height: if open.down { node.max_scroll.height } else { 0.0 },
+        width: if open.across { node.max_scroll.width as f32 } else { 0.0 },
+        height: if open.down { node.max_scroll.height as f32 } else { 0.0 },
     };
     if out.width <= TOLERANCE && out.height <= TOLERANCE {
         return;
@@ -104,6 +108,11 @@ fn report_overflow(
     if culprit.is_none() && (outermost.lifted.is_some() || moved_after_flow(source)) {
         return;
     }
+    let is_text = |node: &Node| matches!(node.kind, Primitive::Text(_));
+    // Sizes are fractions and boxes are drawn on whole units: a child as wide as its parent is drawn fits it.
+    if culprit.is_none() && !is_text(source) && out.width <= ROUNDED_AWAY && out.height <= ROUNDED_AWAY {
+        return;
+    }
     let mut message = format!(
         "the content of a {}x{} box extends {:.0}px to the right and {:.0}px below it, and the box neither clips nor scrolls",
         node.rect.width, node.rect.height, out.width, out.height
@@ -121,10 +130,9 @@ fn report_overflow(
     }
     let diagnostic = Diagnostic::new(Code::ContentOverflows, message);
     let diagnostic = match culprit {
-        Some((child, _)) => diagnostic.with("furthest_out", DataValue::Text(child.key.as_str().to_owned())),
+        Some((child, _)) => diagnostic.with(FURTHEST_OUT, DataValue::Text(child.key.as_str().to_owned())),
         None => diagnostic,
     };
-    let is_text = |node: &Node| matches!(node.kind, Primitive::Text(_));
     let text_reaches_out = culprit
         .and_then(|(child, _)| source.find(&child.key))
         .map_or_else(|| source.children.iter().any(is_text), is_text);
@@ -154,7 +162,7 @@ fn moved_after_flow(source: &Node) -> bool {
     false
 }
 
-/// A text node whose line is meant to be drawn past its box (`TextOverflow::Visible`), as a popup stands out.
+/// A text node whose lines are meant to be drawn past its box (`TextOverflow::Visible`), as a popup stands out.
 pub(crate) fn shows_its_overflow(source: &Node) -> bool {
     matches!(source.kind, Primitive::Text(_))
         && source

@@ -40,7 +40,8 @@ const KIND_GLYPH: f32 = 3.0;
 const KIND_MEDIA: f32 = 4.0;
 const KIND_SEGMENT: f32 = 5.0;
 const KIND_TRIANGLE: f32 = 6.0;
-const KIND_GRADIENT: f32 = 7.0;
+const KIND_PICTURE: f32 = 7.0;
+const KIND_GRADIENT: f32 = 8.0;
 
 @vertex
 fn vs(@builtin(vertex_index) index: u32, instance: Instance) -> Varyings {
@@ -414,6 +415,17 @@ fn fs(in: Varyings) -> @location(0) vec4<f32> {
     } else if kind == KIND_GLYPH {
         let texel = in.shape.xy + floor(point - in.bounds.xy);
         coverage = textureLoad(atlas, vec2<i32>(texel), 0).r;
+    } else if kind == KIND_PICTURE {
+        // A glyph in color: red and green over blue and alpha, planes as large as the glyph.
+        let texel = vec2<i32>(in.shape.xy + floor(point - in.bounds.xy));
+        let plane = vec2<i32>(in.params.xy);
+        color *= vec4<f32>(
+            textureLoad(atlas, texel, 0).r,
+            textureLoad(atlas, texel + vec2<i32>(plane.x, 0), 0).r,
+            textureLoad(atlas, texel + vec2<i32>(0, plane.y), 0).r,
+            textureLoad(atlas, texel + plane, 0).r,
+        );
+        coverage = 1.0;
     } else if kind == KIND_SHADOW {
         let sigma = in.params.y;
         if sigma > 0.0 {

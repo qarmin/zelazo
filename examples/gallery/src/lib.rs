@@ -13,6 +13,7 @@ mod grid_page;
 mod layout_page;
 mod marks_page;
 mod palette;
+mod playlist;
 mod queue;
 mod shapes;
 mod states;
@@ -26,6 +27,7 @@ use dock_page::{first_dock, menus, pick_view};
 pub use feed::{Feed, FeedMsg};
 pub use grid_page::{GridInput, GridState};
 pub use marks_page::{MarkMsg, Marks};
+pub use playlist::{Playlist, PlaylistMsg};
 pub use queue::{Queue, QueueMsg};
 use zelazo_app::{App, Element, Haptic, Space, Task, ViewCx, WindowSpec};
 use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size, WindowId, tokens::color};
@@ -38,7 +40,7 @@ use zelazo_widgets::{
     Slice, Snack, SnackEnd, SnackbarInput, Snackbars, SpinBoxState, SpinInput, TableColumn, TableInput, TableState,
     TextMenuInput, TextMenuState, TimeInput, TimePickerState, TreeInput, TreeRow, TreeState, ZoomInput, ZoomState,
     bar_chart, button, color_button, color_picker, column, date_picker, group_box, line_chart, muted, pie_chart, row,
-    row_wrap, snackbar, spinner, tabs, text_menu, time_picker,
+    row_wrap, snackbar, sparkline, spinner, tabs, text_menu, time_picker,
 };
 
 /// How many copies the spin box of the Controls page allows.
@@ -279,7 +281,8 @@ impl Gallery {
                 ],
                 fit::width(cx, 560.0),
                 220.0,
-            ),
+            )
+            .build(),
             bar_chart(
                 cx,
                 "weekdays",
@@ -289,6 +292,23 @@ impl Gallery {
                 color::SUCCESS,
                 fit::width(cx, 560.0),
                 180.0,
+            ),
+            row(
+                cx,
+                "load",
+                Space::Md,
+                [
+                    muted("load-label", "A sparkline"),
+                    sparkline(
+                        "load-line",
+                        "Load",
+                        wave(1.0).into_iter().map(|(_, value)| value),
+                        color::SUCCESS,
+                        None,
+                    )
+                    .width(120.0)
+                    .height(28.0),
+                ],
             ),
             row_wrap(
                 cx,

@@ -1,8 +1,10 @@
 use zelazo_ir::{TextOverflow, TextPlacement};
 use zelazo_layout::Rect;
-use zelazo_scene::{InkReach, Op, SpanColor, TextChange, TextInk, glyph_color};
+use zelazo_scene::{InkReach, Op, SpanPaint, TextChange, TextInk, glyph_color};
 use zelazo_text::SharedText;
 use zelazo_theme::{Color, TextRaster, Typography};
+
+use crate::text_bars::{TextBar, text_bars};
 
 /// The ink of texts as both renderers draw them: shaped by `text`, whose fonts are at `fonts` (anything that changes
 /// which fonts it has changes it).
@@ -25,18 +27,29 @@ impl TextInk for ShapedInk<'_> {
             placement,
             raster,
             decoration,
+            color,
+            spans,
             ..
         } = op
         else {
             return None;
         };
-        let ink = self.text.with(|engine| {
-            engine.ink(
-                text,
-                typography,
-                (rect.width, rect.height, *wrap),
-                (*placement, *decoration, *raster),
-            )
+        let box_size = (rect.width, rect.height, *wrap);
+        let marked = spans.iter().any(SpanPaint::is_marked);
+        let (ink, shaped) = self.text.with(|engine| {
+            let ink = engine.ink(text, typography, box_size, (*placement, *decoration, *raster));
+            let shaped = marked.then(|| engine.shape_placed(text, typography, box_size, *placement));
+            (ink, shaped)
+        });
+        let bars = shaped.map_or_default(|shaped| text_bars(&shaped, (0.0, 0.0), *decoration, (*color, spans)));
+        let ink = bars.iter().fold(ink, |ink, TextBar { rect, .. }| {
+            let [left, top, right, bottom] = ink.unwrap_or([rect.x, rect.y, rect.x, rect.y]);
+            Some([
+                left.min(rect.x),
+                top.min(rect.y),
+                right.max(rect.right()),
+                bottom.max(rect.bottom()),
+            ])
         });
         Some(ink.map_or_else(InkReach::default, |ink| InkReach::of(ink, (rect.width, rect.height))))
     }
@@ -85,7 +98,7 @@ struct Drawn<'a> {
     placement: TextPlacement,
     raster: TextRaster,
     color: Color,
-    spans: &'a [SpanColor],
+    spans: &'a [SpanPaint],
 }
 
 impl<'a> Drawn<'a> {
@@ -102,7 +115,7 @@ impl<'a> Drawn<'a> {
                 raster,
                 decoration,
                 ink: _,
-            } if decoration.is_none() => Some(Self {
+            } if decoration.is_none() && !spans.iter().any(SpanPaint::is_marked) => Some(Self {
                 rect: *rect,
                 wrap: *wrap,
                 text,

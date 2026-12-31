@@ -118,12 +118,16 @@ pub struct ShapedText {
 pub struct GlyphInk(std::sync::OnceLock<Option<InkExtent>>);
 
 /// The box the outlines of a text cover (left, top, right, bottom), and how far those of any line reach above and
-/// below its baseline.
+/// below its baseline and at most those of any glyph before and after its origin.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct InkExtent {
     pub corners: [f32; 4],
     pub above: f32,
     pub below: f32,
+    pub before: f32,
+    pub after: f32,
+    /// The furthest a glyph of a run starts left of one that comes before it in the run: marks and kerning, near zero.
+    pub back: f32,
 }
 
 impl InkExtent {
@@ -144,6 +148,9 @@ impl InkExtent {
             corners: [left.min(x0), top.min(y0), right.max(x1), bottom.max(y1)],
             above: a.above.max(b.above),
             below: a.below.max(b.below),
+            before: a.before.max(b.before),
+            after: a.after.max(b.after),
+            back: a.back.max(b.back),
         })
     }
 }
@@ -188,8 +195,12 @@ pub(crate) fn collect(layout: &Layout<()>) -> ShapedText {
             width: metrics.advance - metrics.hanging_advance,
             text: line.text_range(),
         });
+        // A run whose parts differ only in the height of their lines comes in several items, each with the whole of it.
+        let mut last = None;
         for item in line.items() {
-            if let PositionedLayoutItem::GlyphRun(run) = item {
+            if let PositionedLayoutItem::GlyphRun(run) = item
+                && last.replace(run.run().index()) != Some(run.run().index())
+            {
                 runs.push(GlyphRun {
                     face: FontFace::of_run(run.run()),
                     font_size: run.run().font_size(),
@@ -278,6 +289,7 @@ mod tests {
                     letter_spacing,
                     italic: false,
                     advances: TextAdvances::Fractional,
+                    parts: Vec::new(),
                 };
                 for text in texts {
                     for width in [None, Some(60.0)] {

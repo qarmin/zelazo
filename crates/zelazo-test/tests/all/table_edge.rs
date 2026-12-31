@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::WritingDirection;
-use zelazo_test::Harness;
+use zelazo_test::{DesignLint, DesignRules, Harness};
 use zelazo_widgets::{TableColumn, TableInput, TableState, table};
 
 const COLUMNS: usize = 6;
@@ -12,6 +12,7 @@ const VIEW: f32 = 300.0;
 struct Files {
     table: TableState,
     direction: WritingDirection,
+    reorderable: bool,
 }
 
 impl App for Files {
@@ -26,17 +27,22 @@ impl App for Files {
         cx.directed(self.direction, |cx| {
             table(cx, "files", "Files", &self.table.columns, 50, 200.0)
                 .order(&self.table.order)
-                .reorderable(true)
+                .reorderable(self.reorderable)
                 .build(|row, column| format!("{row}:{column}"), |input| input)
         })
     }
 }
 
 fn harness(direction: WritingDirection) -> Harness<Files> {
+    opened(direction, true)
+}
+
+fn opened(direction: WritingDirection, reorderable: bool) -> Harness<Files> {
     let columns = (0..COLUMNS).map(|i| TableColumn::new(format!("c{i}"), format!("C{i}"), WIDTH));
     let files = Files {
         table: TableState::new(columns.collect::<Vec<_>>()),
         direction,
+        reorderable,
     };
     Harness::new(files).size(VIEW as u32, 260)
 }
@@ -122,4 +128,19 @@ fn a_header_held_below_the_table_does_not_scroll_its_rows() {
     assert_eq!(h.rect("files-content").unwrap().y, h.rect("files-rows").unwrap().y);
     h.rect("files-row-0").unwrap();
     h.assert_clean();
+}
+
+#[test]
+fn a_header_scrolled_away_with_its_rows_can_be_scrolled_back_so_the_lints_say_nothing() {
+    for direction in [WritingDirection::Ltr, WritingDirection::Rtl] {
+        // A header the user drags about is left alone anyway.
+        let mut h = opened(direction, false);
+        for by in [0.0, 150.0, 1000.0] {
+            let by = if direction == WritingDirection::Rtl { -by } else { by };
+            h.scroll("files-body", by, 0.0).unwrap();
+            let mut found = h.design_lints(&DesignRules::desktop().with_advice()).unwrap();
+            found.retain(|lint| !matches!(lint, DesignLint::NestedScroll { .. }));
+            assert_eq!(found, [], "{direction:?} {by}");
+        }
+    }
 }

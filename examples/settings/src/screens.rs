@@ -73,6 +73,7 @@ pub fn registry() -> Result<Registry, HarnessError> {
     for (screen, state, steps) in STATES {
         registry.add(ScreenCase::new(screen, state, move |theme, window| {
             let mut harness = Harness::new(Settings::default()).theme(theme).size(window.0, window.1);
+            zelazo_shell::cli::apply_environment(&mut harness);
             steps(&mut harness).expect("the scripted steps of a screen state must succeed");
             harness
         }))?;

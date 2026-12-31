@@ -47,6 +47,18 @@ impl HarnessCore {
         self.dirty.add(Reason::Settings);
     }
 
+    /// Every text a third longer and accented, as a translation may be, for an application without translations too.
+    pub fn set_longer_texts(&mut self, longer: bool) {
+        self.runtime.set_longer_texts(longer);
+        self.dirty.add(Reason::Settings);
+    }
+
+    /// Which way the views of every window run where they do not say it themselves ([`zelazo_app::ViewCx::directed`]).
+    pub fn set_direction(&mut self, direction: zelazo_ir::WritingDirection) {
+        self.runtime.set_direction(direction);
+        self.dirty.add(Reason::Settings);
+    }
+
     /// The system's accent color, as `ViewCx::system_accent` reads it.
     pub fn set_system_accent(&mut self, accent: Option<zelazo_theme::Color>) {
         self.runtime.set_system_accent(accent);

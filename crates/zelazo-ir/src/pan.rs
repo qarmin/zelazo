@@ -112,9 +112,11 @@ pub const REVEAL_ROOM: f32 = 24.0;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RevealFocus {
+    /// As `Nearest` for the focus the keyboard or the application moved; a press leaves the page where it is.
     #[default]
+    ByKeyboard,
     Off,
-    /// Scrolls the least that shows the whole node, or its start when it is larger than the node.
+    /// Scrolls the least that shows the whole node, or its start when it is larger than the node and does not fill it already.
     Nearest,
     /// As `Nearest`, and up to [`REVEAL_ROOM`] further, so that the node stands clear of an edge that fades or shows a part
     /// of its neighbour. For a node the pointer focused it is `Nearest`: the press must not lose the node under it.

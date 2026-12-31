@@ -10,7 +10,7 @@ use zelazo_raster_cpu::SavedScene;
 use zelazo_theme::Theme;
 
 use crate::{
-    HarnessError,
+    DesignRules, HarnessError, ScreenCheck, check_screen, check_screen_fit,
     explore::{Explore, ExploreReport},
     harness::{Harness, HarnessCore},
 };
@@ -47,6 +47,8 @@ pub trait Capture {
     fn shoot(&self, theme: &Theme, window: (u32, u32), scale: f32) -> Result<Captured, HarnessError>;
     /// Explores from this state (see `Harness::explore`).
     fn explore(&self, plan: &Explore, theme: &Theme, window: (u32, u32)) -> Result<ExploreReport, HarnessError>;
+    /// Looks the state over with [`check_screen`]: diagnostics, lints, what a clip cuts at the side, every combo box list open.
+    fn check(&self, rules: &DesignRules, fit: bool, theme: &Theme, window: (u32, u32)) -> ScreenCheck;
 }
 
 /// One state of one screen: a function that builds a harness already driven into that state (data loaded, a dialog open).
@@ -77,6 +79,8 @@ impl<A: App> Capture for ScreenCase<A> {
 
     fn shoot(&self, theme: &Theme, window: (u32, u32), scale: f32) -> Result<Captured, HarnessError> {
         let mut harness = (self.build)(theme.clone(), window);
+        // A picture is one moment, and a menu that is still fading in would be missing from it.
+        harness.set_reduced_motion(true);
         if scale.to_bits() != harness.scale_factor().to_bits() {
             // The same layout in units, at `scale` times the pixels.
             let pixels = |units: u32| (units as f32 * scale).round() as u32;
@@ -93,6 +97,19 @@ impl<A: App> Capture for ScreenCase<A> {
 
     fn explore(&self, plan: &Explore, theme: &Theme, window: (u32, u32)) -> Result<ExploreReport, HarnessError> {
         (self.build)(theme.clone(), window).explore(plan)
+    }
+
+    fn check(&self, rules: &DesignRules, fit: bool, theme: &Theme, window: (u32, u32)) -> ScreenCheck {
+        let what = format!(
+            "{}/{} {} {}x{}",
+            self.screen, self.state, theme.name, window.0, window.1
+        );
+        let build = || (self.build)(theme.clone(), window);
+        if fit {
+            check_screen_fit(&what, rules, build)
+        } else {
+            check_screen(&what, rules, build)
+        }
     }
 }
 
@@ -211,6 +228,29 @@ impl Registry {
                 Ok((case.screen().to_owned(), case.state().to_owned(), report))
             })
             .collect()
+    }
+
+    /// Looks every screen state over in every theme and window with [`check_screen`]; an empty `problems` means that
+    /// nothing is cut, covered, out of reach or unreadable in any of them, with every combo box list open too.
+    pub fn check_all(&self, rules: &DesignRules, themes: &[Theme], windows: &[(u32, u32)]) -> ScreenCheck {
+        self.check_each(rules, false, themes, windows)
+    }
+
+    /// [`Registry::check_all`] with [`check_screen_fit`]: also larger text, smaller windows and longer texts.
+    pub fn check_all_fit(&self, rules: &DesignRules, themes: &[Theme], windows: &[(u32, u32)]) -> ScreenCheck {
+        self.check_each(rules, true, themes, windows)
+    }
+
+    fn check_each(&self, rules: &DesignRules, fit: bool, themes: &[Theme], windows: &[(u32, u32)]) -> ScreenCheck {
+        let mut all = ScreenCheck::default();
+        for case in &self.cases {
+            for theme in themes {
+                for window in windows {
+                    all.append(case.check(rules, fit, theme, *window));
+                }
+            }
+        }
+        all
     }
 
     /// Photographs every screen state in every theme at every scale (pixels a unit; `[1.0]` for the usual screen)

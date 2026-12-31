@@ -22,6 +22,8 @@ pub struct ExploreParams {
     pub keep_going: bool,
     /// Warn of what is hard to read or to press on the screens the run comes to (`Explore::design`).
     pub design: Option<DesignFor>,
+    /// Look at every new screen also with larger text, in a smaller window and with longer texts (`Explore::fit`).
+    pub fit: bool,
     /// Required by an application that said it works on live data (`Server::with_live_data`).
     pub live: bool,
     pub allow_unmarked: bool,

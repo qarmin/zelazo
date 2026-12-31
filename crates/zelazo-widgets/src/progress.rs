@@ -80,6 +80,8 @@ pub fn indeterminate_bar<Msg>(key: &str, name: impl Into<String>) -> Element<Msg
 }
 
 /// A horizontal bar showing `value` from 0.0 to 1.0; anything else (NaN, infinite, outside the range) is clamped.
+/// It is as wide as the column it is in; in a row, as the cell of a table, it has no width until it is given one or
+/// grows (`Element::grow`).
 pub fn progress_bar<Msg>(key: &str, name: impl Into<String>, value: f32) -> Element<Msg> {
     let shown = if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
     let fill = Element::container(NodeKey::joined(key, "-fill"))

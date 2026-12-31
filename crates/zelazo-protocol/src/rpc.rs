@@ -16,6 +16,8 @@ pub const COVERED: i64 = -32006;
 pub const AMBIGUOUS: i64 = -32007;
 pub const TIMEOUT: i64 = -32008;
 pub const NO_WINDOW_FRAME: i64 = -32009;
+/// The application does not come back from an update or a view, so the window answers nothing.
+pub const WINDOW_BUSY: i64 = -32010;
 
 /// A JSON-RPC 2.0 error object; `data.kind` names the failure for programs, `message` explains it to people.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

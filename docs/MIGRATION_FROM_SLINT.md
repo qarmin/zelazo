@@ -50,11 +50,11 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 
 | Slint | zelazo |
 |---|---|
-| `ListView` over `ModelRc<VecModel<T>>` | `virtual_list(cx, key, name, count, row_height).build(\|i\| row(i))`: a plain `Vec<T>` in the state and a row function; only the rows in view are nodes. Rows of different heights: `.row_heights(&RowHeights::new(..))`, built once and kept in the state |
+| `ListView` over `ModelRc<VecModel<T>>` | `virtual_list(cx, key, name, count, row_height).build(\|i\| row(i))`: a plain `Vec<T>` in the state and a row function; only the rows in view are nodes. Rows of different heights: `.row_heights(&RowHeights::new(..))`, built once and kept in the state, or `.measure_rows()` when the wrapped text decides |
 | `GridView` | `virtual_grid`; cells that share the free width of a row, or with `.fixed_width()` keep theirs (a file manager); `build_many` with `ListState` when cells are selected |
 | Images in `ListView` rows loaded lazily when a row shows (`Image` with `source` from a callback) | `.on_visible(\|rows\| Msg::Visible(rows))` on the built `virtual_list`: `update` starts a `Task` that decodes thumbnails for the new range only and answers with `Msg::Thumb(index, image)`, stored with `SharedAssets::replace`; keep an LRU of decoded pictures (about 256 KB each at 256 px) and evict by distance from the range. |
 | `StandardListView` | `select_list` |
-| `StandardTableView` | `table` with `TableState` (widths, sort, selection from the application, one `TableInput` per action; several rows with `Table::selects_many` and `TableState::chosen`); a table that needs more is an application widget on `virtual_list` |
+| `StandardTableView` | `table` with `TableState` (widths, sort, selection from the application, one `TableInput` per action; several rows with `Table::selects_many` and `TableState::chosen`; rows that are a tree with `Table::tree` and `TreeTableState`); a table that needs more is an application widget on `virtual_list` |
 | `FilterModel`, `SortModel`, `MapModel` | Sort and filter in `update`, keep the index `Vec` the view reads; `ModelExt` chains disappear. A filter that runs on every key belongs in a `Task::run` with a generation number |
 | The `u64` in a model trick, batching `set_vec` | Not needed: rows are Rust structs, a model is a `Vec` |
 | `TreeView`-like custom lists | `tree_view` with `TreeState` |
@@ -74,7 +74,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `GroupBox`, `Dialog` | `group_box`, `dialog(cx, key, title, body)`, `dialog_with_width`, `dialog_buttons` with `ButtonOrder` |
 | `ScrollView`, `Flickable` | A container with `LayoutStyle::overflow_y: Overflow::Scroll`; `.drag_scrolls(None)` makes the mouse and touch drag it with kinetic glide; `ViewCx::scroll(key)` reads the offset, `scroll_to(request, y)` sets it, `ViewCx::scroll_place(key, name)` keeps a place for each content |
 | `DatePicker`, `TimePicker` | `date_picker`, `time_picker`; also `color_picker`, `split_view`, `dock`, `drawer`, `menu_bar`, `snackbar`, `with_tooltip` |
-| `Text` | `label`, `heading`, `muted`, `caption`, `link`, `rich_text` or `Element::text` plus a `Style` with a typography token |
+| `Text` | `label`, `heading`, `muted`, `caption`, `link`, `rich_text`, `selectable_text` (`StyledText`) or `Element::text` plus a `Style` with a typography token |
 | `Image`, `@image-url`, `colorize` | `Element::image(key, source)` with `SharedAssets` for pictures that change at run time, SVG icons by `SvgSource::new(name, w, h)` (in the text color around them or `.colors()` for their own); `video` for streams |
 | `Path`, `Rectangle`, `Rectangle { drop-shadow-* }` | `Element::polyline` and `Polyline`, `line_chart`, `bar_chart`; a container with `Style` (`fill`, `border`, `radius`, `elevation`, gradients) |
 | `Palette`, `StyleMetrics` | Theme tokens: `cx.theme()`, `cx.space(Space::Md)`, `cx.controls()`, `cx.radius(..)` |
@@ -85,7 +85,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 |---|---|
 | `VerticalLayout`, `HorizontalLayout` | `column(cx, key, Space::Md, children)`, `row(..)`: flexbox through taffy |
 | `GridLayout` | `grid(..)` (CSS grid through taffy) |
-| `horizontal-stretch`, `preferred-width`, `min-width` | `.grow()`, `.width(px)`, `.fill()`, `LayoutStyle::{size, min_size, grow, shrink}`; `.margin`, `.padding`, `.gap`, `.align_self` |
+| `horizontal-stretch`, `preferred-width`, `min-width` | `.grow()`, `.takes_rest()`, `.width(px)`, `.fill()`, `LayoutStyle::{size, min_size, grow, shrink}`; `.margin`, `.padding`, `.gap`, `.align_self` |
 | `x`, `y`, `width`, `height` of a `Rectangle` outside layouts (pixel-exact design) | `Position::Absolute` in a container: a small `at(rect)` helper that builds the `LayoutStyle`; mix absolute and flex freely (`BEST_PRACTICES.md`, "Pixel-exact layout") |
 | `Rectangle` fills its parent when alone; an element without size is 0x0 | Flexbox rules: a container sizes to its content unless it grows; `Element::fill()` and `grow()` do what the Slint stretch did |
 | `Text { overflow: elide; wrap: no-wrap }` | `Element::ellipsis()` or `Style::text_overflow(TextOverflow::Ellipsis)`; `EllipsisAfter(n)` for n lines; `Element::ellipsis_middle()` (`EllipsisMiddle`) keeps the start and the end; `Clip`, `Visible`; `BreakWords` wraps and breaks a word wider than the box, `Wrap` lets it stick out |
@@ -147,7 +147,6 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 |---|---|---|
 | `.slint` DSL, designer, live preview of the DSL | No DSL | `just dev` hot reload, `--screen ID --png`, a theme reloaded live |
 | Native menu bar, system palette as values | `menu_bar` is drawn by the application; `ViewCx` has the color scheme only | `Os::current()`, `Task::follow_system_theme` |
-| `StyledText` (selectable rich text) | `rich_text` lays words out as nodes, with no selection across them | none yet (`TODO.md`) |
 | Dragging files out of the window | `Task::start_file_drag` on X11 only (`EXTERNAL_DEPS.md` WI-12) | the file clipboard (`Task::copy_files_to_clipboard`) |
 | Android | `zelazo::android::run`, safe area, soft keyboard, Back as Escape | permissions, notifications and the document picker are not verified on a device (`TODO.md`) |
 | macOS | Not verified | |

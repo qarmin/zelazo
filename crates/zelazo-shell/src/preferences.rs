@@ -1,6 +1,7 @@
 //! What the desktop says the user prefers: dark or light, reduced motion and the size of text, read from the XDG desktop portal over
 //! D-Bus on Linux (feature `system-preferences`), now and whenever it changes.
 
+use zelazo_ir::WritingDirection;
 use zelazo_theme::{Color, Scheme, TextScale};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,6 +58,29 @@ pub(crate) fn scheme_of(theme: winit::window::Theme) -> Scheme {
         winit::window::Theme::Light => Scheme::Light,
         winit::window::Theme::Dark => Scheme::Dark,
     }
+}
+
+/// What the environment says of a run without a window (`ZELAZO_FONTS`, `ZELAZO_TEXT_SCALE`, `ZELAZO_DIRECTION`), so
+/// that it shows the texts a window would. The runs of [`crate::cli`] do it themselves; an application calls it for a
+/// picture it takes on its own.
+pub fn apply_environment(harness: &mut zelazo_test::HarnessCore) {
+    crate::fonts::load_from_env(harness);
+    if let Some(scale) = forced_text_scale() {
+        harness.set_text_scale(scale);
+    }
+    if let Some(direction) = forced_direction() {
+        harness.set_direction(direction);
+    }
+}
+
+/// `ZELAZO_DIRECTION=rtl`: the views run from the right where they do not say it themselves.
+pub(crate) fn forced_direction() -> Option<WritingDirection> {
+    let text = std::env::var("ZELAZO_DIRECTION").ok()?;
+    let direction = serde_json::from_value(text.as_str().into()).ok();
+    if direction.is_none() {
+        log::warn!("ZELAZO_DIRECTION={text} is neither ltr nor rtl");
+    }
+    direction
 }
 
 /// `ZELAZO_TEXT_SCALE=1.25`: the size of text forced whatever the system says.

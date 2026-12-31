@@ -9,7 +9,7 @@ use zelazo_theme::{TextAdvances, Typography};
 use crate::{
     TextEngine,
     base::Base,
-    engine::{SHAPED_AT_ONCE, collected, paragraphs, snapped_room, splits},
+    engine::{SHAPED_AT_ONCE, collected, paragraphs, snapped_room, splits_in},
     pixel::{Spacing, break_lines, pixel_line},
     shaped::ShapedLine,
     style::StyleKey,
@@ -232,7 +232,7 @@ impl TextEngine {
         direction: WritingDirection,
     ) -> Vec<SelectedSpan> {
         let base = Base::in_area(direction);
-        if !splits(text) {
+        if !splits_in(text, typography) {
             return self.spans_of_whole(text, typography, chars, wrapped, (direction, base));
         }
         let base = base.of_paragraphs(text);

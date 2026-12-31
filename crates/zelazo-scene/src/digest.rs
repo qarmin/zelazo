@@ -45,7 +45,10 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
     for span in &effects.text_spans {
         bytes.number(span.start);
         bytes.number(span.end);
-        bytes.token(Some(&span.color));
+        for token in [&span.color, &span.typography, &span.fill] {
+            bytes.token(token.as_ref());
+        }
+        bytes.tag(span.lines());
     }
     bytes.word(effects.text_decoration.bits());
     bytes.tag(u8::from(node.state.disabled));

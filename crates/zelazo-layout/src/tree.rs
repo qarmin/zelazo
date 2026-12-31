@@ -185,7 +185,7 @@ impl Tree {
             .is_some_and(|answers| answers.as_before(self.fixed_room(node), measure))
     }
 
-    fn style(&self, node: NodeId) -> &Style {
+    pub(crate) fn style(&self, node: NodeId) -> &Style {
         self.styles.get(slot(node)).map_or(&self.no_style, |style| style)
     }
 

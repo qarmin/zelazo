@@ -15,6 +15,7 @@ use crate::{
     baskets::{BasketMsg, Baskets},
     feed::{Feed, FeedMsg},
     palette::MARK_READ,
+    playlist::{Playlist, PlaylistMsg},
     queue::{Queue, QueueMsg},
 };
 
@@ -47,7 +48,7 @@ const LAYERS: [&str; 5] = ["Labels", "Roads", "Rivers", "Forests", "Terrain"];
 const FOUND: usize = 24;
 const LAYER_HEIGHT: f32 = 32.0;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MarkMsg {
     View(usize),
     /// Up to this part of the path.
@@ -70,6 +71,7 @@ pub enum MarkMsg {
     Feed(FeedMsg),
     Baskets(BasketMsg),
     Queue(QueueMsg),
+    Playlist(PlaylistMsg),
 }
 
 /// What the page keeps: the chosen view, how deep in the path the user is, the messages not read yet, and the layers
@@ -93,6 +95,7 @@ pub struct Marks {
     pub feed: Feed,
     pub baskets: Baskets,
     pub queue: Queue,
+    pub playlist: Playlist,
 }
 
 impl Default for Marks {
@@ -114,6 +117,7 @@ impl Default for Marks {
             feed: Feed::default(),
             baskets: Baskets::default(),
             queue: Queue::default(),
+            playlist: Playlist::default(),
         }
     }
 }
@@ -145,6 +149,7 @@ impl Marks {
             MarkMsg::Feed(msg) => return self.feed.update(msg),
             MarkMsg::Baskets(msg) => self.baskets.update(msg),
             MarkMsg::Queue(msg) => self.queue.update(msg),
+            MarkMsg::Playlist(msg) => self.playlist.update(msg),
         }
         Task::none()
     }
@@ -227,6 +232,7 @@ impl Gallery {
             marks.feed.view(cx),
             marks.baskets.view(cx),
             marks.queue.view(cx),
+            marks.playlist.view(cx),
             shortcuts(cx, marks),
             layers(cx, marks),
         ]

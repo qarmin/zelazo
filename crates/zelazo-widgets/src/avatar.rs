@@ -17,12 +17,13 @@ const GROUNDS: [&str; 10] = [
 /// The initials take at most this share of the circle's height.
 const TEXT_SHARE: f32 = 0.45;
 
-/// Who something is from, in a circle `side` units wide: `picture` (a source of the window's assets, cut to the circle)
+/// Who something is from, in a circle `side` units wide (more with the larger text of the user): `picture` (a source of the window's assets, cut to the circle)
 /// or, without one, the first letters of the first and the last word of `name`. The color comes from the name alone, so
 /// a person has the same one in every list and every run. A screen reader hears the name; beside a label that says it
 /// already use `Element::named` with an empty one.
 pub fn avatar<Msg>(cx: &ViewCx, key: &str, name: impl Into<String>, side: f32, picture: Option<&str>) -> Element<Msg> {
     let name = name.into();
+    let side = cx.beside_text(side);
     let inside = match picture {
         Some(source) => Some(cut_picture(key, source)),
         None => initials(&name).map(|letters| {
@@ -119,7 +120,7 @@ fn text_size(cx: &ViewCx, side: f32) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use zelazo_theme::Color;
+    use zelazo_theme::{Color, TextScale};
 
     use super::*;
 
@@ -167,5 +168,27 @@ mod tests {
         assert!(node.find(&NodeKey::new("a-picture")).is_some());
         assert!(node.find(&NodeKey::new("a-initials")).is_none());
         assert_eq!(node.name, Some("Ada".into()));
+    }
+
+    #[test]
+    fn a_circle_grows_with_the_larger_text_of_the_user_as_its_letters_do() {
+        let larger = ViewCx::new(
+            ViewCx::default()
+                .theme()
+                .clone()
+                .with_text_scale(TextScale::new(1.5).unwrap()),
+        );
+        for side in [22.0, 40.0, 200.0] {
+            let node = avatar::<()>(&larger, "a", "Grace Hopper", side, None).build().node;
+            assert_eq!(
+                node.layout.size,
+                px(side * 1.5 + side * 1.5 % 2.0, side * 1.5 + side * 1.5 % 2.0)
+            );
+            assert_eq!(
+                text_size(&larger, side * 1.5),
+                text_size(&ViewCx::default(), side),
+                "{side}"
+            );
+        }
     }
 }

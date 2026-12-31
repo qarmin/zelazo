@@ -105,3 +105,26 @@ fn focusing_a_disabled_node_leaves_the_focus_without_a_word() {
     assert_eq!(ui.runtime().ui().focus, Some("go".into()));
     ui.assert_clean();
 }
+
+#[derive(Default)]
+struct Hurried;
+
+impl App for Hurried {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::batch([Task::focus("gone-already"), Task::focus("go")])
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        button(cx, "go", "Go").on_press(())
+    }
+}
+
+#[test]
+fn of_two_requests_before_a_frame_only_the_last_counts() {
+    let mut ui = Harness::new(Hurried).size(320, 240);
+    ui.send(());
+    assert_eq!(ui.runtime().ui().focus, Some("go".into()));
+    ui.assert_clean();
+}
