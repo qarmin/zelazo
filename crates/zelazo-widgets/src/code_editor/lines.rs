@@ -173,7 +173,11 @@ impl CodeEditor<'_> {
                         Some(self.row_height()),
                     ))
                     // The node stays without the focus: popups are placed by it.
-                    .style(if focused { filled(color::ON_SURFACE) } else { Style::default() })
+                    .style(if focused {
+                        filled(color::ON_SURFACE)
+                    } else {
+                        Style::default()
+                    })
                     .with_children(popup.take()),
             );
         }
