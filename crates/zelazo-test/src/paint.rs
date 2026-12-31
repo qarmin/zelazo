@@ -126,7 +126,9 @@ impl HarnessCore {
             &self.assets,
         );
         let result = compare(&candidate, full, 0)?;
-        if result.is_identical() {
+        // Asked once more: a frame published while the regions were repainted is in them and not in the full render.
+        let published = self.viewer.as_ref().is_some_and(zelazo_video::Viewer::has_changes);
+        if result.is_identical() || published {
             return Ok((Diagnostics::default(), Some(repaint_stats)));
         }
         let within = result.bounds.map_or_default(|at| {

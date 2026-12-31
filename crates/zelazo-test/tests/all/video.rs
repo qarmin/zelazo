@@ -1,10 +1,11 @@
 //! Live video: a new frame of a stream repaints only where the stream is shown, without building the view again.
 
-use std::{cell::Cell, time::Duration};
+use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::{Code, Dimension, Edges, FlexDirection, LayoutStyle, Overflow, Size, Style};
 use zelazo_layout::Rect;
+use zelazo_scene::{Assets, Rgba8Image};
 use zelazo_test::{DamageKind, Harness, Raster};
 use zelazo_video::{ProducerReport, Showing, VideoFrame, Videos};
 
@@ -393,4 +394,83 @@ fn a_frame_published_while_the_view_is_rebuilt_is_not_a_repaint_mismatch() {
     videos.publish("right", grey(10));
     assert_eq!(harness.take_video_frames().unwrap(), 1);
     harness.assert_clean();
+}
+
+/// A picture under a video, in a box that turns from one color to the other.
+#[derive(Default)]
+struct Lamp {
+    lit: bool,
+}
+
+impl App for Lamp {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        self.lit = !self.lit;
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let fill = if self.lit { "color.accent" } else { "color.surface" };
+        Element::container("box")
+            .style(Style {
+                fill: Some(fill.into()),
+                ..Style::default()
+            })
+            .child(sized(Element::image("picture", "picture"), 20.0, 20.0))
+            .child(sized(Element::video("video", "left"), 60.0, 40.0))
+    }
+}
+
+/// Publishes a frame of the video when the picture is asked for the time `at`.
+struct Publishing {
+    videos: Videos,
+    asked: Rc<Cell<usize>>,
+    at: Rc<Cell<Option<usize>>>,
+}
+
+impl Assets for Publishing {
+    fn image(&self, _: &str) -> Option<Arc<Rgba8Image>> {
+        self.asked.set(self.asked.get() + 1);
+        if self.at.get() == Some(self.asked.get()) {
+            self.videos.publish("left", grey(90));
+        }
+        Some(Arc::new(Rgba8Image {
+            width: 1,
+            height: 1,
+            data: vec![255; 4],
+        }))
+    }
+}
+
+#[test]
+fn a_frame_published_at_any_moment_of_the_repaint_check_is_not_a_mismatch() {
+    let asks_of_a_frame = |at: Option<usize>| {
+        let videos = Videos::new();
+        videos.publish("left", grey(40));
+        let (asked, moment) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(None)));
+        let mut harness = Harness::new(Lamp::default())
+            .size(WINDOW.0, WINDOW.1)
+            .assets(Publishing {
+                videos: videos.clone(),
+                asked: Rc::clone(&asked),
+                at: Rc::clone(&moment),
+            })
+            .videos(videos);
+        harness.set_raster(Raster::Checked);
+        harness.frame().unwrap();
+        harness.take_video_frames().unwrap();
+        harness.frame().unwrap();
+        asked.set(0);
+        moment.set(at);
+        harness.send(());
+        harness.frame().unwrap();
+        harness.assert_clean();
+        asked.get()
+    };
+    let asks = asks_of_a_frame(None);
+    assert!(asks > 1, "both the whole frame and its regions are drawn");
+    for at in 1..=asks {
+        asks_of_a_frame(Some(at));
+    }
 }
