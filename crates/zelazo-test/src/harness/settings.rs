@@ -37,6 +37,7 @@ impl HarnessCore {
             width: self.width as f32 / self.scale,
             height: self.height as f32 / self.scale,
             scale: self.scale,
+            hidden: self.occluded,
             ..self.window
         }
     }
@@ -48,6 +49,11 @@ impl HarnessCore {
             return;
         }
         self.window.focused = focused;
+        self.tell_window();
+    }
+
+    /// Tells the application now, not with the next frame, how its main window is.
+    pub(crate) fn tell_window(&mut self) {
         if self.pane_id == zelazo_ir::WindowId::MAIN {
             let noticed = self.runtime.set_window(self.window_state());
             self.dirty.add_if(noticed, Reason::Window);

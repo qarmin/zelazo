@@ -29,7 +29,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 | `visible: false` (keeps its space) | There is no `visible`: build nothing and keep a same-size spacer when the layout must not move, or give the node `opacity` 0 (it keeps its space) |
 | `global Foo { in-out property ... }` | Fields of the state, theme tokens (colors, spacing), the `Catalog` (translations); a singleton the whole app reads is `ViewCx` for theme and sizes, the state struct for the rest |
 | `Rc<RefCell<..>>` shared state between callbacks, `Weak<MainWindow>` | Not needed: `update` owns `&mut self`; shared services are `Arc` handles inside the state |
-| `Window` properties (`title`, `min-width`, `no-frame`, `scale-factor`) | `WindowOptions` (mode resizable, fixed, borderless, fullscreen), `Task::set_title`, `Task::set_zoom(0.5..=3.0)`, `ViewCx::window`, `App::window_changed` (size, scale, focus, maximized, full screen), `App::on_close`; `set_minimized`, `set_maximized`, `set_fullscreen`, `set_size`, `set_position` of `slint::Window` are `Task::window(WindowRequest)`, `on_close_requested` is `App::close_requested` |
+| `Window` properties (`title`, `min-width`, `no-frame`, `scale-factor`) | `WindowOptions` (mode resizable, fixed, borderless, fullscreen), `Task::set_title`, `Task::set_zoom(0.5..=3.0)`, `ViewCx::window`, `App::window_changed` (size, scale, focus, maximized, full screen, hidden), `App::on_close`; `set_minimized`, `set_maximized`, `set_fullscreen`, `set_size`, `set_position` of `slint::Window` are `Task::window(WindowRequest)`, `on_close_requested` is `App::close_requested` |
 | Several windows, `PopupWindow` as a window | `App::windows()` and `window_view(id, cx)`; a popup is a layer, not a window (below) |
 
 ### Background work and time

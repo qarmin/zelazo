@@ -49,10 +49,9 @@ pub(super) fn note_overlays(
     }
 }
 
-/// Optional theme tokens of the scroll bars: the thumb's color, its thickness and its distance from the node's edges.
+/// Optional theme token of the scroll bars: the thumb's color.
 pub const SCROLL_BAR_COLOR: &str = "color.scroll_bar";
-pub const SCROLL_BAR_THICKNESS: &str = "space.scroll_bar";
-pub const SCROLL_BAR_MARGIN: &str = "space.scroll_bar_margin";
+pub use zelazo_layout::{SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS};
 /// Optional: the thumb's color while the pointer is not over the node (its bar or anything inside it); fully transparent hides it.
 pub const SCROLL_BAR_IDLE_COLOR: &str = "color.scroll_bar_idle";
 /// Optional: the thumb's thickness while the pointer is over the node (a bar that widens when approached).

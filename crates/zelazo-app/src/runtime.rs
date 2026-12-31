@@ -77,9 +77,9 @@ pub trait App: 'static {
         None
     }
 
-    /// The main window changed: its size, scale, focus, or whether it is maximized or fills the monitor (and once when
+    /// The main window changed: its size, scale, focus, or whether it is maximized, fills the monitor or is hidden (and once when
     /// its first frame gets a size). The message that remembers it, or `None`. What changed together (a window moved to
-    /// a monitor of another scale) is told once, before the frame that shows it; the focus at once. After a system
+    /// a monitor of another scale) is told once, before the frame that shows it; the focus and that it is hidden at once. After a system
     /// dialog (the permission question of Android) the window gets its focus back, so this is where an application asks
     /// again what the dialog may have changed. A view that read `ViewCx::window` is built again either way.
     fn window_changed(&self, window: &WindowState) -> Option<Self::Msg> {

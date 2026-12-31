@@ -126,6 +126,10 @@ pub struct WindowState {
     pub maximized: bool,
     /// The window fills its monitor, whoever asked for it: a window manager may take a window out of full screen.
     pub fullscreen: bool,
+    /// Nobody sees the window: it is minimized, covered whole or taken off the screen. No frame is drawn then, so an
+    /// application stops here the work that only feeds the picture. Told as far as the system tells it; a window drawn for
+    /// a test or a picture is seen.
+    pub hidden: bool,
     /// Nobody else draws a title bar and borders: the window manager offers none (a Wayland compositor without
     /// server-side decorations, such as GNOME's) and the application said it draws its own. A view then shows them
     /// (`zelazo_widgets::window_frame`).
@@ -141,6 +145,7 @@ impl Default for WindowState {
             focused: true,
             maximized: false,
             fullscreen: false,
+            hidden: false,
             own_decorations: false,
         }
     }

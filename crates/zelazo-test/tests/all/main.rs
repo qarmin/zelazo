@@ -21,6 +21,7 @@ mod carried_rest;
 mod carry_edges;
 mod changing_key;
 mod chart;
+mod chart_room;
 mod chord_field;
 mod click_target;
 mod clipboard_data;

@@ -72,7 +72,7 @@ What `settings` does not show has a second reference: `examples/dashboard` (a mo
 
 ### Resources and build
 
-- Idle draws nothing: no timers or polling that repaint a static screen (0 frames when nothing changes). See [`DEBUGGING.md`](DEBUGGING.md) (frame numbers) and [`DECISIONS.md`](DECISIONS.md).
+- Idle draws nothing: no timers or polling that repaint a static screen (0 frames when nothing changes). Work that only feeds the picture (a live chart, a poll of a device) stops while nobody sees the window: `App::window_changed` with `WindowState::hidden`. See [`DEBUGGING.md`](DEBUGGING.md) (frame numbers) and [`DECISIONS.md`](DECISIONS.md).
 - Long lists and tables are virtualized and subtrees that do not change are memoized (`ViewCx::memo`). See `examples/log_viewer/src/lib.rs`, `examples/file_table`, `examples/benchmarks/src/cases.rs` and [section 10](#10-day-to-day-state-messages-view-input).
 - Heavy work (scans, decoding, I/O) runs off the UI thread and reports progress as messages. See `Task::run` and `Task::after` in [`app.rs`](../examples/settings/src/app.rs), `examples/file_table/src/scan.rs` and `examples/decoder_pool/src/decoder.rs`.
 - Only the features the application uses are enabled and `just lint` is the single check after a change. See [section 2](#2-dependencies-and-features) and [`Cargo.toml`](../examples/settings/Cargo.toml).

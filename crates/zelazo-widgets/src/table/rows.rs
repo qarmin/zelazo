@@ -5,9 +5,10 @@ use std::sync::Arc;
 use zelazo_app::Element;
 use zelazo_behavior::{ensure_visible, visible_rows};
 use zelazo_ir::{
-    Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Shown, Size, State,
+    Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Shown, Size, State, Token,
     tokens::color,
 };
+use zelazo_layout::{SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, ScrollBarLook};
 
 use super::{OVERSCAN, Table, body_key};
 use crate::{
@@ -37,7 +38,8 @@ impl Table<'_> {
         // Met also with nothing selected: a row selected later for a menu is not to be scrolled to by an old request.
         let scroll = self.scroll();
         let row = f64::from(self.rows.row);
-        let (content, viewport) = (self.count as f64 * row, f64::from(self.rows_viewport()));
+        let bar = f64::from(self.room_for_bar());
+        let (content, viewport) = (self.count as f64 * row, f64::from(self.rows_viewport()) - bar);
         let selected = match self.cells {
             Some(cells) if cells.selection.span() == CellSpan::Columns => None,
             Some(cells) => cells.selection.cursor().map(|cell| cell.row),
@@ -47,6 +49,23 @@ impl Table<'_> {
         let y = top.map_or(scroll.y, |top| ensure_visible(scroll.y, top, row, content, viewport));
         let x = self.revealed_x(scroll.x);
         Some(NewPlace { request, x, y })
+    }
+
+    /// What the scroll bar under the rows takes where the columns are wider than the table: the last row ends above it.
+    fn room_for_bar(&self) -> f32 {
+        let body = self.cx.viewport(body_key(&self.key).as_str());
+        if body.is_none_or(|body| self.total_width() <= body.width) {
+            return 0.0;
+        }
+        let theme = self.cx.theme();
+        let look = ScrollBarLook::default();
+        let space = |name, fallback| theme.optional_space(&Token::new(name)).unwrap_or(fallback);
+        let thickness = space(SCROLL_BAR_THICKNESS, look.thickness);
+        if thickness > 0.0 {
+            thickness + 2.0 * space(SCROLL_BAR_MARGIN, look.margin)
+        } else {
+            0.0
+        }
     }
 
     pub(super) fn body<Msg: 'static>(
@@ -80,13 +99,13 @@ impl Table<'_> {
             let key = format!("{}-band", self.key);
             band_among_rows(key, band, &block, (0.0, scroll_y), view, self.count as f64 * row)
         }));
-        let total = self.count as f64 * row;
+        let scrolled = self.count as f64 * row + f64::from(self.room_for_bar());
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Px(self.total_width()),
                     // With no rows the titles still scroll sideways.
-                    height: Dimension::Px(content_height(total).max(1.0)),
+                    height: Dimension::Px(content_height(scrolled).max(1.0)),
                 },
                 min_size: Size {
                     width: Dimension::Percent(100.0),
@@ -103,7 +122,7 @@ impl Table<'_> {
                 basis: Dimension::Px(0.0),
                 overflow_x: Overflow::Scroll,
                 overflow_y: Overflow::Scroll,
-                ..LayoutStyle::default().with_scrolled_height(scrolled_height(total, 0.0))
+                ..LayoutStyle::default().with_scrolled_height(scrolled_height(scrolled, 0.0))
             })
             .child(content);
         match wanted {

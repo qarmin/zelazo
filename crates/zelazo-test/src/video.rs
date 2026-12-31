@@ -137,10 +137,14 @@ impl HarnessCore {
     }
 
     /// The window was minimized or covered whole (`true`), or can be seen again: decoders hear that every stream is
-    /// hidden until then.
+    /// hidden until then, and the application at once (`WindowState::hidden`), as no frame is drawn that would tell it.
     pub fn set_occluded(&mut self, occluded: bool) {
+        if self.occluded == occluded {
+            return;
+        }
         self.occluded = occluded;
         self.tell_showing();
+        self.tell_window();
     }
 
     /// Live video streams: their newest frames win over the assets, and `take_video_frames` shows new ones.
