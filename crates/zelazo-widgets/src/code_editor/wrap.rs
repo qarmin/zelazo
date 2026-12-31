@@ -8,7 +8,7 @@ use zelazo_behavior::{line_width, nearest_boundary};
 use zelazo_text_core::{Position as TextPosition, Tabs, WrapGrid, Wraps, row_starts};
 
 use super::{
-    BORDER, CODE_CHAR_WIDTH, CodeEditor, LineOffsets,
+    BORDER, CodeEditor, LineOffsets,
     columns::{column_at, place},
     long::{LongText, shown_text},
 };
@@ -190,15 +190,6 @@ impl WrappedLine {
 }
 
 impl CodeEditor<'_> {
-    /// One column's advance in the editor's typography, the estimate without a text engine.
-    pub(super) fn advance(&self) -> f32 {
-        self.cx
-            .caret_offsets("0", self.typography)
-            .and_then(|offsets| offsets.get(1).copied())
-            .filter(|advance| *advance > 0.0)
-            .unwrap_or(CODE_CHAR_WIDTH)
-    }
-
     /// How wide the rows of wrapped lines can be.
     fn row_room(&self) -> f32 {
         self.width.unwrap_or(800.0) - 2.0 * BORDER - self.text_left() - super::SCROLLBAR_ROOM

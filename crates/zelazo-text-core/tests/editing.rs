@@ -290,3 +290,17 @@ fn another_text_is_a_change_a_view_can_tell() {
     assert_eq!(seen.len(), 4, "{seen:?}");
     assert!(seen.is_sorted());
 }
+
+#[test]
+fn an_undo_stops_where_the_application_ended_the_step() {
+    let mut editor = Editor::new("");
+    editor.insert("a");
+    editor.insert("b");
+    editor.end_undo_step();
+    editor.insert("c");
+    assert_eq!(editor.text(), "abc");
+    editor.undo();
+    assert_eq!(editor.text(), "ab");
+    editor.undo();
+    assert_eq!(editor.text(), "");
+}

@@ -6,12 +6,14 @@ const PAGE_ROWS: usize = 20;
 /// Characters.
 const MOST_SELECTED: usize = 1_000_000;
 
-/// Whether the code editor takes this key. Keys it declines (Shift+Tab, Ctrl chords it has no meaning for) keep their
+/// Whether the code editor takes this key. Keys it declines (Shift+Tab, Ctrl+Page Down, Ctrl chords it has no meaning for) keep their
 /// usual job, such as moving focus. Ctrl+V and Shift+Insert are declined on purpose: the framework reads the clipboard
 /// and sends the text as `EditorInput::Text`, so what was pasted is in the message log.
 pub fn handles_key(key: Key, modifiers: Modifiers) -> bool {
     match key {
-        Key::Tab => !modifiers.shift,
+        Key::Tab => !modifiers.shift && !modifiers.ctrl,
+        // Ctrl+Tab and these switch the tabs of a window.
+        Key::PageUp | Key::PageDown => !modifiers.ctrl,
         Key::Insert => modifiers == Modifiers::CTRL,
         Key::Escape | Key::F(_) | Key::ContextMenu | Key::PrintScreen => false,
         // Alt and the logo key make it a shortcut of the window (a menu's letter), not text.
@@ -369,6 +371,9 @@ mod tests {
     fn tab_is_taken_but_shift_tab_and_unknown_chords_are_declined() {
         assert!(handles_key(Key::Tab, Modifiers::NONE));
         assert!(!handles_key(Key::Tab, Modifiers::SHIFT));
+        for key in [Key::Tab, Key::PageUp, Key::PageDown] {
+            assert!(!handles_key(key, Modifiers::CTRL), "{key:?} with Ctrl switches tabs");
+        }
         assert!(!handles_key(Key::Char('q'), Modifiers::CTRL));
         for key in [Key::Escape, Key::F(10), Key::ContextMenu, Key::Insert] {
             assert!(!handles_key(key, Modifiers::NONE), "{key:?}");

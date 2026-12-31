@@ -128,6 +128,12 @@ impl Editor {
         self.released = Some((self.revision, self.selections.clone()));
     }
 
+    /// Ends the undo step: what is typed next is undone by itself, though the typing before it goes on. Call it when the
+    /// text is saved, so that an undo stops at what was saved.
+    pub fn end_undo_step(&mut self) {
+        self.history.seal();
+    }
+
     /// Whether nothing was typed or moved since [`Editor::release`].
     pub fn is_released(&self) -> bool {
         let released = self.released.as_ref();

@@ -20,15 +20,17 @@ mod columns;
 mod composing;
 mod lines;
 mod long;
+mod metrics;
 mod selected;
 mod wrap;
 
 use columns::{Columns, Frame, is_on_text, place, row_width, shown_whole, text_position};
 use long::LONG_LINE;
+use metrics::Metrics;
 use wrap::{Rows, row_step};
 
-/// Height of a line: the `line_height` of the `type.mono` token in the built-in themes; a user's larger text makes it
-/// taller.
+/// Height of a line of `type.mono` in the built-in themes; an editor's lines are as high as those of its own text style,
+/// which a user's larger text makes taller.
 pub const CODE_ROW_HEIGHT: f32 = 18.0;
 /// Advance of one column: 0.6 em of the embedded `JetBrains` Mono at the 13 px of `type.mono`. Columns are placed
 /// with the shaped text's own offsets; this is the width of a selected line break and the estimate used when the
@@ -72,6 +74,8 @@ pub struct CodeEditor<'a> {
     reveal: Option<u64>,
     gutter: bool,
     typography: &'static str,
+    metrics: Metrics,
+    caret_line: bool,
     read_only: bool,
     wrap: bool,
     tab_width: usize,
@@ -95,10 +99,6 @@ pub enum Indent {
 }
 
 pub fn code_editor<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, editor: &'a Editor) -> CodeEditor<'a> {
-    let mut scroll = cx.scroll(key);
-    if let Some(y) = cx.hold_equal_rows(key, cx.line_box(CODE_ROW_HEIGHT), true) {
-        scroll.y = y;
-    }
     CodeEditor {
         cx,
         editor,
@@ -106,12 +106,14 @@ pub fn code_editor<'a>(cx: &'a ViewCx, key: &'a str, name: impl Into<String>, ed
         name: name.into(),
         height: Height::Fill,
         width: cx.viewport(key).map(|size| size.width),
-        scroll,
+        scroll: cx.scroll(key),
         side: 0.0,
         caret: editor.buffer().position(editor.selections().primary().head),
         reveal: None,
         gutter: true,
         typography: typography::MONO,
+        metrics: Metrics::of(cx, typography::MONO),
+        caret_line: false,
         read_only: false,
         wrap: false,
         tab_width: DEFAULT_TAB_WIDTH,
@@ -148,10 +150,20 @@ impl<'a> CodeEditor<'a> {
         self
     }
 
-    /// The text style of the lines, `type.mono` unless set; any font works, columns come from the shaped text.
+    /// The text style of the lines, `type.mono` unless set; any font works, columns come from the shaped text. The lines
+    /// are as high as its `line_height`, so a text style of the application's own in its theme (`type.document`, with the
+    /// size the user chose) gives the editor its own size of text.
     #[must_use]
     pub fn typography(mut self, typography: &'static str) -> Self {
         self.typography = typography;
+        self.metrics = Metrics::of(self.cx, typography);
+        self
+    }
+
+    /// Tints the line the caret is on, across the whole editor and with its number.
+    #[must_use]
+    pub fn mark_caret_line(mut self, marked: bool) -> Self {
+        self.caret_line = marked;
         self
     }
 
@@ -234,6 +246,7 @@ impl<'a> CodeEditor<'a> {
         let mark = self.comment_mark.map(str::to_owned);
         move |key, modifiers| match key {
             _ if read_only => None,
+            Key::Tab if modifiers.ctrl => None,
             // Else no key would lead out of an editor with selected lines. Without them Escape is the dialog's around it.
             Key::Escape if several => Some(EditorInput::Key(key, modifiers)),
             Key::Tab if several && modifiers.shift => Some(EditorInput::UnindentLines(width)),
@@ -242,21 +255,6 @@ impl<'a> CodeEditor<'a> {
             Key::Char('/') if modifiers.ctrl => mark.clone().map(EditorInput::ToggleComment),
             _ => None,
         }
-    }
-
-    fn row_height(&self) -> f32 {
-        self.cx.line_box(CODE_ROW_HEIGHT)
-    }
-
-    fn gutter_width(&self) -> f32 {
-        let digits = self.editor.buffer().len_lines().max(1).ilog10() + 1;
-        let more = digits.saturating_sub(GUTTER_DIGITS) as f32 * CODE_CHAR_WIDTH.ceil();
-        self.cx.beside_text(CODE_GUTTER_WIDTH + more)
-    }
-
-    /// Where the text starts: after the line numbers when they are shown.
-    fn text_left(&self) -> f32 {
-        if self.gutter { self.gutter_width() + 8.0 } else { 8.0 }
     }
 
     fn reveal_offsets(&mut self, rows: &Rows) {
@@ -273,8 +271,8 @@ impl<'a> CodeEditor<'a> {
         if self.wrap {
             self.scroll.x = 0.0;
         } else if let Some(width) = self.width {
-            let viewport = (width - 2.0 * BORDER - self.text_left()).max(CODE_CHAR_WIDTH);
-            let margin = f64::from(MARGIN_COLUMNS * CODE_CHAR_WIDTH);
+            let viewport = (width - 2.0 * BORDER - self.text_left()).max(self.advance());
+            let margin = f64::from(MARGIN_COLUMNS * self.advance());
             let start = (caret_x - margin).max(0.0);
             self.scroll.x = ensure_visible(self.scroll.x, start, 2.0 * margin, f64::MAX, f64::from(viewport)).round();
         }
@@ -286,7 +284,7 @@ impl<'a> CodeEditor<'a> {
         let longest = lines
             .map(|line| row_width(offsets.get(&line), 0, text.line_len_chars(line)))
             .fold(0.0, f64::max);
-        let text_width = longest + f64::from(MARGIN_COLUMNS * CODE_CHAR_WIDTH);
+        let text_width = longest + f64::from(MARGIN_COLUMNS * self.advance());
         let left = f64::from(self.text_left());
         let shown = self.scroll.x + f64::from(self.width.unwrap_or(0.0) - 2.0 * BORDER) - left;
         content_height((left + text_width.max(shown)).ceil())
@@ -323,6 +321,9 @@ impl<'a> CodeEditor<'a> {
         mut popup: Option<Element<Msg>>,
         on_input: impl Fn(EditorInput) -> Msg + Send + Sync + 'static,
     ) -> Element<Msg> {
+        if let Some(y) = self.cx.hold_equal_rows(self.key, self.row_height(), true) {
+            self.scroll.y = y;
+        }
         let rows = self.rows();
         // Only for a new request: rebuilt after the user's wheel, the editor shows what the offset says.
         if self

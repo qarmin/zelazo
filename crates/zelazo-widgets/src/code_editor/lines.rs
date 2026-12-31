@@ -5,14 +5,12 @@ use std::{ops::Range, sync::Arc};
 
 use zelazo_app::Element;
 use zelazo_behavior::line_width;
-use zelazo_ir::{
-    Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, Style,
-    tokens::{color, typography},
-};
+use zelazo_ir::{Dimension, Edges, LayoutStyle, Overflow, Position, Role, Size, Style, tokens::color};
 
 use super::{
-    CARET_WIDTH, CODE_CHAR_WIDTH, COMPOSITION_LINE, CodeEditor,
+    CARET_WIDTH, COMPOSITION_LINE, CodeEditor,
     columns::{Columns, expand_tabs, place, row_width},
+    metrics::line_number,
     selected::{SelectedPart, Shown},
     wrap::Rows,
 };
@@ -22,6 +20,8 @@ use crate::{rows::RowBlock, style::token};
 const ACTIVE_SEGMENT_LINE: f32 = 2.0;
 /// Percent: the marks of found places, faint enough for the text on them in every theme.
 const MATCH_OPACITY: u8 = 24;
+/// The tint of the caret's line: `color::ON_SURFACE`, faint enough to stay behind a selection and a found place.
+const CARET_LINE: &str = "color.on_surface/6";
 
 impl CodeEditor<'_> {
     /// A line to build: its text (of a long one what is in view) and where its columns are, which is unknown only without
@@ -187,7 +187,7 @@ impl CodeEditor<'_> {
         let built = offsets.map_or(0..1, Columns::built_rows);
         let first_row = usize::try_from(rows.first_row(line)).unwrap_or(usize::MAX);
         let height = built.len() as f32 * self.row_height();
-        Element::new(format!("{}-row-{line}", self.key), Role::Group)
+        let row = Element::new(format!("{}-row-{line}", self.key), Role::Group)
             .layout(LayoutStyle {
                 position: Position::Absolute,
                 inset: Edges {
@@ -203,25 +203,44 @@ impl CodeEditor<'_> {
                 overflow_x: Overflow::Clip,
                 ..LayoutStyle::default()
             })
-            .with_children(children)
+            .with_children(children);
+        if self.marks(line) {
+            row.style(filled(CARET_LINE))
+        } else {
+            row
+        }
+    }
+
+    fn marks(&self, line: usize) -> bool {
+        self.caret_line && self.caret.line == line
     }
 
     /// The line number on an opaque strip that follows the horizontal scroll, so text slides under it; it is the last
     /// child of the row because later children are painted on top.
     fn gutter<Msg: Clone + 'static>(&self, line: usize) -> Element<Msg> {
+        let number = Element::text(format!("{}-no-{line}", self.key), line_number(line))
+            .layout(absolute(0.0, 0.0, self.gutter_width(), None))
+            .style(Style {
+                typography: Some(token(self.metrics.numbers)),
+                foreground: Some(token(color::ON_SURFACE_MUTED)),
+                ..Style::default()
+            });
+        let width = self.text_left() - 2.0;
+        let tint = self.marks(line).then(|| {
+            Element::container(format!("{}-gutter-tint", self.key))
+                .layout(absolute(0.0, 0.0, width, Some(self.row_height())))
+                .style(filled(CARET_LINE))
+        });
         Element::container(format!("{}-gutter-{line}", self.key))
             .layout(absolute(
                 (self.scroll.x - self.side) as f32,
                 0.0,
-                self.text_left() - 2.0,
+                width,
                 Some(self.row_height()),
             ))
             .style(filled(color::SURFACE))
-            .child(
-                Element::text(format!("{}-no-{line}", self.key), format!("{:>5}", line + 1))
-                    .layout(absolute(0.0, 0.0, self.gutter_width(), None))
-                    .style(mono(Some(color::ON_SURFACE_MUTED))),
-            )
+            .with_children(tint)
+            .child(number)
     }
 
     /// A faint box behind each match that has a part on this line; the selection is drawn over the one it is on.
@@ -250,7 +269,7 @@ impl CodeEditor<'_> {
         selected: &[SelectedPart],
     ) -> Vec<Element<Msg>> {
         let boxes = selected.iter().flat_map(|selected| {
-            let break_width = if selected.has_break { CODE_CHAR_WIDTH } else { 0.0 };
+            let break_width = if selected.has_break { self.advance() } else { 0.0 };
             let mut parts = self.covered(shown, (selected.chars.start, selected.chars.end));
             if let Some(part) = parts.last_mut() {
                 part.2 += f64::from(break_width);
@@ -326,12 +345,4 @@ fn faint(color: &'static str) -> Style {
     let mut style = filled(color);
     style.effects.opacity = Some(MATCH_OPACITY);
     style
-}
-
-fn mono(foreground: Option<&'static str>) -> Style {
-    Style {
-        typography: Some(token(typography::MONO)),
-        foreground: foreground.map(token),
-        ..Style::default()
-    }
 }
