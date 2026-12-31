@@ -38,6 +38,7 @@ mod file_clipboard;
 pub mod fonts;
 mod frame;
 mod frame_log;
+mod frame_pointer;
 mod gfx;
 #[cfg(feature = "glow")]
 mod glow;

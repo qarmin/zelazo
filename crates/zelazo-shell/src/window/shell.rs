@@ -189,6 +189,7 @@ impl Shell {
             spare: None,
             last_shown: None,
             own_decorations: false,
+            frame_pointer: crate::frame_pointer::FramePointer::default(),
             fullscreen: false,
             asked: None,
             warned: None,

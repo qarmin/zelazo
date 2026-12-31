@@ -139,6 +139,7 @@ struct Handler<A: App> {
     last_shown: Option<Instant>,
     /// What the view is told of the main window's frame (`ViewCx::window_frame`).
     own_decorations: bool,
+    frame_pointer: crate::frame_pointer::FramePointer,
     /// As last seen by `follow_placement`.
     fullscreen: bool,
     /// The size a window that is not resizable asked for, and the last size it was warned about.
@@ -274,6 +275,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         }
         let asked = self.session.harness().window();
         self.own_decorations = crate::decorations::own(event_loop, &self.options);
+        self.frame_pointer = crate::frame_pointer::FramePointer::new(event_loop);
         let position = if self.options.monitor.is_some() {
             self.options.position
         } else {
@@ -383,6 +385,8 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     /// The windows go while the loop can still tell the system: tasks that run on are waited for after it, and until
     /// then a window dropped later would stay on the screen, dead.
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // Its objects live on winit's connection to the display, which closes with the loop.
+        self.frame_pointer = crate::frame_pointer::FramePointer::default();
         #[cfg(feature = "accessibility")]
         {
             self.access = None;
@@ -392,6 +396,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, winit: WindowId, event: WindowEvent) {
+        self.follow_frame_pointer();
         match self.window_of(winit) {
             Some(zelazo_ir::WindowId::MAIN) | None => {
                 self.this_window_event(event_loop, event);
@@ -403,6 +408,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
 
     /// The only reason to wake without an event is the caret's next blink.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.follow_frame_pointer();
         // A quit changes nothing on screen, so no frame would come to see it after the event that asked.
         if self.session.harness_mut().take_quit() {
             self.close(event_loop);
@@ -416,6 +422,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
+        self.follow_frame_pointer();
         let window = match &event {
             ShellEvent::Frame(id, _) => Some(*id),
             #[cfg(all(target_family = "wasm", feature = "wgpu"))]

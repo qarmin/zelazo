@@ -90,11 +90,40 @@ impl<A: App> Handler<A> {
     /// An event of a window besides the main one; closing it is the application's call.
     pub(super) fn other_window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if matches!(event, WindowEvent::CloseRequested) {
-            self.in_window(id, |handler| handler.session.harness_mut().close_window(id));
+            self.in_window(id, |handler| {
+                if !handler.is_stray_close() {
+                    handler.session.harness_mut().close_window(id);
+                }
+            });
         } else {
             self.in_window(id, |handler| handler.this_window_event(event_loop, event));
         }
         self.sync_windows(event_loop);
+    }
+
+    /// Ends the press in a window whose release its title bar took (`frame_pointer`).
+    pub(super) fn follow_frame_pointer(&mut self) {
+        self.frame_pointer.follow();
+        if !self.frame_pointer.release_is_lost() {
+            return;
+        }
+        let ids: Vec<WindowId> = self
+            .places
+            .iter()
+            .map(|place| place.id)
+            .chain([self.place_id])
+            .collect();
+        for id in ids {
+            self.in_window(id, |handler| {
+                let lost = handler
+                    .gfx
+                    .as_ref()
+                    .is_some_and(|gfx| handler.frame_pointer.take_lost_release(&gfx.window));
+                if lost {
+                    handler.session.released_elsewhere();
+                }
+            });
+        }
     }
 
     /// Asks for a frame in every window besides the main one that needs one.

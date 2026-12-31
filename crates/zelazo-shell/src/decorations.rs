@@ -22,7 +22,7 @@ pub(crate) fn own(event_loop: &ActiveEventLoop, options: &WindowOptions) -> bool
 }
 
 #[cfg(all(target_os = "linux", feature = "wayland"))]
-fn system_decorates(event_loop: &ActiveEventLoop) -> bool {
+pub(crate) fn system_decorates(event_loop: &ActiveEventLoop) -> bool {
     use winit::platform::wayland::ActiveEventLoopExtWayland;
     if !event_loop.is_wayland() {
         return true;

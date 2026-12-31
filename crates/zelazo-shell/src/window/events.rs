@@ -23,7 +23,9 @@ impl<A: App> Handler<A> {
             && matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. });
         match event {
             WindowEvent::CloseRequested => {
-                self.close_as_asked(event_loop);
+                if !self.is_stray_close() {
+                    self.close_as_asked(event_loop);
+                }
             }
             WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
                 self.warn_if_resized(size.width, size.height);

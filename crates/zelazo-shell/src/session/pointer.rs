@@ -94,6 +94,11 @@ impl<A: App> Session<A> {
         self.settle(result);
     }
 
+    /// The main button was let go over something else than the window, its title bar for one.
+    pub fn released_elsewhere(&mut self) {
+        self.lose_release(PointerButton::Primary, false);
+    }
+
     /// A button let go where the window does not know the pointer: the press is over, and nothing was clicked.
     fn lose_release(&mut self, button: PointerButton, down: bool) {
         if !down && self.held == Some(button) {
