@@ -13,6 +13,7 @@ mod border_gap;
 mod border_sides;
 mod borrowed_focus;
 mod button_align;
+mod capture_motion;
 mod caret_color;
 mod carried;
 mod carried_changes;

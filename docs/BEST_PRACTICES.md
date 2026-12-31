@@ -40,7 +40,7 @@ What `settings` does not show has a second reference: `examples/dashboard` (a mo
 
 - Every node has a stable key, a role and a name; what an agent can find, a test can find. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and the stable-names test `every_screen_state_renders_cleanly_in_every_built_in_theme_under_stable_names` in [`tests/settings.rs`](../examples/settings/tests/settings.rs).
 - A screen is data: every state worth looking at has an id in a registry (`--screen <id>`) and runs on placeholder data. See [`screens.rs`](../examples/settings/src/screens.rs) and [section 9](#9-application-structure-many-crates-logic-separate-from-the-gui), "The screen registry".
-- The application starts with `--control`, `--screen`, `--png` and `--stdio` through `cli::Common`, and `just shot` works. See [`cli.rs`](../examples/settings/src/cli.rs), [`tests/serve.rs`](../examples/settings/tests/serve.rs) and [`PROTOCOL.md`](PROTOCOL.md).
+- The application starts with `--control`, `--png` and `--stdio` through `cli::Common` and with `--list`, `--screen` and `--capture-all` through `cli::Screens` (it needs only the registry), and `just shot` works. See [`cli.rs`](../examples/settings/src/cli.rs), [`tests/serve.rs`](../examples/settings/tests/serve.rs) and [`PROTOCOL.md`](PROTOCOL.md).
 - Problems are `Diagnostic`s, not panics; tests treat a warning as an error, `allow(Code::...)` only with a reason. See [`DEBUGGING.md`](DEBUGGING.md), section 1.
 - The application can be debugged without a human: an agent can start it, read the tree and the frame numbers, click, and take a screenshot. See [`DEBUGGING.md`](DEBUGGING.md), [section 2](#2-dependencies-and-features) and the agent path in it.
 
@@ -547,6 +547,6 @@ Text is drawn whole wherever its shaped glyphs reach past its box (stacked marks
 1. `cargo new`, depend on `zelazo` with the features you need (section 2), copy `[lints]`, profiles and `rustfmt` from the `project-setup` skill.
 2. Write the `justfile` of section 5 and the `CLAUDE.md` of section 8.
 3. Write the model and the service traits first, with the mock and its delay profile; then the first screen over the fake backend, with a registry id.
-4. Add `--screen`, `--png`, `--stdio` through `cli::Common`; make `just shot` work.
+4. Add `--png`, `--stdio` and the rest through `cli::Common`, and `--list`, `--screen` and `--capture-all` through `cli::Screens`; make `just shot` work.
 5. Add the tests of section 7, point `just screens` at the registry (`tools/visual/screens.json` shows the format) and run it once to have a baseline in data_storer.
 6. Only now add screens. Each one: id, test, explorer, comparison.

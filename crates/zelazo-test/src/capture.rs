@@ -79,6 +79,8 @@ impl<A: App> Capture for ScreenCase<A> {
 
     fn shoot(&self, theme: &Theme, window: (u32, u32), scale: f32) -> Result<Captured, HarnessError> {
         let mut harness = (self.build)(theme.clone(), window);
+        // A picture is one moment, and a menu that is still fading in would be missing from it.
+        harness.set_reduced_motion(true);
         if scale.to_bits() != harness.scale_factor().to_bits() {
             // The same layout in units, at `scale` times the pixels.
             let pixels = |units: u32| (units as f32 * scale).round() as u32;

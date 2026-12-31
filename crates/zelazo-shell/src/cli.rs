@@ -481,6 +481,11 @@ mod picture_cli;
 
 pub use picture_cli::{LintRequest, Picture, TAPE_MS, TapeRequest, lint, motion_extras, picture};
 
+#[path = "cli_screens.rs"]
+mod screens_cli;
+
+pub use screens_cli::{ScreenDefaults, Screens, ScreensFlag};
+
 #[path = "cli_film.rs"]
 mod film_cli;
 
