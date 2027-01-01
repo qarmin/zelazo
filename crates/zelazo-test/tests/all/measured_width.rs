@@ -2,7 +2,7 @@
 //! whole pixels narrower than the line, yet the line stays whole (the box clips the fraction it reaches past).
 
 use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::{Dimension, Edges, LayoutStyle, Overflow, Position, Size, Token};
+use zelazo_ir::{Dimension, Edges, LayoutStyle, Overflow, Position, Size, Style, TextOverflow, Token};
 use zelazo_raster_cpu::Frame;
 use zelazo_test::Harness;
 use zelazo_text::TextEngine;
@@ -83,4 +83,70 @@ fn a_line_that_fits_the_measured_width_stays_whole_in_the_rounded_box() {
         "{text:?}: the last word was painted on a second line"
     );
     h.assert_clean();
+}
+
+/// Short texts in boxes of their own width, or in one as wide as the window.
+struct Shrunk {
+    wide: bool,
+    overflow: TextOverflow,
+}
+
+const LABELS: [&str; 8] = [
+    "Hello world",
+    "Open file",
+    "Save as",
+    "Wide label",
+    "Two words",
+    "Sun moon",
+    "ill ill",
+    "WAVE Tokyo",
+];
+
+impl App for Shrunk {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let label = |(index, text): (usize, &str)| {
+            let style = Style::default().text_overflow(self.overflow);
+            Element::text(format!("label-{index}"), text)
+                .style(style)
+                .layout(LayoutStyle {
+                    position: Position::Absolute,
+                    inset: Edges {
+                        top: Some(25.0 * index as f32),
+                        left: Some(7.3 + 3.1 * index as f32),
+                        right: None,
+                        bottom: None,
+                    },
+                    size: Size {
+                        width: if self.wide {
+                            Dimension::Px(150.0)
+                        } else {
+                            Dimension::Auto
+                        },
+                        height: Dimension::Auto,
+                    },
+                    ..LayoutStyle::default()
+                })
+        };
+        Element::container("root").with_children(LABELS.into_iter().enumerate().map(label))
+    }
+}
+
+#[test]
+fn a_text_in_a_box_of_its_own_width_is_whole_at_any_scale() {
+    for scale in [1.0, 1.1, 1.25, 1.333, 1.5, 1.75, 2.25] {
+        for overflow in [TextOverflow::Clip, TextOverflow::Ellipsis] {
+            let shown = |wide: bool| Harness::new(Shrunk { wide, overflow }).size(300, 480).scale(scale);
+            let (mut own, mut wide) = (shown(false), shown(true));
+            let wide = wide.frame().unwrap();
+            let result = zelazo_raster_cpu::compare(wide, own.frame().unwrap(), 2).unwrap();
+            assert_eq!(result.differing, 0, "scale {scale}, {overflow:?}");
+            own.assert_clean();
+        }
+    }
 }

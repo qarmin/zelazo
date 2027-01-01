@@ -1,6 +1,6 @@
 //! `rich_text`: runs of several looks in one text, and its links.
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::{Dimension, LayoutStyle, Size};
+use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Size};
 use zelazo_layout::Rect;
 use zelazo_test::{DesignLint, DesignRules, Harness};
 use zelazo_widgets::{Span, rich_text};
@@ -30,7 +30,11 @@ impl App for Page {
     }
 
     fn view(&self, cx: &ViewCx) -> Element<Followed> {
-        Element::container("root").child(
+        let root = LayoutStyle {
+            direction: FlexDirection::Column,
+            ..LayoutStyle::default()
+        };
+        Element::container("root").layout(root).child(
             Element::container("column")
                 .layout(LayoutStyle {
                     size: Size {
@@ -160,4 +164,65 @@ fn a_part_too_close_in_color_to_what_is_under_it_is_told_with_its_words() {
         "{}",
         lints[0]
     );
+}
+
+fn same_pixels(ui: &mut Harness<Page>, other: &mut Harness<Page>, tolerance: u8) -> bool {
+    let (one, two) = (ui.frame().expect("a frame").clone(), other.frame().expect("a frame"));
+    zelazo_raster_cpu::compare(&one, two, tolerance)
+        .expect("one size")
+        .differing
+        == 0
+}
+
+#[test]
+fn a_line_cut_into_parts_of_other_colors_keeps_every_letter_where_it_was() {
+    // Kerned pairs and a ligature, each cut in two.
+    for text in ["AVATAR To Te. office 11.17", "Wy. fi LT fjord, ffi"] {
+        let whole = |text: &str| vec![Span::plain(text).color("#fefefe")];
+        let letters: Vec<String> = text.chars().map(String::from).collect();
+        let colors = ["#fefefe", "#fdfefe"];
+        let parts = letters.iter().zip(colors.into_iter().cycle());
+        let parts = parts.map(|(letter, color)| Span::plain(letter.as_str()).color(color));
+        let (mut one, mut many) = (page(300.0, whole(text)), page(300.0, parts.collect()));
+        assert!(same_pixels(&mut one, &mut many, 2), "{text}");
+    }
+}
+
+#[test]
+fn a_word_of_code_does_not_make_its_line_higher() {
+    let text = |code: bool| {
+        let word = if code {
+            Span::code("cargo")
+        } else {
+            Span::plain("cargo")
+        };
+        vec![
+            Span::plain("Run "),
+            word,
+            Span::plain(" in the folder of the project, then look"),
+        ]
+    };
+    let height = |code: bool| link(&mut page(160.0, text(code)), "said-text").height;
+    assert_eq!(height(true), height(false));
+}
+
+#[test]
+fn an_underline_ends_with_the_last_letter_of_a_wrapped_line() {
+    let words = |underlined: bool| {
+        let span = Span::plain("mmmm mmmmmm").color("#ffffff");
+        vec![if underlined { span.underlined() } else { span }]
+    };
+    let (mut plain, mut lined) = (page(90.0, words(false)), page(90.0, words(true)));
+    let text = link(&mut plain, "said-text");
+    assert_eq!(text.height, 40.0, "two lines");
+    let right_end = |ui: &mut Harness<Page>, top: u32| {
+        let frame = ui.frame().expect("a frame");
+        let bright = |x: u32, y: u32| frame.pixel(x, y).is_some_and(|[r, ..]| r > 100);
+        (0..120).rev().find(|x| (top..top + 20).any(|y| bright(*x, y)))
+    };
+    for top in [0, 20] {
+        let (letters, line) = (right_end(&mut plain, top), right_end(&mut lined, top));
+        let (letters, line) = (letters.expect("letters"), line.expect("a line"));
+        assert!(line.abs_diff(letters) <= 2, "{line} under letters up to {letters}");
+    }
 }
