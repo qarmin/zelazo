@@ -5,12 +5,15 @@
 use std::ops::Range;
 
 use zelazo_behavior::{char_to_byte, line_width, nearest_boundary, word_range};
-use zelazo_ir::{NodeKey, Value, WritingDirection};
+use zelazo_ir::{NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
 
 use crate::{
     HarnessError, area::direction_of, cause::Reason, harness::HarnessCore, pointer::first_text, primary::is_secret,
 };
+
+/// How far a press on a link goes before it selects the text and is no click any more.
+const LINK_SLOP: f32 = 4.0;
 
 /// The unit a drag after a double or triple click selects by, and the one clicked (byte range of the value).
 #[derive(Clone, Debug)]
@@ -156,6 +159,37 @@ impl HarnessCore {
 
     /// The pointer moved with the button down from a press in a text field: the selection reaches to the point, by
     /// whole words or lines after a double or triple click.
+    /// A drag that began on a link in a text that can be selected, once it is no click of an unsteady hand: the text takes
+    /// the press over from where it began. Returns the text.
+    pub(crate) fn text_around_link(&mut self, link: &NodeKey, point: Point) -> Result<Option<NodeKey>, HarnessError> {
+        // The pointer button only: a finger selects by a hold.
+        if self.drag_scroll || self.is_carried(link) {
+            return Ok(None);
+        }
+        let root = self.runtime.node();
+        let role = |key: &NodeKey| root.find(key).map(|node| node.role);
+        if role(link) != Some(Role::Link) {
+            return Ok(None);
+        }
+        let text = self
+            .press_chain
+            .iter()
+            .find(|key| role(key) == Some(Role::SelectableText));
+        let start = self.press_start.as_ref().map(|start| start.at);
+        let (Some(text), Some(start)) = (text.cloned(), start) else {
+            return Ok(None);
+        };
+        if (point.x - start.x).hypot(point.y - start.y) < LINK_SLOP {
+            return Ok(None);
+        }
+        self.tracker.hand_over(text.clone());
+        self.runtime.hand_over_press(&text);
+        self.place_text_caret(&text, start, self.press_modifiers.shift, 1)?;
+        self.runtime.focus_by_pointer(&text)?;
+        self.sync_pointer();
+        Ok(Some(text))
+    }
+
     pub(crate) fn drag_text_caret(&mut self, key: &NodeKey, point: Point) -> Result<bool, HarnessError> {
         let point = self.on_shown_line(key, point)?;
         let Some(drag) = self.text_drag.clone().filter(|drag| drag.key == *key) else {

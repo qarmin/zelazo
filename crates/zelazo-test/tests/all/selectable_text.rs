@@ -191,3 +191,13 @@ fn a_text_that_changes_while_a_part_of_it_is_selected_keeps_a_selection_it_has()
         ui.assert_clean();
     }
 }
+
+#[test]
+fn a_drag_that_starts_on_a_link_selects_and_does_not_follow_it() {
+    let mut ui = page();
+    let link = ui.rect("said-link-0").unwrap();
+    let y = link.y + link.height / 2.0;
+    drag(&mut ui, (link.x + 1.0, y), (link.right() - 1.0, y));
+    assert_eq!(ui.app().0, []);
+    assert_eq!(copied(&mut ui).as_deref(), Some(LINK));
+}

@@ -186,6 +186,7 @@ impl HarnessCore {
         let Some(pressed) = self.tracker.pressed().cloned() else {
             return Ok(None);
         };
+        let pressed = self.text_around_link(&pressed, Point { x, y })?.unwrap_or(pressed);
         if !self.is_carried(&pressed) {
             // A row that its list scrolled away while it is carried.
             if self.carrying() {
