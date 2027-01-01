@@ -1,6 +1,6 @@
 //! A keyboard shortcut drawn as keys, for a tooltip, a list of shortcuts or an empty page that says what to press.
 
-use zelazo_app::{Element, Key, KeyChord, Modifiers, Space, ViewCx};
+use zelazo_app::{Element, Key, KeyChord, Os, Space, ViewCx};
 use zelazo_ir::{
     Align, Dimension, Edges, Justify, LayoutStyle, NodeKey, Role, Size,
     tokens::{color, radius, typography},
@@ -17,7 +17,7 @@ pub fn key_caps<Msg>(cx: &ViewCx, key: &str, chord: KeyChord) -> Element<Msg> {
         .enumerate()
         .map(|(index, word)| cap(cx, &NodeKey::formatted(format_args!("{key}-{index}")), word));
     Element::new(key, Role::Label)
-        .named(chord.to_string())
+        .named(chord.label())
         .layout(LayoutStyle {
             gap: cx.space(Space::Xs),
             align_items: Align::Center,
@@ -48,22 +48,16 @@ fn cap<Msg>(cx: &ViewCx, key: &NodeKey, word: String) -> Element<Msg> {
 }
 
 fn words(chord: KeyChord) -> Vec<String> {
-    let alone = KeyChord::new(chord.key, Modifiers::NONE).to_string();
-    let whole = chord.to_string();
-    // The key may be `+` itself, so only what stands before it is split.
-    let before = whole.strip_suffix(&alone).unwrap_or_default();
-    let mut words: Vec<String> = before
-        .split('+')
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect();
-    words.push(match chord.key {
-        Key::PageUp => "Page Up".to_owned(),
-        Key::PageDown => "Page Down".to_owned(),
-        Key::PrintScreen => "Print Screen".to_owned(),
-        Key::ContextMenu => "Menu".to_owned(),
-        _ => alone,
-    });
+    let mut words = chord.words(Os::current());
+    let spaced = match chord.key {
+        Key::PageUp => "Page Up",
+        Key::PageDown => "Page Down",
+        Key::PrintScreen => "Print Screen",
+        Key::ContextMenu => "Menu",
+        _ => return words,
+    };
+    words.pop();
+    words.push(spaced.to_owned());
     words
 }
 

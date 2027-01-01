@@ -106,7 +106,9 @@ fn listen(
                 return;
             }
             // The browser's own paste gives the text; the key goes to the application after it (see `paste` below).
-            if (event.ctrl_key() || event.meta_key()) && event.key().eq_ignore_ascii_case("v") {
+            let other_script = !event.key().is_ascii() && event.code() == "KeyV";
+            let pastes = other_script || event.key().eq_ignore_ascii_case("v");
+            if (event.ctrl_key() || event.meta_key()) && pastes {
                 if event.type_() == "keydown" {
                     paste_keys.set(Some(Modifiers::of(&event)));
                 }

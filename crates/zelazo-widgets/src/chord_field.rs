@@ -137,7 +137,7 @@ pub fn chord_field_labeled<Msg: Clone + Send + Sync + 'static>(
     let field = Element::new(key, Role::Button)
         .named(name.into())
         .state(State {
-            value: Some(Value::Text(state.chord.map_or_default(|chord| chord.to_string()))),
+            value: Some(Value::Text(state.chord.map_or_default(KeyChord::label))),
             ..State::default()
         })
         .layout(LayoutStyle {

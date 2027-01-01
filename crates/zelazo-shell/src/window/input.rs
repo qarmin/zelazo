@@ -1,13 +1,13 @@
 //! Events of the window as input of the session.
 
 use winit::{
-    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent},
     keyboard::{Key as WinitKey, NamedKey},
 };
-use zelazo_app::{App, Modifiers, PointerButton};
+use zelazo_app::{App, Key, PointerButton};
 
 use super::Handler;
-use crate::keys;
+use crate::keyboard::Stroke;
 
 impl<A: App> Handler<A> {
     pub(super) fn input(&mut self, event: WindowEvent) {
@@ -41,7 +41,14 @@ impl<A: App> Handler<A> {
                 state,
                 button: MouseButton::Left,
                 ..
-            } => self.session.button(state == ElementState::Pressed, now),
+            } => {
+                let pressed = state == ElementState::Pressed;
+                if self.keyboard.left_is_secondary(pressed, self.session.modifiers()) {
+                    self.session.other_button(PointerButton::Secondary, pressed);
+                } else {
+                    self.session.button(pressed, now);
+                }
+            }
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Right,
@@ -86,13 +93,7 @@ impl<A: App> Handler<A> {
                 self.session.touch(touch.id, touch.phase.into(), at, now);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
-                let state = modifiers.state();
-                self.session.set_modifiers(Modifiers {
-                    shift: state.shift_key(),
-                    ctrl: state.control_key(),
-                    alt: state.alt_key(),
-                    meta: state.super_key(),
-                });
+                self.session.set_modifiers(self.keyboard.modifiers(modifiers.state()));
             }
             WindowEvent::Ime(Ime::Preedit(text, cursor)) => {
                 self.session.ime_preedit(&text, cursor);
@@ -108,32 +109,39 @@ impl<A: App> Handler<A> {
                 let shown = self.session.debug_overlay();
                 self.stale |= self.session.set_debug_overlay(!shown);
             }
-            WindowEvent::KeyboardInput { event, .. }
-                if event.state == ElementState::Pressed
-                    && self.session.modifiers().ctrl
-                    && !self.options.no_zoom_keys
-                    && zoom_of(&event.logical_key).is_some() =>
-            {
-                self.stale |= match zoom_of(&event.logical_key) {
-                    Some(Zoom::In) => self.session.zoom_step(true),
-                    Some(Zoom::Out) => self.session.zoom_step(false),
-                    Some(Zoom::Reset) => self.session.set_zoom(1.0),
-                    None => false,
-                };
-            }
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                let chord = keys::is_chord(self.session.modifiers());
-                for key in keys::translate(&event.logical_key, event.text.as_deref(), chord) {
-                    self.session.key(key);
-                }
-            }
-            WindowEvent::KeyboardInput { event, .. } => {
-                let chord = keys::is_chord(self.session.modifiers());
-                for key in keys::translate(&event.logical_key, None, chord) {
-                    self.session.key_up(key);
-                }
-            }
+            WindowEvent::KeyboardInput { event, .. } => self.key_stroke(&event),
             _ => {}
+        }
+    }
+
+    fn key_stroke(&mut self, event: &KeyEvent) {
+        let pressed = event.state == ElementState::Pressed;
+        #[cfg(target_os = "macos")]
+        let bare =
+            Some(winit::platform::modifier_supplement::KeyEventExtModifierSupplement::key_without_modifiers(event));
+        #[cfg(not(target_os = "macos"))]
+        let bare = None;
+        let stroke = Stroke {
+            logical: &event.logical_key,
+            physical: event.physical_key,
+            text: event.text.as_deref().filter(|_| pressed),
+            bare: bare.as_ref(),
+        };
+        let typing = self.session.harness().wants_ime();
+        let (keys, modifiers) = self.keyboard.read(stroke, self.session.modifiers(), typing);
+        for key in keys {
+            let zoom = zoom_of(key).filter(|_| modifiers.ctrl && !modifiers.alt && !self.options.no_zoom_keys);
+            match (pressed, zoom) {
+                (true, Some(zoom)) => {
+                    self.stale |= match zoom {
+                        Zoom::In => self.session.zoom_step(true),
+                        Zoom::Out => self.session.zoom_step(false),
+                        Zoom::Reset => self.session.set_zoom(1.0),
+                    }
+                }
+                (true, None) => self.session.key_with(key, modifiers),
+                (false, _) => self.session.key_up(key),
+            }
         }
     }
 }
@@ -145,14 +153,11 @@ enum Zoom {
 }
 
 /// What a key does to the zoom with Ctrl held: + (or = beside it, unshifted) larger, - smaller, 0 back to 1.
-fn zoom_of(key: &WinitKey) -> Option<Zoom> {
+fn zoom_of(key: Key) -> Option<Zoom> {
     match key {
-        WinitKey::Character(text) => match text.as_str() {
-            "+" | "=" => Some(Zoom::In),
-            "-" => Some(Zoom::Out),
-            "0" => Some(Zoom::Reset),
-            _ => None,
-        },
+        Key::Char('+' | '=') => Some(Zoom::In),
+        Key::Char('-') => Some(Zoom::Out),
+        Key::Char('0') => Some(Zoom::Reset),
         _ => None,
     }
 }

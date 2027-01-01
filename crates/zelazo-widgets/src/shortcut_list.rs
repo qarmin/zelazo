@@ -71,7 +71,7 @@ fn section<Msg>(cx: &ViewCx, (list, index): (&str, usize), group: &str, rows: Ve
         layout.min_size.height = Dimension::Px(cx.line_box(ROW_HEIGHT));
         Some(
             Element::new(key.clone(), Role::ListItem)
-                .named(format!("{}, {chord}", command.label))
+                .named(format!("{}, {}", command.label, chord.label()))
                 .layout(layout)
                 .child(label)
                 .child(keys),

@@ -44,6 +44,7 @@ mod gfx;
 #[cfg(feature = "glow")]
 mod glow;
 mod identity;
+mod keyboard;
 mod keys;
 mod options;
 mod overlay;

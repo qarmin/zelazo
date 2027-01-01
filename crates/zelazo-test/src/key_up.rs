@@ -7,7 +7,16 @@ use crate::{HarnessError, cause::Reason, harness::HarnessCore};
 
 /// The keys held down and the node each press went to (`None`: nothing had focus and nothing took it).
 #[derive(Debug, Default)]
-pub(crate) struct KeyPresses(Vec<(Key, Option<NodeKey>)>);
+pub(crate) struct KeyPresses(Vec<Press>);
+
+#[derive(Debug)]
+struct Press {
+    /// The key that went down and comes back up.
+    key: Key,
+    /// What it was read as (`apple_keys.rs`), and what its node hears.
+    read: Key,
+    target: Option<NodeKey>,
+}
 
 /// A letter may be let go after Shift was, so it comes back in the other case.
 fn same_key(pressed: Key, released: Key) -> bool {
@@ -19,13 +28,23 @@ fn same_key(pressed: Key, released: Key) -> bool {
 
 impl KeyPresses {
     pub(crate) fn press(&mut self, key: Key, target: Option<NodeKey>) {
-        self.0.retain(|&(held, _)| !same_key(held, key));
-        self.0.push((key, target));
+        self.0.retain(|held| !same_key(held.read, key));
+        self.0.push(Press { key, read: key, target });
     }
 
-    fn release(&mut self, key: Key) -> Option<NodeKey> {
-        let at = self.0.iter().position(|&(held, _)| same_key(held, key))?;
-        self.0.remove(at).1
+    /// The press of `read` was the one of `key`.
+    pub(crate) fn pressed_as(&mut self, read: Key, key: Key) {
+        if let Some(held) = self.0.last_mut().filter(|held| held.read == read) {
+            held.key = key;
+        }
+    }
+
+    fn release(&mut self, key: Key) -> Option<(Key, NodeKey)> {
+        let at = self.0.iter().position(|held| same_key(held.key, key))?;
+        let press = self.0.remove(at);
+        // A letter is told as it comes back, in the case it has now.
+        let read = if press.read == press.key { key } else { press.read };
+        Some((read, press.target?))
     }
 }
 
@@ -42,7 +61,7 @@ impl HarnessCore {
     /// `None` when that node does not listen, wants no message for this key or is gone, or the key was not down.
     pub fn release_key(&mut self, key: Key, modifiers: Modifiers) -> Result<Option<AnyMsg>, HarnessError> {
         self.held_modifiers = modifiers;
-        let Some(target) = self.key_presses.release(key) else {
+        let Some((key, target)) = self.key_presses.release(key) else {
             return Ok(None);
         };
         let data = EventData::KeyUp { key, modifiers };

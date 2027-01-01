@@ -199,20 +199,30 @@ impl Editor {
     }
 
     pub fn delete_word_back(&mut self) {
-        self.delete_words(|buffer, caret| motion::word_left(buffer, caret)..caret);
+        self.delete_around(|buffer, caret| motion::word_left(buffer, caret)..caret);
     }
 
     pub fn delete_word_forward(&mut self) {
-        self.delete_words(|buffer, caret| caret..motion::word_right(buffer, caret));
+        self.delete_around(|buffer, caret| caret..motion::word_right(buffer, caret));
     }
 
-    fn delete_words(&mut self, word_at: impl Fn(&Buffer, usize) -> Range<usize>) {
+    /// Deletes what is selected, or from each caret to the start of its line.
+    pub fn delete_to_line_start(&mut self) {
+        self.delete_around(|buffer, caret| buffer.line_start(buffer.position(caret).line)..caret);
+    }
+
+    /// Deletes what is selected, or from each caret to the end of its line.
+    pub fn delete_to_line_end(&mut self) {
+        self.delete_around(|buffer, caret| caret..buffer.line_end(buffer.position(caret).line));
+    }
+
+    fn delete_around(&mut self, range_at: impl Fn(&Buffer, usize) -> Range<usize>) {
         let ranges = self
             .selections
             .iter()
             .map(|s| {
                 if s.is_caret() {
-                    word_at(&self.buffer, s.head)
+                    range_at(&self.buffer, s.head)
                 } else {
                     s.range()
                 }

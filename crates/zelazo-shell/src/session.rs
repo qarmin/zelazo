@@ -286,11 +286,15 @@ impl<A: App> Session<A> {
     }
 
     pub fn key(&mut self, key: Key) {
+        self.key_with(key, self.modifiers);
+    }
+
+    /// A key with other modifiers than the ones held: those that only chose the character it types are left out.
+    pub fn key_with(&mut self, key: Key, modifiers: Modifiers) {
         if key == Key::Escape && self.picking() {
             self.set_picking(false);
             return;
         }
-        let modifiers = self.modifiers;
         let result = self.harness_mut().press_key(key, modifiers);
         self.settle(result);
     }

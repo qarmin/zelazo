@@ -47,10 +47,11 @@ impl Key {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Modifiers {
     pub shift: bool,
+    /// Ctrl, and Command on a Mac: the one shortcuts are made with.
     pub ctrl: bool,
     /// Alt (Option on a Mac).
     pub alt: bool,
-    /// The logo key: Super on Linux, Windows on Windows, Command on a Mac.
+    /// The logo key: Super on Linux, Windows on Windows; on a Mac it is Control, as Command is `ctrl`.
     pub meta: bool,
 }
 
@@ -82,7 +83,7 @@ impl Modifiers {
         ..Self::NONE
     };
 
-    /// Alt or the logo key is held, so a character key is a shortcut and types nothing.
+    /// `alt` or `meta` is held, so a character key is a shortcut and types nothing.
     pub fn is_command(self) -> bool {
         self.alt || self.meta
     }

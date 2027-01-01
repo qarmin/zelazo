@@ -206,12 +206,14 @@ pub fn apply_key(editor: &mut Editor, key: Key, modifiers: Modifiers) -> EditorO
         Key::End => editor.move_caret(Motion::LineEnd, extend),
         Key::PageUp => editor.move_caret(Motion::PageUp(PAGE_ROWS), extend),
         Key::PageDown => editor.move_caret(Motion::PageDown(PAGE_ROWS), extend),
+        Key::Backspace if ctrl && extend => editor.delete_to_line_start(),
         Key::Backspace if ctrl => editor.delete_word_back(),
         Key::Backspace => editor.backspace(),
         Key::Delete if modifiers == Modifiers::SHIFT => {
             copied = selected_text(editor);
             editor.delete_selected();
         }
+        Key::Delete if ctrl && extend => editor.delete_to_line_end(),
         Key::Delete if ctrl => editor.delete_word_forward(),
         Key::Delete => editor.delete_forward(),
         Key::Enter => editor.insert_line_break(),

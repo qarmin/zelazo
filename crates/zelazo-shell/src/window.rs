@@ -98,6 +98,7 @@ impl From<accesskit_winit::Event> for ShellEvent {
 
 struct Handler<A: App> {
     session: Session<A>,
+    keyboard: crate::keyboard::Keyboard,
     options: WindowOptions,
     gfx: Option<Gfx>,
     /// Android took the window's surface, `gfx` keeps the painter for the next `resumed`.

@@ -154,9 +154,11 @@ impl HarnessCore {
         Ok(changed)
     }
 
-    pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
-        self.ensure_shown()?;
-        self.held_modifiers = modifiers;
+    pub(crate) fn press_read_key(
+        &mut self,
+        key: Key,
+        modifiers: Modifiers,
+    ) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         self.close_hints(Reason::Keyboard);
         if let Some(taken_back) = self.key_takes_drag_back(key) {
             return Ok(taken_back);
@@ -235,6 +237,9 @@ impl HarnessCore {
             | Key::Insert
             | Key::PrintScreen
             | Key::F(_) => Ok(KeyOutcome::Ignored),
+            Key::Backspace | Key::Delete if modifiers.ctrl && modifiers.shift => {
+                self.delete_to_edge(key == Key::Delete)
+            }
             Key::Left | Key::Right | Key::Home | Key::End | Key::Backspace | Key::Delete => {
                 self.edit_key(key, modifiers)
             }

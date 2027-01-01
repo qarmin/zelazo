@@ -1,11 +1,11 @@
 //! Text areas: the caret moves by the lines the text is wrapped into, as the area paints them.
 use zelazo_app::{AnyMsg, Key, Modifiers};
-use zelazo_behavior::{byte_to_char, char_to_byte};
+use zelazo_behavior::{TextField, byte_to_char, char_to_byte};
 use zelazo_ir::{Node, NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
 use zelazo_theme::Typography;
 
-use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer, undo::EditKind};
 
 /// Where a key takes the caret of a text area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,6 +242,46 @@ impl HarnessCore {
         self.runtime.ui_mut().set_caret(&focus, caret, anchor);
         self.dirty.add(Reason::Keyboard);
         Ok(KeyOutcome::CaretMoved)
+    }
+
+    /// Deletes the selection of the focused text field, or from the caret to the start or the `end` of its line: the
+    /// one a text area shows, all of a field of one line.
+    pub(crate) fn delete_to_edge(&mut self, end: bool) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        let Some((focus, true)) = self.focused() else {
+            return Ok(KeyOutcome::Ignored);
+        };
+        let editable = self
+            .runtime
+            .node()
+            .find(&focus)
+            .is_some_and(|node| node.role != Role::SelectableText && !node.state.read_only);
+        if !editable {
+            return Ok(KeyOutcome::Ignored);
+        }
+        let cursor = self.runtime.ui().text.get(&focus).copied();
+        if cursor.is_none_or(|cursor| cursor.caret == cursor.anchor) {
+            let step = if end { AreaStep::LineEnd } else { AreaStep::LineStart };
+            if self.focused_role() == Some(Role::TextArea) {
+                self.move_in_area(step, true)?;
+            } else {
+                self.edit_text(&focus, EditKind::Other, |field| {
+                    if end {
+                        field.move_end(true);
+                    } else {
+                        field.move_home(true);
+                    }
+                    false
+                })?;
+            }
+        }
+        let changed = self.edit_text(&focus, EditKind::Other, |field| {
+            field.has_selection() && TextField::delete(field)
+        })?;
+        Ok(if changed {
+            KeyOutcome::Edited
+        } else {
+            KeyOutcome::CaretMoved
+        })
     }
 
     /// The whole lines the box of a text area has room for, less one that stays in sight.

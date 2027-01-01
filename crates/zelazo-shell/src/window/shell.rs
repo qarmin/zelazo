@@ -180,8 +180,11 @@ impl Shell {
         let stand_still = slow_watch
             .is_on()
             .then(|| crate::stand_still::StandStill::watch(monitor, super::watch::say));
+        let keyboard = crate::keyboard::Keyboard::of_this_system();
+        session.harness_mut().set_apple_keys(keyboard.is_apple());
         let mut handler = Handler {
             session,
+            keyboard,
             options,
             proxy: self.event_loop.create_proxy(),
             waiting: VecDeque::new(),
