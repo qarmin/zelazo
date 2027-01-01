@@ -111,17 +111,14 @@ impl HarnessCore {
         Ok(())
     }
 
-    /// Finishes a composition whose field the application took the focus from.
-    pub fn ime_finish_left(&mut self) -> Result<(), HarnessError> {
+    /// Whether the application took the focus from the field that is composed in.
+    pub fn ime_was_left(&self) -> bool {
         let ui = self.runtime.ui();
-        if ui
-            .composition
-            .as_ref()
-            .is_some_and(|composition| ui.focus.as_ref() != Some(&composition.key))
-        {
-            self.ime_finish()?;
-        }
-        Ok(())
+        (ui.composition.as_ref()).is_some_and(|composition| ui.focus.as_ref() != Some(&composition.key))
+    }
+
+    pub(crate) fn ime_finish_left(&mut self) -> Result<(), HarnessError> {
+        if self.ime_was_left() { self.ime_finish() } else { Ok(()) }
     }
 
     /// Where the caret of the focused text field is in the window, in units of layout: an input method puts its

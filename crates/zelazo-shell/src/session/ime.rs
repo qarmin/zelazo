@@ -25,10 +25,12 @@ impl<A: App> Session<A> {
         self.settle(result);
     }
 
-    /// Finishes a composition whose field the application took the focus from.
+    /// Finishes a composition whose field the application took the focus from. Asked before every frame, so without one
+    /// it is no input: that would start the blinking of the caret again.
     pub(crate) fn ime_finish_left(&mut self) {
-        let result = self.harness_mut().ime_finish_left();
-        self.settle(result);
+        if self.harness().ime_was_left() {
+            self.ime_finish();
+        }
     }
 
     /// The input method moved the selection to these byte offsets of the field's text (a composition is committed first).
