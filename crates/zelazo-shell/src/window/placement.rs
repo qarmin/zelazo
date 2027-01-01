@@ -70,7 +70,7 @@ fn seen(window: &Window, scale: f64) -> Option<Place> {
     })
 }
 
-/// On X11 winit goes on saying that a window is full screen after the window manager took it out of it (WI-15), so
+/// On X11 winit goes on saying that a window is full screen after the window manager took it out of it (`docs/EXTERNAL_DEPS.md`, winit), so
 /// there the size decides; elsewhere winit is believed.
 fn fills_a_monitor(window: &Window) -> bool {
     let x11 = crate::platform::WINDOW_ON_X11.load(std::sync::atomic::Ordering::Relaxed);
