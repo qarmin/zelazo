@@ -23,7 +23,8 @@ pub enum ShellError {
     RenderThread(String),
 }
 
-/// What draws the window.
+/// What draws the window when it opens. One that fails later gives way to another (a reset driver, a lost device), so
+/// the application goes on; `W-RENDER-006` tells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Renderer {
     /// wgpu, then glow where wgpu finds no adapter it can use, then the CPU renderer (also when the surface only
@@ -201,7 +202,7 @@ pub struct WindowOptions {
     /// does not wait for the display; `0` lifts that too.
     pub max_frame_rate: Option<u32>,
     /// Video frames drawn by the CPU renderer (`Renderer::Cpu`, `CpuGl`) are scaled by nearest pixels instead of
-    /// bilinear sampling: on 32-bit Arm, where `vello_cpu` has no SIMD level (`EXTERNAL_DEPS.md` vello_cpu), bilinear sampling
+    /// bilinear sampling: on 32-bit Arm, where `vello_cpu` has no SIMD level (`EXTERNAL_DEPS.md` `vello_cpu`), bilinear sampling
     /// of a camera at window size is slow (about a second a frame with the rasterizer used before, to be measured again). `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
     /// bilinearly.
     pub cpu_video_nearest: bool,

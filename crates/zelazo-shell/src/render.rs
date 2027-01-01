@@ -42,7 +42,7 @@ pub(crate) type Maker = Box<dyn FnOnce() -> (Option<Painter>, Made) + Send>;
 /// The way from the window thread to the painter.
 pub(crate) enum Link {
     /// The painter runs on the window thread and a frame is on screen when `show` returns.
-    Inline(Box<Painter>),
+    Inline(Box<Guarded>),
     /// The painter has its own thread, so preparing a frame for the GPU and waiting for the display do not hold
     /// up input and the application. One frame is in flight at most; its report comes back as a window event.
     Thread {
@@ -57,12 +57,51 @@ pub(crate) enum Link {
 pub(crate) struct Reporter {
     pub proxy: winit::event_loop::EventLoopProxy<ShellEvent>,
     pub window: zelazo_ir::WindowId,
+    /// Which painter of the window it is, counted from 0: a report of one the window gave up is nobody's.
+    pub painter: u32,
+}
+
+/// A painter whose panic is a failed frame, as an error is: a driver or a renderer that gives up must not take the
+/// application with it, nor leave the window waiting for a report that never comes.
+pub(crate) struct Guarded {
+    painter: Painter,
+    fail_in: Option<u32>,
+}
+
+impl Guarded {
+    pub fn new(painter: Painter, nth: u32) -> Self {
+        Self {
+            painter,
+            fail_in: crate::fallback::fails_at(nth),
+        }
+    }
+
+    fn show(&mut self, frame: Frame) -> Result<Report, GpuError> {
+        let fails = match &mut self.fail_in {
+            Some(left) => {
+                *left = left.saturating_sub(1);
+                *left == 0
+            }
+            None => false,
+        };
+        let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if fails {
+                self.painter.fail()?;
+            }
+            self.painter.show(frame)
+        }));
+        drawn.unwrap_or_else(|panic| {
+            let text = panic.downcast_ref::<String>().map(String::as_str);
+            let text = text.or_else(|| panic.downcast_ref::<&str>().copied());
+            Err(GpuError::Panicked(text.unwrap_or("without a message").to_owned()))
+        })
+    }
 }
 
 impl Link {
     pub fn new(painter: Painter, threaded: bool, proxy: Reporter) -> Result<Self, ShellError> {
         if !threaded {
-            return Ok(Self::Inline(Box::new(painter)));
+            return Ok(Self::Inline(Box::new(Guarded::new(painter, proxy.painter))));
         }
         let (jobs, queue) = mpsc::channel();
         let thread = std::thread::Builder::new()
@@ -102,6 +141,15 @@ impl Link {
         Ok((link, made))
     }
 
+    /// No painter: what it is given goes nowhere.
+    pub fn none() -> Self {
+        Self::Thread {
+            jobs: None,
+            thread: None,
+            in_flight: false,
+        }
+    }
+
     pub fn threaded(&self) -> bool {
         matches!(self, Self::Thread { .. })
     }
@@ -122,7 +170,7 @@ impl Link {
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), ShellError> {
         match self {
             Self::Inline(painter) => {
-                painter.resize(width, height);
+                painter.painter.resize(width, height);
                 Ok(())
             }
             Self::Thread { .. } => self.send(Job::Resize(width, height)),
@@ -148,7 +196,7 @@ impl Link {
     /// which must not have a frame in flight.
     pub fn capture(&mut self, frame: Option<Frame>) -> Result<(Option<Report>, Result<Picture, String>), ShellError> {
         let (report, drawn) = match self {
-            Self::Inline(painter) => (frame.map(|frame| painter.show(frame)), painter.capture()),
+            Self::Inline(painter) => (frame.map(|frame| painter.show(frame)), painter.painter.capture()),
             Self::Thread { .. } => {
                 let (sender, receiver) = mpsc::channel();
                 self.send(Job::Capture(frame.map(Box::new), sender))?;
@@ -164,7 +212,7 @@ impl Link {
     /// cannot and the whole window has to go.
     pub fn suspend(&mut self) -> Result<bool, ShellError> {
         match self {
-            Self::Inline(painter) => Ok(painter.suspend()),
+            Self::Inline(painter) => Ok(painter.painter.suspend()),
             Self::Thread { .. } => {
                 let (sender, receiver) = mpsc::channel();
                 self.send(Job::Suspend(sender))?;
@@ -177,7 +225,7 @@ impl Link {
 
     pub fn resume(&mut self, window: &Arc<Window>) -> Result<(), ShellError> {
         match self {
-            Self::Inline(painter) => Ok(painter.resume(window)?),
+            Self::Inline(painter) => Ok(painter.painter.resume(window)?),
             Self::Thread { .. } => self.send(Job::Resume(Arc::clone(window))),
         }
     }
@@ -201,34 +249,39 @@ impl Drop for Link {
     }
 }
 
-fn run(mut painter: Painter, queue: &mpsc::Receiver<Job>, proxy: &Reporter) {
+fn run(painter: Painter, queue: &mpsc::Receiver<Job>, proxy: &Reporter) {
+    let mut painter = Guarded::new(painter, proxy.painter);
+    // The loop is gone only when the window closed.
+    let tell = |report| {
+        let event = ShellEvent::Frame(proxy.window, proxy.painter, report);
+        proxy.proxy.send_event(event).is_ok()
+    };
     for job in queue {
         match job {
-            Job::Resize(width, height) => painter.resize(width, height),
+            Job::Resize(width, height) => painter.painter.resize(width, height),
             Job::Frame(frame) => {
                 let report = painter.show(*frame);
                 let failed = report.is_err();
-                // The loop is gone only when the window closed.
-                if proxy.proxy.send_event(ShellEvent::Frame(proxy.window, report)).is_err() || failed {
+                if !tell(report) || failed {
                     return;
                 }
             }
             Job::Suspend(answer) => {
-                let kept = painter.suspend();
+                let kept = painter.painter.suspend();
                 if answer.send(kept).is_err() || !kept {
                     return;
                 }
             }
             Job::Resume(window) => {
-                if let Err(error) = painter.resume(&window) {
-                    log::warn!("the render thread could not make the window's surface again: {error}");
+                if let Err(error) = painter.painter.resume(&window) {
+                    tell(Err(error));
                     return;
                 }
             }
             Job::Capture(frame, answer) => {
                 let report = frame.map(|frame| painter.show(*frame));
                 let failed = report.as_ref().is_some_and(Result::is_err);
-                if answer.send((report, painter.capture())).is_err() || failed {
+                if answer.send((report, painter.painter.capture())).is_err() || failed {
                     return;
                 }
             }

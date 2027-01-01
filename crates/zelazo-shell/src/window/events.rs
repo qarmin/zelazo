@@ -29,7 +29,11 @@ impl<A: App> Handler<A> {
             }
             WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
                 self.warn_if_resized(size.width, size.height);
-                if let Some(Err(error)) = self.gfx.as_mut().map(|gfx| gfx.resize(size.width, size.height)) {
+                let resized = self
+                    .gfx
+                    .as_mut()
+                    .map_or(Ok(()), |gfx| gfx.resize(size.width, size.height));
+                if let Err(error) = resized.or_else(|error| self.recover(error)) {
                     self.fail(event_loop, error);
                 }
                 self.session.resized(size.width, size.height);
@@ -203,14 +207,20 @@ impl<A: App> Handler<A> {
             ShellEvent::Request(line, answer) => {
                 self.take_request(&line, answer);
             }
-            ShellEvent::Frame(_, report) => {
+            ShellEvent::Frame(_, painter, _)
+                if self.gfx.as_ref().is_some_and(|gfx| gfx.reporter.painter != painter) => {}
+            ShellEvent::Frame(_, _, report) => {
                 if let Some(gfx) = &mut self.gfx {
                     gfx.link.reported();
                 }
                 self.release_timers();
                 match report {
                     Ok(report) => self.finish(report),
-                    Err(error) => self.fail(event_loop, error.into()),
+                    Err(error) => {
+                        if let Err(error) = self.recover(error.into()) {
+                            self.fail(event_loop, error);
+                        }
+                    }
                 }
                 // Due timers go now: a window that owes the next frame at once (a video playing) would hold them
                 // again before the loop gets to them, and they would never come.

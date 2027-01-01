@@ -98,6 +98,26 @@ impl Painter {
         }
     }
 
+    /// Breaks the painter for `ZELAZO_FAIL_FRAME`: wgpu loses its device and finds out as it would of a real loss.
+    #[cfg_attr(
+        not(any(feature = "glow", feature = "cpu", target_family = "wasm")),
+        expect(clippy::unnecessary_wraps, reason = "the other painters fail at once")
+    )]
+    pub fn fail(&self) -> Result<(), GpuError> {
+        match self {
+            #[cfg(feature = "wgpu")]
+            Self::Gpu(painter) => {
+                painter.lose_device();
+                Ok(())
+            }
+            #[cfg(any(feature = "glow", feature = "cpu", target_family = "wasm"))]
+            _ => Err(GpuError::Surface(format!(
+                "{} asked for it",
+                crate::fallback::FAIL_VARIABLE
+            ))),
+        }
+    }
+
     /// The frame the window holds, as its renderer drew it; the debug overlay is not part of it.
     #[cfg_attr(
         not(any(feature = "wgpu", feature = "glow")),

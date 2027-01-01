@@ -17,7 +17,7 @@ use crate::{
 
 impl<A: App> Handler<A> {
     pub(super) fn redraw(&mut self) -> Result<(), ShellError> {
-        let drawn = self.draw();
+        let drawn = self.draw().or_else(|error| self.recover(error));
         // On a render thread the frame is shown when its report comes; until then timers keep waiting.
         if !self.gfx.as_ref().is_some_and(|gfx| gfx.link.busy()) {
             self.release_timers();

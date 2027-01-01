@@ -7,6 +7,8 @@
 #[cfg(feature = "wgpu")]
 mod context;
 mod error;
+#[cfg(feature = "wgpu")]
+mod fault;
 #[cfg(feature = "glow")]
 pub mod gl;
 #[cfg(feature = "wgpu")]
@@ -26,7 +28,7 @@ mod timer;
 pub mod verify;
 
 #[cfg(feature = "wgpu")]
-pub use context::{Gpu, SOFTWARE_VARIABLE, window_plan};
+pub use context::{Gpu, SOFTWARE_VARIABLE, software_plan, window_plan};
 pub use error::{Attempt, GpuError};
 #[cfg(feature = "wgpu")]
 pub use native::{WgpuDevice, WgpuPlanes};

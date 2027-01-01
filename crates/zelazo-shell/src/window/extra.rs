@@ -165,6 +165,7 @@ impl<A: App> Handler<A> {
             proxy: Reporter {
                 proxy: self.proxy.clone(),
                 window: id,
+                painter: 0,
             },
             identity: crate::identity::Identity {
                 icon: self.options.icon.as_ref(),

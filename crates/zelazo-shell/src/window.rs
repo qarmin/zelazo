@@ -33,6 +33,7 @@ mod pacing;
 mod paint;
 mod parked;
 mod placement;
+mod recover;
 mod requests;
 mod resize;
 mod safe_area;
@@ -63,8 +64,8 @@ type Answer = mpsc::Sender<Option<String>>;
 pub(crate) enum ShellEvent {
     TasksFinished,
     Request(String, Answer),
-    /// The render thread of a window is done with the frame it was given.
-    Frame(zelazo_ir::WindowId, Result<Report, GpuError>),
+    /// The render thread of a window is done with the frame it was given; the number is `Reporter::painter`.
+    Frame(zelazo_ir::WindowId, u32, Result<Report, GpuError>),
     /// The desktop's dark mode or reduced motion setting, as the portal tells it.
     Preference(crate::preferences::Preference),
     /// The theme file of `WindowOptions::theme_file` changed and was loaded again.
@@ -298,6 +299,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             proxy: crate::render::Reporter {
                 proxy: self.proxy.clone(),
                 window: zelazo_ir::WindowId::MAIN,
+                painter: 0,
             },
             identity: crate::identity::Identity {
                 icon: self.options.icon.as_ref(),
@@ -424,7 +426,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
         self.follow_frame_pointer();
         let window = match &event {
-            ShellEvent::Frame(id, _) => Some(*id),
+            ShellEvent::Frame(id, ..) => Some(*id),
             #[cfg(all(target_family = "wasm", feature = "wgpu"))]
             ShellEvent::PainterMade(id) => Some(*id),
             #[cfg(feature = "accessibility")]

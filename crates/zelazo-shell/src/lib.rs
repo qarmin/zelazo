@@ -29,6 +29,7 @@ mod decorations;
 mod desktop_services;
 #[cfg(windows)]
 mod exe_icon;
+mod fallback;
 #[cfg(all(
     feature = "clipboard",
     unix,

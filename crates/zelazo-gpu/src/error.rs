@@ -6,6 +6,14 @@ pub enum GpuError {
     NoAdapter(String),
     #[error("the graphics device could not be created: {0}")]
     NoDevice(String),
+    #[error("the graphics device was lost: {0}")]
+    DeviceLost(String),
+    #[error("the graphics device reported an error: {0}")]
+    Device(String),
+    #[error("{width}x{height} pixels are more than the {limit} a side the graphics device can draw")]
+    TooLarge { width: u32, height: u32, limit: u32 },
+    #[error("drawing a frame panicked: {0}")]
+    Panicked(String),
     #[error("the window surface cannot be used: {0}")]
     Surface(String),
     #[error("{width}x{height} pixels need {expected} bytes, {actual} were given")]

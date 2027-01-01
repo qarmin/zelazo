@@ -25,6 +25,10 @@ pub struct WindowStats {
     /// Frames built but not shown: a resize on its way, or a surface lost, occluded or not ready in time. A window
     /// that neither presents nor loses frames was not asked to draw.
     pub lost_frames: u64,
+    /// Times what drew the window failed and another renderer or device took over (`W-RENDER-006`); `backend` says
+    /// what draws now.
+    #[serde(default)]
+    pub replaced_renderers: u64,
     pub uploaded_bytes: u64,
     pub uploaded_regions: u64,
     /// Bytes the last presented frame sent to the GPU.
