@@ -34,6 +34,8 @@ Loose list of what is still to do, grouped by area, in no particular order. Each
 - Missing: nine-slice (9-patch) images, a picture with fixed corners and stretched edges for themed frames and buttons; no widget or scene command for it now.
 - Accessibility, missing: the dialog node is not marked modal for AccessKit (`Node::set_modal` in `crates/zelazo-shell/src/access.rs`, for `Role::Dialog` from `dialog.rs`), and the language of the UI (the locale of `zelazo-i18n`) is not given to the AccessKit root (`set_language`), so a screen reader may read Polish text with another voice.
 - Missing: `rich_text` always breaks words (`TextOverflow::BreakWords`, `crates/zelazo-widgets/src/rich_text.rs`); there is no ellipsis or line limit for styled text in a row that must stay one line.
+- Missing: a transparent or translucent window (an alpha surface: wgpu `CompositeAlphaMode`, a GL config with alpha, softbuffer; premultiplied, as decision 77); asked for in egui (4451) and iced (2525, 596) and needed for rounded client-side frames (see the client-side decorations item).
+- Verify on a real macOS (seen in iced): a running application is told when the system appearance changes (winit `ThemeChanged`, iced 3399), press and hold on a letter offers the accents and types the chosen one (iced 3266), copying and pasting non-ASCII text through the clipboard keeps it (iced 3402, in zelazo it is arboard).
 - Verify on Windows: a window whose theme is set right after it opens gets the title bar colors of that theme at once (egui issue 9420: `WM_NCACTIVATE` 0 then 1 does not refresh a window just shown).
 
 
