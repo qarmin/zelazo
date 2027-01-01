@@ -3,7 +3,7 @@ use std::path::Path;
 use glutin::{
     api::egl::{device::Device, display::Display},
     config::ConfigSurfaceTypes,
-    context::{ContextAttributesBuilder, NotCurrentGlContext},
+    context::NotCurrentGlContext,
     display::GlDisplay,
     surface::{PbufferSurface, SurfaceAttributesBuilder},
 };
@@ -11,6 +11,7 @@ use glutin::{
 use super::{
     api, config, describe, functions,
     platform::{GpuOf, PossiblyCurrentContext, Surface},
+    reset::{ResetStatus, create_context},
     text, whole,
 };
 use crate::{
@@ -24,6 +25,7 @@ pub struct GlHeadless {
     level: GlLevel,
     description: String,
     device: GpuOf,
+    reset: Option<ResetStatus>,
     _context: PossiblyCurrentContext,
     _surface: Surface<PbufferSurface>,
 }
@@ -63,11 +65,8 @@ impl GlHeadless {
         // SAFETY: no display handle is passed, so there is nothing to keep alive.
         let display = unsafe { Display::with_device(device, None) }.map_err(text)?;
         let config = config(&display, api, ConfigSurfaceTypes::PBUFFER, None)?;
-        let attributes = ContextAttributesBuilder::new()
-            .with_context_api(context_api)
-            .build(None);
-        // SAFETY: the attributes name no window.
-        let context = unsafe { display.create_context(&config, &attributes) }.map_err(text)?;
+        // SAFETY: there is no window.
+        let context = unsafe { create_context(&display, &config, context_api, None) }?;
         let attributes = SurfaceAttributesBuilder::<PbufferSurface>::new().build(whole(size.0), whole(size.1));
         // SAFETY: a pbuffer needs nothing from the caller.
         let surface = unsafe { display.create_pbuffer_surface(&config, &attributes) }.map_err(text)?;
@@ -76,6 +75,7 @@ impl GlHeadless {
         Ok(Self {
             description: describe(&gl),
             device: GpuOf::of(&display, &gl),
+            reset: ResetStatus::of(&display, level, &gl),
             gl,
             level,
             _context: context,
@@ -90,6 +90,16 @@ impl GlHeadless {
     /// What the context was asked to be; the driver may give a newer one, which is then used as this.
     pub const fn level(&self) -> GlLevel {
         self.level
+    }
+
+    /// As `GlWindow::tells_resets`.
+    pub const fn tells_resets(&self) -> bool {
+        self.reset.is_some()
+    }
+
+    /// As `GlWindow::check_reset`.
+    pub fn check_reset(&self) -> Result<(), GpuError> {
+        self.reset.map_or(Ok(()), ResetStatus::check)
     }
 
     /// What imports a decoder's DMA-BUF frames into this context; `None` where EGL or the driver cannot.

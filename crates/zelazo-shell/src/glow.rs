@@ -89,8 +89,9 @@ impl GlowPainter {
         context.park()?;
         let millis = |from: Instant, to: Instant| to.duration_since(from).as_millis();
         let timed = timer.as_ref().map_or("not measured", |timer| timer.source().name());
+        let resets = if context.tells_resets() { "told" } else { "not told" };
         let opening = format!(
-            "context {} ms, frame programs {} ms, scene programs {} ms, GPU time: {timed}",
+            "context {} ms, frame programs {} ms, scene programs {} ms, GPU time: {timed}, GPU resets: {resets}",
             millis(started, made),
             millis(made, framed),
             millis(framed, Instant::now())
@@ -239,6 +240,8 @@ impl GlowPainter {
             .filter(|_| timed);
         self.context.window().pre_present_notify();
         self.context.present(known.filter(|_| stale.is_some()))?;
+        // Asked last, so a reset while this frame was drawn is not taken for a frame on the screen.
+        self.context.check_reset()?;
         self.overlaid = overlay.is_some();
         // The next buffer but one showed the frames with an overlay: whole frames until neither did.
         self.last_damage = changed.filter(|_| clean);
