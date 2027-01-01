@@ -3,7 +3,7 @@ D-Bus interface) in a private headless mutter (tools/test_title_bar_mutter.sh).
 
 The window closes only when close was both pressed and released: not when a press in the content or on maximize is let
 go over it. A button of the content let go over the title is not held any more. (Maximize and minimize are carried out
-by winit itself on any release over them, docs/EXTERNAL_DEPS.md WI-20, so they are not checked.)
+by winit itself on any release over them, docs/EXTERNAL_DEPS.md winit, so they are not checked.)
 
 usage: mutter_title_bar_e2e.py GALLERY_BINARY WORK_DIR   (WAYLAND_DISPLAY from mutter; needs python3-gi)
 """

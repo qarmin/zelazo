@@ -101,7 +101,7 @@ def dead_keys(editor: Editor) -> None:
     installed = win32.installed_layouts()
     handle = editor.window.switch_layout(win32.US_INTERNATIONAL)
     try:
-        # The first dead key after the layout changes does not combine in winit (EXTERNAL_DEPS.md WI-9).
+        # The first dead key after the layout changes does not combine in winit (EXTERNAL_DEPS.md winit).
         win32.chord("quote")
         win32.chord("space")
         win32.chord("quote")

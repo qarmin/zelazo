@@ -147,7 +147,7 @@ Crate names are the ones of the `zelazo` facade (`zelazo::app`, `zelazo::widgets
 |---|---|---|
 | `.slint` DSL, designer, live preview of the DSL | No DSL | `just dev` hot reload, `--screen ID --png`, a theme reloaded live |
 | Native menu bar, system palette as values | `menu_bar` is drawn by the application; `ViewCx` has the color scheme only | `Os::current()`, `Task::follow_system_theme` |
-| Dragging files out of the window | `Task::start_file_drag` on X11 only (`EXTERNAL_DEPS.md` WI-12) | the file clipboard (`Task::copy_files_to_clipboard`) |
+| Dragging files out of the window | `Task::start_file_drag` on X11 only (`EXTERNAL_DEPS.md` winit) | the file clipboard (`Task::copy_files_to_clipboard`) |
 | Android | `zelazo::android::run`, safe area, soft keyboard, Back as Escape | permissions, notifications and the document picker are not verified on a device (`TODO.md`) |
 | macOS | Not verified | |
 

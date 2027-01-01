@@ -1,4 +1,4 @@
-//! The main button on the title bar winit draws on Wayland (`docs/EXTERNAL_DEPS.md`, WI-20). That title bar closes the
+//! The main button on the title bar winit draws on Wayland (`docs/EXTERNAL_DEPS.md`, winit). That title bar closes the
 //! window on any release over its close button, wherever the press was, and mutter moves the pointer from the content to
 //! the title bar with the button held; the window also never hears of a release there. A `wl_pointer` of our own sees
 //! where each press and release was.

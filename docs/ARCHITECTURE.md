@@ -67,7 +67,7 @@ Rule: until release there is no backward compatibility (decision 26); a format c
 
 ## Determinism
 
-Reference screenshots are drawn only by the CPU renderer; the GPU renderer is compared with it with a tolerance (a test on every `settings` screen), and `screenshot` in a window always returns the CPU frame. Conditions of repeatability: built-in fonts, vello_cpu at the `SimdLevel::Reference` level (the unfused family: fused multiply-add levels differ by a level in a few pixels, `EXTERNAL_DEPS.md` VC-1; `tests/raster/levels.rs` renders every level the machine has and compares the bytes), regions repainted from a full-size context with only the output cut (vello's output depends on tile position and clip edges, VC-13), shadow blur on integers, an xxh3 hash of bytes in a fixed layout. Verified: the same pixels with and without SIMD, with native CPU instructions, and on aarch64 (`just test-aarch64`).
+Reference screenshots are drawn only by the CPU renderer; the GPU renderer is compared with it with a tolerance (a test on every `settings` screen), and `screenshot` in a window always returns the CPU frame. Conditions of repeatability: built-in fonts, vello_cpu at the `SimdLevel::Reference` level (the unfused family: fused multiply-add levels differ by a level in a few pixels, `EXTERNAL_DEPS.md` vello_cpu; `tests/raster/levels.rs` renders every level the machine has and compares the bytes), regions repainted from a full-size context with only the output cut (vello's output depends on tile position and clip edges, vello_cpu), shadow blur on integers, an xxh3 hash of bytes in a fixed layout. Verified: the same pixels with and without SIMD, with native CPU instructions, and on aarch64 (`just test-aarch64`).
 
 ## Profiles and budget
 

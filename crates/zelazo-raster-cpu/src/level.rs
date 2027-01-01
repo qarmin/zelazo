@@ -1,7 +1,7 @@
 //! The SIMD level `vello_cpu` rasterizes with. `fearless_simd`'s `mul_add` is a fused multiply-add at the AVX2, AVX-512
 //! and NEON levels and a multiply followed by an add (two roundings) at SSE2, SSE4.2 and the scalar fallback, and
 //! `vello_cpu`'s strip and blend code uses it, so the two families differ by a level in a few edge pixels (`EXTERNAL_DEPS.md`
-//! VC-1). The reference renderings (screenshots, goldens, the CPU frames the GPU is compared with) use the unfused family, which every
+//! vello_cpu). The reference renderings (screenshots, goldens, the CPU frames the GPU is compared with) use the unfused family, which every
 //! `x86_64` and aarch64 machine and the 32-bit Arm scalar code can run, so the bytes are the same everywhere.
 
 use vello_cpu::Level;

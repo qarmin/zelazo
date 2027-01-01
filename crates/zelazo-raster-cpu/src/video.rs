@@ -11,7 +11,7 @@ use crate::{media::draw_placed, pixel::new_pixmap, renderer::Surface};
 
 /// How the CPU renderer scales a video frame into its box. Bilinear is the reference the GPU renderers match;
 /// nearest takes for each pixel the frame's pixel under its centre, a copy of whole pixels instead of four samples
-/// blended in floating point, which a CPU without a SIMD level in `vello_cpu` (32-bit Arm, `EXTERNAL_DEPS.md` VC-2) needs: a 640x360 camera on a
+/// blended in floating point, which a CPU without a SIMD level in `vello_cpu` (32-bit Arm, `EXTERNAL_DEPS.md` vello_cpu) needs: a 640x360 camera on a
 /// 1024-pixel wide window drew at one frame a second on a Cortex-A9 with the rasterizer used before.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VideoScaling {

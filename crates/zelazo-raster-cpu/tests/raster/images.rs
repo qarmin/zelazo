@@ -96,7 +96,7 @@ fn a_wide_border_and_square_corners_cover_exactly_their_pixels() {
         color: RED,
     };
     let frame = render(vec![command(Part::Fill, None, fill)], 64, 64).frame;
-    // vello_cpu leaks a few levels of coverage into pixels that lie entirely outside a curve (EXTERNAL_DEPS.md VC-3).
+    // vello_cpu leaks a few levels of coverage into pixels that lie entirely outside a curve (EXTERNAL_DEPS.md vello_cpu).
     assert!(close(px(&frame, 12, 12), BG), "{:?}", px(&frame, 12, 12));
     assert_eq!(px(&frame, 11, 28), RED_PX);
     assert_eq!((px(&frame, 49, 10), px(&frame, 49, 29)), (RED_PX, RED_PX));

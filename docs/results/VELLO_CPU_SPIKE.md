@@ -160,7 +160,7 @@ Stripped delta of adding vello_cpu: +0.67 MB (default features) or +0.62 MB (no 
 | table_sort | 8.32 | 8.50 | +2% | 0.2% |
 | video_tiles_cpu | 3.13 | 3.96 | +26% | 0.5% |
 
-The GPU scenarios (`wheel_gpu`, `card_*_gpu`, `text_wall_gpu`, `mjpeg_1080p`) are within their noise of 16-30%. The CPU scenarios did not get faster in the framework, unlike the spike's scene: the framework's frames are mostly small damaged regions, which in vello_cpu cost a full-size context's strips, a copy of the region to a scratch pixmap and back (`EXTERNAL_DEPS.md` VC-4, VC-13), and a scrolled list no longer moves its pixels (`list_scroll`). A scaled video frame goes through vello's bilinear sampler instead of tiny-skia's (`video_tiles_cpu`). Worth a profile before deciding that the numbers of the spike hold for the framework; `TODO.md` lists the Cortex-A9 measurement.
+The GPU scenarios (`wheel_gpu`, `card_*_gpu`, `text_wall_gpu`, `mjpeg_1080p`) are within their noise of 16-30%. The CPU scenarios did not get faster in the framework, unlike the spike's scene: the framework's frames are mostly small damaged regions, which in vello_cpu cost a full-size context's strips, a copy of the region to a scratch pixmap and back (`EXTERNAL_DEPS.md` vello_cpu, vello_cpu), and a scrolled list no longer moves its pixels (`list_scroll`). A scaled video frame goes through vello's bilinear sampler instead of tiny-skia's (`video_tiles_cpu`). Worth a profile before deciding that the numbers of the spike hold for the framework; `TODO.md` lists the Cortex-A9 measurement.
 
 ## How to reproduce
 

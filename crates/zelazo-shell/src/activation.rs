@@ -1,5 +1,5 @@
 //! Brings the window to the front for a program that handed over an `xdg-activation` token. winit takes such a token only
-//! when it creates a window (`docs/EXTERNAL_DEPS.md`, WI-16).
+//! when it creates a window (`docs/EXTERNAL_DEPS.md`, winit).
 
 use winit::window::Window;
 
