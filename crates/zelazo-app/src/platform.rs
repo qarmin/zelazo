@@ -62,11 +62,51 @@ impl ClipboardRoute {
     }
 }
 
+/// Something another program is asked for, which may take its time or never answer.
+pub enum Reading<T> {
+    Ready(T),
+    /// Blocks until the answer is there or is given up: to be called on another thread than that of the window.
+    Later(Box<dyn FnOnce() -> T + Send>),
+}
+
+impl<T> Reading<T> {
+    pub fn later(read: impl FnOnce() -> T + Send + 'static) -> Self {
+        Self::Later(Box::new(read))
+    }
+
+    pub fn wait(self) -> T {
+        match self {
+            Self::Ready(value) => value,
+            Self::Later(read) => read(),
+        }
+    }
+}
+
 /// The way to the machine the application runs on (decision 21): what the framework asks of the system, today the
 /// clipboard, goes through it. The window backend brings the system's; headless runs and tests use
 /// [`MemoryPlatform`], so a test can never read or clobber what the user has copied.
 pub trait Platform {
     fn clipboard_text(&mut self) -> Option<String>;
+
+    /// `clipboard_text` without waiting for the program that has the text.
+    fn read_clipboard_text(&mut self) -> Reading<Option<String>> {
+        Reading::Ready(self.clipboard_text())
+    }
+
+    /// `primary_selection` without waiting, as `read_clipboard_text`.
+    fn read_primary_selection(&mut self) -> Reading<Option<String>> {
+        Reading::Ready(self.primary_selection())
+    }
+
+    /// `clipboard_files` without waiting, as `read_clipboard_text`.
+    fn read_clipboard_files(&mut self) -> Reading<ClipboardFiles> {
+        Reading::Ready(self.clipboard_files())
+    }
+
+    /// `clipboard_data` without waiting, as `read_clipboard_text`.
+    fn read_clipboard_data(&mut self, wanted: &[String]) -> Reading<Option<ClipboardData>> {
+        Reading::Ready(self.clipboard_data(wanted))
+    }
 
     fn set_clipboard_text(&mut self, text: &str);
 

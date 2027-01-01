@@ -76,30 +76,35 @@ impl SystemPlatform {
         taken
     }
 
-    /// A text arboard could not read: it gives up when a piece comes 10 ms after the one before, and on a text that is
-    /// not whole UTF-8.
+    /// Reads the text of a selection from the program that has it, on any thread; `None` where the desktop has no
+    /// clipboard.
     #[cfg(all(
         feature = "clipboard",
         unix,
         not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
     ))]
-    pub(super) fn text_again(&mut self, selection: Selection) -> Option<String> {
-        self.files().text(selection)
-    }
-
-    /// The text of a Wayland selection, empty when there is none; `None` where arboard is to be asked.
-    #[cfg(all(
-        feature = "clipboard",
-        unix,
-        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-    ))]
-    pub(super) fn wayland_text(&mut self, selection: Selection) -> Option<String> {
-        let text = self.files().wayland_text(selection)?;
-        let text = text.inspect_err(|error| match error.downcast_ref::<std::io::Error>() {
-            Some(error) => crate::startup::warn(&format!("clipboard: {error}")),
-            None => log::debug!("clipboard: {error}"),
-        });
-        Some(text.unwrap_or_default())
+    pub(super) fn reader(&mut self, selection: Selection) -> Option<impl FnOnce() -> Option<String> + Send + use<>> {
+        let mut way = self.files().another();
+        let asks_arboard = !way.is_wayland() && self.connected().is_some();
+        let none = !way.is_wayland() && !asks_arboard;
+        (!none).then_some({
+            move || {
+                let text = match way.wayland_text(selection) {
+                    Some(Ok(text)) => Some(text),
+                    Some(Err(error)) => {
+                        match error.downcast_ref::<std::io::Error>() {
+                            Some(error) => crate::startup::warn(&format!("clipboard: {error}")),
+                            None => log::debug!("clipboard: {error}"),
+                        }
+                        None
+                    }
+                    // arboard gives up when a piece comes 10 ms after the one before, and on a text that is not whole
+                    // UTF-8.
+                    None => arboard_text(selection).or_else(|| way.text(selection)),
+                };
+                text.filter(|text| !text.is_empty())
+            }
+        })
     }
 
     /// The way for files, formats and large texts, told as that of arboard is.
@@ -119,4 +124,22 @@ impl SystemPlatform {
         self.goes_through(ClipboardRoute::Process);
         None
     }
+}
+
+#[cfg(all(
+    feature = "clipboard",
+    unix,
+    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+))]
+fn arboard_text(selection: Selection) -> Option<String> {
+    use arboard::GetExtLinux;
+    let kind = match selection {
+        Selection::Clipboard => arboard::LinuxClipboardKind::Clipboard,
+        Selection::Primary => arboard::LinuxClipboardKind::Primary,
+    };
+    // All of a process share one connection, which the platform keeps open.
+    arboard::Clipboard::new()
+        .and_then(|mut system| system.get().clipboard(kind).text())
+        .inspect_err(|error| log::debug!("clipboard: {error}"))
+        .ok()
 }

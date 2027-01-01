@@ -129,6 +129,7 @@ mod key_after_focus;
 mod key_events;
 mod keyboard_layer;
 mod larger_text;
+mod late_paste;
 mod link;
 mod list_hints;
 mod list_many;

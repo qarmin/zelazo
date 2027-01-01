@@ -32,6 +32,7 @@ mod key_up;
 mod keyboard_pan;
 mod last_look;
 mod late_down;
+mod late_paste;
 mod list_keys;
 mod lost_press;
 mod masks;

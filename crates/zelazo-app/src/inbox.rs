@@ -64,6 +64,11 @@ impl<Msg> Inbox<Msg> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push_back(answer);
+        self.wake();
+    }
+
+    /// Wakes the window, when there is one, to pump its runtime.
+    pub fn wake(&self) {
         let waker = self.shared.waker.lock().unwrap_or_else(PoisonError::into_inner).clone();
         if let Some(wake) = waker {
             wake();

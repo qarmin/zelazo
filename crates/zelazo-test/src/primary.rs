@@ -4,7 +4,7 @@
 use zelazo_app::{EventData, Modifiers, PointerButton};
 use zelazo_ir::{EventKind, InputMode, Node, NodeKey, Role};
 
-use crate::{HarnessError, harness::HarnessCore, undo::EditKind};
+use crate::{HarnessError, harness::HarnessCore};
 
 /// Whether the field holds a secret: what it holds never leaves it through a selection or the clipboard.
 pub(crate) fn is_secret(node: &Node) -> bool {
@@ -48,19 +48,15 @@ impl HarnessCore {
         if !takes_text || self.text_caret_at(key, point)?.is_none() {
             return Ok(());
         }
-        let Some(text) = self
-            .runtime
-            .platform()
-            .primary_selection()
-            .filter(|text| !text.is_empty())
-        else {
+        let reading = self.runtime.platform().read_primary_selection();
+        let text = self.read_soon(reading, key);
+        if text.is_none() && self.late_paste.is_none() {
             return Ok(());
-        };
+        }
         self.commit_composition_on_press(Some(key))?;
         self.place_text_caret(key, point, false, 1)?;
         self.runtime.focus_by_pointer(key)?;
-        self.edit_text(key, EditKind::Other, |field| field.insert(&text))?;
-        Ok(())
+        text.map_or(Ok(()), |text| self.paste(key, text).map(drop))
     }
 
     /// A text field that keeps its text and caret in the application, such as a code editor.
@@ -76,10 +72,11 @@ impl HarnessCore {
         if node.is_none_or(|node| node.state.disabled || node.state.read_only) {
             return Ok(());
         }
-        let selected = self.runtime.platform().primary_selection();
-        let Some(text) = selected.filter(|text| !text.is_empty()) else {
+        let reading = self.runtime.platform().read_primary_selection();
+        let text = self.read_soon(reading, key);
+        if text.is_none() && self.late_paste.is_none() {
             return Ok(());
-        };
+        }
         self.commit_composition_on_press(Some(key))?;
         self.runtime.focus_by_pointer(key)?;
         if self.runtime.handles(key, EventKind::PointerDown) {
@@ -91,7 +88,7 @@ impl HarnessCore {
                 EventData::PointerDown,
             )?;
         }
-        self.type_into(key, &text)
+        text.map_or(Ok(()), |text| self.type_into(key, &text))
     }
 
     /// The text selected last in this run, which a middle click pastes; it starts empty and is never the system's.

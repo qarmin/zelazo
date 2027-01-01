@@ -63,7 +63,9 @@ pub use log::{
 };
 pub use overrides::{OVERRIDABLE_FIELDS, OverrideError, Overrides};
 pub use parcel::Parcel;
-pub use platform::{ClipboardData, ClipboardRoute, HTML_MIME, Haptic, MemoryPlatform, Os, Platform, Sound, TEXT_MIME};
+pub use platform::{
+    ClipboardData, ClipboardRoute, HTML_MIME, Haptic, MemoryPlatform, Os, Platform, Reading, Sound, TEXT_MIME,
+};
 pub use recent::RecentMessage;
 pub use renamed::RenamedNode;
 pub use runtime::{AnyMsg, App, DispatchError, Driven, Runtime, WindowSpec};

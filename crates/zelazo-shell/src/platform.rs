@@ -1,3 +1,9 @@
+#[cfg(all(
+    feature = "clipboard",
+    unix,
+    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+))]
+use zelazo_app::Reading;
 use zelazo_app::{ClipboardData, ClipboardFiles, ClipboardRoute, Haptic, MemoryPlatform, Platform, Sound, WebUrl};
 
 #[cfg(all(
@@ -136,61 +142,74 @@ impl Platform for SystemPlatform {
             unix,
             not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
         ))]
-        {
-            if let Some(text) = self.large.get(Selection::Clipboard) {
-                return Some(text);
-            }
-            if let Some(text) = self.wayland_text(Selection::Clipboard) {
-                return Some(text).filter(|text| !text.is_empty());
-            }
-        }
+        return self.read_clipboard_text().wait();
+        #[cfg(not(all(
+            feature = "clipboard",
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        )))]
         match self.connected() {
             // An empty clipboard, or one holding a picture, is an error there and nothing to paste here.
             #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm"))))]
-            Some(system) => {
-                let text = system
-                    .get_text()
-                    .inspect_err(|error| log::debug!("clipboard: {error}"))
-                    .ok();
-                #[cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
-                let text = text.or_else(|| self.text_again(Selection::Clipboard));
-                text.filter(|text| !text.is_empty())
-            }
+            Some(system) => system
+                .get_text()
+                .inspect_err(|error| log::debug!("clipboard: {error}"))
+                .ok()
+                .filter(|text| !text.is_empty()),
             #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_family = "wasm")))))]
             Some(()) => None,
             None => self.fallback.clipboard_text(),
         }
     }
 
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    fn read_clipboard_text(&mut self) -> Reading<Option<String>> {
+        if let Some(text) = self.large.get(Selection::Clipboard) {
+            return Reading::Ready(Some(text));
+        }
+        match self.reader(Selection::Clipboard) {
+            Some(read) => Reading::later(read),
+            None => Reading::Ready(self.fallback.clipboard_text()),
+        }
+    }
+
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
     fn primary_selection(&mut self) -> Option<String> {
-        #[cfg(all(
-            feature = "clipboard",
-            unix,
-            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-        ))]
-        {
-            if let Some(text) = self.large.get(Selection::Primary) {
-                return Some(text);
-            }
-            if let Some(text) = self.wayland_text(Selection::Primary) {
-                // A compositor without a primary selection leaves it to the memory of the process.
-                let text = Some(text).filter(|text| !text.is_empty());
-                return text.or_else(|| self.fallback.primary_selection());
-            }
-        }
-        #[cfg(all(
-            feature = "clipboard",
-            unix,
-            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-        ))]
-        if let Some(system) = self.connected() {
-            use arboard::GetExtLinux;
-            let selected = system.get().clipboard(arboard::LinuxClipboardKind::Primary).text();
-            if let Some(text) = selected.ok().or_else(|| self.text_again(Selection::Primary)) {
-                return Some(text).filter(|text| !text.is_empty());
-            }
-        }
+        self.read_primary_selection().wait()
+    }
+
+    #[cfg(not(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    )))]
+    fn primary_selection(&mut self) -> Option<String> {
         self.fallback.primary_selection()
+    }
+
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    fn read_primary_selection(&mut self) -> Reading<Option<String>> {
+        if let Some(text) = self.large.get(Selection::Primary) {
+            return Reading::Ready(Some(text));
+        }
+        // A compositor without a primary selection leaves it to the memory of the process.
+        let kept = self.fallback.primary_selection();
+        match self.reader(Selection::Primary) {
+            Some(read) => Reading::later(move || read().or(kept)),
+            None => Reading::Ready(kept),
+        }
     }
 
     /// Only where the desktop has such a selection: elsewhere a middle click has never pasted anything.
@@ -254,6 +273,33 @@ impl Platform for SystemPlatform {
             Some(()) => ClipboardFiles::default(),
             None => self.fallback.clipboard_files(),
         }
+    }
+
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    fn read_clipboard_files(&mut self) -> Reading<ClipboardFiles> {
+        let mut way = self.files().another();
+        if way.is_absent() {
+            return Reading::Ready(self.fallback.clipboard_files());
+        }
+        Reading::later(move || way.get().unwrap_or_default())
+    }
+
+    #[cfg(all(
+        feature = "clipboard",
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    fn read_clipboard_data(&mut self, wanted: &[String]) -> Reading<Option<ClipboardData>> {
+        let (mut way, wanted) = (self.files().another(), wanted.to_vec());
+        let kept = self.fallback.clipboard_data(&wanted);
+        if way.is_absent() {
+            return Reading::Ready(kept);
+        }
+        Reading::later(move || way.data(&wanted).or(kept))
     }
 
     fn clipboard_data(&mut self, wanted: &[String]) -> Option<ClipboardData> {

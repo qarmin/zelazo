@@ -154,6 +154,8 @@ impl HarnessCore {
         let took_messages = self.runtime.updates() > updates;
         self.apply_started_hold();
         self.typed_after_messages();
+        // A field that is gone takes no text.
+        drop(self.paste_late());
         let reason = if took_messages { Reason::Message } else { Reason::View };
         self.dirty.add_if(applied > 0, reason);
         applied

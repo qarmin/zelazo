@@ -35,6 +35,8 @@ pub trait Driven {
     fn release_held(&mut self, cancelled: bool) -> bool;
     fn forget_release(&mut self);
     fn platform(&mut self) -> &mut dyn Platform;
+    /// Wakes the window from any thread, as `Inbox::wake`.
+    fn waker(&self) -> crate::Waker;
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn focus_by_pointer(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn blur(&mut self);
@@ -160,6 +162,11 @@ impl<A: App> Driven for Runtime<A> {
 
     fn platform(&mut self) -> &mut dyn Platform {
         Self::platform(self)
+    }
+
+    fn waker(&self) -> crate::Waker {
+        let inbox = self.inbox().clone();
+        std::sync::Arc::new(move || inbox.wake())
     }
 
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError> {

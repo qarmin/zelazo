@@ -78,6 +78,23 @@ pub(crate) enum FileClipboard {
 }
 
 impl FileClipboard {
+    /// The same way for another thread.
+    pub(crate) fn another(&mut self) -> Self {
+        match self.connected() {
+            Self::Wayland => Self::Wayland,
+            Self::X11 => Self::X11,
+            Self::Untried | Self::Absent => Self::Absent,
+        }
+    }
+
+    pub(crate) fn is_absent(&self) -> bool {
+        matches!(self, Self::Absent)
+    }
+
+    pub(crate) fn is_wayland(&self) -> bool {
+        matches!(self, Self::Wayland)
+    }
+
     fn connected(&mut self) -> &Self {
         if matches!(self, Self::Untried) {
             *self = if std::env::var_os(WAYLAND_DISPLAY).is_some() && wayland::available() {
