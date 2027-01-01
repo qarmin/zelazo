@@ -140,7 +140,12 @@ impl<A: App> Handler<A> {
     }
 
     fn key_stroke(&mut self, event: &KeyEvent) {
-        let pressed = event.state == ElementState::Pressed;
+        if event.state == ElementState::Released {
+            for key in self.keyboard.released(event.physical_key) {
+                self.session.key_up(key);
+            }
+            return;
+        }
         #[cfg(target_os = "macos")]
         let bare =
             Some(winit::platform::modifier_supplement::KeyEventExtModifierSupplement::key_without_modifiers(event));
@@ -149,24 +154,22 @@ impl<A: App> Handler<A> {
         let stroke = Stroke {
             logical: &event.logical_key,
             physical: event.physical_key,
-            text: event.text.as_deref().filter(|_| pressed),
+            text: event.text.as_deref(),
             bare: bare.as_ref(),
         };
         let typing = self.session.harness().wants_ime();
-        let (keys, modifiers) = self.keyboard.read(stroke, self.session.modifiers(), typing);
+        let (keys, modifiers) = self.keyboard.pressed(stroke, self.session.modifiers(), typing);
         for key in keys {
             let zoom = zoom_of(key).filter(|_| modifiers.ctrl && !modifiers.alt && !self.options.no_zoom_keys);
-            match (pressed, zoom) {
-                (true, Some(zoom)) => {
-                    self.stale |= match zoom {
-                        Zoom::In => self.session.zoom_step(true),
-                        Zoom::Out => self.session.zoom_step(false),
-                        Zoom::Reset => self.session.set_zoom(1.0),
-                    }
-                }
-                (true, None) => self.session.key_with(key, modifiers),
-                (false, _) => self.session.key_up(key),
-            }
+            let Some(zoom) = zoom else {
+                self.session.key_with(key, modifiers);
+                continue;
+            };
+            self.stale |= match zoom {
+                Zoom::In => self.session.zoom_step(true),
+                Zoom::Out => self.session.zoom_step(false),
+                Zoom::Reset => self.session.set_zoom(1.0),
+            };
         }
     }
 }

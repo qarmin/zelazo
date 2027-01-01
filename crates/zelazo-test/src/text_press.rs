@@ -157,8 +157,6 @@ impl HarnessCore {
         Ok(true)
     }
 
-    /// The pointer moved with the button down from a press in a text field: the selection reaches to the point, by
-    /// whole words or lines after a double or triple click.
     /// A drag that began on a link in a text that can be selected, once it is no click of an unsteady hand: the text takes
     /// the press over from where it began. Returns the text.
     pub(crate) fn text_around_link(&mut self, link: &NodeKey, point: Point) -> Result<Option<NodeKey>, HarnessError> {
@@ -190,6 +188,8 @@ impl HarnessCore {
         Ok(Some(text))
     }
 
+    /// The pointer moved with the button down from a press in a text field: the selection reaches to the point, by
+    /// whole words or lines after a double or triple click.
     pub(crate) fn drag_text_caret(&mut self, key: &NodeKey, point: Point) -> Result<bool, HarnessError> {
         let point = self.on_shown_line(key, point)?;
         let Some(drag) = self.text_drag.clone().filter(|drag| drag.key == *key) else {

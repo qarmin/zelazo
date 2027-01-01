@@ -128,9 +128,8 @@ impl ViewCx {
 
     /// Where `parts` of a text stand that a text node `width` wide paints with these `spans`, aligned and cut or broken as
     /// `placement` says: for each piece of a line a part covers, which part it is and its left, top, right and bottom
-    /// edge. What is left out for an ellipsis has none; the ellipsis belongs to the part it starts to leave out. What lies over a link in a text or a word to
-    /// point at is placed by it. `None` as for
-    /// `caret_offsets`.
+    /// edge. What is left out for an ellipsis has none; the ellipsis belongs to the part it starts to leave out. What lies
+    /// over a link in a text or a word to point at is placed by it. `None` as for `caret_offsets`.
     pub fn part_boxes(
         &self,
         text: &str,

@@ -6,12 +6,12 @@ use zelazo_app::{Key, Modifiers};
 
 use crate::keys;
 
-/// One key going down or up, as winit tells it.
+/// One key going down, as winit tells it.
 #[derive(Clone, Copy)]
 pub struct Stroke<'a> {
     pub logical: &'a WinitKey,
     pub physical: PhysicalKey,
-    /// What it types, `None` for a key going up.
+    /// What it types.
     pub text: Option<&'a str>,
     /// The key as if nothing was held, where winit tells it: Option and a letter of a Mac is another character.
     pub bare: Option<&'a WinitKey>,
@@ -24,6 +24,8 @@ pub struct Keyboard {
     other_script: bool,
     /// Keys that went down in another window before this one got the keyboard: their presses were meant for that one.
     held_before: Vec<PhysicalKey>,
+    /// What each key held was read as when it went down.
+    down: Vec<(PhysicalKey, Vec<Key>)>,
     /// The left button went down with Control on a Mac, which is the secondary click there.
     control_click: bool,
 }
@@ -34,6 +36,7 @@ impl Keyboard {
             apple,
             other_script: false,
             held_before: Vec::new(),
+            down: Vec::new(),
             control_click: false,
         }
     }
@@ -90,9 +93,24 @@ impl Keyboard {
         std::mem::take(&mut self.control_click)
     }
 
+    /// As `read`, and remembers what to let go of.
+    pub fn pressed(&mut self, stroke: Stroke<'_>, held: Modifiers, typing: bool) -> (Vec<Key>, Modifiers) {
+        let read = self.read(stroke, held, typing);
+        self.released(stroke.physical);
+        self.down.push((stroke.physical, read.0.clone()));
+        read
+    }
+
+    /// The framework keys a key going up is the end of: those it was read as when it went down. By now Shift, Ctrl or the
+    /// layout may be another, and winit names it by them: `!` for the key that typed `1`.
+    pub fn released(&mut self, key: PhysicalKey) -> Vec<Key> {
+        let at = self.down.iter().position(|(held, _)| *held == key);
+        at.map_or_default(|at| self.down.swap_remove(at).1)
+    }
+
     /// The framework keys of one stroke, and the modifiers they come with. `typing`: a text field has the focus, so
     /// Option with a letter on a Mac is the character it types and not a shortcut.
-    pub fn read(&mut self, stroke: Stroke<'_>, held: Modifiers, typing: bool) -> (Vec<Key>, Modifiers) {
+    fn read(&mut self, stroke: Stroke<'_>, held: Modifiers, typing: bool) -> (Vec<Key>, Modifiers) {
         self.learn(stroke.logical);
         let option_only = self.apple && held.alt && !held.ctrl && !held.meta;
         if option_only && typing && matches!(stroke.logical, WinitKey::Character(_)) {
@@ -343,6 +361,28 @@ mod tests {
             read(false, Modifiers::ALT, true),
             (vec![Key::Char('ą')], Modifiers::ALT)
         );
+    }
+
+    #[test]
+    fn a_key_going_up_is_the_one_that_went_down_whatever_is_held_by_then() {
+        let mut keyboard = Keyboard::new(false);
+        let mut press = |text: &str, code, held| {
+            let logical = WinitKey::Character(text.into());
+            let stroke = Stroke {
+                logical: &logical,
+                physical: PhysicalKey::Code(code),
+                text: Some(text),
+                bare: None,
+            };
+            keyboard.pressed(stroke, held, false);
+        };
+        press("1", KeyCode::Digit1, Modifiers::NONE);
+        press("с", KeyCode::KeyC, Modifiers::CTRL);
+        press("с", KeyCode::KeyC, Modifiers::CTRL);
+        let mut up = |code| keyboard.released(PhysicalKey::Code(code));
+        assert_eq!(up(KeyCode::KeyC), [Key::Char('c')], "Ctrl was let go first");
+        assert_eq!(up(KeyCode::KeyC), [], "once, however often it repeated");
+        assert_eq!(up(KeyCode::Digit1), [Key::Char('1')], "Shift went down meanwhile");
     }
 
     #[test]
