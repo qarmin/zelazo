@@ -1,4 +1,4 @@
-use std::{collections::HashMap, ops::Range, sync::Arc};
+use std::{ops::Range, sync::Arc};
 
 use vello_cpu::{Pixmap, kurbo::Affine, peniko::ImageQuality};
 use zelazo_ir::{MediaFit, Sampling};
@@ -12,6 +12,7 @@ use crate::{
     canvas::{Edges, tiles_around},
     missing::missing_asset,
     pixel::new_pixmap,
+    recent::{Limits, Recent},
     renderer::{Pass, Surface},
 };
 
@@ -19,10 +20,11 @@ use crate::{
 /// the later one in f32 as it does in the GPU's and the old exact arithmetic.
 const TIE_NUDGE: f64 = 1.0 / 1024.0;
 
-/// Passes a premultiplied image is kept after its last use.
-const KEEP_PASSES: u64 = 8;
-/// The premultiplied images kept at most, in bytes: a few report pages of a 1024x1280 window.
-const MAX_KEPT_BYTES: usize = 64 << 20;
+/// Premultiplied images, a few report pages of a 1024x1280 window.
+const LIMITS: Limits = Limits {
+    passes: Some(8),
+    bytes: 64 << 20,
+};
 
 /// Straight-alpha RGBA of an image, a canvas or a video frame converted from YUV.
 pub(crate) struct Pixels<'a> {
@@ -73,27 +75,25 @@ struct PictureKey {
     tint: [u8; 4],
 }
 
-/// The premultiplied pixmaps of images (not of video frames, whose buffers change under one address), made once and
-/// kept while they are drawn: converting a page of a million pixels for every frame of a swipe is not free.
+/// A premultiplied pixmap and the image it was made of.
 struct Kept {
     pixmap: Arc<Pixmap>,
-    used: u64,
     _image: Arc<Rgba8Image>,
 }
 
-#[derive(Default)]
-pub(crate) struct Pictures {
-    kept: HashMap<PictureKey, Kept>,
-    bytes: usize,
-    pass: u64,
+/// The premultiplied pixmaps of images (not of video frames, whose buffers change under one address), made once and
+/// kept while they are drawn: converting a page of a million pixels for every frame of a swipe is not free.
+pub(crate) struct Pictures(Recent<PictureKey, Kept>);
+
+impl Default for Pictures {
+    fn default() -> Self {
+        Self(Recent::new(LIMITS))
+    }
 }
 
 impl Pictures {
     pub(crate) fn next_pass(&mut self) {
-        self.pass += 1;
-        let oldest = self.pass.saturating_sub(KEEP_PASSES);
-        self.kept.retain(|_, kept| kept.used >= oldest);
-        self.bytes = self.kept.values().map(|kept| pixmap_bytes(&kept.pixmap)).sum();
+        self.0.next_pass();
     }
 
     pub(crate) fn get(&mut self, image: &Arc<Rgba8Image>, tint: ThemeColor) -> Option<Arc<Pixmap>> {
@@ -102,28 +102,20 @@ impl Pictures {
             size: (image.width, image.height),
             tint: [tint.r, tint.g, tint.b, tint.a],
         };
-        if let Some(kept) = self.kept.get_mut(&key) {
-            kept.used = self.pass;
+        if let Some(kept) = self.0.get(&key) {
             return Some(Arc::clone(&kept.pixmap));
         }
         let pixmap = Arc::new(picture(&Pixels::of_image(image), tint, None)?);
-        let bytes = pixmap_bytes(&pixmap);
-        if self.bytes + bytes > MAX_KEPT_BYTES {
-            self.kept.clear();
-            self.bytes = 0;
-        }
-        self.bytes += bytes;
         let kept = Kept {
             pixmap: Arc::clone(&pixmap),
-            used: self.pass,
             _image: Arc::clone(image),
         };
-        self.kept.insert(key, kept);
+        self.0.insert(key, kept, pixmap_bytes(&pixmap));
         Some(pixmap)
     }
 }
 
-fn pixmap_bytes(pixmap: &Pixmap) -> usize {
+pub(crate) fn pixmap_bytes(pixmap: &Pixmap) -> usize {
     pixmap.data_as_u8_slice().len()
 }
 

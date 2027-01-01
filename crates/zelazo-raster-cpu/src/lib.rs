@@ -18,6 +18,7 @@ mod outlines;
 mod paths;
 mod pictures;
 mod pixel;
+mod recent;
 mod renderer;
 mod saved;
 mod shadow;

@@ -238,6 +238,7 @@ impl CpuRenderer {
     }
 
     fn begin_pass(&mut self) {
+        self.outlines.next_pass();
         self.sprites.next_pass();
         self.runs.next_pass();
         self.pictures.next_pass();

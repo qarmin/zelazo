@@ -39,6 +39,11 @@ impl RasterPath {
         })
     }
 
+    /// The memory it takes.
+    pub(crate) fn bytes(&self) -> usize {
+        size_of::<Self>() + size_of_val(self.path.elements())
+    }
+
     /// Left, top, right and bottom of the box around the outline's points.
     pub fn bounds(&self) -> [f32; 4] {
         [self.bounds.x0, self.bounds.y0, self.bounds.x1, self.bounds.y1].map(|edge| edge as f32)
