@@ -7,7 +7,7 @@ use zelazo_ir::{
 
 use crate::{
     field_look::FieldLook,
-    text_input::{Shown, shown_with_focus, with_selected_letters},
+    text_input::{ALL_SELECTED, Shown, shown_with_focus, with_selected_letters},
 };
 
 const CARET_WIDTH: f32 = 1.0;
@@ -190,8 +190,12 @@ impl TextArea<'_> {
         let reveal = marks.iter().find(|mark| mark.caret).map(|caret| {
             let height = self.cx.viewport(self.key).map_or(look.height, |size| size.height);
             let view = (height - look.padding.top - look.padding.bottom).max(line_height);
+            let y = self.cx.scroll(self.key).y;
+            if self.cx.is_all_selected(self.key) {
+                return (ALL_SELECTED, y);
+            }
             let y = ensure_visible(
-                self.cx.scroll(self.key).y,
+                y,
                 f64::from(caret.top),
                 f64::from(line_height),
                 f64::MAX,

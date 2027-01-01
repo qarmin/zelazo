@@ -183,6 +183,7 @@ pub struct ViewCx {
     pan_read: Arc<AtomicBool>,
     text: Arc<BTreeMap<NodeKey, TextCursor>>,
     typed_in: Option<NodeKey>,
+    selected_all: Option<NodeKey>,
     composition: Option<Composition>,
     /// Only what changes of the focus and the carets of the nodes in it builds the view again.
     focus_read: Arc<Mutex<focus::FocusRead>>,
@@ -255,6 +256,7 @@ impl ViewCx {
             pan_read: Arc::default(),
             text: Arc::default(),
             typed_in: None,
+            selected_all: None,
             composition: None,
             focus_read: Arc::default(),
             hover: None,
@@ -302,6 +304,7 @@ impl ViewCx {
             keyboard_pan: ui.keyboard_pan,
             text: Arc::new(ui.text.clone()),
             typed_in: ui.typed_in.clone(),
+            selected_all: ui.selected_all.clone(),
             composition: ui.composition.clone(),
             hover: ui.hover.clone(),
             pressed: ui.pressed.clone(),

@@ -482,6 +482,9 @@ impl HarnessCore {
             Key::Char(character) if !word => field.insert(&character.to_string()),
             _ => false,
         })?;
+        if word && key == Key::Char('a') {
+            self.runtime.ui_mut().selected_all = Some(focus);
+        }
         Ok(if changed {
             KeyOutcome::Edited
         } else {

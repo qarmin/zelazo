@@ -43,6 +43,8 @@ pub struct Editor {
     granular: Option<Granular>,
     /// The revision and the carets `release` left; anything typed or moved since makes them differ.
     released: Option<(u64, Selections)>,
+    /// The same for `select_all`.
+    selected_all: Option<(u64, Selections)>,
 }
 
 /// The unit a drag after a double or triple click selects by, and the one it started on (kept selected).
@@ -136,8 +138,17 @@ impl Editor {
 
     /// Whether nothing was typed or moved since [`Editor::release`].
     pub fn is_released(&self) -> bool {
-        let released = self.released.as_ref();
-        released.is_some_and(|(revision, carets)| *revision == self.revision && *carets == self.selections)
+        self.is_as_left(self.released.as_ref())
+    }
+
+    /// Whether nothing was typed or moved since [`Editor::select_all`]: the caret is at the end of the text, but what the
+    /// user looks at stays in view.
+    pub fn is_all_selected(&self) -> bool {
+        self.is_as_left(self.selected_all.as_ref())
+    }
+
+    fn is_as_left(&self, left: Option<&(u64, Selections)>) -> bool {
+        left.is_some_and(|(revision, selections)| *revision == self.revision && *selections == self.selections)
     }
 
     /// Replaces the whole text and forgets the undo log; the caret goes to the start.

@@ -329,6 +329,7 @@ impl<'a> CodeEditor<'a> {
         if self
             .reveal
             .is_some_and(|request| self.cx.is_new_scroll_request(self.key, request))
+            && !self.editor.is_all_selected()
         {
             self.reveal_offsets(&rows);
         }

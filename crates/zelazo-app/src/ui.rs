@@ -87,6 +87,9 @@ pub struct UiStore {
     /// The text field whose caret stands where typing or deleting left it (`ViewCx::is_typing_in`).
     #[serde(skip)]
     pub typed_in: Option<NodeKey>,
+    /// The text field whose whole text is selected by Ctrl+A, which moves no text out of sight (`ViewCx::is_all_selected`).
+    #[serde(skip)]
+    pub selected_all: Option<NodeKey>,
     /// Gone with the next key press of the input method, so not part of the saved format either.
     #[serde(skip)]
     pub composition: Option<Composition>,
@@ -131,6 +134,7 @@ impl Default for UiStore {
             held_rows: std::sync::Arc::default(),
             far_starts: crate::far_start::FarStarts::default(),
             typed_in: None,
+            selected_all: None,
             composition: None,
             borrowed: Vec::new(),
             in_view: ToldInView::default(),
@@ -197,6 +201,9 @@ impl UiStore {
         let moved = self.text.insert(key.clone(), cursor) != Some(cursor);
         if moved && self.typed_in.as_ref() == Some(key) {
             self.typed_in = None;
+        }
+        if self.selected_all.as_ref() == Some(key) {
+            self.selected_all = None;
         }
     }
 

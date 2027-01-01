@@ -22,6 +22,8 @@ const MASK: char = '\u{2022}';
 /// The scroll request of a field that lost focus: it shows the start of its value, like a browser's input. It differs
 /// from every caret request, so the caret is revealed again when focus comes back.
 const BACK_TO_START: u64 = u64::MAX;
+/// The scroll request of a field that Ctrl+A selected whole, which scrolls nothing; the caret is revealed by the next one.
+pub(crate) const ALL_SELECTED: u64 = u64::MAX - 1;
 
 zelazo_ir::named_enum! {
     /// What a field draws over its text; the name ends the node's key.
@@ -374,6 +376,9 @@ impl TextInput<'_> {
         if shown.text.is_empty() {
             // In sight in a field of any width, so the view is not built once more for the width of a new one.
             return Some((0, 0.0));
+        }
+        if self.cx.is_all_selected(self.key) {
+            return Some((ALL_SELECTED, self.cx.scroll(self.key).x as f32));
         }
         let offsets = self.cx.caret_offsets(&shown.text, look.typography.as_str())?;
         let width = self.cx.viewport(self.key)?.width;

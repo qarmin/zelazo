@@ -100,10 +100,8 @@ impl Editor {
     }
 
     pub fn select_all(&mut self) {
-        self.selections = Selections::single(Selection::new(0, self.buffer.len_chars()));
-        self.goal_column = None;
-        self.row_goal = None;
-        self.history.seal();
+        self.set_selections(Selections::single(Selection::new(0, self.buffer.len_chars())));
+        self.selected_all = Some((self.revision, self.selections.clone()));
     }
 
     /// The selected text, several selections joined by a line break; empty when there are only carets.

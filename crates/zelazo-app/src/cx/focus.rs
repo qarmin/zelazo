@@ -103,6 +103,7 @@ impl ViewCx {
             .or_else(ring)
             .or_else(|| changed(self.menu_opener.as_ref(), ui.menu_opener()))
             .or_else(|| changed(self.typed_in.as_ref(), ui.typed_in.as_ref()))
+            .or_else(|| changed(self.selected_all.as_ref(), ui.selected_all.as_ref()))
             .or_else(composed)
             .or_else(caret)
     }

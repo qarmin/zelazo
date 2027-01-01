@@ -36,6 +36,13 @@ impl ViewCx {
         self.typed_in.as_ref() == Some(&key)
     }
 
+    /// Whether the whole text of the field with this key was just selected by Ctrl+A: the caret is at its end then, but
+    /// what the user sees of a long text stays where it is.
+    pub fn is_all_selected(&self, key: &str) -> bool {
+        let key = self.asks_focus_of(key);
+        self.selected_all.as_ref() == Some(&key)
+    }
+
     /// The selected part of the text field with this key, as a byte range of its value, whether or not it has the
     /// focus; `None` when nothing is selected. What a menu of the field or a counter of selected characters reads.
     pub fn selection(&self, key: &str) -> Option<Range<usize>> {
