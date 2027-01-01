@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Node, Size, Token, WritingDirection};
 use zelazo_layout::layout_window;
-use zelazo_text::{
-    OutlineCache, OutlineError, PathCommand, PositionedGlyph, SharedText, TextEngine, TextMeasure, glyph_path,
-};
+use zelazo_text::{OutlineError, PathCommand, PositionedGlyph, SharedText, TextEngine, TextMeasure, glyph_path};
 use zelazo_theme::{FontFamily, TextHinting, Theme, Typography};
 
 mod placing;
@@ -238,20 +236,11 @@ fn missing_glyphs_and_broken_fonts_are_typed_errors() {
 }
 
 #[test]
-fn the_outline_cache_returns_the_same_path_for_the_same_request() {
+fn hinting_moves_points_of_an_outline() {
     let mut engine = TextEngine::new();
     let face = engine.shape("A", &body(), None).runs[0].face.clone();
-    let mut cache = OutlineCache::default();
-    let get = |cache: &mut OutlineCache, size, hinting| cache.get(&face, 36, size, hinting).unwrap();
-    let (first, second) = (
-        get(&mut cache, 14.0, TextHinting::Smooth),
-        get(&mut cache, 14.0, TextHinting::Smooth),
-    );
-    assert!(Arc::ptr_eq(&first, &second));
-    get(&mut cache, 28.0, TextHinting::Smooth);
-    let plain = get(&mut cache, 14.0, TextHinting::Off);
-    assert_eq!(cache.len(), 3);
-    assert_ne!(first, plain, "hinting moves points of the outline");
+    let path = |hinting| glyph_path(&face, 36, 14.0, hinting).unwrap();
+    assert_ne!(path(TextHinting::Smooth), path(TextHinting::Off));
 }
 
 #[test]

@@ -22,5 +22,5 @@ pub use fonts::{
     EMBEDDED, EmbeddedFont, JETBRAINS_MONO_REGULAR, MONO_FAMILY, NOTO_SANS_REGULAR, NOTO_SANS_SEMIBOLD, SANS_FAMILY,
 };
 pub use measure::{SharedText, TextMeasure};
-pub use outline::{GLYPH_STEPS, GlyphPath, OutlineCache, OutlineError, PathCommand, glyph_origin, glyph_path};
+pub use outline::{GLYPH_STEPS, GlyphPath, OutlineError, PathCommand, glyph_origin, glyph_path};
 pub use shaped::{ContentWidths, FontFace, GlyphInk, GlyphRun, PositionedGlyph, ShapedLine, ShapedText};
