@@ -11,6 +11,8 @@ pub const TOOLTIP_DELAY_MS: u64 = 500;
 pub const NEXT_TOOLTIP_DELAY_MS: u64 = 60;
 /// How long after a hint went the next one still comes sooner.
 const READING_MS: u64 = 500;
+/// How far a hand that trembles moves a pointer that rests, in units of layout.
+const REST_SLOP: f32 = 2.0;
 
 /// Where the pointer rests on a node with a hint, from its top left corner, and how large the node is.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -19,6 +21,12 @@ pub struct HintPoint {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+}
+
+impl HintPoint {
+    fn is_beside(&self, other: &Self) -> bool {
+        (self.x - other.x).hypot(self.y - other.y) <= REST_SLOP
+    }
 }
 
 /// What a view asked about hints.
@@ -64,7 +72,7 @@ pub(crate) struct Hints {
     over: Option<NodeKey>,
     /// Where on it the pointer was before the hint showed; `None` when it was named by its key alone.
     at: Option<HintPoint>,
-    /// When the pointer last moved before the hint showed.
+    /// When the pointer came to rest there.
     since_ms: u64,
     delay_ms: u64,
     /// Something was done while the pointer was there: it has to come anew.
@@ -101,7 +109,8 @@ impl Hints {
     pub(crate) fn pointed(&mut self, over: Option<NodeKey>, at: Option<HintPoint>, busy: bool, now_ms: u64) -> bool {
         let shows = self.shown(now_ms)[0].is_some();
         if over == self.over {
-            if !shows {
+            let rests = self.at.zip(at).is_some_and(|(before, now)| before.is_beside(&now));
+            if !shows && !rests {
                 self.since_ms = now_ms;
                 self.at = at;
             }
