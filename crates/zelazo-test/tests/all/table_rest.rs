@@ -63,3 +63,45 @@ fn the_table_ends_where_the_foot_begins_and_builds_the_rows_that_show() {
     let files = ui.rect("files").expect("table");
     assert!(last.y + last.height <= files.y + files.height, "{last:?} {files:?}");
 }
+
+#[test]
+fn a_table_that_was_empty_when_it_was_first_shown_shows_all_its_columns_once_it_has_rows() {
+    struct Filling {
+        table: TableState,
+        rows: usize,
+    }
+    impl App for Filling {
+        type Msg = usize;
+
+        fn update(&mut self, rows: usize) -> Task<usize> {
+            self.rows = rows;
+            Task::none()
+        }
+
+        fn view(&self, cx: &ViewCx) -> Element<usize> {
+            table(cx, "files", "Files", &self.table.columns, self.rows, 150.0)
+                .build(|row, column| format!("cell {row} {column}"), |_| 0)
+        }
+    }
+    let mut ui = Harness::new(Filling {
+        table: TableState::new(vec![
+            TableColumn::new("name", "Name", 80.0).grows(1.0),
+            TableColumn::new("size", "Size", 60.0),
+            TableColumn::new("kind", "Kind", 40.0).grows(2.0),
+        ]),
+        rows: 0,
+    })
+    .size(400, 200);
+    let keys = ["name", "size", "kind"];
+    let widths = |ui: &mut Harness<Filling>, part: &str| -> Vec<f32> {
+        let width = |key| ui.rect(format!("files-{part}-{key}").as_str()).expect("a column").width;
+        keys.map(width).to_vec()
+    };
+    let empty = widths(&mut ui, "head");
+    ui.assert_clean();
+    ui.send(50);
+    assert_eq!(widths(&mut ui, "head"), empty);
+    assert_eq!(widths(&mut ui, "cell-0"), empty);
+    assert!(empty.iter().all(|width| *width >= 60.0), "{empty:?}");
+    ui.assert_clean();
+}

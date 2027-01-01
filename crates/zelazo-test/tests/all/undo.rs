@@ -157,3 +157,19 @@ fn a_field_made_read_only_is_not_undone() {
     assert_eq!(h.press_key(Key::Char('z'), CTRL).unwrap(), KeyOutcome::Ignored);
     assert_eq!(h.app().text, "Ada");
 }
+
+#[test]
+fn a_caret_that_only_moves_is_no_step_to_undo() {
+    let mut h = Harness::new(Form::default()).size(300, 120);
+    h.focus("name").unwrap();
+    typed(&mut h, "ab");
+    h.key(Key::Left).unwrap();
+    typed(&mut h, "c");
+    for key in [Key::Home, Key::End, Key::Left] {
+        h.key(key).unwrap();
+    }
+    h.press_key(Key::Char('z'), CTRL).unwrap();
+    assert_eq!(h.app().name, "ab");
+    h.press_key(Key::Char('z'), CTRL).unwrap();
+    assert_eq!(h.app().name, "");
+}

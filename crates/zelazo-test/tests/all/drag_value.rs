@@ -175,3 +175,48 @@ fn a_shortcut_on_a_number_is_not_typed_into_it() {
     h.press_key(Key::Char('5'), Modifiers::CTRL).unwrap();
     assert_eq!(h.app().width.draft(), None);
 }
+
+#[test]
+fn a_number_opened_and_left_without_typing_keeps_the_digits_it_does_not_show() {
+    for value in [0.001, 0.125, 99.999] {
+        let mut panel = Panel {
+            width: NumberState::new(value),
+            height: NumberState::new(40.0),
+            spec: NumberSpec::new(0.0..=100.0).step(0.5),
+        };
+        assert_eq!(panel.width.apply(NumberInput::Edit, &panel.spec), None);
+        assert_eq!(
+            panel.width.apply(NumberInput::Commit, &panel.spec),
+            None,
+            "no change is told"
+        );
+        let mut h = Harness::new(panel).size(300, 200);
+        h.click("w").unwrap();
+        h.key(Key::Tab).unwrap();
+        h.press_key(
+            Key::Tab,
+            Modifiers {
+                shift: true,
+                ..Modifiers::NONE
+            },
+        )
+        .unwrap();
+        h.key(Key::Enter).unwrap();
+        h.click("other").unwrap();
+        assert_eq!(h.app().width.value.to_bits(), value.to_bits());
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn typing_after_tab_replaces_the_number_and_the_last_digit_before_the_next_tab_counts() {
+    let mut h = panel();
+    h.focus("other").unwrap();
+    h.focus("w").unwrap();
+    h.key(Key::Tab).unwrap();
+    // No frame between the keys: they came in one batch.
+    typed(&mut h, "64");
+    h.key(Key::Tab).unwrap();
+    assert_eq!((h.app().height.value, h.app().height.draft()), (64.0, None));
+    assert_eq!(focus(&h), Some("other"));
+}
