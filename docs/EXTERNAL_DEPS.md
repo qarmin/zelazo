@@ -162,6 +162,7 @@ Report at: https://github.com/rust-windowing/winit/issues (winit, winit: https:/
 | What | Where in zelazo (workaround) | Status |
 |---|---|---|
 | No Android backend (`platform::Clipboard` does not exist), so a dependency on it breaks the whole build for `*-linux-android`. | `zelazo-shell` takes `arboard` only for `cfg(not(target_os = "android"))`; copy and paste stay in the process there | pitfall (requested upstream - https://github.com/1Password/arboard/issues/189, open) |
+| X11: `get_text` waits up to 4 s (`LONG_TIMEOUT_DUR`, `platform/linux/x11.rs`) for a selection owner that does not answer, on the calling thread, and the wait is extended by 10 ms for every chunk of an `INCR` transfer. | none yet: the read is on the window thread in `Platform::clipboard_text` (`crates/zelazo-shell/src/platform.rs`), see the TODO item about pasting | pitfall |
 
 ### cargo-apk 0.10
 
