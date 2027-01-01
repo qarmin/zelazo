@@ -223,7 +223,7 @@ impl Axis {
     /// The place of `source` texels in `start` and `length`, moved by less than the error `f32` has there anyway, so
     /// that the texel position under every pixel centre is an exact `f32`: `vello_cpu` adds the step from pixel to
     /// pixel in `f32` from where a run starts, and a run starts elsewhere when a region is repainted or something
-    /// opaque lies over a part of the picture (`EXTERNAL_DEPS.md` vello_cpu).
+    /// opaque lies over a part of the picture (`EXTERNAL_DEPS.md` `vello_cpu`).
     fn exact((start, length): (f64, f32), source: f32, shown: (f32, f32), surface: f32) -> Self {
         let step = f64::from(source) / f64::from(length);
         let seen = (f64::from(shown.0.max(0.0)), f64::from(shown.1.min(surface)));

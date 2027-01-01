@@ -9,7 +9,7 @@ use zelazo_scene::Radii;
 use zelazo_theme::Color as ThemeColor;
 
 /// Largest distance, in pixels, an arc of a corner may stray from the circle. `vello_cpu` flattens curves to within
-/// 0.25 pixels (`EXTERNAL_DEPS.md` vello_cpu), which leaves corners 50 levels off the circle, so corners are drawn as lines.
+/// 0.25 pixels (`EXTERNAL_DEPS.md` `vello_cpu`), which leaves corners 50 levels off the circle, so corners are drawn as lines.
 const CORNER_SAGITTA: f64 = 0.02;
 const MIN_CORNER_SEGMENTS: usize = 3;
 const MAX_CORNER_SEGMENTS: usize = 64;

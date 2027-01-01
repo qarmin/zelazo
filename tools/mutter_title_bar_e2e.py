@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from gi.repository import Gio, GLib
+from gi.repository import Gio, GLib  # pyrefly: ignore[missing-import]
 from mutter_e2e import App
 
 BTN_LEFT = 0x110
