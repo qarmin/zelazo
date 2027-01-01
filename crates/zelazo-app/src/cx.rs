@@ -8,7 +8,7 @@ use std::{
 };
 
 use rustc_hash::FxHashSet;
-use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign, WritingDirection};
+use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign, TextPlacement, WritingDirection};
 use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
 mod apart;
@@ -74,14 +74,14 @@ pub trait TextMetrics: Send + Sync {
         None
     }
 
-    /// Where `parts` (byte ranges) of `text` stand in a text node `width` wide that breaks words: for each piece of a line
-    /// a part covers, which part it is and its left, top, right and bottom edge. `None` from metrics that do not know.
+    /// Where `parts` (byte ranges) of `text` stand in a text node `width` wide that is set so: for each piece of a line a
+    /// part covers, which part it is and its left, top, right and bottom edge. `None` from metrics that do not know.
     fn part_boxes(
         &self,
         _text: &str,
         _typography: &Typography,
         _parts: &[Range<u32>],
-        _placed: (f32, TextAlign, WritingDirection),
+        _placed: (f32, TextPlacement),
     ) -> Option<Vec<(usize, [f32; 4])>> {
         None
     }

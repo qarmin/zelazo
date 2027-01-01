@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use zelazo_ir::{NodeKey, TextAlign, TextSpan, Token, WritingDirection, has_right_to_left};
+use zelazo_ir::{NodeKey, TextAlign, TextPlacement, TextSpan, Token, WritingDirection, has_right_to_left};
 
 use super::{TextMetrics, ViewCx};
 use crate::ui::TextCursor;
@@ -126,22 +126,25 @@ impl ViewCx {
         metrics.wrapped_carets(text, &typography, width, align, self.direction)
     }
 
-    /// Where `parts` of a text stand that a text node `width` wide paints with these `spans` and
-    /// `TextOverflow::BreakWords`: for each piece of a line a part covers, which part it is and its left, top, right and
-    /// bottom edge. What lies over a link in a text or a word to point at is placed by it. `None` as for
+    /// Where `parts` of a text stand that a text node `width` wide paints with these `spans`, aligned and cut or broken as
+    /// `placement` says: for each piece of a line a part covers, which part it is and its left, top, right and bottom
+    /// edge. What is left out for an ellipsis has none; the ellipsis belongs to the part it starts to leave out. What lies over a link in a text or a word to
+    /// point at is placed by it. `None` as for
     /// `caret_offsets`.
     pub fn part_boxes(
         &self,
         text: &str,
         (typography, spans): (&str, &[TextSpan]),
         parts: &[Range<usize>],
-        (width, align): (f32, TextAlign),
+        (width, placement): (f32, TextPlacement),
     ) -> Option<Vec<(usize, [f32; 4])>> {
         let metrics = self.text_metrics.as_ref()?;
         let mut typography = self.theme.typography(&Token::from(typography)).ok()?;
         self.theme.set_parts(&mut typography, spans, drop);
         let byte = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
         let parts: Vec<Range<u32>> = parts.iter().map(|part| byte(part.start)..byte(part.end)).collect();
-        metrics.part_boxes(text, &typography, &parts, (width, align, self.direction))
+        let direction = placement.direction.or(Some(self.direction));
+        let placement = TextPlacement { direction, ..placement };
+        metrics.part_boxes(text, &typography, &parts, (width, placement))
     }
 }

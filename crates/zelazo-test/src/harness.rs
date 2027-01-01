@@ -74,7 +74,7 @@ impl TextMetrics for EngineMetrics {
         text: &str,
         typography: &Typography,
         parts: &[Range<u32>],
-        placed: (f32, zelazo_ir::TextAlign, WritingDirection),
+        placed: (f32, zelazo_ir::TextPlacement),
     ) -> Option<Vec<(usize, [f32; 4])>> {
         Some(self.0.with(|engine| engine.part_boxes(text, typography, parts, placed)))
     }

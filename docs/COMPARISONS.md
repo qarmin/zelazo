@@ -322,7 +322,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 
 | feature | zelazo |
 | --- | --- |
-| rich text (bold, italic, code, links in one paragraph) | yes (`rich_text`: one shaped text with faces, sizes, colors, boxes and lines of its parts, links that Tab stops at; `selectable_text`: the same with selection and copying) |
+| rich text (bold, italic, code, links in one paragraph) | yes (`rich_text`: one shaped text with faces, sizes, colors, boxes and lines of its parts, links that Tab stops at, cut to one line or a few with `rich_text_with_overflow`; `selectable_text`: the same with selection and copying) |
 | shaping, wrapping, bidi, right-to-left areas | yes (parley, harfrust) |
 | ellipsis, line limit, clipping, ink drawn past the box | yes |
 | variable fonts, italic, system font fallback (CJK, symbols), own fonts | yes |

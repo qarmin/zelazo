@@ -1,9 +1,9 @@
 //! `rich_text`: runs of several looks in one text, and its links.
 use zelazo_app::{App, Element, Key, Modifiers, Task, ViewCx};
-use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, Size};
+use zelazo_ir::{Align, Dimension, FlexDirection, LayoutStyle, Size, TextOverflow};
 use zelazo_layout::Rect;
 use zelazo_test::{DesignLint, DesignRules, Harness};
-use zelazo_widgets::{Span, rich_text};
+use zelazo_widgets::{Span, button, rich_text, rich_text_with_overflow};
 
 const ADDRESS: &str = "https://example.org/a/very/long/address/without/any/place/to/break/because/it/is/one/word?and=nothing&breaks=1234567890123456789012345678901234567890";
 
@@ -225,4 +225,105 @@ fn an_underline_ends_with_the_last_letter_of_a_wrapped_line() {
         let (letters, line) = (letters.expect("letters"), line.expect("a line"));
         assert!(line.abs_diff(letters) <= 2, "{line} under letters up to {letters}");
     }
+}
+
+/// A row of a list: what happened, in several looks, and a button.
+struct Event {
+    width: f32,
+    overflow: TextOverflow,
+    opened: Vec<u8>,
+}
+
+impl App for Event {
+    type Msg = u8;
+
+    fn update(&mut self, link: u8) -> Task<u8> {
+        self.opened.push(link);
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<u8> {
+        let spans = [
+            Span::strong("Anna"),
+            Span::plain(" moved "),
+            Span::link("the quarterly report", 1),
+            Span::plain(" to the folder "),
+            Span::link("Finances", 2),
+            Span::plain("."),
+        ];
+        let layout = LayoutStyle {
+            align_items: Align::Center,
+            gap: 8.0,
+            size: Size {
+                width: Dimension::Px(self.width),
+                height: Dimension::Auto,
+            },
+            ..LayoutStyle::default()
+        };
+        let row = Element::container("row").layout(layout).with_children([
+            rich_text_with_overflow(cx, "said", &spans, self.overflow),
+            button(cx, "undo", "Undo").on_press(0),
+        ]);
+        Element::container("root").child(row)
+    }
+}
+
+fn event(width: f32, overflow: TextOverflow) -> Harness<Event> {
+    let opened = Vec::new();
+    let mut ui = Harness::new(Event {
+        width,
+        overflow,
+        opened,
+    })
+    .size(600, 120);
+    ui.assert_clean();
+    ui
+}
+
+#[test]
+fn a_cut_line_gives_way_to_its_neighbours_and_keeps_the_links_that_show() {
+    let whole = event(600.0, TextOverflow::Ellipsis).rect("said-text").unwrap();
+    for overflow in [TextOverflow::Ellipsis, TextOverflow::Clip, TextOverflow::EllipsisMiddle] {
+        let mut ui = event(600.0, overflow);
+        assert_eq!(
+            ui.rect("said-text").unwrap(),
+            whole,
+            "as wide as its text where there is room"
+        );
+        assert!(ui.rect("said-link-1").unwrap().right() <= whole.right());
+
+        let mut ui = event(260.0, overflow);
+        let (text, undo) = (ui.rect("said-text").unwrap(), ui.rect("undo").unwrap());
+        assert_eq!(text.height, whole.height, "{overflow:?}: one line");
+        assert!(
+            text.right() <= undo.x && undo.right() <= 260.5,
+            "{overflow:?}: {text:?} {undo:?}"
+        );
+        // The middle is cut out with the first link in it, the end with the second.
+        let (shown, gone, opens) = match overflow {
+            TextOverflow::EllipsisMiddle => ("said-link-1", "said-link-0", 2),
+            _ => ("said-link-0", "said-link-1", 1),
+        };
+        let link = ui.rect(shown).unwrap();
+        assert!(link.right() <= text.right() + 0.5, "{overflow:?}: {link:?} in {text:?}");
+        assert!(ui.rect(gone).is_err(), "{overflow:?}");
+        ui.click(shown).unwrap();
+        ui.key(Key::Tab).unwrap();
+        ui.key(Key::Enter).unwrap();
+        assert_eq!(ui.app().opened, [opens, 0], "the next stop is the button");
+    }
+}
+
+#[test]
+fn a_text_of_at_most_two_lines_has_links_only_where_it_shows_them() {
+    let two = TextOverflow::EllipsisAfter(std::num::NonZeroU8::new(2).unwrap());
+    let line = event(600.0, two).rect("said-text").unwrap().height;
+    let mut ui = event(200.0, two);
+    let text = ui.rect("said-text").unwrap();
+    assert!(text.height > 1.5 * line && text.height < 2.5 * line, "{text:?}");
+    let links = ["said-link-0", "said-link-0-1", "said-link-1"].map(|key| ui.rect(key).is_ok());
+    assert!(links[0] && !links[2], "{links:?}");
+    ui.click("said-link-0").unwrap();
+    assert_eq!(ui.app().opened, [1]);
+    assert!(ui.rect("said-link-0").unwrap().bottom() <= text.bottom() + 0.5);
 }

@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, FocusRing, LayoutStyle, NodeKey, Position, Role, Size, State, Style, TextAlign,
-    TextOverflow, TextSpan, Token, Value,
+    Cursor, Dimension, Edges, FocusRing, LayoutStyle, NodeKey, Position, Role, Size, State, Style, TextOverflow,
+    TextPlacement, TextSpan, Token, Value,
     tokens::{color, typography},
 };
 
@@ -150,10 +150,23 @@ impl<Msg> Span<Msg> {
 /// `{key}-link-{n}`, which Tab stops at; one that goes on in the next line has a further node there,
 /// `{key}-link-{n}-{piece}`.
 pub fn rich_text<Msg: Clone>(cx: &ViewCx, key: &str, spans: &[Span<Msg>]) -> Element<Msg> {
-    let laid = Laid::of(cx, key, spans);
+    rich_text_with_overflow(cx, key, spans, TextOverflow::BreakWords)
+}
+
+/// A [`rich_text`] that is cut: to one line in a row that stays one line high ([`TextOverflow::Ellipsis`]), which is then as
+/// wide as its text and gives way to its neighbours, or after a few lines ([`TextOverflow::EllipsisAfter`]). The ellipsis
+/// belongs to the link it cuts short; a link that is cut away whole is no node, so Tab goes past it. Outside lists and
+/// tables, which tell a shortened text themselves, [`with_tooltip`](crate::with_tooltip()) around it can show the whole.
+pub fn rich_text_with_overflow<Msg: Clone>(
+    cx: &ViewCx,
+    key: &str,
+    spans: &[Span<Msg>],
+    overflow: TextOverflow,
+) -> Element<Msg> {
+    let laid = Laid::of(cx, key, spans, overflow);
     let over = laid.links_over(cx, key);
     Element::container(key)
-        .layout(full_width())
+        .layout(laid.layout())
         .child(laid.shown(key))
         .with_children(over)
 }
@@ -165,7 +178,7 @@ pub fn rich_text<Msg: Clone>(cx: &ViewCx, key: &str, spans: &[Span<Msg>]) -> Ele
 ///
 /// [`with_text_menu`]: crate::with_text_menu()
 pub fn selectable_text<Msg: Clone>(cx: &ViewCx, key: &str, spans: &[Span<Msg>]) -> Element<Msg> {
-    let mut laid = Laid::of(cx, key, spans);
+    let mut laid = Laid::of(cx, key, spans, TextOverflow::BreakWords);
     let selected = cx
         .caret(key)
         .map(|cursor| cursor.caret.min(cursor.anchor)..cursor.caret.max(cursor.anchor))
@@ -231,10 +244,11 @@ struct Laid<'a, Msg> {
     text: String,
     looks: Vec<TextSpan>,
     links: Vec<(NodeKey, Range<usize>, &'a Msg)>,
+    overflow: TextOverflow,
 }
 
 impl<'a, Msg: Clone> Laid<'a, Msg> {
-    fn of(cx: &ViewCx, key: &str, spans: &'a [Span<Msg>]) -> Self {
+    fn of(cx: &ViewCx, key: &str, spans: &'a [Span<Msg>], overflow: TextOverflow) -> Self {
         let text: String = spans.iter().map(|span| span.text.as_str()).collect();
         let mut looks = Vec::with_capacity(spans.len());
         let mut links = Vec::new();
@@ -251,14 +265,30 @@ impl<'a, Msg: Clone> Laid<'a, Msg> {
                 links.push((link_key, range, msg));
             }
         }
-        Self { text, looks, links }
+        Self {
+            text,
+            looks,
+            links,
+            overflow,
+        }
+    }
+
+    fn layout(&self) -> LayoutStyle {
+        if self.overflow.wraps() {
+            return full_width();
+        }
+        let mut layout = LayoutStyle::default();
+        if self.overflow.is_one_line() {
+            layout.min_size.width = Dimension::Px(0.0);
+        }
+        layout
     }
 
     fn shown(&self, key: &str) -> Element<Msg> {
-        let mut style = Style::default().text_overflow(TextOverflow::BreakWords);
+        let mut style = Style::default().text_overflow(self.overflow);
         style.effects.text_spans.clone_from(&self.looks);
         Element::text(NodeKey::joined(key, "-text"), self.text.clone())
-            .layout(full_width())
+            .layout(self.layout())
             .style(style)
     }
 
@@ -268,8 +298,20 @@ impl<'a, Msg: Clone> Laid<'a, Msg> {
             return Vec::new();
         };
         let set = (typography::BODY, self.looks.as_slice());
-        cx.part_boxes(&self.text, set, parts, (width, TextAlign::Start))
-            .unwrap_or_default()
+        let placement = TextPlacement {
+            overflow: self.overflow,
+            ..TextPlacement::default()
+        };
+        let mut boxes = cx
+            .part_boxes(&self.text, set, parts, (width, placement))
+            .unwrap_or_default();
+        if self.overflow == TextOverflow::Clip {
+            boxes.retain(|(_, [left, ..])| *left < width);
+            for (_, [_, _, right, _]) in &mut boxes {
+                *right = right.min(width);
+            }
+        }
+        boxes
     }
 
     /// What hears the pointer and the keys over the letters of the links.
