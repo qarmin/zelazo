@@ -354,7 +354,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | notifications and system sounds (`Task::notify`, `Task::play_sound`) | partial (not on macOS) |
 | one running instance | no (open decision 92) |
 | the size and place of the window for the next start (`WindowPlacement` of `App::on_close`), left out when its monitor is gone | yes (no place on Wayland) |
-| accessibility (AccessKit): roles, names, states, actions, which item of how many and the one the keys are at, per window; off at run time | yes (`accessibility` feature, off by default) |
+| accessibility (AccessKit): roles, names, states, actions (press, focus, set and step a value, open and close, scroll), which item of how many and the one the keys are at, modal dialogs, the language, per window; off at run time | yes (`accessibility` feature, off by default) |
 
 #### Themes, translations, tooling
 

@@ -123,6 +123,12 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
         let is_open = self.open.starts_with(&path);
         let opens = (self.on)(MenuInput::Open(path));
         let (pressed, by_key) = (opens.clone(), opens.clone());
+        // A press never closes a submenu, which the pointer has opened before it comes.
+        let toggles = if is_open {
+            (self.on)(MenuInput::Open(menu_path.to_vec()))
+        } else {
+            opens.clone()
+        };
         let hovered = (!is_open).then_some(opens);
         let (onward_key, _) = onward_and_back_keys(cx);
         let chevron = glyph(
@@ -147,6 +153,7 @@ impl<Msg: Clone + Send + Sync + 'static> Tree<'_, Msg> {
                 EventKind::Hover,
             )
             .on_key(move |key, _| (key == onward_key).then(|| by_key.clone()))
+            .on_expand(toggles)
     }
 
     fn submenu(

@@ -94,6 +94,7 @@ pub trait Driven {
     fn set_longer_texts(&mut self, longer: bool);
     fn set_direction(&mut self, direction: WritingDirection);
     fn direction(&self) -> WritingDirection;
+    fn language(&self) -> Option<String>;
     fn take_typed(&mut self) -> Option<Typed>;
     fn take_tree_changes(&mut self) -> TreeChanges;
     fn settle(&mut self, timeout: Duration) -> usize;
@@ -395,6 +396,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn direction(&self) -> WritingDirection {
         Self::direction(self)
+    }
+
+    fn language(&self) -> Option<String> {
+        self.app().language()
     }
 
     fn take_typed(&mut self) -> Option<Typed> {

@@ -294,6 +294,8 @@ pub enum EventData {
     DragOver(DragOver),
     /// Something carried has been over the node for a while (`Element::on_drag_rest`).
     DragRest,
+    /// A screen reader or a script opens or closes the node (`Element::on_expand`).
+    Expand,
     /// The pointer moving with no button down (`Element::on_pointer_move`).
     PointerMove(PointerMove),
     /// The wheel (`Element::on_wheel`).
@@ -336,6 +338,7 @@ impl EventData {
             Self::SetValue(_) => EventKind::SetValue,
             Self::DragOver(_) => EventKind::DragOver,
             Self::DragRest => EventKind::DragRest,
+            Self::Expand => EventKind::Expand,
             Self::PointerMove(_) => EventKind::PointerMove,
             Self::Wheel(_) => EventKind::Wheel,
             Self::DragCancel => EventKind::DragCancel,
@@ -437,7 +440,8 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         | EventKind::Slide
         | EventKind::Shortcut
         | EventKind::KeyUp
-        | EventKind::SetValue => !passive,
+        | EventKind::SetValue
+        | EventKind::Expand => !passive,
         EventKind::Change => matches!(
             role,
             Role::Checkbox

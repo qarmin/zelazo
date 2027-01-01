@@ -198,6 +198,7 @@ impl ComboBox<'_> {
             .on_input(move |text| typed(ComboInput::Text(text)))
             .on_submit(move |_| entered(ComboInput::Enter))
             .on_blur(on_input(ComboInput::Leave))
+            .on_expand(on_input(ComboInput::Toggle))
             .on_key(move |key, modifiers| keys.input(key, modifiers).map(&*on_key))
     }
 

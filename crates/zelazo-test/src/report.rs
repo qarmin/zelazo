@@ -30,6 +30,7 @@ impl HarnessCore {
                 scale: self.scale,
             },
             theme: &self.runtime.theme().name,
+            language: self.runtime.language(),
         }))
     }
 

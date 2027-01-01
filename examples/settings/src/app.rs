@@ -112,6 +112,10 @@ impl Settings {
 impl App for Settings {
     type Msg = Msg;
 
+    fn language(&self) -> Option<String> {
+        (self.locale != zelazo_i18n::PSEUDO).then(|| self.locale.clone())
+    }
+
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Go(page) => self.page = page,

@@ -321,6 +321,9 @@ fn every_state_is_clean_in_english_and_in_the_longer_pseudo_locale() {
         .unwrap();
     h.send(Msg::Locale("en".to_owned()));
     assert_eq!(text_of(&mut h, "name-error").as_deref(), Some("Enter your name"));
+    assert_eq!(h.tree().unwrap().language.as_deref(), Some("en"));
+    h.send(Msg::Locale(zelazo_i18n::PSEUDO.to_owned()));
+    assert_eq!(h.tree().unwrap().language, None, "no language has such texts");
 }
 
 fn filled(profile: Profile) -> Harness<Settings> {

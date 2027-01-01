@@ -383,10 +383,15 @@ impl<'a> TreeView<'a> {
                 None => style,
             })
             .with_children(children);
-        if row.has_children && !row.expanded && !self.disabled {
-            element.on_drag_rest(on_input(TreeInput::Toggle(index)))
-        } else {
+        if !row.has_children || self.disabled {
+            return element;
+        }
+        let toggle = || on_input(TreeInput::Toggle(index));
+        let element = element.on_expand(toggle());
+        if row.expanded {
             element
+        } else {
+            element.on_drag_rest(toggle())
         }
     }
 }

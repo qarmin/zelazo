@@ -14,6 +14,8 @@ pub enum HarnessError {
     Covered { node: NodeKey, by: NodeKey },
     #[error("node {0} has no text value, it is not a text field")]
     NotATextField(NodeKey),
+    #[error("node {0} does not say whether it is open, so it cannot be opened or closed")]
+    NotExpandable(NodeKey),
     #[error("the screen name part {0:?} may only use letters, digits, `_`, `-` and `.`")]
     InvalidName(String),
     #[error("screen {screen:?} state {state:?} is registered twice")]

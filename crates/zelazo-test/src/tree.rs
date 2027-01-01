@@ -167,6 +167,9 @@ pub struct TreeDump {
     pub format: u32,
     pub window: WindowInfo,
     pub theme: String,
+    /// The language of its texts, when the application says it (`App::language`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     pub interaction: Interaction,
     pub nodes: Vec<TreeNode>,
     pub diagnostics: Diagnostics,
@@ -182,6 +185,7 @@ pub struct TreeInput<'a> {
     pub diagnostics: &'a Diagnostics,
     pub window: WindowInfo,
     pub theme: &'a str,
+    pub language: Option<String>,
 }
 
 /// The colors a node was drawn with in one frame, after the theme, its state and a running transition: `#rrggbb`,
@@ -354,6 +358,7 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
         format: TREE_FORMAT,
         window: input.window,
         theme: input.theme.to_owned(),
+        language: input.language.clone(),
         interaction,
         nodes,
         diagnostics: input.diagnostics.clone(),

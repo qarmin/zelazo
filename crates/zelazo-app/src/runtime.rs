@@ -77,6 +77,12 @@ pub trait App: 'static {
         None
     }
 
+    /// The language of the texts on screen as a BCP 47 tag (`pl`, `zh-TW`), such as `Catalog::locale`: a screen reader reads
+    /// them with a voice of that language. `None` (the default) leaves it to the reader.
+    fn language(&self) -> Option<String> {
+        None
+    }
+
     /// The main window changed: its size, scale, focus, or whether it is maximized, fills the monitor or is hidden (and once when
     /// its first frame gets a size). The message that remembers it, or `None`. What changed together (a window moved to
     /// a monitor of another scale) is told once, before the frame that shows it; the focus and that it is hidden at once. After a system

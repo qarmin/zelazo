@@ -137,6 +137,14 @@ impl<Msg> Element<Msg> {
         self.on_event(handler, EventKind::SetValue)
     }
 
+    /// `msg` when a screen reader or a script opens this closed node, or closes the open one (`Harness::set_expanded`). A
+    /// node that says whether it is open (`State::expanded`) needs it only when a press in its middle does not do that:
+    /// a row of a tree, which a press selects.
+    #[must_use]
+    pub fn on_expand(self, msg: Msg) -> Self {
+        self.on_event(Handler::Fixed(msg), EventKind::Expand)
+    }
+
     /// A click of the middle button on this node or inside it, with the position as for `on_context_menu`.
     #[must_use]
     pub fn on_middle_press(self, map: impl Fn(PointerPress) -> Msg + Send + Sync + 'static) -> Self {

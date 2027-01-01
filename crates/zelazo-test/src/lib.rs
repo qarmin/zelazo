@@ -1,6 +1,7 @@
 mod access_key;
 mod apple_keys;
 mod area;
+mod assist;
 mod capture;
 mod carry;
 mod cause;

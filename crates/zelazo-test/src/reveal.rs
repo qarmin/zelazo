@@ -46,6 +46,7 @@ pub(crate) fn next_step(root: &Node, layout: &Layout, ui: &UiStore, revealed: u6
         return Reveal::Wait;
     };
     revealing_around(root, layout, target)
+        .filter(|around| around.reveal != RevealFocus::Off)
         .find_map(|mut around| {
             match around.reveal {
                 RevealFocus::ByKeyboard if !ui.focus_visible => return None,
@@ -81,9 +82,25 @@ pub(crate) fn asked_steps(root: &Node, layout: &Layout, ui: &UiStore) -> Vec<(No
         .iter()
         .filter_map(|key| {
             let target = layout.get(key)?;
-            step_towards(target, &revealing_around(root, layout, target).next()?, ui)
+            let mut around = revealing_around(root, layout, target);
+            step_towards(target, &around.find(|around| around.reveal != RevealFocus::Off)?, ui)
         })
         .collect()
+}
+
+/// The next step of bringing `key` into sight through every node that scrolls around it, also one that does not follow
+/// the focus; `None` once it shows.
+pub(crate) fn step_into_view(
+    root: &Node,
+    layout: &Layout,
+    ui: &UiStore,
+    key: &NodeKey,
+) -> Option<(NodeKey, ScrollOffset)> {
+    let target = layout.get(key)?;
+    revealing_around(root, layout, target).find_map(|mut around| {
+        around.reveal = RevealFocus::Nearest;
+        step_towards(target, &around, ui)
+    })
 }
 
 /// How far the nodes a view keeps at their end scroll in this layout.
@@ -142,7 +159,7 @@ struct Revealing<'a> {
     beside: Option<Rect>,
 }
 
-/// The scrolling nodes around `target` that reveal what is in them, the nearest first. The page under a popup or a dialog
+/// The scrolling nodes around `target`, the nearest first. The page under a popup or a dialog
 /// stays where it is.
 fn revealing_around<'a>(
     root: &'a Node,
@@ -170,10 +187,9 @@ fn revealing_around<'a>(
                 Pan::ScrollPages(page) if page > 0.0 => Some(page),
                 _ => None,
             };
-            let reveal = node.reveal_focus;
-            (reveal != RevealFocus::Off).then_some(Revealing {
+            Some(Revealing {
                 placed,
-                reveal,
+                reveal: node.reveal_focus,
                 page,
                 beside,
             })

@@ -179,11 +179,15 @@ impl Table<'_> {
                 None => style,
             })
             .with_children(cells(self, index, None));
-        match level {
-            Some(level) if level.has_children && !level.expanded && !self.disabled => {
-                row.on_drag_rest(on_input(TableInput::Toggle(index)))
-            }
-            _ => row,
+        let Some(level) = level.filter(|level| level.has_children && !self.disabled) else {
+            return row;
+        };
+        let toggle = || on_input(TableInput::Toggle(index));
+        let row = row.on_expand(toggle());
+        if level.expanded {
+            row
+        } else {
+            row.on_drag_rest(toggle())
         }
     }
 
