@@ -2,7 +2,7 @@ use zelazo_app::{Element, Space, ViewCx};
 use zelazo_ir::Cursor;
 use zelazo_widgets::{button, column, heading};
 
-pub const CURSORS: [(&str, Cursor); 12] = [
+pub const CURSORS: [(&str, Cursor); 19] = [
     ("Arrow", Cursor::Arrow),
     ("Text", Cursor::Text),
     ("Pointer", Cursor::Pointer),
@@ -14,6 +14,13 @@ pub const CURSORS: [(&str, Cursor); 12] = [
     ("NotAllowed", Cursor::NotAllowed),
     ("Crosshair", Cursor::Crosshair),
     ("Wait", Cursor::Wait),
+    ("Progress", Cursor::Progress),
+    ("Help", Cursor::Help),
+    ("Copy", Cursor::Copy),
+    ("Alias", Cursor::Alias),
+    ("ZoomIn", Cursor::ZoomIn),
+    ("ZoomOut", Cursor::ZoomOut),
+    ("None", Cursor::Hidden),
     ("Default", Cursor::Arrow),
 ];
 

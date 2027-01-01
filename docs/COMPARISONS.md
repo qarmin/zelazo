@@ -348,6 +348,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | multiple windows, undocking a panel into its own window | yes |
 | the window at run time: size, place, maximized, full screen, above the others, to the front, a mark in the taskbar (`Task::window`) | yes (Wayland allows only size, maximized and full screen) |
 | a question before the window closes (`App::close_requested`) | yes |
+| the shape of the mouse pointer per node (`Element::cursor`): the shapes window systems share, or none at all | yes (not shapes of its own from a picture) |
 | the icon (from an SVG or an `.ico`), manifest and version information inside the Windows executable, the same icon in the title bar and the taskbar | yes (`zelazo-build`, without `rc.exe` or `windres`) |
 | an icon in the tray with a menu, the window hidden there instead of closed (`App::tray`) | yes (`tray` feature, off by default) |
 | progress and a count on the button of the taskbar (`Task::window`) | partial (only Windows) |

@@ -3,6 +3,7 @@
 mod app;
 mod away;
 mod crossing;
+mod cursor;
 mod faults;
 mod hints;
 mod moves;
