@@ -92,7 +92,7 @@ fn decoded(device: &WgpuDevice, in_memory: VideoFrame, downloads: &Arc<AtomicUsi
         .collect();
     let (size, matrix) = ((in_memory.width(), in_memory.height()), in_memory.matrix());
     let surface = Decoded {
-        planes: WgpuPlanes::new(textures),
+        planes: WgpuPlanes::new(device, textures),
         in_memory,
         downloads: Arc::clone(downloads),
     };
@@ -192,7 +192,7 @@ fn an_rgba_texture_is_copied_on_the_gpu_and_textures_that_do_not_fit_are_downloa
         &downloads,
     );
     let wrong = Decoded {
-        planes: WgpuPlanes::new(Vec::new()),
+        planes: WgpuPlanes::new(&device, Vec::new()),
         in_memory: strided::strided(PixelFormat::Nv12, size, ColorMatrix::Bt709Limited, 9),
         downloads: Arc::clone(&downloads),
     };
@@ -226,6 +226,29 @@ fn an_rgba_texture_is_copied_on_the_gpu_and_textures_that_do_not_fit_are_downloa
         2,
         "both frames once, shared by the GPU and the reference"
     );
+}
+
+/// What a decoder still holds after a window got a new device, and what it made for another window.
+#[test]
+fn textures_of_another_device_are_downloaded() {
+    if std::env::var_os("ZELAZO_NO_GPU").is_some() {
+        return;
+    }
+    let gpu = Gpu::shared_headless().expect("a graphics adapter, or ZELAZO_NO_GPU=1 where there is none");
+    let other = Gpu::headless().expect("a second device");
+    let downloads = Arc::new(AtomicUsize::new(0));
+    let (commands, assets) = strided::every_format_as(|format, matrix, seed| {
+        decoded(
+            &native_device(&other),
+            strided::strided(format, strided::TILE, matrix, seed),
+            &downloads,
+        )
+    });
+    let list = DisplayList::from_iter(commands);
+    let (drawn, reference, stats) = drawn_and_reference(gpu, &list, &assets, (160, 80));
+    let result = compare(&reference, &drawn, 1).expect("equal sizes");
+    assert!(result.is_identical(), "{result:?}");
+    assert_eq!(stats.imported_frames, 0);
 }
 
 #[test]

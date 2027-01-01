@@ -244,7 +244,7 @@ impl Media {
     ) -> Option<usize> {
         let entry = self.entries.get_mut(index)?;
         let imported = match pixels {
-            Pixels::Video(frame) => native_planes(frame)
+            Pixels::Video(frame) => native_planes(device, frame)
                 .map(|native| native.textures().to_vec())
                 .or_else(|| super::dmabuf::import(device, frame))
                 .map(|textures| (frame, textures)),
@@ -326,13 +326,13 @@ impl Media {
 }
 
 /// The decoder's own textures of a frame in a GPU surface, when they fit it.
-fn native_planes(frame: &VideoFrame) -> Option<&WgpuPlanes> {
+fn native_planes<'frame>(device: &Device, frame: &'frame VideoFrame) -> Option<&'frame WgpuPlanes> {
     let planes = frame.surface()?.native()?.downcast_ref::<WgpuPlanes>()?;
     // An RGBA texture is copied as it is, so a turned one is taken from RAM.
     if frame.format() == PixelFormat::Rgba8 && !frame.orientation().is_upright() {
         return None;
     }
     planes
-        .fit(frame.format(), (frame.width(), frame.height()))
+        .fit(device, frame.format(), (frame.width(), frame.height()))
         .then_some(planes)
 }

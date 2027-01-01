@@ -148,7 +148,7 @@ impl SyntheticDecoder {
             );
         }
         let surface = DecodedTextures {
-            planes: WgpuPlanes::new(textures),
+            planes: WgpuPlanes::new(device, textures),
             _slot: slot,
             stream: self.stream,
             frame: self.frame,

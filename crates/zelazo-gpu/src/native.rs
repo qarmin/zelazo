@@ -14,24 +14,31 @@ pub struct WgpuDevice {
 /// The planes of one frame as textures of the window's device, returned by `GpuSurface::native`: `R8Unorm` for a
 /// one-byte plane, `Rg8Unorm` for interleaved chroma, `Rgba8Unorm` with premultiplied alpha for RGBA, each of its
 /// plane's size and with `TEXTURE_BINDING` (RGBA: `COPY_SRC`). The renderer converts YUV with the same pass as
-/// uploaded planes; a frame whose textures do not fit is downloaded instead.
+/// uploaded planes; a frame whose textures do not fit, or are of another device (another window's, or the one a window had
+/// before its driver was reset), is downloaded instead.
 #[derive(Clone, Debug)]
 pub struct WgpuPlanes {
+    device: wgpu::Device,
     textures: Vec<wgpu::Texture>,
 }
 
 impl WgpuPlanes {
-    pub fn new(textures: Vec<wgpu::Texture>) -> Self {
-        Self { textures }
+    /// `textures` were made on `device`.
+    pub fn new(device: &WgpuDevice, textures: Vec<wgpu::Texture>) -> Self {
+        Self {
+            device: device.device.clone(),
+            textures,
+        }
     }
 
     pub fn textures(&self) -> &[wgpu::Texture] {
         &self.textures
     }
 
-    /// The textures fit a `format` frame of `size`.
-    pub(crate) fn fit(&self, format: PixelFormat, (width, height): (u32, u32)) -> bool {
-        self.textures.len() == format.plane_count()
+    /// `device` can draw the textures as a `format` frame of `size`.
+    pub(crate) fn fit(&self, device: &wgpu::Device, format: PixelFormat, (width, height): (u32, u32)) -> bool {
+        self.device == *device
+            && self.textures.len() == format.plane_count()
             && self.textures.iter().enumerate().all(|(index, texture)| {
                 let (texel, usage) = match (format, format.texel_bytes(index)) {
                     (PixelFormat::Rgba8, _) => (TextureFormat::Rgba8Unorm, TextureUsages::COPY_SRC),
