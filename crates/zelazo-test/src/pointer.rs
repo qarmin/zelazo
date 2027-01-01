@@ -232,7 +232,7 @@ impl HarnessCore {
         let clicks = self.clicks_in_row.press(aim.target.as_ref(), clicks);
         self.press_clicks = clicks;
         self.close_hints(Reason::Pointer);
-        self.commit_composition_on_press(aim.target.as_ref())?;
+        self.ime_finish()?;
         let point = self.point_of(aim)?;
         let landed = self.landed(aim.target.as_ref(), point);
         if !self.lands_on_keyboard(point)? {

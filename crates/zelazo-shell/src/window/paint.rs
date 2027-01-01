@@ -28,6 +28,9 @@ impl<A: App> Handler<A> {
 
     /// The frame the window owes, with what building it tells the window; `None` when the window shows it already.
     pub(super) fn next_frame(&mut self) -> Result<Option<Frame>, ShellError> {
+        // The application may have moved the focus away from what is being composed.
+        self.session.ime_finish_left();
+        self.follow_composition();
         let Some(gfx) = &mut self.gfx else {
             return Ok(None);
         };

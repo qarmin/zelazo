@@ -466,6 +466,7 @@ impl HarnessCore {
 
     pub(crate) fn ensure_frame(&mut self) -> Result<(), HarnessError> {
         self.follow_runtime();
+        self.ime_finish_left()?;
         if self.pane_id == zelazo_ir::WindowId::MAIN {
             let scale = self.scale;
             let noticed = self.runtime.set_window(self.window_state());
@@ -504,6 +505,7 @@ impl HarnessCore {
 
     pub fn focus(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
         let key = self.resolve(selector)?;
+        self.ime_finish_before(&key)?;
         self.runtime.focus(&key)?;
         self.dirty.add(Reason::Keyboard);
         Ok(())

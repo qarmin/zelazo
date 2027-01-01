@@ -19,6 +19,18 @@ impl<A: App> Session<A> {
         self.settle(result);
     }
 
+    /// The input method is taken away: what it was composing becomes part of its field.
+    pub fn ime_finish(&mut self) {
+        let result = self.harness_mut().ime_finish();
+        self.settle(result);
+    }
+
+    /// Finishes a composition whose field the application took the focus from.
+    pub(crate) fn ime_finish_left(&mut self) {
+        let result = self.harness_mut().ime_finish_left();
+        self.settle(result);
+    }
+
     /// The input method moved the selection to these byte offsets of the field's text (a composition is committed first).
     pub fn ime_select(&mut self, start: usize, end: usize) {
         let result = self.harness_mut().ime_select(start, end);

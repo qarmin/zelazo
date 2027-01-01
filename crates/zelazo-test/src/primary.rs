@@ -53,7 +53,7 @@ impl HarnessCore {
         if text.is_none() && self.late_paste.is_none() {
             return Ok(());
         }
-        self.commit_composition_on_press(Some(key))?;
+        self.ime_finish()?;
         self.place_text_caret(key, point, false, 1)?;
         self.runtime.focus_by_pointer(key)?;
         text.map_or(Ok(()), |text| self.paste(key, text).map(drop))
@@ -77,7 +77,7 @@ impl HarnessCore {
         if text.is_none() && self.late_paste.is_none() {
             return Ok(());
         }
-        self.commit_composition_on_press(Some(key))?;
+        self.ime_finish()?;
         self.runtime.focus_by_pointer(key)?;
         if self.runtime.handles(key, EventKind::PointerDown) {
             self.send_side_press(

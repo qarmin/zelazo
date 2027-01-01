@@ -19,6 +19,7 @@ impl<A: App> Session<A> {
         self.held_at_blur = self.held.is_some();
         let result = self.harness_mut().release_keys();
         self.settle(result);
+        self.ime_finish();
     }
 
     /// Nothing is under the pointer of a window nobody sees; what it covered is found again by the next move. A window

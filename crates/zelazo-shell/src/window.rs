@@ -151,6 +151,8 @@ struct Handler<A: App> {
     report: Option<Vec<String>>,
     /// The caret area the input method was told last; `None` while it is switched off.
     ime: Option<Rect>,
+    /// The input method was composing when it last told of something.
+    ime_composing: bool,
     pacing: pacing::Pacing,
     visibility: visibility::Visibility,
     #[cfg(windows)]

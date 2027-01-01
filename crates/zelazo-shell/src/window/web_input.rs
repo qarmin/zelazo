@@ -29,6 +29,8 @@ const KEY_CODE_PROCESSING: u32 = 229;
 pub(crate) struct WebInput {
     field: HtmlTextAreaElement,
     wanted: Rc<Cell<bool>>,
+    /// The application has the text of the composition already, which the browser still holds.
+    finished: Rc<Cell<bool>>,
 }
 
 impl WebInput {
@@ -70,8 +72,19 @@ impl WebInput {
             .append_child(&field)
             .map_err(|_| failed("place for the input element"))?;
         let wanted = Rc::new(Cell::new(false));
-        listen(&field, canvas, proxy, &wanted);
-        Ok(Self { field, wanted })
+        let finished = Rc::new(Cell::new(false));
+        listen(&field, canvas, proxy, &wanted, &finished);
+        Ok(Self {
+            field,
+            wanted,
+            finished,
+        })
+    }
+
+    /// The application finished the composition: the browser ends it too, and what it then gives is not typed again.
+    pub fn forget_composition(&self) {
+        self.finished.set(true);
+        let _ = self.field.blur();
     }
 
     /// A text field has the focus (`area`: its caret in pixels of the window and the page's pixel ratio) or no longer has it.
@@ -93,6 +106,7 @@ fn listen(
     canvas: &HtmlCanvasElement,
     proxy: &EventLoopProxy<ShellEvent>,
     wanted: &Rc<Cell<bool>>,
+    finished: &Rc<Cell<bool>>,
 ) {
     let tell = {
         let proxy = proxy.clone();
@@ -133,17 +147,28 @@ fn listen(
             }
         }
     });
+    on(field, "compositionstart", {
+        let finished = Rc::clone(finished);
+        move |_: CompositionEvent| finished.set(false)
+    });
     on(field, "compositionupdate", {
-        let tell = tell.clone();
+        let (tell, finished) = (tell.clone(), Rc::clone(finished));
         move |event: CompositionEvent| {
+            if finished.get() {
+                return;
+            }
             let text = event.data().unwrap_or_default();
             let end = text.len();
             tell(WebText::Preedit(text, Some((end, end))));
         }
     });
     on(field, "compositionend", {
-        let (tell, field) = (tell.clone(), field.clone());
+        let (tell, field, finished) = (tell.clone(), field.clone(), Rc::clone(finished));
         move |event: CompositionEvent| {
+            if finished.take() {
+                field.set_value("");
+                return;
+            }
             tell(WebText::Preedit(String::new(), None));
             if let Some(text) = event.data().filter(|text| !text.is_empty()) {
                 tell(WebText::Commit(text));

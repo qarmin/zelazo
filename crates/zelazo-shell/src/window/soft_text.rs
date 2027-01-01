@@ -84,9 +84,9 @@ impl<A: App> Handler<A> {
         match event {
             Event::Commit(text) => self.session.ime_commit(&text),
             Event::Composing(text) => self.session.ime_preedit(&text, None),
-            Event::FinishComposing => self.finish_composition(&field),
+            Event::FinishComposing => self.session.ime_finish(),
             Event::Delete { before, after } => {
-                self.finish_composition(&field);
+                self.session.ime_finish();
                 let field = self.session.harness_mut().ime_field().unwrap_or(field);
                 let (back, forward) = chars_around(&field, before, after);
                 for _ in 0..back {
@@ -98,12 +98,12 @@ impl<A: App> Handler<A> {
             }
             Event::Key(code) => {
                 if let Some(key) = key_of(code) {
-                    self.finish_composition(&field);
+                    self.session.ime_finish();
                     self.session.key(key);
                 }
             }
             Event::Action(_) => {
-                self.finish_composition(&field);
+                self.session.ime_finish();
                 self.session.key(Key::Enter);
             }
             Event::Select { start, end } => {
@@ -116,14 +116,6 @@ impl<A: App> Handler<A> {
                     self.session.ime_recompose(start, end);
                 }
             }
-        }
-    }
-
-    fn finish_composition(&mut self, field: &ImeField) {
-        if let Some(range) = field.composing.clone()
-            && let Some(text) = field.text.get(range)
-        {
-            self.session.ime_commit(text);
         }
     }
 }

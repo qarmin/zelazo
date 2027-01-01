@@ -27,6 +27,7 @@ pub(super) struct Place {
     spare: Option<Vec<u8>>,
     last_shown: Option<Instant>,
     ime: Option<Rect>,
+    ime_composing: bool,
     pacing: pacing::Pacing,
     visibility: super::visibility::Visibility,
     input: SessionPane,
@@ -44,6 +45,7 @@ impl<A: App> Handler<A> {
         std::mem::swap(&mut self.spare, &mut place.spare);
         std::mem::swap(&mut self.last_shown, &mut place.last_shown);
         std::mem::swap(&mut self.ime, &mut place.ime);
+        std::mem::swap(&mut self.ime_composing, &mut place.ime_composing);
         std::mem::swap(&mut self.pacing, &mut place.pacing);
         std::mem::swap(&mut self.visibility, &mut place.visibility);
         #[cfg(feature = "accessibility")]
@@ -210,6 +212,7 @@ impl<A: App> Handler<A> {
             spare: None,
             last_shown: None,
             ime: None,
+            ime_composing: false,
             pacing: pacing::Pacing::new(self.options.max_frame_rate()),
             visibility: super::visibility::Visibility::default(),
             input: SessionPane::default(),

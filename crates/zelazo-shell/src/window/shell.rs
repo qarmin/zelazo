@@ -198,6 +198,7 @@ impl Shell {
             warned: None,
             report: None,
             ime: None,
+            ime_composing: false,
             pacing,
             visibility: visibility::Visibility::default(),
             #[cfg(windows)]

@@ -213,3 +213,32 @@ fn the_keyboard_is_told_what_a_field_is_for() {
     let secret = session.harness_mut().ime_field().unwrap();
     assert_eq!((secret.mode, secret.field.as_str()), (InputMode::Password, "secret"));
 }
+
+#[test]
+fn a_window_that_loses_the_keyboard_keeps_what_was_being_composed() {
+    let mut session = session();
+    session.harness_mut().type_text("name", "ab").unwrap();
+    session.ime_preedit("한", None);
+    session.set_window_focused(false);
+    assert_eq!(session.harness().app().name, "ab한");
+    assert_eq!(session.harness().runtime().ui().composition, None);
+    session.set_window_focused(true);
+    session.paint().unwrap();
+    assert_eq!(session.harness().text("name-text").as_deref(), Some("ab한"));
+    assert_eq!(session.counters.last_refusal, None);
+}
+
+#[test]
+fn an_empty_commit_between_two_clicks_leaves_them_a_double_click() {
+    let mut session = session();
+    session.harness_mut().type_text("name", "first second").unwrap();
+    let text = session.harness_mut().rect("name-text").unwrap();
+    session.pointer_moved(text.x + 5.0, text.y + 5.0);
+    for at in [1000, 1100] {
+        session.button(true, at);
+        session.button(false, at + 20);
+        session.ime_commit("");
+    }
+    let cursor = session.harness().runtime().ui().text[&"name".into()];
+    assert_eq!((cursor.anchor, cursor.caret), (0, 5), "the word is selected");
+}

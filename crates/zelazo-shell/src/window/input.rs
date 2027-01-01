@@ -11,22 +11,39 @@ use crate::keyboard::Stroke;
 
 impl<A: App> Handler<A> {
     pub(super) fn input(&mut self, event: WindowEvent) {
-        let composing = self.composing() && !matches!(event, WindowEvent::Ime(_));
+        let told = matches!(event, WindowEvent::Ime(_));
         self.apply(event);
-        if composing && !self.composing() {
+        if told {
+            self.ime_composing = self.composing();
+        } else {
+            self.follow_composition();
+        }
+    }
+
+    /// Tells the input method when its composition ended without it.
+    pub(super) fn follow_composition(&mut self) {
+        let composing = self.composing();
+        if std::mem::replace(&mut self.ime_composing, composing) && !composing {
             self.reset_ime();
         }
     }
 
-    fn composing(&self) -> bool {
+    pub(super) fn composing(&self) -> bool {
         self.session.harness().runtime().ui().composition.is_some()
     }
 
-    /// A composition the framework ended (a press committed it) is still held by the input method, which would go on
-    /// composing it: switching the input method off forgets it, and the next frame switches it on again.
+    /// A composition the framework ended (a press, Tab or a lost window finished it) is still held by the input method,
+    /// which would go on composing it: switching the input method off forgets it, and the next frame switches it on again.
     fn reset_ime(&mut self) {
         if let (Some(gfx), Some(_)) = (&self.gfx, self.ime.take()) {
-            gfx.window.set_ime_allowed(false);
+            // Android has its own connection to the keyboard (`soft_text`), and this would hide it.
+            if !cfg!(target_os = "android") {
+                gfx.window.set_ime_allowed(false);
+            }
+            #[cfg(target_family = "wasm")]
+            if let Some(input) = &self.web_input {
+                input.forget_composition();
+            }
         }
     }
 
@@ -106,7 +123,8 @@ impl<A: App> Handler<A> {
                 self.session.ime_preedit(&text, cursor);
             }
             WindowEvent::Ime(Ime::Commit(text)) => self.session.ime_commit(&text),
-            WindowEvent::Ime(Ime::Disabled) => self.session.ime_preedit("", None),
+            // Wayland tells this, not the end of the composition, when the window loses the keyboard.
+            WindowEvent::Ime(Ime::Disabled) => self.session.ime_finish(),
             WindowEvent::HoveredFile(path) => self.session.file_hovered(path),
             WindowEvent::DroppedFile(path) => self.session.file_dropped(path),
             WindowEvent::HoveredFileCancelled => self.session.files_cancelled(),

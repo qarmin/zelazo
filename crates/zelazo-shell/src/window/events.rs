@@ -46,6 +46,7 @@ impl<A: App> Handler<A> {
             }
             WindowEvent::Focused(focused) => {
                 self.session.set_window_focused(focused);
+                self.follow_composition();
                 self.check_minimized();
             }
             WindowEvent::Occluded(occluded) => self.set_occluded(occluded),
@@ -200,7 +201,8 @@ impl<A: App> Handler<A> {
             ShellEvent::SoftText(event) => self.soft_text_event(event),
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Preedit(text, cursor)) => {
-                self.session.ime_preedit(&text, cursor)
+                self.session.ime_preedit(&text, cursor);
+                self.ime_composing = self.composing();
             }
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Commit(text)) => self.session.ime_commit(&text),

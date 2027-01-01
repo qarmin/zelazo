@@ -57,6 +57,7 @@ impl HarnessCore {
     pub fn type_text(&mut self, selector: impl Into<Selector>, text: &str) -> Result<(), HarnessError> {
         let key = self.resolve(selector)?;
         if self.runtime.ui().focus.as_ref() != Some(&key) {
+            self.ime_finish_before(&key)?;
             self.runtime.focus(&key)?;
         }
         self.type_into(&key, text)
@@ -71,6 +72,7 @@ impl HarnessCore {
         match value.into() {
             Value::Number(number) => self.dispatch(&key, &EventData::SetValue(number)).map(drop),
             Value::Text(text) => {
+                self.ime_finish_before(&key)?;
                 self.runtime.focus(&key)?;
                 self.edit_text(&key, EditKind::Other, |field| {
                     field.select_all();
@@ -368,6 +370,7 @@ impl HarnessCore {
             self.ensure_frame()?;
             self.dirty.add(Reason::Keyboard);
         }
+        self.ime_finish()?;
         let place = self.runtime.ui().focus_place();
         let target = next_focus(self.runtime.node(), place.as_ref(), direction);
         match target {
