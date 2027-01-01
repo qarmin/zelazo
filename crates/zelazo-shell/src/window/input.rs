@@ -33,6 +33,13 @@ impl<A: App> Handler<A> {
     fn apply(&mut self, event: WindowEvent) {
         let now = self.now_ms();
         match event {
+            WindowEvent::KeyboardInput {
+                event, is_synthetic, ..
+            } if self.keyboard.is_of_another_window(
+                event.physical_key,
+                event.state == ElementState::Pressed,
+                is_synthetic,
+            ) => {}
             WindowEvent::CursorMoved { position, .. } => {
                 self.session.pointer_moved(position.x as f32, position.y as f32);
             }

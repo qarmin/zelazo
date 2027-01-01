@@ -39,6 +39,10 @@ impl KeyPresses {
         }
     }
 
+    fn held(&self) -> Option<Key> {
+        self.0.last().map(|held| held.key)
+    }
+
     fn release(&mut self, key: Key) -> Option<(Key, NodeKey)> {
         let at = self.0.iter().position(|held| same_key(held.key, key))?;
         let press = self.0.remove(at);
@@ -55,6 +59,14 @@ impl HarnessCore {
     pub fn set_modifiers(&mut self, modifiers: Modifiers) {
         self.reported_modifiers = modifiers;
         self.held_modifiers = modifiers;
+    }
+
+    /// Lets go of every key held: the window lost the keyboard, and their releases go to another one.
+    pub fn release_keys(&mut self) -> Result<(), HarnessError> {
+        while let Some(key) = self.key_presses.held() {
+            self.release_key(key, Modifiers::NONE)?;
+        }
+        Ok(())
     }
 
     /// Lets go of a key: the node that got its press hears it through `Element::on_key_up`, and nothing else does.

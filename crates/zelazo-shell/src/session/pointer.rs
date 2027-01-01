@@ -65,6 +65,7 @@ impl<A: App> Session<A> {
 
     /// The main button went down or up where the pointer is; `at_ms` tells double clicks from slow ones.
     pub fn button(&mut self, down: bool, at_ms: u64) {
+        self.held_at_blur = false;
         let Some((x, y)) = self.pointer else {
             self.lose_release(PointerButton::Primary, down);
             return;
@@ -109,6 +110,7 @@ impl<A: App> Session<A> {
 
     /// The secondary or the middle button went down or up where the pointer is.
     pub fn other_button(&mut self, button: PointerButton, down: bool) {
+        self.held_at_blur = false;
         let Some((x, y)) = self.pointer else {
             self.lose_release(button, down);
             return;

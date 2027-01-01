@@ -22,6 +22,8 @@ pub struct Keyboard {
     apple: bool,
     /// The last letter typed was of a script other than Latin, so the signs on the keys are of such a layout too.
     other_script: bool,
+    /// Keys that went down in another window before this one got the keyboard: their presses were meant for that one.
+    held_before: Vec<PhysicalKey>,
     /// The left button went down with Control on a Mac, which is the secondary click there.
     control_click: bool,
 }
@@ -31,6 +33,7 @@ impl Keyboard {
         Self {
             apple,
             other_script: false,
+            held_before: Vec::new(),
             control_click: false,
         }
     }
@@ -62,6 +65,20 @@ impl Keyboard {
             alt: held.alt_key(),
             meta,
         }
+    }
+
+    /// Whether a stroke is none of this window: the key was held when it got the keyboard, which winit tells as a
+    /// `synthetic` press on X11 and Windows, and repeats or comes up now.
+    pub fn is_of_another_window(&mut self, key: PhysicalKey, pressed: bool, synthetic: bool) -> bool {
+        if pressed && synthetic {
+            self.held_before.push(key);
+            return true;
+        }
+        let before = self.held_before.contains(&key);
+        if before && !pressed {
+            self.held_before.retain(|held| *held != key);
+        }
+        before
     }
 
     /// Whether the left button going down or up is the secondary one.
@@ -325,6 +342,22 @@ mod tests {
         assert_eq!(
             read(false, Modifiers::ALT, true),
             (vec![Key::Char('ą')], Modifiers::ALT)
+        );
+    }
+
+    #[test]
+    fn a_key_held_since_before_the_focus_is_heard_once_it_was_let_go() {
+        let mut keyboard = Keyboard::new(false);
+        let (enter, other) = (PhysicalKey::Code(KeyCode::Enter), PhysicalKey::Code(KeyCode::KeyA));
+        let mut foreign = |key, pressed, synthetic| keyboard.is_of_another_window(key, pressed, synthetic);
+        assert!(foreign(enter, true, true));
+        assert!(foreign(enter, true, false), "its repeats");
+        assert!(!foreign(other, true, false), "another key is heard");
+        assert!(foreign(enter, false, false));
+        assert!(!foreign(enter, true, false), "pressed anew");
+        assert!(
+            !foreign(enter, false, true),
+            "the release winit tells when the focus goes"
         );
     }
 

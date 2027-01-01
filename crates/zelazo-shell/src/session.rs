@@ -11,6 +11,7 @@ use zelazo_video::Viewer;
 
 use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog, session_file::SessionFile};
 
+mod away;
 mod faults;
 mod files;
 mod ime;
@@ -52,6 +53,8 @@ pub struct Session<A: App> {
     pub(crate) pointer: Option<(f32, f32)>,
     /// The button that went down first and is still held.
     held: Option<PointerButton>,
+    /// It was held when the window lost the keyboard, and no release or press came since.
+    held_at_blur: bool,
     modifiers: Modifiers,
     pub(crate) clicks: ClickCounter,
     /// What the window did so far; copied into the harness before each request, so `stats` reports it.
@@ -97,6 +100,7 @@ pub struct Session<A: App> {
 pub(crate) struct SessionPane {
     pointer: Option<(f32, f32)>,
     held: Option<PointerButton>,
+    held_at_blur: bool,
     clicks: ClickCounter,
     counters: WindowStats,
     frames: FrameLog,
@@ -114,6 +118,7 @@ impl<A: App> Session<A> {
     pub(crate) fn trade(&mut self, pane: &mut SessionPane) {
         std::mem::swap(&mut self.pointer, &mut pane.pointer);
         std::mem::swap(&mut self.held, &mut pane.held);
+        std::mem::swap(&mut self.held_at_blur, &mut pane.held_at_blur);
         std::mem::swap(&mut self.clicks, &mut pane.clicks);
         std::mem::swap(&mut self.counters, &mut pane.counters);
         std::mem::swap(&mut self.frames, &mut pane.frames);
@@ -133,6 +138,7 @@ impl<A: App> Session<A> {
             server,
             pointer: None,
             held: None,
+            held_at_blur: false,
             modifiers: Modifiers::NONE,
             clicks: ClickCounter::default(),
             counters: WindowStats::default(),

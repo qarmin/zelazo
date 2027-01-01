@@ -89,6 +89,10 @@ impl<A: App> Handler<A> {
     fn visibility_changed(&mut self, was: bool) {
         let hidden = self.visibility.hidden();
         if hidden != was {
+            if hidden {
+                let gone = self.visibility.minimized || self.visibility.withdrawn;
+                self.session.out_of_sight(gone);
+            }
             self.session.harness_mut().set_occluded(hidden);
             self.stale |= !hidden;
         }

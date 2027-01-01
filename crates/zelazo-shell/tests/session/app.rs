@@ -98,7 +98,7 @@ pub(crate) fn session() -> Session<Page> {
     Session::new(Server::new(Harness::new(Page::default()).size(320, 300).incremental()))
 }
 
-pub(crate) fn center(session: &mut Session<Page>, key: &str) -> (f32, f32) {
+pub(crate) fn center<A: App>(session: &mut Session<A>, key: &str) -> (f32, f32) {
     let point = session.harness_mut().rect(key).expect("a laid out node").center();
     (point.x, point.y)
 }
