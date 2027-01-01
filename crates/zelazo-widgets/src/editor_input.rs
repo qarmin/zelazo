@@ -202,7 +202,7 @@ pub fn apply_key(editor: &mut Editor, key: Key, modifiers: Modifiers) -> EditorO
         Key::Down => editor.move_caret(Motion::Down, extend),
         Key::Home if ctrl => editor.move_caret(Motion::DocumentStart, extend),
         Key::End if ctrl => editor.move_caret(Motion::DocumentEnd, extend),
-        Key::Home => editor.move_caret(Motion::LineStart, extend),
+        Key::Home => editor.move_caret(Motion::TextStart, extend),
         Key::End => editor.move_caret(Motion::LineEnd, extend),
         Key::PageUp => editor.move_caret(Motion::PageUp(PAGE_ROWS), extend),
         Key::PageDown => editor.move_caret(Motion::PageDown(PAGE_ROWS), extend),
@@ -265,6 +265,19 @@ mod tests {
         let cut = apply_read_only_input(&mut editor, EditorInput::Key(Key::Char('x'), Modifiers::CTRL));
         assert_eq!(cut.copied.as_deref(), Some("line one"));
         assert_eq!(editor.buffer().text(), "line one\nline two");
+    }
+
+    #[test]
+    fn home_goes_to_the_text_of_an_indented_line_and_then_to_its_start() {
+        let mut editor = Editor::new("    one two");
+        let mut home = |modifiers| {
+            apply_key(&mut editor, Key::Home, modifiers);
+            (editor.selections().primary().head, editor.selected_text())
+        };
+        assert_eq!(home(Modifiers::NONE), (4, String::new()));
+        assert_eq!(home(Modifiers::NONE), (0, String::new()));
+        assert_eq!(home(Modifiers::SHIFT), (4, "    ".to_owned()));
+        assert_eq!(home(Modifiers::SHIFT), (0, String::new()));
     }
 
     #[test]

@@ -12,6 +12,8 @@ pub enum Motion {
     WordLeft,
     WordRight,
     LineStart,
+    /// The first char of the line that is not a blank; from there, and on a line of blanks, the start of the line.
+    TextStart,
     LineEnd,
     DocumentStart,
     DocumentEnd,
@@ -107,6 +109,12 @@ pub(crate) fn word_right(buffer: &Buffer, index: usize) -> usize {
     at + run(buffer.chars_from(at), Class::Space)
 }
 
+fn text_start(buffer: &Buffer, line: usize, head: usize) -> usize {
+    let (start, end) = (buffer.line_start(line), buffer.line_end(line));
+    let text = start + run(buffer.chars_from(start).take(end - start), Class::Space);
+    if text == head || text == end { start } else { text }
+}
+
 /// The new head for `motion` and the column to remember for the next vertical motion (`None` keeps the old one).
 pub(crate) fn apply(buffer: &Buffer, head: usize, goal: Option<usize>, motion: Motion) -> (usize, Option<usize>) {
     let position = buffer.position(head);
@@ -127,6 +135,7 @@ pub(crate) fn apply(buffer: &Buffer, head: usize, goal: Option<usize>, motion: M
         Motion::WordLeft => (word_left(buffer, head), None),
         Motion::WordRight => (word_right(buffer, head), None),
         Motion::LineStart => (buffer.line_start(position.line), None),
+        Motion::TextStart => (text_start(buffer, position.line, head), None),
         Motion::LineEnd => (buffer.line_end(position.line), None),
         Motion::DocumentStart => (0, None),
         Motion::DocumentEnd => (buffer.len_chars(), None),
@@ -173,6 +182,16 @@ mod tests {
         let buffer = Buffer::new("abc\ndef");
         assert_eq!(apply(&buffer, 2, None, Motion::Up).0, 0);
         assert_eq!(apply(&buffer, 5, None, Motion::Down).0, 7);
+    }
+
+    #[test]
+    fn the_start_of_the_text_and_of_the_line_take_turns() {
+        let buffer = Buffer::new("  \tab c\n   \n\nd");
+        let from = |head| apply(&buffer, head, None, Motion::TextStart).0;
+        assert_eq!([7, 4, 3, 0, 1].map(from), [3, 3, 0, 3, 3]);
+        assert_eq!([11, 9, 8].map(from), [8, 8, 8], "a line of blanks");
+        assert_eq!(from(12), 12, "an empty line");
+        assert_eq!([13, 14].map(from), [13, 13], "no indent");
     }
 
     #[test]

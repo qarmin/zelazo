@@ -273,8 +273,15 @@ impl<'a> CodeEditor<'a> {
         } else if let Some(width) = self.width {
             let viewport = (width - 2.0 * BORDER - self.text_left()).max(self.advance());
             let margin = f64::from(MARGIN_COLUMNS * self.advance());
-            let start = (caret_x - margin).max(0.0);
-            self.scroll.x = ensure_visible(self.scroll.x, start, 2.0 * margin, f64::MAX, f64::from(viewport)).round();
+            let end = caret_x + margin;
+            let mut before = self.editor.buffer().line_chars(caret.line).take(caret.column);
+            // With nothing but the indent before the caret (Home), the line shows from its start.
+            let start = if end < f64::from(viewport) && before.all(char::is_whitespace) {
+                0.0
+            } else {
+                (caret_x - margin).max(0.0)
+            };
+            self.scroll.x = ensure_visible(self.scroll.x, start, end - start, f64::MAX, f64::from(viewport)).round();
         }
     }
 
