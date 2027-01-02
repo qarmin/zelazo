@@ -1,7 +1,4 @@
-use std::{
-    ops::Range,
-    sync::{Arc, Mutex, PoisonError},
-};
+use std::{ops::Range, sync::Arc};
 
 use crate::{
     buffer::{Buffer, Chunks},
@@ -48,6 +45,7 @@ impl Query {
             window: String::new(),
             at: 0,
             chars: from,
+            until: usize::MAX,
             before: from.checked_sub(1).and_then(|before| buffer.char_at(before)),
         }
     }
@@ -135,9 +133,17 @@ pub(crate) struct Finding<'a> {
     chars: usize,
     /// The char before the window.
     before: Option<char>,
+    /// The places that start from this char on are not wanted, so not all of them are found.
+    until: usize,
 }
 
 impl Finding<'_> {
+    /// Only the places that start before the char `until`, without reading the text much further.
+    pub(crate) fn before(mut self, until: usize) -> impl Iterator<Item = Range<usize>> {
+        self.until = until;
+        self.take_while(move |place| place.start < until)
+    }
+
     /// Goes to `byte` of the window.
     fn pass(&mut self, byte: usize) {
         self.chars += self
@@ -149,6 +155,9 @@ impl Finding<'_> {
 
     /// Reads the next piece behind what is left of the window; whether there was any.
     fn read_on(&mut self) -> bool {
+        if self.chars >= self.until {
+            self.rest = None;
+        }
         let Some(chunks) = &mut self.rest else {
             return false;
         };
@@ -215,44 +224,6 @@ impl Iterator for Finding<'_> {
 
 /// [`Editor::find`](crate::Editor::find) answers with no more places than this.
 pub const MOST_FOUND: usize = 1_000_000;
-
-/// The matches of the last query, kept while neither the text nor the query changes.
-#[derive(Debug, Default)]
-pub(crate) struct FindCache(Mutex<Option<Found>>);
-
-#[derive(Clone, Debug)]
-struct Found {
-    query: Query,
-    revision: u64,
-    matches: Arc<[Range<usize>]>,
-}
-
-impl Clone for FindCache {
-    fn clone(&self) -> Self {
-        Self(Mutex::new(
-            self.0.lock().unwrap_or_else(PoisonError::into_inner).clone(),
-        ))
-    }
-}
-
-impl FindCache {
-    pub(crate) fn get(&self, buffer: &Buffer, query: &Query, revision: u64) -> Arc<[Range<usize>]> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = kept
-            .as_ref()
-            .filter(|found| found.revision == revision && found.query == *query)
-        {
-            return Arc::clone(&found.matches);
-        }
-        let matches: Arc<[Range<usize>]> = query.find_in(buffer).take(MOST_FOUND).collect();
-        *kept = Some(Found {
-            query: query.clone(),
-            revision,
-            matches: Arc::clone(&matches),
-        });
-        matches
-    }
-}
 
 #[cfg(test)]
 mod tests {

@@ -5,7 +5,8 @@ use std::{ops::Range, sync::Arc};
 
 use crate::{
     buffer::{Buffer, Edit},
-    find::{FindCache, Query},
+    find::Query,
+    found::{FindCache, Same},
     history::{Change, History, Kind},
     long_lines::LongLines,
     motion::{self, next_grapheme, previous_grapheme},
@@ -101,7 +102,7 @@ impl Editor {
         self.long_lines.row_starts((&self.buffer, self.revision), line, grid)
     }
 
-    /// Every match of `query` in the text, from the start; looked for again only after the text or the query changed. Of
+    /// Every match of `query` in the text, from the start; looked for again only after the query changed, and in the lines an edit touched. Of
     /// more than [`MOST_FOUND`](crate::MOST_FOUND) only so many.
     pub fn find(&self, query: &Query) -> Arc<[Range<usize>]> {
         self.found.get(&self.buffer, query, self.revision)
@@ -316,6 +317,10 @@ impl Editor {
     fn replace_text(&mut self, range: Range<usize>, text: &str) {
         let (line, removed) = self.buffer.lines_around(range.clone());
         let lines = self.buffer.len_lines();
+        self.found.note(Same {
+            start: self.buffer.clamp(range.start),
+            end: self.buffer.len_chars() - self.buffer.clamp(range.end),
+        });
         self.buffer.splice(range, text);
         self.wraps.note(LineSplice {
             line,
@@ -327,6 +332,7 @@ impl Editor {
     fn restore_text(&mut self, text: &Buffer, lines: LineSplice) {
         self.buffer = text.clone();
         self.wraps.note(lines);
+        self.found.forget();
     }
 
     fn restored(&mut self, selections: Selections) {
@@ -364,6 +370,7 @@ impl Editor {
             inserted: (removed + self.buffer.len_lines()).saturating_sub(before.len_lines()),
         };
         self.wraps.note(lines);
+        self.found.forget();
         let change = Change::Whole {
             inserted: self.buffer.len_bytes(),
             after: self.buffer.clone(),
@@ -434,6 +441,7 @@ impl Editor {
             inserted: (removed + self.buffer.len_lines()).saturating_sub(before.len_lines()),
         };
         self.wraps.note(lines);
+        self.found.forget();
         Change::Whole {
             before,
             after: self.buffer.clone(),

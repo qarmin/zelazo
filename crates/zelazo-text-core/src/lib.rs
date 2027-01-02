@@ -4,6 +4,7 @@
 mod buffer;
 mod editor;
 mod find;
+mod found;
 mod history;
 mod line_edits;
 mod long_lines;

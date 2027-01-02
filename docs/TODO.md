@@ -106,7 +106,6 @@ Found by writing a mail program, a Git client, a music player, a database browse
 - A `rich_text` is shaped by parley, about 0.1 ms for a paragraph of 200 letters in several looks: the short way plain labels have (`crates/zelazo-text/src/quick.rs`) knows no parts. It shows only where hundreds of them change at once.
 - A visible or wrapped line of 1 MB takes about 0.35 s to shape once, on the window thread, and one with `TextOverflow::Clip` is shaped whole too (`TextEngine::shape_placed`).
 - A key in a line of 100 MB of a wrapped `code_editor` takes 0.75 s: its rows are looked for from its start, once for the index of the text (`Wraps`) and once for the line (`Editor::row_starts`). The rows before the changed one stay as they were.
-- While the find bar is open every key looks through the whole text again (about 5 ms for each 10 MB); only the lines an edit touched need it.
 - The explorer takes a whole list for a destructive control when a row's content has a word such as "remove" (`crates/zelazo-test/src/explore/suspect.rs`); on live data the same guess holds back a row "Factory reset", so it needs a rule that tells content from an action.
 - `text_input` takes its key as `&str` while `table` and `button` take `Into`.
 
