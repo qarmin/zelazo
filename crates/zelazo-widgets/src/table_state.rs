@@ -219,7 +219,7 @@ impl TableState {
                 }
                 TableOutcome::Menu(self.menu_of_cells(menu))
             }
-            TableInput::Toggle(_) => TableOutcome::Changed,
+            TableInput::Toggle(_) | TableInput::CloseHeld(_) => TableOutcome::Changed,
             TableInput::DropBand => {
                 self.band.give_up(&mut self.chosen);
                 self.selected = self.chosen.cursor();

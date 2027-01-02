@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
 use zelazo_app::{Element, EventData, Handler, Key, Space, ViewCx};
-use zelazo_behavior::{ensure_visible, visible_rows};
+use zelazo_behavior::visible_rows;
 use zelazo_ir::{
     Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position,
     Role, Shown, Size, State, WritingDirection, tokens::color,
@@ -10,6 +10,7 @@ use zelazo_ir::{
 use crate::{
     direction::{onward_and_back_keys, sides},
     fill::Height,
+    held_parents::{HeldParents, RowsInView, covered_by},
     rows::{RowBlock, content_height, scrolled_height},
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
@@ -18,10 +19,23 @@ use crate::{
     tree_state::{TreeInput, TreeKeys, TreeMenu, TreeRow, branches, typed_letter},
 };
 
-/// The row at `y` in the tree's coordinates, or `None` below the last row.
-fn row_at(y: f32, scroll_y: f64, count: usize, height: f32) -> Option<usize> {
-    let at = (f64::from(y - BORDER_WIDTH) + scroll_y) / f64::from(height);
-    (at >= 0.0 && at < count as f64).then_some(at.floor() as usize)
+/// Where the rows of a tree are, for the handlers of its presses.
+#[derive(Clone)]
+struct Spots {
+    scroll_y: f64,
+    count: usize,
+    height: f32,
+    held: HeldParents,
+}
+
+impl Spots {
+    /// The row at `y` in the tree's coordinates, or `None` below the last row.
+    fn row_at(&self, y: f32) -> Option<usize> {
+        let y = f64::from(y - BORDER_WIDTH) + self.scroll_y;
+        let at = y / f64::from(self.height);
+        let in_place = || (at >= 0.0 && at < self.count as f64).then_some(at.floor() as usize);
+        self.held.at(y).or_else(in_place)
+    }
 }
 
 const OVERSCAN: usize = 2;
@@ -43,6 +57,7 @@ pub struct TreeView<'a> {
     row_height: f32,
     indent: f32,
     hears_menu: bool,
+    sticky_parents: bool,
 }
 
 pub fn tree_view<'a>(
@@ -64,6 +79,7 @@ pub fn tree_view<'a>(
         row_height: cx.controls().tree_row,
         indent: cx.controls().tree_indent,
         hears_menu: false,
+        sticky_parents: false,
     }
 }
 
@@ -120,6 +136,16 @@ impl<'a> TreeView<'a> {
         self
     }
 
+    /// The open parents of the rows at the top stay there one under the other while the rows inside them go by, each until
+    /// the end of its branch pushes it out, so the way to what is in sight can be read; they take half of the height at
+    /// the most, the outermost first. A press on one goes to it where [`Self::reveal_selected`] is asked for, and on its mark
+    /// arrives as [`TreeInput::CloseHeld`].
+    #[must_use]
+    pub fn sticky_parents(mut self, sticky: bool) -> Self {
+        self.sticky_parents = sticky;
+        self
+    }
+
     /// Scrolls the selected row into view whenever `request` changes (see `Element::scroll_to`).
     #[must_use]
     pub fn reveal_selected(mut self, request: u64) -> Self {
@@ -158,24 +184,40 @@ impl<'a> TreeView<'a> {
         let new_request = self
             .reveal
             .filter(|&request| self.cx.is_new_scroll_request(&self.key, request));
-        let wanted = new_request.zip(self.selected).map(|(request, selected)| {
-            let top = selected as f64 * row;
-            (
-                request,
-                ensure_visible(scroll.y, top, row, self.rows.len() as f64 * row, viewport),
-            )
-        });
+        let view = RowsInView {
+            row,
+            count: self.rows.len(),
+            viewport,
+        };
+        let levels = self.sticky_parents.then_some(self.rows);
+        let wanted = new_request
+            .zip(self.selected)
+            .map(|(request, selected)| (request, view.showing(scroll.y, selected, levels)));
         let scroll_y = wanted.map_or(scroll.y, |(_, y)| y);
         let visible = visible_rows(self.rows.len(), row, viewport, scroll_y, OVERSCAN);
         self.cx
             .report_visible(&self.key, visible_rows(self.rows.len(), row, viewport, scroll_y, 0));
         let block = RowBlock::new(visible.start, self.row_height).within(self.rows.len());
-        let touched = self.touched_row(scroll.y);
-        let built: Vec<Element<Msg>> = visible
-            .clone()
-            .map(|index| {
+        let spots = Spots {
+            scroll_y,
+            count: self.rows.len(),
+            height: self.row_height,
+            held: levels.map_or_else(HeldParents::default, |rows| HeldParents::new(rows, view, scroll_y)),
+        };
+        let touched = self.touched_row(spots.clone());
+        let flowing = visible.clone().filter(|index| spots.held.get(*index).is_none());
+        let places = flowing.map(|index| (index, block.row_top(index)));
+        let held = (spots.held.painted()).map(|parent| (parent.row, block.place(parent.top)));
+        let built: Vec<Element<Msg>> = places
+            .chain(held)
+            .map(|(index, top)| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
-                self.row(&block, index, shown, &icon, &on_input)
+                let covered = view.parents_over(index, levels);
+                self.row((index, top), shown, &icon, &on_input, spots.held.get(index).is_some())
+                    .map_node(|mut node| {
+                        node.covered_above = covered_by(covered, BORDER_WIDTH);
+                        node
+                    })
             })
             .collect();
         let total = self.rows.len() as f64 * row;
@@ -188,15 +230,14 @@ impl<'a> TreeView<'a> {
                 shrink: 0.0,
                 ..LayoutStyle::default()
             })
-            .child(block.element(NodeKey::joined(&self.key, "-rows"), built));
-        let pointer = self.pointer_handler(scroll_y, visible, Arc::clone(&on_input));
+            .child(block.element_of_rows(NodeKey::joined(&self.key, "-rows"), built, visible.len()));
+        let pointer = self.pointer_handler(spots.clone(), visible, Arc::clone(&on_input));
         let keys = TreeKeys::new(self.rows, self.selected);
         let (cursor, count, many) = (self.selected, self.rows.len(), self.chosen.is_some());
-        let page = (viewport / row).floor() as usize;
+        let page = ((viewport / row).floor() as usize).saturating_sub(spots.held.len());
         let clock = self.cx.clock().clone();
         let (onward_key, back_key) = onward_and_back_keys(self.cx);
         let opens_menu = (self.hears_menu && !self.disabled).then(|| Arc::clone(&on_input));
-        let height = self.row_height;
         let tree = Element::new(self.key.as_str(), Role::Tree)
             .named(self.name)
             .state(State {
@@ -238,7 +279,7 @@ impl<'a> TreeView<'a> {
         let tree = match opens_menu {
             Some(on_input) => tree.on_context_menu(move |press| {
                 on_input(TreeInput::Menu(TreeMenu {
-                    row: row_at(press.y, scroll_y, count, height),
+                    row: spots.row_at(press.y),
                     x: press.window_x,
                     y: press.window_y,
                 }))
@@ -254,14 +295,11 @@ impl<'a> TreeView<'a> {
 
     /// The row under the pointer and whether a press is down on it, shown with the theme's `-hover` and `-pressed`
     /// colors; the rows themselves do not hear the pointer, the tree does.
-    fn touched_row(&self, scroll_y: f64) -> Option<(usize, Shown)> {
+    fn touched_row(&self, spots: Spots) -> Option<(usize, Shown)> {
         if self.disabled {
             return None;
         }
-        let (count, height) = (self.rows.len(), self.row_height);
-        let row = self
-            .cx
-            .pointed_part(&self.key, move |_, y| row_at(y, scroll_y, count, height))?;
+        let row = self.cx.pointed_part(&self.key, move |_, y| spots.row_at(y))?;
         let shown = if self.cx.is_pressed(&self.key) {
             Shown::Pressed
         } else {
@@ -274,14 +312,14 @@ impl<'a> TreeView<'a> {
     /// rows built can be pressed, so only their marks are kept: a tree of a million rows is built in every frame.
     fn pointer_handler<Msg: 'static>(
         &self,
-        scroll_y: f64,
+        spots: Spots,
         built: Range<usize>,
         on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync>,
     ) -> Handler<Msg> {
         let first = built.start;
         let marks = self.marks();
         let branches = branches(self.rows, built);
-        let (count, height, many) = (self.rows.len(), self.row_height, self.chosen.is_some());
+        let many = self.chosen.is_some();
         // From the right the marks are measured from the right edge.
         let width = match self.cx.direction() {
             WritingDirection::Ltr => None,
@@ -291,8 +329,12 @@ impl<'a> TreeView<'a> {
             let EventData::PointerDown(press) = data else {
                 return None;
             };
-            let index = row_at(press.y, scroll_y, count, height)?;
+            let index = spots.row_at(press.y)?;
             let x = width.map_or(press.x, |width| width - press.x) - BORDER_WIDTH;
+            let held = spots.held.get(index);
+            if held.is_some_and(|parent| marks.hit(parent.depth, x)) {
+                return Some(on_input(TreeInput::CloseHeld(index)));
+            }
             let on_mark = index
                 .checked_sub(first)
                 .and_then(|built| branches.get(built).copied())
@@ -313,11 +355,11 @@ impl<'a> TreeView<'a> {
 
     fn row<Msg: 'static>(
         &self,
-        block: &RowBlock,
-        index: usize,
+        (index, top): (usize, f32),
         shown: Option<Shown>,
         icon: &impl Fn(usize, &TreeRow) -> Option<Element<Msg>>,
         on_input: &Arc<dyn Fn(TreeInput) -> Msg + Send + Sync>,
+        held: bool,
     ) -> Element<Msg> {
         let Some(row) = self.rows.get(index) else {
             return Element::container(NodeKey::formatted(format_args!("{}-row-{index}", self.key)));
@@ -358,7 +400,7 @@ impl<'a> TreeView<'a> {
             .layout(LayoutStyle {
                 position: Position::Absolute,
                 inset: Edges {
-                    top: Some(block.row_top(index)),
+                    top: Some(top),
                     left: Some(0.0),
                     right: Some(0.0),
                     bottom: None,
@@ -386,7 +428,13 @@ impl<'a> TreeView<'a> {
         if !row.has_children || self.disabled {
             return element;
         }
-        let toggle = || on_input(TreeInput::Toggle(index));
+        let toggle = || {
+            on_input(if held {
+                TreeInput::CloseHeld(index)
+            } else {
+                TreeInput::Toggle(index)
+            })
+        };
         let element = element.on_expand(toggle());
         if row.expanded {
             element

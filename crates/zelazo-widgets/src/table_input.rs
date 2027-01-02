@@ -73,6 +73,8 @@ pub enum TableInput {
     /// A row of a table that is a [tree](crate::Table::tree) opens or closes; [`crate::TreeTableState`] does it, a
     /// [`crate::TableState`] alone does not know of levels.
     Toggle(usize),
+    /// The mark of a parent that stays at the top ([`crate::Table::sticky_parents`]) was pressed: it closes and is selected.
+    CloseHeld(usize),
     /// A header was pressed, or Enter or Space on the one that has the focus.
     Sort(usize),
     /// A column separator was dragged, or an arrow with Shift pressed on the header; `width` is already at least [`crate::MIN_COLUMN_WIDTH`]. `per_part` is what each part

@@ -224,6 +224,7 @@ mod spin_box;
 mod split;
 mod stepper_names;
 mod steps;
+mod sticky_parents;
 mod sticky_rows;
 mod subtree_theme;
 mod system_theme;

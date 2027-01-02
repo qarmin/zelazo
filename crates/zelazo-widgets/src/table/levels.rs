@@ -9,6 +9,7 @@ use zelazo_ir::Justify;
 use super::{OVERSCAN, Table, columns::Place};
 use crate::{
     direction::sides,
+    held_parents::{HeldParent, HeldParents},
     tree_mark::{Marks, mark},
     tree_state::{TreeRow, TreeState, branches},
 };
@@ -34,6 +35,10 @@ impl Openers {
         let at = row.checked_sub(self.first);
         let depth = at.and_then(|at| self.depths.get(at).copied()).flatten();
         depth.is_some_and(|depth| self.marks.hit(depth, x as f32))
+    }
+
+    pub(super) fn hit_held(&self, parent: &HeldParent, x: f64) -> bool {
+        self.marks.hit(parent.depth, x as f32)
     }
 }
 
@@ -62,6 +67,25 @@ impl<'a> Table<'a> {
             chosen: Some(&state.chosen),
         });
         table
+    }
+
+    /// With [`Self::tree`]: the open parents of the rows at the top stay there, as in
+    /// [`crate::TreeView::sticky_parents`]; a press on the mark of one arrives as [`crate::TableInput::CloseHeld`].
+    #[must_use]
+    pub fn sticky_parents(mut self, sticky: bool) -> Self {
+        self.sticky_parents = sticky;
+        self
+    }
+
+    /// The rows of a tree whose parents stay at the top.
+    pub(super) fn sticky_levels(&self) -> Option<&'a [TreeRow]> {
+        self.tree.filter(|_| self.sticky_parents).map(|tree| tree.rows)
+    }
+
+    pub(super) fn held_parents(&self, scroll_y: f64) -> HeldParents {
+        self.sticky_levels().map_or_else(HeldParents::default, |rows| {
+            HeldParents::new(rows, self.rows_in_view(), scroll_y)
+        })
     }
 
     pub(super) fn selects_any_number(&self) -> bool {

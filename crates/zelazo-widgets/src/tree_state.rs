@@ -32,6 +32,9 @@ pub enum TreeInput {
     Choose(SelectStep),
     /// Expand or collapse the row: its disclosure mark was pressed, or Left, Right or Space asked for it.
     Toggle(usize),
+    /// The mark of a parent that stays at the top ([`crate::TreeView::sticky_parents`]) was pressed: it closes and is
+    /// selected, so that the tree scrolls to it and not to whatever comes to the place of its rows.
+    CloseHeld(usize),
     /// Enter on the row, or a double click.
     Activate(usize),
     /// A menu of a tree with [`crate::TreeView::hears_menu`]. On a row that is not selected it selects that row first.
@@ -190,6 +193,11 @@ impl TreeState {
                 } else {
                     self.expanded.insert(row.id.clone());
                 }
+                TreeOutcome::Changed
+            }
+            TreeInput::CloseHeld(index) => {
+                self.apply(TreeInput::Toggle(index), rows);
+                self.choose(SelectStep::Only(index), rows);
                 TreeOutcome::Changed
             }
             TreeInput::Menu(menu) => {

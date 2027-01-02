@@ -101,6 +101,8 @@ impl Gallery {
             .height(260.0)
             .selected(self.tree.selected_row(&self.tree_rows))
             .selects_many(&self.tree.chosen)
+            .reveal_selected(self.tree.reveal)
+            .sticky_parents(true)
             .build(Msg::Tree);
         vec![
             Element::container("data")

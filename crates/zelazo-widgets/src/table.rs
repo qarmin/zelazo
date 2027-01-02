@@ -14,6 +14,7 @@ use zelazo_layout::SCROLL_BAR;
 use crate::{
     cell_selection::{Cell, CellArea},
     direction::sides,
+    held_parents::HeldParents,
     selection_band::Band,
     style::list_frame,
     table_column::TableColumn,
@@ -65,6 +66,9 @@ pub struct Table<'a> {
     /// The rows are the application's own, so nothing tells what of them belongs to a column.
     whole_rows: bool,
     tree: Option<Levels<'a>>,
+    sticky_parents: bool,
+    /// Those at the top at the offset the table is built for.
+    held: HeldParents,
     cells: Option<Cells<'a>>,
     /// The selected cells, known once the table is built.
     area: CellArea,
@@ -93,6 +97,12 @@ impl Rows {
         }
         let row = ((f64::from(y - self.head()) + scroll_y) / f64::from(self.row)).floor();
         (row >= 0.0 && row < count as f64).then_some(row as usize)
+    }
+
+    /// Like [`Self::at`], with the parents that stay at the top over the rows.
+    fn at_or_held(self, y: f32, scroll_y: f64, count: usize, held: &HeldParents) -> Option<usize> {
+        let over = (y >= self.head()).then(|| held.at(f64::from(y - self.head()) + scroll_y));
+        over.flatten().or_else(|| self.at(y, scroll_y, count))
     }
 }
 
@@ -130,6 +140,8 @@ pub fn table<'a>(
         hears_menu: false,
         whole_rows: false,
         tree: None,
+        sticky_parents: false,
+        held: HeldParents::default(),
         cells: None,
         area: CellArea::default(),
         lines: false,
@@ -366,7 +378,7 @@ impl<'a> Table<'a> {
     }
 
     fn build_with<Msg: 'static>(
-        self,
+        mut self,
         cells: impl Fn(&Self, usize, Option<usize>) -> Vec<Element<Msg>>,
         under: impl Fn(&Place<'_>) -> Option<Element<Msg>>,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
@@ -374,9 +386,11 @@ impl<'a> Table<'a> {
         let body = body_key(&self.key);
         self.cx.scrolls_with_text(body.as_str());
         let scroll = self.scroll();
+        self.held = self.held_parents(scroll.y);
         let fitted = self.fitted(&cells, scroll.y);
         let header = self.header(under, fitted, on_input);
-        let body = self.body(&cells, self.touched_row(scroll.y), on_input);
+        let touched = self.touched_row(scroll.y);
+        let body = self.body(&cells, touched, on_input);
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             size: Size {

@@ -40,6 +40,7 @@ impl TreeTableState {
             TableInput::Select { row, .. } => TreeInput::Select(row),
             TableInput::Choose(step) => TreeInput::Choose(step),
             TableInput::Toggle(row) => TreeInput::Toggle(row),
+            TableInput::CloseHeld(row) => TreeInput::CloseHeld(row),
             TableInput::Activate(row) => TreeInput::Activate(row),
             TableInput::Letter { letter, at_ms } => TreeInput::Letter { letter, at_ms },
             TableInput::Menu(menu) => {

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use zelazo_app::Element;
-use zelazo_behavior::{ensure_visible, visible_rows};
+use zelazo_behavior::visible_rows;
 use zelazo_ir::{
     Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Shown, Size, State, Token,
     tokens::color,
@@ -13,6 +13,7 @@ use zelazo_layout::{SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, ScrollBarLook};
 use super::{OVERSCAN, Table, body_key};
 use crate::{
     cell_selection::CellSpan,
+    held_parents::{RowsInView, covered_by},
     rows::{RowBlock, content_height, scrolled_height},
     selection_band::band_among_rows,
     style::colored,
@@ -37,18 +38,23 @@ impl Table<'_> {
             .filter(|&request| self.cx.is_new_scroll_request(key.as_str(), request))?;
         // Met also with nothing selected: a row selected later for a menu is not to be scrolled to by an old request.
         let scroll = self.scroll();
-        let row = f64::from(self.rows.row);
-        let bar = f64::from(self.room_for_bar());
-        let (content, viewport) = (self.count as f64 * row, f64::from(self.rows_viewport()) - bar);
         let selected = match self.cells {
             Some(cells) if cells.selection.span() == CellSpan::Columns => None,
             Some(cells) => cells.selection.cursor().map(|cell| cell.row),
             None => self.selected,
         };
-        let top = selected.map(|selected| selected as f64 * row);
-        let y = top.map_or(scroll.y, |top| ensure_visible(scroll.y, top, row, content, viewport));
+        let view = self.rows_in_view();
+        let y = selected.map_or(scroll.y, |row| view.showing(scroll.y, row, self.sticky_levels()));
         let x = self.revealed_x(scroll.x);
         Some(NewPlace { request, x, y })
+    }
+
+    pub(super) fn rows_in_view(&self) -> RowsInView {
+        RowsInView {
+            row: f64::from(self.rows.row),
+            count: self.count,
+            viewport: f64::from(self.rows_viewport() - self.room_for_bar()),
+        }
     }
 
     /// What the scroll bar under the rows takes where the columns are wider than the table: the last row ends above it.
@@ -86,11 +92,20 @@ impl Table<'_> {
         let block = RowBlock::new(visible.start, self.rows.row).within(self.count);
         let built = visible.len();
         let edited = (self.edited().map(|cell| cell.row)).filter(|row| !visible.contains(row));
-        let mut rows: Vec<Element<Msg>> = visible
-            .chain(edited)
-            .map(|index| {
+        let held = wanted.map_or_else(|| self.held.clone(), |to| self.held_parents(to.y));
+        let flowing = visible.chain(edited).filter(|index| held.get(*index).is_none());
+        let places = flowing.map(|index| (index, block.place(index as f64 * row)));
+        let (view, levels) = (self.rows_in_view(), self.sticky_levels());
+        let mut rows: Vec<Element<Msg>> = places
+            .chain((held.painted()).map(|parent| (parent.row, block.place(parent.top))))
+            .map(|(index, top)| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
-                self.row(&block, index, cells, shown, on_input)
+                let covered = view.parents_over(index, levels);
+                self.row((index, top), cells, shown, on_input, held.get(index).is_some())
+                    .map_node(|mut node| {
+                        node.covered_above = covered_by(covered, 0.0);
+                        node
+                    })
             })
             .collect();
         rows.extend(self.held_band().map(|band| {
@@ -134,11 +149,11 @@ impl Table<'_> {
 
     fn row<Msg: 'static>(
         &self,
-        block: &RowBlock,
-        index: usize,
+        (index, top): (usize, f32),
         cells: &impl Fn(&Self, usize, Option<usize>) -> Vec<Element<Msg>>,
         shown: Option<Shown>,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
+        held: bool,
     ) -> Element<Msg> {
         let selected = self.is_selected(index);
         let level = self.tree.and_then(|tree| tree.rows.get(index));
@@ -160,7 +175,7 @@ impl Table<'_> {
             })
             .layout(LayoutStyle {
                 inset: Edges {
-                    top: Some(block.place(index as f64 * f64::from(self.rows.row))),
+                    top: Some(top),
                     left: Some(0.0),
                     right: Some(0.0),
                     bottom: None,
@@ -182,7 +197,13 @@ impl Table<'_> {
         let Some(level) = level.filter(|level| level.has_children && !self.disabled) else {
             return row;
         };
-        let toggle = || on_input(TableInput::Toggle(index));
+        let toggle = || {
+            on_input(if held {
+                TableInput::CloseHeld(index)
+            } else {
+                TableInput::Toggle(index)
+            })
+        };
         let row = row.on_expand(toggle());
         if level.expanded {
             row
