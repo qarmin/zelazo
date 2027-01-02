@@ -47,14 +47,15 @@ impl From<Base> for String {
     }
 }
 
-/// The `[light]` or `[dark]` table of a file with both: what that variant builds on and the tokens it sets.
+/// The `[light]`, `[dark]` or `[high_contrast]` table of a file with the first two: what that variant builds on and the
+/// tokens it sets.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemeVariant {
     /// The name of the file when not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The built-in theme of the variant's scheme when not given.
+    /// The built-in theme of the variant's name when not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extends: Option<Base>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -93,7 +94,7 @@ pub fn load_choice(text: &str, dir: Option<&Path>) -> Result<LoadedChoice, Diagn
     let file = ThemeFile::from_toml(text).map_err(single)?;
     let mut chain = Chain::default();
     match (file.light.clone(), file.dark.clone()) {
-        (None, None) => {
+        (None, None) if file.high_contrast.is_none() => {
             let loaded = assemble::assemble(resolve(file, dir, &mut chain).map_err(single)?)?;
             Ok(LoadedChoice {
                 choice: loaded.theme.into(),
@@ -108,19 +109,25 @@ pub fn load_choice(text: &str, dir: Option<&Path>) -> Result<LoadedChoice, Diagn
                     "move `extends` into `[light]` and `[dark]`, or leave it out for the built-in ones",
                 )));
             }
-            let light = variant(&file, *light, Scheme::Light, dir, &mut chain)?;
-            let dark = variant(&file, *dark, Scheme::Dark, dir, &mut chain)?;
+            let light = variant(&file, *light, Builtin::Light, dir, &mut chain)?;
+            let dark = variant(&file, *dark, Builtin::Dark, dir, &mut chain)?;
             let mut warnings = light.warnings;
             warnings.extend(dark.warnings);
+            let mut choice = ThemeChoice::system(light.theme, dark.theme);
+            if let Some(high_contrast) = file.high_contrast.clone() {
+                let loaded = variant(&file, *high_contrast, Builtin::HighContrast, dir, &mut chain)?;
+                warnings.extend(loaded.warnings);
+                choice = choice.with_high_contrast(loaded.theme);
+            }
             Ok(LoadedChoice {
-                choice: ThemeChoice::system(light.theme, dark.theme),
+                choice,
                 warnings,
                 files: chain.read,
             })
         }
         _ => Err(single(
-            Diagnostic::new(Code::MalformedTheme, "the file has only one of `[light]` and `[dark]`")
-                .hint("give both, or neither and set `scheme`"),
+            Diagnostic::new(Code::MalformedTheme, "the file has not both `[light]` and `[dark]`")
+                .hint("give both, or no variant and set `scheme`"),
         )),
     }
 }
@@ -136,25 +143,28 @@ pub fn load_file(path: &Path) -> Result<LoadedChoice, Diagnostics> {
 fn variant(
     shared: &ThemeFile,
     own: SchemeVariant,
-    scheme: Scheme,
+    builtin: Builtin,
     dir: Option<&Path>,
     chain: &mut Chain,
 ) -> Result<Loaded, Diagnostics> {
-    let base = own.extends.clone().unwrap_or(Base::Builtin(match scheme {
-        Scheme::Light => Builtin::Light,
-        Scheme::Dark => Builtin::Dark,
-    }));
+    let base = own.extends.clone().unwrap_or(Base::Builtin(builtin));
+    let scheme = match builtin {
+        Builtin::Light => Some(Scheme::Light),
+        Builtin::Dark => Some(Scheme::Dark),
+        Builtin::Neon | Builtin::HighContrast => None,
+    };
     let base = base_file(&base, dir, chain).map_err(single)?;
     let shared = ThemeFile {
         light: None,
         dark: None,
+        high_contrast: None,
         ..shared.clone()
     };
     let own = ThemeFile {
         format: shared.format,
         name: own.name.unwrap_or_else(|| shared.name.clone()),
         extends: None,
-        scheme: Some(scheme),
+        scheme,
         default_motion: None,
         text_hinting: None,
         text_coverage: None,
@@ -172,6 +182,7 @@ fn variant(
         motion: own.motion,
         light: None,
         dark: None,
+        high_contrast: None,
     };
     assemble::assemble(ThemeFile::merge(ThemeFile::merge(base, shared), own))
 }
@@ -213,7 +224,7 @@ fn base_file(base: &Base, dir: Option<&Path>, chain: &mut Chain) -> Result<Theme
         let message = format!("{}: {}", path.display(), problem.message);
         Diagnostic { message, ..problem }
     })?;
-    if file.light.is_some() || file.dark.is_some() {
+    if has_variants(&file) {
         let message = format!("{} has light and dark variants and cannot be extended", path.display());
         return Err(Diagnostic::new(Code::MalformedTheme, message));
     }
@@ -237,9 +248,13 @@ fn single(diagnostic: Diagnostic) -> Diagnostics {
     all
 }
 
+fn has_variants(file: &ThemeFile) -> bool {
+    file.light.is_some() || file.dark.is_some() || file.high_contrast.is_some()
+}
+
 /// The theme a single-theme loader gives for a file that is a pair: none, with a hint.
 pub(crate) fn not_a_pair(file: &ThemeFile) -> Result<(), Diagnostic> {
-    if file.light.is_none() && file.dark.is_none() {
+    if !has_variants(file) {
         return Ok(());
     }
     Err(Diagnostic::new(

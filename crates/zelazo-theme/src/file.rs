@@ -155,6 +155,10 @@ pub struct ThemeFile {
     pub light: Option<Box<SchemeVariant>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dark: Option<Box<SchemeVariant>>,
+    /// A third variant of such a pair, shown while the system shows high contrast; an empty table is the built-in one
+    /// under the shared tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high_contrast: Option<Box<SchemeVariant>>,
 }
 
 #[derive(Deserialize)]

@@ -269,7 +269,7 @@ Read in the sources of the versions named above (egui 0.37.0, iced 0.14); gpui-c
 | focus ring | ✓ theme token and per node | ✗ no separate ring | ◐ per widget | ? | ✓ |
 | motion tokens, system reduced motion | ✓ | ◐ one `animation_time` | ✗ | ? | ✓ |
 | state styles (hover, pressed, selected, disabled) | ✓ color variants swapped by the scene | ✓ | ✓ `Status` per widget | ✓ states in the DSL | ✓ |
-| high contrast, contrast check | ✓ WCAG check of 10 pairs at load, `high_contrast` theme | ✗ | ◐ `readable()` | ? | ✗ |
+| high contrast, contrast check | ✓ WCAG check of 10 pairs at load, `high_contrast` theme, shown when the desktop asks for it | ✗ | ◐ `readable()` | ? | ✗ |
 | theme from a file, hot reload | ✓ TOML with `extends`, `[light]` and `[dark]`, reloaded when it changes | ◐ `serde`, no loader | ◐ `serde`, no loader | ◐ live preview of `.slint` | ✓ JSON `ThemeSet`, `watch_dir` |
 | derived palettes | ✓ OKLCH: `lighter`, `mix`, `shades`, `Theme::with_accent` | ✗ | ✓ `Extended::generate` | ? | ✓ |
 | OS accent color as a seed | ✓ `ViewCx::system_accent` | ✗ | ✗ | ? | ? |
@@ -361,7 +361,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 
 | feature | zelazo |
 | --- | --- |
-| theme tokens, built-in light, dark, neon and high contrast, theme files that extend one another, derived colors, following the system's dark mode, text scale, app zoom | yes |
+| theme tokens, built-in light, dark, neon and high contrast, theme files that extend one another, derived colors, following the system's dark mode, high contrast, caret blinking and double click time, text scale, app zoom | yes |
 | translations (Fluent, pseudolocalization), the language of the system at the first start | yes |
 | hot reload: theme and node properties live, subsecond patching, rebuild with replay | yes |
 | headless screenshots, tree dump, control by key or index, JSON-RPC and MCP | yes |

@@ -168,7 +168,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Set,
-            "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light or dark as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node (an empty patch only answers: the layout and style the view gave it); {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
+            "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light, dark or high contrast as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node (an empty patch only answers: the layout and style the view gave it); {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
             json!({"theme": {"type": "object"}, "node": {"type": "object"}, "reset_nodes": {"type": "boolean"}}),
         ),
     ]

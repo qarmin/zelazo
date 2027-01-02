@@ -447,7 +447,7 @@ fn an_application_with_a_look_of_its_own_is_shown_in_it() {
     let own = zelazo_theme::load_choice(text, None).unwrap().choice;
     let mark = |args: &[&str], scheme| {
         let choice = common(args).unwrap().theme_of(&own).unwrap();
-        let color = choice.pick(scheme).color(&zelazo_ir::Token::new("color.mark"));
+        let color = choice.pick(scheme, false).color(&zelazo_ir::Token::new("color.mark"));
         color.unwrap().to_string()
     };
     let (light, dark) = (mark(&["--theme", "light"], None), mark(&["--theme", "dark"], None));

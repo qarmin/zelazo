@@ -18,6 +18,7 @@ mod ime;
 mod overlay_list;
 mod pick;
 mod pointer;
+mod preferred;
 mod slow;
 mod window_method;
 mod zoom;
@@ -66,6 +67,11 @@ pub struct Session<A: App> {
     pub(crate) blink: Blink,
     /// How long the caret stays on, and then off, in every window.
     pub(crate) blink_ms: u64,
+    /// The caret of no window blinks: the user or the application asked for that.
+    pub(crate) caret_steady: bool,
+    /// The blinking is that of the system (`CaretBlink::System`).
+    pub(crate) caret_follows_system: bool,
+    double_click_ms: u64,
     pub(crate) now_ms: u64,
     /// Wheel movement not applied yet, where the pointer was: a fast wheel sends many events a frame, and each would
     /// build the view, lay it out and hit-test it again, so they are summed and applied once.
@@ -148,6 +154,9 @@ impl<A: App> Session<A> {
             clock_frozen: false,
             blink: Blink::default(),
             blink_ms: crate::blink::BLINK_MS,
+            caret_steady: false,
+            caret_follows_system: false,
+            double_click_ms: crate::clicks::INTERVAL_MS,
             now_ms: 0,
             pending_wheel: None,
             pending_drag: None,

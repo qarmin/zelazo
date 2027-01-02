@@ -10,7 +10,6 @@ use zelazo_app::App;
 use zelazo_test::FRAME_BUDGET_US;
 
 use super::{Handler, ShellEvent};
-use crate::preferences::Preference;
 
 impl<A: App> Handler<A> {
     pub(super) fn this_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
@@ -46,6 +45,11 @@ impl<A: App> Handler<A> {
             }
             WindowEvent::Focused(focused) => {
                 self.session.set_window_focused(focused);
+                // Windows tells its settings to no window of winit; the user comes back from changing one.
+                #[cfg(windows)]
+                if focused {
+                    crate::preferences::read_now(|preference| self.session.prefer(preference));
+                }
                 self.follow_composition();
                 self.check_minimized();
             }
@@ -164,18 +168,7 @@ impl<A: App> Handler<A> {
                 self.session.harness_mut().code_changed();
                 self.stale = true;
             }
-            ShellEvent::Preference(Preference::Scheme(scheme)) => self.session.harness_mut().set_system_scheme(scheme),
-            ShellEvent::Preference(Preference::Accent(accent)) => self.session.harness_mut().set_system_accent(accent),
-            ShellEvent::Preference(Preference::ReducedMotion(reduced)) => {
-                if crate::preferences::forced_reduced_motion().is_none() {
-                    self.session.harness_mut().set_reduced_motion(reduced);
-                }
-            }
-            ShellEvent::Preference(Preference::TextScale(scale)) => {
-                if crate::preferences::forced_text_scale().is_none() {
-                    self.session.harness_mut().set_text_scale(scale);
-                }
-            }
+            ShellEvent::Preference(preference) => self.session.prefer(preference),
             ShellEvent::Tray(press) => self.tray_pressed(&press),
             ShellEvent::ThemeFile(reloaded) => match *reloaded {
                 Ok(choice) => self.session.harness_mut().set_theme_choice(choice),

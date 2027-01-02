@@ -81,7 +81,7 @@ impl<A: App> Session<A> {
         let result = match (down, self.held) {
             (true, None | Some(PointerButton::Primary)) => {
                 self.held = Some(PointerButton::Primary);
-                let number = self.clicks.press(with, at_ms, x, y);
+                let number = self.clicks.press(with, (at_ms, self.double_click_ms), x, y);
                 let modifiers = self.modifiers;
                 self.harness_mut().press_at((x, y), modifiers, number)
             }

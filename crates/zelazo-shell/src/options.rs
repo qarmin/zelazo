@@ -258,18 +258,16 @@ pub struct WindowOptions {
 }
 
 /// Whether and how fast the text caret blinks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CaretBlink {
-    /// On for this long, then off for as long; [`crate::BLINK_MS`] by default, as on Windows. Zero is steady.
+    /// As the user set it in the system (Windows, macOS, GNOME through the portal with the feature
+    /// `system-preferences`), and where the system does not say it, [`crate::BLINK_MS`].
+    #[default]
+    System,
+    /// On for this long, then off for as long. Zero is steady.
     Every(Duration),
     /// Always lit: a window compared with screenshots, or a user who asked for no blinking.
     Steady,
-}
-
-impl Default for CaretBlink {
-    fn default() -> Self {
-        Self::Every(Duration::from_millis(crate::blink::BLINK_MS))
-    }
 }
 
 impl CaretBlink {
@@ -277,6 +275,7 @@ impl CaretBlink {
     pub(crate) fn half_period_ms(self) -> Option<u64> {
         match self {
             Self::Every(period) => u64::try_from(period.as_millis()).ok().filter(|ms| *ms > 0),
+            Self::System => Some(crate::blink::BLINK_MS),
             Self::Steady => None,
         }
     }

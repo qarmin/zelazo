@@ -35,6 +35,12 @@ impl HarnessCore {
         self.dirty.add(Reason::Settings);
     }
 
+    /// The system's high contrast setting: an application that follows the system shows its theme for that while it is on.
+    pub fn set_high_contrast(&mut self, on: bool) {
+        self.runtime.set_high_contrast(on);
+        self.dirty.add(Reason::Settings);
+    }
+
     /// The system's reduced motion setting: every motion of the theme jumps while it is on.
     pub fn set_reduced_motion(&mut self, reduced: bool) {
         self.runtime.set_reduced_motion(reduced);

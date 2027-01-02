@@ -48,7 +48,8 @@ impl<Msg: Send + 'static> Task<Msg> {
     }
 
     /// Follows the system's dark mode setting with a light and a dark theme of the application, now and whenever the
-    /// setting changes, until another `set_theme`.
+    /// setting changes, until another `set_theme`. The built-in pair turns to the built-in theme of high contrast with the
+    /// system; a pair of the application needs one of its own (`ThemeChoice::with_high_contrast`).
     pub fn follow_system_theme(light: zelazo_theme::Theme, dark: zelazo_theme::Theme) -> Self {
         Self {
             jobs: Vec::new(),
