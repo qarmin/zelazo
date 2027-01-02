@@ -1,4 +1,4 @@
-use zelazo_ir::NodeKey;
+use zelazo_ir::{NodeKey, NodeMark};
 
 use super::*;
 
@@ -56,8 +56,8 @@ fn a_destructive_item_marks_its_node() {
     let items = [MenuItem::new("Rename"), MenuItem::new("Delete").destructive()];
     let built = context_menu(&cx, "m", (0.0, 0.0), items, |index| index, 99).build();
     let node = |key: &str| built.node.find(&NodeKey::new(key)).unwrap();
-    assert!(!node("m-item-0").destructive);
-    assert!(node("m-item-1").destructive);
+    assert!(!node("m-item-0").marks.contains(NodeMark::Destructive));
+    assert!(node("m-item-1").marks.contains(NodeMark::Destructive));
 }
 
 #[test]

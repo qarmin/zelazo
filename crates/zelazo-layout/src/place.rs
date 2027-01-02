@@ -5,7 +5,7 @@ mod anchored;
 use std::{collections::BTreeMap, sync::Arc};
 
 use zelazo_ir::{
-    BORDER_WIDTH, Display, Layer, Node, NodeKey, NodePath, Overflow, Placement, Position, Primitive, Size,
+    BORDER_WIDTH, Display, Layer, Node, NodeKey, NodeMark, NodePath, Overflow, Placement, Position, Primitive, Size,
     WritingDirection,
 };
 
@@ -40,7 +40,7 @@ pub(crate) struct Traits {
 impl Traits {
     pub(crate) fn of(node: &Node) -> Self {
         Self {
-            overhangs: node.overhangs,
+            overhangs: node.marks.contains(NodeMark::Overhangs),
             shows_overflow: crate::quality::shows_its_overflow(node),
             direction: node.style.effects.direction,
             scrolled_height: node.layout.scrolled_height().map(f64::to_bits),

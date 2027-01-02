@@ -1,14 +1,14 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    num::NonZeroU32,
+    num::NonZeroU16,
 };
 
 use serde::{Deserialize, Serialize};
 use zelazo_app::{UiStore, ViewBuild};
 use zelazo_behavior::is_focusable;
 use zelazo_ir::{
-    Code, Cursor, Diagnostics, EventKind, InputMode, Interaction, Layer, Node, NodeKey, NodePath, Primitive, Role,
-    State, TextContent,
+    Code, Cursor, Diagnostics, EventKind, InputMode, Interaction, Layer, Node, NodeKey, NodeMark, NodePath, Primitive,
+    Role, State, TextContent,
 };
 use zelazo_layout::{Layout, Rect};
 use zelazo_scene::{Damage, DisplayList, Op, Part, SceneDiff, SceneStats, TextStyle};
@@ -58,7 +58,7 @@ pub struct TreeNode {
     pub input_mode: InputMode,
     /// How long a press here has to last to be a hold, when it is not the usual time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hold_ms: Option<NonZeroU32>,
+    pub hold_ms: Option<NonZeroU16>,
     /// Alt and this letter press the node or give it the focus.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_key: Option<char>,
@@ -326,7 +326,7 @@ pub fn build_tree(input: &TreeInput<'_>) -> TreeDump {
                 z: placed.z,
                 interactive: source.listens.interactive(),
                 focusable: is_focusable(source),
-                destructive: source.destructive,
+                destructive: source.marks.contains(NodeMark::Destructive),
                 hovered: interaction.hover.as_ref() == Some(&placed.key),
                 pressed: interaction.pressed.as_ref() == Some(&placed.key),
                 focused: interaction.focus.as_ref() == Some(&placed.key),

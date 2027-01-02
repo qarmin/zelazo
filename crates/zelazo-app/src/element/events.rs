@@ -1,8 +1,8 @@
 //! What a node answers: its event handlers, the scroll positions it asks for and how a drag moves it.
 
-use std::{num::NonZeroU32, sync::Arc};
+use std::{num::NonZeroU16, sync::Arc};
 
-use zelazo_ir::{EventKind, Pan, PanAxis, PanValue, Value};
+use zelazo_ir::{EventKind, NodeMark, Pan, PanAxis, PanValue, Value};
 
 use super::{Element, ScrollRequest};
 use crate::event::{
@@ -363,8 +363,8 @@ impl<Msg> Element<Msg> {
     /// [`Element::on_hold`] with the hold starting `ms` after the press instead of [`crate::HOLD_MS`]: a release before
     /// that is still a click (a tumbler whose wheel opens after 800 ms). The repeats keep their distance from the start.
     #[must_use]
-    pub fn on_hold_after(mut self, ms: u32, map: impl Fn(Hold) -> Option<Msg> + Send + Sync + 'static) -> Self {
-        self.node.hold_ms = NonZeroU32::new(ms).or(Some(NonZeroU32::MIN));
+    pub fn on_hold_after(mut self, ms: u16, map: impl Fn(Hold) -> Option<Msg> + Send + Sync + 'static) -> Self {
+        self.node.hold_ms = NonZeroU16::new(ms).or(Some(NonZeroU16::MIN));
         self.on_hold(map)
     }
 

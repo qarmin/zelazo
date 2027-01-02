@@ -2,8 +2,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use rustc_hash::FxHashMap;
 use zelazo_ir::{
-    Code, Cursor, Diagnostic, Diagnostics, EventKind, Focusing, Layer, LayoutStyle, Node, NodeKey, Overflow, Role,
-    State, Style, TextContent,
+    Code, Cursor, Diagnostic, Diagnostics, EventKind, Focusing, Layer, LayoutStyle, Node, NodeKey, NodeMark, Overflow,
+    Role, State, Style, TextContent,
 };
 
 use crate::{
@@ -335,14 +335,14 @@ impl<Msg> Element<Msg> {
     /// Acting on this node or anything in it destroys data or changes the device; see [`Node::destructive`].
     #[must_use]
     pub fn destructive(mut self) -> Self {
-        self.node.destructive = true;
+        self.node.marks.insert(NodeMark::Destructive);
         self
     }
 
-    /// This node is meant to stand out of the box it is in; see [`Node::overhangs`].
+    /// This node is meant to stand out of the box it is in; see [`NodeMark::Overhangs`].
     #[must_use]
     pub fn overhangs(mut self) -> Self {
-        self.node.overhangs = true;
+        self.node.marks.insert(NodeMark::Overhangs);
         self
     }
 

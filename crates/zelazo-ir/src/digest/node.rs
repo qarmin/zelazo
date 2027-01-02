@@ -20,8 +20,7 @@ impl Node {
             focusing,
             hold_ms,
             placement,
-            overhangs,
-            destructive,
+            marks,
             input_mode,
             max_chars,
             access_key,
@@ -37,13 +36,12 @@ impl Node {
         digest.word(listens.bits());
         digest.word(
             u64::from(*role as u8) << 24
-                | u64::from(*overhangs) << 23
-                | u64::from(*destructive) << 22
                 | u64::from(*layer as u8) << 16
                 | u64::from(cursor.map_or(255, |cursor| cursor as u8)) << 8
                 | u64::from(*capitalize as u8) << 5
                 | u64::from(*input_mode as u8) << 2
-                | u64::from(*focusing as u8) << 32,
+                | u64::from(*focusing as u8) << 32
+                | u64::from(marks.bits()) << 40,
         );
         if let Some(ties) = ties {
             for (place, tied) in [(5, &ties.forward_focus), (6, &ties.owner), (7, &ties.scrolls_with)] {

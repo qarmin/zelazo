@@ -157,8 +157,7 @@ impl Node {
             focusing,
             hold_ms,
             placement,
-            overhangs,
-            destructive,
+            marks,
             input_mode,
             max_chars,
             access_key,
@@ -184,8 +183,7 @@ impl Node {
             && *focusing == other.focusing
             && *hold_ms == other.hold_ms
             && *placement == other.placement
-            && *overhangs == other.overhangs
-            && *destructive == other.destructive
+            && *marks == other.marks
             && *input_mode == other.input_mode
             && *max_chars == other.max_chars
             && *access_key == other.access_key

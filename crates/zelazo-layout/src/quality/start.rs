@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use zelazo_ir::{
-    Code, DataValue, Diagnostic, FURTHEST_OUT, Layer, LayoutStyle, Node, Overflow, Position, Primitive, Size,
+    Code, DataValue, Diagnostic, FURTHEST_OUT, Layer, LayoutStyle, Node, NodeMark, Overflow, Position, Primitive, Size,
 };
 
 use super::{Quality, TOLERANCE, shows_its_overflow};
@@ -85,7 +85,10 @@ fn sticks_out(flat: &[Flat<'_>], (nodes, boxes): (&[NodeLayout], &[RawBox]), at:
 }
 
 fn stands_out(node: &Node) -> bool {
-    node.layer != Layer::Base || node.overhangs || !node.placement.is_flow() || node.layout.position == Position::Fixed
+    node.layer != Layer::Base
+        || node.marks.contains(NodeMark::Overhangs)
+        || !node.placement.is_flow()
+        || node.layout.position == Position::Fixed
 }
 
 /// Whether the node asks for a place before its parent's left and top edge: a negative inset or margin.

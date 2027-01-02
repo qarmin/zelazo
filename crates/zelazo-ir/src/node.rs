@@ -1,4 +1,4 @@
-use std::num::NonZeroU32;
+use std::num::{NonZeroU16, NonZeroU32};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,6 +7,7 @@ use crate::{
     image_source::ImageSource,
     key::{NodeKey, NodePath},
     layout::LayoutStyle,
+    marks::NodeMarks,
     role::Role,
     shape::{Gradient, Polyline},
     state::State,
@@ -127,16 +128,11 @@ pub struct Node {
     pub focusing: Focusing,
     /// How long the button stays down here before that is a hold, in milliseconds; `HOLD_MS` of `zelazo-app` without.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hold_ms: Option<NonZeroU32>,
+    pub hold_ms: Option<NonZeroU16>,
     #[serde(default, skip_serializing_if = "crate::Placement::is_flow")]
     pub placement: crate::Placement,
-    /// This node is meant to stand out of the box it is in (a badge on the corner of an icon), so it is not content
-    /// that overflows.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub overhangs: bool,
-    /// Acting on this node or anything in it destroys data or changes the device: an explorer leaves it alone.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub destructive: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub marks: NodeMarks,
     /// What is typed here, for whoever offers a keyboard to type it with.
     #[serde(default, skip_serializing_if = "is_default")]
     pub input_mode: InputMode,
@@ -187,8 +183,7 @@ impl Node {
             focusing: Focusing::Whole,
             hold_ms: None,
             placement: crate::Placement::Flow,
-            overhangs: false,
-            destructive: false,
+            marks: NodeMarks::default(),
             input_mode: InputMode::Text,
             max_chars: None,
             access_key: None,
