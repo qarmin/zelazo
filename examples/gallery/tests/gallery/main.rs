@@ -2,10 +2,12 @@ use std::ops::Range;
 
 use zelazo_app::{HTML_MIME, Key, Modifiers};
 use zelazo_example_gallery::{Gallery, Msg, PAGES, run, still};
+use zelazo_ir::tokens::color;
 use zelazo_test::{DesignLint, DesignRules, Harness, Selector};
 use zelazo_theme::Theme;
 use zelazo_widgets::PALETTE;
 
+mod carried_files;
 mod dock;
 
 #[test]
@@ -401,12 +403,18 @@ fn a_fruit_is_carried_to_the_other_basket_with_its_picture_beside_the_pointer() 
     h.press_down(Selector::Point(fruit.x + 5.0, fruit.y + 5.0)).unwrap();
     let evening = h.rect("basket-1").unwrap();
     h.drag_to(evening.x + 100.0, evening.y + 40.0).unwrap();
-    assert_eq!(h.app().marks.baskets.over, Some(1));
+    let border = |h: &Harness<Gallery>| {
+        h.runtime()
+            .node()
+            .find(&"basket-1".into())
+            .and_then(|node| node.style.border.clone())
+    };
+    assert_eq!(border(&h), Some(color::ACCENT.into()));
     h.rect("carried-fruit").unwrap();
     h.assert_clean();
     h.release(Selector::Point(evening.x + 100.0, evening.y + 40.0)).unwrap();
     assert_eq!(h.app().marks.baskets.places, [0, 1, 0, 0]);
-    assert_eq!(h.app().marks.baskets.over, None);
+    assert_eq!(border(&h), Some(color::BORDER.into()));
     h.rect("carried-fruit").unwrap_err();
 }
 

@@ -4,7 +4,7 @@ use std::{fmt, sync::Arc};
 
 use zelazo_ir::{EventKind, Role, Value, WritingDirection};
 
-pub use self::carried::{Carried, DRAG_REST_MS, DragOver, FileDrop, Offered};
+pub use self::carried::{Carried, CarriedOver, DRAG_REST_MS, DragOver, FileDrop, Offered};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {

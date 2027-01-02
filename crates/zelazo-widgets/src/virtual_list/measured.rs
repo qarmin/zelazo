@@ -21,7 +21,7 @@ const SAME_HEIGHT: f64 = 0.01;
 
 type Rows<Msg> = BTreeMap<usize, Element<Msg>>;
 
-impl VirtualList {
+impl VirtualList<'_> {
     /// Finds where the rows are and which of them are in sight, and answers how to make one: a measured row is there
     /// already. `id` names the rows of a list built by `build_keyed`.
     pub(super) fn settle_rows<Msg, Id, Name, Row>(

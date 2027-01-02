@@ -10,7 +10,7 @@ use crate::{
     style::token,
 };
 
-impl VirtualList {
+impl VirtualList<'_> {
     /// The rows that are the titles of those after them, up to the next title: the one whose group is at the top of the
     /// list stays there until the next one pushes it out, as in the lists of contacts of a phone. It is the same row with
     /// the same node, so what is in it can be pressed there; on a list of many selected rows it is one of them. Rows

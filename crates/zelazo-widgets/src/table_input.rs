@@ -10,6 +10,7 @@ use crate::{
     cell_selection::{Cell, CellAsk, CellStep, EditEnd},
     held_band::BandStep,
     list_many::crossed,
+    row_drop::{RowCarry, RowDrop},
     selection_band::Band,
 };
 
@@ -62,7 +63,7 @@ impl TableMenu {
 }
 
 /// What the user did to a table; one message type for pointer, keys and header.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TableInput {
     /// A row was pressed or reached with the keys.
     Select { row: usize, modifiers: Modifiers },
@@ -112,6 +113,9 @@ pub enum TableInput {
     EndEdit(EditEnd),
     /// A key asked something for the selected cells.
     Ask(CellAsk),
+    /// Rows of a table with [`crate::Table::carries_rows`] on their way, or something over a table with
+    /// [`crate::Table::takes_on_rows`].
+    Carry(RowCarry),
 }
 
 /// Where a rubber band was dragged to over the rows of a table, as if the table had no header.
@@ -137,7 +141,7 @@ impl RowBand {
 }
 
 /// What the application has to do after [`crate::TableState::apply`]: re-sort its rows or open one.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TableOutcome {
     Changed,
     Sorted {
@@ -164,4 +168,6 @@ pub enum TableOutcome {
         letter: char,
         at_ms: u64,
     },
+    /// What the node `from` stands for was let go on a row, or on the table as a whole.
+    Dropped(RowDrop),
 }

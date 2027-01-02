@@ -72,11 +72,20 @@ impl<Msg> Element<Msg> {
     /// Dragging this node carries it over the window: the nodes under the pointer that listen with
     /// [`Element::on_drag_over`] hear of it, and [`crate::ViewCx::carried`] says where it is, for a picture beside the
     /// pointer. A press that stays where it was is still a click. Escape gives the drag up. `on_drag` and `on_drop` of
-    /// this node work as without it, the node it was dropped on hears first.
+    /// this node work as without it, the node it was dropped on hears first. A node that hears the press
+    /// (`on_event` with `PointerDown`) and has no message for it carries nothing from there, as a list pressed beside its rows.
     #[must_use]
     pub fn carries(mut self) -> Self {
         self.node.listens.insert(EventKind::Carry);
         self
+    }
+
+    /// As [`Element::carries`], and what is dragged can also be let go on this node itself and on the nodes in it: a list
+    /// of files whose rows go into a folder of the same list. Without it they hear nothing of what comes from here.
+    #[must_use]
+    pub fn carries_within(mut self) -> Self {
+        self.node.marks.insert(NodeMark::CarriesWithin);
+        self.carries()
     }
 
     /// Another node of the window that [`Element::carries`] dragged over this one or something inside it, let go on it,

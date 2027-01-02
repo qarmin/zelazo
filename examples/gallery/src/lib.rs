@@ -393,10 +393,7 @@ impl App for Gallery {
             Msg::Table(input) => drop(self.table.apply(input)),
             Msg::CopyPlanet => return self.copy_planet(),
             Msg::ShowColumn(column, shown) => self.table.show(column, shown),
-            Msg::Tree(input) => {
-                self.tree.apply(input, &self.tree_rows);
-                self.flatten();
-            }
+            Msg::Tree(input) => self.change_tree(input),
             Msg::Split(size) => self.split = size,
             Msg::Pane(side, text) => {
                 if let Some(note) = self.panes.get_mut(side) {
@@ -492,6 +489,7 @@ impl App for Gallery {
             .with_children(self.palette_view(cx))
             .with_children(self.shortcuts_view(cx))
             .with_children(Baskets::picture(cx))
+            .with_children(self.carried_files(cx))
             .on_shortcut(Self::shortcut)
     }
 }

@@ -12,6 +12,7 @@ use crate::{
     fill::Height,
     held_parents::{HeldParents, RowsInView, covered_by},
     held_rows::hold_named_rows,
+    row_drop::{RowCarry, TakesOn},
     rows::{RowBlock, content_height, scrolled_height},
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
@@ -19,6 +20,8 @@ use crate::{
     tree_mark::{Marks, mark},
     tree_state::{TreeInput, TreeKeys, TreeMenu, TreeRow, branches, typed_letter},
 };
+
+mod drops;
 
 /// Where the rows of a tree are, for the handlers of its presses.
 #[derive(Clone)]
@@ -60,6 +63,8 @@ pub struct TreeView<'a> {
     hears_menu: bool,
     sticky_parents: bool,
     holds_rows: bool,
+    carries_rows: bool,
+    takes: Option<TakesOn<'a>>,
 }
 
 pub fn tree_view<'a>(
@@ -83,6 +88,8 @@ pub fn tree_view<'a>(
         hears_menu: false,
         sticky_parents: false,
         holds_rows: false,
+        carries_rows: false,
+        takes: None,
     }
 }
 
@@ -218,7 +225,10 @@ impl<'a> TreeView<'a> {
             height: self.row_height,
             held: levels.map_or_else(HeldParents::default, |rows| HeldParents::new(rows, view, scroll_y)),
         };
-        let touched = self.touched_row(spots.clone());
+        let in_sight: Vec<usize> = (visible.clone().chain(spots.held.painted().map(|parent| parent.row))).collect();
+        let drops = self.drops(&spots, &in_sight);
+        // Something that could be let go here is carried: the row under it has the look of a taker or none.
+        let touched = (self.touched_row(spots.clone())).filter(|_| drops.takers.is_none());
         let flowing = visible.clone().filter(|index| spots.held.get(*index).is_none());
         let places = flowing.map(|index| (index, block.row_top(index)));
         let held = (spots.held.painted()).map(|parent| (parent.row, block.place(parent.top)));
@@ -227,9 +237,13 @@ impl<'a> TreeView<'a> {
             .map(|(index, top)| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
                 let covered = view.parents_over(index, levels);
+                let takes = drops.under == Some(Some(index));
                 self.row((index, top), shown, &icon, &on_input, spots.held.get(index).is_some())
                     .map_node(|mut node| {
                         node.covered_above = covered_by(covered, BORDER_WIDTH);
+                        if takes {
+                            node.style.border = Some(color::ACCENT.into());
+                        }
                         node
                     })
             })
@@ -245,15 +259,21 @@ impl<'a> TreeView<'a> {
                 ..LayoutStyle::default()
             })
             .child(block.element_of_rows(NodeKey::joined(&self.key, "-rows"), built, visible.len()));
-        let pointer = self.pointer_handler(spots.clone(), visible, Arc::clone(&on_input));
+        let pointer = self.pointer_handler(
+            spots.clone(),
+            visible,
+            self.carried_together(&in_sight),
+            Arc::clone(&on_input),
+        );
         let keys = TreeKeys::new(self.rows, self.selected);
         let (cursor, count, many) = (self.selected, self.rows.len(), self.chosen.is_some());
         let page = ((viewport / row).floor() as usize).saturating_sub(spots.held.len());
         let clock = self.cx.clock().clone();
         let (onward_key, back_key) = onward_and_back_keys(self.cx);
         let opens_menu = (self.hears_menu && !self.disabled).then(|| Arc::clone(&on_input));
+        let told = Arc::clone(&on_input);
         let tree = Element::new(self.key.as_str(), Role::Tree)
-            .named(self.name)
+            .named(self.name.as_str())
             .state(State {
                 disabled: self.disabled,
                 extent: many.then(|| Box::new(Extent::Items { count, many })),
@@ -290,6 +310,7 @@ impl<'a> TreeView<'a> {
                 input.or_else(letter).map(|input| on_input(input))
             })
             .child(content);
+        let tree = self.with_drops(tree, drops, &spots, &told);
         let tree = match opens_menu {
             Some(on_input) => tree.on_context_menu(move |press| {
                 on_input(TreeInput::Menu(TreeMenu {
@@ -328,6 +349,7 @@ impl<'a> TreeView<'a> {
         &self,
         spots: Spots,
         built: Range<usize>,
+        together: Vec<usize>,
         on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync>,
     ) -> Handler<Msg> {
         let first = built.start;
@@ -359,6 +381,8 @@ impl<'a> TreeView<'a> {
                 TreeInput::Toggle(index)
             } else if press.clicks == 2 && !changes_selection {
                 TreeInput::Activate(index)
+            } else if !changes_selection && together.contains(&index) {
+                TreeInput::Carry(RowCarry::Hold(index))
             } else if many {
                 TreeInput::Choose(pressed_step(index, press.modifiers))
             } else {
@@ -379,7 +403,7 @@ impl<'a> TreeView<'a> {
             return Element::container(NodeKey::formatted(format_args!("{}-row-{index}", self.key)));
         };
         let at_cursor = self.selected == Some(index);
-        let selected = self.chosen.map_or(at_cursor, |chosen| chosen.contains(&row.id));
+        let selected = self.is_selected(index);
         let marked = self
             .chosen
             .is_some_and(|chosen| at_cursor && !(selected && chosen.len() == 1) && self.cx.is_focused(&self.key));

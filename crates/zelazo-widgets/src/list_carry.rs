@@ -5,8 +5,10 @@ use std::ops::Range;
 use zelazo_behavior::{MultiSelection, SelectStep};
 use zelazo_ir::NodeKey;
 
+use crate::row_drop::RowDrop;
+
 /// How far the pointer goes from the press before the rows come along: a hand that shakes still clicks.
-const SLOP: f32 = 4.0;
+pub(crate) const SLOP: f32 = 4.0;
 /// How far outside of the list the pointer still points between its rows; further away they stay where they were.
 const REACH: f32 = 40.0;
 
@@ -106,6 +108,9 @@ pub(crate) enum CarryStep {
         from: NodeKey,
         gap: usize,
     },
+    /// Something an item, or the list as a whole, would take is over it.
+    OverItem,
+    DroppedOn(RowDrop),
 }
 
 /// What [`CarryState::apply`] asks for.
@@ -115,6 +120,7 @@ pub(crate) enum Carried {
     Select(SelectStep),
     Rows(RowsMoved),
     Dropped { from: NodeKey, before: usize },
+    DroppedOn(RowDrop),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -170,6 +176,8 @@ impl CarryState {
             CarryStep::GiveUp => *self = Self::default(),
             CarryStep::Nudge { down, count } => return nudged(chosen, down, count),
             CarryStep::Offer(gap) => self.gap = Some(gap),
+            CarryStep::OverItem => {}
+            CarryStep::DroppedOn(drop) => return Carried::DroppedOn(drop),
             CarryStep::OfferLeft => self.gap = None,
             CarryStep::Dropped { from, gap } => {
                 self.gap = None;

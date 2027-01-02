@@ -193,7 +193,11 @@ impl Table<'_> {
         let selected = self.is_selected(index);
         let level = self.tree.and_then(|tree| tree.rows.get(index));
         let mut style = colored(Some(color::SURFACE), None);
-        style.border = self.shows_cursor_at(index).then(|| color::FOCUS_RING.into());
+        style.border = if self.drops.under == Some(Some(index)) {
+            Some(color::ACCENT.into())
+        } else {
+            self.shows_cursor_at(index).then(|| color::FOCUS_RING.into())
+        };
         let row = Element::new(NodeKey::formatted(format_args!("{}-row-{index}", self.key)), Role::Row)
             .state(State {
                 selected,
@@ -247,7 +251,7 @@ impl Table<'_> {
         }
     }
 
-    fn is_selected(&self, index: usize) -> bool {
+    pub(super) fn is_selected(&self, index: usize) -> bool {
         if let Some(chosen) = self.chosen {
             return chosen.contains(index);
         }

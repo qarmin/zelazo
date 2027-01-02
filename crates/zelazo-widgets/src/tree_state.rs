@@ -3,6 +3,8 @@ use std::{collections::BTreeSet, ops::Range};
 use zelazo_app::{Key, Modifiers};
 use zelazo_behavior::{SelectStep, TypeAhead, starts_with};
 
+use crate::row_drop::{RowCarry, RowDrop, RowGrab};
+
 /// One visible row of a tree: the application's nodes flattened in display order, children only under an expanded
 /// parent (see [`flatten_tree`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,7 +27,7 @@ pub struct TreeMenu {
 }
 
 /// What the user did to a tree.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TreeInput {
     Select(usize),
     /// The selection of a tree with [`crate::TreeView::selects_many`] changes.
@@ -44,6 +46,9 @@ pub enum TreeInput {
         letter: char,
         at_ms: u64,
     },
+    /// Rows of a tree with [`crate::TreeView::carries_rows`] on their way, or something over a tree with
+    /// [`crate::TreeView::takes_on_rows`].
+    Carry(RowCarry),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +57,8 @@ pub enum TreeOutcome {
     Activated(String),
     /// Show the menu of what it is on.
     Menu(TreeMenu),
+    /// What the node `from` stands for was let go on a row, or on the tree as a whole.
+    Dropped(RowDrop),
 }
 
 /// Expanded nodes and the selection by id, plus the request counter that scrolls the selected row into view.
@@ -67,6 +74,8 @@ pub struct TreeState {
     pub reveal: u64,
     /// The letters typed so far of a label.
     pub typing: TypeAhead,
+    /// The row pressed last, for [`Self::carried`].
+    pub grab: RowGrab<String>,
 }
 
 impl TreeState {
@@ -75,7 +84,7 @@ impl TreeState {
         row_of(rows, selected)
     }
 
-    fn choose(&mut self, step: SelectStep, rows: &[TreeRow]) {
+    pub(crate) fn choose(&mut self, step: SelectStep, rows: &[TreeRow]) {
         let id = |row: usize| rows.get(row).map(|row| row.id.clone());
         let anchor = || self.anchor.as_ref().and_then(|anchor| row_of(rows, anchor));
         match step {
@@ -138,6 +147,7 @@ impl TreeState {
 
     fn go_to(&mut self, id: Option<String>) {
         if id.is_some() {
+            self.grab.take(id.clone());
             self.selected = id;
             self.reveal += 1;
         }
@@ -193,11 +203,12 @@ impl TreeState {
                 } else {
                     self.expanded.insert(row.id.clone());
                 }
+                self.grab.toggled();
                 TreeOutcome::Changed
             }
             TreeInput::CloseHeld(index) => {
-                self.apply(TreeInput::Toggle(index), rows);
                 self.choose(SelectStep::Only(index), rows);
+                self.apply(TreeInput::Toggle(index), rows);
                 TreeOutcome::Changed
             }
             TreeInput::Menu(menu) => {
@@ -206,6 +217,7 @@ impl TreeState {
                 }
                 TreeOutcome::Menu(menu)
             }
+            TreeInput::Carry(step) => self.carry(step, rows),
             TreeInput::Activate(index) => match rows.get(index) {
                 Some(row) => {
                     self.selected = Some(row.id.clone());
@@ -217,7 +229,7 @@ impl TreeState {
     }
 }
 
-fn row_of(rows: &[TreeRow], id: &str) -> Option<usize> {
+pub(crate) fn row_of(rows: &[TreeRow], id: &str) -> Option<usize> {
     rows.iter().position(|row| row.id == id)
 }
 

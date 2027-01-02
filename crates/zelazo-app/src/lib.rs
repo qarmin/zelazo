@@ -46,7 +46,7 @@ pub use dialog::{DialogError, FileDialog};
 pub use element::{Built, Element, ScrollRequest};
 pub use ends::SettledEnds;
 pub use event::{
-    Carried, DRAG_REST_MS, DragMove, DragOver, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS,
+    Carried, CarriedOver, DRAG_REST_MS, DragMove, DragOver, EventData, FileDrop, HOLD_MS, HOLD_REPEAT_AFTER_MS,
     HOLD_REPEAT_EVERY_MS, Handler, Hold, Key, Modifiers, Offered, Pinch, PointerButton, PointerMove, PointerPress,
     Slide, Wheel, role_accepts,
 };

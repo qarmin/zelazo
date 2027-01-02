@@ -21,7 +21,7 @@ use crate::{
 /// number of cells can be selected by presses, keys and a rubber band. For a selection of the application's own the arrow keys are `GridSelection`, with the
 /// `columns` of this grid (`Key::along_text` turns them round where the text runs from the right), and `cells` says
 /// which cell is under the pointer. A cell is keyed `{key}-cell-{index}` and a row `{key}-row-{index}`.
-pub struct VirtualGrid {
+pub struct VirtualGrid<'a> {
     key: String,
     count: usize,
     columns: usize,
@@ -30,7 +30,7 @@ pub struct VirtualGrid {
     inner: f32,
     cell_width: CellWidth,
     cell_height: f32,
-    list: VirtualList,
+    pub(crate) list: VirtualList<'a>,
     cx: ViewCx,
 }
 
@@ -40,14 +40,14 @@ enum CellWidth {
     Fixed,
 }
 
-pub fn virtual_grid(
+pub fn virtual_grid<'a>(
     cx: &ViewCx,
     key: impl Into<String>,
     name: impl Into<String>,
     count: usize,
     min_cell_width: f32,
     cell_height: f32,
-) -> VirtualGrid {
+) -> VirtualGrid<'a> {
     let key = key.into();
     let inner = cx
         .viewport(&key)
@@ -152,7 +152,7 @@ impl GridCells {
     }
 }
 
-impl VirtualGrid {
+impl VirtualGrid<'_> {
     pub fn cells(&self) -> GridCells {
         let inner = self
             .cx
@@ -262,7 +262,14 @@ impl VirtualGrid {
         }
         self.list.keep_first_row();
         let places = ItemPlaces::Cells(self.cells());
-        let many = Many::new(&self.cx, &self.key, state, places, self.list.view());
+        let in_sight = self.list.rows_in_sight();
+        let in_sight = in_sight.start * self.columns..(in_sight.end * self.columns).min(self.count);
+        let many = Many::new(&self.cx, &self.key, state, places, self.list.view()).with_drops(
+            &self.cx,
+            &self.key,
+            self.list.takes_on.as_ref(),
+            in_sight,
+        );
         let hears = self.list.hears();
         let band = state.band(&self.cx, &self.key);
         let built = self.assemble(band, |index, holder| many.item(index, holder), cell);

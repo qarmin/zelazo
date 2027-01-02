@@ -349,7 +349,10 @@ impl HarnessCore {
             self.tell_down_later(key, down);
             return Ok(());
         }
-        self.tell(key, &down).map(drop)
+        if self.tell(key, &down)?.is_none() {
+            self.carry = None;
+        }
+        Ok(())
     }
 
     pub(crate) fn pointer_up(&mut self, aim: &Aim) -> Result<Option<AnyMsg>, HarnessError> {

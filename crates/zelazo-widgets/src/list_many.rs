@@ -2,13 +2,15 @@
 
 use std::{mem, ops::Range, sync::Arc};
 
-use zelazo_app::{DragMove, DragOver, Element, EventData, Handler, Key, Modifiers, ScrollOffset, ViewCx};
+use zelazo_app::{DragMove, Element, EventData, Handler, Key, Modifiers, ScrollOffset, ViewCx};
 use zelazo_behavior::{GridSelection, MultiSelection, SelectStep};
 use zelazo_ir::{BORDER_WIDTH, EventKind, Extent, NodeKey, Role, Shown, tokens::color};
 
 use crate::{
     held_band::{BandHold, BandStep, held},
     list_carry::{Carried, CarryMove, CarryState, CarryStep, RowsMoved, within_reach},
+    list_drops::ItemDrops,
+    row_drop::RowDrop,
     row_heights::RowHeights,
     select_steps::{pressed_step, reached_step, select_key},
     selection_band::Band,
@@ -32,7 +34,7 @@ pub enum ListInput {
     /// first.
     Menu(ListMenu),
     /// Rows of a list with [`crate::VirtualList::reorderable`] on their way, or something over a list with
-    /// [`crate::VirtualList::takes_dropped`].
+    /// [`crate::VirtualList::takes_dropped`] or [`crate::VirtualList::takes_on_items`].
     Carry(CarryMove),
 }
 
@@ -69,7 +71,7 @@ pub(crate) enum Carries {
 /// Whether a list takes what is carried from the node of this key.
 pub(crate) type Takes = Arc<dyn Fn(&NodeKey) -> bool + Send + Sync>;
 
-type OnInput<Msg> = Arc<dyn Fn(ListInput) -> Msg + Send + Sync>;
+pub(crate) type OnInput<Msg> = Arc<dyn Fn(ListInput) -> Msg + Send + Sync>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ListOutcome {
@@ -84,6 +86,9 @@ pub enum ListOutcome {
         from: NodeKey,
         before: usize,
     },
+    /// What the node `from` stands for was let go on an item, or on the list as a whole
+    /// ([`crate::VirtualList::takes_on_items`]).
+    DroppedOn(RowDrop),
 }
 
 /// Where a rubber band was dragged to, over which list.
@@ -143,6 +148,7 @@ impl ListState {
                 ListOutcome::Moved(moved)
             }
             Carried::Dropped { from, before } => ListOutcome::Dropped { from, before },
+            Carried::DroppedOn(drop) => ListOutcome::DroppedOn(drop),
         }
     }
 
@@ -212,7 +218,7 @@ impl ItemPlaces {
     }
 
     /// The item at a point of the list scrolled to `scroll_y`.
-    fn at(&self, x: f32, y: f32, scroll_y: f64) -> Option<usize> {
+    pub(crate) fn at(&self, x: f32, y: f32, scroll_y: f64) -> Option<usize> {
         let in_content = f64::from(y - BORDER_WIDTH) + scroll_y;
         match self {
             Self::Rows { count, height } => {
@@ -232,7 +238,7 @@ impl ItemPlaces {
     }
 
     /// The place between two rows nearest to `y` of a list scrolled to `scroll_y`; none in a grid.
-    fn gap(&self, y: f32, scroll_y: f64) -> Option<usize> {
+    pub(crate) fn gap(&self, y: f32, scroll_y: f64) -> Option<usize> {
         let in_content = f64::from(y - BORDER_WIDTH) + scroll_y;
         match self {
             Self::Rows { count, height } => {
@@ -291,13 +297,14 @@ pub(crate) fn crossed(start: f64, end: f64, size: f64, count: usize) -> Range<us
 
 /// How the items of a list with many selected ones are drawn, and what the list hears.
 pub(crate) struct Many<'a> {
-    state: &'a ListState,
-    places: ItemPlaces,
-    scroll: ScrollOffset,
+    pub(crate) state: &'a ListState,
+    pub(crate) places: ItemPlaces,
+    pub(crate) scroll: ScrollOffset,
     page: usize,
     focused: bool,
-    touched: Option<(usize, Shown)>,
+    pub(crate) touched: Option<(usize, Shown)>,
     carried: Vec<Range<usize>>,
+    pub(crate) drops: ItemDrops,
 }
 
 /// Of the rows on their way, in percent.
@@ -326,6 +333,7 @@ impl<'a> Many<'a> {
         let carried = cx.carried().map_or_else(Vec::new, |_| state.carried());
         Self {
             carried,
+            drops: ItemDrops::default(),
             focused: cx.is_focused(key),
             state,
             places,
@@ -347,7 +355,11 @@ impl<'a> Many<'a> {
             node.state.selected = selected;
             node.state.current = at_cursor;
             node.style.fill = Some(token(color::SURFACE));
-            node.style.border = marked.then(|| token(color::FOCUS_RING));
+            node.style.border = if self.drops.under == Some(Some(index)) {
+                Some(token(color::ACCENT))
+            } else {
+                marked.then(|| token(color::FOCUS_RING))
+            };
             if let Some((_, shown)) = shown {
                 node.style = mem::take(&mut node.style).shown_as(shown);
             }
@@ -388,8 +400,8 @@ impl<'a> Many<'a> {
             list
         };
         let list = match &hears.takes {
-            Some(takes) => self.taking(list, Arc::clone(takes), Arc::clone(&on_input)),
-            None => list,
+            Some(takes) if !self.drops.listens => self.taking(list, Arc::clone(takes), Arc::clone(&on_input)),
+            _ => self.taking_on_items(list, Arc::clone(&on_input)),
         };
         if hears.carries != Carries::Nothing {
             return self.carrying(list, hears.carries, on_input);
@@ -413,23 +425,8 @@ impl<'a> Many<'a> {
             .drag_yields_to_scroll()
     }
 
-    fn taking<Msg: 'static>(&self, list: Element<Msg>, takes: Takes, on_input: OnInput<Msg>) -> Element<Msg> {
-        let (places, scroll_y) = (self.places.clone(), self.scroll.y);
-        list.on_drag_over(move |drag| {
-            let step = match drag {
-                DragOver::Over(offered) if takes(&offered.from) => CarryStep::Offer(places.gap(offered.y, scroll_y)?),
-                DragOver::Dropped(offered) if takes(&offered.from) => CarryStep::Dropped {
-                    from: offered.from.clone(),
-                    gap: places.gap(offered.y, scroll_y)?,
-                },
-                DragOver::Over(_) | DragOver::Dropped(_) => return None,
-                DragOver::Left => CarryStep::OfferLeft,
-            };
-            Some(on_input(ListInput::Carry(CarryMove(step))))
-        })
-    }
-
     fn carrying<Msg: 'static>(self, list: Element<Msg>, carries: Carries, on_input: OnInput<Msg>) -> Element<Msg> {
+        let within = self.drops.listens;
         let (places, scroll_y) = (self.places, self.scroll.y);
         let told = |step| on_input(ListInput::Carry(CarryMove(step)));
         let (let_go, dropped, given_up) = (told(CarryStep::LetGo), on_input.clone(), told(CarryStep::GiveUp));
@@ -451,10 +448,10 @@ impl<'a> Many<'a> {
             .on_drag_cancel(given_up)
             .carries()
             .drag_yields_to_scroll();
-        if carries == Carries::Within {
-            list.drag_scrolls_at_edges()
-        } else {
-            list
+        match carries {
+            Carries::Within => list.drag_scrolls_at_edges(),
+            Carries::Out if within => list.carries_within().drag_scrolls_at_edges(),
+            _ => list,
         }
     }
 

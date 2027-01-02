@@ -10,7 +10,7 @@ const COLUMNS: [(&str, &str, f32); 4] = [
     ("long", "Content", 260.0),
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     Table(TableInput),
 }

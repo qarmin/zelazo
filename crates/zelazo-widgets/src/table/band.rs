@@ -13,7 +13,7 @@ use crate::{
 
 impl Table<'_> {
     pub(super) fn hears_band(&self) -> bool {
-        self.rubber_band.is_some() && self.chosen.is_some() && !self.disabled
+        self.rubber_band.is_some() && self.chosen.is_some() && !self.disabled && !self.carries_rows
     }
 
     pub(super) fn held_band(&self) -> Option<&Band> {

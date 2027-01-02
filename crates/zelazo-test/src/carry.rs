@@ -1,8 +1,8 @@
 //! What a node that `Element::carries` drags over the window: the nodes under the pointer that listen for it
 //! (`Element::on_drag_over`) hear it come, land and leave.
 
-use zelazo_app::{Carried, DRAG_REST_MS, DragOver, EventData, Offered};
-use zelazo_ir::{Cursor, EventKind, NodeKey};
+use zelazo_app::{Carried, CarriedOver, DRAG_REST_MS, DragOver, EventData, Offered};
+use zelazo_ir::{Cursor, EventKind, NodeKey, NodeMark};
 use zelazo_layout::Point;
 
 use crate::{cause::Reason, error::HarnessError, harness::HarnessCore, pointer::Aim};
@@ -15,6 +15,8 @@ pub(crate) struct Carry {
     from: NodeKey,
     start: Point,
     moving: bool,
+    /// It can be let go on the node it comes from (`Element::carries_within`).
+    within: bool,
     /// The node scrolls the box it is in when the drag is held at its edge (`Element::drag_scrolls_at_edges`), also once
     /// that scrolling took the node itself out of the view.
     scrolls: bool,
@@ -35,16 +37,19 @@ struct Rest {
 impl HarnessCore {
     /// The button went down on `pressed`: a drag from here on carries it.
     pub(crate) fn carry_start(&mut self, pressed: &NodeKey, aim: &Aim) -> Result<(), HarnessError> {
-        let listens = self.runtime.node().find(pressed).map(|node| node.listens);
-        let Some(listens) = listens.filter(|listens| listens.contains(EventKind::Carry)) else {
+        let node = self.runtime.node().find(pressed);
+        let Some(node) = node.filter(|node| node.listens.contains(EventKind::Carry)) else {
             return Ok(());
         };
+        let within = node.marks.contains(NodeMark::CarriesWithin);
+        let scrolls = node.listens.contains(EventKind::DragScroll);
         if let Some(start) = self.point_of(aim)? {
             self.carry = Some(Carry {
                 from: pressed.clone(),
                 start,
                 moving: false,
-                scrolls: listens.contains(EventKind::DragScroll),
+                within,
+                scrolls,
                 over: None,
                 refused: false,
                 rest: None,
@@ -88,30 +93,48 @@ impl HarnessCore {
         let Some(carry) = &mut self.carry else {
             return Ok(());
         };
+        let moved_before = carry.moving;
         carry.moving |= (point.x - carry.start.x).hypot(point.y - carry.start.y) >= SLOP;
         if !carry.moving {
             return Ok(());
         }
         let from = carry.from.clone();
         let (x, y) = self.in_view(point);
-        self.runtime.ui_mut().carried = Some(Carried {
+        let ui = self.runtime.ui_mut();
+        let over = ui.carried.take().and_then(|carried| carried.over);
+        ui.carried = Some(Carried {
             from: from.clone(),
             x,
             y,
+            over,
         });
         self.dirty.add(Reason::Pointer);
+        if !moved_before {
+            // A view may take it or not by where it comes from.
+            self.runtime.sync_view();
+        }
         let mut target = self.carry_target(&from, point, EventKind::DragOver);
         if self.carry_leave(target.as_ref())? {
             // What was told may have changed the view.
             target = self.carry_target(&from, point, EventKind::DragOver);
         }
-        let refused = if let Some(target) = &target {
-            let offered = self.offered(from, target, point)?;
-            self.tell(target, &EventData::DragOver(DragOver::Over(offered)))?
-                .is_none()
-        } else {
-            false
+        let over = match &target {
+            Some(target) => {
+                let offered = self.offered(from, target, point)?;
+                let (x, y) = (offered.x, offered.y);
+                let taken = self.tell(target, &EventData::DragOver(DragOver::Over(offered)))?;
+                taken.map(|_| CarriedOver {
+                    key: target.clone(),
+                    x,
+                    y,
+                })
+            }
+            None => None,
         };
+        let refused = target.is_some() && over.is_none();
+        if let Some(carried) = &mut self.runtime.ui_mut().carried {
+            carried.over = over;
+        }
         if let Some(carry) = &mut self.carry {
             carry.over = target;
             carry.refused = refused;
@@ -217,7 +240,8 @@ impl HarnessCore {
         }
     }
 
-    /// The nearest node at the point, or above it, that listens for `kind`, outside of the node this comes from.
+    /// The nearest node at the point, or above it, that listens for `kind`, outside of the node this comes from unless that
+    /// takes its own.
     fn carry_target(&mut self, from: &NodeKey, point: Point, kind: EventKind) -> Option<NodeKey> {
         let top = self
             .layout()
@@ -225,9 +249,10 @@ impl HarnessCore {
             .hit_chain(point)
             .first()
             .map(|top| top.key.clone())?;
+        let within = self.carry.as_ref().is_some_and(|carry| carry.within);
         let line = self.lineage(&top);
         line.into_iter()
-            .take_while(|node| node.key != *from)
+            .take_while(|node| within || node.key != *from)
             .filter(|node| node.listens.contains(kind) && !node.state.disabled)
             .last()
             .map(|node| node.key.clone())

@@ -16,6 +16,7 @@ use crate::{
     fill::Height,
     list_many::{Carries, Hears, ItemPlaces, ListInput, ListState, Many},
     list_marks::{GAP_LINE, Marks, gap_line},
+    row_drop::TakesOn,
     row_heights::RowHeights,
     rows::{RowBlock, content_height, scrolled_height},
     selection_band::band_among_rows,
@@ -29,7 +30,7 @@ use crate::{
 /// twenty. It fills its parent and shows as many rows as its laid out height holds (`ViewCx::viewport`); `height` fixes
 /// the height instead. Scroll it from code with `scroll_to`; `Element::on_visible` on the built list hears which rows
 /// are in view. A text of its rows that ends in an ellipsis has a hint with the whole of it.
-pub struct VirtualList {
+pub struct VirtualList<'a> {
     key: String,
     name: String,
     count: usize,
@@ -42,6 +43,7 @@ pub struct VirtualList {
     keep_at_end: Option<u64>,
     holds_rows: bool,
     hears: Hears,
+    pub(crate) takes_on: Option<TakesOn<'a>>,
     overscan: usize,
     reveal: Option<(u64, f64)>,
     /// The last `scroll_to_row`: with `measure_rows` where the row is turns out only while the list is built.
@@ -59,19 +61,20 @@ pub struct VirtualList {
     cx: ViewCx,
 }
 
-pub fn virtual_list(
+pub fn virtual_list<'a>(
     cx: &ViewCx,
     key: impl Into<String>,
     name: impl Into<String>,
     count: usize,
     row_height: f32,
-) -> VirtualList {
+) -> VirtualList<'a> {
     let key = key.into();
     VirtualList {
         goes_to: None,
         keep_at_end: None,
         holds_rows: false,
         hears: Hears::default(),
+        takes_on: None,
         key,
         name: name.into(),
         count,
@@ -90,7 +93,7 @@ pub fn virtual_list(
     }
 }
 
-impl VirtualList {
+impl VirtualList<'_> {
     /// A fixed height in pixels, border included, instead of filling the parent.
     #[must_use]
     pub fn height(mut self, height: f32) -> Self {
@@ -264,6 +267,11 @@ impl VirtualList {
             .map_or(self.count as f64 * f64::from(self.row_height), RowHeights::total)
     }
 
+    /// The rows that are built.
+    pub(crate) fn rows_in_sight(&self) -> std::ops::Range<usize> {
+        self.rows_with(self.overscan)
+    }
+
     fn rows_with(&self, overscan: usize) -> std::ops::Range<usize> {
         if let Some(heights) = &self.heights {
             let viewport = f64::from(self.height.inner(&self.cx, &self.key));
@@ -336,7 +344,12 @@ impl VirtualList {
             Some(sticky) => ItemPlaces::Sticky(Box::new(places), sticky.clone()),
             None => places,
         };
-        let many = Many::new(&self.cx, &self.key, state, places, self.view());
+        let many = Many::new(&self.cx, &self.key, state, places, self.view()).with_drops(
+            &self.cx,
+            &self.key,
+            self.takes_on.as_ref(),
+            self.rows_in_sight(),
+        );
         let band = state.band(&self.cx, &self.key);
         let marks = Marks {
             band,

@@ -2,19 +2,18 @@ use std::{cell::OnceCell, sync::Arc};
 
 use cells::Cells;
 use columns::Place;
+use drops::Drops;
 use levels::Levels;
-use zelazo_app::{Element, ScrollOffset, Space, ViewCx};
+use zelazo_app::{Element, ScrollOffset, ViewCx};
 use zelazo_behavior::MultiSelection;
 use zelazo_ir::{
-    Align, BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow,
-    Position, Role, Size, State, WritingDirection,
+    BORDER_WIDTH, Dimension, Edges, EventKind, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Role, Size, State,
 };
-use zelazo_layout::SCROLL_BAR;
 
 use crate::{
     cell_selection::{Cell, CellArea},
-    direction::sides,
     held_parents::HeldParents,
+    row_drop::TakesOn,
     selection_band::Band,
     style::list_frame,
     table_column::TableColumn,
@@ -25,11 +24,13 @@ use crate::{
 mod band;
 mod cells;
 mod columns;
+mod drops;
 mod fit;
 mod header;
 mod header_keys;
 mod input;
 mod levels;
+mod places;
 mod rows;
 
 /// Width of the grip on a column's right edge that a drag resizes it with.
@@ -77,6 +78,10 @@ pub struct Table<'a> {
     /// The selected cells, known once the table is built.
     area: CellArea,
     lines: bool,
+    carries_rows: bool,
+    takes: Option<TakesOn<'a>>,
+    /// Known once the table is built.
+    drops: Drops,
 }
 
 /// The heights of a table's header and of each of its rows.
@@ -151,6 +156,9 @@ pub fn table<'a>(
         cells: None,
         area: CellArea::default(),
         lines: false,
+        carries_rows: false,
+        takes: None,
+        drops: Drops::default(),
     }
 }
 
@@ -383,6 +391,8 @@ impl<'a> Table<'a> {
         self.cx.scrolls_with_text(body.as_str());
         let scroll = self.scroll();
         self.held = self.held_parents(scroll.y);
+        let spots = Arc::new(self.spots(scroll));
+        self.drops = self.drops(&spots);
         let fitted = self.fitted(&cells, scroll.y);
         let header = self.header(under, fitted, on_input);
         let touched = self.touched_row(scroll.y);
@@ -403,7 +413,6 @@ impl<'a> Table<'a> {
             shrink: 0.0,
             ..LayoutStyle::default()
         };
-        let spots = Arc::new(self.spots(scroll));
         let pointer = self.pointer_handler(Arc::clone(&spots), Arc::clone(on_input));
         let opens_menu = self.hears_menu && !self.disabled;
         let keys = self.key_handler(Arc::clone(on_input));
@@ -411,7 +420,7 @@ impl<'a> Table<'a> {
         let band = self.hears_band().then(|| self.band_handler(scroll));
         let takes_rest = self.takes_rest;
         let many = self.selects_any_number() || self.in_selection.is_some() || of_cells;
-        let drags = |table| self.with_cell_drag(table, &spots, on_input);
+        let drags = |table| self.with_drops(self.with_cell_drag(table, &spots, on_input), &spots, on_input);
         let table = Element::new(self.key.as_str(), Role::Table)
             .named(self.name.as_str())
             .state(State {
@@ -448,52 +457,5 @@ impl<'a> Table<'a> {
             Some(band) => band::heard(table, band, on_input),
             None => table,
         }
-    }
-
-    /// A clipped box with room on the sides and its text centred vertically.
-    fn cell_box<Msg: 'static>(&self, key: NodeKey, place: &Place<'_>, start: f32, height: f32) -> Element<Msg> {
-        let room = self.cx.space(Space::Sm);
-        let beside_bar = place.last && place.column.align == Justify::End;
-        let (left, right) = sides(self.cx, room, if beside_bar { room + SCROLL_BAR } else { room });
-        Element::container(key).layout(LayoutStyle {
-            padding: Edges {
-                left,
-                right,
-                ..Edges::default()
-            },
-            align_items: Align::Center,
-            justify: place.column.align,
-            overflow_x: Overflow::Clip,
-            overflow_y: Overflow::Clip,
-            direction: self.cx.row_direction(),
-            ..self.placed(start, place.width, height)
-        })
-    }
-
-    /// A box `start` units from the edge the text runs from.
-    fn placed(&self, start: f32, width: f32, height: f32) -> LayoutStyle {
-        let (left, right) = sides(self.cx, Some(start), None);
-        LayoutStyle {
-            position: Position::Absolute,
-            inset: Edges {
-                top: Some(0.0),
-                left,
-                right,
-                bottom: None,
-            },
-            size: Size {
-                width: Dimension::Px(width),
-                height: Dimension::Px(height),
-            },
-            ..LayoutStyle::default()
-        }
-    }
-
-    /// How wide the scrolled content is where the columns run from its right edge; `None` where they run from the left.
-    fn content_width_from_right(&self) -> Option<f32> {
-        (self.cx.direction() == WritingDirection::Rtl).then(|| {
-            let body = self.cx.viewport(body_key(&self.key).as_str());
-            self.total_width().max(body.map_or(0.0, |body| body.width))
-        })
     }
 }

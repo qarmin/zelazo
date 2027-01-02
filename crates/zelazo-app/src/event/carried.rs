@@ -53,4 +53,15 @@ pub struct Carried {
     /// Where the pointer is in the window, below the title bar a `window_frame` draws.
     pub x: f32,
     pub y: f32,
+    /// The node under the pointer that would take it.
+    pub over: Option<CarriedOver>,
+}
+
+/// The node that had a message for the last [`DragOver::Over`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct CarriedOver {
+    pub key: NodeKey,
+    /// Where the pointer is on that node.
+    pub x: f32,
+    pub y: f32,
 }
