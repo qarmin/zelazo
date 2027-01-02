@@ -35,6 +35,9 @@ pub(crate) enum Preference {
     CaretPeriod(u64),
     /// How many milliseconds after a press another one makes it a double click.
     DoubleClick(u64),
+    /// Whether the pointer is hidden while the user types.
+    #[cfg(windows)]
+    TypingHidesPointer(bool),
 }
 
 /// Calls `tell` with what the portal reports and again on every change; the reading runs on a thread of its own.

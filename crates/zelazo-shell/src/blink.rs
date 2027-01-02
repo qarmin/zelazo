@@ -91,6 +91,7 @@ impl<A: App> Session<A> {
     pub fn cursor(&self) -> Cursor {
         match self.pointer {
             Some(_) if self.picking() => Cursor::Crosshair,
+            Some(_) if self.hidden_by_typing => Cursor::Hidden,
             Some((x, y)) => self.harness().cursor_at(x, y),
             None => Cursor::Arrow,
         }

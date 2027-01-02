@@ -9,12 +9,16 @@ impl<A: App> Session<A> {
     /// An input method shows `text` as being composed in the focused text field, its cursor at the byte offsets
     /// `cursor` (a caret or the active segment); an empty text ends the composition.
     pub fn ime_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) {
+        if !text.is_empty() {
+            self.text_typed();
+        }
         let result = self.harness_mut().ime_preedit(text, cursor);
         self.settle(result);
     }
 
     /// The input method types `text` into the focused text field.
     pub fn ime_commit(&mut self, text: &str) {
+        self.text_typed();
         let result = self.harness_mut().ime_commit(text);
         self.settle(result);
     }

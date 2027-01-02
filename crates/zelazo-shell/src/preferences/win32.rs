@@ -4,8 +4,8 @@ use windows_sys::Win32::UI::{
     Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
     Input::KeyboardAndMouse::GetDoubleClickTime,
     WindowsAndMessaging::{
-        GetCaretBlinkTime, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_ACTION,
-        SystemParametersInfoW,
+        GetCaretBlinkTime, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SPI_GETMOUSEVANISH,
+        SYSTEM_PARAMETERS_INFO_ACTION, SystemParametersInfoW,
     },
 };
 
@@ -26,6 +26,9 @@ pub(crate) fn read_now(mut tell: impl FnMut(Preference)) {
     }
     if let Some(animated) = parameter(SPI_GETCLIENTAREAANIMATION, 0, 1_i32) {
         tell(Preference::ReducedMotion(animated == 0));
+    }
+    if let Some(vanishes) = parameter(SPI_GETMOUSEVANISH, 0, 1_i32) {
+        tell(Preference::TypingHidesPointer(vanishes != 0));
     }
     // SAFETY: neither call takes anything.
     let (blink, double_click) = unsafe { (GetCaretBlinkTime(), GetDoubleClickTime()) };

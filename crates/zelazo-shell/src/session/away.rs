@@ -15,6 +15,7 @@ impl<A: App> Session<A> {
             }
             return;
         }
+        self.hidden_by_typing = false;
         // The button stays: a drag may go on over the window of somebody else, and most systems tell its end.
         self.held_at_blur = self.held.is_some();
         let result = self.harness_mut().release_keys();

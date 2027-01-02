@@ -21,6 +21,7 @@ mod pointer;
 mod preferred;
 mod slow;
 mod touchpad;
+mod typing;
 mod window_method;
 mod zoom;
 
@@ -57,6 +58,9 @@ pub struct Session<A: App> {
     held: Option<PointerButton>,
     /// It was held when the window lost the keyboard, and no release or press came since.
     held_at_blur: bool,
+    /// The user typed since the pointer moved.
+    pub(crate) hidden_by_typing: bool,
+    typing_hides_pointer: bool,
     modifiers: Modifiers,
     pub(crate) clicks: ClickCounter,
     /// What the window did so far; copied into the harness before each request, so `stats` reports it.
@@ -109,6 +113,7 @@ pub(crate) struct SessionPane {
     pointer: Option<(f32, f32)>,
     held: Option<PointerButton>,
     held_at_blur: bool,
+    hidden_by_typing: bool,
     clicks: ClickCounter,
     counters: WindowStats,
     frames: FrameLog,
@@ -127,6 +132,7 @@ impl<A: App> Session<A> {
         std::mem::swap(&mut self.pointer, &mut pane.pointer);
         std::mem::swap(&mut self.held, &mut pane.held);
         std::mem::swap(&mut self.held_at_blur, &mut pane.held_at_blur);
+        std::mem::swap(&mut self.hidden_by_typing, &mut pane.hidden_by_typing);
         std::mem::swap(&mut self.clicks, &mut pane.clicks);
         std::mem::swap(&mut self.counters, &mut pane.counters);
         std::mem::swap(&mut self.frames, &mut pane.frames);
@@ -147,6 +153,8 @@ impl<A: App> Session<A> {
             pointer: None,
             held: None,
             held_at_blur: false,
+            hidden_by_typing: false,
+            typing_hides_pointer: true,
             modifiers: Modifiers::NONE,
             clicks: ClickCounter::default(),
             counters: WindowStats::default(),
@@ -313,6 +321,7 @@ impl<A: App> Session<A> {
             self.set_picking(false);
             return;
         }
+        self.key_typed(key, modifiers);
         let result = self.harness_mut().press_key(key, modifiers);
         self.settle(result);
     }

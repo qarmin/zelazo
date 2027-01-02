@@ -25,6 +25,8 @@ impl<A: App> Session<A> {
                 self.set_caret_blink_ms(half_period_ms);
             }
             Preference::DoubleClick(interval_ms) => self.set_double_click_ms(interval_ms),
+            #[cfg(windows)]
+            Preference::TypingHidesPointer(hides) => self.set_typing_hides_pointer(hides),
             Preference::HighContrast(_)
             | Preference::ReducedMotion(_)
             | Preference::TextScale(_)
