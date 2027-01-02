@@ -49,6 +49,21 @@ fn typed_text_is_read_with_a_comma_a_minus_sign_and_the_units() {
 }
 
 #[test]
+fn the_decimal_mark_of_a_language_is_written_and_read() {
+    let spec = NumberSpec::new(-10.0..=10.0).step(0.5).suffix(" mm").decimal_mark(',');
+    assert_eq!(
+        (spec.text(-1.5).as_str(), spec.digits(-0.01).as_str()),
+        ("-1,5 mm", "0,0")
+    );
+    assert_eq!((spec.read("1,5 mm"), spec.read("1.5")), (Some(1.5), Some(1.5)));
+    let mut state = NumberState::new(1.5);
+    state.apply(NumberInput::Edit, &spec);
+    assert_eq!(state.draft(), Some("1,5"));
+    assert_eq!(state.apply(NumberInput::Step(1), &spec), Some(2.0));
+    assert_eq!(state.draft(), Some("2,0"));
+}
+
+#[test]
 fn a_negative_value_that_rounds_to_zero_has_no_sign() {
     let spec = NumberSpec::new(-1.0..=1.0).step(0.1);
     assert_eq!(spec.digits(-0.04), "0.0");

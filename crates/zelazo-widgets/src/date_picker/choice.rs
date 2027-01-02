@@ -6,8 +6,7 @@ use std::{
 };
 
 use zelazo_app::{Key, Modifiers};
-
-use crate::date::{Date, days_in_month};
+use zelazo_behavior::{Date, days_in_month};
 
 /// How many steps a key looks for a day that can be picked before it stays where it was.
 const SEARCHED_STEPS: usize = 366;

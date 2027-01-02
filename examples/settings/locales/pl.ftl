@@ -22,6 +22,7 @@ theme-light = Jasny
 compact = Kompaktowy układ
 about-title = O programie
 about-version = Wersja { $version }
+about-released = Wydano { $date }
 about-license = Licencja MIT lub Apache-2.0
 cancel = Anuluj
 confirm-title = Zapisać zmiany?

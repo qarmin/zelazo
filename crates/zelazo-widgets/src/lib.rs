@@ -17,7 +17,6 @@ mod combo_state;
 mod command_palette;
 mod completion;
 mod completion_state;
-mod date;
 mod date_picker;
 mod dialog;
 mod direction;
@@ -125,7 +124,6 @@ pub use completion::with_completion;
 pub use completion_state::{
     Completed, CompletionInput, CompletionQuery, CompletionState, Suggestion, is_word_char, words_around,
 };
-pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, Weekday, days_in_month, is_leap};
 pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key, date_picker};
 pub use dialog::{
     ButtonOrder, DIALOG_WIDTH, DialogButton, dialog, dialog_buttons, dialog_buttons_labeled, dialog_with_width,
@@ -202,7 +200,7 @@ pub use text_menu::{
     TextAction, TextMenuInput, TextMenuState, TextMenuTarget, text_menu, text_menu_labeled, with_editor_menu,
     with_text_menu,
 };
-pub use time_picker::{Time, TimeInput, TimePicker, TimePickerState, time_picker};
+pub use time_picker::{TimeInput, TimePicker, TimePickerState, time_picker};
 pub use toggle::{Checkbox, Switch, checkbox, switch};
 pub use tooltip::{with_rich_tooltip, with_tooltip};
 pub use tree::{TreeView, tree_view};
@@ -211,4 +209,5 @@ pub use tree_table_state::{TreeTableOutcome, TreeTableState};
 pub use virtual_grid::{GridCells, VirtualGrid, virtual_grid};
 pub use virtual_list::{VirtualList, virtual_list};
 pub use window_frame::{FRAME_TITLE_HEIGHT, FrameInput, window_frame};
+pub use zelazo_behavior::{Date, MONTH_NAMES, Time, WEEKDAY_NAMES, Weekday, days_in_month, is_leap};
 pub use zoom::{ZoomInput, ZoomState, ZoomView, zoom_view};

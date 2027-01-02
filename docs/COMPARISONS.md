@@ -367,6 +367,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | --- | --- |
 | theme tokens, built-in light, dark, neon and high contrast, theme files that extend one another, derived colors, following the system's dark mode, high contrast, caret blinking and double click time, text scale, app zoom | yes |
 | translations (Fluent, pseudolocalization), the language of the system at the first start | yes |
+| numbers, dates and sorting by the rules of a language (ICU4X, feature `locale`) | yes, the names in the date picker are English |
 | hot reload: theme and node properties live, subsecond patching, rebuild with replay | yes |
 | headless screenshots, tree dump, control by key or index, JSON-RPC and MCP | yes |
 | record and replay of messages, random input, UI explorer, mock services, parallel end-to-end scenarios | yes |

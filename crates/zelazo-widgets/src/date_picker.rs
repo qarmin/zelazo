@@ -4,6 +4,7 @@ mod days;
 use std::{ops::RangeBounds, sync::Arc};
 
 use zelazo_app::{Element, Space, ViewCx};
+use zelazo_behavior::{Date, MONTH_NAMES, Weekday};
 use zelazo_ir::{
     Align, Dimension, Display, Edges, FlexDirection, Grid, Justify, LayoutStyle, NodeKey, Size, State, Track,
     tokens::{color, radius},
@@ -13,7 +14,6 @@ pub use self::choice::date_key;
 use self::choice::{Choice, YEAR};
 use crate::{
     button::{ButtonKind, button},
-    date::{Date, MONTH_NAMES, Weekday},
     direction::{backward, far_backward, far_onward, onward},
     icons::{Glyph, glyph},
     style::boxed,

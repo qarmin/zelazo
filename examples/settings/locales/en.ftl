@@ -21,6 +21,7 @@ theme-light = Light
 compact = Compact layout
 about-title = About
 about-version = Version { $version }
+about-released = Released { $date }
 about-license = Licensed MIT or Apache-2.0
 cancel = Cancel
 confirm-title = Save the changes?

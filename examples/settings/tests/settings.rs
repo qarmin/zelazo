@@ -197,6 +197,10 @@ fn navigation_switches_pages_and_the_theme_choice_is_exposed_to_the_shell() {
     assert!(h.app().compact);
     h.click("nav-about").unwrap();
     assert_eq!(text_of(&mut h, "about-version").as_deref(), Some("Wersja 0.1.0"));
+    assert_eq!(
+        text_of(&mut h, "about-released").as_deref(),
+        Some("Wydano 2 stycznia 2027")
+    );
     assert!(
         h.tree().unwrap().nodes.iter().all(|n| n.key.as_str() != "theme"),
         "the appearance page is gone"
