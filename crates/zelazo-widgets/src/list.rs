@@ -6,7 +6,7 @@ use zelazo_ir::{
     tokens::{color, radius},
 };
 
-use crate::style::boxed;
+use crate::{list_many::ListMenu, style::boxed};
 
 /// A vertical list of text rows with one selected. Use `behavior::ListSelection` for the keyboard moves.
 pub struct SelectList<'a> {
@@ -34,18 +34,42 @@ pub fn select_list<'a>(
 }
 
 type Pick<Msg> = Arc<dyn Fn(usize) -> Msg + Send + Sync>;
+type AskMenu<Msg> = Arc<dyn Fn(ListMenu) -> Msg + Send + Sync>;
+
+/// What the rows send.
+struct Hears<Msg> {
+    pick: Option<Pick<Msg>>,
+    menu: Option<AskMenu<Msg>>,
+}
 
 impl SelectList<'_> {
     pub fn build<Msg: 'static>(self) -> Element<Msg> {
-        self.assemble(None)
+        self.assemble(&Hears { pick: None, menu: None })
     }
 
     /// Finishes the list; pressing row `i` sends `map(i)`.
     pub fn on_select<Msg: 'static>(self, map: impl Fn(usize) -> Msg + Send + Sync + 'static) -> Element<Msg> {
-        self.assemble(Some(&(Arc::new(map) as Pick<Msg>)))
+        self.assemble(&Hears {
+            pick: Some(Arc::new(map)),
+            menu: None,
+        })
     }
 
-    fn assemble<Msg: 'static>(self, pick: Option<&Pick<Msg>>) -> Element<Msg> {
+    /// [`Self::on_select`] with a menu: the other button of the mouse, a long press of a finger and the menu key send
+    /// `menu` with the row they were on, which an application selects before it opens a
+    /// [`context_menu`](crate::context_menu()) there.
+    pub fn on_select_or_menu<Msg: 'static>(
+        self,
+        select: impl Fn(usize) -> Msg + Send + Sync + 'static,
+        menu: impl Fn(ListMenu) -> Msg + Send + Sync + 'static,
+    ) -> Element<Msg> {
+        self.assemble(&Hears {
+            pick: Some(Arc::new(select)),
+            menu: Some(Arc::new(menu)),
+        })
+    }
+
+    fn assemble<Msg: 'static>(self, hears: &Hears<Msg>) -> Element<Msg> {
         let layout = LayoutStyle {
             direction: FlexDirection::Column,
             padding: Edges::all(BORDER_WIDTH),
@@ -57,16 +81,17 @@ impl SelectList<'_> {
             .items
             .iter()
             .enumerate()
-            .map(|(index, item)| self.row(index, item, pick))
+            .map(|(index, item)| self.row(index, item, hears))
             .collect();
-        Element::new(self.key, Role::List)
+        let list = Element::new(self.key, Role::List)
             .named(self.name)
             .layout(layout)
             .style(boxed(color::SURFACE, Some(color::BORDER), radius::SM))
-            .with_children(rows)
+            .with_children(rows);
+        asking(list, None, hears)
     }
 
-    fn row<Msg: 'static>(&self, index: usize, item: &str, pick: Option<&Pick<Msg>>) -> Element<Msg> {
+    fn row<Msg: 'static>(&self, index: usize, item: &str, hears: &Hears<Msg>) -> Element<Msg> {
         let selected = self.selected == Some(index);
         let key = NodeKey::formatted(format_args!("{}-{index}", self.key));
         let sizes = self.cx.controls();
@@ -88,14 +113,30 @@ impl SelectList<'_> {
             .layout(layout)
             .style(boxed(color::SURFACE, None, radius::SM))
             .child(Element::text(NodeKey::joined(key.as_str(), "-label"), item.to_owned()));
-        match pick {
+        let row = match &hears.pick {
             Some(pick) => {
                 let pick = Arc::clone(pick);
                 row.on_event(Handler::Map(Arc::new(move |_| Some(pick(index)))), EventKind::Press)
             }
             None => row,
-        }
+        };
+        asking(row, Some(index), hears)
     }
+}
+
+/// `node` asks for the menu of `item`.
+fn asking<Msg: 'static>(node: Element<Msg>, item: Option<usize>, hears: &Hears<Msg>) -> Element<Msg> {
+    let Some(menu) = &hears.menu else {
+        return node;
+    };
+    let menu = Arc::clone(menu);
+    node.on_context_menu(move |press| {
+        menu(ListMenu {
+            item,
+            x: press.window_x,
+            y: press.window_y,
+        })
+    })
 }
 
 #[cfg(test)]

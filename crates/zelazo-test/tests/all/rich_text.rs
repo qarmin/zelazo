@@ -122,6 +122,27 @@ fn tab_stops_once_at_every_link_and_enter_follows_it() {
 }
 
 #[test]
+fn the_focus_ring_is_round_every_piece_of_a_wrapped_link() {
+    let mut ui = two_links(120.0);
+    let rings = |ui: &mut Harness<Page>| {
+        let (list, _) = ui.display_list().expect("the harness takes it");
+        let ringed = list
+            .commands
+            .iter()
+            .filter(|command| command.part == zelazo_scene::Part::Focus);
+        ringed.map(|command| command.key.to_string()).collect::<Vec<_>>()
+    };
+    assert!(rings(&mut ui).is_empty());
+    ui.press_key(Key::Tab, Modifiers::NONE).unwrap();
+    assert_eq!(rings(&mut ui), ["said-link-0", "said-link-0-1", "said-link-0-2"]);
+    ui.press_key(Key::Tab, Modifiers::NONE).unwrap();
+    assert_eq!(rings(&mut ui), ["said-link-1"]);
+    let piece = link(&mut ui, "said-link-0");
+    press(&mut ui, piece.x + 5.0, piece.y + 5.0);
+    assert!(rings(&mut ui).is_empty(), "a press shows no ring");
+}
+
+#[test]
 fn the_links_follow_the_text_to_another_width() {
     let mut ui = two_links(390.0);
     let wide = link(&mut ui, "said-link-1");

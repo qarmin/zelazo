@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use zelazo_app::{Element, ViewCx};
 use zelazo_ir::{
-    Cursor, Dimension, Edges, FocusRing, LayoutStyle, NodeKey, Position, Role, Size, State, Style, TextOverflow,
+    Cursor, Dimension, Edges, FocusRing, LayoutStyle, NodeKey, Position, Role, Shown, Size, State, Style, TextOverflow,
     TextPlacement, TextSpan, Token, Value,
     tokens::{color, typography},
 };
@@ -330,13 +330,13 @@ impl<'a, Msg: Clone> Laid<'a, Msg> {
             } else {
                 0
             };
-            let Some((link, range, msg)) = self.links.get(part) else {
+            let Some((main, range, msg)) = self.links.get(part) else {
                 continue;
             };
             let key = if piece == 0 {
-                link.clone()
+                main.clone()
             } else {
-                NodeKey::formatted(format_args!("{link}-{piece}"))
+                NodeKey::formatted(format_args!("{main}-{piece}"))
             };
             let said = self.text.get(range.clone()).unwrap_or_default();
             let link = Element::new(key, Role::Link)
@@ -344,7 +344,14 @@ impl<'a, Msg: Clone> Laid<'a, Msg> {
                 .cursor(Cursor::Pointer)
                 .layout(placed(edges))
                 .on_press((*msg).clone());
-            over.push(if piece == 0 { link } else { link.keeps_focus() });
+            over.push(if piece == 0 {
+                link
+            } else {
+                link.keeps_focus().map_node(|mut node| {
+                    node.style.effects.shown = cx.shows_focus_on(main.as_str()).then_some(Shown::Focused);
+                    node
+                })
+            });
         }
         over
     }
