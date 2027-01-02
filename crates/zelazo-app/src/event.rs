@@ -26,6 +26,9 @@ pub enum Key {
     PrintScreen,
     /// The Menu key (between the right Alt and Ctrl), which opens the context menu of the focused item like Shift+F10.
     ContextMenu,
+    /// Alt pressed and let go with nothing else in between, which goes to the menu bar. It comes when Alt goes up and never
+    /// on a Mac; Alt held with another key is in `Modifiers`.
+    Alt,
     /// A function key, `F(1)` to `F(24)`.
     F(u8),
     Char(char),

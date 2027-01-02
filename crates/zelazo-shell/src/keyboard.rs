@@ -1,7 +1,7 @@
 //! What the keyboard of a window says beyond the key itself: the layout it is switched to and the modifiers as the system
 //! means them.
 
-use winit::keyboard::{Key as WinitKey, KeyCode, ModifiersState, PhysicalKey};
+use winit::keyboard::{Key as WinitKey, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use zelazo_app::{Key, Modifiers};
 
 use crate::keys;
@@ -28,6 +28,8 @@ pub struct Keyboard {
     down: Vec<(PhysicalKey, Vec<Key>)>,
     /// The left button went down with Control on a Mac, which is the secondary click there.
     control_click: bool,
+    /// Alt went down alone, and nothing else has happened since.
+    alt_alone: bool,
 }
 
 impl Keyboard {
@@ -38,6 +40,7 @@ impl Keyboard {
             held_before: Vec::new(),
             down: Vec::new(),
             control_click: false,
+            alt_alone: false,
         }
     }
 
@@ -82,6 +85,23 @@ impl Keyboard {
             self.held_before.retain(|held| *held != key);
         }
         before
+    }
+
+    /// Hears a key going down or up; whether this ends Alt pressed and let go alone. Alt with Shift or Ctrl held is not
+    /// alone: systems switch the layout of the keyboard with them. `repeat`: Windows repeats Alt while it is held.
+    pub fn taps_alt(&mut self, key: &WinitKey, pressed: bool, repeat: bool, held: Modifiers) -> bool {
+        let alt = *key == WinitKey::Named(NamedKey::Alt) && !self.apple;
+        if pressed {
+            let others = Modifiers { alt: false, ..held };
+            self.alt_alone = alt && others == Modifiers::NONE && (!repeat || self.alt_alone);
+            return false;
+        }
+        std::mem::take(&mut self.alt_alone) && alt
+    }
+
+    /// Something other than a key happened: a press, a wheel, the window losing the keyboard or moving.
+    pub fn alt_is_used(&mut self) {
+        self.alt_alone = false;
     }
 
     /// Whether the left button going down or up is the secondary one.
@@ -422,5 +442,48 @@ mod tests {
         assert!(!mac.left_is_secondary(true, Modifiers::CTRL));
         assert!(!mac.left_is_secondary(false, Modifiers::META));
         assert!(!Keyboard::new(false).left_is_secondary(true, Modifiers::META));
+    }
+
+    fn alt(keyboard: &mut Keyboard, pressed: bool, held: Modifiers) -> bool {
+        keyboard.taps_alt(&WinitKey::Named(NamedKey::Alt), pressed, false, held)
+    }
+
+    #[test]
+    fn alt_let_go_alone_is_a_tap_whenever_its_modifier_is_told() {
+        for held in [Modifiers::NONE, Modifiers::ALT] {
+            let mut keyboard = Keyboard::new(false);
+            assert!(!alt(&mut keyboard, true, held));
+            assert!(!keyboard.taps_alt(&WinitKey::Named(NamedKey::Alt), true, true, Modifiers::ALT));
+            assert!(alt(&mut keyboard, false, Modifiers::ALT));
+            assert!(!alt(&mut keyboard, false, Modifiers::NONE), "only once");
+        }
+    }
+
+    #[test]
+    fn alt_used_with_anything_else_is_no_tap() {
+        let letter = WinitKey::Character("f".into());
+        let mut keyboard = Keyboard::new(false);
+        alt(&mut keyboard, true, Modifiers::NONE);
+        keyboard.taps_alt(&letter, true, false, Modifiers::ALT);
+        keyboard.taps_alt(&letter, false, false, Modifiers::ALT);
+        assert!(!keyboard.taps_alt(&WinitKey::Named(NamedKey::Alt), true, true, Modifiers::ALT));
+        assert!(
+            !alt(&mut keyboard, false, Modifiers::ALT),
+            "Windows repeats Alt still held"
+        );
+
+        alt(&mut keyboard, true, Modifiers::NONE);
+        keyboard.alt_is_used();
+        assert!(!alt(&mut keyboard, false, Modifiers::ALT), "a press or a wheel");
+
+        alt(&mut keyboard, true, Modifiers::SHIFT);
+        assert!(
+            !alt(&mut keyboard, false, Modifiers::ALT),
+            "Shift and Alt switch the layout"
+        );
+
+        let mut mac = Keyboard::new(true);
+        alt(&mut mac, true, Modifiers::NONE);
+        assert!(!alt(&mut mac, false, Modifiers::ALT));
     }
 }

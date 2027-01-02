@@ -326,6 +326,14 @@ impl<A: App> Session<A> {
         self.settle(result);
     }
 
+    /// Alt was pressed and let go alone. One tapped while a button is held belongs to the drag, which it changes.
+    pub fn alt_tapped(&mut self) {
+        if self.held.is_none() {
+            self.key_with(Key::Alt, Modifiers::NONE);
+            self.key_up(Key::Alt);
+        }
+    }
+
     /// A key let go: only the node that got its press hears it.
     pub fn key_up(&mut self, key: Key) {
         let modifiers = self.modifiers;

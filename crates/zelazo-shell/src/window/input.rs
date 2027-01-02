@@ -139,6 +139,36 @@ impl<A: App> Handler<A> {
         }
     }
 
+    /// Whether the event is Alt let go after it was pressed with nothing else in between. X11 and Windows let go of the
+    /// keys themselves (`is_synthetic`) when the window loses the keyboard, and a window manager moves a window with Alt
+    /// and a button without telling of the press.
+    pub(super) fn ends_lone_alt(&mut self, event: &WindowEvent) -> bool {
+        match event {
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic: false,
+                ..
+            } => {
+                let pressed = event.state == ElementState::Pressed;
+                let held = self.session.modifiers();
+                return self.keyboard.taps_alt(&event.logical_key, pressed, event.repeat, held);
+            }
+            WindowEvent::KeyboardInput { .. }
+            | WindowEvent::MouseInput { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::PinchGesture { .. }
+            | WindowEvent::RotationGesture { .. }
+            | WindowEvent::Touch(_)
+            | WindowEvent::Ime(Ime::Commit(_))
+            | WindowEvent::CursorLeft { .. }
+            | WindowEvent::Focused(_)
+            | WindowEvent::Moved(_)
+            | WindowEvent::Resized(_) => self.keyboard.alt_is_used(),
+            _ => {}
+        }
+        false
+    }
+
     fn key_stroke(&mut self, event: &KeyEvent) {
         if event.state == ElementState::Released {
             for key in self.keyboard.released(event.physical_key) {

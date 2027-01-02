@@ -239,6 +239,7 @@ impl HarnessCore {
             | Key::Escape
             | Key::Insert
             | Key::PrintScreen
+            | Key::Alt
             | Key::F(_) => Ok(KeyOutcome::Ignored),
             Key::Backspace | Key::Delete if modifiers.ctrl && modifiers.shift => {
                 self.delete_to_edge(key == Key::Delete)

@@ -20,6 +20,7 @@ impl<A: App> Handler<A> {
         }
         self.cursor_deferred = cfg!(target_family = "wasm")
             && matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. });
+        let alt_tapped = self.ends_lone_alt(&event);
         match event {
             WindowEvent::CloseRequested => {
                 if !self.is_stray_close() {
@@ -91,6 +92,9 @@ impl<A: App> Handler<A> {
                 return;
             }
             other => self.input(other),
+        }
+        if alt_tapped {
+            self.session.alt_tapped();
         }
         self.request_frame_if_needed();
     }

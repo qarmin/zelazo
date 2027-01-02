@@ -15,7 +15,7 @@ pub fn handles_key(key: Key, modifiers: Modifiers) -> bool {
         // Ctrl+Tab and these switch the tabs of a window.
         Key::PageUp | Key::PageDown => !modifiers.ctrl,
         Key::Insert => modifiers == Modifiers::CTRL,
-        Key::Escape | Key::F(_) | Key::ContextMenu | Key::PrintScreen => false,
+        Key::Escape | Key::F(_) | Key::ContextMenu | Key::PrintScreen | Key::Alt => false,
         // Alt and the logo key make it a shortcut of the window (a menu's letter), not text.
         Key::Char(_) if modifiers.is_command() => false,
         Key::Char('k') if modifiers.ctrl && modifiers.shift => true,
@@ -260,7 +260,7 @@ pub fn apply_key(editor: &mut Editor, key: Key, modifiers: Modifiers) -> EditorO
         }
         Key::Char(character) if !ctrl => editor.insert(&character.to_string()),
         Key::Escape => editor.release(),
-        Key::Tab | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::F(_) | Key::Char(_) => {}
+        Key::Tab | Key::Insert | Key::PrintScreen | Key::ContextMenu | Key::Alt | Key::F(_) | Key::Char(_) => {}
     }
     EditorOutcome {
         changed: editor.revision() != before,

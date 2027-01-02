@@ -69,7 +69,7 @@ pub fn tools() -> Vec<Value> {
                 "ms": {"type": "integer", "description": "hold: how long the button stays down; drag and swipe: how long the move takes (a flick)"},
                 "cursor": {"type": "integer", "description": "ime_preedit: byte offset of the input method's cursor in the text"},
                 "cursor_end": {"type": "integer", "description": "ime_preedit: byte offset where the active segment starting at cursor ends"},
-                "key": {"description": "tab, enter, space, escape, up, down, left, right, home, end, page_up, page_down, backspace, delete, insert, print_screen, {\"f\": 5} or {\"char\": \"a\"}"},
+                "key": {"description": "tab, enter, space, escape, up, down, left, right, home, end, page_up, page_down, backspace, delete, insert, print_screen, context_menu, alt (pressed and let go alone), {\"f\": 5} or {\"char\": \"a\"}"},
                 "modifiers": {"type": "object", "properties": {"shift": {"type": "boolean"}, "ctrl": {"type": "boolean"}, "alt": {"type": "boolean"}, "meta": {"type": "boolean"}}},
                 "button": {"type": "string", "enum": ["primary", "secondary", "middle"], "description": "press_down, release and drag: the button, primary by default; another one drags only a node that takes it"},
                 "clicks": {"type": "integer", "description": "2 for a double click, 3 for a triple click"},

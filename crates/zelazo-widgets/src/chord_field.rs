@@ -70,6 +70,7 @@ impl ChordState {
             Key::Escape if modifiers == Modifiers::NONE => self.recording = false,
             Key::Backspace | Key::Delete if modifiers == Modifiers::NONE => *self = Self::default(),
             _ if types(key, modifiers) => {}
+            Key::Alt => {}
             _ => *self = Self::new(Some(KeyChord::new(key, modifiers))),
         }
     }
