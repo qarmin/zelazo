@@ -108,7 +108,7 @@ Stock means "in the toolkit's own crates" (or the nearest crate of the same proj
 | tree | ✓ | ◐ basic, `egui_ltreeview` | ✗ | ✗ | ✓ |
 | table: resizable, sortable, virtualized | ✓ | ✓ `TableBuilder` | ◐ fixed widths, not virtualized | ◐ `StandardTableView`, sortable, virtualized | ✓ `DataTable` |
 | table: cell selection and editing, frozen columns | ✓ | ✗ | ✗ | ✗ | ? |
-| virtual list | ✓ | ✓ `show_rows` | ✗ about 200 lines | ✓ `ListView` | ✓ |
+| virtual list | ✓ rows of any height, titles of groups that stay at the top | ✓ `show_rows` | ✗ about 200 lines | ✓ `ListView` | ✓ |
 | log or chat that stays at its end | ✓ | ✓ | ✓ | ? | ✓ |
 | told when something comes into view | ✓ | ✗ | ✓ `sensor` | ? | ◐ rows only |
 | collapsible section | ✓ | ✓ | ✗ | ? | ✓ |

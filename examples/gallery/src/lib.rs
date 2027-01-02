@@ -3,6 +3,7 @@
 
 mod baskets;
 mod cli;
+mod contacts;
 mod controls_page;
 mod countries;
 mod data_page;
@@ -21,6 +22,7 @@ mod zoom_board;
 
 pub use baskets::{BasketMsg, Baskets};
 pub use cli::{USAGE, run, still};
+pub use contacts::Contacts;
 pub use data_page::Folder;
 use data_page::OPEN_FOLDER;
 use dock_page::{first_dock, menus, pick_view};

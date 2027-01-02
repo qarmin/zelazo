@@ -13,6 +13,7 @@ use zelazo_widgets::{
 use crate::{
     Gallery, Msg,
     baskets::{BasketMsg, Baskets},
+    contacts::Contacts,
     feed::{Feed, FeedMsg},
     palette::MARK_READ,
     playlist::{Playlist, PlaylistMsg},
@@ -96,6 +97,7 @@ pub struct Marks {
     pub baskets: Baskets,
     pub queue: Queue,
     pub playlist: Playlist,
+    pub contacts: Contacts,
 }
 
 impl Default for Marks {
@@ -118,6 +120,7 @@ impl Default for Marks {
             baskets: Baskets::default(),
             queue: Queue::default(),
             playlist: Playlist::default(),
+            contacts: Contacts::default(),
         }
     }
 }
@@ -233,6 +236,7 @@ impl Gallery {
             marks.baskets.view(cx),
             marks.queue.view(cx),
             marks.playlist.view(cx),
+            marks.contacts.view(cx),
             shortcuts(cx, marks),
             layers(cx, marks),
         ]

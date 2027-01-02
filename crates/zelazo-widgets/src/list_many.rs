@@ -12,6 +12,7 @@ use crate::{
     row_heights::RowHeights,
     select_steps::{pressed_step, reached_step, select_key},
     selection_band::Band,
+    sticky_rows::StickyRows,
     style::{list_frame, token},
     table_state::table_key,
     virtual_grid::GridCells,
@@ -180,9 +181,14 @@ impl ListState {
 /// Where the items of a list stand in its content.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ItemPlaces {
-    Rows { count: usize, height: f32 },
+    Rows {
+        count: usize,
+        height: f32,
+    },
     Heights(RowHeights),
     Cells(GridCells),
+    /// With headers that stay at the top, over the items under them.
+    Sticky(Box<Self>, StickyRows),
 }
 
 impl ItemPlaces {
@@ -191,6 +197,17 @@ impl ItemPlaces {
             Self::Rows { count, .. } => *count,
             Self::Heights(heights) => heights.count(),
             Self::Cells(cells) => cells.count(),
+            Self::Sticky(places, _) => places.count(),
+        }
+    }
+
+    /// Where row `row` starts in a list; a grid has no such rows.
+    fn top(&self, row: usize) -> f64 {
+        match self {
+            Self::Rows { height, .. } => row as f64 * f64::from(*height),
+            Self::Heights(heights) => heights.top(row),
+            Self::Sticky(places, _) => places.top(row),
+            Self::Cells(_) => 0.0,
         }
     }
 
@@ -204,6 +221,13 @@ impl ItemPlaces {
             }
             Self::Heights(heights) => heights.at(in_content),
             Self::Cells(cells) => cells.in_content(x, in_content),
+            Self::Sticky(places, sticky) => {
+                let pinned = sticky.pinned(scroll_y, |row| places.top(row));
+                match pinned.filter(|pinned| pinned.covers(in_content)) {
+                    Some(pinned) => Some(pinned.row),
+                    None => places.at(x, y, scroll_y),
+                }
+            }
         }
     }
 
@@ -220,6 +244,7 @@ impl ItemPlaces {
                 None => heights.count(),
             }),
             Self::Cells(_) => None,
+            Self::Sticky(places, _) => places.gap(y, scroll_y),
         }
     }
 
@@ -230,6 +255,7 @@ impl ItemPlaces {
             Self::Rows { count, height } => vec![crossed(top, bottom, f64::from(*height), *count)],
             Self::Heights(heights) => vec![heights.crossed(top, bottom)],
             Self::Cells(cells) => cells.under(band),
+            Self::Sticky(places, _) => places.under(band),
         }
     }
 

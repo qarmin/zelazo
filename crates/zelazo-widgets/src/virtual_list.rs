@@ -10,6 +10,7 @@ use zelazo_ir::{
 
 mod hold;
 mod measured;
+mod sticky;
 
 use crate::{
     fill::Height,
@@ -18,6 +19,7 @@ use crate::{
     row_heights::RowHeights,
     rows::{RowBlock, content_height, scrolled_height},
     selection_band::band_among_rows,
+    sticky_rows::StickyRows,
     style::{boxed, token},
     tooltip::with_whole_text,
 };
@@ -52,6 +54,8 @@ pub struct VirtualList {
     items: Option<(usize, usize)>,
     /// Rows of different heights; `row_height` then only sizes the list when it fills an unsized parent.
     heights: Option<RowHeights>,
+    /// The rows that stay at the top while their group is in sight.
+    sticky: Option<StickyRows>,
     cx: ViewCx,
 }
 
@@ -81,6 +85,7 @@ pub fn virtual_list(
         glides: true,
         items: None,
         heights: None,
+        sticky: None,
         cx: cx.clone(),
     }
 }
@@ -120,7 +125,8 @@ impl VirtualList {
         };
         let (row, total) = (row.min(self.count.saturating_sub(1)), self.total());
         let offset = self.offset().clamp(0.0, max_offset(total, viewport));
-        let top = self.row_top(row);
+        // Not under the header that stays at the top.
+        let top = self.row_top(row) - self.header_height(row);
         ensure_visible(offset, top, self.row_top(row + 1) - top, total, viewport)
     }
 
@@ -326,6 +332,10 @@ impl VirtualList {
                 height: self.row_height,
             },
         };
+        let places = match &self.sticky {
+            Some(sticky) => ItemPlaces::Sticky(Box::new(places), sticky.clone()),
+            None => places,
+        };
         let many = Many::new(&self.cx, &self.key, state, places, self.view());
         let band = state.band(&self.cx, &self.key);
         let marks = Marks {
@@ -404,6 +414,11 @@ impl VirtualList {
                 node.state.extent = place;
                 node
             });
+            let row = if self.is_sticky(index) {
+                Self::without_travel(row)
+            } else {
+                row
+            };
             (row, content)
         };
         let visible = self.visible();
@@ -416,21 +431,26 @@ impl VirtualList {
             };
             self.cx.report_visible(&self.key, seen);
         }
+        let pinned = self.pinned();
+        let rows = visible.len();
+        let flows = |index: &usize| pinned.is_none_or(|pinned| pinned.row != *index);
         let (block, mut slots): (_, Vec<_>) = if let Some(heights) = &self.heights {
             let (block, tops) = RowBlock::spanning(heights, visible.clone());
             let slots = visible
                 .zip(tops)
+                .filter(|(index, _)| flows(index))
                 .map(|(index, top)| placed(slot(index), top, heights.height(index)))
                 .collect();
             (block, slots)
         } else {
             let block = RowBlock::new(visible.start, self.row_height).within(self.count);
             let slots = visible
+                .filter(flows)
                 .map(|index| placed(slot(index), block.row_top(index), self.row_height))
                 .collect();
             (block, slots)
         };
-        let rows = slots.len();
+        slots.extend(pinned.map(|pinned| Self::held_at_top(slot(pinned.row), pinned, &block)));
         slots.extend(marks.band.map(|band| {
             let inner = self.cx.viewport(&self.key);
             let width = inner.map_or(0.0, |size| (size.width - 2.0 * BORDER_WIDTH).max(0.0));

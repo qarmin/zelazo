@@ -79,7 +79,8 @@ impl VirtualList {
                 break; // the first layout tells how wide the rows are
             };
             let mut heights = BTreeMap::new();
-            for index in self.rows_with(self.overscan + rows_further(round)) {
+            let header = self.pinned().map(|pinned| pinned.row);
+            for index in self.rows_with(self.overscan + rows_further(round)).chain(header) {
                 if made.contains_key(&index) {
                     continue;
                 }

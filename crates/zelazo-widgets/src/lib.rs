@@ -80,6 +80,7 @@ mod snackbar;
 mod spin_box;
 mod split;
 mod stepper;
+mod sticky_rows;
 mod style;
 mod table;
 mod table_column;
@@ -188,6 +189,7 @@ pub use snackbar::{
 pub use spin_box::{SpinBox, SpinBoxState, SpinInput, spin_box};
 pub use split::{DIVIDER, Split, SplitView, split_view};
 pub use stepper::stepper;
+pub use sticky_rows::StickyRows;
 pub use table::{Table, table};
 pub use table_column::{MIN_COLUMN_WIDTH, TableColumn};
 pub use table_input::{CellAt, RowBand, SortOrder, TableInput, TableMenu, TableOutcome, TableSpot};
