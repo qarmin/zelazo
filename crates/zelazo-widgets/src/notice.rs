@@ -54,7 +54,7 @@ pub fn banner<Msg>(cx: &ViewCx, key: &str, kind: BadgeKind, text: impl Into<Stri
         .style(colored(Some(strong), None));
     let words = Element::text(part("-text"), text.clone()).layout(LayoutStyle {
         grow: 1.0,
-        basis: Dimension::Px(TEXT_WIDTH / 2.0),
+        basis: Dimension::Px(cx.beside_text(TEXT_WIDTH / 2.0)),
         ..LayoutStyle::default()
     });
     Element::new(key, Role::Status)
@@ -77,9 +77,9 @@ pub fn banner<Msg>(cx: &ViewCx, key: &str, kind: BadgeKind, text: impl Into<Stri
         .child(words)
 }
 
-fn centered(mut node: Node) -> Node {
+fn centered(cx: &ViewCx, mut node: Node) -> Node {
     node.style = node.style.text_align(TextAlign::Center);
-    node.layout.max_size.width = Dimension::Px(TEXT_WIDTH);
+    node.layout.max_size.width = Dimension::Px(cx.beside_text(TEXT_WIDTH));
     node
 }
 
@@ -95,8 +95,8 @@ pub fn status_page<Msg>(
 ) -> Element<Msg> {
     let (title, text) = (title.into(), text.into());
     let part = |name: &str| NodeKey::joined(key, name);
-    let title_text = heading(part("-title").as_str(), title.clone()).map_node(centered);
-    let text = (!text.is_empty()).then(|| muted(part("-text").as_str(), text).map_node(centered));
+    let title_text = heading(part("-title").as_str(), title.clone()).map_node(|node| centered(cx, node));
+    let text = (!text.is_empty()).then(|| muted(part("-text").as_str(), text).map_node(|node| centered(cx, node)));
     Element::new(key, Role::Group)
         .named(title)
         .layout(LayoutStyle {

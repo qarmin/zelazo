@@ -135,6 +135,7 @@ mod key_events;
 mod keyboard_layer;
 mod languages;
 mod larger_text;
+mod larger_text_widths;
 mod late_paste;
 mod link;
 mod list_hints;

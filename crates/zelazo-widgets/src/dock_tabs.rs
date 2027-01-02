@@ -91,7 +91,8 @@ pub(crate) fn tab_width(cx: &ViewCx, title: &str, close: f32) -> f32 {
         return UNMEASURED_TAB;
     };
     let room = 2.0 * cx.space(Space::Sm) + cx.space(Space::Xs) + close;
-    (text + room).ceil().clamp(DOCK_TAB_WIDTHS.0, DOCK_TAB_WIDTHS.1)
+    let (least, most) = DOCK_TAB_WIDTHS;
+    (text + room).ceil().clamp(least, cx.beside_text(most))
 }
 
 /// Whether `x`, `y` is on the row of tabs that has the tab of `panel`.

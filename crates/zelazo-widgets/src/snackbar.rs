@@ -276,7 +276,8 @@ pub fn snackbar<Msg: 'static>(
     });
     let (hover, drag) = (Arc::clone(&on_input), Arc::clone(&on_input));
     let card_key = NodeKey::joined(key, "-snack");
-    let width = cx.size(card_key.as_str()).map_or(SNACKBAR_MAX_WIDTH, |size| size.width);
+    let widest = cx.beside_text(SNACKBAR_MAX_WIDTH);
+    let width = cx.size(card_key.as_str()).map_or(widest, |size| size.width);
     // The button at the end has a padding of its own.
     let (left, right) = sides(cx, cx.space(Space::Md), cx.space(Space::Sm));
     let card = Element::new(card_key, Role::Status)
@@ -296,7 +297,7 @@ pub fn snackbar<Msg: 'static>(
                 height: Dimension::Px(SNACKBAR_MIN_HEIGHT),
             },
             max_size: Size {
-                width: Dimension::Px(SNACKBAR_MAX_WIDTH),
+                width: Dimension::Px(widest),
                 height: Dimension::Auto,
             },
             ..LayoutStyle::default()

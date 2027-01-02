@@ -81,10 +81,10 @@ fn section<Msg>(cx: &ViewCx, (list, index): (&str, usize), group: &str, rows: Ve
         direction: FlexDirection::Column,
         gap: cx.space(Space::Xs),
         grow: 1.0,
-        basis: Dimension::Px(SECTION_WIDTH),
+        basis: Dimension::Px(cx.beside_text(SECTION_WIDTH)),
         ..LayoutStyle::default()
     };
-    layout.max_size.width = Dimension::Px(WIDEST_SECTION);
+    layout.max_size.width = Dimension::Px(cx.beside_text(WIDEST_SECTION));
     Element::new(key, Role::List)
         .named(group.to_owned())
         .layout(layout)

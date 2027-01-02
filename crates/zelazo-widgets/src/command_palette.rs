@@ -111,7 +111,7 @@ impl<Msg: Clone + Send + Sync + 'static> Palette<'_, Msg> {
                 gap: self.cx.space(Space::Sm),
                 padding: Edges::all(self.cx.space(Space::Sm)),
                 size: Size {
-                    width: Dimension::Px(WIDTH),
+                    width: Dimension::Px(self.cx.beside_text(WIDTH)),
                     height: Dimension::Auto,
                 },
                 ..LayoutStyle::default()

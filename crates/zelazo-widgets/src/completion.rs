@@ -151,8 +151,9 @@ impl<Msg: Clone + 'static> List<'_, Msg> {
         let around = 2.0 * (LIST_PADDING + self.cx.space(Space::Sm)) + SCROLL_BAR_ROOM;
         // The window, not a percentage: the list is a child of the caret, a hair wide.
         let most = Some(self.cx.window_size().0).filter(|width| *width > 0.0);
-        let most = most.map_or(MOST_WIDTH, |width| width.min(MOST_WIDTH));
-        (widest + around).ceil().max(LEAST_WIDTH).min(most)
+        let widest_list = self.cx.beside_text(MOST_WIDTH);
+        let most = most.map_or(widest_list, |width| width.min(widest_list));
+        (widest + around).ceil().max(self.cx.beside_text(LEAST_WIDTH)).min(most)
     }
 
     fn row(&self, row: usize) -> Element<Msg> {

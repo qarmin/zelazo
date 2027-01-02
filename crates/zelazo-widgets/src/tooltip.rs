@@ -43,7 +43,7 @@ pub fn with_tooltip<Msg>(cx: &ViewCx, key: &str, element: Element<Msg>, text: im
                 height: Dimension::Px(cx.line_box(TOOLTIP_HEIGHT)),
             },
             max_size: Size {
-                width: Dimension::Px(cx.window_size().0.min(WIDEST_TEXT)),
+                width: Dimension::Px(cx.window_size().0.min(cx.beside_text(WIDEST_TEXT))),
                 height: Dimension::Auto,
             },
             padding: Edges::symmetric(LINES_FROM_EDGE, cx.space(Space::Sm)),
