@@ -12,7 +12,7 @@ use crate::{
     fill::Height,
     held_parents::{HeldParents, RowsInView, covered_by},
     held_rows::hold_named_rows,
-    row_drop::{RowCarry, TakesOn},
+    row_drop::{TakesOn, Together},
     rows::{RowBlock, content_height, scrolled_height},
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
@@ -349,7 +349,7 @@ impl<'a> TreeView<'a> {
         &self,
         spots: Spots,
         built: Range<usize>,
-        together: Vec<usize>,
+        together: Together,
         on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync>,
     ) -> Handler<Msg> {
         let first = built.start;
@@ -381,8 +381,8 @@ impl<'a> TreeView<'a> {
                 TreeInput::Toggle(index)
             } else if press.clicks == 2 && !changes_selection {
                 TreeInput::Activate(index)
-            } else if !changes_selection && together.contains(&index) {
-                TreeInput::Carry(RowCarry::Hold(index))
+            } else if let Some(held) = together.held(index, press.modifiers) {
+                TreeInput::Carry(held)
             } else if many {
                 TreeInput::Choose(pressed_step(index, press.modifiers))
             } else {

@@ -3,12 +3,11 @@
 use std::sync::Arc;
 
 use zelazo_app::Element;
-use zelazo_behavior::SelectStep;
 use zelazo_ir::{NodeKey, tokens::color};
 
 use super::{Spots, TreeView};
 use crate::{
-    row_drop::{RowCarry, Takers, carrying, taker_under, taking},
+    row_drop::{RowCarry, Takers, Together, carrying, taker_under, taking},
     tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState, row_of},
 };
 
@@ -47,11 +46,15 @@ impl TreeView<'_> {
         }
     }
 
-    /// The selected ones of the rows `in_sight`, when there are several: a press on one may begin to carry them all.
-    pub(super) fn carried_together(&self, in_sight: &[usize]) -> Vec<usize> {
-        let several = self.chosen.is_some_and(|chosen| chosen.len() > 1);
+    pub(super) fn carried_together(&self, in_sight: &[usize]) -> Together {
+        let Some(chosen) = self.chosen.filter(|_| self.carries_rows) else {
+            return Together::default();
+        };
         let rows = in_sight.iter().copied().filter(|&row| self.is_selected(row));
-        rows.take_while(|_| several && self.carries_rows).collect()
+        Together {
+            rows: rows.collect(),
+            several: chosen.len() > 1,
+        }
     }
 
     pub(super) fn drops(&self, spots: &Spots, in_sight: &[usize]) -> Drops {
@@ -106,11 +109,15 @@ impl TreeState {
 
     pub(crate) fn carry(&mut self, step: RowCarry, rows: &[TreeRow]) -> TreeOutcome {
         match step {
-            RowCarry::Hold(row) => self.grab.hold(rows.get(row).map(|row| row.id.clone())),
+            RowCarry::Hold(row, at_release) => {
+                let id = rows.get(row).map(|row| row.id.clone());
+                self.grab.hold(id, at_release);
+            }
             RowCarry::LetGo => {
-                let row = self.grab.let_go().and_then(|id| row_of(rows, &id));
-                if let Some(row) = row {
-                    self.choose(SelectStep::Only(row), rows);
+                if let Some((id, at_release)) = self.grab.let_go()
+                    && let Some(row) = row_of(rows, &id)
+                {
+                    self.choose(at_release.step(row), rows);
                 }
             }
             RowCarry::Away => self.grab.away(),

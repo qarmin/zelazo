@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use zelazo_app::{DragMove, DragOver, Element, EventData, Handler, Modifiers, ViewCx};
+use zelazo_behavior::SelectStep;
 use zelazo_ir::{EventKind, NodeKey};
 
 use crate::list_carry::SLOP;
@@ -22,8 +23,8 @@ pub struct RowDrop {
 /// A step of rows that are carried away, or of something carried over the rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RowCarry {
-    /// A press on one of several selected rows, which may begin to carry them all: the others are let go with the button.
-    Hold(usize),
+    /// A press on a selected row, which may begin to carry all of them: it changes the selection only with the release.
+    Hold(usize, AtRelease),
     /// The button came up.
     LetGo,
     /// The pointer went away with the rows, so the release is no click.
@@ -31,6 +32,49 @@ pub enum RowCarry {
     /// Something that would be taken is over this row, or over the whole.
     Over(Option<usize>),
     Dropped(RowDrop),
+}
+
+/// What a press on a selected row does to the selection once the button comes up where it went down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AtRelease {
+    /// The others are let go.
+    Alone,
+    /// The row is let go, as Ctrl asks.
+    Toggled,
+}
+
+impl AtRelease {
+    /// Of a press on a selected row, `several` of them or this one only; `None` when the press acts at once.
+    pub(crate) fn of(modifiers: Modifiers, several: bool) -> Option<Self> {
+        match (modifiers.ctrl, modifiers.shift) {
+            (false, false) => several.then_some(Self::Alone),
+            (true, false) => Some(Self::Toggled),
+            (_, true) => None,
+        }
+    }
+
+    pub(crate) fn step(self, row: usize) -> SelectStep {
+        match self {
+            Self::Alone => SelectStep::Only(row),
+            Self::Toggled => SelectStep::Toggle(row),
+        }
+    }
+}
+
+/// The selected rows in sight of a table or a tree that carries them, for a press on one.
+#[derive(Default)]
+pub(crate) struct Together {
+    pub rows: Vec<usize>,
+    /// Whether more than one is selected, in sight or not.
+    pub several: bool,
+}
+
+impl Together {
+    /// The step of a press on `row` that may begin to carry what is selected.
+    pub(crate) fn held(&self, row: usize, modifiers: Modifiers) -> Option<RowCarry> {
+        let at_release = self.rows.contains(&row).then(|| AtRelease::of(modifiers, self.several));
+        at_release.flatten().map(|at_release| RowCarry::Hold(row, at_release))
+    }
 }
 
 /// The row under the last press, by its place or its id: what a drag from there carries.
@@ -44,8 +88,7 @@ pub struct RowGrab<Row> {
 enum Press {
     #[default]
     Done,
-    /// The row is selected alone when the button comes up where it went down.
-    Alone,
+    Held(AtRelease),
     /// The pointer went away with the rows.
     Away,
 }
@@ -67,10 +110,10 @@ impl<Row: Clone> RowGrab<Row> {
         };
     }
 
-    pub(crate) fn hold(&mut self, row: Option<Row>) {
+    pub(crate) fn hold(&mut self, row: Option<Row>, at_release: AtRelease) {
         *self = Self {
             row,
-            press: Press::Alone,
+            press: Press::Held(at_release),
         };
     }
 
@@ -85,10 +128,12 @@ impl<Row: Clone> RowGrab<Row> {
         }
     }
 
-    /// The row to be selected alone now that the button is up.
-    pub(crate) fn let_go(&mut self) -> Option<Row> {
-        let press = std::mem::take(&mut self.press);
-        self.row.clone().filter(|_| press == Press::Alone)
+    /// What the press left to do to its row now that the button is up.
+    pub(crate) fn let_go(&mut self) -> Option<(Row, AtRelease)> {
+        match std::mem::take(&mut self.press) {
+            Press::Held(at_release) => self.row.clone().zip(Some(at_release)),
+            Press::Done | Press::Away => None,
+        }
     }
 
     pub(crate) fn moved(&mut self, place: impl Fn(Row) -> Option<Row>) {
@@ -200,12 +245,12 @@ mod tests {
     }
 
     #[test]
-    fn a_held_row_is_selected_alone_only_when_it_went_nowhere() {
+    fn a_held_row_changes_the_selection_only_when_it_went_nowhere() {
         let mut grab = RowGrab::default();
-        grab.hold(Some(3));
+        grab.hold(Some(3), AtRelease::Alone);
         grab.away();
         assert_eq!((grab.let_go(), grab.row()), (None, Some(&3)));
-        grab.hold(Some(4));
-        assert_eq!((grab.let_go(), grab.let_go()), (Some(4), None));
+        grab.hold(Some(4), AtRelease::Toggled);
+        assert_eq!((grab.let_go(), grab.let_go()), (Some((4, AtRelease::Toggled)), None));
     }
 }

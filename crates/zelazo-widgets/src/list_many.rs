@@ -10,7 +10,7 @@ use crate::{
     held_band::{BandHold, BandStep, held},
     list_carry::{Carried, CarryMove, CarryState, CarryStep, RowsMoved, within_reach},
     list_drops::ItemDrops,
-    row_drop::RowDrop,
+    row_drop::{AtRelease, RowDrop},
     row_heights::RowHeights,
     select_steps::{pressed_step, reached_step, select_key},
     selection_band::Band,
@@ -457,21 +457,24 @@ impl<'a> Many<'a> {
 
     fn pressed<Msg: 'static>(&self, hears: &Hears, on_input: OnInput<Msg>) -> Handler<Msg> {
         let rubber_band = hears.rubber_band && hears.carries == Carries::Nothing;
-        // A press on one of them may begin to carry them all, so the others are let go with the button.
-        let held =
-            (hears.carries != Carries::Nothing && self.state.chosen.len() > 1).then(|| self.state.chosen.clone());
+        // A press on one of them may begin to carry them all, so it changes the selection only with the release.
+        let held = (hears.carries != Carries::Nothing).then(|| self.state.chosen.clone());
         let (places, scroll_y) = (self.places.clone(), self.scroll.y);
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
                 return None;
             };
             let changes_selection = press.modifiers.ctrl || press.modifiers.shift;
+            let at_release = |index: usize| {
+                let held = held.as_ref().filter(|held| held.contains(index))?;
+                Some(AtRelease::of(press.modifiers, held.len() > 1)?.step(index))
+            };
             let input = match places.at(press.x, press.y, scroll_y) {
                 Some(index) if press.clicks == 2 && !changes_selection => ListInput::Activate(index),
-                Some(index) if !changes_selection && held.as_ref().is_some_and(|held| held.contains(index)) => {
-                    ListInput::Carry(CarryMove(CarryStep::Hold(index)))
-                }
-                Some(index) => ListInput::Choose(pressed_step(index, press.modifiers)),
+                Some(index) => match at_release(index) {
+                    Some(step) => ListInput::Carry(CarryMove(CarryStep::Hold(step))),
+                    None => ListInput::Choose(pressed_step(index, press.modifiers)),
+                },
                 None if rubber_band && !changes_selection => ListInput::Choose(SelectStep::Nothing),
                 None => return None,
             };

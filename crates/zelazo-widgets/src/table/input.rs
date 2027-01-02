@@ -11,7 +11,6 @@ use crate::{
     cell_selection::Cell,
     direction::onward_and_back_keys,
     held_parents::HeldParents,
-    row_drop::RowCarry,
     select_steps::{pressed_step, reached_step, select_key},
     table_input::{TableInput, TableSpot},
     table_state::table_key,
@@ -128,8 +127,8 @@ impl Table<'_> {
             }
             Some(on_input(if press.clicks == 2 && !changes_selection {
                 TableInput::Activate(row)
-            } else if !changes_selection && together.contains(&row) {
-                TableInput::Carry(RowCarry::Hold(row))
+            } else if let Some(held) = together.held(row, press.modifiers) {
+                TableInput::Carry(held)
             } else if many {
                 TableInput::Choose(pressed_step(row, press.modifiers))
             } else {

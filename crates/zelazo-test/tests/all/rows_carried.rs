@@ -210,6 +210,38 @@ fn a_press_on_one_of_several_lets_the_others_go_with_the_button() {
 }
 
 #[test]
+fn ctrl_held_from_the_press_on_copies_all_the_selected_rows_and_a_click_takes_one_out() {
+    let mut h = explorer();
+    h.click("files-row-1").unwrap();
+    h.click_with("files-row-3", Modifiers::SHIFT).unwrap();
+    press_with_ctrl(&mut h, "files-row-2");
+    assert_eq!(chosen(&h), [1, 2, 3]);
+    carry_on(&mut h, "files-row-5");
+    let mut copied = files(1..4, ("files", Some(5)));
+    copied.into.1.held = Modifiers::CTRL;
+    assert_eq!(let_go(&mut h, "files-row-5"), Some(copied));
+    assert_eq!(chosen(&h), [1, 2, 3]);
+    h.click_with("files-row-2", Modifiers::CTRL).unwrap();
+    assert_eq!(chosen(&h), [1, 3]);
+
+    h.click("folders-row-1").unwrap();
+    press_with_ctrl(&mut h, "folders-row-1");
+    carry_on(&mut h, "folders-row-0");
+    carry_on(&mut h, "folders-row-1");
+    assert_eq!(h.cursor(), Cursor::NotAllowed, "a folder is not put into itself");
+    let_go(&mut h, "folders-row-1");
+    assert_eq!(h.app().folders.chosen.len(), 1);
+    h.click_with("folders-row-1", Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().folders.chosen.len(), 0);
+}
+
+fn press_with_ctrl(h: &mut Harness<Explorer>, key: &str) {
+    let (x, y) = middle(h, key);
+    h.press_at(Selector::Point(x, y), Modifiers::CTRL, 1)
+        .expect("the pointer");
+}
+
+#[test]
 fn a_row_goes_into_a_folder_of_its_own_table_and_into_nothing_else() {
     let mut h = explorer();
     carry(&mut h, "files-row-2", "files-row-5");

@@ -3,12 +3,12 @@
 use std::{ops::Range, sync::Arc};
 
 use zelazo_app::Element;
-use zelazo_behavior::{SelectStep, visible_rows};
+use zelazo_behavior::visible_rows;
 use zelazo_ir::{NodeKey, tokens::color};
 
 use super::{OVERSCAN, Table, input::Spots};
 use crate::{
-    row_drop::{RowCarry, Takers, carrying, taker_under, taking},
+    row_drop::{RowCarry, Takers, Together, carrying, taker_under, taking},
     table_input::{TableInput, TableOutcome},
     table_state::TableState,
 };
@@ -25,7 +25,7 @@ impl<'a> Table<'a> {
     /// A drag from a row carries the selected ones over the window under the key of the table (see [`Element::carries`]),
     /// to a node with [`Element::on_drag_over`] or to rows that [take](Self::takes_on_rows) them, also of this table;
     /// `TableState::carried` and `TreeState::carried` say which rows, and a [`crate::drag_picture`] shows them. A press on
-    /// one of several selected rows lets the others go when the button comes up. Held at the edge it scrolls the rows, a
+    /// one of several selected rows lets the others go, and with Ctrl the row itself, when the button comes up. Held at the edge it scrolls the rows, a
     /// finger scrolls them as without it. Takes the drags of a [`Self::rubber_band`].
     #[must_use]
     pub fn carries_rows(mut self) -> Self {
@@ -49,19 +49,18 @@ impl Table<'_> {
         self.carries_rows && self.cells.is_none() && !self.disabled
     }
 
-    /// The selected rows in sight, when there are several: a press on one may begin to carry them all.
-    pub(super) fn carried_together(&self, scroll_y: f64) -> Vec<usize> {
+    pub(super) fn carried_together(&self, scroll_y: f64) -> Together {
         let several = match (self.chosen, self.tree.and_then(|tree| tree.chosen)) {
             (Some(chosen), _) => chosen.len() > 1,
             (None, Some(chosen)) => chosen.len() > 1,
-            (None, None) => false,
+            (None, None) => return Together::default(),
         };
-        if !several || !self.carries() {
-            return Vec::new();
+        if !self.carries() {
+            return Together::default();
         }
         let mut rows = self.in_sight(scroll_y);
         rows.retain(|&row| self.is_selected(row));
-        rows
+        Together { rows, several }
     }
 
     /// Something that could be let go here is carried: the row under it has the look of a taker or none.
@@ -126,10 +125,10 @@ impl TableState {
 
     pub(crate) fn carry(&mut self, step: RowCarry) -> TableOutcome {
         match step {
-            RowCarry::Hold(row) => self.grab.hold(Some(row)),
+            RowCarry::Hold(row, at_release) => self.grab.hold(Some(row), at_release),
             RowCarry::LetGo => {
-                if let Some(row) = self.grab.let_go() {
-                    self.choose(SelectStep::Only(row));
+                if let Some((row, at_release)) = self.grab.let_go() {
+                    self.choose(at_release.step(row));
                 }
             }
             RowCarry::Away => self.grab.away(),

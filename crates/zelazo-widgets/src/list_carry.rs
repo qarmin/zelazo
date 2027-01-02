@@ -84,8 +84,8 @@ pub struct CarryMove(pub(crate) CarryStep);
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CarryStep {
-    /// A press on one of several selected rows, which may begin to carry them all.
-    Hold(usize),
+    /// A press on a selected row, which may begin to carry all of them, and what it does if it does not.
+    Hold(SelectStep),
     LetGo,
     Drag {
         at: (f32, f32),
@@ -125,7 +125,7 @@ pub(crate) enum Carried {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct CarryState {
-    held: Option<usize>,
+    held: Option<SelectStep>,
     drag: Option<Drag>,
     gap: Option<usize>,
 }
@@ -142,10 +142,10 @@ struct Drag {
 impl CarryState {
     pub(crate) fn apply(&mut self, step: CarryStep, chosen: &MultiSelection) -> Carried {
         match step {
-            CarryStep::Hold(row) => self.held = Some(row),
+            CarryStep::Hold(step) => self.held = Some(step),
             CarryStep::LetGo => {
-                if let Some(row) = self.held.take() {
-                    return Carried::Select(SelectStep::Only(row));
+                if let Some(step) = self.held.take() {
+                    return Carried::Select(step);
                 }
             }
             CarryStep::Drag { at, from, gap, count } => {

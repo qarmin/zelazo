@@ -125,6 +125,21 @@ fn selected_cells_go_into_a_folder_of_their_grid() {
 }
 
 #[test]
+fn ctrl_held_from_the_press_on_takes_all_the_selected_cells() {
+    let mut h = desk();
+    h.click("icons-cell-4").unwrap();
+    h.click_with("icons-cell-7", Modifiers::CTRL).unwrap();
+    let from = h.rect("icons-cell-7").unwrap().center();
+    h.press_at(Selector::Point(from.x, from.y), Modifiers::CTRL, 1).unwrap();
+    let at = drag_to(&mut h, "icons-cell-1");
+    let_go(&mut h, at);
+    assert_eq!(h.app().told, [("icons", vec![4, 7], drop_on(Some(1), Modifiers::CTRL))]);
+    assert_eq!(h.app().icons.chosen.ranges(), [4..5, 7..8]);
+    h.click_with("icons-cell-7", Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().icons.chosen.rows().collect::<Vec<_>>(), [4]);
+}
+
+#[test]
 fn a_folder_does_not_go_into_itself() {
     let mut h = desk();
     carry(&mut h, "icons-cell-0", "icons-cell-5");
