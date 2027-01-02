@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
-use parley::fontique::Blob;
+use parley::fontique::{Blob, Collection};
 
 use super::{FontError, TextEngine};
+use crate::han::HanVariant;
 
 impl TextEngine {
     /// The system's fonts as a fallback for characters the bundled ones lack (CJK, symbols): what a window shows.
@@ -23,18 +24,20 @@ impl TextEngine {
     #[cfg(feature = "system-fonts")]
     pub fn with_system_fonts_like(&self) -> Self {
         let mut engine = Self::with_system_fonts();
+        if let Some(han) = self.han {
+            han.prefer_in(&mut engine.fonts.collection);
+        }
+        engine.han = self.han;
+        engine.han_changes = self.han_changes;
         for blob in &self.added_data {
-            let names = engine.fonts.collection.register_fonts(blob.clone(), None);
-            for (family, _) in names {
-                if let Some(name) = engine.fonts.collection.family_name(family) {
-                    let name = name.to_owned();
-                    if !engine.added.contains(&name) {
-                        engine.added.push(name);
-                    }
+            for name in register(&mut engine.fonts.collection, blob) {
+                if !engine.added.contains(&name) {
+                    engine.added.push(name);
                 }
             }
             engine.added_data.push(blob.clone());
         }
+        engine.order_added();
         engine
     }
 
@@ -43,10 +46,10 @@ impl TextEngine {
         self.added_data.iter().map(|blob| blob.data().to_vec()).collect()
     }
 
-    /// Grows with every font added and with the system's fonts loaded: what was shaped before may shape to other
-    /// glyphs after.
+    /// Grows with every font added, with the system's fonts loaded and with another language: what was shaped
+    /// before may shape to other glyphs after.
     pub fn fonts_revision(&self) -> usize {
-        self.added_data.len() + usize::from(self.system)
+        self.added_data.len() + usize::from(self.system) + self.han_changes
     }
 
     /// Puts the system's fonts behind the bundled and added ones, as `with_system_fonts_like` makes them: for a window
@@ -77,21 +80,59 @@ impl TextEngine {
     /// lacks, before anything else. Returns the family names added. Shaped text cached so far is dropped.
     pub fn add_font(&mut self, data: Vec<u8>) -> Result<Vec<String>, FontError> {
         let blob = Blob::new(Arc::new(data));
-        let registered = self.fonts.collection.register_fonts(blob.clone(), None);
-        let mut names = Vec::new();
-        for (family, _) in registered {
-            if let Some(name) = self.fonts.collection.family_name(family) {
-                let name = name.to_owned();
-                if !self.added.contains(&name) && !names.contains(&name) {
-                    names.push(name);
-                }
-            }
-        }
+        let mut names = register(&mut self.fonts.collection, &blob);
+        names.retain(|name| !self.added.contains(name));
         if names.is_empty() {
             return Err(FontError::NoFont);
         }
         self.added.extend(names.iter().cloned());
         self.added_data.push(blob);
+        self.order_added();
+        self.forget_shapes();
+        Ok(names)
+    }
+
+    /// The language of the texts as a BCP 47 tag: Chinese, Japanese and Korean draw the same Han characters differently, so
+    /// with one of them the added families of its region (`Noto Sans CJK TC`) are tried before those of the others, the
+    /// system is asked for its font, and a font with the shapes of several languages gives the right ones. Another language
+    /// leaves them as the fonts are registered and the system's own language has it. True when that changed; what was
+    /// shaped is dropped then.
+    pub fn set_language(&mut self, tag: Option<&str>) -> bool {
+        let han = tag.and_then(HanVariant::of_language);
+        if han == self.han {
+            return false;
+        }
+        self.han = han;
+        self.han_changes += 1;
+        #[cfg(feature = "system-fonts")]
+        if self.system {
+            *self = self.with_system_fonts_like();
+            return true;
+        }
+        self.order_added();
+        self.forget_shapes();
+        true
+    }
+
+    /// Whose shapes Han characters take (see `set_language`).
+    pub fn han_variant(&self) -> Option<HanVariant> {
+        self.han
+    }
+
+    /// The variant of another engine, for a new one.
+    pub(crate) fn take_han(&mut self, han: Option<HanVariant>) {
+        self.han = han;
+        self.order_added();
+    }
+
+    fn order_added(&mut self) {
+        self.tried.clone_from(&self.added);
+        if let Some(han) = self.han {
+            han.order(&mut self.tried);
+        }
+    }
+
+    fn forget_shapes(&mut self) {
         self.shaped.clear();
         self.widths.clear();
         self.carets.clear();
@@ -99,11 +140,22 @@ impl TextEngine {
         self.placed.clear();
         self.elided.clear();
         self.based.clear();
+        self.breaking.clear();
         self.last = None;
-        Ok(names)
     }
 
     pub fn family_names(&mut self) -> Vec<String> {
         self.fonts.collection.family_names().map(str::to_owned).collect()
     }
+}
+
+/// The names of the families in `blob`, in the order of the file. fontique gives them in a random one, and the first
+/// family that has a character draws it.
+fn register(collection: &mut Collection, blob: &Blob<u8>) -> Vec<String> {
+    let mut families = collection.register_fonts(blob.clone(), None);
+    families.sort_by_key(|(_, fonts)| fonts.iter().map(parley::fontique::FontInfo::index).min());
+    families
+        .into_iter()
+        .filter_map(|(family, _)| collection.family_name(family).map(str::to_owned))
+        .collect()
 }

@@ -12,6 +12,7 @@ use crate::{
     cache::TextCache,
     carets::{CaretPlace, painted, share},
     fonts::{EMBEDDED, map_generic_families},
+    han::HanVariant,
     ink::GlyphBoxes,
     pixel::{Spacing, break_lines, collect_pixel, content_widths},
     quick::Quick,
@@ -53,6 +54,12 @@ pub struct TextEngine {
     fonts: FontContext,
     /// Families added with `add_font`, tried after the theme's family and before the generic one.
     added: Vec<String>,
+    /// The added families in the order they are tried: those of the shapes of `han` before those of other regions.
+    tried: Vec<String>,
+    /// Whose shapes Han characters take, by the language of the texts.
+    han: Option<HanVariant>,
+    /// How many times `han` changed.
+    han_changes: usize,
     /// The data of the added fonts, so an engine with system fonts can be made with the same ones.
     added_data: Vec<Blob<u8>>,
     system: bool,
@@ -119,6 +126,9 @@ impl TextEngine {
         Self {
             fonts,
             added: Vec::new(),
+            tried: Vec::new(),
+            han: None,
+            han_changes: 0,
             added_data: Vec::new(),
             system,
             layouts: LayoutContext::new(),

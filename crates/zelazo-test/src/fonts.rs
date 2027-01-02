@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use zelazo_raster_cpu::CpuRenderer;
-use zelazo_text::{FontError, SharedText, TextEngine};
+use zelazo_text::{FontError, HanVariant, SharedText, TextEngine};
 
 use crate::{
     cause::Reason,
@@ -13,11 +12,19 @@ impl HarnessCore {
     /// laid out and painted from scratch.
     pub fn set_text_engine(&mut self, text: SharedText) {
         self.runtime.set_text_metrics(Arc::new(EngineMetrics(text.clone())));
-        self.renderer = CpuRenderer::new(text.clone());
         self.text = text;
+        self.fonts_changed();
+    }
+
+    /// The same texts may be set in other glyphs now, in every window.
+    fn fonts_changed(&mut self) {
         self.fonts_revision += 1;
+        self.renderer = self.renderer.renewed(self.text.clone());
         self.drop_frame();
         self.dirty.add(Reason::Settings);
+        for pane in &mut self.panes {
+            pane.take_fonts(&self.text);
+        }
     }
 
     /// The application's own font (TTF, OTF or a collection), tried for characters the theme's font lacks: CJK, icons.
@@ -27,9 +34,7 @@ impl HarnessCore {
             self.set_text_engine(self.text.private_copy());
         }
         let names = self.text.with(|engine| engine.add_font(data))?;
-        self.fonts_revision += 1;
-        self.drop_frame();
-        self.dirty.add(Reason::Settings);
+        self.fonts_changed();
         Ok(names)
     }
 
@@ -38,6 +43,21 @@ impl HarnessCore {
         // A builder cannot return the error; a font that does not load shows as W-RENDER-004 on what it was for.
         drop(self.add_font(data));
         self
+    }
+
+    /// Gives Han characters the shapes of the application's language (`App::language`, `TextEngine::set_language`). The
+    /// harness gets an engine of its own first, unless the shapes stay as they are.
+    pub fn follow_language(&mut self) {
+        let language = self.runtime.language();
+        let wanted = language.as_deref().and_then(HanVariant::of_language);
+        if wanted == self.text.with(|engine| engine.han_variant()) {
+            return;
+        }
+        if self.text.same_engine(&SHARED_TEXT) {
+            self.set_text_engine(self.text.private_copy());
+        }
+        self.text.with(|engine| engine.set_language(language.as_deref()));
+        self.fonts_changed();
     }
 
     /// Loads the system's fonts into this harness's engine only when a frame first shows a text whose characters
@@ -62,9 +82,7 @@ impl HarnessCore {
             return false;
         }
         self.loaded_system_fonts = true;
-        self.fonts_revision += 1;
-        self.drop_frame();
-        self.dirty.add(Reason::Settings);
+        self.fonts_changed();
         true
     }
 }

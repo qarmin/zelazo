@@ -325,7 +325,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | rich text (bold, italic, code, links in one paragraph) | yes (`rich_text`: one shaped text with faces, sizes, colors, boxes and lines of its parts, links that Tab stops at, cut to one line or a few with `rich_text_with_overflow`; `selectable_text`: the same with selection and copying) |
 | shaping, wrapping, bidi, right-to-left areas | yes (parley, harfrust) |
 | ellipsis, line limit, clipping, ink drawn past the box | yes |
-| variable fonts, italic, system font fallback (CJK, symbols), own fonts | yes |
+| variable fonts, italic, system font fallback (CJK, symbols), own fonts, Han characters in the shapes of the application's language | yes |
 | glyphs in color (emoji of the system's fonts: `COLR` 0 and 1, `CBDT`, `sbix`), the same on the CPU, wgpu and OpenGL | yes (no emoji font is bundled; tried with small test fonts, not with a whole Segoe UI Emoji or Apple Color Emoji) |
 | text field and text area: selection (Tab into a field selects its text), selected text dragged to move or copy it, also into another field (in the code editor within its text), undo and redo, password (never copied, a screen reader gets only its length), invalid state, read only, a limit of characters | yes (IME only tested with synthetic input) |
 | text field with a prefix, a suffix, icons or buttons in its box, a button that empties it (`input_group`); text at the left, in the middle or at the right | yes (a text area only at the left) |

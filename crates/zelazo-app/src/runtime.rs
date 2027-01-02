@@ -91,7 +91,8 @@ pub trait App: 'static {
     }
 
     /// The language of the texts on screen as a BCP 47 tag (`pl`, `zh-TW`), such as `Catalog::locale`: a screen reader reads
-    /// them with a voice of that language. `None` (the default) leaves it to the reader.
+    /// them with a voice of that language, and Han characters take the shapes of it, which differ between Chinese, Japanese
+    /// and Korean. `None` (the default) leaves both to the system.
     fn language(&self) -> Option<String> {
         None
     }

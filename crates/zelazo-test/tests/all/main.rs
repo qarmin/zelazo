@@ -132,6 +132,7 @@ mod kept_looks;
 mod key_after_focus;
 mod key_events;
 mod keyboard_layer;
+mod languages;
 mod larger_text;
 mod late_paste;
 mod link;

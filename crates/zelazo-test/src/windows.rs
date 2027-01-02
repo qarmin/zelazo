@@ -80,6 +80,15 @@ impl Pane {
         self.dirty.add(Reason::Settings);
     }
 
+    /// The fonts behind `text` are others: the next frame is painted from scratch.
+    pub(crate) fn take_fonts(&mut self, text: &zelazo_text::SharedText) {
+        self.renderer = self.renderer.renewed(text.clone());
+        if let Some(rendered) = self.rendered.take() {
+            self.memory.dropped_list = Some(rendered.list);
+        }
+        self.dirty.add(Reason::Settings);
+    }
+
     pub(crate) fn watch(&mut self, videos: &zelazo_video::Videos) {
         self.viewer = Some(videos.viewer());
     }

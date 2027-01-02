@@ -119,6 +119,7 @@ impl HarnessCore {
 
     pub(crate) fn render_frame(&mut self) -> Result<(), HarnessError> {
         self.follow_runtime();
+        self.follow_language();
         self.sync_pictures();
         static REMEMBER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         self.runtime.sync_view();

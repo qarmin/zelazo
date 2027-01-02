@@ -9,7 +9,7 @@ use parley::{
 use zelazo_theme::Typography;
 
 use super::{TextEngine, Words};
-use crate::{fonts::family_css, pixel::Spacing};
+use crate::{fonts::family_css, han::has_han, pixel::Spacing};
 
 impl TextEngine {
     pub(crate) fn build(&mut self, text: &str, typography: &Typography) -> Layout<()> {
@@ -30,7 +30,7 @@ impl TextEngine {
         builder.set_base_direction(base);
         builder.push_default(StyleProperty::FontFamily(FontFamily::Source(Cow::Owned(family_css(
             &typography.family,
-            &self.added,
+            &self.tried,
         )))));
         builder.push_default(StyleProperty::FontSize(typography.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(f32::from(typography.weight))));
@@ -39,6 +39,9 @@ impl TextEngine {
         // `pixel::break_lines` breaks the words of the other texts itself, out of pieces parley must not break.
         if words == Words::Broken && Spacing::of(typography).is_none() {
             builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
+        }
+        if let Some(han) = self.han.filter(|_| has_han(text)) {
+            builder.push_default(StyleProperty::Locale(han.language()));
         }
         if typography.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
@@ -52,7 +55,7 @@ impl TextEngine {
             if range.is_empty() {
                 continue;
             }
-            let family = FontFamily::Source(Cow::Owned(family_css(&part.family, &self.added)));
+            let family = FontFamily::Source(Cow::Owned(family_css(&part.family, &self.tried)));
             let style = if part.italic {
                 FontStyle::Italic
             } else {

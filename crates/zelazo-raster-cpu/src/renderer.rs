@@ -123,6 +123,16 @@ impl CpuRenderer {
         }
     }
 
+    /// A renderer set up like this one that draws with `text` and has kept nothing yet: for other fonts.
+    #[must_use]
+    pub fn renewed(&self, text: SharedText) -> Self {
+        Self {
+            level: self.level,
+            video_scaling: self.video_scaling,
+            ..Self::new(text)
+        }
+    }
+
     /// The SIMD level to rasterize with; the reference one by default, which gives the same bytes on every machine.
     pub fn set_simd(&mut self, simd: SimdLevel) {
         self.level = simd.level();

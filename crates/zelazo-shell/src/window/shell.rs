@@ -145,6 +145,8 @@ impl Shell {
             let bundled_only = options.bundled_fonts_only || system_fonts.as_deref() == Ok("0");
             let at_start = options.system_fonts_at_start || system_fonts.as_deref() == Ok("1");
             if !bundled_only && at_start {
+                // Before the scan, or another language makes it once more.
+                session.harness_mut().follow_language();
                 let text = session.harness().text_engine().with_system_fonts();
                 session.harness_mut().set_text_engine(text);
                 session.counters.system_fonts = true;
